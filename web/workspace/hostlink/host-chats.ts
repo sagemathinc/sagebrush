@@ -53,6 +53,8 @@ export type Modes = { parts: { label: string; choices: { id: string; label: stri
 /** One its person archived there: since when, and what it was called. */
 export type ArchivedChat = { id: string; title: string; archived: number; handle?: string; tags?: string[] };
 const archivedIn = (l: unknown): ArchivedChat[] => (Array.isArray(l) ? l.filter((c): c is ArchivedChat => !!c && typeof c.id === "string" && typeof c.title === "string" && Number.isFinite(c.archived)) : []);
+/** (each of them has a line among the others as well, for pages that don't know of archiving) */
+const notArchived = (l: unknown[]) => (l as (ChatSummary & { archived?: unknown })[]).filter((c) => c?.archived === undefined);
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   /** its name for messages, and what it's in: its projects and tags (a host from before says neither) */
@@ -242,7 +244,7 @@ export class HostChats {
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
     const p = params as { chats?: unknown; event?: unknown } | null;
-    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = this.named(p.chats as ChatSummary[]); this.archived = archivedIn((p as { archived?: unknown }).archived); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
+    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = this.named(notArchived(p.chats)); this.archived = archivedIn((p as { archived?: unknown }).archived); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
@@ -298,7 +300,7 @@ export class HostChats {
     if (n < this.listGot) return null;
     this.listGot = n;
     this.heardNames(a);
-    this.chats = this.named((r.result as { chats?: ChatSummary[] }).chats ?? []);
+    this.chats = this.named(notArchived((r.result as { chats?: unknown[] }).chats ?? []));
     this.archived = archivedIn((r.result as { archived?: unknown }).archived);
     const can = (r.result as { can?: unknown }).can;
     this.can = new Set(Array.isArray(can) ? can.filter((x) => typeof x === "string") : []);
@@ -1009,13 +1011,14 @@ export class HostChats {
 
 
   /** What archiving it would stop there; or why that isn't known. */
-  async archiving(conversation: string): Promise<{ turn: boolean; queued: number; watches: number; sensors: number; jobs: number } | string> {
+  async archiving(conversation: string): Promise<{ turn: boolean; queued: number; yours: number; seen: string[]; watches: number; sensors: number; jobs: number } | string> {
     const r = await this.client.call("chat.archiving", { conversation }), x = r.result as Record<string, unknown> | undefined, n = (k: string) => (Number.isSafeInteger(x?.[k]) ? (x![k] as number) : 0);
-    return x ? { turn: x.turn === true, queued: n("queued"), watches: n("watches"), sensors: n("sensors"), jobs: n("jobs") } : why(r);
+    return x ? { turn: x.turn === true, queued: n("queued"), yours: n("yours"), seen: Array.isArray(x.seen) ? x.seen.filter((s): s is string => typeof s === "string") : [], watches: n("watches"), sensors: n("sensors"), jobs: n("jobs") } : why(r);
   }
-  /** It's off, and listed apart. Null, or why not. */
-  async archive(conversation: string): Promise<string | null> {
-    const r = await this.client.call("chat.archive", { conversation });
+  /** It's off, and listed apart. Null, or why not; "changed": something came that isn't in `seen` (archiving), so nothing is done. */
+  async archive(conversation: string, seen: string[]): Promise<{ changed: true } | string | null> {
+    const r = await this.client.call("chat.archive", { conversation, seen });
+    if ((r.result as { changed?: unknown } | undefined)?.changed === true) return { changed: true };
     if ((r.result as { archived?: unknown } | undefined)?.archived !== true) return r.result ? "it's no longer there" : why(r);
     await this.refresh();
     return null;
@@ -1115,6 +1118,8 @@ export class HostChats {
         } else if (p.state === "dropped") {
           dropped(t, u);
           // The program refused this turn before sign-in. Stop took its message back.
+          // (…and so did archiving it)
+          if (u.mode === "note" && p.reason === "archived") u.receipt_reason = "stopped";
           if (u.mode === "note" && u.ran && t.entries.some((x) => x.kind === "turn" && x.turn_id === u.ran && x.cut?.by === "person" && x.error?.waits)) u.receipt_reason = "stopped";
         }
         break;

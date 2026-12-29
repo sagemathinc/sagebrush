@@ -1414,11 +1414,16 @@ async function archive(chat: string) {
   archiving.add(id);
   try {
     if (!(await ensure(l))) return;
-    const stops = await l.chats.archiving(id);
-    if (typeof stops === "string") { toast(`Not archived: ${stops}`, 6000); return; }
-    if (!(await archiveDialog(aboutChat(id), stops)) || !(await ensure(l)) || !(await mayEndThread(id))) return;
-    if (state.current === id && !fileMode && !(await mayLeaveThread())) return;
-    const no = await l.chats.archive(id);
+    let no: Awaited<ReturnType<typeof l.chats.archive>>;
+    for (let again = false; ; again = true) {
+      const stops = await l.chats.archiving(id);
+      if (typeof stops === "string") { toast(`Not archived: ${stops}`, 6000); return; }
+      if (!(await archiveDialog(aboutChat(id), stops, again)) || !(await ensure(l)) || (!again && !(await mayEndThread(id)))) return;
+      if (state.current === id && !fileMode && !(await mayLeaveThread())) return;
+      no = await l.chats.archive(id, stops.seen);
+      if (no === null || typeof no === "string") break;
+      if (!(await ensure(l))) return;
+    }
     if (no !== null) { toast(`Not archived: ${no}`, 6000); if (state.current === id) renderAll(); return; }
     toast(`Archived. It's under "Archived", at the end of the chat list.`, 5000);
   } finally { archiving.delete(id); }

@@ -125,6 +125,11 @@ try {
   H.chats.send(A, { id: "run", text: "do:gate-never" }); await wait(() => H.chats.isRunning(A));
   await menuOf(A); await pick("Archive…");
   ok("HA-turn", await seen(`/This stops its turn, 2 watches and 1 job\\./.test(${text(dlg)})`), "with a turn running it says so too", await ev(text(dlg)));
+  // ---- another browser's message comes as it's asked
+  H.chats.send(A, { id: "late", text: "a late word of mine" });
+  await click(`${dlg} .ca-go`);
+  ok("HA-again", await seen(`/something new came for it meanwhile/.test(${text(dlg)}) && /A message of yours that waits for it isn't given to it/.test(${text(dlg)})`) && !!H.chats.get(A) && H.chats.isRunning(A), "a message that came as it was asked: nothing is done, and it's asked again, with that message", await ev(text(dlg)));
+  if (process.env.SHOT) { const { data } = await send("Page.captureScreenshot", { format: "png" }); const { writeFileSync } = await import("node:fs"); writeFileSync(process.env.SHOT.replace(".png", "-ask.png"), Buffer.from(data, "base64")); }
   await click(`${dlg} .ca-go`);
   ok("HA-off", await wait(() => H.chats.archivedAt(A) !== undefined) && await seen(`!document.querySelector(${JSON.stringify(row(A))})`) && !H.chats.isRunning(A), "archived: out of the list, its turn over");
   ok("HA-next", await seen(`["${B}","${C}"].includes(document.querySelector("#threads .thread.on")?.dataset.thread) && !document.querySelector("dialog[open]")`), "the page goes on with another chat, and asks nothing more", await ev(text("dialog[open]")));
@@ -146,6 +151,8 @@ try {
   ok("HA-back", await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === "${A}" && !document.querySelector("${head}")`, 15000) && !!H.chats.get(A) && H.messages.handleOf(A) === "walnut", "taken out: it's shown, with its name, and Archived is gone", await ev(text("#threads")));
   ok("HA-said", await seen(`/look at the oven/.test(document.body.innerText) && /A long walk/.test(document.body.innerText) && /remember the walnut/.test(document.body.innerText)`), "what was said is there, and what had been stopped is listed");
   ok("HA-words", await seen(`/words I haven't sent/.test(${box})`), "…and what was typed and not sent is in its box again", await ev(box));
+
+  ok("HA-stopped", await seen(`/a late word of mine[^]*Stopped before the agent received it/.test(document.querySelector("#log").innerText)`), "the message that wasn't given to it says so", await ev(`document.querySelector("#log").innerText.slice(-600)`));
 
   // ---- another browser archives the chat that's shown
   await H.chats.archive(A);
