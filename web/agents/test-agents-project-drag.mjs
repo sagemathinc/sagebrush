@@ -113,9 +113,10 @@ await rig("agents-project-drag", async (K) => {
   const SHOWN = `(() => { let e = document.querySelector("#threads .thread.on")?.parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key ?? ""; })()`;
   {
     const A = await K.another();
-    await A.pair(H1); await A.P.until(`!!document.querySelector('${K.sec(S)} .tnew-host')`, 20_000);
-    await A.press(`${K.sec(S)} .tnew-host`); await A.item("In this browser");
-    const first = await A.seen(`${SHOWN} === "project:${S}"`), its = `document.querySelector("#threads .thread.on").dataset.thread`, id = await A.P.ev(its);
+    await A.pair(H1); await A.pair(H2); await A.project("Fresh");
+    const FRESH = `[...document.querySelectorAll("#threads .thost")].find((x) => x.querySelector(".thost-name").textContent === "Fresh")`;
+    await A.P.until(`!!${FRESH}`); await A.P.ev(`(${FRESH}.querySelector(".tnew-host").click(), true)`); await A.item("In this browser");
+    const first = await A.seen(`${SHOWN} === ${FRESH}?.dataset.key`), its = `document.querySelector("#threads .thread.on").dataset.thread`, id = await A.P.ev(its);
     await A.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(500);
     ok(first && (await A.P.ev(SHOWN)) === "browser" && (await A.P.ev(its)) === id, "PD-own-new: + under In this browser, after a project's own +: the new chat is in no project, though it's the same empty one", [first, id, await A.P.ev(`[${SHOWN}, ${its}]`)]);
   }
