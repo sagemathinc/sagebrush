@@ -225,8 +225,252 @@ class _PeriodLattice:
                 u = lcm(u, d)
         return [int(c * u ** i) for i, c in zip((1, 2, 3, 4, 6), a)], u
 
+    def elliptic_exponential(self, z, to_curve=True):
+        """The image of z in C/Lambda: the point (x : y : 1) of the curve over
+        RR with x = wp(z) - b2/12, y = (wp'(z) - a1 x - a3)/2, or with
+        to_curve=False the pair (wp(z), wp'(z)), real or complex, at z's own
+        precision. Each value is rounded once from a longer computation.
+        A z that is a nonzero lattice point up to its last bits gives the
+        point at infinity, as in Sage. Curves over CC and over a RealField(n)
+        are not in Sagebrush yet, so those points are refused; their numbers
+        are given by to_curve=False.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve('389a1'); L = E.period_lattice()
+            sage: L.elliptic_exponential(0.3)
+            (10.8186831262514 : -37.4041658070120 : 1.00000000000000)
+            sage: L.elliptic_exponential(0.3, to_curve=False)
+            (11.1520164595847, -73.8083316140240)
+            sage: L.elliptic_exponential(0), L.elliptic_exponential(L.basis()[0])
+            ((0.000000000000000 : 1.00000000000000 : 0.000000000000000), (0.000000000000000 : 1.00000000000000 : 0.000000000000000))
+            sage: EllipticCurve([1,2,3,4,5]).period_lattice().elliptic_exponential(CC(0.3, 0.2), to_curve=False)
+            (2.92680708728421 - 7.19908952696351*I, 7.74853747059632 + 41.4667611074897*I)
+            sage: L.elliptic_exponential(CC(0.3, 0.2))  # sagebrush only
+            Traceback (most recent call last):
+            ...
+            NotImplementedError: elliptic_exponential: points over Complex Field with 53 bits of precision are not available in Sagebrush yet; to_curve=False gives the values of the Weierstrass function and its derivative
+        """
+        from sage_all import RR, RealField, ComplexField
+        z, p, real = _exponent_argument(z)
+        F = RealField(p) if real else ComplexField(p)
+        E = self._E
+        if to_curve and not (real and p == 53):
+            raise NotImplementedError("elliptic_exponential: points over %s are not available in Sagebrush yet; "
+                                      "to_curve=False gives the values of the Weierstrass function and its derivative" % (F,))
+        a = [_exact(c) for c in E._a]
+        C = None
+        if to_curve:
+            C = E if _is_RR(E.base_ring()) else E.base_extend(RR)
+        v = _exponential(a, z, p, real, to_curve)
+        if v is None:
+            if to_curve:
+                return C.zero()
+            inf = ComplexField(p)(float("inf"))
+            return inf, inf
+        if to_curve:
+            from _sage_ec_rr import EllipticCurvePoint_real_field
+            return EllipticCurvePoint_real_field(C, [RR(v[0]), RR(v[1]), RR(1)])
+        return v
+
     def __repr__(self):
         return "Period lattice associated to %r" % (self._E,)
+
+
+def _exact(c):
+    """The coefficient or real number c as an exact Fraction."""
+    from fractions import Fraction
+    return Fraction(c) if isinstance(c, (int, Fraction)) else Fraction(c.exact_rational())
+
+
+def _exponent_argument(z):
+    """((re, im), p, real): the exact parts of z, its precision (53 bits for
+    a number without one, rounded to it as Sage does) and whether it is
+    real."""
+    from sage_all import RR, CC, RealField, ComplexField, parent
+    if isinstance(z, (str, bytes)):
+        raise TypeError("elliptic_exponential: %r is not a number" % (z,))
+    P = parent(z)
+    p = 53
+    if hasattr(P, "prec") and not isinstance(z, (int, float, complex)):
+        p = int(P.prec())
+    real = True
+    try:
+        w = (RR if p == 53 else RealField(p))(z)
+    except (TypeError, ValueError):
+        real = False
+    if type(z) is complex or type(z).__name__ in ("ComplexNumberMP", "ComplexDoubleElement"):
+        real = False
+    if not real:
+        w = (CC if p == 53 else ComplexField(p))(z)
+    parts = (w,) if real else (w.real(), w.imag())
+    if any(t != t or t - t != 0 for t in parts):
+        raise ValueError("elliptic_exponential: %s is not a finite number" % (z,))
+    parts = [_exact(t) for t in parts]
+    im = parts[1] if len(parts) == 2 else 0
+    return (parts[0], im), p, not im
+
+
+def _log2(q):
+    """An integer e with 2^(e-1) < |q| < 2^(e+1), for a nonzero rational."""
+    return abs(q.numerator).bit_length() - q.denominator.bit_length()
+
+
+def _exponential(a, z, p, real, to_curve):
+    """(x, y), or (wp, wp') if not to_curve, at the exact z = (re, im), each
+    component rounded to p bits; None at a lattice point.
+
+    wp has the Laurent series z^-2 + sum c_k z^(2k-2) with c_2 = g2/20,
+    c_3 = g3/28 and c_k = 3/((2k+1)(k-3)) sum_{m=2}^{k-2} c_m c_{k-m} (Cohen,
+    A Course in Computational Algebraic Number Theory, 7.4). If M is at least
+    |c_2|^(1/4) and |c_3|^(1/6), then |c_k| <= M^(2k) by induction, so the
+    series is summed at z/2^n with |z/2^n| M <= 2^-6, and the duplication
+    formula is applied n times.
+
+    Everything is an interval, the series' tail included, so a component is
+    given once both ends of its interval round to the same number; until then
+    the precision is doubled. A component that is exactly 0 never gets there,
+    and is known beforehand: for an imaginary z, wp is real and wp'
+    imaginary (wp(conj z) = conj wp(z), wp even and wp' odd); for g3 = 0 and
+    z = (1 +- i) t, conj z = -+i z and wp(iz) = -wp(z), so wp is imaginary."""
+    from fractions import Fraction
+    from sage_all import QQ, RealField, ComplexField, RealIntervalField
+    a1, a2, a3, a4, a6 = a
+    b2 = a1*a1 + 4*a2
+    b4 = 2*a4 + a1*a3
+    b6 = a3*a3 + 4*a6
+    g2 = Fraction(b2*b2 - 24*b4) / 12
+    g3 = Fraction(-b2**3 + 36*b2*b4 - 216*b6) / 216
+    size = max(abs(z[0]), abs(z[1]))
+    if not size:
+        return None
+    # (M = 2^m; the coefficients aren't both 0 on a nonsingular curve)
+    m = max(-(-(_log2(c / d) + 1) // w) for c, d, w in ((g2, 20, 4), (g3, 28, 6)) if c)
+    top = _log2(size) + 2  # (|z| < 2^top)
+    n = max(0, top + m + 6)
+    small = n - top - m    # (|z/2^n| M < 2^-small)
+
+    def values(wp):
+        """The intervals of (wp, x or wp, y or wp') at wp bits."""
+        K = RealIntervalField(wp)
+        N = _Intervals(K, real)
+
+        def num(q):
+            return K(QQ(q))
+        t = N.make(num(z[0] / 2**n), num(z[1] / 2**n))
+        c = [None, None, num(g2 / 20), num(g3 / 28)]
+        while 2 * small * (len(c) - 1) < wp + 8:
+            k = len(c)
+            c.append(3 * sum((c[i] * c[k-i] for i in range(3, k-1)), c[2] * c[k-2]) / ((2*k + 1) * (k - 3)))
+        s = N.mul(t, t)
+        u = d = N.make(K(0), K(0))
+        for k in range(len(c) - 1, 1, -1):
+            u = N.shift(N.mul(u, s), c[k])
+            d = N.shift(N.mul(d, s), (2*k - 2) * c[k])
+        # The terms from k0 = len(c) on, q = (|t| M)^2 <= 4^-small and r = 1/|t|: the sums of |c_k| |t|^(2k-2) and of
+        # (2k-2) |c_k| |t|^(2k-3) are at most r^2 q^k0/(1-q) and 2 r^3 q^k0 (k0-1+q/(1-q))/(1-q), so with q <= 1/4096
+        # they are at most 2 r^2 q^k0 and 4 k0 r^3 q^k0
+        k0, e = len(c), 2 * small * len(c)
+        r = Fraction(2)**(n + 2 - _log2(size))  # (|t| >= size/2^n > 2^(_log2(size) - 1 - n))
+        u = N.widen(N.add(N.mul(u, s), N.div(N.one, s)), num(2 * r**2 / Fraction(2)**e))
+        d = N.add(N.mul(d, t), N.scale(N.div(N.one, N.mul(s, t)), -2))
+        d = N.widen(d, num(4 * k0 * r**3 / Fraction(2)**e))
+        G = num(g2)
+        for _ in range(n):
+            l = N.div(N.shift(N.scale(N.mul(u, u), 12), -G), N.scale(d, 2))
+            v = N.add(N.scale(N.mul(l, l), num(Fraction(1, 4))), N.scale(u, -2))
+            d = N.add(N.mul(l, N.add(u, N.scale(v, -1))), N.scale(d, -1))
+            u = v
+        if to_curve:
+            x = N.shift(u, -num(Fraction(b2) / 12))
+            return u, (x, N.scale(N.shift(N.add(d, N.scale(x, -num(a1))), -num(a3)), num(Fraction(1, 2))))
+        return u, (u, d)
+
+    R = RealField(p)
+    if real:
+        exact = (False,), (False,)
+    else:
+        exact = (not g3 and abs(z[0]) == abs(z[1]), not z[0]), (not z[0], False)
+
+    def rounded(v, zero):
+        """The interval v rounded, or None if its ends round to two numbers."""
+        if zero:
+            return R(0)
+        lo, hi = R(v.lower()), R(v.upper())
+        return lo if lo == hi and lo and lo - lo == 0 else None
+
+    # The distance of z from the nearest lattice point is about |wp|^(-1/2)
+    # if that is small; the point is at infinity if it is within 4 units in
+    # the last place of z, and the lattice point isn't 0.
+    ulp = _log2(size) - p + 1
+    close = ulp + 2 + m < -6 and top + m > 0
+    wp = p + 40 + 2 * n
+    while True:
+        try:
+            u, pair = values(wp)
+        except ZeroDivisionError:  # (a divisor's interval has 0 in it)
+            wp *= 2
+            continue
+        if close and _far(u, Fraction(4)**-(ulp + 2)):
+            return None
+        now = [[rounded(t, zero) for t, zero in zip(v, zeros)] for v, zeros in zip(pair, exact)]
+        if all(t is not None for v in now for t in v):
+            break
+        wp *= 2
+    if real:
+        return tuple(v[0] for v in now)
+    C = ComplexField(p)
+    return tuple(C(*t) for t in now)
+
+
+def _far(u, bound):
+    """Whether |u| >= bound for every u in the intervals of its parts."""
+    q = 0
+    for t in u:
+        lo, hi = t.lower(), t.upper()
+        if lo - lo != 0 or hi - hi != 0:
+            return False
+        if lo > 0 or hi < 0:
+            q += min(abs(lo.exact_rational()), abs(hi.exact_rational()))**2
+    return q >= bound**2
+
+
+class _Intervals:
+    """Arithmetic on real or complex numbers whose parts, one or two, are intervals of the field K."""
+
+    def __init__(self, K, real):
+        self.real, self.unit = real, K(-1, 1)
+        self.one = self.make(K(1), K(0))
+
+    def make(self, x, y):
+        return (x,) if self.real else (x, y)
+
+    def add(self, a, b):
+        return tuple(x + y for x, y in zip(a, b))
+
+    def shift(self, a, c):
+        """a + c, c real."""
+        return (a[0] + c, *a[1:])
+
+    def scale(self, a, c):
+        """a c, c real."""
+        return tuple(x * c for x in a)
+
+    def widen(self, a, r):
+        """a with the error r in each part."""
+        return tuple(x + self.unit * r for x in a)
+
+    def mul(self, a, b):
+        if self.real:
+            return (a[0] * b[0],)
+        return a[0]*b[0] - a[1]*b[1], a[0]*b[1] + a[1]*b[0]
+
+    def div(self, a, b):
+        if self.real:
+            return (a[0] / b[0],)
+        q = b[0]*b[0] + b[1]*b[1]
+        x, y = self.mul(a, (b[0], -b[1]))
+        return x / q, y / q
 
 
 def _refuse_number_field(coefficients):

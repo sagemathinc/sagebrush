@@ -3097,15 +3097,17 @@ class GenericGraph:
             frontier = found
         return dist, prev
 
-    def connected_components(self, sort=False, key=None):
+    def connected_components(self, sort=False, key=None, forbidden_vertices=None):
         """The connected components (lists of vertices, the biggest first),
         each in the order of a search from its first vertex, or sorted (by a
-        key, if there is one).
+        key, if there is one), of the graph without the forbidden vertices.
 
         EXAMPLES::
 
             sage: Graph({0: [1], 2: [3], 4: []}).connected_components()
             [[0, 1], [2, 3], [4]]
+            sage: Graph([(0, 2), (1, 2), (3, 4)]).connected_components(forbidden_vertices=[2])
+            [[3, 4], [0], [1]]
             sage: G = Graph([(0, 2), (1, 2)]); G.connected_components(), G.connected_components(sort=True)
             ([[0, 2, 1]], [[0, 1, 2]])
         """
@@ -3118,12 +3120,36 @@ class GenericGraph:
             if not self._directed:
                 return near(row, places)
             return near(row, places) + near(self._in[v], places)
-        out = self._components(neighbors)
+        out = self._components(neighbors, () if forbidden_vertices is None else forbidden_vertices)
         if key is not None:
             return [sorted(c, key=key) for c in out]
         return [_sorted(c) for c in out] if sort else out
 
-    def _components(self, neighbors=None):
+    def connected_components_number(self, forbidden_vertices=None):
+        """The number of connected components, of the graph without the forbidden vertices.
+
+        EXAMPLES::
+
+            sage: G = Graph(matrix(ZZ, 3, 3, [0,1,0, 1,0,0, 0,0,0])); G.connected_components_number(), Graph().connected_components_number()
+            (2, 0)
+            sage: DiGraph({0: [1], 2: [1], 3: []}).connected_components_number(forbidden_vertices=[1])
+            3
+        """
+        return len(self._components(None, () if forbidden_vertices is None else forbidden_vertices))
+
+    number_of_connected_components = connected_components_number
+
+    def connected_components_sizes(self, forbidden_vertices=None):
+        """The numbers of vertices of the connected components, the greatest first.
+
+        EXAMPLES::
+
+            sage: Graph([(0, 2), (1, 2), (3, 4)]).connected_components_sizes()
+            [3, 2]
+        """
+        return [len(c) for c in self._components(None, () if forbidden_vertices is None else forbidden_vertices)]
+
+    def _components(self, neighbors=None, forbidden=()):
         """connected_components(), or if neighbors isn't given, with the
         vertices of each in no particular order."""
         if neighbors is None:
@@ -3132,7 +3158,7 @@ class GenericGraph:
                     return [*self._adj[v], *self._in[v]]
             else:
                 neighbors = self._adj.__getitem__
-        seen = set()
+        seen = set(forbidden)
         out = []
         for v in self:
             if v in seen:

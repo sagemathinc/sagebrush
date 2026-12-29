@@ -265,6 +265,74 @@ def _in_ring(P, r):
     return r
 
 
+def _matrix_over(R, args, kwds):
+    """matrix(R, ...) for a ring R of polynomials in several variables, or its field of fractions: each entry is taken
+    into R, and the rest is matrix(...).
+
+    EXAMPLES::
+
+        sage: S.<u,v> = ZZ[]; M = matrix(S, [[0, v, u - v], [u, 2*v, 2*u - v], [v, u - v, -u + 3*v]])
+        sage: M.det(), M.charpoly('z')
+        (u^3 - u^2*v - 2*u*v^2 + v^3, z^3 + (u - 5*v)*z^2 + (-2*u^2 - u*v + 6*v^2)*z - u^3 + u^2*v + 2*u*v^2 - v^3)
+        sage: matrix(S, 2, [1, 2, 3, 4]).base_ring() is S, matrix(S, 2, 2, u)*v, matrix(S.fraction_field(), 1, [u/v, 1/2])
+        (
+              [u*v   0]
+        True, [  0 u*v], [u/v 1/2]
+        )
+        sage: K = S.fraction_field(); identity_matrix(K, 2), matrix(K, 2, u/v), matrix(S, 2, 2, K(u))
+        (
+        [1 0]  [u/v   0]  [u 0]
+        [0 1], [  0 u/v], [0 u]
+        )
+        sage: matrix(K, 2, 3, 1)
+        Traceback (most recent call last):
+        ...
+        TypeError: nonzero scalar matrix must be square
+    """
+    from _sage_matrix import _dimensions, _is_matrix_row, _shape, matrix
+
+    def taken(x):
+        return R(0) if x is None else _into(R, x)
+
+    def entries(e):
+        if isinstance(e, dict):
+            # (of two keys for one place, (1, 1) and (-1, -1), the later one's value counts, and only it is converted
+            # with sparse=False; without it every value is converted, as matrix(...) has it)
+            if kwds.get("sparse") is not None and not kwds["sparse"] and len(args) in (2, 3) and all(isinstance(d, int) for d in args[:-1]):
+                e = {tuple(k + d if isinstance(k, int) and -d <= k < 0 else k for k, d in zip(at, (args[0], args[-2]))) if type(at) is tuple and len(at) == 2 else at: x
+                     for at, x in e.items()}
+            return {k: taken(x) for k, x in e.items()}
+        if isinstance(e, (str, int)) or getattr(e, "_sb_ring_element", False):
+            return taken(e)
+        if isinstance(e, Matrix) or getattr(e, "_is_ffmatrix", False):
+            return [[taken(x) for x in r] for r in e.rows()]
+        if any(c.__name__ == "GenericGraph" for c in type(e).__mro__):
+            return e
+        # (before a function of the place: a fraction and a symbolic function can be called, and are scalars)
+        if hasattr(e, "parent") and not isinstance(e, Vector) and not _is_ffvector(e):
+            return taken(e)
+        if callable(e) and not hasattr(e, "__iter__"):
+            return lambda i, j: taken(e(i, j))
+        if not hasattr(e, "__iter__"):
+            return taken(e)
+        e = _bounded_list(e)
+        return [[taken(x) for x in _bounded_list(r)] if _is_matrix_row(r) else taken(r) for r in e]
+    if args:
+        last = args[-1]
+        if len(args) == 1 and (isinstance(last, Matrix) or getattr(last, "_is_ffmatrix", False)) and not (last.nrows() and last.ncols()):
+            return _in_ring(R, matrix(last.nrows(), last.ncols(), []))
+        if len(args) == 3 or not isinstance(last, int):
+            last = entries(last)
+            if len(args) > 1 and not isinstance(last, (list, dict)) and getattr(last, "parent", lambda: None)() == R:
+                m, n = _dimensions(args[0], args[-2])
+                if last and m != n:
+                    raise TypeError("nonzero scalar matrix must be square")
+                _shape(m, n)
+                args, last = (m, n, None), [[last if i == j else R(0) for j in range(n)] for i in range(m)]
+            args = (*args[:-1], last)
+    return _in_ring(R, matrix(*args, **kwds))
+
+
 def _finite_scale(R, S):
     """The ring of a matrix over R, polynomials over QQ or QQ itself, times
     a scalar of S, a finite field or polynomials over one: Sage reads the

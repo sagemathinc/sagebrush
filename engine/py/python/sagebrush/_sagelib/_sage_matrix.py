@@ -6196,6 +6196,9 @@ _meet_first(Vector, Matrix)
 def _loose_matrix(rows, ncols):
     """The matrix that holds rows as they are, or over the ring of its
     polynomials (_one_ring), whose _base is SR."""
+    for r in rows:
+        if len(r) != len(rows[0]):
+            raise ValueError("inconsistent number of columns: should be %d but got %d" % (len(rows[0]), len(r)))
     M = Matrix(_sa().SR, [], ncols)
     M._poly, rows = _one_ring(_in_one_series_ring(rows))
     M._rows = [list(r) for r in rows]
@@ -6606,6 +6609,13 @@ def _is_parent(R):
             or (ideals is not None and isinstance(R, ideals.Order)))
 
 
+def _several_variables(R):
+    """Whether R is a ring of polynomials in several variables or its field of fractions."""
+    if type(R).__name__ == "_FractionField":
+        R = R.ring()
+    return type(R).__name__ == "MPolynomialRing_"
+
+
 def _int_dims(args):
     """args with each integral Rational and symbolic integer among the first three (a ring and
     two dimensions) as an int; a scalar entry there keeps its value (the
@@ -6783,6 +6793,8 @@ def matrix(*args, **kwds):
         return M
     # (after the keywords: matrix(QQ(2), nrows=2) has the entry QQ(2), no dimension)
     args = _int_dims(args)
+    if args and _several_variables(args[0]):
+        return _mp()._matrix_over(args[0], args[1:], kwds)
     if args and isinstance(args[-1], dict) and 1 <= len(args) <= 4:
         # matrix(D), matrix(R, D), matrix([R,] n, D), matrix([R,] r, c, D):
         # the entries of a dict of positions (its keys were read as a list
@@ -6890,7 +6902,7 @@ def matrix(*args, **kwds):
                 raise TypeError("nonzero scalar matrix must be square")
             _shape(r, c)
             rows = [[ent if i == j else 0 for j in range(c)] for i in range(r)]
-        elif getattr(ent, "_sb_ring_element", False):
+        elif getattr(ent, "_sb_ring_element", False) or type(ent).__name__ == "MFraction":
             # (a polynomial or series is a scalar, not a list of entries: matrix(2, 2, p^3)
             # is p^3 times the identity, as Sage; its coefficients are never the entries)
             # (with an explicit ring, converted into it first: matrix(QQ, 2, 2, x) over GF(5) is
@@ -6926,7 +6938,7 @@ def matrix(*args, **kwds):
                 rows.append(row)
         else:
             rows = _matrix_data(ent, r, c, _shape)
-    elif len(args) == 2 and isinstance(args[0], int) and getattr(args[1], "_sb_ring_element", False):
+    elif len(args) == 2 and isinstance(args[0], int) and (getattr(args[1], "_sb_ring_element", False) or type(args[1]).__name__ == "MFraction"):
         # matrix(n, p) with a polynomial or series p: p times the n x n identity, as Sage
         r = _dim(args[0])
         _shape(r, r)
@@ -7787,6 +7799,8 @@ def identity_matrix(base, n=None):
     if _is_padic(base):
         import _sage_padic
         return _sage_padic.padic_matrix(base, n, n, 1)
+    if _several_variables(base):
+        return matrix(base, n, n, 1)
     if not _plain_base(base):
         raise NotImplementedError("matrices over %r are not available in sagebrush yet" % (base,))
     n, _ = _shape(n, n)
@@ -7811,6 +7825,8 @@ def zero_matrix(base, nrows=None, ncols=None):
     if _is_padic(base):
         import _sage_padic
         return _sage_padic.padic_matrix(base, nrows, nrows if ncols is None else ncols, 0)
+    if _several_variables(base):
+        return matrix(base, nrows, nrows if ncols is None else ncols, 0)
     if base not in (sa.ZZ, sa.QQ):
         # zero_matrix(n) or zero_matrix(m, n)
         base, nrows, ncols = sa.ZZ, base, nrows
