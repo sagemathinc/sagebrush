@@ -1736,6 +1736,15 @@ export const sageLayer: { integer: any; after: any; python: boolean } = { intege
 /** A name's value read in code written in Sage: a function that tells Python's ints from Sage's has its form for that code
  *  in $sage (lib/_sage_integers.py; src/frontend.ts SAGE_FORMS) */
 export const sageForm = (v: any): any => (typeof v === "function" && v.$sage !== undefined ? v.$sage : v);
+/** The object to read such a name from, there: a module (sage.all) whose function has a form gives way to one that holds the form */
+export function sageOwner(o: any, name: string): any {
+  if (!sageLayer.python || o === null || typeof o !== "object" || !isinstance(o, T.module)) return o;
+  const f = getattr(o, name), form = sageForm(f); // (sage.all's __getattr__ finds it: lib/_sage_shim.py)
+  if (form === f) return o;
+  const holder = (form.$sageHolder ??= new T.module.$ctor!());
+  holder[name] = form;
+  return holder;
+}
 export function setPlain(name: string, f: any, plain: any): void {
   f.$plain = plain;
   plainNames.add(name);

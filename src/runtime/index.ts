@@ -2489,6 +2489,7 @@ export const R: any = {
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
   sageForm: Obj.sageForm,
+  sageOwner: Obj.sageOwner,
   nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,

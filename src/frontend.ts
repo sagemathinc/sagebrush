@@ -945,7 +945,7 @@ class Convert {
       case "Call":
         return this.inheriting({ k: "Call", line, func: this.expr(e.func), args: e.args.map((a: any) => this.expr(a)), keywords: e.keywords.map((k: any) => this.keyword(k)) });
       case "Attribute":
-        return { k: "Attribute", line, value: this.expr(e.value), attr: this.m(e.attr) };
+        return { k: "Attribute", line, value: this.expr(e.value), attr: this.m(e.attr), ...(this.sage && SAGE_FORMS.has(e.attr) && e.ctx._type === "Load" ? { sage: true as const } : {}) };
       case "Subscript":
         return { k: "Subscript", line, value: this.expr(e.value), index: this.expr(e.slice) };
       case "Slice":

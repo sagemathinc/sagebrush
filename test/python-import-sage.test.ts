@@ -180,6 +180,14 @@ print(sqrt(4), pow(2, -1))
 def factorial(n): return 'mine'
 print(factorial(3))`;
   assert.deepEqual(session([["python", "from sage.all import *"], ["sage", own]]), ["", `8 5 [1, 2] 7 4 {'sqrt': 3}\n5\n1/2 0.5 1/2\nInteger Ring 3/2 Integer Ring <class 'int'>\n2.0 0.5\nmine`]);
+  // (the names read through the module, whoever calls)
+  for (const [imported, m] of [["import sage.all as s", "s"], ["import sage.all", "sage.all"]]) {
+    const body = `return ${m}.parent(1), ${m}.sqrt(4).parent(), ${m}.factorial(3).parent(), ${m}.sage_eval('pow(2, -1)'), ${m}.gcd(4, 6), list(map(${m}.parent, [1])), ${m}.sqrt(*[4], extend=True).parent()`;
+    const inSage = "(Integer Ring, Integer Ring, Integer Ring, 1/2, 2, [Integer Ring], Integer Ring)", inPython = "(<class 'int'>, Symbolic Ring, 1/2, [<class 'int'>])";
+    assert.deepEqual(session([["python", `${imported}\ndef p(): return ${m}.parent(1), ${m}.sqrt(4).parent(), ${m}.sage_eval('pow(2, -1)'), list(map(${m}.parent, [1]))`], ["sage", `def g(): ${body}\nprint(g(), p())`], ["python", "print(g(), p())"]]),
+      ["", inSage + " " + inPython, inSage + " " + inPython]);
+    assert.deepEqual(session([["python", imported], ["sage", `def g(): ${body}`], ["python", "print(g())"]]), ["", "", inSage]);
+  }
   // (and pickle finds them)
   const kept = "import pickle\nprint([pickle.loads(pickle.dumps(f)) is f for f in (pow, sqrt, parent, factorial, sage_eval)], factorial(3).parent())";
   assert.deepEqual(session([["python", "from sage.all import *\n" + kept.replace(", factorial(3).parent()", "")], ["sage", kept]]), ["[True, True, True, True, True]", "[True, True, True, True, True] Integer Ring"]);

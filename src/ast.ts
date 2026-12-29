@@ -14,7 +14,7 @@ export type Expr =
   | { k: "Compare"; line: number; left: Expr; ops: string[]; comparators: Expr[] }
   | { k: "IfExp"; line: number; test: Expr; body: Expr; orelse: Expr }
   | { k: "Call"; line: number; func: Expr; args: Expr[]; keywords: Keyword[]; future?: number }
-  | { k: "Attribute"; line: number; value: Expr; attr: string }
+  | { k: "Attribute"; line: number; value: Expr; attr: string; sage?: true }
   | { k: "Subscript"; line: number; value: Expr; index: Expr }
   | { k: "Slice"; line: number; lower: Expr | null; upper: Expr | null; step: Expr | null }
   | { k: "List"; line: number; elts: Expr[] }
