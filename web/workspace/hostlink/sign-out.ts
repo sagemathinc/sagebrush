@@ -67,6 +67,8 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** The last page of each host whiteboard in this tab, by place and path. */
+export const BOARD_PAGES = "sb-board-pages-v1";
 /** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
 export const READ_PLACES = "sb-read-places-v1";
 /** File in front by chat, in this tab (agents/page/pane-tab.ts). */
@@ -131,6 +133,7 @@ function forgetFiles(host: string | undefined, edit: Edit) {
   edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
   edit(FILES_BIG_KEY, (v) => without(v, its));
   edit(HOST_KERNELS, (v) => without(v, its));
+  edit(BOARD_PAGES, (v) => without(v, its), () => sessionStorage);
   edit(FILES_AT_KEY, (v) => (its(v.key) ? {} : v), () => sessionStorage);
   // (at a sign-out the kept versions of what was moved are still to follow it: those stay, for the account that made them)
   edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.flatMap((x) => (!at(x?.from?.place) && !at(x?.to?.place) ? [x] : host === undefined && Array.isArray(x.left) && x.left.includes("histories") ? [{ ...x, left: ["histories"] }] : [])) : v));
