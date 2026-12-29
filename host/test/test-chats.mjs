@@ -1187,6 +1187,15 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   C3.withdraw(b.id, "b1");
   C3.signedIn(agent === "claude" ? "codex" : "claude");
   ok(!C3.isRunning(a.id), "the other program signed in: nothing runs");
+  {
+    // (another agent chosen since: its sign-in isn't a yes to giving it the message. Back on the first: that one's is)
+    const c = C3.create(agent), other = agent === "claude" ? "codex" : "claude";
+    C3.send(c.id, { id: "c1", text: `${agent} alone` }); await ends(c.id, 1);
+    C3.set(c.id, { agent: other }); C3.signedIn(other); await sleep(200);
+    const none = !C3.isRunning(c.id) && evs(c.id).filter((e) => e.type === "turn_started").length === 1;
+    ok(none, "the other program chosen, then signed in: the message waits for the person", evs(c.id));
+    C3.set(c.id, { agent }); C3.withdraw(c.id, "c1");
+  }
   // (signed in after the host started again: what waited is in the log)
   C3.stopAll(); await sleep(100); C3 = open();
   ok(!C3.isRunning(a.id), "the host started again: it goes on waiting");

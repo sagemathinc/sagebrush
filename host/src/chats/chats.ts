@@ -1069,7 +1069,7 @@ export class Chats {
     const msg = msgOf(m.id, Date.now(), line, m.answers, m.context);
     // (a message that starts a turn of its own, or one with what waited, names it: its own line, synced, is what says it
     //  was accepted)
-    const turnId = !this.why && !this.stopping && !this.running.has(chat) && nextTurn(this.ahead(chat, msg))[0].includes(msg) ? newTurnId() : undefined;
+    const turnId = !this.why && !this.stopping && !this.running.has(chat) && !(msg.agent && this.elsewhere(chat)) && nextTurn(this.ahead(chat, msg))[0].includes(msg) ? newTurnId() : undefined;
     // (a message is only "seen" once it's on disk: one that couldn't be written can be sent again; once it is, it
     //  runs, or waits, or is dropped with its receipt, or (its receipt not written) isn't taken and can be sent again)
     l.append("chat.message", { ...line, ...(turnId ? { turn_id: turnId } : {}) }, true);
@@ -1093,6 +1093,13 @@ export class Chats {
     return [...(this.ungiven.get(chat)?.msgs ?? []).filter((x) => x.host || !x.answers && !sameMsg(x, m)), ...(this.queued.get(chat) ?? []), m];
   }
 
+  /** A turn failed before its agent had the person's messages, and they chose another agent since: that one gets them as the
+   *  person says so (retry, or a message of their own here), not by what somebody else writes, nor a sign-in. */
+  private elsewhere(chat: string): boolean {
+    const l = this.logs.get(chat), u = this.ungiven.get(chat);
+    return !!l && !!u?.failed && u.program !== (l.meta.agent === "open" ? "" : agentName(l.meta.agent)) && [...u.msgs, ...(this.queued.get(chat) ?? [])].some((x) => !x.host && !x.agent);
+  }
+
   /** What a turn that failed before its agent had it can be tried again with: an answer too, while its question is open. */
   private toTry(chat: string): Msg[] { const qs = this.questions.get(chat); return (this.ungiven.get(chat)?.msgs ?? []).filter((x) => !x.answers || !!qs?.find(x.answers)); }
 
@@ -1112,7 +1119,7 @@ export class Chats {
       const rest = q.filter((m) => m !== waits);
       if (rest.length) this.queued.set(chat, rest); else this.queued.delete(chat);
     }
-    const known = this.withdrawn.has(`${chat}\0${id}`);
+    const known = this.withdrawn.has(`${chat}\0${id}`), held = this.elsewhere(chat);
     this.keepOut(chat, id);
     if (at >= 0) u!.msgs.splice(at, 1);
     // (also from what a turn is to give again)
@@ -1128,6 +1135,8 @@ export class Chats {
       this.owe(l, { event: { turn_id: u.turn, agent: l.meta.agent, event: { type: "model_prep", state: "failed", program: u.program, step: "back", text: `Taken back: ${u.program} didn't get it` } } });
       if (!u.failed) { this.takenBack.add(u.turn); this.cutOff(chat, { by: "person", why: "stopped" }); } else { this.tidyWaits(l); if (!this.paused) this.goesFirst(chat); }
     }
+    // (another chat's message waited only behind this one)
+    if (held && u && !this.elsewhere(chat) && this.queued.get(chat)?.length) try { this.retry(chat, u.turn); } catch (e) { this.o.log?.(`[chats] ${chat}: what waited behind a message taken back didn't start (${(e as Error).message})`); }
     if (waits || at >= 0) this.o.onList?.();
     no();
     return "withdrawn";
@@ -1170,7 +1179,7 @@ export class Chats {
    *  (`turnId`, the turn its line names). */
   private queueOrStart(l: ConversationLog, chat: string, m: Msg, how: { steer?: boolean; turnId?: string } = {}): SendResult {
     const text = m.text, t = this.running.get(chat);
-    if (!t && !this.why && !this.stopping) {
+    if (!t && !this.why && !this.stopping && !(m.agent && this.elsewhere(chat))) {
       // (with no turn running, anything still waiting goes first, and this one with it, or after it: a command, and what
       //  comes after one, has another turn)
       this.recheck(chat);
@@ -1741,6 +1750,7 @@ export class Chats {
     for (const [chat, u] of [...this.ungiven]) {
       if (!u.go) continue;
       delete u.go;
+      if (this.elsewhere(chat)) continue;
       this.late(this.logs.get(chat)!);
       if (this.ungiven.has(chat)) this.saidSince(chat);
       try { if (!this.ungiven.has(chat) || !this.retry(chat, u.turn)) this.goesFirst(chat); } catch (e) { this.o.log?.(`[chats] ${chat}: a turn that waited for a sign-in didn't start (${(e as Error).message})`); }

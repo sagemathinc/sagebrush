@@ -583,6 +583,25 @@ for (const how of ["stopped", "killed", "failed"]) {
   ok(JSON.stringify(since(n)) === '["mine","reminder","an early wake","my words"]', "a message after a wake whose install failed: the wake first, in a turn of its own", since(n));
   H.stop();
 }
+{
+  // (another agent chosen while the person's message waits: it goes to that one only as they say so)
+  fresh(); R.status = 404;
+  let H = start("i8b"); const a = H.chats.create("codex"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "for whom I say" }); const turn = await failedTurn(H, a.id); fresh();
+  H.chats.set(a.id, { agent: "claude" });
+  ok(H.chats.send(a.id, { id: "x1", text: "from another chat", from: "tests" }) === "queued", "another agent chosen while a message waits: what another chat sends waits behind it");
+  await sleep(200); const before = !H.chats.isRunning(a.id) && R.asked.length === 0;
+  H.stop(); H = start("i8b"); await sleep(300);
+  ok(before && !H.chats.isRunning(a.id) && R.asked.length === 0 && since(n).length === 0, "…nothing goes, nor after a restart", [before, R.asked, since(n)]);
+  ok(H.chats.retry(a.id, turn) && await until(() => since(n).join().includes("from another chat")), "…both once the person says so", since(n));
+  await quiet(H, a.id);
+  ok(times("for whom I say") === 1 && since(n).join().indexOf("for whom I say") < since(n).join().indexOf("from another chat"), "…once, in their order", since(n));
+  const b = H.chats.create("codex"), m = given().length; R.status = 404;
+  H.chats.send(b.id, { id: "m1", text: "taken back later" }); await failedTurn(H, b.id); H.chats.set(b.id, { agent: "claude" }); fresh();
+  H.chats.send(b.id, { id: "x1", text: "behind it" , from: "tests" }); H.chats.withdraw(b.id, "m1");
+  ok(await until(() => since(m).join().includes("behind it")) && times("taken back later") === 0, "…and the person's taken back: the other chat's goes, alone", since(m));
+  H.stop();
+}
 for (const how of ["stopped", "killed", "an update now"]) {
   // (the person's message behind a wake that waits)
   fresh(); R.limit = 1_000_000;

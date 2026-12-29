@@ -32,5 +32,7 @@ eq("HR-unknown: a program that didn't say isn't passed over for an open model", 
 eq("HR-asking: nor one its host still asks", offerOf(there({ asking: true, installed: false }, null, [model("a")]), undefined, []), { agent: "claude" });
 { const t = there(GONE, {}, [model("a", { key: null })]), w = (c, sized) => lackWords(standingOf(t, c), sized);
   eq("HR-words", [w({ agent: "claude" }), w({ agent: "claude" }, true), w({ agent: "codex" }, true), w({ agent: "open", model: "a" }), lackWords(standingOf(there(IN, null), { agent: "claude" }), true), lackWords(standingOf(there({ installed: false }, null), { agent: "claude" }), true)], ["not installed here", "not installed here (166 MB)", "not signed in", "no key", "", "not installed here"]); }
+{ const t = there(IN, IN, [model("a")]), w = (c) => lackWords(standingOf(t, c));
+  eq("HR-words-gone: an open model that was taken away is said to be; one not chosen yet isn't", [w({ agent: "open", model: "x" }), w({ agent: "open" }), w({ agent: "open", model: "a" })], ["model removed", "", ""]); }
 if (bad) { console.error(`${bad} failed`); process.exit(1); }
 console.log("host-ready: all good");

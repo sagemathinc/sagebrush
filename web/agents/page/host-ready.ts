@@ -9,7 +9,7 @@ import type { Program } from "./host-facts";
 
 export type Offer = { agent: AgentKind; model?: string; effort?: string };
 /** `lacks`: what it hasn't got there ("" when it's ready, null when that isn't known); `size`: what installing it downloads. */
-export type Standing = { lacks: "" | "program" | "sign-in" | "key" | "model" | null; size?: number };
+export type Standing = { lacks: "" | "program" | "sign-in" | "key" | "model" | null; size?: number; /** the model it had isn't there any more */ gone?: true };
 /** `models`: the host's open models; null: not known, or it has none to offer. */
 export type There = { program(agent: "claude" | "codex"): Program | null; models: readonly HostModel[] | null };
 
@@ -17,6 +17,7 @@ export function standingOf(there: There, c: { agent: AgentKind; model?: string }
   if (c.agent === "open") {
     if (!there.models) return { lacks: null };
     const m = there.models.find((x) => x.id === c.model);
+    if (!m && c.model) return { lacks: "model", gone: true };
     return { lacks: !m ? "model" : m.provider === "openrouter" && !m.key ? "key" : "" };
   }
   const p = there.program(c.agent);
@@ -39,6 +40,6 @@ export function offerOf(there: There, last: Offer | undefined, chats: readonly C
 
 /** What it lacks, beside its name ("" when nothing, as far as is known). */
 export function lackWords(s: Standing, sized = false): string {
-  return s.lacks === "program" ? `not installed here${sized && s.size ? ` (${megabytes(s.size)})` : ""}` : s.lacks === "sign-in" ? "not signed in" : s.lacks === "key" ? "no key" : "";
+  return s.lacks === "program" ? `not installed here${sized && s.size ? ` (${megabytes(s.size)})` : ""}` : s.lacks === "sign-in" ? "not signed in" : s.lacks === "key" ? "no key" : s.gone ? "model removed" : "";
 }
 export const megabytes = (n: number) => `${Math.max(1, Math.round(n / 1e6))} MB`;

@@ -578,7 +578,7 @@ let up = false;
 // (nothing at all while the page's modules still load (left.ts ran): what draws isn't there yet, and the start draws it)
 /** what the turn running in the chat shown says of its host, as it was last drawn */
 let lostSaid: string | null = null;
-const redraw = () => { if (!ran) return; offerAgain(); for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = hostAgents.lost(state.current); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
+const redraw = () => { if (!ran) return; offerAgain(); for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = JSON.stringify([hostAgents.lost(state.current), insteadNow()]); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
 
 function listed(l: Live) {
   const first = !l.listed;
@@ -1000,14 +1000,14 @@ const thereOf = (l: Live): There => { const f = factsOf(l.link); return { progra
 const standing = (l: Live | undefined, c: { agent: AgentKind; model?: string }): Standing => (l ? standingOf(thereOf(l), c) : { lacks: null });
 const offer = (l: Live | undefined): Choice => (l ? offerOf(thereOf(l), lastChoice(l.record.id), l.chats.chats) : { agent: "claude" });
 /** The new chats the person hasn't chosen for: what they're offered, as their hosts say what is ready there. Said once, it
- *  stays as they write, for as long as it can answer; a chat's first message goes to what is shown then. */
+ *  stays as they write, and with nothing written for as long as it can answer; a chat's first message goes to what is shown then. */
 function offerAgain() {
   let changed = false;
   for (const d of drafts.values()) {
     const l = live.get(d.host);
     if (!d.offered || !l || d.making || d.made !== undefined || d.thread.entries.length) continue;
     const lacks = standing(l, d.choice).lacks;
-    if (d.offered === "said" && !lacks) continue;
+    if (d.offered === "said" && (!lacks || unsentIn(d.thread.id).trim())) continue;
     const facts = factsOf(l.link), whole = !!l.opens && (facts.old || (["claude", "codex"] as const).every((a) => facts.program(a)?.asking === false)), c = offer(l);
     if (whole && d.offered === "yet") d.offered = "said", changed = true;
     // (what it may do there, and its folder, are the person's, and stay with the agent they were for)
@@ -1031,7 +1031,8 @@ async function create(host: string, project?: string, name?: string) {
   await show(id);
   restored.delete(id);
   keepDrafts();
-  if (state.current === id) editor.focus();
+  // (one that was shown already may be offered another by now)
+  if (state.current === id) { redraw(); editor.focus(); }
 }
 /** A new chat for that host, not shown yet: its id. */
 function blankOn(host: string, project?: string): string {
@@ -1416,6 +1417,8 @@ async function clear(chat: string) {
 }
 const clearable = (id: string) => !drafts.has(id) && !!summaryOf(id)?.last;
 
+/** …as it's said under the last turn of the chat shown (an open model's name comes with its host's list). */
+function insteadNow() { const turn = hostOf(state.current)?.chats.thread(state.current)?.entries.findLast((e) => e.kind === "turn"); return turn?.kind === "turn" ? insteadOf(state.current, turn)?.name : undefined; }
 /** Whose a waiting message will be, the chat's agent chosen anew since the turn that has it (state.ts). */
 function insteadOf(id: string, turn: Turn): { name: string; size?: number } | null {
   const l = hostOf(id), s = summaryOf(id), prep = turn.parts.find((p) => p.kind === "prep"), was = turn.error?.signIn ? AGENT_NAMES[turn.error.signIn.agent] : prep?.kind === "prep" ? prep.program : undefined;
@@ -1557,7 +1560,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
       if (l.chats.changes(id)) void chooseNow(id, c.agent, () => ({ model: c.model, effort: c.effort }));
       chooseDraft(dr, { ...c, install: install || undefined }); keepChoice(dr.host, c); d.close(); redraw(); return;
     }
-    const change = { ...(c.agent !== now.agent ? { agent: c.agent, ...(install ? { install } : {}) } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
+    const change = { ...(c.agent !== now.agent || install ? { agent: c.agent, ...(install ? { install } : {}) } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
     // (a model still being added was chosen before this: then all that is shown here is said)
     if (Object.keys(change).length) { ok.disabled = body.inert = true; const all = l.chats.changes(nowId(id)) ? { ...change, model: c.model ?? "", effort: c.effort ?? "" } : change, e = await l.chats.choose(nowId(id), async () => ((await ensure(l)) ? l.chats.set(nowId(id), all) : "")); if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } keepChoice(l.record.id, c); }
     d.close(); redraw();
@@ -1618,7 +1621,10 @@ async function chooseNow(chat: string, agent: AgentKind, what: (l: Live, c: Choi
     const has: Choice = { agent, model: s.model, effort: s.effort }, w = await what(l, has);
     if (typeof w === "string") return w;
     const change = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v ?? ""]).filter(([k, v]) => v !== (has[k as "model" | "effort"] ?? "")));
-    return Object.keys(change).length ? l.chats.set(id, change) : null;
+    const no = Object.keys(change).length ? await l.chats.set(id, change) : null;
+    // (the next new chat there is offered it)
+    if (no === null) keepChoice(l.record.id, { ...has, ...w });
+    return no;
   });
   if (no) toast(`Not changed: ${no}`, 6000);
   redraw();
