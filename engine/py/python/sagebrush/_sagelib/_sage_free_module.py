@@ -608,6 +608,8 @@ def FreeModule(base, rank, **kwds):
             return module
         if base is _sa().QQ:
             return VectorSpace_QQ(rank)
+        if _ffmat()._nf_ring(base):
+            return VectorSpace(base, rank)
     raise NotImplementedError("FreeModule over %r with options %s is not available in sagebrush yet" % (base, sorted(kwds)))
 
 

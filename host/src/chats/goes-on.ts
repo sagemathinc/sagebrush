@@ -43,6 +43,10 @@ const utc = (t: number) => `${new Date(t).toISOString().slice(0, 16).replace("T"
 export const leftLine = (left: { kind: EndKind; at: number }, person: boolean, given: string, steps: readonly Step[], n: number) => `[From this host, not the person's words: your last turn was cut short at ${utc(left.at)}: ${END_ROW[left.kind]}. The message below came before you could go on with it. ${LOOK} Then go on with that work too${person ? ", unless the person's message here says otherwise" : ""}.]\n`
   + `${steps.length ? stepLines(steps, n, "that turn") : ""}${given}\n\n[End of the earlier turn. The new message follows.]\n\n`;
 
+/** What another turn ends with, when the last one's agent never answered what it was given. did: it had done or said something for
+ *  it in a turn before that. */
+export const unheardText = (given: string, did: boolean, steps: readonly Step[], n: number) => `\n\n[From this host: the earlier request below ${did ? `isn't finished: its turn was cut short, and so was going on with it. ${LOOK} Follow the new message first, then go on with that work` : "didn't reach you and is still unanswered. Follow the new message first"}. Leave out anything it supersedes.]${steps.length ? `\n${stepLines(steps, n, "that turn")}` : ""}${given}`;
+
 /** The first words of the message a turn goes on with (the page knows it by them: host-chats.ts wokenBy). */
 export const GO_ON_HEAD = "[From this host (Sagebrush): your last turn was cut short";
 /** …and all of it. Steps are the last of `begun`. */
