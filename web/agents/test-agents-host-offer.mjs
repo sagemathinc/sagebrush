@@ -98,6 +98,12 @@ try {
   ok(await seen(`/^Open model · Large One/.test(${who})`), "HO-next-again: …also in a page that didn't choose it", await P.ev(who));
   await say("second question");
   ok(await seen(`/maker\\/large answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("second question") === "maker/large" && R.asked.length === 0, "HO-next-runs: its message is answered, with nothing more to choose", [await P.ev(log), toModels("second question")]);
+  // (one chosen in the menu under the message box is the person's: no later offer takes its place)
+  await fresh(); await P.until(`/^Open model · Large One/.test(${who})`);
+  await P.until(`!!document.querySelector("#agent-opts > .om-line")`); await press("#agent-opts > .om-line"); await P.until(`!!document.querySelector(".om-menu")`);
+  await P.ev(`([...document.querySelectorAll(".om-menu button")].find((b) => b.textContent.startsWith("Small One")).click(), true)`); await P.until(`/^Open model · Small One/.test(${who})`);
+  await P.ev(`(localStorage.removeItem("sb-host-chat-choice-v1"), true)`); await fresh(); await sleep(500);
+  ok(/^Open model · Small One/.test(await P.ev(who)), "HO-menu: a model chosen in the menu stays, also when New chat is pressed again", await P.ev(who));
   H.models.remove(Z.id); await P.navigate(`${site}/agents/?speed=20&n=gone`); await P.until(`!!document.querySelector("#threads .thost .conn.on")`); await fresh();
   ok(await seen(`/^Open model · Small One/.test(${who})`), "HO-gone: that one removed there: the one the host still has", await P.ev(who));
 
