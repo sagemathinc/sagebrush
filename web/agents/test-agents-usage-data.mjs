@@ -62,6 +62,28 @@ const turns = [
   ok(apiOf(summed(old(day("", "plan", 3)))) === 3 && summed(old(day("openrouter", "", 3))).spent === 3 && summed(old(day("", "plan", 1), day("", "key", 2))).apart === 3, "an older host doesn't say it of a chat: known where all it has is of one sort, else said to be not known", old(day("", "plan", 1), day("", "key", 2)));
 }
 
+// Costs, unpriced tokens and payment methods are independent, even within one chat.
+{
+  const when = at(2026, 12, 24), turn = (paid, model, input, more) => ({
+    chat: "x", at: when, agent: "x", event: { ...models([model, input, 0, more]), paid },
+  });
+  const { answer, rows } = mineOf([
+    turn("", "m", 10, { cost_usd: 0.03 }), turn("plan", "m", 10, { cost_usd: 0.02 }),
+    turn("", "z/unknown", 11_000, { from: "openrouter" }), turn("plan", "no-price", 9), turn("", "no-price", 4),
+  ], when, when + 1);
+  const [chat] = answer.chats;
+  ok(chat.apart === 0.03 && apiOf(chat) === 0.02 && chat.spent === 0 && rows.find((r) => r.usd === 0.03).apart === 0.03,
+    "unknown payment is separate from a subscription, even for the same model in a chat", chat);
+  ok(chat.paidNone === 11_000 && chat.apartNone === 4 && chat.none === 11_013,
+    "unpriced tokens split independently of known costs", chat);
+  const old = (days, c, split) => partedAnswer({ days, chats: [c], first: when, more: 0, split }).chats[0];
+  const missing = old(rows.filter((r) => r.src), { chat: "x", none: 11_000 }, true);
+  ok(missing.paidNone === 11_000, "older host with only unpriced OpenRouter tokens assigns them to Paid", missing);
+  const mixed = old(rows, { chat: "x", usd: 0.05, none: chat.none }, true);
+  ok(mixed.unclear && mixed.apart === 0.05 && mixed.apartNone === chat.none && apiOf(mixed) === 0,
+    "knowing an older host's charged portion doesn't make its remainder a subscription", mixed);
+}
+
 // ---- the bars
 {
   const day = (d, usd) => ({ day: d, agent: "", model: "", src: "", paid: "", usd, input: 1 });

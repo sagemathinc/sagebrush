@@ -1,22 +1,22 @@
 // What the person's agents used, over all their computers and this browser, for the Usage window (view.ts). Each computer
 // adds up its own chats (usage.get, host/src/verbs/usage.ts); this browser's are added up here, by the same lines
 // (use-sums.ts). Numbers and ids only: a chat's title comes from the page. Nothing of it is kept.
-import { isCharged } from "../../workspace/agent-chat/prices";
+import { atOpenPrice, isCharged, openPriceOf } from "../../workspace/agent-chat/prices";
 import { SUMS, type Kind, type Sums as Counts, usesOf, zero as none0 } from "../../workspace/agent-chat/use-sums";
 import { asker, type Computers } from "../window/computers";
 
 /** This browser, among the places. */
 export const HERE = "";
-/** What was used, and of its `usd`: `spent`, what was charged by the token (prices.ts isCharged), and of that `guess`, what's
- *  an estimate. The rest, usd - spent, is what a subscription's part would have cost through the API: apiOf. The two are
- *  two numbers, shown apart, never as one sum. `apart`: tokens' cost of which it isn't known which it is (an older host). */
-export type Sums = Counts & { spent: number; guess: number; apart: number };
-export const zero = (): Sums => ({ ...none0(), spent: 0, guess: 0, apart: 0 });
-export const apiOf = (s: Sums) => Math.max(0, Math.round((s.usd - s.spent - s.apart) * 1e9) / 1e9);
+/** Of `usd`, `spent` was charged by the token, `apart` has no known payment method or split, and the rest is
+ *  the API price of subscription usage. Split unpriced tokens the same way, independently of dollar amounts. */
+export type Sums = Counts & { spent: number; apart: number; paidNone: number; apartNone: number };
+export const zero = (): Sums => ({ ...none0(), spent: 0, apart: 0, paidNone: 0, apartNone: 0 });
+export const apiOf = (s: Partial<Sums>) => Math.max(0, Math.round(((s.usd ?? 0) - (s.spent ?? 0) - (s.apart ?? 0)) * 1e9) / 1e9);
+export const apiNone = (s: Sums) => s.none - s.paidNone - s.apartNone;
 export type Range = "today" | "7" | "30" | "month" | "all";
 export type DayUse = { day: string } & Kind & Partial<Sums>;
-export type ChatUse = { chat: string; gone?: true; maybeGuess?: true } & Partial<Sums>;
-export type Answer = { days: DayUse[]; chats: ChatUse[]; more: number; first: number | null; reading?: { done: number; total: number }; /** chats whose log couldn't be read there */ unread?: string[]; /** its chats' `spent` is said */ split?: true };
+export type ChatUse = { chat: string; unpriced?: ({ model: string } & Partial<Counts>)[]; gone?: true; maybeGuess?: true; unclear?: true } & Partial<Sums>;
+export type Answer = { days: DayUse[]; chats: ChatUse[]; more: number; first: number | null; reading?: { done: number; total: number }; /** chats whose log couldn't be read there */ unread?: string[]; /** its chats' `spent` is said */ split?: true; /** and apart, paidNone and apartNone */ byPayment?: true };
 /** One place's: what it said, or why there's nothing of it. `old`: its host program is too old to say. */
 export type Place = { id: string; name: string; asking: boolean; answer?: Answer; no?: string; old?: true };
 /** This browser's own chats' turns that used something. */
@@ -34,22 +34,40 @@ export function stretch(range: Range, now = Date.now()): { from: number; to: num
   if (range === "month") return { from: dayAt(`${today.slice(0, 8)}01`), to };
   return { from: dayAt(today, range === "today" ? 0 : range === "all" ? -3650 : 1 - Number(range)), to };
 }
-const ALL = [...SUMS, "spent", "guess", "apart"] as const;
+const ALL = [...SUMS, "spent", "apart", "paidNone", "apartNone"] as const;
 export const add = (x: Sums, y: Partial<Sums>) => { for (const k of ALL) x[k] += y[k] ?? 0; return x; };
-/** A row by kind, with what of it was charged. */
-const parted = <T extends Kind & Partial<Sums>>(d: T): T => (d.usd && d.spent === undefined && isCharged(d.src, d.paid) ? { ...d, spent: d.usd, guess: d.guess ?? (d.src ? 0 : d.usd) } : d);
-/** A computer's answer with that said of its days and its chats (one that doesn't say it of a chat: known where all its
- *  days are of one sort). */
+/** Day and CSV rows each have a single payment method. Older hosts omit `guess` for API keys and extra usage. */
+function parted<T extends Kind & Partial<Sums>>(d: T): T {
+  if (isCharged(d.src, d.paid)) return { ...d, spent: d.usd ?? 0, paidNone: d.none ?? 0, guess: d.guess ?? (d.src ? 0 : d.usd ?? 0) };
+  if (!d.src && d.paid !== "plan") return { ...d, apart: d.usd ?? 0, apartNone: d.none ?? 0 };
+  return d;
+}
+/** For old hosts, infer a chat's missing breakdown only if the corresponding day rows are all of one kind.
+ *  With `split` we know the charged portion, but the remainder can still include an unknown payment method. */
 export function partedAnswer(a: Answer): Answer {
   const days = a.days.map(parted);
-  if (a.split) return { ...a, days };
-  const usd = days.filter((d) => d.usd), charged = usd.filter((d) => isCharged(d.src, d.paid)).length, all = charged > 0 && charged === usd.length;
-  // With no per-chat split, only an all-estimate list gives an exact estimate amount for each chat.
-  const estimated = usd.some((d) => d.guess), entirely = usd.every((d) => d.guess === d.usd);
-  return { ...a, days, chats: !charged ? a.chats : a.chats.map((c): ChatUse => {
-    if (!c.usd) return c;
-    if (!all) return { ...c, apart: c.usd };
-    return { ...c, spent: c.usd, ...(entirely ? { guess: c.usd } : estimated ? { maybeGuess: true } : {}) };
+  if (a.byPayment) return { ...a, days };
+  const usd = days.filter((d) => d.usd), estimated = usd.some((d) => d.guess), entirely = usd.every((d) => d.guess === d.usd);
+  const paid = !a.split && usd.some((d) => d.spent), plan = usd.some((d) => apiOf(d)), unknown = usd.some((d) => d.apart);
+  const unpriced = days.filter((d) => d.none), paidOnly = unpriced.length && unpriced.every((d) => d.paidNone);
+  const planOnly = unpriced.length && unpriced.every((d) => !d.paidNone && !d.apartNone);
+  const unknownOnly = unpriced.every((d) => d.apartNone);
+  return { ...a, days, chats: a.chats.map((chat): ChatUse => {
+    const c = { ...chat }, rest = apiOf(c);
+    if (rest && paid && !plan && !unknown) {
+      c.spent = rest;
+      if (entirely) c.guess = rest;
+      else if (estimated) c.maybeGuess = true;
+    } else if (rest && (paid || unknown)) {
+      c.apart = rest;
+      if (paid || plan) c.unclear = true;
+    }
+    if (c.none && paidOnly) c.paidNone = c.none;
+    else if (c.none && !planOnly) {
+      c.apartNone = c.none;
+      if (!unknownOnly) c.unclear = true;
+    }
+    return c;
   }) };
 }
 export const tokens = (x: Partial<Sums>) => (x.input ?? 0) + (x.read ?? 0) + (x.write ?? 0) + (x.output ?? 0);
@@ -70,9 +88,32 @@ export function mineOf(turns: Iterable<Turn>, from: number, to: number): { answe
       add(x.sums, s); rows.set(key, x);
     }
   }
-  const all: Row[] = [...rows.values()].map(({ row, sums }) => ({ ...row, ...sums, spent: isCharged(row.src, row.paid) ? sums.usd : 0 })), chats = new Map<string, Sums>();
+  const all: Row[] = [...rows.values()].map(({ row, sums }) => parted({ ...row, ...sums })), chats = new Map<string, Sums>();
   for (const r of all) chats.set(r.chat, add(chats.get(r.chat) ?? zero(), r));
-  return { rows: all, answer: { days: all, chats: [...chats].map(([chat, s]) => ({ chat, ...s })), more: 0, first, split: true } };
+  return { rows: all, answer: { days: all, chats: [...chats].map(([chat, s]) => ({ chat, ...s })), more: 0, first, split: true, byPayment: true } };
+}
+
+/** A host never fetches the public price list. It keeps unpriced OpenRouter turns apart by model, including
+ *  in the per-chat breakdown. Use this browser's list for those counts only, never for any reported charge. */
+function withPrice<T extends Partial<Sums>>(s: T, items: ({ model: string } & Partial<Counts>)[]): T {
+  let out = s;
+  for (const r of items) {
+    const none = r.none ?? 0;
+    if (r.usd || (!none && !r.missingSearches) || none !== tokens(r)) continue;
+    const p = openPriceOf(r.model);
+    if (!p) continue;
+    const usd = atOpenPrice({ input_tokens: r.input, output_tokens: r.output, cache_read_tokens: r.read, cache_write_tokens: r.write, searches: r.missingSearches }, p);
+    out = { ...out, usd: (out.usd ?? 0) + usd, spent: (out.spent ?? 0) + usd, guess: (out.guess ?? 0) + usd,
+      none: (out.none ?? 0) - none, paidNone: (out.paidNone ?? 0) - none,
+      missingSearches: (out.missingSearches ?? 0) - (p.search === undefined ? 0 : r.missingSearches ?? 0) };
+  }
+  return out;
+}
+const hostRow = <T extends DayUse>(d: T): T => d.src === "openrouter" ? withPrice(d, [d]) : d;
+export function hostAnswer(a: Answer): Answer {
+  const x = partedAnswer(a);
+  if (!x.byPayment) return x;
+  return { ...x, days: x.days.map(hostRow), chats: x.chats.map((c) => c.unpriced ? withPrice(c, c.unpriced) : c) };
 }
 
 export type UsageOptions = Computers & { mine: () => Iterable<Turn>; changed: () => void };
@@ -90,7 +131,7 @@ export function openUsage(o: UsageOptions) {
     if (g !== gen || places.get(id) !== p) return;
     p.asking = false;
     // (what it last said stays while it can't be reached, and that it can't is said beside it)
-    if ("ok" in a) { p.answer = partedAnswer(a.ok); p.no = undefined; p.old = undefined; } else { p.no = a.no.replace(/\.$/, ""); p.old = a.old; }
+    if ("ok" in a) { p.answer = hostAnswer(a.ok); p.no = undefined; p.old = undefined; } else { p.no = a.no.replace(/\.$/, ""); p.old = a.old; }
     if ("ok" in a && a.ok.reading) { clearTimeout(again); again = setTimeout(() => refresh(), 1500); }
     o.changed();
   }
@@ -124,7 +165,7 @@ export function openUsage(o: UsageOptions) {
         for (let at: number | null = 0; at !== null;) {
           const a: Awaited<ReturnType<typeof call<{ rows: Row[]; next: number | null }>>> = await call(p.id, "usage.rows", { ...s, tz, at }, 30_000);
           if (!("ok" in a)) { not.push(p.name); its.length = 0; break; }
-          its.push(...a.ok.rows.map(parted)); at = a.ok.next;
+          its.push(...a.ok.rows.map((r) => hostRow(parted(r)))); at = a.ok.next;
         }
         rows.push(...its.map((r) => ({ ...r, place: p.name, placeId: p.id })));
       }

@@ -30,8 +30,8 @@ export type PiSpec = { label: string; model: Model<any>; thinking: ThinkingLevel
   onWeb?: (w: WebUse) => void;
   /** a new turn: its searches counted afresh (WEB_TURN_MAX a turn) */
   webTurn?: () => void;
-  /** (OpenRouter) what the last request cost the person, if it said */
-  charged?: number };
+  /** (OpenRouter) the last request's searches and what it cost the person, if it said */
+  searches?: number; charged?: number };
 /** One model request's web searches (OpenRouter's openrouter:web_search server tool): how many, the pages they gave
  *  (its url_citation annotations), and the request's whole cost (tokens and searches), in $ if OpenRouter said. */
 export type WebUse = { searches: number; sources: { url: string; title: string }[]; cost: number | null };
@@ -166,11 +166,11 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   let turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch((o.label ?? o.name ?? o.model).split(" · ")[0], isOR, o.privacy, (m) => (last = m),
-    (body) => { const web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null; return isOR ? (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); } : web; }, () => !o.key());
+    (body) => { const web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null; return isOR ? (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); } : web; }, () => !o.key());
   const spec: PiSpec = {
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
     failure: () => last,
-    stream: ({ maxTokens, temperature }) => (m, ctx, opts) => { last = null; spec.charged = undefined; return api.streamSimple(m, ctx, {
+    stream: ({ maxTokens, temperature }) => (m, ctx, opts) => { last = null; spec.searches = spec.charged = undefined; return api.streamSimple(m, ctx, {
       ...opts, apiKey: o.key() || "none", temperature, maxTokens: Math.max(maxTokens, caps?.maxTokens ?? 0), maxRetries: 0, fetch: f, identity: null as any,
       // (the request as our backend sends it: the model's reasoning settings (Caps), OpenRouter's usage with its cost and
       //  its provider routing by the chat's data policy)
@@ -224,7 +224,7 @@ export type PiRunOpts = RunOpts & {
   onSpeed?: (s: { input: number; output: number; prefillMs: number; decodeMs: number }) => void;
   /** what a request used, as soon as it's over, however it ended (meters.mjs's words for it): its cost only when the
    *  provider says it */
-  onUse?: (u: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; cost_usd?: number }) => void;
+  onUse?: (u: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; searches?: number; cost_usd?: number }) => void;
 };
 /** How many identical calls in a row pause a run with no step cap (William, Dec 20: one cheap guard, never a silent end). */
 export const REPEAT_PAUSE = 5;
@@ -324,7 +324,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       const charged = spec.charged ?? (u?.cost?.totalFromProvider ? u.cost.total : undefined);
       tokensIn += pin; tokensOut += u?.output ?? 0; cost += charged ?? 0;
       // (pi-ai writes 0 for the thinking and the cache a provider says nothing of: those are left out)
-      if (pin || u?.output || charged) o.onUse?.({ input_tokens: u?.input ?? 0, output_tokens: u?.output ?? 0, ...(u?.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u?.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u?.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(charged !== undefined ? { cost_usd: charged } : {}) });
+      if (pin || u?.output || spec.searches || charged !== undefined) o.onUse?.({ input_tokens: u?.input ?? 0, output_tokens: u?.output ?? 0, ...(u?.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u?.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u?.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(spec.searches ? { searches: spec.searches } : {}), ...(charged !== undefined ? { cost_usd: charged } : {}) });
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
       const usage: Usage = { prompt_tokens: pin, completion_tokens: u?.output, cost: charged };
       const ms = Math.round((m as any).durationMs ?? performance.now() - turnStart);
@@ -487,7 +487,7 @@ export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; tempe
     const out = createAssistantMessageEventStream();
     const msg = (content: AssistantMessage["content"], stopReason: AssistantMessage["stopReason"], usage: Usage, errorMessage?: string): AssistantMessage => ({
       role: "assistant", content, api: model.api, provider: model.provider, model: model.id, stopReason, timestamp: Date.now(), ...(errorMessage ? { errorMessage } : {}),
-      usage: { input: usage.prompt_tokens ?? 0, output: usage.completion_tokens ?? 0, cacheRead: 0, cacheWrite: 0, totalTokens: (usage.prompt_tokens ?? 0) + (usage.completion_tokens ?? 0), cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: usage.cost ?? 0 } },
+      usage: { input: usage.prompt_tokens ?? 0, output: usage.completion_tokens ?? 0, cacheRead: 0, cacheWrite: 0, totalTokens: (usage.prompt_tokens ?? 0) + (usage.completion_tokens ?? 0), cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: usage.cost ?? 0, totalFromProvider: usage.cost !== undefined } },
     } as AssistantMessage);
     void (async () => {
       const tools = getCurrentTools(ctx.messages);
@@ -511,11 +511,14 @@ export function jsonStepStreamFn(backend: Backend, o: { maxTokens: number; tempe
           say("assistant", JSON.stringify(tc ? { thought: text, tool: tc.name, args: tc.arguments } : { thought: "", tool: "final", args: { answer: text } }));
         } else if (m.role === "toolResult") say("user", `Result of ${m.toolName}${m.isError ? " (error)" : ""}:\n${m.content.map((c) => (c.type === "text" ? c.text : "[a picture]")).join("\n")}`);
       }
-      const usage: Usage = { prompt_tokens: 0, completion_tokens: 0, cost: 0 };
+      const usage: Usage = { prompt_tokens: 0, completion_tokens: 0 };
       try {
         for (let tries = 0; ; tries++) {
           const r = await backend.chat(o.keepResults !== undefined || o.budgetChars !== undefined ? fitMsgs(msgs, o.keepResults, o.budgetChars, current > 0 ? current : undefined) : msgs, { schema: stepSchema(specs), maxTokens: Math.max(o.maxTokens, opts?.maxTokens ?? 0), temperature: o.temperature, signal: opts?.signal ?? new AbortController().signal });
-          usage.prompt_tokens! += r.usage?.prompt_tokens ?? 0; usage.completion_tokens! += r.usage?.completion_tokens ?? 0; usage.cost! += r.usage?.cost ?? 0;
+          usage.prompt_tokens! += r.usage?.prompt_tokens ?? 0; usage.completion_tokens! += r.usage?.completion_tokens ?? 0;
+          // Only a charge reported for every attempt is the cost of the whole step. A reported zero counts too.
+          const c = r.usage?.cost;
+          usage.cost = c !== undefined && Number.isFinite(c) && c >= 0 && (!tries || usage.cost !== undefined) ? (usage.cost ?? 0) + c : undefined;
           o.onReply?.(r);
           const p = parseStep(r.content, specs);
           if ("error" in p) { if (tries < 2) { msgs.push({ role: "assistant", content: r.content }, { role: "user", content: p.error }); continue; } throw new Error(`no valid step: ${p.error}`); }

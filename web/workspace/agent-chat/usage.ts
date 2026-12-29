@@ -5,7 +5,7 @@ import { PROMPT_TIERS } from "./meters.mjs";
 
 /** The counts of one model, or of the part of them that went with long prompts. */
 export type Counts = { input_tokens?: number; output_tokens?: number; cache_read_tokens?: number; cache_write_tokens?: number; cache_write_1h_tokens?: number };
-export type ModelUse = Counts & { model?: string; effort?: string; by?: "subagent"; from?: UseFrom; thinking_tokens?: number; searches?: number; cost_usd?: number; /** what it came to by the prices of the day, and which those were (prices.ts) */ est_usd?: number; prices?: string; big?: Record<string, Counts> };
+export type ModelUse = Counts & { model?: string; effort?: string; by?: "subagent"; from?: UseFrom; thinking_tokens?: number; searches?: number; missingSearchPrice?: true; cost_usd?: number; /** what it came to by the prices of the day, and which those were (prices.ts) */ est_usd?: number; prices?: string; big?: Record<string, Counts> };
 /** Where an open model ran: OpenRouter, an endpoint of the person's own, or this browser. None: the agent's own service. */
 export type UseFrom = "openrouter" | "own" | "browser";
 /** How a turn was paid for, where its program says: "plan", the person's subscription; "extra", its paid extra usage; "key",
@@ -29,7 +29,7 @@ export function modelsOf(v: unknown): ModelUse[] {
     return {
       ...(typeof x.model === "string" && MODEL_RE.test(x.model) ? { model: x.model } : {}), ...(typeof x.effort === "string" && EFFORT_RE.test(x.effort) ? { effort: x.effort } : {}),
       ...(x.by === "subagent" ? { by: x.by } : {}), ...(FROM.includes(x.from) ? { from: x.from as UseFrom } : {}), ...counts(x),
-      ...(count(x.thinking_tokens) ? { thinking_tokens: x.thinking_tokens } : {}), ...(count(x.searches) ? { searches: x.searches } : {}), ...(count(x.cost_usd) && x.cost_usd < 1e6 ? { cost_usd: x.cost_usd } : {}),
+      ...(count(x.thinking_tokens) ? { thinking_tokens: x.thinking_tokens } : {}), ...(count(x.searches) ? { searches: x.searches } : {}), ...(x.missingSearchPrice === true ? { missingSearchPrice: true as const } : {}), ...(count(x.cost_usd) && x.cost_usd < 1e6 ? { cost_usd: x.cost_usd } : {}),
       ...(count(x.est_usd) && x.est_usd < 1e6 && typeof x.prices === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.prices) ? { est_usd: x.est_usd, prices: x.prices } : {}),
       ...(Object.keys(big).length ? { big } : {}),
     };

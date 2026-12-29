@@ -25,6 +25,8 @@
 .win .use-col { flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end; justify-content: center; gap: 1px; }
 .win .use-bar { display: block; width: 100%; max-width: 24px; background: #2a78d6; border-radius: 4px 4px 0 0; }
 .win .use-bar.paid { background: #d95f18; }
+.win .use-bar.apart, .win .use-key.apart::before { background: #867597; }
+.win .use-col.on .use-bar.apart { background: #614975; }
 .win .use-col.on { background: linear-gradient(#0000000d, #0000000d); } .win .use-col.on .use-bar { background: #1c5cab; } .win .use-col.on .use-bar.paid { background: #b04a0f; }
 .win .use-days { display: flex; gap: 2px; padding-left: 52px; margin-top: 5px; height: 16px; font-size: 11.5px; line-height: 16px; color: var(--muted); }
 .win .use-days span { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
@@ -35,6 +37,8 @@
 .win .use-table tbody tr:last-child td { border-bottom: 0; }
 .win .use-table small { color: var(--muted); font-size: 12.5px; }
 .win .use-table.chats { table-layout: fixed; } .win .use-table.chats :is(th, td) { width: 96px; overflow: hidden; text-overflow: ellipsis; } .win .use-table.chats tr > :first-child { width: auto; white-space: nowrap; }
+.win .use-apart { display: block; white-space: normal; }
+.win .use-bound { white-space: normal; }
 .win .use-chat { border: 0; background: none; padding: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .win .use-chat:hover { text-decoration-color: currentColor; }
 .win .use-gone { color: var(--muted); }

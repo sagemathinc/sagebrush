@@ -115,7 +115,7 @@ try {
   // ---- this browser's own chats: one of a model here, one with a cost
   await go(`${origin}/agents/?speed=20&setup=1`);
   const own = (id, title, agent, models, more) => ({ id, title, entries: [{ kind: "user", id: `u-${id}`, text: "hello", time: START - 1000 }, { kind: "turn", turn_id: `t-${id}`, state: "completed", outcome: "completed", parts: [], tools: {}, attention: {}, started: START - 900, finished: START, agent, usage: { input_tokens: 5, output_tokens: 5 }, models, ...more }], artifacts: [], applied_seq: 0 });
-  const threads = [own("t-free", "Here and free", "Open model", [{ model: "qwen3-4b", from: "browser", input_tokens: 2000, output_tokens: 300 }]), own("t-odd", "An odd model", "Codex", [{ model: "made-up-9", input_tokens: 700, output_tokens: 77 }]),
+  const threads = [own("t-free", "Here and free", "Open model", [{ model: "qwen3-4b", from: "browser", input_tokens: 2000, output_tokens: 300 }]), own("t-odd", "An odd model", "Codex", [{ model: "made-up-9", input_tokens: 700, output_tokens: 77 }], { paid: "plan" }),
     own("t-open", "On OpenRouter", "Open model", [{ model: "tiny/one", from: "openrouter", input_tokens: 1e6, output_tokens: 1e5, cost_usd: 0.31 }]), own("t-before", "From before", "Open model", [{ model: "tiny/one", from: "openrouter", input_tokens: 2e6, cache_read_tokens: 1e6, output_tokens: 1e6 }]), { id: "t-none", title: "Nothing in it", entries: [], artifacts: [], applied_seq: 0 }];
   await ev(`(localStorage.clear(), sessionStorage.clear(), localStorage.setItem("sb-ui", "next"), true)`);
   await go(`${origin}/agents/?speed=20&next=1`);
@@ -201,6 +201,75 @@ try {
   }
   await zone("UTC");
 
+  // Exercise the built Usage window with a charge-only day, an older host without a split and
+  // a host that could price its OpenRouter tokens but not the searches.
+  await clock();
+  const turn = (chat, model, paid, at = START - DAY) => ({ chat, agent: "x", at, event: { models: [model], paid } });
+  const localTurns = [
+    turn("charge", { model: "tiny/one", from: "openrouter", input_tokens: 0, output_tokens: 0, cost_usd: 0.03 }, "", START),
+    turn("unknown", { model: "z/unknown", from: "openrouter", input_tokens: 10_000, output_tokens: 1000 }),
+    turn("both", { model: "other", input_tokens: 1, cost_usd: 0.03 }),
+    turn("both", { model: "other", input_tokens: 1, cost_usd: 0.02 }, "plan"),
+  ];
+  const day = { day: "2026-12-24", agent: "x", model: "z/one", src: "openrouter", paid: "", input: 1 };
+  const search = { ...day, usd: 0.14, guess: 0.14, missingSearches: 2 };
+  const answers = {
+    legacy: { days: [{ ...day, usd: 0.2 }, { ...day, src: "", paid: "plan", usd: 0.4 }], chats: [{ chat: "mixed", usd: 0.6, input: 2 }] },
+    recent: { days: [search], chats: [{ chat: "search", spent: search.usd, ...search }], split: true, byPayment: true },
+  };
+  await ev(`(async () => {
+    const { openUsage, mountUsage } = await import("${origin}/agents/usage.js"), answers = ${J(answers)};
+    const usage = openUsage({
+      hosts: () => Object.keys(answers).map((id) => ({ id, name: id })),
+      link: ({ id }) => ({ client: { call: async (method) => ({ result: method === "usage.get"
+        ? { ...answers[id], more: 0, first: ${START} }
+        : { rows: answers[id].days.map((r) => ({ ...r, chat: answers[id].chats[0].chat })), next: null } }) } }),
+      mine: () => ${J(localTurns)}, changed: () => view.changed(),
+    });
+    const view = mountUsage({ usage, title: (_, chat) => chat, openChat() {} });
+    view.open();
+  })()`);
+  const lastDay = async () => {
+    await ev(`document.querySelector("${D} .use-plot")?.focus()`);
+    await arrow("End");
+    return line();
+  };
+  await pick("legacy");
+  const legacy = await table("chats");
+  ok("US-old-split", (await text(PAID)) === "$0.20" && (await text(API)) === "About $0.40" &&
+    legacy.some((r) => r[0].includes("split unknown") && !r.join().includes("$0.60")),
+    "older host with a mixed chat shows separate totals and flags the unknown split", legacy);
+  await pick("recent");
+  const searchDay = await lastDay();
+  ok("US-search-bound", (await text(PAID)) === "At least $0.14" && searchDay.includes("paid at least $0.14") &&
+    (await table("models"))[0]?.[4] === "at least ≈$0.14" && (await table("chats"))[0]?.[2] === "at least ≈$0.14",
+    "unpriced searches make the paid estimate a lower bound everywhere", [searchDay, await text(D)]);
+  await pick("");
+  const localChats = await table("chats"), localModels = await table("models");
+  ok("US-no-price", [localChats, localModels].every((l) => l.some((r) => r[0].includes("unknown") && r.at(-2) === "not known" && r.at(-1) === "–")),
+    "unpriced OpenRouter tokens are unknown under Paid for the model and chat", [localChats, localModels]);
+  ok("US-no-method", (await text(API)) === "About $0.02" && (await text(`${D} .use-head`)).includes("Payment unknown · $0.03") &&
+    [localChats, localModels].every((l) => l.some((r) => r[0].includes("Payment unknown · $0.03") && r.at(-1) === "$0.02")),
+    "only explicit subscription use contributes to API price", await text(D));
+  const chargeDay = await lastDay();
+  await press("range today");
+  ok("US-charge", chargeDay.includes("paid $0.03, 0 tokens") && (await text(PAID)) === "$0.03" && (await table("chats"))[0]?.[2] === "$0.03" &&
+    await ev(`document.querySelector('${D} [data-key="csv"]').disabled === false`),
+    "a charge with no token counts appears in Usage and can be downloaded", [chargeDay, await text(D)]);
+  await press("range 7"); await pick("*");
+  await press("csv");
+  let sample;
+  for (let i = 0; i < 100 && !sample; i++) { sample = readdirSync(downs).find((f) => f.endsWith(".csv")); await sleep(50); }
+  const sampleRows = sample ? readFileSync(join(downs, sample), "utf8").split("\r\n").map((r) => r.split(",")) : [];
+  ok("US-payment-file", sampleRows[0]?.[18] === "US dollars with unknown payment method" &&
+    sampleRows.some((r) => r[2] === "both" && r[7] === "unknown" && r[14] === "0" && r[16] === "0" && r[18] === "0.03") &&
+    sampleRows.some((r) => r[2] === "both" && r[7] === "plan" && r[16] === "0.02") &&
+    sampleRows.some((r) => r[2] === "charge" && r[14] === "0.03") &&
+    sampleRows.some((r) => r[2] === "search" && r[15] === "0.14" && r[19] === "2" && r[20] === "at least"),
+    "CSV separates unknown payments and distinguishes a lower bound from a complete estimate", sampleRows);
+  if (sample) rmSync(join(downs, sample));
+  await press("close"); await until(`!document.querySelector("${D}")`);
+
   // ---- with the hosts
   for (const h of [H, H2]) {
     await go(`${origin}/agents/?speed=20&p=${h === H ? 1 : 2}#${h.transport.pairing().query}`);
@@ -254,7 +323,7 @@ try {
   ok("US-file-said", await seen(`/^\\d+ rows in usage-.*csv/.test(document.querySelector("${D} .win-said").innerText)`), "Download says what's in it", await text(`${D} .win-said`));
   let file; for (let i = 0; i < 100 && !file; i++) { file = readdirSync(downs).find((f) => f.endsWith(".csv")); await sleep(50); }
   const rows = file ? readFileSync(join(downs, file), "utf8").trim().split("\r\n") : [];
-  ok("US-file", rows[0]?.startsWith("day,place,chat,title,agent,model") && [[-2, total], [-4, paid]].every(([i, x]) => Math.abs(rows.slice(1).reduce((s, r) => s + Number(r.split(",").at(i)), 0) - x) < 0.02) && rows.some((r) => r.includes(",Here and free,")) && rows.some((r) => r.includes(",lab box,")), "…each day, chat and model, what was paid and the API price each coming to the same", [rows.length, rows[1], total, paid]);
+  ok("US-file", rows[0]?.startsWith("day,place,chat,title,agent,model") && [[16, total], [14, paid]].every(([i, x]) => Math.abs(rows.slice(1).reduce((s, r) => s + Number(r.split(",").at(i)), 0) - x) < 0.02) && rows.some((r) => r.includes(",Here and free,")) && rows.some((r) => r.includes(",lab box,")), "…each day, chat and model, what was paid and the API price each coming to the same", [rows.length, rows[1], total, paid]);
 
   // (another computer of the same name: a chat's title is still found)
   const called = (from, to) => ev(`(() => { for (const k of Object.keys(localStorage)) if (localStorage[k].includes(${J(H2.transport.keys.id)}) && localStorage[k].includes(${J(`"${from}"`)})) { const l = JSON.parse(localStorage[k]); for (const r of l) if (r.id === ${J(H2.transport.keys.id)}) r.name = ${J(to)}; localStorage[k] = JSON.stringify(l); return true; } return false; })()`);

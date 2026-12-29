@@ -20,7 +20,7 @@ const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCA
 const { contextNote } = await import("./context-note.ts");
 const { fitMsgs, NEW_MESSAGE, SUMMARY_END } = await import("./pi-harness.ts");
 const { scrubSecrets } = await import("./core-backends.ts");
-const { piOpenAI, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
+const { piOpenAI, piOverBackend, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
 
 let failures = 0;
@@ -46,12 +46,34 @@ async function stand(answer) {
   return s;
 }
 const usage0 = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-const runFor = async (spec, session, ms) => {
+const runFor = async (spec, session, ms, onUse) => {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), ms);
-  try { return await runAgentPi(spec, { async call() { return { text: "" }; } }, "again", { maxSteps: 50, maxTokens: 100, temperature: 0, signal: ac.signal, specs: [], system: "s", session }); }
+  try { return await runAgentPi(spec, { async call() { return { text: "" }; } }, "again", { maxSteps: 50, maxTokens: 100, temperature: 0, signal: ac.signal, specs: [], system: "s", session, onUse }); }
   finally { clearTimeout(t); }
 };
+
+// ---- a JSON backend's charge survives the trip through Pi, including an explicit zero
+for (const cost of [0.02, 0]) {
+  const used = [];
+  const backend = { label: "test", async chat() { return { content: JSON.stringify({ thought: "", tool: "final", args: { answer: "ok" } }), usage: { prompt_tokens: 10, completion_tokens: 1, cost } }; } };
+  const r = await runFor(piOverBackend(backend, "m"), [], 3000, (u) => used.push(u));
+  ok(r.answer === "ok" && r.cost === cost && r.steps[0]?.usage?.cost === cost && used[0]?.cost_usd === cost, `a backend's $${cost} charge reaches the run, the step and the meter`, { steps: r.steps, used });
+}
+
+// ---- a search belongs to the request that made it, even if the model needs another request to answer
+{
+  const used = [];
+  const s = await stand((n) => {
+    const chunk = (delta, finish_reason, usage) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }], usage })}\n\n`;
+    const usage = { prompt_tokens: 1000, completion_tokens: 100, ...(n === 1 ? { server_tool_use_details: { web_search_requests: 2 } } : { cost: 0.001 }) };
+    return { status: 200, sse: chunk({ role: "assistant", content: n === 1 ? "" : "ok" }, null) + chunk({}, "stop", usage) + "data: [DONE]\n\n" };
+  });
+  const spec = piOpenAI({ base: s.base, key: () => "sk-test", model: "m", openrouter: true, web: () => true });
+  const r = await runFor(spec, [], 3000, (u) => used.push(u));
+  ok(r.answer === "ok" && used.length === 2 && used[0].searches === 2 && used[0].cost_usd === undefined && used[1].searches === undefined && used[1].cost_usd === 0.001, "two searches in the first request, none in the next", used);
+  s.close();
+}
 
 // ---- a refused request naming "reasoning": asked once more without any reasoning field, then its error stands
 {
