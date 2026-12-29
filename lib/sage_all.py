@@ -2952,7 +2952,7 @@ def _QQ_exact(x, d=None):
 
 
 from _sage_lang import (RealNumber, ellipsis_range, ellipsis_iter, symbolic_expression,
-                        SymbolicFunction, _install_int_methods, _CallableInt)
+                        SymbolicFunction, _install_int_methods, _CallableInt, ints_apart as _ints_apart)
 
 
 from _sage_lang import _RealField, _RealBig
@@ -5280,7 +5280,8 @@ def _dl_group(x, operation, identity, inverse, op):
             raise ValueError("in order to specify custom identity/inverse/op, operation must be 'other'")
         mul = operation in _DL_MUL_NAMES
         # CPython's plain numerics do not acquire Sage's parent methods.
-        P = type(x) if _Integer is not None and type(x) in (int, float, complex) else parent(x)
+        python = type(x) is int and _ints_apart() or type(x) in (float, complex) and _Integer is not None
+        P = type(x) if python else parent(x)
         if P is ZZ or P is QQ:
             identity = P(1 if mul else 0)
         else:
@@ -5532,7 +5533,7 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
     if bounds:
         lb, ub = map(Integer, bounds)
     exact_scalar = isinstance(base, Rational) or (isinstance(base, int) and
-                                                (_Integer is None or isinstance(base, _Integer)))
+                                                (not _ints_apart() or isinstance(base, _Integer)))
     if ord is None:
         if op is _operator.add:
             ord = (_ex().Infinity if base else 1) if exact_scalar else base.additive_order()
