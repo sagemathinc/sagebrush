@@ -299,11 +299,17 @@
     row?.classList.add("on");
     const to = row ? row.dataset.was : "";
     // (the chat shown already, or New chat again: on with what's typed)
-    const on = () => { if (!home && !over()) ta.focus({ preventScroll: true }); };
-    if (to === at) { setTimeout(on); return; }
+    // (at Home there's no box in sight: a new chat's words wait in it all the same, out of sight till the page is there)
+    const on = () => {
+      if (over() || (home && row)) return;
+      if (home && ta.parentElement !== root) { root.append(ta); ta.style.cssText = "position: fixed; top: 0; left: 0; width: 50%; opacity: 0; pointer-events: none; z-index: -1"; }
+      ta.focus({ preventScroll: true });
+    };
+    if (to === at) { if (home) on(); setTimeout(on); return; }
     at = to; F.send = null;
     ta.value = begin(); fit();
-    if (!home && !over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
+    if (home) { on(); setTimeout(on); }
+    else if (!over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
   }, true);
   // (left before the page was there: the words typed are the chat's draft. Where another tab has saved a newer one since,
   //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till

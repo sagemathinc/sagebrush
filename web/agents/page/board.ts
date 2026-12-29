@@ -14,7 +14,7 @@ import { over } from "./left";
 import { keepPlace } from "./read-place";
 import { md, renderThread, typeset } from "./render";
 import { state } from "./session";
-import { sayTitle } from "./sidebar";
+import { renderSidebar, sayTitle } from "./sidebar";
 import { openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -94,7 +94,7 @@ function hide(say = true) {
   if (say) syncPlaceUrl();
   // (the chat behind it is seen again: its turn is read now. Not where the same click goes on to another chat, or Home)
   const chat = state.current;
-  setTimeout(() => { if (!boardPlace.on && !fileMode && state.current === chat) renderThread(); });
+  setTimeout(() => { if (!boardPlace.on && !fileMode && state.current === chat) { renderThread(); renderSidebar(); } });
 }
 let under: string | null = null;
 boardPlace.hide = hide;
