@@ -2773,6 +2773,8 @@ def _set(items, universe=None, derived=False, pos=None):
             items = _share_universe(_unified(_ff_universe(items, "{ ... }", "set", pos), "set"))
     m = MSet(_set_universe(_as_inferred(items, inf), pos), "set", universe)
     if universe is None:
+        if inf is _NOINF and len(m.keys) < len(items) and any(isinstance(v, (MReal, _MComplex, MTuple, MSeq, MSet)) for v in items):
+            _more().keep_reals(m, items)
         m._inf = inf
         if not items and not derived:
             m._null = True  # (written empty, {} or an empty comprehension: no universe)
@@ -2792,6 +2794,8 @@ def _iset(items, universe=None, derived=False, pos=None):
             items = _share_universe(_unified(_ff_universe(items, "{ ... }", "indexed"), "indexed"))
     m = MSet(_set_universe(_as_inferred(items, inf)), "indexed", universe)
     if universe is None:
+        if inf is _NOINF and len(m.keys) < len(items) and any(isinstance(v, (MReal, _MComplex, MTuple, MSeq, MSet)) for v in items):
+            _more().keep_reals(m, items)
         m._inf = inf
         if not items and not derived:
             m._null = True  # (written empty, {} or an empty comprehension: no universe)
@@ -2815,6 +2819,8 @@ def _mset(items, universe=None, derived=False, pos=None):
         items = _matalg().multiset_items(given, items, inf, pos)
     m = MSet(_set_universe(items), "multi", universe)
     if universe is None:
+        if inf is _NOINF and len(m.keys) < len(items) and any(isinstance(v, (MReal, _MComplex, MTuple, MSeq, MSet)) for v in items):
+            _more().keep_reals(m, items)
         m._inf = inf
         if not items and not derived:
             m._null = True  # (written empty, {} or an empty comprehension: no universe)
@@ -7396,8 +7402,10 @@ def _in(x, s, pos=None, op="in"):
     if _MCoeffPoly and isinstance(x, _MCoeffPoly) and isinstance(x.R.base, _NFField) and isinstance(s, MRange):
         c = _rational(x.cs[0]) if len(x.cs) == 1 else None if x.cs else 0
         return _int(c) and _in_range(c, s)
-    if isinstance(x, (MReal, _MComplex, MTuple, MSeq, MSet)) and isinstance(s, (MSeq, MRange, MSet)) and _more().number_apart(x, s):
-        return False
+    if isinstance(x, (MReal, _MComplex, MTuple, MSeq, MSet)) and isinstance(s, (MSeq, MRange, MSet)):
+        x = _more().number_place(x, s)
+        if x is _NOCOERCE:
+            return False
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
         if type(x) is int and x == 0 and _matalg().not_square(U, _witness_elt(s)):

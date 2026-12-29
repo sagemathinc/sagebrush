@@ -100,6 +100,26 @@ test("a real or complex number in collections of several rings, and scalars of a
     ["[C!1] in {{1}};", "Runtime error in 'in': No valid universe containing all elements"],
     ["[[1.0]] in [[[1/1]]], [[1.0]] in [[[1]]], [{1.0}] in [[{1/1}]];", "false true false"],
     ["[1.0] in [[z^0],[z]], [2.0] in [[x],[2.0]];", "true true"],
+    // (a real or complex number first, in the middle and last, with polynomials and integers: the order never counts)
+    ["S := [1.0,x,0]; 1.0 in S, 1.0 in Reverse(S), 1.0 in {1.0,x,0}, 1.0 in {@1.0,x,0@}, 2.0 in S;", "true true true true false"],
+    ["S := [x,1.0,0]; 1.0 in S, 1.0 in Reverse(S), 1.0 in {x,1.0,0}, 1.0 in {@x,1.0,0@}, 2.0 in S;", "true true true true false"],
+    ["S := [x,0,1.0]; 1.0 in S, 1.0 in Reverse(S), 1.0 in {x,0,1.0}, 1.0 in {@x,0,1.0@}, 2.0 in S;", "true true true true false"],
+    ["S := [0,1.0,x]; 1.0 in S, 1.0 in Reverse(S), 1.0 in {0,1.0,x}, 1.0 in {@0,1.0,x@}, 2.0 in S;", "true true true true false"],
+    ["S := [0,x,1.0]; 1.0 in S, 1.0 in Reverse(S), 1.0 in {0,x,1.0}, 1.0 in {@0,x,1.0@}, 2.0 in S;", "true true true true false"],
+    ["1.0 in {1,1.0,x}, 1.0 in {x,1,1.0}, 1.0 in {@1,x,1.0@}, 1.0 in {*1,1.0,x*}, [1.0] in {[1],[1.0],[x]}, #{1,1.0,x};", "true true true true true 2"],
+    ["C!1 in [x,0,1.0], C!2 in {z,0,1.0}, C.1 in [x,0,1.0], [C!1] in [[x],[1.0]], <C!1> in [<x>,<1.0>], <C.1> in [<x>,<1.0>];", "true false false true true false"],
+    ["S := [1/1,x,1/2]; 1.0 in S, C!1 in S, 1/2 in S; S := {1,x}; 1.0 in S, C!1 in S, 1 in S;", "false false true false false true"],
+    ["T := {x,0,1.0}; U := {x,1.0,0}; T eq U, 1.0 in T, 1.0 in U;", "true true true"],
+    ["S := [[x],[0],[1.0]]; S[3] in S, S[3] in Reverse(S), [1.0] in {[x],[0],[1.0]}, [1.0] in {[1.0],[0],[x]};", "true true true true"],
+    ["S := [<x,1>,<0,1>,<1.0,1>]; S[3] in S, S[3] in Reverse(S);", "true true"],
+    ["1.0 in [z^0,z,1], 1.0 in {1,z}, 1.0 in {z,1}, C!1 in [1,z], C!1 in [z,1];", "true true true false false"],
+    ["S := [0,x]; T := [x,0]; 1.0 in S, 1.0 in T, 1.0 in {0,x}, 1.0 in {x,0}, C!1 in {0,z};", "false false false false false"],
+    ["S := [z,0,1.0]; 1.0 in S, 1.0 in Reverse(S), 1.0 in [0,z,1], 1.0 in [1,0,z];", "true true true true"],
+    ["S := [GF(5)|1,0]; 1 in S, 1.0 in [GF(5)!1,0,1];", "Runtime error in 'in': No valid universe containing all elements"],
+    ["S := [x,0,GF(5)!1];", "Runtime error in [ ... ]: No valid universe containing all elements"],
+    ["A := {{},{1.0}}; B := {{1.0},{}}; T := {{},{Q|1}}; A eq B, A in [T], B in [T], A in {T}, B in {T};", "true false false false false"],
+    ["A := {{},{1.0}}; B := {{1.0},{}}; A in [{{},{1}}], B in [{{},{1}}], A in [{{1},{}}], B in [{{1},{}}];", "true true true true"],
+    ["A := [[],[1.0]]; B := [[1.0],[]]; A in [[[],[Q|1]]], B in [[[Q|1],[]]], A in [[[],[1]]], B in [[[1],[]]];", "false false true true"],
   ];
   const first = "C := ComplexField(10); Q := Rationals(); PZ<z> := PolynomialRing(Integers()); P<x> := PolynomialRing(Q);\n";
   const r = spawnSync(process.execPath, [CLI, "--magma"], { input: first + list.map(([s]) => `${s}\n"--";\n`).join(""), encoding: "utf8", timeout: WALL(120000) });
