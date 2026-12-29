@@ -274,7 +274,7 @@ export function startHost(o: HostOptions) {
   const hostKeys = loadKeys(o.dir, log);
   const person = withSigned(openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log }), global);
   const globalBoard = bridgeBoard({ global, board: () => board, me: globalMe, log });
-  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], whoseWas: (h) => messages?.whoseWas(h), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], whoseWas: (h) => messages?.whoseWas(h), nameOf: (chat) => messages?.handleOf(chat), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
   globalBoard.start();
   const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
@@ -410,8 +410,10 @@ export function startHost(o: HostOptions) {
     // (an open model's agent reads other chats only by the person's choice for that model)
     const mayRead = (chat: string) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); };
     const word = openWord({ get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, word: (link, from, to) => word.look(link, [from, to]), alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, onRenamed: () => board.follow(), word: (link, from, to) => word.look(link, [from, to]), alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages;
+    // (…also what couldn't be written as one was renamed)
+    board.follow();
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
     shared = globalNotes.shared;

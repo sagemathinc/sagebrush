@@ -169,6 +169,16 @@ export function openPerson(o: PersonOptions) {
       put(next);
       return { ok: true, post: next };
     },
+    /** Those that still hold say whom they're for by the names those agents have now: it's the same post, for the same
+     *  ones. (An earlier host knows them by nothing else.) nameOf: a conversation's name now. The threads it changed. */
+    follow(nameOf: (conversation: string) => string | undefined): PersonPost[] {
+      const l = [...posts.values()].flatMap((p) => { const to = !p.ended && !p.doubt && p.for?.length === p.to.length ? p.for.map((c, i) => nameOf(c) ?? p.to[i]) : p.to; return to.some((h, i) => h !== p.to[i]) ? [{ ...p, to }] : []; });
+      if (!l.length || stuck) return [];
+      const next = new Map(posts);
+      for (const p of l) next.set(p.id, p);
+      save(next);
+      return l;
+    },
     /** One in doubt, as it reads now, is the person's after all; or one by a device no longer paired still holds, now by this one. */
     keep(id: string, by: Device, again = false, whose?: string[]): R<{ post: PersonPost }> {
       const why = blocked(by), p = posts.get(id);

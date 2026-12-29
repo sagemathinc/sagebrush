@@ -91,6 +91,8 @@ export type BoardOptions = {
   agentsNamed?: (handle: string, scope: string) => readonly string[];
   /** whose a handle was before handles could change: whom a post from then is for */
   whoseWas?: (handle: string) => string | undefined;
+  /** what a conversation's agent is called now */
+  nameOf?: (conversation: string) => string | undefined;
   /** the host's own secrets: a post carrying one is refused; one shorter than 16 characters is masked in it */
   known?: () => readonly string[];
   /** a conversation stopped for posting too much: the person is told, in it */
@@ -600,15 +602,19 @@ export function openBoard(o: BoardOptions) {
   }
   const none = "this host keeps no posts of the person's";
   /** The conversations a post to these handles is for, whatever they're called later; or why it can't be. */
-  function whose(to: string[], scope: string): R<{ for?: string[] }> {
-    if (!o.agentsNamed) return { ok: true };
-    const l: string[] = [];
+  function whose(to: string[], scope: string, had?: PersonPost): R<{ to: string[]; for?: string[] }> {
+    if (!o.agentsNamed) return { ok: true, to };
+    const l: string[] = [], names: string[] = [];
     for (const h of to) {
-      const c = o.agentsNamed(h, scope);
+      // (a name that one of those it's for had as the person began to change it is still that one's)
+      let c = o.agentsNamed(h, scope);
+      const same = c.length ? [] : (had?.for ?? []).filter((x) => earlier.get(x)?.has(h));
+      if (same.length === 1) c = same;
+      if (c.length === 1 && l.includes(c[0])) continue;
       if (c.length !== 1) return no(c.length ? `there are ${c.length} agents called @${h} on this host: post in the group of the one you mean` : `there's no agent @${h}${scope === "host" ? "" : ` in ${called(scope)}`}`);
-      l.push(c[0]);
+      l.push(c[0]); names.push(same.length ? o.nameOf?.(c[0]) ?? h : h);
     }
-    return { ok: true, for: l };
+    return { ok: true, to: names, for: l };
   }
   /** A post of the person's: a new thread, or a reply in one there is (whose scope it then has). */
   function personPost(i: { thread?: string; title?: string; scope?: string; text: string; to?: string[]; until?: number }, by: Device): R<{ thread: Thread; post: PersonPost; warn?: string }> {
@@ -634,7 +640,7 @@ export function openBoard(o: BoardOptions) {
     if (twin && threads.has(twin.thread)) return { ok: true, thread: threads.get(twin.thread)!, post: twin, ...warn };
     if (!t && !room()) return no(full);
     const id = t?.id ?? newId("t");
-    const r = o.person.add({ thread: id, title, scope, to: i.to ?? [], for: them.for, n: seq + 1, text, until: i.until }, by);
+    const r = o.person.add({ thread: id, title, scope, to: them.to, for: them.for, n: seq + 1, text, until: i.until }, by);
     if (!r.ok) return r;
     const p: Post = { id: r.post.id, n: r.post.n, at: r.post.at, by: { person: true }, kind: "note", text: "" };
     // (it's the person's word on it now: a done thread is open again)
@@ -645,12 +651,24 @@ export function openBoard(o: BoardOptions) {
     return { ok: true, thread: threads.get(id)!, post: r.post, ...warn };
   }
   const told1 = (id: string) => { for (const f of listeners) { try { f(id); } catch {} } };
+  /** what those that posts are for were called before, since this host started */
+  const earlier = new Map<string, Set<string>>();
+  /** Agents may have other names now: the person's posts say the new ones. */
+  function follow() {
+    if (!o.person || !o.nameOf) return;
+    const was = new Map(o.person.all().map((x) => [x.id, x.to] as const));
+    let l: PersonPost[] = [];
+    try { l = o.person.follow(o.nameOf); } catch (e) { log(`[board] whom the person's posts are for couldn't be written by their new names: ${(e as Error).message}`); }
+    for (const x of l) x.for!.forEach((c, i) => { const h = was.get(x.id)?.[i]; if (h && h !== x.to[i]) earlier.set(c, (earlier.get(c) ?? new Set()).add(h)); });
+    for (const t of new Set(l.map((x) => x.thread))) told1(t);
+  }
   function personChange(id: string, what: { text?: string; to?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost; warn?: string }> {
     if (o.person?.get(id)?.scope === "global") return no(PAGE_ONLY);
-    const x = o.person?.get(id), them = x && what.to ? whose(what.to, x.scope) : undefined;
+    follow();
+    const x = o.person?.get(id), them = x && what.to && !badPerson(what) ? whose(what.to, x.scope, x) : undefined;
     const why = !o.person ? none : badPerson(what) ?? (them && !them.ok ? them.why : null);
     if (why) return no(why);
-    const text = what.text === undefined ? undefined : mask(what.text), r = o.person!.change(id, { ...what, ...(text === undefined ? {} : { text }), ...(them?.ok ? { for: them.for } : {}) }, by);
+    const text = what.text === undefined ? undefined : mask(what.text), r = o.person!.change(id, { ...what, ...(text === undefined ? {} : { text }), ...(them?.ok ? { to: them.to, for: them.for } : {}) }, by);
     if (!r.ok) return r;
     told1(r.post.thread);
     return { ...r, ...said(text !== what.text) };
@@ -717,5 +735,5 @@ export function openBoard(o: BoardOptions) {
 
   /** What reads or writes posts here, once a key learned since is masked in them. */
   const fresh = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { learn(); return f(...a); };
-  return { adopt, leave, latest, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); } };
+  return { follow, adopt, leave, latest, post: fresh(post), reply: fresh(reply), claim: fresh(claim), done: fresh(done), list: fresh(list), search: fresh(search), head, render: fresh(render), hasRead, forTurn: fresh(forTurn), startedTurn, compacted, forget, scopesFor, theirs, textOf, words1, gaveTo, personPost: fresh(personPost), personChange: fresh(personChange), personKeep: fresh(personKeep), personWithdraw: fresh(personWithdraw), personDone: fresh(personDone), get person() { learn(); return o.person; }, mask, called, isFor, proposals: fresh(proposals), proposal: fresh(proposal), decide: fresh(decide), stateOf, claimOf, waiting, get: fresh((id: string) => threads.get(id)), see: fresh(seen), onChange: (f: (id: string) => void) => { listeners.push(f); } };
 }

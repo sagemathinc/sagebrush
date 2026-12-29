@@ -95,7 +95,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
     A.messages.setPaused(true); const held = await tool(A, docs, "send_message", { to: "tests@big-server", text: "For landing only." });
     cfg(B, tests, "checks", "landing", "qa"); cfg(B, plain, "tests", "alone", "green");
     await sleep(10_500); A.messages.setPaused(false);
-    ok(await until(() => !A.messages.held().length, 15_000) && seen.every((x) => /@tests@big-server/.test(x)) && /^Held/.test(held) && !came(B, plain).length && came(B, tests).length === n, "a message held for an agent there, whose name another one has as it goes: that one doesn't get it", [seen, held, came(B, plain)]);
+    ok(await until(() => !A.messages.held().length, 15_000) && seen.every((x) => /@tests@big-server/.test(x)) && /^Held/.test(held) && !came(B, plain).length && came(B, tests).slice(n).map((m) => m.text).join() === "For landing only.", "a message held for an agent there, whose name another one has as it goes: that one doesn't get it, the one it's for does", [seen, held, came(B, plain), came(B, tests).slice(n)]);
     cfg(B, plain, "plain"); cfg(B, tests, "tests", "landing", "qa"); cfg(A, docs, "docs", "landing"); await until(async () => /@tests@big-server/.test(await tool(A, docs, "list_agents")), 15_000);
   }
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });

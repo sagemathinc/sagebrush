@@ -17,7 +17,7 @@ import { AWAY_ID } from "../chats/log.ts";
 import { HANDLE_RE } from "../memory/store.ts";
 import { ERR } from "../protocol.ts";
 import { hasCredential } from "../secrets.ts";
-import { AWAY_MAX, type Core, type Held, HOST_DAY, HOST_MINUTE, MASKED, MAX_HELD, MAX_TAGS, type Named } from "./messages.ts";
+import { AWAY_MAX, type Core, type Held, HOST_DAY, HOST_MINUTE, MASKED, MAX_HELD, MAX_TAGS, type Named, thatOne } from "./messages.ts";
 
 type Reply = { result?: any; error?: { code: number; message: string }; closed?: unknown };
 /** The person's other hosts that work with this one. place: this one's name (address.ts placeOf); secret: what only that
@@ -135,7 +135,7 @@ export function openAway(c: Core, others: Others | undefined) {
   /** Those whose host was taken out, or that were stopped there, which couldn't be written yet: over all the same, also if
    *  that host is let in again. */
   const cut = new Map<string, Over & { no: string }>(), parted = (m: Held) => cut.has(m.id) || !isOther(m.host!);
-  const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over && !cut.has(m.id)), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.fromConversation}>${m.to}@${m.host}`;
+  const held = (id: string) => c.state().held.filter((m) => m.host === id && !m.over && !cut.has(m.id)), still = (m: Held) => c.state().held.find((x) => x.id === m.id && !x.over), pairOf = (m: Held) => `${m.fromConversation}>${thatOne(m.host!, m.to, m.is)}`;
   /** Those that went and aren't there, by an answer since this host started: known to wait here only. */
   const back = new Set<string>();
   /** A retry may ask about the same message as a reconnect. An answer that it isn't there must be about the latest attempt. */
@@ -212,6 +212,12 @@ export function openAway(c: Core, others: Others | undefined) {
     const place = placeNow(id) ?? m0.place ?? "it", tags = () => c.entry(m0.fromConversation)?.tags ?? [], away = { later: `${place} isn't connected now`, all: true as const };
     // (the text stays here till that host has said, not long ago, that the two share a tag)
     if (!(await agreed(id, m0.to, tags))) return connected(id) ? { later: `${place} couldn't say now who's there` } : away;
+    // (none of that name is the one it's for: it may be called something else there now)
+    if (m0.is && tags().length && !shared(id, m0.to, tags(), m0.is).length) {
+      if (!(await askAway(id, tags()))) return connected(id) ? { later: `${place} couldn't say now who's there` } : away;
+      const now = (c.state().away?.[id] ?? []).find((e) => e.is === m0.is && e.tags.some((t) => tags().includes(t))), x = still(m0);
+      if (now && x && now.handle !== x.to) try { change(new Set([x.id]), { to: now.handle, sent: c.keyOf(x) }); } catch (e) { return { later: `it couldn't be kept on this host (${(e as Error).message})`, all: true }; }
+    }
     let m = still(m0);
     if (!m || cut.has(m.id)) return { no: "it isn't held any more." };
     if (c.state().paused) return { later: "the person paused messages between agents on this host", all: true };
@@ -242,7 +248,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (x?.no === "agent" && !again) {
       back.add(m.id);
       if (!(await look(id, m.to, tags(), true))) return connected(id) ? { later: `${place} couldn't say now who's there` } : away;
-      if (shared(id, m.to, tags()).length) return give(id, m, true);
+      if (m.is || shared(id, m.to, tags()).length) return give(id, m, true);
       if (!still(m)) return { no: "it isn't held any more." };
     }
     if (typeof x?.no === "string") { back.add(m.id); return end({ no: `${place} didn't take it: ${oneOf(NO, x.no) ?? "it gave no reason"}.` }); }
@@ -326,17 +332,18 @@ export function openAway(c: Core, others: Others | undefined) {
       if (!isOther(id)) return `Not sent: ${place} doesn't work with this host any more.`;
       if (!shared(id, handle, me.tags).length) return `There's no agent @${handle} on ${place} that shares a tag with you${connected(id) ? "" : `, as far as this host knows (${place} isn't connected now)`}. The person decides that (each conversation's tags).`;
       // (a retried send is one message: while it waits, here or there, or within 20 s of its turn)
-      const key = c.sendKey(fromConversation, `${handle}@${id}`, text), find = () => c.state().held.find((x) => !x.over && c.keyOf(x) === key && !cut.has(x.id));
+      const its = [...new Set([thatOne(id, handle, is), thatOne(id, handle)])], keys = c.keysOf(fromConversation, its, text), find = () => c.state().held.find((x) => !x.over && x.host === id && (!x.is || !is || x.is === is) && keys.includes(c.keyOf(x)) && !cut.has(x.id));
       const was = find();
       if (was && (was.there || maybe(was)) && connected(id)) await ask(id, [was]);
       let same = find();
       if (same && !same.there && !maybe(same) && late(same)) { over(same, { no: "its deadline passed." }); same = find(); }
       if (same) return same.there ? `This same message to ${to} already waits in its queue; it goes once.` : `This same message to ${to} is already held; it goes once.`;
       c.settleSends(now());
-      const prev = c.sends.get(key);
+      const prev = keys.map((k) => c.sends.get(k)).find((x) => x);
       if (prev) { prev.n++; return `Delivered to ${to} ${Math.round((now() - prev.at) / 1000)} s ago already: the same message isn't sent twice.`; }
       if (expires !== undefined && expires < now()) return `Not sent: the ${mins} minutes it's good for were over before ${place} said who's there.`;
-      const g = c.guard({ key: fromConversation, shown: me.handle }, { key: `${handle}@${id}`, shown: to.slice(1) }, text, fromConversation);
+      c.countAs(fromConversation, its.at(-1)!, its[0]);
+      const g = c.guard({ key: fromConversation, shown: me.handle }, { key: its[0], shown: to.slice(1) }, text, fromConversation);
       if ("no" in g) return `Not sent: ${g.no}`;
       // (what's over is on disk as that before a later one is: else a restart would send it after that one)
       retryCuts();

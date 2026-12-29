@@ -163,7 +163,7 @@ const RATES_STATE: StateFormat<Rates> = {
 
 /** what messages need of the conversations (Chats) */
 type ChatsLike = Pick<Chats, "get" | "send" | "messageState" | "exists" | "became" | "titleOf"> & Partial<Pick<Chats, "paused" | "forUpdate" | "ids">>;
-export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** how long another host's list of agents is waited for */ listMs?: number;
+export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; log?: (s: string) => void; /** about: which message it's of, and it's on disk when this returns; again: it may have been said already. False: not now */ alert?: (conversation: string, text: string, about?: string, again?: boolean) => boolean | void; now?: () => number; retryMs?: number; /** an agent has another name now */ onRenamed?: () => void; /** how long another host's list of agents is waited for */ listMs?: number;
   /** the person's own messages, by address, for both agents to be shown (xchat/word.ts) */
   word?: (link: string, from: string, to: string) => Word;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
@@ -175,7 +175,7 @@ export type Core = {
   state(): State; commit(s: State): void; entry(conversation: string): AgentEntry | undefined;
   /** the conversations with that handle; and those that have it or gave it up */
   named(handle: string): string[]; hadName(handle: string): string[];
-  mask(m: Held): Held; keyOf(m: Held): string; sendKey(from: string, to: string, text: string): string; hash(s: string): string; known(): readonly string[];
+  mask(m: Held): Held; keyOf(m: Held): string; keysOf(from: string, to: readonly string[], text: string): string[]; countAs(from: string, was: string, is: string): void; hash(s: string): string; known(): readonly string[];
   sends: Map<string, Send>; settleSends(t: number): void; sentAt: Map<string, number[]>; keepRates(): boolean;
   guard(from: Who, to: Who, text: string, conversation: string): { no: string; again?: true } | { count: () => void };
   alertOnce(key: string, windowMs: number, conversation: string, text: string): boolean; alert(conversation: string, text: string, about: string, again: boolean): boolean;
@@ -183,6 +183,9 @@ export type Core = {
   /** another host is told an agent's name: a stand-in stays its name from then on */
   known1(conversation: string): void;
 };
+/** An agent on another host, for what's written down of messages to it: which one it is, where its host says so (a name may be
+ *  another's there later); else its name. */
+export const thatOne = (host: string, handle: string, is?: string) => `${is ?? handle}@${host}`;
 type Who = { /** what it's counted under */ key: string; shown: string };
 
 export function openMessages(o: MessagesOptions) {
@@ -192,9 +195,9 @@ export function openMessages(o: MessagesOptions) {
   const kept = openState(o.dir);
   let st = kept.state;
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-  /** (from, to: conversations, which stay what they are when an agent is renamed; on another host, handle@its id) */
+  /** (from, to: conversations, which stay what they are when an agent is renamed; on another host, thatOne) */
   const sendKey = (from: string, to: string, text: string) => hash(`${from}\0${to}\0${text}`);
-  const keyOf = (m: Held) => m.sent ?? sendKey(m.fromConversation || m.from, m.host ? `${m.to}@${m.host}` : m.toConversation, m.text);
+  const keyOf = (m: Held) => m.sent ?? sendKey(m.fromConversation || m.from, m.host ? thatOne(m.host, m.to, m.is) : m.toConversation, m.text);
   /** A message as it's held, shown and delivered: every known key in it masked, also one learned since it was sent. */
   const mask = (m: Held, known = o.known?.() ?? []): Held => { const text = scrubCredentials(m.text, known); return text === m.text ? m : { ...m, text, sent: keyOf(m) }; };
   /** Write the state, then keep it: nothing changes in memory unless it's on disk. */
@@ -263,6 +266,32 @@ export function openMessages(o: MessagesOptions) {
   /** Those with that handle: on this host, or with one of these tags. */
   const named = (handle: string, tags?: readonly string[]) => Object.entries(st.agents).filter(([, e]) => e.handle === handle && (!tags || share(e.tags, tags))).map(([c]) => c);
   const hadName = (handle: string) => [...new Set([...named(handle), ...st.retired.flatMap((r) => (r.handle === handle && r.by && entry(r.by) ? r.by : []))])];
+  /** What a conversation is and was called. */
+  const everNamed = (conversation: string) => [...new Set([...(entry(conversation)?.handle ? [entry(conversation)!.handle!] : []), ...st.retired.flatMap((r) => (r.by === conversation ? [r.handle] : [])), ...Object.entries(st.was ?? {}).flatMap(([h, c]) => (c === conversation ? [h] : []))])];
+  /** What a text from one to another is known by: as it's written down now, then as a host from before names could change
+   *  wrote it, by their names (and one on another host, till that host said which agent it is). */
+  const keysOf = (from: string, to: readonly string[], text: string, toNames: readonly string[] = to) => [...to.map((x) => sendKey(from, x, text)), ...everNamed(from).flatMap((f) => toNames.map((x) => sendKey(f, x, text)))];
+  // (what such a host counted under names is counted under the conversations from here on: the limits, and what was said
+  //  to whom, go on. That host's names didn't change, so each is still the name of the one it was; nobody's goes)
+  {
+    const whose = (h: string) => { const l = named(h); return l.length === 1 ? l[0] : st.was && Object.hasOwn(st.was, h) ? st.was[h] : undefined; };
+    const one = (x: string) => (x.includes("@") || entry(x) ? x : whose(x)), key = (k: string) => { const l = k.split(">").map(one); return l.includes(undefined) ? undefined : l.join(">"); };
+    let changed = false;
+    const move = <T>(m: Map<string, T>, to: (k: string) => string | undefined, both: (old: T, now: T) => T) => { for (const [k, v] of [...m]) { const n = to(k); if (n === k) continue; changed = true; m.delete(k); if (n !== undefined) m.set(n, m.has(n) ? both(v, m.get(n)!) : v); } };
+    move(recent, key, (x, y) => [...x, ...y].slice(-REPEATS));
+    move(sentAt, key, (x, y) => [...x, ...y].sort((a, b) => a - b));
+    move(alertedAt, (k) => { const i = k.indexOf(":"), n = key(k.slice(i + 1)); return n && k.slice(0, i + 1) + n; }, Math.max);
+    if (changed) keepRates();
+  }
+  /** What was counted for one on another host by its name, before that host said which agent it is, counts for that agent. */
+  function countAs(from: string, was: string, is: string) {
+    const a = `${from}>${was}`, b = `${from}>${is}`, texts = recent.get(a), times = sentAt.get(a);
+    if (a === b) return;
+    if (texts) { recent.set(b, [...texts, ...(recent.get(b) ?? [])].slice(-REPEATS)); recent.delete(a); }
+    if (times) { sentAt.set(b, [...times, ...(sentAt.get(b) ?? [])].sort((x, y) => x - y)); sentAt.delete(a); }
+  }
+  /** What waits, as one is called something else now: it's from, and for, the conversation. */
+  const heldAs = (held: Held[], conversation: string, handle: string) => held.map((m) => (m.fromConversation === conversation ? { ...m, sent: keyOf(m), from: handle } : m.toConversation === conversation ? { ...m, to: handle } : m));
   /** The one a conversation's agent means by a handle: there's never a second one it may write to. */
   const meant = (conversation: string, handle: string) => named(handle, entry(conversation)?.tags ?? []).find((c) => c !== conversation);
   /** …but where two that had no name before, or were put together by hand, got into its reach all the same: then neither is meant. */
@@ -301,6 +330,7 @@ export function openMessages(o: MessagesOptions) {
     return { handle: freeName(base, free), auto: base ? "title" : "plain" };
   }
   const usedBut = (conversation: string) => new Set([...Object.entries(st.agents).flatMap(([c, e]) => (c !== conversation && e.handle ? [e.handle] : [])), ...st.retired.flatMap((r) => (r.by === conversation ? [] : [r.handle]))]);
+  const renamed = () => { try { o.onRenamed?.(); } catch (e) { log(`[messages] ${(e as Error).message}`); } };
   /** One that was just made, or was just given its title: its name. */
   function named1(conversation: string): void {
     const cur = entry(conversation);
@@ -309,7 +339,8 @@ export function openMessages(o: MessagesOptions) {
     if (!meta || (cur?.handle && !(cur.auto === "plain" && !meta.started && !meta.thread && (!cur.tags.length || unknown.has(conversation))))) return;
     const n = made(conversation);
     if (cur?.handle && n.auto === "plain") return;
-    commit({ ...st, agents: { ...st.agents, [conversation]: { ...n, tags: cur?.tags ?? [] } } });
+    commit({ ...st, agents: { ...st.agents, [conversation]: { ...n, tags: cur?.tags ?? [] } }, held: heldAs(st.held, conversation, n.handle) });
+    renamed();
     if (n.auto === "plain") unknown.add(conversation); else unknown.delete(conversation);
   }
   // (those from before every agent had one, together; also one whose name couldn't be written as it was made)
@@ -339,7 +370,7 @@ export function openMessages(o: MessagesOptions) {
     if (inName([p.handle !== undefined && handle, p.tags !== undefined && tags], o.known?.() ?? [])) return { ok: false, why: "a key this host knows is in that name: use another" };
     // (one of the host's making gives way where another has it, unless some there know this agent by it)
     const own = handle === cur?.handle;
-    if (!handle || (p.handle === "" && !auto) || (own && auto && !cur!.tags.some((t) => tags.includes(t)) && taken(handle, tags, conversation))) { const n = made(conversation); handle = n.handle; auto = n.auto; }
+    if (!handle || p.handle === "" || (own && auto && !cur!.tags.some((t) => tags.includes(t)) && taken(handle, tags, conversation))) { const n = made(conversation); handle = n.handle; auto = n.auto; }
     const agent: AgentEntry = { handle, tags, ...(auto ? { auto } : {}) };
     if (cur && JSON.stringify([cur.handle, cur.tags, cur.auto]) === JSON.stringify([handle, tags, auto])) return { ok: true, agent };
     const why = taken(handle, tags, conversation);
@@ -348,8 +379,9 @@ export function openMessages(o: MessagesOptions) {
     //  its new one)
     const left = cur?.tags.filter((t) => !tags.includes(t)) ?? [];
     const retired = !cur?.handle ? st.retired : cur.handle !== handle ? retire(st.retired, conversation, cur) : left.length ? retire(st.retired, conversation, { handle: cur.handle, tags: left }) : st.retired;
-    const held = st.held.map((m) => (m.fromConversation === conversation ? { ...m, sent: keyOf(m), from: handle! } : m.toConversation === conversation ? { ...m, to: handle! } : m));
+    const held = heldAs(st.held, conversation, handle);
     try { commit({ ...st, agents: { ...st.agents, [conversation]: agent }, retired, held }); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
+    if (cur?.handle !== handle) renamed();
     return { ok: true, agent };
   }
 
@@ -367,10 +399,10 @@ export function openMessages(o: MessagesOptions) {
   /** Those of them it may write to. */
   const reachable = (conversation: string) => around(conversation).filter((a): a is typeof a & { handle: string } => !!a.handle && !a.why);
 
-  /** Whether two conversations' agents may write to each other now: both have their handles, and share a tag. */
-  const mayWrite = (from: string, to: string, fromHandle?: string, toHandle?: string) => {
+  /** Whether two conversations' agents may write to each other now: both have names, and share a tag. */
+  const mayWrite = (from: string, to: string) => {
     const a = entry(from), b = entry(to);
-    return !!a?.handle && !!b?.handle && o.chats.exists(from) && o.chats.exists(to) && from !== to && (!fromHandle || a.handle === fromHandle) && (!toHandle || b.handle === toHandle) && share(a.tags, b.tags);
+    return !!a?.handle && !!b?.handle && o.chats.exists(from) && o.chats.exists(to) && from !== to && share(a.tags, b.tags);
   };
 
   /** Tell the person once per window (a minute, or a day for a pair's limit), never at every refused send. Whether it did. */
@@ -448,10 +480,10 @@ export function openMessages(o: MessagesOptions) {
     settleSends(t);
     // (held: the same text from the same agent to the same one, still within its deadline, is held already, however long
     //  ago and across restarts; one past its deadline is replaced by this one)
-    const key = sendKey(fromConversation, toConv, word.length ? `${text}\0${word.join("\0")}` : text);
-    const same = st.held.find((x) => keyOf(x) === key);
+    const keys = keysOf(fromConversation, [toConv], word.length ? `${text}\0${word.join("\0")}` : text, everNamed(toConv)), key = keys[0];
+    const same = st.held.find((x) => isPair(x, fromConversation, toConv) && keys.includes(keyOf(x)));
     if (same && !(same.expires && same.expires < t)) return `This same message to @${them.handle} is already held; it goes once.`;
-    const prev = sends.get(key);
+    const prev = keys.map((k) => sends.get(k)).find((x) => x && (!x.to || x.to === toConv));
     // (a queue that can't be asked (its conversation can't be opened for now) never says it already waits)
     if (prev && (prev.state === "delivered" || o.chats.get(toConv))) {
       prev.n++;
@@ -461,6 +493,8 @@ export function openMessages(o: MessagesOptions) {
     // (counted only once it's delivered or held: a send that failed doesn't count against the agent)
     const g = guard({ key: fromConversation, shown: me.handle }, { key: toConv, shown: them.handle }, text, fromConversation);
     if ("no" in g) return `Not sent: ${g.no}`;
+    // (it's written to by that name: from here on the name is known)
+    unknown.delete(toConv);
     const { count } = g, before = st.held.some((x) => x !== same && isPair(x, fromConversation, toConv));
     const m = mask({ id: `am-${randomBytes(8).toString("hex")}`, from: me.handle, to: them.handle, text, at: t, fromConversation, toConversation: toConv, ...(word.length ? { word, sent: key } : {}), ...(mins ? { expires: t + mins * 60_000 } : {}) });
     const told = m.text === text ? "" : MASKED;
@@ -485,7 +519,7 @@ export function openMessages(o: MessagesOptions) {
       // (each message's deadline checked as it's reached: delivering the ones before takes time)
       const t = now();
       if (m.expires && m.expires < t) { discarded++; log(`[messages] discarded at its deadline: ${m.id} from @${m.from} to @${m.to}`); continue; }
-      if (!mayWrite(m.fromConversation, m.toConversation, m.from, m.to)) { discarded++; log(`[messages] discarded: @${m.from} may no longer write to @${m.to} (${m.id})`); continue; }
+      if (!mayWrite(m.fromConversation, m.toConversation)) { discarded++; log(`[messages] discarded: @${m.from} may no longer write to @${m.to} (${m.id})`); continue; }
       // (none passes one before it)
       if (isPair1(m)) { keep.push(m); continue; }
       const r = deliver(m);
@@ -496,7 +530,7 @@ export function openMessages(o: MessagesOptions) {
     return { delivered, discarded, kept: keep.length };
   }
 
-  const away = openAway({ state: () => st, commit, entry, named, hadName, mask, keyOf, sendKey, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs, known1: (conversation) => { unknown.delete(conversation); } }, o.others);
+  const away = openAway({ state: () => st, commit, entry, named, hadName, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs, known1: (conversation) => { unknown.delete(conversation); } }, o.others);
 
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {

@@ -107,7 +107,7 @@ export type ChatsOptions = {
   onList?: () => void;
   /** whether another host still works with this one: by its id, or (one that came before that was noted) by who it was from */
   works?: (host: string | undefined, from: string) => boolean;
-  /** a conversation was made, or its first message has just said what it's called (messages.ts: its agent's name) */
+  /** a conversation was made, or its title, or its first message, has just said what it's called (messages.ts: its agent's name) */
   onNamed?: (chat: string) => void;
   /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
    *  A failure gives the agent the message as it is. */
@@ -907,6 +907,7 @@ export class Chats {
     //  one would hold up everything else)
     try { this.open(new ConversationLog(to), true, asked); }
     catch (e) { this.logs.delete(meta.id); renameSync(to, from); throw e; }
+    this.o.onNamed?.(meta.id);
     this.o.onList?.();
   }
 
@@ -1033,7 +1034,7 @@ export class Chats {
     if (c.title !== undefined) next.title = c.title.slice(0, 200);
     if (swap) next.agent = c.agent!;
     l.saveMeta(next);
-    if (c.title !== undefined) this.names.delete(id);
+    if (c.title !== undefined) { this.names.delete(id); this.o.onNamed?.(id); }
     // (another agent for the conversation: the old one's process ends; the new one starts from what's in the log)
     if (swap) { try { this.driver(was).drop(id); } catch {} }
     // (a Claude model chosen: if Claude Code's own /model switched the running process since it started, it ends, so the
