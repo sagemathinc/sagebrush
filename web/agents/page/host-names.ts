@@ -45,6 +45,7 @@ async function names(A: Has, chat: string) {
   typed.delete(chat);
   // (on a host from before names could change, one that's given is the chat's for good)
   const fixed = !!had && now.rename !== true;
+  if (now.rename !== true) handle.placeholder = "paper-writer"; // (nor does such a host make one)
   if (was) { if (!fixed) handle.value = was.name; tags.value = was.tags; note.textContent = "What you typed here before isn't saved yet."; }
   tags.disabled = ok.disabled = false;
   handle.disabled = fixed; handle.title = fixed ? "This name never changes on this host's version" : ""; handle.style.opacity = fixed ? ".55" : "";
