@@ -11,12 +11,13 @@ import { join } from "node:path";
 import { checkPublicKey } from "../../web/workspace/fleet/core/ed25519.mjs";
 import { parse, signedBytes, TYPES } from "../../web/workspace/e2e/core/envelope.mjs";
 import { LABELS } from "../../web/workspace/e2e/labels.ts";
-import { AccountLists } from "../src/link/account-lists.ts";
+import { AccountLists, LIST_MAX } from "../src/link/account-lists.ts";
 import { CHANNEL_LABEL, channelText, readIdentity, readVoucher, VOUCHER_LABEL, voucherText } from "../src/link/vouch.ts";
 import { ERR } from "../src/protocol.ts";
 import { b32lower, b64u, signer, unb64u, verifySig } from "../src/relay/wire.ts";
-import { DeviceError, fingerprint, Sessions } from "../src/sessions.ts";
+import { accountOf, DeviceError, fingerprint, Sessions } from "../src/sessions.ts";
 import { startTransport } from "../src/transport.ts";
+import { ownEntries } from "../src/release/own.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { connectClient, keyOf, newDevice, pairedClient } from "./client.mjs";
 import { b64 as fleetB64 } from "../../web/workspace/fleet/core/bytes.mjs";
@@ -390,6 +391,13 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   }
 }
 {
+  // (a file as a host from before wrote it: whom it came by is said by a key that one had before, and not by its identity)
+  const p = join(home, "earlier-key.json"), [A, B] = ["A", "B"].map(browser), [chA, chB, was, g] = [key(), key(), key(), key()], d = (k, o) => ({ key: k, kind: "browser", name: "", via: "pair", added: t, lastUsed: t, ...o });
+  writeFileSync(p, JSON.stringify({ v: 1, data: { devices: [d(chA, { identity: A.id, account: accountOf(OF) }), d(chB, { identity: B.id, account: accountOf(OF), was: [was] }), d(g, { name: "G", via: "device", addedBy: fingerprint(was) })], removed: [] } }));
+  const s = new Sessions({ path: p, now, host: H });
+  ok(s.letIn(chB).map((x) => x.name).join() === "G" && s.refuse(chA, [B.id], { account: new Set([A.id]), ask: true }).also.map((x) => x.name).join() === "G", "one let in under a key that its browser had before: it goes with that browser", s.letIn(chB));
+}
+{
   // (…but not past one of the account's: what that one let in stays, though it's gone from here itself)
   const s = S(), [A, B, M] = ["A", "B", "M"].map(browser), chA = pair(s, A), chB = pair(s, B), m = enter(s, M, vouch(B, M)).ch, g = key();
   s.requestAdd(m, g, { name: "G" }); s.confirmAdd(m, g, fingerprint(g)); s.remove(chA, m);
@@ -628,6 +636,20 @@ async function lists() {
   ok(r?.checked === true && r.removed === 0 && !r.also.length && r.stay.length === 2 && (await here()) === all, "a list that holds, and the browsers named are still on it: nobody goes, and they're named as staying", r);
   await X.remove(A, B);
   const now = [...X.chain], cut = now.slice(0, 3);
+  {
+    // (two looked at at once: the older one's look began before the newer was kept)
+    const Q = new AccountLists(join(home, "two-looks.json")), who = { identity: A.id, byCode: true }, newer = await Q.look(X.of, "k".repeat(43), who, now), older = Q.look(X.of, "k".repeat(43), who, cut);
+    newer.keep();
+    ok((await older) === null && Q.last("k".repeat(43)).size === 3, "an older list whose look began before a newer one was kept: it isn't gone by");
+  }
+  {
+    // (the caller is removed on the host while its list is looked at)
+    const Z = browser("Z"), z = await come(Z, { voucher: v(A, Z) }), look = AccountLists.prototype.look;
+    AccountLists.prototype.look = async function (...a) { const r = await look.apply(this, a); L.sessions.removeHere(z.key); return r; };
+    let late; try { late = await z.call("device.refuse", { identities: [D.id], list: { of: X.of, chain: now } }); } catch (e) { late = { error: e }; } finally { AccountLists.prototype.look = look; }
+    const f = JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data;
+    ok(!late?.result && !f.refused.includes(D.id) && f.refused.includes(Z.id), "one removed while its list is looked at: what it asked for isn't done", late);
+  }
   await firstList(X, { A, B, C, D, F: await X.dev("F"), M }, now, cut);
   // the lists that say nothing: each would leave C out, or is older, and C was let in by B
   const evil = await account(), eA = await evil.dev("A"); await evil.start(eA);
@@ -648,6 +670,7 @@ async function lists() {
   ok(r?.checked === false, "a list that holds, from a browser that isn't on it: it isn't gone by", r);
   ok((await here()) === all, "(nothing has changed so far)");
   const file = () => JSON.parse(readFileSync(join(dir, "account-lists.json"), "utf8")), sess = () => JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data;
+  ok(!ownEntries(dir).other.includes("account-lists.json"), "…which is one of the host's own, as uninstalling tells them", ownEntries(dir).other);
   ok(file().v === 1 && file().data.lists.length === 1 && file().data.lists[0].seq === full.length - 1 && (statSync(join(dir, "account-lists.json")).mode & 0o777) === 0o600, "the last list taken is kept in a file of its own, with its version");
   const ask = await refuse(a, [B.id], now, { ask: true });
   ok(ask.checked && names(ask.gone) === "B" && names(ask.also) === "made up,says nothing" && names(ask.stay) === "C" && (await here()) === all && !m.closeInfo && kept() === full.length - 1, "asked with the list as it is now: what would go is named, and all are still here", ask);
@@ -698,10 +721,18 @@ const vouchReal = (a, b, o = {}) => vouch(a, b, { host: real.id, hostKey: real.k
   ok(seenF?.letIn?.join() === fingerprint(keyOf(g.device)), "device.list says whom each let in, so that it can be said before it's removed", seenF);
   const r2 = await a3.client.call("device.remove", { key: keyOf(f.device) });
   ok(r2.result?.removed === true && r2.result.letIn?.length === 1 && r2.result.letIn[0].name === "G" && r2.result.letIn[0].fingerprint === fingerprint(keyOf(g.device)) && !g.client.closeInfo, "device.remove says what that one let in, which stays", r2);
+  {
+    const P = browser("P"), p = await come(P, { voucher: vouchReal(A, P) }), Q = browser("Q"), q = await come(Q, { voucher: vouchReal(P, Q) }), W = browser("W"), w = await come(W, { voucher: vouchReal(P, W) });
+    const byQ = await q.client.call("device.remove", { key: keyOf(p.device) });
+    ok(byQ.result?.removed === true && byQ.result.letIn?.map((x) => x.name).join() === "W", "device.remove: the one that asks isn't among those that the removed one let in", byQ);
+    const V = browser("V"), y = await come(V, { voucher: vouchReal(W, V) }), forgets = await q.client.call("device.remove", { key: keyOf(w.device), forget: true });
+    ok(forgets.result?.removed === true && !("letIn" in forgets.result) && !y.client.closeInfo, "…and with forget none are named", forgets);
+    for (const x of [y, q]) await a3.client.call("device.remove", { key: keyOf(x.device) });
+  }
   const r3 = await a3.client.call("device.refuse", { identities: [F.id] });
   ok(r3.result?.removed === 0 && !r3.result.also.length && r3.result.stay.map((x) => x.name).join() === "G" && !g.client.closeInfo, "device.refuse at a host that never took a list: what it let in stays, and the answer names it", r3);
   await lists();
-  for (const [what, m, p] of [["an identity of another form", "device.refuse", { identities: ["x"] }], ["more than 200", "device.refuse", { identities: Array.from({ length: 201 }, key) }], ["no list", "device.refuse", {}], ["a list that is none", "device.refuse", { identities: [], list: "x" }], ["a list of no account", "device.refuse", { identities: [], list: { of: { site: "x" }, chain: ["x"] } }], ["a list with no entry", "device.refuse", { identities: [], list: { of: OF, chain: [] } }], ["an ask that is neither", "device.refuse", { identities: [], ask: 1 }], ["forget that isn't yes or no", "device.remove", { key: key(), forget: "yes" }]])
+  for (const [what, m, p] of [["an identity of another form", "device.refuse", { identities: ["x"] }], ["more than 200", "device.refuse", { identities: Array.from({ length: 201 }, key) }], ["no list", "device.refuse", {}], ["a list that is none", "device.refuse", { identities: [], list: "x" }], ["a list of no account", "device.refuse", { identities: [], list: { of: { site: "x" }, chain: ["x"] } }], ["a list with no entry", "device.refuse", { identities: [], list: { of: OF, chain: [] } }], ["a list of more entries than one may have", "device.refuse", { identities: [], list: { of: OF, chain: Array(LIST_MAX.entries + 1).fill("x") } }], ["a longer one than one may be", "device.refuse", { identities: [], list: { of: OF, chain: ["x".repeat(LIST_MAX.chars), "x"] } }], ["an ask that is neither", "device.refuse", { identities: [], ask: 1 }], ["forget that isn't yes or no", "device.remove", { key: key(), forget: "yes" }]])
     ok((await a3.client.call(m, p)).error?.code === ERR.BAD_PARAMS, `${m} with ${what}: refused`);
   const d = newDevice(), bad = await pairedClient({ ...at, device: d }, { identity: { key: "x" } });
   ok(bad.reply.error?.code === ERR.BAD_PARAMS, "a hello whose identity isn't one: refused, never read as none", bad.reply);
