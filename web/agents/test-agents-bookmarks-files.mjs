@@ -106,8 +106,9 @@ await rig("agents-bookmarks-files", async (K) => {
   await P.ev(`(${cell("mine")}.querySelector(".mark-cell").click(), true)`);
   ok(await until(() => marks().some((m) => /away/.test(m.to)), 20_000) && marks().find((m) => /away/.test(m.to)).unsure === true && (await marked("mine")) === "true", "its computer away, a cell can be bookmarked", marks().filter((m) => /away/.test(m.to)));
   for (let i = 0; i < 2; i++) { await K.press("#close"); await sleep(400); } await seen(`!document.querySelector("#artifacts .tab.on")`);
-  writeFileSync(join(home, "away.ipynb"), nb(away.slice(1))); writeFileSync(join(home, "none.ipynb"), plain(["b = 2", "shown_here = 3", "c = 4"]));
-  const again = K.start("big-server", port);
+  // (its own format, 4.5, is what counts, not the one its metadata says of another)
+  { const { metadata, ...x } = JSON.parse(nb(away.slice(1))); writeFileSync(join(home, "away.ipynb"), JSON.stringify({ ...x, metadata: { ...metadata, source: { nbformat: 4, nbformat_minor: 4 } } })); } writeFileSync(join(home, "none.ipynb"), plain(["b = 2", "shown_here = 3", "c = 4"]));
+  let again = K.start("big-server", port);
   try {
     await online(true); await P.ev(`(document.querySelector("#toast").textContent = "", true)`); await K.press(ROW);
     const one = `[...document.querySelectorAll("#marks-page .k-e")].find((e) => /away/.test(e.innerText))`; await P.until(`!!${one}`, 15_000); await P.ev(`(${one}.querySelector(".k-go").click(), true)`);
@@ -115,7 +116,26 @@ await rig("agents-bookmarks-files", async (K) => {
     ok(lost && (await marked("other")) === "false" && !(await P.ev(`${cell("other")}.classList.contains("msg-here")`)), "…deleted there meanwhile: said, and the cell that begins as it did isn't taken for it", [lost, await marked("other"), await P.ev(`document.querySelector("#toast").innerText`)]);
     ok(await until(() => { const m = marks().find((m) => /away/.test(m.to)); return m && m.unsure === undefined && m.nth === undefined; }, 10_000), "…and from then on it's known that its notebook keeps ids", marks().filter((m) => /away/.test(m.to)));
     const it = `[...document.querySelectorAll("#marks-page .k-e")].find((e) => /none/.test(e.innerText))`; await K.press(ROW); await P.until(`!!${it}`, 15_000); await P.ev(`(${it}.querySelector(".k-go").click(), true)`);
-    ok(await seen(`${first}?.classList.contains("msg-here")`, 25_000) && await until(() => { const m = marks().find((m) => /none/.test(m.to)); return m && m.unsure === undefined && m.nth === 2; }, 10_000), "…where it keeps none: by its words, as ever", [marks().filter((m) => /none/.test(m.to)), await P.ev(`document.querySelector("#toast").innerText`)]);
+    ok(await seen(`${first}?.classList.contains("msg-here")`, 25_000) && await until(() => { const m = marks().find((m) => /none/.test(m.to)); return m && m.unsure === undefined && m.nth === 2; }, 10_000), "…where it keeps none: by its words, as ever", [await P.ev(`[document.querySelector("#toast").innerText, document.querySelector("#artifacts")?.innerText.slice(0, 300)]`), marks().filter((m) => /none/.test(m.to))]);
+    for (let i = 0; i < 2; i++) { await K.press("#close"); await sleep(400); } await seen(`!document.querySelector("#artifacts .tab.on")`);
+    // (a notebook of one cell, open as its computer comes back: known without the bookmark being opened. And one that has
+    //  only an empty cell left)
+    writeFileSync(join(home, "lone.ipynb"), nb([["alone", "lone = 1"]])); writeFileSync(join(home, "blank.ipynb"), nb([["full", "full = 1"], ["empty", ""]]));
+    const mark = (re) => marks().find((m) => re.test(m.to)), pressMark = (id) => P.ev(`(${cell(id)}.querySelector(".mark-cell").click(), true)`);
+    await K.press("#threads .thread.on");
+    for (const [f, id] of [["/blank.ipynb", "full"], ["/lone.ipynb", "alone"]]) {
+      await P.until(`!!${theirs(f)}`, 20_000); await P.ev(`(${theirs(f)}.click(), true)`); await P.ev(`(${theirs(f)}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })), true)`); await P.until(`!!${cell(id)}?.querySelector(".mark-cell")`, 20_000);
+    }
+    await again.stop(); await online(false);
+    await pressMark("alone"); await P.ev(`([...document.querySelectorAll("#artifacts .tab")].find((t) => t.innerText.includes("blank")).click(), true)`); await P.until(`!!${cell("full")}?.checkVisibility()`, 10_000); await pressMark("full");
+    const both = await until(() => mark(/lone/)?.unsure && mark(/blank/)?.unsure, 20_000);
+    await P.ev(`([...document.querySelectorAll("#artifacts .tab")].find((t) => t.innerText.includes("lone")).click(), true)`); await P.until(`!!${cell("alone")}?.checkVisibility()`, 10_000);
+    writeFileSync(join(home, "lone.ipynb"), nb([["alone", "lone = 2"]])); writeFileSync(join(home, "blank.ipynb"), nb([["empty", ""]]));
+    again = K.start("big-server", port); await online(true);
+    ok(both && await until(() => mark(/lone/).unsure === undefined && mark(/lone/).nth === undefined, 20_000), "a notebook of one cell, open as its computer is back: known, with nothing pressed", marks().filter((m) => /lone|blank/.test(m.to)));
+    await P.ev(`(document.querySelector("#toast").textContent = "", true)`); await K.press(ROW);
+    const b1 = `[...document.querySelectorAll("#marks-page .k-e")].find((e) => /blank/.test(e.innerText))`; await P.until(`!!${b1}`, 15_000); await P.ev(`(${b1}.querySelector(".k-go").click(), true)`);
+    ok(await seen(`/That cell isn't in the notebook any more/.test(document.querySelector("#toast").innerText)`, 25_000), "one that has only an empty cell left: said that the bookmarked one is gone", await P.ev(`[document.querySelector("#toast").innerText, ${cell("empty")}?.checkVisibility()]`));
     for (let i = 0; i < 2; i++) { await K.press("#close"); await sleep(400); } await seen(`!document.querySelector("#artifacts .tab.on")`);
   } finally { await again.stop(); }
 
