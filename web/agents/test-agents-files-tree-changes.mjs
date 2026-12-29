@@ -142,7 +142,7 @@ try {
       async listWhole(d) { S.wholes = (S.wholes ?? 0) + 1; if (S.part === d) fail("too_large", "it holds more than the host lists"); const now = () => kids(d).map(ent); return { entries: await (!S.cut && S.listHook ? S.listHook(d, now) : now()), left: S.links?.[d] ?? 0 }; },
       async read(p) { if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
       async versions(ps) { if (S.slowAsk) await new Promise((r) => setTimeout(r, S.slowAsk)); return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
-      async still(p, id) { return files.get(p)?.id === id; },
+      async still(p, id) { if (S.stillHook) await S.stillHook(p); return files.get(p)?.id === id; },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { calls.push(["create", p]); S.creating?.(p); if (files.has(p) || dirs.has(p)) fail("exists", p + " exists"); put(p, b); S.tell(); return ent(p); },
       async rename(a, b, x) { calls.push(["rename", a, b]); if (S.slowBefore) await new Promise((r) => setTimeout(r, S.slowBefore)); same(a, x); carry(a, b); S.tell(); if (S.slowAfter) await new Promise((r) => setTimeout(r, S.slowAfter)); if (S.hold) await new Promise((r) => (S.answer = r)); return ent(b); },
@@ -213,7 +213,7 @@ try {
   const far = (id, files, how, f) => part(id, async () => {
     await ev(`(() => { for (const p of ${JSON.stringify(files)}) ${m}.put(p, p); ${m}.tell(); Object.assign(${m}, ${JSON.stringify(how)}); return true; })()`);
     try { await rowSoon(files[0].replace(/^(\/[^/]*)\/.*/, "$1"), M); await f(); }
-    finally { await ev(`(() => { Object.assign(${m}, { slowAsk: 0, slowBefore: 0, slowAfter: 0, hold: false, noIds: false, quiet: false, listHook: null }); ${m}.answer?.(); ${m}.answer = null; for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith("/q")) s.delete(p); ${m}.tell(); return true; })()`); await until(`!document.querySelector('#side-files-body .ft-row[data-path^="/q"]')`, 5000); }
+    finally { await ev(`(() => { Object.assign(${m}, { slowAsk: 0, slowBefore: 0, slowAfter: 0, hold: false, noIds: false, quiet: false, listHook: null, stillHook: null }); ${m}.answer?.(); ${m}.answer = null; for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith("/q")) s.delete(p); ${m}.tell(); return true; })()`); await until(`!document.querySelector('#side-files-body .ft-row[data-path^="/q"]')`, 5000); }
   });
   /** The machine's next listing of its top waits until `letGo` is called. */
   const holdTop = () => ev(`(() => { let first = true; ${m}.holding = false; ${m}.listHook = async (d, now) => { if (d === "/" && first) { first = false; ${m}.holding = true; await new Promise((r) => (${m}.letGo = r)); } return now(); }; return true; })()`);
@@ -277,7 +277,7 @@ try {
     await mouse(row("/qa.txt", M)); await until(`document.activeElement === ${row("/qa.txt", M)}`, 5000);
     const at = await ev(`(() => { const b = (window.__held = ${row("/qb.txt", M)}).getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + 8 }; })()`);
     await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at, button: "left", buttons: 1, clickCount: 1 });
-    await ev(`(${m}.put("/qb.txt", "longer now, and another file"), ${m}.tell(), true)`); await sleep(500);
+    await ev(`(${m}.files.get("/qb.txt").b = new TextEncoder().encode("longer now"), ${m}.files.get("/qb.txt").v += 1000, ${m}.tell(), true)`); await sleep(500);
     const same = await ev(`window.__held.isConnected`);
     await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
     const on = await both("/qb.txt"), drawn = await soon(`!window.__held.isConnected`, 3000);
@@ -916,6 +916,35 @@ try {
       if (id !== "SF-unseen") return;
       await press(...DEL); await soon(`${m}.calls.filter(([w]) => w === "trash").length >= 3`, 3000); await sleep(200);
       ok("SF-unseen-then", (await taken()).join() === [3, 4, 5].map((i) => f(d, i)).join(), "…and the next press takes the others", [await taken(), await toastText()]);
+    });
+    // (what's cut or copied is asked of its place first: a paste pressed meanwhile is of that, or of nothing)
+    await far("SF-clip-gone", ["/qa.txt", "/qb.txt", "/qto/x.txt"], {}, async () => {
+      await ev(`(${m}.calls.length = 0, ${m}.go = null, true)`);
+      await mouse(row("/qa.txt", M)); await press(...CUT); await soon(`document.querySelectorAll('#side-files-body .ft-row.cut').length === 1`);
+      await mouse(row("/qb.txt", M));
+      await ev(`(${m}.put("/qb.txt", "another"), ${m}.stillHook = (p) => p === "/qb.txt" ? new Promise((r) => (${m}.go = r)) : null, true)`);
+      await press(...CUT); await soon(`!!${m}.go`); await mouse(row("/qto", M)); await press(...PASTE); await sleep(200);
+      await ev(`(${m}.go(), true)`); await sleep(800);
+      const l = await ev(`${m}.calls.filter(([w]) => w !== "folder").map((c) => c.join(" "))`), t = await toastText();
+      ok("SF-clip-gone", !l.length && /What was selected isn't there any more/.test(t), "Cut, and Paste while its place is asked: it isn't there any more, so nothing is pasted, not what was cut before it either", { l, t });
+    });
+    await far("SF-clip-last", ["/qa.txt", "/qb.txt", "/qto/x.txt"], {}, async () => {
+      await ev(`(${m}.calls.length = 0, ${m}.go = null, true)`);
+      await mouse(row("/qa.txt", M));
+      await ev(`(${m}.stillHook = (p) => p === "/qa.txt" ? new Promise((r) => (${m}.go = r)) : null, true)`);
+      await press(...CUT); await soon(`!!${m}.go`); await mouse(row("/qb.txt", M)); await press(...CUT); await sleep(300);
+      await ev(`(${m}.go(), ${m}.stillHook = null, true)`); await sleep(400);
+      const cut = await ev(`[...document.querySelectorAll('#side-files-body .ft-row.cut')].map((r) => r.dataset.path).join()`);
+      await mouse(row("/qto", M)); await press(...PASTE); await sleep(800);
+      const l = await ev(`${m}.calls.filter(([w]) => w === "rename").map((c) => c.join(" "))`);
+      ok("SF-clip-last", cut === "/qb.txt" && l.join() === "rename /qb.txt /qto/qb.txt", "two Cuts, the first one's place answering last: the second is what's cut", { cut, l });
+    });
+    await far("SF-unasked", many("/qunasked", 6), {}, async () => {
+      await range("/qunasked", 2, 3);
+      await ev(`(${m}.stillHook = () => { throw new Error("no answer"); }, true)`);
+      await press(...DEL); await sleep(500); const t = await toastText(); await press(...CUT); await sleep(300);
+      const cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`), t2 = await toastText();
+      ok("SF-unasked", !(await taken()).length && !cut && [t, t2].every((x) => /Nothing was done: no answer/.test(x)), "its place can't say whether they're there: nothing is done, and it's said", { l: await taken(), cut, t, t2 });
     });
     await far("SF-press-once", many("/qheld", 20), {}, async () => {
       await range("/qheld", 3, 6);

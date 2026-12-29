@@ -718,13 +718,13 @@ try {
           ok("HF-rows-sure", waits && went && kept && boxes === 0 && ["swap", "swap3"].every((n) => told.some((t) => t.startsWith(`${n}.txt: it's a folder now`))), "…Delete, Rename and a move wait for that list: a file that's the same is deleted; one that's a folder by now stays, and it's said", { waits, went, kept, boxes, told });
           // (a menu opened on what was there before, its list here by now: it's that file the menu stands for)
           {
-            const still = await Y.until(isDir("menu.txt"), 5000).then(() => true, notYet), chose = await choose("Delete"), told1 = await says1("menu.txt: it's a folder now"); await sleep(500);
+            const still = await Y.until(isDir("menu.txt"), 5000).then(() => true, notYet), chose = await choose("Delete"), gone = "What was selected isn't there any more. Nothing was done", told1 = await says1(gone); await sleep(500);
             const safe = { Delete: menuOn && still === true && chose && told1 === true && existsSync(at("menu.txt/important.txt")) };
             for (const what of ["Rename", "Cut"]) {
               const n = `menu${what}.txt`; put(n); await Y.until(isFile(n), 10000); const on = await open(n), b0 = await Y.ev("boxes");
               swap(n); await Y.until(isDir(n), 10000).catch(notYet);
-              const c = await choose(what); if (what === "Cut") await key("", "v", 86, 2);
-              const t = await says1(`${n}: it's a folder now`); await sleep(500);
+              await Y.ev("(told = [], true)"); const c = await choose(what); if (what === "Cut") await key("", "v", 86, 2);
+              const t = await says1(what === "Cut" ? gone : `${n}: it's a folder now`); await sleep(500);
               safe[what] = on && c && t === true && existsSync(at(`${n}/important.txt`)) && (await Y.ev("boxes")) === b0;
             }
             ok("HF-rows-menu", Object.values(safe).every(Boolean), "a menu opened on a file, a folder by the time Delete, Rename or Cut (and a paste) is chosen: nothing is done to the folder, and it's said", safe);
@@ -733,8 +733,8 @@ try {
             await Y.ev(`(${row("one.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), true)`); await Y.ev(`(${row("two.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
             const on = await Y.ev(`[...document.querySelectorAll("#side-files-body .ft-row.sel")].map((r) => r.dataset.path.split("/").pop())`); await open("one.txt");
             swap("two.txt"); await Y.until(isDir("two.txt"), 10000).catch(notYet);
-            await choose("Delete"); const both = await says1("Not deleted: two.txt: it's a folder now"), gone1 = await off("one.txt"); await sleep(500);
-            ok("HF-rows-some", both === true && gone1 && existsSync(at("two.txt/important.txt")), "two files selected, one of them a folder by the time Delete is chosen: the other goes, that one stays, both said", { on, both, gone1 });
+            await choose("Delete"); const both = await says1("1 of the 2 selected isn't there any more. Nothing was done"); await sleep(500); const stays1 = existsSync(at("one.txt"));
+            ok("HF-rows-some", both === true && stays1 && existsSync(at("two.txt/important.txt")), "two files selected, one of them a folder by the time Delete is chosen: both stay, and it's said", { on, both, stays1 });
           }
           await key("swap.txt", "Delete", 46);
           ok("HF-rows-then", await off("swap.txt"), "…which is deleted when asked for after that");

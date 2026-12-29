@@ -700,7 +700,7 @@ export function createFiles(hooks: TreeHooks) {
    *  tree, and the keyboard and the selection still mean that file. `away`: the old name was seen gone; `taken`: another
    *  file was seen there. What meant the file until then means it by `own`, a key no row ever has: the old name's row is
    *  the other file from then on. */
-  type Renaming = { was: string; now: string; own: string; id?: string; done?: boolean; listed?: boolean; away?: boolean; taken?: boolean };
+  type Renaming = { was: string; now: string; own: string; id?: string; /** its id under the new name, as its place said */ to?: string; done?: boolean; listed?: boolean; away?: boolean; taken?: boolean };
   const renames: Renaming[] = [];
   let renamings = 0;
   /** how often the person has gone to a row, changed what's selected or asked for a rename (`placing`: the tree itself moves the focus) */
@@ -748,7 +748,12 @@ export function createFiles(hooks: TreeHooks) {
     for (const key of [...was.keys()]) if (!selected.has(key)) was.delete(key);
     for (const key of selected) { const r = rowOf(key), a = was.get(key); if (r && !r.pending && (!a || (a.id === undefined && a.kind === r.kind))) was.set(key, { id: r.entry?.id, kind: r.kind }); }
   }
-  const moveNoted = (from: string, to: string) => { const a = was.get(from); was.delete(from); if (a) was.set(to, a); };
+  const moveNoted = (from: string, to: string) => {
+    const a = was.get(from), by = renames.find((r) => r.done && within(to, r.now));
+    was.delete(from);
+    // (an id may have the path in it: under its new name, the one its place said; of what's in a renamed folder, as listed)
+    if (a) was.set(to, by ? { kind: a.kind, id: to === by.now ? by.to : undefined } : a);
+  };
   /** how many of what's selected aren't listed any more, since it was selected: said at the next press (`take`) */
   let lost: { n: number; picks: number } | null = null;
   const lose = () => { lost = { n: (lost?.picks === picks ? lost.n : 0) + 1, picks }; };
@@ -787,10 +792,10 @@ export function createFiles(hooks: TreeHooks) {
   /** Renamed by `f`, then listed by `list`. The keyboard and the selection go to its new name, unless the person has gone
    *  elsewhere since `since` (`picks` when they asked for it): what they press next (Delete, say) is about that.
    *  `undo`: asked for by a button outside the tree, gone with its press: the keyboard is on the file then. */
-  async function renamed(place: string, from: string, to: string, id: string | undefined, since: number, f: () => Promise<unknown>, list: () => Promise<unknown>, undo = false) {
+  async function renamed(place: string, from: string, to: string, id: string | undefined, since: number, f: () => Promise<string | undefined>, list: () => Promise<unknown>, undo = false) {
     const r: Renaming = { was: k(place, from), now: k(place, to), own: `\u0004${++renamings}`, id };
     renames.push(r);
-    try { await followed({ place, path: from }, { place, path: to }, f); } catch (e) { renames.splice(renames.indexOf(r), 1); throw e; }
+    try { await followed({ place, path: from }, { place, path: to }, async () => { r.to = await f(); }); } catch (e) { renames.splice(renames.indexOf(r), 1); throw e; }
     r.done = true;
     // (its row under the old name until the new one is listed: what's shown selected is what a click beside it adds to)
     if (picks === since) { focusKey = anchorKey = indexOfKey(r.now) < 0 && !r.taken && indexOfKey(r.was) >= 0 ? r.was : r.now; offKey = null; selected.clear(); selected.add(focusKey); }
@@ -1375,7 +1380,7 @@ export function createFiles(hooks: TreeHooks) {
       if (!now.length) { nothingDone(not); return draw(); }
       if (await io.exists(to)) { hooks.toast(`${name} is already there`, { ms: 3000 }); return draw(); }
       let id: string | undefined;
-      await renamed(ed.place, ed.path!, to, ed.id, since, async () => { id = await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file", ed.id); }, () => load(ed.place, ed.dir, name));
+      await renamed(ed.place, ed.path!, to, ed.id, since, async () => (id = await move(io, ed.path!, to, rows.find((r) => r.key === k(ed.place, ed.path!))?.kind ?? "file", ed.id)), () => load(ed.place, ed.dir, name));
       // (Undo: named back, if that name is still free)
       const from = ed.path!, kind = rows.find((r) => r.key === key)?.kind ?? "file";
       hooks.toast(`Renamed ${was} to ${name}`, { ms: 8000, undo: async () => {
@@ -1504,22 +1509,16 @@ export function createFiles(hooks: TreeHooks) {
       hooks.toast(`Not deleted: ${errText(e)}${undos.length ? ` (${undos.length} of ${rs.length} were)` : ""}`, { ms: 8000, ...(undos.length ? { undo: putBack } : {}) });
     } finally { relistAll(); }
   }
-  function setClip(cut: boolean, rs: Row[]) {
-    rs = topsOf(rs.filter(settledItem));
-    if (!rs.length || (cut && rs.some((r) => !writable(r.place)))) return;
-    clip = { cut, items: rs.map(itemOf) };
-    hooks.toast(`${cut ? "Cut" : "Copied"} ${rs.length === 1 ? rs[0].name : `${rs.length} items`}: paste it into a folder (Ctrl+V)`, { ms: 2500 });
-    draw();
-  }
   const itemOf = (r: Row): Clip["items"][number] => ({ place: r.place, path: r.path, kind: r.kind, size: r.size ?? 0, ...(r.entry?.id !== undefined ? { id: r.entry.id } : {}), ...(r.entry?.version !== undefined ? { version: r.entry.version } : {}) });
   /** what was cut, while it's being moved */
   let pasting: Clip | null = null;
   /** of what was cut: what's another thing by now, or gone (it isn't cut any more) */
   const others = new WeakSet<Clip["items"][number]>();
   async function paste(target: Row) {
-    await clipping;
-    if (!clip) return hooks.toast("Nothing to paste: cut or copy a file first", { ms: 2500 });
-    const c = clip;
+    // (what was cut or copied last, once it's known to be there; not there: said by then, and nothing is pasted)
+    const asked = clipping, c = asked ? await asked : clip;
+    if (!c && asked) return;
+    if (!c) return hooks.toast("Nothing to paste: cut or copy a file first", { ms: 2500 });
     if (c === pasting) return hooks.toast("Still moving what was cut: paste again when it's done", { ms: 3000 });
     if (c.cut) pasting = c;
     const went: Clip["items"] = [];
@@ -1906,7 +1905,9 @@ export function createFiles(hooks: TreeHooks) {
   /** The same asked of their places, before any of them is touched: a change that isn't in the list yet (told by the ids,
    *  where a place gives them). */
   async function whole(rs: Row[]): Promise<Row[]> {
-    const off = (await Promise.all(rs.map(async (r) => { const io = placeOf(r.place)?.io, id = r.entry?.id; return id !== undefined && !!io?.still && io.live() && !(await io.still(r.path, id).catch(() => true)); }))).flatMap((x, i) => (x ? [rs[i]] : []));
+    let off: Row[];
+    try { off = (await Promise.all(rs.map(async (r) => { const io = placeOf(r.place)?.io, id = r.entry?.id; return id !== undefined && !!io?.still && io.live() && !(await io.still(r.path, id)); }))).flatMap((x, i) => (x ? [rs[i]] : [])); }
+    catch (e) { hooks.toast(`Nothing was done: ${errText(e)}`, { ms: 6000 }); return []; }
     if (!off.length) return rs;
     for (const r of off) selected.delete(r.key);
     sayGone(off.length, rs.length);
@@ -1916,9 +1917,24 @@ export function createFiles(hooks: TreeHooks) {
     for (const d of new Set(off.map((r) => k(r.place, parentOf(r.path))))) { const [pl, pa] = d.split("\u0000"); void load(pl, pa); }
     return [];
   }
-  /** What's cut or copied, once it's known to be there: a paste pressed meanwhile waits for it. */
-  let clipping: Promise<void> = Promise.resolve();
-  const toClip = (cut: boolean, rs: Row[]) => { if (rs.length) clipping = whole(rs).then((l) => setClip(cut, l)); };
+  /** What the last Cut or Copy took, while its places are asked (null: it isn't there any more): a paste pressed
+   *  meanwhile is of that. */
+  let clipping: Promise<Clip | null> | null = null;
+  function toClip(cut: boolean, rs: Row[]) {
+    rs = topsOf(rs.filter(settledItem));
+    if (!rs.length || (cut && rs.some((r) => !writable(r.place)))) return;
+    const asked: Promise<Clip | null> = clipping = whole(rs).then((l) => {
+      const c = l.length ? { cut, items: l.map(itemOf) } : null;
+      // (another Cut or Copy since: that one is what's cut or copied)
+      if (clipping !== asked) return c;
+      clipping = null;
+      if (!c) return c;
+      clip = c;
+      hooks.toast(`${cut ? "Cut" : "Copied"} ${l.length === 1 ? l[0].name : `${l.length} items`}: paste it into a folder (Ctrl+V)`, { ms: 2500 });
+      draw();
+      return c;
+    });
+  }
   /** Without what's inside a folder that's there too: the folder takes it along. */
   function topsOf(rs: Row[]): Row[] {
     const dirs = new Set(rs.filter((r) => r.kind === "dir").map((r) => r.key));
