@@ -1,6 +1,6 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
 import { notebookPage } from "../../notebook-page";
-import { goingToTrash, paneTab, pickTab, tabKey } from "./pane-tab";
+import { goingToTrash, openedPane, paneShut, paneTab, shutPane, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
@@ -16,7 +16,7 @@ import { paneHeld } from "./first-paint";
 import { hooks } from "./hooks";
 import { closedHere, mountHost } from "./pane-hosts";
 import { textWaits } from "./location-file";
-import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, toHomeable } from "./home";
+import { FILES, fileBehind, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome, shownFile, takeFront, toBack, toFront, toHomeable } from "./home";
 import { fileOpened } from "./hooks";
 import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { atHost, oldForm } from "./location-file";
@@ -251,7 +251,7 @@ export async function releaseHosts(threadId: string | null, left = false): Promi
   if (!kept) return true;
   const [k] = kept as [string, Host];
   if (paneOf().id === threadId) {
-    setOpenArtifact(k.slice(threadId.length + 1));
+    setOpenArtifact(k.slice(threadId.length + 1)); toFront(threadId);
     renderArtifacts();
   }
   return false;
@@ -312,6 +312,7 @@ export async function saveDownload(f: DownloadFile | null) {
 async function closePaneOf(threadId: string) {
   if (paneOf().id !== threadId) return;
   if (!(await releaseHosts(threadId, true)) || paneOf().id !== threadId) return;
+  if (threadId !== FILES.id) shutPane(threadId);
   setOpenArtifact(null);
   setFullscreen(false);
   renderArtifacts();
@@ -320,10 +321,14 @@ async function closePaneOf(threadId: string) {
 /** The pane put away where it lies over the chat (a narrow window, or a file in full screen), for something in the chat that
  *  the person asked to see. Nothing is closed: its files stay among the tabs, with what was typed in them. The caller draws. */
 export function uncoverChat(): boolean {
-  const narrow = matchMedia("(max-width: 900px)").matches;
-  if (fileMode || openArtifact === null || !(narrow || fullscreen)) return false;
+  if (fileMode) return false;
+  // (nothing was over it: only what was on its way there is given up, full screen too, before its files are read)
+  const h = shownHost(), was = toBack();
+  if (openArtifact === null) { setFullscreen(false); return false; }
+  const narrow = !uiNext() && matchMedia("(max-width: 900px)").matches;
+  if (!was && !narrow && !fullscreen) return false;
   // (what was just typed is written now: a phone may put the page to sleep at any moment)
-  void shownHost()?.flush?.().catch(() => {});
+  void h?.flush?.().catch(() => {});
   if (narrow) setOpenArtifact(null);
   setFullscreen(false);
   return true;
@@ -353,7 +358,7 @@ export function renderBar(h: Host | undefined) {
       b.actions![Number(btn.dataset.act)].run();
     };
 }
-export const shownHost = () => hosts.get(hostKey(paneOf().id, openArtifact ?? ""));
+export const shownHost = () => hosts.get(hostKey(paneOf().id, shownFile() ?? ""));
 
 /** Leave the thread shown (another thread, New chat): a running cell is stopped only if the person says so. Resolves
  * to whether it may be left, still the same thread then (ART-C6). */
@@ -433,8 +438,10 @@ const tried = new Set<string>();
 /** the tabs shown here that were previews when they were, by chat and artifact, as they are now */
 const previewed = new Map<string, TabArt>();
 
-/** Return to the file last shown in this chat. If it is gone or closed, take the last open tab. */
+/** Return to the file last shown in this chat. If it is gone or closed, take the last open tab.
+ *  Null: none, or the person closed the panel there. */
 export function lastOpen(t: Thread): string | null {
+  if (paneShut(t.id)) return null;
   const closed = closedOf(t), id = paneTab(t.id);
   const available = (a: Thread["artifacts"][number]) => !closed.has(a.id) && !goingToTrash(a);
   const selected = id === undefined ? undefined : t.artifacts.find((a) => available(a) && tabKey(a) === id);
@@ -457,7 +464,7 @@ export async function closeTab(threadId: string, id: string) {
   const k = hostKey(threadId, id);
   // (text of the person's waits for a view of this tab's (its file moved while another was shown): shown first, so its
   //  close saves it, or asks)
-  if (!hosts.has(k)) { const w = paneOf().artifacts.find((x) => x.id === id); if (w && textWaits(w)) { setOpenArtifact(id); renderArtifacts(); } }
+  if (!hosts.has(k)) { const w = paneOf().artifacts.find((x) => x.id === id); if (w && textWaits(w)) { setOpenArtifact(id); toFront(threadId); renderArtifacts(); } }
   {
     const h = hosts.get(k);
     if (h?.nb?.isRunning()) {
@@ -487,7 +494,7 @@ export async function closeTab(threadId: string, id: string) {
             { label: "Close without keeping", run: () => void (async () => { await h.dispose?.(true); if (hosts.get(k) === h) hosts.delete(k); h.el.remove(); await closeTab(threadId, id); })() },
           ],
         };
-        if (paneOf().id === threadId) { setOpenArtifact(id); renderArtifacts(); }
+        if (paneOf().id === threadId) { setOpenArtifact(id); toFront(threadId); renderArtifacts(); }
         return;
       }
       // (another host in its place meanwhile (the artifact opened again): that one stays, and so does its tab)
@@ -523,14 +530,14 @@ export async function closeTab(threadId: string, id: string) {
 }
 /** #1792: everything this chat has produced, closed tabs included: a click opens it (its tab back). */
 export function artifactBrowser() {
-  const t = current(), closed = closedOf(t);
+  const t = current(), closed = closedOf(t), shown = fileBehind() ? null : openArtifact;
   const dlg = Object.assign(document.createElement("dialog"), { className: "arts-dlg" });
   dlg.setAttribute("aria-labelledby", "arts-dlg-t");
   const h = Object.assign(document.createElement("h3"), { id: "arts-dlg-t", textContent: "Artifacts in this chat" });
   const list = Object.assign(document.createElement("div"), { className: "arts-list" });
   // (this browser's file, in the form its tab had before: its one tab is the other's)
   for (const x of t.artifacts.filter((a) => !(oldForm(a) && t.artifacts.some((b) => b.id === a.path)))) {
-    const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === openArtifact ? " on" : "") });
+    const b = Object.assign(document.createElement("button"), { type: "button", className: "arts-item" + (x.id === shown ? " on" : "") });
     b.dataset.art = x.id;
     b.toggleAttribute("data-at-host", atHost(x));
     const ai = Object.assign(document.createElement("span"), { className: "ai" });
@@ -538,7 +545,7 @@ export function artifactBrowser() {
     b.append(
       ai,
       Object.assign(document.createElement("span"), { className: "t", textContent: x.title }),
-      Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === openArtifact ? "shown" : ""].filter(Boolean).join(" · ") }),
+      Object.assign(document.createElement("small"), { textContent: [artifactLabel(x).replace(/&[a-z]+;|&#\d+;/g, ""), closed.has(x.id) ? "closed" : x.id === shown ? "shown" : ""].filter(Boolean).join(" · ") }),
     );
     b.onclick = () => { dlg.close(); if (current().id !== t.id) return; setOpenArtifact(x.id); fileOpened(t, x.id); renderArtifacts(); };
     list.append(b);
@@ -562,9 +569,11 @@ export function renderArtifacts(liveOnly = false) {
   // (a press in the chat list holds the pane too: an artifact opening mid-press narrows the list (or collapses it), so the
   //  release would land elsewhere and the press make no click; it opens on the release, #18052)
   if (sidebarPressed) { setArtifactsPending(liveOnly ? "received" : true); return; }
+  takeFront();
   const thread = paneOf();
   const pane = $("#artifacts");
-  const a = thread.artifacts.find((x) => x.id === openArtifact);
+  // (in a narrow window the chat may be in front of its file: page/home.ts)
+  const a = fileBehind() ? undefined : thread.artifacts.find((x) => x.id === openArtifact);
   // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)
   placeRender(a);
   for (const f of hooks.paneShown) f(a ?? null, liveOnly);
@@ -577,13 +586,13 @@ export function renderArtifacts(liveOnly = false) {
   const { head, body } = paneShell(pane);
   if (!a) {
     trim();
-    for (const h of hosts.values()) (h.nb ? h.nb.hidden(true) : (h.el.hidden = true));
+    for (const h of hosts.values()) { if (h.nb) h.nb.hidden(true); else h.el.hidden = true; if (fileBehind()) h.flush?.().catch(() => {}); }
     setHeadKey("");
     renderBar(undefined);
     return;
   }
   if ((a as TabArt).preview || previewed.has(`${thread.id}\n${a.id}`)) previewed.set(`${thread.id}\n${a.id}`, a);
-  if (thread !== FILES) pickTab(thread.id, tabKey(a));
+  if (thread !== FILES) openedPane(thread.id, tabKey(a));
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);
@@ -630,6 +639,7 @@ export function renderArtifacts(liveOnly = false) {
         `<div class="tabs">${tabs}</div><span id="mark-file"></span>` +
         (localNotebook ? openLink : "") +
         (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
+        (fileMode ? $("#new-top").outerHTML.replace('id="new-top"', 'id="pane-new"') : "") +
         `<button class="icon" id="close" title="Close">✕</button>`
       : `<div class="tabs">${tabs}</div>` +
         `<button class="icon" id="all-arts" title="All artifacts in this chat">☰</button>` +

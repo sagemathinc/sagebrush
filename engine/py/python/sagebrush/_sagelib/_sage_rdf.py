@@ -34,6 +34,10 @@ def _double(x):
         _sage_real._rational_bits(x)
     try:
         return float(x)
+    except TypeError:
+        if getattr(type(x), "__float__", None) is not _parents._constant_float:
+            raise
+        return _double(_parents._constant_number(x, True))
     except OverflowError:
         if isinstance(x, (int, Fraction)):
             return float("inf") if x > 0 else float("-inf")
@@ -374,9 +378,25 @@ class RealDoubleElement(float):
     def __floordiv__(self, o):
         if type(o).__name__ in ("RealNumberMP", "_RealLiteralMP") and o.parent().precision() < 53:
             return NotImplemented
+        import _parents
         if type(o).__name__ in ("MPolynomial", "PolynomialInexact", "Polynomial_nf"):
             # (the polynomials' quotient, 0: self / o is a fraction)
             return NotImplemented
+        if _parents._is_a(o, _parents._POLYNOMIALS):
+            if not o:
+                raise ZeroDivisionError("division by zero polynomial")
+            if type(o.base_ring()).__name__ == "_FractionField":
+                return NotImplemented
+            c = o
+            while _parents._is_a(c, _parents._POLYNOMIALS) and c.degree() <= 0:
+                c = c.constant_coefficient()
+                if not _parents._is_a(c, _parents._OF_POLYNOMIALS + _parents._SERIES):
+                    try:
+                        c = RDF(c)
+                    except (TypeError, ValueError):
+                        pass  # (a complex number)
+                    return o * RDF(0) + self * (1 / c)
+            return o * RDF(0) if o.degree() > 0 else NotImplemented
         return self / o
 
     def __rfloordiv__(self, o):
@@ -446,8 +466,9 @@ class RealDoubleElement(float):
                 # real power through float(), CORR-726-2)
                 import _sage_real
                 return _sage_real._real_complex_pow(self, 53, e)
-            if type(e).__name__ in ("ComplexDoubleElement", "Expression"):
-                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x)
+            if type(e).__name__ in ("ComplexDoubleElement", "Expression", "AlgebraicNumber", "NumberFieldElement"):
+                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x; one in QQbar or a number
+                # field: a power in CDF, or in RDF for a real field, by the exponent's __rpow__)
                 return NotImplemented
             try:
                 y = float(e)
@@ -846,6 +867,8 @@ class ComplexDoubleField_(_ParentMethods):
             return ComplexDoubleElement(_double(re), _double(im))
         if isinstance(re, (int, _parents._Fraction)):
             return ComplexDoubleElement(_double(re), 0.0)
+        if getattr(type(re), "__float__", None) is _parents._constant_float:
+            return self(_parents._constant_number(re, True))
         z = complex(re)
         return ComplexDoubleElement(z.real, z.imag)
 
@@ -1158,7 +1181,7 @@ class ComplexDoubleElement:
             return NotImplemented
         if type(o).__name__ == "Expression":
             return NotImplemented  # (a symbolic relation, CDF(1, 2) == x, not False)
-        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact"):
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "PolynomialInexact", "_TowerPolynomial", "FractionFieldElement"):
             return NotImplemented  # the polynomial compares its constant: CDF(1) == R(1) as R(1) == CDF(1)
         if type(o).__name__ in ("MPolynomial", "MFraction"):
             from _sage_mpoly import _equals_double

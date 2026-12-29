@@ -27,7 +27,7 @@ export function registerSensorVerbs(t: VerbTable, ws: Watches, budget: WakeBudge
   t.register({
     name: "sensor.list",
     params: (raw) => { only(obj(raw), []); return {}; },
-    handler: () => ({ items: ws.overview(), paused: ws.isPaused(), held: ws.held(), budget: budget.view() }),
+    handler: () => ({ items: ws.overview(), paused: ws.isPaused(), held: ws.held(), budget: budget.view(), wakes: budget.times() }),
   });
   t.register({
     name: "sensor.end",

@@ -14,7 +14,6 @@ The `.out` file is Sagebrush's. `K = QuadraticField(2,'w')`, `u = K['t'].gen()`,
 | `divmod(RR(2), u)` | `(2.00000000000000/t, 0.000000000000000)` | `(0, 2.00000000000000)` | `(RR(2)//u, RR(2) % u)`, which is Sage's too: as `divmod(RR(2), t)` (test_rpoly_rounding) |
 | `divmod(CDF(2), u)` | `TypeError` | `(0, 2.0)` | the same |
 | `float(1.5) % u`, `float(1.5) // u`, `complex(1, 2) % u` | `AttributeError` | `1.5`, `0`, `1.0 + 2.0*I` | the number in `RDF` or `CDF` |
-| `v/t`, `t/v` | `TypeError` | the fraction over `CC` | Sage has it for a real field, `u/t` |
 | `(a*u)(T)`, `T(a*u)`, `(a*u)(t) + t`, `(a*u)(RR(1))`, `t(a)`, and at a fraction, a matrix or a polynomial in two variables, and `matrix(K, [[a]])*vector(RR, [1])`, for `a = (w - 1)^50` and `T` of `RealField(40, rnd='RNDD')['t']` | `-8.3886080000e6*t` over `T`'s field, else 0 | `7.26466735693482e-20` times the point | `a` is 7.26e-20; one rule for `a*T`, values and substitution |
 | `t((w - 1)^40)`, `t(w)`, `c(w)` | `0.125000000000000`, `1.41421356237309`, `1.414213562373095` | `4.88621515626563e-16`, `1.41421356237310`, `1.4142135623730951` | the nearest number, as in `w*t` |
 | `(u^2 - 2)(RR(2).sqrt())`, `(10^20*y^2 - 10^20*y + 1)(RealField(40, rnd='RNDU')(1))` for `y` over `Q(2^(1/3))` | `4.44089209850063e-16`, `1.3421772900e8` | `2.73432346306477e-16`, `1.0000000000` | a value at a number is exact and rounded once; 288 random values are the nearest numbers |

@@ -44,6 +44,9 @@ d = RDF['t'].gen()
 for n, e in {'J 10^-325': J(10^-325), 'J 10^309': J(10^309), 'J 0': J(0), 'K 10^-325': K(10^-325), 'j 10^309': j*10^309}.items():
     r("d/" + n, lambda: d/e); r("d*" + n, lambda: d*e)
 r("t/J 0", lambda: t/J(0)); r("v/RDF 0", lambda: v/RDF(0)); r("u/RR 0", lambda: u/RR(0)); r("u//RR 0", lambda: u//RR(0)); r("u%RR 0", lambda: u%RR(0))
+# a fraction over a real field and one that is not real: refused on both sides
+for n, T in (('RR', t), ('RDF', d), ('D', p)):
+    r("v/" + n, lambda: v/T); r(n + "/v", lambda: T/v); r("(j*v + 1)/" + n, lambda: (j*v + 1)/T); r(n + "/(j*v + 1)", lambda: T/(j*v + 1))
 # rounding down
 r("w*p", lambda: w*p); r("p*w", lambda: p*w); r("j*p", lambda: j*p); r("p/w", lambda: p/w); r("p*RealField(40)(1/3)", lambda: p*RealField(40)(1/3)); r("w*u at D", lambda: (w*u)(D(1)))
 # division with remainder over the inexact fields alone

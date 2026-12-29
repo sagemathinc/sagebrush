@@ -320,7 +320,7 @@ check("short dyadics", lambda: ((u-1)*(u-1-1/2^20)).roots(AA,multiplicities=Fals
 
 # Embedded coefficients, the zero polynomial and surviving generators
 J2 = QuadraticField(2,'j')
-check("embedded argument", lambda: image(RR['d'].gen().subs(d=QuadraticField(3,'j').gen())))
+check("embedded argument", lambda: image(RR['d'].gen().subs(d=J2.gen())))
 check("embedded coefficient", lambda: image((J2['d'].gen()+J2.gen())(CC(2))))
 check("embedded multiple", lambda: image((J2['d,e'].gen()+1).subs(d=RR(2))))
 check("zero multivariate", lambda: image(jx.parent()(0).subs({jx:GF(5)(2)})))

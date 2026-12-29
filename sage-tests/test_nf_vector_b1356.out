@@ -512,7 +512,7 @@ r sqrt(2) | (False, False, True, True, False, False)
 r* | ERR
 / | ERR
 r/ | ERR
-conv | ERR
+conv | a
 r 3 | (False, False, True, True, False, False)
 + | ERR
 - | ERR
@@ -568,7 +568,7 @@ L1 sqrt(2) | (False, False, True, True, False, False)
 r* | ERR
 / | ERR
 r/ | ERR
-conv | ERR
+conv | a
 L1 3 | (False, False, True, True, False, False)
 + | ERR
 - | ERR

@@ -11,7 +11,6 @@ for n, f in {'w*t': lambda: w*t, 'w*d': lambda: w*d, 'w*u + t': lambda: w*u + t,
 for n, f in {'u // t': lambda: u // t, 'q // q': lambda: (w*u^2 + 1) // (2*t^2 + t + 1), 't // u': lambda: c // u, '0 // 0': lambda: (0*u) // RR(0)}.items(): r(n, f)
 for n, f in {'d/K(0)': lambda: d/K(0), 'c/K(0)': lambda: c/K(0), 'c/J(10^-330)': lambda: c/J(10^-330), 'K(10^400)*d': lambda: K(10^400)*d}.items(): r(n, f)
 for n, f in {'divmod(RR(2), u)': lambda: divmod(RR(2), u), 'divmod(CDF(2), u)': lambda: divmod(CDF(2), u), 'float % u': lambda: float(1.5) % u, 'float // u': lambda: float(1.5) // u, 'complex % u': lambda: complex(1, 2) % u}.items(): r(n, f)
-r('v/t', lambda: v/t); r('t/v', lambda: t/v)
 A = NumberField(x^2 - 2, 'a', embedding=CC(1.41)); p = A.gen()*A['t'].gen()
 for n, f in {'A p*RR(2)': lambda: p*RR(2), 'A p/RR(2)': lambda: p/RR(2), 'A p*CC(2)': lambda: p*CC(2), 'A a*t': lambda: A.gen()*t, 'C1 p*RR(2)': lambda: CyclotomicField(1)['t'].gen()*RR(2)}.items(): r(n, f)
 # a value at a number is computed exactly and rounded once; a coefficient has one image, in arithmetic, evaluation and substitution

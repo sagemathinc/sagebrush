@@ -75,7 +75,8 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   const [row] = await catalogue(s.base);
   const t = { id: "c", events: [], artifacts: [], turns: [], entries: [], messages: [], queue: [], openModel: { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false } };
   const om = openModels({ thread: () => t, save() {} });
-  const turn = async (text) => { const ev = [], h = om.turn(text, (d) => ev.push(d), "c"); await h.done; return ev; };
+  const withFiles = openModels({ thread: () => t, save() {}, files: { locations: () => [] }, context: () => [] });
+  const turn = async (text, by = om) => { const ev = [], h = by.turn(text, (d) => ev.push(d), "c"); await h.done; return ev; };
   const words = (ev, type) => ev.filter((e) => e.type === type).map((e) => e.text).join("");
   let ev = await turn("What is the class number of Q(sqrt(-23))?");
   ok(chats[0]?.reasoning?.effort === "high" && chats[0].max_tokens === 65536 && /^[0-9a-f]{32}$/.test(chats[0].session_id) && !("temperature" in chats[0]), "a chat that chose nothing: thinking high, a long reply, its own temperature, a name for the chat", { ...chats[0], messages: 0, tools: 0 });
@@ -143,14 +144,120 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     // (which it is, only if OpenRouter says so: by its limit, its page, or in so many words. Else its own words)
     for (const [status, message, limit_source, code, raw, behind] of [[402, "Something", "openrouter_key_limit", "credit_limit"], [403, "Key limit exceeded (total limit)", "", "credit_limit"], [402, "Something", "openrouter_credits", "no_credits"],
       [402, "Insufficient credits", "", "credit"], [402, "Your account or API key has insufficient credits", "", "credit"], [402, "The credit limit is reached", "", "credit"], [402, "See https://openrouter.ai/settings/keys or https://openrouter.ai/settings/credits", "", "credit"],
-      [402, "Provider returned error", "", "model", "Insufficient Balance"], [402, "Insufficient credits", "", "model", undefined, "P"], [403, "This model needs an account with credits", "", "model"]]) {
+      [402, "Provider returned error", "", "model", "Insufficient Balance"], [402, "Insufficient credits", "", "model", undefined, "P"], [403, "This model needs an account with credits", "", "model"],
+      // (a key's limit that isn't money; the key's, said in so many words; one of the two, not which; a provider that says what we would)
+      [403, "API key rate limit exceeded", "", "model"], [403, "API key token limit exceeded. See https://openrouter.ai/settings/keys", "", "model"], [402, "This API key has reached its credit limit.", "", "credit_limit"], [402, "Your account or API key credit limit was reached.", "", "credit"],
+      [402, "Provider returned error", "", "model", "OpenRouter says: Please retry"], [402, "Provider returned error", "", "model", "This key's credit limit is used up: raise it on OpenRouter, or add a new key"],
+      [403, "API key limit exceeded: 100 requests per minute", "", "model"], [403, "API key daily limit of 1000 tokens exceeded", "", "model"], [403, "API key daily limit exceeded: too many requests", "", "model"], [403, "Your account or API key credit limit was reached.", "", "credit"], [402, "Maximum in-flight requests exceeded", "", "model", undefined, "P"]]) {
+      from = chats.length;
       answer = () => ({ status, body: { error: { code: status, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } }); t.omSession = undefined;
-      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && (code !== "credit" || e.message === `OpenRouter says: ${message}`) && (!raw || e.message.includes(raw)), `HTTP ${status} "${message}"${limit_source ? ` (${limit_source})` : ""}: ${code}`, e);
+      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && (code !== "credit" || e.message === `OpenRouter says: ${message}`) && (!raw || e.message.includes(raw)) && (behind !== "P" || chats.length - from === 1), `HTTP ${status} "${message}"${limit_source ? ` (${limit_source})` : ""}: ${code}`, e);
     }
+    // (an error once the reply has begun, so inside HTTP 200: what had come stays, and it's told as before a reply)
+    for (const [error, code] of [[{ code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, "no_credits"], [{ code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" }, "credit_limit"], [{ code: 402, message: "Insufficient credits for sk-or-v1-fakefakefakefakefake" }, "credit"],
+      [{ code: 402, message: "This request would exceed your available credits given your current in-flight requests." }, "credit_busy"], [{ code: 502, message: "Provider disconnected" }, "model"], [{ code: 402, message: "Insufficient credits", metadata: { provider_name: "P" } }, "model"],
+      [{ code: 402, message: "OpenRouter says: Please retry", metadata: { provider_name: "P" } }, "model"], [{ code: 402, message: "Maximum in-flight requests exceeded", metadata: { provider_name: "P" } }, "model"], [{ code: 403, message: "API key daily limit of 1000 tokens exceeded" }, "model"],
+      [{ code: 403, message: "Your account or API key credit limit was reached." }, "credit"], [{ code: 401, message: "User not found." }, "key_refused"], [{ code: 401, message: "the key was refused (401)", metadata: { provider_name: "P" } }, "model"]]) {
+      t.omSession = undefined; answer = () => { const x = sse({ role: "assistant", content: "Half of the" }); return { ...x, sse: x.sse.replace("data: [DONE]\n\n", `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", error, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`) }; };
+      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && words(ev, "text_delta") === "Half of the" && !/fakefake/.test(e.message), `in the middle of a reply, "${error.message.slice(0, 50)}": ${code}`, [e, words(ev, "text_delta")]);
+    }
+    t.omSession = undefined; answer = () => ({ status: 401, body: { error: { code: 401, message: "User not found." } } });
+    ev = await turn("again"); ok(ev.find((x) => x.type === "turn_error")?.code === "key_refused", "a key that's refused has a code of its own", ev.find((x) => x.type === "turn_error"));
     // (told "in a moment" each time: the first time as it says, then no sooner than these)
     process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined; from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "0.02" } });
     const t3 = Date.now(); ev = await turn("again"); ok(chats.length - from === 5 && Date.now() - t3 >= 600 && ev.some((x) => x.code === "credit_busy"), "told each time to try in a moment: the waits grow all the same", [chats.length - from, Date.now() - t3]);
     if (was === undefined) delete process.env.SB_OPENMODEL_RETRY_MS; else process.env.SB_OPENMODEL_RETRY_MS = was; t.omSession = undefined;
+  }
+  // (a model with a small context takes over a chat, or has talked long: it's given what it has room for. The stand-in counts
+  //  tokens and keeps to them: a short word, a sign, or four letters of a longer one; and it says no more than max_tokens)
+  {
+    const { forgetLearned } = await import("./fit.ts");
+    const was = t.entries.slice(), caps = t.openModel.caps, kept0 = t.omSession, pre0 = t.openModel.preamble;
+    const count = (x) => (x.match(/[A-Za-z0-9]+|[^\sA-Za-z0-9]/g) ?? []).reduce((n, w) => n + Math.ceil(w.length / 4), 0);
+    const inputOf = (b) => b.messages.reduce((n, m) => n + 4 + count(typeof m.content === "string" ? m.content : m.content.map((p) => p.text ?? "").join("")), 0) + count(JSON.stringify(b.tools ?? []));
+    const small = (window, says = (n, max) => `This endpoint's maximum context length is ${window} tokens. However, you requested about ${n + max} tokens (${n} of text input, ${max} in the output).`) => () => {
+      const b = chats.at(-1), n = inputOf(b);
+      return n + (b.max_tokens ?? 0) > window ? { status: 400, body: { error: { code: 400, message: says(n, b.max_tokens) } } } : b.max_tokens < 1000 ? sse({ role: "assistant", content: "It" }, { end: "length" }) : sse({ role: "assistant", content: "It fits." }, { end: "stop" });
+    };
+    const talk = (q, a) => t.entries.push({ kind: "user", id: "uL", text: q, at: 1 }, { kind: "turn", turn_id: "TL", agent: "Claude", answers: "uL", state: "done", outcome: "completed", parts: [{ kind: "message", id: "mL", text: a, revision: 1 }], tools: {}, attention: {}, started: 1, finished: 2 });
+    const mid = (n, w = "w ") => `QSTART ${w.repeat(n / 2 / w.length)} ALPHA ${w.repeat(n / 2 / w.length)} QEND`, answer1 = (n) => `ASTART ${"z ".repeat(n / 2)} ANSWEND`;
+    const LONGER = /longer than this model has room for/, SMALL = /too small for this chat/;
+    const ask = async (window, q, a, o = {}) => {
+      forgetLearned(); t.omSession = undefined; t.openModel.caps = { ...caps, window: o.told ?? window }; if (o.preamble) t.openModel.preamble = o.preamble; else delete t.openModel.preamble;
+      if (q) talk(q, a); answer = o.always ? () => ({ status: 400, body: { error: { code: 400, message: o.says() } } }) : small(window, o.says);
+      const from = chats.length, e = await turn(o.text ?? "And now?", o.files ? withFiles : om), sent = JSON.stringify(chats.at(-1).messages), said = words(e, "text_delta");
+      t.entries.splice(0, t.entries.length, ...was);
+      return { fits: /It fits\./.test(said), sent, said, n: chats.length - from, max: chats.at(-1).max_tokens, error: e.find((x) => x.type === "turn_error")?.message, has: (...w) => w.every((x) => sent.includes(x)) };
+    };
+    const got = [];
+    for (const [window, q, a] of [[8192, 60000, 400], [8192, 60000, 20000], [32768, 200000, 400], [131072, 200000, 400]]) {
+      const r = await ask(window, mid(q), answer1(a));
+      got.push([window, r.fits, r.max >= 1000, r.has("QSTART", "QEND", "ANSWEND", "And now?"), r.has("(its middle left out)"), LONGER.test(r.said)].join());
+    }
+    ok(got.join(" ") === "8192,true,true,true,true,true 8192,true,true,true,true,true 32768,true,true,true,true,true 131072,true,true,true,false,false", "a last question longer than the model has room for goes as how it begins and ends, which the chat says, with room for a real reply; whole where there's room", got);
+    let x = await ask(16384, mid(30000, "word word "), answer1(5000));
+    ok(x.fits && x.has("QSTART", "ALPHA", "QEND", "ANSWEND") && !LONGER.test(x.said), "a question there's room for keeps its middle: the answer after it is shortened first", [x.sent.length, x.said]);
+    x = await ask(16384, mid(60000, "word word "), answer1(400), { preamble: `PRESTART ${"notes ".repeat(2500)} PREEND` });
+    ok(x.fits && x.has("PRESTART", "PREEND", "QSTART", "QEND", "And now?") && x.max >= 1000, "a clone's summary counts: both have a part of the room", [x.sent.length, x.said, x.error]);
+    { // (…and once it's in the model's own transcript, shortened too, it isn't given again)
+      forgetLearned(); t.omSession = undefined; t.openModel.caps = { ...caps, window: 8192 }; t.openModel.preamble = `PRESTART ${"notes ".repeat(5000)} PREEND`; answer = small(8192);
+      await turn("One"); const one = chats.at(-1).messages, e2 = await turn("Two"), two = JSON.stringify(chats.at(-1).messages);
+      ok(JSON.stringify(one).includes("(its middle left out)") && JSON.stringify(one).includes("PREEND") && /It fits/.test(words(e2, "text_delta")) && two.split("PRESTART").length === 2 && two.includes("One") && two.includes("Two"), "a summary given shortened is given once", [JSON.stringify(one).length, two.length, two.split("PRESTART").length]);
+    }
+    { // (a clone's summary as the clone gets it: what was corrected in its last exchange is what the model must have. The first
+      //  exchange: Monday, with a checklist of `n` items)
+      const { clonePreamble } = await import("../chat-clone.ts");
+      const line = (i) => `${i + 1}. Ask the person who brings item ${i + 1} whether it's ready, and write down what they say.\n`;
+      const clone = (n, more = "") => clonePreamble({ entries: [["u1", "The meeting is on Monday. Make a checklist."], ["T1", `MONSTART\n${Array.from({ length: n }, (_, i) => line(i)).join("")}MONEND`], ["u2", "Correction, the meeting is now on Friday."], ["T2", `Noted: it's on Friday. ${more}FRIEND`]].map(([id, text], i) => (i % 2 ? { kind: "turn", turn_id: id, agent: "A", answers: `u${(i + 1) / 2}`, state: "done", outcome: "completed", parts: [{ kind: "message", id: `m${id}`, text, revision: 1 }], tools: {}, attention: {}, started: 1, finished: 2 } : { kind: "user", id, text, at: 1 })) }, 2);
+      const text = "What day is the meeting? Reply with the day only.", LEFT = /Earlier messages were left out/, tools = t.openModel.tools;
+      for (const [what, window, on, n, whole] of [["8,192 tokens, with tools", 8192, undefined, 70, true], ["4,096, without", 4096, false, 60, true], ["8,192, with tools, a longer checklist", 8192, undefined, 400, false], ["4,096, without, a longer one", 4096, false, 400, false]]) {
+        t.openModel.tools = on;
+        x = await ask(window, "", "", { preamble: clone(n), text, files: true });
+        ok(x.fits && x.n <= 2 && (chats.at(-1).tools?.length ?? 0) > 5 === (on !== false) && x.has("You are a clone", "Correction, the meeting is now on Friday.", "FRIEND", text) && x.has("Monday", "MONSTART", "MONEND") === whole && x.has("(earlier parts left out)") === !whole && !x.has("Monday") === !whole && LEFT.test(x.said) === !whole && x.max >= 1000,
+          `a clone of a chat that was corrected, ${what}: ${whole ? "all of it goes, as there's room" : "the newest exchange goes whole, the older one is left out, which the request and the chat say"}`, [x.n, x.sent.length, x.max, x.said, x.error, x.has("MONSTART"), x.has("Friday")]);
+      }
+      // (the newest alone has room only beside a short reply; and one longer than the context: how it begins and ends)
+      t.openModel.tools = false;
+      const longest = 3 * 3096;
+      let edge;
+      for (let n = 0; n < longest; n += 200) { const r = await ask(4096, "", "", { preamble: clone(5, "so ".repeat(Math.ceil(n / 3))), text }); if (r.has("Monday")) continue; edge = [r.fits, r.has("(its middle left out)"), r.has("now on Friday", "FRIEND"), r.max >= 1000]; if (edge.join() !== "true,false,true,true") break; if (r.max < 1200) break; }
+      ok(edge?.join() === "true,false,true,true", "…its newest exchange goes whole while a reply of 1,000 tokens has room beside it", edge);
+      x = await ask(4096, "", "", { preamble: clone(5, "so ".repeat(7000)), text });
+      ok(x.fits && x.has("now on Friday", "(its middle left out)", "FRIEND") && !x.has("Monday") && LEFT.test(x.said) && x.max >= 1000, "…and one longer than the context as how it begins and how it ends", [x.sent.length, x.said, x.error]);
+      t.openModel.tools = tools;
+    }
+    x = await ask(8192, mid(60000), answer1(400), { text: `NOWSTART ${"plain words here ".repeat(1200)} NOWEND` });
+    ok(x.fits && x.has("NOWSTART", "NOWEND") && !x.has("QSTART") && /Earlier messages were left out/.test(x.said), "a long new message goes whole, and what was before it isn't sent, which the chat says", [x.sent.length, x.said, x.error]);
+    x = await ask(4096, mid(20000), answer1(400), { told: 32768 });
+    ok(x.fits && x.n <= 3 && x.has("QSTART", "QEND", "And now?") && x.max >= 1000, "a context smaller than the catalogue says: fitted to what the provider says", [x.n, x.max, x.said, x.error]);
+    x = await ask(4096, mid(20000), answer1(400), { told: 32768, says: () => "maximum context length exceeded" });
+    ok(x.fits && x.has("And now?") && x.max >= 1000, "…or, where it gives no figure, till it's taken", [x.n, x.max, x.said, x.error]);
+    x = await ask(8192, "", "", { text: `NOW ${"w ".repeat(9000)}` });
+    ok(!x.fits && x.error === "This model's context (8,192 tokens) is too small for this chat." && x.n <= 4, "a message alone too long for it: said plainly, after a few tries", [x.n, x.error, x.said]);
+    // (a provider whose count of the same request grows each time: a few tries, no more)
+    { let grows = 5000; x = await ask(8192, "", "", { text: "Hello", says: () => `This endpoint's maximum context length is 8192 tokens. However, you requested about 9000 tokens (${++grows} of text input, 4000 in the output).`, always: true });
+      ok(!x.fits && x.n <= 8, "a provider that counts more each time: ended after a few tries", [x.n, x.error]); }
+    // (what a step is said to have cost: by the pictures that went, not those there was no room for. The words "type":"image_url" in a message are words)
+    {
+      const usage = `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", choices: [], usage: { prompt_tokens: 50, completion_tokens: 2, total_tokens: 52 } })}\n\n`;
+      answer = () => { const x = sse({ role: "assistant", content: "Seen." }, { end: "stop" }); return { ...x, sse: x.sse.replace("data: [DONE]", usage + "data: [DONE]") }; };
+      const pic = (i, n) => [{ role: "user", content: [{ type: "text", text: `p${i} "type":"image_url" ${"x".repeat(n)}` }, { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" }], timestamp: i }, { role: "assistant", content: [{ type: "text", text: `a${i}` }], api: "openai-completions", provider: "openrouter", model: "m", usage: usage0, stopReason: "stop", timestamp: i }];
+      const got = [];
+      for (const window of [8192, 1048576]) {
+        const uses = [];
+        await runFor(piOpenAI({ base: s.base, key: () => "k", model: "m", openrouter: true, sees: true, context: window, chat: `pics${window}` }), [...pic(1, 30000), ...pic(2, 100)], 5000, (u) => uses.push(u.pictures ?? 0));
+        got.push([uses.join("+"), chats.at(-1).messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((c) => c.type === "image_url").length].join(" of "));
+      }
+      ok(got.join() === "1 of 1,2 of 2", "a step's pictures are counted as they were sent: not one that was left out", got);
+    }
+    // (its own transcript, longer than its context; and what is kept of a talk taken over is what was sent)
+    const say1 = (i) => [{ role: "user", content: [{ type: "text", text: `q${i} ${"x".repeat(5000)}` }], timestamp: i }, { role: "assistant", content: [{ type: "text", text: `a${i}` }], api: "openai-completions", provider: "openrouter", model: row.id, usage: usage0, stopReason: "stop", timestamp: i }];
+    delete t.openModel.preamble; forgetLearned(); t.openModel.caps = { ...caps, window: 8192 }; t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: [1, 2, 3, 4, 5, 6, 7, 8].flatMap(say1) }; answer = small(8192);
+    let e = await turn("And now?"), sent = JSON.stringify(chats.at(-1).messages);
+    ok(/It fits\./.test(words(e, "text_delta")) && sent.includes("q8 ") && !sent.includes("q1 ") && chats.at(-1).max_tokens >= 1000 && t.omSession.messages.length >= 18, "a long talk with a model of a small context goes on: its oldest exchanges are left out of the request, not of the chat", [sent.length, words(e, "text_delta"), e.at(-1), t.omSession.messages.length]);
+    t.omSession = undefined; talk(mid(60000), answer1(400)); await turn("And now?"); sent = JSON.stringify(t.omSession?.messages ?? "");
+    ok(sent.includes("QSTART") && sent.length < 30000, "what's kept of a chat taken over is what was sent of it", sent.length);
+    t.entries.splice(0, t.entries.length, ...was); t.openModel.caps = caps; t.omSession = kept0; if (pre0) t.openModel.preamble = pre0; forgetLearned();
   }
   // (credit for less than the longest reply)
   t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false };

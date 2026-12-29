@@ -11,7 +11,7 @@ test("an embedded number field meets an inexact number; Zmod(1) is refused with 
   const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", TEST + "ff_inexact_cases.sage"], { encoding: "utf8", timeout: 120000 });
   const Q = "sage.rings.number_field.number_field_element_quadratic.NumberFieldElement_quadratic";
   assert.deepEqual(out.trim().split("\n"), [
-    "3.41421356237309", // (this, False and -1.366... are Sage 10.10's answers)
+    "3.41421356237309", // (this and the next four are Sage 10.10's answers)
     "2.00000000000000*t",
     "False",
     "3.5",

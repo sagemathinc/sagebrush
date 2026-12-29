@@ -3,16 +3,6 @@
   "class": "none",
   "owner": "Sage polynomials"
  },
- "lib/_sage_tower.py :: _TowerPolynomial.__rtruediv__ :: except (TypeError, NotImplementedError): #0": {
-  "class": "none",
-  "owner": "multivariate polynomials",
-  "reason": "no fraction field over that real ring: a number over a polynomial of an exact ring is the exact quotient; refuses nothing"
- },
- "lib/_sage_tower.py :: _TowerPolynomial.__truediv__ :: except (TypeError, NotImplementedError): #0": {
-  "class": "coverage",
-  "owner": "multivariate polynomials",
-  "reason": "no fraction field over that real ring: the exact quotient is taken where one operand is over an exact ring, else the refusal goes on"
- },
  "lib/_sage_tower.py :: _TowerPolynomial.__truediv__ :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -32,6 +22,10 @@
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "where two base rings meet is not known: the number is converted to the base ring; refuses nothing"
+ },
+ "lib/_sage_tower.py :: _TowerPolynomial._paired :: raise TypeError(\"unsupported operand type(s): %s and %s\" % (type(self).__name__.lstrip(\"_\"), type(other).__name__)) #0": {
+  "class": "none",
+  "owner": "Sage kernel"
  },
  "lib/_sage_tower.py :: _TowerPolynomial.factor :: raise NotImplementedError(\"Cannot factor polynomials over the symbolic ring. Substitute exact values and change the coefficient ring first.\") #0": {
   "class": "coverage",

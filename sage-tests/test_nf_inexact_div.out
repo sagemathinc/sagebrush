@@ -3565,6 +3565,18 @@ v/RDF 0 | (+infinity + NaN*I)*t | Univariate Polynomial Ring in t over Complex D
 u/RR 0 | +infinity*t + NaN | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
 u//RR 0 | ZeroDivisionError
 u%RR 0 | ZeroDivisionError
+v/RR | TypeError
+RR/v | TypeError
+(j*v + 1)/RR | TypeError
+RR/(j*v + 1) | TypeError
+v/RDF | TypeError
+RDF/v | TypeError
+(j*v + 1)/RDF | TypeError
+RDF/(j*v + 1) | TypeError
+v/D | TypeError
+D/v | TypeError
+(j*v + 1)/D | TypeError
+D/(j*v + 1) | TypeError
 w*p | 1.4142135623*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 p*w | 1.4142135623*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 j*p | I*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision

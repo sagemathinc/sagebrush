@@ -21,6 +21,7 @@ print("fixed", E.exp_fixed(1 << 100, 100), E.cos_sin_fixed(1 << 99, 100), E.log_
 print("int", I.bitcount(10 ** 40), I.trailing(3 << 77), I.isqrt(10 ** 41), I.sqrtrem(10 ** 41), I.ifac(30))
 print("norm", F.normalize(0, 12345 << 3, -3, 17, 10, "n"), F.normalize1(0, 12345, 0, 14, 10, "d"), F.from_man_exp(-96, 3))
 print("pickle", pickle.loads(pickle.dumps(x)) == x, pickle.dumps(x, 2))
+print("loaded of sage", sorted(m for m in sys.modules if m.split(".")[0] in ("sage", "sage_all", "sagebrush") or m.startswith("_sage_")))
 for name in ("gmpy2", "gmpy", "sage"):
     try:
         __import__(name)

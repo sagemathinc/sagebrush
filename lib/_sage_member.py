@@ -19,6 +19,11 @@ _SERIES_FRACTIONS_SEVERAL = _SERIES + _FRACTIONS + _SEVERAL
 _ALGEBRAIC_FIELDS = _NUMBER_FIELD + _ALGEBRAIC
 
 
+def _number_field(B):
+    nf = _modules.get("_sage_nf")
+    return nf is not None and (isinstance(B, nf.NumberField_absolute) or nf._is_tower_field(B))
+
+
 def _apart(R, x):
     """Whether x, an element of a ring over another one, has no ring in common
     with R: a polynomial in several variables over a field of characteristic
@@ -118,6 +123,8 @@ def number_field_member(K, x):
         return False
     kind, c = _layer(x)
     if kind is not None:
+        if kind == "constant" and _is_a(x, _FRACTIONS) and _is_a(c, _NUMBER_FIELD) and c._is_rational():
+            return True
         return kind == "constant" and not _is_a(x, _SERIES) and c in K
     if _is_a(x, _NUMBER_FIELD):
         P = x._K  # (x may be an element of an order)
@@ -206,6 +213,176 @@ def value_member(R, x):
         return True
     except (TypeError, ValueError, ArithmeticError):
         return False
+
+
+def rounded_layer(n, d):
+    """_parents._layer of the fraction n/d in one variable, n and d of one degree or n = 0, over a ring of rounded numbers,
+    where no common factor is cancelled.
+
+    EXAMPLES::
+
+        sage: x = RR['x'].gen(); y = RR['x']['y'].gen(); [f in RR for f in (2*x/x, 2*y/y, 0/y, y/(y + 1), x*y/y)]
+        [True, True, True, False, False]
+        sage: y = Frac(QQ['x'])['y'].gen(); x = y.parent()('x'); f = (x + y)/(RR(1/3)*x + y); f in RR, f in ZZ, f in QQ['x']
+        (False, False, False)
+        sage: g = 0.1*(x + 3*y)/(x + 3*y); g in RR, (g + 1/x) in RR, ((y + 0.1/x)/(y + 0.2/x)) in CC
+        (True, False, False)
+    """
+    if not n:
+        K = n.parent().base_ring()
+        while hasattr(K(1), "constant_coefficient"):
+            K = K.base_ring()
+        return "constant", K(0)  # (the zero of its numbers: that of CC is not in QQ)
+    try:
+        if hasattr(n.leading_coefficient(), "constant_coefficient") or _is_a(n.leading_coefficient(), _FRACTIONS):
+            c = _quotient_of_coefficients(n, d)
+            return ("other", None) if c is None else ("constant", c)
+        if not _proportional(n, d):
+            return "other", None
+    except ValueError:
+        return "other", None  # (over a field of fractions a common factor is cancelled, up to rounding)
+    c = n.leading_coefficient() / d.leading_coefficient()
+    return ("constant", c) if c and c - c == 0 else ("other", None)
+
+
+def _proportional(n, d):
+    """Whether the polynomials n and d over real or complex numbers, neither of them 0, are proportional: the products
+    of each one's coefficients with the leading coefficient of the other, of the numbers as they are stored, rounded
+    to the precision of the ring. Nothing over- or underflows there.
+
+    EXAMPLES::
+
+        sage: from _sage_member import _proportional  # sagebrush only
+        sage: x = RR['x'].gen(); c = 1e-200; _proportional(7*x + 7, 10*x + 10), _proportional(c*x + c, c*x + 2*c)  # sagebrush only
+        (True, False)
+    """
+    (K, f), (_, g) = _numbers_in(n), _numbers_in(d)
+    if f.keys() != g.keys():
+        return False
+    e = max(f)
+    a, b = [f.pop(e)], [g.pop(e)]  # (the leading ones first)
+    a, b = a + list(f.values()), b + [g[k] for k in f]
+    p = int(K.precision()) if hasattr(K, "precision") else 53
+
+    def stored(c):
+        """(m, e): the real number c is m*2^e."""
+        if hasattr(c, "_m"):
+            if c._special:
+                raise ValueError
+            return int(c._m), int(c._e)
+        m, d = float(c).as_integer_ratio()
+        return m, 1 - d.bit_length()
+
+    def plus(x, y):
+        (m, e), (k, f) = x, y
+        if not m or not k:
+            return x if m else y
+        if abs(m).bit_length() + e < abs(k).bit_length() + f:
+            m, e, k, f = k, f, m, e
+        if abs(m).bit_length() + e - abs(k).bit_length() - f > 5 * p:
+            k, f = (1 if k > 0 else -1), e - 3 * p  # (it decides a half at most)
+        g = min(e, f)
+        return (m << e - g) + (k << f - g), g
+
+    def rounded(x):
+        m, e = abs(x[0]), x[1]
+        if not m:
+            return 0, 0
+        b = m.bit_length() - p
+        if b > 0:
+            r = m & (1 << b) - 1
+            m, e = m >> b, e + b
+            m += r > 1 << b - 1 or r == 1 << b - 1 and m & 1
+        b = (m & -m).bit_length() - 1
+        return (m >> b if x[0] > 0 else -(m >> b)), e + b
+
+    def times(x, y):
+        product = lambda u, v: (u[0] * v[0], u[1] + v[1])
+        m, e = product(x[1], y[1])
+        return rounded(plus(product(x[0], y[0]), (-m, e))), rounded(plus(product(x[0], y[1]), product(x[1], y[0])))
+    try:
+        a, b = [[(stored(c.real()), stored(c.imag())) for c in f] for f in (a, b)]
+    except (ValueError, OverflowError):
+        return False  # (infinite or undefined)
+    return all(times(x, b[0]) == times(a[0], y) for x, y in zip(a, b))
+
+
+def _numbers_in(f):
+    """(K, {exponents: number}): the numbers in the polynomial f, whatever layers of polynomials it has, and their ring.
+    Coefficients in a field of fractions are read as polynomials; a ValueError where one has another denominator than 1.
+
+    EXAMPLES::
+
+        sage: from _sage_member import _numbers_in  # sagebrush only
+        sage: y = RR['x,z']['y'].gen(); x = y.parent()('x'); _numbers_in(3*x*y + 2)  # sagebrush only
+        (Real Field with 53 bits of precision, {(0, (0, 0)): 2.00000000000000, (1, (1, 0)): 3.00000000000000})
+    """
+    K = f.parent().base_ring()
+    if type(f).__name__ == "MPolynomial":
+        terms = {tuple(int(i) for i in e): c for e, c in f.dict().items()}
+    else:
+        terms = {i: c for i, c in enumerate(f.list()) if c}
+    if any(_is_a(c, _FRACTIONS) for c in terms.values()):
+        if any(c.denominator() != 1 for c in terms.values()):
+            raise ValueError("a fraction among the coefficients")
+        K, terms = K.ring(), {e: c.numerator() for e, c in terms.items()}
+    if not hasattr(K, "gens") or not hasattr(K(1), "constant_coefficient"):
+        return K, terms
+    out = {}
+    for e, c in terms.items():
+        K, inner = _numbers_in(c)
+        for i, v in inner.items():
+            out[e, i] = v
+    return K, out
+
+
+def _quotient_of_coefficients(n, d):
+    """n/d where it is in the field of fractions of the coefficients, for nested polynomials n and d of one degree with
+    real or complex coefficients: the quotient of their leading coefficients; None where n/d has the variable.  A
+    number where the two are proportional (_proportional); otherwise decided by the numbers as they are stored.
+
+    EXAMPLES::
+
+        sage: from _sage_member import _quotient_of_coefficients  # sagebrush only
+        sage: y = RR['x,z']['y'].gen(); x = y.parent()('x')
+        sage: [_quotient_of_coefficients(*f) for f in ((0.5*y, y), (x*y, y), (x*y + x, 2*y + 2), (x*y + 1, y + 1))]  # sagebrush only
+        [0.500000000000000, x, 0.500000000000000*x, None]
+    """
+    if _proportional(n, d):
+        (_, f), (_, g) = _numbers_in(n), _numbers_in(d)
+        e = max(f)
+        c = f[e] / g[e]
+        return c if c and c - c == 0 else None
+    u, v = n.leading_coefficient(), d.leading_coefficient()
+    from _sage_nthroot import _exact_numbers
+    terms = [_numbers_in(f)[1] for f in (n, d)]
+    try:
+        F, cs, _ = _exact_numbers([c for f in terms for c in f.values()])
+    except (ValueError, OverflowError, TypeError):
+        return None  # (infinite or undefined)
+    k = len(terms[0])
+    f, g = dict(zip(terms[0], cs)), dict(zip(terms[1], cs[k:]))
+    top = n.degree()
+
+    def times(p, q):
+        """p times the leading coefficient of q, by the exponents of the variable and of the coefficients."""
+        out = {}
+        for (i, e), c in p.items():
+            for (j, h), a in q.items():
+                if j == top:
+                    m = i, _sum_of(e, h)
+                    out[m] = out.get(m, 0) + c * a
+        return {m: c for m, c in out.items() if c}
+    if times(f, g) != times(g, f):
+        return None
+    if not getattr(v, "is_constant", bool)():
+        return u / v
+    return u * (1 / _numbers_in(v)[1].popitem()[1])
+
+
+def _sum_of(a, b):
+    """The sum of the exponents a and b of _numbers_in."""
+    return tuple(map(_sum_of, a, b)) if isinstance(a, tuple) else a + b
 
 
 def _names(R):
@@ -328,7 +505,7 @@ def polynomial_member(R, x, B=None):
         return x._f.is_constant() and not _names(R).isdisjoint(_names(x._f.parent())) and (
             not x._f or not _is_a(_one(B), _POLYNOMIALS + _FRACTIONS)) and polynomial_member(R, x._f, B)
     if hasattr(R, "_symbolic") and hasattr(R, "_inner"):
-        return _tower_member(R, x, B)
+        return _tower_member(R, _over_one(x), B)
     if _is_a(x, _TOWER):
         return _tower_in(x, R)
     several = hasattr(R, "ngens") and R.ngens() > 1
@@ -336,6 +513,14 @@ def polynomial_member(R, x, B=None):
         return True  # (t is in QQ['t']['x,y'])
     if _is_a(x, _SEVERAL) and _is_a(x, _POLYNOMIALS) and x.is_constant() and _is_a(c := x.constant_coefficient(), _POLYNOMIALS_FRACTIONS):
         return c in R
+    nf = _modules.get("_sage_nf")
+    if several and nf is not None and nf._is_tower_field(B):
+        if _is_a(x, _SERIES):
+            return False
+        if _rational(x) == 0:
+            return True
+    if several and _is_a(x, _INTERVAL) and _is_a(_one(B), _NUMBER_FIELD):
+        return x._lo == x._hi and x._lo.denominator == 1 and _has_embedding(B)
     if several and _inexact(B):
         # (Sage's RR['x,y'] has the zero of every ring, and no fraction or series that isn't constant)
         if not isinstance(parent_of(x), type) and not hasattr(x, "nrows") and x == 0:
@@ -344,11 +529,16 @@ def polynomial_member(R, x, B=None):
                 _layer(x)[0] != "constant" or x._R._laurent or x._R._name not in _names(R) or _is_a(x._R._base(0), _POLYNOMIALS_SERIES)):
             return False
     if _is_a(x, _FRACTIONS):
-        n, d = x.numerator(), x.denominator()
+        x = _over_one(x)
+        n, d = (x, 1) if _is_a(x, _TOWER) else (x.numerator(), x.denominator())
         if B is _ZZ[0] and _characteristic(x):
             return False
-        if d == 1:
-            return polynomial_member(R, n, B)
+        if d == 1 or several and not n and not _inexact(B) and _is_a(x, _SEVERAL):
+            return polynomial_member(R, n, B)  # (0/x over RR keeps its denominator)
+        if d.degree() > 0 and _is_a(n, _TOWER):
+            # (nothing is cancelled over rounded numbers: 0.5*y/y)
+            kind, c = _layer(x)
+            return kind == "constant" and c in R
         if d.degree() > 0 or not several and B is R.base_ring() and not hasattr(R, "_laurent"):
             return False
         d = d.constant_coefficient()
@@ -389,19 +579,22 @@ def polynomial_member(R, x, B=None):
         used = {str(v) for v in x.variables()} if _is_a(x, _SEVERAL) else theirs if x.degree() > 0 else set()
         return used <= ours and _all_in(x.coefficients() or [x.constant_coefficient()], B)
     if getattr(parent_of(x), "_symbolic_ring", False):
+        if getattr(x, "_gaussian", False) and _is_a(_one(B), _NUMBER_FIELD):
+            return x in B
         if x in B:
             return True
         if x.is_relational():
             return False  # (x == 1 converts, to x - 1)
         p = _ring_characteristic(B)
-        if _is_a(_one(B), _NUMBER_FIELD) and not _has_embedding(B):
+        if _number_field(B) and not _has_embedding(B):
             return False
         if p:
             q = _rational(x) if several else None
             return q is not None and q.denominator() == 1 and q.numerator() % p == 0
         try:
             if several or R.ngens() != 1:
-                return _all_in(R(x).coefficients(), B) and bool(R(x) == x)
+                f = R(x)
+                return _all_in(f.coefficients(), B) and (_is_a(_one(B), _NUMBER_FIELD) or bool(f == x))
             R(x)
             return True
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
@@ -414,6 +607,22 @@ def polynomial_member(R, x, B=None):
     if _characteristic(x) == 1 and _ring_characteristic(B) > 1:
         return False  # (the zero ring's 0)
     return x in B
+
+
+def _over_one(x):
+    """The polynomial that a fraction x of nested polynomials over rounded numbers is, where its denominator is a number
+    or x is 0: such a fraction keeps its denominator, 2.0/4.0.  Any other x as it is.
+
+    EXAMPLES::
+
+        sage: from _sage_member import _over_one  # sagebrush only
+        sage: y = RR['x']['y'].gen(); _over_one(y/2), _over_one(1/y), _over_one(5)  # sagebrush only
+        (0.500000000000000*y, 1.00000000000000/y, 5)
+    """
+    if _is_a(x, _FRACTIONS) and _is_a(n := x.numerator(), _TOWER) and _modules["_sage_frac"]._rounded_ring(n.parent()):
+        f = _modules["_sage_frac"]._over_number(n, x.denominator()) if n else n
+        return x if f is None else f
+    return x
 
 
 def _tower_in(x, R):
@@ -686,7 +895,7 @@ def _tower_member(R, x, B):
         return _all_in([_number(rest(d)) for d in parts.values()], B)
     if _is_a(x, _FRACTIONS):
         n, d = x.numerator(), x.denominator()
-        if not _tower_member(R, n, B) or not by and d not in B:
+        if not _tower_member(R, n, B) or not by and d not in B and not (d == 1 and not _is_a(d, _SEVERAL)):
             return False
         d = _number(d)
         if by and (d not in B or d != 1 and _over_integers(n.parent() if _is_a(n, _POLYNOMIALS) else R) and not _is_a(d, _POLYNOMIALS)):
@@ -759,12 +968,22 @@ def fraction_member(F, x):
             return False  # (1/(5*x) is not in GF(5)(x))
         return polynomial_member(R, x.numerator(), B) and polynomial_member(R, d, B)
     if _is_a(x, _SERIES):
+        if _number_field(B):
+            if x._R._laurent or x._R._name not in _names(R):
+                return False
+            if R.ngens() > 1:
+                return polynomial_member(R, x, B)
         if x._prec is None and x._R._name in _names(R) and x._c and (x._v or len(x._c) > 1):
             return _all_in(x._c, B)
         c = _series_value(x)
         return not _is_a(c, _SERIES) and fraction_member(F, c)
     if parent_of(x) is _parent_QQ():
         return x.numerator() in R and x.denominator() in R and bool(R(x.denominator()))
+    if _number_field(B):
+        if _is_a(x, _ALGEBRAIC):
+            return x in B
+        if getattr(parent_of(x), "_symbolic_ring", False) and not getattr(x, "_gaussian", False) and not _has_embedding(B):
+            return False
     r = _rational(x)
     if r is not None:
         # (Sage maps no number of the reals or of SR to a ring of positive characteristic; a rational number of an
@@ -845,6 +1064,8 @@ def series_member(R, x):
     if _over_series(x):
         return _over_series_member(R, x)
     if _is_a(x, _SERIES):
+        if _number_field(B) and (x._R._name != name or x._R._laurent and not R._laurent):
+            return False
         if x._R._name == name and type(x._R._base).__name__ == "SeriesRing_" and type(B).__name__.startswith("PolynomialRing_"):
             return False  # (a conversion takes them, no coercion does)
         if x._R is R or x._R._name == name:
@@ -864,6 +1085,11 @@ def series_member(R, x):
     if _over_symbols(B) and (getattr(P, "_symbolic_ring", False) or not R._laurent and not (
             _is_a(x, _POLYNOMIALS) and name in _names(P)) and not _is_a(x, _FRACTIONS) and x in B):
         return x in B  # (a variable is a coefficient)
+    if _number_field(B):
+        if getattr(P, "_symbolic_ring", False):
+            return getattr(x, "_gaussian", False) and x in B
+        if _is_a(x, _FRACTIONS) and name not in _names(x.numerator().parent()):
+            return False
     if not R._laurent:
         if _is_a(x, _FRACTIONS):
             return False
@@ -912,5 +1138,8 @@ def matrix_member(M, x):
         if parent_of(x) is M:
             return True
         return (x.nrows(), x.ncols()) == (M._nrows, M._ncols) and _all_in(x.list(), M._base)
+    if _is_a(x, _FRACTIONS) and _number_field(M._base):
+        kind, c = _layer(x)
+        return M._nrows == M._ncols and kind == "constant" and c in M._base
     # (a scalar on the diagonal needs a square; the integer 0 is every zero matrix)
     return x in M._base if M._nrows == M._ncols else (type(x) is int or parent_of(x) is _ZZ[0]) and x == 0

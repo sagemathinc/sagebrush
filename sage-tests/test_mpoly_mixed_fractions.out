@@ -145,21 +145,21 @@ False False True True False False False True True True True
 Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
 Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
 (0.333333333333333*y + 0.100000000000000)/y | (0.333333333333333*y + x)/y | 0.333333333333333*y/(y + 1.00000000000000) | True True
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-TypeError
-1/2
-False
+1.00000000000000/y
+True
+1.0/y
+True
+1.0000000000000000000000000000/y
+True
+1.00000000000000/y
+True
+1.0/y
+True
+0.500000000000000*X/(0.500000000000000*X)
+(0.500000000000000*X + 1.00000000000000)/(0.500000000000000*X + 2.00000000000000)
+0.500000000000000*X/(0.250000000000000*X^2)
+0.500000000000000*X/X
+True
 (1.414213562373095?*y + 1)/y | (-1.414213562373095?*y + 1)/y | (1.414213562373095?*y + 1)/y | 1.414213562373095?/y | 1.414213562373095?/y | True | (2.414213562373095?*y + 1.414213562373095?)/(y + 1) | False True
 (I*y + 1)/y | (-I*y + 1)/y | (I*y + 1)/y | I/y | I/y | True | ((I + 1)*y + I)/(y + 1) | False True
 (1.414213562373095?*y + 1)/y | (-1.414213562373095?*y + 1)/y | (1.414213562373095?*y + 1)/y | 1.414213562373095?/y | 1.414213562373095?/y | True | (2.414213562373095?*y + 1.414213562373095?)/(y + 1) | False True
@@ -190,10 +190,10 @@ True True False True True True False False True
 [(True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True)]
 [(True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True), (True, True, False, True, True)]
 [(True, True, False), (True, True, False), (True, True, False)]
-TypeError
-TypeError
-3/2/y
-(1/10*y + 1)/y
+1.50000000000000/y
+0.1/y
+1.50000000000000/y
+(0.100000000000000*y + 1.00000000000000)/y
 True
 1/y 0.500000000000000/y s/y (0.500000000000000*y + 1)/y (1.414213562373095?*y + 1)/y y/(y + 1)
 False True True True True False

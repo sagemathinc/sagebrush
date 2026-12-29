@@ -2,6 +2,7 @@
 
 from _sage_nf import _NumberFieldMap
 from fractions import Fraction as _F
+from _parents import ConstructionFunctor
 
 
 def _image_text(z):
@@ -14,19 +15,32 @@ def _upper(z):
     return z._gen is not None and z._gen.z[1] > 0
 
 
-def _numerical_zeta(n, C):
-    from _sage_nf import _sa
-    R = _sa().RealField(C.precision())
-    theta = 2 * R.pi() / n
-    return C(theta.cos(), theta.sin())
-
-
 def _evaluate(c, image, target):
     from _sage_nf import _q
     value = target(0)
     for a in reversed(c):
         value = value * image + target(_q(a))
     return value
+
+
+class _EmbeddingSet:
+    def __init__(self, K, target):
+        self._K, self._target = K, target
+
+    def domain(self):
+        return self._K
+
+    def codomain(self):
+        return self._target
+
+    def __repr__(self):
+        return "Set of field embeddings from %s to %s" % (self._K, self._target)
+
+    def __iter__(self):
+        return iter(self._K.embeddings(self._target))
+
+    def __eq__(self, other):
+        return isinstance(other, _EmbeddingSet) and self._K == other._K and self._target == other._target
 
 
 class _FieldEmbedding(_NumberFieldMap):
@@ -36,6 +50,9 @@ class _FieldEmbedding(_NumberFieldMap):
         self._domain = K
         self._target = target
         self._root = root
+
+    def parent(self):
+        return _EmbeddingSet(self._domain, self._target)
 
     def domain(self):
         return self._domain
@@ -48,11 +65,14 @@ class _FieldEmbedding(_NumberFieldMap):
 
     def __repr__(self):
         return ("Ring morphism:\n  From: %s\n  To:   %s\n  Defn: %s |--> %s" %
-                (self._domain, self._target, self._domain._name, self.im_gens()[0]))
+                (self._domain, self._target, self._domain.gen(), _image_text(self.im_gens()[0])))
+
+    def is_injective(self):
+        return True
 
     def __call__(self, x):
         import _sage_qqbar as q
-        x = self._domain(x)
+        x = self._argument(x)
         c = self._domain._to_user(x._c)
         if not isinstance(self._root, q.AlgebraicNumber):
             return _evaluate(c, self._root, self._target)
@@ -60,6 +80,77 @@ class _FieldEmbedding(_NumberFieldMap):
         if self._target is q.QQbar or self._target is q.AA:
             return self._target(z)
         return self._target(z.n(self._target.precision()))
+
+
+# rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §§1–2
+class _SpecifiedEmbedding(_FieldEmbedding):
+    def __repr__(self):
+        return ("Generic morphism:\n  From: %s\n  To:   %s\n  Defn: %s -> %s" %
+                (self._domain, self._target, self._domain.gen(), _image_text(self._root)))
+
+
+class AlgebraicExtensionFunctor(ConstructionFunctor):
+    rank = 3
+
+    def __init__(self, field):
+        self._field = field
+        self.names = list(field.variable_names())
+        self.polys = [field.relative_polynomial()]
+        if not field.is_absolute():
+            self.polys.append(field.base_field().polynomial())
+
+    def _key(self):
+        return type(self), self._field
+
+    def __call__(self, base):
+        from _sage_nf import _sa
+        if base is not _sa().QQ:
+            raise NotImplementedError("this extension is defined over the rational field")
+        return self._field
+
+
+def _in_power_basis(x, alpha, rows=None):
+    from _sage_nf_relative import _power_relation, _reduce_coordinates
+    if rows is None:
+        _, rows = _power_relation(alpha, True)
+    c = [_F(0)] * len(rows)
+    if any(_reduce_coordinates(list(x._c), c, rows)):
+        raise ValueError("the element is outside this power basis")
+    return [-a for a in c]
+
+
+def _transport(K, f, name, image):
+    """Give the new generator the value of image at the original place."""
+    from _sage_nf import NumberField_absolute, _unique
+    L = NumberField_absolute(f, name, irreducible=True)
+    place = K.specified_complex_embedding()
+    if place is not None:
+        _set_embedding(L, place(image))
+        if K._embedding_key and K._embedding_key[0] in ("AlgebraicReal", "AlgebraicNumber", "rational"):
+            L._embedding_key = (K._embedding_key[0], L._embedding_key[1])
+    return _unique(L)
+
+
+def _change_generator(K, alpha, name):
+    from _sage_nf import NumberField_absolute, _sa, _unique
+    from _sage_nf_relative import _Embedding, _power_relation
+    relation, rows = _power_relation(alpha, True)
+    if len(rows) != K.degree():
+        raise ValueError("the proposed generator has degree %s, expected %s" % (len(rows), K.degree()))
+    f = _sa().QQ["x"](relation)
+    if K.specified_complex_embedding() is None:
+        L = NumberField_absolute(f, name, irreducible=True)
+        # (a chain of changes keeps the map into its first field)
+        first = alpha if K._into_field is None else K.coerce_embedding()(alpha)
+        L._into_field = first._K, tuple(first._c)
+        L = _unique(L)
+    else:
+        L = _transport(K, f, name, alpha)
+    beta = L(_in_power_basis(K.gen(), alpha, rows))
+    if L._into_field is None:
+        K.__dict__.setdefault("_images", {})[L] = alpha
+        L.__dict__.setdefault("_images", {})[K] = beta
+    return L, _Embedding(L, K, alpha), _Embedding(K, L, beta)
 
 
 def _interval_approx(z, prec):
@@ -300,6 +391,11 @@ def _ordered_roots(K):
 
 
 def _embeddings(self, K):
+    from _sage_nf_relative import _MapList
+    return _MapList(_archimedean_maps(self, K))
+
+
+def _archimedean_maps(self, K):
     from _sage_nf import _sa
     sa = _sa()
     from _sage_real import RealField_, ComplexField_
@@ -311,16 +407,9 @@ def _embeddings(self, K):
     if n is not None and n > 2:
         if real:
             return []
-        if not exact:
-            import math
-            z = _numerical_zeta(n, K)
-            return [_FieldEmbedding(self, K, z**k) for k in range(1, n) if math.gcd(k, n) == 1]
-        # Unit exponents in increasing order go counterclockwise
-        # through the upper half-plane and then the lower half-plane.
-        roots = self._algebraic_roots()
-        upper = sorted((r for r in roots if _upper(r)), reverse=True)
-        lower = sorted(r for r in roots if not _upper(r))
-        roots = upper + lower
+        # Evaluate at exact roots in counterclockwise order and round
+        # only the image, including for numerical codomains.
+        roots = sorted(self._algebraic_roots(), key=lambda r: r._gen.phase % 1)
     else:
         roots = [r for r in _ordered_roots(self) if not real or r._is_real()]
     return [_FieldEmbedding(self, K, r) for r in roots]
@@ -328,14 +417,17 @@ def _embeddings(self, K):
 
 def _places(self, all_complex, prec):
     from _sage_nf import _sa
-    C = _sa().CDF if prec == 53 else _sa().ComplexField(53 if prec is None else prec)
-    roots = [r for r in _ordered_roots(self) if _upper(r)]
+    sa = _sa()
+    if prec is sa.Infinity:
+        C = sa.QQbar
+    else:
+        C = sa.CDF if prec == 53 else sa.ComplexField(53 if prec is None else prec)
+    roots = _ordered_roots(self)
     if all_complex:
-        real = [_FieldEmbedding(self, C, C(_interval_approx(r, C.precision())))
-                for r in self._algebraic_roots() if r._is_real()]
+        real = [_FieldEmbedding(self, C, z) for z in roots if z._is_real()]
     else:
         real = self.real_places(prec)
-    return real + [_FieldEmbedding(self, C, z) for z in roots]
+    return real + [_FieldEmbedding(self, C, z) for z in roots if _upper(z)]
 
 
 def _primitive_root(self, w):
@@ -425,7 +517,7 @@ def _numerical_approx(self, prec, digits, algorithm):
     K = self._K
     F = sa.RealField(p) if K._real_embedding() else sa.ComplexField(p)
     if any(self._c[1:]):
-        if K._emb is None and _cyclo_order(K) is None:
+        if K._emb is None:
             K._chosen_root()  # (a TypeError: the element has no value)
         # each part correctly rounded, from certified balls
         return F(_sage_qqbar._from_nf_element(self, True))

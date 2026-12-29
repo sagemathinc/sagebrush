@@ -174,7 +174,7 @@ def _takes_no_base(x):
         return True
     names = {C.__name__ for C in type(x).__mro__ if C.__module__ != "__main__"}
     return not names.isdisjoint(("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "IntegerMod", "pAdicCappedRelativeElement",
-                                 "Polynomial_nf", "MPolynomial"))
+                                 "Polynomial_nf", "MPolynomial", "_TowerPolynomial"))
 
 
 _RING_ELEMENTS = frozenset(("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement", "Polynomial_ff", "PolynomialInexact",
@@ -233,6 +233,10 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
+        if type(x) is not int and getattr(type(x), "__float__", None) is _parents._constant_float:
+            if base and self._field:
+                raise TypeError("QQ(x, base) takes a string or a number, not %r" % type(given).__name__)
+            x = _parents._constant_number(x)  # (through rings over other rings, QQ['s']['x'])
         if "base" in kw:
             # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)
             base = base + (kw.pop("base"),)
@@ -399,9 +403,10 @@ class _Ring:
             return _sa().Integer(k)
         if y is None:
             x, y = 0, x
-        if int(x) >= int(y):
+        x, y = int(ZZ(x)), int(ZZ(y))  # (5/2 is refused, as Sage: it was 2)
+        if x >= y:
             raise TypeError("x must be < y")
-        return _sa().Integer(_r.randrange(int(x), int(y)))
+        return _sa().Integer(_r.randrange(x, y))
 
 
 class IntegerRing_class(_Ring, _parents.Parent):
@@ -1318,7 +1323,7 @@ class PolynomialRing_(_ParentMethods):
             # and '3' a Python int; a rational result in ZZ['x'] is refused
             # by the conversions below, as in Sage)
             import _sage_ff
-            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ)
+            r = _sage_ff._eval_str(x, self._name, self.gen(), QQ, implied=True)
             return self(r if isinstance(r, Polynomial) else self._base(r))
         p = _symbolic_poly(x, self)
         if p is not None:
@@ -1511,10 +1516,10 @@ def _substitution_base(B, P):
             return _series_pushout(S, B)
         raise TypeError("incompatible coefficient rings for substitution")
     from _sage_ffmat import _vector_pushout, _num_kind
-    from _sage_rpoly import is_inexact_field, meeting_field, _embedded
+    from _sage_rpoly import is_inexact_field, _place_beside, _embedded
     for C, F in ((B, S), (S, B)):
         if is_inexact_field(F) and _embedded(C):
-            T = meeting_field(C, F)
+            T = _place_beside(C, F)
             if T is None:
                 raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (B, P))
             return T
@@ -1726,12 +1731,12 @@ def _univariate_subs(f, args, kwds, strict=False):
         if isinstance(x, dict):
             x = value(x)
         return f(x, **kwds)
-    v = args[0] if args else None
+    v, keyword = args[0] if args else None, False
     # (over the p-adics a positional zero is no value either, as in Sage)
     # (nor beside the variable's keyword over any ring: f.subs(0, t=2) is f(2), as in Sage)
     empty = not v if type(f).__name__ == "Polynomial_padic" or name in kwds and not isinstance(v, dict) else v is None or type(v) in (list, tuple, dict) and not v
     if empty or _zero_matrix(v) or (type(v).__name__ in ("Vector", "FFVector") and not any(v)):
-        v = kwds.get(name)
+        v, keyword = kwds.get(name), True
         if v is None and extension and name not in kwds:
             raise TypeError("expected one substitution value")
     else:
@@ -1768,6 +1773,8 @@ def _univariate_subs(f, args, kwds, strict=False):
             return f(v)
         except TypeError:
             return f  # (a zero given by position, from a ring f knows nothing of: no value, as every zero in Sage)
+    if keyword and type(f).__name__ == "PolynomialInexact":
+        return f(**{name: v})  # (rounded as f(t=v), which over RR isn't f(v))
     return f(v)
 
 
@@ -2233,6 +2240,8 @@ class Polynomial:
         raise AttributeError("'%s' object has no attribute '%s'" % (cls, name))
 
     # ---- basic data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
@@ -2417,6 +2426,17 @@ class Polynomial:
         """
         import _sage_nt_more
         return _sage_nt_more.polynomial_is_square(self, root)
+
+    def is_unit(self):
+        """Whether the polynomial has an inverse in its ring.
+
+        EXAMPLES::
+
+            sage: R.<x> = ZZ[]; R(-1).is_unit(), R(2).is_unit(), QQ['x'](2).is_unit(), (x + 1).is_unit()
+            (True, False, True, False)
+        """
+        from _sage_polyops import _is_unit
+        return _is_unit(self)
 
     def is_constant(self):
         """Whether the degree is at most 0.
@@ -2836,7 +2856,11 @@ class Polynomial:
         try:
             o = self._coerce(other)
         except TypeError:
-            # polynomials in different variables are different
+            # polynomials in different variables are different (but t is a constant of (QQ['t']/(f))['z'])
+            if type(other).__name__ == "Polynomial_nf":
+                from _sage_nfpoly import _from_cover
+                x = _from_cover(other.base_ring(), self)
+                return x is not self and other == x
             return False
         if o is None:
             import _sage_rpoly
@@ -2847,7 +2871,7 @@ class Polynomial:
                     return r
             if len(self._c) < 2 and type(other).__name__ in _VALUES_OF_CONSTANTS:
                 return self[0] == other
-            return NotImplemented
+            return _parents.left_of_several(self, other)
         return self._c == o._c
 
     def __ne__(self, other):
@@ -4044,6 +4068,16 @@ class Polynomial:
             # second review's R2-POL-F3); over a field it is a unit
             return all(e == 1 for _, e in self.factor())
         return all(e == 1 for _, e in self.factor())
+
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: R.<x> = QQ[]; ~x, ~(2*x + 1), parent(~R(2)) is R.fraction_field()
+            (1/x, 1/2/(x + 1/2), True)
+        """
+        return self.parent().fraction_field()(1) / self
 
     def radical(self):
         """The product of the distinct irreducible factors, with the

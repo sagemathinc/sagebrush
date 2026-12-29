@@ -24,7 +24,7 @@ over Ring of integers modulo 6 | TypeError
 over Univariate Polynomial Ring in s over Rational Field | TypeError
 over 5-adic Field with capped relative precision 20 | TypeError
 elements | -2 ; 0 ; -a ; 2*a ; b ; 81 ; 0 ; x^2 - a ; t^2 - a ; x^4 - 2 ; x^4 - 4*x^3 + 6*x^2 - 4*x - 7 ; x^2 - 2*x - 2*a + 1
-embedding= | NotImplementedError ; NotImplementedError ; NotImplementedError
+embedding= | NotImplementedError ; NotImplementedError ; Number Field in e with defining polynomial z^2 - 3 over its base field
 
 h | -1.4142135623730951 ; -1.41421356237310 ; 2.1715728752538099023966225516 ; -0.414213562373095 ; -0.414213562373095 ; -h ; False ; -2
 i | -1.4142135623730951*I ; -1.41421356237310*I ; 5.0000000000000000000000000000 - 2.8284271247461900976033774484*I ; 1.00000000000000 - 1.41421356237310*I ; 1.00000000000000 - 1.41421356237310*I ; -i ; False ; ValueError
@@ -74,19 +74,19 @@ Residue field of Fractional ideal (2*a - 1) | (True, True, False) ; (True, True,
 others | [True, False, False, True] ; [True, False, False, True] ; False ; False ; IndexError ; True
 gen | IndexError ; IndexError ; 1
 
-Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? in | [True, True, True, True, True, True, False, True, False, False] ; -a ; w^2 ; w^2 ; -w^2 ; s^3 ; TypeError ; -zeta8^3 + zeta8 ; TypeError ; TypeError
-Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095? in | [True, True, True, True, True, True, False, True, False, False] ; -a ; -w^2 ; -w^2 ; w^2 ; -s^3 ; TypeError ; zeta8^3 - zeta8 ; TypeError ; TypeError
-Number Field in w with defining polynomial x^4 - 2 with w = 1.189207115002722? in | [False, False, True, True, False, False, False, False, False, False] ; TypeError ; TypeError ; -w ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError
-Number Field in w with defining polynomial x^4 - 2 with w = -1.189207115002722? in | [False, False, True, True, False, False, False, False, False, False] ; TypeError ; TypeError ; -w ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError
-Number Field in w with defining polynomial x^4 - 2 with w = 1.189207115002722?*I in | [False, False, False, False, True, False, False, False, False, False] ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError
-Number Field in s with defining polynomial x^6 - 2 with s = 1.122462048309373? in | [False, False, False, False, False, True, False, False, False, False] ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError
-Number Field in c3 with defining polynomial x^3 - 2 with c3 = 1.259921049894873? in | [False, False, False, False, False, True, True, False, False, False] ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; s^2 ; TypeError ; TypeError ; TypeError
-Cyclotomic Field of order 8 and degree 4 in | [False, False, False, False, False, False, False, True, False, False] ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError
-Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878? in | [False, False, False, False, False, False, False, False, True, False] ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError
+Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? in | [True, True, True, True, True, True, False, True, False, False] ; -a ; w^2 ; w^2 ; -w^2 ; s^3 ; ValueError ; -zeta8^3 + zeta8 ; ValueError ; TypeError
+Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095? in | [True, True, True, True, True, True, False, True, False, False] ; -a ; -w^2 ; -w^2 ; w^2 ; -s^3 ; ValueError ; zeta8^3 - zeta8 ; ValueError ; TypeError
+Number Field in w with defining polynomial x^4 - 2 with w = 1.189207115002722? in | [False, False, True, True, False, False, False, False, False, False] ; ValueError ; ValueError ; -w ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; TypeError
+Number Field in w with defining polynomial x^4 - 2 with w = -1.189207115002722? in | [False, False, True, True, False, False, False, False, False, False] ; ValueError ; ValueError ; -w ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; TypeError
+Number Field in w with defining polynomial x^4 - 2 with w = 1.189207115002722?*I in | [False, False, False, False, True, False, False, False, False, False] ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; TypeError
+Number Field in s with defining polynomial x^6 - 2 with s = 1.122462048309373? in | [False, False, False, False, False, True, False, False, False, False] ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; TypeError
+Number Field in c3 with defining polynomial x^3 - 2 with c3 = 1.259921049894873? in | [False, False, False, False, False, True, True, False, False, False] ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; s^2 ; ValueError ; ValueError ; TypeError
+Cyclotomic Field of order 8 and degree 4 in | [False, False, False, False, False, False, False, True, False, False] ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; TypeError
+Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878? in | [False, False, False, False, False, False, False, False, True, False] ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; ValueError ; TypeError
 Number Field in r with defining polynomial x^2 - 2 in | [False, False, False, False, False, False, False, False, False, True] ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError ; TypeError
 arithmetic | w^2 + w ; w^3 ; w ; 0 ; (True, True, False) ; True ; (False, True, True) ; w^2 + w ; w^2*y ; y + w^2 ; w^2 ; TypeError ; NotImplementedError
 membership | [False, True, True, True, True, False, True] ; [True, True, False] ; [True, True, False] ; True ; 3*a + 1/2 ; c3 ; -a
-not in each other | -zeta8^3 + zeta8 ; w^2 ; False ; True
+not in each other | -zeta8^3 + zeta8 ; w^2 ; True ; True
 
 Univariate Polynomial Ring in z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | a*y^2 + 3*y - 1/2*a ; y ; True
 Multivariate Polynomial Ring in y, z over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095? | a*y^2 + 3*y + (-1/2*a) ; y ; True

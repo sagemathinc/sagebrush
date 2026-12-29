@@ -16,8 +16,6 @@ divmod(CDF(2), u) | (0, 2.0) | [Univariate Polynomial Ring in t over Complex Dou
 float % u | 1.5 | Univariate Polynomial Ring in t over Real Double Field
 float // u | 0 | Univariate Polynomial Ring in t over Real Double Field
 complex % u | 1.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
-v/t | t/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
-t/v | t/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 A p*RR(2) | TypeError | unsupported operand parent(s) for *: 'Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Real Field with 53 bits of precision'
 A p/RR(2) | TypeError | unsupported operand parent(s) for /: 'Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Real Field with 53 bits of precision'
 A p*CC(2) | 2.82842712474619*t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision

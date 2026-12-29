@@ -5,7 +5,7 @@ import itertools
 import math
 from fractions import Fraction as _F
 
-from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _complexified, _cross, _cyclo_meet, _entries, _nf_base, _nf_ring, _over, _rel_base,
+from _sage_ffmat import (FFMatrix, FFVector, _coerced_eq, _cross, _cyclo_meet, _entries, _nf_base, _nf_ring, _over, _rel_base,
                          _ring_class, _sa, _scalar_parent, _shape, _sr_entry, _tower_over, _vec_base, _vector_pushout)
 
 
@@ -16,10 +16,12 @@ def _nf_meet(R, S, a, b):
         return _nf_pushout(R, S)
     # (a number field without an embedding, and a relative one, meets
     # nothing else: Sage's TypeError.  With one, it meets SR, and AA (a
-    # real field) and QQbar, by its embedding, and the numerical fields:
-    # not modelled)
+    # real field) and QQbar, by its embedding, and the numerical fields)
     import _sage_nf
     K, X, c = (R, S, b) if a in ("nf", "rel") else (S, R, a)
+    if c == "num":
+        from _sage_nf_numeric import meeting_field
+        return meeting_field(K, X)
     if not _sage_nf._nf_embedded(K):
         return None
     if c == "SR" or c == "QQbar":
@@ -48,7 +50,7 @@ def _find_i(K):
         return None
     n = _sage_nf._cyclo_order(K)
     if n is not None:
-        return None if n % 4 else K.gen() ** (n // 4)
+        return None if n % 4 else K.gen() ** (n // 4 * (_sage_nf._cyclo_power(K) % 4))
     if K.degree() == 2:
         p, q, D = _sage_nf._more()._quadratic_parts(K.gen())
         if D >= 0 or not _sa().QQ(-D).is_square():
@@ -78,13 +80,26 @@ def _find_i(K):
 
 
 def _i_scalar(K, o):
-    """The scalar o beside a vector or matrix over the number field K. The built-in I is an element of its own field,
-    Q(I): it is K's own square root of -1 where K has one, as in Sage, else the symbolic I (Sage has no product there)."""
+    """The scalar o beside a vector, matrix or polynomial over the number field K. The built-in I is an element of its
+    own field, Q(I): it is K's own square root of -1 where K has one, as in Sage, else the symbolic I (Sage has no
+    product there); 1 + 2*I likewise.
+
+    EXAMPLES::
+
+        sage: F.<f> = CyclotomicField(4, embedding=CC(0, -1)); R.<t> = F[]
+        sage: f == I, f == -I, F(I) == I, f*I, vector([f])*I, I*matrix([[f]]), t*I, (1 + 2*I)*t
+        (False, True, True, 1, (1), [1], -f*t, (-2*f + 1)*t)
+    """
     import _sage_nf
-    if o is not _sa().I or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
+    if not getattr(o, "_gaussian", False) or not (_rel_base(K) or _sage_nf._nf_embedded(K)):
         return o
     i = _i_of(K)
-    return _sa().SR(o) if i is None else i
+    if i is None:
+        return _sa().SR(o) if o is _sa().I else o
+    if o is _sa().I:
+        return i
+    a, b = o._gaussian_value()._c
+    return K(a) + K(b) * i
 
 
 def _nf_pushout(R, S):
@@ -96,6 +111,9 @@ def _nf_pushout(R, S):
     NotImplementedError where one holds the other by their embeddings
     (QuadraticField(5) in CyclotomicField(5)): not modelled."""
     import _sage_nf
+    F = _cyclo_meet(R, S)
+    if F is not None:
+        return F
     for L, K in ((R, S), (S, R)):
         if _rel_base(L):
             if _tower_over(L, K):
@@ -113,9 +131,6 @@ def _nf_pushout(R, S):
                 return None
             break
     else:
-        F = _cyclo_meet(R, S)
-        if F is not None:
-            return F
         if not (_sage_nf._nf_embedded(R) and _sage_nf._nf_embedded(S)):
             return None
         if not (_sage_nf._more()._nf_inside(R, S) or _sage_nf._more()._nf_inside(S, R)):
@@ -211,12 +226,6 @@ def _matrix_ring(R, S, op):
             # (QuadraticField(5) in CyclotomicField(5), by their embeddings)
             inside = _sage_nf._more()._nf_inside
             return S if inside(R, S) else R if inside(S, R) else None
-    if {a, b} == {"nf", "num"}:
-        import _sage_nf
-        K, N = (R, S) if a == "nf" else (S, R)
-        if not _sage_nf._nf_embedded(K):
-            return None
-        return N if _sage_nf._more()._nf_real(K) else _complexified(N)
     return _vector_pushout(R, S)
 
 
@@ -235,7 +244,8 @@ def _sqrt_in_cyclotomic(D, K):
         (-2*zeta5^3 - 2*zeta5^2 - 1, 2*zeta3 + 1)
     """
     import _sage_nf
-    n, z = int(_sage_nf._cyclo_order(K)), K.gen()
+    n = int(_sage_nf._cyclo_order(K))
+    z = K.gen() ** pow(_sage_nf._cyclo_power(K), -1, n)
     if n % 2:
         n, z = 2 * n, -z ** ((n + 1) // 2)  # (e^(2 pi i/(2 n)))
     D = _F(D)
@@ -265,12 +275,6 @@ def _sqrt_in_cyclotomic(D, K):
 def _in_matrix_ring(P, x):
     """x in P, the ring _matrix_ring gives: an irrational element of a number
     field in a numerical field by its embedding."""
-    if type(x).__name__ == "NumberFieldElement" and _ring_class(P) == "num":
-        try:
-            return P(x._rational_())
-        except TypeError:
-            from _sage_rpoly import image, _embedded
-            return image(x, P) if _embedded(x._K) else P(_sa().SR(x))
     if type(x).__name__ == "NumberFieldElement" and x.parent() is not P and _ring_class(P) == "nf" and _cyclo_meet(P, x.parent()) is None:
         import _sage_nf
         q = _sage_nf._more()._quadratic_parts(x)
@@ -670,25 +674,11 @@ def _unequal(pairs, eq):
 
 
 def _nf_num_eq(R, S):
-    """The equality of an element of the number field and one of the
-    numerical field among R and S, for _unequal: exact for a rational
-    element; by its embedding when they are apart; else undecided (the
-    rounding of the embedding is not modelled)."""
-    import _sage_nf
+    """Compare entries in the same numerical field as their sum."""
+    from _sage_nf_numeric import meeting_field
     K, N = (R, S) if _nf_ring(R) else (S, R)
-
-    def eq(u, v):
-        x, y = (u, v) if K is R else (v, u)
-        try:
-            return bool(N(x._rational_()) == N(y))
-        except TypeError:
-            pass
-        CC = _sa().CC
-        a, b = complex(CC(_sa().SR(x))), complex(CC(y))
-        if abs(a - b) > 1e-6 * (1 + abs(a)):
-            return False
-        raise NotImplementedError("vectors over %r and %r are not available together in sagebrush yet" % (R, S))
-    return eq if _nf_base(K) and _sage_nf._nf_embedded(K) else None
+    P = meeting_field(K, N)
+    return None if P is None else lambda u, v: bool(P(u) == P(v))
 
 
 def _nf_unrelated(R, S):

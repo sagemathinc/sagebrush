@@ -315,6 +315,8 @@ __all__ = [
     "ellipsis_iter",
     "RealNumber",
     "symbolic_expression",
+    # units of measurement (lib/_sage_units.py)
+    "units",
     # symbolic expressions (the Rust engine, engine/sym)
     "var",
     "x",
@@ -830,6 +832,11 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
         sage: d = {'x': 2}; sage_eval('x', locals=d, cmds='x = 3'), d['x']
         (3, 3)
     """
+    return _sage_eval(source, locals, cmds, preparse)
+
+
+def _sage_eval(source, locals, cmds, preparse, cell=False):
+    """sage_eval, called by a Sage cell's code or not."""
     import builtins as _b
     if isinstance(source, (tuple, list)):
         if len(source) == 3:
@@ -845,7 +852,10 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
         if not preparse:
             return compile(code, "<sage_eval>", mode)
         if hasattr(_b, "__pyjs_compile_sage__"):
-            return _b.__pyjs_compile_sage__(code, "<sage_eval>", mode)
+            import _sbengine
+            if cell or not _sbengine.python_layer():
+                return _b.__pyjs_compile_sage__(code, "<sage_eval>", mode)
+        # (in a program or a cell in Python: its own ints stay Python's, and the expression's numbers are Sage's)
         from _sagebrush_lib.preparse import preparse as _preparse
         return compile(_preparse(code).strip(), "<sage_eval>", mode)
 
@@ -858,7 +868,7 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
     g = dict(globals())
     # (the copy keeps Sage mode's names this module hasn't loaded yet: they load on first use there too)
     import _sage_lazy
-    _sage_lazy.session(g)
+    _sage_lazy.session(g, person=False)
     import sys as _s
     package = _s.modules.get("sagebrush._integers")
     if package is not None:  # (CPython: the expression is the user's, and so are the names in it)
@@ -1313,6 +1323,8 @@ class Rational(_Fraction):
         if isinstance(x, (tuple, list, complex)):
             raise TypeError("unable to convert %r to a rational" % (x,))
         if not isinstance(x, (int, _Fraction)):
+            if getattr(type(x), "__float__", None) is _parents._constant_float:
+                return cls.__new__(cls, _parents._constant_number(x))
             import numbers
             if isinstance(x, numbers.Rational):
                 # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy
@@ -1446,7 +1458,7 @@ class Rational(_Fraction):
         if a:
             for p in S:
                 # Only Sage integers are factors (plain ints in Sage mode).
-                if p is not None and type(p) is not (_Integer or int):
+                if p is not None and type(p) is not _Integer and (type(p) is not int or _ints_apart()):
                     name = type(p).__name__
                     if isinstance(p, Rational):
                         name = "sage.rings.rational.Rational"
@@ -2952,7 +2964,7 @@ def _QQ_exact(x, d=None):
 
 
 from _sage_lang import (RealNumber, ellipsis_range, ellipsis_iter, symbolic_expression,
-                        SymbolicFunction, _install_int_methods, _CallableInt)
+                        SymbolicFunction, _install_int_methods, _CallableInt, _ints_apart)
 
 
 from _sage_lang import _RealField, _RealBig
@@ -4686,7 +4698,7 @@ def _other_ring(a):
     # a polynomial over another ring than ZZ and QQ or in several variables, a fraction of polynomials or a p-adic
     # number: ZZ(a) and QQ(a) may take it, but its divisors, gcd, ... are its own ring's
     t = type(a)
-    return (t.__name__ in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction")
+    return (t.__name__ in ("Polynomial_ff", "Polynomial_nf", "PolynomialInexact", "MPolynomial", "FractionFieldElement", "MFraction", "_TowerPolynomial")
             or t.__module__ in ("_sage_padic", "_sage_padic_ext"))
 
 
@@ -5280,7 +5292,8 @@ def _dl_group(x, operation, identity, inverse, op):
             raise ValueError("in order to specify custom identity/inverse/op, operation must be 'other'")
         mul = operation in _DL_MUL_NAMES
         # CPython's plain numerics do not acquire Sage's parent methods.
-        P = type(x) if _Integer is not None and type(x) in (int, float, complex) else parent(x)
+        python = type(x) is int and _ints_apart() or type(x) in (float, complex) and _Integer is not None
+        P = type(x) if python else parent(x)
         if P is ZZ or P is QQ:
             identity = P(1 if mul else 0)
         else:
@@ -5532,7 +5545,7 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
     if bounds:
         lb, ub = map(Integer, bounds)
     exact_scalar = isinstance(base, Rational) or (isinstance(base, int) and
-                                                (_Integer is None or isinstance(base, _Integer)))
+                                                (not _ints_apart() or isinstance(base, _Integer)))
     if ord is None:
         if op is _operator.add:
             ord = (_ex().Infinity if base else 1) if exact_scalar else base.additive_order()
@@ -6167,6 +6180,8 @@ def binomial(n, k):
         raise TypeError("binomial requires numeric or symbolic arguments")
     if hasattr(n, "parent") and getattr(n.parent(), "characteristic", lambda: 0)():
         raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if type(k) is not int:
+        k = _constant_order(n, k)
     if "Expression" in (type(n).__name__, type(k).__name__):
         from _sage_expr import _lifted
         r = _lifted(binomial, (n, k))
@@ -6189,6 +6204,32 @@ def binomial(n, k):
             raise TypeError("the binomial order must be in the prime subfield")
         k = coeffs[0]
     return _binom_general(n, k)
+
+
+def _constant_order(n, k):
+    # the number of a constant polynomial or fraction k, whatever rings are between them, for binomial(n, k); k itself
+    # where binomial() has a rule for it as it is: a symbolic, algebraic or number field's number that is
+    # no integer beside a real number, a symbol or a polynomial n
+    if not _parents._is_a(k, _parents._OF_POLYNOMIALS):
+        return k
+    try:
+        c = _parents._constant_number(k)
+    except TypeError:
+        return k
+    if not k and _parents._is_a(k, _parents._SEVERAL) and (type(k).__name__ == "MPolynomial" or not _parents._characteristic(k)):
+        return 0  # (the zero in several variables has no coefficient, rounded or not)
+    if _parents._characteristic(k):
+        if isinstance(n, int):
+            return c
+        raise TypeError("cannot coerce arguments: positive characteristic not allowed in symbolic computations")
+    if _is_expression(c):
+        # (Sage has an answer only beside an integer and a real or complex number)
+        return c if c in ZZ and (isinstance(n, int) or _inexact_number(n)) else k
+    if c in ZZ:
+        return c
+    if _parents._is_a(c, _parents._ALGEBRAIC):
+        return k if _real_kind(n) or _poly_like(n) or _is_expression(n) else c
+    return k if _parents._is_a(n, _parents._ALGEBRAIC) or type(c).__name__ == "NumberFieldElement" and _poly_like(n) else c
 
 
 # (the types whose int() cuts a number that is not an integer)
@@ -8321,7 +8362,12 @@ class _UnavailableInterface:
     def _refuse(self, *args, **kwds):
         raise NotImplementedError("the %s interface is not available in Sagebrush (it runs no other programs); use Sagebrush's own functions" % self._name)
 
-    __call__ = _refuse
+    def __call__(self, *args, **kwds):
+        if self._name == "PARI" and len(args) == 1 and not kwds and isinstance(args[0], str):
+            if args[0].strip().startswith("Mod("):
+                from _sage_nf_convert import _PolynomialMod
+                return _PolynomialMod(args[0])
+        return self._refuse(*args, **kwds)
 
     def __getattr__(self, name):
         # (a method, gp.eval: a callable that refuses; the attributes tools

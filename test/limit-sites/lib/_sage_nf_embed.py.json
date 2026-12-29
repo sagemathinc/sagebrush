@@ -1,7 +1,12 @@
 {
- "lib/_sage_nf_embed.py :: _embeddings :: raise NotImplementedError(\"unsupported target for number field embeddings\") #0": {
+ "lib/_sage_nf_embed.py :: AlgebraicExtensionFunctor.__call__ :: raise NotImplementedError(\"this extension is defined over the rational field\") #0": {
   "class": "coverage",
   "owner": "number fields",
-  "reason": "Only real, complex and algebraic target fields are supported."
+  "reason": "A map, field or comparison that isn't available; no limit on the size of a computation."
+ },
+ "lib/_sage_nf_embed.py :: _archimedean_maps :: raise NotImplementedError(\"unsupported target for number field embeddings\") #0": {
+  "class": "coverage",
+  "owner": "number fields",
+  "reason": "A map, field or comparison that isn't available; no limit on the size of a computation."
  }
 }
