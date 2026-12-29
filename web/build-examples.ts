@@ -46,7 +46,7 @@ const text = (v: unknown) => (Array.isArray(v) ? v.join("") : String(v ?? ""));
 export const tagSlug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const KIND_TITLE: Record<string, string> = { notebook: "Notebooks", board: "Boards", latex: "LaTeX documents" };
 const KIND_ONE: Record<string, string> = { notebook: "notebook", board: "board", latex: "LaTeX document" };
-const MODE_TITLE: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
+const MODE_TITLE: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
 
 type Manifest = { title: string; summary: string; tags: string[]; level: string; main: string; files: string[]; author: string; license: string; mode?: string; modes?: string[]; features?: string[] };
 type Example = { id: string; kind: string; slug: string; dir: string; manifest: Manifest };

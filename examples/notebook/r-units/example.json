@@ -1,0 +1,16 @@
+{
+ "title": "Units of measurement in R",
+ "summary": "library(units): a pipe's pressure drop, doses by body weight, an energy bill and temperatures, with units checked.",
+ "tags": [
+  "data",
+  "programming"
+ ],
+ "level": "intro",
+ "main": "main.ipynb",
+ "files": [
+  "main.ipynb"
+ ],
+ "mode": "r",
+ "author": "Sagebrush",
+ "license": "MIT"
+}

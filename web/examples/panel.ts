@@ -13,7 +13,7 @@ import { copyExample, ExampleError, type Catalog, type CatalogEntry } from "./co
 export type ExamplesHost = { ws: Workspace; open: (e: Entry) => unknown };
 type Kind = "notebook" | "board" | "latex";
 const KINDS: [Kind | "all", string][] = [["all", "All"], ["notebook", "Notebooks"], ["board", "Boards"], ["latex", "LaTeX"]];
-const MODE: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
+const MODE: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
 
 const CSS = `
 dialog.sb-examples { width: min(1100px, 96vw); height: min(780px, 92vh); padding: 0; border: 1px solid #8884; border-radius: 10px; color: inherit; background: Canvas; }
