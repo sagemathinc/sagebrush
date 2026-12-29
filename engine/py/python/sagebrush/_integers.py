@@ -120,7 +120,7 @@ METHODS = {
         "_Subspace": "dimension level weight",
     },
     "_sage_nf": {
-        "NumberFieldElement": "__iter__:*q absolute_norm list:*q norm relative_norm trace valuation",
+        "NumberFieldElement": "__getitem__:q __iter__:*q absolute_norm list:*q norm relative_norm trace valuation",
         "NumberField_absolute": "absolute_degree absolute_discriminant class_number degree disc discriminant number_of_roots_of_unity"
                                 " relative_degree relative_discriminant signature:0,1 unit_rank zeta_order",
     },
@@ -182,7 +182,7 @@ METHODS = {
         "Integer": "__divmod__:0,1 __rdivmod__:0,1 __round__ __rpow__ as_integer_ratio:0,1 conjugate divisors:* factor:*0,*1 nth_root:,0"
                    " quo_rem:0,1 xgcd:0,1,2",
         "Rational": "__mod__ __rmod__ __round__ as_integer_ratio:0,1 ceil factor:*0 floor",
-        "_ContinuedFraction": "__getitem__ __iter__:* quotient",
+        "_ContinuedFraction": "__getitem__ __iter__:* preperiod:* quotient",
         "_ContinuedFractionReal": "__getitem__ __iter__:* quotient",
     },
     "sage_permgroup": {
@@ -223,7 +223,7 @@ for _name in ("eigenvectors_left", "eigenvectors_right", "left_eigenvectors", "r
 # numbers there; ? not if all arguments are Python ints; % is pow; ^ is factor; = and != convert into the ring of
 # the first argument
 FUNCTIONS = ("add:+ ceil ceiling conjugate:!= derivative:s det:@ diff:s dim:@dimension divisors:=* euler_phi factor:^ falling_factorial fibonacci floor"
-             " gcd imag:!= imag_part:!= isqrt lcm ln:? log:? moebius:# mul:+ norm:@ number_of_divisors pow:% prime_pi:! prod:+ product:+"
+             " fundamental_discriminant gcd imag:!= imag_part:!= isqrt lcm ln:? log:? moebius:# mul:+ norm:@ number_of_divisors pow:% prime_pi:! prod:+ product:+"
              " rank:@ real:!= real_part:!= rising_factorial sigma sqrt:,* squarefree_part sum:+ valuation:@ xgcd:=*")
 
 Integer = Rational = _ZZ = _QQ = None  # sage_all's, once that module is loaded

@@ -2270,6 +2270,26 @@ class NumberFieldElement(_RationalValue):
     def __iter__(self):
         return iter(self.list())
 
+    def __getitem__(self, i):
+        """The i-th coordinate on the power basis.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x'); K.<w> = NumberField(x^3 + x^2 - 2*x - 1); (w^2 + 1)[2], (w/2)[1], K(5)[1]
+            (1, 1/2, 0)
+            sage: w[3]
+            Traceback (most recent call last):
+            ...
+            IndexError: index must be between 0 and degree minus 1
+        """
+        import operator
+        i, n = operator.index(i), self._K.degree()
+        if n == 2 and -2 <= i < 0:
+            i += 2  # (as Sage: for quadratic fields only)
+        if not 0 <= i < n:
+            raise IndexError("index must be between 0 and degree minus 1" if n != 2 else "index must be either 0 or 1")
+        return self.list()[i]
+
     def vector(self):
         """Coordinates on the defining generator's power basis, over QQ."""
         return _sa().vector(_sa().QQ, self.list())

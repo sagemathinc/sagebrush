@@ -4690,8 +4690,9 @@ class Matrix(_ToNumPy):
             d = list(d) + [0] * (self.nrows() - len(d))
         return d
 
-    def smith_form(self):
-        """(D, U, V) with U self V = D diagonal (the elementary divisors);
+    def smith_form(self, transformation=True, integral=None):
+        """(D, U, V) with U self V = D diagonal (the elementary divisors),
+        or D alone with transformation=False;
         over QQ, a field, D has a 1 for each unit of the rank, as Sage (it
         was the integer Smith form of an integral QQ matrix: a wrong
         answer).
@@ -4708,10 +4709,26 @@ class Matrix(_ToNumPy):
             [0 1]
             sage: U * A * V == D
             True
+            sage: matrix(ZZ, [[2, 4], [6, 8]]).smith_form(transformation=False)
+            [2 0]
+            [0 4]
+            sage: matrix(QQ, [[1/2, 4], [6, 8]]).smith_form(False, integral=True)
+            [1/2   0]
+            [  0  40]
         """
-        if self._base is _sa().QQ:
-            return self._smith_field()
-        return _smith_uv(self._integer_rows(), self._nc)
+        sa = _sa()
+        if self._base is not sa.QQ:
+            out = _smith_uv(self._integer_rows(), self._nc)
+        elif integral is None or integral is False or integral is sa.QQ:
+            out = self._smith_field()
+        elif integral is True or integral is sa.ZZ:
+            # (over ZZ, of the matrix times its denominator)
+            d = self.denominator()
+            D, U, V = (d * self).change_ring(sa.ZZ).smith_form()
+            out = D.change_ring(sa.QQ) / d, U.change_ring(sa.QQ), V.change_ring(sa.QQ)
+        else:
+            raise NotImplementedError("smith_form(integral=%r) is not available in Sagebrush yet" % (integral,))
+        return out if transformation else out[0]
 
     def _smith_field(self):
         # over a field: U from the reduced echelon form of [self | I], then

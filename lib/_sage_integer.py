@@ -868,6 +868,17 @@ def n(n, prec=None, digits=None):
 N = numerical_approx = n
 
 
+def is_fundamental_discriminant(n):
+    """Whether n is the discriminant of a quadratic field.
+
+    EXAMPLES::
+
+        sage: [n for n in range(-24, 25) if ZZ(n).is_fundamental_discriminant()]
+        [-24, -23, -20, -19, -15, -11, -8, -7, -4, -3, 5, 8, 12, 13, 17, 21, 24]
+    """
+    return n not in (0, 1) and n % 16 in (1, 5, 8, 9, 12, 13) and _sa().fundamental_discriminant(n) == n
+
+
 def parent(n):
     """The ring n belongs to: the integers, ZZ.
 
@@ -893,4 +904,4 @@ METHODS = {name: globals()[name] for name in (
     "euler_phi", "sigma", "moebius", "n", "N", "numerical_approx", "parent",
     "perfect_power", "is_perfect_power", "is_power_of", "divides", "radical", "trial_division", "rational_reconstruction",
     "prime_to_m_part",
-    "floor", "ceil", "round", "squarefree_part", "kronecker")}
+    "floor", "ceil", "round", "squarefree_part", "is_fundamental_discriminant", "kronecker")}

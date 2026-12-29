@@ -199,6 +199,7 @@ __all__ = [
     "trial_division",
     "carmichael_lambda",
     "squarefree_part",
+    "fundamental_discriminant",
     "radical",
     "CRT",
     "CRT_list",
@@ -5927,6 +5928,18 @@ def squarefree_part(x):
     """
     from _sage_nt_more import squarefree_part as _impl
     return _impl(x)
+
+
+def fundamental_discriminant(D):
+    """The discriminant of the quadratic field QQ(sqrt(D)); D itself for a square 0 and 1 for another square.
+
+    EXAMPLES::
+
+        sage: fundamental_discriminant(20), fundamental_discriminant(-1), [fundamental_discriminant(n) for n in (0, 9, 18, -12)]
+        (5, -4, [0, 1, 8, -3])
+    """
+    D = squarefree_part(ZZ(D))
+    return D if D % 4 == 1 or not D else 4 * D
 
 
 def radical(n, *args, **kwds):
