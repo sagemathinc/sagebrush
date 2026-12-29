@@ -60,8 +60,7 @@ for module, classes in _integers.METHODS.items():
         for name, places in _integers._table(text):
             f = vars(vars(m)[cls]).get(name) if cls in vars(m) else None
             check("%s.%s.%s is there and wrapped" % (module, cls, name), getattr(f, "_sagebrush_integers", None) == places)
-OWN_POW = hasattr(sage_all, "pow")  # (without one, pow is Python's)
-EXPORTED = [(name, places) for name, places in _integers._table(_integers.FUNCTIONS) if name != "pow" or OWN_POW]
+EXPORTED = list(_integers._table(_integers.FUNCTIONS))
 for name, places in EXPORTED:
     check("%s is wrapped" % name, getattr(S, name)._sagebrush_integers == places)
     check("the library's own %s is not" % name, not hasattr(getattr(sage_all, name), "_sagebrush_integers"))
@@ -93,7 +92,7 @@ def is_kept(f):
 
 
 for name, _ in EXPORTED:
-    check("%s is kept" % name, is_kept(getattr(S, name)))
+    check("%s is kept" % name, is_kept(getattr(S, name)) or name == "pow" and S.pow.__doc__ == pow.__doc__)  # (pow has Python's help)
 for module, classes in _integers.METHODS.items():
     for cls, text in classes.items():
         for name, _ in _integers._table(text):
@@ -165,18 +164,23 @@ check("a call by keyword", v.__mul__(other=v) == 14 and is_Z(v.__mul__(other=v))
 check("big and negative numbers", all(map(is_Z, [gcd(10**40, 10**30), matrix(ZZ, [[-10**30]]).det(), *vector(ZZ, [10**30, -5, 7])])) and list(vector(ZZ, [10**30, -5])) == [10**30, -5])
 check("other types are left alone", type(M.nrows()) is int and type(prod(range(1, 4))) is int and type(sage_all.gcd(4, 6)) is int and M.is_square() is True)
 check("rank(C) is as C.rank()", [type(S.rank(S.CartanType(c))) for c in (["F", Integer(4)], ["A", Integer(3)])] == [int, Integer])
-check("all square roots", all(map(is_Z, S.sqrt(4, all=True))) and is_Z(S.sqrt(4)))
+check("square roots of an Integer, and in SR of a plain int", all(map(is_Z, S.sqrt(ZZ(4), all=True))) and is_Z(S.sqrt(ZZ(4)))
+      and [S.parent(a) for a in (S.sqrt(4), S.sqrt(4, extend=False), *S.sqrt(4, all=True))] == [S.SR]*4)
+check("a plain int's parent is int, and its factorial one", S.parent(5) is int and S.parent(ZZ(5)) is ZZ and (S.factorial(3)/4, S.factorial(ZZ(3))/4) == (1.5, S.QQ((3, 2))))
 
 # ---------------------------------------------------------------- plain Python, no preparser: 12 is an int
 # The types that Sage 10.10 has for these: i is an int, I an Integer, Q a Rational, s a text, - something else; a list shows
 # the types of its elements once, a tuple all of them.
 PLAIN = {
-    'i': """sum(vector(ZZ,[])); sum(vector(ZZ,[]),4); sum(ZZ['x'](0)); sum(matrix(ZZ,0,0)); sum([2,3],4); sum([True,True]); prod([],7); prod(iter([]),7);
+    'i': """factorial(5); legendre_symbol(ZZ(2),ZZ(7)); ZZ(9).nbits(); ZZ(2).kronecker(7); graphs.PathGraph(3).order(); graphs.PathGraph(3).size(); graphs.PathGraph(3).degree(0);
+graphs.CompleteGraph(3).girth(); graphs.PathGraph(3).chromatic_number(); graphs.PathGraph(3).wiener_index(); vector(ZZ,[1,2]).degree(); Partition([3,2,1]).length(); polytopes.cube().dim();
+polytopes.cube().n_vertices(); ZZ['s,t'].ngens(); ZZ['s,t'].gen(0).nvariables(); AbelianGroup([2,4]).ngens(); codes.HammingCode(GF(2),3).minimum_distance(); RIF.prec();
+LaurentSeriesRing(QQ,'u').gen().valuation(); pow(2,3); sum(vector(ZZ,[])); sum(vector(ZZ,[]),4); sum(ZZ['x'](0)); sum(matrix(ZZ,0,0)); sum([2,3],4); sum([True,True]); prod([],7); prod(iter([]),7);
 prod([],z=5); prod([2,3],7); prod(range(1,5)); prod(vector(ZZ,[]),7); log(8,2); log(8,base=2); log(8,2,base=None); log(1,10); log(2**60,2); prime_pi(100); real(3);
 imag(3); conjugate(3); graphs.PathGraph(3).eccentricity(0); CartanType(['A',2]).rank(); CartanType(['A',2])[1]; rank(CartanType(['A',2]));
 CartanType(['A',18,1]).classical()[1]; CartanType(['F',ZZ(4)]).rank(); CartanType('E8').rank(); 1<<ZZ(2); 5>>ZZ(1); 1<<ZZ['x']([1,2,3]).degree(); ~7;
 matrix(ZZ,2,2,[2,0,0,3]).eigenvectors_left()[0][2]; matrix(ZZ,[[1,2],[3,4]]).nrows()""",
-    'I': """sum(vector(ZZ,[]),ZZ(4)); sum(vector(ZZ,[2,3]),4); sum([2,3],ZZ(4)); sum(map(euler_phi,[3,5])); prod([],ZZ(7)); prod([2,ZZ(3)]);
+    'I': """factorial(ZZ(5)); CC.characteristic(); PowerSeriesRing(QQ,'q').gen().valuation(); Graph([(0,1,2)],weighted=True).wiener_index(by_weight=True); sum(vector(ZZ,[]),ZZ(4)); sum(vector(ZZ,[2,3]),4); sum([2,3],ZZ(4)); sum(map(euler_phi,[3,5])); prod([],ZZ(7)); prod([2,ZZ(3)]);
 prod(vector(ZZ,[2,3]),7); prod(x=vector(ZZ,[2])); prod(x=[]); prod(range(0)); prod(frozenset()); prod(Graph()); prod({}.items()); prod(k for k in []);
 prod(map(euler_phi,[5,7])); prod([vector(ZZ,[1,2]),vector(ZZ,[2,3])]); log(8,ZZ(2)); log(ZZ(8),2); log(QQ(8),2); log(K.ideal(3).norm(),3); K.maximal_order()(2).norm(); K.maximal_order()(2).trace();
 prime_pi(QQ((7,2))); prod(iter(vector(ZZ,[]))); gcd(4,6); lcm(4,6); euler_phi(12); fibonacci(10);
@@ -190,8 +194,8 @@ matrix(ZZ,[[1,2],[3,4]]).det(); sage_eval("fibonacci(10)")""",
     '[I]': """divisors(12); graphs.PathGraph(3).eccentricity(); graphs.PathGraph(3).eccentricity([2,1,0]); graphs.PathGraph(3).eccentricity(algorithm='BFS');
 graphs.PathGraph(3).eccentricity(algorithm='DHV'); Graph(1).eccentricity(); list(vector(ZZ,[2,3])); list(reversed(vector(ZZ,[1,2])));
 list(ZZ['x']([1,2]))""",
-    '[(I,I)]': """factor(12); factor(n=12); factor(-12); factor(2**62); factor(12)**1; list(factor(12))""",
-    '[(I,i)]': """factor(2**63); factor(10**20); factor(QQ(12)); factor(12).gcd(factor(8)); factor(12).lcm(factor(8)); factor(12)*factor(3); factor(12)*2; factor(12)/2;
+    '[(I,I)]': """factor(12); ZZ['s,t'](12).factor(); factor(ZZ['s,t'](12)); factor(n=12); factor(-12); factor(2**62); factor(12)**1; list(factor(12))""",
+    '[(I,i)]': """factor(2**63); ZZ['x'](12).factor(); QQ['s,t'](12).factor(); ZZ['s,t'](2**70).factor(); Partition([3,2,1]).corners(); factor(10**20); factor(QQ(12)); factor(12).gcd(factor(8)); factor(12).lcm(factor(8)); factor(12)*factor(3); factor(12)*2; factor(12)/2;
 factor(12)**2; factor(12).subs(); ~factor(12); -factor(12); factor(12).radical(); copy(factor(12)); Factorization([(ZZ(2),ZZ(3))]);
 prod([factor(12)]*2)""",
     '[Q]': """list(reversed(vector(QQ,[2,3]))); list(reversed(vector(QQ,[2,QQ((1,2))]))); list(K(2)); K(2).list(); divisors(QQ(12))""",
@@ -201,7 +205,7 @@ prod([factor(12)]*2)""",
     '[(-,i)]': """factor(K(12)); factor(ZZ['x']([-1,0,1]))**ZZ(2)""",
     '[(i,i)]': """Factorization([(2,3)]); Factorization([(2,3)]).gcd(Factorization([(2,1)]))""",
     '(I,I)': """factor(12)[0]; ZZ(7).quo_rem(2); divmod(ZZ(7),ZZ(2)); divmod(ZZ(7),2); divmod(7,ZZ(2))""",
-    '[i]': """graphs.PathGraph(3).eccentricity([0,1]); graphs.PathGraph(3).eccentricity(by_weight=True);
+    '[i]': """graphs.PathGraph(3).degree(); graphs.PathGraph(3).degree_sequence(); digraphs.Circuit(3).in_degree(); Permutation([2,1,3]).descents(); graphs.PathGraph(3).eccentricity([0,1]); graphs.PathGraph(3).eccentricity(by_weight=True);
 graphs.PathGraph(3).eccentricity(algorithm='Floyd-Warshall-Python'); graphs.PathGraph(3).eccentricity(weight_function=lambda e: 1);
 graphs.PathGraph(3).eccentricity(dist_dict={0:{0:0,1:1,2:2},1:{0:1,1:0,2:1},2:{0:2,1:1,2:0}})""",
     '{i:I}': """graphs.PathGraph(3).eccentricity(with_labels=True)""",
@@ -237,9 +241,10 @@ for kind, text in PLAIN.items():
         check("%s has the types %s, Sage has %s" % (e, kinds(x), kind), kinds(x) == kind)
 check("Python's pow(3, n, 7) is an Integer where Python asks n",
       type(builtins.pow(3, ZZ(2), 7)) is (Integer if sys.version_info >= (3, 14) else int))
-check("pow with a modulus is an Integer if one of its arguments is", not OWN_POW or [
-    type(S.pow(*a)) for a in ((3, ZZ(2), 7), (3, 2, ZZ(7)), (3, -2, ZZ(7)), (3, 2, 7), (3, -2, 7), (3, ZZ(2)), (3, ZZ(2), 0))]
-      == [Integer] * 3 + [int] * 4)
+check("pow is Python's, and with a modulus an Integer if one of its arguments is", [
+    (type(r), r) for r in (S.pow(*a) for a in ((3, ZZ(2), 7), (3, 2, ZZ(7)), (3, -2, ZZ(7)), (3, 2, 7), (3, -2, 7), (3, ZZ(2)), (2, -1), (2, 3, -5), (2, ZZ(-1)), (2, ZZ(3), -5), (2, 3, ZZ(-5)), (2, -1, ZZ(5)), (-2, ZZ(3), 5), (2, ZZ(3), True)))]
+      == [(Integer, 2), (Integer, 2), (Integer, 4), (int, 2), (int, 4), (int, 9), (float, 0.5), (int, -2), (float, 0.5), (Integer, 3), (Integer, 3), (Integer, 3), (Integer, 2), (Integer, 0)])
+check("a power of an Integer modulo 0 and modulo a negative number", [S.pow(ZZ(2), 3, m) for m in (0, -5, 5)] == [8, 3, 3] and S.pow(ZZ(4), -1, 0) == S.QQ((1, 4)))
 
 # ---------------------------------------------------------------- iterators: backwards as forwards, copied, pickled
 for R in (ZZ, S.QQ, S.GF(7), QuadraticField(5, "a"), S.RR, S.CC, S.SR, S.QQ["x"]):
@@ -321,8 +326,6 @@ check("pow of an Integer with an exponent or a modulus of QQ or SR", value("[pow
       and value("pow(ZZ(2), 3, QQ((7, 2)))") == value("pow(ZZ(2), x, 7)", x=sr_x) == "TypeError")
 for text, expected in (("gcd(d, 2.5)", 1), ("lcm(d, 2.5)", 5), ("lcm(d, 0.5)", 1), ("gcd(S.RR(2.5), d)", 1), ("lcm(S.RR(2.5), d)", 5), ("gcd(d, 0.0)", 2)):
     check("%s, d = 2: the degree beside a decimal" % text, value("bool(%s == %s) and parent(%s) is SR" % (text, expected, text), d=f.degree(sr_x)) is True)
-if OWN_POW:
-    check("pow with a modulus and an exponent of QQ or SR", value("[pow(3, P.norm(), 7), pow(2, 3, P.norm() + 2), pow(2, SR(5), 7), pow(ZZ(2), QQ(5), 7)]", P=prime) == [5, 1, 4, 4])
 K = S.QuadraticField(5, "a")
 b = K.extension(S.polygen(K)**2 + 1, "b").gen()
 for v, expected in ((prime.absolute_norm(), 5), (K.ideal(3).absolute_norm(), 9), (b.absolute_norm(), 1), ((b + 1).norm(S.QQ), 4), ((b + 1).trace(S.QQ), 4), *zip(S.xgcd(S.QQ((4, 3)), 2), (S.QQ((2, 3)), 0, S.QQ((1, 3))))):
@@ -438,6 +441,9 @@ if hasattr(signal, "SIGALRM"):
     if "--print" in sys.argv:
         print("\n".join("%s\t%s" % kv for kv in sorted(found.items())))
     else:
+        # (and those that _integers.py makes ints, as Sage does: the rows in PLAIN)
+        made = {name for texts in _integers.METHODS.values() for text in texts.values() for name, places in _integers._table(text) if "i" in places}
+        known |= {name for name in found if name.rpartition(".")[2] in made or name == "legendre_symbol"}
         for name in sorted(set(found) - known):
             check("%s: a Python int in %s; what has Sage?" % (name, found[name]), False)
         for name in sorted(known - set(found)):

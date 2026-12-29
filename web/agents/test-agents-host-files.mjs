@@ -11,7 +11,7 @@
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-files.mjs
 import "../own-home.mjs";
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, readdirSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -542,6 +542,27 @@ try {
       const now = await ev(`(async () => new TextDecoder().decode((await ${REG}.read("/base10.csv")).bytes))()`), rest = await keptHere();
       ok("HF-moved-crash", saw.every(([text, bar]) => /base newer draft/.test(text) && /earlier|changed elsewhere/.test(bar)) && now === "base newer draft" && /base older draft/.test(rest) && !/base newer draft/.test(rest), "two closed tabs' texts of a file moved to this browser: a tab that opens it and crashes loses neither; once one is saved, the other is kept still", { saw, now, rest: rest.slice(0, 500) });
       await ev(`(Object.keys(localStorage).filter((k) => k.startsWith("sb-host-file-kept:") && k.includes("base10")).forEach((k) => localStorage.removeItem(k)), true)`);
+    }
+    // (a folder, with one in it, an empty one, hidden files, a name not in ASCII and links: the page and the host
+    //  name what was copied alike; and one that is itself a link: only the link goes)
+    {
+      const d = at("moves"), put = (p, t) => writeFileSync(join(d, p), t);
+      for (const p of ["sub/deep", ".hidden", "none"]) mkdirSync(join(home, "proj", "moves", p), { recursive: true });
+      put("a.txt", "a"); put("sub/deep/b.txt", "b"); put(".hidden/.c", "c"); put("Z é 𝔸.txt", "odd"); put("ﬀ.txt", "ff"); put("empty.txt", "");
+      symlinkSync("a.txt", join(d, "in")); symlinkSync("../base7.ipynb", join(d, "out.ipynb")); symlinkSync("sub", join(d, "folder")); symlinkSync("nowhere", join(d, "broken"));
+      const whole = at("led-to"); mkdirSync(join(home, "proj", "led-to")); writeFileSync(join(whole, "kept.txt"), "kept"); symlinkSync("led-to", at("leads"));
+      const said = {};
+      for (const name of ["moves", "leads"]) {
+        await until(`!!${row(name)}`, 20000);
+        await ev(`(document.querySelector("#toast").hidden = true, ${row(name)}.focus(), true)`); await keys("x", "KeyX", 88, 2); await ev(`(${mine}.focus(), true)`); await keys("v", "KeyV", 86, 2);
+        await until(`/^(Moved|Not moved)/.test(document.querySelector('#toast:not([hidden])')?.textContent ?? "")`, 20000).catch(notYet);
+        said[name] = await ev(`document.querySelector('#toast')?.textContent ?? ""`);
+      }
+      const has = await ev(`(async () => { const L = ${REG}, out = []; const walk = async (p) => { for (const e of await L.list(p)) { out.push(e.path); if (e.kind === "folder") await walk(e.path); } }; await walk("/moves"); await walk("/leads"); return out; })()`).catch((e) => [String(e)]);
+      const want = ["a.txt", "sub/deep/b.txt", ".hidden/.c", "Z é 𝔸.txt", "ﬀ.txt", "empty.txt", "none", "in", "out.ipynb", "folder/deep/b.txt"].map((p) => "/moves/" + p).concat("/leads/kept.txt");
+      const gone = (p) => { try { lstatSync(p); return false; } catch { return true; } };
+      ok("HF-moved-folder", /^Moved moves/.test(said.moves) && gone(d) && want.every((p) => has.includes(p)), "a folder of files, folders and links moved off the host: all of it there, and the host agrees it's the one copied", { said, missing: want.filter((p) => !has.includes(p)), gone: gone(d) });
+      ok("HF-moved-link", /^Moved leads/.test(said.leads) && gone(at("leads")) && existsSync(join(whole, "kept.txt")), "a link to a folder moved: the link goes, and the folder it leads to stays", { said, gone: gone(at("leads")) });
     }
     const kept7 = (await keptHere()).slice(0, 600);
     await ev(`(${row("base7.ipynb")}.focus(), true)`); await keys("F2", "F2", 113);

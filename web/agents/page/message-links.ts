@@ -18,7 +18,7 @@ import { fileMode, stateOfNew } from "./home";
 import { hooks } from "./hooks";
 import { onOurs } from "./host-live";
 import { renderArtifacts, uncoverChat } from "./pane";
-import { letGo } from "./read-place";
+import { keepShown, letGo } from "./read-place";
 import { copyText, drawnThread, renderedNode, scrollToEnd } from "./render";
 import { revealEntry, showChatAt } from "./search-turns";
 import { current, state } from "./session";
@@ -68,12 +68,15 @@ async function hold(el: () => HTMLElement | null, y: (r: DOMRect, room: number) 
   const log = $("#log"), a = acts(), t0 = Date.now(), chat = state.current;
   let marked: HTMLElement | null = null;
   const off = () => { marked?.classList.remove("msg-here"); marked?.style.removeProperty("animation-delay"); };
+  let kept = false;
   while (my === going && shows(chat) && Date.now() - t0 < (mark ? MARK_MS : HOLD_MS)) {
     const e = el();
     if (e && !a.done && Date.now() - t0 < HOLD_MS) {
       const r = e.getBoundingClientRect(), L = log.getBoundingClientRect(), by = r.top - L.top - y(r, L.height);
       if (Math.abs(by) > 1) log.scrollTop += by;
     }
+    // (from then on only a window of another size moves it: read-place.ts)
+    else if (e && mark && !a.done && !kept) { kept = true; keepShown(el, y); }
     // (drawn again meanwhile, by a turn still running: marked again, as far on as it was)
     if (mark && e && e !== marked) { off(); marked = e; e.style.animationDelay = `${t0 - Date.now()}ms`; e.classList.add("msg-here"); }
     await frame();
