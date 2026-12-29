@@ -25,7 +25,7 @@ type Reply = { result?: any; error?: { code: number; message: string }; closed?:
 export type Others = { place: string; list(): { id: string; name: string; connected: boolean }[]; call(id: string, method: string, params: unknown, within?: number): Promise<Reply>; secret(id: string, use: string): Uint8Array | null };
 
 /** Why another host doesn't take a message (receive), and what its sender is told of that. */
-const NO = { message: "it isn't one it reads", agent: "no agent of that name there shares a tag with you", several: "two agents there have that name for you: the person can give one another name", credential: "it contains what looks like a credential", repeat: "it's the same message again and again" };
+const NO = { message: "it isn't one it reads", agent: "no agent of that name there shares a project or tag with you", several: "two agents there have that name for you: the person can give one another name", credential: "it contains what looks like a credential", repeat: "it's the same message again and again" };
 /** …doesn't now. The first two hold for all that goes there; "order": it lacks the one that goes before. */
 const LATER = { paused: "the person paused messages between agents", many: "this host's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
@@ -72,7 +72,7 @@ export function openAway(c: Core, others: Others | undefined) {
     return places().flatMap((h) => {
       const has = asked.has(askKey(h.id, mine));
       const two = [...new Set((c.state().away?.[h.id] ?? []).map((e) => e.handle))].filter((x) => isTwo(h.id, x, mine)).map((x) => `${twoThere(x, h.place).replace(/^t/, "T")}. Till then you can't write to either.`);
-      return [...two, ...(!has && !c.state().away?.[h.id]?.some((e) => e.tags.some((t) => mine.includes(t))) ? [`${h.place} ${h.connected ? "didn't say" : "isn't connected now, so it isn't known"} which agents there share a tag with you.`] : has && !whole.has(h.id) ? [`${h.place} may have others it doesn't list: an older version there leaves out an agent without a name.`] : [])];
+      return [...two, ...(!has && !c.state().away?.[h.id]?.some((e) => e.tags.some((t) => mine.includes(t))) ? [`${h.place} ${h.connected ? "didn't say" : "isn't connected now, so it isn't known"} which agents there share a project or tag with you.`] : has && !whole.has(h.id) ? [`${h.place} may have others it doesn't list: an older version there leaves out an agent without a name.`] : [])];
     });
   }
   const keyIs = (e: Named) => `${e.handle} ${e.is ?? ""}`;
@@ -220,7 +220,7 @@ export function openAway(c: Core, others: Others | undefined) {
     if (!c.entry(m.fromConversation)?.handle) return end({ no: "its sender has no name for agents any more." });
     const both = shared(id, m.to, tags(), m.is);
     if (!both.length && shared(id, m.to, tags()).length) return end({ no: `another agent has the name @${m.to} there now.` });
-    if (!both.length) return end({ no: `no agent @${m.to} there shares a tag with @${m.from} any more.` });
+    if (!both.length) return end({ no: `no agent @${m.to} there shares a project or tag with @${m.from} any more.` });
     // (in the order they were sent)
     const first = held(id).find((x) => !x.there && pairOf(x) === pairOf(m!));
     if (first && first.id !== m.id) return { later: LATER.order, order: true };
@@ -324,7 +324,7 @@ export function openAway(c: Core, others: Others | undefined) {
       const me = c.entry(fromConversation);
       if (!me?.handle) return "Not sent: this conversation is gone, or has no name now.";
       if (!isOther(id)) return `Not sent: ${place} doesn't work with this host any more.`;
-      if (!shared(id, handle, me.tags).length) return `There's no agent @${handle} on ${place} that shares a tag with you${connected(id) ? "" : `, as far as this host knows (${place} isn't connected now)`}. The person decides that (each conversation's tags).`;
+      if (!shared(id, handle, me.tags).length) return `There's no agent @${handle} on ${place} that shares a project or tag with you${connected(id) ? "" : `, as far as this host knows (${place} isn't connected now)`}. The person decides that (each conversation's project and tags).`;
       // (a retried send is one message: while it waits, here or there, or within 20 s of its turn)
       const key = c.sendKey(fromConversation, `${handle}@${id}`, text), find = () => c.state().held.find((x) => !x.over && c.keyOf(x) === key && !cut.has(x.id));
       const was = find();
@@ -443,16 +443,36 @@ export function openAway(c: Core, others: Others | undefined) {
     return became(host, p) ?? { later: "failed" };
   }
 
+  /** Of which of the tags here each has said who's there, since that was last to be asked anew (askAgain counts it). */
+  const said = new Map<string, { at: number; tags: Set<string> }>();
+  let anew = 0;
+  const saidOf = (id: string) => { const s = said.get(id); return s?.at === anew ? s.tags : undefined; }, tagsHere = () => [...new Set(Object.values(c.state().agents).flatMap((e) => e.tags))];
+  async function askAll(id: string, tags = tagsHere()) {
+    const at = anew;
+    if (tags.length && (await askAway(id, tags)) && at === anew) said.set(id, { at, tags: new Set([...(saidOf(id) ?? []), ...tags]) });
+  }
+
   return {
     /** Whether a host works with this one: by its id; or by whom an agent of its is called here. */
     works: (id: string | undefined, from: string) => id !== undefined ? isOther(id) : places().some((h) => h.id === from.split("@").at(-1) || h.names.includes(from.split("@").at(-1)!)),
+    /** Something of the person's has changed that other hosts' agents have a part in: those hosts say anew who's there. */
+    /** An agent here has a tag that none had: the others say who has it there, before its next turn is told of them. */
+    tagged() { for (const h of places()) if (h.connected) { const has = saidOf(h.id), news = tagsHere().filter((t) => !has?.has(t)); if (news.length) void askAll(h.id, news).catch((e) => log(`[messages] ${(e as Error).message}`)); } },
+    askAgain() { anew++; asked.clear(); for (const h of places()) if (h.connected) void askAll(h.id).catch((e) => log(`[messages] ${(e as Error).message}`)); },
+    /** How an agent on another host is written to, if one there has that name and tag; null: none has; undefined: that host
+     *  doesn't work with this one, hasn't said who has that tag since it was to be asked, or has two of that name. */
+    awayNamed(host: string, handle: string, tag: string): string | null | undefined {
+      const h = places().find((x) => x.id === host), n = h ? those(host, handle, [tag]).length : 0;
+      if (!h || n > 1) return undefined;
+      if (n) return `${handle}@${h.place}`;
+      return saidOf(host)?.has(tag) ? null : undefined;
+    },
     reachable, unsure, send, sharing, receive, became, hostsChanged, retryCuts, placeNow,
     /** connected to another host (again): who's there, and what's held for it goes */
     async met(id: string) {
       retryCuts();
       for (const k of [...asked.keys()]) if (k.startsWith(`${id} `)) asked.delete(k);
-      const tags = [...new Set(Object.values(c.state().agents).flatMap((e) => e.tags))];
-      if (tags.length) await askAway(id, tags);
+      await askAll(id);
       await go(id, true);
     },
     /** what's held goes; first: and what waits there is asked about */

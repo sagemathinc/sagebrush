@@ -294,7 +294,7 @@ for (const stop of [true, false]) {
   await W.send(0, a, to, "held, then the tag went there");
   B.M.setAgent(b, { tags: ["v"] });
   await W.on(0, 1);
-  ok(n === 0 && said === 1 && !W.messages(0).length && !A.M.held().length && A.chats.notices(a).length === 2 && A.chats.notices(a).every((x) => /wasn't delivered: no agent @a-1-0 there shares a tag with @a-0-0 any more/.test(x)), "the shared tag is taken away, on the one or the other: what's held isn't sent there, and that's said", [n, said, W.messages(0).length, A.chats.notices(a)]);
+  ok(n === 0 && said === 1 && !W.messages(0).length && !A.M.held().length && A.chats.notices(a).length === 2 && A.chats.notices(a).every((x) => /wasn't delivered: no agent @a-1-0 there shares a project or tag with @a-0-0 any more/.test(x)), "the shared tag is taken away, on the one or the other: what's held isn't sent there, and that's said", [n, said, W.messages(0).length, A.chats.notices(a)]);
   // (…and while the two are connected, long after it was last asked)
   B.M.setAgent(b, { tags: ["t"] }); await A.M.met(B.id); A.M.setPaused(true);
   await W.send(0, a, to, "held in a pause here"); B.M.setAgent(b, { tags: ["v"] }); W.t += 60_000; A.M.setPaused(false);
@@ -439,7 +439,7 @@ const lose1 = (W, f) => { W.on = () => Promise.resolve(); W.eat = (_a, _b, m) =>
   A.M.setPaused(true); s.push(await W.send(0, a, to, "held")); B.M.setAgent(b, { tags: ["t"] }); A.M.setPaused(false); await sleep(20); B.chats.finish(b);
   ok(/^Held/.test(s[2]) && B.chats.texts(b).at(-1) === "held" && !A.chats.notices(a).length, "…also one that was held meanwhile", [s[2], A.chats.notices(a)]);
   B.M.setAgent(b, { tags: ["x"] }); W.t += 1000; s.push(await W.send(0, a, to, "with none")); B.M.setAgent(b, { tags: ["t"] }); W.t += 1000; s.push(await W.send(0, a, to, "with one again"));
-  ok(/^(Not delivered|There).* no agent [^]*shares a tag/.test(s[3]) && /^Delivered/.test(s[4]), "…with none it's refused, and a second after there's one again it's delivered", s.slice(3));
+  ok(/^(Not delivered|There).* no agent [^]*shares a project or tag/.test(s[3]) && /^Delivered/.test(s[4]), "…with none it's refused, and a second after there's one again it's delivered", s.slice(3));
   W.end();
 }
 for (const offline of [false, true]) {
@@ -564,6 +564,16 @@ for (const offline of [false, true]) {
   ok(!wrong.length, "…each came once, or it was said that it didn't: never both, neither or twice", [wrong.length, wrong.slice(0, 3)]);
   ok(sum("came") > enough, "…and enough came for that to say something", [sum("came"), enough]);
   ok(!order.length, "…and those from one agent to another came in their order", order.slice(0, 5));
+  W.end();
+}
+// ---- another host's agent by its name, for an agent here that is the first with that tag
+{
+  const W = await two(), [A] = W.hosts, a = W.agent(0, 0, []), b = W.agent(1, 0, ["pj"]), it = (tag = "pj") => A.M.awayNamed(W.hosts[1].id, "a-1-0", tag);
+  await W.on(0, 1); let go; W.slow = (x, y, m) => (m === "peer.agents" ? new Promise((r) => { go = r; }) : undefined);
+  A.M.setAgent(a, { tags: ["pj"] }); const before = it(); await until(() => go); go?.(); W.slow = null;
+  ok(before === undefined && await until(() => it() === "a-1-0@big-server"), "the first here with a tag: until the other host answered it isn't said that nobody there has that name, and it's asked at once", [before, it()]);
+  A.M.setAgent(a, { tags: ["pj", "other"] });
+  ok(await until(() => it("other") === null) && it() === "a-1-0@big-server", "\u2026and that nobody has it, once it said so", [it("other"), it(), b]);
   W.end();
 }
 done();

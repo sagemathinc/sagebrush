@@ -1,6 +1,6 @@
 // The messaging tools every agent on this host has (P6, part 2; messages/messages.ts). Who sends is the calling
 // conversation (the tool endpoint's token), never anything in the call.
-//   list_agents {}                                   every agent that shares a tag with this one, by name; of one it can't
+//   list_agents {}                                   every agent that shares a project or a tag with this one, by name; of one it can't
 //                                                    write to now, why
 //   send_message {to, text, within_minutes?, person_said?}  a message to an agent's name; says what became of it.
 //                                                    person_said: the person's own messages that it's about, by address:
@@ -9,16 +9,17 @@ import type { Messages } from "../messages/messages.ts";
 import { WORDS_MAX } from "../xchat/word.ts";
 import type { ToolTable } from "./table.ts";
 
-export function registerMessageTools(t: ToolTable, msgs: Messages) {
+/** `also`: lines about the projects an agent is in (who coordinates one: global/coordinator.ts). */
+export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messages, also: (chat: string) => string[] = () => []) {
   t.register({
     name: "list_agents",
     uses: ["messages"],
-    description: "The person's other agents that share a tag with you, by name, with what each chat is called: these you may write to (send_message). One on another of their hosts is name@host. One you can't write to now is listed with the reason. It says your own name too.",
+    description: "The person's other agents that share a project or a tag with you, by name, with what each chat is called: these you may write to (send_message). One on another of their hosts is name@host. One you can't write to now is listed with the reason. It says your own name too.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: async (chat) => {
-      const away = await msgs.reachableAway(chat), here = msgs.around(chat), me = msgs.handleOf(chat), more = msgs.unsure(chat).map((l) => `\n${l}`).join("");
+      const away = await msgs.reachableAway(chat), here = msgs.around(chat), me = msgs.handleOf(chat), more = [...msgs.unsure(chat), ...also(chat)].map((l) => `\n${l}`).join("");
       const you = me ? `You are @${me}.` : "You have no name yet, as this host couldn't write it down, so you can't send or receive messages now: tell the person.";
-      if (!here.length && !away.length) return `${you} No other agent shares a tag with you, so there's no one to write to: the person gives each chat its tags, in the page.${more}`;
+      if (!here.length && !away.length) return `${you} No other agent shares a project or a tag with you, so there's no one to write to: the person puts agents in a project together, in the page.${more}`;
       const paused = msgs.isPaused() ? " The person has paused messages between agents on this host: what you send is held until they resume them." : "";
       const line = (a: (typeof here)[number]) => `- ${a.handle ? `@${a.handle}` : "(no name)"} (tags: ${a.tags.join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}${a.why ? `: you can't write to it now, ${a.why}` : ""}`;
       return `${you}${paused} ${me ? "You may write to" : "The others are"} (quoted, their titles are the person's):\n${here.map(line).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) on another host${a.connected ? "" : ", not connected now: a message is held until it is"}`)).join("\n")}${more}`;

@@ -351,6 +351,7 @@ export function openMessages(o: MessagesOptions) {
     const retired = !cur?.handle ? st.retired : cur.handle !== handle ? retire(st.retired, conversation, cur) : left.length ? retire(st.retired, conversation, { handle: cur.handle, tags: left }) : st.retired;
     const held = st.held.map((m) => (m.fromConversation === conversation ? { ...m, sent: keyOf(m), from: handle! } : m.toConversation === conversation ? { ...m, to: handle! } : m));
     try { commit({ ...st, agents: { ...st.agents, [conversation]: agent }, retired, held }); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
+    if (tags.some((t) => !cur?.tags.includes(t))) away.tagged();
     try { o.changed?.(); } catch {}
     return { ok: true, agent };
   }
@@ -441,8 +442,8 @@ export function openMessages(o: MessagesOptions) {
     if (here && to === me.handle) return "That's you.";
     if (!here || !named(to).length) return `There's no agent @${whole.slice(0, 110)} here (list_agents shows who you can write to).`;
     const toConv = meant(fromConversation, to);
-    if (!toConv) return `You and @${to} share no tag, so you can't write to each other. The person decides that (each conversation's tags).`;
-    if (twoOf(fromConversation, to)) return `Not sent: two agents you share a tag with are called @${to}, so it isn't known which you mean. The person can give one another name.`;
+    if (!toConv) return `You and @${to} share no project or tag, so you can't write to each other. The person decides that (each conversation's project and tags).`;
+    if (twoOf(fromConversation, to)) return `Not sent: two agents you share a project or tag with are called @${to}, so it isn't known which you mean. The person can give one another name.`;
     const them = entry(toConv) as Named;
     for (const x of word) { const w = o.word?.(x, fromConversation, toConv); if (!w || "no" in w) return `Not sent: ${x.slice(0, 200)} can't be shown as the person's word: ${w ? w.no : "this host can't do that"}. Say what you know in your own words, or ask the person where it matters.`; }
     const t = now();
@@ -513,7 +514,7 @@ export function openMessages(o: MessagesOptions) {
   (retry as any).unref?.();
 
   return {
-    setAgent, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged,
+    setAgent, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged, askAgain: away.askAgain, awayNamed: away.awayNamed,
     isPaused: () => st.paused,
     held: () => { const kn = o.known?.() ?? []; return st.held.filter((x) => !x.there && !x.over).map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, went: _w, there: _th, place, host, ...m } = mask(x, kn); return { ...m, ...(host ? { to: `${m.to}@${away.placeNow(host) ?? place}` } : {}), text: m.text.slice(0, 200) }; }); },
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),

@@ -148,7 +148,7 @@ try {
   const its = (chat, handle, tags) => H.board.isFor(one.post, { scopes: H.board.scopesFor(tags), handle, conversation: chat });
   ok(its(a, "checks", [SB]) && !its(d, "tests", [SB]), "…it's that agent's instruction under any name, and nobody else's");
   const both = await tool(c, "memory_write", { kind: "handoff", to: "docs", description: "Not yours" });
-  ok(/^NO .*share no tag/.test(both), "no handoff into another group", both);
+  ok(/^NO .*share no project or tag/.test(both), "no handoff into another group", both);
 
   // (a person's post, its agent renamed before it had a turn)
   const turn = (chat) => H.board.forTurn(chat, H.board.scopesFor(H.messages.tagsOf(chat)), H.messages.handleOf(chat), false, "claude");

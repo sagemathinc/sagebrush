@@ -354,7 +354,7 @@ export function openMemory(o: MemoryOptions) {
       if (who.by === "person" && here && here.length > 1) return { ok: false, why: `there are ${here.length} agents called @${to} here: write it in the group of the one you mean` };
       // (kept for the conversation: another agent may have that name later, or in another group)
       whose = who.by === "person" ? here?.[0] : who.handle ? o.handOffTo?.(who.conversation, to) : undefined;
-      if (who.by === "agent" && whose === undefined) return { ok: false, why: who.handle ? `you and @${to} share no tag, so you can't hand off to it` : "you have no name yet, so you can't hand off: try again" };
+      if (who.by === "agent" && whose === undefined) return { ok: false, why: who.handle ? `you and @${to} share no project or tag, so you can't hand off to it` : "you have no name yet, so you can't hand off: try again" };
     } else if (input.to !== undefined) return { ok: false, why: "to is for a handoff (kind handoff)" };
     if (replaces !== undefined && (!ID_RE.test(replaces) || !notes.has(replaces))) return { ok: false, why: `no note ${String(replaces).slice(0, 40)} to replace` };
     const old = replaces ? notes.get(replaces)! : undefined;

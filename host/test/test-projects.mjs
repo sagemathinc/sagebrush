@@ -4,6 +4,8 @@
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
 import { webcrypto } from "node:crypto";
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
 import { browser, signer } from "../../web/agents/test-global-kit.mjs";
 import { openProjects } from "../../web/agents/global/projects.ts";
 import { openCoordination } from "../src/global/coordinator.ts";
@@ -11,10 +13,16 @@ import { openCarry } from "../src/global/carry.ts";
 import { everTheirs, linkedHosts, wordRoom } from "../src/global/hostword.ts";
 import { homeOf, NAME_MAX, openNaming, projectId, projectName, projectsOf, sameName } from "../src/global/projects.ts";
 import { afterOf, check as checked, Gone, goesNow, PROJECT_ID, textOf, trustedKeys, wordsIn, WORDS_MAX } from "../src/global/records.ts";
+import { idOf } from "../src/global/store.ts";
+import { startHost } from "../src/main.ts";
 import { TAG_RE } from "../src/messages/messages.ts";
-import { check } from "./kit.mjs";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("projects");
+const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname;
+chmodSync(join(STUBS, "claude"), 0o755);
+process.env.STUB_LOG = join(home, "stub.log");
 const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".repeat(86), SIG = "A".repeat(86);
 
 // ================= the record
@@ -66,6 +74,14 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   await P.remove(id); await give(A, B);
   ok(Q.all().get(id).gone === true && PROJECT_ID.test((await Q.create("Heron")).id), "removed: its name may be used again");
   ok("why" in (await P.rename(CC, "Other")), "one that isn't in this browser: said");
+  // (two browsers at once, neither having heard of the other)
+  const p3 = (await P.create("Relay")).id, C1 = { host: "a".repeat(26), chat: "b".repeat(16), name: "tests" }, C2 = { ...C1, name: "docs" }, both2 = async () => { await give(A, B); await give(B, A); }, is = () => [P, Q].map((x) => { const p = x.all().get(p3); return `${p.name} ${p.coordinator?.name ?? "-"}${p.gone ? " gone" : ""}`; }).join();
+  await both2(); await P.rename(p3, "Relay 2"); await Q.coordinate(p3, C1); await both2(); const at1 = is();
+  await Q.rename(p3, "Relay"); await P.coordinate(p3, C2); await both2(); const at2 = is();
+  await P.coordinate(p3, null); await Q.rename(p3, "Relay 3"); await both2(); const at3 = is(); await P.rename(p3, "Relay 4"); await both2(); const at4 = is();
+  await P.rename(p3, "Relay 5"); await Q.remove(p3); await both2();
+  ok(at1 === "Relay 2 tests,Relay 2 tests" && at2 === "Relay docs,Relay docs" && at3 === "Relay 3 -,Relay 3 -" && at4 === "Relay 4 -,Relay 4 -" && is() === "Relay 5 - gone,Relay 5 - gone", "renamed in one browser while its coordinator is chosen in another: both count, in both; so with the old name again, none any more, and removed", [at1, at2, at3, at4, is()]);
+  await Promise.all([Q.coordinate(p3, C1), P.coordinate(p3, C2)]); await both2(); ok(P.all().get(p3).coordinator.name === Q.all().get(p3).coordinator.name, "\u2026and of two coordinators at once the same one in both", is());
   const [one, two] = [await P.create("One"), await P.create("Two")], both = await Promise.all([P.rename(one.id, "New"), P.rename(two.id, "New")]);
   ok(both.filter((r) => "why" in r).length === 1 && [...P.all().values()].filter((p) => p.name === "New").length === 1, "two renamed to one name at the same moment: one of them has it, and the other is told", both);
   A.copy.stop(); B.copy.stop();
@@ -162,4 +178,100 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   const order = { v: 2, kind: "order", of: `or-${SB}`, after: [], n: 1, by: { key: KEY }, data: { ids: ["an-agent"], was: ["one-more"], later: `ghp_${"a1B2c3D4e5".repeat(4)}` } }, w = wordsIn(order);
   ok(w.includes("ghp_") && !w.includes("an-agent") && !w.includes("one-more"), "an order's ids aren't looked through for a password; what a later version put beside them is", w);
 }
+// ================= the whole host
+const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
+try {
+  const p = H.pairingLink(), { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
+  const pair = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), key = Buffer.from(await webcrypto.subtle.exportKey("raw", pair.publicKey)).toString("base64url");
+  const signed = async (of, data, after = []) => { const r = { v: 2, kind: "project", of, after: after.map(idOf), n: 1 + after.length, by: { key }, data }; return { ...r, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, Buffer.from(textOf(r)))).toString("base64url") }; };
+  const give = async (...records) => (await client.call("global.give", { records })).result;
+  const tool = async (chat, name, args = {}) => { const r = await H.tools.call(chat, name, args); return (r.isError ? "NO " : "") + r.text; };
+  await client.call("global.hello", { key });
+  const sb = await signed(SB, { name: "Sagebrush", later: { x: 1 } }), cc = await signed(CC, { name: "CoCalc" });
+  await give(sb, cc);
+  ok(H.global.of(SB)[0]?.rec.data.later?.x === 1 && H.global.of(SB)[0].person, "a host keeps a project's record whole, what it doesn't know included");
+  const mk = async (title) => (await client.call("chat.create", { agent: "claude", title })).result.conversation.id, [a, b, c, d] = [await mk("one"), await mk("two"), await mk("three"), await mk("four")];
+  const set = async (conversation, x) => (await client.call("messages.set", { conversation, ...x })), lists = () => client.notes.filter((n) => n.method === "chat.list").at(-1)?.params.chats;
+  await set(a, { handle: "tests", tags: [SB] }); await set(b, { handle: "docs", tags: [SB] }); await set(c, { handle: "tests", tags: [CC] });
+  ok(await until(() => lists()?.find((x) => x.id === c)?.handle === "tests", 5000) && lists().find((x) => x.id === a).tags.join() === SB && !("tags" in lists().find((x) => x.id === d)), "the list of chats says each one's name and what it's in, as soon as it changes");
+  ok(/@docs \(tags: project "Sagebrush"\)/.test(await tool(a, "list_agents")), "list_agents says the project by its name", await tool(a, "list_agents"));
+  const post = await tool(a, "board_post", { title: "The heron suite is red", text: "Since noon.", scope: "project" }), t = /t[0-9a-f]{10}/.exec(post)?.[0];
+  ok(H.board.get(t)?.scope === `group:${SB}` && /\(project "Sagebrush", open/.test(await tool(b, "board_read")) && !(await tool(c, "board_read", { thread: t })).includes("noon"), "a thread in the project: its agents read it under the project's name, another project's don't", [post, await tool(b, "board_read")]);
+  ok(/^NO .*no project "CoCalc"/.test(await tool(a, "board_post", { title: "x", text: "y", scope: "project:CoCalc" })) && (await tool(a, "board_post", { title: "x", text: "y", scope: `group:${CC}` })).startsWith("NO"), "never one it isn't in, by its name or its id");
+  const note = await tool(a, "memory_write", { kind: "lesson", description: "Heron needs the relay", scope: "project:Sagebrush" });
+  ok(/project "Sagebrush"/.test(note) && /heron/i.test(await tool(b, "memory_search", { query: "heron" })) && !/Heron/.test(await tool(c, "memory_search", { query: "heron" })), "a note in the project: found by its agents only", note);
+  await give(await signed(SB, { name: "Sagebrush 2" }, [sb]));
+  ok(/project "Sagebrush 2"/.test(await tool(a, "list_agents")) && /project "Sagebrush 2", open/.test(await tool(b, "board_read")) && H.board.get(t).scope === `group:${SB}`, "renamed by one record: the same threads and notes, under its new name");
+  const turn = H.chats.o.augment({ id: b, agent: "claude" }, "the heron suite", "x");
+  ok(turn.includes('project "Sagebrush 2"') && !turn.includes(SB), "what a turn is given says it too, and no id", turn.slice(-600));
+  ok(H.tools.names().every((n) => !/project|handle|rename|tag/.test(n)) && (await tool(a, "messages.set", { conversation: a, handle: "x" })).startsWith("NO"), "no tool puts an agent in a project, or names it");
+
+  // ---- a handoff, and an instruction of the person's, are kept for the agent they were for
+  const hand = /[a-z0-9]{6,12}-[0-9a-f]{8}/.exec(await tool(b, "memory_write", { kind: "handoff", to: "tests", description: "Rerun heron" }))[0];
+  ok(H.memory.get(hand).for === a && (await tool(a, "memory_read", { id: hand })).includes("Rerun heron") && (await tool(c, "memory_read", { id: hand })).startsWith("NO"), "a handoff to @tests: the one of its writer's project, never the other of that name");
+  await set(a, { handle: "checks" });
+  ok((await tool(a, "memory_read", { id: hand })).includes("Rerun heron") && H.memory.forTurn(a, "x", H.memory.scopesFor([SB]), { handle: "checks" }).includes("Rerun heron"), "…its own under a new name too");
+  await set(a, { handle: "tests" });
+  const P = { device: "d" }, two = H.board.personPost({ title: "T", text: "Stop the heron.", to: ["tests"] }, P), one = H.board.personPost({ title: "T", text: "Stop the heron.", to: ["tests"], scope: `group:${SB}` }, P);
+  ok(!two.ok && /2 agents called @tests/.test(two.why) && one.ok && one.post.for.join() === a, "the person's post to a name two agents have: in a project, never for the whole host", two);
+  await set(a, { handle: "checks" });
+  const its = (chat, handle, tags) => H.board.isFor(one.post, { scopes: H.board.scopesFor(tags), handle, conversation: chat });
+  ok(its(a, "checks", [SB]) && !its(d, "tests", [SB]), "…it's that agent's instruction under any name, and nobody else's");
+  const both = await tool(c, "memory_write", { kind: "handoff", to: "docs", description: "Not yours" });
+  ok(/^NO .*share no project or tag/.test(both), "no handoff into another project", both);
+
+  // ---- its coordinator: chosen by the person's record alone, told to its agents, and no right
+  const me = H.transport.keys.id, turnOf = (chat, more = {}) => { const s = H.chats.o.augment({ id: chat, agent: "claude", ...more }, "go on", "x"); H.chats.o.onStarted({ id: chat }, true); return s; }, about = (s) => s.split("\n\n---\n").filter((x) => /coordinator/.test(x)).join("|");
+  await set(a, { handle: "tests" }); turnOf(a); turnOf(b);
+  let last = (await signed(SB, { name: "Sagebrush 2" }, [sb]));
+  const reach = JSON.stringify([H.messages.reachable(a), H.messages.reachable(b)]), tools = JSON.stringify(H.tools.withUses());
+  const choose = async (coordinator, data = {}) => { last = await signed(SB, { name: "Sagebrush 2", later: { x: 1 }, coordinator, ...data }, [last]); return give(last); };
+  ok(!about(await tool(a, "list_agents")) && !about(turnOf(a)), "a project that never had a coordinator: nothing is said of one");
+  await choose({ host: me, chat: a, name: "tests" });
+  const you = about(turnOf(a)), them = about(turnOf(b));
+  ok(/^\[The person chose you as the coordinator of project "Sagebrush 2"\./.test(you) && /no right over the others/.test(you) && /never the person's/.test(you), "the coordinator is told that it is, what that means, and that it's no right", you);
+  ok(/^\[The coordinator of project "Sagebrush 2" is @tests: the person chose it\./.test(them) && /ask it before you ask the person/.test(them) && /can't approve or decide anything for them/.test(them), "the project's others are told who it is, and what its word is worth", them);
+  ok(!about(turnOf(a)) && !about(turnOf(b)) && !about(turnOf(c)) && !about(H.chats.o.augment({ id: b, agent: "open", model: "x" }, "go on", "x")), "…once; another project's agents, and an open model, aren't");
+  ok(/You are the coordinator of project "Sagebrush 2"/.test(await tool(a, "list_agents")) && /The coordinator of project "Sagebrush 2" is @tests: report to it/.test(await tool(b, "list_agents")) && !about(await tool(c, "list_agents")), "list_agents says it too", await tool(b, "list_agents"));
+  H.chats.o.onClear(b);
+  ok(about(turnOf(b)) === them, "…and it's told again once its context is new", about(turnOf(b)));
+  ok(JSON.stringify([H.messages.reachable(a), H.messages.reachable(b)]) === reach && JSON.stringify(H.tools.withUses()) === tools, "it may write to nobody it couldn't before, and has no other tools");
+  await tool(a, "send_message", { to: "docs", text: "Take the heron suite." });
+  const came = () => H.chats.get(b).after(0, 5000).find((e) => e.method === "chat.message" && e.params.text === "Take the heron suite.")?.params;
+  ok(await until(came) && came().author === "agent" && came().from === "tests" && !/coordinat/.test(JSON.stringify(came())), "a message from it reaches another as any agent's does", came());
+  // (nobody but the person: not an agent, not a host, not a browser that isn't known)
+  const forged = { v: 2, kind: "project", of: SB, after: [idOf(last)], n: 9, data: { name: "Sagebrush 2", coordinator: { host: me, chat: b, name: "docs" } } }, now = () => projectsOf(H.global.all()).get(SB)?.coordinator;
+  const r1 = await give({ ...forged, by: { host: me, name: "lite", conversation: b, handle: "docs" } });
+  const evil = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), ek = Buffer.from(await webcrypto.subtle.exportKey("raw", evil.publicKey)).toString("base64url"), er = { ...forged, by: { key: ek } };
+  await give({ ...er, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, evil.privateKey, Buffer.from(textOf(er)))).toString("base64url") });
+  ok(!r1?.took?.length && now()?.chat === a && /@tests/.test(await tool(b, "list_agents")) && H.tools.names().every((n) => !/coordinat/.test(n)), "neither an agent, nor a host, nor a browser that isn't the person's makes one: a record of theirs changes nothing, and there's no tool for it", [r1, now()]);
+  // (renamed, moved out, back, taken away)
+  await set(a, { handle: "checks" });
+  ok(/is @checks/.test(about(turnOf(b))) && !about(turnOf(a)), "renamed: it's the same one, and the others are told its new name", now());
+  await set(a, { tags: [] });
+  ok(/^\[Project "Sagebrush 2" has no coordinator now: ask the person\.\]$/.test(about(turnOf(b))) && /You're no longer in project "Sagebrush 2", nor its coordinator/.test(about(turnOf(a))) && /has no coordinator now/.test(await tool(b, "list_agents")), "moved out: there's none, and both are told");
+  await set(a, { tags: [SB] }); turnOf(a); await set(a, { handle: "" });
+  { const now = H.messages.handleOf(a);
+    ok(!!now && now !== "checks" && about(turnOf(b)).includes(`is @${now}`) && !about(turnOf(a)), "its name taken away: it has the host's own for it, and is still the coordinator", now); }
+  await set(a, { handle: "tests" }); turnOf(a); turnOf(b);
+  await choose(null);
+  ok(/You're no longer the coordinator of project "Sagebrush 2", and it has none now/.test(about(turnOf(a))) && /has no coordinator now/.test(about(turnOf(b))) && !about(turnOf(b)), "taken away by the person: both are told, once");
+  await choose({ host: me, chat: a, name: "tests" }); turnOf(a); turnOf(b);
+  await choose({ host: me, chat: b, name: "docs" });
+  ok(/no longer the coordinator of project "Sagebrush 2".*is @docs/.test(about(turnOf(a))) && /chose you/.test(about(turnOf(b))), "another one chosen: the one before is told whom it reports to now");
+  await choose({ host: me, chat: b, name: "docs" }, { name: "Sagebrush 3" });
+  ok(H.global.of(SB).at(-1) && now()?.chat === b && projectsOf(H.global.all()).get(SB).name === "Sagebrush 3", "renaming the project keeps it");
+  await choose("@docs");
+  ok(projectsOf(H.global.all()).get(SB).name === "Sagebrush 2" && now() === null, "a field that is something else is none, and the project keeps its name", now());
+  await set(a, { handle: "checks" });
+
+  // ---- a clone is in the project its source is in
+  await set(d, { handle: "hub", tags: [SB, CC] }); await set(d, { tags: [CC, SB] });
+  const made = await client.call("clone.make", { from: d });
+  ok(made.result?.handle === "hub-2" && homeOf(H.messages.tagsOf(made.result.conversation)) === CC, "a clone is in the project its source is in", made);
+  await set(b, { handle: "" });
+  const plain = await client.call("clone.make", { from: b });
+  ok(/^[a-z0-9-]+-\d+$/.test(plain.result?.handle) && plain.result.handle === H.messages.handleOf(plain.result.conversation) && H.messages.tagsOf(plain.result.conversation).join() === SB, "…and one of an agent whose name the host made has a name too", plain);
+  await client.close();
+} finally { await H.stop(); }
 done();
