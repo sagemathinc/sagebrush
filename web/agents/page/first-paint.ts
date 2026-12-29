@@ -10,8 +10,8 @@
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
-import { fileMode } from "./home";
 import { space3dHere } from "./files";
+import { fileBehind, fileMode } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
@@ -121,6 +121,8 @@ function takeBox() {
 }
 /** Whether these words are a chat's that's there: not a new one's, nor of an address that names none. */
 const inChat = (id: string) => !!id && ((isHostChat(id) && (ourHosts() === null || onHosts()(id))) || isNewHostChat(id) || !!hostAgents?.has(id) || state.threads.some((t) => t.id === id));
+/** Whether the person wrote in the message box before the page was there. */
+export const typedFirst = () => !!F?.words.size;
 let caret: { text: string; a: number; b: number } | null = null;
 /** The caret where it was in the first box, if its words are the ones in the page's. */
 function place() {
@@ -440,7 +442,7 @@ function write() {
     const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: off ? was.listTop : Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
-      Object.assign(rec, { chat: id, pane: is("has-artifact"), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
+      Object.assign(rec, { chat: id, pane: is("has-artifact") || (fileBehind() && openArtifact !== null), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
       if (!theirs) {
         rec.head = headShape();
         if (rec.head) rec.ph = document.querySelector<HTMLElement>("#editor [data-placeholder]")?.dataset.placeholder || document.querySelector<HTMLTextAreaElement>("#editor textarea")?.placeholder || "";

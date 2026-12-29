@@ -652,6 +652,10 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const told = rows.map(([c, m]) => words(c, m));
     check(told[1] === "Your OpenRouter account is low on credits. This isn't the key's limit." && [0, 4].every((i) => told[i] === "This key's credit limit is used up on OpenRouter. This isn't your account's balance.") && /^Your OpenRouter account is low on credits: .*still running\.$/.test(told[2]) && [3, 5, 6].every((i) => told[i] === rows[i][1]) && [7, 8, 9, 10, 11].every((i) => told[i] === `Error: ${rows[i][1]}`), "…and says which it is, and that it isn't the other; its own words where that can't be told, and every other error's", told);
     t.retried = true; check(hrefs("no_credits", "x") === C, "…nor lost once tried again"); delete t.retried;
+    {
+      const but = (code, over) => { t.error = { code, message: "OpenRouter: the key was refused (401)" }; return [...next(over).matchAll(/data-retry="(\w+)"/g)].map((m) => m[1]).join(); };
+      check(but("key_refused", { newKey() {} }) === "key,same,other" && but("key_refused", {}) === "same,other" && but("model", { newKey() {} }) === "same,other", "a key that was refused: Replace key, before Retry; beside no other error", but("key_refused", { newKey() {} }));
+    }
     t.error = was; t.agent = agent; check(!/credit-link/.test(turnNode(th, t, hooks).innerHTML), "classic: no such link");
   }
   t.retried = true;

@@ -57,7 +57,7 @@ export type ChatSummary = {
   model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
   mode?: string; folder?: string; approvals?: ShortApproval[];
-  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number;
+  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number; /** nothing is in it, though something was: all of it was taken back (a host from before doesn't say) */ empty?: true;
   /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
   cut?: { turn: string; by: string; why?: string };
   /** how that turn ended, if not well, nor by the person's Stop (host/docs/chats.md; a host from before says nothing).
@@ -374,6 +374,8 @@ export class HostChats {
   /** The conversations opened here. */
   opened(): string[] { return [...this.convs.keys()]; }
   thread(conversation: string): Thread | undefined { return this.convs.get(conversation)?.thread; }
+  /** Whether its events are being read now. */
+  reading(conversation: string): boolean { return !!this.convs.get(conversation)?.loading; }
   /** Why the conversation's history couldn't all be read, if it couldn't. */
   problem(conversation: string): string | undefined { return this.convs.get(conversation)?.problem; }
   /** The questions of the conversation's agent that wait for the person, in short, in the order asked. */
@@ -545,9 +547,10 @@ export class HostChats {
     await Promise.all([...[...now].map((k) => this.open(k)), this.refresh().then(() => Promise.all([...new Set(doubts())].filter((k) => !now.has(k) && this.chats.some((c) => c.id === k)).map((k) => this.open(k))))]);
   }
 
-  /** A new conversation. `key`: the same one again gives the one it made, when the answer was lost on the way. */
-  async create(agent: AgentKind, title = "", key?: string): Promise<{ id: string; agent: AgentKind; title: string } | { failed: string }> {
-    const r = await this.client.call("chat.create", { agent, title, ...(key ? { key } : {}) });
+  /** A new conversation. `key`: the same one again gives the one it made, when the answer was lost on the way. `install`: the
+   *  person chose that agent with the size of its installation before them (only to a host that says one). */
+  async create(agent: AgentKind, title = "", key?: string, install = false): Promise<{ id: string; agent: AgentKind; title: string } | { failed: string }> {
+    const r = await this.client.call("chat.create", { agent, title, ...(key ? { key } : {}), ...(install ? { install } : {}) });
     const c = (r.result as { conversation?: { id?: string; agent?: AgentKind; title?: string } } | undefined)?.conversation;
     if (!c?.id) return { failed: why(r) };
     await this.refresh();
@@ -915,8 +918,9 @@ export class HostChats {
     return [...this.sent.values()].filter((p) => p.taken).map(({ conversation, id, text, told }) => ({ conversation, id, text, ...(told ? { told } : {}) }));
   }
 
-  /** A turn whose agent's program couldn't be installed, tried again. (false: it was already, or there's nothing to.) */
-  async retry(conversation: string, turn: string): Promise<boolean | { failed: string }> { const r = await this.change(conversation, "chat.retry", { turn }, { till: "known" }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
+  /** A turn whose agent's program couldn't be installed, tried again. (false: it was already, or there's nothing to.) `install`: as for a new
+   *  one, where another agent was chosen since. */
+  async retry(conversation: string, turn: string, install = false): Promise<boolean | { failed: string }> { const r = await this.change(conversation, "chat.retry", { turn, ...(install ? { install } : {}) }, { till: "known" }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
   /** Stop. `turn`: the one the person saw running as they pressed (a later one goes on); none: whatever runs. */
   async interrupt(conversation: string, turn?: string, of?: Place): Promise<string | null> { const r = await this.change(conversation, "chat.interrupt", turn ? { turn } : {}, { of, till: turn ? "gone" : "known", must: !of }); return r.result ? null : why(r); }
   /** Whether a conversation's agent would still be told to go on with this turn: its last, cut off, and not by the person;
@@ -980,7 +984,7 @@ export class HostChats {
 
   /** `from`: the mode the person changed it from: not changed if it's another by now. `folder`: "" the usual one. A message
    *  sent before this runs under what was set then, also if it was lost and goes again. */
-  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: AgentKind }): Promise<string | null> {
+  async set(conversation: string, change: { title?: string; model?: string; effort?: string; mode?: string; from?: string; folder?: string; agent?: AgentKind; install?: true }): Promise<string | null> {
     const r = await this.change(conversation, "chat.set", change, { till: Object.keys(change).join() === "title" ? "gone" : "kept" });
     if (!r.result) { if (change.from !== undefined) await this.refresh(); return why(r); }
     // (as the host has it now, though the list doesn't come)
