@@ -471,7 +471,7 @@ export class Emitter {
   ex(e: A.Expr): string {
     switch (e.k) {
       case "Name":
-        return this.load(e.id, false, e.alt);
+        return e.sage ? `R.sageForm(${this.load(e.id, false, e.alt)})` : this.load(e.id, false, e.alt);
       case "Const":
         return this.constant(e.value);
       case "FString":
@@ -503,7 +503,7 @@ export class Emitter {
       case "Call":
         return this.call(e);
       case "Attribute":
-        return `${this.site("siteGet", e.attr)}(${this.attrBase(e.value)})`;
+        return `${this.site("siteGet", e.attr)}(${this.attrOwner(e)})`;
       case "Subscript":
         return `getitem(${this.ex(e.value)}, ${this.ex(e.index)})`;
       case "Slice":
@@ -750,7 +750,7 @@ export class Emitter {
     if (simple) {
       if (f.k === "Attribute") {
         const s = this.site("siteCall", f.attr, e.args.length);
-        const obj = this.attrBase(f.value), l = { t: null as string | null, attr: f.attr };
+        const obj = this.attrOwner(f), l = { t: null as string | null, attr: f.attr };
         this.fn.lookups.push(l);
         const args = e.args.map((a) => this.ex(a));
         this.fn.lookups.pop();
@@ -1032,6 +1032,11 @@ export class Emitter {
   // variables (their NameError and UnboundLocalError) before super's checks.
   attrBase(v: A.Expr): string {
     return this.isZeroArgSuper(v) ? this.zeroArgSuper(true) : this.ex(v);
+  }
+
+  // (in code written in Sage, sage.all's sqrt is the function's form for it, as the bare name's: R.sageOwner)
+  attrOwner(e: Extract<A.Expr, { k: "Attribute" }>): string {
+    return e.sage ? `R.sageOwner(${this.attrBase(e.value)}, ${q(e.attr)})` : this.attrBase(e.value);
   }
 
   // super() with no arguments, as CPython's super_init_without_args: the
@@ -1362,7 +1367,7 @@ export class Emitter {
           if (a.name === "*") {
             if (this.fn.scope.kind !== "module") this.fail("import * only allowed at module level");
             this.w(`importStar(${m}, $g);`);
-          } else this.w(this.storeName(a.asname ?? a.name, `importFrom(${m}, ${q(a.name)})`));
+          } else this.w(this.storeName(a.asname ?? a.name, a.sage ? `R.sageForm(importFrom(${m}, ${q(a.name)}))` : `importFrom(${m}, ${q(a.name)})`));
         }
         return;
       }

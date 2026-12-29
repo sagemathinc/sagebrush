@@ -10,6 +10,7 @@ import { dropSignKey } from "../../workspace/hostlink/sign-key";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY } from "../../workspace/signed-in";
 import type { GlobalPart } from "../global/index";
 import { type HostLink, linkOf, onOurs, ourHosts } from "./host-live";
+import { askKeeps, heardGiven } from "./keeps";
 import { toast } from "./dom";
 import { askWhose } from "./global-whose";
 import { GLOBAL_INSTRUCTION, GLOBAL_NAMES, GLOBAL_TOOLS } from "./global-tools";
@@ -210,7 +211,14 @@ function meet() {
 function carryWith(l: HostLink) {
   const c = l.client, p = part, id = l.record.id;
   const give = (m: string) => m === "global.give" && copyWaits();
-  if (c && p) void p.carry.met({ id, call: async (m, x, still) => (give(m) ? { error: { code: 0, message: WAITS } } : c.call(m, x, 30_000, () => !give(m) && (still?.() ?? true))) }).then((all) => (part !== p || l.client !== c ? undefined : all ? p.together.met(l.record, paired.delete(id)) : void setTimeout(() => { if (part === p && l.client === c) carryWith(l); }, 60_000))).catch((e) => console.warn("global:", e));
+  if (c) void askKeeps(l);
+  const call = async (m: string, x: unknown, still?: () => boolean) => {
+    if (give(m)) return { error: { code: 0, message: WAITS } };
+    const r = await c!.call(m, x, 30_000, () => !give(m) && (still?.() ?? true));
+    if (m === "global.give") heardGiven(id, (x as { records?: unknown }).records, r);
+    return r;
+  };
+  if (c && p) void p.carry.met({ id, call }).then((all) => (part !== p || l.client !== c ? undefined : all ? p.together.met(l.record, paired.delete(id)) : void setTimeout(() => { if (part === p && l.client === c) carryWith(l); }, 60_000))).catch((e) => console.warn("global:", e));
 }
 /** The person has just paired this browser with a host: a no of before is over. */
 const paired = new Set<string>();

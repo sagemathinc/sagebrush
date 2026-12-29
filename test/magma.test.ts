@@ -2499,6 +2499,39 @@ test("a power of an integer or rational matrix is admitted by the size of its en
   assert.ok(Date.now() - t0 < WALL(20000), `${Date.now() - t0} ms`);
 });
 
+test("a matrix over ZZ or QQ loads no module of the finite fields, the p-adic numbers or SR, and the first one fits in 80 MiB (#27332)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const run = (args: string[], input: string) => spawnSync(process.execPath, [...args.slice(0, -1), join(__dirname, "..", "src", "cli.js"), args[args.length - 1]], { input, encoding: "utf8", timeout: WALL(60000) });
+  const small = run(["--max-old-space-size=80", "--magma"], "M:=Matrix(Integers(),2,2,[2,0,0,2]); M[1][1];\n\"end\";\n");
+  assert.equal(small.signal, null, small.stderr.slice(-400));
+  assert.equal(small.stdout, "2\nend\n");
+  const equal = run(["--max-old-space-size=80", "--magma"], "A:=Matrix(Integers(),2,2,[1,2,3,4]); B:=Matrix(Integers(),2,2,[1,2,3,4]);\nA eq B; A ne B; A eq 2*B;\n\"end\";\n");
+  assert.equal(equal.signal, null, equal.stderr.slice(-400));
+  assert.equal(equal.stdout, "true\nfalse\nfalse\nend\n");
+  // (a magma session's own program, with Python's sys: which modules are there after the matrices were made and computed with)
+  const src = [
+    "import sys, sage_all as S",
+    "A = S.matrix(S.ZZ, 2, 2, [2, 1, 1, 1]); B = S.matrix([[1, 2], [3, 5]]); C = S.matrix(S.QQ, 2, 2, [S.QQ(1)/2, 1, 2, 3])",
+    "v = S.vector([1, 2])",
+    "print((A*B + A - 2*B)[0, 0], (A**5).det(), (B**-1)[0, 0], C.det(), A == B, C.rank(), (A*v)[0], (v*A)[1], S.identity_matrix(3).trace(), S.zero_matrix(2).is_zero())",
+    // (constructors from a matrix, a vector and a dict; a rational number beside a matrix or a vector; comparisons with a
+    // number and between ZZ and QQ; rows, assignments and the changes of the ring)
+    "q = S.QQ(1)/2; w = S.vector(S.QQ, [q, 1]); Z = S.zero_matrix(S.QQ, 2, 3)",
+    "print(S.matrix(A) == A, S.matrix(v)[0, 1], S.vector(v) == v, S.matrix({(0, 0): 1})[0, 0], S.matrix(A.rows()) == A, S.matrix(A.columns()) == A.transpose())",
+    "print((A*q)[0, 1], (q*A)[1, 0], (A + q)[0, 0], (A - q)[1, 1], (q - A)[0, 0], (A/2)[0, 1], (A/q)[0, 1], (q*v)[1], (v/2)[0], (2*v)[1])",
+    "print(A == C, A == 1, S.identity_matrix(2) == 1, Z == 0, Z == 1, v == w, v == 0, A.change_ring(S.QQ) == A, A.is_invertible(), C.echelon_form() == 1, C.pivots(), A.minpoly().degree())",
+    "A[0, 0] = 5; A[1] = v; print(A[1, 1], A[0][0], A.augment(B).ncols(), A.stack(B).nrows())",
+    "A = S.matrix(S.ZZ, 2, 2, [2, 1, 1, 1])",
+    "print([m for m in ('_sage_ff', '_sage_ffmat', '_sage_padic', '_sage_expr') if m in sys.modules])",
+    // (then each of them, loaded after the matrices, still meets them)
+    "print(S.matrix(S.GF(5), 2, 2, [1, 2, 3, 4]) == S.matrix(S.ZZ, 2, 2, [1, 2, 3, 4]), S.matrix(2, 2, [S.Qp(5)(1), 2, 3, 4]).det() == -2, S.matrix(S.SR, A) == A, S.matrix([[S.SR.var('x'), 1]]).base_ring())",
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", src], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "5 1 -5 -1/2 False 2 4 3 3 True\nTrue 2 True 1 True True\n1/2 1/2 5/2 1/2 -3/2 1/2 2 1 1/2 4\nFalse False True True False False False True True True (0, 1) 2\n2 5 4 4\n[]\nTrue True True Symbolic Ring\n");
+});
+
 test("a negative power of an integer matrix needs a unit determinant and stays integral; a module of matrices has a zero but no one (CORR-CA8-1, CORR-CA8-2)", () => {
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");

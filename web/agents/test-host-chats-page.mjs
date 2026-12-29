@@ -9,7 +9,9 @@ import "../own-home.mjs";
 import { join } from "node:path";
 import { browser } from "./a14-cases.mjs";
 import { pairingUrl } from "../../host/src/link/pair-link.ts";
+import { Beats } from "../../host/src/beat.ts";
 import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { check, tempHome, until } from "../../host/test/kit.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -165,6 +167,31 @@ try {
   await new Promise((r) => setTimeout(r, 500));
   const sentTimes = H.chats.list().flatMap((c) => H.chats.get(c.id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "after restart").length;
   ok(sentTimes === 1, "S-2: …sent twice while it connects: the host has it once", sentTimes);
+
+  // ---- a message that gets no answer, on a host from before calls had a time (it's sent again by the person alone): the
+  //      keyboard stays on Send again while its row is drawn anew, and goes on to Take back
+  {
+    const now = Beats.prototype.now, late = Beats.prototype.late, call = VerbTable.prototype.call, words = "is anybody there";
+    Beats.prototype.now = () => undefined; Beats.prototype.late = () => false;
+    H.stop(); await seen(P, `/Not connected/.test(document.querySelector(".hc-state").textContent)`, 10_000);
+    H = startHost({ ...hostOpts, port });
+    await type(P, "here again"); await P.until(`/stub reply to: here again/.test(document.querySelector(".hc-log").textContent)`, 15_000);
+    let asked = 0;
+    VerbTable.prototype.call = function (name, ...a) { if (name !== "chat.send") return call.call(this, name, ...a); asked++; return new Promise(() => {}); };
+    const at = `(document.activeElement?.matches(".hc-text") ? "the box" : document.activeElement?.textContent)`, offered = `[...document.querySelectorAll(".hc-log .att-actions button")].map((b) => b.textContent).join()`;
+    const key = async (k, code) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: k, code: k === " " ? "Space" : k, windowsVirtualKeyCode: code, ...(k === " " && type === "keyDown" ? { text: " " } : {}) }); };
+    await type(P, words); await P.until(`${offered} === "Send again,Take back"`, 25_000);
+    await P.ev(`(document.querySelector(".hc-log .att-actions button").focus(), true)`); await key(" ", 32);
+    ok(await seen(P, `${offered} === "Sending again…,Take back"`, 3000) && await P.ev(at) === "Sending again…", "W-1: Send again pressed with a key: it says so, and keeps the focus", [await P.ev(offered), await P.ev(at)]);
+    await key(" ", 32); await new Promise((r) => setTimeout(r, 200));
+    ok(asked === 2 && await P.ev(offered) === "Sending again…,Take back", "W-2: …pressed once more, nothing goes", asked);
+    ok(await seen(P, `${offered} === "Send again,Take back"`, 25_000) && await P.ev(at) === "Send again", "W-3: that try got no answer either: it's offered again, with the focus", [await P.ev(offered), await P.ev(at)]);
+    await key(" ", 32); await P.until(`${offered} === "Sending again…,Take back"`, 3000); await key("Tab", 9);
+    const next = await P.ev(at); await key(" ", 32);
+    ok(next === "Take back" && await seen(P, `document.querySelector(".hc-text").value.includes(${JSON.stringify(words)}) && !document.querySelector(".hc-log .att-actions")`, 8000) && await P.ev(at) === "the box", "W-4: Tab goes on to Take back, which gives the words back, and the focus to their box", [next, await P.ev(`document.querySelector(".hc-text").value`), await P.ev(at)]);
+    await P.ev(`(document.querySelector(".hc-text").value = "", true)`);
+    Object.assign(Beats.prototype, { now, late }); VerbTable.prototype.call = call;
+  }
 
   // ---- the host forgotten, then signed out, in another tab, with the window open here: it goes, with the words not sent,
   //      and nothing of it asks the host anything again, its Send pressed as it went included
