@@ -5095,6 +5095,7 @@ class MMap:
     def __init__(self, dom, cod, rule=None, inv=None, graph=None, partial=False, parts=None, inverse_of=None):
         self.dom, self.cod = _hold(dom), _hold(cod)
         self.rule, self.inv, self.graph, self.partial = rule, inv, graph, partial
+        self._index = None            # the graph's images by the keys of its elements, when first applied (_image)
         self.parts = parts            # (f, g): the composition, f first
         self.inverse_of = inverse_of  # the map this is the inverse of
 
@@ -5144,6 +5145,14 @@ class MMap:
                 raise MagmaError("Element is not in the domain of the map", "map application", True, e.pos)
             raise
 
+    def _looked_up(self, x):
+        """The graph's image of x by its key, or _NOCOERCE: x isn't there, or its key doesn't tell (graph_keys)."""
+        if self._index is None:
+            keys = _more().graph_keys(source for source, _ in self.graph)
+            self._index = {} if keys is None else {k: target for k, (_, target) in zip(keys, self.graph)}
+        keys = _more().graph_keys((self.graph[0][0], x)) if self._index else None
+        return _NOCOERCE if keys is None else self._index.get(keys[1], _NOCOERCE)
+
     def _image(self, x, structure=False):
         """The image of the one element x of the domain (never of a sequence's or set's elements: f([[1, 2]]) is an
         error, as Magma's)."""
@@ -5151,6 +5160,9 @@ class MMap:
             # A structure incompatible with a graph key is a miss, not a domain error.
             equal = _cmpeq if structure else _eq
             if not structure:
+                target = self._looked_up(x)
+                if target is not _NOCOERCE:
+                    return target
                 # (as the pairs' first elements were, _validate_map_graph: 1/1 and 6 are the 1 of Integers(5))
                 try:
                     x = _matrix_coerce(self.dom, x) if isinstance(self.dom, _MATRIX_SPACES) else _map_takes(x, self.dom)
@@ -5160,6 +5172,9 @@ class MMap:
                     x = _NOCOERCE
                 if x is _NOCOERCE:
                     raise MagmaError("Application of map failed", "map application", True, _CALLPOS[-1][0] if _CALLPOS else None)
+                target = self._looked_up(x)
+                if target is not _NOCOERCE:
+                    return target
             for source, target in self.graph:
                 if equal(source, x):
                     return target
@@ -5295,19 +5310,27 @@ def _validate_map_graph(graph, at, kind, domain, codomain, where):
     Use the existing equality and traversal order for each check.
     """
     def distinct():
+        keys = _more().graph_keys(source for source, _ in graph)
+        if keys is not None:
+            if len(set(keys)) < len(keys):
+                raise MagmaError("More than one image is given for a single element of the domain", where)
+            return
         for index, (source, _) in enumerate(graph):
             if any(_eq(source, earlier) for earlier, _ in graph[:index]):
                 raise MagmaError("More than one image is given for a single element of the domain", where)
 
     distinct()
     coerced = False
+    # (membership walks a set of a finite field's elements: those the sets hold as they are need no search)
+    in_domain = _more().held_as_is(domain)
+    in_codomain = in_domain if codomain is domain else _more().held_as_is(codomain)
     for index, (source, target) in enumerate(graph):
-        given, source = source, _map_takes(source, domain)
+        given, source = source, source if in_domain(source) else _map_takes(source, domain)
         if source is _NOCOERCE:
             raise _bad_map_pair(at[index], where)
         coerced = coerced or source is not given
         try:
-            target = _map_graph_target(target, codomain, where)
+            target = target if in_codomain(target) else _map_graph_target(target, codomain, where)
         except (MemoryError, NotImplementedError):
             raise
         except Exception as e:
@@ -5328,7 +5351,7 @@ def _validate_map_graph(graph, at, kind, domain, codomain, where):
             raise MagmaError("Domain of map has no cardinality algorithm", where)
         if not isinstance(domain, (MSet, MSeq, MRange)):
             raise MagmaError("a map given by a graph on this domain is not supported yet", where)
-        if not all(any(_eq(source, element) for source, _ in graph) for element in _iter(domain)):
+        if not _more().graph_covers([source for source, _ in graph], _iter(domain)):
             raise MagmaError("Not enough images given to constructor", where)
 
 

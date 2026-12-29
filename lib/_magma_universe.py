@@ -1605,3 +1605,69 @@ def same_slots(x, y):
         return x.prec == y.prec
     d, e = _m._desc(x), _m._desc(y)
     return d is None or e is None or d == e
+
+
+def graph_keys(xs):
+    """The keys of the elements xs of a map's graph or its domain, equal just when the elements are, or None where that
+    isn't certain: they must be numbers alone, strings alone, booleans alone, elements of one finite field, one ring of
+    residues or one permutation group, or tuples and sequences of these, all built alike.  Then a graph is made and applied by looking keys up, and compared element by element otherwise."""
+    keys, kind = [], None
+    for x in xs:
+        k = _graph_kind(x)
+        if k is None or kind is not None and k != kind:
+            return None
+        kind = k
+        keys.append(_m._key(x))
+    return keys
+
+
+def graph_covers(sources, elements):
+    """Whether each of a domain's elements is among sources; the first that isn't ends it (the domain can be [1..10^9])."""
+    keys = graph_keys(sources)
+    have = None if keys is None else set(keys)
+    for x in elements:
+        pair = graph_keys((sources[0], x)) if have else None
+        if not (any(_m._eq(y, x) for y in sources) if pair is None else pair[1] in have):
+            return False
+    return True
+
+
+def held_as_is(S):
+    """A test of x: whether the set or sequence S surely holds x itself, of the same parent.  It says so only where S's
+    elements are of one finite field or one ring of residues, or tuples and sequences of such; False tells nothing."""
+    kind, keys = None, set()
+    for x in _m._iter(S) if type(S) in (MSet, MSeq) else ():
+        k = _graph_kind(x)
+        if not _one_ring(k) or kind is not None and k != kind:
+            return lambda x: False
+        kind = k
+        keys.add(_m._key(x))
+    return lambda x: kind is not None and _graph_kind(x) == kind and _m._key(x) in keys
+
+
+def _one_ring(kind):
+    if kind is None or kind[0] in "bnsg":
+        return False
+    return all(map(_one_ring, kind[1])) if kind[0] == "t" else _one_ring(kind[1]) if kind[0] == "q" else True
+
+
+def _graph_kind(x):
+    if isinstance(x, bool):
+        return "b"
+    if isinstance(x, (int, _Fraction)):
+        return "n"
+    if isinstance(x, str):
+        return "s"
+    if _is_ff(x):
+        return ("p", id(x.parent()))
+    if type(x) is _MResElt:
+        return ("r", x.R.m)
+    if type(x) is _m._MPerm:
+        return ("g", id(x.G))
+    if type(x) is MTuple:
+        parts = tuple(map(_graph_kind, x))
+        return None if None in parts else ("t", parts)
+    if type(x) is MSeq:  # (a range can be long: it is compared by its ends, _eq)
+        parts = set(map(_graph_kind, x))
+        return ("q", parts.pop()) if len(parts) == 1 and None not in parts else None
+    return None
