@@ -35,6 +35,12 @@ body.dressed #head, body.dressed #net, body.dressed #status { display: none; }
 body.dressed.says #status { display: block; flex: none; max-height: 40%; overflow: auto; background: none; color: inherit; padding: 8px 10px 2px; font-size: 14px; line-height: 1.4; }
 body.dressed #term { padding: 6px 4px 6px 10px; }
 #keys { flex: none; display: flex; align-items: center; gap: 4px; min-height: 34px; padding: 3px 6px; overflow-x: auto; border-top: 1px solid color-mix(in srgb, var(--ink, #e6edf3) 20%, transparent); }
+/* (16px: under that an iPhone zooms the page in as the field is tapped; 44px: a thumb's) */
+#paste { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+#paste [hidden] { display: none; }
+#paste button { flex: none; min-height: 44px; padding: 0 18px; font: inherit; font-size: 16px; font-weight: 600; color: #fff; background: #1f6feb; border: 0; border-radius: 8px; }
+#paste button.plain { padding: 0 8px; font-weight: 400; color: inherit; background: none; }
+#paste textarea { flex: 1; min-width: 0; box-sizing: border-box; height: 44px; padding: 11px 10px; font: 16px/20px system-ui, sans-serif; color: inherit; background: none; border: 2px solid #1f6feb; border-radius: 8px; resize: none; }
 #keys button { flex: 0 0 auto; min-width: 34px; padding: 4px 6px; font: inherit; color: inherit; background: none; border: 0; border-radius: 6px; }
 `;
 
