@@ -3,7 +3,7 @@
 //   node web/test-world3d.mjs             (CHROME=...; it needs no build and no server)
 // A solid's outline is where the sphere's is (by the camera's own arithmetic), smooth, in both projections, and its depth is
 // right among other things; every material draws without a complaint of WebGL; a picture at rest, under the layer that
-// breathes, is the moving one to the pixel; the light breathes and a point answers the pointer; with reduced motion, or
+// breathes, is the moving one to the pixel; the light breathes and a point answers the pointer or a finger; what the light costs is bounded; with reduced motion, or
 // alive: false, nothing of that; a plot without solids or light has none of it.
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -79,6 +79,29 @@ try {
   const away = await answer();
   await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: where[0] + where[2] / 2 + 6, y: where[1] + where[3] / 2 + 4 }); await sleep(350);
   ok(away === 0 && (await answer()) === 1, "the point under the pointer answers with more light, and no other place does");
+
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: where[0] + 5, y: where[1] + 5 }); await sleep(350);
+  const finger = (type, x, y) => send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: where[0] + x, y: where[1] + y }] });
+  await finger("touchStart", where[2] / 2 + 20, where[3] / 2 + 20); await sleep(350);
+  const touched = await answer();
+  await finger("touchEnd"); await sleep(1300);
+  ok(touched === 1 && (await answer()) === 0, "a point answers a finger near it, and rests again after it (" + touched + ")");
+  await finger("touchStart", 8, 8); await sleep(350);
+  ok((await answer()) === 0, "a finger elsewhere is answered by none");
+  await finger("touchEnd");
+
+  // what the light costs is bounded: many pieces have a narrower one, a slow device too
+  const [few, many, most, fast, slowly, least] = await ev(`(() => {
+    const G = SagebrushGlow3d, run = (gap, n) => { const p = G.pace(); let part = 1; for (let i = 0; i < n; i++) part = p(1000 + gap * i); return part; };
+    const w = G.bounded(1e8, 3e7, 800, 600);
+    return [G.bounded(1e5, 1e5, 800, 600), w, (1e8 * w * w + 3e7 * w) / (800 * 600), run(16, 300), run(40, 12), run(40, 300)];
+  })()`);
+  ok(few === 1 && many < 0.3 && Math.abs(most - 8) < 1e-6, `the light draws over 8 pictures at most (${most.toFixed(3)}, ${many.toFixed(3)} of its width)`);
+  ok(fast === 1 && slowly < 1 && slowly >= 0.7 && Math.abs(least - 1 / 3) < 1e-9, `and is narrower on a slow device (${slowly}, at the least ${least.toFixed(2)})`);
+  const crowd = []; for (let i = 0; i < 20000; i++) crowd.push(Math.sin(i * 1.7) * 1.1, Math.sin(i * 2.9) * 1.1, Math.sin(i * 0.61) * 1.1);
+  const lit3 = (glow) => mount(scene([{ type: "points", pos: crowd, color: "#58f0c8", size: 6, glow }], { background: "#070813", ink: "#f6f4ff" }));
+  await lit3(1);
+  ok((await ev(`(() => { const [w, h, p] = ${PIXELS}; let dark = 0; for (let i = 0; i < p.length; i += 4) if (p[i + 1] < 40) dark++; return dark / (w * h); })()`)) > 0.2, "twenty thousand glowing points are no fog: the ground is still seen between them");
 
   await mount({ ...lights, alive: false }); await sleep(700);
   ok(!(await ev(`!!${layer}`)) && (await shot()) === moving, "alive: false: the light stands still");
