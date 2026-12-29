@@ -251,12 +251,13 @@ async function toCell(m: Mark) {
       if (at !== marked) { marked?.classList.remove("msg-here"); (marked = at).classList.add("msg-here"); at.focus({ preventScroll: true }); }
       continue;
     }
+    // (which it is can't be told before its file has answered: the time until it's none begins then)
+    if (ids === undefined && !since) continue;
     // (all its cells are drawn at once: none that fits a while after is none; nor one that goes as the notebook, shown
     //  as it was last seen here, is read again)
     if (l.length > 1 || l[0]?.cell?.ta.value) none ||= Date.now();
     // (one empty cell is what a notebook still to be read shows too: its file says whether that's all)
     else if (l.length && !empty) { empty = true; void onlyEmpty(m).then((is) => { if (is) none ||= Date.now(); }); }
-    if (ids === undefined && !since) continue;
     if (none && Date.now() - none > (since ? 600 : 2000)) { toast(ids === null && !since ? "That cell can't be found until its notebook can be read again." : "That cell isn't in the notebook any more.", 5000); break; }
   }
   marked?.classList.remove("msg-here");

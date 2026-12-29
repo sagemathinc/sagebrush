@@ -180,7 +180,18 @@ await rig("agents-bookmarks-files", async (K) => {
   const same = await each(), i1 = await icons();
   ok(saved && same.every(Boolean) && i1 === "1,3,4", "…saved, which gives the cells ids: there, and only their icons say so", [saved, same, i1]);
   await K.press("#close"); await K.open(); const after = await each(), i2 = await icons();
-  ok(after.every(Boolean) && i2 === "1,3,4", "…and in a page opened anew", [after, i2, marks().filter((m) => /older/.test(m.to))]);
+  ok(after.every(Boolean) && i2 === "1,3,4", "…and in a page opened anew", [after, i2, await P.ev(`[document.querySelector("#toast").textContent, ${CELLS}.map((e) => e.cell?.id + (e.classList.contains("msg-here") ? "*" : ""))]`), marks().filter((m) => /older/.test(m.to))]);
+
+  // (its file is slow to answer, and the cell is drawn only after that: the time until it's said to be gone begins with the answer)
+  await P.ev(`(() => {
+    const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${js(PLACE)}), read = l.read, e = ${CELLS}[4];
+    l.read = async (...a) => { if (/older/.test(a[0])) await new Promise((r) => setTimeout(r, 2600)); return read.apply(l, a); };
+    e.classList.remove("cell"); setTimeout(() => e.classList.add("cell"), 3400); document.querySelector("#toast").textContent = ""; return true;
+  })()`);
+  await K.press(ROW); await P.until(`[...document.querySelectorAll("#marks-page .k-e")].some((e) => /older/.test(e.innerText) && e.innerText.includes("total_sum"))`, 15_000);
+  await P.ev(`([...document.querySelectorAll("#marks-page .k-e")].find((e) => /older/.test(e.innerText) && e.innerText.includes("total_sum")).querySelector(".k-go").click(), true)`);
+  await seen(`${CELLS}.some((e) => e.classList.contains("msg-here")) || !!document.querySelector("#toast").textContent`, 15_000);
+  ok(await P.ev(`${CELLS}[4]?.classList.contains("msg-here") && !document.querySelector("#toast").textContent`), "a file slow to answer, its cell drawn just after: it's found, not said to be gone", await P.ev(`document.querySelector("#toast").textContent`));
 
   // ---- on a phone a file lies over the whole chat: the bookmark of a message in that chat shows the message all the same
   writeFileSync(join(home, "over.txt"), "Lies over the chat.\n".repeat(40));
