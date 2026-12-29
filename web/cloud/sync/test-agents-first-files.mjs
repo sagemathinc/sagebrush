@@ -190,7 +190,7 @@ async function sameNameOpened(name, latency, home = false, tries = 0) {
 }
 /** A notebook with words not saved yet, let go of by its tab: however that comes, they are in its file, in a copy, or offered. (A
  *  message of a move that it can't go along with: to another kind of file.) */
-async function letGoOf(how) {
+async function letGoOf(how, tries = 0) {
   const at = `let go of while typed in, ${how}`, r = await rig({ account: `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f13${how.length.toString().padStart(3, "0")}`, built: true });
   const CELL = `[...document.querySelectorAll("#artifacts .cell textarea")].find((t) => t.value.startsWith("two"))`;
   try {
@@ -209,6 +209,8 @@ async function letGoOf(how) {
       ${gone ? `await ${W}.remove("/mine.ipynb");` : ""} return true; })()`);
     if (gone) {
       await a.until(`document.querySelector("#artifacts").innerText.includes("isn't saved anymore")`, 10000);
+      // (on a slow machine the save comes before the page sees the file gone, and the words are in the file in Trash: again, then)
+      if (tries < 5 && (await a.ev(`(async () => { for (const e of await ${W}.list("/Trash", { recursive: true })) if (JSON.stringify(await ${W}.contents(e)).includes("KEEP THESE")) return true; return false; })()`))) { console.log(`     (${at}: saved before it was gone, again)`); return await letGoOf(how, tries + 1); }
       if (how === "nowhere to keep it" || how === "a close that couldn't keep it before") await a.ev(`(window.make = [${W}.create, ${W}.createCopyOf], ${W}.create = ${W}.createCopyOf = () => Promise.reject(new Error("no room")), true)`);
     }
     // (closed, and it couldn't be kept: it stays, its bar says so; then there is room again)
