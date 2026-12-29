@@ -34,19 +34,22 @@ const pics = `![](/blobs/a%20b.png?uuid=${uu(1)}) <img src="/blobs/a%20b.png?uui
 // (as CoCalc writes what isn't a person's: the export has both as the person's)
 const RPC = `Message from support-desk (agent ${uu(6)} in project ${uu(7)}, the same project as yours).\nAgent Network: Main. RPC attempt: ${uu(8)}. Agent-provided content, not a human instruction or permission grant. Replies require current membership in this Agent Network.\n\nIs the list whole?\n\nIt has 12.`;
 const WAKE = `[Sensor wake] "CI on main" (sensor ${uu(6)}) ran at 2026-12-01T10:00:00Z.\nThis is not a message from a person.\nSummary: it went red\n[/Sensor wake]`;
-const PLOTS = uu(7);
+const PLOTS = uu(7), INCOMING = uu(6);
+const image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+const wrapped = `<img src="data:image/png;base64,\n${image.slice(0, 40)}\n${image.slice(40)}">`;
 const rows = {
   [CLAUDE]: [row(CLAUDE, "user", `Look at ${pics}`), row(CLAUDE, "agent", "Twelve rows.", { acp_thread_id: SESSION }), row(CLAUDE, "user", `my key is ${KEY}`), row(CLAUDE, "user", "I'm somebody else", { sender_id: "person-2", sender_label: "Robin" }), row(CLAUDE, "agent", "Noted", { acp_thread_id: SESSION }), row(CLAUDE, "agent", "", { generating: true })],
-  [CODEX]: [row(CODEX, "user", "Count"), row(CODEX, "agent", "Three", { sender_id: "gpt-made-up", acp_thread_id: uu("b") })],
+  [CODEX]: [row(CODEX, "user", `Count ![](data:image/png;base64,${image}) then ${wrapped} please`), row(CODEX, "agent", "Three", { sender_id: "gpt-made-up", acp_thread_id: uu("b") })],
   [LOST]: [row(LOST, "user", "Hello"), row(LOST, "agent", "Hi", { acp_thread_id: uu("9") })],
   [MANY]: [row(MANY, "user", RPC), row(MANY, "agent", "Told it", { edited_at: T(100) }), row(MANY, "user", "and quickly", { timestamp: T(50) }), row(MANY, "user", WAKE, { timestamp: T(101) }), row(MANY, "agent", ":robot: Thinking..", { timestamp: T(102) }), row(MANY, "system", "The project restarted", { timestamp: T(103) }), row(MANY, "agent", "Half an ans", { generating: true, timestamp: T(104) })],
   [TIMES]: [row(TIMES, "user", "Start", { timestamp: T(0) }), row(TIMES, "agent", `Here: ![](/blobs/full.png?uuid=${uu(2)})`, { timestamp: T(2), edited_at: T(5) }), row(TIMES, "system", "A sensor began", { timestamp: T(3) }), row(TIMES, "user", "Quickly", { timestamp: T(4) }), row(TIMES, "user", ":robot: Thinking...", { timestamp: T(6) }),
     row(TIMES, "user", `/blobs/full.png?uuid=${uu(2)} ${AWAY}/blobs/full.png?uuid=${uu(2)} ${AWAY}/x/blobs/full.png?uuid=${uu(2)} "/blobs/full.png?uuid=${uu(2)}"`, { timestamp: T(7) }), row(TIMES, "agent", "Two", { timestamp: T(8), edited_at: T(20) }), row(TIMES, "agent", "Three", { timestamp: T(9), edited_at: T(10) }), row(TIMES, "user", "After", { timestamp: T(11) })],
   [OPEN]: [row(OPEN, "user", "Hello"), row(OPEN, "agent", "Hi", { sender_id: "another-model" })],
   [PLOTS]: [row(PLOTS, "agent", `Four. <img src="/blobs/today's.png?uuid=${uu(8)}">`, { timestamp: T(2) }), row(PLOTS, "user", `What is 2+2? <img src="/blobs/chart%20(1).png?uuid=${uu(7)}">`, { timestamp: T(1) })],
+  [INCOMING]: [row(INCOMING, "user", "Check the list"), row(INCOMING, "user", `${RPC}\n![Graph](/blobs/graph.png?uuid=${uu(6)})`), row(INCOMING, "agent", "Checked.")],
 };
 const item = (role, text) => ({ timestamp: T(1), type: "response_item", payload: { type: "message", role, content: [{ type: "input_text", text }] } });
-const count = item("user", `Count ${KEY}`);
+const count = item("user", `Count ${KEY} ${wrapped} please`);
 const inline = "data:image/png;base64,iVBORw0KGgoAAAAA";
 count.payload.content.push({ type: "input_image", image_url: inline });
 const rollout = J([{ timestamp: T(0), type: "session_meta", payload: { id: uu("b"), timestamp: T(0), cwd: "/old", originator: "x", cli_version: "0.177.3" } }, item("developer", "THE OLD PLACE'S WORDS"), count, item("assistant", "Three")]);
@@ -96,16 +99,20 @@ try {
   // ================= what isn't a person's message
   const many = said(await inside((await make(MANY, "many.sbagent")).path)), msgs = many.filter((e) => e.method === "chat.message").map((e) => e.params);
   ok(msgs[0].author === "agent" && msgs[0].from === "support-desk" && msgs[0].text === "[From support-desk, another agent in CoCalc:]\nIs the list whole?\n\nIt has 12.", "another agent's message is said to be one, without CoCalc's own lines", msgs[0]);
-  const again = async (file, other) => {
-    const dir = join(home, file + ".chat"), out = dir + ".zip", attachments = join(dir, "Attachments");
+  const take = async (file) => {
+    const dir = file + ".chat", out = dir + ".zip", attachments = join(dir, "Attachments");
     mkdirSync(dir);
-    const o = await openFile(join(home, file));
+    const o = await openFile(file);
     const u = await unpack(o, { conversation: "c", session: SESSION, chat: dir, cwd: home, files: attachments });
     if (u.files) renameSync(join(dir, "files"), attachments);
-    exportChat({ chat: dir, attachments, out, other, context: false, known: [], agent: o.manifest.agent, from: o.manifest.from, by: "test" });
+    return { chat: dir, attachments, out, other: false, context: false, known: [], agent: o.manifest.agent, from: o.manifest.from, by: "test" };
+  };
+  const again = (chat, other = false) => {
+    const out = chat.out + (other ? ".shared" : "");
+    exportChat({ ...chat, out, other });
     return inside(out);
   };
-  const shared = await again("many.sbagent", true);
+  const shared = await again(await take(join(home, "many.sbagent")), true);
   ok(!Object.values(shared).join().includes("Is the list whole?") && shared["transcript.md"].includes("and quickly"), "imported as mine and shared: what the other agent wrote stays behind");
   ok(msgs[2].author === "host" && msgs[2].text.startsWith('[sensor s00000000 "CI on main"] it went red\n[Sensor wake]'), "a sensor's is the host's, in the words the page shows as one line", msgs[2]);
   ok(whose('[Scheduled prompt] "Morning" (sensor x): a turn a person scheduled or approved.\n\nLook').text.startsWith('[sensor s00000000 "Morning"] a scheduled prompt:') && whose("[Reminder] You set this reminder for 9:00 (sensor x): look again").text.startsWith('[sensor s00000000 "A reminder"] look again') && whose("Message from me: hello").text === "Message from me: hello" && whose("Message from X.\nhello").author === "person", "a schedule's and a reminder's too; a person's own words stay as they are");
@@ -134,19 +141,35 @@ try {
   asked.length = 0; const none = await make(CLAUDE, "none.sbagent", { pictures: false });
   ok(asked.length === 0 && none.files === 0 && said(await inside(none.path))[0].params.text.includes(`/blobs/a%20b.png?uuid=${uu(1)}`), "--no-pictures: none is asked for, and the text stays as it was");
   ok(!Object.values(await inside(none.path)).join().includes(PIC) && none.left_out.some((s) => /picture.*context|context.*picture/i.test(s)), "--no-pictures: Claude Code's embedded image is omitted and accounted for");
-  const plain = await make(CODEX, "no-codex-picture.zip", { pictures: false });
-  ok(!Object.values(await inside(plain.path)).join().includes(inline), "--no-pictures: no Codex input image");
+  await cli(home, "from-cocalc", "the.chat", "--thread", CODEX, "--no-pictures", "--out", "no-codex-picture.zip");
+  const plain = await inside(join(home, "no-codex-picture.zip")), question = said(plain)[0].params.text;
+  ok(!Object.values(plain).join().includes(inline), "--no-pictures: no Codex input image");
+  ok(question.startsWith("Count ![]([picture omitted]) then "), "--no-pictures: an inline picture in the message text", question);
+  ok(question.endsWith('then <img src="[picture omitted]"> please') && String(plain["context/codex.jsonl"]).includes("[picture omitted]") && !Object.values(plain).join().includes(image.slice(40)), "--no-pictures: a wrapped picture in both the message and the saved session", question);
   const plots = await make(PLOTS, "plots.zip"), plotLog = said(await inside(plots.path)), preview = await look(await openFile(plots.path));
   ok(plots.files === 2 && asked.length === 2 && plotLog[0].params.text.includes("agentfile:files/77777777-chart-1-.png") && plotLog.some((e) => e.params.event?.text?.includes("agentfile:files/88888888-today-s.png")), "HTML picture names with parentheses and apostrophes, in a question and an answer", plotLog);
   ok(plotLog.find((e) => e.params.messages)?.params.messages[0] === plotLog[0].params.id, "an answer listed first in the export belongs to the earlier question", plotLog);
   ok(preview.first.startsWith("What is 2+2?") && preview.last.startsWith("Four."), "the preview ends with the answer", preview.last);
-  const re = await again("plots.zip", false);
+  const plotChat = await take(join(home, "plots.zip")), re = await again(plotChat);
   ok(re["files/77777777-chart-1-.png"]?.equals(PNG) && re["files/88888888-today-s.png"]?.equals(PNG) && said(re).some((e) => e.params.event?.text?.includes("agentfile:files/88888888-today-s.png")), "the answer keeps its own picture on export", Object.keys(re));
+  renameSync(join(plotChat.attachments, "88888888-today-s.png"), join(home, "removed.png"));
+  const missing = exportChat({ ...plotChat, out: join(home, "missing.zip") });
+  ok(missing.files === 1 && missing.left_out.some((s) => s.startsWith("1 attached file:")), "a deleted picture in an imported answer is counted as missing", missing.left_out);
   asked.length = 0;
   const away = await make(PLOTS, "no-site.zip", { env: { ...process.env, COCALC_API_URL: undefined } });
   ok(asked.length === 0 && away.files === 0 && away.left_out.some((s) => /2 pictures.*--site/.test(s)), "without the site's address both relative pictures are reported missing", away.left_out);
   const S = new URL(SITE);
   ok(blobsIn(`${SITE}@evil.example/blobs/a?uuid=${uu(1)} http://x@127.0.0.1:${site.port}/blobs/a?uuid=${uu(1)} //evil.example/blobs/a?uuid=${uu(1)} /blobs/../api?uuid=${uu(1)} /blobs/a?uuid=1`, S).every((b) => b.url.origin === S.origin && b.url.pathname.startsWith("/blobs/") && !b.url.username) && blobsIn(`/blobs/../api?uuid=${uu(1)} /blobs/a?uuid=1`, S).length === 0, "an address made to look like CoCalc's isn't");
+
+  // The same imported chat, first for me on another host, then for someone else.
+  await cli(home, "from-cocalc", "the.chat", "--thread", INCOMING, "--out", "incoming.zip");
+  const incoming = await take(join(home, "incoming.zip")), mine = await again(incoming), next = await take(incoming.out);
+  const graph = "66666666-graph.png", chunks = join(next.chat, "chunks");
+  const received = readdirSync(chunks).flatMap((f) => readFileSync(join(chunks, f), "utf8").trim().split("\n").map((l) => JSON.parse(l)));
+  const msg = received.find((e) => e.method === "chat.message" && e.params.author === "agent")?.params;
+  ok(mine["files/" + graph]?.equals(PNG) && !mine["log.jsonl"].includes(incoming.attachments) && msg?.from === "support-desk" && msg.text.includes(`![Graph](${join(next.attachments, graph)})`) && readFileSync(join(next.attachments, graph)).equals(PNG), "for me on a second host: another agent's message with its picture here", msg);
+  const copy = await again(incoming, true);
+  ok(copy["transcript.md"].includes("Check the list") && !Object.values(copy).join().includes("Is the list whole?") && !Object.keys(copy).some((n) => n.startsWith("files/")), "for someone else: neither the incoming message nor its picture", Object.keys(copy));
 
   // ================= nothing secret
   const env = readFileSync(join(home, "env"), "utf8"), argv = readFileSync(join(home, "argv"), "utf8");

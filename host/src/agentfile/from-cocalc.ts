@@ -132,7 +132,10 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
       names.set(id, name);
       return name;
     };
-    const withoutInline = (s: string) => o.pictures === false ? s.replace(/data:image\/[^,\s]+,[^\s)"'<>]+/gi, "[picture omitted]") : s;
+    // HTML allows line breaks throughout a quoted base64 address. Stop at the matching quote.
+    const withoutInline = (s: string) => o.pictures === false ? s
+      .replace(/(["'])data:image\/[^,\s"'<>]+;base64,[a-z0-9+/=\s]*\1/gi, "$1[picture omitted]$1")
+      .replace(/data:image\/[^,\s]+,[^\s)"'<>]+/gi, "[picture omitted]") : s;
     const words = async (s: unknown) => {
       const t = mask(withoutInline(typeof s === "string" ? s : ""));
       const to = new Map<string, string>();

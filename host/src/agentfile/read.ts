@@ -125,16 +125,18 @@ export async function unpack(o: Opened, to: Place, known: readonly string[] = []
   let seq = 0, cleared: number | undefined, chunk: string[] = [];
   const close = () => { if (chunk.length) put(join(to.chat, "chunks", `${pad(seq - chunk.length + 1)}-${pad(seq)}.jsonl`), chunk.join("\n") + "\n"); chunk = []; };
   const questions = new Map<string, string>();
+  // Only record paths resolved from this file, after naming them here. eventOf drops any
+  // list supplied by the file itself. Keep these with answers and incoming agent messages.
+  const relocate = (p: { text?: unknown; attached?: string[] }, remember: boolean) => {
+    if (typeof p.text !== "string" || !p.text.includes(FILE_REF)) return;
+    const attached = remember ? new Set<string>() : undefined;
+    p.text = p.text.replace(REFS, (m, rest, at, all) => here(m, rest, at, all, attached));
+    if (attached?.size) p.attached = [...attached];
+  };
   const add = (e: Event) => {
-    if (typeof e.params.text === "string") e.params.text = e.params.text.replace(REFS, here);
+    relocate(e.params, e.method === "chat.message" && e.params.author === "agent");
     const ev = e.params.event as { type: string; text?: string; attached?: string[]; picture?: { path: string } } | undefined;
-    // Only the paths resolved here can be shown in an answer or taken along when exported.
-    // eventOf drops any such list supplied by the file itself.
-    if (typeof ev?.text === "string" && ev.text.includes(FILE_REF)) {
-      const attached = new Set<string>();
-      ev.text = ev.text.replace(REFS, (m, rest, at, all) => here(m, rest, at, all, attached));
-      if (ev.type === "text_delta" && attached.size) ev.attached = [...attached];
-    }
+    if (ev) relocate(ev, ev.type === "text_delta");
     // (a picture it drew: only one that came with it)
     if (ev?.picture) { const p = ev.picture.path.replace(REFS, here); if (p !== ev.picture.path && !p.startsWith(FILE_REF)) ev.picture.path = p; else delete ev.picture; }
     const x = { seq: ++seq, t: e.t, method: e.method, params: { ...e.params, conversation: to.conversation } };
