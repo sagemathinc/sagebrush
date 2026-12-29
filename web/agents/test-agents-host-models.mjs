@@ -46,6 +46,7 @@ const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), asked = [];
 let left = 1.5, keysAsked = 0, deaf = false;
 const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (new URL(req.url).pathname.endsWith("/key")) { keysAsked++; await sleep(700); if (deaf) return new Response("busy", { status: 503 }); return Response.json({ data: { limit: 2, limit_remaining: left, usage: 2 - left, expires_at: null } }); }
+  if (req.method === "GET") return Response.json({ data: [] });
   asked.push({ auth: req.headers.get("authorization") });
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   return new Response(c({ role: "assistant", content: "Forty-two, says the model." }) + c({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
