@@ -539,13 +539,13 @@ try {
       ok("SF-list-cut", cut && whole, "a folder's list that isn't whole says so, and one that is doesn't", { cut, whole });
       await mouse(row(dir, M));
     });
-    await each("SF-copy-5200", "/many-copied", async (dir) => {
-      const t = await goes(dir, 5200, 5000, COPY, 240_000);
-      ok("SF-copy-5200", (await inHere(dir)) === 5200 && (await left(dir)) === 5200 && !(await asked()) && /^Copied/.test(t), "a folder of 5,200 files copied to another place: every file is there", [t, await inHere(dir), await left(dir)]);
+    await each("SF-copy-520", "/many-copied", async (dir) => {
+      const t = await goes(dir, 520, 500, COPY, 240_000);
+      ok("SF-copy-520", (await inHere(dir)) === 520 && (await left(dir)) === 520 && !(await asked()) && /^Copied/.test(t), "a folder of 520 files, whose list is cut at 500, copied to another place: every file is there", [t, await inHere(dir), await left(dir)]);
     });
-    await each("SF-move-5200", "/many-moved", async (dir) => {
-      const t = await goes(dir, 5200, 5000, CUT, 240_000);
-      ok("SF-move-5200", (await inHere(dir)) === 5200 && (await asked()) === 1 && (await left(dir)) === 0 && /^Moved/.test(t), "…and moved: every file is there before the original goes to the Trash", [t, await inHere(dir), await left(dir)]);
+    await each("SF-move-520", "/many-moved", async (dir) => {
+      const t = await goes(dir, 520, 500, CUT, 240_000);
+      ok("SF-move-520", (await inHere(dir)) === 520 && (await asked()) === 1 && (await left(dir)) === 0 && /^Moved/.test(t), "…and moved: every file is there before the original goes to the Trash", [t, await inHere(dir), await left(dir)]);
     });
     // (the folder in it that can't be had whole comes last: nothing is written before that's known)
     for (const [w, keys, no] of [["copy", COPY, /^Not copied: .*holds more/], ["move", CUT, /^Not moved: .*holds more/]]) await each(`SF-${w}-part`, `/part-${w}`, async (dir) => {
