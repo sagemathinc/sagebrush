@@ -51,7 +51,7 @@ const expDev = cfg.indexOf("...(dev ? { SyncDocProbe:"), expEnd = cfg.indexOf("\
 ok(envDev > 0 && envEnd > envDev && expDev > 0 && expEnd > expDev, "the config's two dev branches are where this test expects them");
 // (the delete probe: DEV's bucket is the one it names, and none of the probes' files names another site or bucket)
 ok(cfg.slice(envDev, envEnd).includes('CLOUD_BUCKET: bindings.r2({ name: "sagebrush-cloud-dev" })'), "DEV's CLOUD_BUCKET is sagebrush-cloud-dev");
-for (const f of ["dev-delete-probe.ts", "dev-delete-probe.mjs", "dev-volume-check.mjs"]) {
+for (const f of ["dev-delete-probe.ts", "dev-delete-probe.mjs", "dev-volume-check.mjs", "dev-trial-session.mjs", "dev-delete-trial.mjs"]) {
   const t = readFileSync(join(here, "../sync", f), "utf8").replace(/\\/g, "");
   ok(t.includes("dev.sagebrush.space") && !/(?<!dev\.)sagebrush\.space|sagebrush-cloud(?!-dev)/.test(t), `${f} names DEV's site and bucket only`);
 }
@@ -126,6 +126,12 @@ for (const name of ["SIGN_OUT_EVERYWHERE", "SYNC_E2E", "CLOUD_CLI", "CLOUD_CLI_J
 {
   const at = [...cfg.matchAll(/CLOUD_DELETES/g)].map((m) => m.index);
   ok(at.length === 1 && at[0] > envDev && at[0] < envEnd && /\n {14}CLOUD_DELETES: bindings\.text\("1"\),\n/.test(cfg), `the config names CLOUD_DELETES once, inside the dev env branch (${at.length} mention(s))`);
+}
+// (the notebook page's own sync, after an account's plan stops including it: a clock would delete the data where this is
+// "1", web/sync/env.ts lapsedDeletes. On nowhere until the owner's yes, and said so by a written "0", in every branch)
+for (const [file, n] of [["web/cloud/site/cloudflare.config.ts", 2], ["web/site/cloudflare.config.ts", 1]]) {
+  const text = readFileSync(join(root, file), "utf8"), all = text.match(/SYNC_LAPSED_DELETES/g)?.length ?? 0, off = text.match(/\n {14}SYNC_LAPSED_DELETES: bindings\.text\("0"\),\n/g)?.length ?? 0;
+  ok(all === n && off === n, `${file} has SYNC_LAPSED_DELETES ${n} time(s), each the text "0" (${all}, ${off})`);
 }
 // (the sweep of cloud volumes nothing was ever saved to: on nowhere, until the owner's yes)
 // (its name nowhere at all, a comment included: however it would be written, quoted or not)

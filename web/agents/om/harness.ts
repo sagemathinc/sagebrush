@@ -74,7 +74,7 @@ export type RunResult = {
   errors: string[];
   wallMs: number;
 };
-export type RunOpts = { maxSteps: number; maxTokens: number; temperature: number; signal: AbortSignal; onStep?: (s: Step) => void; schema?: object;
+export type RunOpts = { maxSteps: number; maxTokens: number; temperature?: number; signal: AbortSignal; onStep?: (s: Step) => void; schema?: object;
   /** the conversation before this message (a chat's earlier exchanges), between the system prompt and the message */
   history?: Msg[];
   /** the person's words sent while the work runs (a steer): taken before each model turn, said as theirs */
