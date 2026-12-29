@@ -123,7 +123,7 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
 // ================= a code item run on a copy
 {
   put(PLAN); ran = []; const was = readFileSync(FILE, "utf8");
-  reply = ({ board }) => ({ out: JSON.stringify({ items: board.nodes.map((n) => ({ id: n.id, status: "ok", stdout: n.id === "run2" ? "a line\n" : "", stderr: "", outputs: n.id === "run2" ? [{ type: "text/plain", text: "0" }] : [] })) }), err: "", late: false });
+  reply = ({ board }) => ({ out: JSON.stringify({ items: board.nodes.map((n) => ({ id: n.id, status: "ok", stdout: n.id === "c2" ? "a line\n" : "", stderr: "", outputs: n.id === "c2" ? [{ type: "text/plain", text: "0" }] : [] })) }), err: "", late: false });
   let r = await wb("run", { id: "c2" }); const x = ran[0];
   ok(!r.isError && /\[c2\] \(Sage\) was run on a copy, after the 1 before it; the whiteboard isn't changed\. Its output:\na line\n0$/.test(r.text), "its output, after the code before it", r.text);
   ok(x.args.slice(0, 2).join() === "board,run" && x.board.mode === "sage" && x.board.nodes.map((n) => n.code).join() === "E = EllipticCurve([0,-1]),E.rank()" && x.cwd === x.at && !existsSync(x.cwd) && readFileSync(FILE, "utf8") === was && !readdirSync(tmp).length, "in a folder of its own, gone after; the whiteboard isn't touched", x);
@@ -155,6 +155,82 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   r = await going; reply = null;
   ok(r.isError && /stopped/.test(r.text) && ended.join() === "o1" && !readdirSync(tmp).length, "the person's Stop ends the run too", [r.text, ended]);
 }
+// The caller can act on a refusal only if its answer really gave the new words.
+{
+  const O = openTools("reader", { cwd: join(home, "work"), strict: () => true, secrets: () => [], hostDir: dir, boards });
+  const call = (name, a = {}, signal = new AbortController().signal) => O.call("whiteboard_" + name, { path: "plan.board.json", ...a }, signal);
+  put({ nodes: [{ id: "a", text: "old" }] });
+  await call("read");
+  put({ nodes: [{ id: "a", text: "new words\nsecond line" }] });
+  const r = await call("change", { id: "a", text: "mine" });
+  ok(r.isError && r.text.includes("new words\nsecond line") && get().nodes[0].text.startsWith("new words"), "an open model sees the whole changed text", r.text);
+  for (const stage of ["write:placed", "drop:done"]) {
+    const adding = stage === "write:placed";
+    put({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ from: "a", to: "b" }, { from: "a", to: "b" }] });
+    await call("read");
+    let fired = false;
+    place.race = (s) => { if (!fired && s === stage) { fired = true; put({ ...get(), title: "ours too" }); } };
+    try { await (adding ? call("add", { kind: "note", text: "once" }) : call("delete", { ids: ["a->b"] })); }
+    finally { place.race = () => {}; }
+    const d = get();
+    ok(fired && d.title === "ours too" && (adding ? d.nodes.length === 3 : d.edges.length === 1), "a save after " + stage + " never applies a step twice", d);
+  }
+  put({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ from: "a", to: "b" }, { from: "a", to: "b" }] });
+  await call("read");
+  place.race = (s) => { if (s === "write:before-capture") { place.race = () => {}; put({ ...get(), edges: get().edges.slice(1) }); } };
+  const result = await call("delete", { ids: ["a->b"] });
+  ok(result.isError && get().edges.length === 1, "a retry never deletes an identical successor", result);
+  const stop = new AbortController();
+  place.race = (s) => { if (s === "write:before-capture") { place.race = () => {}; put({ nodes: [], title: "typed" }); setTimeout(() => stop.abort(), 5); } };
+  const stopped = await call("add", { text: "late" }, stop.signal);
+  ok(stopped.isError && stop.signal.aborted && !get().nodes.length, "Stop during the retry leaves the saved board alone", stopped);
+}
+{
+  const chat = "twice", call = (name, a) => wb(name, a, chat);
+  noTrash();
+  put({ pages: [{ nodes: [{ id: "a", text: "new" }] }, { nodes: [{ id: "a", text: "old" }] }] });
+  await call("read");
+  const d = get(); d.pages[1].nodes[0].text = "new"; put(d);
+  const first = await call("delete", { page: 2, ids: ["a"] });
+  await call("read");
+  const second = await call("delete", { page: 2, ids: ["a"] });
+  ok(first.isError && !second.isError && trash().some((t) => canon(JSON.parse(t.text)) === canon(d)), "equal words on two pages need separate reads and a backup before deletion", [first, second]);
+  noTrash();
+  place.race = (s) => { if (s === "write:before-capture") { place.race = () => {}; put({ nodes: [], title: "typed" }); setTimeout(() => boards.stop(chat), 5); } };
+  const stopped = await call("add", { kind: "note", text: "late" });
+  ok(stopped.isError && !get().nodes.length, "an end to the turn cancels retries without a signal too", stopped);
+}
+{
+  const chat = "restored", call = (name, a) => wb(name, a, chat);
+  noTrash(); put({ nodes: [{ id: "a", text: "A" }, { id: "b", text: "B" }] });
+  await call("read");
+  await call("delete", { ids: ["a"] });
+  const back = place.restore(trash()[0].id);
+  const r = await call("delete", { ids: ["b"] });
+  ok(!r.isError && trash().some((t) => node(JSON.parse(t.text), "b")?.text === "B"), "after a restore, a fresh copy before deleting the next note", r.text);
+  rmSync(back.path);
+  noTrash();
+  put({ nodes: [{ id: "n", text: "a" }] });
+  await call("read"); await call("change", { id: "n", text: "b" });
+  put({ ...get(), steps: [{ focus: "n", say: "new tour words" }] });
+  const first = await call("delete", { ids: ["n"] });
+  await call("read"); const second = await call("delete", { ids: ["n"] });
+  ok(first.isError && !second.isError && trash().some((t) => t.text.includes("new tour words")), "new tour narration is read and backed up before removal", [first, second]);
+  noTrash();
+  put({ nodes: [{ id: "a", text: "A" }, { id: "a", text: "B" }] });
+  const rev = /revision (sha256:[0-9a-f]+)/.exec((await T.call(chat, "read", { path: P })).text)[1];
+  const fix = await T.call(chat, "edit", { path: P, old_string: '"id":"a","text":"B"', new_string: '"id":"b","text":"B"', expected_revision: rev });
+  ok(!fix.isError && node(get(), "b")?.text === "B", "a revision-checked repair of a repeated id", fix.text);
+  const seed = "1".repeat(64);
+  put({ seed, nodes: [{ id: "roll", code: "import random\nprint(random.random())" }] });
+  ran = []; reply = () => ({ out: '{"items":[{"id":"roll","status":"ok","stdout":"1"}]}', err: "" });
+  const run = await call("run", { id: "roll" }); reply = null;
+  ok(!run.isError && ran[0]?.board.seed === seed && ran[0]?.board.nodes[0].id === "roll", "the copy keeps the seed and cell key used by board run", ran[0]);
+  const huge = JSON.stringify({ nodes: [{ id: "a", text: "hi" }], padding: "" });
+  put(huge.replace('""', '"' + "x".repeat((16 << 20) - 16 - huge.length) + '"'));
+  const big = await call("add", { kind: "note", text: "too far" });
+  ok(big.isError && get().nodes.length === 1 && !(await call("read")).isError, "an addition cannot make the file too big to read", big.text.slice(0, 180));
+}
 // ================= the assembled host has them, and says so
 {
   const H = startHost({ dir: join(home, "h2"), name: "lab", home, work: join(home, "work"), origins: ["http://127.0.0.1:1"], site: "http://127.0.0.1:1", given: {}, log: () => {} });
@@ -166,6 +242,35 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
 
 // ================= at random: a person with the whiteboard open, a Claude and an open model
 const words = (text) => text.match(/\bp\d+z\b/g) ?? [];
+// Count only words recoverable from disk at the end, never the person's old view.
+// Each round starts from the last save. Sometimes the agent acts on an out-of-date read.
+{
+  let seed = 1741, deleted = 0;
+  const pick = (n) => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) >>> 8) % n;
+  const written = [], word = () => { const w = `p${written.length}z`; written.push(w); return w; };
+  noTrash(); put({ nodes: [], steps: [] });
+  for (let i = 0; i < 36; i++) {
+    const id = `p${i}`, chat = "saved";
+    const start = get(); start.nodes.push({ id, text: word() }); put(start);
+    await wb("read", {}, chat);
+    await wb("change", { id, text: "A suggestion" }, chat);
+    const board = get();
+    board.steps.push({ focus: id, say: word() });
+    if (pick(3) === 0) board.nodes[0].text += " " + word();
+    put(board);
+    if (pick(2)) await wb("read", {}, chat);
+    if ((await wb("delete", { ids: [id] }, chat)).isError) {
+      await wb("read", {}, chat);
+      await wb("delete", { ids: [id] }, chat);
+    }
+    if (!get().nodes.length) deleted++;
+    else break;
+  }
+  const saved = new Set(words([readFileSync(FILE, "utf8"), ...trash().map((t) => t.text)].join(" ")));
+  const missing = written.filter((w) => !saved.has(w));
+  ok(deleted === 36 && !missing.length, "random saves in turns: every word the person wrote remains on the board or in the Trash", { deleted, missing });
+  noTrash();
+}
 async function random(seed) {
   let fine = true; const sure = (c, what, detail) => { if (!c && fine) ok(fine = false, `seed ${seed}: ${what}`, detail); };
   let x = seed * 7919 + 17; const rnd = (n) => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return (x >>> 8) % n; }, pick = (l) => l[rnd(l.length)];

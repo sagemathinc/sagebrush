@@ -6,7 +6,7 @@
 // and the board always opens.   bun web/agents/om/test-om-whiteboard.mjs   (SEEDS=n, SEED=one)
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, missedNotice } from "./file-tools.ts";
 import * as whiteboards from "./whiteboard-tools.ts";
-import { deleteFrom, parseBoard } from "../../board/agent-ops.ts";
+import { deleteFrom, parseBoard, readBoard } from "../../board/agent-ops.ts";
 import { cleanDoc, layout, pageView } from "../../board/doc.ts";
 import { takeIn } from "../../board/take.ts";
 import { RESULT_MAX } from "./harness.ts";
@@ -49,6 +49,73 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(FILE_TOOLS_LEAN.filter((t) => t.name.startsWith("whiteboard_")).length === 3, "a small model has three of them");
   console.log(`descriptions: ${own.reduce((n, t) => n + t.doc.length, 0)} characters; with their fields as JSON ${size(own)}; lean ${size(FILE_TOOLS_LEAN.filter((t) => t.name.startsWith("whiteboard_")))}`);
 }
+// A read belongs to a file, page and item, with all its fields as they were then.
+{
+  const T = agent();
+  put({ nodes: [{ id: "m", text: "Caption", code: "print(1)" }] });
+  await T("read");
+  put({ nodes: [{ id: "m", code: "print(1)" }] });
+  const c = await T("change", { id: "m", text: "New caption" });
+  ok(c.isError && node(get(), "m").code === "print(1)", "removing a caption cannot turn its edit into a code edit", c.text);
+  put({ pages: [{ id: "one", nodes: [{ id: "a", text: "new" }] }, { id: "two", nodes: [{ id: "a", text: "old" }] }] });
+  await T("read");
+  const d = get(); d.pages[1].nodes[0].text = "new"; put(d);
+  const p = await T("delete", { ids: ["a"], page: 2 });
+  ok(p.isError && get().pages[1].nodes.length, "reading the same words on another page is not enough", p.text);
+  put({ nodes: [{ kind: "ask", id: "q", input: "text", text: "Why?", answer: "old" }] });
+  await T("read");
+  const q = get(); q.nodes[0].answer = "a new answer"; put(q);
+  const a = await T("delete", { ids: ["q"] });
+  ok(a.isError && a.text.includes("a new answer") && get().nodes.length, "the new answer is shown before deletion", a.text);
+  put({ nodes: [{ id: "a", text: "one" }, { id: "[a]", text: "two" }] });
+  await T("read"); await T("change", { id: "[a]", text: "second" });
+  ok(get().nodes.map((n) => n.text).join() === "one,second", "an id with brackets names exactly that item", get());
+  const label = "x".repeat(2 * RESULT_MAX) + "tail";
+  put({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ from: "a", to: "b", label }] });
+  const id = "a->b", start = await T("read", { id }), change = await T("change", { id, text: "new" }), drop = await T("delete", { ids: [id] });
+  ok(!start.text.includes("tail") && change.isError && drop.isError && get().edges[0].label === label, "a cut arrow is neither replaced nor deleted", change.text.slice(0, 120));
+  let part = start;
+  for (let i = 0; i < 10; i++) { const at = /read on with offset (\d+)/.exec(part.text); if (!at) break; part = await T("read", { id, offset: Number(at[1]) }); }
+  ok(part.text.includes("tail") && !(await T("change", { id, text: "new" })).isError, "once the rest is read the label can be changed", part.text.slice(-120));
+  for (const value of ["9007199254740993", "1e400"]) {
+    const raw = '{"nodes":[{"id":"n"}],"extra":' + value + '}';
+    put(raw); const r = await T("change", { id: "n", x: 1, y: 2 });
+    ok(r.isError && dec.decode(f.get(FILE)) === raw, "leaves a number it cannot keep exactly: " + value, r.text);
+  }
+  for (const [i, content] of ['{"version":2,"nodes":[]}', '{"nodes":[{"id":"n"},{"id":"n"}]}'].entries()) {
+    const path = "/invalid" + i + ".board.json", result = await fileTools({ author: () => author, locations: () => [L], may: () => may, whiteboards: async () => whiteboards }).call("write", { path: "browser:" + path, content });
+    ok(!f.has(path) && result.isError && /would|version|two items/.test(result.text), "refuses a board the editor would reject: " + i, result.text);
+  }
+}
+{
+  const T = agent(), id = "longer";
+  put({ nodes: [{ id, text: "x".repeat(1006000) + "last word" }] });
+  let offset = 0, result;
+  for (let i = 0; i < 250; i++) {
+    result = await T("read", { id, offset });
+    const next = Number(/read on with offset (\d+)/.exec(result.text)?.[1]);
+    if (!(next > offset)) break;
+    offset = next;
+  }
+  ok(!result.isError && result.text.endsWith("last word") && !(await T("change", { id, text: "shorter" })).isError, "a note can be read to the end beyond a million characters", result.text.slice(-100));
+  const pair = { from: "a", to: "b", label: "link" };
+  put({ nodes: [{ id: "a" }, { id: "b" }], edges: [pair, pair] });
+  await T("read");
+  between = () => put({ ...get(), edges: [pair] });
+  const r = await T("delete", { ids: ["a->b"] });
+  ok(r.isError && get().edges.length === 1, "a retry cannot take the next identical arrow", r.text);
+}
+{
+  const T = agent();
+  put({ nodes: [{ id: "q", kind: "ask", input: "check", text: "Agree?", answer: true, note: "yes" }] });
+  await T("read");
+  const d = get(); d.nodes[0].note = "Only on weekdays."; put(d);
+  const r = await T("delete", { ids: ["q"] });
+  ok(r.isError && r.text.includes("Only on weekdays.") && get().nodes.length, "the person's note beside an answer must be shown too", r.text);
+  put({ nodes: [], extra: "x".repeat(7999950) });
+  const add = await T("add", { kind: "note", text: "just enough to go over" });
+  ok(add.isError && !get().nodes.length, "a browser addition cannot leave an unreadable board", add.text);
+}
 // ---- read
 {
   put(PLAN);
@@ -90,7 +157,9 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   let visits = 0;
   const nodes = Array.from({ length: 5000 }, (_, i) => ({ get id() { visits++; return String(i); }, x: i, y: 0 }));
   const ids = Array.from({ length: 2500 }, (_, i) => String(2 * i)), d = { nodes, edges: [{ from: "0", to: "1" }, { from: "1", to: "3" }] };
-  deleteFrom(d, { ids }, new Set());
+  const seen = new Map(); readBoard(d, {}, seen, 1_000_000);
+  visits = 0;
+  deleteFrom(d, { ids }, seen, 6000);
   ok(d.nodes.length === 2500 && d.nodes.every((n, i) => n.id === String(2 * i + 1)) && d.edges.length === 1 && d.edges[0].from === "1" &&
     visits < 20 * 5000, "deleting 2500 of 5000 items looks up their ids in a few passes", { visits });
 }

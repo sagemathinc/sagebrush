@@ -268,6 +268,19 @@ try {
   ok("W-closed-tt", its.some((x) => /before the change by “/.test(x)) && its.some((x) => /changed by “/.test(x)), "…and its TimeTravel has them, before and after, with the agent's name", its);
   await goTo(0); ok("W-closed-first", await B.ev(`/Worth keeping/.test(window.board.el.textContent)`), "…the first as it was before the agent came");
 
+  await make("/roll.board.json", { mode: "python", seed: "1".repeat(64), nodes: [{ id: "roll", code: "import random\nprint(random.random())" }] });
+  r = await work({ whiteboard_run: { path: "browser:/roll.board.json", id: "roll" } });
+  ok("W-seed", r[0].includes("0.9164642836245501"), "the copy draws the same first number as board run", r[0]);
+  await make("/scope.board.json", { mode: "python", nodes: [{ id: "a", code: "_t = 42" }, { id: "b", code: "print(_t)" }] });
+  r = await work({ whiteboard_run: { path: "browser:/scope.board.json", id: "b" } });
+  ok("W-local", /NameError/.test(r[0]), "a name starting with an underscore belongs to one code item", r[0]);
+  await make("/extra.board.json", { nodes: [{ id: "a", text: "Still here", type: "note" }, { id: "b", text: "Other" }] });
+  const other = "browser:/extra.board.json";
+  r = await work({ whiteboard_read: { path: other } }, { whiteboard_delete: { path: other, ids: ["a"] } });
+  await show(await refOf("/extra.board.json"), 1);
+  await bar(); await goTo(0);
+  ok("W-extension", /Deleted/.test(r[1]) && await B.ev(`/Still here/.test(window.board.el.textContent)`), "the version before deletion has the note even with a type field", r);
+
   // Refuse the version before an agent's edit, in the transaction that would save it.
   {
     const path = "/refused.board.json", address = "browser:" + path;

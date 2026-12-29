@@ -73,8 +73,8 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
 const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) => files.filter((f) => { try { const r = resolve(f.address); return mayUse(chat, r.loc, r.path) !== "off"; } catch { return false; } });
 /** notebook_check's code cells for Claude or Codex in the browser (page/linux.ts): run on a copy by the chunk's runner,
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
-export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
-  (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal, mode), () => null);
+export const runCellsHere = (...args: Parameters<Chunk["runCells"]>) =>
+  (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(...args), () => null);
 /** My files as Claude's or Codex's Linux has them (page/linux.ts), in the same chunk. */
 export const linuxCloudHere = (...a: ConstructorParameters<Chunk["LinuxCloud"]>) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => new c.LinuxCloud(...a));

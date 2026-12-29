@@ -57,9 +57,9 @@ What's open is worked out from the log (`src/chats/questions.ts`), so nothing el
 
 The whiteboard tools are in `src/tools/whiteboard-tools.ts`. They are the ones an agent in the browser has: the same names, the same words and the same code (`web/board/agent-ops.ts`).
 
-- A step is made only over the version it was read from. If the person saves the whiteboard in between, the step is made again in what is there now.
-- A text is changed or deleted only by a conversation that was shown it as it is now. Otherwise the agent gets the text, and nothing is changed.
-- Before a step takes away something the conversation didn't write itself, the whiteboard as it was goes to the host's Trash, called "NAME (before an agent's change)". One copy covers all that is in it. A restore puts it beside the whiteboard.
+- A step is made only over the version it was read from. If the person saves first, an uncommitted step can be tried again. An arrow’s number can change, so an edit by arrow id requires a fresh read after a conflict. A step that may already have been saved is never retried automatically.
+- The conversation must have seen each affected item as it is now, on that page of that file. Otherwise the agent gets the current words or directions for reading them in full. A cut answer gives no permission to change the item.
+- Before a step takes away something the conversation didn't write itself, the whiteboard as it was goes to the host's Trash, called "NAME (before an agent's change)". One copy covers what it contains while it remains in Trash. After a restore or an empty Trash, the next removal needs a new copy.
 - What the format doesn't know stays in the file as it is.
 - `write` and `edit` refuse a whiteboard that's there already, and one that wouldn't open. One that is damaged can be repaired with them.
 - Code runs as a notebook's does in `notebook_check`: the same limits, not for an agent that is held back, and nothing of the run is kept.

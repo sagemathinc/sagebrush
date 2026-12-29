@@ -87,7 +87,7 @@ export type FileToolsDeps = {
   /** notebook_check's code cells run on a copy, in order, in the notebook's language (`mode`, as nbformat.js modeOf has
    *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
    *  aren't run */
-  runCells?(cells: string[], signal?: AbortSignal, mode?: string): Promise<CellRun[] | null>;
+  runCells?(cells: string[], signal?: AbortSignal, mode?: string, board?: { keys: string[]; seed: string }): Promise<CellRun[] | null>;
   /** the places Files shows that this chat may not read, by their labels, and how the person opens them to it */
   closed?(): { labels: string[]; how: string };
 };
@@ -314,7 +314,12 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
   /** A notebook's saved plots, numbered from its first cell on. */
   const plotsOf = (r: Resolved, bytes: Uint8Array) => notebookPlots(nameOf(r.path), ipynbOf(r, bytes)).flatMap((c) => c.plots.map((p) => ({ cell: c.line.slice("+++ id=".length), p }))).map((x, i) => ({ ...x, n: i + 1 }));
 
-  const notABoard = (r: Resolved, now: unknown) => { if (now && kindOf(r.path) === "board") throw new EditError(d.whiteboardLean === "none" ? `${r.shown} is a whiteboard, and it's there already. With this small context you can't change one. Nothing was written: tell the person, or write another whiteboard under another name.` : `${r.shown} is a whiteboard, and it's there already: change it item by item. Nothing was written. whiteboard_read shows its items by their ids; whiteboard_add adds one, whiteboard_change changes or moves one${d.whiteboardLean ? "" : ", whiteboard_delete deletes"}. (Another whiteboard: write it under another name.)`); };
+  const notABoard = async (r: Resolved, now: { bytes: Uint8Array } | null) => {
+    if (!now || kindOf(r.path) !== "board") return;
+    const tools = await d.whiteboards?.();
+    if (tools && !tools.opensAsBoard(asUtf8(now.bytes))) return;
+    throw new EditError(d.whiteboardLean === "none" ? `${r.shown} is a whiteboard, and it's there already. With this small context you can't change one. Nothing was written: tell the person, or write another whiteboard under another name.` : `${r.shown} is a whiteboard, and it's there already: change it item by item. Nothing was written. whiteboard_read shows its items by their ids; whiteboard_add adds one, whiteboard_change changes or moves one${d.whiteboardLean ? "" : ", whiteboard_delete deletes"}. (Another whiteboard: write it under another name.)`);
+  };
 
   const run: Record<string, (a: Record<string, unknown>, signal?: AbortSignal) => Promise<string | ToolOut>> = {
     async volumes() {
@@ -389,7 +394,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (r.a.lines) throw new EditError(notALine(r));
       const by = mustWrite(r);
       const now = await current(r);
-      notABoard(r, now);
+      await notABoard(r, now);
       checkRevision(r.shown, now?.rev ?? null, a.expected_revision, { mayOverwrite: false });
       if (now) {
         // (a notebook the plain form can't give back exactly is never replaced through it, as it's never read in it)
@@ -426,7 +431,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (a.expected_revision === undefined || a.expected_revision === null || a.expected_revision === "") throw new EditError(`give expected_revision: the revision read gave for ${r.shown}`);
       const by = mustWrite(r);
       const now = await current(r);
-      notABoard(r, now);
+      await notABoard(r, now);
       checkRevision(r.shown, now?.rev ?? null, a.expected_revision, { mayOverwrite: true });
       if (!now) throw new EditError(`${r.shown} isn't there`);
       if (!isNotebook(r.path) && !isText(now.bytes)) throw new EditError(`${r.shown} is a binary file: it can't be edited as text`);
@@ -443,6 +448,11 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         if (same) throw new EditError(`${r.shown}: that edit changes no cell (only read-only text: the head line or an output comment). Nothing was written.`);
       }
       mustHaveRead(r, now.rev);
+      if (kindOf(r.path) === "board") {
+        const tools = await d.whiteboards?.();
+        if (!tools) throw new EditError("This page couldn't load the whiteboard tools. Nothing was written.");
+        try { tools.parseBoard(next); } catch (e) { throw new EditError(`${r.shown}: ${said(e)}. Nothing was written.`); }
+      }
       const bytes = toBytes(r, next, now.bytes);
       live(signal, r);
       const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);

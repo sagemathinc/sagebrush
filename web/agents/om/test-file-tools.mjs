@@ -94,6 +94,15 @@ ok(r.isError && /bare path/.test(r.text), "a bare path: refused, saying what to 
   ok(now?.title === "Fermat" && now.nodes?.length === 3 && now.nodes[2].text === "$$x^n + y^n = z^n$$" && now.edges?.length === 1, "its own tools change the title and add a formula, keeping the previous items and arrow", now);
 }
 
+{
+  const raw = '{"nodes":[{"id":"a","text":"first"},{"id":"a","text":"other"}]}';
+  const L = stand("browser", { name: "browser" }, { "/broken.board.json": raw }, { kind: "browser" });
+  const t = fileTools({ ...AS, locations: () => [L], may: () => "write", whiteboards: () => import("./whiteboard-tools.ts") });
+  const path = "browser:/broken.board.json", rev = revOf((await t.call("read", { path })).text);
+  const fix = await t.call("edit", { path, old_string: '"a","text":"other"', new_string: '"b","text":"other"', expected_revision: rev });
+  ok(!fix.isError && JSON.parse(L.now("/broken.board.json")).nodes[1].id === "b", "a revision-checked edit can repair a repeated item id", fix.text);
+}
+
 // ---- read
 r = await call("read", { path: "browser:/notes.md" });
 const rev1 = revOf(r.text);

@@ -163,7 +163,7 @@ class Interp {
     });
   }
   /** Runs `code`, at most `ms` once the interpreter has started (`startMs` for that): its output, figures and error. */
-  async exec(code: string, ms: number, signal?: AbortSignal, wrote: Map<string, Uint8Array | null> | null = null, startMs = START_MS): Promise<Ran> {
+  async exec(code: string, ms: number, signal?: AbortSignal, wrote: Map<string, Uint8Array | null> | null = null, startMs = START_MS, cell?: { cell: string; mangle: boolean; seed: string }): Promise<Ran> {
     const k = this.kernel();
     const why = this.primed !== k.generation ? await this.begin(k, startMs, signal) : null;
     if (why !== null || signal?.aborted) return { text: why ?? NOT_RUN, error: true, images: 0, stopped: true };
@@ -176,7 +176,7 @@ class Interp {
       const timer = setTimeout(() => { stopped = true; sink.out += (limit = `\n[stopped: the ${ms / 1000} s limit]`); k.interrupt(); }, ms);
       const onAbort = () => { stopped = true; k.interrupt(); };
       signal?.addEventListener("abort", onAbort);
-      k.execute(code, { mode: this.mode }, {
+      k.execute(code, { mode: this.mode, ...cell }, {
         start() {},
         out(t: string, _err?: boolean, is?: { exception?: { ename?: unknown; evalue?: unknown } }) { sink.out += t; if (is?.exception) sink.failed = { text: t, name: String(is.exception.ename ?? ""), message: String(is.exception.evalue ?? "") }; },
         display(bundle: Record<string, unknown>) {
@@ -319,7 +319,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
 /** notebook_check's code cells, run in order on a fresh interpreter in the notebook's language (`mode`: "python",
  *  "sage", "magma", "matlab" or "r"; as the notebook runs them, nothing more loaded) in a scratch folder: each cell's
  *  result; its files never kept; at most CELL_MS a cell and CHECK_MS for all (the rest said not run). */
-export function runCells(cells: string[], signal?: AbortSignal, mode = "python"): Promise<CellRun[]> {
+export function runCells(cells: string[], signal?: AbortSignal, mode = "python", board?: { keys: string[]; seed: string }): Promise<CellRun[]> {
   return serial<CellRun[]>(async () => {
     const py = new Interp(mode);
     try {
@@ -330,7 +330,15 @@ export function runCells(cells: string[], signal?: AbortSignal, mode = "python")
         const left = CHECK_MS - (Date.now() - t0);
         if (signal?.aborted || left <= 0) { out.push({ ok: false, error: signal?.aborted ? "not run: stopped" : `not run: the check's ${CHECK_MS / 1000} s limit` }); continue; }
         if (!code.trim()) { out.push({ ok: true }); continue; }
-        const r = await py.exec(code, Math.min(CELL_MS, left), signal, null, Math.min(START_MS, left));
+        // Match board run: underscore names belong to a cell, whose random
+        // stream is keyed by its original id, even on a copy.
+        let cell;
+        if (board) {
+          const key = board.keys[out.length], data = new TextEncoder().encode(`${board.seed}:${key}`);
+          const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+          cell = { cell: key, mangle: true, seed: Array.from(hash, (x) => x.toString(16).padStart(2, "0")).join("") };
+        }
+        const r = await py.exec(code, Math.min(CELL_MS, left), signal, null, Math.min(START_MS, left), cell);
         out.push(r.error ? { ok: false, error: endOf(r), text: clip(r.text) } : { ok: true, ...(r.text.trim() ? { text: clip(r.text) } : {}) });
       }
       return out;

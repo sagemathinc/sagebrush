@@ -118,5 +118,14 @@ const texts = (h) => { const v = h.versions(); return v.length ? J(h.docAt(v[v.l
   check(!bad, `5. the fuzz: no board version changes an item its tab didn't type (${seeds} seeds from ${first}, ${steps} steps)` + (bad ? ": " + J(bad) : ""));
 }
 
+{
+  const store = new MemoryPatchStore(), h = await new BoardHistory(mod, store).init();
+  const original = { nodes: [{ id: "a", type: "note", text: "hello", parent: "memo", pos: "extra", page: "outside", more: null, __boardFields: "private", children: ["extra"] }] };
+  h.record(original, { noVersions: true });
+  await tick();
+  const n = h.docAt(h.versions()[0].time).nodes[0];
+  check(n?.text === "hello" && n.type === "note" && n.parent === "memo" && n.pos === "extra" && n.page === "outside" && n.more === null && n.__boardFields === "private" && n.children?.[0] === "extra", "item extensions do not replace TimeTravel fields");
+  h.close();
+}
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

@@ -27,6 +27,7 @@ import { wasKilled } from "../tools.ts";
 import { agentEnv } from "../turn.ts";
 import { editKeepsCells, looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
 import type { ToolOut, ToolSpec, Tools } from "./pi.ts";
+import { EditError } from "../../files/edit.ts";
 import { errText } from "./words.ts";
 
 const S = { type: "string" }, I = { type: "integer" };
@@ -123,7 +124,9 @@ export function openTools(chat: string, o: OpenToolsOptions): Tools {
           case "whiteboard_read": case "whiteboard_add": case "whiteboard_change": case "whiteboard_delete": case "whiteboard_run": {
             const p = pathFor(args.path, o.cwd, o.strict(), o.hostDir), b = o.boards!, stop = () => b.stop(chat);
             signal.addEventListener("abort", stop, { once: true });
-            try { return { text: await b.call(name, chat, args, { abs: p, addr: p }, READ_OUT) }; } finally { signal.removeEventListener("abort", stop); }
+            try { return { text: await b.call(name, chat, args, { abs: p, addr: p }, READ_OUT, signal) }; }
+            catch (e) { if (e instanceof EditError) return { text: e.message, isError: true }; throw e; }
+            finally { signal.removeEventListener("abort", stop); }
           }
           default: return await o.table!.call(chat, name, args);
         }
@@ -264,6 +267,8 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   if (nb !== null && !kept) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
   if (nb !== null) text = notebookFromText(nameOf(p), next, raw, kept!);
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
+  const problem = notByWrite(p, p, null, text);
+  if (problem) return { text: problem, isError: true };
   put(p, text);
   return { text: `Edited ${p} (revision ${revOf(text)})` };
 }

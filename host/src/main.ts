@@ -396,7 +396,7 @@ export function startHost(o: HostOptions) {
       show: (chat, e) => chats!.inTurn(chat, e), onProcess: running.onProcess,
     });
     // (a whiteboard item by item, by the same tools as an agent in the browser)
-    boards = new HostWhiteboards({ place, run: () => checks, held: heldBack });
+    boards = new HostWhiteboards({ place, run: () => checks, held: heldBack, editStillLive: (chat) => chats!.editStillLive(chat) });
     registerWhiteboardTools(tools, boards, fileTools);
     // (the person's terminals, for their paired browsers only: no agent's tool opens one)
     terms = new Terms({ place, log, signIn: (a, id) => (AGENT_KINDS.includes(a as AgentKind) ? accounts.signIn(a as AgentKind, id) : null), signInEnded: (a, id) => void accounts.refresh(a as AgentKind, id).then((ok) => { if (ok) chats?.signedIn(a); }) });

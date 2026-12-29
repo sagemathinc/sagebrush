@@ -64,14 +64,39 @@ const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 // (equal records: the same JSON, whatever the order of their keys)
 export const canon = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v));
 
+// A file may use the same field names as TimeTravel. Keep those fields
+// beside the record, never in its key or its place in the tree. Older records
+// without the extra fields need no translation.
+const EXTRA = "__boardFields";
+function recordFields(data: any, reserved: string[]) {
+  const extra: [string, unknown][] = [];
+  for (const key of Object.keys(data)) {
+    if (key === EXTRA || reserved.includes(key) || data[key] === null || (SCHEMA.stringCols.includes(key) && Array.isArray(data[key]))) {
+      extra.push([key, data[key]]);
+    }
+  }
+  if (!extra.length) return data;
+  const copy = { ...data };
+  for (const [key] of extra) delete copy[key];
+  copy[EXTRA] = { version: 1, fields: extra };
+  return copy;
+}
+function fileFields(data: any) {
+  const extra = data[EXTRA]?.version === 1 && data[EXTRA].fields;
+  if (!Array.isArray(extra) || !extra.length || !extra.every((e: any) => Array.isArray(e) && e.length === 2 && typeof e[0] === "string")) return data;
+  const { [EXTRA]: _, ...rest } = data;
+  return { ...rest, ...Object.fromEntries(extra) };
+}
+
 /** A board as records. */
 export function toRecords(d: BoardDoc): any[] {
   const { format: _f, version: _v, tools: _t, pages, nodes, edges, ...meta } = d;
-  const out: any[] = [{ type: "doc", page: "", id: "", ...meta, ...(pages?.length ? { paged: true } : {}) }];
+  const out: any[] = [{ type: "doc", page: "", id: "", ...recordFields(meta, ["type", "page", "id", "paged"]), ...(pages?.length ? { paged: true } : {}) }];
   const page = (p: BoardPage, pid: string) => {
     const walk = (list: DocNode[], parent: string) => list.forEach((n, pos) => {
-      const { children, ...rest } = n as any;
-      out.push({ type: "item", page: pid, ...rest, id: n.id, parent, pos });
+      const { id, ...rest } = n as any;
+      if (n.kind === "group") delete rest.children;
+      out.push({ type: "item", page: pid, ...recordFields(rest, ["type", "page", "parent", "pos"]), id, parent, pos });
       if (n.kind === "group") walk(n.children, n.id);
     });
     walk(p.nodes ?? [], "");
@@ -80,7 +105,7 @@ export function toRecords(d: BoardDoc): any[] {
       // (its ends, and which of those between them: unambiguous whatever the ids hold, CORR-3D2-3)
       const k = JSON.stringify([e.from, e.to]), c = (seen.get(k) ?? 0) + 1;
       seen.set(k, c);
-      out.push({ type: "edge", page: pid, ...e, id: JSON.stringify([e.from, e.to, c]), pos });
+      out.push({ type: "edge", page: pid, ...recordFields(e, ["type", "page", "id", "pos"]), id: JSON.stringify([e.from, e.to, c]), pos });
     });
   };
   if (pages?.length) {
@@ -90,7 +115,7 @@ export function toRecords(d: BoardDoc): any[] {
       const { nodes: _n, edges: _e, id, ...rest } = p as any;
       let pid = id ?? `#${i}`;
       if (id == null) while (taken.has(pid)) pid += "#";
-      out.push({ type: "page", page: pid, ...rest, ...(id == null ? { anon: true } : /^#\d+#*$/.test(id) ? { anon: false } : {}), id: "", pos: i });
+      out.push({ type: "page", page: pid, ...recordFields(rest, ["type", "page", "anon", "pos"]), ...(id == null ? { anon: true } : /^#\d+#*$/.test(id) ? { anon: false } : {}), id: "", pos: i });
       page(p, pid);
     });
   } else page({ nodes, edges } as BoardPage, "");
@@ -103,7 +128,7 @@ export interface RecordRepair { type: "item"; page: string; id: string; field: "
 export function fromRecords(rs: Records, report: (repair: RecordRepair) => void = r => console.warn("board: repaired item", r)): BoardDoc {
   const byPos = (a: any, b: any) => (a.pos ?? 0) - (b.pos ?? 0);
   const { type: _t, page: _p, id: _i, paged, ...meta } = rs.getOne({ type: "doc" }) ?? {};
-  const d: any = { format: FORMAT, version: VERSION, ...plain(meta) };
+  const d: any = { format: FORMAT, version: VERSION, ...fileFields(plain(meta)) };
   const pages = new Map<string, any>();
   if (paged) for (const p of rs.get({ type: "page" }).slice().sort(byPos)) pages.set(p.page, p);
   const first = pages.keys().next().value ?? "";
@@ -122,7 +147,8 @@ export function fromRecords(rs: Records, report: (repair: RecordRepair) => void 
     type Entry = { node: any; parent: string };
     const groups = new Map<string, Entry>();
     const entries = rows.sort(byPos).map(r => {
-      const { type, page, parent, pos, ...node } = plain(r);
+      const { type, page, parent, pos, ...fields } = plain(r);
+      const node = fileFields(fields);
       const duplicate = seen.has(node.id) || !node.id;
       if (duplicate) {
         const original = node.id || "item";
@@ -155,13 +181,13 @@ export function fromRecords(rs: Records, report: (repair: RecordRepair) => void 
       if (e.parent && !parent) report({ type: "item", page: pid, id: e.node.id, field: "parent" });
       (parent?.node.children ?? nodes).push(e.node);
     }
-    return { nodes, edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, ...rest } = plain(e); return rest; }) };
+    return { nodes, edges: edges.filter((e) => e.page === pid).sort(byPos).map((e) => { const { type: _a, page: _b, id: _c, pos: _d, ...rest } = plain(e); return fileFields(rest); }) };
   };
   if (pages.size) {
     d.pages = [...pages.values()].map((p) => {
       const { type: _a, page: pid, id: _c, pos: _d, anon, ...rest } = plain(p);
       // (an id made for a page without one: marked so; records from before the mark, by its form)
-      return { ...((anon ?? /^#\d+#*$/.test(pid)) ? {} : { id: pid }), ...rest, ...build(pid) };
+      return { ...((anon ?? /^#\d+#*$/.test(pid)) ? {} : { id: pid }), ...fileFields(rest), ...build(pid) };
     });
   } else Object.assign(d, build(""));
   return d as BoardDoc;

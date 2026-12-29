@@ -167,6 +167,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       const why = notByWrite(r.abs, r.addr, text, null);
       if (why) throw new EditError(why);
       const { next, n, line } = applyEdit(r.addr, text, a);
+      const problem = notByWrite(r.abs, r.addr, null, next);
+      if (problem) throw new EditError(problem);
       const body = Buffer.from(next, "utf8");
       const w = P.write(r.abs, body, { etag: rd.etag });
       if ("conflict" in w) throw new EditError(`${r.addr} changed while it was being edited: read it again`);

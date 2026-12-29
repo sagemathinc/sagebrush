@@ -2,18 +2,15 @@
 // or delete one by its id. Pure code on the board's own JSON (a file's, parsed), so a field unknown here stays as it is; no
 // DOM, so the browser's agents (agents/om/whiteboard-tools.ts) and a host's have the same tools.
 //
-// An agent never writes over a text it hasn't read as it is now (`seen`: the texts it was shown whole, or wrote itself; "cut"
-// ones, shown in part, may be deleted, not replaced): it's told the text there now instead, and nothing is changed.
-import { cleanDoc, codeOrder, isBoard, ITEM_MODES, LANGUAGE_NAMES, layout, pageView, safeColor, type BoardMode } from "./doc";
+// An edit needs the item as last shown in this file. A cut answer cannot authorize a change.
+import { cleanDoc, codeOrder, formatError, isBoard, ITEM_MODES, LANGUAGE_NAMES, layout, pageView, safeColor, type BoardMode } from "./doc";
 
 /** Said to the agent as it is; nothing was changed. */
 export class BoardToolError extends Error {}
 const no = (why: string): never => { throw new BoardToolError(why); };
 type Json = Record<string, any>;
 export type Args = Record<string, unknown>;
-export type Seen = { has(key: string): boolean; add(key: string): unknown };
-/** A change made in the board given: what to say of it, and the texts it wrote (`Seen`'s keys, once it's saved). */
-export type Done = { said: string; wrote: string[]; id?: string; page?: number };
+export type Done = { said: string; wrote: Stamp[]; id?: string; page?: number; targetsArrow?: boolean };
 
 const TEXTS = ["title", "text", "code", "detail", "label"], PREFIX: Json = { note: "n", formula: "n", code: "c", frame: "g" };
 /** How much of one item's text a whole page shows. */
@@ -28,6 +25,8 @@ export function parseBoard(text: string): Json {
   let d: any;
   try { d = JSON.parse(text); } catch { no("it isn't a whiteboard as it is now (its JSON doesn't parse)"); }
   if (!isBoard(d)) no("it isn't a whiteboard as it is now");
+  const problem = formatError(d);
+  if (problem) no(problem);
   // JSON.parse already checked the syntax. Walk past strings (including escaped quotes) without
   // putting a long note or picture on the regular expression engine's stack.
   for (let i = 0; i < text.length; i++) {
@@ -38,11 +37,18 @@ export function parseBoard(text: string): Json {
     if (text[i] !== "-" && (text[i] < "0" || text[i] > "9")) continue;
     const start = i;
     while (i + 1 < text.length && /[\d.eE+-]/.test(text[i + 1])) i++;
-    if (i - start < 15) continue;
-    // (a number with more digits than a number here holds: written back it would be another)
     const t = text.slice(start, i + 1);
-    const digits = (x: string) => x.replace(/[eE].*$/, "").replace(/[-.]/g, "").replace(/^0+|0+$/g, "");
-    if (digits(t) !== digits(String(Number(t))) && digits(t).length > 17) no(`it has a number that can't be kept exactly (${t.slice(0, 40)}), so it isn't changed here`);
+    if (t.length < 16 && !/[eE]/.test(t)) continue;
+    // Compare the decimal value, allowing changes in notation (1.00, 1e0).
+    const decimal = (x: string) => {
+      const [base, exp] = x.toLowerCase().split("e"), [whole, fraction = ""] = base.replace("-", "").split(".");
+      const digits = (whole + fraction).replace(/^0+/, "");
+      let end = digits.length;
+      while (end && digits[end - 1] === "0") end--;
+      return end ? digits.slice(0, end) + "@" + (Number(exp ?? 0) - fraction.length + digits.length) : "0";
+    };
+    const n = Number(t);
+    if (!Number.isFinite(n) || decimal(t) !== decimal(String(n))) no(`it has a number that can't be kept exactly (${t.slice(0, 40)}), so it isn't changed here`);
   }
   return d;
 }
@@ -69,14 +75,46 @@ export const kindOf = (n: Json): string => n.kind === "group" ? "frame" : n.kind
   : n.kind === "code" || typeof n.code === "string" ? "code" : has(n, "image") && !has(n, "text") ? "picture" : /^\s*\$\$[^$]+\$\$\s*$/.test(n.text ?? "") ? "formula" : "note";
 const named = (n: Json) => `${kindOf(n)} [${n.id}]${has(n, "title") ? ` ${JSON.stringify(one(n.title))}` : has(n, "text") ? ` ${JSON.stringify(one(n.text, 40))}` : ""}`;
 
-// ---- which texts it has read
-/** A text's key: its item, its field and the text itself, in short (two 32-bit hashes and its length). */
-function key(id: unknown, field: string, text: string, how = ""): string {
-  let a = 0xdeadbeef, b = 0x41c6ce57;
-  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
-  return `whiteboard ${how}${JSON.stringify([String(id), field])} ${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}.${text.length}`;
+// The last complete item or consecutive prefix this conversation saw in this file.
+// Keep an exact comparison, independent of the order in which a file writes object keys.
+type Stamp = { slot: string; value: string };
+export type Seen = Map<string, { value: string; end?: number }>;
+export function remember(seen: Seen, stamp: Stamp, end?: number) {
+  seen.set(stamp.slot, { value: stamp.value, end });
 }
-const keysOf = (n: Json, id: unknown = n.id) => TEXTS.filter((f) => has(n, f)).map((f) => key(id, f, n[f]));
+function known(seen: Seen, stamp: Stamp) {
+  const last = seen.get(stamp.slot);
+  return last?.value === stamp.value && last.end === undefined;
+}
+const exact = (x: unknown) => JSON.stringify(x, (_, v) => v && typeof v === "object" && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, v[k]])) : v);
+const titleOf = (d: Json, i?: number): Stamp => {
+  const p = i === undefined ? d : pagesOf(d)[i];
+  return { slot: JSON.stringify(p === d ? ["board"] : ["page", i, p.id]), value: exact([p.title]) };
+};
+function tours(p: Json) {
+  const map = new Map<string, Json[]>();
+  if (Array.isArray(p.steps)) for (const step of p.steps) {
+    const focus = step?.focus;
+    for (const id of Array.isArray(focus) ? focus : typeof focus === "string" ? [focus] : []) {
+      const key = String(id);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(step);
+    }
+  }
+  return map;
+}
+// Each child of a frame is checked in its own right. Keep its enclosing frame and
+// the steps that deleting this item would remove, including their narration.
+function snapshot(d: Json, f: Found, steps = tours(pagesOf(d)[f.page])) {
+  const p = pagesOf(d)[f.page], n = f.arrow ?? f.at!.n;
+  const slot = JSON.stringify([f.page, p.id, f.arrow ? "arrow" : "item", f.id]);
+  const tour = f.arrow ? undefined : steps.get(f.id);
+  const own = f.at && n.kind === "group" ? { ...n, children: undefined } : n;
+  const value = exact([f.at?.parent?.id, own, tour, n.image ? d.images?.[n.image] : undefined]);
+  return { slot, value, tour };
+}
+const itemAt = (at: At): Found => ({ at, id: String(at.n.id), page: at.page });
 
 // ---- numbers and places
 function num(a: Args, k: string): number | undefined {
@@ -103,7 +141,7 @@ function find(d: Json, id: unknown, page?: unknown): Found {
 }
 /** One pass for all the ids in a request. As for a single item, a node takes precedence over an arrow. */
 function findAll(d: Json, ids: unknown[], page?: unknown): Found[] {
-  const wants = ids.map((id) => String(id ?? "").trim().replace(/^\[(.*)\]$/, "$1").replace(/\s*->\s*/, "->")), only = pageAt(d, page);
+  const wants = ids.map((id) => String(id ?? "")), only = pageAt(d, page);
   const hits = new Map<string, Found[]>(wants.map((id) => [id, []]));
   pagesOf(d).forEach((p, i) => {
     if (only !== undefined && i !== only) return;
@@ -143,63 +181,86 @@ function placeOf(n: Json, inFrame: boolean): string {
 }
 const langOf = (d: Json, n: Json) => LANGUAGE_NAMES[n.mode ?? d.mode ?? "python"] ?? "Python";
 const head = (d: Json, n: Json, inFrame: boolean) => `[${n.id}] ${kindOf(n)}${kindOf(n) === "code" ? ` (${langOf(d, n)})` : ""}, ${placeOf(n, inFrame)}`;
-const extras = (n: Json) => [has(n, "ref") ? `link ${one(n.ref, 200)}` : "", has(n, "image") && kindOf(n) !== "picture" ? "with a picture" : "", n.kind === "group" && n.layout ? `a ${n.layout}` : "",
-  n.kind === "ask" ? `${n.input}${Array.isArray(n.options) ? `: ${some(n.options.map((o: any) => one(o?.label ?? o?.value ?? o)))}` : ""}${n.answer !== undefined ? `; answered ${one(JSON.stringify(n.answer))}` : ""}` : "", n.kind === "sticker" ? String(n.emoji ?? n.icon ?? "") : ""].filter(Boolean).join("; ");
-/** An item's lines, its long texts cut; what was shown whole, and what in part, noted. */
-function shown(d: Json, x: At, max: number): { text: string; keys: string[] } {
-  const { n, depth, parent } = x, pad = "  ".repeat(depth), keys: string[] = [], more = extras(n);
-  let out = `${pad}${head(d, n, !!parent)}${more ? `; ${more}` : ""}`;
-  for (const f of TEXTS) {
-    if (f === "label" || !has(n, f)) continue;
-    const t: string = n[f], cut = t.length > max;
-    keys.push(key(n.id, f, t, cut ? "cut " : ""));
-    const part = cut ? `${t.slice(0, max)}…` : t, tail = cut ? `\n${pad}  (cut: ${t.length} characters in all; whole with id ${JSON.stringify(n.id)})` : "";
-    if (f === "title") out += ` ${JSON.stringify(part)}${tail}`;
-    else out += `${f === "detail" ? `\n${pad}  shown when zoomed in:` : f === "text" && typeof n.code === "string" ? `\n${pad}  its words:` : ""}\n${block(part, `${pad}  `)}${tail}`;
+const extras = (n: Json) => [n.kind === "group" && n.layout ? `a ${n.layout}` : "",
+  n.kind === "ask" ? n.input : "", n.kind === "sticker" ? String(n.emoji ?? n.icon ?? "") : ""].filter(Boolean).join("; ");
+
+// Every user text is part of the same paginated stream, even a question's
+// answer or a label. No offset into a different version can complete a read.
+function fields(n: Json, tour?: Json[]): [string, string][] {
+  const parts: [string, string][] = [];
+  for (const k of [...TEXTS, "ref", "options", "answer", "note", "low", "high", "check", "hints", "decide", "example", "preview"]) {
+    const v = n[k];
+    if (v != null && v !== "") parts.push([k, typeof v === "string" ? v : exact(v)]);
   }
-  return { text: out, keys };
+  if (tour) parts.push(["tour", exact(tour)]);
+  return parts;
 }
-/** The board, a page or one item as text, in at most `max` characters (it says where to read on). */
-export function readBoard(d: Json, a: Args, seen: Seen, max: number): string {
-  const from = Math.max(0, Math.floor(num(a, "offset") ?? 0));
-  if (a.id !== undefined && a.id !== null && a.id !== "") {
-    const f = find(d, a.id, a.page);
-    if (f.arrow) { for (const k of keysOf(f.arrow, f.id)) seen.add(k); return `[${f.id}] arrow${has(f.arrow, "label") ? ` ${JSON.stringify(f.arrow.label)}` : ""}`; }
-    const { n, parent } = f.at!, more = extras(n), parts = TEXTS.filter((k) => k !== "label" && has(n, k));
-    let out = `${head(d, n, !!parent)}${more ? `; ${more}` : ""}${parent ? `, in frame [${parent.id}]` : ""}${pagesOf(d).length > 1 ? `, page ${f.page + 1}` : ""}`, left = max - out.length - 200;
-    // (its texts one after the other, `from` counted over them all; one shown to its end after all before it: read)
-    let skip = from;
-    for (const k of parts) {
-      const t: string = n[k];
-      if (skip >= t.length) { skip -= t.length; continue; }
-      const part = t.slice(skip, skip + Math.max(0, left)), end = skip + part.length;
-      const upTo = (e: number) => key(n.id, k, t, `to ${e} `);
-      out += `\nIts ${k === "title" ? "title" : k === "code" ? "code" : k === "detail" ? "words shown when zoomed in" : "words"}${skip ? `, from character ${skip + 1}` : ""}:\n${part}`;
-      left -= part.length + 60;
-      if (!skip || seen.has(upTo(skip))) seen.add(end >= t.length ? key(n.id, k, t) : upTo(end));
-      seen.add(key(n.id, k, t, "cut "));
-      if (end < t.length) return `${out}\n(more: read on with offset ${parts.slice(0, parts.indexOf(k)).reduce((m, x) => m + n[x].length, 0) + end})`;
-      skip = 0;
+function itemHead(d: Json, f: Found) {
+  if (f.arrow) return `[${f.id}] arrow`;
+  const { n, parent } = f.at!, more = extras(n);
+  return head(d, n, !!parent) + (more ? `; ${more}` : "") + (parent ? `, in frame [${parent.id}]` : "");
+}
+function readItem(d: Json, f: Found, seen: Seen, max: number, from: number) {
+  const stamp = snapshot(d, f), parts = fields(f.arrow ?? f.at!.n, stamp.tour);
+  let out = itemHead(d, f) + pageSaid(d, f.page);
+  if (out.length > max - 200) no("the item's name is too long to show here");
+  const last = seen.get(stamp.slot), follows = from === 0 || last?.value === stamp.value && last.end === from;
+  let skip = from, end = from;
+  for (const [k, text] of parts) {
+    if (skip >= text.length) { skip -= text.length; continue; }
+    const line = `\nIts ${k === "text" ? "words" : k}${skip ? `, from character ${skip + 1}` : ""}:\n`;
+    const room = Math.max(0, max - out.length - line.length - 80);
+    let size = Math.min(room, text.length - skip);
+    if (size < text.length - skip && /[\uD800-\uDBFF]/.test(text[skip + size - 1])) size--;
+    if (size > 0) { out += line + text.slice(skip, skip + size); end += size; }
+    if (skip + size < text.length) {
+      if (end === from) no("no room here to show the item");
+      if (follows && !known(seen, stamp)) remember(seen, stamp, end);
+      return `${out}\n(more: read on with offset ${end})`;
     }
-    return parts.length ? out : `${out}\n(no text)`;
+    skip = 0;
   }
+  if (follows && !skip) remember(seen, stamp);
+  return parts.length ? out : `${out}\n(no text)`;
+}
+export function readBoard(d: Json, a: Args, seen: Seen, max: number): string {
+  const from = Number(a.offset ?? 0);
+  if (!Number.isSafeInteger(from) || from < 0) no("offset is a whole number from 0");
+  if (a.id !== undefined && a.id !== null && a.id !== "") return readItem(d, find(d, a.id, a.page), seen, max, from);
   const pages = pagesOf(d), only = pageAt(d, a.page), first = only ?? 0, last = only ?? pages.length - 1;
-  let out = `Whiteboard ${has(d, "title") ? JSON.stringify(one(d.title, 200)) : "with no title"}${pages.length > 1 ? `, ${pages.length} pages` : ""}; its code is ${langOf(d, {})}.`;
-  if (has(d, "title") && d.title.length <= 200) seen.add(key("", "title", d.title));
+  let out = `Whiteboard ${has(d, "title") ? JSON.stringify(d.title.slice(0, 200)) : "with no title"}${pages.length > 1 ? `, ${pages.length} pages` : ""}; its code is ${langOf(d, {})}.`;
+  if (out.length > max - 160) no("no room here to show the whiteboard");
+  if (has(d, "title") && d.title.length <= 200) remember(seen, titleOf(d));
   for (let i = first; i <= last; i++) {
-    const p = pages[i], all = [...items(p, i)], lines = arrows(p);
-    if (pages.length > 1) { out += `\n\nPage ${i + 1}${has(p, "title") ? ` ${JSON.stringify(one(p.title, 200))}` : ""}:`; if (has(p, "title") && p.title.length <= 200) seen.add(key(`page ${p.id ?? i}`, "title", p.title)); }
+    const p = pages[i], all = [...items(p, i)], lines = arrows(p), steps = tours(p);
+    if (pages.length > 1) {
+      const line = `\n\nPage ${i + 1}${has(p, "title") ? ` ${JSON.stringify(p.title.slice(0, 200))}` : ""}:`;
+      if (out.length + line.length > max - 160) return `${out}\n(read on with page ${i + 1})`;
+      out += line;
+      if (has(p, "title") && p.title.length <= 200) remember(seen, titleOf(d, i));
+    }
     if (!all.length) out += "\n(no items)";
-    // (`offset` counts the items of one page, then its arrows: the first page's shown)
     for (let at = i === first ? from : 0; at < all.length + lines.length; at++) {
-      const l = lines[at - all.length], it = l ? { text: `${at === all.length ? "Arrows:\n" : ""}  [${l.id}]${has(l.e, "label") ? ` ${JSON.stringify(l.e.label)}` : ""}`, keys: keysOf(l.e, l.id) } : shown(d, all[at], Math.min(ITEM_MAX, max / 2));
-      if (out.length + it.text.length > max - 200) return `${out}\n(${all.length + lines.length - at} more here${i < last ? `, and ${s(last - i, "page")}` : ""}: read on with ${pages.length > 1 ? `page ${i + 1}, ` : ""}offset ${at})`;
-      out += `\n${it.text}`;
-      for (const k of it.keys) seen.add(k);
+      const l = lines[at - all.length], f = l ? { arrow: l.e, id: l.id, page: i } : itemAt(all[at]);
+      const stamp = snapshot(d, f, steps), n = l ? l.e : all[at].n, pad = "  ".repeat(l ? 1 : all[at].depth);
+      const more = extras(n);
+      let line = l ? `${at === all.length ? "Arrows:\n" : ""}  [${f.id}]` : pad + head(d, n, !!all[at].parent) + (more ? `; ${more}` : "");
+      let complete = true;
+      for (const [k, t] of fields(n, stamp.tour)) {
+        const cut = t.length > ITEM_MAX, part = cut ? t.slice(0, ITEM_MAX) + "…" : t;
+        if (k === "title" || (l && k === "label")) line += " " + JSON.stringify(part);
+        else line += `${k === "text" && !has(n, "code") || k === "code" ? "" : `\n${pad}  ${k}:`}\n${block(part, pad + "  ")}`;
+        if (cut) { complete = false; line += `\n${pad}  (cut: ${t.length} characters in all; whole with id ${JSON.stringify(f.id)})`; }
+      }
+      if (line.length > max - 500) { line = `[${one(f.id)}] (cut: read this item by id)`; complete = false; }
+      if (out.length + line.length > max - 180) return `${out}\n(${all.length + lines.length - at} more here${i < last ? `, and ${s(last - i, "page")}` : ""}: read on with ${pages.length > 1 ? `page ${i + 1}, ` : ""}offset ${at})`;
+      out += "\n" + line;
+      if (complete) remember(seen, stamp);
     }
   }
   return out;
 }
+
 
 // ---- changing
 /** It opens, or the change isn't made. */
@@ -236,7 +297,7 @@ export function addTo(d: Json, a: Args): Done {
     (p.edges ??= []).push({ from: f.at!.n.id, to: t.at!.n.id, ...(label ? { label } : {}) });
     check(d, f.page);
     const id = arrows(p).at(-1)!.id;
-    return { said: `Added arrow [${id}]${pageSaid(d, f.page)}.`, id, page: f.page, wrote: label ? [key(id, "label", label)] : [] };
+    return { said: `Added arrow [${id}]${pageSaid(d, f.page)}.`, id, page: f.page, wrote: [snapshot(d, { arrow: p.edges.at(-1), id, page: f.page })] };
   }
   if (!Object.hasOwn(PREFIX, kind)) no("kind is note, formula, code, arrow or frame");
   const into = frameOf(d, a.in, a.page), page = into?.page ?? pageAt(d, a.page) ?? 0, x = num(a, "x"), y = num(a, "y"), w = num(a, "w"), h = num(a, "h"), color = colorOf(a), mode = kind === "code" ? modeOf(a) : undefined;
@@ -248,49 +309,62 @@ export function addTo(d: Json, a: Args): Done {
     ...(x !== undefined ? { x, y } : {}), ...(w !== undefined ? { w } : {}), ...(h !== undefined ? { h } : {}) };
   (into ? (into.n.children ??= []) : (pagesOf(d)[page].nodes ??= [])).push(n);
   check(d, page);
-  return { said: `Added ${kind} [${n.id}]${into ? ` in frame [${into.n.id}]` : ""}${pageSaid(d, page)}, ${placeOf(n, !!into)}.${x !== undefined ? covers(d, page, n.id) : ""}`, id: n.id, page, wrote: keysOf(n) };
+  return { said: `Added ${kind} [${n.id}]${into ? ` in frame [${into.n.id}]` : ""}${pageSaid(d, page)}, ${placeOf(n, !!into)}.${x !== undefined ? covers(d, page, n.id) : ""}`, id: n.id, page, wrote: [snapshot(d, find(d, n.id, page + 1))] };
 }
 
-/** Not to be written over unless read as it is: the text now, as read from here on. */
-function mustHaveRead(n: Json, field: string, id: unknown, seen: Seen, max: number): void {
-  const now = n[field];
-  if (typeof now !== "string" || !now.trim() || seen.has(key(id, field, now))) return;
-  if (now.length > max) no(`you haven't read the ${field} of [${id}] as it is now, and it's long: read it with whiteboard_read and id ${JSON.stringify(id)}, then change it`);
-  seen.add(key(id, field, now));
-  no(`you haven't read the ${field} of [${id}] as it is now (someone may have changed it). It is:\n${now}\nTake what's there into account, then make your change again`);
+/** A short refusal shows the current words in full. A longer one grants
+ * nothing: the caller must finish the paginated read of this very item. */
+function requireRead(d: Json, f: Found, seen: Seen, max: number, field?: string, steps?: ReturnType<typeof tours>) {
+  const stamp = snapshot(d, f, steps);
+  if (known(seen, stamp)) return;
+  const parts = fields(f.arrow ?? f.at!.n, stamp.tour);
+  const first = parts.find(([k]) => k === field) ?? parts[0];
+  const why = `you haven't read ${field ? `the ${field} of ` : ""}[${f.id}] as it is now (someone may have changed it)`;
+  const rest = parts.filter((x) => x !== first).map(([k, t]) => `\nIts ${k}:\n${t}`).join("");
+  const message = `${why}. ${itemHead(d, f)}${pageSaid(d, f.page)}. It is:\n${first?.[1] ?? "(no text)"}${rest}\nTake what's there into account, then make your change again`;
+  if (message.length > max) no(`${why}: read it with whiteboard_read, page ${f.page + 1}, id ${JSON.stringify(f.id)} and each continuation offset`);
+  remember(seen, stamp);
+  no(message);
 }
+
 export function changeIn(d: Json, a: Args, seen: Seen, max: number): Done {
   const given = (k: string) => a[k] !== undefined && a[k] !== null;
   if (!given("id") || a.id === "") {
     // (no item: the board's own title, or a page's)
     const title = str(a, "title") ?? no("give id, the item to change (or, with no id, title: the whiteboard's own, or with page, that page's)"), page = pageAt(d, a.page), on = page === undefined || pagesOf(d)[page] === d ? d : pagesOf(d)[page], id = on === d ? "" : `page ${on.id ?? page}`;
-    mustHaveRead(on, "title", id, seen, max);
+    const before = titleOf(d, page);
+    if (has(on, "title") && !known(seen, before)) {
+      const msg = `you haven't read the title of [${id}] as it is now. It is:\n${on.title}`;
+      if (msg.length > max) no("the current title is too long to show in full here");
+      remember(seen, before);
+      no(msg);
+    }
     on.title = title;
     check(d, page ?? 0);
-    return { said: `${on === d ? "The whiteboard" : `Page ${page! + 1}`} is called ${JSON.stringify(one(title))} now.`, wrote: [key(id, "title", title)] };
+    return { said: `${on === d ? "The whiteboard" : `Page ${page! + 1}`} is called ${JSON.stringify(one(title))} now.`, wrote: [titleOf(d, page)] };
   }
   const f = find(d, a.id, a.page);
   if (f.arrow) {
     const label = str(a, "text") ?? str(a, "title") ?? no("an arrow's text can be changed; to join other items, delete it and add another");
-    mustHaveRead(f.arrow, "label", f.id, seen, max);
+    requireRead(d, f, seen, max, "label");
     if (label) f.arrow.label = label; else delete f.arrow.label;
-    return { said: `Changed arrow [${f.id}].`, id: f.id, page: f.page, wrote: keysOf(f.arrow, f.id) };
+    return { said: `Changed arrow [${f.id}].`, id: f.id, page: f.page, targetsArrow: true, wrote: [snapshot(d, f)] };
   }
-  const { n, list, parent } = f.at!, kind = kindOf(n), did: string[] = [], wrote: string[] = [], code = typeof n.code === "string" || n.kind === "code";
+  const { n, list, parent } = f.at!, kind = kindOf(n), did: string[] = [], code = typeof n.code === "string" || n.kind === "code";
   if ((given("text") || given("title") || given("code")) && (kind === "pen stroke" || kind === "sticker")) no(`a ${kind} has no text; its place${kind === "sticker" ? " and size" : ""} and color can be changed`);
   // (a code item's text is its code, unless it has words beside it)
   const both = code && has(n, "text"), set: [string, string | undefined][] = [["title", str(a, "title")], [code && !both ? "code" : "text", str(a, "text")], ["code", str(a, "code")]];
   if (given("code") && !code) no(`[${f.id}] is a ${kind}, not code: give text, or add a code item`);
+  const changed = set.find(([field, value]) => value !== undefined && value !== n[field]);
+  if (!changed && !known(seen, snapshot(d, f))) no(`read [${f.id}] with whiteboard_read before changing it`);
+  requireRead(d, f, seen, max, changed?.[0]);
   for (const [field, value] of set) {
     if (value === undefined) continue;
     const v = field === "text" ? itemText(kind, value) : value;
     if (v === n[field]) continue;
-    mustHaveRead(n, field, n.id, seen, max);
     if (v || field === "code") n[field] = v; else delete n[field];
     // (the output kept of the code there was)
     if (field === "code") delete n.preview;
-    // (only what it wrote itself: a move doesn't show it the text)
-    if (has(n, field)) wrote.push(key(n.id, field, n[field]));
     did.push(field);
   }
   const mode = modeOf(a);
@@ -318,10 +392,10 @@ export function changeIn(d: Json, a: Args, seen: Seen, max: number): Done {
   if (w !== undefined || h !== undefined) did.push("size");
   if (!did.length) no(`nothing to change: [${f.id}] is like that already, or no field was given (text, title, color, x, y, w, h, in)`);
   check(d, f.page);
-  return { said: `Changed ${kind} [${f.id}]${pageSaid(d, f.page)}: ${did.join(", ")}.${did.includes("place") ? covers(d, f.page, n.id) : ""}`, id: f.id, page: f.page, wrote };
+  return { said: `Changed ${kind} [${f.id}]${pageSaid(d, f.page)}: ${did.join(", ")}.${did.includes("place") ? covers(d, f.page, n.id) : ""}`, id: f.id, page: f.page, wrote: [snapshot(d, find(d, f.id, f.page + 1))] };
 }
 
-export function deleteFrom(d: Json, a: Args, seen: Seen): Done {
+export function deleteFrom(d: Json, a: Args, seen: Seen, max: number): Done {
   const ids = (Array.isArray(a.ids) ? a.ids : a.ids !== undefined ? String(a.ids).split(/\s*,\s*/) : a.id !== undefined ? [a.id] : []).filter((x) => x !== "");
   if (!ids.length) no("give ids, a list of the items to delete");
   const all = a.with_contents === true || a.with_contents === "true", said: string[] = [], lines: string[] = [];
@@ -329,31 +403,27 @@ export function deleteFrom(d: Json, a: Args, seen: Seen): Done {
   // (all found and allowed before any goes)
   const found = findAll(d, [...new Set(ids.map(String))], a.page), gone = new Map<number, Set<string>>();
   const removed = new Set<Json>(), lists = new Set<Json[]>(), pages = pagesOf(d);
-  function requireSeen(n: Json, id: unknown) {
-    for (const k of TEXTS) if (has(n, k) && !seen.has(key(id, k, n[k])) && !seen.has(key(id, k, n[k], "cut "))) {
-      seen.add(key(id, k, n[k], "cut "));
-      no(`you haven't read [${id}] as it is now (someone may have changed it). Its ${k} is:\n${n[k].slice(0, ITEM_MAX)}${n[k].length > ITEM_MAX ? "…" : ""}\nIf it should still go, delete it again`);
-    }
-  }
+  const steps = pages.map(tours);
+  const requireSeen = (f: Found) => requireRead(d, f, seen, max, undefined, steps[f.page]);
   for (const f of found) {
     if (f.arrow) {
-      requireSeen(f.arrow, f.id);
+      requireSeen(f);
       removed.add(f.arrow); lists.add(pages[f.page].edges);
       said.push(`arrow [${f.id}]`);
       continue;
     }
-    const inside = f.at?.n.kind === "group" ? [...items({}, f.page, f.at.n.children ?? [])] : [];
+    const inside = f.at?.n.kind === "group" ? [...items({}, f.page, f.at.n.children ?? [], f.at.n)] : [];
     if (inside.length && !all) no(`frame [${f.id}] has ${s(inside.length, "item")} in it (${some(inside.map((x) => `[${x.n.id}]`))}): give with_contents true to delete them too, or move them out first (whiteboard_change, in "")`);
     const g = gone.get(f.page) ?? new Set<string>();
     gone.set(f.page, g);
-    for (const { n } of [f.at!, ...inside]) { requireSeen(n, n.id); g.add(String(n.id)); }
+    for (const at of [f.at!, ...inside]) { requireSeen(itemAt(at)); g.add(String(at.n.id)); }
     removed.add(f.at!.n); lists.add(f.at!.list);
     said.push(`${named(f.at!.n)}${inside.length ? ` and the ${s(inside.length, "item")} in it` : ""}`);
   }
   // Check the arrows that go with the nodes while all still have their original ids.
   for (const [i, g] of gone) for (const { e, id } of arrows(pages[i])) {
     if (removed.has(e) || !(g.has(String(e.from)) || g.has(String(e.to)))) continue;
-    requireSeen(e, id);
+    requireSeen({ arrow: e, page: i, id });
     removed.add(e); lists.add(pages[i].edges);
     lines.push(`${e.from}->${e.to}`);
   }
@@ -363,22 +433,30 @@ export function deleteFrom(d: Json, a: Args, seen: Seen): Done {
     for (const n of list) if (!removed.has(n)) list[keep++] = n;
     list.length = keep;
   }
+  const wrote: Stamp[] = [];
   for (const [i, g] of gone) {
     const p = pages[i];
     // (the tour's steps, as the editor's own Delete leaves them)
     if (Array.isArray(p.steps)) p.steps = p.steps.map((t: Json) => (Array.isArray(t?.focus) && t.focus.some((x: unknown) => g.has(String(x))) ? (tour++, { ...t, focus: t.focus.filter((x: unknown) => !g.has(String(x))) }) : t)).filter((t: Json) => !(typeof t?.focus === "string" && g.has(t.focus) && ++tour));
+    // An array focus may also name a survivor. Carry an existing read across
+    // our own removal of a sibling from that focus, never across an unseen edit.
+    if (tour) {
+      const updated = tours(p);
+      for (const at of items(p, i)) if (steps[i].has(String(at.n.id)) && known(seen, snapshot(d, itemAt(at), steps[i]))) wrote.push(snapshot(d, itemAt(at), updated));
+    }
     check(d, i);
   }
-  return { said: `Deleted ${said.join(", ")}${lines.length ? `; with ${lines.length === 1 ? "its arrow" : "their arrows"} ${some(lines)}` : ""}${tour ? `; ${s(tour, "step")} of the tour changed` : ""}.`, wrote: [] };
+  return { said: `Deleted ${said.join(", ")}${lines.length ? `; with ${lines.length === 1 ? "its arrow" : "their arrows"} ${some(lines)}` : ""}${tour ? `; ${s(tour, "step")} of the tour changed` : ""}.`, wrote, targetsArrow: found.some((f) => f.arrow) };
 }
 
 /** The code that a run of item `id` needs, in the order the board runs it: the cells of its language up to it. */
-export function runOf(d: Json, a: Args): { id: string; mode: BoardMode; cells: string[] } {
+export function runOf(d: Json, a: Args): { id: string; mode: BoardMode; cells: string[]; keys: string[]; seed: string } {
   const f = find(d, a.id, a.page);
   if (!f.at || kindOf(f.at.n) !== "code") no(`[${f.id}] isn't code`);
-  const order = codeOrder(cleanDoc(d)), i = order.findIndex((c) => c.page === f.page && c.item === f.id);
+  const doc = cleanDoc(d), order = codeOrder(doc), i = order.findIndex((c) => c.page === f.page && c.item === f.id);
   if (i < 0) no(`[${f.id}] can't be run`);
-  return { id: f.id, mode: order[i].mode, cells: order.slice(0, i + 1).filter((c) => c.mode === order[i].mode).map((c) => c.code) };
+  const cells = order.slice(0, i + 1).filter((c) => c.mode === order[i].mode);
+  return { id: f.id, mode: order[i].mode, cells: cells.map((c) => c.code), keys: cells.map((c) => c.id), seed: doc.seed ?? "0".repeat(64) };
 }
 
 /** What is wrong with the math an agent wrote (`problems`: of a Markdown text), said as notebook_check says it of a
@@ -390,14 +468,20 @@ export function mathSaid(d: Json, a: Args, done: Done, problems: (md: string) =>
   return bad.length ? ` Its math has a problem, correct it with whiteboard_change: ${bad.slice(0, 3).join("; ")}.` : "";
 }
 
-/** What a person would miss of a board: each item with all it has but its place, its looks and the output kept of it; each
- *  arrow; each title. A change after which one isn't there any more took something away. */
+/** What a person would miss of a board: each item including its parent, picture and preview, except for a move,
+ *  resize or recolor. Arrows and tour steps count separately, including repeated ones. A change after which one isn't there any more took something away. */
 export function contentsOf(d: Json): string[] {
-  const { nodes: _n, edges: _e, pages: _p, steps: _s, images: _i, ...own } = d, out = [JSON.stringify(["board", own])];
+  const out: string[] = [exact(["board", d.title])];
   pagesOf(d).forEach((p, i) => {
-    if (has(p, "title")) out.push(JSON.stringify(["page", p.title]));
-    for (const { n } of items(p, i)) { const { x: _x, y: _y, w: _w, h: _h, color: _c, children: _k, preview: _v, ...its } = n; out.push(JSON.stringify(its)); }
-    for (const { e } of arrows(p)) out.push(JSON.stringify(["arrow", e]));
+    const page = [i, p.id];
+    if (has(p, "title")) out.push(exact(["page", page, p.title]));
+    for (const { n, parent } of items(p, i)) {
+      const { x, y, w, h, color, ...own } = n;
+      if (n.kind === "group") delete own.children;
+      out.push(exact(["item", page, parent?.id, own, n.image ? d.images?.[n.image] : undefined]));
+    }
+    for (const { e, id } of arrows(p)) out.push(exact(["arrow", page, id, e]));
+    if (Array.isArray(p.steps)) p.steps.forEach((step: Json, index: number) => out.push(exact(["step", page, index, step])));
   });
   return out;
 }
