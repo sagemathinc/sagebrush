@@ -1,5 +1,8 @@
 // Numbers and scalars beside collections and matrices over another ring: what x in S finds, and the ring of A +:= c.
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test, assert, CLI, WALL } from "./_shared";
 
 test("real and complex numbers in collections, 0 among matrices, and a matrix changed by a scalar of a larger field (Magma 2.18-5)", () => {
@@ -93,7 +96,7 @@ test("a real or complex number in collections of several rings, and scalars of a
     ["M := Matrix(1,2,[Integers(6)|0,0]); V := Parent(M); 0 in [V|M], 0 in {V|M};", "true true"],
     ["M := Matrix(2,2,[0.0,0,0,0]); V := Parent(M); 0 in [M], 0 in [V|M];", "true true"],
     ["1.0 in ({1/1} diff {1/1}), 1.0 in [y : y in [1/1] | y ne 1], C!1 in ({1} diff {1});", "false false false"],
-    ["1.0 in [P|1], 1.0 in [x^0,x], C!1 in [z^0,z], C!1 in [P|1];", "false false false false"],
+    ["1.0 in [P|1], 1.0 in {P|1,x}, C!1 in [PZ|1,z], C!1 in [P|1];", "false false false false"],
     ["{1.0} in [[1/1]];", "Runtime error in 'in': No valid universe containing all elements"],
     ["[1.0] in {{1/1}};", "Runtime error in 'in': No valid universe containing all elements"],
     ["[1.0] in [{1/1}];", "Runtime error in 'in': No valid universe containing all elements"],
@@ -107,13 +110,17 @@ test("a real or complex number in collections of several rings, and scalars of a
     ["S := [0,1.0,x]; 1.0 in S, 1.0 in Reverse(S), 1.0 in {0,1.0,x}, 1.0 in {@0,1.0,x@}, 2.0 in S;", "true true true true false"],
     ["S := [0,x,1.0]; 1.0 in S, 1.0 in Reverse(S), 1.0 in {0,x,1.0}, 1.0 in {@0,x,1.0@}, 2.0 in S;", "true true true true false"],
     ["1.0 in {1,1.0,x}, 1.0 in {x,1,1.0}, 1.0 in {@1,x,1.0@}, 1.0 in {*1,1.0,x*}, [1.0] in {[1],[1.0],[x]}, #{1,1.0,x};", "true true true true true 2"],
+    ["T := Exclude({x,1,1.0},1); #T, 1 in T, 1.0 in T, T eq {x}; T := {x,1,1.0}; Exclude(~T,1); #T, 1 in T, 1.0 in T, T eq {x};", "1 false false true 1 false false true"],
+    ["M := Exclude(Exclude({*x,1,1.0*},1),1); M eq {*x*}, 1 in M, 1.0 in M, Multiplicity(M,1);", "true false false 0"],
+    ["<C!1,{*2,2*},x> in [<1.0,{*2*},x>], <C!1,{*2,2*},x> in [<1.0,{*2,2*},x>];", "false true"],
+    ["S := Exclude({x,1,1.0},1); 1 in S, 1.0 in S, #S; S := Include(S,1); 1.0 in S, 1 in S, #S;", "false false 1 true true 2"],
     ["C!1 in [x,0,1.0], C!2 in {z,0,1.0}, C.1 in [x,0,1.0], [C!1] in [[x],[1.0]], <C!1> in [<x>,<1.0>], <C.1> in [<x>,<1.0>];", "true false false true true false"],
-    ["S := [1/1,x,1/2]; 1.0 in S, C!1 in S, 1/2 in S; S := {1,x}; 1.0 in S, C!1 in S, 1 in S;", "false false true false false true"],
+    ["S := [P|1/1,x,1/2]; 1.0 in S, C!1 in S, 1/2 in S; S := {P|1,x}; 1.0 in S, C!1 in S, 1 in S;", "false false true false false true"],
     ["T := {x,0,1.0}; U := {x,1.0,0}; T eq U, 1.0 in T, 1.0 in U;", "true true true"],
     ["S := [[x],[0],[1.0]]; S[3] in S, S[3] in Reverse(S), [1.0] in {[x],[0],[1.0]}, [1.0] in {[1.0],[0],[x]};", "true true true true"],
     ["S := [<x,1>,<0,1>,<1.0,1>]; S[3] in S, S[3] in Reverse(S);", "true true"],
-    ["1.0 in [z^0,z,1], 1.0 in {1,z}, 1.0 in {z,1}, C!1 in [1,z], C!1 in [z,1];", "true true true false false"],
-    ["S := [0,x]; T := [x,0]; 1.0 in S, 1.0 in T, 1.0 in {0,x}, 1.0 in {x,0}, C!1 in {0,z};", "false false false false false"],
+    ["1.0 in [z^0,z,1], 1.0 in {1,z}, 1.0 in {z,1}, C!1 in [PZ|1,z], C!1 in {PZ|z,1};", "true true true false false"],
+    ["S := [0,x]; T := [x,0]; 1.0 in S, 1.0 in T, 1.0 in {0,x}, 1.0 in {x,0};", "false false false false"],
     ["S := [z,0,1.0]; 1.0 in S, 1.0 in Reverse(S), 1.0 in [0,z,1], 1.0 in [1,0,z];", "true true true true"],
     ["S := [GF(5)|1,0]; 1 in S, 1.0 in [GF(5)!1,0,1];", "Runtime error in 'in': No valid universe containing all elements"],
     ["S := [x,0,GF(5)!1];", "Runtime error in [ ... ]: No valid universe containing all elements"],
@@ -126,4 +133,71 @@ test("a real or complex number in collections of several rings, and scalars of a
   assert.equal(r.status, 0, r.stderr);
   const parts = r.stdout.split(/^--$/m).map((p) => p.replace(/^>> .*\n\s*\^\n/gm, "").replace(/\s+/g, " ").trim());
   list.forEach(([s, out], k) => assert.equal(parts[k], out, s));
+});
+
+test("a set of real numbers, or of tuples and sequences with one, takes steps in proportion to its elements when many are equal", () => {
+  // (the keys made for 200 and for 400 elements, each value four times: once, each real number went through the whole set)
+  const f = join(mkdtempSync(join(tmpdir(), "magma-real-sets-")), "check.py");
+  writeFileSync(f, [
+    "import _magma as _m",
+    "key, n = _m._key, [0]",
+    "def spy(x):",
+    "    n[0] += 1",
+    "    return key(x)",
+    "_m._key = spy",
+    "real = lambda i: _m.MReal(i, 0, 30)",
+    "x = _m.PolynomialRing(_m.Rationals()).gen()",
+    "def steps(make, item, size):",
+    "    n[0] = 0",
+    "    s = make([item(i, size) for i in range(size)])",
+    "    return n[0], len(s.items)",
+    "items = [(\"reals\", lambda i, m: real(i % (m // 4))), (\"tuples\", lambda i, m: _m.MTuple([i % (m // 4), real(3)])),",
+    "         (\"sequences\", lambda i, m: _m._seq([real(i % (m // 4)), real(1)])),",
+    "         (\"mixed\", lambda i, m: x if i == 0 else i % (m // 4) if i % 2 else real(i % (m // 4)))]",
+    "for kind, make in (\"set\", _m._set), (\"indexed\", _m._iset), (\"multi\", _m._mset):",
+    "    for name, item in items:",
+    "        a, b = steps(make, item, 200), steps(make, item, 400)",
+    "        print(kind, name, a[1], b[1], \"in proportion\" if b[0] <= 2.2 * a[0] else \"steps %d and %d\" % (a[0], b[0]))",
+  ].join("\n") + "\n");
+  const r = spawnSync(process.execPath, [CLI, f], { encoding: "utf8", timeout: WALL(120000) });
+  const want = ["set", "indexed", "multi"].flatMap((kind) =>
+    ["reals 50 100", "tuples 50 100", "sequences 50 100", "mixed 51 101"].map((s) => `${kind} ${s} in proportion`));
+  assert.deepEqual(r.stdout.trim().split("\n"), want, r.stderr);
+});
+
+test("a set with equal numbers of two rings keeps its count, its list and its elements in step through Include, Exclude, join, meet, diff, sdiff and Remove", () => {
+  // (a repair that put 1.0 in the place of 1 in the finished set left the list and the keys apart: # and Exclude were wrong)
+  const sets = ["1,1.0,x", "x,1,1.0", "1.0,x,1", "2,1,1.0,x,2.0", "<1,2>,<1.0,2>,<x,3>", "[1],[1.0],[x]"];
+  const kinds = [["{", "}"], ["{@", "@}"], ["{*", "*}"]];
+  const lines: string[] = [];
+  // (its count is that of its list, each member of the list is in it, and it is the set made anew from the list)
+  const check = (T: string, o: string, c: string) => `L := [y : y in ${T}]; #${T} eq #L, forall{y : y in L | y in ${T}}, ${T} eq ${o} y : y in L ${c};`;
+  for (const e of sets) for (const [o, c] of kinds) {
+    const one = e.startsWith("<") ? "<1,2>" : e.startsWith("[") ? "[1]" : "1";
+    const poly = e.startsWith("<") ? "<x,3>" : e.startsWith("[") ? "[x]" : "x";
+    const ops = [`S`, `Include(S,${one})`, `Exclude(S,${one})`, `Include(Exclude(S,${one}),${one})`, `S join ${o}${one}${c}`, `S meet ${o}${one}${c}`, `S diff ${o}${one}${c}`,
+      `S diff ${o}${poly}${c}`, `S sdiff ${o}${one}${c}`, `S join S`, `S meet S`, `S diff S`];
+    for (const op of ops) {
+      // (Magma has no Exclude for an indexed set and no sdiff for a multiset)
+      if (o === "{@" && op.includes("Exclude") || o === "{*" && op.includes("sdiff")) continue;
+      lines.push(`S := ${o}${e}${c}; T := ${op}; ${check("T", o, c)}`);
+    }
+    lines.push(`S := ${o}${e}${c}; R := Remove([y : y in S],1); T := ${o} y : y in R ${c}; ${check("T", o, c)}`);
+  }
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: "P<x> := PolynomialRing(Rationals());\n" + lines.join("\n") + "\n", encoding: "utf8", timeout: WALL(120000) });
+  assert.equal(r.status, 0, r.stderr);
+  const got = r.stdout.trim().split("\n");
+  lines.forEach((s, k) => assert.equal(got[k], "true true true", s));
+  assert.equal(got.length, lines.length);
+});
+
+test("sets of 4,000 real numbers with one repeat, and of tuples and sequences with one, are made in about the time of 4,000 numbers", () => {
+  // (each took half a minute and more when every real number went through the whole set)
+  const input = `L := [i + 0.5 : i in [1..4000]] cat [1.5];
+#Seqset(L), #{x : x in L}, #{@ x : x in L @}, #{* x : x in L *}, #SequenceToSet(L);
+#{<1.0*(i mod 2000),2> : i in [1..4000]}, #{[1.0*(i mod 2000)] : i in [1..4000]}, #{@ [1.0*(i mod 2000)] : i in [1..4000] @}, #{* <1.0*(i mod 2000),i> : i in [1..4000] *};
+`;
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "4000 4000 4000 4001 4000\n2000 2000 2000 4000\n");
 });

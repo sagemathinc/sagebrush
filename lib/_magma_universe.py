@@ -1635,10 +1635,11 @@ def _no_place(x, slot):
     """number_apart for the part x of an element, slot() the parts of the collection's elements at its place."""
     if isinstance(x, (MReal, _m._MComplex)):
         # (elements not made of one ring yet, [x, 0, 1.0]: all of them count, in any order, and with a real or complex one
-        # there x has a place)
+        # there x has a place.  A polynomial says nothing without a declared ring: 1.0 may have been among them and be
+        # gone, taken out or dropped for an equal 1, and their ring is over the reals still)
         no = False
         for y in slot():
-            if isinstance(y, (MReal, _m._MComplex, RealField_, _m._MComplexField)):
+            if isinstance(y, (MReal, _m._MComplex, RealField_, _m._MComplexField, _sp.Polynomial)):
                 return False
             no = no or _not_among(x, y)
         return no
@@ -1688,24 +1689,11 @@ def _as_real(x):
         return _m.Real(x) if _m.Imaginary(x).m == 0 else _NOCOERCE
     if not isinstance(x, (MTuple, MSeq, MSet)):
         return x
-    ys = [_as_real(v) for v in (x.items if isinstance(x, MSet) else x)]
+    many = isinstance(x, MSet) and x.kind == "multi"
+    ys = [_as_real(v) for v in (x.items if isinstance(x, MSet) else x) for _ in range(x.keys[x._item_key(v)][1] if many else 1)]
     if any(y is _NOCOERCE for y in ys):
         return _NOCOERCE
     return MTuple(ys) if isinstance(x, MTuple) else _m._seq(ys) if isinstance(x, MSeq) else MSet(ys, x.kind)
-
-
-def keep_reals(m, items):
-    """m, a set just made of items, some of them equal: of 1 and 1.0 it keeps the real one, whose ring is that of all of m."""
-    if not set(map(type, items)) <= {int, _Fraction, str}:
-        for v in items:
-            if _holds_real(v):
-                i = next(i for i, y in enumerate(m.items) if m._item_key(y) == m._item_key(v))
-                if not _holds_real(m.items[i]):
-                    m.items[i] = v
-                    if m.kind == "multi":
-                        m.keys[m._item_key(v)][0] = v
-                    else:
-                        m.keys[m._item_key(v)] = v
 
 
 def _holds_real(v):
@@ -1720,7 +1708,7 @@ def _holds(v, *kinds):
 def _not_among(x, y):
     """Whether the real or complex number x is never among elements like y, an element or a ring."""
     # (among polynomials as among their coefficients)
-    if isinstance(y, (_MPolyRingZQ, _sp.Polynomial)):
-        y = (y if isinstance(y, _MPolyRingZQ) else y.parent()).base_ring()
+    if isinstance(y, _MPolyRingZQ):
+        y = y.base_ring()
         y = _QQ if y is _sa.QQ else _ZZ if y is _sa.ZZ else y
     return y is _QQ or isinstance(y, _Fraction) or not isinstance(x, MReal) and (y is _ZZ or type(y) is int)

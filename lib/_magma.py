@@ -2773,8 +2773,6 @@ def _set(items, universe=None, derived=False, pos=None):
             items = _share_universe(_unified(_ff_universe(items, "{ ... }", "set", pos), "set"))
     m = MSet(_set_universe(_as_inferred(items, inf), pos), "set", universe)
     if universe is None:
-        if inf is _NOINF and len(m.keys) < len(items) and any(isinstance(v, (MReal, _MComplex, MTuple, MSeq, MSet)) for v in items):
-            _more().keep_reals(m, items)
         m._inf = inf
         if not items and not derived:
             m._null = True  # (written empty, {} or an empty comprehension: no universe)
@@ -2794,8 +2792,6 @@ def _iset(items, universe=None, derived=False, pos=None):
             items = _share_universe(_unified(_ff_universe(items, "{ ... }", "indexed"), "indexed"))
     m = MSet(_set_universe(_as_inferred(items, inf)), "indexed", universe)
     if universe is None:
-        if inf is _NOINF and len(m.keys) < len(items) and any(isinstance(v, (MReal, _MComplex, MTuple, MSeq, MSet)) for v in items):
-            _more().keep_reals(m, items)
         m._inf = inf
         if not items and not derived:
             m._null = True  # (written empty, {} or an empty comprehension: no universe)
@@ -2819,8 +2815,6 @@ def _mset(items, universe=None, derived=False, pos=None):
         items = _matalg().multiset_items(given, items, inf, pos)
     m = MSet(_set_universe(items), "multi", universe)
     if universe is None:
-        if inf is _NOINF and len(m.keys) < len(items) and any(isinstance(v, (MReal, _MComplex, MTuple, MSeq, MSet)) for v in items):
-            _more().keep_reals(m, items)
         m._inf = inf
         if not items and not derived:
             m._null = True  # (written empty, {} or an empty comprehension: no universe)
