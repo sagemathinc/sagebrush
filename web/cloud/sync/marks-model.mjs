@@ -426,7 +426,7 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
       count.moves = (count.moves ?? 0) + changes.filter((c) => c.from !== undefined).length;
       return edit(from, changes, ...rest);
     };
-    t.sync = new VolumeSync(files, { vid, client, repo, listOnly: only.includes(b.name), device: "dev-" + b.name, merge: M.apart ? undefined : mergeBoth, store: b.store, now: () => ++clock });
+    t.sync = new VolumeSync(files, { vid, client, repo, listOnly: only.includes(b.name), device: "dev-" + b.name, merge: M.apart ? undefined : mergeBoth, store: b.store, now: () => ++clock, pause: () => 0 });
     return (b.tab = t);
   };
   const sync = async (b) => {
@@ -461,7 +461,7 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
     for (const b of browsers) { const x = await sync(b); s.push(x); over.set(b, x.over ?? []); }
     // (a full folder has no room for what is in a file's way to be beside it: said, and the person makes room)
     if (max && s[0].state === "idle" && s[0].name_taken && !s[0].too_long) { count["made room"] = (count["made room"] ?? 0) + 1; browsers[0].ws.room(); continue; }
-    if (s.some((x) => x.state !== "idle" || x.name_taken || x.unread || x.lost)) return fail("at rest, a sync isn't in sync: " + JSON.stringify(s));
+    if (s.some((x) => x.state !== "idle" || x.name_taken || x.unread || x.lost || x.trouble)) return fail("at rest, a sync isn't in sync: " + JSON.stringify(s));
     if (s.every((x) => x.generation === last)) break;
     if (i > 10) return fail("the browsers never come to rest");
     last = s.at(-1).generation;
@@ -954,7 +954,7 @@ const CASES = {
     await a.make("w", "one"), await a.make("x", "two"), await a.sync(), await b.sync(), await a.letGo("w");
     const sha = a.ws.entries.get("/x").sha256, { place } = a.files;
     await b.ws.write("/w", enc.encode("three")), await b.make("z", "four"), await b.sync();
-    a.files.place = async (...args) => { a.files.place = place; await place(...args); throw new Error("cut short"); };
+    a.files.place = async (...args) => { a.files.place = place; await place(...args); throw new DOMException("cut short", "AbortError"); };
     if ((await a.vs.sync()).state !== "error") return "the sync went well";
     if ((await a.vs.letGo(new Map([["x", sha]]))).length) return "contents went after a sync that was cut short";
     await b.ws.remove("/w"), await b.sync(), await a.sync(), await b.sync();
@@ -1023,7 +1023,7 @@ const CASES = {
     await a.sync(), await a.ws.restore(t.path);
     const { mark } = a.files;
     let marked = 0;
-    a.files.mark = async (l) => { await mark(l); marked++; throw new Error("closed"); };
+    a.files.mark = async (l) => { await mark(l); marked++; throw new DOMException("closed", "AbortError"); };
     const s = await a.vs.sync();
     a.files.mark = mark;
     if (s.state !== "error" || marked !== 1) return "the page wasn't closed there";
@@ -1413,6 +1413,114 @@ const CASES = {
     return state({ x: "two", w: "one" });
   },
 };
+// ---- a file with an error of its own never stops the others: whatever is wrong with `m`, on the way up, down or gone, what is
+// made on both sides beside it comes over by the very next sync, before it (a0) and after it (zz); m is said, and is as it was here, in the
+// volume and in the record, also with the page opened again. Once nothing is wrong any more all of it is done
+const ONE_BAD = (() => {
+  const fail = (e = new Error("boom")) => async () => { throw e; };
+  const on = (a, st, names, is, does) => { for (const name of names) { const f = a.files[name]; if (f) a.files[name] = async (...args) => (st.on && is(...args) ? does(f, args) : f.apply(a.files, args)); } };
+  const isM = (p) => p === "m", big = (c) => c.repeat(150_000), damaged = (o) => o.map((x) => x ^ 0x55);
+  const both = async (a, b, p, text = "old") => { await a.make(p, text), await a.sync(), await b.sync(); };
+  const bytes = (how) => async ({ a, b, st, client }) => {
+    await both(a, b, "m"), await b.write("m", big("N")), await b.sync();
+    const { read } = client;
+    client.read = async (...x) => { const o = await read(...x); if (!st.on || o.length < 100_000) return o; if (how === "damaged") return damaged(o); throw new st.CloudError(how, how === 404 ? "missing" : "internal", `HTTP ${how}`); };
+    return { m: big("N") };
+  };
+  const refused = (status, code) => async ({ a, st, client }) => {
+    await a.make("m", big("N"));
+    const { putObject } = client;
+    client.putObject = async (v, p, n, b, ...x) => { if (st.on && b.length > 100_000) throw new st.CloudError(status, code, "refused"); return putObject(v, p, n, b, ...x); };
+    return { m: big("N") };
+  };
+  // (each: what is done, and what is wrong while it is; what both have of it in the end. `L`: this browser only lists what it hasn't got)
+  return {
+    "a new file can't be read": async ({ a, st }) => { await a.make("m", "new"), on(a, st, ["read"], isM, fail()); return { m: "new" }; },
+    "a changed file can't be read": async ({ a, b, st }) => { await both(a, b, "m"), await a.write("m", "new"), on(a, st, ["read"], isM, fail(new DOMException("could not be read", "NotReadableError"))); return { m: "new" }; },
+    "a changed file has no SHA-256": async ({ a, b, st }) => { await both(a, b, "m"), await a.write("m", "new"), on(a, st, ["sha"], isM, fail()); return { m: "new" }; },
+    "a file moved here can't be read: its old name stays there till then": async ({ a, b, st }) => { await both(a, b, "m0"), await a.ws.rename("/m0", "/m"), on(a, st, ["read"], isM, fail()); st.there = { m0: "old" }; return { m: "old" }; },
+    "a file moved and written here can't be read: its old name stays there till then": async ({ a, b, st }) => { await both(a, b, "m0"), await a.ws.rename("/m0", "/m"), await a.write("m", "new"), on(a, st, ["read"], isM, fail()); st.there = { m0: "old" }; return { m: "new" }; },
+    "one file of a folder moved here can't be read: that one's old name stays there till then": async ({ a, b, st }) => { await a.make("f/1", "one"), await both(a, b, "f/2", "two"), await a.ws.rename("/f", "/g"), await a.write("g/1", "one, new"), on(a, st, ["read"], (p) => p === "g/1", fail()); st.left = "g/1"; st.there = { "f/1": "one", "g/2": "two" }; return { "g/1": "one, new", "g/2": "two" }; },
+    "the server refuses its contents (413)": refused(413, "too_large"),
+    "the server refuses its contents (400)": refused(400, "bad_request"),
+    "the core refuses its name": async ({ a, st }) => { await a.make("m", "new"); const { repo } = a.vs, { edit } = repo; repo.edit = (from, l, ...x) => (st.on && l.some((c) => c.path === "m") ? Promise.reject(new Error("no such name")) : edit(from, l, ...x)); return { m: "new" }; },
+    "a new file there can't be written here": async ({ a, b, st }) => { await b.make("m", "new"), await b.sync(), on(a, st, ["write", "place"], (p) => isM(p) || p[0]?.path === "m", fail()); return { m: "new" }; },
+    "a changed file there can't be written here": async ({ a, b, st }) => { await both(a, b, "m"), await b.write("m", "new"), await b.sync(), on(a, st, ["write"], isM, fail()); return { m: "new" }; },
+    "a file moved and written there can't be written here: its old name stays here till then": async ({ a, b, st }) => { await both(a, b, "m0"), await b.ws.rename("/m0", "/m"), await b.write("m", "new"), await b.sync(), on(a, st, ["write", "place"], (p) => isM(p) || p[0]?.path === "m", fail()); st.here = { m0: "old" }; return { m: "new" }; },
+    "a file deleted there can't be removed here": async ({ a, b, st }) => { await both(a, b, "m"), await b.ws.remove("/m"), await b.sync(), on(a, st, ["remove"], isM, fail()); return {}; },
+    "a folder deleted there can't be removed here": async ({ a, b, st }) => { await a.make("m/1", "one"), await both(a, b, "m/2", "two"), await b.ws.remove("/m"), await b.sync(), on(a, st, ["remove", "removeFolder"], (p) => /^m(\/|$)/.test(p), fail()); st.left = "m/1"; return {}; },
+    "a file changed here and there can't be moved aside": async ({ a, b, st }) => { await both(a, b, "m"), await a.write("m", "of a"), await b.write("m", "of b"), await b.sync(), on(a, st, ["rename", "put"], () => true, fail()); return { m: "of b", "m (conflict, dev-l)": "of a" }; },
+    "its contents are missing there": bytes(404), "its contents aren't to be had there": bytes(500), "its contents come damaged": bytes("damaged"),
+    "the mark of a file moved here can't be changed": async ({ a, b, st }) => { await both(a, b, "m0"), await a.letGo("m0"), await a.ws.rename("/m0", "/m"), on(a, st, ["mark"], () => true, fail()); st.twice = "m (conflict, dev-l)"; return { m: "old" }; },
+  };
+})();
+for (const listOnly of [false, true]) for (const [name, does] of Object.entries(ONE_BAD)) CASES[`${name}${listOnly ? " (this browser lists what it hasn't got)" : ""}: every other file goes up and comes`] = async (x) => {
+  const a = await x.browser("l", { listOnly }), { b, CloudError } = x, st = { on: false, left: "m", CloudError };
+  await a.make("keep", "kept"), await a.sync(), await b.sync();
+  const want = await does({ ...x, a, st }), texts = (w) => Object.fromEntries(w.ws.files().map((e) => [e.path.slice(1), e.bytes ? dec.decode(e.bytes) : "*"])), base = () => { const { files = {}, owed = {} } = a.vs.loadBase() ?? {}; return { ...owed, ...files }; };
+  const was = texts(a), had = base();
+  for (const n of ["a0", "zz"]) await a.make(n, "of a"), await b.make(n + "b", "of b");
+  await b.sync(), st.on = true;
+  const is = async (when) => {
+    const s = await a.vs.sync(), here = texts(a), there = await x.browser("see" + when);
+    st.on = false, await there.sync(), st.on = true;
+    const vol = texts(there), all = (o) => ["a0", "zz", "a0b", "zzb", "keep"].filter((p) => !(p in o)), said = Object.keys(s.trouble ?? {});
+    if (s.state !== "idle" || all(here).length || all(vol).length) return `${when}, not come: here ${all(here)}, there ${all(vol)}, and it says ${JSON.stringify(s).slice(0, 300)}`;
+    // (nothing but its mark is wrong with a file whose mark can't be changed: it is sent)
+    if (st.left !== null && !said.includes(st.left) && s.state === "idle" && !/mark|this browser lists/.test(name + (listOnly ? "this browser lists" : ""))) return `${when}, ${st.left} isn't said: ${JSON.stringify(s)}`;
+    if (!said.length) return null;
+    for (const p of [st.left, ...Object.keys(st.here ?? {})]) if (here[p] !== was[p]) return `${when}, ${p} here was ${was[p]?.slice(0, 20)}, and is ${here[p]?.slice(0, 20)}`;
+    for (const [p, t] of Object.entries(st.there ?? {})) if (vol[p] !== t) return `${when}, the volume had ${p}, and has ${Object.keys(vol)}`;
+    if (base()[st.left] !== had[st.left]) return `${when}, the record of ${st.left} was moved on`;
+    return null;
+  };
+  let bad = await is("at once");
+  if (!bad) a.again(), bad = await is("the page opened again");
+  if (bad) return bad;
+  st.on = false;
+  for (let i = 0; i < 3; i++) await a.sync(), await b.sync();
+  if ((await a.vs.sync()).trouble) return "still left out";
+  const end = { ...want, keep: "kept", a0: "of a", zz: "of a", a0b: "of b", zzb: "of b" }, d = await x.browser("d");
+  await d.sync();
+  // (one that was sent under its new name while its mark says the old one may be there twice then: nothing says that they are one)
+  for (const w of [a, b, d]) { const t = texts(w); if (["old", "*"].includes(t[st.twice])) delete t[st.twice]; if (Object.keys(t).sort().join() !== Object.keys(end).sort().join() || Object.entries(t).some(([p, y]) => y !== "*" && y !== end[p])) return `${w.ws.name ?? ""} has ${JSON.stringify(Object.entries(t).map(([p, y]) => [p, y.slice(0, 12)]))}`; }
+  return null;
+};
+CASES["storage that is full, or the same error for many files, stops the sync after a few; and what is left out by then stays so"] = async ({ a, b }) => {
+  for (let i = 0; i < 30; i++) await b.make("m" + i, "new " + i);
+  await b.sync();
+  const { write } = a.files; let n = 0, e = new DOMException("full", "QuotaExceededError");
+  a.files.write = async () => { n++; throw e; };
+  if ((await a.vs.sync()).quota !== true || n !== 1) return `${n} tries with no storage left`;
+  n = 0, e = new Error("boom");
+  const s = await a.vs.sync();
+  if (s.state !== "error" || n > 12) return `${n} tries, and it says ${JSON.stringify(s)}`;
+  a.files.write = write;
+  await a.sync();
+  return a.ws.files().length === 30 ? null : `${a.ws.files().length} came`;
+};
+CASES["while a file only listed here can't be moved aside, what is deleted here is deleted: it doesn't come back"] = async ({ b, browser }) => {
+  const a = await browser("l", { listOnly: true });
+  await b.make("d", "old"), await b.make("x", "gone"), await b.make("y", "gone too"), await b.sync(), await a.sync();
+  // (d moved to m here, and gone there; another m there)
+  await a.ws.rename("/d", "/m"), await b.ws.remove("/d"), await b.make("m", "of b"), await b.sync();
+  a.files.rename = async () => { throw new Error("boom"); };
+  for (const p of ["x", "y"]) {
+    if (!(await a.vs.sync()).trouble?.m) return "m isn't left out";
+    await a.ws.remove("/" + p), await a.vs.sync(), await b.sync();
+    if (a.ws.entries.has("/" + p) || b.ws.entries.has("/" + p)) return `${p} is back`;
+  }
+  return null;
+};
+CASES["a file left out waits longer after each error in a row"] = async ({ a, browser }) => {
+  let n = 0; const waits = [], c = await browser("w", { pause: (k) => (waits.push(k), k < 3 ? 0 : 1e9) });
+  await a.make("m", "new"), await a.sync();
+  const { write } = c.files;
+  c.files.write = async () => { n++; throw new Error("boom"); };
+  for (let i = 0; i < 6; i++) if (!(await c.vs.sync()).trouble?.m) return "not said";
+  c.files.write = write;
+  return n === 3 && waits.join() === "1,2,3" ? null : `${n} tries, ${waits}`;
+};
 async function one(M, f) {
   const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, mergeBoth } = M;
   const client = memClient(CloudError), vid = await VolumeSync.create(client, mockCore, PASS);
@@ -1430,7 +1538,7 @@ async function one(M, f) {
     }; }
     const repo = await VolumeSync.open(client, mockCore, vid, PASS), edit = repo.edit.bind(repo), b = { ws, files, own, map: m, most: Infinity };
     repo.edit = (from, changes, ...rest) => (changes.length > b.most ? Promise.reject(new CoreError("TooLarge", "split")) : edit(from, changes, ...rest));
-    b.again = () => { b.vs = new VolumeSync(files, { ...o, vid, client, repo, device: "dev-" + name, merge: mergeBoth, store, now: () => ++clock }); };
+    b.again = () => { b.vs = new VolumeSync(files, { ...o, vid, client, repo, device: "dev-" + name, merge: mergeBoth, store, now: () => ++clock, pause: o.pause ?? (() => 0) }); };
     b.again();
     b.write = (p, text) => ws.write("/" + p, enc.encode(text));
     b.make = (p, text) => ws.create("/" + p, { content: enc.encode(text) });
@@ -1481,7 +1589,7 @@ async function one(M, f) {
   };
   // (what the volume's history says was deleted, the last first)
   const deleted = async () => { const h = new M.DriveHistory(await VolumeSync.open(client, mockCore, vid, PASS), client, vid), l = []; for await (const d of h.deleted()) if (d) l.push(`${d.path} = ${dec.decode(await h.read(d))}`); return l; };
-  return f({ a, b, c, state, browser, client, deleted, CoreError });
+  return f({ a, b, c, state, browser, client, deleted, CoreError, CloudError });
 }
 /** Fixed stories in which nobody deletes or overwrites anything: a file moved and moved on (or back) in one sync of a, at
  *  every pair of its moments (before and after each look at the files, and each request; `every`: each so many of them).

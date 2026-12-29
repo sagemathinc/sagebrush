@@ -86,7 +86,8 @@ function words(s: SyncState): string {
     case "idle":
       return `Cloud: in sync (generation ${s.generation})` + (s.conflicts.length ? ` — ${s.conflicts.length} conflict copies` : "") +
         (s.too_large?.length ? ` — not synced, over 64 MiB, kept here: ${named(s.too_large)}` : "") +
-        (s.name_taken?.length ? ` — not synced, the name is in use here by something else: ${named(s.name_taken)}` : "");
+        (s.name_taken?.length ? ` — not synced, the name is in use here by something else: ${named(s.name_taken)}` : "") +
+        (s.trouble ? ` — couldn't be synced, tried again: ${named(Object.keys(s.trouble))}` : "");
     case "error": return navigator.onLine === false ? "Cloud: offline" : `Cloud: couldn't sync: ${s.message}`;
     case "volume-missing": return "Cloud: this volume no longer exists on the server; every file in its folder is kept here";
     case "needs-compaction": return "Cloud: the volume needs compacting before more changes can be sent; your files are kept here";

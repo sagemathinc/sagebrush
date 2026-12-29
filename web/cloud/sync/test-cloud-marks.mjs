@@ -26,6 +26,8 @@ const BETWEEN = 502349735;
 const TAKEN = 502400576;
 /** …and one in which a file is fetched just as a sync takes it off, which is cut off then, and is put back elsewhere */
 const OFF = 930002369;
+// (a file d there, and here a folder d with a file put back in it that waits to be sent: neither stops the other files)
+const STUCK = 950000060;
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
 const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
 const run = async (M, seed, rounds, count, back) => {
@@ -38,7 +40,7 @@ const run = async (M, seed, rounds, count, back) => {
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await run(M, STUCK, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -55,6 +57,14 @@ if (!process.argv.includes("--plant")) {
 //  "together": of those, as they are, with two versions put together), or the stories so called first. Two versions stay apart in
 //  these rounds: the seeds are from before the sync put any together)
 const PLANTS = [
+  ["one file's own error stops the sync", "if (this.leaveOut(e))", "if (false)", 1],
+  ["…or it is left out again and again without a pause", "this.trouble].filter(([, t]) => t.at > performance.now())", "this.trouble].filter(() => false)", 1],
+  ["…or many files are, one after another", "if (++this.met > FEW)", "if (false)", 1],
+  ["…or the old name of one moved goes, though the new one isn't sent", "if (p in agreed && maybe(p))", "if (false)", 1],
+  ["…or goes here, though the new one hasn't come", "came.find((q) => kindOf2(q) === kindOf2(p))", "void 0", 1],
+  ["…or what the volume has of it by now is forgotten", "unread[p] = LATER + first;", "", 1],
+  ["…or its mark isn't said any more", "this.unmarked.has(p)", "true", 1],
+  ["one put back in a folder where the volume has a file is to be removed for ever", "isToken(now) && (await this.marks()).some((m) => !m.trashed && m.path === q && m.mark.out)", "false", 950000060],
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
   ["…or after one that was cut short", "this.rested = false;\n    try {", "try {", 1],
   ["…or whose record the store refused", "if (refused)\n        throw refused.error;\n      await this.record.kept();\n      if (s.state === \"idle\")\n        this.rested = true;", "if (s.state === \"idle\")\n        this.rested = true;\n      if (refused)\n        throw refused.error;", 1],

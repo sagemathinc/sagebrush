@@ -1958,8 +1958,8 @@ try {
     for (let i = 1; i <= 2; i++) {
       const rb = await sb.sync();
       ok(fb.text("ab-good.txt") === "verified" && fb.text("bad.txt") === "old", "only the edit whose pack verified was applied");
-      ok(rb.state === "error" && /CorruptBlob/.test(rb.message) && fb.text("aa-gone.txt") === "removed on a later" && fb.trash.length === 0 && storeB.get(`sagebrush-cloud-volume:${va}:dev-b`) === baseBefore,
-        `pull ${i} fails partway: error, the remote removal NOT applied, nothing to Trash, the base unchanged: ` + JSON.stringify(rb) + " " + fb.names());
+      ok(rb.state === "idle" && /CorruptBlob/.test(rb.trouble?.["bad.txt"]) && Object.keys(rb.trouble).length === 1 && fb.text("aa-gone.txt") === undefined && fb.trash.length === 1 && JSON.parse(baseBefore).files["bad.txt"] === JSON.parse(storeB.get(`sagebrush-cloud-volume:${va}:dev-b`)).files["bad.txt"],
+        `pull ${i}, one file's contents damaged there: said of that one, the rest goes on, the record has it as it was: ` + JSON.stringify(rb) + " " + fb.names());
     }
   }
 
@@ -2086,7 +2086,7 @@ try {
     d.b.before.rename = again;
     s = await d.sb.sync();
     delete d.b.before.rename;
-    ok(s.state === "error" && /kept changing/.test(s.message) && d.b.text("x") === "typed " + (n - 1) && !d.sb.hasBase(), folder + ": a file changing at every try: an error, the last edit kept: " + JSON.stringify({ s, n }));
+    ok(s.state === "idle" && /kept changing/.test(s.trouble?.x) && d.b.text("x") === "typed " + (n - 1) && d.a.text("x") !== undefined, folder + ": a file changing at every try: left out, and said, the last edit kept: " + JSON.stringify({ s, n }));
     s = await d.sb.sync();
     ok(s.state === "idle" && d.b.text("x") === "one" && d.b.text(COPY) === "typed " + (n - 1), folder + ": …and the next sync finishes: " + d.b.names());
   }
@@ -2211,7 +2211,7 @@ try {
       await d.sb.sync();
       d.a.put("p", "two");
       await d.sa.sync();
-      f.write = async (...args) => { f.write = write; if (made) await write(...args); throw new Error("the disk failed"); };
+      f.write = async (...args) => { f.write = write; if (made) await write(...args); throw new DOMException("the disk failed", "AbortError"); };
       const first = await d.sb.sync(), { sha256: _, ...here } = d.b.ws.entries.get(at);
       d.b.ws.entries.set(at, { ...here, remote: true });
       d.a.del("p");
@@ -2481,8 +2481,8 @@ try {
       await d.sa.sync();
       const s = await d.sb.sync();
       await d.sa.sync();
-      ok(first.state === "error" && gone && s.state === "idle" && d.b.text("x") === "one" && d.a.text("x") === "one" && (how === "removal" || d.a.text(COPY) === "edited"),
-        folder + ": a pull stopped by the folder after a " + how + ", x back there since: back here: " + JSON.stringify({ first, gone, s, a: d.a.names(), b: d.b.names() }));
+      ok(first.state === "idle" && /the disk is full/.test(first.trouble?.[how === "conflict" ? "x" : "z"]) && gone && s.state === "idle" && d.b.text("x") === "one" && d.a.text("x") === "one" && (how === "removal" || d.a.text(COPY) === "edited"),
+        folder + ": a pull in which the folder refuses one file after a " + how + ", x back there since: back here: " + JSON.stringify({ first, gone, s, a: d.a.names(), b: d.b.names() }));
     }
 
     // (changed there and back while it was edited here: nothing changed there, so no conflict)
