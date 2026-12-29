@@ -537,18 +537,27 @@ export function createNotebook(root, opts = {}) {
     viewer3d.then((v) => v?.mount(fig, JSON.parse(sceneText), last)).then((shown) => { if (!shown) onFail?.(); }, () => onFail?.());
   }
   // An @interact's rerun draws its 3D plots anew: each takes over the view its predecessor, the plot at the same place
-  // in the output before, was turned to. The views of the output on the page, asked for as a rerun begins (where it
-  // has fewer than the one before, its run having been cut short, the earlier ones stay):
-  const plots3d = (box) => [...box.querySelectorAll("figure.plot3d")];
-  function keepViews(it) {
-    const now = plots3d(it.out).map((fig) => fig.querySelector(".sb3d-view canvas")?.sagebrush ?? null);
-    it.views = now.concat((it.views ?? []).slice(now.length));
-  }
-  function lastView(fig) {
+  // in the output before, was turned to. An interact's own plots, not those of an interact shown in its output:
+  const plotOwner = (fig) => {
     let n = fig;
     while (n.parentNode && !n.sbIt) n = n.parentNode;
-    const it = n.sbIt ?? n.sbBufferOf;
-    return it?.views?.[plots3d(it.buffer ?? it.out).indexOf(fig)] ?? null;
+    return n.sbIt ?? n.sbBufferOf;
+  };
+  const plots3d = (it) => [...(it.buffer ?? it.out).querySelectorAll("figure.plot3d")].filter((fig) => plotOwner(fig) === it);
+  // The views on the page as a rerun begins, read when its plots are made (a person may turn one meanwhile). Where
+  // the run before was cut short, those it hadn't come to are still what viewsDone kept.
+  function keepViews(it) {
+    const now = plots3d(it).map((fig) => fig.querySelector(".sb3d-view canvas")?.sagebrush ?? null);
+    it.views = now.concat((it.views ?? []).slice(now.length));
+  }
+  // The rerun is over: whole, its output says what plots there are; cut short, the views as they are now, without
+  // holding on to the plots themselves.
+  function viewsDone(it, whole) {
+    it.views = whole ? null : it.views?.map((v) => v && { start: v.start, view: v.view, spinning: v.spinning });
+  }
+  function lastView(fig) {
+    const it = plotOwner(fig);
+    return it?.views?.[plots3d(it).indexOf(fig)] ?? null;
   }
   // A graph's picture (Graph.plot): a canvas whose vertices can be dragged
   // (web/graph/view.ts, loaded on first use) over the SVG, which stays
@@ -1949,7 +1958,7 @@ export function createNotebook(root, opts = {}) {
     let own, queued = 0;
     const begin = () => {
       it.busy = true;
-      keepViews(it);
+      keepViews(it); // (before its buffer is there: the plots on the page)
       it.buffer = document.createElement("div");
       it.buffer.sbBufferOf = it;
       // (the cell showing it, unless the cell itself is being run)
@@ -2025,11 +2034,13 @@ export function createNotebook(root, opts = {}) {
         if (it.superseded) {
           it.superseded = false;
           it.buffer = null;
+          viewsDone(it, false);
           end(null);
           return finish();
         }
         if (it.buffer) { forgetInteracts(it.out); it.out.replaceChildren(...it.buffer.childNodes); }
         it.buffer = null;
+        viewsDone(it, !info?.interrupted);
         end(ms);
         // (a Stop: the changes made while it ran are dropped with it)
         if (info?.interrupted) { it.dirty = false; it.clicks = it.newer = null; }
@@ -2040,7 +2051,7 @@ export function createNotebook(root, opts = {}) {
         }
         finish(info?.interrupted);
       },
-      stopped(message) { end(null); it.buffer = null; it.superseded = false; appendText(it.out, message, true); it.dirty = false; it.clicks = it.newer = it.sent = null; finish(true); },
+      stopped(message) { end(null); it.buffer = null; viewsDone(it, false); it.superseded = false; appendText(it.out, message, true); it.dirty = false; it.clicks = it.newer = it.sent = null; finish(true); },
     };
     if (move) {
       const send = ({ values, edit }, start) => {
