@@ -36,7 +36,8 @@ import { over, ran } from "./left";
 import { CLAUDE_MODELS } from "./linux-frame";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
 import { factsOf } from "./host-facts";
-import { addModel, type Call, type Done, type May, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
+import { addModel, type Call, type Done, type May, type HostModel, modelPart, readModels, saveMay, type OpenModels } from "./host-models";
+import { type Asked, askedNow } from "../../workspace/agent-chat/credit-help";
 import { openHostPage, panels, type HostAt } from "./host-page";
 import { updatesOf } from "./host-update";
 import { forget as forgetIt, openHostsDialog } from "./hosts";
@@ -1307,6 +1308,8 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   const on = !!l.link.client;
   /** what it offers is still asked for; and what of it these rows were drawn with */
   let asked = !on || !l.models?.codex.models.length, drawn = "";
+  /** what's left on the key of the open model shown: asked for, and how that went */
+  let credit: { id: string; asked: Asked } | undefined;
   const draw = (pressed?: string) => {
     drawn = JSON.stringify(l.models);
     // (what's set stays, and is shown, though what the host offers isn't known yet or no longer has it: only the person's
@@ -1325,7 +1328,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
       pick("Agent", agents.map((a) => ({ v: a, t: AGENT_NAMES[a] })), c.agent, (v) => { c.agent = v as AgentKind; modeFor(c.agent); c.model = v === "open" ? l.open?.models[0]?.id : undefined; c.effort = undefined; }),
       ...(offered.length ? [pick("Model", its, c.agent !== "codex" ? c.model ?? normal : rowOf(c.model, normal), (v) => { c.model = v || undefined; if (c.effort && l.models && !effortsOf(l, c.agent, v).includes(c.effort)) c.effort = undefined; })] : open ? [] : [still("Model", its)]),
       ...(eff.length ? [pick("Thinking", rows(eff.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default"), rowOf(c.effort, level), (v) => { c.effort = v || undefined; })] : open ? [] : [still("Thinking", [{ v: "", t: unsaid ? "Default" : "None to choose" }])]),
-      ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); }, done, add: () => void add() }) : []),
+      ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); }, done, add: (other) => void add(other), asked: credit?.id === c.model ? credit?.asked : undefined }) : []),
       // (said here, not in the page behind: this covers it, on a phone all of it)
       ...(no ? [el("p", { className: "small hcs-warn hcs-no", textContent: no })] : []),
       el("p", { className: "muted small", textContent: !l.link.client ? `${l.record.name} isn't connected: what it offers shows when it is.` : dr ? (on ? "" : "\u00a0") : "A change takes effect at its next turn." }),
@@ -1344,8 +1347,11 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     for (const fresh of [false, true]) {
       const was = l.open, one = l.open?.models.find((m) => m.id === c.model);
       if (fresh && (c.agent !== "open" || one?.provider !== "openrouter")) return;
-      await openOn(l, fresh ? c.model : undefined);
-      if (d.isConnected && l.open !== was) draw();
+      const mine: typeof credit = fresh && one?.key ? (credit = { id: one.id, asked: { is: "asking" } }) : undefined;
+      if (mine && d.isConnected) draw();
+      await openOn(l, fresh ? one!.id : undefined);
+      if (mine) mine.asked = askedNow(one!.keyInfo, l.open?.models.find((m) => m.id === one!.id)?.keyInfo);
+      if (d.isConnected && (mine ? credit === mine : l.open !== was)) draw();
     }
   };
   /** A change of one of them came back: as the host said it is, at once, then all of them read again. */
@@ -1362,13 +1368,14 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     void look();
   };
   // (the picker is a dialog of its own: these settings come back after it, with the one added chosen)
-  const add = async () => {
+  const add = async (other?: HostModel) => {
     d.close();
-    const got = await addModel(l.call, l.record.name, l.forgotten.signal);
+    const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, other);
     if (l.forgotten.signal.aborted) return;
     const added = got && "id" in got ? got.id : undefined;
     if (added) await openOn(l);
-    settings(id, added ? { ...c, model: added } : c, got && "no" in got ? got.no : "", added ? {} : may);
+    // (another key: what was ticked or cleared of that model and isn't saved is as it was)
+    settings(id, added ? { ...c, model: added } : c, got && "no" in got ? got.no : "", added && added !== other?.id ? {} : may);
   };
   draw();
   // (what the host says of it by itself, too)
