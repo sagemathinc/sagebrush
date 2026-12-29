@@ -1472,9 +1472,14 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
       if (r.no || !d.isConnected) return;
     }
     if (dr && drafts.has(id) && dr.making) { say(beingMade(l, dr)); return; }
-    if (dr && drafts.has(id)) { chooseDraft(dr, c); keepChoice(dr.host, c); d.close(); redraw(); return; }
+    if (dr && drafts.has(id)) {
+      // (a model still being added was chosen before this: what's saved here counts)
+      if (l.chats.changes(id)) void chooseNow(id, c.agent, () => ({ model: c.model, effort: c.effort }));
+      chooseDraft(dr, c); keepChoice(dr.host, c); d.close(); redraw(); return;
+    }
     const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
-    if (Object.keys(change).length) { ok.disabled = body.inert = true; const e = await l.chats.choose(nowId(id), async () => ((await ensure(l)) ? l.chats.set(nowId(id), change) : "")); if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } }
+    // (a model still being added was chosen before this: then all that is shown here is said)
+    if (Object.keys(change).length) { ok.disabled = body.inert = true; const all = l.chats.changes(nowId(id)) ? { ...change, model: c.model ?? "", effort: c.effort ?? "" } : change, e = await l.chats.choose(nowId(id), async () => ((await ensure(l)) ? l.chats.set(nowId(id), all) : "")); if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } }
     d.close(); redraw();
   };
   d.append(body, el("div", { className: "row" }, el("button", { type: "button", textContent: `About ${l.record.name}`, onclick: () => { d.close(); panel(l.record.id); } }), el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), ok));
@@ -1496,23 +1501,39 @@ function levelRows(l: Live, c: Choice): { rows: Row[]; now: string } {
 }
 /** Whether that model has this thinking level, as far as its host has said what it has. */
 const takes = (l: Live, a: AgentKind, model: string | undefined, effort: string) => !(a === "open" ? l.open?.models.some((m) => m.id === model) : l.models) || effortsOf(l, a, model ?? "").includes(effort);
+/** An open model's thinking levels, asked of its host if it hasn't said any: a host learns them of a new one a little later. */
+const levelsOn = async (l: Live, c: Choice, model: string | undefined) => {
+  const m = c.agent === "open" ? l.open?.models.find((x) => x.id === model) : undefined;
+  if (m?.provider === "openrouter" && !m.levels && l.link.client) await openOn(l, m.id);
+};
 /** Another model, with the thinking level as it was if the new one has it. */
 const withModel = (l: Live, c: Choice, model: string) => ({ model: model || undefined, effort: c.effort && !takes(l, c.agent, model, c.effort) ? undefined : c.effort });
 /** Another thinking level; words, if the model that it's on by now hasn't got it. */
 const withLevel = (l: Live, c: Choice, effort: string) => (effort && effort !== c.effort && !takes(l, c.agent, c.model, effort) ? `${runsThere(l, c).model || "its model"} has no thinking level "${effort}": choose again` : { effort: effort || undefined });
 /** A model or a thinking level chosen in that menu for its `agent`, at once: kept with a chat that isn't made there yet, else
- *  its host's, worked out from what it has there once the choices before it are done. */
-async function chooseNow(chat: string, agent: AgentKind, what: (l: Live, c: Choice) => Partial<Choice> | string) {
+ *  its host's, worked out from what it has there once the choices before it are done. A message sent after it waits for it.
+ *  `first`: what is to be done before, in its place among them (words: nothing is changed). */
+async function chooseNow(chat: string, agent: AgentKind, what: (l: Live, c: Choice) => Partial<Choice> | string | Promise<Partial<Choice> | string>, first?: (l: Live) => Promise<string | null>) {
   const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
   if (dr?.making) { toast(beingMade(l, dr), 6000); return; }
-  if (dr) { if (dr.choice.agent !== agent) return; const w = what(l, dr.choice); if (typeof w === "string") { toast(`Not changed: ${w}`, 6000); return; } chooseDraft(dr, { ...dr.choice, ...w }); keepChoice(dr.host, dr.choice); redraw(); return; }
   const no = await l.chats.choose(id, async () => {
-    if (!(await ensure(l))) return "";
+    if (!dr && !(await ensure(l))) return "";
+    const not = first ? await first(l) : null;
+    if (not !== null) return not;
+    if (dr) {
+      // (its first message, sent meanwhile, waits for this)
+      const w = dr.choice.agent === agent ? await what(l, dr.choice) : "its agent changed: choose again";
+      if (drafts.get(id) !== dr) return "";
+      if (typeof w === "string" || dr.choice.agent !== agent) return typeof w === "string" ? w : "its agent changed: choose again";
+      chooseDraft(dr, { ...dr.choice, ...w });
+      keepChoice(dr.host, dr.choice);
+      return null;
+    }
     const s = summaryOf(id);
     if (!s) return "the chat isn't there any more";
     if (s.agent !== agent) return "its agent changed: choose again";
-    const has: Choice = { agent, model: s.model, effort: s.effort }, w = what(l, has);
+    const has: Choice = { agent, model: s.model, effort: s.effort }, w = await what(l, has);
     if (typeof w === "string") return w;
     const change = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v ?? ""]).filter(([k, v]) => v !== (has[k as "model" | "effort"] ?? "")));
     return Object.keys(change).length ? l.chats.set(id, change) : null;
@@ -1525,21 +1546,34 @@ function lineMenuOf(chat: string) {
   if (!l) return;
   if (dr?.making) { toast(beingMade(l, dr), 6000); return; }
   const c: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort }, open = c.agent === "open", models = modelRows(l, c), levels = levelRows(l, c);
+  // (a level chosen before stays if the new model has it, and one chosen now counts: once its host has said which it has)
+  const model = async (l: Live, c: Choice, v: string) => { if (c.effort) await levelsOn(l, c, v); return withModel(l, c, v); };
+  const level = async (l: Live, c: Choice, v: string) => { if (v) await levelsOn(l, c, c.model); return withLevel(l, c, v); };
   const add = async () => {
     if (!(await ensure(l))) return;
-    const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open);
-    if (!got || l.forgotten.signal.aborted) return;
-    if ("no" in got) { toast(got.no, 8000); return; }
-    // (with a thinking level chosen: once its host knows which the new one has)
-    await openOn(l, (drafts.get(nowId(id))?.choice ?? summaryOf(nowId(id)))?.effort ? got.id : undefined);
-    await chooseNow(id, "open", (l, c) => withModel(l, c, got.id));
+    let chosen: Promise<void> | undefined;
+    // (its place among the choices is when it's pressed: what's sent after that goes to it, and what's chosen after it counts)
+    const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, undefined, (adding) => {
+      let added = "";
+      chosen = chooseNow(id, "open", (l, c) => model(l, c, added), async (l) => {
+        const got = await adding;
+        if (l.forgotten.signal.aborted) return "";
+        if ("no" in got) { toast(got.no, 8000); return ""; }
+        added = got.id;
+        await openOn(l);
+        return null;
+      });
+    });
+    await chosen;
+    // (its thinking levels, for the menu, also when none was chosen)
+    if (got && "id" in got && !l.forgotten.signal.aborted) await levelsOn(l, { agent: "open" }, got.id);
   };
   // (of this chat, on this agent, and not while it's being made: else it closes, and nothing in it counts)
   const still = () => { const d = drafts.get(chat); return state.current === chat && !d?.making && (d ? d.choice.agent : summaryOf(nowId(chat))?.agent) === c.agent; };
   lineMenu(() => (still() ? lineOf($("#agent-opts"), chat) : null), [
-    { title: "Model", rows: models.rows.filter((r) => !open || r.v).map((r) => ({ t: r.t, on: r.v === models.now, run: () => void chooseNow(id, c.agent, (l, c) => withModel(l, c, r.v)) })) },
+    { title: "Model", rows: models.rows.filter((r) => !open || r.v).map((r) => ({ t: r.t, on: r.v === models.now, run: () => void chooseNow(id, c.agent, (l, c) => model(l, c, r.v)) })) },
     { rows: open ? [{ t: "Add another model…", run: () => void add() }] : [] },
-    { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, c.agent, (l, c) => withLevel(l, c, r.v)) })) },
+    { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, c.agent, (l, c) => level(l, c, r.v)) })) },
     { rows: [{ t: open ? "Model settings…" : "Agent and model…", run: () => settings(id) }] },
   ], dr ? "" : "A change takes effect at its next turn.");
 }

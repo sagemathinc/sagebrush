@@ -43,7 +43,7 @@ const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (new URL(req.url).pathname.endsWith("/key")) return Response.json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5, expires_at: null } });
   // (its catalogue, asked without a key: those that can be told how much to think; `slowList`: later)
   if (req.method === "GET") await sleep(slowList);
-  if (req.method === "GET") return Response.json({ data: ["a", "b", "c", "d", "e"].map((x) => ({ id: `tiny/deep-${x}`, context_length: 32768, supported_parameters: ["tools", "reasoning"], reasoning: { supported_efforts: x === "c" ? ["none", "high"] : ["none", "low", "high", "max"] } })) });
+  if (req.method === "GET") return Response.json({ data: ["a", "b", "c", "d", "e", "f", "g", "h", "i"].map((x) => ({ id: `tiny/deep-${x}`, context_length: 32768, supported_parameters: ["tools", "reasoning"], reasoning: { supported_efforts: x === "c" ? ["none", "high"] : ["none", "low", "high", "max"] } })) });
   asked.push(await req.json());
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   if (slow) await sleep(4000);
@@ -257,7 +257,7 @@ try {
     await ev(`document.querySelector(".om-dlg .om-key").focus()`); await send("Input.insertText", { text: KEY });
     await ev(`document.querySelector('.om-dlg .om-item[data-id="${id}"]').click()`); await press(`document.querySelector(".om-dlg .om-use:not([disabled])")`);
   };
-  answerMe = { data: ["d", "e"].map((x) => ({ ...answerMe.data[0], id: `tiny/deep-${x}`, name: `Tiny: Deep ${x.toUpperCase()}`, supported_parameters: ["tools", "stop", "reasoning"] })) };
+  answerMe = { data: ["d", "e", "f", "g", "h", "i"].map((x) => ({ ...answerMe.data[0], id: `tiny/deep-${x}`, name: `Tiny: Deep ${x.toUpperCase()}`, supported_parameters: ["tools", "stop", "reasoning"] })) };
   if (await menu()) await key("Escape");
   H.chats.set(deep, { model: deepA, effort: "low" }); await lineIs("/^Deep A.* low$/", 10000); slowList = 1000;
   await openMenu(); await item("Add another model…"); await pickIt("tiny/deep-d");
@@ -267,6 +267,25 @@ try {
   await until(`!!document.querySelector('${D} [data-k="Thinking"]')`, 15000); const kept9 = await row("Thinking"); await button("Save"); await closed();
   await settled(() => H.models.get(meta(deep).model)?.model === "tiny/deep-e"); const r9 = await turn(deep, "And the last"); slowList = 0;
   ok("ML-add-keeps-window", kept9?.value === "low" && r9[0]?.model === "tiny/deep-e" && r9[0].reasoning?.effort === "low", "…and one added from the settings window", [kept9, meta(deep), r9[0]?.reasoning]);
+
+  // ---- one added while its host hears of its levels only later: its place among the choices is when it was pressed
+  const said = async (text) => { for (let i = 0; i < 300 && !asked.some((q) => wasAsked(q).includes(text)); i++) await sleep(50); await sleep(300); const q = asked.find((q) => wasAsked(q).includes(text)); return q && [q.model, q.reasoning?.effort]; };
+  const write = async (text) => { for (let i = 0; i < 5; i++) { await press(`document.querySelector("#editor .me-c, #editor .mb")`); await sleep(100); await send("Input.insertText", { text }); if (await seen(`(document.querySelector("#editor").innerText + [...document.querySelectorAll("#editor textarea")].map((t) => t.value).join()).includes(${JSON.stringify(text)})`, 1500)) return; await sleep(300); } throw new Error(`not typed: ${text}`); };
+  const addOne = async (x) => { await openMenu(); await item("Add another model…"); await pickIt(`tiny/deep-${x}`); await until(`!document.querySelector(".om-dlg")`, 5000); };
+  const from = async (effort) => { slowList = 0; if (await menu()) await key("Escape"); await settled(() => !H.chats.isRunning(deep)); H.chats.set(deep, { model: deepA, effort }); await lineIs(effort ? "/^Deep A.* low$/" : "/^Deep A.* high$/", 10000); await sleep(300); };
+  await from(""); slowList = 1000; await addOne("f"); await lineIs("/^Deep F/", 10000); const lvl = await lineIs("/^Deep F.* high$/", 6000); await openMenu(); const m10 = await menu(); await item("Deep A"); await lineIs("/^Deep A/"); await openMenu(); await item("low"); await lineIs("/^Deep A.* low$/"); await openMenu(); await item("Deep F"); await lineIs("/^Deep F/"); await sleep(300);
+  await write("Said to F"); await press(`document.querySelector("#send")`); const s10 = await said("Said to F");
+  ok("ML-add-levels", lvl && ["low", "* high (default)"].every((x) => m10?.rows.includes(x)) && s10?.join() === "tiny/deep-f,low", "one added at the default level has its levels in the menu once its host knows them, and a level chosen on another stays with it", [lvl, m10, s10, await line()]);
+  await from("low"); await write("Said to G"); slowList = 2500; await addOne("g"); await sleep(400); await press(`document.querySelector("#send")`); const s11 = await said("Said to G");
+  ok("ML-add-send", s11?.join() === "tiny/deep-g,low", "a message sent right after one was added goes to that one, with the level chosen", [s11, await line()]);
+  await from("low"); slowList = 2500; await addOne("h"); await sleep(400); await openMenu(); await item("Deep B"); await sleep(4500); await lineIs("/^Deep B.* low$/", 10000);
+  await write("Said to B"); await press(`document.querySelector("#send")`); const s12 = await said("Said to B");
+  ok("ML-add-then", s12?.join() === "tiny/deep-b,low" && await lineIs("/^Deep B.* low$/", 2000), "another chosen right after one was added is the later choice, and counts", [s12, await line()]);
+  // (and in a new chat, before its first message)
+  slowList = 0; await ev(`(document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn")`, 5000); await sleep(500);
+  if (!(await lineIs("/^Deep/", 1000))) { await openMenu(); await item("Agent and model…").then((x) => x || item("Model settings…")); await until(`!!document.querySelector('${D} [data-k="Agent"]')`, 5000); await row("Agent", "open"); await row("Model", deepA); await button("Save"); await closed(); }
+  await openMenu(); await item("Deep A"); await openMenu(); await item("low"); await lineIs("/^Deep A.* low$/", 5000); await write("Said to I"); slowList = 2500; await addOne("i"); await sleep(400); await press(`document.querySelector("#send")`); const s13 = await said("Said to I"); slowList = 0;
+  ok("ML-add-new", s13?.join() === "tiny/deep-i,low", "in a new chat, too, the first message waits for the one just added", [s13, await line()]);
 
   // ---- a direct link to a chat, the page's sizes kept of another: the message box stays where it is as the line comes
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
