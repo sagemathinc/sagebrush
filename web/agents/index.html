@@ -125,6 +125,7 @@
   #threads .thost .thread-more { flex: none; box-sizing: border-box; width: 29px; opacity: 0; border: 0; background: none; cursor: pointer; padding: 3px 0; text-align: center; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
   /* A closed project window can return focus to ⋯ even with the pointer away. */
   #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { opacity: 1; }
+  @media (hover: none), (pointer: coarse) { #threads .thost .thread-more { opacity: 1; } }
   #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
   /* (as wide as the most it can say, also when it says nothing: data-most) */
   #threads .truns { flex: none; margin: 0 -3px 0 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); } #threads .truns::after { content: attr(data-most) " of"; display: block; height: 0; padding-left: 12px; visibility: hidden; } #threads .truns i { font-style: normal; white-space: pre; }
