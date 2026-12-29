@@ -1090,9 +1090,11 @@
   .new-top:hover > span { background: light-dark(rgba(0, 0, 0, .07), rgba(255,255,255,.0945)); } .new-top:focus-visible { outline: none; } .new-top:focus-visible > span { outline: 2px solid var(--accent2); outline-offset: 1px; }
   @media (pointer: coarse) { body.ui-next .new-top, body.ui-next .top button.new-top { width: 44px; height: 44px; min-width: 44px; min-height: 44px; } .new-top > span { width: 34px; height: 34px; } .new-top svg { width: 18px; height: 18px; } }
   #home > .new-top { position: fixed; top: 8px; right: 12px; z-index: 12; }
-  body.ui-next:is(.side-hidden, .side-collapsed) :is(.new-top, .top button.new-top) { display: inline-grid; }
-  @media (max-width: 900px) { body.ui-next .new-top, body.ui-next .top button.new-top { display: inline-grid; } }
-  @media (max-width: 340px) { .pane-head > .new-top.new-top.new-top { display: none; } } /* (the open file's tab needs the room) */
+  body.ui-next:is(.side-hidden, .side-collapsed) :is(#new-top, #home-new, #pane-new) { display: inline-grid; }
+  /* (beside the chat, that one's header has it) */
+  body.ui-next:not(.file-main) #pane-new { display: none; }
+  @media (max-width: 900px) { body.ui-next.ui-next :is(#new-top, #home-new, #pane-new) { display: inline-grid; } }
+  @media (max-width: 340px) { body.ui-next.ui-next.ui-next #pane-new { display: none; } } /* (the open file's tab needs the room) */
   /* (a narrow window's chat list, asked for in Home: over the file, which fills the window) */
   /* (over a file that covers the window, beside a chat too: Settings' search opens the list from there) */
   @media (max-width: 900px) { body:is(.file-main, .has-artifact).nav-open nav.side { z-index: 21; } }
