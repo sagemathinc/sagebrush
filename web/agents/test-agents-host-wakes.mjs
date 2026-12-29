@@ -79,6 +79,13 @@ try {
   await press("Usual number");
   ok(await seen(`${box}.value === "2000"`) && (await budget()).daily === null, "HK-usual: given back", await budget());
 
+  // ---- each chat on a paid model
+  const paid = `${W}.querySelector(".hp-wakes-paid input")`, had = (await budget()).limit;
+  ok(await P.ev(`!${W}.querySelector(".hp-wakes-paid").hidden && ${paid}.value !== ""`), "HK-paid: a limit of its own for each chat on a paid model", await text());
+  await P.ev(`(${paid}.focus(), ${paid}.select(), true)`); await P.send("Input.insertText", { text: "99" }); await enter();
+  ok(await said(/whole number from 100 to 100,000/), "HK-paid-bad: fewer than its computer takes is refused");
+  await P.ev(`(${paid}.select(), true)`); await P.send("Input.insertText", { text: "250" }); await enter();
+  ok(await said(/Saved: 250 for each of those chats/) && (await budget()).paidDaily === 250 && (await budget()).limit === had, "HK-paid-set: changed without the host's own", await budget());
   // ---- changed in another browser
   const reopen = async () => { await P.ev(`(${D}.querySelector("summary").click(), true)`); await sleep(100); await P.ev(`(${D}.querySelector("summary").click(), true)`); };
   await verb("sensor.budget", { daily: 700 }); await reopen();
@@ -131,6 +138,9 @@ try {
   await type("950"); await press("Set");
   ok(await said(/Not changed: the disk is full/) && (await budget()).daily === 900, "HK-refused: what the host refuses is said", await text());
   delete at["sensor.budget"];
+  at["sensor.list"] = async (real) => { const r = await real(); const { paidDaily, ...b } = r.result.budget; return { ...r, result: { ...r.result, budget: b } }; };
+  await open();
+  ok(await seen(`${box}?.value === "900" && ${W}.querySelector(".hp-wakes-paid").hidden`), "HK-0.1.23: a host from before the paid limit: all but that line", await text());
   at["sensor.list"] = async () => ({ error: { code: -32601, message: "no such method" } });
   await open();
   ok(await said(/lab box runs an older host program, which has no such limit/) && await P.ev(`${box}.disabled`), "HK-old: a host from before it says so, with nothing to press", await text());

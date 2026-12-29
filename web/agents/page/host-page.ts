@@ -22,7 +22,7 @@ import { watchWay, wayOf } from "./host-way";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export type HostView = "main" | "signins" | "updates";
 /** …or its main part, with Details open: at what holds for all its agents, at how often they may be woken, or at its start. */
-export type HostAt = HostView | "agents" | "wakes" | "details";
+export type HostAt = HostView | "agents" | "wakes" | "paid-wakes" | "details";
 type Host = { link: HostLink; chats: () => ChatSummary[]; /** "connected", "connecting…", … */ words: () => string; state: () => "on" | "wait" | "off"; create: () => void; terminal: () => void; forget: (d: HTMLDialogElement) => void };
 
 /** The hosts' windows open now: `draw` is told as their chats change (page/host-agents.ts). */
@@ -108,10 +108,10 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   }
   link.state.add(draw); link.notify.add(others.told); link.notify.add(wakes.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
   d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.notify.delete(wakes.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
-  const part = first === "agents" ? may : first === "wakes" ? wakes : null;
+  const part = first === "agents" ? may : first === "wakes" || first === "paid-wakes" ? wakes : null;
   show(part || first === "details" ? "main" : first as HostView); draw();
   d.showModal();
-  if (part) { details.open = true; part.el.scrollIntoView({ block: "center" }); part.focus(); }
+  if (part) { details.open = true; part.el.scrollIntoView({ block: "center" }); part.focus(first === "paid-wakes"); }
   if (first === "details") { details.open = true; details.scrollIntoView({ block: "start" }); details.querySelector("summary")!.focus(); }
   if (link.client) void facts.afresh(); else { void openLink(r, link); draw(); }
 }

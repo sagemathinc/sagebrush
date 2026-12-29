@@ -35,6 +35,7 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
     const at = (view: Parameters<HostAgents["panel"]>[1], name: string, also: string, where = `${r.name}, Details`) => l.push({ name, where, also: `computer host machine ${also}`, go: () => hostAgents?.panel(r.id, view) });
     if (!hostAgents) break;
     at("wakes", "Wakes a day", "agents wake-ups wakeups limit budget maximum often start themselves automatically watches sensors schedules cost money usage");
+    at("paid-wakes", "Wakes a day for each paid chat", "limit budget openrouter model cost money raise maximum");
     at("wakes", "Pause all wake-ups", "stop wakes watches sensors schedules automatic resume quiet");
     at("agents", "Agents may read each other's chats", "permission private allow");
     at("agents", "Hold agents' messages to each other", "pause stop send permission write");
