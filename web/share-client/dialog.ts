@@ -30,6 +30,8 @@ export interface ShareDialogHost extends Omit<PickerHost, "notebook"> {
   allFiles?: () => boolean;
   /** the notebook's published link, if it has one (its share_id), else null */
   published?: () => string | null;
+  /** whether an earlier first upload of it may have been published, though no answer came (its record is kept) */
+  unsure?: () => Promise<boolean>;
 }
 
 const $ = (root: ParentNode, sel: string) => root.querySelector(sel) as HTMLElement;
@@ -72,7 +74,11 @@ export function createShareDialog(h: ShareDialogHost) {
   const card = { link: $(d, "#sharecardlink") as HTMLAnchorElement, none: $(d, "#sharecardnone"), copy: $(d, "#sharecardcopy") as HTMLButtonElement, more: $(d, "#sharecardmore") as HTMLButtonElement, menu: $(d, "#sharecardmenu"), version: $(d, "#shareversionlink") as HTMLButtonElement };
   const state = $(d, "#sharestate"), optsum = $(d, "#shareoptsum"), filesum = $(d, "#sharefilesum");
   let pubOpen = 0, count = 0, upToDate = false, optsTouched = false, frozenNow: string | null = null;
-  const label = () => (link() ? (count ? `Publish version ${count + 1}` : "Publish new version") : "Publish link");
+  // (its first upload may have been published, no answer came: said until it's known, never "Not published yet")
+  let unsure = false;
+  const CHECKING = "Checking…";
+  const sayUnsure = () => { unsure = true; state.textContent = "It may have been published: the site's answer didn't arrive. Try again to get its link."; showButton(); draw(); };
+  const label = () => (unsure && !link() ? "Try again" : link() ? (count ? `Publish version ${count + 1}` : "Publish new version") : "Publish link");
   // (the button shows unless the share is up to date and nothing in Options was changed)
   const showButton = () => { btn.hidden = !busy && !!link() && upToDate && !optsTouched; btn.textContent = busy ? "Publishing…" : label(); };
   const cardBox = $(d, "#sharecard"), who = $(d, "#sharewho"), stateRow = $(d, ".sharestaterow");
@@ -81,7 +87,7 @@ export function createShareDialog(h: ShareDialogHost) {
     card.link.hidden = card.copy.hidden = card.more.hidden = !url;
     card.none.hidden = !!url;
     // (the line on who can see it: in the card once there is a link; before, under the button, saying "once")
-    who.firstChild!.textContent = url ? "Anyone with the link can view, run and copy it. " : "Once published, anyone with the link can view, run and copy it. ";
+    who.firstChild!.textContent = url ? "Anyone with the link can view, run and copy it, and Sagebrush can read it. " : "Once published, anyone with the link can view, run and copy it, and Sagebrush can read it. ";
     who.classList.toggle("under", !url);
     if (url) cardBox.append(who); else stateRow.after(who);
     card.menu.hidden = true;
@@ -130,11 +136,12 @@ export function createShareDialog(h: ShareDialogHost) {
   const licInfo = $(d, "#sharelicinfo"), licPop = $(d, "#sharelicpop");
   licInfo.addEventListener("click", () => { licPop.hidden = !licPop.hidden; licInfo.setAttribute("aria-expanded", String(!licPop.hidden)); });
   // (the tabs: Link, Download, Quick link; one shown at a time)
-  const tabs = [["#sharetab-link", "#shareup"], ["#sharetab-dl", "#sharepanel-dl"], ["#sharetab-quick", "#sharepanel-quick"]].map(([t, p]) => [$(d, t), $(d, p)] as const);
+  const tabs = [["#sharetab-link", "#shareup"], ["#sharetab-dl", "#sharepanel-dl"], ["#sharetab-quick", "#sharepanel-quick"]].map(([t, p]) => [$(d, t), $(d, p)] as const).filter(([t]) => t); // (the Agents page's has no Download: its File menu does)
   const showTab = (k: number) => tabs.forEach(([t, p], i) => { t.setAttribute("aria-selected", String(i === k)); p.hidden = i !== k; });
   tabs.forEach(([t], k) => t.addEventListener("click", () => showTab(k)));
   const picker = createPicker(d, "share", { ...h, notebook: () => { const nb = h.notebook(); return { path: nb.path, size: nb.data.length }; } }, () => busy, (s) => {
     btn.disabled = busy || !!s.over;
+    if (!busy) d.dataset.files = picker?.selection?.state ?? ""; // (the Agents page's shows what the analysis said by it)
     // (under the list, what will be shared: the checked files, not the list's length)
     $(d, "#sharecount").textContent = `Sharing ${s.files} file${s.files === 1 ? "" : "s"}${s.sizesKnown ? ` · ${h.fmtSize(s.bytes)}` : ""}${s.over ? ` — ${s.over}` : ""}`;
     summarize();
@@ -192,7 +199,7 @@ export function createShareDialog(h: ShareDialogHost) {
       if (hist && histNote) { hist.checked = false; histNote.textContent = NO_HISTORY; histFile = null; }
       const now = link();
       pubOpen++;
-      count = 0; upToDate = false; optsTouched = false; frozenNow = null;
+      count = 0; upToDate = false; optsTouched = false; frozenNow = null; unsure = false;
       showTab(0);
       licPop.hidden = true; licInfo.setAttribute("aria-expanded", "false");
       if (histNote) histNote.hidden = true;
@@ -200,9 +207,12 @@ export function createShareDialog(h: ShareDialogHost) {
       pickerBox.hidden = true; addFiles.setAttribute("aria-expanded", "false"); search.value = ""; query = "";
       if (h.allFiles?.()) { (d.querySelector("#shareopts") as HTMLDetailsElement).open = true; pickerBox.hidden = false; }
       if (now) void showPublished(now);
-      else { setCard(null); state.textContent = "Not published yet"; }
+      else { setCard(null); state.textContent = h.unsure ? CHECKING : "Not published yet"; }
       showButton();
       const me = ++authorOpen;
+      // (said only once what is kept here of an earlier try has been read)
+      const known = (say: () => void) => { if (me === authorOpen && !link() && state.textContent === CHECKING) say(); };
+      if (!now) void h.unsure?.().then((is) => known(() => { if (is) sayUnsure(); else state.textContent = "Not published yet"; }), () => known(() => { state.textContent = "This browser couldn't check whether it was published. Publish link finds its link, if it was."; }));
       authorIn.value = "";
       delete authorIn.dataset.typed;
       // (and its title: a notebook published before keeps its published title, unless the person types another.
@@ -280,6 +290,7 @@ export function createShareDialog(h: ShareDialogHost) {
       let copied = false;
       try { await navigator.clipboard.writeText(r.url); copied = true; } catch {}
       setCard(r.url);
+      unsure = false;
       count = n; upToDate = true; optsTouched = false; frozenNow = r.frozen ?? null;
       state.textContent = `${n ? `Published version ${n}` : "Published"} · ${copied ? "link copied" : "copy the link above"}`;
       // (the same outcome, with the link, kept out of sight and out of the live announcement (the status line says
@@ -293,9 +304,21 @@ export function createShareDialog(h: ShareDialogHost) {
       void showPublished(r.url).then(() => { if (state.textContent?.endsWith("up to date")) state.textContent = `${n ? `Published version ${count}` : "Published"} · ${copied ? "link copied" : "copy the link above"}`; });
     } catch (e: any) {
       prog.textContent = "";
-      if (stillRunning) status.textContent = state.textContent = "Finding the files stopped: nothing was published.";
+      if (e?.unsure) {
+        if (stillRunning) status.textContent = "Finding the files stopped.";
+        // (a link it has already: what the site has now says whether the new version is there)
+        if (link()) void showPublished(link()!);
+        else sayUnsure();
+      } else if (e?.settled) {
+        // (the site said what became of the try before this, or of the link: what the notebook has now is what's shown)
+        if (stillRunning) status.textContent = "Finding the files stopped.";
+        publishedNow = null; unsure = false; count = 0; upToDate = false; frozenNow = null;
+        const now = link();
+        if (now) void showPublished(now);
+        else { pubOpen++; setCard(null); state.textContent = "Not published yet"; }
+      } else if (stillRunning) status.textContent = state.textContent = "Finding the files stopped: nothing was published.";
       // (a message that says what happened and what to do next (`plain`: a share deleted, its link let go) stands alone)
-      out.textContent = e?.plain ? String(e.message) : "Publishing failed: " + (e?.message ?? e);
+      out.textContent = e?.plain ? String(e.message) : (e?.unsure ? "No answer from the site: " : "Publishing failed: ") + (e?.message ?? e);
     } finally {
       picker.selection?.thaw();
       setBusy(false);
