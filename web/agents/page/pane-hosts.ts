@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): what each of the pane's hosts holds.
+import { travelMore } from "./text-history";
 import { spaceOffered } from "../../workspace/space-gate";
 import { filesLocked } from "../../workspace/signed-in";
 import type { Artifact } from "../../workspace/agent-chat/events";
@@ -168,6 +169,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");
+      if (head.classList.contains("place-head")) head.append(" ", travelMore(() => (frame.contentWindow as { sagebrushBoard?: { timeTravel(on?: boolean): Promise<boolean> } } | null)?.sagebrushBoard?.timeTravel));
       h.code = () => { const b = (frame.contentWindow as { sagebrushBoard?: { tab: string; kernel(): "" | "running" | "idle"; stop(): void } } | null)?.sagebrushBoard; return b ? { state: b.kernel(), stop: b.stop, tab: b.tab } : null; };
       // (and closing asks the same: a frame taken away takes what it was still saving with it)
       h.release = async () => {
