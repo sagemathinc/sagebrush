@@ -11,7 +11,7 @@ import "../own-home.mjs";
 import { nextAllowed } from "../../host/src/sensors/schedule.ts";
 import { when } from "./window/window.ts";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -130,6 +130,8 @@ try {
     return false;
   };
   const key = (k) => `${D}[data-key^="${k}"]`;
+  /** the first computer's lists asked for again by the page, as after a change there */
+  const activityAgain = async () => { let n = 0; const was = before["sensor.pending"]; before["sensor.pending"] = () => { n++; }; H.watches.setPaused(true); H.watches.setPaused(false); for (let i = 0; i < 60 && !n; i++) await sleep(50); before["sensor.pending"] = was; await sleep(400); };
   const press = async (k) => (await seen(`!!document.querySelector(${JSON.stringify(key(k))}) && !document.querySelector(${JSON.stringify(key(k))}).disabled`, 5000)) && mouse(key(k));
   const said = (re, ms) => has(D + ".win-said", re, ms), body = () => text(D + ".win-body");
   const shut = async () => { await press("close"); await until(`!document.querySelector("dialog.win")`); };
@@ -563,6 +565,69 @@ try {
   await verb(c1, "job.end", { id: later });
   ok("A-jobs-none", await seen(`document.querySelector("#chat-activity").hidden`), "none left: the button goes", await alarm());
   await mouse("#activity-btn");
+
+  // ---- what woke the agents in the last 24 hours: a picture, and one agent asked to look through it
+  {
+    const Q = 900_000, last = Math.floor(Date.now() / Q), one = `${D}[data-host="${ID}"] `, lane = (c) => `${one}.wk-lane[data-key="lane ${ID}/${c}"]`;
+    const wakes = { from: last - 90, sources: ["jobs", "board", ping], chats: { [docs.id]: [[4, 30, 0, 24, 1, 6], [88, 2, 1, 2], [90, 1, 0, 1]], [nightly.id]: [[40, 3, 2, 3]] } };
+    const many = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`c${String(i).padStart(8, "0")}`, [[i * 3, 1, 0, 1]]]));
+    const has24 = (x) => { after["sensor.list"] = (r) => (r.result?.items.some((i) => i.conversation === far.id) ? r : { ...r, result: { ...r.result, wakes: x } }); };
+    has24(wakes); await verb(c1, "sensor.pause", { paused: true }); await verb(c1, "sensor.pause", { paused: false });
+    await wide();
+    ok("A-day", await has(one + ".wk-say", /^36 wakes in the last 24 hours, about 2 an hour\. About two thirds are commands that ended\.$/) && await ev(`[...document.querySelectorAll(${JSON.stringify(one + ".wk-n")})].map((e) => e.textContent).join() === "33,3" && [...document.querySelectorAll(${JSON.stringify(one + ".wk-name")})].map((e) => e.textContent).join() === "docs,nightly"`), "a lane for each agent, the busiest first, with commands that ended counted, and one sentence over it", await text(one));
+    await shot("day-wide"); await wide();
+    const over = async (q, part) => { const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0] + r[2] * part, y: r[1] + r[3] / 2 }); };
+    await over(lane(docs.id), 10.5 / 97);
+    ok("A-day-why", await has(one + ".wk-tip", /^30 wakes .*\d\d:\d\d to \d\d:\d\d\s+A command that ended, 24 times\s+A post on the message board, 6 times$/), "the pointer on a mark: when, and why", await text(one + ".wk-tip"));
+    await shot("day-tip"); await wide();
+    await over(lane(docs.id), 0.5);
+    ok("A-day-off", await seen(`!document.querySelector(${JSON.stringify(one + ".wk-tip")})`), "beside them: nothing");
+    await ev(`(document.querySelector(${JSON.stringify(lane(docs.id))}).focus(), true)`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+    const tip0 = await text(one + ".wk-tip"); await verb(c1, "sensor.pause", { paused: true }); await has(one, /are paused/);
+    ok("A-day-keys", /^1 wake /.test(tip0) && await has(one + ".wk-tip", /^1 wake /) && await ev(`document.activeElement?.dataset.key === "lane ${ID}/${docs.id}"`), "with the arrow keys too, from now back; it stays as the lists come anew", [tip0, await text(one + ".wk-tip")]);
+    await verb(c1, "sensor.pause", { paused: false });
+    has24({ ...wakes, chats: { ...wakes.chats, ...many } }); await activityAgain();
+    ok("A-day-many", await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 20`) && await has(one, /6 more agents, 6 wakes/), "of very many agents the busiest twenty", await text(one));
+    await press(`lanes ${ID}`);
+    ok("A-day-all", await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 26`), "and all of them, asked for");
+    await shot("day-many"); await shot("day-phone", 390, 844, true);
+    ok("A-day-phone", await ev(`(() => { const e = document.querySelector("dialog.win .win-body"); return e.scrollWidth <= e.clientWidth && document.querySelector(${JSON.stringify(lane(docs.id))}).offsetWidth > 280 && Math.abs(document.querySelector(${JSON.stringify(one + ".wk-name")}).getBoundingClientRect().top - document.querySelector(${JSON.stringify(one + ".wk-n")}).getBoundingClientRect().top) < 20; })()`), "on a phone a lane has the whole width, its name and count over it, and nothing is off to the side");
+    if (shots) {
+      // (a busy day, for a picture: the same one each time)
+      let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, names = (await verb(c1, "chat.list")).chats.map((c) => c.id);
+      has24({ ...wakes, chats: Object.fromEntries(names.map((id, k) => [id, Array.from({ length: 91 }, (_, q) => { const n = rnd() < 0.75 - k * 0.12 ? 1 + Math.floor(rnd() * 5) : 0, j = Math.round(n * rnd()); return n ? [q, n, ...(j ? [0, j] : []), ...(n - j ? [1, n - j] : [])] : null; }).filter(Boolean)])) });
+      await activityAgain(); await shot("day-busy"); await shot("day-busy-phone", 390, 844, true);
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] }); await shot("day-busy-dark"); await send("Emulation.setEmulatedMedia", { features: [] });
+    }
+    await wide(); has24(wakes); await activityAgain(); await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 2`);
+    has24(undefined);
+    await activityAgain();
+    ok("A-day-old", await has(one, /by watches, scripts and schedules in the last 24 hours\. This computer's host program is too old|can wake it|failing|paused/), "an older host: what it has, and what isn't in it", await text(one));
+    has24(wakes); await activityAgain();
+    await press(`chat ${ID}/${docs.id}`);
+    ok("A-day-chat", await has(D + ".win-title", /docs/), "an agent's name opens its own list", await text(D + ".win-title"));
+    await press("all");
+    // (asked for: nothing is sent before the person does)
+    const sent = () => H.chats.get(docs.id).last, before0 = sent();
+    await press(`check ${ID}`); await press(`check-read ${ID}`);
+    ok("A-check-read", await has(one + ".wk-check pre", /# What woke the agents on lab box[^]*commands that ended[^]*By source:\n- jobs: 25/) && await has(one + ".wk-check pre", /How its last turns ended:\n- completed/) && await ev(`document.querySelector(${JSON.stringify(one + ".wk-check pre")}).children.length === 0`), "all that it gets can be read first, as text", await text(one + ".wk-check pre"));
+    await shot("day-check"); await wide();
+    const offered = await ev(`[...document.querySelector(${JSON.stringify(one + ".wk-check select")}).options].map((x) => x.textContent)`);
+    ok("A-check-who", offered[0] === "A new chat" && offered.includes("docs") && offered.includes("nightly") && !offered.includes("faraway"), "that computer's chats to choose from, a new one first", offered);
+    await ev(`(() => { const e = document.querySelector(${JSON.stringify(one + ".wk-check select")}); e.value = ${JSON.stringify(docs.id)}; e.dispatchEvent(new Event("change")); return true; })()`);
+    await press(`check-go ${ID}`);
+    const inBox = `(document.querySelector("#editor")?.innerText ?? "")`;
+    ok("A-check-write", await seen(`!document.querySelector("dialog.win") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)} && /Look through what woke my agents on lab box[^]*Change nothing yet\.[^]*wakes\.md/.test(${inBox})`, 15000), "that chat, with the question and the file in its box", await ev(inBox));
+    const file = readdirSync(join(home, "work"), { recursive: true }).concat(readdirSync(home, { recursive: true })).map(String).filter((f) => /Attachments\/wakes\.md$/.test(f));
+    ok("A-check-unsent", sent() === before0 && !H.chats.isRunning(docs.id) && file.length > 0, "nothing is sent: that's for the person to press", [before0, sent(), file]);
+    await shot("day-written"); await wide();
+    delete after["sensor.list"];
+    await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`);
+    await press(`check ${ID}`); await press(`check-go ${ID}`);
+    ok("A-check-new", await seen(`!document.querySelector("dialog.win") && ![${[docs.id, nightly.id].map((x) => JSON.stringify(x)).join()}].includes(document.querySelector("#threads .thread.on")?.dataset.thread) && /Look through what woke/.test(${inBox})`, 15000), "or a new chat there, the same", await ev(inBox));
+    await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`);
+  }
 
   // ---- a computer that stops
   await H2.stop();

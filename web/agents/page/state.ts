@@ -160,7 +160,8 @@ export type HostAgents = {
   panel(host: string, view?: "main" | "signins" | "updates" | "agents" | "wakes" | "paid-wakes" | "details"): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
   agentIn(id: string): { title: string; host: string } | null;
-  create(host: string): void;
+  /** a new chat there, shown (resolves once it is, or stays closed) */
+  create(host: string): void | Promise<void>;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];
   rename(id: string, title: string): void;

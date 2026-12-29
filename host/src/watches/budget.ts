@@ -13,7 +13,9 @@
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Spent } from "./held.ts";
 
-const DAY = 86_400_000;
+const DAY = 86_400_000, QUARTER = 900_000;
+/** WakeBudget.times */
+export type WakeTimes = { from: number; sources: string[]; chats: Record<string, number[][]> };
 export const BUDGET = { base: 2000, paidDaily: 100, reminderMinutes: 5, raise: 1000, burst: 3, min: 1, max: 100_000 };
 /** n: wakes counted together (one conversation's within a minute of the first, `from`), so a big budget's count is never
  *  cut; `at`: the last of them, so they count until a day after it (never early; the first at most a minute long) */
@@ -163,6 +165,21 @@ export class WakeBudget {
     try { this.commit(next); }
     catch (e) { this.st = next; this.o.log?.(`[budget] a wake couldn't be counted on disk: ${(e as Error).message}`); }
     if (this.capped(chat)) this.warn(chat);
+  }
+  /** When the last 24 hours' wakes were and what they came from, small, for the person's picture of them (it goes with
+   *  every sensor.list): `chats` has each conversation's rows, one for each quarter of an hour with any, oldest first:
+   *  [which quarter since 1970 less `from`, how many wakes, then pairs: a source's place in `sources`, in how many of them it had
+   *  a part]. Those an older host counted have no source. */
+  times(): WakeTimes {
+    const wakes = this.pruned(this.st).wakes, from = wakes.length ? Math.floor(Math.min(...wakes.map((w) => w.at)) / QUARTER) : 0;
+    const place = new Map<string, number>(), per = new Map<string, Map<number, { n: number; by: Map<number, number> }>>();
+    for (const w of wakes) {
+      const q = Math.floor(w.at / QUARTER) - from, its = per.get(w.chat) ?? new Map(), row = its.get(q) ?? { n: 0, by: new Map<number, number>() };
+      row.n += w.n ?? 1;
+      for (const [k, n] of Object.entries(w.by ?? {})) { const i = place.get(k) ?? place.size; place.set(k, i); row.by.set(i, (row.by.get(i) ?? 0) + n); }
+      its.set(q, row); per.set(w.chat, its);
+    }
+    return { from, sources: [...place.keys()], chats: Object.fromEntries([...per].map(([chat, its]) => [chat, [...its].sort((a, b) => a[0] - b[0]).map(([q, r]) => [q, r.n, ...[...r.by].flat()])])) };
   }
   /** The person's: a daily number (null: the formula again), or +1,000 for 24 hours. Throws if it can't be written. */
   set(p: { paidDaily?: number; daily?: number | null; raise?: boolean }) {

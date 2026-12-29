@@ -1621,7 +1621,7 @@ const hostAgents: import("./state").HostAgents = {
     const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id), s = d ? undefined : summaryOf(id);
     return l && (d || s) ? { title: d ? d.thread.title : titleOf(s!), host: l.record.name } : null;
   },
-  create: (host) => void create(host),
+  create,
   ours: () => [...live.values()].map((l) => ({ id: l.record.id, name: l.record.name })).sort((a, b) => a.name.localeCompare(b.name)),
   rename(chat, title) {
     const id = nowId(chat), d = drafts.get(id), l = hostOf(id);

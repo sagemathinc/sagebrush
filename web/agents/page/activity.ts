@@ -10,6 +10,7 @@ import { asleep, ended, inChat, openActivity, jobWords, wakesOf, type Host, type
 import { blockLang } from "../code-color";
 import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
+import { addUnsent } from "./drafts";
 import { fileMode, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
@@ -44,9 +45,25 @@ async function load(): Promise<View | null> {
     openChat(id) { leaveBoard(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
     // (a chat is its own computer's: one that names another's has no name here)
     chat: (host, id) => { const l = hostAgents?.about(id); return l?.host === host ? l : null; },
+    chats: (host) => hostAgents?.hosts().find((h) => h.id === host)?.chats.map(({ id, title }) => ({ id, title })) ?? [],
+    write: (host, chat, prompt, name, text) => void write(host, chat, prompt, name, text),
     tokens: (code, language) => tokensOf(code, blockLang(code, language)).map(([c, t]) => [c ?? "", t]),
   })), () => { opening = null; return null; });
   return opening;
+}
+/** A chat opened (""; a new one there) with a message in its box and a file with it. The person sends it, or doesn't. */
+async function write(host: string, chat: string, prompt: string, name: string, text: string) {
+  const agents = hostAgents;
+  if (!agents) return;
+  leaveBoard(chat === state.current && !fileMode);
+  await (chat ? agents.open(chat) : agents.create(host));
+  // (the person stayed where they were: what they write there wasn't let go)
+  const id = state.current, put = (!chat || agents.nowId(chat) === agents.nowId(id)) && agents.agentIn(id) ? agents.attach(id) : null;
+  if (!put) { toast("The chat didn't open, so nothing was written.", 5000); return; }
+  agents.attaching(id, true);
+  try { const path = await put(name, new TextEncoder().encode(text)); addUnsent(agents.nowId(id), `${prompt}\n\nFile: \`${path}\``); }
+  catch (e) { toast(`Not written: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
+  finally { agents.attaching(id, false); }
 }
 /** How many wakes a day a computer allows, to be changed: in its own window, the one place for it. */
 const limit = (host: string, paid: boolean) => hostAgents?.panel(host, paid ? "paid-wakes" : "wakes");
