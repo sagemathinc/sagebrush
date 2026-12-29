@@ -2,7 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, dictMeta, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj , classDelete } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
+import { bumpVersion, raiseNameError, unexpectedKeyword, sageLayer } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
@@ -2193,6 +2193,7 @@ function standsForC(f: any, helpers = false, table = cFunctions): void {
 // takes part.  So are its lru_cache wrappers, as CPython's _functools._lru_cache_wrapper is a C type: one of each of
 // _lru_cache_wrapper's three (no cache, unbounded, bounded) is made and marked, by its def line)
 export function libraryModuleRan(m: any, path: string | null): void {
+  if (sageLayer.after !== null && path !== null) callObj(sageLayer.after, [m]);
   if (path !== "functools.py") return;
   const own = (f: any): boolean => typeof f === "function" && f.$globals !== undefined && ownNamespace(f.$globals) === ownNamespace(m);
   const cls = m.partial;

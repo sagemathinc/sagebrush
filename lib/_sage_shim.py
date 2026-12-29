@@ -183,6 +183,9 @@ class _SageModule(types.ModuleType):
         if not name.startswith("_") and _gives(self.__name__, name):
             src = _source_of(name)
             if src is not None:
+                own = sys.modules.get("_sage_integers")  # (a Python program's: with Sage's Integers)
+                if own is not None and src == "sage_all" and name in own._USER:
+                    return own._USER[name]
                 return getattr(sys.modules.get(src) or __import__(src), name)
             # a submodule by attribute (sage.rings.ideal.Katsura without an
             # import, as in a Sage session)

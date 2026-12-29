@@ -1649,6 +1649,16 @@ newBuiltinModule("_sbengine", (m) => {
   m.js_host = Obj.builtin(() => JS_HOST, "js_host");
   // Sage mode gives Python ints Sage's Integer methods ((12).factor()), and
   // builtin types refuse new attributes from Python code (as in CPython).
+  // (lib/sage.py, lib/_sage_integers.py: object.ts sageLayer)
+  m.python_layer = Obj.builtin((after: any = undefined) => {
+    if (after !== undefined) {
+      Obj.sageLayer.python = true;
+      Obj.sageLayer.after = after;
+    }
+    return Obj.sageLayer.python;
+  }, "python_layer");
+  m.set_plain = Obj.builtin((name: any, f: any, plain: any) => (Obj.setPlain(String(name), f, plain), null), "set_plain");
+  m.set_integer = Obj.builtin((cls: any) => ((Obj.sageLayer.integer = cls), null), "set_integer");
   m.extend_type = Obj.builtin((cls: any, name: any, value: any) => {
     cls.$dict.set(String(name), value);
     return null;

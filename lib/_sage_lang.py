@@ -2412,6 +2412,8 @@ def _install_int_methods(sa):
         import _sbengine
     except ImportError:
         return _integer_class(sa, methods)
+    if _sbengine.python_layer():  # (a Python program: its own ints stay Python's)
+        return _integer_class(sa, methods)
     _sbengine.extend_type(int, "numerator", property(lambda n: _CallableInt(n)))
     _sbengine.extend_type(int, "denominator", property(lambda n: _CallableInt(1)))
     for name, f in methods.items():

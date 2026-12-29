@@ -2552,6 +2552,11 @@ export const R: any = {
   scripts,
 };
 
+/** The library's Sage layer's runtime object in a process that isn't in Sage mode (object.ts sageLayer). */
+export const plainRuntime: any = { ...R };
+Object.assign(plainRuntime, { siteGet: Obj.siteGetPlain, siteCall: Obj.siteCallPlain, getitem: O.getitemPlain, iter: O.iterPlain, mul: O.mulPlain, invert: O.invertPlain });
+R.plainRuntime = plainRuntime;
+
 // A small traceback module over the runtime's own traceback formatting.
 M.newBuiltinModule("traceback", (m) => {
   const exc = (a: any, b: any) => (b !== undefined && b !== null ? b : a);

@@ -13,6 +13,12 @@ So a value is converted at the door, where it leaves the library:
   Such a method gives an int as it is to a caller in the library, and an
   Integer to everyone else.  A caller that can't be told gets the Integer.
 
+This file serves CPython (the sagebrush package, where it is _integers.py) and
+Sagebrush's own runtime, in a Python program that imports sage (lib/sage.py; in
+Sage mode an int is an Integer, and nothing here is loaded).  CPython's methods
+look at their caller.  The runtime's don't: its library calls the plain method
+by itself (set_plain; src/runtime/object.ts sageLayer).
+
 Sage itself returns a Python int in many places (a matrix's nrows(), most
 ngens(), the exponents of a factorization), and there an int stays an int:
 only what the tables name is converted, and in a container only the places
@@ -29,6 +35,10 @@ or SR and the library holds a whole value as an int.
 import functools as _functools
 import operator as _operator
 import sys as _sys
+try:
+    import _sbengine
+except ImportError:  # (CPython)
+    _sbengine = None
 from copy import copy as _copy
 from types import FunctionType as _Function, GeneratorType as _Generator
 
@@ -420,6 +430,8 @@ def _nullity(M):
 
 def method(f, places="", where=None):
     """The method f, with an Integer at the places for a caller outside the library."""
+    if _sbengine is not None:
+        return _for_the_user(f, places, where)
     if where is not None:
         convert = _converter(places)
 
@@ -488,6 +500,24 @@ def method(f, places="", where=None):
     return w
 
 
+def _for_the_user(f, places, where):
+    """method() in Sagebrush's runtime, where the library's own code never comes here."""
+    convert = _converter(places)
+    if where is not None:
+        def w(self, *args, **kwds):
+            r = f(self, *args, **kwds)
+            there = where(self, *args, **kwds)
+            if type(there) is str:
+                return _CONVERTERS[there](r)
+            return there(r) if callable(there) else convert(r) if there else r
+    else:
+        def w(self, *args, **kwds):
+            return convert(f(self, *args, **kwds))
+    w = _functools.wraps(f)(w)
+    w._sagebrush_integers, w._sagebrush_where = places, where
+    return w
+
+
 def _table(text):
     for item in text.split():
         name, _, places = item.partition(":")
@@ -502,6 +532,9 @@ def install(module):
         Integer, Rational, _ZZ, _QQ = g["Integer"], g["Rational"], g["ZZ"], g["QQ"]
         _SMALL.update((n, _new(Integer, n)) for n in range(-256, 1025))
         Integer.__invert__ = _inverse
+        if _sbengine is not None:
+            _sbengine.set_integer(Integer)
+            _sbengine.set_plain("__invert__", _inverse, int.__invert__)
         Rational.__array_interface__ = property(_array_interface)
     for cls, text in METHODS.get(module.__name__, {}).items():
         C, made = g.get(cls), {}
@@ -514,6 +547,8 @@ def install(module):
                 if w is None:
                     w = made[key] = method(f, places, where)
                 setattr(C, name, w)
+                if _sbengine is not None:
+                    _sbengine.set_plain(name, w, f)
         for name, w in [(n, w) for n, w in vars(C).items() if getattr(w, "_sagebrush_integers", None) is not None] if made else ():
             if w.__module__ != module.__name__ or _operator.attrgetter(w.__qualname__)(module) is not w:
                 w.__module__, w.__qualname__ = module.__name__, "%s.%s" % (cls, name)  # (inherited: pickle finds this one)
@@ -522,7 +557,7 @@ def install(module):
 def _inverse(n):
     """~n is 1/n for the user, as in Sage; the library's own masks keep Python's."""
     try:
-        if LIBRARY in _frame(1).f_globals:
+        if _sbengine is None and LIBRARY in _frame(1).f_globals:
             return int.__invert__(n)
     except ValueError:
         pass

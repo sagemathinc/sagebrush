@@ -4,7 +4,7 @@
 
 import * as SP from "./strpos";
 import {
-  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
+  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, sageLayer, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyHash, dictKeyOf, isNumericKey, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
   type Hash, bucketOf,
 } from "./object";
@@ -3336,6 +3336,27 @@ export function getitem(o: any, k: any): any {
     throw markRaised(T.KeyError(k));
   }
   return getitemSlow(o, k);
+}
+// The Sage layer's own o[k], iter(x), a*b and ~a in a Python program that imports sage (object.ts sageLayer)
+const plainSpecial = (o: any, name: string): any => (o !== null && typeof o === "object" && o.$cls !== undefined && o.$cls.$ctor !== null ? special(o, name)?.$plain : undefined);
+export function getitemPlain(o: any, k: any): any {
+  if (Array.isArray(o) && (o as any).$cls === undefined) return getitem(o, k);
+  const f = plainSpecial(o, "__getitem__");
+  return f === undefined ? getitem(o, k) : f(o, k);
+}
+export function iterPlain(x: any): any {
+  if (Array.isArray(x) && (x as any).$cls === undefined) return iter(x);
+  const f = plainSpecial(x, "__iter__");
+  return f === undefined ? iter(x) : iter(f(x));
+}
+export function mulPlain(a: any, b: any): any {
+  if (typeof a === "number" && typeof b === "number") return mul(a, b);
+  const r = mul(a, b);
+  return r instanceof PrimBox && (r as any).$cls === sageLayer.integer && plainSpecial(a, "__mul__") !== undefined ? (r as any).$v : r;
+}
+export function invertPlain(a: any): any {
+  const f = plainSpecial(a, "__invert__");
+  return f === undefined ? invert(a) : f(a);
 }
 export function arrGet(o: any[], k: any): any {
   {
