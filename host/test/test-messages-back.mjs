@@ -187,10 +187,11 @@ const start = (dir) => { mkdirSync(join(home, dir)); return join(home, dir); };
   writeFileSync(join(dir, "person.json"), was); ok(!up().trouble(), "…and as it was, it stands");
 }
 { // ================= whom a post in a group's thread is told to
-  const sent = [], messages = { sendOne: async (_c, name, _t, as) => { sent.push([name, as.tag]); return { is: "sent", say: "" }; }, meant: () => undefined, meantAway: (_c, h, tag) => (h === "tests" && (tag === undefined || tag === Q) ? "tests@big" : undefined), handleOf: () => "docs", agentsNamed: () => [], waits: () => undefined, brought: () => undefined, namesOf: () => [], directory: () => [] };
+  const sent = [], asked = [], messages = { seekAway: async (_c, h, tag) => { asked.push([h, tag]); }, sendOne: async (_c, name, _t, as) => { sent.push([name, as.tag]); return { is: "sent", say: "" }; }, meant: () => undefined, meantAway: (_c, h, tag) => (h === "tests" && (tag === undefined || tag === Q) ? "tests@big" : undefined), handleOf: () => "docs", agentsNamed: () => [], waits: () => undefined, brought: () => undefined, namesOf: () => [], directory: () => [] };
   const T = openTell({ dir: start("k"), board: () => ({ touched() {} }), messages: () => messages, scopesOf: () => new Set(), known: () => true, became: () => null, place: "lite", id: FAR });
   const p = (n) => ({ id: `p000000000${n}`, n: 1, at: 1, by: { conversation: id("a"), handle: "docs" }, kind: "note", text: "@tests please look" }), t = (scope, x) => ({ id: "t0123456789", title: "T", scope, posts: [x] });
   const say = await T.post(t(`group:${P}`, p(1)), p(1), id("a")); await T.post(t(`group:${Q}`, p(2)), p(2), id("a")); await T.post(t("host", p(3)), p(3), id("a")); await T.post(t(`group:${P}`, p(4)), p(4), id("a"), ["tests@big"]);
   ok(/No agent you can write to is called @tests/.test(say) && JSON.stringify(sent) === JSON.stringify([["tests@big", Q], ["tests@big", undefined], ["tests@big", P]]), "one on another host is meant only where it's in the thread's group, and the message says the group", [say, sent]);
+  ok(asked.length > 0 && asked.every(([h, tag]) => h === "tests" && tag === P), "…and where it isn't known, the other hosts are asked for one in that group only", asked);
 }
 done();
