@@ -659,6 +659,29 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
     ok(result.kind === "link" && readlinkSync(join(R.trashDir,result.id)) === "link-target" && text(join(target,"later")) === "late",
       "a link to a folder: only the link goes, its folder and a late file stay", result);
   }
+  // (…and one whose host ends while the link has its private name: at the next start it's back, or in the Trash)
+  for (const [state, native] of [["free", true], ["busy", true], ["free", false]]) {
+    const parent = join(rd3, `link-${state}-${native}`), path = join(parent, "book"), target = join(parent, "shelf");
+    mkdirSync(target, { recursive: true }); writeFileSync(join(target, "page"), "kept"); symlinkSync("shelf", path);
+    const script = `import { Place } from ${JSON.stringify(new URL("../src/files/place.ts", import.meta.url).pathname)};
+      import { withoutRenameNoReplace } from ${JSON.stringify(new URL("../src/files/noreplace.ts", import.meta.url).pathname)};
+      withoutRenameNoReplace(${!native});
+      const P = new Place({home:${JSON.stringify(home)},dir:${JSON.stringify(dir)},race: step => { if (step === "move:captured") process.exit(37); }});
+      await P.trash(${JSON.stringify(path)}, ${JSON.stringify(blank)});`;
+    const ran = spawnSync(process.execPath, ["-e", script], { encoding:"utf8" }), between = readdirSync(parent);
+    if (state === "busy") writeFileSync(path, "another");
+    const report = [], next = new Place({home, dir});
+    wire(next, m => report.push(m));
+    const kept = next.trashList().find(x => x.path === path), names = readdirSync(parent).sort();
+    ok(ran.status === 37 && between.some(n => n.endsWith(".moving")) && names.join() === "book,shelf" && text(join(target, "page")) === "kept" && report.length === 1 &&
+      (state === "free" ? readlinkSync(path) === "shelf" && !kept : text(path) === "another" && kept?.kind === "link" && readlinkSync(join(next.trashDir, kept.id)) === "shelf"),
+      `a link to a folder, its host stopped partway, the name ${state} at the next start${native ? "" : " (no one-step rename)"}: ${state === "free" ? "back at its name" : "in the Trash"}`, [ran.status, ran.stderr, between, names, report]);
+  }
+  // (a folder somebody else makes between the look and the making is theirs)
+  hook = step => { if (step === "mkdir:looked") mkdirSync(join(rd3, "both")); };
+  const both = R.mkdir(join(rd3, "both"));
+  hook = () => {};
+  ok(both.existed === true && R.mkdir(join(rd3, "mine-alone/in")).existed === false, "a folder made says whether it was there, also one made at that moment", both);
   // (c3b) a move told what it must move (the identity checked): something else at the name is a conflict, nothing moved
   writeFileSync(join(rd3, "id-a"), "a"); writeFileSync(join(rd3, "id-b"), "b");
   const idB = lstatSync(join(rd3, "id-b"));

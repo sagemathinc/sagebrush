@@ -567,9 +567,9 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       return entryOf(back);
     },
     async mkdir(p) {
-      await call("fs.mkdir", { path: await abs(p) });
+      const { existed } = await call<{ existed?: boolean }>("fs.mkdir", { path: await abs(p) });
       tell();
-      return entryOf(p);
+      return { ...(await entryOf(p)), ...(existed ? { existed } : {}) };
     },
     async unlink() {
       throw new HostFileError("emptying a host's Trash isn't possible from here yet", "refused");

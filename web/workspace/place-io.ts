@@ -109,7 +109,7 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
       return !!v && !("missing" in v);
     },
     async versions(paths) { return (await loc.versions(paths)).map((v) => ("missing" in v ? null : v.version)); },
-    async mkdir(path) { gate(path); await loc.mkdir(path); },
+    async mkdir(path) { gate(path); return { existed: (await loc.mkdir(path)).existed }; },
     async trash(path, expect) {
       gate(path);
       // (the bytes compared here too: a location may not check them itself)

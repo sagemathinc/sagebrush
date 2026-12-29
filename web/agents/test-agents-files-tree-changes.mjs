@@ -601,6 +601,46 @@ try {
           "taking back a partial move keeps a later " + action, [await toastText(), await ev(`${m}.calls`)]);
       } finally { await ev(`(${m}.loc.versions = ${m}.oldVersions, ${m}.creating = ${m}.listHook = null, true)`); }
     });
+    // (this browser's folder to the machine: compared here with what was counted, its folders too; a folder there that
+    //  isn't the move's stays, and only what the move wrote in it goes)
+    const out = async (dir, more) => {
+      await ev(`(async () => { const s = ${m}, d = "${dir}", l = s.loc; await ${REG}.mkdir(d); await ${REG}.mkdir(d + "/z"); s.oldVersions = l.versions; l.versions = async ps => ps.map(p => s.files.has(p) ? {path:p, version:String(s.files.get(p).v)} : {path:p, missing:true}); s.oldMkdir = l.mkdir; s.oldCreate = l.create; ${more} return true; })()`);
+      await make(dir + "/one", "mine"); await make(dir + "/z/two", "too");
+      await rowSoon(dir); await focused(row(dir)); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+      await said(over);
+      return toastText();
+    };
+    const outOver = () => ev(`(${m}.loc.versions = ${m}.oldVersions, ${m}.loc.mkdir = ${m}.oldMkdir, ${m}.loc.create = ${m}.oldCreate, ${m}.creating = null, true)`);
+    for (const action of ["add", "delete"]) await each("SF-empty-" + action, "/empty-" + action, async (dir) => {
+      try {
+        const t = await out(dir, `${action === "delete" ? `await ${REG}.mkdir(d + "/later");` : ""} l.create = async (p, b) => { if (p === d + "/z/two") await ${REG}.${action === "add" ? "mkdir" : "trash"}(d + "/later"); return s.oldCreate(p, b); };`);
+        const there = await settled(["mine", "too", action === "add" ? "folder" : null], dir + "/one", dir + "/z/two", dir + "/later");
+        ok("SF-empty-" + action, /^Not moved: later was (added to it|moved or deleted) meanwhile/.test(t) && there && !(await ev(`${m}.dirs.has("${dir}")`)), `an empty folder ${action === "add" ? "added to" : "deleted from"} a folder on its way: the original stays as it is now`, t);
+      } finally { await outOver(); }
+    });
+    await each("SF-mkdir-theirs", "/theirs", async (dir) => {
+      try {
+        const t = await out(dir, `l.mkdir = async p => { if (p !== d) return s.oldMkdir(p); s.dirs.add(d); return { ...(await s.oldMkdir(p)), existed: true }; }; s.creating = p => { if (p === d + "/z/two") throw new Error("no more room"); };`);
+        const now = await ev(`({ dir: ${m}.dirs.has("${dir}"), one: ${m}.text("${dir}/one"), z: ${m}.dirs.has("${dir}/z") })`);
+        ok("SF-mkdir-theirs", /^Not moved: no more room/.test(t) && now.dir && now.one === null && !now.z && (await settled(["mine", "too"], dir + "/one", dir + "/z/two")), "a folder somebody else made there at that moment: it stays as the move stops, and what the move wrote goes", [t, now]);
+      } finally { await outOver(); }
+    });
+    // (the copy looked at once more before the original goes)
+    await each("SF-copy-gone", "/copy-gone", async (dir) => {
+      const t = await goes(dir, 2, 0, CUT, 6000, `{ let n = 0; ${m}.hook = (p) => { if (p === "${dir}/f00000.txt" && ++n === 2) ${m}.did = ${REG}.trash(p); }; ${m}.listHook = async (d, now) => { await ${m}.did; return now(); }; }`);
+      await ev(`(${m}.listHook = ${m}.did = null, true)`);
+      ok("SF-copy-gone", /^Not moved: f00000\.txt isn't in the copy/.test(t) && (await left(dir)) === 2 && !(await asked()), "a file deleted from the copy before the move is done: the original stays, whole", t);
+    });
+    await each("SF-link-added", "/link-added", async (dir) => {
+      const t = await goes(dir, 2, 0, CUT, 6000, `${m}.hook = (p) => { if (p === "${dir}/f00000.txt") ${m}.links = { "${dir}": 1 }; };`);
+      ok("SF-link-added", /^Not moved: a link in link-added was added, changed or deleted meanwhile/.test(t) && (await left(dir)) === 2 && !(await asked()), "a link added to a folder on its way: the original stays, whole", t);
+    });
+    await each("SF-cancel-late", "/cancel-late", async (dir) => {
+      try {
+        const t = await goes(dir, 2, 0, CUT, 6000, `{ const s = ${m}, trash = s.loc.trash; s.oldTrash = trash; s.loc.trash = async (p, x) => { await new Promise((r) => setTimeout(r, 950)); const b = document.querySelector(".ft-transfer-cancel:not(:disabled)"); s.last = b ? "pressed" : ""; b?.click(); return trash(p, x); }; }`);
+        ok("SF-cancel-late", await ev(`${m}.last`) === "pressed" && /^Cancelled too late: cancel-late was moved to /.test(t) && (await left(dir)) === 0 && (await inHere(dir)) === 2, "Cancel once the original is on its way to the Trash: it's moved, and that's said", [t, await left(dir)]);
+      } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
     // (begun with the place connected: read from it to the end)
     for (const [w, keys, no] of [["copy", COPY, /^Not copied: .*isn't connected/], ["move", CUT, /^Not moved: .*isn't connected/]]) await each(`SF-${w}-live`, `/live-${w}`, async (dir) => {
       const t = await goes(dir, 30, 0, keys, 6000, `${m}.hook = (p) => { if (p.endsWith("/f00003.txt")) ${m}.saved = "an older one"; };`);

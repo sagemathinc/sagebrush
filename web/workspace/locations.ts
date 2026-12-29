@@ -135,7 +135,8 @@ export interface FileLocation {
   trash(path: string, expect?: Expect): Promise<LocationEntry>;
   /** caps.restore: back from Trash */
   restore?(path: string, expect?: Expect): Promise<LocationEntry>;
-  mkdir(path: string): Promise<LocationEntry>;
+  /** `existed`: it was there already, where the place says so */
+  mkdir(path: string): Promise<LocationEntry & { existed?: boolean }>;
   /** gone for good (only what's in Trash) */
   unlink(path: string): Promise<void>;
   /** caps.pin: keep on this device, or stop */
