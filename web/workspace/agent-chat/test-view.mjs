@@ -503,6 +503,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e3({ type: "model_prep", state: "bogus", text: "x" });
   e3({ type: "model_prep", state: "load", text: "x", frac: 7 });
   check(tp.parts.filter((p) => p.kind === "prep").length === 1 && tp.parts.find((p) => p.kind === "prep").frac === undefined, "model_prep: an unknown state is ignored, a fraction outside 0..1 dropped");
+  const unknown = prepHtml({ kind: "prep", state: "load", text: "", program: "Codex", done: 250000, frac: 0.4 });
+  check(unknown.includes("Downloading Codex") && unknown.includes("250 kB") && !/value=|%/.test(unknown), "host install without a total: amount only, indeterminate bar");
   const ph = prepHtml({ kind: "prep", state: "download", text: "Downloading " + HOSTILE, done: 1.43e9, total: 2.39e9 });
   check(/1\.43\u00a0GB of 2\.39\u00a0GB/.test(ph) && /<progress max="1" value="0\.5983">/.test(ph) && !/<img/i.test(ph), "a download card: its bytes and its bar, escaped", ph);
   e3({ type: "model_prep", state: "ready", text: "Qwen ready (downloaded 2.39 GB, 14 s)", ms: 14000 });

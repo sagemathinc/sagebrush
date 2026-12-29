@@ -1,4 +1,4 @@
-// ci: none (imported by the suites of the bookmarks and the history, not one itself)
+// ci: none (imported by the suites of the bookmarks, the history and where an agent runs, not one itself)
 // The Agents page in headless Chrome with two assembled hosts paired, lite and big-server, for the suites of what lies
 // beside the chats (the bookmarks, the history): the list, and real presses with the mouse.
 //   SHOTS=<a folder that is there>: pictures
@@ -61,6 +61,9 @@ export async function rig(suite, run) {
       press: (sel) => P.ev(`(document.querySelector(${js(sel)}).click(), true)`),
       row: (id) => `#threads .thread[data-thread="${id}"]`,
       sec: (key) => `#threads .thost[data-key="${/^pj-/.test(key) ? "project:" : ""}${key}"]`,
+      /** a row of an open menu, by how it begins, pressed */
+      menu: ".tmenu button, .new-menu button",
+      async item(label) { await P.until(`[...document.querySelectorAll("${K.menu}")].some((b) => b.textContent.startsWith(${js(label)}))`); await P.ev(`([...document.querySelectorAll("${K.menu}")].find((b) => b.textContent.startsWith(${js(label)})).click(), true)`); },
       /** The list: each section's name, and its chats. */
       LIST: `(() => { const out = []; for (const e of document.querySelectorAll("#threads > *")) { if (e.matches(".thost")) out.push([e.querySelector(".thost-name").textContent]); else if (e.matches(".trow")) (out.at(-1) ?? (out.push(["-"]), out.at(-1))).push(e.querySelector(".tname").textContent); } return out; })()`,
       list: () => P.ev(K.LIST),
