@@ -70,7 +70,7 @@ for kind in kinds:
 f2 = (pi*units.length.foot^2).n()
 v = (pi*units.length.foot/units.time.second^2).convert(units.length.meter/units.time.second^2).n()
 for got, want in ((f2, "3.14159265358979*foot^2"), (f2.convert(), "0.291863507960159*meter^2"), (v, "0.957557440814169*meter/second^2"), (v.convert(units.length.foot/units.time.second^2), "3.14159265358979*(foot/second^2)"),
-                  ((f2/units.time.second^4).n().convert(units.length.inch^2/units.time.second^4), "452.389342116930*(inch^2/second^4)"), ((2*units.length.foot^2.0).convert(units.length.inch^2), "288*inch^2")):
+                  ((f2/units.time.second^4).n().convert(units.length.inch^2/units.time.second^4), "452.389342116930*(inch^2/second^4)"), ((2*units.length.foot^2.0).convert(units.length.inch^2), "288.000000000000*inch^2"), ((units.length.foot^0.5).convert(units.length.meter^0.5)*2, "1.10417389934738*meter^0.500000000000000"), (((units.length.foot + units.time.second)^2.0).convert(), "(0.304800000000000*meter + 1.00000000000000*second)^2.00000000000000")):
     if str(got) != want:
         failures.append("after .n(): %s, not %s" % (got, want))
 

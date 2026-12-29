@@ -13,8 +13,10 @@ The manual's page (Symbolic Calculus, "Units of measurement") and the sizes of a
 - **Roots.** `sqrt(units.area.acre)` converts to feet (Sage: "Incompatible units").
 - **solve** treats a unit as any other variable, so after `x == 3*meter/foot` the answer to `solve(foot*x == 3*meter, x)` names the case `foot == 0 and meter == 0`, as for `a*x == 3*b`. Nothing is assumed about a unit, before or after it was used.
 - **A relation** is converted side by side: `(foot == 12*inch).convert(meter)` is a relation of two lengths (Sage: `meter*((381/1250) == (381/1250))`).
-- **The order of the two factors** of a converted quantity is ours: a number first; the plain product if neither factor is a product or a sum; else the unit and then the other factor in parentheses, `inch*(12*pi)` (Sage: `(12*pi)*inch`).
-- **A converted quantity** `c*(target)` keeps its parentheses when a number multiplies it. Any other operation, `operands()` too, sees the plain product.
+- **The order of the two factors** of a converted quantity is ours: a number first; the plain product if neither factor is a product or a sum; else the unit and then the other factor, each in parentheses only where it is itself a product or a sum: `inch*(12*pi)` (Sage: `(12*pi)*inch`), `(foot/second)*x^2`.
+- **A number times a converted quantity** keeps its form, and so does the quantity divided by a number: `2*(inch*(12*pi))` is `inch*(24*pi)`. Every other operation, `operands()` too, gives the plain product.
+- **A decimal exponent** makes the whole answer a decimal, as a decimal anywhere in an expression does: `(3*meter^0.5).convert()` is `3.00000000000000*meter^0.500000000000000` (Sage: `3*sqrt(meter)`).
+- **Temperatures.** A conversion between a scale with a zero of its own (celsius, fahrenheit) and kelvin or rankine adds 273.15 or 459.67, a decimal, so its answer is a decimal. Between kelvin and rankine there is only the exact factor 9/5; between celsius and fahrenheit 9/5 and 32 are exact.
 - `units.frequency` lacks the entry `"1/second"`, which is no name and raises a ValueError in Sage.
 
 As in Sage, a number of degrees celsius is a point on the scale, also after a subtraction: `(25*C - 20*C).convert()` is 278.15 kelvin. For a difference, convert both to kelvin first.

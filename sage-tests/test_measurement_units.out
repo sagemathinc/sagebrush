@@ -34,7 +34,7 @@ ValueError: no documentation exists for the unit earth
 ValueError: Incompatible units
 x == 3*meter/foot 1250/127
 (foot + inch)*(12/13*x) (381/1250)^x*meter^x 0.406962246726860*meter^0.756700000000000 381/1250*meter
-pi*foot foot*(2*pi) (foot/second)*(x^2) a*foot (foot*second)*(x)
+pi*foot foot*(2*pi) (foot/second)*x^2 a*foot (foot*second)*x
 foot/pi 1/second*(2*x) -(foot/second) {\left(\mathit{foot} + \mathit{inch}\right)} \left(\frac{12}{13} \, x\right)
 2*meter*x 1/2*meter*x^2 (foot + inch)*(foot - inch)
 \frac{381}{1250} \, \mathit{meter} \frac{1}{3630} \, \left(\mathit{acre} \mathit{inch}\right)

@@ -52,7 +52,7 @@ its source in lib/_units/table.py; Sage's are values of 1998 to 2006, or decimal
 | a string | `AttributeError: 'str' object has no attribute 'variables'` | `TypeError: the target must be a unit or an expression in units, such as units.length.foot, not 'foot'` | said in words |
 | amu in dalton | `1.00000000000000*dalton` | `dalton` | two names of one unit: exactly 1 |
 | lumen | `candle*steradian` | `candela*steradian` | candela, see candle |
-| 3 (12 cos(1)) inch | `3*inch*(12*cos(1))` | `36*inch*cos(1)` | the same value, written as a plain product |
+| 3 (12 cos(1)) inch | `3*inch*(12*cos(1))` | `inch*(36*cos(1))` | a number times a converted quantity keeps its form |
 | dalton/amu | `1.00000000000000` | `1` | two names of one unit cancel before a size becomes a decimal |
 | dalton/amu - 1 + 1e-20 | `0.000000000000000` | `1/100000000000000000000` | the same |
 | dalton^12/amu^12 | `1.00000000000000` | `1` | the same |
@@ -64,6 +64,13 @@ its source in lib/_units/table.py; Sage's are values of 1998 to 2006, or decimal
 | 0 K in m | `0*meter` | `ValueError: Incompatible units` | a temperature is no length |
 | 20 C - 20 C | `0` | `0` | a plain 0: the difference has no scale |
 | (-3 foot)^x | `(1143/1250)^x*meter^x` | `meter^x*((381/1250)^x*(-3)^x)` | Sage loses the sign; the order of the two factors is ours |
+| 2 (2 pi foot) | `2*(2*pi)*foot` | `foot*(4*pi)` | a number times a converted quantity keeps its form |
+| 3 m^0.5 | `3*sqrt(meter)` | `3.00000000000000*meter^0.500000000000000` | a decimal exponent makes the whole answer a decimal |
+| 1000 m^0.5 in m^0.5 | `1000*sqrt(meter)` | `1000.00000000000*meter^0.500000000000000` | the same |
+| foot^2.0 | `0.0929030400000000*meter^2.00000000000000` | `0.0929030400000000*meter^2` | the same; a whole exponent is written whole |
+| foot^0.5 in m^0.5 | `0.552086949673690*sqrt(meter)` | `0.552086949673690*meter^0.500000000000000` | a decimal exponent makes the whole answer a decimal |
+| foot^x foot^0.5 | `(sqrt(meter)*meter^x)*(0.552086949673690*(381/1250)^x)` | `(381/1250)^(x + 0.500000000000000)*meter^(x + 0.500000000000000)` | the same value, one power |
+| dalton^20 | `(2.54085838700281e-536)*kilogram^20` | `NotImplementedError: 2.54086716757804e-536, an element of RR past the double range, has no symbolic form in sagebrush yet` | a number so small is refused, not rounded to 0 |
 | the meter's text, the dyne's text | Sage's own, with their definitions in words | the unit's kind, size and source | our help texts are our own |
 | no such unit | `AttributeError without a text` | `AttributeError: no unit metre in units.length; similar: meter` | names the unit, and similar ones |
 | another kind's | `AttributeError without a text` | `AttributeError: no unit mole in units.length; there is units.amount_of_substance.mole` | names where it is |

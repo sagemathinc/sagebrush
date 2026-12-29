@@ -147,12 +147,15 @@ class _Zero(Expression):
 
 
 class _Converted(Expression):
-    """coefficient*(target), what .convert(target) gives.  Its value is the plain product; a number times it is written so
-    too, any other operation gives the plain expression.
+    """coefficient*(target), what .convert(target) gives; its value is the plain product.
 
-    How it is written is our own rule.  A number comes first: 1/3630*(acre*inch); 1 is left out, and -1 is a sign.  If neither factor needs parentheses (is a
-    product or a sum), it is the plain product as every expression is written: foot/pi.  Else the unit comes first and
-    the other factor after it, in parentheses: degree*(180*cos(50)/pi)."""
+    How it is written is our own rule.  A number comes first: 1/3630*(acre*inch); 1 is left out, and -1 is a sign.  If
+    neither factor is a product or a sum, it is the plain product as every expression is written: foot/pi.  Else the unit
+    comes first and the other factor after it, each in parentheses only where it is itself a product or a sum:
+    degree*(180*cos(50)/pi), (foot/second)*x^2.
+
+    A number times a converted quantity keeps its form (so does the quantity divided by a number); every other operation
+    gives the plain product."""
 
     def __init__(self, c, target):
         Expression.__init__(self, (c * target)._s)
@@ -162,29 +165,38 @@ class _Converted(Expression):
         return (_converted, (self._c, self._target))
 
     def _bin(self, op, other, rev=False):
-        if self._c.is_numeric() and (op == "mul" or op == "div" and not rev):
-            c = _one(op, self._c._s, SR(other)._s) if isinstance(other, (int, float, Fraction)) else None
-            if c is not None and not c.is_trivial_zero():
-                return _shown(c, self._target)
-        return super()._bin(op, other, rev)
+        r = super()._bin(op, other, rev)
+        if (op == "mul" or op == "div" and not rev) and _is_expression(r):
+            k = SR(other)
+            if k.is_numeric() and not _is_zero(r):
+                c = Expression(self._c._s)
+                return _shown(c * k if op == "mul" else c / k, self._target)
+        return r
+
+    def __rmul__(self, other):
+        # (its own, so that Python asks the quantity first in SR(2)*q)
+        return self._bin("mul", other, True)
 
     def __neg__(self):
         return self * -1
 
     def _written(self, text, times, thin, sum_left, sum_right, left, right):
         c, t = self._c, self._target
-        kind = t._op()[0]
-        unit = left + text(t) + right if kind == "mul" else sum_left + text(t) + sum_right if kind == "add" else text(t)
+
+        def held(e):
+            tag = e._op()[0]
+            return left + text(e) + right if tag == "mul" else sum_left + text(e) + sum_right if tag == "add" else text(e)
+
         if c.is_numeric():
             ct = text(c)
             if c._s == _ONE._s:
-                return unit
+                return held(t)
             if ct == "-1":
-                return "-" + unit
-            return (left + ct + right if "+" in ct or " - " in ct else ct) + thin + unit
-        if kind not in ("mul", "add") and c._op()[0] not in ("mul", "add"):
+                return "-" + held(t)
+            return (left + ct + right if "+" in ct or " - " in ct else ct) + thin + held(t)
+        if all(e._op()[0] not in ("mul", "add") for e in (c, t)):
             return text(c * t)
-        return unit + times + left + text(c) + right
+        return held(t) + times + held(c)
 
     def __repr__(self):
         return self._written(repr, "*", "*", "(", ")", "(", ")")
@@ -222,11 +234,16 @@ def _shown(c, target):
 # ------------------------------------------------------------------ sizes
 
 def _number(f, decimal=False):
-    """A Factor of the core as an expression: exact, or its nearest double where a measured constant is in it (or, if
-    decimal, where it is no fraction: ft^0.7567)."""
-    if not f.exact or decimal and (f.n != 1 or f.constants):
-        from sage_all import RR
-        return SR(RR(float(f)))
+    """A Factor of the core as an expression: exact, or its nearest decimal where a measured constant is in it or the
+    answer is to be a decimal."""
+    if not f.exact or decimal:
+        from sage_all import QQ, RR
+        try:
+            v = float(f)
+        except OverflowError:
+            v = 0.0
+        # (dalton^20 is past the doubles, not past RR)
+        return SR(RR(v) if abs(v) > 1e-300 else RR(QQ(f.approx())))
     e = _rational(f.q) if f.n == 1 else _ONE
     if f.n != 1:
         # (without computing q, which has 60000 digits for ft^(1234/10001))
@@ -244,7 +261,7 @@ def _rational(q):
 def _product(items, decimal=False):
     e = _ONE
     for name, x in items:
-        if decimal and x.denominator > 2:
+        if decimal and x.denominator != 1:
             from sage_all import RR
             x = SR(RR(float(x)))
         else:
@@ -319,12 +336,12 @@ def _walk(e, decimal=False):
     parts = [_walk(p, decimal) for p in parts]
     if any(u.dimension for _, u in parts):
         raise _Mixed
-    return _again(e, [c * _number(u.si, decimal) for c, u in parts]), U.parse("")
+    return _again(e, [c * _number(u.si, decimal) for c, u in parts], decimal), U.parse("")
 
 
-def _again(e, parts):
+def _again(e, parts, decimal=False):
     """e, a function, of other operands."""
-    return e.operator()(*parts) if _measured(e) else _in_base(e)
+    return e.operator()(*parts) if decimal or _measured(e) else _in_base(e)
 
 
 def _powers(e):
@@ -347,7 +364,7 @@ def _powers(e):
     return c, [(_ONE, u)]
 
 
-def _factor_of_powers(e, t):
+def _factor_of_powers(e, t, decimal=False):
     """The number of t in e, where units have symbols in their exponents: (381/1250)^x of meter^x in foot^x."""
     c, ours = _powers(e)
     d, theirs = _powers(t)
@@ -359,16 +376,16 @@ def _factor_of_powers(e, t):
             for k, y in u.dimension.items():
                 dimension[k] = dimension.get(k, SR(0)) + sign * _rational(y) * x
             for g in groups:
-                if (g[0] - x).expand().is_trivial_zero():
+                if _is_zero((g[0] - x).expand()):
                     g[1] = g[1] * u ** sign
                     break
             else:
                 groups.append([x, u ** sign])
-    if any(not v.expand().is_trivial_zero() for v in dimension.values()):
+    if any(not _is_zero(v.expand()) for v in dimension.values()):
         raise _Mixed
     for x, u in groups:
         # (a unit's size is positive: (a*b)^x is a^x*b^x)
-        c = c * _number(u.si) ** x
+        c = c * _number(u.si, decimal) ** x
     return c / d
 
 
@@ -389,13 +406,15 @@ def _measured(e):
     return any(U.is_unit(n) and not U.unit(n).si.exact for n in e._names())
 
 
-def _in_base_exactly(e):
-    """e in base units, the measured ones cancelled before their sizes become decimals: amu/dalton is 1."""
-    if not _measured(e):
+def _in_base_exactly(e, inside=False):
+    """e in base units, the measured ones cancelled before their sizes become decimals: amu/dalton is 1.  Each term of a sum
+    of different kinds is a quantity of its own.  inside: e is in a power with a decimal exponent."""
+    decimal = inside or _decimal(e)
+    if not decimal and not _measured(e):
         return _in_base(e)
     try:
-        c, u = _walk(e)
-        return c * _number(u.si) * _base(u)
+        c, u = _walk(e, decimal)
+        return c * _number(u.si, decimal) * _base(u, decimal)
     except _Mixed:
         pass
     tag, parts = e._op()[0], e.operands()
@@ -404,25 +423,26 @@ def _in_base_exactly(e):
         c, u, rest = _ONE, _units().parse(""), []
         for p in parts:
             try:
-                a, b = _walk(p)
+                a, b = _walk(p, decimal)
                 c, u = c * a, u * b
             except _Mixed:
                 rest.append(p)
-        r = c * _number(u.si) * _base(u)
+        r = c * _number(u.si, decimal) * _base(u, decimal)
         for p in rest:
-            r = r * _in_base_exactly(p)
+            r = r * _in_base_exactly(p, decimal)
         return r
-    parts = [_in_base_exactly(p) for p in parts]
+    parts = [_in_base_exactly(p, inside if tag == "add" else decimal) for p in parts]
     if tag == "add":
         r = parts[0]
         for p in parts[1:]:
             r = r + p
         return r
-    return parts[0] ** parts[1] if tag == "pow" else _again(e, parts)
+    return parts[0] ** parts[1] if tag == "pow" else _again(e, parts, True)
 
 
 def _decimal(e):
-    """Whether a unit in e has a decimal exponent, meter^0.7567: the answer is a decimal then, as in Sage."""
+    """Whether a unit in e has a decimal exponent, meter^0.7567.  It makes the whole answer a decimal, as a decimal anywhere
+    in an expression does."""
     if e._op()[0] == "pow":
         b, x = e.operands()
         if _exponent(x) is not None and not isinstance(_py_number(x._s), (int, Fraction)) and any(is_unit(n) for n in b._names()):
@@ -433,12 +453,11 @@ def _decimal(e):
 def _quantity(v, what):
     if isinstance(v, (Units, str)) or v is None:
         raise TypeError("%s must be a unit or an expression in units, such as units.length.foot, not %r" % (what, v))
-    v = SR(v)
-    return _whole_powers(v) if "^" in str(v) else v
+    return SR(v)
 
 
 def _whole_powers(e):
-    """e with meter^2.00000000000000, which .n() makes of meter^2, as meter^2 again."""
+    """e with meter^2.00000000000000 as meter^2."""
     tag, parts = e._op()[0], e.operands()
     if tag == "pow" and any(is_unit(n) for n in parts[0]._names()):
         x = _exponent(parts[1])
@@ -481,24 +500,24 @@ def convert(expr, target=None):
     t = None if target is None else _quantity(target, "the target")
     if e.is_relational():
         return _one("rel", _relop(e._op()[0][4:]), convert(e.lhs(), t)._s, convert(e.rhs(), t)._s)
+    decimal = _decimal(e) or t is not None and _decimal(t)
     if t is not None:
-        t = Expression(t._s)
+        t = Expression((_whole_powers(t) if decimal else t)._s)
     names = e._names() + (t._names() if t is not None else [])
     if isinstance(e, _Zero) or any(n in ("celsius", "centigrade", "fahrenheit") for n in names):
         return convert_temperature(e, t)
-    decimal = _decimal(e) or t is not None and _decimal(t)
     try:
         c, u = _walk(e, decimal)
     except _Mixed:
         c = None
     if t is None:
         # (sqrt(acre) is a multiple of meter, not of sqrt(meter^2); amu/dalton is exactly 1)
-        if c is None or not _measured(e) and all(x.denominator == 1 for _, _, x in u.items):
+        if c is None or not decimal and not _measured(e) and all(x.denominator == 1 for _, _, x in u.items):
             return _in_base_exactly(e)
         return c * _number(u.si, decimal) * _base(u, decimal)
     try:
         if c is None:
-            return _shown(_factor_of_powers(e, t).expand(), t)
+            return _shown(_factor_of_powers(e, t, decimal).expand(), t)
         tc, tu = _walk(t, decimal)
     except _Mixed:
         raise ValueError("Incompatible units") from None
@@ -521,7 +540,9 @@ def convert_temperature(expr, target=None):
     """A temperature on another scale: kelvin, celsius, fahrenheit or rankine; kelvin if target is None.
 
     The number is a point on the scale, also after a subtraction: for a difference of two temperatures, convert both to
-    kelvin first.  Between a scale with a zero of its own and kelvin or rankine the answer is a decimal, as in Sage.
+    kelvin first.  A conversion between a scale with a zero of its own (celsius, fahrenheit) and kelvin or rankine adds 273.15
+    or 459.67, a decimal, so its answer is a decimal; between kelvin and rankine there is only the exact factor 9/5, and
+    between celsius and fahrenheit the exact 9/5 and 32.
 
     EXAMPLES::
 
@@ -537,8 +558,8 @@ def convert_temperature(expr, target=None):
         ...
         ValueError: cannot convert
     """
-    e = _quantity(expr, "what is converted")
-    t = SR.var("kelvin") if target is None else Expression(_quantity(target, "the target")._s)
+    e = _whole_powers(_quantity(expr, "what is converted"))
+    t = SR.var("kelvin") if target is None else Expression(_whole_powers(_quantity(target, "the target"))._s)
     U = _units()
     if isinstance(e, _Zero):
         scale, c = e._scale, SR(0)
