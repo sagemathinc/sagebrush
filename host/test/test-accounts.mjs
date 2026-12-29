@@ -32,6 +32,7 @@ const SECRET = "sk-canary-0123456789abcdef";
 const program = (name, dirVar, status, out) => writeFileSync(join(bin, name), `#!/bin/sh
 D="\${${dirVar}:-${defaults}/${name}}"
 if [ "$1 $2" = "${status}" ]; then
+  echo ${name} >> "${home}/asked"
   [ -e "${home}/hold-status" ] && while [ -e "${home}/hold-status" ]; do sleep 0.05; done
   if [ -e "$D/secret" ]; then ${out}; exit 0; fi
   ${name === "claude" ? `echo '{"loggedIn":false}'` : `echo "Not logged in"`}; exit 1
@@ -44,7 +45,7 @@ if [ "$1 $2" = "auth logout" ] || [ "$1" = "logout" ]; then
 fi
 exec ${join(STUBS, name)} "$@"
 `, { mode: 0o755 });
-program("claude", "CLAUDE_CONFIG_DIR", "auth status", `echo "{\\"loggedIn\\":true,\\"email\\":\\"person@example.com\\",\\"subscriptionType\\":\\"max\\",\\"token\\":\\"$(cat "$D/secret")\\",\\"configDirectory\\":\\"$D\\"}"`);
+program("claude", "CLAUDE_CONFIG_DIR", "auth status", `echo "{\\"loggedIn\\":true,\\"email\\":\\"$(cat "$D/email" 2>/dev/null || echo person@example.com)\\",\\"subscriptionType\\":\\"$(cat "$D/plan" 2>/dev/null || echo max)\\",\\"token\\":\\"$(cat "$D/secret")\\",\\"configDirectory\\":\\"$D\\"}"`);
 program("codex", "CODEX_HOME", "login status", `echo "API key configured - $(cat "$D/secret")"`);
 for (const k of ["claude", "codex"]) { mkdirSync(join(defaults, k)); writeFileSync(join(defaults, k, "secret"), SECRET); }
 
@@ -100,7 +101,7 @@ ok(JSON.stringify(l.result?.agents, (k, v) => (k === "key" ? undefined : v)) ===
 ok(!existsSync(join(dir, "accounts.json")), "…listing writes nothing");
 // (how much of it is used, as its program says: the clients are told once, and only when what they show is otherwise)
 {
-  const told = () => client.notes.filter((n) => n.method === "accounts.changed").length, n = told(), at = Math.floor(Date.now() / 1000) + 7200;
+  const told = () => client.notes.filter((n) => n.method === "accounts.used").length, n = told(), at = Math.floor(Date.now() / 1000) + 7200;
   const say = (type, u) => H.accounts.report("claude", "default", { rateLimitType: type, utilization: u, resetsAt: at });
   say("five_hour", 0.42); say("seven_day", 0.07);
   ok(await until(() => told() > n), "how much of a sign-in is used was reported: the clients are told");
@@ -108,6 +109,24 @@ ok(!existsSync(join(dir, "accounts.json")), "…listing writes nothing");
   ok(u.five.used === 0.42 && u.five.resets === at * 1000 && u.week.used === 0.07 && Math.abs(u.at - Date.now()) < 60_000 && JSON.stringify(u2) === JSON.stringify(u), "…and both answers have it: each window, its reset, and when that was heard", [u, u2]);
   await new Promise((r) => setTimeout(r, 1500)); const n2 = told(); say("five_hour", 0.421); await new Promise((r) => setTimeout(r, 1200));
   ok(n2 === n + 1 && told() === n2, "told once for the two, and not for less than a percent", [n, n2, told()]);
+  // (the notice has the numbers, for the sign-in they're of; and a page asks for all again only at accounts.changed, so
+  //  numbers that move start no program, however long ago those were asked)
+  {
+    const last = client.notes.filter((x) => x.method === "accounts.used").at(-1)?.params.accounts ?? [], own = (await listed("claude")).accounts[0];
+    ok(last.length === 1 && last[0].agent === "claude" && last[0].id === "default" && last[0].key === own.key && last[0].usage.five.used === 0.42 && last[0].usage.week.used === 0.07 && Object.keys(last[0]).length === 4, "…with the numbers in what they're told, and whose they are", last);
+    { const at100 = told(); say("five_hour", 0.996); await until(() => told() > at100, 1500); const a = client.notes.filter((x) => x.method === "accounts.used").at(-1).params.accounts[0].usage.five.used, n = told(); say("five_hour", 1); await until(() => told() > n, 1500);
+      ok(a === 0.996 && told() === n + 1 && client.notes.at(-1).params.accounts?.[0].usage.five.used === 1, "from 99.6% to all of it is a change (99% and 100%): told", [a, told() - n]); say("five_hour", 0.421); await until(() => told() > n + 1, 1500); }
+    const starts = () => readFileSync(join(home, "asked"), "utf8").split("\n").length - 1, changed = () => client.notes.filter((x) => x.method === "accounts.changed").length;
+    await new Promise((r) => setTimeout(r, 5200));
+    let heard = changed(); const s0 = starts(), c0 = heard, t0 = told();
+    for (const u of [0.5, 0.6, 0.7]) {
+      say("five_hour", u); await until(() => told() + changed() > t0 + c0, 1500); await new Promise((r) => setTimeout(r, 700));
+      if (changed() > heard) { heard = changed(); await call("host.facts", {}); await new Promise((r) => setTimeout(r, 700)); }
+    }
+    ok(told() === t0 + 3 && changed() === c0 && starts() === s0, "a number moves three times, long after the programs were asked: told three times, and no program is started", [told() - t0, changed() - c0, starts() - s0]);
+    await call("host.facts", {}); ok(await until(() => starts() > s0), "(…and one who asks for all of it does have them asked)", starts() - s0);
+    await new Promise((r) => setTimeout(r, 700));
+  }
   await H.accounts.signOut("claude", "default"); ok(JSON.stringify((await listed("claude")).accounts[0].usage) === "{}", "signed out: whoever signs in next has their own");
   writeFileSync(join(defaults, "claude", "secret"), SECRET); await H.accounts.refresh("claude", "default");
 }
@@ -332,6 +351,31 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
   ok(A.account(m).id === "default", "both limited, and its own signed out: the chat leaves it for the one that is signed in", A.account(m));
 }
 
+// ---- how much is used is of the person signed in, not of the place they're signed in at
+{
+  const d = join(home, "whose"), b = join(home, "whose-b"), cx = join(home, "whose-cx"), at = Math.floor(Date.now() / 1000) + 90 * 3600; for (const x of [d, b, cx]) mkdirSync(x); signInAt(b); signInAt(cx);
+  writeState(join(d, "accounts.json"), ACCOUNTS, { accounts: [{ id: "default", agent: "claude" }, { id: "b", agent: "claude", configDir: b }, { id: "cx", agent: "codex", configDir: cx }] });
+  const told = [], open = () => accountChoice(d, () => {}, { programs: H.programs, used: (l) => told.push(...l) });
+  let A = open(); await A.list();
+  const week = async (agent = "claude", id = "b") => (await A.list()).find((x) => x.agent === agent).accounts.find((x) => x.id === id).usage.week?.used, as = (who) => writeFileSync(join(b, "email"), who), full = (agent = "claude", id = "b") => A.report(agent, id, { status: "rejected", rateLimitType: "seven_day", resetsAt: at });
+  as("one@example.com"); await A.list(); full();
+  writeFileSync(join(b, "plan"), "pro"); const plan = await week();
+  rmSync(join(b, "secret")); await A.list(); signInAt(b); const back = await week();
+  ok(plan === 1 && back === 1, "the same person with another plan, or signed out and in again: what they used stays", [plan, back]);
+  rmSync(join(b, "secret")); await A.list(); as("two@example.com"); signInAt(b); told.length = 0;
+  const two = await week(); await until(() => told.length, 2000);
+  ok(two === undefined && JSON.stringify((await A.list())[0].accounts[1].usage) === "{}" && A.freeAt({ id: "x", agent: "claude" }) === null, "another person signs in there: nothing is known of theirs yet, and it's no longer limited", two);
+  ok(told.length === 1 && told[0].id === "b" && JSON.stringify(told[0].usage) === "{}", "…and the clients are told", told);
+  full(); as("three@example.com"); ok((await week()) === undefined, "…also when no one saw the sign-out between");
+  full(); A = open(); await until(async () => (await week()) === 1, 2000); const kept = await week(); as("four@example.com"); A = open();
+  ok(kept === 1 && (await week()) === undefined, "the host restarted: the same person's are kept, another's aren't", kept);
+  ok(!/@example/.test(readFileSync(join(d, "pool-claude.json"), "utf8")), "…and the file of the numbers has no address in it");
+  // (Codex doesn't say who: the numbers go with a sign-out, and with a sign-in made anew)
+  full("codex", "cx"); const same = await week("codex", "cx"); rmSync(join(cx, "secret")); await A.list(); signInAt(cx); const after = await week("codex", "cx");
+  full("codex", "cx"); await A.refresh("codex", "cx"); const anew = await week("codex", "cx");
+  ok(same === 1 && after === undefined && anew === undefined, "a program that doesn't say who it is: gone once signed out, or signed in again", [same, after, anew]);
+}
+
 // ---- nearly full isn't at its limit: what's left is used, and the person is told which of the two it was
 {
   const HOUR = 3_600_000, at = (h) => Math.floor((Date.now() + h * HOUR) / 1000), m = { id: "bbbbbbbbbbbbbbbb", agent: "claude" };
@@ -373,6 +417,10 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     ok(said().length === 1 && said()[0] === "This host's own sign-in is nearly full (91% of its 5 hours used). Switched to “b”.", "moved off one that's nearly full: said so, not that its limit was reached", said());
     full(K.accounts, "b", 2); await turn();
     ok(said().length === 2 && said()[1] === "The usage limit for “b” was reached. Switched to this host's own sign-in.", "…and off one at its limit, to what's left of the first", said());
+    await K.accounts.refresh("claude", "b"); K.accounts.report("claude", "b", { status: "allowed", rateLimitType: "five_hour", utilization: 0, resetsAt: at(5) });
+    const own = join(defaults, "claude", "secret"), had = readFileSync(own, "utf8"); rmSync(own); await K.accounts.refresh("claude", "default");
+    try { await turn(); await turn(); } finally { writeFileSync(own, had); }
+    ok(said().length === 3 && said()[2] === "This host's own sign-in is signed out. Switched to “b”.", "moved off one that was signed out: said so, once", said());
     K.stop();
   }
 }

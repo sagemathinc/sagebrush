@@ -3,7 +3,7 @@
 // ci: checks.1 order=51 runner=bun
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { availableAt, pick, Pool, score, turnCost, usedOf } from "../src/pool.ts";
+import { availableAt, limitedUntil, nearlyFull, pick, Pool, score, turnCost, usedOf } from "../src/pool.ts";
 import { check, tempHome } from "./kit.mjs";
 
 const { ok, done } = check("pool");
@@ -150,6 +150,36 @@ ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week c
   ok(held(p, now) === now + 5 * H && p.resetAt(p.members[0], now) === undefined, "one with no reset said: held for five hours, and that's no word of when it's free", p.members[0]);
   p.report("a", { status: "allowed", rateLimitType: five, resetsAt: s(now + 5 * H), utilization: 0.1 }, now + 1000);
   ok(held(p, now + 1000) === 0, "…and the 5 hours' \"allowed\" clears it", p.members[0]);
+}
+// ---- what's shown is what the picker goes by, and no more than the program said
+{
+  const f = join(home, "shown.json"), p = new Pool(f, ["a", "b"]), m = () => p.members[0], say = (o, t = now) => p.report("a", o, t), wk = s(now + 96 * H), soon = s(now + 2 * H);
+  say({ rateLimitType: "seven_day", utilization: 0.37, resetsAt: wk });
+  say({ status: "rejected", rateLimitType: "seven_day_opus", resetsAt: s(now + 30 * H) });
+  let u = usedOf(m(), now);
+  ok(u.week.used === 0.37 && u.week.resets === wk * 1000 && u.limited === s(now + 30 * H) * 1000 && u.model === "opus" && availableAt(m(), cost, now) === u.limited, "one model's week is used up: the whole week's percentage and reset stay, the limit is beside them with the model's name", u);
+  say({ status: "allowed", rateLimitType: "seven_day", utilization: 0.38, resetsAt: wk });
+  ok(usedOf(m(), now).model === "opus", "…and stays as more of the whole week is used", usedOf(m(), now));
+  say({ status: "allowed", rateLimitType: "seven_day_opus" });
+  ok(!usedOf(m(), now).limited && availableAt(m(), cost, now) === now, "…till that model is allowed again", m());
+  say({ status: "rejected", rateLimitType: "seven_day_opus", resetsAt: s(now + 30 * H) }); say({ status: "allowed", rateLimitType: "seven_day", utilization: 0, resetsAt: s(now + 7 * 24 * H) });
+  ok(!usedOf(m(), now).limited, "…or a new week begins early", m());
+
+  say({ status: "rejected", rateLimitType: "seven_day", resetsAt: wk }); say({ status: "rejected", rateLimitType: "five_hour", resetsAt: soon });
+  ok(usedOf(m(), now).limited === wk * 1000 && usedOf(m(), now + 3 * H).limited === wk * 1000 && availableAt(m(), cost, now + 3 * H) === wk * 1000, "the week used up, then the 5 hours: the limit shown is the week's, before the 5 hours reset and after", usedOf(m(), now));
+  say({ status: "allowed", rateLimitType: "five_hour", utilization: 0.1, resetsAt: soon }); say({ status: "allowed", rateLimitType: "seven_day", utilization: 1, resetsAt: wk });
+  ok(usedOf(m(), now).limited === wk * 1000 && limitedUntil(m(), now) === wk * 1000, "a week that's all used though nothing was refused: shown as the limit it is", usedOf(m(), now));
+
+  p.reset("a"); say({ status: "rejected" });
+  ok(usedOf(m(), now).unsaid === true && p.resetAt(m(), now) === undefined, "a limit whose end the program didn't say: that it's a guess is told", usedOf(m(), now));
+  { const again = new Pool(f, ["a", "b"]); ok(usedOf(again.members[0], now).unsaid === true && again.resetAt(again.members[0], now) === undefined, "…after a restart too", again.members[0]); }
+  say({ status: "rejected", rateLimitType: "seven_day", resetsAt: wk });
+  ok(usedOf(m(), now).limited === wk * 1000 && !usedOf(m(), now).unsaid, "…and one that ends later, as it was said, is no guess", usedOf(m(), now));
+  p.reset("a"); say({ status: "rejected", rateLimitType: "five_hour", resetsAt: s(now + 30_000) });
+  ok(usedOf(m(), now).limited === s(now + 30_000) * 1000 && !usedOf(m(), now).unsaid && availableAt(m(), cost, now + 31_000) === now + 31_000, "a reset half a minute ahead: shown and kept as it was said, not longer", usedOf(m(), now));
+  { const again = new Pool(f, ["a", "b"]); ok(again.resetAt(again.members[0], now) === s(now + 30_000) * 1000, "…known after a restart", again.members[0]); }
+  p.reset("a"); say({ status: "allowed", rateLimitType: "minutes_43200", utilization: 0.99, resetsAt: s(now + 480 * H) });
+  ok(nearlyFull(m(), cost, now)?.of === "other" && !limitedUntil(m(), now), "a month that's nearly full is that, not a limit", m());
 }
 const before = q.samples.length;
 for (const x of [-0.01, 1.01, NaN, Infinity]) q.sample(x);

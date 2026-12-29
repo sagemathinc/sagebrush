@@ -3,6 +3,7 @@
 // the host can't be reached; a sign-out forgets it with the rest of the hosts' (hostlink/sign-out.ts HOST_FACTS).
 //   - One call for all of it (host.facts), which a host answers at once with what it last heard, asking the programs
 //     behind that; when they say something else it tells every page (accounts.changed), and it's asked again.
+//     How much of a sign-in is used comes with the notice itself (accounts.used).
 //   - Asked as its connection opens, so it's mostly here before the window is. A host from before host.facts is asked by
 //     accounts.list, for which it runs each program first: only while a window shows it.
 //   - One question at a time on a connection: what changes there meanwhile (a turn begins or ends) is asked once that one is
@@ -147,6 +148,14 @@ function follow(link: HostLink) {
   // (it let this browser go: what it said of itself goes, here and in the storage (sign-out.ts forgetSeen))
   link.letGo.add(() => { asked++; programs = []; devices = null; version = deployment = why = ""; old = false; tell(); });
   link.notify.add((method, p) => {
+    // (how much of a sign-in is used: all that changed is in the notice, so nothing is asked)
+    if (method === "accounts.used") {
+      const l = (p as { accounts?: unknown } | null)?.accounts, by = new Map((Array.isArray(l) ? l : []).filter((x) => x && typeof x.id === "string").map((x) => [`${x.agent} ${x.id} ${x.key}`, usedFrom(x.usage)]));
+      let news = false;
+      programs = programs.map((g) => ({ ...g, accounts: g.accounts.map((s) => { const u = by.get(`${g.agent} ${s.id} ${s.key}`); if (!u) return s; news = true; return { ...s, usage: u }; }) }));
+      if (news) { keep(); tell(); }
+      return;
+    }
     if (method === "accounts.changed" || /^device\.(added|removed|left)$/.test(method)) void ask();
     // (which chats work now: their start and end change which sign-in is in use. And the next turn of the same chat, a
     //  message that waited, may run on another one, with the chat at work throughout)

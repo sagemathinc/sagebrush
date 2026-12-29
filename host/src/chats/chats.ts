@@ -1992,7 +1992,8 @@ export class Chats {
         given = true;
         account ??= sub();
         const name = (id: string) => id === "default" ? "this host's own sign-in" : `“${id}”`, nearly = account.nearlyFrom;
-        if (nearly) this.notice(chat, `${name(nearly.id)[0].toUpperCase()}${name(nearly.id).slice(1)} is nearly full (${Math.min(99, Math.round(nearly.used * 100))}% of its ${nearly.of === "five" ? "5 hours" : "week"} used). Switched to ${name(account.id)}.`);
+        if (nearly) this.notice(chat, `${name(nearly.id)[0].toUpperCase()}${name(nearly.id).slice(1)} is nearly full (${Math.min(99, Math.round(nearly.used * 100))}% of its ${{ five: "5 hours", week: "week", other: "allowance" }[nearly.of]} used). Switched to ${name(account.id)}.`);
+        if (account.signedOutFrom) this.notice(chat, `${name(account.signedOutFrom)[0].toUpperCase()}${name(account.signedOutFrom).slice(1)} is signed out. Switched to ${name(account.id)}.`);
         if (account.limitedFrom) {
           this.notice(chat, `The usage limit for ${name(account.limitedFrom)} was reached. Switched to ${name(account.id)}.`);
         }

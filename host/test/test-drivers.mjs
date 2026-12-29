@@ -136,15 +136,24 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   // (how much of the subscription is used: its answer to get_usage as a turn ends, in percent and with ISO times)
   process.env.STUB_RATE_LIMITS = JSON.stringify({ five_hour: null, seven_day: { utilization: 37, resets_at: "2027-01-15T08:00:00+00:00" }, seven_day_opus: { utilization: 100, resets_at: "2027-01-15T08:00:00+00:00" } });
   limits.length = 0;
-  const usedDone = await within(D.turn("c-used", "t-used", "hello", collect().emit).done);
+  const usedDone = await within(D.turn("c-used", "t-used", "hello", collect().emit, { id: "used", configDir: join(home, "acct-used") }).done);
   for (let i = 0; i < 250 && !limits.length; i++) await sleep(20);
-  ok(usedDone === "completed" && JSON.stringify(limits) === JSON.stringify([["default", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: Date.parse("2027-01-15T08:00:00Z") / 1000 }]]), "as a turn ends, how much of the subscription is used is asked for and told: the windows it says, with no status", limits);
+  ok(usedDone === "completed" && JSON.stringify(limits) === JSON.stringify([["used", { rateLimitType: "seven_day", utilization: 0.37, resetsAt: Date.parse("2027-01-15T08:00:00Z") / 1000 }]]), "as a turn ends, how much of the subscription is used is asked for and told: the windows it says, with no status", limits);
   delete process.env.STUB_RATE_LIMITS;
   {
     const asked = [], q = D.query; D.query = (_me, r) => asked.push(r.subtype);
-    const proc = (waits) => ({ paid: "plan", asks: { waited: () => waits } }), a = proc(true), b = proc(false);
-    D.askLimits(a); const waiting = asked.length; a.asks = b.asks; D.askLimits(a); D.askLimits(a); D.query = q;
-    ok(waiting === 0 && asked.join() === "get_usage", "…not while a person's answer is awaited, and at most once a minute", [waiting, asked]);
+    const proc = (waits, configDir) => ({ paid: "plan", account: { id: "x", configDir }, asks: { waited: () => waits } }), a = proc(true, "/one"), b = proc(false, "/one");
+    D.askLimits(a); const waiting = asked.length; a.asks = b.asks; D.askLimits(a); D.askLimits(b); const of = asked.length; D.askLimits(proc(false, "/two")); D.askLimits({ ...proc(false, "/three"), paid: "key" }); D.query = q;
+    ok(waiting === 0 && of === 1, "…not while a person's answer is awaited, and at most once a minute for a sign-in, whichever chats use it", [waiting, of]);
+    ok(asked.join() === "get_usage,get_usage", "…another sign-in by itself, and never of a key", asked);
+    // (a session that goes on is asked what it had used: with a key, nothing of the answer is a subscription's)
+    const mkResumed = () => new ClaudeDriver({ cwd, bin: () => join(STUBS, "claude"), privateDir: priv, mcp: () => "{}", system: "stub", session: (chat) => ({ id: `00000000-0000-4000-b000-${String(chat.length + chat.charCodeAt(5)).padStart(12, "0")}`, started: true }), started() {}, onRateLimit: (account, info) => limits.push([account, info]) });
+    const RATE = JSON.stringify({ five_hour: { utilization: 12, resets_at: "2027-01-15T08:00:00+00:00" }, seven_day: null }), resumed = async (chat, key) => {
+      const K = mkResumed(); limits.length = 0; process.env.STUB_RATE_LIMITS = RATE; if (key) process.env.ANTHROPIC_API_KEY = "x";
+      try { await within(K.turn(chat, `t-${chat}`, "hello", collect().emit).done); await sleep(400); return limits.length; } finally { delete process.env.STUB_RATE_LIMITS; delete process.env.ANTHROPIC_API_KEY; K.stopAll(); }
+    };
+    const [plan, key] = [await resumed("c-go-1", false), await resumed("c-go-2", true)];
+    ok(plan === 1 && key === 0, "a chat that goes on, just asked: its turn's end asks no more; with a key nothing is taken from the answer", [plan, key]);
     limits.length = 0; D.limits(b, undefined); D.limits(b, { rate_limits: { five_hour: { utilization: "x", resets_at: "never" } } });
     ok(!limits.length, "…and an answer with nothing usable in it says nothing", limits);
   }

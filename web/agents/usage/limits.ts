@@ -4,7 +4,7 @@
 //   - As tall whatever is known, and filled in place: nothing moves as the numbers come.
 //   - What a bar shows is always said beside it in words.
 /** `used`: 0 to 1; times in ms. {}: nothing said yet. */
-export type Used = { five?: Window; week?: Window; /** at its limit until then */ limited?: number; /** when it was heard */ at?: number };
+export type Used = { five?: Window; week?: Window; /** at its limit until then */ limited?: number; /** …which is its host's guess: the program didn't say */ unsaid?: true; /** …and is one model's alone */ model?: string; /** when it was heard */ at?: number };
 type Window = { used: number; resets: number };
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -14,7 +14,7 @@ export function usedFrom(v: unknown): Used | undefined {
   if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
   const o = v as Record<string, any>, one = (w: any): Window | undefined => (w && typeof w.used === "number" && Number.isFinite(w.used) && time(w.resets) ? { used: Math.min(1, Math.max(0, w.used)), resets: w.resets } : undefined);
   const five = one(o.five), week = one(o.week);
-  return { ...(five ? { five } : {}), ...(week ? { week } : {}), ...(time(o.limited) ? { limited: o.limited } : {}), ...(time(o.at) ? { at: o.at } : {}) };
+  return { ...(five ? { five } : {}), ...(week ? { week } : {}), ...(time(o.limited) ? { limited: o.limited, ...(o.unsaid === true ? { unsaid: true as const } : {}), ...(typeof o.model === "string" && /^[a-z]{1,20}$/.test(o.model) ? { model: o.model } : {}) } : {}), ...(time(o.at) ? { at: o.at } : {}) };
 }
 
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -26,7 +26,7 @@ const until = (at: number, now: number) => new Date(at).toLocaleString("en-US", 
 export type Line = { name: string; /** 0 to 100; null: not known */ percent: number | null; text: string; when: string };
 /** What's said of it, now. */
 export function wordsOf(u: Used, now = Date.now()): { lines: Line[]; /** nothing reported yet */ none: boolean; limit: string; heard: string } {
-  const limit = u.limited && u.limited > now ? `At its limit until ${until(u.limited, now)}` : "";
+  const limit = u.limited && u.limited > now ? `${u.model ? `${u.model[0].toUpperCase()}${u.model.slice(1)} at` : "At"} its limit${u.unsaid ? ", it didn't say until when" : ` until ${until(u.limited, now)}`}` : "";
   const line = (name: string, w: Window | undefined): Line => {
     if (!w) return { name, percent: null, text: "", when: "not known" };
     // (its reset has passed: a new window, of which nothing is used as far as is known. Never 100% before it's full)
@@ -36,8 +36,8 @@ export function wordsOf(u: Used, now = Date.now()): { lines: Line[]; /** nothing
   };
   return {
     lines: [line("5-hour", u.five), line("Week", u.week)],
-    none: !u.five && !u.week && !limit,
-    limit, heard: !u.five && !u.week && !limit ? "Not known until its first message" : u.at ? (now - u.at < MIN ? "Updated just now" : `Updated ${long(now - u.at)} ago`) : "",
+    none: !u.five && !u.week && !limit && !u.at,
+    limit, heard: !u.five && !u.week && !limit && !u.at ? "Not known until its first message" : u.at ? (now - u.at < MIN ? "Updated just now" : `Updated ${long(now - u.at)} ago`) : "",
   };
 }
 

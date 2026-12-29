@@ -136,8 +136,8 @@ type Proc = {
   /** what it used (meters.mjs); the thinking level it says it runs at; how it's paid for, as far as it says; and what
    *  we asked it (a control request, by its id) */
   meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
-  /** when it was last asked how much of its subscription is used */
-  limitsAt?: number;
+  /** what its answer said of its limits, till it's known whether a key pays */
+  early?: unknown;
   /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
   said: boolean;
   /** what earlier turns left running, as this one began (null: not known) */
@@ -315,7 +315,8 @@ export class ClaudeDriver {
     this.o.onProcess?.(p.pid, true);
     void p.exited.then(() => { this.living.delete(me); this.o.onProcess?.(p.pid, false); });
     // (a session going on: how much it had used already, before anything more is)
-    if (began) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => { me.meter.totals(r?.session?.model_usage); this.limits(me, r); });
+    if (began) this.limitsAt.set(account.configDir ?? "", Date.now());
+    if (began) this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => { me.meter.totals(r?.session?.model_usage); if (me.paid === null) me.early = r; else this.limits(me, r); });
     let errTail = "";
     const errDone = (async () => { for await (const b of p.stderr) errTail = (errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
@@ -368,17 +369,20 @@ export class ClaudeDriver {
    *  onRateLimit as rate_limit_event says it, but with no status. A limit hit is told, and lifted, by that event alone:
    *  the week of one model may be full while the whole week isn't. */
   private limits(me: Proc, r: any) {
+    if (me.paid === "key") return;
     for (const type of ["five_hour", "seven_day"] as const) {
       const w = r?.rate_limits?.[type], resetsAt = Math.floor(Date.parse(w?.resets_at) / 1000);
       if (typeof w?.utilization === "number" && Number.isFinite(resetsAt)) safely(() => this.o.onRateLimit?.(me.account.id, { rateLimitType: type, utilization: w.utilization / 100, resetsAt }));
     }
   }
-  /** Asked as a turn ends, at most once in this long (Claude Code asks its server for it), and not while it waits for the
-   *  person's answer. One that fails is let go: the numbers stay as they were. */
+  /** when each sign-in (by its folder) was last asked how much of it is used */
+  private limitsAt = new Map<string, number>();
+  /** Asked as a turn ends, at most once in this long for a sign-in, whichever chats use it (Claude Code asks its server for
+   *  it), never of a key, and not while it waits for the person's answer. One that fails is let go: the numbers stay as they were. */
   private askLimits(me: Proc) {
-    const now = Date.now();
-    if (me.paid === "key" || me.asks.waited(0) || now - (me.limitsAt ?? 0) < LIMITS_MS) return;
-    me.limitsAt = now;
+    const now = Date.now(), at = me.account.configDir ?? "";
+    if (me.paid === "key" || me.asks.waited(0) || now - (this.limitsAt.get(at) ?? 0) < LIMITS_MS) return;
+    this.limitsAt.set(at, now);
     this.query(me, { subtype: "get_usage", skip_behaviors: true }, (r) => this.limits(me, r));
   }
   /** What the turn runs on, said when it's known and when it changes. */
@@ -408,6 +412,7 @@ export class ClaudeDriver {
       if (typeof m.model === "string") { me.model = m.model.slice(0, 64); this.runsOn(me, me.owner); }
       // (a key of the person's pays for each request; none: their subscription, unless this host is set to go elsewhere)
       if (typeof m.apiKeySource === "string") me.paid = m.apiKeySource !== "none" && m.apiKeySource !== "oauth" ? "key" : me.paid ?? (Object.keys(agentEnv()).some((k) => /^(ANTHROPIC_(BASE_URL|AUTH_TOKEN)|CLAUDE_CODE_USE_)/.test(k)) ? null : "plan");
+      if (me.early && me.paid) { this.limits(me, me.early); me.early = undefined; }
       const bad = safely(() => this.o.started(chat));
       if (bad) me.owner?.emit({ type: "turn_error", code: "persist", message: `Couldn't keep that the conversation's session started: ${bad}`.slice(0, 2000) });
     }

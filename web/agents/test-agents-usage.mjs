@@ -74,6 +74,12 @@ const register = VerbTable.prototype.register;
 VerbTable.prototype.register = function (v) { if (!v.name.startsWith("usage.")) register.call(this, v); };
 const H2 = startHost({ ...opts(home2, "old mac"), port: 0 });
 VerbTable.prototype.register = register;
+/** how often a page asked a host for what its own window shows */
+let askedFacts = 0;
+const callVerb = VerbTable.prototype.call;
+VerbTable.prototype.call = function (name, ...a) { if (name === "host.facts") askedFacts++; return callVerb.call(this, name, ...a); };
+/** a chat's turn begins, as pages hear it: with the sign-ins on show they ask which one is in use */
+const begins = async () => { const n = askedFacts; H.transport.notify("chat.event", { conversation: "chatnowhereaaaaa", event: { method: "turn.event", params: { event: { type: "turn_started" } } } }); await sleep(1500); return askedFacts - n; };
 let code = 1;
 try {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
@@ -411,8 +417,11 @@ try {
     const S = `[...document.querySelectorAll("${D} .use-subscription")].map((x) => x.innerText.replace(/\\s+/g, " ").trim())`, at = Math.floor(Date.now() / 1000);
     ok("US-subs-none", await seen(`${S}.length >= 2 && ${S}.every((x) => /Not known until its first message/.test(x))`), "each subscription of the hosts, with nothing said of it yet: not 0%", await ev(S));
     await clock(at * 1000); // (the host says when these reset by the real clock)
+    await sleep(500); const facts0 = askedFacts;
     H.accounts.report("claude", "default", { rateLimitType: "five_hour", utilization: 0.42, resetsAt: at + 14 * 60 + 20 }); H.accounts.report("claude", "default", { status: "rejected", rateLimitType: "seven_day", resetsAt: at + 48 * 3600 });
     ok("US-subs", await seen(`${S}.some((x) => /^Claude Code lab box's own .*5-hour 42% resets in 14 minutes Week 100% resets in 2 days At its limit until .* Updated just now$/.test(x))`), "…as the host is told more, the window says it: the percentages, the resets, the limit", await ev(S));
+    ok("US-subs-told", askedFacts === facts0, "…from what it was told: the page asked for nothing", [facts0, askedFacts]);
+    const open = await begins(); ok("US-subs-asks", open > 0, "a turn begins with the window open: the page asks which sign-in is in use", open);
     await ev(`(document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await shot("usage-subs-1280-light");
     await size(390, 800, true); await ev(`(document.documentElement.dataset.theme = "dark", document.querySelector("${D} .use-subs").scrollIntoView({ block: "center" }), true)`); await sleep(300); await shot("usage-subs-390-dark");
     ok("US-subs-phone", await ev(`document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll("${D} .lim *")].every((x) => { const r = x.getBoundingClientRect(); return !r.width || (r.right <= innerWidth && x.scrollWidth <= x.clientWidth + 1); })`), "on a phone all of it can be read");
@@ -429,6 +438,7 @@ try {
   // ---- a host's chat, opened from it; one away
   await press(`chat ${H.transport.keys.id}/chataaaaaaaaaaaa`);
   ok("US-open", await seen(`!document.querySelector("${D}") && [...document.querySelectorAll("#threads .on, #threads [aria-current]")].some((x) => x.innerText.includes(${J(TITLES[0])}))`), "a host's chat opens too", await text("#threads .on"));
+  const shut = await begins(); ok("US-subs-shut", shut === 0, "…and with the window closed it asks no more as turns begin", shut);
   await H.stop();
   await seen(`![...document.querySelectorAll("#threads .thost")].some((x) => /lab box/i.test(x.innerText) && x.querySelector(".conn.on"))`, 15000);
   await clock();

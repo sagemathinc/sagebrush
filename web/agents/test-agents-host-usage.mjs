@@ -126,6 +126,14 @@ try {
   await shot("box-codex");
   const sub = (q) => seen(`/Subscription.*lab box's own.*ChatGPT/s.test(${q}.innerText)`, 2000);
   ok("HU-sub", await sub(useBox), "the token box names the subscription and who signed in");
+  // (forgotten there since: opened again, it says only what the turn recorded)
+  {
+    const who0 = H.accounts.who, toggle = async (to) => { await ev(`(() => { const d = ${useBox}?.closest("details") ?? document.querySelector('#log details[data-k="meta:tokens"]'); d.open = ${to}; return true; })()`); await sleep(500); };
+    const slot = `document.querySelector('#log details[data-k="meta:tokens"] [data-identity]')?.textContent`;
+    const had = await ev(slot); await toggle(false); H.accounts.who = () => undefined; await toggle(true); const gone = await ev(slot);
+    await toggle(false); H.accounts.who = who0; await toggle(true);
+    ok("HU-sub-again", !!had && gone === "" && (await ev(slot)) === had, "opened again, the name is looked up again: not there once it's forgotten", [had, gone, await ev(slot)]);
+  }
   const time = `document.querySelector("#log .turn details[data-k='meta:time']")`;
   await ev(`(${time}.querySelector("summary").click(), true)`);
   ok("HU-time-sub", await sub(time), "the time panel shows the same subscription");

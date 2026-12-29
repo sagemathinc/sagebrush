@@ -51,16 +51,18 @@ async function load(): Promise<View | null> {
     // (a chat is its own computer's: one that names another's has no name here)
     title: (place, id) => { if (!place) return state.threads.find((t) => t.id === id)?.title ?? null; const l = hostAgents?.about(id); return l?.host === place ? l.title : null; },
     subs: () => (ourHosts() ?? []).flatMap((r) => factsOf(linkOf(r)).programs.flatMap((p) => (p.installed ? p.accounts : []).flatMap((s) => (s.usage && s.signedIn ? [{ place: r.id, where: r.name, program: p.name, name: s.id === "default" ? `${r.name}'s own` : text(s.id, 64), own: s.id === "default", who: s.who, usage: s.usage }] : [])))),
+    closed() { for (const f of watched) f.delete(subsChanged); watched.clear(); },
     openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
   })); }, () => { opening = null; return null; });
   return opening;
 }
-const subsChanged = () => view?.changed();
+/** while the window is open, whose facts redraw it */
+const watched = new Set<Set<() => void>>(), subsChanged = () => view?.changed();
 async function show() {
   const at = forgotten, v = await load();
   if (at !== forgotten) return;
   // (how much of the subscriptions is used: as it's known, and asked for now)
-  if (v) for (const r of ourHosts() ?? []) { const f = factsOf(linkOf(r)); f.told.add(subsChanged); if (linkOf(r).client) void f.afresh(); }
+  if (v) for (const r of ourHosts() ?? []) { const f = factsOf(linkOf(r)); f.told.add(subsChanged); watched.add(f.told); if (linkOf(r).client) void f.afresh(); }
   if (v) { v.open(); priceOld(state.threads.filter((t) => !hostAgents?.has(t.id))); } else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
@@ -89,14 +91,15 @@ if (typeof window !== "undefined" && uiNext()) {
     if (d.dataset.k === "meta:tokens") priceOld([current()]);
     // Keep addresses out of the thread, exports and usage reports. A missing answer leaves just the recorded name.
     const slot = d.querySelector<HTMLElement>("[data-identity]");
-    if (!slot || slot.textContent) return;
+    if (!slot) return;
+    slot.textContent = ""; // (asked each time it opens: the name may be forgotten since)
     const host = hostAgents?.about(current().id)?.host, record = ourHosts()?.find((h) => h.id === host);
     if (!record) return;
     const link = linkOf(record), client = link.client;
     if (!client) return;
     const r = await client.call("accounts.who", { identity: slot.dataset.identity });
     const who = text((r.result as { who?: unknown } | undefined)?.who, 120);
-    if (who && slot.isConnected && client === link.client) slot.textContent = ` · ${who}`;
+    if (who && d.open && slot.isConnected && client === link.client) slot.textContent = ` · ${who}`;
   }, true);
   document.addEventListener("click", (e) => { if ((e.target as Element | null)?.closest?.("[data-use-all]")) void show(); });
   boxesOver();

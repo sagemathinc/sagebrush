@@ -16,6 +16,8 @@ export type ViewOptions = {
   openChat: (id: string) => void;
   /** the subscriptions signed in to on the person's computers, with how much of each is used */
   subs: () => Sub[];
+  /** the window was closed */
+  closed?: () => void;
 };
 export type Sub = { place: string; where: string; program: string; name: string; /** its computer's own, whose name says which computer */ own: boolean; who: string; usage: Used };
 export type View = { open(): void; pricesChanged(): void; changed(): void; gone(): void };
@@ -179,7 +181,7 @@ export function mountUsage(o: ViewOptions): View {
     sig: () => JSON.stringify([usage.range, only, all, busy, said, dayOf(Date.now()), usage.places().map((p) => [p.id, p.name, p.asking && !p.answer, p.no, p.answer, p.answer?.chats.slice(0, 200).map((c) => o.title(p.id, c.chat))]), subs().map((s) => [s.place, s.where, s.program, s.name, s.who, wordsOf(s.usage)])]),
     title: () => [el("span", "", {}, "Usage")],
     body, said: () => said,
-    closed: () => { clearTimeout(timer); usage.stop(); said = ""; at = -1; all = false; },
+    closed: () => { o.closed?.(); clearTimeout(timer); usage.stop(); said = ""; at = -1; all = false; },
   });
   return {
     open() { if (!win.shown) refresh(true); win.open(); },

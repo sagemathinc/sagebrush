@@ -220,6 +220,21 @@ try {
     ok("HA-used", await seen(`${says(0)} === "5-hour 42% resets in 14 minutes Week 93% resets in 2 days Updated 4 minutes ago"`, 5000), "each window's percentage, when it resets, and when that was heard, in words", await ev(says(0)));
     ok("HA-used-full", /^5-hour 0% reset 2 hours ago Week 100% resets in 30 hours At its limit until \w+ \d+:\d\d [AP]M Updated 3 hours ago$/.test(await ev(says(1))), "one at its limit says so and until when; a window whose reset has passed counts as 0", await ev(says(1)));
     ok("HA-used-still", await ev(places) === before && await ev(`window.__b.isConnected`), "…and nothing moved as the numbers came: the same rows and buttons, in the same places");
+    // (the numbers move: they come with the notice, for the sign-in it names, and nothing is asked)
+    {
+      const n = asked.length, old = acc.claude[0].usage, tell = (l) => H.transport.notify("accounts.used", { accounts: l }), k0 = acc.claude[0].key, now5 = { five: { used: 0.43, resets: now + 14 * 60_000 + 20_000 }, week: old.week, at: now };
+      tell([{ agent: "claude", id: "default", key: "another", usage: { five: { used: 0.99, resets: now + H1 } } }, { agent: "codex", id: "work", key: "u1", usage: { five: { used: 0.98, resets: now + H1 } } }, { agent: "claude", id: "default", key: k0, usage: now5 }]);
+      const came = await seen(`/^5-hour 43% /.test(${says(0)})`, 5000); await sleep(500);
+      ok("HA-used-told", came && asked.length === n && !/9[89]%/.test(await ev(list)) && /Week 100%/.test(await ev(says(1))), "a number moved: shown from the notice, of that sign-in alone, and nothing was asked", [asked.slice(n), await ev(list)]);
+      tell([{ agent: "claude", id: "default", key: k0, usage: old }]); await seen(`/^5-hour 42% /.test(${says(0)})`, 5000);
+      // (a limit is said as far as it's known: whose, and until when)
+      const lim0 = async (more, re) => { tell([{ agent: "claude", id: "default", key: k0, usage: { ...old, limited: now + 30 * H1, ...more } }]); return seen(`${re}.test(${says(0)})`, 3000); };
+      const opus = await lim0({ model: "opus" }, "/Opus at its limit until \\w+ \\d+:\\d\\d [AP]M/"), unsaid = await lim0({ unsaid: true }, "/ At its limit, it didn't say until when/");
+      ok("HA-used-limit", opus && unsaid, "one model's limit has its name, and one whose end isn't known no time", [opus, unsaid, await ev(says(0))]);
+      tell([{ agent: "claude", id: "default", key: k0, usage: old }]); await seen(`!/limit/.test(${says(0)})`, 5000);
+      for (const odd of [undefined, "x", [null, 3, {}]]) H.transport.notify("accounts.used", odd === undefined ? {} : { accounts: odd });
+      await sleep(300); ok("HA-used-odd", /^5-hour 42% /.test(await ev(says(0))) && asked.length === n, "…and a notice with nothing in it to use changes nothing", await ev(says(0)));
+    }
     ok("HA-used-bar", await ev(`(() => { const b = ${lim(0)}.querySelectorAll(".lim-bar"), w = [...b].map((x) => x.firstChild.getBoundingClientRect().width / x.getBoundingClientRect().width); return Math.abs(w[0] - 0.42) < 0.02 && Math.abs(w[1] - 0.93) < 0.02; })()`), "the bars are as long as they say");
     const shot = async (name) => { if (process.env.PICS) writeFileSync(join(process.env.PICS, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
     await close(); await open(); await sleep(300);

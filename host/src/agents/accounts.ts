@@ -116,7 +116,11 @@ export type AccountsOptions = {
   endSignIns?: (agent: AgentKind, ids: string[]) => Promise<boolean>;
   /** the list, or a sign-in, changed */
   changed?: () => void;
+  /** only how much of these is used did */
+  used?: (l: UsedNow[]) => void;
 };
+/** How much of a sign-in is used now, and which one that is (AccountView's id and key). */
+export type UsedNow = { agent: AgentKind; id: string; key: string; usage: Used };
 
 export function accountChoice(stateDir: string, log: (s: string) => void = () => {}, o: AccountsOptions = {}) {
   const file = join(stateDir, "accounts.json"), root = join(stateDir, "accounts");
@@ -171,6 +175,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       try { if (o.programs) st = await o.programs.statusAsync(s.agent, envOf(s)); } catch {}
       if (asking.get(id) === p) {
         asking.delete(id);
+        if (listed(s.agent).includes(s)) usedBy(s, st);
         // (a program that failed to say changes nothing of what was known)
         const was = known.get(id);
         if (st.unknown && was?.signedIn !== undefined) st = { signedIn: was.signedIn, ...(was.who ? { who: was.who } : {}) };
@@ -180,6 +185,21 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     })();
     asking.set(id, p);
     return p;
+  }
+  /** How much is used is of the account that's signed in, not of the place it's in: another one there starts with nothing
+   *  known. By the account's own mark, kept as a hash with its numbers; a program that doesn't say one is taken to have
+   *  another after it was signed out, or (`anew`) signed in again. */
+  function usedBy(s: AccountSpec, st: SignInStatus, anew = false) {
+    if (st.unknown) return;
+    const pool = poolOf(s.agent), m = pool.members.find((x) => x.id === s.id);
+    if (!m) return;
+    const marked = !!m.whose && !m.whose.startsWith("?");
+    const now = !st.signedIn ? undefined : st.mark ? createHash("sha256").update(`${s.agent}\0${st.mark}`).digest("hex").slice(0, 32) : `?${st.who ?? ""}`;
+    const other = now === undefined ? !marked : m.whose !== undefined && now !== m.whose || anew && !st.mark;
+    if (!other && (now === undefined || now === m.whose)) return;
+    const was = shown(s.agent, s.id);
+    saving(kid(s), () => { if (other) pool.reset(s.id); const mine = pool.members.find((x) => x.id === s.id); if (mine && now !== undefined) { mine.whose = now; pool.save(); } });
+    if (shown(s.agent, s.id) !== was) tellUsed([[s.agent, s.id]]);
   }
   /** What was heard, or is on its way, is no longer so. */
   const forgetKnown = (s: AccountSpec) => { known.delete(kid(s)); asking.delete(kid(s)); };
@@ -201,6 +221,29 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     there.set(k, { installed: !!f, managed: f?.how !== "given", at: Date.now() });
     return f;
   }
+  /** what a client shows of a sign-in's usage: the percentages as they're shown, full only when it's all used */
+  const shown = (k: AgentKind, id: string) => { const u = usedOf(poolOf(k).members.find((m) => m.id === id)); return JSON.stringify([[u.five, u.week].map((w) => w && [w.used >= 1 ? 100 : Math.min(99, Math.round(w.used * 100)), w.resets]), u.limited, u.unsaid, u.model]); };
+  const moved = new Set<string>();
+  let telling: ReturnType<typeof setTimeout> | undefined;
+  /** The clients are told how much of these is used, with the numbers: nobody asks for the list, nor anything of the
+   *  programs, because one moved. (The windows of one report come one by one: once for them.) */
+  function tellUsed(l: [AgentKind, string][]) {
+    for (const [k, id] of l) moved.add(`${k}/${id}`);
+    if (telling) return;
+    telling = setTimeout(() => {
+      telling = undefined;
+      const l = AGENT_KINDS.flatMap((agent) => listed(agent).filter((s) => moved.has(kid(s))).map((s): UsedNow => ({ agent, id: s.id, key: keyOf(s), usage: usageOf(s) })));
+      moved.clear();
+      if (l.length) o.used?.(l);
+    }, TELL_MS);
+    telling.unref?.();
+  }
+  /** Something was said of how much of a sign-in is used (of one place's every entry). */
+  function reported(agent: AgentKind, id: string, info: unknown) {
+    const was = shown(agent, id), all = together(agent, id);
+    for (const x of all) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
+    if (shown(agent, id) !== was) tellUsed(all.map((x) => [agent, x]));
+  }
   const usageOf = (s: AccountSpec) => usedOf(poolOf(s.agent).members.find((m) => m.id === s.id));
   const viewOf = (s: AccountSpec, managed: boolean) => {
     const chats = runningOn(s);
@@ -216,7 +259,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   });
   /** (who is in use changes with the turns: every client hears those anyway; of what's used they're told by report()) */
   const said = (a: AgentKind) => JSON.stringify(heard().find((x) => x.agent === a), (k, v) => (k === "inUse" || k === "chats" || k === "usage" ? undefined : v));
-  let behind: Promise<void> | null = null, telling: ReturnType<typeof setTimeout> | undefined;
+  let behind: Promise<void> | null = null;
   /** Ask the programs again, one round at a time; the clients are told only if something is otherwise than they were
    *  told. */
   function askBehind() {
@@ -346,7 +389,8 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       const account = on(chosen);
       if (listed(k).length > 1) {
         account.subscription = { id: chosen.id, identity: identityOf(chosen) };
-        // The pool can also move for a better score or a sign-out. Only explain a move forced by a limit.
+        // (moved off its own by a sign-out, or by a limit: said in the conversation)
+        if (mine && mine !== chosen.id && spec(k, mine) && usable(chosen.id) && (known.get(`${k}/${mine}`)?.signedIn === false || leaving.has(placeOf(spec(k, mine)!)))) account.signedOutFrom = mine;
         const previous = kept && kept !== chosen.id ? pool.members.find((m) => m.id === kept) : undefined;
         if (previous && "id" in p) {
           const nearly = nearlyFull(previous, pool.cost(), now);
@@ -357,20 +401,15 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       return account;
     },
     /** What the program said of a subscription's windows (as it says it, any time). */
-    report(agent: AgentKind, id: string, info: unknown) {
-      const shown = () => { const u = usedOf(poolOf(agent).members.find((m) => m.id === id)); return JSON.stringify([u.five, u.week].map((w) => w && [Math.round(w.used * 100), w.resets]).concat([[u.limited ?? 0]])); }, was = shown();
-      for (const x of together(agent, id)) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
-      // (the clients are told as what they show changes: the windows of one report come one by one, so once for them)
-      if (shown() !== was && !telling) { telling = setTimeout(() => { telling = undefined; o.changed?.(); }, TELL_MS); telling.unref?.(); }
-    },
+    report: reported,
     /** Its turn ended limited by that subscription: marked limited, unless the program already said until when. */
     limited(meta: ChatMeta) {
       const id = current.get(key(meta));
       if (!id || !AGENT_KINDS.includes(meta.agent as AgentKind)) return;
       const pool = poolOf(meta.agent as AgentKind);
-      const mine = together(meta.agent as AgentKind, id), members = pool.members.filter((x) => mine.includes(x.id));
-      if (!members.length) return;
-      for (const m of members) if (!(m.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${m.id}`, () => pool.report(m.id, { status: "rejected" }));
+      const m = pool.members.find((x) => x.id === id);
+      if (!m) return;
+      if (!limitedUntil(m)) reported(meta.agent as AgentKind, id, { status: "rejected" });
       log(`the subscription ${id} (${meta.agent}) is limited: the next turns use another while there is one`);
     },
     who: (id: string) => Object.hasOwn(names.identities, id) ? names.identities[id] : undefined,
@@ -493,6 +532,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       // (one that was signed in stays so if the program can't say; any other may be by now, so it isn't passed over)
       if (s) { for (const x of same(s)) { const c = known.get(kid(x)); forgetKnown(x); if (c?.signedIn) known.set(kid(x), { signedIn: true, at: 0 }); if (agent === "codex") o.drop?.(x.agent, x.id); } }
       const now = s ? await ask(s) : null;
+      if (s && now) for (const y of same(s)) usedBy(y, now, true);
       o.changed?.();
       return now?.signedIn === true;
     },

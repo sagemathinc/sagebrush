@@ -15,6 +15,7 @@
 // `key` (of the list): the sign-in the person chose; another one under the same name since is refused, so a call sent
 // again never signs out, or deletes, a newer one.
 // After a change, or when something is otherwise than last heard, every client is told accounts.changed {} (nothing in it: a client asks for the list again).
+// When only how much of some is used changed: accounts.used {accounts: [{agent, id, key, usage}]}, which has it all: nothing is asked for it.
 // No answer has a credential, a folder or a program's output. An error that isn't one of the host's own refusals is told
 // without its words (they may name a folder); the log has its code.
 import { AccountError, type AccountChoice } from "../agents/accounts.ts";

@@ -212,6 +212,7 @@ export function startHost(o: HostOptions) {
   const accounts = accountChoice(o.dir, log, {
     programs, work: o.work, running: (chat) => !!chats?.isRunning(chat), drop: (agent, id) => chats?.[agent].dropAccount(id),
     changed: () => { choices.stale(); transport?.notify("accounts.changed", {}); },
+    used: (accounts) => transport?.notify("accounts.used", { accounts }),
     endSignIns: async (agent, ids) => (await terms?.endSignIns(agent, ids)) ?? true,
   });
   // (what may be chosen for a chat, and what it runs on when nothing is: the programs say it, asked behind what's known)
