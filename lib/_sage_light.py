@@ -99,6 +99,12 @@ def _strength(p, dark):
     return g
 
 
+def _alpha(p):
+    """How opaque a primitive is: its light is no more so, and there is none around an invisible one."""
+    a = p.options.get("alpha")
+    return 1.0 if a is None else min(1.0, max(0.0, float(a)))
+
+
 class Light:
     """What is drawn first in a panel: the light of the lines and points `prims` (each with its strength)."""
     kind = "light"
@@ -112,18 +118,20 @@ class Light:
     def svg(self, P):
         from _graphics import _fmt
         curves, out = [], []
-        dots = sum(len(p.xs) for p, _ in self.lit if p.kind == "points")
-        rings = 14 if dots <= 200 else 5 if dots <= 2000 else 0
+        spots = []
         for p, k in self.lit:
-            svg = p.svg(P.of(p))
+            svg, k = p.svg(P.of(p)), k * _alpha(p)
+            if k <= 0:
+                continue
             if p.kind == "line":
                 m = re.match(r'<path d="([^"]*)" fill="none" stroke="([^"]*)" stroke-width="([^"]*)"', svg)
-                if m:
-                    curves.append((_coarse(m[1]), m[2], float(m[3]), k * float(p.options.get("alpha") or 1)))
-            for m in re.finditer(_SPOT, svg):
-                r = float(m[3])
-                out += ['<circle cx="%s" cy="%s" r="%s" fill="%s" fill-opacity="%.3g"/>' % (
-                    m[1], m[2], _fmt(r * f), m[4], min(1, a * k)) for f, a in _steps(_around, 3.4, .9, rings)]
+                if m and float(m[3]) > 0:
+                    curves.append((_coarse(m[1]), m[2], float(m[3]), k))
+            spots += [(m[1], m[2], float(m[3]), m[4], k) for m in re.finditer(_SPOT, svg) if float(m[3]) > 0]
+        # (a line's markers are points too)
+        rings = _steps(_around, 3.4, .9, 14 if len(spots) <= 200 else 5 if len(spots) <= 2000 else 0)
+        for x, y, r, c, k in spots:
+            out += ['<circle cx="%s" cy="%s" r="%s" fill="%s" fill-opacity="%.3g"/>' % (x, y, _fmt(r * f), c, min(1, a * k)) for f, a in rings]
         size = sum(len(c[0]) + 120 for c in curves)
         n = max(3, min(24, _MOST // max(1, size)))
         if size * n > 2 * _MOST:
@@ -160,10 +168,12 @@ class Core:
 
     def svg(self, P):
         from _graphics import _fmt
-        svg, a = self.of.svg(P.of(self.of)), float(self.of.options.get("alpha") or 1)
+        svg, a = self.of.svg(P.of(self.of)), _alpha(self.of)
+        if a <= 0:
+            return ""
         out = []
-        m = re.match(r'<path d="[^"]*" fill="none" stroke="([^"]*)"[^>]*/>', svg) if self.of.kind == "line" else None
-        if m:
+        m = re.match(r'<path d="[^"]*" fill="none" stroke="([^"]*)" stroke-width="([^"]*)"[^>]*/>', svg) if self.of.kind == "line" else None
+        if m and float(m[2]) > 0:
             path = re.sub(' stroke-opacity="[^"]*"', "", m[0])
             out.append(re.sub(' stroke="[^"]*"', ' stroke="#ffffff" stroke-opacity="%.3g"' % (_pale(m[1]) * a), path, count=1))
         spots = re.findall(_SPOT, svg)
@@ -192,14 +202,43 @@ def lit(prims, dark):
     return out
 
 
-def on_ground(svg, color):
-    """The picture on its ground, its words and axes in the ink that can be read there. (Both are written out, where a
-    plot on the page's own ground says currentColor: a PDF's writer knows black alone by that name.)"""
+def light_up(panel, color):
+    """A panel whose curves and points have the light they have on this ground."""
+    ink = ground(color)[1]
+    panel.primitives = lit(panel.primitives, ink not in (None, DARK_INK))
+    return panel
+
+
+def _inked(svg, back, ink):
+    # (written out, where a plot on the page's own ground says currentColor: a PDF's writer knows black alone by that name)
+    return svg.replace('="currentColor"', '="%s"' % ink).replace('style="fill: var(--sb-legend-bg, #fff)"', 'fill="%s"' % back)
+
+
+def part_on_ground(body, color, box):
+    """A part of a picture on a ground of its own: box is its place (x, y, width, height) in pixels."""
     back, ink = ground(color)
     if back is None:
+        return body
+    from _graphics import _fmt
+    x, y, w, h = map(_fmt, box)
+    return '<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/><g color="%s" fill="%s">%s</g>' % (x, y, w, h, back, ink, ink, _inked(body, back, ink))
+
+
+def on_ground(svg, color):
+    """The picture on its ground, its words and axes in the ink that can be read there."""
+    if color is None:
         return svg
     i = svg.index("</title>") + 8
     w, h = re.search(' width="([^"]*)" height="([^"]*)"', svg).groups()
     x, y = re.search(' viewBox="([^" ]*) ([^" ]*)', svg).groups()
-    body = svg[i:-6].replace('="currentColor"', '="%s"' % ink).replace('style="fill: var(--sb-legend-bg, #fff)"', 'fill="%s"' % back)
-    return '%s<rect x="%s" y="%s" width="%s" height="%s" fill="%s"/><g color="%s" fill="%s">%s</g></svg>' % (svg[:i], x, y, w, h, back, ink, ink, body)
+    return svg[:i] + part_on_ground(svg[i:-6], color, map(float, (x, y, w, h))) + "</svg>"
+
+
+def cell_on_ground(parts, color, box):
+    """The panels of one cell of a grid (a picture and its colorbars) on a ground of the cell's own."""
+    for k, (panel, _) in enumerate(parts):
+        def svg(x, y, w, h, draw=panel.svg, first=not k):
+            body, words = draw(x, y, w, h)
+            back, ink = ground(color)
+            return part_on_ground(body, color, box) if first else '<g color="%s" fill="%s">%s</g>' % (ink, ink, _inked(body, back, ink)), words
+        panel.svg = svg

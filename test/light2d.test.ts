@@ -50,15 +50,19 @@ for k, c in (('glow', lambda: f(glow=3)._svg()), ('ground', lambda: f()._svg(bac
 
 test("the light stays under the rest when a zorder is given, and a big picture stays small", () => {
   const o = run(`
-s = (plot(math.sin, (-3, 3), color='#58f0c8', zorder=-5) + line([(0, 0), (1, 1)], color='#ff0000'))._svg(background='night')
-first = re.search('<path d="[^"]*" fill="none" stroke="#58f0c8" stroke-width="1.5"', s).start()
-out['under'] = max(m.start() for m in re.finditer('stroke-width="[^"]*" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0[.]0', s)) < first
+s = (line([(0, 0), (1, 1)], color='#ff0000') + point([(0, 0)], color='#58f0c8', size=60, zorder=-5))._svg(background='night')
+own = re.search('<circle [^>]*fill="#58f0c8"/>', s)
+first = own.start()
+out['sorted'] = first < s.index('stroke="#ff0000" stroke-width="1.5"')
+out['under'] = max(m.start() for m in re.finditer('(?:stroke="#ff0000"[^>]*stroke|fill="#58f0c8" fill)-opacity', s)) < first
 big = Graphics()
 for k in range(40): big += line([(i / 500, math.sin(i * (k + 1))) for i in range(500)], color='#58f0c8')
 a, b = len(big._svg()), len(big._svg(background='night'))
 out['big'] = [a, b]
-out['many'] = [len(points([(i, i * i % 97) for i in range(3000)], size=40)._svg(background=c)) for c in (None, 'night')]`);
-  assert.ok(o.under);
+out['many'] = [len(points([(i, i * i % 97) for i in range(3000)], size=40)._svg(background=c)) for c in (None, 'night')]
+out['marked'] = [len(line([(i, i * i % 97) for i in range(3000)], marker='o')._svg(background=c)) for c in (None, 'night')]`);
+  assert.ok(o.under && o.sorted);
+  assert.ok(o.marked[1] < 2 * o.marked[0] + 900000, String(o.marked));
   assert.ok(o.big[1] < 3 * o.big[0] + 900000, String(o.big));
   assert.ok(o.many[1] < 1.2 * o.many[0], String(o.many));
 });
@@ -82,4 +86,54 @@ out['inks'] = sorted(set(re.findall('(?m)^[0-9. ]+ rg$', pdf)))[:6]`);
   assert.equal(o.pdf, "%PDF-");
   // (words, axes and the legend's ground: neither black on night nor on white; the pearl's gleam is white, two points of three)
   assert.equal(o.black, 6, JSON.stringify(o));
+});
+
+test("what is invisible has no light, and what is half clear has half of it", () => {
+  const o = run(`
+night = lambda g: g._svg(background='night')
+axes = lambda s: (len(re.findall('<circle', s)), len(re.findall('stroke-linecap="round"[^>]*stroke-opacity', s)), s.count('#ffffff'))
+L, D = [(0, 0), (1, 1)], (0, 0)
+out['line'] = axes(night(line(L, color='#58f0c8', alpha=0)))
+out['point'] = axes(night(point(D, size=60, alpha=0)))
+out['marks'] = axes(night(line(L, color='#58f0c8', alpha=0, marker='o')))
+s = night(line(L, color='#58f0c8', thickness=0, marker='o', markersize=60))
+out['thin'] = axes(s)
+f = lambda g: [float(v) for v in re.findall('(?:fill="#58f0c8" fill|stroke="#58f0c8"[^>]*stroke)-opacity="([0-9.e-]+)"/>', night(g))]
+for k, g in (('halfline', lambda **a: line(L, color='#58f0c8', **a)), ('halfpoint', lambda **a: point(D, size=60, color='#58f0c8', **a)), ('halfmarks', lambda **a: line(L, color='#58f0c8', marker='o', thickness=0, **a))):
+    # (the curve's own opacity is the last of its strokes)
+    whole, half = f(g()), f(g(alpha=.5))
+    out[k] = [len(whole), max(abs(a / 2 - b) for a, b in zip(whole, half))]`);
+  // (an invisible one leaves only its own shape, clear as it is: no ring, no wide stroke, no white)
+  assert.deepEqual([o.line[0], o.line[2]], [0, 0], JSON.stringify(o));
+  assert.ok(o.line[1] <= 1 && o.point[0] <= 1 && o.point[2] === 0 && o.marks[0] <= 2 && o.marks[2] === 0, JSON.stringify(o));
+  assert.ok(o.thin[1] === 0 && o.thin[0] > 20, JSON.stringify(o));
+  for (const k of ["halfline", "halfpoint", "halfmarks"]) assert.ok(o[k][0] >= 10 && o[k][1] < 0.002, k + JSON.stringify(o));
+});
+
+test("grids, insets and animations have the ground too: each picture its own, or the one asked for", () => {
+  const o = run(`
+N = lambda **k: plot(math.sin, (-3, 3), color='#58f0c8', **k)
+rects = lambda s: re.findall('<rect x="[^"]*" y="[^"]*" width="([^"]*)" height="[^"]*" fill="(#070813|#ffffff|white)"/>', s)
+rings = lambda s: len(re.findall('stroke="#58f0c8"[^>]*stroke-opacity', s))
+one = rings(N()._svg(background='night'))
+def look(p):
+    s = p._svg(); E.fromstring(s)
+    return [rects(s), rings(s) / one, s.count('="currentColor"') > 1]
+out['plain'] = look(graphics_array([N(), N()]))
+out['both'] = look(graphics_array([N(), N()])._with(background='night'))
+out['mixed'] = look(graphics_array([N(background='night'), N()]))
+out['inset'] = look(N(background='night').inset(N()))
+out['frames'] = look(animate([N(), N()], background='night'))
+out['own'] = look(animate([N(background='night'), N()]))
+out['glow'] = look(graphics_array([N(glow=1), N()]))`);
+  const [none, night] = [[], (w: string) => [w, "#070813"]];
+  assert.deepEqual(o.plain, [none, 0, true]);
+  // (one ground for all, and no word left in the page's ink but the root's)
+  assert.equal(o.both[0].length, 1); assert.deepEqual(o.both.slice(1), [2, false]);
+  assert.equal(o.mixed[0].length, 1); assert.deepEqual(o.mixed.slice(1), [1, true]);
+  assert.ok(Number(o.mixed[0][0][0]) * 2 === Number(o.both[0][0][0]), JSON.stringify(o));
+  assert.deepEqual(o.inset[0][0], night("640")); assert.deepEqual(o.inset.slice(1), [2, false]);
+  assert.equal(o.frames[0].length, 2); assert.deepEqual(o.frames.slice(1), [2, false]);
+  assert.equal(o.own[0].length, 1); assert.deepEqual(o.own.slice(1), [1, true]);
+  assert.equal(o.glow[1], 1);
 });
