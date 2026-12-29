@@ -198,8 +198,16 @@ def _method_context(x, double):
     return None
 
 
+def _is_df(x):
+    from .frames import is_df
+    return is_df(x)
+
+
 def subassign(sess, call, args, double=False):
     """`[<-`(x, i, value) (`double`: for `[[<-`, whose methods' warnings name it)."""
+    if isinstance(args[0][1], RList) and _is_df(args[0][1]):
+        from .frameassign import subassign_df
+        return subassign_df(sess, call, args)
     if len(args) > 3:
         raise NotSupported("[<- with %d subscripts" % (len(args) - 2))
     # (x[] <- v: no subscript, all of x)
@@ -312,6 +320,9 @@ def subassign2(sess, call, args):
     """`[[<-`(x, i, value): one element."""
     if len(args) != 3:
         raise NotSupported("[[<- with these arguments")
+    if isinstance(args[0][1], RList) and _is_df(args[0][1]):
+        from .frameassign import subassign2_df
+        return subassign2_df(sess, args[0][1], args[1][1], args[2][1])
     if isinstance(args[0][1], REnv):
         from .envs import env_subassign2
         return env_subassign2(sess, args[0][1], args[1][1], args[2][1], call)

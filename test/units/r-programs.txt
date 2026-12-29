@@ -949,3 +949,153 @@ Units: [m]
 3.0 7.5 
 Error: Sagebrush's R doesn't support simplifying results with units (lapply() keeps them; drop_units() in the function gives numbers) yet
 ===
+# a data frame's column with units replaced in part, or whole
+library(units)
+d <- data.frame(v = set_units(1:3, m), w = 1:3)
+d$v[2] <- set_units(5, km)
+d[3, "v"] <- set_units(70, cm)
+d
+d[d$w < 3, "v"] <- NA
+d[["v"]][1] <- set_units(1, ft)
+d[2, ] <- list(set_units(1, inch), 20L)
+d
+units(d$v) <- "cm"
+d[["w"]] <- set_units(4:6, kg)
+d[, "u"] <- set_units(9, s)
+d
+names(d)[3] <- "t"
+d["t"] <- NULL
+d[3, "v"] <- set_units(1, s)
+---
+          v w
+1 1e+00 [m] 1
+2 5e+03 [m] 2
+3 7e-01 [m] 3
+           v  w
+1 0.3048 [m]  1
+2 0.0254 [m] 20
+3 0.7000 [m]  3
+           v      w     u
+1 30.48 [cm] 4 [kg] 9 [s]
+2  2.54 [cm] 5 [kg] 9 [s]
+3 70.00 [cm] 6 [kg] 9 [s]
+Error: cannot convert s into cm
+===
+library(units)
+d <- data.frame(v = set_units(1:3, m))
+d$v[2] <- 5
+---
+Error: cannot convert 1 into m
+===
+library(units)
+suppressPackageStartupMessages(library(dplyr))
+d <- tibble(v = set_units(1:3, m))
+d$v[2] <- set_units(5, km)
+d
+d[2, "v"] <- set_units(6, km)
+---
+# A tibble: 3 × 1
+     v
+   [m]
+1    1
+2 5000
+3    3
+Error: Sagebrush's R doesn't support [<- on a tibble (d$v[2] <- value works) yet
+===
+# the same without units (R's help page Extract.data.frame)
+d <- data.frame(a = 1:4, b = letters[1:4], f = factor(c("x", "y", "x", "y")))
+d[2:3, "a"] <- c(10, 20)
+d[d$a > 5, "b"] <- "zz"
+d[c(TRUE, FALSE), "f"] <- c("y", NA)
+d$a[-1] <- 0
+d[["b"]][[4]] <- "e"
+d
+str(d)
+e <- data.frame(p = 1:4, q = 5:8, row.names = c("r1", "r2", "r3", "r4"))
+e[c("r1", "r4"), ] <- c(1.5, 2, 3, 4)
+e
+e[-(1:3), 2:1] <- list(9, 8)
+e[2, ] <- e[1, ]
+e
+e[c("q", "new")] <- 4:1
+e[["p"]] <- 0
+e
+e[] <- lapply(1:3, function(i) i)
+e
+e$n[2] <- 7L
+e
+f <- function() { e$p[1] <<- 99; e$p[1] <- 0; e$p }
+f()
+e$p
+e[0, "p"] <- 5
+e[2, "p"] <- "text"
+e$p
+---
+  a  b    f
+1 1  a    y
+2 0 zz    y
+3 0 zz <NA>
+4 0  e    y
+'data.frame':	4 obs. of  3 variables:
+ $ a: num  1 0 0 0
+ $ b: chr  "a" "zz" "zz" "e"
+ $ f: Factor w/ 2 levels "x","y": 2 2 NA 2
+     p q
+r1 1.5 3
+r2 2.0 6
+r3 3.0 7
+r4 2.0 4
+     p q
+r1 1.5 3
+r2 1.5 3
+r3 3.0 7
+r4 8.0 9
+   p q new
+r1 0 4   4
+r2 0 3   3
+r3 0 2   2
+r4 0 1   1
+   p q new
+r1 1 2   3
+r2 1 2   3
+r3 1 2   3
+r4 1 2   3
+   p q new n
+r1 1 2   3 3
+r2 1 2   3 7
+r3 1 2   3 3
+r4 1 2   3 3
+[1] 0 1 1 1
+[1] 99  1  1  1
+[1] "99"   "text" "1"    "1"   
+===
+d <- data.frame(a = 1:4)
+d[c(TRUE, NA, FALSE, TRUE), "a"] <- 1L
+---
+Error: missing values are not allowed in the row index of a replacement in a data frame
+===
+d <- data.frame(a = 1:4)
+d[9, "a"] <- 1L
+---
+Error: Sagebrush's R doesn't support [<- that adds a row to a data frame by its number yet
+===
+d <- data.frame(a = 1:4)
+d[1:3, "a"] <- 1:2
+---
+Error: Sagebrush's R doesn't support [<- on a data frame with a value of 2 for 3 rows yet
+===
+d <- data.frame(a = 1:4)
+d[1, "b"] <- 1:2
+---
+Error: Sagebrush's R doesn't support [<- that adds a column to a data frame yet
+===
+d <- data.frame(f = factor(c("x", "y")))
+d[1, "f"] <- "q"
+---
+Error: Sagebrush's R doesn't support [<- on a data frame with a value that is none of a factor column's levels yet
+===
+d <- data.frame(a = 1:4)
+d[c(-1, 2), "a"] <- 1L
+---
+Error: a row index can't have positive and negative numbers
+===

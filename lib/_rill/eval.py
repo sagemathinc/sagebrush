@@ -1397,9 +1397,7 @@ class Session:
                              "target of assignment expands to non-language object", e)
             setters = []
             for k, lv in enumerate(levels):
-                if lv.fn.name == "$" and (k or len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
-                    # (x$name <- value, outermost only: `$` as a getter inside a target reads its name from the
-                    # call it is part of)
+                if lv.fn.name == "$" and (len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
                     raise NotSupported("this replacement target")
                 f = self.builtins.get(lv.fn.name + "<-")
                 if self.searched:
@@ -1442,7 +1440,8 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    new = self._replacing(self.function(lv.fn.name, e), lv, e, [(None, objs[k])] + st["args"])
+                    # (`$`, in d$v[2] <- 5, reads its name from the call it is part of)
+                    new = self._replacing(self.function(lv.fn.name, e), lv, lv if lv.fn.name == "$" else e, [(None, objs[k])] + st["args"])
                 else:
                     new = self._replacing(st["setters"][k], lv, e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 if isinstance(new, Callback):
