@@ -1,6 +1,6 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
 import { notebookPage } from "../../notebook-page";
-import { goingToTrash, paneTab, pickTab, tabKey } from "./pane-tab";
+import { goingToTrash, openedPane, paneShut, paneTab, shutPane, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
 import type { NotebookHost, NotebookUi } from "../notebook-artifact";
@@ -312,6 +312,7 @@ export async function saveDownload(f: DownloadFile | null) {
 async function closePaneOf(threadId: string) {
   if (paneOf().id !== threadId) return;
   if (!(await releaseHosts(threadId, true)) || paneOf().id !== threadId) return;
+  if (threadId !== FILES.id) shutPane(threadId);
   setOpenArtifact(null);
   setFullscreen(false);
   renderArtifacts();
@@ -437,8 +438,10 @@ const tried = new Set<string>();
 /** the tabs shown here that were previews when they were, by chat and artifact, as they are now */
 const previewed = new Map<string, TabArt>();
 
-/** Return to the file last shown in this chat. If it is gone or closed, take the last open tab. */
+/** Return to the file last shown in this chat. If it is gone or closed, take the last open tab.
+ *  Null: none, or the person closed the panel there. */
 export function lastOpen(t: Thread): string | null {
+  if (paneShut(t.id)) return null;
   const closed = closedOf(t), id = paneTab(t.id);
   const available = (a: Thread["artifacts"][number]) => !closed.has(a.id) && !goingToTrash(a);
   const selected = id === undefined ? undefined : t.artifacts.find((a) => available(a) && tabKey(a) === id);
@@ -589,7 +592,7 @@ export function renderArtifacts(liveOnly = false) {
     return;
   }
   if ((a as TabArt).preview || previewed.has(`${thread.id}\n${a.id}`)) previewed.set(`${thread.id}\n${a.id}`, a);
-  if (thread !== FILES) pickTab(thread.id, tabKey(a));
+  if (thread !== FILES) openedPane(thread.id, tabKey(a));
   // (shown again: its tab is back, #1792)
   reopenTab(thread, a.id);
   const closed = closedOf(thread);

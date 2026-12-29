@@ -14,6 +14,7 @@ import { type Host, hostKey, leavingThread, paneShell, renderArtifacts, shownHos
 import { mountHost } from "./pane-hosts";
 import { current, session, state } from "./session";
 import { fileBehind, fileMode } from "./home";
+import { paneShut } from "./pane-tab";
 import { hosts, openArtifact, personIn, setHeadKey, setOpenArtifact, workspace } from "./state";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -56,8 +57,8 @@ export async function editNotebook(e: NotebookEdit, may: () => boolean, hold?: (
   // While the person is in another artifact, the pane stays on it and so does their focus (BAC-6, board's BA12-1): the
   // notebook's host is mounted hidden (hosts are live while hidden) and its tab says it changed. The pane switches
   // to it only when it is closed or already shows it.
-  // (or the chat is in front of it, in a narrow window)
-  const shownOther = fileBehind() || (document.body.classList.contains("has-artifact") && openArtifact !== null && openArtifact !== e.path);
+  // (or the person closed the panel: it stays closed; or the chat is in front of it, in a narrow window)
+  const shownOther = paneShut(thread.id) || fileBehind() || (document.body.classList.contains("has-artifact") && openArtifact !== null && openArtifact !== e.path);
   const keep = openArtifact;
   // (where the person is: put back only if the edit took it, to the page or into the notebook's host while that is
   // hidden (board's ruling); a focus or caret the person chose meanwhile, in the notebook too if they showed it, is
@@ -121,7 +122,7 @@ function paneRun(ref: string, path: string, gone: () => void, from?: { conversat
   const left = () => (current().id !== thread.id || fileMode || leavingThread === thread.id) && !behind() && turnRuns(thread, turnId);
   // (a pane that can't run it, known now: today's run, and nothing added or shown)
   if (hosts.get(hostKey(thread.id, path))?.nb?.canRun(ref) === false) return null;
-  const shownOther = fileBehind() || (document.body.classList.contains("has-artifact") && openArtifact !== null && openArtifact !== path);
+  const shownOther = paneShut(thread.id) || fileBehind() || (document.body.classList.contains("has-artifact") && openArtifact !== null && openArtifact !== path);
   const keep = openArtifact;
   if (!thread.artifacts.some((a) => a.id === path && a.kind === "notebook")) session.emit(thread, turnId, { type: "artifact", id: path, kind: "notebook", title: path.split("/").pop()!, path, body: "run by the agent" });
   const art = thread.artifacts.find((a) => a.id === path && a.kind === "notebook");
@@ -177,8 +178,8 @@ export function madeAt(c: Created, p: { mayRunCreated(c: Created): boolean }): M
   const thread = current();
   const turn = runningTurn(thread, "agent");
   // (a chat that isn't the one shown, or no turn running: no pane to open it in, so it isn't run; the person in another
-  //  artifact: the pane stays there (board's BA12-1), so it isn't shown, nor run)
-  if (!turn || !workspace || paneShowsOther(c.path)) return null;
+  //  artifact, or the panel closed by them: the pane stays so (board's BA12-1), so it isn't shown, nor run)
+  if (!turn || !workspace || paneShut(thread.id) || paneShowsOther(c.path)) return null;
   if (!thread.artifacts.some((a) => a.id === c.path && a.kind === "notebook")) session.emit(thread, turn.turn_id, { type: "artifact", id: c.path, kind: "notebook", title: c.path.split("/").pop()!, path: c.path, body: "notebook" });
   // (shown now, at its creation, as the agent's own artifact shows it; nothing later switches the pane to it)
   setOpenArtifact(c.path);

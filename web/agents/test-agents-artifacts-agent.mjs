@@ -10,7 +10,7 @@
 import {
   artifactTurn, barText, call, canonical, cdpPort, cellForm, cellHash, cellJs, converse, docFor, editHere, ev, event,
   FENCE, freshPage, holdStore, IDB, lockWorkspace, logs, notes, ok, openNotebook, outs, pair, PANE, putRecord,
-  record, refOf, runIn, S, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
+  record, refOf, runIn, S, send, shown, shownOf, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
 } from "./test-artifacts-kit.mjs";
 
 const AGENT = "Claude"; // (the stand-in's name, test-artifacts-kit.mjs)
@@ -154,6 +154,8 @@ await suite(async () => {
     const f5 = await call("workspace.read", { path: P5 });
     ok(held && closed5 && r5?.ended === "stopped" && !JSON.stringify(f5.content.json.cells[0].outputs ?? []).includes("CLOSED 5"), "PR5: the pane closed while the run waits: the run ends, stopped, nothing saved", { held, closed5, r5 });
     event(t5, { type: "turn_finished", outcome: "completed" });
+    // (the person has the panel open again: what the agent makes is shown there, and run)
+    await shownOf(P5);
     // (PR-SELF: a notebook the agent creates in its turn runs once by itself in the pane; the agent's own run of it,
     //  asked at once while that run still holds the cell, runs it and answers with what it ran: done, its output,
     //  saved; never the cell "skipped" and the run "error", which the agent reads as its run not allowed)
@@ -339,6 +341,7 @@ await suite(async () => {
       await holdAt("mount");
       const pr = runIn(P, turn);
       const held = await until(`window.__held === true`, 30000).catch(() => false);
+      await shownOf(P); // (closed above by the person)
       const shown = await until(`document.querySelector('#artifacts .tab.on')?.dataset.tab === ${JSON.stringify(P)} && !!document.querySelector('${PANE} .nb-root .cell textarea')`, 30000).catch(() => false);
       await until(`(() => { const t = document.querySelector('${PANE} .nb-root .cell textarea'); t?.focus(); return !!t && document.activeElement === t; })()`, 10000).catch(() => false);
       await send("Input.insertText", { text: "  # mine" });
@@ -809,7 +812,9 @@ await suite(async () => {
       if (await ev(`!!document.querySelector('#close')`)) { await ev(`document.querySelector('#close').click()`); await until(`!document.body.classList.contains('has-artifact')`, 10000); }
       const r = await readOf(path);
       const res = await edit(path, r, { set: [{ id: ids[0], source: "x = 7" }] });
-      ok(res.ok && (await ev(`!!${tabJs(path)}`)) && (await rec(path)).cells[0].code === "x = 7", "E14: a notebook that isn't open is opened (its tab), then edited", res);
+      const shut = await ev(`!document.body.classList.contains('has-artifact')`);
+      await shownOf(path);
+      ok(res.ok && shut && (await ev(`!!${tabJs(path)}`)) && (await rec(path)).cells[0].code === "x = 7", "E14: a notebook that isn't open, in a panel the person closed: edited, the panel still closed; its tab is there as they open it", { res, shut });
     }
     // E18: applyEdits throwing after its first change (a test hook): put back, nothing saved, during or after
     {

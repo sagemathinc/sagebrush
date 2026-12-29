@@ -63,7 +63,7 @@
   if (home) {
     const h = json("sb-home-tabs-v1"), f = q.get("file"), tabs = Array.isArray(h?.tabs) ? h.tabs.map((t) => t?.id) : [];
     cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length && !q.has("tex") && !q.has("code")) ? "has-artifact" : "home-empty");
-  } else if (here && S.pane === true && (innerWidth > 900 || q.has("file"))) cl.add("has-artifact");
+  } else if (here && S.pane === true && (innerWidth > 900 || q.has("file")) && !Object.hasOwn(json("sb-pane-shut-v1") ?? {}, F.chat)) cl.add("has-artifact");
   if (here && S.full === true && S.pane === true) cl.add("fullscreen");
   if (q.has("board")) cl.add("board-on"); else if (q.has("bookmarks")) cl.add("marks-on");
   /** (the board or the bookmarks lie over the chat) */
