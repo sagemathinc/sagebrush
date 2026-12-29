@@ -129,5 +129,5 @@ export function wakesPicture(o: WakesOptions) {
         o.button(a.shown ? "Hide what it gets" : "Read what it gets", `check-read ${h.id}`, () => { a.shown = !a.shown; o.draw(); }, "btn", { disabled: a.text === null, "aria-expanded": String(a.shown) }),
         o.button("Cancel", `check-no ${h.id}`, () => { asking = null; o.draw(); })));
   }
-  return { picture, askButton, askBox, /** the lanes' chats */ woken: (h: Host) => new Set(dayOf(h).lanes.map((l) => l.chat)), state: () => [[...all], asking && [asking.host, asking.shown, asking.text !== null], asking && o.chats(asking.host)], closed() { at = null; asking = null; all.clear(); } };
+  return { picture, askButton, askBox, /** whether the picture says how many there were, all of them */ counted: (h: Host) => { const d = dayOf(h); return d.whole && d.n > 0; }, /** the lanes' chats */ woken: (h: Host) => new Set(dayOf(h).lanes.map((l) => l.chat)), state: () => [[...all], asking && [asking.host, asking.shown, asking.text !== null], asking && o.chats(asking.host)], closed() { at = null; asking = null; all.clear(); } };
 }

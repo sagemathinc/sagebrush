@@ -47,6 +47,7 @@ const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, wo
 const before = {}, after = {}, gone = new Set(), call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); const a = await call0.call(this, gone.has(name) ? "none.such" : name, raw, ctx); return after[name]?.(a) ?? a; };
 let H = startHost({ ...hostOpts, port: 0 });
+writeFileSync(join(home, "held.txt"), "one\n");
 const home2 = mkdtempSync(join(tmpdir(), "sb-agents-acthome2-"));
 const H2 = startHost({ ...hostOpts, dir: join(home2, ".sagebrush-host"), name: "workshop", home: home2, work: join(home2, "work"), port: 0 });
 
@@ -577,6 +578,7 @@ try {
     has24(wakes); await verb(c1, "sensor.pause", { paused: true }); await verb(c1, "sensor.pause", { paused: false });
     await wide();
     ok("A-day", await has(one + ".wk-say", /^36 wakes in the last 24 hours, about 2 an hour\. About two thirds are commands that ended\.$/) && await ev(`[...document.querySelectorAll(${JSON.stringify(one + ".wk-n")})].map((e) => e.textContent).join() === "33,3" && [...document.querySelectorAll(${JSON.stringify(one + ".wk-name")})].map((e) => e.textContent).join() === "docs,nightly"`), "a lane for each agent, the busiest first, with commands that ended counted, and one sentence over it", await text(one));
+    ok("A-day-one-number", await ev(`document.querySelector(${JSON.stringify(one + ".act-wakes")}).textContent === "at most 3,000 in 24 hours"`), "how many there were is said once, over the picture; beside the name, how many there may be", await text(one + ".act-h"));
     await shot("day-wide"); await wide();
     const over = async (q, part) => { const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0] + r[2] * part, y: r[1] + r[3] / 2 }); };
     await over(lane(docs.id), 10.5 / 97);
@@ -634,6 +636,22 @@ try {
     await ev(`(localStorage.setItem("sb-hosts-v1", window.hosts0), dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
     await until(`!!document.querySelector('#threads [data-thread="${docs.id}"]')`, 15000);
     delete after["sensor.list"];
+    // (Home shown over the chosen chat, and not left, as a file open there can't be saved: nothing for the chat behind it)
+    await ev(`(document.querySelector('#threads [data-thread="${docs.id}"]').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)}`);
+    await mouse("#brand"); await until(`document.body.classList.contains("file-main")`);
+    const treeRow = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === "held.txt")`, shownHost = `document.querySelector("#artifacts .pane-host:not([hidden])")`, area = `${shownHost}?.querySelector("textarea.lf-edit")`, place = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:${ID}")`;
+    await until(`!!${treeRow}`); await ev(`(${treeRow}.click(), true)`);
+    await until(`[...${shownHost}?.querySelectorAll(".place-head .mode-toggle") ?? []].some((b) => !b.hidden && /Edit/.test(b.textContent))`);
+    await ev(`([...${shownHost}.querySelectorAll(".place-head .mode-toggle")].find((b) => !b.hidden && /Edit/.test(b.textContent)).click(), true)`); await until(`!!${area}`);
+    await ev(`(() => { const l = ${place}; window.write0 = l.writeIfUnchanged; l.writeIfUnchanged = async () => { throw new Error("refused"); }; ${area}.focus(); return true; })()`); await send("Input.insertText", { text: "mine " });
+    const kept = () => readdirSync(join(home, "Attachments")).length, kept0 = kept();
+    await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`); await press(`check ${ID}`);
+    await until(`document.querySelector(${JSON.stringify(key("check-go " + ID))})?.disabled === false`);
+    await ev(`(() => { const e = document.querySelector(${JSON.stringify(one + ".wk-check select")}); e.value = ${JSON.stringify(docs.id)}; e.dispatchEvent(new Event("change")); document.querySelector("#toast").textContent = ""; return true; })()`);
+    await press(`check-go ${ID}`);
+    ok("A-check-home", await has("#toast", /didn't open, so nothing was written/, 15000) && await ev(`document.body.classList.contains("file-main") && /mine /.test(${area}?.value ?? "")`) && kept() === kept0, "Home wasn't left: nothing is saved or written for the chat behind it, and the text there stays", [await text("#toast"), kept0, kept(), await ev(`document.body.className`)]);
+    await ev(`(${place}.writeIfUnchanged = window.write0, ${area}.focus(), true)`); await send("Input.insertText", { text: "again " });
+    for (let i = 0; i < 200 && !/again/.test(readFileSync(join(home, "held.txt"), "utf8")); i++) await sleep(50);
     await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`);
     await press(`check ${ID}`); await press(`check-go ${ID}`);
     ok("A-check-new", await seen(`!document.querySelector("dialog.win") && ![${[docs.id, nightly.id].map((x) => JSON.stringify(x)).join()}].includes(document.querySelector("#threads .thread.on")?.dataset.thread) && /Look through what woke/.test(${inBox})`, 15000), "or a new chat there, the same", await ev(inBox));

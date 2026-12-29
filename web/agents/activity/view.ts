@@ -221,7 +221,8 @@ export function mountActivity(o: ViewOptions): View {
       ...(h.paused ? [] : said.filter((w) => where || w.holds)).map((w) => el("div", w.holds ? "act-held holds" : "act-none", {}, el("span", "", {}, w.words), act(w))),
     ];
   }
-  const budgetWords = (h: Host) => (h.budget ? `${h.budget.used.toLocaleString("en")} of ${plural(h.budget.limit, "wake")} used in 24 hours` : "");
+  // (over a picture that says how many there were, only how many there may be: one number for one thing)
+  const budgetWords = (h: Host) => (h.budget ? wakes.counted(h) ? `at most ${h.budget.limit.toLocaleString("en")} in 24 hours` : `${h.budget.used.toLocaleString("en")} of ${plural(h.budget.limit, "wake")} used in 24 hours` : "");
 
   const about = (h: Host, l: Item[]) => { const no = l.filter((i) => asleep(h, i)).length, can = l.length - no; return [no ? `${no} paused` : "", l.length === 1 ? cut(whatOf(l[0]), 50) : can ? `${can} can wake it` : ""].filter(Boolean).join(" · "); };
   const itsOf = (h: Host, chat: string) => live(h).filter((i) => i.conversation === chat);
