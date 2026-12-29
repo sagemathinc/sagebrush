@@ -765,22 +765,23 @@ const isPlain = (w: any) => !(w instanceof RunnerWorker) || !!w.inner;
 /**
  * The worker a notebook's Python runs in here: in the sealed frame. Where that can't start, the page's own for the
  * person's own notebook (`own`, asked then); for another, only once they say so. `key`: the notebook's. The run that found it
- * out is asked about too (Asking); in the person's own it isn't run, and says so: they press Run again. An agent's run
- * (`agent`) is neither asked about nor run there, in the person's own either.
+ * out is asked about too (Asking); in the person's own it isn't run, and says so: they press Run again. Said once: where
+ * the frame before couldn't be had either, their run goes on in the page's own. An agent's run (`agent`) is neither asked
+ * about nor run there, in the person's own either.
  */
 export function sealedWorker(o: { site: string; name?: string; key: string; title(): string; own(): boolean; shown(): boolean; agent?(): boolean }): any {
-  const plain = () => { const w = new Worker(new URL("sagebrush-worker.js", o.site), { type: "module", name: o.name ?? "" }); return inFrame() ? outsideFrame(w) : w; };
-  // (`found`: the frame was given up just now, with runs waiting for it)
-  const instead = (found: boolean): any => {
+  const plain = (goesOn = false) => { const w = new Worker(new URL("sagebrush-worker.js", o.site), { type: "module", name: o.name ?? "" }); return inFrame() ? outsideFrame(w, goesOn) : w; };
+  // (`found`: the frame was given up just now, with runs waiting for it; `again`: as was the one before)
+  const instead = (found: boolean, again = false): any => {
     // (one that an agent's run starts, as where its permissions were widened since, isn't the page's own: what the run asks
     //  of it is refused below. Not where there's no frame by design; and just `found`, what waited isn't run, whoever
     //  asked: runner-worker.js)
-    if ((found || !inFrame() || !o.agent?.()) && (o.own() || trusted.has(o.key))) return plain();
+    if ((found || !inFrame() || !o.agent?.()) && (o.own() || trusted.has(o.key))) return plain(again && !o.agent?.());
     return new Asking((yes, no) => {
       const refuse = () => no(UNSEALED);
       if (o.agent?.()) return refuse();
       // (whose it is may have been learned only since)
-      if (o.own() || trusted.has(o.key)) return found ? no(NOT_RUN) : yes();
+      if (o.own() || trusted.has(o.key)) return found && !again ? no(NOT_RUN) : yes();
       if (!o.shown() || !question({
         ref: o.key, kernel: o, text: `This browser can't run "${short(o.title())}" safely.`,
         note: `Sagebrush runs a notebook's code in a sealed frame, without the network and apart from this page. That frame can't start ${navigator.onLine === false ? "without a network" : "in this browser"}. Run it in the page itself only if you trust who wrote it.`,

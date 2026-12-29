@@ -904,8 +904,9 @@ const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), 
 // In every browser (notebook/runner-browser.js): Chromium and Firefox start its worker from a blob:; WebKit (Safari,
 // and iOS browsers built on it) from a data: (runner/index.html; design/runner.md, How 2)
 const RUNNER = !(new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) && globalThis.crossOriginIsolated === true && RUNNER_BROWSER && !tauri();
-// (set once a runner in this page gives up, its page not to be had: the interpreters made after it don't wait for one
-// again while the browser says it is offline; online, each tries it anew)
+// (whether the last runner asked for gave up, its page not to be had: the interpreters made after it don't wait for one
+// again while the browser says it is offline; online, each tries it anew, and where that fails too, the person's run goes
+// on without it: they were told the first time)
 let runnerGaveUp = false;
 const runnerAway = () => runnerGaveUp && navigator.onLine === false;
 // (whether a run goes to an interpreter outside the runner, not so by design (page-worker.js sandboxed), as where the page
@@ -1316,7 +1317,8 @@ function makeKernel(owner) {
       const plain = () => (TAURI ? new NativeWorker(TAURI.core, { name, fallback: own }) : own());
       // (offline, a sandbox this page has given up on isn't waited for again: the next interpreter, after a grant or a restart,
       // is what its fallback would have been, without first holding a run for it)
-      return LOCAL ? new RemoteWorker() : RUNNER && !runnerAway() ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), outsideFrame(plain())) }) : !RUNNER ? plain() : agentIn.includes(owner) ? new Unstarted() : outsideFrame(plain());
+      const again = runnerGaveUp;
+      return LOCAL ? new RemoteWorker() : RUNNER && !runnerAway() ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), outsideFrame(plain(), again && !agentIn.includes(owner))), had: () => { runnerGaveUp = false; } }) : !RUNNER ? plain() : agentIn.includes(owner) ? new Unstarted() : outsideFrame(plain());
     },
     // the browser's files (and, in the app, the notebook's folder) for Python's open()
     // (a resumed session: the files it had, from the journal)

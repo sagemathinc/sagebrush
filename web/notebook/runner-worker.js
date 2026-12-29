@@ -27,13 +27,16 @@
 // only what is asked after that, as the person runs it again, runs there
 // (the correctness review's CORR-CAP-4).  What isn't code (the files, the libraries) is
 // given to it as it was to the runner.  A fallback that asks the person before
-// it runs anything (its `asks`: notebook/page-kernel.ts) is given the runs too.
+// it runs anything (its `asks`: notebook/page-kernel.ts) is given the runs too;
+// so is one for which the page has said so before (outsideFrame's `goesOn`):
+// the last frame it asked for couldn't be had either.
 
 /** What a run waiting for the runner is told when the runner is given up. */
 export const NOT_RUN = "This code wasn't run: the sandboxed runner didn't start, and code doesn't run outside it by itself. Run it again to run it in this page's own interpreter.\n";
 /** `worker`, a plain one made where the frame couldn't be had (its fallback, or one made at once as the frame was given up
- * before): it says so of itself, for the page to say (runner-pill.js), after a restart too. */
-export const outsideFrame = (worker) => Object.assign(worker, { outside: true });
+ * before): it says so of itself, for the page to say (runner-pill.js), after a restart too. `goesOn`: what waited for the
+ * frame runs there, as the page couldn't have the frame before this one either; never an agent's run. */
+export const outsideFrame = (worker, goesOn = false) => Object.assign(worker, { outside: true, asks: goesOn });
 /** And when the runner is there but its interpreter couldn't start, `why`. */
 const notStarted = (why) => `Python couldn't start in its sandbox (${why}). Reload the page, or restart the interpreter, to try again.`;
 // (after the frame's page was sent the interpreter, how long it has to say it is here, which it did before that unless
@@ -175,14 +178,14 @@ export function parsePkgsetIndex(bytes) {
 export class RunnerWorker {
   /**
    * @param {string} src the runner page's URL
-   * @param {{name?: string, fallback?: () => any, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
+   * @param {{name?: string, fallback?: () => any, had?: () => void, files?: Record<string, ArrayBuffer>, notRun?: string}} [o]
    *   the worker's name (TimeTravel replay's parameters); a plain worker to use
-   *   if the frame's page can't be had; or, with src null, the engine's files
+   *   if the frame's page can't be had, and what's called once it is there; or, with src null, the engine's files
    *   themselves (sagebrush-worker.js, sagebrush-engine.wasm and the
    *   library's chunks, lib/...), for files mode; and what a run that isn't
    *   run says (NOT_RUN or notStarted unless given)
    */
-  constructor(src, { name = "", fallback, files, notRun } = {}) {
+  constructor(src, { name = "", fallback, had, files, notRun } = {}) {
     this.onmessage = null;
     this.onerror = null;
     // (called with what a run is told, as the frame is given up for the fallback and before anything is answered:
@@ -205,6 +208,7 @@ export class RunnerWorker {
     // (whether the frame's page is there: from then on it is never given up for the fallback)
     this.here = false;
     const here = () => {
+      if (!this.here) had?.();
       this.here = true;
       clearTimeout(this.timer);
       this.deaf();

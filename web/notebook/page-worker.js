@@ -11,21 +11,23 @@ import { inApp } from "../tauri-ipc.ts";
 const byDesign = () => inApp() || (new URLSearchParams(location.search).get("runner") === "0" && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname));
 /** Whether interpreters run in the frame here, wherever its page can be had. */
 export const inFrame = () => !byDesign() && globalThis.crossOriginIsolated === true && RUNNER_BROWSER;
-// (set once the frame's page couldn't be had: while this browser says it is offline, the interpreters made after it
+// (whether the last frame's page couldn't be had: while this browser says it is offline, the interpreters made after it
 // don't wait for it again; online, each tries it anew)
 let gaveUp = false;
 const waitsOffline = () => gaveUp && navigator.onLine === false;
 
 const plain = (base, name) => new Worker(new URL("sagebrush-worker.js", base), { type: "module", name });
-const framed = (base, name, fallback) => new RunnerWorker(new URL("runner/", base).href, { name, fallback });
+const framed = (base, name, fallback, had) => new RunnerWorker(new URL("runner/", base).href, { name, fallback, had });
 
 /**
- * A new interpreter's worker, named `name`: in the frame, else what `instead(found)` makes. `base`: the site's address,
- * where its files are (from any page of it); `found`: the frame was given up just now, with what waited for it.
+ * A new interpreter's worker, named `name`: in the frame, else what `instead(found, again)` makes. `base`: the site's
+ * address, where its files are (from any page of it); `found`: the frame was given up just now, with what waited for it;
+ * `again`: it was asked for after one had been given up.
  */
 export function frameOr(base, name, instead) {
   if (!inFrame() || waitsOffline()) return instead(false);
-  return framed(base, name, () => ((gaveUp = true), instead(true)));
+  const again = gaveUp;
+  return framed(base, name, () => ((gaveUp = true), instead(true, again)), () => { gaveUp = false; });
 }
 /** Whether what `kernel` runs next runs in the frame (or without it by design): where not, only a person's own Run does. */
 export function sandboxed(kernel) {

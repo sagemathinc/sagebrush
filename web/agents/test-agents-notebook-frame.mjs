@@ -8,7 +8,8 @@
 //   2. at /agents/ too (the frame's address is the site's, whatever the page's);
 //   3. the frame's page can't be had, or is an error page, or this browser is offline (the service worker): a plain
 //      worker, and the line that says so, a restart's too; online again, in the frame and no line;
-//      online while the frame's page fails once: the next interpreter is in the frame;
+//      online while the frame's page fails once: the next interpreter is in the frame; each time: one Run runs after
+//      each restart, but no agent's;
 //      a Run all that found it out ends there: every cell keeps its output, here and in the file;
 //   4. a frame whose interpreter can't start: said, nothing run, never a plain worker, also after Stop in the kernel's
 //      details; the Console says so, as it opens and after Ctrl+D, and its prompt can be used;
@@ -379,6 +380,70 @@ try {
     const r = await agents(p);
     ok(r.plain > 0 && r.out.every(([t, x]) => (t === "run_python" ? x.text === "42" : x[0]?.ok)), "(the tests' ?runner=0, on this computer's own address, is the one exception: it runs, in a plain worker: " + J(r) + ")");
   });
+  // (an agent's run of the notebook: in the front page's pane as run_notebook does it (page/agent-pane.ts,
+  // workspace/run-verbs.ts), and in the notebook page; there with a new notebook of one cell)
+  const agentFront = (p) => p.evaluate(async () => {
+    const r = window.__sbTestPageRun["/one.ipynb"](), said = [], i = await r.inputs();
+    try { return i === "fallback" ? i : { ...(await r.cell(i.cells[0].id, { add: (t) => said.push(t) })), said: said.join("") }; } finally { r.close(); }
+  });
+  const agentPage = (p, one) => p.evaluate(async (id) => {
+    const R = await window.__agentRunsFor(), M = await R.load(), h = R.host(), path = await h.ws.pathOf("notebook", id);
+    const g = { id: "a".repeat(32), agent: "Test agent", client: "test", folders: ["/"], write: true, run: true, expires: null, created: 0, lastUsed: 0 };
+    const r = await M.run("workspace.run_notebook", { path }, { agent: "Test agent", actor: "agent:Test-agent", grant: g, live: () => true, why: () => "", grantNow: () => g, onChange: () => () => {} }, h, { current: null, show() {}, hide() {} }).then((r) => r, (e) => ({ threw: e.code, message: e.message }));
+    return { ok: r.ok, reason: r.reason, cells: r.cells, threw: r.threw, message: r.message };
+  }, one);
+  const fresh1 = async (p, code) => {
+    await p.evaluate(() => document.querySelector("#filemenu [data-f=new]").click());
+    await p.waitForFunction(() => document.querySelectorAll(".cell").length === 1 && !document.querySelector(".cell textarea").value, null, { timeout: 30000 });
+    return p.evaluate(async (code) => { const n = window.sagebrush.notebook; await n.applyEdits({ set: [{ id: n.cells()[0].id, code }] }, { run: false }); await n.saved(); return window.sagebrush.imagesTest.ref(); }, code);
+  };
+  // (every new interpreter tries the frame anew while the browser is online. Where its page can't be had each time, the
+  //  person presses Run again once, not after every restart; an agent's run never goes on outside it)
+  for (const at of ["the front page", "the notebook page"]) row(`${at}: the frame's page can't be had, online, restart after restart`, async (p, ctx) => {
+    let away = true;
+    await ctx.route(RUNNER, (route) => (away ? route.abort() : route.continue()));
+    const front = at === "the front page", A = "import time\nprint(time.time_ns())", RAN = /^\d{15,}$/, NOT = /^This code wasn't run: the sandboxed runner didn't start/;
+    let one;
+    if (front) await fresh(p, "one", [A]);
+    else {
+      await p.goto(`${site}/notebook`);
+      await p.waitForFunction(() => window.sagebrush?.kernel?.ready, null, { timeout: 90000 });
+      one = await fresh1(p, A);
+      await p.waitForFunction(() => window.sagebrush.kernel.ready, null, { timeout: 60000 });
+    }
+    const now = async () => (front ? { ...(await shows(p)), time: await p.evaluate((PANE) => document.querySelector(`${PANE} .nb-root .cell .time`).textContent, PANE) } : p.evaluate(() => { const c = document.querySelector(".cell"), line = document.querySelector(".runner-plain:not([hidden])"), w = window.sagebrush.kernel.worker; return { frames: w?.frame && !w.inner ? 1 : 0, out: c.querySelector(".out").textContent.trim(), time: c.querySelector(".time").textContent, busy: c.matches(".running, .queued"), line: line?.textContent ?? "", plain: window.__plain.length }; }));
+    const over = async () => { await wait(300); let s; for (const t = Date.now(); Date.now() - t < 60000; await wait(200)) if (!(s = await now()).busy) break; await wait(500); return now(); };
+    const go = () => (front ? press(p) : p.evaluate(() => document.querySelector(".cell .runb").click()));
+    // (Run pressed while the new interpreter still waits for the frame)
+    const restart = () => (front ? click(p, "restart") : p.evaluate(() => window.sagebrush.kernel.restart()));
+    const agent = () => (front ? agentFront(p) : agentPage(p, one));
+    if (front) {
+      await go();
+      const first = await over();
+      ok(NOT.test(first.out) && first.plain === 1, `${at}: the first run that finds out isn't run, and says so: ${J(first)}`);
+    }
+    const seen = [];
+    for (let i = 0; i < 2; i++) {
+      const before = await now();
+      await restart();
+      await go();
+      const s = await over();
+      seen.push({ ...s, plain: s.plain - before.plain, ran: RAN.test(s.out) && s.out !== before.out });
+    }
+    ok(seen.every((s) => s.ran && s.plain === 1 && s.line === LINE), `${at}: the frame's page can't be had, online: after each restart one Run runs, with the line: ${J(seen)}`);
+    await restart();
+    const r = await agent(), told = J(r);
+    ok((front ? r.status === "stopped" && !r.said : r.ok === false && r.cells?.[0]?.status === "skipped" && !r.cells[0].out) && /not run: the sandboxed runner didn't start/.test(told), `...an agent's run that waited for the frame isn't run, and the agent is told: ${told}`);
+    away = false;
+    await restart();
+    await go();
+    const back = await over(); // (the notebook page's line is also of the notebook it opened with, still outside the frame)
+    away = true;
+    await restart();
+    await go();
+    const lost = await over();
+    ok(RAN.test(back.out) && back.out !== seen[1].out && back.frames === 1 && (back.line === "" || !front) && lost.frames === 0 && lost.plain === back.plain + 1 && lost.out === back.out && lost.time === "not run", `...had again, in the frame; and then not: said anew: ${J([back, lost])}`);
+  });
   // (its run may start the interpreter anew itself, its permissions widened since it started: offline by then, the frame
   //  given up for another notebook, that one would be outside it)
   for (const at of ["the front page", "the notebook page"]) row(`an agent, ${at}: offline, the notebook's permissions widened since it started`, async (p, ctx) => {
@@ -396,11 +461,7 @@ try {
       await press(p);
       const gave = await until(p, (s) => !s.busy && s.plain === 1, 30000);
       await open(p, "one", A);
-      // (as run_notebook does it: page/agent-pane.ts, workspace/run-verbs.ts)
-      const agent = () => p.evaluate(async () => {
-        const r = window.__sbTestPageRun["/one.ipynb"](), said = [], i = await r.inputs();
-        try { return i === "fallback" ? i : { ...(await r.cell(i.cells[0].id, { add: (t) => said.push(t) })), said: said.join("") }; } finally { r.close(); }
-      });
+      const agent = () => agentFront(p);
       const same = await agent();
       ok(first.plain === 0 && gave.plain === 1 && same.status === "ok" && same.said === "42\n", `${at}: offline, an agent's run in the interpreter still in its frame: ${J([gave, same])}`);
       // (each notebook that was open here has a menu of its own: this one's)
@@ -416,25 +477,15 @@ try {
       return;
     }
     await p.goto(`${site}/notebook`);
-    const fresh1 = async (code) => {
-      await p.evaluate(() => document.querySelector("#filemenu [data-f=new]").click());
-      await p.waitForFunction(() => document.querySelectorAll(".cell").length === 1 && !document.querySelector(".cell textarea").value, null, { timeout: 30000 });
-      return p.evaluate(async (code) => { const n = window.sagebrush.notebook; await n.applyEdits({ set: [{ id: n.cells()[0].id, code }] }, { run: false }); await n.saved(); return window.sagebrush.imagesTest.ref(); }, code);
-    };
     const ready = () => p.waitForFunction(() => window.sagebrush?.kernel?.ready, null, { timeout: 90000 });
     await ready();
-    const one = await fresh1(A);
+    const one = await fresh1(p, A);
     await ready();
     const where = () => p.evaluate(() => ({ plain: window.__plain.length, frame: !!window.sagebrush.kernel.worker?.frame && !window.sagebrush.kernel.worker.inner, out: document.querySelector(".cell .out").textContent.trim(), line: document.querySelector(".runner-plain:not([hidden])")?.textContent ?? "" }));
-    const agent = () => p.evaluate(async (id) => {
-      const R = await window.__agentRunsFor(), M = await R.load(), h = R.host(), path = await h.ws.pathOf("notebook", id);
-      const g = { id: "a".repeat(32), agent: "Test agent", client: "test", folders: ["/"], write: true, run: true, expires: null, created: 0, lastUsed: 0 };
-      const r = await M.run("workspace.run_notebook", { path }, { agent: "Test agent", actor: "agent:Test-agent", grant: g, live: () => true, why: () => "", grantNow: () => g, onChange: () => () => {} }, h, { current: null, show() {}, hide() {} }).then((r) => r, (e) => ({ threw: e.code, message: e.message }));
-      return { ok: r.ok, reason: r.reason, cells: r.cells, threw: r.threw, message: r.message };
-    }, one);
+    const agent = () => agentPage(p, one);
     const before = await agent();
     await leave();
-    await fresh1(B);
+    await fresh1(p, B);
     await p.waitForFunction(() => window.__plain.length === 1, null, { timeout: 60000 });
     await p.evaluate((id) => window.sagebrush.open(id), one);
     await p.waitForFunction((A) => document.querySelector(".cell textarea")?.value === A, A, { timeout: 30000 });
