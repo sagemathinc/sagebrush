@@ -272,6 +272,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(notIn === NOT_IN, "SI-2: claude_not_signed_in is drawn in the page's words", notIn);
   const other = unesc(drawn("authentication_failed", "Invalid API key · Fix external API key"));
   check(other === "Error: Invalid API key · Fix external API key", "SI-3: any other error keeps its own text, after \"Error: \"", other);
+  check(errorLine("credit_busy", "OpenRouter says so", true) === "OpenRouter says so", "SI-3b: credit held by the account's other requests: its own sentence alone, as for credit used up", null);
   const proto = ["constructor", "__proto__", "toString"].map((c) => errorLine(c, "m"));
   check(proto.every((x) => x === "Error: m"), "SI-4: a code that is an Object property name is just another code", proto);
   check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: an error given by its code only says the same", null);

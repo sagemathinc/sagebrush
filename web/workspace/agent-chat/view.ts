@@ -583,7 +583,7 @@ export function liveWords(turn: Turn): string {
   if (!l || l.phase === "tool") return "";
   const secs = typeof l.ms === "number" ? `${Math.round(l.ms / 1000)} s` : "";
   if (l.phase === "streaming") return esc([l.tps ? `${l.tps >= 100 ? Math.round(l.tps) : l.tps.toFixed(1)} tok/s` : "", l.tokens ? `${l.tokens.toLocaleString()} tokens` : ""].filter(Boolean).map((x) => ` · ${x}`).join(""));
-  return esc(` · ${l.phase === "generating" ? "generating" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`);
+  return esc(` · ${l.phase === "generating" ? "generating" : l.phase === "credit" ? "waiting for your OpenRouter credit: other requests on it still run" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`);
 }
 
 /** What a host from before it waited for its agent's program says while it installs it. */
