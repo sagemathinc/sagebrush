@@ -1496,6 +1496,8 @@ export class Chats {
     this.accept(l, { id: m.id, state: "queued", ...(after ? { reason: "update" } : how.steer && !this.waiting(chat) && !this.freshRuns.has(chat) ? { reason: "no_steer" } : {}) }, m.context);
     if (after) { m.update = true; if (!t) this.held.add(chat); }
     const q = this.queued.get(chat) ?? [];
+    // (a message of the person's own says anew whose what waits before it is)
+    if (!m.agent && !m.host) { const before = [...this.ungiven.get(chat)?.msgs ?? [], ...q].filter((x) => x.to !== undefined); if (before.length) this.promise(l, before); }
     q.push(m);
     this.queued.set(chat, q);
     this.o.onList?.();
@@ -1994,7 +1996,7 @@ export class Chats {
       catch (e) { notGiven(); throw e; }
     };
     // (its program is installed first, if it isn't here: the subscription is chosen after)
-    const ready = other !== undefined ? async () => { throw new Error("Not sent: another agent or model was chosen for this chat since"); } : this.o.prepare?.(agent) ?? (again ? async () => {} : null), sub = () => this.o.account?.(l.meta) ?? { id: "default" };
+    const ready = other !== undefined ? async () => { if (msgs.some((x) => x.to !== undefined && x.to !== now)) throw new Error("Not sent: another agent or model was chosen for this chat since"); } : this.o.prepare?.(agent) ?? (again ? async () => {} : null), sub = () => this.o.account?.(l.meta) ?? { id: "default" };
     const account = ready ? null : sub();
     // (what a restart needs to go on as it was: on disk before it waits. While it does, one may be taken back: withdraw)
     if (ready) {
@@ -2282,7 +2284,7 @@ export class Chats {
     if (!l || !u?.failed || u.turn !== turn || this.running.has(chat) || !now.length) return false;
     if (by.to && (by.to.agent !== l.meta.agent || by.to.agent === "open" && (by.to.model ?? "") !== (l.meta.model ?? "")))
       throw new Error(`this chat has ${l.meta.agent === "open" ? "another open model" : agentName(l.meta.agent)} now. What waits here goes there once you press again`);
-    if (by.to?.agent === "open" && !l.meta.model) throw new Error("this chat has no model chosen. Choose the one that gets what waits here");
+    if (by.press && l.meta.agent === "open" && !l.meta.model) throw new Error("this chat has no model chosen. Choose the one that gets what waits here");
     if (l.meta.agent !== "open" && (by.install || by.press && !u.out && u.program === agentName(l.meta.agent))) this.o.install?.(l.meta.agent);
     if (by.press) this.promise(l, [...now, ...later]);
     this.queued.set(chat, later);

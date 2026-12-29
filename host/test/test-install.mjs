@@ -722,12 +722,22 @@ for (const how of ["given up", "an update now, given up", "made, with a restart"
     await quiet(H, a.id); H.stop();
   }
   {
+    // (another model chosen as the first runs, and then a message of the person's own: that says whose the second is too)
+    fresh(); const H = open("i9o"), [A, Z] = models(H), a = H.chats.create("claude");
+    H.chats.send(a.id, { id: "m1", text: "/compact" }); H.chats.send(a.id, { id: "m2", text: "said before the change" }); const turn = await failedTurn(H, a.id);
+    H.chats.set(a.id, { agent: "open", model: A }); const go = held(), n = asked.length; H.chats.retry(a.id, turn, { press: true, to: { agent: "open", model: A } }); await until(() => asked.length > n);
+    H.chats.set(a.id, { model: Z }); H.chats.send(a.id, { id: "m3", text: "and said after it" }); go();
+    ok(await until(() => who("and said after it") !== ""), "another model chosen as the first runs, and the person writes to that one: all goes on", asked.at(-1));
+    await quiet(H, a.id); const last = asked.findLast((x) => x.text.includes("and said after it")).text;
+    ok(who("said before the change") === "maker/large" && last.indexOf("said before the change") < last.indexOf("and said after it"), "…to that one, in the order it was written", [who("said before the change"), last]); H.stop();
+  }
+  {
     // (no model chosen: that's no one to send it to, whatever is chosen before the press arrives)
     fresh(); const H = open("i9n"), [, Z] = models(H), a = H.chats.create("claude");
     H.chats.send(a.id, { id: "m1", text: "to nobody yet" }); const turn = await failedTurn(H, a.id);
     const no = (to) => { try { return H.chats.retry(a.id, turn, { press: true, to }); } catch (e) { return e.message; } };
     H.chats.set(a.id, { agent: "open", model: "" });
-    ok(/no model chosen/.test(no({ agent: "open", model: "" })), "an open model, none chosen: nothing goes, and it says so", H.chats.get(a.id).meta);
+    ok([no({ agent: "open", model: "" }), no()].every((x) => /no model chosen/.test(x)), "an open model, none chosen: nothing goes, and it says so", H.chats.get(a.id).meta);
     H.chats.set(a.id, { model: Z });
     ok([no({ agent: "open", model: "" }), no({ agent: "open" })].every((x) => /another open model now/.test(x)) && who("to nobody yet") === "", "…nor to one chosen since the press, with none named, or none said", who("to nobody yet"));
     H.stop();

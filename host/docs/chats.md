@@ -205,7 +205,7 @@ person has chosen another agent, that one gets them only by one of these two: an
 and signing in starts nothing, nor does an update, one given up, or a restart, whoever wrote meanwhile. What the person said so goes to that agent and to no other, and of the
 open models, each of which is one of its own, to that model: where a command among it has a turn of its own and another is
 chosen before the rest has begun, the rest's turn ends with `model_prep {state: "failed"}`, its agent given nothing, and
-waits like the others. Whose each is stands in `waiting.json` (`to`).
+waits like the others. The person's next message says it anew, for that message and for what waits before it. Whose each is stands in `waiting.json` (`to`).
 **Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but
 a host that starts again before then would go on with it.
 
