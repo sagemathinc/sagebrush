@@ -6,7 +6,7 @@ import { type Again, isSigned, type Kept, tips, latestOf } from "./records.ts";
 /** A thing that can be bookmarked: `to` is where it is (a message:… address, a chat's id, a file's address), the rest what
  *  is shown of it, also when it's gone or its computer is off. title: a message's is its chat's; who: whose words a message
  *  has, or a chat's agent; where: its host's name, host: its id. */
-export type Thing = { kind: string; to: string; title?: string; lines?: string; where?: string; project?: string; pic?: string; who?: string; host?: string; /** a cell's place in its notebook, the first 0 */ nth?: number };
+export type Thing = { kind: string; to: string; title?: string; lines?: string; where?: string; project?: string; pic?: string; who?: string; host?: string; /** a cell's place in its notebook, the first 0 */ nth?: number; /** a cell's, bookmarked while its notebook's file couldn't be read: whether that keeps its cells' ids isn't known yet */ unsure?: boolean };
 /** at: when it was bookmarked, by the clock of the browser it was done in. */
 export type Mark = Thing & { at: number } & Made;
 /** Whose doing a bookmark or an order is: the key of the browser that added it, and of the one that changed it last, where

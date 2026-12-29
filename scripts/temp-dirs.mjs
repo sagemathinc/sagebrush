@@ -32,6 +32,7 @@ export const ALLOWANCES = [
 // (the calls the census can't place, each reviewed: not a dir in the repository.  A new one fails until it is placed
 // (rooted at tmpdir() or a variable made from it) or reviewed and listed here; one no longer found fails too)
 export const UNPLACED = {
+  "web/agents/test-agents-bookmarks-files.mjs :: mkdirSync(join(home, \"teaching\"))": "home is the folder of $STUB_LOG, which projects-kit.mjs makes under its tempHome()",
   "web/cocalc/test-conat-wire.mjs :: mkdir(\"d/e\")": "an fs.project-<id> wire call to a fake socket (the request's shape), not on disk",
   "web/atlas/test-atlas.mjs :: mkdirSync(shots)": "$SHOTS, the screenshots' dir the person running it names",
   "web/test-app-agent-bundle.mjs :: mkdirSync(part)": "fetchChecked's fill callback: part is the .part path beside dest, under the test's mkdtempSync(join(tmpdir(), ...)) root",
@@ -53,6 +54,7 @@ export const UNPLACED = {
   "web/agents/test-agents-host-update.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/test-agents-host-window.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/test-agents-host-install.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
+  "web/agents/test-agents-host-offer.mjs :: mkdirSync(process.env.SHOTS)": "$SHOTS, the screenshots' dir the person running it names",
   "web/agents/om/test-file-tools.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-python.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",
   "web/agents/om/test-om-py-cloud.mjs :: mkdir()": "a stand-in location's method (it throws): not a call, no dir",

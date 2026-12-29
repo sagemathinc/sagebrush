@@ -118,11 +118,11 @@ function keepTyped() {
 }
 async function remove(b: HTMLButtonElement) {
   b.disabled = true;
-  const here = await onlyHere(), notes = here === false ? "" : here ? "\n\nSome notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your notes and board posts. Any that are only here are deleted too.";
+  const here = await onlyHere(), notes = here === false ? "" : here ? "\n\nSome bookmarks, notes or board posts are only in this browser: none of your computers has them yet. They are deleted too." : "\n\nThis browser can't tell now whether your computers have all your bookmarks, notes and board posts. Any that are only here are deleted too.";
   b.disabled = false;
   if (!b.isConnected || !hidden()) return;
   const alone = !paired(), what = here === false ? "Each of them is on a computer of yours too, and stays there." : here ? "Some of them are only in this browser: none of your computers has them. They are deleted for good." : "This browser can't tell now whether your computers have all of them. Any that are only here are deleted for good.";
-  if (!confirm(alone ? `Remove your notes and board posts from this browser? ${what}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
+  if (!confirm(alone ? `Remove your bookmarks, notes and board posts from this browser? ${what}${unsent()}` : `Remove the copies of your computers' chats from this browser? The chats themselves stay on your computers. This browser is then no longer paired with them: to use them here again, sign in and pair it again.${notes}${unsent()}`)) return;
   b.disabled = true; b.textContent = "Removing…";
   await forgetHosts();
   text.set([]);
@@ -149,7 +149,7 @@ function draw() {
   if (was && was.dataset.why === why) return;
   was?.remove();
   if (why === "asked") {
-    const n = el("div", { id: "signed-out" }, el("p", {}, el("b", { textContent: "Checking who is signed in here." }), ` Your ${chats ? "computers' chats" : "notes and board posts"} are hidden until the site answers.`));
+    const n = el("div", { id: "signed-out" }, el("p", {}, el("b", { textContent: "Checking who is signed in here." }), ` Your ${chats ? "computers' chats" : "bookmarks, notes and board posts"} are hidden until the site answers.`));
     n.dataset.why = why; n.setAttribute("role", "status");
     main.prepend(n);
     return;
@@ -163,7 +163,7 @@ function draw() {
   const gone = el("button", { type: "button", className: "so-remove", textContent: chats ? "Remove these chats from this browser" : "Remove them from this browser" });
   gone.onclick = () => void remove(gone);
   const n = el("div", { id: "signed-out" },
-    el("p", {}, el("b", { textContent: "You are signed out." }), chats ? " Your computers' chats are hidden here until you sign in again." : " Your notes and board posts are still in this browser, hidden until you sign in again."), ...kids,
+    el("p", {}, el("b", { textContent: "You are signed out." }), chats ? " Your computers' chats are hidden here until you sign in again." : " Your bookmarks, notes and board posts are still in this browser, hidden until you sign in again."), ...kids,
     el("div", { className: "row" },
       el("button", { type: "button", className: "primary", textContent: "Sign in", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }),
       ...(typed ? [el("button", { type: "button", textContent: "Copy what you typed", onclick: () => void copyText(() => typed, "Copied what you typed") })] : []), gone));

@@ -1,6 +1,6 @@
 // Compile and run Python modules.
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync, statSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, realpathSync, rmSync, statSync } from "fs";
 import { join, posix, sep, resolve as resolvePath, dirname } from "path";
 import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
@@ -19,7 +19,7 @@ import { cwdPath, isBuiltinModule, isConfined, libraryModuleRan, oserr as fsOSEr
 import { dictDelete, StrLayout, callObj, getattr, isinstance, toPyExc } from "./runtime/object";
 import type { ParseWarning } from "../pyparse/src/index";
 import { admitIndex, checkChunk, gradingExcluded, PkgsetError, type ChunkRef, type SetPlan, type SrcChunk, type PreChunk } from "./pkgset";
-import { INTR, INTR_GRADING } from "./runtime/interrupt";
+import { INTR, INTR_GRADING, atomicPoll } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { classCellReport, endsWithSemicolon } from "./magic-syntax";
 import { sha256Hex } from "./runtime/sha256";
@@ -123,7 +123,8 @@ export function compile(source: string, filename: string, moduleName: string, ev
     }
   }
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library).module(mod.body, evalMode, mod.future);
+    const poll = recording !== null ? "portable" : atomicPoll ? "atomic" : "plain";
+    return new Emitter(analyze(mod), builtinNames, moduleName, opts.auto, opts.stamped, opts.library, poll).module(mod.body, evalMode, mod.future);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;
@@ -520,6 +521,8 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState, info: Scrip
 // whatever its code does with it, aliases included, even if it then raises,
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
+// (the Sage layer's modules, whose own calls are the plain ones: src/runtime/object.ts sageLayer)
+const SAGE_LAYER = /^(_?sage(_\w+)?|_padic|_parents|_special|_figures|_erh)\.py$/;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
 // when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
 export function execModule(source: Source, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
@@ -551,7 +554,7 @@ export function execModule(source: Source, filename: string, name: string, isPac
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
-    pyEntry(fn, m, R, frameState, info);
+    pyEntry(fn, m, SAGE_LAYER.test(libRelPath(filename) ?? "") ? R.plainRuntime : R, frameState, info);
   } catch (e) {
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
@@ -966,7 +969,32 @@ function libraryPackage(rest: string, also: string | null): any {
   R.dictSet(R.sysModules, also ?? LIB_PACKAGE + rest, m);
   return m;
 }
-R.loader.load = (name: string) => {
+// Which entries of sys.path an import skips. The library's files and the packages Sagebrush carries import by name
+// too, and a file of the person's folder may have such a name: json.py, or gmpy2.py, which mpmath only tries.
+// - Outside plain Python (loader.plain) an import of theirs never searches that folder, the program's or the current
+//   one; the person's own imports do.
+// - A private module of the library (_magma, _memguard) that the library or the runtime asks for is the library's,
+//   in every mode.
+const isOurs = (from: any): boolean => {
+  const file = from?.__file__;
+  return typeof file === "string" && (isVirtual(file) || file.startsWith(libDir() + "/") || file.startsWith(packagesDir() + "/"));
+};
+const real = (d: string): string => {
+  const at = resolvePath(process.cwd(), cwdPath(d || "."));
+  try {
+    return realpathSync(at);
+  } catch {
+    return at;
+  }
+};
+function searched(name: string, dirs: string[], from: any): string[] {
+  const ours = isOurs(from), lib = libDir();
+  if ((ours || from === undefined) && name.startsWith("_") && dirs.includes(lib) && (fileExists(pathJoin(lib, name + ".py")) || fileExists(pathJoin(lib, name, "__init__.py")))) return [lib];
+  if (!ours || R.loader.plain) return dirs;
+  const out = [real("."), ...(R.loader.folder === null ? [] : [real(R.loader.folder)])];
+  return dirs.filter((d) => isVirtual(d) || d === lib || !out.includes(real(d)));
+}
+R.loader.load = (name: string, from?: any) => {
   // (the library's own package by its private name: bound to the library's files, never looked for on sys.path)
   if (name === LIB_PACKAGE || name.startsWith(LIB_PACKAGE + ".")) return libraryPackage(name.slice(LIB_PACKAGE.length), null);
   const sys = R.importModule("sys");
@@ -984,7 +1012,7 @@ R.loader.load = (name: string) => {
     }
     if (parent?.$ns) nsRefresh(parent);
     dirs = parent?.__path__ ? pathDirs(parent.__path__) : [];
-  } else dirs = pathDirs(sys.path);
+  } else dirs = searched(name, pathDirs(sys.path), from);
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {
@@ -993,6 +1021,9 @@ R.loader.load = (name: string) => {
     const isPackage = !absent && fileExists(pkg);
     // A negative listing skips both probes. A package wins over a sibling .py.
     if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
+    // (outside plain Python the packages Sagebrush carries come with the library's files, before the program's folder)
+    const carried = !R.loader.plain && parts.length === 1 && d === libDir() ? packageModule(name, false) : null;
+    if (carried !== null) return execFile(carried[0], carried[1], name, /[\\/]__init__\.py$/.test(carried[1]));
     if (absent) continue;
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
     if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, pkg, name, true);
@@ -1100,7 +1131,8 @@ R.loader.graded = (name: string, m: any) => {
 // package's files are read once, each checked against its pin, and imported
 // from those same bytes.  sys.path is searched first, so a user's own file of
 // the same name comes first, as it does over lib/: moving a module from lib/
-// to a package changes no import's result.  The files come from the
+// to a package changes no import's result (outside plain Python a package comes
+// right after lib/, R.loader.load).  The files come from the
 // directory SAGEBRUSH_PACKAGES, else the bundle's own copies, else the
 // repository's packages/.
 export const PKG_VIRTUAL = "/$pyjs/packages";

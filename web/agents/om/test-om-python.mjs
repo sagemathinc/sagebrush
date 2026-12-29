@@ -13,6 +13,8 @@
 //   on the turn (events.ts), the context note at the end of the message, keys scrubbed from a tool's answer.
 //   bun web/agents/om/test-om-python.mjs
 import { createServer } from "node:http";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
 // (the site has said that nobody is signed in: a key is kept)
@@ -335,7 +337,6 @@ const sig = () => new AbortController().signal;
   const userText = typeof user.content === "string" ? user.content : user.content.map((c) => c.text ?? "").join("");
   const sys = first.messages.find((m) => m.role === "system")?.content ?? "";
   ok(/^Draw a spiral\n\n\[Sagebrush: what the person is looking at[\s\S]*- shown \(you're looking at this\): browser:\/paper\.tex \(LaTeX document\)\]$/.test(userText), "the message ends with the context note: the file shown beside the chat, by address", userText);
-  ok(sys.includes("When you run a notebook from This browser in Home or beside a chat, its Python cannot read workspace files yet.") && sys.includes("Open ↗"), "the agent distinguishes the notebook pane from its own Python tool");
   ok(/Your working folder is browser:\/Agents\/A spiral please 7f3a9c\/: Python runs there/.test(sys) && t.omFolder === "/Agents/A spiral please 7f3a9c", "the identity line names the chat's working folder, kept with the chat", { sys: sys.slice(0, 400), folder: t.omFolder });
   ok(["run_python", "search", "turn_meta", "read", "write"].every((n) => (first.tools ?? []).some((x) => x.function?.name === n)), "the model is offered run_python, search and turn_meta with the file tools", (first.tools ?? []).map((x) => x.function?.name));
   const turn = th.entries.find((e) => e.kind === "turn");

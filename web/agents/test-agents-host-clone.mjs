@@ -317,7 +317,7 @@ try {
 
   // ---- the person's own
   reqs = []; changed(); asked.length = 0;
-  ok("HC-menu", (await menuOf(B)).join() === "Rename,Pin,Agent and model…,Name and tags…,Clone…,Delete", "a chat on the host has Clone… in its menu", await ev(text(".tmenu")));
+  ok("HC-menu", (await menuOf(B)).filter((x) => !/^Move /.test(x)).join() === "Rename,Pin,Agent and model…,Clone…,Export…,Name and project…,Delete", "a chat on the host has Clone… in its menu", await ev(text(".tmenu")));
   const dlg = "dialog.host-chat-dlg[open]", choose = () => ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === "Clone…").click(), true)`);
   await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
   const own = await ev(`[...document.querySelectorAll("${dlg} .clq-tick")].map((x) => (x.querySelector("input").checked ? "[x] " : "[ ] ") + x.querySelector("span").firstChild.textContent)`);
@@ -329,7 +329,7 @@ try {
   refuse = null; await click(`${dlg} .primary`);
   ok("HC-own-made", await seen(`!document.querySelector("${dlg}") && document.querySelector('#threads .thread.on')?.dataset.thread === "${C}"`), "made: the clone is shown", await ev(who));
   await menuOf(C); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
-  ok("HC-plain", await ev(`document.querySelectorAll("${dlg} .hcs-row").length === 1 && document.querySelectorAll("${dlg} .clq-tick").length === 2`), "a chat without a handle: neither handle nor tags to choose");
+  ok("HC-plain", await ev(`document.querySelectorAll("${dlg} .hcs-row").length === 2 && document.querySelectorAll("${dlg} .clq-tick").length === 2`), "a chat with no tags: its clone's name to choose, and no tags");
   H.messages.setAgent(C, { handle: "quiet", tags: ["finance"] }); asked.length = 0;
   // (made: the list is asked for, then the clone is shown; the next chat is chosen after that)
   let lists = 0; at["chat.list"] = () => { lists++; };
@@ -403,7 +403,7 @@ try {
   for (const [name, code] of [["off", -32003], ["old", -32601]]) {
     off = null; reqs = [reqOf("c6666ffff")]; changed(); await showChat(A); await until(`!!document.querySelector("${card()}")`);
     off = { code, message: "cloning agents is off on this host" }; changed();
-    ok(`HC-${name}`, await seen(`!document.querySelector("#host-clones") && !/Waiting for you/.test(${text("#threads")})`) && (await menuOf(A)).join() === "Rename,Pin,Agent and model…,Clear context…,Name and tags…,Delete", `a host ${name === "off" ? "with cloning off" : "from before cloning"}: no card and no menu item`, await ev(text(".tmenu")));
+    ok(`HC-${name}`, await seen(`!document.querySelector("#host-clones") && !/Waiting for you/.test(${text("#threads")})`) && (await menuOf(A)).filter((x) => !/^Move /.test(x)).join() === "Rename,Pin,Agent and model…,Clear context…,Export…,Name and project…,Delete", `a host ${name === "off" ? "with cloning off" : "from before cloning"}: no card and no menu item`, await ev(text(".tmenu")));
     await ev(`(document.querySelector(".tmenu")?.remove(), true)`);
   }
   // (it goes off while the dialog's open)
