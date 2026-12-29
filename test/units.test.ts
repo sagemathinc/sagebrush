@@ -23,3 +23,22 @@ test("the table, the common cases, NIST's factors, the reader and temperatures, 
 test("the same in CPython, which the Python package runs on", () => {
   assert.match(run("python3", [program, join(root, "lib")]), OK);
 });
+
+test("the common cases by Sage mode's .convert(), and each of its 295 units there and back", () => {
+  assert.match(run(process.execPath, [cli, join(root, "test/units/sage.sage"), join(root, "test/units/cases.txt")]), /^ok: 295 units, 295 there and back, \d{3} cases, \d+ with a unit Sage lacks\n$/);
+});
+
+test("no answer of solve(), assume() or simplify() changes once the units were used", () => {
+  assert.equal(run(process.execPath, [cli, join(root, "test/units/sage_before_after.sage")]), "[] 295 units, 120 answers\n");
+});
+
+test("units cost a Sage session nothing until one is used", () => {
+  const code = `import sys
+def loaded(): return [m for m in ("_sage_units", "_units", "_units.table") if m in sys.modules]
+print(loaded()); y = x^2 + 1; print(loaded()); u = units; print(loaded()); f = u.length.foot.convert(); print(f, loaded())`;
+  assert.equal(run(process.execPath, [cli, "--sage", "-c", code]), `[]
+[]
+['_sage_units']
+381/1250*meter ['_sage_units', '_units', '_units.table']
+`);
+});

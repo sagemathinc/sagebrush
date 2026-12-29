@@ -1,0 +1,74 @@
+amu: (1.66053906892000e-27)*kilogram
+solar_mass: 1.98840987069805e30*kilogram
+slug: 8896443230521/609600000000*kilogram
+elementary_charge: 801088317/5000000000000000000000000000*ampere*second
+faraday: 120606665154137523/1250000000000*ampere*second
+electron_volt: 801088317/5000000000000000000000000000*kilogram*meter^2/second^2
+rydberg: (2.17987236110299e-18)*kilogram*meter^2/second^2
+elementary_entity: 1/602214076000000000000000*mole
+bohr_magneton: (9.27401006570000e-24)*ampere*meter^2
+nuclear_magneton: (5.05078373930000e-27)*ampere*meter^2
+astronomical_unit: 149597870700*meter
+parsec: 96939420213600000*meter/pi
+x_unit: (1.00209952000000e-13)*meter
+inch_mercury: 3386388640341/1000000000*kilogram/(meter*second^2)
+millimeter_mercury: 26664477483/200000000*kilogram/(meter*second^2)
+gravity: 196133/20000*meter/second^2
+roentgen: 129/500000*ampere*second/kilogram
+hefnerkerze: 0.903000000000000*candela
+candle: candela
+sidereal_year: 3.15581497635456e7*second
+tropical_year: 3.15569252507328e7*second
+sidereal_day: 17280000000000000000/200547581870159*second
+sidereal_second: 200000000000000/200547581870159*second
+drachma: 0.00429234000000000*kilogram
+mina: 0.429234000000000*kilogram
+obol: 0.000715390000000000*kilogram
+talent: 25.7540400000000*kilogram
+0 C: 273.150000000000*kelvin
+32 F in C in K: 273.150000000000*kelvin
+0 in F: ValueError: cannot convert: 0 doesn't say of which temperature scale it is
+J/K: kilogram*meter^2/(kelvin*second^2)
+J/K in cal/R: 12500/94203*(calorie/rankine)
+K^2 in m: ValueError: Incompatible units
+C^2: ValueError: cannot convert
+x C: kelvin*(x + 273.150000000000)
+K in foot: ValueError: Incompatible units
+K in 2 R: 9/10*(2*rankine)
+sqrt(acre): 12573/125*sqrt(2)*meter/sqrt(5)
+sqrt(acre) in foot: foot*(66*sqrt(10))
+m/ft in 1: 1250/381
+m/ft in 1, an integer: 1250/381
+0 in foot: 0
+a relation: 5000/127*inch == 12*inch
+an integer in foot: ValueError: Incompatible units
+a string: TypeError: the target must be a unit or an expression in units, such as units.length.foot, not 'foot'
+amu in dalton: dalton
+lumen: candela*steradian
+3 (12 cos(1)) inch: inch*(36*cos(1))
+dalton/amu: 1
+dalton/amu - 1 + 1e-20: 1/100000000000000000000
+dalton^12/amu^12: 1
+solve: [x == 3*meter/foot, x == r1 if foot == 0 and meter == 0]
+0 C in K in C in K: 273.150000000000*kelvin
+0 C, a rational 0: 273.150000000000*kelvin
+k/2 C in F: [311/10*fahrenheit, 32*fahrenheit, 329/10*fahrenheit]
+0 K in 2 R: 0
+0 K in m: ValueError: Incompatible units
+20 C - 20 C: 0
+(-3 foot)^x: meter^x*((381/1250)^x*(-3)^x)
+2 (2 pi foot): foot*(4*pi)
+3 m^0.5: 3.00000000000000*meter^0.500000000000000
+1000 m^0.5 in m^0.5: 1000.00000000000*meter^0.500000000000000
+foot^2.0: 0.0929030400000000*meter^2
+foot^0.5 in m^0.5: 0.552086949673690*meter^0.500000000000000
+foot^x foot^0.5: (381/1250)^(x + 0.500000000000000)*meter^(x + 0.500000000000000)
+dalton^20: NotImplementedError: 2.54086716757804e-536, an element of RR past the double range, has no symbolic form in sagebrush yet
+the meter's text: SI base unit of length.
+Source: BIPM, The International System of Units, 9th edition, section 2.3.1 and Table 2.
+the dyne's text: Unit of force.
+Equal to 1/100000*kilogram*meter/second^2.
+Source: NIST SP 811 (2008), appendix B.8.
+no such unit: AttributeError: no unit metre in units.length; similar: meter
+another kind's: AttributeError: no unit mole in units.length; there is units.amount_of_substance.mole
+no such kind: AttributeError: no kind of units lenght in units; similar: length, talent

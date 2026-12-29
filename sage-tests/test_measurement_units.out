@@ -1,0 +1,56 @@
+meter
+meter^2 meter + x
+5400000000000/5760623099*(foot*pound/hour^2)
+1/100000*newton 1/100000*kilogram*meter/second^2
+ValueError: Incompatible units
+20*celsius 293.150000000000*kelvin
+ValueError: cannot convert
+<class 'sage.symbolic.units.UnitExpression'> Collection of units of power: cheval_vapeur horsepower watt
+381/1250*meter meter kilogram*meter/second^2 1/1000*meter^3 x
+381/1250*meter 100000000/45359237*pound
+ValueError: Incompatible units
+ValueError: Incompatible units
+762/25*galileo
+newton
+1/3630*(acre*inch) (ampere*second)
+1290320000000/8896443230521*pounds_per_square_inch 0.145037737730209*pounds_per_square_inch
+degree*(180*cos(50)/pi)
+8.83795706233228*degree
+6249954068750/127*(foot/second)
+acre*(1953125/158080329*x)
+0 273.150000000000*kelvin 273.150000000000*kelvin
+ValueError: cannot convert
+ValueError: cannot convert
+493/5*fahrenheit 98.6000000000000
+None
+False True False True
+acre <class 'sage.symbolic.units.UnitExpression'>
+length^3 length^2*mass/(current*time^3)
+KeyError: 'invalid'
+'Unit of mass.\nThe same as dalton.\nApproximately equal to 1.66053906892e-27*kilogram (measured, relative standard uncertainty 3.1e-10).\nSource: BIPM, The International System of Units, 9th edition, Table 8; CODATA recommended values of the fundamental physical constants, 2022.'
+ValueError: no documentation exists for the unit earth
+['mass', 'length', 'time']
+1651/5000*meter 13*inch 381/1250*meter + second 4*foot
+ValueError: Incompatible units
+x == 3*meter/foot 1250/127
+(foot + inch)*(12/13*x) (381/1250)^x*meter^x 0.406962246726860*meter^0.756700000000000 381/1250*meter
+pi*foot foot*(2*pi) (foot/second)*x^2 a*foot (foot*second)*x
+foot/pi 1/second*(2*x) -(foot/second) {\left(\mathit{foot} + \mathit{inch}\right)} \left(\frac{12}{13} \, x\right)
+2*meter*x 1/2*meter*x^2 (foot + inch)*(foot - inch)
+\frac{381}{1250} \, \mathit{meter} \frac{1}{3630} \, \left(\mathit{acre} \mathit{inch}\right)
+(foot, 2*inch) True True
+127/1250*meter 42.0000000000000*inch 0.10160000000000000000000000000*meter 0.1016*meter 381/1250*I*meter
+1/1815*(acre*inch) 1/7260*(acre*inch) -1/3630*(acre*inch) 0.000550964187327824*(acre*inch) 1/3630*acre*inch 1/1815*acre*inch 1/13176900*acre^2*inch^2
+inch*(12*sqrt(2)) inch*(12*pi) inch*(12/pi) inch*(12*x + 12) 381/1250*meter*(x + 1)
+(acre*inch)*(1/3630*x) (joule/second) 381/2500*(2*meter) 1/12/inch
+180000000000/52752792631*btu 8*bit 12
+381/1250000*(mega*meter) 1/180*pi*radian becquerel
+ValueError: Incompatible units
+ValueError: Incompatible units
+[20*kelvin, -253.150000000000*celsius, -423.670000000000*fahrenheit, 36*rankine]
+[293.150000000000*kelvin, 20*celsius, 68*fahrenheit, 527.670000000000*rankine]
+[266.483333333333*kelvin, -20/3*celsius, 20*fahrenheit, 479.670000000000*rankine]
+[100/9*kelvin, -262.038888888889*celsius, -439.670000000000*fahrenheit, 20*rankine]
+68.9000000000000*fahrenheit 273.483333333333*kelvin
+ValueError: cannot convert
+ValueError: cannot convert

@@ -168,6 +168,23 @@ function wrong(e: unknown): string {
 /** What the questions need of My files; a page that runs none gives a stand-in (cloud-boot.ts bootAsker). */
 export type KeysHost = Pick<MyFiles, "onChange" | "unlock" | "recheck" | "clear" | "lookOther" | "useHere"> & Partial<Pick<MyFiles, "space" | "setSpace">> & { readonly view: Pick<MyFilesView, "state" | "need" | "vid" | "pending" | "other"> };
 
+/** (what a browser or a password app offers to keep is a password: the sign-in page is on this site too) */
+const NOTE = "It isn't your password. Keep it as a note, not as this site's password.";
+const CLEARED = "Your files open only in this browser, and an iPhone or iPad can clear a site's data when you haven't been there for a while. Without the code, nobody could open them any more.";
+/** Whether this browser's storage may go by itself while the person is away: every browser on an iPhone or iPad, unless the
+ *  site is on the home screen. (An iPad says it's a Mac, one with a touch screen.) */
+export const clearsItself = (n = navigator as Navigator & { standalone?: boolean }): boolean =>
+  !n.standalone && (/iPhone|iPad|iPod/.test(n.userAgent) || (/Macintosh/.test(n.userAgent) && n.maxTouchPoints > 1));
+/** Whether `what` wasn't asked yet in this visit; from now on it was. (`here`: on this page, whatever the tab can keep) */
+const here = new Set<string>();
+const askedOf = (what: string): boolean => { if (here.has(what)) return true; try { return !!sessionStorage.getItem(ASKED + what); } catch { return false; } };
+function once(what: string): boolean {
+  if (here.has(what)) return false;
+  here.add(what);
+  try { if (sessionStorage.getItem(ASKED + what)) return false; sessionStorage.setItem(ASKED + what, "1"); } catch {}
+  return true;
+}
+
 /** Why a dialog opens: the person chose it, nobody did, or it is this tab's whatever another one asks. */
 type How = "chosen" | "auto" | "here";
 
@@ -187,6 +204,11 @@ export class KeysUI {
   private offered = false;
   /** the sheet with the code is shown */
   private sheet = false;
+  /** (unsafe) as it was last told */
+  private wasUnsafe: "save" | "check" | null = null;
+  private checking = false;
+  /** (this browser's tabs: `code`, the code was saved, or another one put in use) */
+  private readonly tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("sagebrush-myfiles-code") : null;
   private seen: Device | null = null;
 
   /** `busy`: the page has something of its own open, and isn't asked about a new browser over it. */
@@ -195,10 +217,11 @@ export class KeysUI {
     mf.onChange((v) => { this.changed(); this.offer(v); });
     this.timer = setInterval(() => void this.look(), KEYS_UI.askMs);
     document.addEventListener("visibilitychange", this.looked);
+    if (this.tabs) this.tabs.onmessage = () => void this.reread();
   }
-  private readonly looked = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); };
+  private readonly looked = () => { void this.look(); if (this.mf.view.need === "others") this.offer(this.mf.view); void this.askSafe(); };
   onChange(f: () => void): () => void { this.subs.add(f); return () => this.subs.delete(f); }
-  private changed() { for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
+  private changed() { this.wasUnsafe = this.unsafe(); for (const f of this.subs) try { f(); } catch (e) { console.warn("my files:", e); } }
 
   private shown(b: Box): Box { this.last = b.n; return (this.box = b); }
 
@@ -223,8 +246,53 @@ export class KeysUI {
     if (this.keys.unfinished === "sign_in") return say("unfinished", "Removing a browser isn't finished: sign in again first.", act("Finish", () => void this.finish()));
     if (this.keys.unfinished) return say("unfinished", "Removing a browser isn't finished yet. Until it is, a new browser can't open your files.", act("Try again", () => void this.finish()));
     if (this.code) return say("code", `Your new recovery code isn't in use yet: ${this.opens(this.code)}`, act("Finish", () => void this.newCode()));
+    if (this.unsafe() === "save") return say("unsafe", `Not safe yet: save your recovery code. ${CLEARED}`, act("Get a new code", () => void this.newCode()));
+    if (this.unsafe()) return say("unsafe", `Not safe yet: this browser doesn't know whether you saved your recovery code. ${CLEARED}`, act("Check it", () => void this.safe("chosen")));
     if (d.recoveryUnconfirmed && !this.sheet) return say("unsaved", "You haven't saved a recovery code. Without one, nobody can open your files if you lose this browser.", act("Get a new code", () => void this.newCode()));
     return null;
+  }
+  /** Whether the person's files open in this browser alone, one that may be cleared by itself, and nothing here says that
+   *  anybody has the code ("save": nobody has; "check": it isn't known, as another browser, gone since, let this one in): it
+   *  isn't put off for later there. */
+  unsafe(): "save" | "check" | null {
+    const d = this.keys.current;
+    return !d || this.sheet || d.recoverySaved || !d.alone || !clearsItself() ? null : d.recoveryUnconfirmed ? "save" : "check";
+  }
+  /** What this browser keeps of its code read again: another tab may have saved it, or put a new one in use. */
+  private async reread() {
+    const was = this.keys.current;
+    if (!was || this.stopped) return;
+    await this.keys.need().catch((e) => console.warn("my files: keys", e));
+    const d = this.keys.current;
+    if (d && d !== was) { this.seen = d; this.code = await d.recoveryCode().status().catch(() => this.code); }
+    if (!this.stopped) this.changed();
+  }
+  /** The person has `d`'s code, or keeps the old one: this browser's other tabs told. */
+  private async codeSaved(d: Device) {
+    await this.keys.codeSaved(d);
+    if (!this.stopped) this.tabs?.postMessage({ t: "code" });
+  }
+  /** …asked about once a visit: Files, where it is said all the while, isn't in sight on a phone. (Counted once it's shown:
+   *  not while another tab asks something.) */
+  private async askSafe() {
+    const may = () => !this.stopped && !this.box && !this.busy() && document.visibilityState === "visible" && !!this.unsafe() && !askedOf("safe");
+    if (this.checking || !may()) return;
+    this.checking = true;
+    try { await this.reread(); } finally { this.checking = false; }
+    if (may()) await this.safe("auto");
+  }
+  private safe(how: How): Promise<void> {
+    return this.flow("Not safe yet", async (b) => {
+      once("safe");
+      const d = this.keys.current;
+      if (!d) return;
+      // (a new code begun, and left before it was in use: to finish, or to give up)
+      if (this.code) return this.replaceCode(b, d);
+      const check = this.unsafe() === "check", have = "I have my code", get = "Get a new code";
+      const did = await b.ask([p(CLEARED), p(check ? "This browser doesn't know whether you saved your recovery code. Check the one you have, or get a new one: the old one stops working then."
+        : "Get a new recovery code and save it. The one you were shown before stops working then.")], [{ label: "Close" }, ...(check ? [{ label: have }] : []), { label: get, primary: true }]);
+      if (did === have) await this.checkCode(b, d); else if (did === get) await this.replaceCode(b, d, true);
+    }, how);
   }
   /** Which code opens what, while one is being replaced. */
   private opens(s: { has: string[]; left: string[] }) {
@@ -241,6 +309,7 @@ export class KeysUI {
       // (an approval that was under way as a page closed)
       await d.resumeEnrollments();
       if (!this.stopped && !this.busy()) await this.held(d);
+      void this.askSafe();
     } catch (e) { console.warn("my files: keys", e); }
   }
 
@@ -267,7 +336,7 @@ export class KeysUI {
           console.warn("my files: keys", e);
           await (this.box ?? b).ask([p(wrong(e), "mfk-bad")], [{ label: "Close" }]).catch(() => {});
         }
-      } finally { b.close(); this.box?.close(); this.box = null; this.changed(); }
+      } finally { b.close(); this.box?.close(); this.box = null; this.changed(); setTimeout(() => void this.askSafe()); }
     };
     if (!navigator.locks || how === "here") return run(f);
     const free = await navigator.locks.request("sagebrush-myfiles-ask", { ifAvailable: true }, async (l) => { if (l) await run(f); return !!l; });
@@ -282,9 +351,7 @@ export class KeysUI {
     const f = { setup: () => this.setUp("auto"), approve: () => this.approve("auto") }[v.need as "setup"];
     if (!f) return;
     this.offered = true;
-    const KEY = ASKED + v.need;
-    try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, "1"); } catch {}
-    void f();
+    if (once(v.need)) void f();
   }
 
   // ---- in a browser whose files the notebook page syncs
@@ -352,8 +419,10 @@ export class KeysUI {
       this.sheet = true;
       this.keys.use(made.keys);
       const opened = this.mf.unlock();
-      // (Later: said at the top of Files until there is a saved one)
-      if (await this.showCode(b, made.recoveryCode)) await this.saved(made.keys, made.confirm);
+      // (Later, or Close: said at the top of Files until there is a saved one)
+      const sure = clearsItself() && made.keys.alone;
+      if (sure) once("safe"); // (not asked again in this visit)
+      if (await this.showCode(b, made.recoveryCode, sure ? "Close" : "Later")) await this.saved(made.keys, made.confirm);
       b.say([p("Opening My files…")]);
       await opened;
     }, how);
@@ -361,7 +430,7 @@ export class KeysUI {
   /** The person has `d`'s code. */
   private async saved(d: Device, confirm: () => Promise<void>) {
     await confirm();
-    await this.keys.codeSaved(d);
+    await this.codeSaved(d);
   }
   /** The sheet with the code, for the person to print or save: whether they did. */
   private async showCode(b: Box, code: string, no = "Later"): Promise<boolean> {
@@ -381,7 +450,7 @@ export class KeysUI {
       for (;;) {
         b.name("Your recovery sheet");
         said.textContent = "";
-        if ((await b.ask([p("With this code you can open your files if you lose all your browsers. Print it, or save it somewhere else than here: it's shown only now, but you can make a new one later."), pre,
+        if ((await b.ask([p("With this code you can open your files if you lose all your browsers. Print it, or save it somewhere else than here: it's shown only now, but you can make a new one later."), p(NOTE), pre,
         p([sheet.account, sheet.site, sheet.date].filter(Boolean).join(" · "), "mfk-small"), h("p", {}, button("Print", () => printSheet(sheet)), " ", save, " ", copy, " ", said),
         p("If you lose the code too, nobody can open them, not even us.")], [{ label: no }, { label: "I saved it", primary: true }], { escape: false })) !== "I saved it") return false;
         if (await this.typedBack(b, code)) return true;
@@ -666,7 +735,12 @@ export class KeysUI {
       console.warn("my files: keys", e);
       // (reset here, and perhaps approved again since: the keys this browser has now are taken)
       if (codeOf(e) === "no_device") await this.mf.recheck().catch((x) => console.warn("my files: keys", x));
-    } finally { this.asking = false; }
+    } finally {
+      this.asking = false;
+      // (another browser added, or the only other one removed: read just now, with nothing else to tell)
+      if (this.unsafe() !== this.wasUnsafe) this.changed();
+      void this.askSafe();
+    }
   }
   /** The browsers that wait; and when the account's browsers changed since this one read them, whether it is still one. */
   private async waiting(d: Device): Promise<string[]> {
@@ -797,7 +871,7 @@ export class KeysUI {
         [bad, again] = [wrong(e), typed];
         continue;
       }
-      if (is === "ok") return this.keys.codeSaved(d);
+      if (is === "ok") return this.codeSaved(d);
       bad = is === "old" ? "That's an older code. It opens nothing any more." : "That isn't your recovery code.";
     }
   }
@@ -847,8 +921,9 @@ export class KeysUI {
   private newCode(): Promise<void> {
     return this.flow("New recovery code", async (b) => { const d = this.keys.current; if (d) await this.replaceCode(b, d); });
   }
-  private async replaceCode(b: Box, d: Device) {
-    const rc = d.recoveryCode(), stopped = () => { this.code = null; return this.keys.codeSaved(d); };
+  /** `asked`: the person has just said that they want a new one. */
+  private async replaceCode(b: Box, d: Device, asked = false) {
+    const rc = d.recoveryCode(), stopped = () => { this.code = null; return this.codeSaved(d); };
     let left: string[] = [], half = await rc.status(), bad = "", stuck = false;
     // (the old code kept, where it can be: not where the new one may have been taken, its answer lost, and it is `half` then;
     //  nor where another tab put it in use)
@@ -882,7 +957,8 @@ export class KeysUI {
             continue;
           }
         }
-      } else {
+      } else if (asked) asked = false;
+      else {
         b.name("New recovery code");
         if ((await b.ask([p("It replaces the one you have, for everything it opens. The old one works until the new one does.")], [{ label: "Cancel" }, { label: "Get a new code", primary: true }])) === "Cancel") return;
       }
@@ -900,7 +976,7 @@ export class KeysUI {
       }
     }
     this.code = left.length ? await rc.status() : null;
-    await this.keys.codeSaved(d);
+    await this.codeSaved(d);
     b.name("New recovery code");
     await b.ask([p(this.code ? `It isn't in use for everything yet: ${this.opens(this.code)}` : "Your new code works now. The old one opens nothing any more.")], [{ label: "Done", primary: true }]);
   }
@@ -961,7 +1037,7 @@ export class KeysUI {
       else if (open.length && (await b.ask([p(`${open.length === 1 ? "This file stays" : "These files stay"} in this browser: ${open.length === 1 ? "it's" : "they're"} still open in a tab, where something may not be saved yet.`),
         ...names(open)], [{ label: "Stay" }, { label: "Sign out", primary: true }], { escape: false })) === "Stay") { location.reload(); return; }
       // (whoever signs in here next is asked afresh)
-      try { for (const n of ["setup", "approve"]) sessionStorage.removeItem(ASKED + n); } catch {}
+      try { for (const n of ["setup", "approve", "safe"]) sessionStorage.removeItem(ASKED + n); } catch {}
       out = true;
     }, "here");
     return out;
@@ -993,6 +1069,7 @@ export class KeysUI {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     document.removeEventListener("visibilitychange", this.looked);
+    this.tabs?.close();
     this.box?.end();
   }
 }
@@ -1005,6 +1082,7 @@ export const sheetPage = (s: Sheet) => `<!doctype html><html lang="en"><meta cha
 <h1>Sagebrush recovery sheet</h1>
 <dl><dt>Recovery code</dt><dd class="code">${esc(s.code)}</dd>${s.account ? `<dt>Account</dt><dd>${esc(s.account)}</dd>` : ""}<dt>Site</dt><dd>${esc(s.site)}</dd><dt>Made on</dt><dd>${esc(s.date)}</dd></dl>
 <p>Lost all your browsers? Sign in at ${esc(s.site)} and click &ldquo;Use my recovery code&rdquo;.</p>
+<p>${NOTE}</p>
 <p>Keep this sheet safe. Whoever has it and can sign in as you can open your files.</p></html>`;
 function printSheet(s: Sheet) {
   document.querySelector("iframe.mfk-print")?.remove();
