@@ -710,9 +710,10 @@
     .nb-artifact .sbnb .cell .adder button { padding: 1px 8px; }
   }
   /* (under a finger, a cell's toolbar in the room above its cell, there for every cell: over the code it hid what is read
-     and tapped there; and nothing moves as another cell is chosen) */
-  @media (pointer: coarse) { @container sbnb-pane (max-width: 640px) {
-    .nb-artifact .sbnb:not(.readonly, .runonly) .cell { padding-top: 21px; }
+     and tapped there; and nothing moves as another cell is chosen, nor while the notebook can only be read, its computer away.
+     Also for a phone on its side) */
+  @media (pointer: coarse) { @container sbnb-pane (max-width: 900px) {
+    .nb-artifact .sbnb .cell { padding-top: 21px; }
     .nb-artifact .sbnb .cell .head { box-sizing: border-box; height: 28px; top: -8px; padding: 1px; }
     .nb-artifact .sbnb .cell .head :is(button, select) { box-sizing: border-box; height: 24px; }
     /* (its arrow drawn here: Safari's own chooser cuts its word off at this height) */

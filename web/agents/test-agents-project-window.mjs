@@ -269,7 +269,7 @@ await rig("agents-project-window", async (K) => {
     }
     const all = Object.values(seenAt);
     ok(mouse.is && !mouse.shown && all.every((x) => x.touch && x.n >= 4 && !x.dim && x.names > 40 && x.wide), "PW-phone-more: on a touch screen the \u22ef of each project and computer is in sight; beside a mouse it comes with the pointer, as before", { mouse, seenAt });
-    ok(all.every((x) => x.fits && x.says === "No agents yet. Put one here with Name and project\u2026 in its \u22ef menu, or start a new chat."), "PW-phone-empty: \u2026and an empty project says a way that works there", seenAt);
+    ok(all.every((x) => x.fits && x.says === "No agents yet. Put one here from its \u22ef menu in the chat list, or start a new chat."), "PW-phone-empty: \u2026and an empty project says a way that works there", seenAt);
     await P.send("Emulation.setTouchEmulationEnabled", { enabled: false }); await P.send("Emulation.clearDeviceMetricsOverride");
   }
 }, MOUSE);

@@ -21,8 +21,8 @@ await rig("agents-notebook-phone", async (K) => {
   await open("/phone.ipynb"); await P.until(`!!${cell("three")}?.querySelector(".mark-cell")`, 20_000);
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
   const tap = async ([x, y]) => { await P.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await P.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(250); };
-  for (const width of [360, 390]) for (const font of ["", "DejaVu Sans"]) {
-    await K.size(width, 780, true);
+  for (const [width, height] of [[360, 780], [390, 780], [780, 360]]) for (const font of ["", "DejaVu Sans"]) {
+    await K.size(width, height, true);
     await P.ev(`((document.querySelector("#wide-font") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "wide-font" }))).textContent = ${js(font ? `* { font-family: "${font}" !important; }` : "")}, true)`);
     await sleep(300);
     const wrong = [];
@@ -42,9 +42,20 @@ await rig("agents-notebook-phone", async (K) => {
       })()`);
       if (got.length) wrong.push([id, ...got.slice(0, 4)]);
     }
-    const two = await P.ev(`(() => { const r = ${cell("two")}.querySelector("textarea").getBoundingClientRect(); return [r.left, r.top]; })()`);
+    const two = await P.ev(`(() => { ${cell("two")}.scrollIntoView({ block: "center" }); const r = ${cell("two")}.querySelector("textarea").getBoundingClientRect(); return [r.left, r.top]; })()`);
     for (const x of [161, 210]) { await P.ev(`(document.activeElement?.blur(), true)`); await tap([x, two[1] + 17]); const at = await P.ev(`(() => { const t = ${cell("two")}.querySelector("textarea"); return document.activeElement === t ? t.selectionStart : document.activeElement?.title ?? "nothing"; })()`); if (!(at > 4)) wrong.push(["tapped at", x, at]); }
     await K.shot(`phone-${width}${font ? "-dejavu" : ""}`);
-    ok(!wrong.length && (await P.ev(`matchMedia("(pointer: coarse)").matches`)), `on a phone, ${width} wide${font ? `, in ${font}` : ""}: all of a cell's code is in sight and takes a tap beside its toolbar, whose buttons are all in reach`, wrong);
+    ok(!wrong.length && (await P.ev(`matchMedia("(pointer: coarse)").matches`)), `on a phone${width > height ? " on its side" : ""}, ${width} wide${font ? `, in ${font}` : ""}: all of a cell's code is in sight and takes a tap beside its toolbar, whose buttons are all in reach`, wrong);
   }
+  if (process.env.SHOTS) for (const [w, h] of [[667, 375], [844, 390]]) { await K.size(w, h, true); await sleep(300); await K.shot(`phone-${w}`); }
+
+  // ---- its computer away and back: the notebook can only be read meanwhile, and its cells stay where they are
+  await K.size(390, 780, true); await P.ev(`(document.activeElement?.blur(), true)`); await sleep(300);
+  const NB = `document.querySelector("#artifacts .pane-host:not([hidden]) .sbnb")`, only = (is) => K.seen(`${NB}?.classList.contains("readonly") === ${is}`, 30_000);
+  const at = () => P.ev(`(() => { const l = [...${NB}.querySelectorAll(".cell :is(.ed, .mdout)")].filter((e) => e.getBoundingClientRect().height).map((e) => e.getBoundingClientRect().top - ${NB}.querySelector(".cells").getBoundingClientRect().top); return l.map((y) => Math.round(y * 10) / 10); })()`);
+  const port = H1.transport.loopbackPort, before = await at();
+  await K.stop(H1); const away = await only(true); await sleep(300); const gone = await at(); await K.shot("phone-away");
+  const again = K.start("lite", port), back = await only(false); await sleep(300); const after = await at();
+  ok(away && back && before.length === 4 && [gone, after].every((l) => l.join() === before.join()), "its computer away and back: no cell moves", { away, back, before, gone, after });
+  await again.stop();
 });

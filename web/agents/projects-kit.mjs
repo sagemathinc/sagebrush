@@ -89,6 +89,7 @@ export async function rig(suite, run, chromeArgs = []) {
       mouse: (type, p, more = {}) => P.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...more }),
       /** A real drag from `sel` with the mouse: pressed and moved. */
       async drag(sel) {
+        await P.until(`!!document.querySelector(${js(sel)})`);
         const from = await K.at(sel);
         await K.mouse("mousePressed", from); await K.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }); await K.mouse("mouseMoved", { x: from.x + 12, y: from.y + 8 });
         if (!(await P.ev(`!!document.querySelector("#threads .trow.dragging")`))) { await K.mouse("mouseReleased", from); throw new Error(`no drag began at ${sel}`); }
@@ -107,6 +108,7 @@ export async function rig(suite, run, chromeArgs = []) {
       /** …and of what the browser drags itself (a file's row, a place's, a section's): its own drag begins, and its events are given on. */
       async dragged(sel) {
         await P.send("Input.setInterceptDrags", { enabled: true });
+        await P.until(`!!document.querySelector(${js(sel)})`);
         const from = await K.at(sel), begun = new Promise((r) => { const f = (m) => { if (m.sessionId === P.sessionId && m.method === "Input.dragIntercepted") { B.handlers.delete(f); r(m.params.data); } }; B.handlers.add(f); setTimeout(() => { B.handlers.delete(f); r(null); }, 5000); });
         await K.mouse("mousePressed", from); await K.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }); await K.mouse("mouseMoved", { x: from.x + 12, y: from.y + 8 });
         const data = await begun;
