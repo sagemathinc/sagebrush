@@ -36,7 +36,7 @@ export type TextHistoryOptions = {
   had?(after: number, since: number): Promise<Had[]>;
   /** whether the file was read; not: what is shown is a copy this browser had of it, and nothing is written till then (sure()) */
   sure?(): boolean;
-  name: string;
+  name: string | (() => string);
   /** the text as it is now; null: not here yet */
   text(): string | null;
   /** whether it can be written in now; or why not */

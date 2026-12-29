@@ -88,8 +88,9 @@ export async function openPage(other = false, init) {
   if (globalThis.sbHistories) await send("Page.addScriptToEvaluateOnNewDocument", { source: "globalThis.sbHistories = true" });
   if (init) await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${init.toString()})()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
-  // (the notebooks' interpreters that are there now: made, and not ended)
+  // (the notebooks' interpreters that are there now: made, and not ended; each in a runner's frame, or in a worker of the page)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    window.__interpreters = () => __kernels.size + document.querySelectorAll('iframe[src*="runner/"]').length;
     const W = Worker, there = (window.__kernels = new Set());
     window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-worker/.test(u)) there.add(this); } terminate() { there.delete(this); super.terminate(); } };
     // (a notebook's close waits for its save with Promise.race: those begun while __hold is on wait for __free())
@@ -97,7 +98,7 @@ export async function openPage(other = false, init) {
     window.__hold = false;
     Promise.race = (l) => (window.__hold ? held.then(() => race(l)) : race(l));
   })()` });
-  const kernels = () => ev(`__kernels.size`), left = (n, ms) => seen(`__kernels.size === ${n}`, ms);
+  const kernels = () => ev(`__interpreters()`), left = (n, ms) => seen(`__interpreters() === ${n}`, ms);
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(300); writeFileSync(join(process.env.SHOTS, `nb-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
   const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(loaded); await sleep(300); };

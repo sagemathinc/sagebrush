@@ -36,6 +36,7 @@
 // Where the workspace can't be opened, boards are kept in localStorage as
 // before.  window.sagebrush.workspace is the workspace as an agent sees it
 // (§8.2), its changes credited to agent:page.
+import { notebookPage } from "../notebook-page";
 import { synthetic } from "./board";
 import { termKeep } from "../shell/term-keep.ts";
 import { ITEM_MODES, anyCode, carryFields, cleanDoc, formatError, isBoard, type BoardDoc, type BoardMode } from "./doc";
@@ -1309,7 +1310,7 @@ function openEntry(e: Entry, how: "here" | "tab") {
   // (a file: in the LaTeX editor or the code page, as the file panel opens one (openFile below); a gallery's LaTeX copy
   //  is one, #18167. Neither: nothing to open it in here)
   if (e.kind === "file") return void (openTex(e, how === "tab") || openCode(e, how === "tab"));
-  const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : "/?nb=" + encodeURIComponent(e.ref!);
+  const url = e.kind === "board" ? location.pathname + "?doc=local:" + e.ref : notebookPage(e.ref!);
   // (in the app, a new window of its own, by the document's path; one another window shows brought to the front instead:
   // app/src-tauri/src/windows.rs window_open, #1541)
   if (how === "tab" && desktopApp) return void TAURI!.core.invoke("window_open", { at: "/?wsopen=" + encodeURIComponent(e.path), doc: e.path }).catch((err: any) => alert(`${e.path} didn't open in a new window: ${err?.message ?? err}`));

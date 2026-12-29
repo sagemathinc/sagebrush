@@ -231,16 +231,24 @@ await suite(async ({ ev, seen, until, send, press, rename, go, row, exceptions, 
   const bin = await ev(`${mine}.trash("/own2.md").then((e) => e.path)`), kept1 = (await own()).length;
   await ev(`${mine}.unlink(${JSON.stringify(bin)}).then(() => true)`);
   ok("TT-own-gone", kept1 === 1 && await (async () => { for (const t = Date.now(); Date.now() - t < 5000; await sleep(100)) if (!(await own()).length) return true; return false; })(), "in the Trash its versions stay; deleted for good, they go too", await kept());
-  // (another tab moves the file away and puts another in its place)
+  // (another tab moves the file away and puts another in its place: the view goes along with the file, and so does its history)
   await ev(`${mine}.create("/replace.py", "first").then(() => true)`);
   await until(`!!${ownRow("replace.py")}`, 10000); await press(ownRow("replace.py"));
   await until(`${q(".place-name")}?.textContent === "replace.py"`, 10000);
   await travel(); await leave();
   await ev(`${mine}.rename("/replace.py", "/moved.py").then(() => ${mine}.create("/replace.py", "second")).then(() => true)`);
-  await until(`${q(".code-view")}?.textContent === "second"`, 10000);
+  await until(`${q(".place-name")}?.textContent === "moved.py"`, 10000);
+  await travel();
+  ok("TT-along", /^Version 1 of 1/.test(await info()) && (await body()).trim() === "first", "moved, and another file put in its place: the tab and the history are still the moved file's", [await info(), await body()]);
+  await ev(`${mine}.rename("/moved.py", "/again.py").then(() => ${mine}.create("/moved.py", "third")).then(() => true)`);
+  await until(`${q(".place-name")}?.textContent === "again.py"`, 10000);
+  ok("TT-along-open", /^Version 1 of 1/.test(await info()) && (await body()).trim() === "first", "…also while its history is open: it stays open", [await info(), await body()]);
+  await leave();
+  await press(ownRow("replace.py")); await until(`${q(".place-name")}?.textContent === "replace.py" && ${q(".code-view")}?.textContent === "second"`, 10000);
   await travel();
   ok("TT-replaced", /^Version 1 of 1/.test(await info()) && (await body()).trim() === "second", "a different file at the same path has its own history", [await info(), await body()]);
-  await ev(`${mine}.rename("/replace.py", "/second.py").then(() => ${mine}.create("/replace.py", "second")).then(() => true)`);
+  // (deleted for good by another tab, and another file with the same text put there)
+  await ev(`${mine}.trash("/replace.py").then((e) => ${mine}.unlink(e.path)).then(() => ${mine}.create("/replace.py", "second")).then(() => true)`);
   ok("TT-replaced-same", await seen(`!${P(0)} && !${q(".file-body")}.hidden`, 5000), "even with identical text the previous file's history closes and the editor returns");
   if (await ev(`!!${P(0)}`)) await leave();
 

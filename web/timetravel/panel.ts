@@ -157,7 +157,7 @@ export function panel(log: TextLog, o: TextHistoryOptions, at: { key: string; wh
     clear.disabled = true;
     try {
       const check = await o.clearCheck?.();
-      if (!opened || opened !== all || clear.hidden || !confirm(`Forget every past version of "${o.name}"? The file itself stays as it is.`)) return;
+      if (!opened || opened !== all || clear.hidden || !confirm(`Forget every past version of "${typeof o.name === "string" ? o.name : o.name()}"? The file itself stays as it is.`)) return;
       const text = o.text();
       if (text === null) return;
       await log.clear(text, check && (async () => {

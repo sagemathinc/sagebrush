@@ -101,6 +101,21 @@ export function seenThen(kept: string | null): Seen {
   const m = /^(\d+) (\S+)(?: \d+)?$/.exec(kept ?? "");
   return m ? { n: Number(m[1]), who: m[2] } : { n: 0, who: "" };
 }
+const BROWSER_KEY = "sagebrush-signed-in-record";
+/** Which record of the accounts that were here this is: gone with it, so that a new one, which knows of none, isn't taken for the
+ *  same (null: none, or it can't be written). `make`: one is begun where there is none. */
+export function recordHere(make = false): string | null {
+  const now = get(BROWSER_KEY);
+  if (now || !make) return now;
+  const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return put(BROWSER_KEY, id) ? id : null;
+}
+/** Whether `account` is the first that was ever read in this browser, and the only one: it is in, and no answer has said
+ *  otherwise since. */
+export function onlyEver(account: string): boolean {
+  const { n, who } = accountsSeen();
+  return n === 1 && who === account && signedInHere() === account && !doubted(account);
+}
 /** Whether another account than `owner` was in here since `before`, whoever is in now. (Nobody had ever been, and `owner` is
  *  the first: no.) */
 export function othersSince(before: Seen, owner: string): boolean {

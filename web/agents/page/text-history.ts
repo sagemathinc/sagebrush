@@ -13,19 +13,21 @@ import { earlierVersions } from "./my-files";
 import { hostAgents, workspace } from "./state";
 
 type Source = Pick<TextHistoryOptions, "key" | "ready" | "another" | "who" | "earlier" | "had" | "saved" | "mine" | "clearCheck">;
-/** Where a file's history is, and who changed it, where that's known. `fid`: this browser's file's identity. */
-export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: string, fid?: () => string | undefined): Source {
+/** Where a file's history is, and who changed it, where that's known. `at`: its path, or what gives it as it is by now (a file
+ *  that is moved while it's open). `fid`: this browser's file's identity. */
+export function historySource(loc: Pick<FileLocation, "id" | "kind">, at: string | (() => string), fid?: () => string | undefined): Source {
+  const path = () => (typeof at === "string" ? at : at());
   if (loc.kind === "browser") {
     // (under the name it has by now)
-    const versions = async () => { const id = fid?.(), at = id ? await workspace?.pathOfFile(id) : null; return earlierVersions(at?.ok ? at.path : path, { toast: (t, u) => toast(t, u?.ms ?? 2500, u?.undo ? { label: "Undo", run: u.undo } : undefined), preview: previewIn }); };
+    const versions = async () => { const id = fid?.(), now = id ? await workspace?.pathOfFile(id) : null; return earlierVersions(now?.ok ? now.path : path(), { toast: (t, u) => toast(t, u?.ms ?? 2500, u?.undo ? { label: "Undo", run: u.undo } : undefined), preview: previewIn }); };
     const clearCheck = async () => {
-      const ws = workspace, id = fid?.(), file = await ws?.stat(path);
+      const ws = workspace, id = fid?.(), file = await ws?.stat(path());
       if (!ws || ws.others || !id || file?.fid !== id) throw new Error("This file has moved or changed. Open it again before clearing history.");
       return async () => {
-        const now = await ws.stat(path);
+        const its = path(), now = await ws.stat(its);
         if (workspace !== ws || ws.others || fid?.() !== id || now?.fid !== id || now.rev !== file.rev)
           throw new Error("This file has moved or changed. Open it again before clearing history.");
-        return lastKept(ws, path, id);
+        return lastKept(ws, its, id);
       };
     };
     return { ...ownHistory(() => workspace, fid ?? (() => undefined)), clearCheck, saved: async (open) => { const show = await versions(); if (open) show?.(); return show && "Saved in Cloud: earlier versions…"; } };
@@ -33,14 +35,14 @@ export function historySource(loc: Pick<FileLocation, "id" | "kind">, path: stri
   let whose = ownerNow();
   const known = historiesMoved();
   return {
-    saved: (open) => { const id = loc.id.startsWith("machine:") ? loc.id.slice("machine:".length) : "", abs = id && driveHas(id, path); if (abs && open) openVersions(id, abs); return abs ? "In this host's saved folder: earlier versions…" : null; },
-    key: () => historyNamed(historyOf(loc.id, path), (whose ??= ownerNow())),
+    saved: (open) => { const id = loc.id.startsWith("machine:") ? loc.id.slice("machine:".length) : "", abs = id && driveHas(id, path()); if (abs && open) openVersions(id, abs); return abs ? "In this host's saved folder: earlier versions…" : null; },
+    key: () => historyNamed(historyOf(loc.id, path()), (whose ??= ownerNow())),
     // Take the pending moves before yielding. A rename that closes this view will itself wait for this write.
     ready: async () => { await Promise.all([known, historiesMoved()]); },
     // (a host tells of its files and of its chats each by itself: the file's change may be heard of first)
     who: async () => {
       if (!loc.id.startsWith("machine:")) return null;
-      const by = () => hostAgents?.wrote(loc.id.slice("machine:".length), path) ?? null;
+      const by = () => hostAgents?.wrote(loc.id.slice("machine:".length), path()) ?? null;
       let author = by();
       if (!author && hostAgents?.running().length) { await new Promise((r) => setTimeout(r, 1000)); author = by(); }
       return author ? { author, step: "after" } : null;
