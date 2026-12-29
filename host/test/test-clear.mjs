@@ -117,9 +117,9 @@ try {
     const hold = `${out}.hold`; // (its answer waits till the second message waits behind it: else that one begins a turn with the first)
     const x = H.chats.create(agent, "stopped late"), y = H.chats.create(agent, "and started again"), texts = (id) => evs(id).filter((e) => e.params.event?.type === "text_delta").map((e) => e.params.event.text).join("");
     const gone = (id, m) => evs(id).some((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.id === m);
-    const behind = {};
+    const first = {}, behind = {};
     for (const c of [x, y]) {
-      writeFileSync(hold, ""); await say(c.id, "the first words"); const turn = await until(() => evs(c.id).find((e) => e.params.event?.type === "turn_started")?.params.turn_id);
+      writeFileSync(hold, ""); await say(c.id, "the first words"); first[c.id] = `m${k}`; const turn = await until(() => evs(c.id).find((e) => e.params.event?.type === "turn_started")?.params.turn_id);
       const sent = await say(c.id, "the words behind"); behind[c.id] = `m${k}`; rmSync(hold); await ends(c.id, 1);
       ok(sent.result?.state === "queued", `${agent}: (the second message waits behind the turn)`, sent);
       const r = await client.call("chat.interrupt", { conversation: c.id, turn });
@@ -127,7 +127,14 @@ try {
     }
     if (agent === "codex") { client.close?.(); H.stop(); H = start(); client = await connect(); }
     rmSync(out); H.chats.signedIn(agent);
-    for (const c of [x, y]) { await ends(c.id, 2); await Bun.sleep(200); ok(/first words/.test(texts(c.id)) && !/words behind/.test(texts(c.id)) && kinds(c.id).filter((e) => e === "turn_started").length === 2, `…signed in${agent === "codex" ? ", after a restart" : ""}: only the message that had been refused goes`, texts(c.id)); }
+    for (const c of [x, y]) {
+      const fate = H.chats.became(c.id, first[c.id]);
+      ok(fate === "stopped", agent + ": a sender checking the first message learns that the person stopped it", fate);
+      await say(c.id, "fresh words"); await ends(c.id, 2);
+      const input = texts(c.id);
+      ok(input.includes("fresh words") && !/first words|words behind/.test(input) && kinds(c.id).filter((e) => e === "turn_started").length === 2,
+        agent + ": signing in after Stop leaves both messages cancelled", input);
+    }
   }
 
   // ---- what a sensor left for an agent whose turn then failed, having done nothing: in what it's given next

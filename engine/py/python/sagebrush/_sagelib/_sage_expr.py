@@ -1673,6 +1673,31 @@ class Expression:
     # --- arithmetic
     def _bin(self, op, other, rev=False):
         if op != "pow":
+            if getattr(self, "_gaussian", False) and type(other).__name__ == "NumberFieldElement":
+                from _sage_nf import _cyclo_order, QuadraticField
+                K = other._K
+                if _cyclo_order(K) or tuple(K._f) == (1, 0, 1):
+                    # I belongs to the Gaussian field. Explicit SR(I) has no such marker.
+                    g = QuadraticField(-1, "I")(self._gaussian_value().list())
+                    a, b = (other, g) if rev else (g, other)
+                    if op == "add":
+                        return a + b
+                    if op == "sub":
+                        return a - b
+                    if op == "mul":
+                        return a * b
+                    if op == "div":
+                        return a / b
+            if getattr(self, "_gaussian", False) and op in ("add", "sub", "mul", "div") and type(other).__name__ in (
+                    "Polynomial_nf", "MPolynomial", "FractionFieldElement", "MFraction"):
+                # (over a number field with a square root of -1, I is that one, as Sage)
+                K = other.parent().base_ring()
+                if type(K).__name__ == "NumberField_absolute":
+                    from _sage_ffmat_nf import _i_scalar
+                    c = _i_scalar(K, self)
+                    if type(c).__name__ == "NumberFieldElement":
+                        a, b = (other, c) if rev else (c, other)
+                        return a + b if op == "add" else a - b if op == "sub" else a * b if op == "mul" else a / b
             if self._keeps_operand and isinstance(self, _atoms()._IntervalRelation):
                 return _interval_scalar(op, self, _expr(other), rev)
             if isinstance(other, Expression) and other._keeps_operand and isinstance(other, _atoms()._IntervalRelation):
@@ -5170,6 +5195,8 @@ class _SymbolicRing:
             return r
         if isinstance(v, Expression) and getattr(v, "_gaussian", False):
             return Expression(v._s)
+        if type(v).__name__ == "NumberFieldElement" and getattr(v._K, "_cyclotomic_order", None) == 4 and v._K._emb is None:
+            return _expr(v._c[0]) + _expr(v._c[1]) * I
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -10083,6 +10110,8 @@ def _in_ring(e, ring):
     B, name = ring.base_ring(), ring.variable_name()
     kind = type(B).__name__
     algebraic = kind.startswith(("NumberField", "_Algebraic"))
+    # (a ValueError: a number outside an embedded number field)
+    refused = (TypeError, ValueError) if kind.startswith("NumberField") else TypeError
 
     def guard(d):
         _sage_poly._admit_terms(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
@@ -10101,7 +10130,7 @@ def _in_ring(e, ring):
             for t in op[1:]:
                 try:
                     m = monomial(Expression(t))
-                except TypeError:
+                except refused:
                     if not algebraic:
                         raise
                     return None  # (fraction may take the numbers as one)
@@ -10145,7 +10174,7 @@ def _in_ring(e, ring):
                 try:
                     for t in numbers:
                         _in_base(B, t)
-                except TypeError:
+                except refused:
                     # (a whole number is converted as one, as in Sage; so is 2*sqrt(-2), which is one number times
                     # one root there and 2*I times sqrt(2) here, neither of them in QQ[sqrt(-2)].  Two roots are two
                     # numbers in Sage as well: sqrt(-2)*sqrt(3)*x is not in QQ[sqrt(-6)][x], and is refused below)
@@ -10157,11 +10186,20 @@ def _in_ring(e, ring):
                             c = c * t
                         try:
                             u, args = ring([_in_base(B, c)]), [t for t in args if t._names()]
-                        except TypeError:
+                        except refused:
                             if whole:
                                 raise
             for t in args:
-                a, b = fraction(t)
+                try:
+                    a, b = fraction(t)
+                except ValueError:
+                    if refused is TypeError or all(n.is_numeric() for n in numbers):
+                        raise
+                    # (I beside a root, as in sqrt(-3)*x: the root is refused in Sage, with a TypeError)
+                    c = numbers[0]
+                    for n in numbers[1:]:
+                        c = c * n
+                    raise TypeError("unable to convert %s to %r" % (c, B)) from None
                 guard(max(u.degree() + a.degree(), v.degree() + b.degree()))
                 u, v = u * a, v if b is one else v * b
             return u, v
@@ -10189,6 +10227,9 @@ def _in_ring(e, ring):
         return ring([_in_base(B, e)])
     one = ring(1)
     foreign = [str(u) for u in e.variables() if str(u) != name]  # (the first of these is named, as in Sage)
+    if foreign and algebraic and kind.startswith("NumberField"):
+        # (before any of its numbers is converted, as in Sage)
+        raise NotImplementedError("%s is not a variable of %r" % (foreign[0], ring))
     try:
         u, v = fraction(e)
     except (TypeError, ZeroDivisionError):
@@ -10275,6 +10316,8 @@ def _in_base(B, c):
     """The constant expression c in the ring B, a float by its value; a variable is refused with Sage's error."""
     if type(B).__name__.startswith(("NumberField", "_Algebraic")) and c._names():
         raise NotImplementedError("%s is not in %r" % (c, B))
+    if type(B).__name__ == "NumberField_absolute" and c._op()[0] == "complex":
+        return B(c._gaussian_value())
     v = _py_number(c._s)
     return B(c if v is None else v)
 

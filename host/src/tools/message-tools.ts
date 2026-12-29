@@ -1,35 +1,39 @@
 // The messaging tools every agent on this host has (P6, part 2; messages/messages.ts). Who sends is the calling
 // conversation (the tool endpoint's token), never anything in the call.
-//   list_agents {}                                   the agents this one may write to (sharing a tag), with handles
-//   send_message {to, text, within_minutes?, person_said?}  a message to an agent's handle; says what became of it.
+//   list_agents {}                                   every agent that shares a project or a tag with this one, by name; of one it can't
+//                                                    write to now, why
+//   send_message {to, text, within_minutes?, person_said?}  a message to an agent's name; says what became of it.
 //                                                    person_said: the person's own messages that it's about, by address:
 //                                                    this host shows them to the other agent itself (xchat/word.ts)
 import type { Messages } from "../messages/messages.ts";
 import { WORDS_MAX } from "../xchat/word.ts";
 import type { ToolTable } from "./table.ts";
 
-export function registerMessageTools(t: ToolTable, msgs: Messages) {
+/** `also`: lines about the projects an agent is in (who coordinates one: global/coordinator.ts); `called`: a tag as it's told, a
+ *  project by its name. */
+export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messages, also: (chat: string) => string[] = () => [], called: (tag: string) => string = (t) => t) {
   t.register({
     name: "list_agents",
     uses: ["messages"],
-    description: "The person's other agents you may write to (they share a tag with you), by handle; one on another of their hosts is handle@host. You need a handle of your own to send; the person gives it.",
+    description: "The person's other agents that share a project or a tag with you, by name, with what each chat is called: these you may write to (send_message). One on another of their hosts is name@host. One you can't write to now is listed with the reason. It says your own name too.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     handler: async (chat) => {
-      const me = msgs.handleOf(chat);
-      const away = me ? await msgs.reachableAway(chat) : [], them = msgs.reachable(chat);
-      if (!me) return "You have no handle, so you can't send or receive messages. The person gives a conversation its handle and tags.";
-      if (!them.length && !away.length) return `You are @${me}. No other agent shares a tag with you, so there's no one to write to.`;
-      return `You are @${me}. You may write to (quoted, their titles are the person's):\n${them.map((a) => `- @${a.handle} (tags: ${a.tags.join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}`).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) on another host${a.connected ? "" : ", not connected now: a message is held until it is"}`)).join("\n")}`;
+      const away = await msgs.reachableAway(chat), here = msgs.around(chat), me = msgs.handleOf(chat), more = [...msgs.unsure(chat), ...also(chat)].map((l) => `\n${l}`).join("");
+      const you = me ? `You are @${me}.` : "You have no name yet, as this host couldn't write it down, so you can't send or receive messages now: tell the person.";
+      if (!here.length && !away.length) return `${you} No other agent shares a project or a tag with you, so there's no one to write to: the person puts agents in a project together, in the page.${more}`;
+      const paused = msgs.isPaused() ? " The person has paused messages between agents on this host: what you send is held until they resume them." : "";
+      const line = (a: (typeof here)[number]) => `- ${a.handle ? `@${a.handle}` : "(no name)"} (tags: ${a.tags.map(called).join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}${a.why ? `: you can't write to it now, ${a.why}` : ""}`;
+      return `${you}${paused} ${me ? "You may write to" : "The others are"} (quoted, their titles are the person's):\n${here.map(line).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.map(called).join(", ")}) on another host${a.connected ? "" : ", not connected now: a message is held until it is"}`)).join("\n")}${more}`;
     },
   });
   t.register({
     name: "send_message",
     uses: ["messages"],
-    description: "Send a message to another of the person's agents, by its handle (list_agents shows who). It arrives in that agent's conversation as yours. Say what you need plainly; don't send the same message again and again. If it rests on something the person said, name their message in person_said instead of retelling it. Never send a secret.",
+    description: "Write to one of the person's other agents directly, by its name (list_agents shows who). It arrives in that agent's conversation as yours, at once or when its turn ends, and it can answer you the same way. Use this for what one agent needs to know; the message board is for what several should. Say what you need plainly; don't send the same message again and again. If it rests on something the person said, name their message in person_said instead of retelling it. Never send a secret.",
     inputSchema: {
       type: "object",
       properties: {
-        to: { type: "string", description: "the agent's handle, e.g. @lite-docs, or @lite-docs@studio on another host" },
+        to: { type: "string", description: "the agent's name, e.g. @lite-docs, or @lite-docs@studio on another host" },
         text: { type: "string", description: "the message" },
         within_minutes: { type: "number", description: "if it can't be delivered within this many minutes (messages paused, its host not connected), discard it" },
         person_said: { type: "array", items: { type: "string" }, description: `the person's own messages this rests on, at most ${WORDS_MAX}, each by its address (message:<chat>/<message>, from find_message): this host shows the other agent the person's words, when they were written, and what they answered, from its own record` },
