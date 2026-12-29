@@ -1,0 +1,340 @@
+Null Associative Array
+Assoc
+0
+
+>> A := AssociativeArray(); A; Type(A); #Keys(A); Universe(A);
+                                                          ^
+Runtime error in 'Universe': Illegal null set
+
+Associative Array with index universe Integer Ring
+2
+{ 1 }
+true 2
+false
+
+>> A[2];
+    ^
+Runtime error in '[]': Value for given index is not set
+
+
+>> A["x"];
+    ^
+Runtime error in '[]': Illegal coercion
+
+>> A["x"] := 3; Keys(A);
+    ^
+Runtime error in :=: No over-structure for index and index universe
+{ 1 }
+{ 1/2, 1 }
+Rational Field
+Associative Array with index universe Rational Field
+Rational Field
+{ 1 }
+1
+[ 1, 2 ]
+Associative Array with index universe String structure
+2
+
+>> for v in C do v; end for;
+       ^
+Runtime error in for: Iteration is not possible over this object
+6
+{ b }
+2
+7
+
+>> C eq C;
+     ^
+Runtime error in 'eq': Bad argument types
+Argument types given: Assoc, Assoc
+
+
+>> C eq D;
+     ^
+Runtime error in 'eq': Bad argument types
+Argument types given: Assoc, Assoc
+
+true
+
+>> "b" in Keys(C); "b" in C;
+                       ^
+Runtime error in 'in': Bad argument types
+
+3
+true
+3
+
+>> E := AssociativeArray(); E[[1,2]] := 3; E[[1,2]]; E[{1,2}] := 4;
+                                                      ^
+Runtime error in :=: No over-structure for index and index universe
+4
+3
+[ 1, 9 ]
+[ 1, 9, 4 ]
+[ 4 ]
+2
+2
+true 2
+false
+2
+99
+99
+[ 99 ]
+[ 1, 4, 9 ]
+3
+14
+Associative Array with index universe Integer Ring
+Associative Array with index universe Integer Ring
+1 2
+
+>> AssociativeArray(3);
+                   ^
+Runtime error in 'AssociativeArray': Bad argument types
+Argument types given: RngIntElt
+
+Associative Array with index universe [ 1, 2 ]
+Associative Array with index universe { 1, 2 }
+1
+{ 2 }
+1
+
+>> H := AssociativeArray(); H[true] := 1; H[true]; H[false];
+                                                    ^
+Runtime error in '[]': Value for given index is not set
+
+
+>> delete E[0];
+           ^
+User error: Bad delete argument
+[
+    Null Associative Array
+]
+
+>> A := AssociativeArray(); A[1,2] := 3; A[1,2];
+                             ^
+Runtime error in :=: Index not present
+
+>> A := AssociativeArray(); A[1,2] := 3; A[1,2];
+                                          ^
+Runtime error in '[]': Illegal null indexed set
+
+5
+
+>> assigned A[1];
+   ^
+User error: Argument to 'assigned' should be identifier, record field, or 
+attribute
+
+>> assigned A[7];
+   ^
+User error: Argument to 'assigned' should be identifier, record field, or 
+attribute
+
+>> A := AssociativeArray(); A[1];
+                             ^
+Runtime error in '[]': Illegal null indexed set
+
+false
+{}
+SetEnum
+Associative Array with index universe Integer Ring
+{}
+Integer Ring
+Integer Ring
+
+>> Universe(Keys(A)); A[1];
+                       ^
+Runtime error in '[]': Value for given index is not set
+
+Rational Field
+Associative Array with index universe Rational Field
+5
+{ 1/2 }
+
+>> B := AssociativeArray(Integers()); B["a"] := 5;
+                                       ^
+Runtime error in :=: No over-structure for index and index universe
+1
+
+>> B := AssociativeArray({1,2}); B[2] := 1; B[2]; B[3];
+                                                   ^
+Runtime error in '[]': Object is not in the set
+
+>> A := AssociativeArray(); A[1] := 1; A["x"];
+                                        ^
+Runtime error in '[]': Illegal coercion
+
+>> IsDefined(A, "x");
+            ^
+Runtime error in 'IsDefined': Illegal coercion
+
+>> IsDefined(A, 1/2); A[1/2];
+            ^
+Runtime error in 'IsDefined': Rational argument is not a whole integer
+
+>> IsDefined(A, 1/2); A[1/2];
+                       ^
+Runtime error in '[]': Rational argument is not a whole integer
+
+>> A := AssociativeArray(); A[1] := 1; Remove(~A, 1/2); Remove(~A, "x");
+                                             ^
+Runtime error in 'Remove': Rational argument is not a whole integer
+
+>> A := AssociativeArray(); A[1] := 1; Remove(~A, 1/2); Remove(~A, "x");
+                                                              ^
+Runtime error in 'Remove': Illegal coercion
+Associative Array with index universe Integer Ring
+{}
+Integer Ring
+Rational Field
+[*
+    Associative Array with index universe Integer Ring,
+    3
+*]
+<Associative Array with index universe Integer Ring, 1>
+[
+    Associative Array with index universe Integer Ring,
+    Associative Array with index universe Integer Ring
+]
+2
+5
+5
+5
+1 2
+2
+4
+3
+Associative Array with index universe Integer Ring
+5
+<Associative Array with index universe Integer Ring>
+Associative Array with index universe Integer Ring
+3
+
+>> {A};
+   ^
+Runtime error in { ... }: Invalid set universe (no hashing algorithm)
+
+
+>> A eq 3;
+     ^
+Runtime error in 'eq': Bad argument types
+Argument types given: Assoc, RngIntElt
+
+
+>> A ne A;
+     ^
+Runtime error in 'ne': Bad argument types
+Argument types given: Assoc, Assoc
+
+
+>> 1 in A;
+     ^
+Runtime error in 'in': Bad argument types
+
+y
+
+>> [ x : x in A ];
+         ^
+Runtime error in for: Iteration is not possible over this object
+
+>> A cat A;
+     ^
+Runtime error in 'cat': Bad argument types
+Argument types given: Assoc, Assoc
+
+2
+[ 1, 7 ]
+
+>> A[5][1] := 3;
+    ^
+Runtime error in :=: Index not present
+1
+2
+Finite field of size 5
+Integer Ring
+{ 2, 3 }
+1
+1
+
+>> A[Rationals()] := 2; #A;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+1
+1
+
+>> A := AssociativeArray(); A[<1,"a">] := 1; A[<1,"a">]; A[<1,"b">];
+                                                          ^
+Runtime error in '[]': Value for given index is not set
+
+0
+false
+2
+1
+10
+
+>> A := AssociativeArray(); A[1] := 2; A[1] *:= 5; A[1]; A[1] cat:= [2];
+                                                              ^
+Runtime error in 'cat:=': Bad argument types
+
+3
+[ <"a", 3>, <"b", 1>, <"c", 1> ]
+1
+4
+3
+5
+{ -1, 0 }
+
+>> A := AssociativeArray(Integers(),3);
+                        ^
+Runtime error in 'AssociativeArray': Bad argument types
+Argument types given: RngInt, RngIntElt
+
+
+>> Keys([1]);
+       ^
+Runtime error in 'Keys': Bad argument types
+Argument types given: SeqEnum[RngIntElt]
+
+
+>> A := AssociativeArray(); A[1] := 1; Exclude(~A, 1);
+                                              ^
+Runtime error in 'Exclude': Bad argument types
+Argument types given: Assoc ~, RngIntElt
+
+
+>> A := AssociativeArray(); A[1] := 1; Include(~A, 2);
+                                              ^
+Runtime error in 'Include': Bad argument types
+Argument types given: Assoc ~, RngIntElt
+
+3
+
+>> A := AssociativeArray(); A[1] := 1; IsEmpty(A);
+                                              ^
+Runtime error in 'IsEmpty': Bad argument types
+Argument types given: Assoc
+
+true
+true
+30000
+899940001
+20000
+200010000
+3000
+5
+3000
+77
+1 500 2
+1548008755920
+61
+2
+[ 7 ]
+3 2
+2
+String structure
+true
+MonStg
+String structure
+String structure
+b
+true

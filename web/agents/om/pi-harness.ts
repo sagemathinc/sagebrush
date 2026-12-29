@@ -19,9 +19,10 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { withoutTime } from "../../workspace/person-time";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { newestPictures, toolPictures, withPictures, type Pic } from "./pictures";
-import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
+import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 import { chargedOf } from "../../workspace/agent-chat/prices";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
@@ -35,7 +36,7 @@ export type PiSpec = { label: string; model: Model<any>; thinking: ThinkingLevel
   onThought?: (text: string) => void;
   /** a new turn: its searches counted afresh (WEB_TURN_MAX a turn) */
   webTurn?: () => void;
-  /** (OpenRouter) what the last request cost the person, if it said */
+  /** (OpenRouter) the last request's searches and what it cost the person, if it said */
   searches?: number; charged?: number;
   /** Pictures in that request, after fitting the conversation to the model. */
   pictures?: number };
@@ -155,8 +156,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(all)?.[1])) : 0;
       const thinks = /"reasoning":\{[^}]*(?:"effort":"(?!none")|"enabled":true)/.test(body ?? "");
       if (afford >= (thinks ? 500 : 100) && afford < room() && credits++ < 4) { setRoom(afford); continue; }
-      if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new CreditError(CREDIT_LIMIT));
-      if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new CreditError(NO_CREDITS));
+      const spent = isOR ? creditOf(r.status, src, msg, (raw ?? null) !== null || !!j?.error?.metadata?.provider_name) : null;
+      if (spent) fail(new CreditError(spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : CREDIT_SAID + msg));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // (a longer reply than it can give, by itself or with what it was sent: asked for less, and less again)
       const next = ROOMS.find((n) => n < room());
@@ -327,7 +328,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       }
       const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e): ToolOut => ({ text: errText(e), isError: true }));
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
-      const seen = r.images?.length && spec.model.input.includes("image") ? toolPictures(r.images, typeof params?.path === "string" ? params.path : undefined) : [];
+      const seen = r.images?.length && spec.model.input.includes("image") ? toolPictures(r.images, typeof params?.path === "string" ? params.path : undefined, r.kept) : [];
       return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }, ...seen], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
     },
   }));
@@ -518,9 +519,10 @@ export const SUMMARY_END = "\n\n---\n(That was the other chat. This chat starts 
  *  over `budget` characters, older turns shortened, then left out, oldest first. `current`: the index of the person's
  *  latest message (default: the last user message that isn't a tool result). The system prompt and the current request
  *  (that message, or its part from NEW_MESSAGE on) are never cut: a request is over its budget only if those two alone
- *  are. */
+ *  are. The person's local time is kept in the newest message that has it: an older one's is room for the chat. */
 export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity, current?: number): Msg[] {
-  const out = msgs.map((m) => ({ ...m }));
+  const mine = msgs.map((m) => m.role === "user" && !/^Result of /.test(m.content) && withoutTime(m.content) !== m.content), last = mine.lastIndexOf(true);
+  const out = msgs.map((m, i) => ({ ...m, ...(mine[i] && i !== last ? { content: withoutTime(m.content) } : {}) }));
   const results = out.map((m, i) => (m.role === "user" && /^Result of /m.test(m.content) ? i : -1)).filter((i) => i >= 0);
   for (const i of results.slice(0, Math.max(0, results.length - keep))) {
     if (i === current) continue;

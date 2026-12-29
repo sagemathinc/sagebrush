@@ -241,7 +241,6 @@
    "license": "MIT",
    "path": "node_modules/.pnpm/marked@18.0.14/node_modules/marked",
    "in": [
-    "the Agents page's open models (agents/open-models.js)",
     "the LaTeX editor (sagebrush-latex-frame.js)",
     "the board",
     "the notebook component",

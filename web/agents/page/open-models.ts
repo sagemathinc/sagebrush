@@ -11,6 +11,7 @@ import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
 import { sender, type Sender } from "../om/kept-for";
 import { labelOf, normalizeSaved, seesOf, type OMThread, type OpenModel } from "../om/label";
+import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { watchModelKeys } from "./model-keys";
@@ -19,7 +20,7 @@ import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { editor, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
-import { attachmentsNamed } from "../../workspace/message-pictures";
+import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -28,6 +29,7 @@ import { locations, type FileLocation, type LocationEntry } from "../../workspac
 import { addressOf, resolve } from "../../workspace/address";
 import { mayUse, pinPlaces, placesFor } from "./may-use";
 import { myFilesView } from "./my-files";
+import { zoneHere } from "../../workspace/person-time";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -84,7 +86,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -93,18 +95,18 @@ function load() {
 /** A turn answered by the chunk's loop, started at once (the session needs its handle now): what the person does
  *  before the chunk is here (Stop; a steer, with the files open as they sent it) is kept and given to it. `opened`: the
  *  files open beside the chat as the person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads;
- *  `by`: who sent it. */
-function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat), by: Sender = sender()): LocalTurn {
+ *  `by`: who sent it; `zone`: the time zone they were in. */
+function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat), by: Sender = sender(), zone = zoneHere()): LocalTurn {
   pinPlaces(chat);
   let inner: ReturnType<ReturnType<Chunk["openModels"]>["turn"]> | null = null, stopped = false;
   const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
-  const steers: { text: string; opened: ReturnType<typeof openFiles> }[] = [];
+  const steers: { text: string; opened: ReturnType<typeof openFiles>; zone: string | null }[] = [];
   let doneR!: () => void;
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) return;
-    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened), by);
-    for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened));
+    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened), by, zone);
+    for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened), s.zone);
     void inner.done.then(doneR);
   }, (e) => {
     if (stopped) return;
@@ -117,7 +119,7 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
     interrupt() { if (inner) return inner.interrupt(); if (stopped) return; stopped = true; emit({ type: "turn_started" }); end("interrupted"); },
     answer(id, approve) { inner?.answer(id, approve); },
     done,
-    steer(text) { if (inner) return inner.steer(text, openFiles(chat)); if (stopped) return false; steers.push({ text, opened: openFiles(chat) }); return true; },
+    steer(text) { if (inner) return inner.steer(text, openFiles(chat)); if (stopped) return false; steers.push({ text, opened: openFiles(chat), zone: zoneHere() }); return true; },
   };
 }
 
@@ -164,10 +166,10 @@ export async function changeOpenModel(t = current()): Promise<boolean> {
 
 /** An open model for one of the person's hosts: chosen in the same picker, with its key (`_key`: given to the host
  *  once, kept nowhere here). `gone`: the host was forgotten, so the picker closes. */
-export async function pickForHost(host: string, gone: AbortSignal): Promise<(OpenModel & { _key?: string }) | null> {
+export async function pickForHost(to: ToHost, now: OpenModel | null = null): Promise<(OpenModel & { _key?: string; _keyOf?: string }) | null> {
   let got: Awaited<ReturnType<typeof load>>;
   try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return null; }
-  return gone.aborted ? null : got.c.pickOpenModel(null, { host, gone });
+  return to.gone.aborted ? null : got.c.pickOpenModel(now, to);
 }
 
 /** The chat back to the page's usual agent: its open model forgotten (its key stays in this browser). */
@@ -213,10 +215,29 @@ function drawForChat(t: { id: string }) {
   info.append(box);
 }
 
+const lookedUp = new Set<string>();
+let blindSoon: ReturnType<typeof setTimeout> | undefined;
+let blindAt = "";
+/** …as it's typed: at once when a file comes into it or goes, else a moment after the last key (a long message takes a while
+ *  to read). */
+function blindTyped() {
+  const at = editor?.value.match(/\/Attachments\/[^\n`">)]*/g)?.join("\n") ?? "";
+  if (at !== blindAt) { blindAt = at; return drawBlind(); }
+  if (!at) return;
+  clearTimeout(blindSoon);
+  blindSoon = setTimeout(drawBlind, 200);
+}
 /** Above the model's settings line, while the message being written shows a picture its model can't see: said before it's sent. */
 function drawBlind() {
-  const m = modelOf(current().id), text = m && seesOf(m) === false ? editor?.value ?? "" : "";
-  const blind = !!text && attachmentsNamed(text).some((x) => x.sure);
+  clearTimeout(blindSoon);
+  const m = modelOf(current().id), sees = m && seesOf(m), text = m && sees !== true ? editor?.value ?? "" : "";
+  const shows = !!text && attachmentsNamed(text).some((x) => x.sure), blind = shows && sees === false;
+  // (one chosen before it was kept whether it does: asked of the catalogue once a chat, and drawn then (its save))
+  if (shows && sees === null && !lookedUp.has(`${current().id} ${m!.model}`)) {
+    const chat = current().id;
+    lookedUp.add(`${chat} ${m!.model}`);
+    void load().then(({ om }) => om.looksUp(chat)).catch(() => {});
+  }
   let p = document.getElementById("om-blind");
   if (!blind) return void p?.remove();
   if (!p) {
@@ -232,7 +253,7 @@ function drawBlind() {
   p.replaceChildren(words, b);
 }
 if (uiNext()) {
-  hooks.draftChange.push(drawBlind); hooks.headerRender.push(drawBlind); hooks.sent.push(() => queueMicrotask(drawBlind));
+  hooks.draftChange.push(blindTyped); hooks.headerRender.push(drawBlind); hooks.sent.push(() => queueMicrotask(drawBlind));
   setPageAgent({
     has: (chat) => !!modelOf(chat),
     name: (chat) => { const m = modelOf(chat); return m ? `${labelOf(m)} in browser` : null; },

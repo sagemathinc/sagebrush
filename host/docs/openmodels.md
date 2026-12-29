@@ -35,6 +35,9 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   that one has the conversation in its cache, which costs a tenth or less of reading it anew.
 - A passing failure (5xx, 429, an overloaded provider) is tried again 4 times (after 2, 4, 8 and 16 s, or the
   provider's Retry-After up to 30 s). A `:free` model's rate limit is waited out for at most 20 s, then said plainly.
+  When the account's credit is held by other requests that run (OpenRouter's 402 "in flight"), the turn waits as long as
+  Retry-After says, then 10, 20 and 30 s (without it, 5 s first), about a minute in all, and the chat says so; then it ends
+  with that reason, its work kept.
   A key's credit limit, an account out of credits, no provider under the data policy and a refused key are said in
   words and never retried. `:batch` model ids (OpenRouter's Batch API only) are refused.
 - Guards: the step cap (50 by default); an empty reply is asked again once; a tool call written as text (gpt-oss) is
@@ -45,8 +48,11 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
 - The session (Pi's transcript, tool calls and results too) is kept in the conversation's `agent/` folder (0600), written
   as a turn ends. Till then each step goes into a file beside it (`openmodel-steps.jsonl`), so a turn that the host's end
   cuts off is remembered too: what it was asked (from before the model is), what it did, and that it isn't known what became of a call that ran. The
-  next turn of the same model gets it. Another model gets a handover instead: the messages, the answers and the files
-  made, never the tool calls.
+  next turn of the same model gets it. Another model takes over the
+  messages and the answers, and is told which files were made, never of the tool calls. It gets all of it if it fits: half as
+  many characters as its context has tokens, from 16,000 (also where the context isn't known) to 180,000. If it doesn't,
+  the answers are shortened, the oldest first, then the messages, then the oldest are left out; the person's last message
+  before the switch is shortened only if it's longer than all of that. The chat says when something was left out.
 
 ## Isolation, said plainly
 

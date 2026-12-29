@@ -21,7 +21,7 @@ import { WorkerKernel } from "../../notebook/worker-kernel.js";
 import { RELAY_STATUS, writeAnswer } from "../../file-relay";
 import type { ToolOut, ToolSpec } from "./harness";
 import type { CellRun } from "./file-tools";
-import { CALL_MAX, isPlot, plotPicture } from "./pictures";
+import { CALL_MAX, fileId, plotOf, plotPicture, shaOf } from "./pictures";
 import { searchFunctions } from "./search";
 import { CLOUD_ROOT, MY_FILES_AT } from "../../workspace/cloud-at";
 import type { PyCloud } from "./py-cloud";
@@ -37,6 +37,8 @@ const SAVE_STOP_MS = 3000;
 export const CELL_MS = 20_000, CHECK_MS = 60_000;
 /** The most of a cell's error that's said (characters). */
 const ERROR_MAX = 600;
+/** What else plots are saved as, which a model isn't shown (an SVG only if it's too large). */
+const UNSHOWN = /\.(svgz?|pdf|eps|ps|tiff?|bmp)$/i;
 /** The most of the working folder given to Python: files, all their bytes (each one's at most what's saved from a run,
  *  PAGE_READ_MAX), and how deep its folders go. */
 export const FOLDER_FILES = 200, FOLDER_MAX = 24 << 20, FOLDER_DEPTH = 16;
@@ -59,7 +61,7 @@ export const withCloud = (specs: ToolSpec[]): ToolSpec[] => specs.map((t) => (t.
     : `${t.doc}; the person's browser:/x.csv is open("${MY_FILES_AT}/x.csv")`,
 }));
 /** …and as told to a model that sees pictures. */
-export const withEyes = (specs: ToolSpec[]): ToolSpec[] => specs.map((t) => (t.name !== "run_python" ? t : { ...t, doc: `${t.doc.replace(/\.$/, "")}. The plots a run shows (or, if it shows none, the pictures it saves in your working folder) come back to you as pictures, at most ${CALL_MAX}: look at them.` }));
+export const withEyes = (specs: ToolSpec[]): ToolSpec[] => specs.map((t) => (t.name === "read" ? { ...t, args: { ...t.args, plot: { type: "integer", minimum: 1 } }, doc: `${t.doc.replace(/\.$/, "")}. A notebook's saved plots come as pictures with the lines of their cells, at most ${CALL_MAX}; plot: 5 shows its fifth and the next ones, without the text.` } : t.name !== "run_python" ? t : { ...t, doc: `${t.doc.replace(/\.$/, "")}. The plots a run shows and the pictures it saves in your working folder come back to you as pictures, at most ${CALL_MAX}: look at them.` }));
 /** Whether Python can ask this page for files while it runs (memory shared with its worker). */
 export const canAsk = () => typeof SharedArrayBuffer === "function" && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated !== false;
 
@@ -178,10 +180,11 @@ class Interp {
         start() {},
         out(t: string, _err?: boolean, is?: { exception?: { ename?: unknown; evalue?: unknown } }) { sink.out += t; if (is?.exception) sink.failed = { text: t, name: String(is.exception.ename ?? ""), message: String(is.exception.evalue ?? "") }; },
         display(bundle: Record<string, unknown>) {
-          if (typeof bundle?.["image/png"] === "string" || typeof bundle?.["image/svg+xml"] === "string") {
+          const raster = bundle?.["image/png"] ?? bundle?.["image/jpeg"];
+          if (typeof raster === "string" || typeof bundle?.["image/svg+xml"] === "string") {
             sink.images++;
             const seen = sees && sink.plots.length < CALL_MAX;
-            if (seen) sink.plots.push(typeof bundle["image/png"] === "string" ? { png: bundle["image/png"] } : { svg: String(bundle["image/svg+xml"]) });
+            if (seen) sink.plots.push(typeof raster === "string" ? { png: raster } : { svg: String(bundle["image/svg+xml"]) });
             sink.out += `[figure ${sink.images}: ${seen ? "for you to see; the person doesn't, and it's " : sees ? `not shown to you (at most ${CALL_MAX} a run), and ` : ""}not kept. To keep one, run it again: plt.savefig("name.png") before plt.show(), or for a plot of Sage's G = plot(...), then G.save("name.png")]\n`;
             return;
           }
@@ -266,23 +269,39 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     const wrote = new Map<string, Uint8Array | null>();
     const r = await py.exec(code, ms, signal, wrote, startMs).finally(() => { py.cloud = null; });
     // (what it made or changed in its working folder, saved there; a delete, or a file elsewhere, isn't kept)
-    const saved: string[] = [], failed: string[] = [], elsewhere: string[] = [], drawn: { shown: string; bytes: Uint8Array }[] = [];
+    const saved: string[] = [], failed: string[] = [], elsewhere: string[] = [], drawn: { shown: string; bytes: Uint8Array; p: NonNullable<ReturnType<typeof plotOf>> }[] = [], other: string[] = [];
     for (const [p, bytes] of wrote) {
       if (bytes === null) continue;
       if (!p.startsWith(pre)) { if (!/^\/(tmp|\$)/.test(p)) elsewhere.push(p); continue; }
       const s = await soonOnceStopped(folder.save(p, bytes, base.get(p) ?? null, signal), signal, { shown: p, ok: false, why: "stopped before it answered: it may still be saved" });
-      if (s.ok && isPlot(bytes)) drawn.push({ shown: s.shown, bytes });
+      const pic = s.ok ? plotOf(p, bytes) : null;
+      if (pic) drawn.push({ shown: s.shown, bytes, p: pic }); else if (s.ok && UNSHOWN.test(p)) other.push(s.shown);
       if (s.ok) saved.push(s.shown); else failed.push(`${s.shown} (${s.why ?? "not saved"})`);
     }
     if (cloud) {
       const c = await cloud.save(signal, (p, else_) => soonOnceStopped(p, signal, else_), !!r.stopped);
       saved.push(...c.saved); failed.push(...c.failed);
     }
-    // (its plots, for a model that sees: those it showed, else those it saved)
-    const images: string[] = [], given: string[] = [], unseen: string[] = [];
-    if (py.sees && !signal?.aborted) {
-      const plots = r.plots?.length ? r.plots.map((p, i) => ({ name: `figure ${i + 1}`, p })) : drawn.slice(0, CALL_MAX).map((x) => ({ name: x.shown, p: { bytes: x.bytes } }));
-      for (const { name, p } of plots) { const u = await plotPicture(p, signal); if (typeof u === "string") { images.push(u); given.push(name); } else unseen.push(`${name} (${u.why})`); }
+    // (its plots, for a model that sees: those it showed, then those it saved; one drawn the same as another only once, as
+    //  the file it is)
+    const images: string[] = [], kept: NonNullable<ToolOut["kept"]> = [], given: string[] = [], unseen: string[] = [];
+    // (asked again: the person may have said meanwhile that it doesn't see)
+    const sees = py.sees && !!folder.sees?.();
+    if (py.sees && !sees) r.text = r.text.replace(/^(\[figure \d+: )for you to see; the person doesn't, and it's /gm, "$1");
+    if (sees && !signal?.aborted) {
+      const plots = [...(r.plots ?? []).map((p, i) => ({ name: `figure ${i + 1}`, p, bytes: null })), ...drawn.map((x) => ({ name: x.shown, p: x.p, bytes: x.bytes }))];
+      let tried = 0;
+      for (const { name, p, bytes } of plots) {
+        const full = `${name} (at most ${CALL_MAX} a run)`;
+        if (bytes && ++tried > CALL_MAX) { unseen.push(full); continue; }
+        const u = await plotPicture(p, signal);
+        if (typeof u !== "string") { unseen.push(`${name} (${u.why})`); continue; }
+        const file = bytes && { at: name, id: fileId(await shaOf(bytes)) }, same = images.indexOf(u);
+        if (same >= 0) { if (file && !kept[same]) { kept[same] = file; given[same] += ` = ${name}`; } continue; }
+        if (images.length >= CALL_MAX) { unseen.push(full); continue; }
+        images.push(u); given.push(name); kept.push(file);
+      }
+      unseen.push(...other.map((x) => `${x} (not a kind of file you can be shown: save a .png to see it)`));
     }
     // (a run that saved a picture isn't told how to save one)
     if (drawn.length) r.text = r.text.replace(/^(\[figure \d+: .*?)not kept\. To keep one, .*\]$/gm, "$1a display, not a file]");
@@ -293,7 +312,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
       failed.length ? `[not saved: ${failed.join("; ")}]` : "",
       elsewhere.length ? `[not kept, outside your working folder: ${elsewhere.slice(0, 5).join(", ")}]` : "",
       left.length ? `[in your working folder but not given to Python (at most ${FOLDER_FILES} files, ${FOLDER_MAX >> 20} MB in all): ${left.slice(0, 5).join(", ")}${left.length > 5 ? `, and ${left.length - 5} more` : ""}]` : ""].filter(Boolean).join("\n");
-    return { text: text || "(no output: print what you need)", saved, ...(images.length ? { images } : {}), ...(r.error || failed.length ? { isError: true } : {}) };
+    return { text: text || "(no output: print what you need)", saved, ...(images.length ? { images, kept } : {}), ...(r.error || failed.length ? { isError: true } : {}) };
   }, signal, { text: NOT_RUN, isError: true });
 }
 

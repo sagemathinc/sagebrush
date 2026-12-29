@@ -12,13 +12,13 @@ import { mountSpaceView } from "./space-view";
 import { uiNext } from "./ui-flag";
 import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
-import { askFrame, mountFile, renamedElsewhere } from "./files";
+import { askFrame, goAlong, mountFile, renamedElsewhere } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
 import { cloudVersions, hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
-import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, shownHost } from "./pane";
+import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, saveDownload, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
 import { FILES } from "./home";
@@ -104,8 +104,9 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       agentName,
       running: (on) => ranOrStopped(h, on),
       kernel: kernelChanged,
-      notice: (text) => toastKept(text),
+      notice: (text, rescue) => (rescue ? toastKept(text, () => saveDownload(rescue), "Download a copy") : toastKept(text)),
       missing: () => (bringing() ? `${path.split("/").pop()} isn't in this browser yet. It opens here once it has come from your My files.` : null),
+      ...(bh ? { along: (from: string, to: string) => goAlong(h, from, to) } : {}),
       ...(bh ? { open: (to: string) => void openAddress(placeAddress(locations().find((l) => l.id === "browser")!, to)!) } : {}),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
@@ -121,6 +122,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (bh) {
       h.settle = nb.settle;
       h.stay = nb.stay;
+      h.along = nb.along;
+      h.goesAlong = nb.goesAlong;
       h.moved = (path) => {
         if (!nb.moved(path)) return false;
         const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
@@ -257,7 +260,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
-    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el));
+    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el), (from, to) => renamedElsewhere(h, from, to));
     h.leave = f.leave;
     h.unsaved = f.unsaved;
     h.copy = f.text;
@@ -265,6 +268,13 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
+    h.goesAlong = () => !!bh && !h.el.inert && f.goesAlong();
+    // (moved by the person, in Files: it's opened anew there, once what was typed is written)
+    h.moved = (to) => {
+      if (!bh || h.el.inert || !f.moved(to)) return false;
+      bh.moved(to, placeAddress(locations().find((l) => l.id === "browser")!, to));
+      return true;
+    };
     keepFocus();
     return;
   }

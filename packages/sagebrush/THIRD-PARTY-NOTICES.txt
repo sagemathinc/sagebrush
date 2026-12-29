@@ -11215,7 +11215,7 @@ limitations under the License.
 
 == JavaScript packages in the notebook page's bundles (22) ==
 
-(from web/js-dependencies.json b92e9cd1f45800a7)
+(from web/js-dependencies.json caffc48a6b9e9312)
 
 @cocalc/diff-match-patch 1.1.1: Apache-2.0 (in TimeTravel)
 @isomorphic-git/idb-keyval 3.3.2: Apache-2.0 (in Push to GitHub's worker)
@@ -11234,7 +11234,7 @@ just-debounce-it 3.2.0: MIT (in Push to GitHub's worker)
 just-once 2.2.0: MIT (in Push to GitHub's worker)
 katex 0.19.0: MIT (in KaTeX's stylesheet and fonts (copied), math, the atlas)
 lru-cache 11.2.4: BlueOak-1.0.0 (in TimeTravel) [vendored by another package; license text from 11.5.3]
-marked 18.0.14: MIT (in the Agents page's open models (agents/open-models.js), the LaTeX editor (sagebrush-latex-frame.js), the board, the notebook component, the notebook page, the shared collection page)
+marked 18.0.14: MIT (in the LaTeX editor (sagebrush-latex-frame.js), the board, the notebook component, the notebook page, the shared collection page)
 mathjax-full 3.2.2: Apache-2.0 (in the command line's board render (math))
 pako 1.0.11: (MIT AND Zlib) (in MAT v5 compression, Push to GitHub's worker)
 patchflow 0.16.0: MIT (in TimeTravel, the board, the notebook page)
