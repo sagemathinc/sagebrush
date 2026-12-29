@@ -48,6 +48,19 @@ try {
   await P.until(`document.querySelector('#help pre')?.textContent.includes('--origin')`, 30000).catch(() => {});
   const shown = await P.ev(`document.querySelector('#help pre').textContent`);
   ok(/^npx -y https:\/\/github\.com\/sagemathinc\/sagebrush-agent\/releases\/download\/v(\d+\.\d+\.\d+)\/sagebrush-agent-\1\.tgz$/.test(line ?? "") && shown === `${line} --origin ${site}`, "the page on a local server: the release's line from its HTML, with --origin and the page's own origin", { line, shown });
+  // The standalone Connect page has its own script. Read back what Copy actually put on the clipboard.
+  await Br.send("Browser.grantPermissions", { origin: site, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
+  await P.open(`${site}/agents/connect/`);
+  await P.until(`!!document.querySelector("#chat button.copy:not([hidden])")`);
+  const command = await P.ev(`(() => {
+    const chat = document.querySelector("#chat");
+    chat.open = true;
+    return chat.querySelector(".cmd pre").textContent;
+  })()`);
+  await P.ev(`document.querySelector("#chat button.copy:not([hidden])").click()`);
+  await P.until(`document.querySelector("#chat button.copy").textContent === "Copied"`);
+  const copied = await P.ev("navigator.clipboard.readText()");
+  ok(command === shown && copied === shown, "Connect shows and copies the same command as Help, including the local origin", { command, shown, matches: copied === command });
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
