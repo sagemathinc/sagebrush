@@ -1382,7 +1382,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     const added = got && "id" in got ? got.id : undefined;
     if (added) await openOn(l);
     // (another key: what was ticked or cleared of that model and isn't saved is as it was)
-    settings(id, added ? { ...c, model: added } : c, got && "no" in got ? got.no : "", added && added !== other?.id ? {} : may);
+    settings(id, added ? { ...c, ...withModel(l, c, added) } : c, got && "no" in got ? got.no : "", added && added !== other?.id ? {} : may);
   };
   draw();
   // (what the host says of it by itself, too)
@@ -1429,21 +1429,27 @@ function levelRows(l: Live, c: Choice): { rows: Row[]; now: string } {
   const known = effortsOf(l, c.agent, c.model ?? ""), all = c.effort && !known.includes(c.effort) ? [...known, c.effort] : known, level = levelOf(l, c.agent, c.model);
   return { rows: all.length ? rows(all.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default") : [], now: rowOf(c.effort, level) };
 }
+/** Whether that model has this thinking level, as far as its host has said what it has. */
+const takes = (l: Live, a: AgentKind, model: string | undefined, effort: string) => !(a === "open" ? l.open?.models.some((m) => m.id === model) : l.models) || effortsOf(l, a, model ?? "").includes(effort);
 /** Another model, with the thinking level as it was if the new one has it. */
-const withModel = (l: Live, c: Choice, model: string) => ({ model: model || undefined, effort: c.effort && (l.models || c.agent === "open") && !effortsOf(l, c.agent, model).includes(c.effort) ? undefined : c.effort });
+const withModel = (l: Live, c: Choice, model: string) => ({ model: model || undefined, effort: c.effort && !takes(l, c.agent, model, c.effort) ? undefined : c.effort });
+/** Another thinking level; words, if the model that it's on by now hasn't got it. */
+const withLevel = (l: Live, c: Choice, effort: string) => (effort && effort !== c.effort && !takes(l, c.agent, c.model, effort) ? `${runsThere(l, c).model || "its model"} has no thinking level "${effort}": choose again` : { effort: effort || undefined });
 /** A model or a thinking level chosen in that menu for its `agent`, at once: kept with a chat that isn't made there yet, else
  *  its host's, worked out from what it has there once the choices before it are done. */
-async function chooseNow(chat: string, agent: AgentKind, what: (l: Live, c: Choice) => Partial<Choice>) {
+async function chooseNow(chat: string, agent: AgentKind, what: (l: Live, c: Choice) => Partial<Choice> | string) {
   const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
   if (dr?.making) { toast(beingMade(l, dr), 6000); return; }
-  if (dr) { if (dr.choice.agent !== agent) return; dr.choice = { ...dr.choice, ...what(l, dr.choice) }; keepDrafts(); keepChoice(dr.host, dr.choice); redraw(); return; }
+  if (dr) { if (dr.choice.agent !== agent) return; const w = what(l, dr.choice); if (typeof w === "string") { toast(`Not changed: ${w}`, 6000); return; } dr.choice = { ...dr.choice, ...w }; keepDrafts(); keepChoice(dr.host, dr.choice); redraw(); return; }
   const no = await l.chats.choose(id, async () => {
     if (!(await ensure(l))) return "";
     const s = summaryOf(id);
     if (!s) return "the chat isn't there any more";
     if (s.agent !== agent) return "its agent changed: choose again";
-    const has: Choice = { agent, model: s.model, effort: s.effort }, change = Object.fromEntries(Object.entries(what(l, has)).map(([k, v]) => [k, v ?? ""]).filter(([k, v]) => v !== (has[k as "model" | "effort"] ?? "")));
+    const has: Choice = { agent, model: s.model, effort: s.effort }, w = what(l, has);
+    if (typeof w === "string") return w;
+    const change = Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v ?? ""]).filter(([k, v]) => v !== (has[k as "model" | "effort"] ?? "")));
     return Object.keys(change).length ? l.chats.set(id, change) : null;
   });
   if (no) toast(`Not changed: ${no}`, 6000);
@@ -1460,14 +1466,14 @@ function lineMenuOf(chat: string) {
     if (!got || l.forgotten.signal.aborted) return;
     if ("no" in got) { toast(got.no, 8000); return; }
     await openOn(l);
-    await chooseNow(id, "open", () => ({ model: got.id }));
+    await chooseNow(id, "open", (l, c) => withModel(l, c, got.id));
   };
   // (of this chat, on this agent, and not while it's being made: else it closes, and nothing in it counts)
   const still = () => { const d = drafts.get(chat); return state.current === chat && !d?.making && (d ? d.choice.agent : summaryOf(nowId(chat))?.agent) === c.agent; };
   lineMenu(() => (still() ? lineOf($("#agent-opts"), chat) : null), [
     { title: "Model", rows: models.rows.filter((r) => !open || r.v).map((r) => ({ t: r.t, on: r.v === models.now, run: () => void chooseNow(id, c.agent, (l, c) => withModel(l, c, r.v)) })) },
     { rows: open ? [{ t: "Add another model…", run: () => void add() }] : [] },
-    { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, c.agent, () => ({ effort: r.v || undefined })) })) },
+    { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, c.agent, (l, c) => withLevel(l, c, r.v)) })) },
     { rows: [{ t: open ? "Model settings…" : "Agent and model…", run: () => settings(id) }] },
   ], dr ? "" : "A change takes effect at its next turn.");
 }

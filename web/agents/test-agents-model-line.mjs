@@ -41,8 +41,8 @@ const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), asked = [];
 let slow = false;
 const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (new URL(req.url).pathname.endsWith("/key")) return Response.json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5, expires_at: null } });
-  // (its catalogue, asked without a key: two that can be told how much to think)
-  if (req.method === "GET") return Response.json({ data: ["a", "b"].map((x) => ({ id: `tiny/deep-${x}`, context_length: 32768, supported_parameters: ["tools", "reasoning"], reasoning: { supported_efforts: ["none", "low", "high", "max"] } })) });
+  // (its catalogue, asked without a key: three that can be told how much to think)
+  if (req.method === "GET") return Response.json({ data: ["a", "b", "c"].map((x) => ({ id: `tiny/deep-${x}`, context_length: 32768, supported_parameters: ["tools", "reasoning"], reasoning: { supported_efforts: x === "c" ? ["none", "high"] : ["none", "low", "high", "max"] } })) });
   asked.push(await req.json());
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   if (slow) await sleep(4000);
@@ -227,13 +227,19 @@ try {
   ok("ML-made", /haiku/.test(meta(fresh.id).model ?? ""), "…and once it's made, a choice counts", [fresh?.id, fresh && meta(fresh.id).model, await line()]);
 
   // ---- open models that can be told how much to think
-  const deepA = add("tiny/deep-a", "Deep A"), deepB = add("tiny/deep-b", "Deep B"), deep = make("open", "deep", { model: deepA });
-  await settled(() => H.models.list().filter((m) => m.levels?.length === 4).length === 2);
+  const deepA = add("tiny/deep-a", "Deep A"), deepB = add("tiny/deep-b", "Deep B"), deepC = add("tiny/deep-c", "Deep C"), deep = make("open", "deep", { model: deepA });
+  await settled(() => H.models.list().filter((m) => m.levels?.length).length === 3);
   await go(`${origin}/agents/?speed=20&n=deep&chat=${deep}`); await lineIs("/^Deep A/", 15000); await sleep(500); await openMenu(); const m4 = await menu();
   ok("ML-levels", ["none", "low", "* high (default)", "max"].every((x) => m4?.rows.includes(x)) && await lineIs("/ · high$/"), "an open model's thinking levels are offered, the one that runs marked", [m4, await line()]);
   await item("low"); await settled(() => meta(deep).effort === "low"); await openMenu(); await item("Deep B"); await settled(() => meta(deep).model === deepB);
   const r6 = await turn(deep, "Think a little");
   ok("ML-levels-kept", meta(deep).model === deepB && meta(deep).effort === "low" && r6[0]?.model === "tiny/deep-b" && r6[0].reasoning?.effort === "low" && await lineIs("/^Deep B.* low$/"), "another model that has the level chosen keeps it, and the next turn has it", [meta(deep), r6[0]?.reasoning, await line()]);
+
+  // (a level chosen while the menu is still the last model's, and the new one hasn't got it)
+  await lag(850); await openMenu(); await item("Deep C"); await openMenu(); await item("low");
+  const no6 = await seen(`/^Not changed: Deep C.* has no thinking level "low": choose again$/.test(document.querySelector("#toast")?.innerText ?? "")`, 8000); await lag(0); await sleep(500);
+  const r7 = await turn(deep, "Think again");
+  ok("ML-level-gone", no6 && meta(deep).model === deepC && meta(deep).effort !== "low" && r7[0]?.model === "tiny/deep-c" && r7[0].reasoning?.effort === "high" && await lineIs("/^Deep C.* high$/"), "a level the new model hasn't got: refused in words, and the line says what the next turn has", [no6, meta(deep), r7[0]?.reasoning, await line(), await ev(`document.querySelector("#toast")?.innerText`)]);
 
   // ---- a direct link to a chat, the page's sizes kept of another: the message box stays where it is as the line comes
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
