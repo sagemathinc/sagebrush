@@ -1451,7 +1451,7 @@ function makeKernel(owner) {
       if (m.fsAsk !== undefined) {
         const a = m.fsAsk, sender_ = sender, g = gens.get(sender);
         let settled = false;
-        const reply = (policy) => { if (settled) return; settled = true; k.answerAsk(m, sender_, policy); };
+        const reply = (policy, declined) => { if (settled) return; settled = true; k.answerAsk(m, sender_, policy, declined); };
         const live = () => owner !== null && owner === current.id && sender_ === k.worker && g === gen && a.epoch === epoch && k.askLive(m);
         if (!live() || !fsCanon(a.path) || /^\/(tmp|\$pyjs)(\/|$)/.test(a.path)) { reply(null); return true; }
         // (the tests' switch: refused at once, the prompt saying to run again, as where the run can't wait)
@@ -3117,11 +3117,12 @@ const filesBarEl = $("#filesbar");
 // (the prompt's request, while it is open: its document, interpreter generation, target, the folder it offers and the
 // document's trees when it opened; an answer counts only for that same request, still current)
 let fbReq = null, fbSeq = 0;
-function filesBar(on) {
+// (`declined`: the person closed it unanswered, so nothing after the run that asked is run)
+function filesBar(on, declined = false) {
   if (on) return; // (a refusal without a path: nothing more to say than the refusal itself)
   // (a change waiting on this prompt, not answered by one of its buttons: no. Every way the prompt closes comes here:
   // Esc, OK, another notebook shown, a new interpreter, a Stop, any change of the permissions)
-  if (fbReq?.ask && !fbReq.ask.claimed) { fbReq.ask.claimed = true; fbReq.ask.reply(null); }
+  if (fbReq?.ask && !fbReq.ask.claimed) { fbReq.ask.claimed = true; if (declined) fbReq.ask.decline(); else fbReq.ask.reply(null); }
   fbReq = null;
   if (filesBarEl.open) filesBarEl.close();
   filesBarEl.hidden = true;
@@ -3129,8 +3130,8 @@ function filesBar(on) {
 // (OK, Esc (the dialog's cancel), or the browser closing it: closed unanswered; a queued close event from an earlier
 // close is ignored once the prompt is open again)
 $("#fbok").addEventListener("click", () => filesBar(false));
-filesBarEl.addEventListener("cancel", (e) => { e.preventDefault(); filesBar(false); });
-filesBarEl.addEventListener("close", () => { if (!filesBarEl.open && !filesBarEl.hidden) filesBar(false); });
+filesBarEl.addEventListener("cancel", (e) => { e.preventDefault(); filesBar(false, true); });
+filesBarEl.addEventListener("close", () => { if (!filesBarEl.open && !filesBarEl.hidden) filesBar(false, true); });
 // (where the workspace is, said in the prompt: in the app, its folder on disk (disk.rs disk_where), read once; in a
 // browser, this browser's own storage)
 let wsFolder = null;
@@ -3165,6 +3166,8 @@ const FS_DOING = {
   mkdir: ["create the folder", "create it"], unlink: ["delete", "delete it"], rmdir: ["delete the folder", "delete it"],
   rename: ["move or rename", "make the change"],
 };
+// (what is said beside the cells that a refused change ends: WorkerKernel.endRuns)
+const notAllowed = (name) => `not run: the change to ${name} wasn't allowed`;
 // (`ask`: the change waits on this prompt (web/worker.ts fsAsk): {key, live(), reply(policy | null), widen(folder, once),
 // grant(f): f, the Allow's own grant, made without ending this request}; answered
 // once, by an Allow there (the policy widenFor gives) or no, and the change then goes ahead or is refused in that run.
@@ -3184,19 +3187,23 @@ function filesPrompt(doc, generation, path, changed, what, ask = null, where = w
     // (the dialog itself takes the focus, not a button: an Enter meant for the cell answers nothing)
     filesBarEl.focus();
   };
-  const name = path.slice(path.lastIndexOf("/") + 1);
+  const name = path.slice(path.lastIndexOf("/") + 1), why = notAllowed(shown(name));
+  // (a run that can't wait here was refused already: it ends as the prompt comes, before the cells after it. One refused
+  // only as it was to be kept, later, names no `what`: the run that made it may be over, and none ends)
+  const end = () => { if (ask) ask.reply(null, why); else if (what !== undefined) kernels.get(doc)?.kernel.endRuns?.(why); };
   // (allowed now, but not for this interpreter: a widening waits for the next Run, which restarts it)
   if (changed || now.some((t) => coversW(t, path))) {
     // (allowed already, but not in this interpreter: that widening waits for the next Run, as every other)
-    ask?.reply(null);
+    end();
     fbReq = { open: false };
     return say(changed ? "This notebook's permissions changed while it ran. Run the cell again." : `This change to ${shown(name)} is allowed now. Run the cell again to ${done} (the notebook's variables are cleared).`, ["fbok"]);
   }
   if (perms.deniedWrite(doc, path)) { ask?.reply(null); return; } // (Don't allow: silent for the rest of the session)
   // (the app's grants set aside while its permissions file can't be read: refused, saying why, nothing to allow)
   if (perms.suspended()) { ask?.reply(null); fbReq = { open: false }; return say(perms.suspended(), ["fbok"]); }
-  const req = { open: true, id: ++fbSeq, doc, generation, path, folder, trees: now.join("\n"), rev: revOf(doc), armedAt: performance.now() + FB_ARM, pressed: null, ask: ask ? { ...ask, claimed: false } : null };
+  const req = { open: true, id: ++fbSeq, doc, generation, path, folder, trees: now.join("\n"), rev: revOf(doc), armedAt: performance.now() + FB_ARM, pressed: null, ask: ask ? { ...ask, claimed: false, why, decline() { ask.reply(null, this.why); statusEl.textContent = `Not allowed: ${shown(name)} stays as it is, and nothing after this cell is run`; } } : null };
   fbReq = req;
+  if (!ask) end();
   if (folder === "/") return say(`This notebook is trying to ${doing} ${shown(name)} at the top of ${where("/")}. To allow that, use File > Permissions…`, ["fbperms", "fbdeny"]);
   $("#fballow").textContent = `Allow in ${shown(folder)}`;
   // (waiting: an Allow lets this run go on; refused already: the cell runs again to make the change)
@@ -3228,7 +3235,7 @@ for (const id of ["fballow", "fbonce", "fbdeny", "fbperms"]) {
     req.pressed = null;
     if (!fbCurrent(req)) { filesBar(false); return; }
     req.open = false;
-    if (id === "fbperms") { filesBar(false); showPerms(); return; }
+    if (id === "fbperms") { filesBar(false, true); showPerms(); return; }
     // (a waiting change: this press answers it, after the grant is made; the grant's own change of the permissions
     // closes the prompt without answering it no)
     const ask = req.ask;
@@ -3242,7 +3249,8 @@ for (const id of ["fballow", "fbonce", "fbdeny", "fbperms"]) {
     if (ask) {
       // (still this request's interpreter and generation, its permissions as just given: widened, and answered with that)
       const pol = ok && id !== "fbdeny" && fbCurrentAfterGrant(req) ? ask.widen(req.folder, id === "fbonce") : null;
-      ask.reply(pol);
+      if (id === "fbdeny") ask.decline();
+      else ask.reply(pol, ask.why);
       if (!ok) statusEl.textContent = "This browser couldn't keep that choice";
       else if (id !== "fbdeny" && !pol) statusEl.textContent = `Allowed in ${req.folder}: run the cell again to make the change`;
       return;
