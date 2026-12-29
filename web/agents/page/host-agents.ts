@@ -1001,8 +1001,9 @@ function keepChoice(host: string, { mode: _, folder: __, kept: ___, install: ___
 const thereOf = (l: Live): There => { const f = factsOf(l.link); return { program: (a) => f.program(a), models: l.open?.models ?? null }; };
 /** How what's chosen stands on its host: ready, or what it lacks. */
 const standing = (l: Live | undefined, c: { agent: AgentKind; model?: string }): Standing => (l ? standingOf(thereOf(l), c) : { lacks: null });
-/** Whose sign-in Claude Code or Codex has there: the account, or how many there are to run on; "" when none, or not known. */
-const signedAs = (l: Live | undefined, agent: AgentKind): string => { const its = l && agent !== "open" ? factsOf(l.link).program(agent)?.accounts.filter((a) => a.signedIn) ?? [] : []; return its.length > 1 ? `${its.length} accounts` : its[0]?.who ?? ""; };
+/** Whose sign-in Claude Code or Codex has there: the account (by the name it was added under, when the program doesn't say
+ *  whose), or how many there are to run on; "" when none, or not known. */
+const signedAs = (l: Live | undefined, agent: AgentKind): string => { const its = l && agent !== "open" ? factsOf(l.link).program(agent)?.accounts.filter((a) => a.signedIn) ?? [] : []; return its.length > 1 ? `${its.length} accounts` : its[0]?.who || (its[0] && its[0].id !== "default" ? its[0].id : ""); };
 /** …and which one to sign in, when it's there and none is (one that the host itself can't sign in: undefined). */
 const toSignIn = (l: Live | undefined, agent: AgentKind) => { const p = l && agent !== "open" && standing(l, { agent }).lacks === "sign-in" ? factsOf(l.link).program(agent) : null; return p?.managed && hooks.hostSignIn ? { agent: p.agent, id: p.accounts[0].id } : undefined; };
 const offer = (l: Live | undefined): Choice => (l ? offerOf(thereOf(l), lastChoice(l.record.id), l.chats.chats) : { agent: "claude" });
@@ -1798,7 +1799,7 @@ const hostAgents: import("./state").HostAgents = {
   here: (id) => drafts.get(id)?.thread ?? hostOf(id)?.chats.thread(id) ?? null,
   ids: () => [...drafts.keys(), ...[...live.values()].flatMap((l) => l.chats.chats).sort((a, b) => b.updated - a.updated).map((c) => c.id)],
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name, ...(c.turn ? { turn: c.turn } : {}) })) : [])),
-  signIn(id, which) { const l = hostOf(id); if (l) hooks.hostSignIn?.(l.record, which, () => {}); },
+  signIn(chat, which) { const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id); if (l) hooks.hostSignIn?.(l.record, which, () => {}); },
   async retry(id, turn) {
     const l = hostOf(id);
     if (!l) return;
