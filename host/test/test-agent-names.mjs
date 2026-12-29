@@ -128,6 +128,15 @@ const SB = "crew-a", CC = "crew-c";
   }
 }
 
+{ // ================= a host with many chats from before, as it first comes up
+  const dir = join(home, "many"), ids = Array.from({ length: 1500 }, (_, i) => `c${String(i).padStart(15, "0")}`); mkdirSync(dir);
+  let reads = 0; const keys = Array.from({ length: 40 }, (_, i) => `key-${i}-0123456789abcdef`), begun = performance.now();
+  const M = openMessages({ dir, chats: { ids: () => ids, get: (c) => ({ meta: { title: "Chat", created: ids.indexOf(c) }, queue: () => [] }), exists: () => true, titleOf: (c) => (Number(c.slice(-1)) % 2 ? "Another chat" : `Chat ${c}`), send: () => "sent", messageState: () => null, became: () => null }, known: () => { reads++; return keys; }, retryMs: 3_600_000 });
+  ok(new Set(M.directory().map((x) => x.handle)).size === 1500 && reads < 10, "each of 1,500 has a name of its own, and the keys the host knows aren't read again for each", [reads, Math.round(performance.now() - begun)]);
+  console.log(`     (${Math.round(performance.now() - begun)} ms)`);
+  M.stop?.();
+}
+
 // ================= the whole host: a handoff, and an instruction of the person's, are kept for the agent they were for
 const H = startHost({ dir: join(home, "state"), name: "lite", work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
 try {
