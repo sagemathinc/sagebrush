@@ -8,7 +8,7 @@ import "../../web/own-home.mjs";
 import { execSync } from "node:child_process";
 import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
+import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING, MARKS_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
 import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, CUT_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
@@ -1124,7 +1124,13 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const o3 = offered(seen.at(-1).body);
   ok(on2.warnings.includes(GH_WARNING) && on2.warnings.length === 3 && o3.includes("gh_peek") && !o3.includes("odd_peek") && !o3.includes("untagged_peek"), "ghReads on: the gh tools offered; a tool with an unknown reach, or none said (no uses), is never offered, whatever is on", o3);
   ok(H.tools.names().includes("untagged_peek") && H.tools.list().some((t) => t.name === "untagged_peek"), "(Claude Code and Codex still get every tool: the MCP list is unchanged)");
-  H.models.set(m.id, { readChats: false, ghReads: false, run: false });
+  // (their bookmarks and history: a switch of its own, whatever else is on)
+  const on3 = H.models.set(m.id, { readMarks: true, readChats: false, ghReads: false, run: false });
+  H.chats.send(id, { id: "re4", text: "what did I bookmark?" });
+  ok(await until(() => finished(L).length === 4), "(readMarks on, the others off)");
+  const o4 = offered(seen.at(-1).body);
+  ok(on2.readMarks === false && ![o1, o2, o3].some((o) => o.includes("find_bookmark")) && on3.readMarks === true && on3.warnings.join() === MARKS_WARNING && o4.includes("find_bookmark") && !o4.includes("chat_peek"), "find_bookmark: only with readMarks on, off at first, with its warning", { o4, w: on3.warnings });
+  H.models.set(m.id, { readMarks: false });
 }
 {
   // (what an open model reads goes to its provider: no private note, by itself or through the tools; and it's told only

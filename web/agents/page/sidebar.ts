@@ -6,7 +6,7 @@ import { dropDraft } from "./drafts";
 import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
 import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
-import { boardPlace, fileMode, showChat } from "./home";
+import { fileMode, overPlace, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { forgetPlacesOf } from "./may-use";
@@ -169,7 +169,7 @@ const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.ou
 /** The browser tab's name: the chat shown, so several tabs of the page can be told apart. */
 export function sayTitle() {
   const was = document.documentElement.dataset.title ??= document.title;
-  const name = boardPlace.on ? "Board" : fileMode ? "" : current().title;
+  const name = overPlace()?.title ?? (fileMode ? "" : current().title);
   const title = name ? `${name} · Sagebrush` : was;
   if (document.title !== title) document.title = title;
 }

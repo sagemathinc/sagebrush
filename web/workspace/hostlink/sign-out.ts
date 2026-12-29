@@ -353,16 +353,39 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
   } catch { done(false); }
 }), 3000, false);
 
+const localOnly = (x: Copied) => !x.from && !x.there && !x.rec?.data?.linked;
+/** What was opened here, noted by itself: nobody is asked about that. (That they removed something of it is a change.) */
+const onlySeen = (x: Copied) => x.rec?.kind === "seen" && Array.isArray(x.rec.data?.items) && !x.rec.data.items.some((y) => y?.kind === "gone");
+
 /** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
  *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
  *  or can't read what it has; then the person is asked too. (Not that a host works with the others: this page said that by
  *  itself, and says it again.) */
-export const onlyHere = (): Promise<boolean | null> => anyKept((x) => !x.from && !x.there && !x.rec?.data?.linked);
+export const onlyHere = (): Promise<boolean | null> => anyKept((x) => localOnly(x) && !onlySeen(x));
+
+/** What an explicit sign-out would lose. Count across all batches in one read, without keeping any titles or text.
+ *  The copy replaces old marks (global/copy.ts, tidy). Count a bookmark once per address, and an unsent removal
+ *  as a change, not a bookmark. If the read stops, don't show a partial count. */
+export async function lossAtSignOut(): Promise<{ bookmarks: number; other: boolean } | null> {
+  const marks = new Set<string>();
+  let other = false;
+  const how = await through("readonly", (rows) => {
+    for (const x of rows) {
+      if (!localOnly(x)) continue;
+      if (x.rec?.kind === "mark" && !x.rec.data?.gone) marks.add(x.rec.of ?? x.id);
+      else if (onlySeen(x)) continue;
+      else other = true;
+    }
+    return true;
+  });
+  return how === "stopped" ? null : { bookmarks: marks.size, other };
+}
+
 /** Whether this browser has any of what all the person's agents share (which hosts work together isn't that). Null: as above. */
 export const copyKept = (): Promise<boolean | null> => anyKept((x) => x.rec?.kind !== "host");
 /** Made without its tables, as a page before this one could leave it: it holds nothing, and nothing can be kept in it. */
 const hollow = (db: IDBDatabase): boolean => !db.objectStoreNames.contains("records");
-type Copied = { id: string; from?: unknown; there?: unknown; rec?: { kind?: unknown; data?: { linked?: unknown } } };
+type Copied = { id: string; from?: unknown; there?: unknown; rec?: { kind?: unknown; of?: string; data?: { linked?: unknown; gone?: unknown; items?: { kind?: unknown }[] } } };
 /** The copy's records, gone through a lot at a time (a full one is 20,000): `lot` is given each, and whether it's the first, and
  *  says whether to go on. To change them, each lot is a transaction of its own, so nobody waits long for theirs, and what's
  *  done stays done where the rest isn't. "none": there is no copy. "stopped": the browser gave no answer for 3 s, or can't
@@ -417,7 +440,7 @@ const anyKept = async (is: (x: Copied) => unknown): Promise<boolean | null> => {
  *  time goes on with. With them goes what this browser's chats were told of the board. */
 const keepOnlyHere = async (turn: AbortSignal): Promise<boolean> => (await through("readwrite", (l, t, first) => {
   if (first) t.objectStore("meta").delete("told");
-  for (const x of l) if (x.from || x.there || x.rec?.data?.linked) t.objectStore("records").delete(x.id);
+  for (const x of l) if (!localOnly(x)) t.objectStore("records").delete(x.id);
   return true;
 }, turn)) !== "stopped";
 

@@ -8,6 +8,7 @@ import type { DownloadFile } from "../notebook-whole";
 import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
 import { icon as panelIcon } from "../../workspace/files-toggle";
+import { fileMark } from "./bookmark-files";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import type { Leaving } from "../../workspace/my-files";
@@ -614,7 +615,7 @@ export function renderArtifacts(liveOnly = false) {
     const openLink = `<a class="open-full${localNotebook ? " notebook-link" : ""}" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>`;
     head.innerHTML = uiNext()
       ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
-        `<div class="tabs">${tabs}</div>` +
+        `<div class="tabs">${tabs}</div><span id="mark-file"></span>` +
         (localNotebook ? openLink : "") +
         (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
         `<button class="icon" id="close" title="Close">✕</button>`
@@ -624,6 +625,8 @@ export function renderArtifacts(liveOnly = false) {
         `<button class="icon" id="copy" title="Copy">⧉</button>` +
         full +
         `<button class="icon" id="close" title="Close">✕</button>`;
+    const mark = head.querySelector("#mark-file"), markB = mark && fileMark(a);
+    if (markB) mark.replaceWith(markB); else mark?.remove();
     const bar = head.querySelector<HTMLElement>(".tabs"), shown = bar?.querySelector<HTMLElement>(".tab-wrap.on");
     if (bar && shown && bar.scrollWidth > bar.clientWidth) {
       const from = shown.offsetLeft - bar.offsetLeft;

@@ -19,6 +19,7 @@
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -90,6 +91,8 @@ import { keptNote } from "./board/kept.ts";
 import { type Board, openBoard } from "./board/store.ts";
 import { openPerson } from "./board/person.ts";
 import { registerBoardTools } from "./tools/board-tools.ts";
+import { registerFindBookmark } from "./tools/find-bookmark.ts";
+import { marksIn, seenIn } from "./global/marks.ts";
 import { registerBoardVerbs } from "./verbs/board.ts";
 import { openXchat, type Xchat } from "./xchat/xchat.ts";
 import { registerXchatTools } from "./tools/xchat-tools.ts";
@@ -435,6 +438,7 @@ export function startHost(o: HostOptions) {
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, index: () => (chatIndex?.ready ? chatIndex : null), handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log, word: (link, reader) => word.look(link, [reader]) });
     registerXchatTools(tools, xchat, mayRead);
+    registerFindBookmark(tools, () => ({ marks: marksIn(global.all(), Date.now()), seen: seenIn(global.all(), Date.now(), (to) => createHash("sha256").update(to).digest("hex").slice(0, 32)) }));
     registerXchatVerbs(verbs, xchat);
     memory.onChange((note) => transport?.notify("memory.note", { note: memory.shown(note) }));
     // (at once, then what comes within a moment together: a page's thousands aren't as many messages)

@@ -362,10 +362,10 @@
   /* (its Copy, Copy link and Remember in a line of their own under it: over it they hid a short message's words. The line is the
      message's own space, so the pointer on its way there doesn't leave it; and where they always show, they stay clear
      of the answer's Copy) */
-  .user:has(> .copy-msg) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; justify-items: end; margin-bottom: 0; }
+  .user:has(> .copy-msg) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; justify-items: end; margin-bottom: 0; }
   .user > * { grid-column: 1 / -1; }
   .user > .copy-msg { position: static; grid-column: 4; order: 3; margin: 3px 0 0 6px; }
-  .user > .remember-msg { grid-column: 3; order: 2; } .user > .link-msg { grid-column: 2; order: 1; }
+  .user > .remember-msg { grid-column: 3; order: 2; } .user > .link-msg { grid-column: 2; order: 1; } .user > .mark-msg { grid-column: 5; order: 4; margin-left: 2px; }
   @media (hover: none) { .user:has(> .copy-msg) { margin-bottom: 6px; } }
   .user.note .bubble { background: transparent; border: 1px dashed #c9c5b8; }
   .user.queued .bubble { opacity: .75; }
@@ -377,6 +377,7 @@
   .who { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
   .who-info { font-size: 12px; color: var(--muted); margin: -4px 0 6px 31px; }
   span.who-info { margin: 0; font-weight: 400; min-width: 0; overflow-wrap: anywhere; } body.ui-next .who { flex-wrap: wrap; } /* (a long id on a phone) */
+  body.ui-next .turn:has(> .copy-msg) > .who { padding-right: 84px; } body.ui-next .turn:has(> .link-msg) > .who { padding-right: 154px; } /* (room for its Copy, bookmark and Copy link, which lie over this line) */
   .avatar { color: var(--accent); font-size: 16px; }
   .demo { font-weight: 400; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 0 6px; }
   .msg { margin: 6px 0 10px; }
@@ -860,7 +861,7 @@
   body.ui-next nav.side #side-files .sec-b { contain: size; }
   /* (Search chats open: the sidebar is its results', all but the account at the foot; closed, it's as it was) */
   body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) { flex: 1 1 0; max-height: none; }
-  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) #new, body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) ~ :is(button, .side-split, .side-sec) { display: none; }
+  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) #new, body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) ~ :is(#side-places, .side-split, .side-sec) { display: none; }
   body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */
@@ -1203,15 +1204,17 @@
   .hnb-warn { background: #fff4e5; color: #5c3b00; border: 1px solid #f0b46a; border-radius: 8px; padding: 8px 10px; margin: 6px 0; position: sticky; bottom: 8px; z-index: 6; box-shadow: 0 2px 10px rgba(0,0,0,.12); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
   /* ==== end of the next UI's file views ==== */
   /* the message board (page/board.ts; its own styles come with it, board/view.ts) */
-  #side-board, #side-memory { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
-  #side-board[hidden], #side-memory[hidden], #board-page { display: none; }
-  :is(#side-board, #side-memory):hover { background: #e8e5db; }
-  #side-board.on { background: #e2ded2; color: var(--ink); }
+  #side-board, #side-memory, #side-marks { display: flex; align-items: center; gap: 7px; width: 100%; flex: none; border: 0; background: none; text-align: left; border-radius: 7px; font-size: 12px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding: 6px 8px; cursor: pointer; }
+  #side-places { display: contents; }
+  @media (max-height: 480px) { #side-places { display: flex; flex-wrap: wrap; flex: none; } #side-places > button { width: auto; flex: 1 0 auto; justify-content: center; } #side-places svg { display: none; } }
+  #side-board[hidden], #side-memory[hidden], #side-marks[hidden], #board-page, #marks-page { display: none; }
+  :is(#side-board, #side-memory, #side-marks):hover { background: #e8e5db; }
+  :is(#side-board, #side-marks).on { background: #e2ded2; color: var(--ink); }
   :is(#side-board, #side-memory) .bcount { margin-left: auto; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; line-height: 18px; text-align: center; letter-spacing: 0; }
   .bcount[hidden] { display: none; }
-  body.board-on main, body.board-on #artifacts, body.board-on #sep-pane, body.board-on #home { display: none !important; }
-  body.ui-next.board-on nav.side .brand #brand { background: none; }
-  body.board-on #board-page { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+  body:is(.board-on, .marks-on) :is(main, #artifacts, #sep-pane, #home) { display: none !important; }
+  body.ui-next:is(.board-on, .marks-on) nav.side .brand #brand { background: none; }
+  body.board-on #board-page, body.marks-on #marks-page { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
   /* what runs, and what can wake an agent (page/activity.ts; the window's own styles come with it, activity/view.ts) */
   #activity-btn { position: relative; flex: none; display: inline-grid; place-items: center; width: 30px; height: 28px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; }
   #activity-btn[hidden], .composer .row #chat-activity[hidden], #activity-strip[hidden], #activity-wakes[hidden] { display: none; }
@@ -1226,6 +1229,18 @@
   #activity-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
   .link-msg { right: 52px; }
+  /* (at the end of an answer's first line, so those that are bookmarked are found going down the edge) */
+  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .copy-msg:not(.link-msg, .mark-msg) { right: 28px; } body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .link-msg { right: 80px; }
+  /* the bookmark icon (page/bookmark-button.ts), the same everywhere; on what is bookmarked it stays, filled */
+  .mark-b { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+  .mark-b[hidden], body.no-marks .mark-b { display: none; } .mark-chat.mark-none { visibility: hidden; }
+  body.ui-next .top .mark-b { border: 0; padding: 0; background: none; } body.ui-next .top .mark-b:hover { background: light-dark(#0000000d, #ffffff11); }
+  .mark-b:hover { background: light-dark(#0000000d, #ffffff11); color: var(--ink); }
+  .mark-b[aria-pressed="true"] { color: var(--accent2); } .mark-b[aria-pressed="true"] .ic { fill: currentColor; }
+  .sbnb .cell .head .mark-cell { width: 24px; height: 20px; padding: 0; } .sbnb .cell .head .mark-cell .ic { width: 14px; height: 14px; }
+  .sbnb .cell .head .mark-cell[aria-pressed="true"] { visibility: visible; color: var(--accent2); }
+  .mark-msg.copy-msg { width: 24px; height: 22px; padding: 0; border: 0; background: var(--bg); }
+  .mark-msg.copy-msg[aria-pressed="true"] { opacity: 1; }
   /* (a touch screen, where they always show: beside an agent's name, once its turn is tapped) */
   @media (hover: none) { .turn:not(:hover) > .link-msg { opacity: 0; pointer-events: none; } }
   .msg-link { color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: #9fb8e2; text-underline-offset: 3px; border-radius: 4px; }
@@ -1266,9 +1281,9 @@
      has the theme's own colors for it (its outline stays the focus's), and one's own messages a border) */
   @media (forced-colors: active) {
     .conn, .thread .dot, .ft-dot, .twait, .asks-n, .bcount { forced-color-adjust: none; }
-    :is(.thread, #threads .asks-row, #side-board).on, .ft-row.sel { forced-color-adjust: none; background: Highlight; color: HighlightText; }
-    :is(.thread, #threads .asks-row, #side-board).on :not(.dot, .twait, .bcount, input), .ft-row.sel :not(.ft-dot, input) { color: HighlightText; }
-    :is(.thread, #threads .asks-row, #side-board).on:focus-visible, .ft-row.sel:focus-visible { outline: 2px solid HighlightText; outline-offset: -4px; }
+    :is(.thread, #threads .asks-row, #side-board, #side-marks).on, .ft-row.sel { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+    :is(.thread, #threads .asks-row, #side-board, #side-marks).on :not(.dot, .twait, .bcount, input), .ft-row.sel :not(.ft-dot, input) { color: HighlightText; }
+    :is(.thread, #threads .asks-row, #side-board, #side-marks).on:focus-visible, .ft-row.sel:focus-visible { outline: 2px solid HighlightText; outline-offset: -4px; }
     .ft-row:not(.sel):focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
     :is(.thread, .ft-row) input { forced-color-adjust: auto; }
     .user .bubble { border: 1px solid CanvasText; }
@@ -1319,7 +1334,8 @@
     body.ui-next #threads .trow .thread { min-height: 40px; } body.ui-next #threads .trow .thread-more { min-width: 40px; min-height: 40px; }
     body.ui-next #threads .thost { padding-top: 4px; padding-bottom: 0; } body.ui-next #threads .thost .thost-name { min-height: 38px; } body.ui-next #threads .tcaret { align-self: stretch; width: 28px; margin: 0 -1px 0 -10px; }
     body.ui-next #threads .thost .tnew-host { width: 40px; height: 38px; }
-    body.ui-next :is(#side-board, #side-memory):not([hidden]) { min-height: 40px; }
+    body.ui-next :is(#side-board, #side-memory, #side-marks):not([hidden]) { min-height: 40px; }
+    .mark-b:not(.mark-msg) { width: 36px; height: 36px; } .mark-msg.copy-msg { width: 32px; height: 30px; }
     .ft-row:not(.ft-status, .ft-note) { min-height: 36px; } .ft-row .ft-act.ft-more { min-width: 38px; min-height: 36px; } .ft-row .ft-caret { width: 20px; }
   }
   @media (pointer: coarse) {
@@ -1337,8 +1353,12 @@
     /* (a name longer than its row ends before the arrow, not under it) */
     body.ui-next .top #who { display: block; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; }
     body.ui-next .top > :not(#menu, #who, #who-info, #chat-close, .vh, .wordmark, .spacer) { order: 3; }
-    body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px 8px; }
+    body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px; } body.ui-next .top .top-tools { gap: 4px !important; } body.ui-next .top .mark-chat { width: 24px; }
   }
+  /* (the header's buttons keep their room, never over each other: the name gives way) */
+  @media (min-width: 481px) { body.ui-next .top .top-actions { min-width: min-content; } body.ui-next .top :is(.top-tools, .ht-open) { flex: none; } }
+  /* (between a phone and a wide window: one row, and the name gives way, not the ✕) */
+  @media (min-width: 481px) and (max-width: 900px) { body.ui-next .top { flex-wrap: nowrap; } body.ui-next .top #who { display: block; flex: 0 1 auto; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; } }
   /* (a narrow header's buttons: both rows end at the right) */
   @media (max-width: 900px) {
     body.ui-next .top .spacer { display: none; } body.ui-next .top .top-actions, body.ui-next .top .ht-open { margin-left: auto; }
@@ -1364,8 +1384,11 @@
       <div class="sec-b"><button id="new">＋ New chat</button><div id="threads"></div></div>
     </section>
     <!-- (the next UI: the message board of the person's computers, page/board.ts; there once one of them has a board) -->
+    <div id="side-places">
     <button id="side-board" type="button" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="1.8" y="2.3" width="12.4" height="11.4" rx="2"/><path d="M4.8 6h6.4M4.8 9.6h4"/></svg><span>Board</span><span class="bcount" hidden></span></button>
-    <button id="side-memory" type="button" hidden title="What your agents keep in mind, on every host"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h8v11.6l-4-3-4 3z"/></svg><span>Memory</span><span class="bcount" hidden></span></button>
+    <button id="side-memory" type="button" hidden title="What your agents keep in mind, on every host"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h8v8H4zM6.6 6.6h2.8v2.8H6.6zM6 1.8V4M10 1.8V4M6 12v2.2M10 12v2.2M1.8 6H4M1.8 10H4M12 6h2.2M12 10h2.2"/></svg><span>Memory</span><span class="bcount" hidden></span></button>
+    <button id="side-marks" type="button" hidden title="Bookmarks from this browser and your paired hosts"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.2h8v11.6l-4-3-4 3z"/></svg><span>Bookmarks</span></button>
+    </div>
     <div class="side-split" id="side-split" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize the chat list against the files" aria-controls="side-agents"></div>
     <section class="side-sec open" id="side-files">
       <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Files</button></div>
@@ -1468,6 +1491,7 @@
   <aside id="artifacts" aria-label="Artifacts"></aside>
   <!-- (the next UI's Home with no file open (A7): the files' own place, empty: what Sagebrush is, and where to start) -->
   <section id="board-page" aria-label="Board"></section>
+  <section id="marks-page" aria-label="Bookmarks"></section>
   <section id="home" data-3d aria-label="Home">
     <button id="home-side" class="sb-side-toggle" type="button" aria-controls="chats"></button>
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
