@@ -232,6 +232,12 @@ assert.deepEqual(groupRuns, [
 n++;
 ok(md.steps.filter((s) => "if" in s).length === 3, "modes: every other step runs in every part");
 
+// ---- no part's failure is let pass, in any of the four jobs
+for (const name of ["engine-native", "engine-cpython", "engine-modes", "modes"]) {
+  const job = ci.jobs[name];
+  ok(job["continue-on-error"] === undefined && job.steps.every((s) => s["continue-on-error"] === undefined), `${name}: no part's or step's failure is let pass`);
+}
+
 // ---- make test packs each part as a unit of its own: ci-local plans one run per part
 const plan = JSON.parse(execFileSync("python3", [join(root, "scripts/ci-local.py"), "--list-json"], { cwd: root, encoding: "utf8" }));
 const runs = Object.fromEntries(plan.jobs.map((j) => [j.name, j.runs]));

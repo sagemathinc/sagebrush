@@ -127,6 +127,10 @@ try {
   refused(() => pinCommit(artifact({ ...run, GITHUB_RUN_ID: "40" }), { root: repo, env: run, gh }), /not this run/, "another run's artifact: refused");
   ok(git("rev-parse", "HEAD") === sha && gitIn(remote)("rev-parse", "master") === sha && hub.calls.length === 0, "...and none of them committed, pushed or called GitHub");
 
+  // (for every row: another branch whose name ends in the pin branch's ref, at another commit; ls-remote names it first)
+  git("push", "-q", "origin", `${git("commit-tree", "HEAD^{tree}", "-m", "another branch's commit")}:refs/heads/backup/refs/heads/pins/auto`);
+  ok(git("ls-remote", "origin", "refs/heads/pins/auto").split("\t")[1].startsWith("refs/heads/backup/"), "(another branch is ls-remote's first row)");
+
   // pending pins, no pin pull request yet: the pin commit on pins/auto, a pull request from it, queued as exactly it
   const r = pinCommit(art, { root: repo, env: run, gh });
   const pin = git("rev-parse", "HEAD");

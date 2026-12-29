@@ -18,6 +18,35 @@ const { ok, done } = check("agents-global-data");
 const chat = "aaaaaaaaaaaaaaaa", G = new Set(["global", "host"]), ALL = new Set(["global"]);
 const nid = (i) => `${Date.now().toString(36)}-${i.toString(16).padStart(8, "0")}`, note = (d) => ({ kind: "fact", body: "", ...d });
 
+// A host that needs an update to take posts, in two calls: what a failure of the second can say of the first,
+// and what a full copy says when that host connects again.
+{
+  const P = await browser(), posts = Array.from({ length: 201 }, (_, i) => {
+    const n = i.toString(16).padStart(10, "0");
+    return said("post", "t" + n, { post: "p" + n, kind: "note", title: "Plan", text: "Step " + i });
+  });
+  const got = await P.copy.add(posts, "hostA");
+  let mode = "timeout", gave = [], told = [];
+  const behind = () => carry.behind("post").join(), carry = openCarry(P.copy, 60_000, () => {}, () => told.push(behind()));
+  const meet = () => carry.met({ id: "hostB", call: async (m, p) => {
+    if (mode === "old") return { error: { code: -32601, message: "no such method" } };
+    if (m !== "global.give") return { result: { ids: [] } };
+    gave.push(p.records.length);
+    if (mode === "timeout" && gave.length === 2) return { timeout: true };
+    if (mode === "room") return { result: { took: p.records.map(idOf), refused: [] } };
+    return { result: { took: [], refused: p.records.map((_, at) => mode === "full" ? { at, later: true, why: "full" } : { at, why: "not a record this version reads" }) } };
+  } });
+  await meet();
+  ok(got.took.length === 201 && gave.join() === "200,1" && behind() === "hostB" && !carry.behind("note").length && told.join() === "hostB", "a host whose version refuses the first 200 posts is named even if the next call times out", { gave, behind: behind(), told });
+  mode = "old"; await meet();
+  const old = behind() === "hostB" && carry.behind("note").includes("hostB");
+  gave = []; told = []; mode = "full"; await meet();
+  const full = behind(), during = [...told];
+  mode = "room"; await carry.flush();
+  ok(old && gave.join() === "200,1,200,1" && full === "hostB" && !during.includes("") && !behind() && told.at(-1) === "", "an updated host with no room for the posts stays named until it takes them", { old, gave, full, told });
+  carry.stop();
+}
+
 // ================= what comes after what, though its clock is ahead, and what's done when the storage is full, or a host has a lot
 {
   const P = await browser(), t = "t0000000001", first = said("post", t, { post: "p0000000001", kind: "note", text: "x", title: "Ended early" }), last = () => P.copy.of(t).at(-1).rec;

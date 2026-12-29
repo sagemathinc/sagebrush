@@ -26,8 +26,20 @@ const median = (v) => {
 // From the window's runs ([{id, created_at, jobs: [{name, conclusion, started_at, completed_at}]}]) -> durations.json's
 // object.  Only a job that succeeded, with both times, counts (a skipped job takes no time and says nothing).
 // timeouts: {job: minutes} the medians were recorded under (planTimeouts), the short tier's; timeoutsLong the long's.
+// A job's slowest run is taken from the runs that had it in the most parts of any in the window, counted in the run's own
+// job list: an undivided job's time says nothing of a part's (checks, one job of up to 2,991 s until Dec 26 2026, hid a
+// raise of its five parts' timeout from 35 to 60 minutes), nor does a pull request's that ran two of node-tests' eight.
+// (A job put back into fewer parts keeps the smaller ones' slowest until they leave the window: a raise is then seen
+// sooner, never later.)
 export function durations(runs, { window = WINDOW, now = () => new Date(), timeouts = {}, timeoutsLong = {} } = {}) {
-  const by = new Map();
+  const by = new Map(), slowest = new Map(), most = new Map();
+  // (a skipped job is listed once, whatever its matrix)
+  const parts = new Map(runs.map((r) => {
+    const names = new Map();
+    for (const name of new Set((r.jobs ?? []).filter((j) => j.conclusion !== "skipped").map((j) => j.name))) names.set(baseName(name), (names.get(baseName(name)) ?? 0) + 1);
+    for (const [n, k] of names) most.set(n, Math.max(most.get(n) ?? 0, k));
+    return [r, names];
+  }));
   for (const r of runs) {
     for (const j of r.jobs ?? []) {
       if (j.conclusion !== "success" || !j.started_at || !j.completed_at) continue;
@@ -36,6 +48,7 @@ export function durations(runs, { window = WINDOW, now = () => new Date(), timeo
       const n = baseName(j.name);
       if (!by.has(n)) by.set(n, []);
       by.get(n).push(s);
+      if (parts.get(r).get(n) === most.get(n)) slowest.set(n, Math.max(slowest.get(n) ?? 0, s));
     }
   }
   // (the slowest in whole seconds, as GitHub gives them: the plan compares a timeout with it, where a rounded minute
@@ -43,7 +56,8 @@ export function durations(runs, { window = WINDOW, now = () => new Date(), timeo
   const minutes = {}, slowest_seconds = {}, samples = {};
   for (const n of [...by.keys()].sort()) {
     minutes[n] = Math.round((median(by.get(n)) / 60) * 10) / 10;
-    slowest_seconds[n] = Math.max(...by.get(n));
+    // (none green in the most parts yet: none recorded, so a raised timeout gets no room)
+    if (slowest.has(n)) slowest_seconds[n] = slowest.get(n);
     samples[n] = by.get(n).length;
   }
   const created = runs.map((r) => r.created_at).filter(Boolean).sort();
