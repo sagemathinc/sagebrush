@@ -136,6 +136,11 @@ try {
   ok(/No setting has these words/.test(await P.ev(`${S}.innerText`)) && !(await found()).length, "HK-none: words no setting has: said");
   await enter("Escape", 27);
   ok(await P.ev(`!!${S} && ${find}.value === "" && !${S}.classList.contains("finding")`), "HK-find-escape: the first Escape leaves the search, not the window");
+  for (const text of ["notif", "Turn off notifications"]) {
+    await P.send("Input.insertText", { text });
+    ok(await P.ev(`${S}.querySelector(".set-found [role=status]")?.textContent === "Sagebrush sends no notifications."`) && !(await found()).length, `HK-notifications: “${text}” has an answer without a switch`);
+    await enter("Escape", 27);
+  }
   for (const [w, h, where] of [[390, 844, "phone"]]) { await size(w, h, true); await P.send("Input.insertText", { text: "wakes" }); ok(await P.ev(`${S}.scrollWidth <= ${S}.clientWidth && ${S}.getBoundingClientRect().bottom <= innerHeight`), `HK-find-fits: ${where}`); await shot(`${where}-find`); await size(1280, 900); }
   await P.ev(`(${S}.close(), true)`);
   await open(); await seen(`${box}?.value === "800"`);

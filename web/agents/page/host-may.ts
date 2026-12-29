@@ -6,7 +6,7 @@
 //     never markup, and characters that can't be seen, or turn text around, are shown by their code.
 import { type Approval, type HostChats, type Modes, type ShortApproval } from "../../workspace/hostlink/host-chats";
 import { HIDDEN } from "../../workspace/hostlink/hidden";
-import { choiceList, type HostUse } from "./plus-menu";
+import { choiceList, type HostUse, hostSheet } from "./plus-menu";
 import { fitLog } from "./render";
 import { state } from "./session";
 import { editor } from "./state";
@@ -19,6 +19,19 @@ export const bare = (s: string) => s.replace(UNSEEN, (c) => `⟨U+${c.codePointA
 
 /** The choices of each part of a mode ("workspace-write/on-request"), the default where nothing is chosen. */
 const partsOf = (m: Modes, mode: string | undefined) => { const ids = mode?.split("/"); return m.parts.map((p, i) => (ids ? p.choices.find((c) => c.id === ids[i]) ?? null : p.choices[0])); };
+/** The same choice the sheet shows, beside the model when this agent never asks. */
+export function showNoAsk(line: HTMLElement, chat: string, modes: Modes | undefined, mode: string | undefined, use: () => HostUse | null) {
+  const [permission, approval] = modes ? partsOf(modes, mode) : [];
+  const was = line.parentElement?.querySelector<HTMLButtonElement>(".no-ask");
+  if (permission?.id !== "bypassPermissions" && permission?.id !== "dontAsk" && approval?.id !== "never") { was?.remove(); return; }
+  const b = was ?? el("button", { type: "button", className: "no-ask", textContent: "Doesn't ask first", title: "What it may do" });
+  b.setAttribute("aria-haspopup", "dialog");
+  b.onclick = () => {
+    const choices = use();
+    if (choices) hostSheet(chat, choices, () => (b.isConnected ? b : line).focus({ preventScroll: true }));
+  };
+  if (!was) line.after(b);
+}
 /** The same in words. */
 export const modeWords = (m: Modes, mode: string | undefined) => partsOf(m, mode).map((c, i) => (c ? (i ? `${m.parts[i].label.toLowerCase()} ${c.label.toLowerCase()}` : c.label) : "?")).join(", ");
 /** The folder an agent on another mode than the default works in: the one chosen for the chat, else the host's (null:

@@ -100,6 +100,7 @@ try {
   await ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
   await go("/agents/?ui=next&home");
   const foot = await ev(`(() => { const b = document.querySelector("#side-settings"), r = b?.getBoundingClientRect(), n = document.querySelector("nav.side").getBoundingClientRect(); return b && { shown: b.checkVisibility(), low: n.bottom - r.bottom < 80 && r.top > n.top + n.height / 2, text: b.innerText }; })()`);
+  ok("ST-help", await ev(`(() => { const a = document.querySelector("#side-help"), b = document.querySelector("#side-settings"); return a?.checkVisibility() && a.textContent === "Help" && a.pathname === "/docs/" && a.target === "_blank" && a.getBoundingClientRect().left >= b.getBoundingClientRect().right; })()`), "Help beside Settings opens the docs in another tab");
   ok("ST-row", foot?.shown && foot.low && foot.text === "Settings", "not signed in: Settings, at the sidebar's foot", foot);
   await press("#side-settings"); await seen(`!!document.querySelector("${SET}")`, 5000);
   const set = await ev(`(() => { const d = document.querySelector("${SET}"); return { modal: d?.matches(":modal"), title: d?.querySelector("h2").textContent, first: d?.querySelector("section h3").textContent, of: [...(d?.querySelector("section").querySelectorAll("label") ?? [])].map((l) => l.textContent + (l.querySelector("input").checked ? "*" : "")).join() }; })()`);
