@@ -1,6 +1,6 @@
 // The verbs of messages between agents (P6, part 2; messages/messages.ts), for the person's clients.
 //   messages.set {conversation, handle?, tags?}   -> {agent}       (handle: its name for messages; "": the host makes one from its title)
-//   messages.list {}                               -> {agents, paused, held}
+//   messages.list {}                               -> {agents, paused, held, rename: true}   (rename: a name can be changed here)
 //   messages.pause {paused}                        -> {paused, delivered, discarded}
 import { CHAT_ID_RE } from "../chats/log.ts";
 import type { Messages } from "../messages/messages.ts";
@@ -24,7 +24,7 @@ export function registerMessageVerbs(t: VerbTable, msgs: Messages) {
   t.register({
     name: "messages.list",
     params: () => ({}),
-    handler: () => ({ agents: msgs.directory(), paused: msgs.isPaused(), held: msgs.held() }),
+    handler: () => ({ agents: msgs.directory(), paused: msgs.isPaused(), held: msgs.held(), rename: true }),
   });
   t.register({
     name: "messages.pause",
