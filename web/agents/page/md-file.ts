@@ -9,7 +9,7 @@ import { addressOf } from "../../workspace/address";
 import type { FileLocation } from "../../workspace/locations";
 import { openAddress } from "./addresses";
 import { toast } from "./dom";
-import { besideFile, elsewhere, inText } from "./pictures";
+import { besideFile, elsewhere, inText, type picturesOf } from "./pictures";
 import { md, typeset } from "./render";
 
 export type MdFile = {
@@ -80,11 +80,11 @@ export function mdFile(text: string, o: { label: string; scroller: HTMLElement; 
 }
 /** The links in a Markdown file, shown in `box`: one to a file beside it opens that file, as the Files tree does, and one to
  *  a heading goes there; never this page itself. As it's written in, with Ctrl or Command, as the editor's links. */
-export function fileLinks(box: HTMLElement, loc: () => FileLocation | undefined, path: string) {
+export function fileLinks(box: HTMLElement, loc: () => FileLocation | undefined, path: () => string) {
   box.addEventListener("click", (e) => {
     const a = (e.target as Element).closest?.("a[href]"), href = a?.getAttribute("href") ?? "", l = loc();
     if (!a || (a.closest(".me, .mb-edit") && !e.ctrlKey && !e.metaKey)) return;
-    const hash = /^#(.*)/.exec(href)?.[1], to = hash === undefined ? besideFile(path, href) : null;
+    const hash = /^#(.*)/.exec(href)?.[1], to = hash === undefined ? besideFile(path(), href) : null;
     if (hash === undefined && elsewhere(href)) return;
     e.preventDefault(); e.stopPropagation();
     const slug = (s: string) => s.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-");
@@ -93,6 +93,15 @@ export function fileLinks(box: HTMLElement, loc: () => FileLocation | undefined,
     const at = l && to !== null && addressOf(l, to);
     if (at) void openAddress(at); else toast(`Can't open ${to ?? href}`, 4000);
   }, true);
+}
+/** Markdown as it looked (TimeTravel's), with the pictures and the links of the file at `path`. `again`: a picture has come. */
+export function pastMarkdown(loc: () => FileLocation | undefined, path: () => string, its: () => Pick<ReturnType<typeof picturesOf>, "get"> | null) {
+  let last: { el: HTMLElement; text: string } | null = null;
+  const draw = () => { const { el, text } = last!; el.innerHTML = md(text, { picture: (src) => its()?.get(src) ?? null }); typeset(el); };
+  return {
+    looks(el: HTMLElement, text: string) { el.className = "doc board-text"; last = { el, text }; draw(); fileLinks(el, loc, path); },
+    again() { if (last?.el.isConnected) draw(); },
+  };
 }
 /** ✎ Edit or View pressed (`turn`) while `ed` is written in: at once, or, a picture pasted a moment ago still being saved,
  *  once that's in the text. */

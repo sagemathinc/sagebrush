@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): what each of the pane's hosts holds.
+import { travelMore } from "./text-history";
 import { spaceOffered } from "../../workspace/space-gate";
 import { filesLocked } from "../../workspace/signed-in";
 import type { Artifact } from "../../workspace/agent-chat/events";
@@ -11,13 +12,13 @@ import { openingOver } from "./place-board";
 import { mountSpaceView } from "./space-view";
 import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
-import { askFrame, mountFile, renamedElsewhere } from "./files";
+import { askFrame, goAlong, mountFile, renamedElsewhere } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
 import { cloudVersions, hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
-import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, shownHost } from "./pane";
+import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, saveDownload, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
 import { FILES } from "./home";
@@ -102,8 +103,9 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       agentName,
       running: (on) => ranOrStopped(h, on),
       kernel: kernelChanged,
-      notice: (text) => toastKept(text),
+      notice: (text, rescue) => (rescue ? toastKept(text, () => saveDownload(rescue), "Download a copy") : toastKept(text)),
       missing: () => (bringing() ? `${path.split("/").pop()} isn't in this browser yet. It opens here once it has come from your My files.` : null),
+      ...(bh ? { along: (from: string, to: string) => goAlong(h, from, to) } : {}),
       ...(bh ? { open: (to: string) => void openAddress(placeAddress(locations().find((l) => l.id === "browser")!, to)!) } : {}),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
@@ -118,6 +120,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (bh) {
       h.settle = nb.settle;
       h.stay = nb.stay;
+      h.along = nb.along;
+      h.goesAlong = nb.goesAlong;
       h.moved = (path) => {
         if (!nb.moved(path)) return false;
         const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
@@ -162,6 +166,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");
+      if (head.classList.contains("place-head")) head.append(" ", travelMore(() => (frame.contentWindow as { sagebrushBoard?: { timeTravel(on?: boolean): Promise<boolean> } } | null)?.sagebrushBoard?.timeTravel));
       h.code = () => { const b = (frame.contentWindow as { sagebrushBoard?: { tab: string; kernel(): "" | "running" | "idle"; stop(): void } } | null)?.sagebrushBoard; return b ? { state: b.kernel(), stop: b.stop, tab: b.tab } : null; };
       // (and closing asks the same: a frame taken away takes what it was still saving with it)
       h.release = async () => {
@@ -246,13 +251,20 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
-    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el));
+    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el), (from, to) => renamedElsewhere(h, from, to));
     h.leave = f.leave;
     h.unsaved = f.unsaved;
     h.flush = f.flush;
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
+    h.goesAlong = () => !!bh && !h.el.inert && f.goesAlong();
+    // (moved by the person, in Files: it's opened anew there, once what was typed is written)
+    h.moved = (to) => {
+      if (!bh || h.el.inert || !f.moved(to)) return false;
+      bh.moved(to, placeAddress(locations().find((l) => l.id === "browser")!, to));
+      return true;
+    };
     keepFocus();
     return;
   }

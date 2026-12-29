@@ -141,6 +141,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { Workspace, registerJournalWriter } from ${J(join(here, "api.ts"))};`,
   `export { CloudClient, CloudError } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
+  `export { FIRST_FILES } from ${J(join(here, "my-files-first.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON, TAKE_OVER } from ${J(join(here, "my-files-bind.ts"))};`,
   `export * as other from ${J(join(here, "my-files-other.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
@@ -177,6 +178,7 @@ rmSync(dir, { recursive: true, force: true });
 const PAGE = `<!doctype html><title>my files</title><script type="module">
 import * as m from "/m.js";
 Object.assign(window, { m });
+m.FIRST_FILES.on = false; // (files from before are held here, as in a browser that had another account: test-my-files-first.mjs has the others)
 const core = m.coreModule.wasmCore ?? m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
 window.core = core;
 window.inflight = new Map();

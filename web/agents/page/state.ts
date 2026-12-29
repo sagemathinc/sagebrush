@@ -105,6 +105,9 @@ export type HostAgents = {
   lost(id: string): string | null;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
+  /** the agent that changed a host's file (its path from the home folder) just now, as the one chat that did says, once for
+   *  each change; null: none did, or more than one */
+  wrote(host: string, path: string): import("../../workspace/author").Author | null;
   /** whether what this browser kept of a host's chat is still being read */
   keptUnread(id: string): boolean;
   /** a chat as this browser has it now (asks nothing of its host) */

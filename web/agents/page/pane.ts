@@ -53,12 +53,16 @@ export type Host = {
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */
-  dispose?: () => Promise<void>;
+  dispose?: (unkept?: boolean) => Promise<void>;
   /** Its file is about to be renamed or moved (`to`: its path then, in the same place): everything typed written first,
    *  and no write of it left on its way; rejects, saying why, where something of it would be lost. */
   settle?: (to?: string) => Promise<void>;
   /** …and it wasn't, after all: written in again. */
   stay?: () => void;
+  /** Its file is about to be moved, not by the person, who may be typing in it: it goes on there (`moved`), as it is. */
+  along?: () => void;
+  /** Its file was moved in another tab: whether it can go on there as it is, what is typed in it too (`moved` is next). */
+  goesAlong?: () => boolean;
   /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its
    *  variables and the cells that run); false: it doesn't, and is opened anew there. */
   moved?: (path: string) => boolean;
@@ -101,7 +105,7 @@ const notClosed = (threadId: string, h: Host, why: string): Bar => ({
       label: "Close without keeping",
       run: () =>
         void (async () => {
-          await h.dispose?.();
+          await h.dispose?.(true);
           if (hosts.get(h.key) === h) hosts.delete(h.key);
           h.el.remove();
           await closePaneOf(threadId);
@@ -464,7 +468,7 @@ export async function closeTab(threadId: string, id: string) {
           actions: [
             { label: "Try again", run: () => void closeTab(threadId, id) },
             ...(h.download?.() ? [{ label: "Download a copy", run: () => saveDownload(h.download!()) }] : []),
-            { label: "Close without keeping", run: () => void (async () => { await h.dispose?.(); if (hosts.get(k) === h) hosts.delete(k); h.el.remove(); await closeTab(threadId, id); })() },
+            { label: "Close without keeping", run: () => void (async () => { await h.dispose?.(true); if (hosts.get(k) === h) hosts.delete(k); h.el.remove(); await closeTab(threadId, id); })() },
           ],
         };
         if (paneOf().id === threadId) { setOpenArtifact(id); renderArtifacts(); }
