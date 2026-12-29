@@ -836,6 +836,71 @@ try {
     ok("SF-read-only", gone && (await soon(`!!${row("/ro", M)}.querySelector('.ft-plus')`, 4000)), "a place that turns read only: no + on it or its folders, and back when it can be changed");
   });
 
+  // ---- Delete is about what's selected: all of it, or nothing
+  {
+    const f = (d, i) => `${d}/f${String(i).padStart(4, "0")}.txt`, many = (d, n) => Array.from({ length: n }, (_, i) => f(d, i));
+    const taken = () => ev(`${m}.calls.filter(([w]) => w === "trash").map(([, p]) => p).sort()`);
+    const scroller = `(() => { let e = document.querySelector('#side-files-body .ft-row'); while (e && !(/auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight)) e = e.parentElement; return e; })()`;
+    /** Files `a` to `b` of the open folder `d` selected: a click, and a click with Shift. */
+    const range = async (d, a, b) => {
+      await mouse(row(d, M)); await rowSoon(f(d, a), M); await mouse(row(f(d, a), M));
+      for (let t = 0; t < 40 && !(await ev(`!!${row(f(d, b), M)}`)); t++) { await ev(`(${scroller}.scrollTop = ${b - 5} * document.querySelector('#side-files-body .ft-row[data-path^="${d}/f"]').offsetHeight, true)`); await sleep(150); }
+      await mouse(row(f(d, b), M), 8); await soon(`${row(f(d, b), M)}?.classList.contains("sel")`);
+      await ev(`(${m}.calls.length = 0, true)`);
+    };
+    await far("SF-end-gone", many("/qend", 40), {}, async () => {
+      await range("/qend", 10, 20);
+      await ev(`(${m}.files.delete("${f("/qend", 20)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qend", 20), M)}`); await sleep(200);
+      await press(...DEL); await sleep(400);
+      const none = await taken(), t = await toastText(), still = (await marked()).split(",").length;
+      ok("SF-part-gone", !none.length && still === 10 && /^1 of the 11 selected isn't there any more\. Nothing was done: the other 10 are still selected/.test(t), "one of the files selected isn't there any more: a press says so, and takes nothing", { none, still, t });
+      await press(...DEL); await soon(`${m}.calls.length >= 10`, 3000); await sleep(200);
+      const l = await taken();
+      ok("SF-part-left", l.join() === many("/qend", 20).slice(10).join(), "…and the next press takes the others, still shown selected", l);
+    });
+    for (const [what, start] of [["cut", () => press(...CUT)], ["copy", () => press(...COPY)], ["menu", async () => { await rightClick(row(f("/qtake-menu", 12), M)); await pick("Delete"); }]]) await far(`SF-part-gone-${what}`, many(`/qtake-${what}`, 40), {}, async () => {
+      await range(`/qtake-${what}`, 10, 20);
+      await ev(`(${m}.files.delete(${JSON.stringify(f(`/qtake-${what}`, 15))}), ${m}.tell(), true)`); await soon(`!${row(f(`/qtake-${what}`, 15), M)}`); await sleep(200);
+      await start(); await sleep(300);
+      const t = await toastText(), l = await taken(), cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`);
+      ok(`SF-part-gone-${what}`, !l.length && !cut && /^1 of the 11 selected isn't there any more/.test(t), "…the same for Cut, Copy and the menu", { t, l, cut });
+    });
+    await far("SF-menu-open", many("/qmenu", 20), {}, async () => {
+      await range("/qmenu", 3, 6);
+      await rightClick(row(f("/qmenu", 4), M));
+      await ev(`(${m}.files.delete("${f("/qmenu", 5)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qmenu", 5), M)}`); await sleep(200);
+      await pick("Delete"); await sleep(400);
+      const l = await taken(), t = await toastText();
+      ok("SF-menu-open", !l.length && /^1 of the 4 selected isn't there any more/.test(t), "…and for one gone while the menu is open", { l, t });
+    });
+    await far("SF-one-gone", many("/qone", 6), {}, async () => {
+      await mouse(row("/qone", M)); await rowSoon(f("/qone", 2), M); await mouse(row(f("/qone", 2), M)); await ev(`(${m}.calls.length = 0, true)`);
+      await ev(`(${m}.files.delete("${f("/qone", 2)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qone", 2), M)}`); await sleep(200);
+      await press(...DEL); await sleep(300); const t = await toastText(); await press(...DEL); await sleep(300);
+      const l = await taken();
+      ok("SF-one-gone", !l.length && /What was selected isn't there any more/.test(t), "the one file selected isn't there any more: Delete takes no other in its place", { l, t });
+      await mouse(row(f("/qone", 4), M)); await press(...DEL); await soon(`${m}.calls.length === 1`, 3000); await press(...DEL); await soon(`${m}.calls.length === 2`, 3000);
+      ok("SF-one-next", (await taken()).join() === [f("/qone", 4), f("/qone", 5)].join(), "Delete, and Delete again: the next one", await taken());
+    });
+    await far("SF-folder-shut", many("/qshut", 6), {}, async () => {
+      await mouse(row("/qshut", M)); await rowSoon(f("/qshut", 1), M);
+      await mouse(row("/qshut", M), 2); await mouse(row("/qshut", M), 2); await mouse(row(f("/qshut", 1), M), 2); await ev(`(${m}.calls.length = 0, true)`);
+      await ev(`(${row("/qshut", M)}.focus(), true)`); await press("ArrowLeft", { vk: 37 }); await soon(`!${row(f("/qshut", 1), M)}`);
+      await press(...DEL); await sleep(500);
+      ok("SF-folder-shut", !/there any more/.test(await toastText()), "a folder shut over what's selected in it: that's there still", [await toastText(), await taken()]);
+    });
+    await far("SF-away-part", many("/qaway", 1200), {}, async () => {
+      await range("/qaway", 10, 1100);
+      await ev(`(${m}.on = false, ${m}.tell(), true)`); await sleep(700);
+      const t = await toastText();
+      await ev(`(${m}.on = true, ${m}.tell(), true)`); await soon(`${scroller}.scrollHeight > 1200 * 15`); await sleep(500);
+      await press(...DEL); await sleep(1500);
+      const l = await taken();
+      ok("SF-away-part", !l.length || l.join() === many("/qaway", 1101).slice(10).join(), "its machine offline and back with many selected: Delete takes all of them, or none", { n: l.length, last: l.at(-1), t });
+      ok("SF-away-said", l.length > 0 || /Nothing is selected any more: .* is offline/.test(t), "…and that nothing is selected any more is said", t);
+    });
+  }
+
   // ---- a key held down: one press, however often it repeats
   await part("SF-held", async () => {
     const hold = async (k, { code = k, vk, modifiers = 0 }) => { for (let i = 0; i < 5; i++) { await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers, autoRepeat: i > 0 }); await sleep(120); } await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk, modifiers }); };
