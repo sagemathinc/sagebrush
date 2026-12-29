@@ -14,6 +14,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { notYet } from "../test-deadline.mjs";
 import { devtoolsPort, pageError, startServe } from "../test-port.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -329,8 +330,9 @@ try {
       await fresh(1600, { query: "&ui=next" });
       await until(`(${row}) !== null`);
       await ev(`(${row}).click()`);
-      await until(`!!${mine(".code-view")}[0]`);
-      const text = await ev(`${mine(".code-view")}[0].textContent`);
+      // (the view is there a moment before the file's text is)
+      await until(`!!${mine(".code-view")}[0]?.textContent`).catch(notYet);
+      const text = await ev(`${mine(".code-view")}[0]?.textContent`);
       ok(`S-sign-${action}-save`, saving && fetchAsked > 0 && text === "edited", `Sign ${action} keeps an edit made just before leaving`, { saving, fetchAsked, text });
     }
 

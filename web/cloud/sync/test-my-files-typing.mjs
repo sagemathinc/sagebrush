@@ -8,7 +8,7 @@
 //   3. code open: the same, and the selection stays on its words;
 //   4. the same line changed on both: what was typed is a copy beside the file, said, and typing on goes into the copy;
 //   5. the file deleted on the other browser while it's typed in: the same;
-//   6. a reload the moment after a word was typed: the browser asks first, and the word is saved; then it doesn't ask;
+//   6. a reload the moment after a word was typed: nothing is asked, and the word is in the file and shown after it;
 //      typed on while the sync keeps both versions of a file: the words go on in the one from here, under its new name;
 //      an open notebook says its new name, and opens there with one press;
 //   7. changed on both while one was offline: in other lines, one file has both changes, on both; in the same line, both
@@ -167,15 +167,13 @@ try {
   await keys(a, " and gone");
   await sleep(50);
   const loads = a.loads;
-  void a.send("Page.reload");
-  for (let i = 0; i < 50 && !asked.length; i++) await sleep(100);
-  const there = await has(a, "/quick.md", "quick and gone\n", 3000);
-  ok(J(asked) === J(["beforeunload"]) && there && a.loads === loads, "a reload the moment after a word was typed: the browser asks first, and the word is in the file", { asked, text: await get(a, "/quick.md") });
-  await sleep(300);
+  // (what isn't in the file yet is kept in this browser, and put in it by the next page: page/test-typed-back.mjs)
   await a.send("Page.reload");
   for (let i = 0; i < 200 && a.loads === loads; i++) await sleep(100);
   await a.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
-  ok(a.loads > loads && asked.length === 1 && (await get(a, "/quick.md")) === "quick and gone\n", "…with it saved, nothing is asked", { asked, loads: [loads, a.loads] });
+  if (!(await a.ev(`!!${block("quick")}`))) await openFile(a, "quick.md");
+  const there = await has(a, "/quick.md", "quick and gone\n", 10000);
+  ok(a.loads > loads && !asked.length && there, "a reload the moment after a word was typed: nothing is asked, and the word is in the file", { asked, text: await get(a, "/quick.md"), loads: [loads, a.loads] });
 
   // ---- 6b. the same line changed on both, faster than either is synced: the sync keeps both; what is open here goes on
   //           under its new name

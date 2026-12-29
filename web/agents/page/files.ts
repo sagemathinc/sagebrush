@@ -712,6 +712,10 @@ export function goingAlong(from: string): (to: string | null) => void {
     for (const f of hooks.fileMoved) f(a, b);
     if (follow(FILES)) saveHome();
     if (state.threads.map((t) => follow(t)).some(Boolean)) save();
+    // (beside a host's chats too: those open at once, the kept ones of the others after)
+    void hostAgents?.follow(from, follow).catch((e) => console.warn("following a moved file:", e));
+    // (and what didn't go along is let go on where it is: nothing stays held)
+    for (const h of open()) h.stay?.();
     setHeadKey("");
     renderArtifacts();
   };
