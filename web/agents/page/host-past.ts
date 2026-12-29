@@ -320,6 +320,7 @@ export function hostPast(g: PastGlue) {
     });
   }
   async function latest() {
+    elseNow();
     const v = shown();
     if (!v) return;
     if (g.whole(v.chat)) { view = null; renderAll(); scrollToEnd(true); return; }
@@ -339,13 +340,18 @@ export function hostPast(g: PastGlue) {
     if (!going && view === v) goLive(v);
   }
 
+  /** The chat whose first messages are on their way; gone somewhere else meanwhile, the person stays there (elseNow). */
+  let first: { chat: string } | null = null;
+  const elseNow = () => { if (first) { first = null; $<HTMLButtonElement>("#to-start").disabled = false; } };
   /** The chat's first messages, without what's between. */
   async function start() {
-    const chat = state.current, was = shown(), b = $<HTMLButtonElement>("#to-start");
-    if (b.disabled) return;
-    b.disabled = true;
-    const n = await around(chat, 1).finally(() => { b.disabled = false; });
-    if (state.current !== chat || shown() !== was || stays(chat)) return;
+    if (first) return;
+    const chat = state.current, was = shown(), mine = (first = { chat }), end = nearEnd();
+    $<HTMLButtonElement>("#to-start").disabled = true;
+    const n = await around(chat, 1);
+    if (first !== mine) return;
+    elseNow();
+    if (state.current !== chat || shown() !== was || stays(chat) || (!end && nearEnd())) return;
     if (typeof n === "string") { toast(`Couldn't go to the first message: ${n}`, 4000); return; }
     if (was) n.blank = was.blank;
     view = n;
@@ -424,6 +430,7 @@ export function hostPast(g: PastGlue) {
         return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };
       },
       async go(seq: number) {
+        elseNow();
         const now = shown();
         if (v.chat !== state.current) return false;
         // (the live chat has it)
@@ -444,16 +451,17 @@ export function hostPast(g: PastGlue) {
   if (uiNext()) {
     hooks.threadInstead.push((t) => { const v = shown(); return v && v.chat === t.id ? drawnOf(v) : null; });
     hooks.drewAbove.push(() => { if (!nearEnd()) hold(); });
-    hooks.threadRender.push(() => { if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
+    hooks.threadRender.push(() => { if (first && (first.chat !== state.current || stays(first.chat))) elseNow(); if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
     hooks.toStart.push(() => { const v = shown(); if (stays(state.current) || (v ? !v.from : !g.part(state.current))) return false; void start(); return true; });
     hooks.sent.push(() => void latest());
-    hooks.start.push(() => { log().addEventListener("scroll", look, { passive: true }); addEventListener("resize", look); });
+    hooks.start.push(() => { $("#to-end").addEventListener("click", elseNow); log().addEventListener("scroll", look, { passive: true }); addEventListener("resize", look); });
   }
 
   return {
     /** Ready to show a chat at one of its events: with only what's around it, unless the chat is here that far, or nearly
      *  all of it is. Shown by show(), as that chat becomes the one shown. Or why not. */
     async open(chat: string, seq: number): Promise<{ show(): void } | string> {
+      elseNow();
       const live = { show: () => { if (view?.chat === chat) view = null; } };
       const v = shown();
       if (v?.chat === chat && seq > v.from && seq <= v.to && begun(v.events, seq) && ended(v.events, seq)) return { show: () => { view = v; } };
@@ -472,7 +480,7 @@ export function hostPast(g: PastGlue) {
     blank: (chat: string): Thread | null => (view?.chat === chat && !g.begun(chat) ? view.blank : null),
     /** the thread shown in place of the chat's, or null */
     thread: (): Thread | null => { const v = shown(); return v ? drawnOf(v) : null; },
-    whole, look, put,
+    whole, look, put, elseNow,
     /** A chat's event, as its host says it. */
     event(e: unknown) {
       const v = view;

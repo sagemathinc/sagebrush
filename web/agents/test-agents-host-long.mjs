@@ -140,6 +140,25 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Home", code: "Home", windowsVirtualKeyCode: 36 });
   ok("LO-home", await seen(first1, 8000), "the Home key, too", await ev(`${log}.scrollTop`));
   await ev(`(document.querySelector("#past-jump button").click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000);
+  // (gone somewhere else while the beginning is on its way: it stays there, whenever that comes)
+  const slow = async (go) => {
+    await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000); await sleep(300);
+    await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop -= 600, true)`); await until(`${START}.getClientRects().length === 1`, 4000); await sleep(200);
+    let free, came = 0; const held = new Promise((r) => (free = r)), n = calls.length; at["chat.events"] = (p) => { if (p.after === 0) { came++; return held; } };
+    await K.press(START); for (let i = 0; i < 40 && !came; i++) await sleep(50);
+    await go(); const on = !(await ev(`${START}.disabled`)), x = await places(); free(); delete at["chat.events"]; await sleep(1200);
+    return { came, on, stayed: stayed(x, await places()), past: await ev(`document.body.classList.contains("past-shown")`), n: asked(LONG, n).length };
+  };
+  const s1 = await slow(async () => { await K.press(`document.querySelector("#to-end")`); await until(atEnd, 3000); });
+  ok("LO-start-latest", s1.came === 1 && s1.on && s1.stayed && !s1.past && await ev(atEnd), "To the latest message pressed before the beginning has come: at the end, and it stays there", s1);
+  const s2 = await slow(async () => { await pick(SMALL); await sleep(300); await pick(LONG); await until(`!!document.querySelector("#log .turn")`, 5000); await sleep(500); });
+  ok("LO-start-back-again", s2.came === 1 && s2.on && s2.stayed && !s2.past, "…another chat looked at meanwhile, and this one again: where it was left", s2);
+  // (its host doesn't answer: said, and the chat stays)
+  at["chat.events"] = (p) => (p.after === 0 ? { error: { code: -32000, message: "not now" } } : undefined);
+  const x9 = await places(); await K.press(START);
+  ok("LO-start-not", await seen(`/^Couldn't go to the first message: /.test(document.querySelector("#toast").textContent) && !${START}.disabled`, 4000) && stayed(x9, await places()), "it can't be had: that's said, and nothing moves", await ev(`document.querySelector("#toast").textContent`));
+  delete at["chat.events"];
+  await ev(`(document.querySelector("#to-end").click(), true)`); await until(atEnd, 4000);
   // (a search that failed is asked again by itself; Enter meanwhile: gone to as it comes)
   let free7, tries7 = 0; const held7 = new Promise((r) => (free7 = r));
   at["chat.search"] = () => { return tries7++ ? held7 : { error: { code: -32000, message: "not now" } }; };
