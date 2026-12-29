@@ -127,16 +127,16 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
       ok(/look1/.test(JSON.stringify(chats.at(-1).messages)) && /said6/.test(JSON.stringify(chats.at(-1).messages)), "…with all that was said and done", chats.at(-1).messages.length);
     }
     // (longer than there's room for)
-    const out = (i, where) => `${`begin${i} ` + "x".repeat(9000)}\n[… 9000 characters left out here; the whole output is in browser:/Agents/a/output-${i}.txt …]\nend${i}`, ofModel = { api: "openai-completions", provider: "openrouter", model: row.id, stopReason: "toolUse", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, timestamp: 1 };
+    const out = (i, where) => `${`begin${i} ` + "x".repeat(19_000)}\n[… 9000 characters left out here; the whole output is in browser:/Agents/a/output-${i}.txt …]\nend${i}`, ofModel = { api: "openai-completions", provider: "openrouter", model: row.id, stopReason: "toolUse", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, timestamp: 1 };
     const many = [{ role: "user", content: [{ type: "text", text: "tables" }], timestamp: 1 }];
-    for (let i = 0; i < 8; i++) many.push({ role: "assistant", content: [{ type: "thinking", thinking: "plan ".repeat(60), thinkingSignature: "reasoning" }, { type: "toolCall", id: `k${i}`, name: "run_python", arguments: { code: "print(1)" } }], ...ofModel }, { role: "toolResult", toolCallId: `k${i}`, toolName: "run_python", content: [{ type: "text", text: out(i) }], isError: false, timestamp: 1 });
+    for (let i = 0; i < 24; i++) many.push({ role: "assistant", content: [{ type: "thinking", thinking: "plan ".repeat(60), thinkingSignature: "reasoning" }, { type: "toolCall", id: `k${i}`, name: "run_python", arguments: { code: "print(1)" } }], ...ofModel }, { role: "toolResult", toolCallId: `k${i}`, toolName: "run_python", content: [{ type: "text", text: out(i) }], isError: false, timestamp: 1 });
     many.push({ role: "assistant", content: [{ type: "text", text: "all printed" }], ...ofModel, stopReason: "stop" });
     t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps }; t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: many }; t.entries = [];
     answer = () => sse({ role: "assistant", content: "yes" }, { end: "stop" }); from = chats.length;
     for (const q of ["one", "two", "three"]) await turn(q, withFiles);
     const b2 = chats[from + 1], tools = b2.messages.filter((x) => x.role === "tool").map((x) => String(x.content));
-    ok(tools.length === 8 && /^begin0 x+\n\[… 8\d{3} characters of this earlier output left out since; the whole output is in browser:\/Agents\/a\/output-0\.txt …\]\n[^]*end0$/.test(tools[0]) && tools[0].length < 1300 && tools[7] === out(7), "a chat longer than is kept: its oldest outputs are shortened, which says so and where each whole one is; the newest stay whole, and no message goes", [tools.length, tools.map((x) => x.length)]);
-    ok(begins(chats[from + 2], b2) && JSON.stringify(b2.messages).length < 60_000, "…cut once: the next message goes with the very same bytes before it", [JSON.stringify(b2.messages).length]);
+    ok(tools.length === 24 && /^begin0 x+\n\[… 1\d{4} characters of this earlier output left out since; the whole output is in browser:\/Agents\/a\/output-0\.txt …\]\n[^]*end0$/.test(tools[0]) && tools[0].length < 1300 && tools[23] === out(23), "a chat longer than is kept: its oldest outputs are shortened, which says so and where each whole one is; the newest stay whole, and no message goes", [tools.length, tools.map((x) => x.length)]);
+    ok(begins(chats[from + 2], b2) && JSON.stringify(b2.messages).length < 305_000, "…cut once: the next message goes with the very same bytes before it", [JSON.stringify(b2.messages).length]);
   }
   // (how much one chat thinks is its own from its first turn on)
   t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false }; mem.set("sb-open-model-think", "none");
@@ -480,6 +480,8 @@ for (const [raw, want, why] of [
 
 // ---- what goes of a transcript that's too long, in order
 {
+  const { sessionMax } = await import("./pi-harness.ts");
+  ok([undefined, 8192, 40000].every((w) => sessionMax(w) === 60_000) && sessionMax(128_000) === 192_000 && sessionMax(2e6) === 400_000, "how much of a chat is kept for its next message goes by the model's context");
   const u = (x) => ({ role: "user", content: [{ type: "text", text: x }] }), th = (n) => ({ type: "thinking", thinking: `T${n} ${"t".repeat(400)}` }), call = (n, name = "run_python", args = {}) => ({ role: "assistant", content: [th(n), { type: "toolCall", id: `c${n}`, name, arguments: args }] }), res = (n, size = 4000) => ({ role: "toolResult", toolCallId: `c${n}`, content: [{ type: "text", text: `R${n} ${"r".repeat(size)} E${n}` }] }), say = (x) => ({ role: "assistant", content: [{ type: "text", text: x }] });
   const s = [u("Q1"), call(1, "read", { path: "browser:/a.txt" }), res(1), say("A1"), u("Q2"), call(2), res(2), say("A2"), u("Q3"), call(3), res(3), say("A3")], len = JSON.stringify(s).length;
   const at = (n) => { const r = trimSession(s, n), j = JSON.stringify(r); return [`Q${r.filter((m) => m.role === "user").length}`, `T${(j.match(/"thinking"/g) ?? []).length / 2}`, ...[1, 2, 3].map((i) => (!j.includes(`R${i} `) ? "-" : j.includes("r".repeat(3900) + ` E${i}`) ? "whole" : "short"))].join(" "); };

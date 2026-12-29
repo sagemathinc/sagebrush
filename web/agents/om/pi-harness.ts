@@ -526,6 +526,9 @@ export const isSteer = (t: string) => t.startsWith(STEER);
 export const isOurs = (t: string) => NOT_A_START.has(t);
 /** Whether a message is where an exchange starts: the person's, no steer and no nudge of ours. */
 export const startsExchange = (m: AgentMessage) => { const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); };
+/** How much of a chat's transcript is kept for its next turn, in characters, for a model whose context is `window` tokens:
+ *  about half of it, never less than 60,000 (nor for one that isn't known), and never so much that keeping it is slow. */
+export const sessionMax = (window?: number) => Math.round(Math.min(400_000, Math.max(60_000, (window || 0) * 1.5)));
 export const trimSession = (s: AgentMessage[], chars = 60_000): AgentMessage[] => keptChat(s, chars, startsExchange);
 
 // ---- WebLLM (or any of our backends) as a Pi provider: each turn one JSON step by grammar, as a native tool call
