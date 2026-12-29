@@ -53,7 +53,7 @@ export type AgentHistoryDeps = {
   /** the page's IdbStore (notebook/stores.js): with IdbPatchStore, the journal's stores for a write no tab holds */
   IdbStore?: unknown;
   /** whiteboards' TimeTravel, where the page's agents change them: its database, and the history of the board whose store
-   *  is given (agents/om/whiteboard-tools.ts boardHistory) */
+   *  is given (agents/om/whiteboard-history.ts boardHistory) */
   boards?: { db: () => Promise<IDBDatabase | null>; open: (mod: unknown, store: unknown) => Promise<AuthoredHistory> };
   /** the page's own history of `ref`, when the page shows that notebook and keeps it the classic way; else null */
   shown?: (ref: string) => History | null;

@@ -1,25 +1,25 @@
 // The whiteboards' tools of an agent in the browser (board/agent-ops.ts has what each does), on the files and by the rules
-// of file-tools.ts: the same places, the same leave, the same author. In the open models' chunk (chunk.ts), as only a chat
-// that uses a whiteboard needs them.
+// of file-tools.ts: the same places, the same leave, the same author. Loaded only for a whiteboard operation.
 //
 // A change is a small step ("this item, these fields"), made in the board as it is right then: if the person or another
 // agent saved it in between, the step is made again in what is there now, never a whole board written over theirs. Its
 // TimeTravel has the version before and the result, with the agent's name (workspace/api.ts authored).
 import { addTo, BoardToolError, changeIn, deleteFrom, mathSaid, parseBoard, readBoard, runOf, type Done, type Seen } from "../../board/agent-ops";
 import { boardText, LANGUAGE_NAMES } from "../../board/doc";
-import { recordInto, SCHEMA } from "../../board/history";
 import type { Resolved } from "../../workspace/address";
 import type { ChangeBy } from "../../workspace/locations";
 import type { FileToolsDeps } from "./file-tools";
 import { RESULT_MAX } from "./harness";
 import { markdownProblems } from "./nb-check";
-import { EditError } from "../../workspace/file-edit";
+import type { EditError } from "../../workspace/file-edit";
 
 export { parseBoard };
 
 /** What file-tools.ts gives: its own checks, so there is one set of them. */
 export type FileRules = {
   d: FileToolsDeps;
+  // Use the caller's class across bundles so it recognizes a full answer to a refused edit.
+  EditError: typeof EditError;
   where(input: unknown): Promise<Resolved>;
   current(r: Resolved): Promise<{ bytes: Uint8Array; sha256: string; rev: string } | null>;
   mustWrite(r: Resolved): ChangeBy;
@@ -36,6 +36,7 @@ const enc = new TextEncoder(), dec = new TextDecoder();
 const NOT_RUN = new Set(["cpython", "gnur"]);
 
 export async function whiteboardTool(name: string, a: Record<string, unknown>, f: FileRules, signal?: AbortSignal): Promise<string> {
+  const { EditError } = f;
   const path = typeof a.path === "string" && a.path.trim() ? a.path : null;
   if (!path) throw new EditError("give path, the whiteboard's address (browser:/NAME.board.json)");
   const r = await f.where(path), changes = name !== "whiteboard_read" && name !== "whiteboard_run";
@@ -88,23 +89,4 @@ async function run(r: Resolved, board: any, a: Record<string, unknown>, f: FileR
   return `${r.shown}: [${id}] (${language}) was run on a copy${cells.length > 1 ? `, after the ${cells.length - 1} before it` : ""}; the whiteboard isn't changed. ${last?.ok
     ? text ? `Its output:\n${text.length > cut ? `${text.slice(0, cut)}\n(cut: ${text.length} characters)` : text}` : "It has no output."
     : `It failed: ${text ? `\n${text.slice(-cut)}` : last?.error ?? "not run"}`}${first}`;
-}
-
-/** A whiteboard's TimeTravel for an agent's change (workspace/agent-history.ts): `store` is the page's own, for that
- *  board; `mod`, the history's classes. */
-export async function boardHistory(mod: any, store: any): Promise<{ keep(doc: any, meta: unknown): Promise<unknown>; close(): void }> {
-  const h = new mod.PatchHistory(store, mod.createImmerDbCodec(SCHEMA));
-  await h.init();
-  return {
-    // (the board as it is, over whatever the history has: its own, brought together from all tabs as it was opened)
-    async keep(doc, meta) {
-      await store.allowed?.();
-      const env = recordInto(h, doc, { noVersions: true }, (_base, _head, local) => ({ records: local }), meta) as any;
-      if (env === null) return null;
-      const out = env?.time && !h.paused ? await store.appended(env.time) : null;
-      if (!out?.kept && !out?.duplicate) throw new Error(String(out?.refused ?? "TimeTravel is paused for this whiteboard").slice(0, 200));
-      return env.time;
-    },
-    close() { h.close(); },
-  };
 }

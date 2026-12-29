@@ -138,7 +138,7 @@ try {
   // (this browser's location, from the page's one registry: what the Files section and the tools both use)
   const REG = `globalThis[Symbol.for('sagebrush.file-locations.v1')].registered.get('browser')`;
   const fileText = (p) => ev(`${REG}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.bytes), () => null)`);
-  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v1', JSON.stringify({ openrouter: ${JSON.stringify(KEY)} }));`;
+  const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { openrouter: ${JSON.stringify(KEY)} } }));`;
 
   await open("&ui=next", SETUP);
   await until(`!!${REG}`);
@@ -151,8 +151,10 @@ try {
     await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
     await until(`!document.querySelector('.om-dlg') && ${name}.test(document.getElementById('who').textContent)`);
   };
+  await ev("performance.setResourceTimingBufferSize(2000)");
   await useModel();
-
+  const boardFiles = () => ev(`performance.getEntriesByType("resource").map(e => new URL(e.name).pathname).filter(p => p.startsWith("/agents/whiteboard-"))`);
+  const atChoice = await boardFiles();
 
   // ---- the rig: a turn of the model's, by a script of calls; the person's own tab with the whiteboard
   let turn = 0;
@@ -205,6 +207,8 @@ try {
   await B.send("Input.insertText", { text: " MINE" });
   let r = await work({ whiteboard_read: { path: P } }, { whiteboard_add: { path: P, kind: "formula", text: "y^2 = x^3 - 1", title: "The curve", x: 340, y: 260 } }, { whiteboard_add: { path: P, kind: "code", text: "print(x * 7)", x: 680, y: 260 } },
     { whiteboard_add: { path: P, kind: "arrow", from: "c", to: "@NEW@", text: "next" } }, { whiteboard_change: { path: P, id: "a", text: "Compute the torsion first." } });
+  const atEdit = await boardFiles();
+  ok("W-lazy", !atChoice.length && ["tools", "history"].every((x) => atEdit.includes(`/agents/whiteboard-${x}.js`)), "choosing a model loads no whiteboard code. Its first edit loads the tools and history", { atChoice, atEdit });
   ok("W-read", /Whiteboard "Week 3"; its code is Python/.test(r[0]) && /\[a\] note, at 0,0 "Plan"\n  \| Compute the rank first\./.test(r[0]) && /\[a->b\] "then"/.test(r[0]), "the model reads it as text, with ids", r[0]);
   ok("W-added", /^Added formula \[n\w+\], at 340,260\./.test(r[1]) && /^Added code \[c\w+\]/.test(r[2]) && /^Added arrow \[c->c\w+\]/.test(r[3]) && /^Changed note \[a\]: text\./.test(r[4]), "it adds a formula, code and an arrow, and changes a note", r);
   const code = /\[(c\w+)\]/.exec(r[2])?.[1];

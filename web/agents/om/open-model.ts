@@ -23,10 +23,9 @@ import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSess
 import { blindNote, changedNote, idsIn, idsOf, idsHeld, leftLine, leftNote, picturesIn, picturesNamed, readsWith, RECENT, recalled, unblinded, withoutPictures, type Earlier, type MessageReader, type Pic, type ReadFile } from "./pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
-import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
+import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, whiteboardsHere, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE } from "../../workspace/message-link";
-import * as whiteboards from "./whiteboard-tools";
 import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, withEyes, type PyFolder } from "./py-tools";
 import { MY_FILES_AT } from "../../workspace/cloud-at";
 import { PyCloud } from "./py-cloud";
@@ -657,7 +656,7 @@ export function openModels(d: OMDeps) {
       //  signed-in person; never anything the model says)
       const noBoards = local && ctxTokens > 0 && ctxTokens < 4096;
       const files: FileToolsDeps | null = d.files && m.tools !== false ? {
-        whiteboards: async () => whiteboards, whiteboardLean: local ? (noBoards ? "none" : true) : false,
+        whiteboards: whiteboardsHere, whiteboardLean: local ? (noBoards ? "none" : true) : false,
         ...d.files, ...d.places?.(chat), seen: seenOf(`${chat}\u0000${modelKey(m)}`),
         author: () => authorFor(m, d.files?.person?.() ?? null),
         missed: (shown: string) => say(missedNotice(shown)),

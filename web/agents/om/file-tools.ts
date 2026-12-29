@@ -173,6 +173,7 @@ function arg(a: Record<string, unknown>, k: string): string {
   return v;
 }
 export { missedNotice };
+export const whiteboardsHere = () => import(new URL("./whiteboard-tools.js", import.meta.url).href) as Promise<typeof import("./whiteboard-tools")>;
 // (the same, said to the agent)
 const lateNote = (w: { late?: string }) => (w.late ? ` Note: ${w.late}.` : "");
 const said = (e: unknown) => (e instanceof AddressError || e instanceof EditError || e instanceof NotebookTextError ? e.message : e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300));
@@ -507,7 +508,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
   for (const { name } of WHITEBOARD_TOOLS) run[name] = async (a, signal) => {
     const tools = await d.whiteboards?.().catch(() => null);
     if (!tools) throw new EditError("Whiteboards can't be changed here now (this page couldn't load what it needs): try again, or tell the person to reload the page.");
-    return tools.whiteboardTool(name, a, { d, where, current, mustWrite, live, seen, seenFile: (r, sha256) => seen.add(seenKey(r, shaRev(sha256))) }, signal);
+    return tools.whiteboardTool(name, a, { d, EditError, where, current, mustWrite, live, seen, seenFile: (r, sha256) => seen.add(seenKey(r, shaRev(sha256))) }, signal);
   };
 
   /** Bytes a run of Python made in the chat's working folder, saved where they are by write's rules: the same place

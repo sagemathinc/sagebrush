@@ -104,7 +104,7 @@ import "./page/usage";
 import "./page/memory";
 import { watchPageBuild } from "./page/page-version";
 // (the next UI's open models as a chat's agent in this browser: registers itself, under ?ui=next only)
-import { hasOpenModel, whiteboardsHere } from "./page/open-models";
+import { hasOpenModel } from "./page/open-models";
 // (the next UI's find in this chat, Search chats and the Turns view: registers itself, under ?ui=next only)
 import "./page/search-turns";
 import "./page/host-term";
@@ -518,7 +518,13 @@ firstDraw();
 // bundle beside this page's)
 let historyDb: Promise<IDBDatabase | null> | null = null, boardDb: typeof historyDb = null;
 installAgentHistory({
-  boards: { db: () => (boardDb ??= openBoardHistoryDb({ onVersionChange: () => { boardDb = null; } }).catch(() => null)), open: async (mod, store) => (await whiteboardsHere()).boardHistory(mod, store) },
+  boards: {
+    db: () => (boardDb ??= openBoardHistoryDb({ onVersionChange: () => { boardDb = null; } }).catch(() => null)),
+    open: async (mod, store) => {
+      const b = await import(new URL("./whiteboard-history.js", import.meta.url).href) as typeof import("./om/whiteboard-history");
+      return b.boardHistory(mod, store);
+    },
+  },
   load: () => import(/* @vite-ignore */ new URL("../sagebrush-history.js", import.meta.url).href),
   db: () => (historyDb ??= openHistoryDb({ onVersionChange: () => { historyDb = null; } }).catch(() => null)),
   IdbPatchStore: IdbPatchStore as any,
