@@ -1,5 +1,5 @@
-// Share… of a notebook on the Agents page: its link, published and published again (publish.ts), and the quick link that
-// holds the code itself, in the old notebook page's dialog (dialog.ts). In a chunk of its own (/sagebrush-share-notebook.js),
+// Share… of a notebook on the Agents page: its link, published and published again (publish.ts), in the
+// dialog of dialog.ts. In a chunk of its own (/sagebrush-share-notebook.js),
 // loaded when it's chosen; there while it's open, one at a time. Nothing leaves this browser before Publish is pressed.
 import type { Workspace } from "../workspace/api";
 import { createShareDialog } from "./dialog";
@@ -33,11 +33,7 @@ export interface ShareNotebookHost {
 }
 
 const HTML = `<form method="dialog" class="sharetop"><b id="sharetitle">Share</b><button aria-label="Close">✕</button></form>
-<div class="sharetabs" role="tablist" aria-label="How to share">
-<button type="button" role="tab" id="sharetab-link" aria-controls="shareup" aria-selected="true">Link</button>
-<button type="button" role="tab" id="sharetab-quick" aria-controls="sharepanel-quick" aria-selected="false">Quick link</button>
-</div>
-<div id="shareup" role="tabpanel" aria-labelledby="sharetab-link">
+<div id="shareup">
 <p class="note" id="shareelsewhere" hidden>This site can't publish. Open the notebook on <a class="learn" href="https://sagebrush.space/" target="_blank" rel="noopener">sagebrush.space</a> and sign in to publish it there.</p>
 <div id="sharesignin" hidden><a class="btn" id="signin" href="#">Sign in</a></div>
 <p class="note" id="shareunreachable" hidden>Sagebrush couldn't reach its server to check your sign-in. Open Share again in a moment.</p>
@@ -49,7 +45,7 @@ const HTML = `<form method="dialog" class="sharetop"><b id="sharetitle">Share</b
 <button type="button" id="sharecardmore" aria-label="More" aria-haspopup="menu" aria-expanded="false" hidden>⋯</button>
 </div>
 <div id="sharecardmenu" class="sharemenu" role="menu" hidden><button type="button" role="menuitem" id="shareversionlink">Copy a link to this version only</button></div>
-<p class="note" id="sharewho">Anyone with the link can view, run and copy it. <a class="learn" id="sharelearn" href="/docs/sharing" target="_blank" rel="noopener">Learn more</a></p>
+<p class="note" id="sharewho">Anyone with the link can view, run and copy it, and Sagebrush can read it. <a class="learn" id="sharelearn" href="/docs/sharing" target="_blank" rel="noopener">Learn more</a></p>
 </div>
 <div class="sharestaterow"><p class="sharestate" id="sharestate" aria-live="polite"></p><div class="shareaction"><button class="primary" id="shareupload">Publish link</button> <span id="shareprogress" class="note"></span></div></div>
 <div class="result" id="shareresult" aria-live="polite"></div>
@@ -76,11 +72,6 @@ const HTML = `<form method="dialog" class="sharetop"><b id="sharetitle">Share</b
 </div>
 </details>
 </div>
-</div>
-<div id="sharepanel-quick" role="tabpanel" aria-labelledby="sharetab-quick" hidden>
-<p class="note">The code and text, inside the link itself: no outputs or files. No account needed.</p>
-<button type="button" id="sharelink">Copy link</button>
-<p class="result" id="sharelinkdone" aria-live="polite"></p>
 </div>
 <p class="note" id="sharebut" hidden></p>
 <p class="note" id="sharechecking" aria-live="polite"></p>
@@ -110,9 +101,6 @@ const CSS = `#sharedlg { --cell: var(--card, #fff); --fg: var(--ink, #24231f); b
   @media (prefers-reduced-motion: reduce) { #shareupload.busy::before { animation: none; border: 0; border-radius: 0; width: auto; height: auto; content: "…"; } }
   .result { overflow-wrap: anywhere; font-size: 13px; }
   .sharehist { display: block; margin: 10px 0 0; font-size: 13.5px; } #sharehistnote { margin: 2px 0 10px 22px; }
-  .sharetabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 8px 0 12px; }
-  .sharetabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 6px 12px; font: inherit; font-size: 14px; color: var(--muted); border-radius: 0; cursor: pointer; }
-  .sharetabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
   .sharecard { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; position: relative; margin-bottom: 10px; }
   .sharecardrow { display: flex; gap: 8px; align-items: center; min-height: 30px; }
   #sharecardlink { flex: 1; min-width: 0; font-size: 15.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -156,16 +144,6 @@ const CSS = `#sharedlg { --cell: var(--card, #fff); --fg: var(--ink, #24231f); b
 @keyframes sbspin { to { transform: rotate(360deg); } }`;
 
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
-const LANGUAGES = ["sage", "magma", "matlab", "r", "cpython", "gnur", "octave"];
-/** A quick link's length past which some apps may cut it (classic Outlook cuts at 2,084 characters): said, never refused. */
-const LONG = 2000;
-/** The notebook's code and text in a link: whoever opens it gets a copy of their own. */
-export async function quickLink(doc: any): Promise<string> {
-  const json = new TextEncoder().encode(JSON.stringify(doc.cells.map((c: any) => (c.type === "markdown" ? { md: c.code } : c.code))));
-  const b64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
-  const z = new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
-  return `${location.origin}/#${LANGUAGES.includes(doc.mode) ? `m=${doc.mode}&` : ""}z=${b64(z)}`;
-}
 
 let showing: { d: HTMLDialogElement; open: () => void } | null = null;
 /** Opens the dialog; resolves once it's closed. Chosen again while it's there, that one is shown. */
@@ -246,15 +224,6 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
       d.close();
       await m.openYourShares();
     } catch { $("sharechecking").dataset.state = ""; $("sharechecking").textContent = "Your shares couldn't be loaded; check your connection and try again."; }
-  };
-  $("sharelink").onclick = async () => {
-    const done = $("sharelinkdone"), url = await quickLink(h.shown());
-    let copied = true;
-    try { await navigator.clipboard.writeText(url); } catch { copied = false; }
-    done.replaceChildren(copied ? "Link copied. Whoever opens it gets their own copy." : "Couldn't copy it. The link: ");
-    if (!copied) done.append(Object.assign(document.createElement("a"), { href: url, textContent: "open it", target: "_blank", rel: "noopener" }));
-    done.append(document.createElement("br"), `${url.length.toLocaleString("en-US")} characters`);
-    if (url.length > LONG) done.append(document.createElement("br"), "This link is long: some apps, such as email and chat, may cut it off. Publishing gives a short link and includes the data files.");
   };
   const checking = $("sharechecking");
   checking.dataset.state = "checking";

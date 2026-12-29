@@ -6,8 +6,8 @@ import type { RunVerbs, RunSide } from "./agent-pair";
 import { grantProblem, type Grant } from "./agent-grant";
 import type { RunHost, RunHolder } from "./run-verbs";
 
-const CSS = `.sbag-run { position: fixed; left: 12px; bottom: calc(52px + var(--sb-alpha-banner, 0px)); z-index: 999; background: #fff; color: #1d241a; border: 1px solid #1d241a; border-radius: 18px; padding: 4px 6px 4px 14px; font: 13px system-ui, sans-serif; display: flex; gap: 10px; align-items: center; max-width: calc(100vw - 24px); }
-.sbag-run button { font: inherit; border: 0; border-radius: 12px; padding: 3px 10px; background: #1d241a; color: #fff; cursor: pointer; }`;
+const CSS = `.sbag-run { position: fixed; left: 12px; bottom: calc(52px + var(--sb-alpha-banner, 0px)); z-index: 999; background: light-dark(#fff, #1e211f); color: light-dark(#1d241a, #d6ded3); border: 1px solid light-dark(#1d241a, #d6dfd2); border-radius: 18px; padding: 4px 6px 4px 14px; font: 13px system-ui, sans-serif; display: flex; gap: 10px; align-items: center; max-width: calc(100vw - 24px); }
+.sbag-run button { font: inherit; border: 0; border-radius: 12px; padding: 3px 10px; background: light-dark(#1d241a, #d6ded3); color: light-dark(#fff, #10140f); cursor: pointer; }`;
 let styled = false;
 const style = () => { if (styled) return; styled = true; const s = document.createElement("style"); s.textContent = CSS; document.head.append(s); };
 const el = (tag: string, props: Record<string, string>, ...kids: Node[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };

@@ -373,6 +373,14 @@ export async function openCopy(o: CopyOptions) {
   /** Every reader of what is in memory asks first. */
   const read = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { gate.askNow(); return f(...a); };
   const first = setTimeout(() => { void turn(takeOver).catch(() => {}); void clear().catch(() => {}); }, 30_000), every = setInterval(() => void clear().catch(() => {}), CLEAR_MS);
+  /** Inside a turn: what counts of one is said again with something of it worked out by the page itself, in its place: so
+   *  what the person did with it anywhere, before or after, counts over that. */
+  const workedOut = async (of: string, change: object): Promise<void> => {
+    const one = latestOf((about.get(of) ?? []).filter((k) => k.person));
+    if (!one) return;
+    const [r] = await makeAll([instead(one, { ...madeBy(one), ...change })]);
+    if ("why" in r) throw new Error(r.why);
+  };
   return {
     clear, /** whether it went from here, with its thread */ went: read((id: string) => gone.has(id)), /** whether that thread went: what stays of it says only that it ended */ over: read((thread: string) => gone.over(thread)),
     me, key: key.key, code: codeOf(key.key),
@@ -384,7 +392,7 @@ export async function openCopy(o: CopyOptions) {
     tick,
     /** where a note, a thread or a post ("thread post") stands among all: records.ts, placesOf */
     place: read((id: string) => { if (places?.rev !== rev) places = { rev, is: placesOf(all.values()) }; return places.is.get(id); }),
-    turn, make, makeAll,
+    turn, make, makeAll, workedOut,
     /** Records from a host (its id), and how long it has had each. */
     add: (list: unknown[], from: string, ages: readonly unknown[] = []) => turn(() => take(list, from, ages)),
     age: read((r: { id: string }) => { setBack(); const x = rows.get(r.id); return x ? Math.max(0, tick() - (x.since ?? x.got)) : 0; }),
@@ -396,6 +404,8 @@ export async function openCopy(o: CopyOptions) {
     /** what's marked on kept records (that a host has them) */
     mark: (ids: string[], what: "there" | "whole") => turn(async () => { const l = ids.filter((id) => rows.has(id)); await o.db.mark(l.map((id) => ({ id, [what]: true }))); for (const id of l) rows.set(id, { ...rows.get(id)!, [what]: true }); }),
     heard,
+    /** Those go from this browser, for all its tabs. */
+    leaveOut: (is: (r: Row) => boolean) => turn(async () => { const ids = [...rows.values()].filter(is).map((r) => r.id); if (!ids.length) return; await o.db.replaced(ids); drops(ids); tell([], false); o.tell?.(ids); }),
     theirs,
     /** The browsers this one doesn't know whose records are here, which only the person can tell. */
     strangers: read((): { key: string; code: string; count: number; last: number }[] => {

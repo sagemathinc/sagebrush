@@ -1,7 +1,7 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { INTR, readIntr, consumeCtrlC, takeFlush } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import * as Obj from "./object";
 import * as O from "./ops";
@@ -2423,6 +2423,7 @@ export const R: any = {
   /** Set by an embedding whose program's stdin is a pipe or a file (the CLI's): input() reads its lines. */
   stdinInput: false,
   INTR,
+  POLL: readIntr,
   interrupted,
   // live progress (design-estimates-progress r4 §6): R.progress.snapshot()
   // is every call in progress, as progress/1 records; .buffer the shared slots
@@ -2487,6 +2488,8 @@ export const R: any = {
   originalBuiltins,
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
+  sageForm: Obj.sageForm,
+  sageOwner: Obj.sageOwner,
   nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,
@@ -2551,6 +2554,11 @@ export const R: any = {
   formatException,
   scripts,
 };
+
+/** The library's Sage layer's runtime object in a process that isn't in Sage mode (object.ts sageLayer). */
+export const plainRuntime: any = { ...R };
+Object.assign(plainRuntime, { siteGet: Obj.siteGetPlain, siteCall: Obj.siteCallPlain, getitem: O.getitemPlain, iter: O.iterPlain, mul: O.mulPlain, invert: O.invertPlain });
+R.plainRuntime = plainRuntime;
 
 // A small traceback module over the runtime's own traceback formatting.
 M.newBuiltinModule("traceback", (m) => {

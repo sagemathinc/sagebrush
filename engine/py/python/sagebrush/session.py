@@ -18,6 +18,8 @@ import signal
 import sys
 import time
 
+from sagebrush import _start
+
 __all__ = ["Session"]
 
 
@@ -568,6 +570,7 @@ def _worker():
     _send_until_committed(sender, {"ready": True})
     _gc_page_temps()
     inp = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8")
+    _start.folder_last()
     while True:
         try:
             line = inp.readline()
@@ -652,10 +655,11 @@ class Session:
 
         flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
         self.proc = subprocess.Popen(
-            self.WORKER_ARGV or [sys.executable, "-m", "sagebrush.session", "--worker"],
+            self.WORKER_ARGV or [sys.executable, *_start.module("sagebrush.session", "--worker")],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             creationflags=flags,
+            env=_start.environment(),
         )
         self.generation += 1
         self.replies = queue.Queue()

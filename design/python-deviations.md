@@ -384,6 +384,35 @@ if it had one dimension.  Sagebrush gives the value the function has for the sam
 Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
 ruling on this item.  The check is the value for `np.asarray(m)`.  Pinned by `test/python-deviations.test.ts`.
 
+## np.log1p of a small complex number keeps its digits
+
+NumPy 2.5.1 computes the real part of a complex `log1p(z)` as `log(hypot(1 + x, y))`, which loses a small `z`: the digits that
+`1 + x` rounds away, which `log1p` is there to keep.  Its real `log1p` keeps them, and so does Sagebrush's complex one.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.log1p(1e-20 + 0j)` | `0j` | `(1e-20+0j)` |
+| `np.log1p(1e-10 + 1e-5j)` | `(1.5000001239980566e-10+9.999999998666668e-06j)` | `(1.4999999998249999e-10+9.999999998666668e-06j)` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The check is the power series, z - z^2/2 + z^3/3 - z^4/4.  Pinned by `test/python-deviations.test.ts`.
+
+## np.log1p, np.expm1 and np.exp2 of large complex numbers
+
+NumPy 2.5.1 takes the hypot of `1 + x` and `y` in `log1p`, which overflows where the logarithm is small; multiplies an infinite
+exponential by the sine of 0 in `expm1`; and reduces the angle of `exp2` after rounding `y log 2`, in complex64 and in complex128.
+Sagebrush gives the values of the functions.
+
+| Input | NumPy 2.5.1 | Sagebrush |
+|---|---|---|
+| `np.log1p(1.3e308 + 1.3e308j)` | `(inf+0.7853981633974483j)` | `(709.8051464969135+0.7853981633974483j)` |
+| `np.log1p(np.complex64(3e38 + 3e38j))` | `(inf+0.78539819j)` | `(88.943420+0.78539819j)` |
+| `np.expm1(np.complex64(90))`, `np.expm1(800 + 0j)` | `(inf+nanj)`, with "invalid value" | `(inf+0j)` |
+| `np.exp2(np.complex64(2.0**69 * 1j))` | `-0.378836-0.925464j` | `-0.376763-0.926310j` |
+
+Under the standing rule of December 22, 2026 (give the provably right answer where the reference is wrong), without a
+ruling on this item.  The checks are the definitions in 80 digits.  Pinned by `test/python-deviations.test.ts`.
+
 ## np.einsum of a matrix in three dimensions, and in a dtype of the other byte order
 
 An optimized `np.einsum` in NumPy 2.5.1 reshapes its operands with their own `reshape`, which a `numpy.matrix` answers with
@@ -598,8 +627,9 @@ Pinned by `test/python-deviations.test.ts`, which compares with a Taylor series 
 | `get_facecolor()` of a flat 3 by 3 `plot_surface` with a different face color for each face, `shade=False` and `view_init(0, 90)` | faces 0, 1, 3, 4, or 1, 0, 4, 3 with that code turned off | 1, 0, 4, 3 | The depths are equal, so the sort decides their order |
 | `np.unique([1., 1., 0., -0.])[0]`, and so `np.intersect1d([1., 1., 0., -0.], ['-0.0'])` | `-0.0` and `['-0.0']`, or `0.0` and `[]` with the AVX2 code turned off | `0.0` and `[]` | $0.0$ and $-0.0$ are equal, and NumPy doesn't fix which of them `np.unique` keeps: its sort decides |
 | `np.unique_values(['b', 'a', 'c'])` | `['b', 'c', 'a']` or another order: that of its hash table | `['a', 'b', 'c']` | NumPy documents no order, and one that depends on nothing can be relied on; sorted, as `np.unique` gives |
+| `np.unpackbits(np.zeros(0, 'uint8'), count=8)` | whatever was in the memory, for instance `[1, 0, 0, 1, 0, 0, 0, 0]` | `[0, 0, 0, 0, 0, 0, 0, 0]` | NumPy leaves the places past an empty array's bits unwritten; its manual says they are zeros |
 
-The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the last two rows neither answer is more right
+The references are NumPy 2.5.1, pandas 3.1.0 and Matplotlib 3.11.1. In the two rows of `np.unique` neither answer is more right
 than the other; Sagebrush's doesn't depend on the CPU.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
@@ -736,6 +766,17 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 | `np.random.RandomState(1).zipf(1025.0)`, and any larger exponent | never returns | `1` | $2^{a-1}$ overflows, and the rejection loop accepts nothing; the chance of a value over 1 is below $2^{-1023}$, and `Generator.zipf` gives 1 |
 | `np.random.RandomState(1).negative_binomial(np.nan, 0.5)` | `0` | `ValueError` | There is no such distribution; `Generator.negative_binomial` refuses it |
 | `np.random.default_rng(1).noncentral_chisquare(0.5, 1e20)`, `noncentral_f(0.5, 5, 1e20)`, and `RandomState`'s | about 1 or 2 | about $10^{20}$, and that over 0.5 | The mean is `df + nonc`; the Poisson count drawn on the way doesn't fit into 64 bits |
+
+Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
+`test/python-deviations.test.ts`.
+
+## NumPy: the array of a part of an `np.lib.Arrayterator`
+
+| Input | NumPy 2.5.1 | Sagebrush | Why |
+|---|---|---|---|
+| `np.asarray(np.lib.Arrayterator(np.arange(4), 2)[1:3])` | `[0, 1, 2, 3]` | `[1, 2]` | The part holds two elements: its `shape` is `(2,)`, its `flat` gives 1 and 2 and its `__array__()` is `[1, 2]` in NumPy too |
+
+NumPy finds the whole array's `__array_interface__` through the iterator before it asks the iterator for its own array.
 
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
