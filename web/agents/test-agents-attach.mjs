@@ -356,6 +356,24 @@ try {
       await E.reset(); for (const k of `${first} ${then}`.split(" ")) { if (k === "1.") await E.send("Input.insertText", { text: "1. " }); else await hit(E, k); }
       const got = (await E.now())[0]; if (got !== want) bad ??= { first, then, got, want };
     }
+    // (a line break that what's typed needs below it goes with it, and comes back with it)
+    let kept = null;
+    for (const l of ["enter =words all up b", "home enter c c enter =words b bs left c enter bs space c home =words up home enter a all up enter b", "enter b c up c home home enter home c del enter a c space del bs bs home del all up =words", "enter =words all up b c"]) {
+      const its = l.split(" ").map((k) => (k === "space" ? " " : k)), n = l.endsWith("b c") ? 2 : 1;
+      await E.reset(); for (const k of its.slice(0, -n)) await hit(E, k);
+      const s0 = await all(); for (const k of its.slice(-n)) await hit(E, k); const s1 = await all();
+      await hit(E, "undo"); const u = await all(); await hit(E, "redo"); const s2 = await all(); await hit(E, "undo"); const u2 = await all();
+      if (text(s1) === text(s0) || u !== s0 || s2 !== s1 || u2 !== s0) kept ??= { l, before: s0, after: s1, undone: u, redone: s2, again: u2 };
+    }
+    ok(!kept, "T16: typed into an empty paragraph right over another: Undo takes back the line break that came below it too, and Redo brings both", kept);
+    let far = null;
+    for (const l of ["c enter b enter b del enter a all up b bs b home", "bs a bs bs all enter c c home c all up home a", "enter b home c b space enter enter a all up c del =words"]) {
+      await E.reset(); for (const k of l.split(" ")) await hit(E, k === "space" ? " " : k);
+      const end = text(await all()); for (let i = 0; i < 16; i++) await hit(E, "undo");
+      const start = text(await all()); for (let i = 0; i < 16; i++) await hit(E, "redo");
+      const again = text(await all()); if (start || again !== end) far ??= { l, end, start, again };
+    }
+    ok(!far, "T16: …and undone to the very start, the box is empty; redone, it's the whole text again", far);
     for (const t1 = Date.now(); Date.now() - t1 < (Number(process.env.RANDOM_MS) || 8000) && !bad; ) {
       await E.reset(); const said = [];
       for (let i = 0; i < 25 && !bad; i++) {

@@ -36,7 +36,7 @@ export interface Block { src: string; sep: string }
 /** A change of the text being written: at `at`, `del` went and `ins` came; the caret or selection before it. */
 /** `cuts`: the blocks before and after, and the caret after, where a key made or joined them (or all was one field): what
  *  the text alone doesn't tell. */
-type Step = { /** line breaks `ins` begins with, that came with what was typed (grown) */ lead?: number; at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Cut; now?: Cut; c?: number } };
+type Step = { /** line breaks `ins` begins with, that came with what was typed (grown) */ lead?: number; /** line breaks that came below what the next step typed: undone and redone with that one (grown) */ below?: true; at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Cut; now?: Cut; c?: number } };
 /** Blocks as they were, and which of them was the empty one kept to write in, with the space in its place (see putBeside). */
 type Cut = { bs: Block[]; room?: { i: number; sep: string } };
 type Steps = { done: Step[]; undone: Step[] };
@@ -376,6 +376,7 @@ export class BlockEditor {
    *  alone (it was at `at`, `n` long). */
   private keepSteps(at: number, n: number) {
     const by = this.place - at, mine = (l: Step[], redo: boolean) => {
+      l = l.filter((p) => !p.below);
       let i = l.length;
       for (let k = n; i > 0; i--) {
         // (the line breaks that came with it stay)
@@ -841,6 +842,8 @@ export class BlockEditor {
         if ((!d || (d < 0 && blanks >= -d)) && !redo && i === l.length - 1 && !p.lead) { const b = d ? this.blocks[this.active].src.slice(0, -d) : ""; l[i] = { ...p, at: k, del: b + p.del, ins: t + b + p.ins, lead: n, cuts: undefined }; return; }
         if (d <= 0) l[i] = { ...p, at: p.at + n, s: p.s + n, e: p.e + n, cuts: undefined };
         else if (d < here.length) { l[i] = { ...p, [redo ? "del" : "ins"]: here.slice(0, d) + t + here.slice(d), cuts: undefined }; return; }
+        // (below what's being typed: as if they had come just before that, and gone with it)
+        else if (this.under && !redo && i === l.length - 1 && !p.cuts) { l.splice(i, 0, { at: k + then.length - here.length, del: "", ins: t, s: p.s, e: p.e, below: true }); return; }
         else { l[i] = { ...p, cuts: undefined }; k += then.length - here.length; }
       }
     };
@@ -849,6 +852,7 @@ export class BlockEditor {
   }
   private still = false;
   private typing = false; // (what's looked at is what the last step changed)
+  private under = false; // (…or what is below it)
   private input(typed = true) {
     const i = this.active;
     this.blocks[i].src = this.ta.value;
@@ -856,7 +860,9 @@ export class BlockEditor {
     this.typing = typed;
     this.part(i - 1);
     this.typing = false;
+    this.under = typed;
     this.part(i);
+    this.under = false;
     this.came = false;
     this.paint();
     this.o.onChange?.(this.value);
@@ -923,10 +929,13 @@ export class BlockEditor {
     this.known = now;
     // (its own Undo or Redo of what was typed, by a command no key or menu gave: the same step)
     if (/^history/.test(how)) {
-      const redo = how === "historyRedo", from = redo ? this.steps.undone : this.steps.done, p = from.at(-1), at = p ? p.at - (this.o.selectsAll ? this.place : 0) : 0;
+      const redo = how === "historyRedo";
+      if (redo) this.below(true);
+      const from = redo ? this.steps.undone : this.steps.done, p = from.at(-1), at = p ? p.at - (this.o.selectsAll ? this.place : 0) : 0;
       if (p && at >= 0 && now === (redo ? was.slice(0, at) + p.ins + was.slice(at + p.del.length) : was.slice(0, at) + p.del + was.slice(at + p.ins.length))) {
         (redo ? this.steps.done : this.steps.undone).push(from.pop()!);
         this.open = false;
+        if (!redo) this.below(false);
         return;
       }
     }
@@ -936,6 +945,30 @@ export class BlockEditor {
     this.step({ ...x, s, e }, /^(insertText|insertLineBreak|insertCompositionText|insertFromComposition|deleteContent|deleteComposition)/.test(how), /Composition/.test(how));
   }
   private history(redo: boolean): boolean {
+    // (the line breaks below what was typed come before it, and go after it)
+    if (redo) this.below(true);
+    const was = this.steps, done = this.one(redo);
+    if (!redo && this.steps === was && this.below(false)) this.o.onChange?.(this.value);
+    return done;
+  }
+  /** The steps of line breaks that go with the one just undone, or the next to be redone. Whether there were any. */
+  private below(redo: boolean): boolean {
+    const { done, undone } = this.steps, [from, to] = redo ? [undone, done] : [done, undone], n = from.length;
+    while (from.at(-1)?.below && this.between(from.at(-1)!, redo)) to.push(from.pop()!);
+    return from.length < n;
+  }
+  /** Line breaks between two blocks put there, or taken out: nothing of that is drawn. False: they aren't between two. */
+  private between(p: Step, redo: boolean): boolean {
+    const [go, come] = redo ? [p.del, p.ins] : [p.ins, p.del];
+    let from = 0;
+    for (const b of this.whole ? [] : this.blocks) {
+      const k = p.at - from - b.src.length;
+      if (k > 0 && k + go.length <= b.sep.length && b.sep.slice(k, k + go.length) === go) { b.sep = b.sep.slice(0, k) + come + b.sep.slice(k + go.length); this.offset = undefined; return true; }
+      from += b.src.length + b.sep.length;
+    }
+    return false;
+  }
+  private one(redo: boolean): boolean {
     const from = redo ? this.steps.undone : this.steps.done, p = from.pop();
     // (nothing left: the browser's own Undo would put back what these steps know as gone)
     if (!p) return true;
