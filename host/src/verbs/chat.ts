@@ -77,9 +77,13 @@
 //                                                             the log stays, with a chat.cleared event; stop: a running
 //                                                             turn is stopped first, else it's refused while one runs)
 //   chat.remove {conversation}                             -> {removed}
-//   chat.archiving {conversation}                          -> {turn, queued, watches, sensors, jobs}   (what archiving it would
-//                                                             stop: whether a turn runs, and how many of the others)
-//   chat.archive {conversation}                            -> {archived}   (it's off: its turn is stopped, what waits is
+//   chat.archiving {conversation}                          -> {turn, queued, yours, seen, watches, sensors, jobs}   (what
+//                                                             archiving it would stop: whether a turn runs, how many
+//                                                             messages wait, those of them that are the person's own,
+//                                                             and how many of the others. seen: that turn's id and theirs)
+//   chat.archive {conversation, seen?}                     -> {archived, changed?}   (with seen, as chat.archiving gave it:
+//                                                             if a turn or a message has come since, changed, and nothing
+//                                                             is done. Else it's off: its turn is stopped, what waits is
 //                                                             dropped, its watches, sensors and jobs end, it isn't
 //                                                             searched, and nothing wakes it or reaches it. All it has
 //                                                             stays. Its `can`: "archive")
@@ -151,8 +155,12 @@ const keyOf = (o: Record<string, unknown>) => {
 const yesTo = (o: Record<string, unknown>) => { if (o.install !== undefined && typeof o.install !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "install: true or false"); return o.install === true; };
 const plain = (f: () => unknown) => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
-/** The list, as chat.list and its notification give it. */
-export const listed = (chats: Chats) => ({ chats: chats.list(), archived: chats.archived() });
+/** The list, as chat.list and its notification give it. An archived one has a line in `chats` too, marked `archived`: a page
+ *  from before archiving would take one that's in no list as deleted, and drop what's typed there and not sent. */
+export const listed = (chats: Chats) => {
+  const off = chats.archived();
+  return { chats: [...chats.list(), ...off.map((c) => ({ id: c.id, title: `${c.title.slice(0, 150).replace(/[\ud800-\udbff]$/, "")} (archived: reload this page)`, agent: c.agent, created: c.created, updated: c.updated, last: 0, queued: 0, running: false, archived: c.archived }))], archived: off };
+};
 
 export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): Promise<Models> }, where: { home: string; work: string | null } = { home: "", work: "/" }, index?: () => ChatIndex | null, /** the device that calls, from its connection */ by: (ctx: CallContext) => By | undefined = () => undefined,
   /** what else archiving one stops, and whether it can have its name again */ archive?: { running(chat: string): { watches: number; sensors: number; jobs: number }; returning(chat: string, handle?: string): { ok: true } | { ok: false; why: string } }) {
@@ -323,9 +331,17 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
     });
     t.register({
       name: "chat.archive",
-      params: (raw) => ({ conversation: convOf(obj(raw)) }),
+      params: (raw) => {
+        const o = obj(raw), seen = o.seen;
+        if (seen !== undefined && !(Array.isArray(seen) && seen.length <= 10_000 && seen.every((x) => typeof x === "string" && x.length <= 200))) throw new VerbError(ERR.BAD_PARAMS, "seen: as chat.archiving answered it");
+        return { conversation: convOf(o), seen: seen as string[] | undefined };
+      },
       // (archived already, from another of the person's browsers say: that's what was asked)
-      handler: async (p) => { if (chats.archivedAt(p.conversation) !== undefined) return { archived: true }; known(p.conversation); try { return { archived: await chats.archive(p.conversation) }; } catch (e) { throw refused(e); } },
+      handler: async (p) => {
+        if (chats.archivedAt(p.conversation) !== undefined) return { archived: true };
+        known(p.conversation);
+        try { const r = await chats.archive(p.conversation, p.seen); return r === "changed" ? { archived: false, changed: true } : { archived: r }; } catch (e) { throw refused(e); }
+      },
     });
     t.register({
       name: "chat.unarchive",

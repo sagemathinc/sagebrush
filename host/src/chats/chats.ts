@@ -1114,6 +1114,7 @@ export class Chats {
    *  lost on the way), it's the one already made. */
   create(agent: ChatAgent, title = "", key?: string): ChatMeta {
     if (key) for (const l of this.logs.values()) if (l.meta.key === key) return this.shown(l);
+    if (key && [...this.away.values()].some((l) => l.meta.key === key)) throw new Error("this chat is archived: take it back out first");
     if (agent === "open" && !this.openModels) throw new Error("this host has no open models");
     if (this.logs.size >= MAX_CHATS) throw new Error(`at most ${MAX_CHATS} conversations on a host`);
     const id = chatId((x) => this.exists(x)), now = Date.now();
@@ -2393,20 +2394,26 @@ export class Chats {
     return of;
   }
   private leftAs = new WeakMap<ConversationLog, Map<string, "had" | "unsure" | ReturnType<typeof fellAs>>>();
-  /** What archiving a conversation would end now: whether a turn runs (or is to go on), and how many messages wait. */
-  wouldEnd(chat: string): { turn: boolean; queued: number } {
-    return { turn: this.running.has(chat) || !!this.goesOnAt(chat), queued: this.queued.get(chat)?.length ?? 0 };
+  /** What waits for a conversation's agent: for its turn, and what a turn that had no program or sign-in couldn't give it. */
+  private waiters(chat: string): Msg[] { return [...new Map([...(this.ungiven.get(chat)?.msgs ?? []), ...(this.queued.get(chat) ?? [])].map((m) => [m.id, m])).values()]; }
+  /** What archiving a conversation would end now: whether a turn runs (or is to go on), how many messages wait, and how many
+   *  of those are the person's own. `seen` names that turn and those messages, for `archive`. */
+  wouldEnd(chat: string): { turn: boolean; queued: number; yours: number; seen: string[] } {
+    const turn = this.running.get(chat)?.id ?? this.goesOnAt(chat)?.turn, waits = this.waiters(chat);
+    return { turn: turn !== undefined, queued: waits.length, yours: waits.filter((m) => !m.host && !m.agent && !m.away).length, seen: [...(turn === undefined ? [] : [turn]), ...waits.map((m) => m.id)] };
   }
   /** The person archives a conversation: its turn is stopped and what waits is dropped, as Stop does, and from then on it's
    *  off. Its log, its agent's session and its choices stay as they are. That it's archived is written once, at the end: a host
-   *  killed before that starts with it as after a Stop, and one killed after it with it archived. false: there's no such one. */
-  async archive(chat: string): Promise<boolean> {
+   *  killed before that starts with it as after a Stop, and one killed after it with it archived. false: there's no such one.
+   *  `seen`: what the person was told would end (wouldEnd). "changed": a turn or a message has come since; nothing is done. */
+  async archive(chat: string, seen?: string[]): Promise<boolean | "changed"> {
     if (this.paused) throw new Error(this.paused);
     const l = this.logs.get(chat);
     if (!l) return false;
     if (this.leaving.has(chat)) throw new Error("it's being archived already");
     const owes = () => { const e = this.payOwed(l); if (e) throw new Error(`not archived: the conversation's log can't be written (${e.message})`); };
     owes();
+    if (seen && this.wouldEnd(chat).seen.some((id) => !seen.includes(id))) return "changed";
     this.leaving.add(chat);
     try {
       const t = this.running.get(chat);
@@ -2415,7 +2422,7 @@ export class Chats {
       if (this.logs.get(chat) !== l) return false;
       if (this.paused) throw new Error(this.paused);
       if (this.running.has(chat)) throw new Error("its turn hasn't ended: try again");
-      const u = this.ungiven.get(chat), waited = [...(u?.msgs ?? []), ...(this.queued.get(chat) ?? [])];
+      const u = this.ungiven.get(chat), waited = this.waiters(chat);
       this.ungiven.delete(chat); this.queued.delete(chat); this.on.delete(chat);
       this.drop(l, waited);
       this.tidyWaits(l);

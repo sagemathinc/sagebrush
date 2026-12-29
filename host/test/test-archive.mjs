@@ -5,7 +5,7 @@
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
 import { webcrypto } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CHAT_META, ConversationLog } from "../src/chats/log.ts";
 import { textOf } from "../src/global/records.ts";
@@ -51,7 +51,7 @@ let one = await browser(A, d1), two = await browser(A, d2);
   for (const c of [one, b]) { await c.call("global.hello", { key }); await c.call("global.give", { records: intro }); }
 }
 const call = async (c, verb, p = {}) => { const r = await c.call(verb, p); return r.result ?? { error: r.error?.message ?? "closed" }; };
-const list = async (c) => { const l = await call(c, "chat.list"); return { on: (l.chats ?? []).map((x) => x.id), off: l.archived ?? [], can: l.can ?? [] }; };
+const list = async (c) => { const l = await call(c, "chat.list"); return { on: (l.chats ?? []).filter((x) => !x.archived).map((x) => x.id), lines: (l.chats ?? []).filter((x) => x.archived), off: l.archived ?? [], can: l.can ?? [] }; };
 ok(await until(() => A.peers.list().hosts.some((h) => h.connected) && B.peers.list().hosts.some((h) => h.connected), 15_000), "two hosts work together, and two browsers are on one of them");
 
 const lead = agent(A, "lead"), rider = agent(A, "rider"), other = agent(A, "other"), far = agent(B, "far"), later = agent(B, "later");
@@ -78,6 +78,7 @@ ok((await call(two, "chat.archive", { conversation: lead })).archived === true, 
 {
   const [x, y] = [await list(one), await list(two)];
   ok(x.can.includes("archive") && !x.on.includes(lead) && x.off.length === 1 && x.off[0].id === lead && x.off[0].title === "the lead chat" && x.off[0].handle === "lead" && Math.abs(Date.now() - x.off[0].archived) < 60_000 && JSON.stringify(x) === JSON.stringify(y), "each browser lists it apart, by its name and since when", x);
+  ok(x.lines.length === 1 && x.lines[0].id === lead && x.lines[0].running === false && /^the lead chat \(archived/.test(x.lines[0].title), "…and with a line among the others, for a page from before archiving, marked", x.lines);
   ok(await until(() => [one, two].every((c) => c.notes.some((m) => m.method === "chat.list" && m.params.archived?.some((z) => z.id === lead)))), "…and both were told", notes);
 }
 ok(await until(() => !A.jobs.list(lead).some((j) => j.state === "running")) && A.jobs.list(lead)[0]?.id === jobId && A.watches.list(lead).every((w) => w.state === "ended" && /archived by its person/.test(w.ended)), "its job and its watches have ended, and what the job printed is kept", A.watches.list(lead).map((w) => w.ended));
@@ -194,6 +195,37 @@ one = await back(d1); two = await back(d2);
   let late = ""; try { person(A, c, "more"); } catch (x) { late = x.message; }
   ok(both.filter((x) => x.value === true).length === 1 && /archived/.test(late), "asked twice at once: once; what comes meanwhile isn't taken", [both, late]);
   ok(A.chats.remove(c) === false && existsSync(join(home, "a", "chats", c, "meta.json")), "its files stay");
+}
+// ================= the person's own messages that wait
+{
+  const c = agent(A, "waits"), p = { conversation: c }, fell = () => log(A, c).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped" && e.params.reason === "archived").map((e) => e.params.id).join();
+  [one, two] = [await browser(A, newDevice()), await browser(A, newDevice())];
+  process.env.STUB_OUT = join(home, "out"); writeFileSync(process.env.STUB_OUT, "");
+  for (const id of ["one", "two"]) { await call(two, "chat.send", { ...p, id, text: `words ${id}` }); await quiet(A, c); }
+  const said = await call(one, "chat.archiving", p);
+  ok(said.turn === false && said.queued === 2 && said.yours === 2 && said.seen.join() === "one,two", "messages that wait for a sign-in are counted, as the person's own", said);
+  await call(two, "chat.send", { ...p, id: "three", text: "words three" }); await quiet(A, c);
+  const no = await call(one, "chat.archive", { ...p, seen: said.seen });
+  ok(no.archived === false && no.changed === true && !!A.chats.get(c) && !fell(), "one that came since it was asked: nothing is done", no);
+  const byAgent = await send(A, rider, "waits", "from the rider"); await quiet(A, c);
+  const now = await call(one, "chat.archiving", p), yes = await call(one, "chat.archive", { ...p, seen: now.seen });
+  ok(now.queued === 4 && now.yours === 3 && yes.archived === true && /^one,two,three,am/.test(fell()), "asked again, with that one, and another agent's apart from the person's own: archived", [byAgent, now, yes, fell()]);
+  rmSync(process.env.STUB_OUT);
+  await call(one, "chat.unarchive", p); await Bun.sleep(200);
+  ok(!A.chats.isRunning(c) && came(A, c, "person").length === 3 && (await call(one, "chat.archiving", p)).queued === 0, "back out: they're in the chat, and none is given to it by itself");
+  // (behind a running turn, another agent's among them; and a turn begun since)
+  const idle = await call(one, "chat.archiving", p);
+  person(A, c, "do:gate-never"); await until(() => A.chats.isRunning(c));
+  ok((await call(one, "chat.archive", { ...p, seen: idle.seen })).changed === true && A.chats.isRunning(c), "a turn begun since it was asked goes on");
+  await call(two, "chat.send", { ...p, id: "four", text: "words four" });
+  const mixed = await call(one, "chat.archiving", p);
+  ok(mixed.turn === true && mixed.queued === 1 && mixed.yours === 1, "behind a turn: what waits for the next one", mixed);
+  // (its maker asks for it again, by the key it gave)
+  const made = async () => { const r = await call(one, "chat.create", { agent: "claude", title: "a notebook", key: "notebook-1" }); return r.conversation?.id ?? r.error; }, nb = await made();
+  await call(two, "chat.archive", { conversation: nb });
+  const refused = await made(); await call(two, "chat.unarchive", { conversation: nb });
+  ok(/^this chat is archived/.test(refused) && (await made()) === nb && (await list(one)).on.filter((x) => x === nb).length === 1, "made again with its key while it's archived: refused, not made a second time; back out, it's that one", refused);
+  ok((await call(one, "chat.archive", { ...p, seen: "four" })).error && (await call(one, "chat.archive", { ...p, seen: mixed.seen })).archived === true, "seen is a list; with all of it seen, archived");
 }
 A.stop(); B.stop();
 done();
