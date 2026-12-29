@@ -375,10 +375,24 @@ for (const reload of [false, true]) {
   if (reload) c.reload();
   c.t.openModel.sees = true;
   const r = await c.ask("SAY look at it again"), w = wordsOf(r.sent[0]);
-  ok(picsOf(r.sent[0]).join() === "742" && !/You can't see pictures/.test(w) && /p741\.png\. Read it/.test(w) && /weren't shown: browser:\/Attachments\/c1\/p743\.png/.test(w) && /You couldn't see pictures then: read it again/.test(w), `an endpoint ticked as one that sees${reload ? ", after a reload" : ""}: the recent picture goes, an older and a changed one in words, and it isn't told any more that it can't see`, [picsOf(r.sent[0]), w.slice(-1500)]);
+  ok(picsOf(r.sent[0]).join() === "742" && !/You can't see pictures/.test(w) && (w.match(/You weren't shown/g) ?? []).length === 2 && /has changed or gone since [^\n]*p743\.png/.test(w) && !/p741\.png, from/.test(w) && /You couldn't see pictures then: read it again/.test(w), `an endpoint ticked as one that sees${reload ? ", after a reload" : ""}: the recent picture goes, an older and a changed one in words, and it isn't told any more that it can't see`, [picsOf(r.sent[0]), w.slice(-1500)]);
   ok(picsOf((await c.ask("SAY more")).sent[0]).join() === "742" && nothing(c), "…and with the next");
   c.t.openModel.sees = false;
   ok(!/image_url/.test(JSON.stringify((await c.ask("SAY blind again")).sent)), "…unticked: none");
+}
+for (const [what, second] of [["with a picture of its own", `SAY second ${shot(852)}`], ["with words alone", "SAY second"]]) {
+  // (a model that can't see took the chat over in between)
+  const c = chat(or("s/eye"), browserLoc(attached(851, 852)));
+  await c.ask(`SAY first ${shot(851)}`);
+  c.om.set(c.t, { provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true });
+  await c.ask(second); c.reload(); c.t.openModel.sees = true;
+  const want = second.includes("852") ? "851,852" : "851", r = await c.ask("SAY compare them"), s = await c.ask("SAY more"), u = await c.ask("SAY more");
+  ok([r, s, u].map((x) => picsOf(x.sent[0]).join()).join("|") === `${want}|${want}|${want.replace(/851,?/, "")}`, `taken over by a model that can't see, ${what}, then ticked: the one of turn 1 too, in turns 3 and 4, not in turn 5`, [r, s, u].map((x) => picsOf(x.sent[0])));
+}
+{
+  const c = chat({ provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true, sees: true }, browserLoc(attached(861)));
+  await c.ask(`SAY ${shot(861)}`); c.t.openModel.sees = false; await c.ask("SAY off"); c.t.openModel.sees = true;
+  ok(picsOf((await c.ask("SAY on")).sent[0]).join() === "861", "ticked, unticked, ticked: its picture once");
 }
 // ---- more plots than one answer shows
 {
@@ -427,9 +441,12 @@ for (const reload of [false, true]) {
   const c = chat(or("s/eye"), browserLoc({ [`${A}/a%20b.png`]: png(801), [`${A}/a b.png`]: png(802), [`${A}/c d.png`]: png(803) }));
   const r = await c.ask(`SAY ![one](${A}/a%20b.png) ![two](<${A}/a b.png>) ![three](${A}/c%20d.png) <img src="${A}/c d.png">`);
   ok(picsOf(r.sent[0]).join() === "801,802,803" && !/Not shown/.test(r.said), "two files, one's name the other's as a link: both; one file written two ways: once", [picsOf(r.sent[0]), r.said]);
-  c.om.set(c.t, eye2());
+ c.om.set(c.t, eye2());
   const s = await c.ask("SAY you?");
   ok(picsOf(s.sent[0]).join() === "801,802,803" && !/has changed or gone/.test(wordsOf(s.sent[0])), "…another model: the same three, none said to have changed", [picsOf(s.sent[0]), wordsOf(s.sent[0]).slice(-500)]);
+  c.L.files.set(`${A}/a%20b.png`, png(999)); c.reload(); c.om.set(c.t, or("s/eye"));
+  const v = await c.ask("SAY and you?");
+  ok(picsOf(v.sent[0]).join() === "802,803" && /has changed or gone since [^\n]*a%20b\.png/.test(wordsOf(v.sent[0])), "…one of the two changed: left out, and said", [picsOf(v.sent[0]), wordsOf(v.sent[0]).slice(-500)]);
 }
 srv.close();
 console.log(fails ? `${fails} of ${checks} failed` : `ok: pictures for the open models, ${checks} checks`);
