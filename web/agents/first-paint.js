@@ -138,6 +138,19 @@
     if ((space.includes("*") || space.includes(location.hostname)) && !S.flat && !window.__SAGEBRUSH_LOCAL__ && window.__SB_DESKTOP_APP__ !== true) for (const b of document.querySelectorAll('#home [data-home="space"], #home [data-home="explore3d"]')) b.hidden = false;
     const add = $("#sb-hosts-home"), at = (add.dataset.at || "").split(" ");
     add.hidden = !(at.includes("*") || at.includes(location.hostname) || known.size || get("sb-hosts-preview") === "1");
+    // Home: only this browser's own, named by the index. A host's place, never its words.
+    if (home && Array.isArray(S.recent)) {
+      const nav = $("#home-recent");
+      for (const r of S.recent.slice(0, 3)) {
+        if (r === null && known.size) { nav.append(bar(0)); continue; }
+        if (!Array.isArray(r) || !titles.has(r[0]) || host(r[0]) || !num(r[1], 1, 864e13)) continue;
+        const m = Math.floor((Date.now() - r[1]) / 60000);
+        const ago = m < 1 ? "just now" : m < 60 ? m + " min" : m < 2880 ? Math.floor(m / 60) + " h" : Math.floor(m / 1440) + " days";
+        const b = el("button", "", el("b", "", titles.get(r[0])), el("small", "", "This browser"), el("span", "ask-ago", ago));
+        b.dataset.was = r[0]; nav.append(b);
+      }
+      nav.hidden = nav.children.length === 1;
+    }
     try { chats(list); } catch { list.replaceChildren(); }
     // (none of them is known: as many bars as there are chats, one at a first visit)
     if (!F.list) list.style.setProperty("--first-n", Math.max(1, titles.size));
@@ -259,7 +272,7 @@
   //  then on is that chat's)
   document.addEventListener("click", (e) => {
     if (F.over || !(e.target instanceof Element)) return;
-    const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
+    const row = e.target.closest("#threads [data-was], #home-recent [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
     const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
     if (b?.id === "send") return send();
