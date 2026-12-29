@@ -18,6 +18,7 @@ import type { MessagePictures } from "../../workspace/message-pictures";
 import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { hostsOffered, openHostsDialog } from "./hosts";
+import { linuxProgress } from "./linux-progress";
 import { uiNext } from "./ui-flag";
 import type { OwnTab, OwnTerminal } from "./host-term";
 
@@ -45,6 +46,9 @@ export type LinuxAgents = {
   leave(): Promise<boolean>;
   /** Linux's terminal, shown */
   openTerminal(): void;
+  /** the chat's turn, which waits for Linux, is being stopped to try its message again: Linux with it where nothing else is at
+   *  work there, so that the next one starts it anew */
+  giveUp(chat: string): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -143,7 +147,7 @@ const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2
 .lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}
 .lp-panel{width:100%;height:100%;display:flex;flex-direction:column}.lp-panel iframe{border:0;width:100%;flex:1;min-height:0;display:block}.lp-panel.waits iframe{visibility:hidden}
 .lp-trust{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}.lp-trust:not([hidden])+iframe{min-height:120px}
-.lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}
+.lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}
 body:not(.ui-next) #lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}body:not(.ui-next) #lp-term-btn:hover,body:not(.ui-next) #lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
 #lp-reload,#lp-tab{border:1px solid var(--line,#d9dfd6);border-radius:12px;padding:18px 20px;box-sizing:border-box;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px/1.45 system-ui,sans-serif;background:var(--card,#fff);color:var(--ink,#1d241a)}:is(#lp-reload,#lp-tab)::backdrop{background:rgba(0,0,0,.35)}:is(#lp-reload,#lp-tab) p{margin:0 0 14px}:is(#lp-reload,#lp-tab) form{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}:is(#lp-reload,#lp-tab) button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cfd6cb);background:var(--card,#fff);color:inherit;cursor:pointer}`;
 // (an element with its properties and children; any, as each use knows its own tag)
@@ -185,6 +189,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let dressed = false, unasked = false, late: ReturnType<typeof setTimeout> | undefined;
   /** this tab has Linux: what is to go to the frame may */
   let has = !d.claim && !ending;
+  const progress = linuxProgress();
+  /** an agent has been signed in and running in this frame's Linux */
+  let ran = false;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
   // (Linux's memory: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
@@ -215,7 +222,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const saysOf = (c: Chat) => JSON.stringify([c.agent ?? "", c.model ?? "", c.effort ?? ""]);
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
-  const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
+  const forget = (id: string, c: Chat) => { d.afresh?.(id); progress.forget(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const termBtn = el("button", { id: "lp-term-btn", type: "button", title: "Linux in this tab: show the terminal" }, d.icon?.() ?? ">_");
   if (d.icon) termBtn.className = "ghost";
@@ -269,7 +276,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       memory: memoryChosen,
       sized: (m) => { sized = m; drawMemory(); },
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
+      status: (s) => { progress.status(s); ran ||= / · signed in$/.test(s.short); signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
@@ -318,7 +325,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   }
   function afresh() {
     clearTimeout(late);
-    dressed = unasked = false; sized = null; asking = "";
+    dressed = unasked = ran = false; sized = null; asking = "";
+    progress.gone();
     termBtn.title = "Linux in this tab: show the terminal";
     termBtn.setAttribute("aria-pressed", "false");
   }
@@ -505,7 +513,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
       if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
-      const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
+      const accepted = (sent: boolean) => {
+        progress.had(id);
+        if (forgot === undefined && !preamble && !more) return;
         if (more) d.given?.(id, sent);
         const k = chatOf(id);
         if (forgot !== undefined && k.forget === forgot) delete k.forget;
@@ -517,7 +527,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const at = comesTo(c), listed = c.agent === "codex" ? codexModels.find((m) => m.slug === at.model) ?? (at.model ? null : defaultCodex()) : null;
       const model = at.model || (okArg(listed?.slug) ? listed!.slug : "");
       const effort = at.effort || (okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "");
+      const seen = progress.turn(id, c.agent, emit);
       const told = (e: Record<string, unknown> & { type: string }) => {
+        if (!seen(e)) return;
         // (no level chosen: the one it says it runs at is that model's own)
         if (e.type === "turn_info" && c.agent === "claude" && !effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
           try { localStorage.setItem(LEVELS, JSON.stringify({ ...claudeLevels(), [model]: e.effort })); } catch {}
@@ -557,6 +569,10 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     },
     running: busy,
     release: () => host?.release(),
+    giveUp(id) {
+      // (its disk written first, as far as it answers: the next one starts from that)
+      if (!ran && busy().every((x) => x === id)) ends("Linux in this tab is started again.");
+    },
     regrant() { host?.regrant(); },
     openTerminal,
     async leave() {
