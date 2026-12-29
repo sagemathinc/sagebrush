@@ -57,10 +57,13 @@ export interface SessionHost {
   /** the page's pairing with an agent, if any */
   pairing(): AgentPairing | null;
   /** a scripted turn for a prompt, where the page has one */
-  demo?(prompt: string, emit: (d: Draft) => void, chat?: string, opened?: OpenFiles, by?: () => string | null): LocalTurn;
+  demo?(prompt: string, emit: (d: Draft) => void, chat?: string, opened?: OpenFiles, by?: () => string | null, zone?: string | null): LocalTurn;
   /** the files open beside a chat now, for an agent that is told them: taken as the person sends a message and given to
    *  its turn (demo), which may start later, once a running one has ended */
   opened?(chat: string): OpenFiles | undefined;
+  /** the time zone the person is in as they send a message (null: not known), given to the turn that answers it, wherever they
+   *  are once it starts */
+  zone?(): string | null;
   /** who sends a message in a chat now, given to the turn that answers it; none: nobody asks */
   sender?(chat: string): (() => string | null) | undefined;
   /** the name of a real agent that answers the local turns (the /linux/ prototype's Claude in browser), else the demo */
@@ -161,6 +164,7 @@ export class ChatSession {
   readonly cards: PermissionCards;
   private readonly local = new Map<string, { turn: LocalTurn; turn_id: string; agent: string | null }>(); // the page's own turns, by thread, and which local agent runs each
   private readonly openedAt = new WeakMap<UserEntry, OpenFiles>(); // the files open as each message was sent
+  private readonly zoneAt = new WeakMap<UserEntry, string | null>(); // …and the person's time zone
   private readonly sentBy = new WeakMap<UserEntry, () => string | null>(); // who sent it
   private readonly liveRunning = new Set<string>(); // threads with a turn of the paired agent running, as far as the agent has said
   private readonly runningId = new Map<string, string>(); // (which turn that is, by thread, once the agent has said)
@@ -825,7 +829,7 @@ export class ChatSession {
     if (mode === "queued" && !busy && !away && !h) mode = "sent";
     const entry: UserEntry = { kind: "user", id: id(), text, mode, time: Date.now() };
     // (bound now, for its chat: a queued message keeps this agent even if the person switches chats before it goes out)
-    if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; const o = this.host.opened?.(thread.id); if (o) this.openedAt.set(entry, o); this.from(thread, entry); }
+    if (mode !== "note") { const a = this.host.localAgent?.(thread.id); if (a) entry.agent = a; const o = this.host.opened?.(thread.id); if (o) this.openedAt.set(entry, o); if (this.host.zone) this.zoneAt.set(entry, this.host.zone()); this.from(thread, entry); }
     thread.entries.push(entry);
     // (whom it is for, while it waits: the agent there is now, or the one whose turn is away)
     const now = this.whom(thread), r = now ? undefined : this.away(thread);
@@ -936,7 +940,7 @@ export class ChatSession {
       //  kept at once)
       const t = thread.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === turn_id);
       if (t && !t.here) { t.here = true; t.answers = entry.id; if (local) t.agent = local; this.save(); }
-    }, thread.id, this.openedAt.get(entry), this.sentBy.get(entry));
+    }, thread.id, this.openedAt.get(entry), this.sentBy.get(entry), this.zoneAt.get(entry));
     this.local.set(thread.id, { turn, turn_id, agent: this.host.localAgent?.(thread.id) ?? null });
     this.host.changed(false);
     turn.done.then(() => {
