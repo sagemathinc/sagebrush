@@ -1272,6 +1272,16 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     ok(e?.code === code && said === (half ? "Half of the" : ""), `${half ? "in the middle of a reply" : `HTTP ${status}`}, "${error.message.slice(0, 50)}": ${code}`, [e, said]);
     if (error.code === 401) ok(seen.length - n1 === 1 && (code === "key_refused" ? e?.kind === "signin" : e?.kind === "unknown" && / \(P\) failed: Unauthorized\. HTTP 401\. Tried 1 time /.test(e.message) && !/overloaded/.test(e.message)), `…${code === "key_refused" ? "as not signed in" : "the provider's failure in words, with its name, and nothing of a key or of being overloaded"}, asked once`, [e, seen.length - n1]);
   }
+  // (a 401 is over there, whatever its words are and whatever wait it asks for: named, or the person's key; also on a free model)
+  { const free = H.models.add({ provider: "openrouter", model: "a/named:free", name: "Named", key: KEY }); let i = 0;
+    for (const model of [undefined, free.id]) for (const [message, raw] of [["Provider returned error", "Failed to fetch access token (401 Unauthorized)"], ["Provider returned error", "connection error: fetch failed. HTTP 503. Tried 3 times over 2 s."], ["API key rate limit exceeded"], ["Unauthorized: privacy policy not accepted"], ["Provider returned error", "You hit your usage limit. See authentication and rate limits."], ["The free version of X is rate-limited right now."]]) for (const [half, named] of [[false, true], [true, true], [false, false]]) {
+      const error = { code: 401, message, ...(named ? { metadata: { provider_name: "P", ...(raw ? { raw } : {}) } } : {}) };
+      script = () => (half ? { text: "Half of the", error } : { status: 401, headers: { "retry-after": "0.01" }, error: { error } });
+      const n1 = seen.length, x = newChat(`w401-${++i}`, model); H.chats.send(x.id, { id: `w401-${i}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
+      const e = events(x.L).find((v) => v.type === "turn_error");
+      ok(seen.length - n1 === 1 && (named ? e?.code === "open_model" && e.kind === "unknown" && e.message.includes(`(P) failed: ${raw ?? message}`) && /HTTP 401\. Tried 1 time over \d+ s\.$/.test(e.message) : e?.code === "key_refused" && e.kind === "signin") && e.retryAt === undefined, `a 401${named ? " of a provider's" : ""}${half ? " in the middle of a reply" : ""}${model ? ", a free model" : ""}, "${(raw ?? message).slice(0, 40)}": ${named ? "its failure, with its name" : "the key refused"}, asked once`, [e, seen.length - n1]);
+    }
+    H.models.remove(free.id); }
   { let e = ""; try { H.models.add({ provider: "openrouter", model: "x/y", key: `${KEY.slice(0, 30)} ${KEY.slice(30)}` }); } catch (x) { e = x.message; } ok(/a space or a line break/.test(e), "a key with a space in it: said so", e); }
   for (const x of ["\u200b", "\u2014", "\u00e9"]) { let e = ""; const n = H.models.list().length; try { H.models.add({ provider: "openrouter", model: "x/y", key: KEY.slice(0, 30) + x + KEY.slice(30) }); } catch (y) { e = y.message; } ok(/no key has/.test(e) && !e.includes(KEY.slice(4, 14)) && H.models.list().length === n, `a key with U+${x.codePointAt(0).toString(16)} in it isn't kept, and nothing of it is said`, e); }
   { // (which models have the same key, said without a word of any key)

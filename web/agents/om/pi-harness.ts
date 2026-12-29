@@ -149,6 +149,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       // (…of a provider's behind OpenRouter: its bill isn't the person's)
       const src = String(j?.error?.metadata?.limit_source ?? ""), theirs = (raw ?? null) !== null || !!j?.error?.metadata?.provider_name;
       const fail = (e: Error) => { said(e.message); throw e; };
+      // (a 401, before any of its words are read: with a provider's name it's that provider's failure (it refuses OpenRouter,
+      //  not the person's key: another key changes nothing), else the person's key is refused. Neither is tried again)
+      if (r.status === 401) fail(new Error(isOR && theirs ? providerFailure(who, 401, j, attempts, performance.now() - t0) : `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
       // (OpenRouter's credit is there, held by requests that still run: waited for, and said meanwhile. Another endpoint's 402 is
       //  its own error, in its own words)
@@ -184,9 +187,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         if (freeWaited + wait <= FREE_WAIT_MAX) { freeWaited += wait; freeTries++; await sleep(wait, init?.signal); continue; }
         fail(new FreeLimitError(FREE_LIMITED(who)));
       }
-      if (r.status !== 401 && (r.status >= 500 || r.status === 429 || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
-      // (a provider's behind OpenRouter refuses OpenRouter, not the person's key: another key changes nothing)
-      if (r.status === 401 && !(isOR && theirs)) fail(new Error(`${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
+      if ((r.status >= 500 || r.status === 429 || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
       fail(new Error(providerFailure(who, r.status, j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
     }
   }) as typeof fetch;

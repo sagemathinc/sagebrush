@@ -165,6 +165,18 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
       t.omSession = undefined; answer = () => { const x = sse({ role: "assistant", content: "Half of the" }); return { ...x, sse: x.sse.replace("data: [DONE]\n\n", `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", error, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`) }; };
       ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && words(ev, "text_delta") === "Half of the" && !/fakefake/.test(e.message), `in the middle of a reply, "${error.message.slice(0, 50)}": ${code}`, [e, words(ev, "text_delta")]);
     }
+    // (a 401 is over there, whatever its words are and whatever wait it asks for: named, or the person's key; also on a free model)
+    { const or = t.openModel;
+      for (const model of [or.model, "a/b:free"]) for (const [message, raw] of [["Provider returned error", "Failed to fetch access token (401 Unauthorized)"], ["Provider returned error", "connection error: fetch failed. HTTP 503. Tried 3 times over 2 s."], ["API key rate limit exceeded"], ["Unauthorized: privacy policy not accepted"], ["Provider returned error", "You hit your usage limit. See authentication and rate limits."], ["The free version of X is rate-limited right now."]]) for (const [half, named] of [[false, true], [true, true], [false, false]]) {
+        const error = { code: 401, message, ...(named ? { metadata: { provider_name: "P", ...(raw ? { raw } : {}) } } : {}) };
+        t.openModel = { ...or, model }; t.omSession = undefined; from = chats.length;
+        answer = () => { if (!half) return { status: 401, headers: { "retry-after": "0.01" }, body: { error } }; const x = sse({ role: "assistant", content: "Half of the" }); return { ...x, sse: x.sse.replace("data: [DONE]\n\n", `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", error, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`) }; };
+        ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error");
+        ok(chats.length - from === 1 && (named ? e?.code === "model" && hereEnd(e.code, e.message) === "unknown" && e.message.includes(`(P) failed: ${raw ?? message}`) && /HTTP 401\. Tried 1 time over \d+ s\.$/.test(e.message) : e?.code === "key_refused"), `a 401${named ? " of a provider's" : ""}${half ? " in the middle of a reply" : ""}${/free/.test(model) ? ", a free model" : ""}, "${(raw ?? message).slice(0, 40)}": ${named ? "its failure, with its name" : "the key refused"}, asked once`, [e, chats.length - from]);
+      }
+      t.openModel = { ...or, model: or.model }; t.omSession = undefined; answer = () => { const x = sse({ role: "assistant", content: "Half" }); return { ...x, sse: x.sse.replace("data: [DONE]\n\n", `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", error: { code: 429, message: "Slow down", metadata: { provider_name: "P" } }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`) }; };
+      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(/rate-limiting/.test(e?.message) && !/free|paid/i.test(e.message), "a paid model rate-limited: no advice about free ones", e);
+      t.openModel = or; }
     t.omSession = undefined; answer = () => ({ status: 401, body: { error: { code: 401, message: "User not found." } } });
     ev = await turn("again"); ok(ev.find((x) => x.type === "turn_error")?.code === "key_refused", "a key that's refused has a code of its own", ev.find((x) => x.type === "turn_error"));
     // (told "in a moment" each time: the first time as it says, then no sooner than these)

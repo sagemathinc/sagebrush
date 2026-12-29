@@ -107,7 +107,7 @@ export function providerFailure(who: string, status: number, body: any, tries: n
   const msg = String(e.message ?? body?.message ?? "").replace(/\s+/g, " ").trim();
   const what = raw || msg || `HTTP ${status}`;
   const code = Number(e.code) || status;
-  const hint = code === 429 || /rate.?limit/i.test(`${msg} ${raw}`) ? " Free models are rate-limited: wait a minute, or pick a paid model." : code >= 500 || (code !== 401 && /overloaded|provider returned error/i.test(`${msg} ${raw}`)) ? " The provider is overloaded: Retry, or try another model." : "";
+  const hint = code === 401 ? "" : code === 429 || /rate.?limit/i.test(`${msg} ${raw}`) ? " The provider is rate-limiting: wait a minute, or pick another model." : code >= 500 || /overloaded|provider returned error/i.test(`${msg} ${raw}`) ? " The provider is overloaded: Retry, or try another model." : "";
   return `${who}'s provider${prov ? ` (${prov})` : ""} failed: ${what.length > 300 ? what.slice(0, 299) + "…" : what}. HTTP ${code}. Tried ${tries} time${tries === 1 ? "" : "s"} over ${Math.max(1, Math.round(ms / 1000))} s.${hint}`;
 }
 /** A provider's words (an error's message, its raw body) with no secret left in them, before they're shown or kept
