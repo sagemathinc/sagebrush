@@ -47,7 +47,7 @@ const SCRIPTS = {
   BOARDCLOSED: [{ write: { path: "browser:/b.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, title: "B", nodes: [{ id: "a", code: "x = 6 * 7\nprint('a', x)", x: 0, y: 0 }, { id: "b", code: "print('b', x + 1)", x: 0, y: 300 }, { id: "n", text: "words", x: 400, y: 0 }] }) } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
   BOARDOPEN: [{ open: { path: "browser:/b.board.json" } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
   BOARDBAD: [{ write: { path: "browser:/bad.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "y = 5", x: 0, y: 0 }, { id: "b", code: "1 / 0", x: 0, y: 300 }] }) } }, { open: { path: "browser:/bad.board.json" } }, { whiteboard_run: { path: "browser:/bad.board.json", ids: ["b"] } }],
-  BOARDNONE: [{ whiteboard_run: { path: "browser:/b.board.json", ids: ["n"] } }],
+  BOARDNONE: [{ open: { path: "browser:/b.board.json" } }, { whiteboard_run: { path: "browser:/b.board.json", ids: ["n"] } }],
   BOARDLOOP: [{ write: { path: "browser:/loop.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "w", code: "while True: pass", x: 0, y: 0 }] }) } }, { open: { path: "browser:/loop.board.json" } }, { whiteboard_run: { path: "browser:/loop.board.json" } }],
   RUNLOOP: [{ whiteboard_run: { path: "browser:/loop.board.json" } }],
   BOARDDEP: [{ write: { path: "browser:/dep.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "x = 0", x: 0, y: 0 }, { id: "b", code: "1 / x", x: 0, y: 300 }] }) } }, { open: { path: "browser:/dep.board.json" } }, { whiteboard_run: { path: "browser:/dep.board.json", ids: ["a"] } }],
@@ -290,7 +290,7 @@ try {
     ok("F-board-run", /^Ran in the open board browser:\/b\.board\.json:\n"a": ran\na 42\n"b": ran\nb 43$/.test(results.at(-1) ?? ""), "opened and run at once: each item's output", results.at(-1));
     await say("BOARDBAD", did("BOARDBAD", 3), 90000);
     ok("F-board-error", /^Ran in the open board browser:\/bad\.board\.json:\n"b": \w+\n[\s\S]*ZeroDivisionError/.test(results.at(-1) ?? "") && !/"a"/.test(results.at(-1)), "one item asked for: only it, with its error", results.at(-1));
-    await say("BOARDNONE", did("BOARDNONE", 1));
+    await say("BOARDNONE", did("BOARDNONE", 2), 60000);
     ok("F-board-none", /no code in "n"/.test(results.at(-1) ?? ""), "an item without code: said", results.at(-1));
     const frame = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentWindow.sagebrushBoard`;
     // (the runaway code runs until Stop: the tool has asked for its run and waits, seen in the turn's last row)
@@ -386,8 +386,9 @@ try {
     ok("F-board-run-tt", /looking at its earlier versions \(TimeTravel\): its code wasn't run/.test(results.at(-1) ?? ""), "TimeTravel open in it: not run", results.at(-1));
     await ev(`(${bb("ttclose")}.click(), true)`);
     // (the person in its code, a change of theirs not kept yet)
-    const spot = await ev(`(() => { const f = [...document.querySelectorAll('iframe.board-frame')].at(-1), r = f.getBoundingClientRect(), i = f.contentWindow.sagebrush.board.snapshot(), c = i.items.find((x) => x.id === "c"), cam = i.camera; return { x: r.left + (c.x + 40) * cam.z + cam.x, y: r.top + (c.y + 12) * cam.z + cam.y, cam, box: [c.x, c.y, c.w, c.h] }; })()`);
-    const el = await ev(`(() => { const f = [...document.querySelectorAll('iframe.board-frame')].at(-1), r = f.getBoundingClientRect(), e = [...${frame}.querySelectorAll('[data-id="c"], [data-item="c"]')][0]?.getBoundingClientRect(); return e ? { x: r.left + e.left + Math.min(40, e.width / 2), y: r.top + e.top + Math.min(14, e.height / 2) } : null; })()`), p = el ?? spot;
+    await ev(`(async () => { const b = ${frame}.defaultView.sagebrush.board; b.editing(true); b.focus(["c"]); return true; })()`);
+    await sleep(1200);
+    const p = await ev(`(() => { const f = [...document.querySelectorAll('iframe.board-frame')].at(-1), r = f.getBoundingClientRect(), c = f.contentWindow.board.clientRect("c"); return { x: r.left + c.left + Math.min(120, c.width / 2), y: r.top + c.top + Math.min(24, c.height / 3) }; })()`);
     for (const [type, clickCount] of [["mousePressed", 1], ["mouseReleased", 1], ["mousePressed", 2], ["mouseReleased", 2]]) await send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount });
     await until(`!!${frame}.querySelector('.board-editing .be-code')`, 8000);
     await ev(`(() => { const t = ${frame}.querySelector('.board-editing .be-code'); t.value += "\\n# more"; t.dispatchEvent(new (${frame}.defaultView.Event)("input", { bubbles: true })); return true; })()`);
