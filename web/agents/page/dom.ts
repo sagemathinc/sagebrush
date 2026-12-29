@@ -56,6 +56,14 @@ export function toast(text: string, ms = 1500, action?: { label: string; run: ()
     toastTimer = window.setTimeout(() => (t.hidden = true), left);
   }, ms);
 }
+/** What `toast` said is over, if it still stands there; an Undo beside it stays its time. */
+export function toastOver(text: string) {
+  // (its words alone: a ✕ may stand beside them)
+  const t = $("#toast"), line = [...t.children].find((x) => x !== offer?.line && x.firstChild?.nodeValue === text);
+  if (!line || t.hidden) return;
+  line.remove();
+  if (!t.childElementCount) t.hidden = true;
+}
 
 let hush = 0;
 const hushed = () => Date.now() < hush;

@@ -25,7 +25,7 @@ import { asKept, behind, claim, fates, keepAsked, keepFailed, keepStay, sentHere
 import { mergeReader, type ReaderState } from "../../workspace/agent-chat/reader-model";
 import { dropMarks, leaveMarks, takeMarks, type LeftMarks } from "./host-reader";
 import { forgetKept, forgetSeen, HOST_CHAT_CHOICE, HOST_CHAT_LISTS, HOST_CHAT_PINS, HOST_DRAFT, HOST_MODELS, HOST_NEW, HOST_SENT, HOSTS_FORGOTTEN, hostsHidden, ownerSettled, isHostChat, isNewHostChat, linkEpoch, newHostChat } from "../../workspace/hostlink/sign-out";
-import { $, esc, toast } from "./dom";
+import { $, esc, toast, toastOver } from "./dom";
 import { finish } from "../moves";
 import { following } from "./files";
 import { addressOf } from "../../workspace/address";
@@ -86,7 +86,7 @@ type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Mode
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
  *  until it's written in */
-type Draft = { host: string; thread: Thread; choice: Choice; chosen?: number; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number; /** its project and its name for messages, till its host has them */ tags?: string[]; handle?: string };
+type Draft = { host: string; thread: Thread; choice: Choice; chosen?: number; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number; /** its project and its name for messages, till its host has them */ tags?: string[]; handle?: string; /** the chat its host made of it, and the name that one has there */ had?: { chat: string; name: string }; /** what was said as its message came back */ notSent?: string };
 
 const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
@@ -148,7 +148,7 @@ const attaching = new Map<string, number>();
 function keepDrafts(all = false, expired = new Set<string>()) {
   if (!begun || over) return; // (not put back yet; or a later page has them)
   const at = Date.now(), was = readNew(), previous = new Map(was.map((x) => [x.id, x]));
-  const l = [...drafts.values()].filter((d) => !takenByAnother(d.thread.id, previous.get(d.thread.id)?.page) && (all || (!d.making && !d.thread.entries.length))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, chosen: d.chosen, sent: d.sent, made: d.made, tags: d.tags, handle: d.handle, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
+  const l = [...drafts.values()].filter((d) => !takenByAnother(d.thread.id, previous.get(d.thread.id)?.page) && (all || (!d.making && !d.thread.entries.length))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, chosen: d.chosen, sent: d.sent, made: d.made, tags: d.tags, handle: d.handle, had: d.had, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
   // (none of a host forgotten or paired anew in another tab, which this one may not have heard of yet)
   const paired = new Map(hostRecords().map((r) => [r.id, r.paired])), mine = l.filter((d) => paired.has(d.host) && paired.get(d.host) === live.get(d.host)?.record.paired), ids = new Set(l.map((d) => d.id));
   // Replace what we recovered and remove expired links in one write. A failed setItem
@@ -181,7 +181,7 @@ function keepDrafts(all = false, expired = new Set<string>()) {
 /** Each new chat belongs to the page that wrote it. Keep the full setup for up to 50 chats within 256 KiB,
  *  newest typing first. Even a compact record (only) keeps the choices and creation key. A chat with words
  *  can reopen in another tab without changing the agent, its permissions or its working folder. */
-type Kept = { id: string; host: string; choice?: Choice; chosen?: number; from?: string; title?: string; key?: string; made?: string; tags?: string[]; handle?: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string } };
+type Kept = { id: string; host: string; choice?: Choice; chosen?: number; from?: string; title?: string; key?: string; made?: string; tags?: string[]; handle?: string; had?: { chat: string; name: string }; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string } };
 const NEW_MAX = 50, NEW_BYTES = 256 * 1024, NEW_DAYS = 7, begunAt = (id: string) => parseInt(id.split("-")[1], 36) || 0;
 const readNew = (): Kept[] => { const v = readJson<Kept[]>(HOST_NEW, []); return Array.isArray(v) ? v.filter((x) => [x?.id, x?.host, x?.page].every((s) => typeof s === "string")) : []; };
 /** Which page the index named when we last saved these chats. Until a transfer
@@ -198,7 +198,7 @@ function writeNew(l: Kept[]): Set<string> | null {
   const all = l.map((x) => ({ x, words: worded(x.id), typed: x.typed ?? (begunAt(x.id) || x.at) })).sort((a, b) => +b.words - +a.words || b.typed - a.typed)
     .map(({ x, typed, words }) => {
       const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true,
-        choice: x.choice, chosen: x.chosen, title: words ? x.title : undefined, key: x.key === x.id ? undefined : x.key, made: x.made, tags: x.tags, handle: x.handle });
+        choice: x.choice, chosen: x.chosen, title: words ? x.title : undefined, key: x.key === x.id ? undefined : x.key, made: x.made, tags: x.tags, handle: x.handle, had: x.had });
       return { x, s, words, n: bytes(s) + 1 };
     });
   let room = NEW_BYTES - 2 - all.reduce((n, e) => n + e.n, 0), full = 0;
@@ -218,7 +218,7 @@ function restore(k: any): boolean {
   // (first, so the list drawn as it's added doesn't take it for one left behind)
   restored.add(k.id);
   const named = typeof k.title === "string";
-  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, chosen: Number.isFinite(k.chosen) ? k.chosen : undefined, making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(Array.isArray(k.tags) ? { tags: k.tags.filter((t: unknown) => typeof t === "string") } : {}), ...(typeof k.handle === "string" ? { handle: k.handle } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
+  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, chosen: Number.isFinite(k.chosen) ? k.chosen : undefined, making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(Array.isArray(k.tags) ? { tags: k.tags.filter((t: unknown) => typeof t === "string") } : {}), ...(typeof k.handle === "string" ? { handle: k.handle } : {}), ...(typeof k.had?.chat === "string" && typeof k.had.name === "string" ? { had: { chat: k.had.chat, name: k.had.name } } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
   return true;
 }
 /** Only a choice changes this clock. A save on closing, or typing in another chat, must
@@ -754,8 +754,14 @@ const titleOf = (c: ChatSummary) => c.title || byFirst(hostOf(c.id)?.chats.first
 const tagsOf = (c: ChatSummary) => (Array.isArray(c.tags) ? c.tags.filter((t) => typeof t === "string") : undefined);
 const calledOf = (c: ChatSummary) => (typeof c.handle === "string" && c.handle ? c.handle : undefined);
 /** An agent's name and what it's in, said to its host. */
-async function putAt(l: Live, conversation: string, a: { handle?: string; tags?: string[] }, first = ""): Promise<string | null> {
+async function putAt(l: Live, conversation: string, a: { handle?: string; tags?: string[] }, first = "", lost = false): Promise<string | null> {
   let r = await l.call("messages.set", { conversation, ...a });
+  // (`lost`: the name was that of a chat that is gone, and where others could write to it its host never gives it again:
+  //  the next number then. Any other refusal is told)
+  if (lost && a.handle && r.error?.message?.startsWith(`@${a.handle} was another agent's there`)) {
+    const had = new Set(l.chats.chats.map((c) => c.handle)), base = a.handle.replace(/-\d+$/, "").slice(0, 36);
+    for (let n = 0; n < 9 && / another agent('s there| is @)/.test(` ${r.error?.message ?? ""}`); n++) { const handle = freeName(base, (x) => x !== a.handle && x !== base && !had.has(x)); had.add(handle); r = await l.call("messages.set", { conversation, ...a, handle }); }
+  }
   // (a host that names no agent by itself puts none without a name in a project: then it's named here, by its title or its
   //  first message, as a later host does; one of a chat that was removed is never free again, which only that host knows)
   if (r.error && a.tags?.length && !a.handle && !l.chats.chats.find((c) => c.id === conversation)?.handle) {
@@ -1246,7 +1252,8 @@ async function first(d: Draft, text: string) {
   if (!d.named) t.title = titleFrom(text).title;
   const at = ++sends, free = hold(was, text, d.sent.id), context = besideOf(l, t);
   came.delete(was);
-  const undo = (why: string | null) => { d.making = false; t.entries = []; if (!d.named) t.title = "New chat"; if (state.current === was) renderAll(); back(was, text, at); keepDrafts(); if (why && updatesOf(l.link).holds()) void once(l, was, text, "sent"); else if (why) toast(`Not sent: ${why}`, 6000); };
+  const undo = (why: string | null) => { d.making = false; t.entries = []; if (!d.named) t.title = "New chat"; if (state.current === was) renderAll(); back(was, text, at); keepDrafts(); if (why && updatesOf(l.link).holds()) void once(l, was, text, "sent"); else if (why) toast((d.notSent = `Not sent: ${why}`), 6000); };
+  let renamed = "";
   try {
     const lost = () => back(was, text, at);
     const no = await l.chats.unsettled(was);
@@ -1278,9 +1285,14 @@ async function first(d: Draft, text: string) {
     }
     // (in its project before its agent reads a word, so it has that project's notes from the start)
     if (d.tags?.length || d.handle) {
-      const e = await putAt(l, made.id, { ...(d.handle ? { handle: d.handle } : {}), tags: d.tags ?? [] }, d.sent?.text);
+      // (another than the one that had this name, which is gone)
+      const gone = !!d.handle && d.had?.name === d.handle && d.had.chat !== made.id, asked = d.handle;
+      const e = await putAt(l, made.id, { ...(d.handle ? { handle: d.handle } : {}), tags: d.tags ?? [] }, d.sent?.text, gone);
       if (drafts.get(was) !== d) return lost();
       if (e) return undo(e);
+      const its = l.chats.chats.find((c) => c.id === made.id)?.handle;
+      if (gone && its && its !== asked) { renamed = `Its agent is called @${its}: @${asked} was the name of the chat that is gone.`; d.handle = its; }
+      if (its && its === d.handle) d.had = { chat: made.id, name: its };
     }
     looked.add(made.id);
     await l.chats.open(made.id);
@@ -1313,6 +1325,7 @@ async function first(d: Draft, text: string) {
       if (typing) editor.focus();
     }
     const r = await sent;
+    if (!("failed" in r)) { if (d.notSent) toastOver(d.notSent); if (renamed) toast(renamed, 8000); }
     // (not taken: it names nothing. Taken, and still without a title: a host from before they gave one)
     if (!d.named && t.title && !("unsure" in r)) {
       const taken = !!l.chats.firstOf(made.id), had = summaryOf(made.id)?.title;

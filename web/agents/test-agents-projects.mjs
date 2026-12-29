@@ -234,13 +234,14 @@ try {
   }
 
   // ---- a new chat removed on its host while this page still makes it: what was written is back in the box, once, and
-  //      what was typed for the next message with it; so it is after a reload
-  for (const [when, verb] of [["as its messages are read", "chat.events"], ["before they are", "chat.list"]]) {
-    const words = `Compare both proofs ${verb}`, next = "and then the third", was = new Set(H1.chats.list().map((c) => c.id)), call = VerbTable.prototype.call;
+  //      what was typed for the next message with it; so it is after a reload.
+  //      Sent again it goes at the first press, also where the name it had in a project is used up by the one removed
+  for (const [when, verb, named] of [["as its messages are read", "chat.events"], ["before they are", "chat.list"], ["in a project, by a name of its own", "chat.events", "lemma"]]) {
+    const words = `Compare both proofs ${verb} ${named ?? ""}`.trim(), next = "and then the third", was = new Set(H1.chats.list().map((c) => c.id)), call = VerbTable.prototype.call;
     const made = () => H1.chats.list().filter((c) => !was.has(c.id)), errors = P.errors.length;
     // (the box shows a text's paragraphs one by one, the one being written in a field)
     const box = `[...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ").replace(/\\s+/g, " ").trim()`;
-    const caret = async () => { await P.until(`!!document.querySelector("#editor textarea, #editor .cm-content")`); await P.ev(`(document.querySelector("#editor textarea, #editor .cm-content").focus(), true)`); };
+    const caret = async () => { await P.until(`!!document.querySelector("#editor textarea, #editor .mb-block")`); await P.ev(`(() => { const e = document.querySelector("#editor"); (e.querySelector("textarea") ?? (e.querySelector(".mb-block").click(), e.querySelector("textarea"))).focus(); return true; })()`); };
     let gone = null, go2 = null;
     VerbTable.prototype.call = async function (name, raw, ctx) {
       if (!gone && name === verb && made().length) { gone = made()[0].id; await new Promise((f) => { go2 = f; }); }
@@ -248,6 +249,11 @@ try {
     };
     try {
       await press("#new"); await P.until(`!!document.querySelector(".new-menu .new-name input")`); await item("On lite"); await caret();
+      const call1 = async (name) => {
+        await P.ev(`(document.querySelector("#threads .thread.on").parentElement.querySelector(".thread-more").click(), true)`); await item("Name and project…"); await P.until(`!!${D}`);
+        await fill("Project", "Sagebrush"); await fill("Name for messages", name); await go(); await shut();
+      };
+      if (named) { await call1(named); await caret(); }
       await P.send("Input.insertText", { text: words }); await sleep(200); await press("#send-primary");
       ok(await until(() => go2, 10_000), "a new chat is being made", gone);
       await caret(); await P.send("Input.insertText", { text: next }); await sleep(200);
@@ -255,12 +261,22 @@ try {
       const both = `((b) => b.split(${JSON.stringify(words)}).length === 2 && b.split(${JSON.stringify(next)}).length === 2)(${box})`;
       ok(await seen(both) && P.errors.length === errors, `PJ-new-removed: a new chat removed on its host ${when}: its message is back in the box, with what was typed since`, [await P.ev(box), await P.ev(`document.querySelector("dialog[open] textarea")?.value`), P.errors.slice(errors)]);
       const its = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
-      await sleep(600); await P.navigate(`${origin}/agents/?ui=next&speed=20&n=${verb}`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
-      ok(await seen(`!!document.querySelector('${row(its)}')`), "…in the list after a reload", await list()); await press(row(its));
-      ok(await seen(both), "…with both in its box", [await P.ev(box), await list()]);
+      if (verb === "chat.events") {
+        await sleep(600); await P.navigate(`${origin}/agents/?ui=next&speed=20&n=${verb}${named}`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
+        ok(await seen(`!!document.querySelector('${row(its)}')`), "…in the list after a reload", await list()); await press(row(its));
+        ok(await seen(both), "…with both in its box", [await P.ev(box), await list()]);
+      } else ok(await P.ev(`document.querySelector("#toast").textContent.startsWith("Not sent: ")`), "…and it says that it wasn't sent", await P.ev(`document.querySelector("#toast").textContent`));
+      if (named) {
+        // (a name the person gives it since is theirs: one that another agent there has is refused, as ever)
+        await call1("tests"); await press("#send-primary");
+        ok(await seen(`/^Not sent: another agent is @tests already/.test(document.querySelector("#toast").textContent) && ${both}`) && !H1.messages.directory().some((a) => a.handle === "tests-2"), "PJ-new-removed-other: another name given to it since, which an agent there has: said, no other taken, and the words stay", [await P.ev(`document.querySelector("#toast").textContent`), H1.messages.directory()]);
+        await call1(named);
+      }
       await press("#send-primary");
       ok(await until(() => made().length === 1 && answered(made()[0].id) === 1, 15_000) && H1.chats.get(made()[0].id).after(0, 1000).filter((e) => e.params.event?.type === "turn_started").length === 1
         && await seen(`${box} === "" && document.querySelectorAll("#log .user").length === 1 && ((t) => t.includes(${JSON.stringify(words)}) && t.includes(${JSON.stringify(next)}))(document.querySelector("#log .user").innerText)`), "…and sent again it makes one chat, with one message in it", [made(), await P.ev(box), await P.ev(`document.querySelector("#log")?.innerText.slice(0, 300)`)]);
+      if (named) ok(H1.messages.handleOf(made()[0]?.id) === `${named}-2` && H1.messages.tagsOf(made()[0]?.id).join() === SB && await seen(`document.querySelector("#toast").textContent === ${JSON.stringify(`Its agent is called @${named}-2: @${named} was the name of the chat that is gone.`)}`), "PJ-new-removed-name: it's in its project, by the next name, and the page says so", [H1.messages.directory(), await P.ev(`document.querySelector("#toast").textContent`)]);
+      else ok(await P.ev(`document.querySelector("#toast").hidden || !/Not sent/.test(document.querySelector("#toast").textContent)`), "…and nothing says any more that it wasn't sent", await P.ev(`document.querySelector("#toast").textContent`));
     } finally { VerbTable.prototype.call = call; }
     for (const c of made()) { H1.chats.remove(c.id); await seen(`!document.querySelector('${row(c.id)}')`); }
   }
