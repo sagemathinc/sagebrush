@@ -335,7 +335,7 @@ for await (const chunk of process.stdin) {
       const whole = String(p.input?.[0]?.text ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
       if (process.env.STUB_LOG) appendFileSync(`${process.env.STUB_LOG}.told`, JSON.stringify({ id: thread, text }) + "\n");
       log({ turnStart: { text, ...(whole === text ? {} : { runs: whole.slice(text.length).trim() }), model: p.model ?? null, effort: p.effort ?? null } });
-      if (text.startsWith("reject before start ")) {
+      if (/^reject before start /m.test(text)) {
         send({ id: m.id, error: { code: -32000, message: "Server busy", data: { codexErrorInfo: "serverOverloaded" } } });
         continue;
       }

@@ -94,6 +94,19 @@ await part("what ends it", async () => {
   person(H, fast, "Go on. Your last turn was cut short."); await ended(H, fast, 2);
   const input = told().at(-1);
   ok(input.includes("> reject before start count the violets") && input.includes("Go on. Your last turn") && !H.chats.goesOnAt(fast), "Go on now includes the task even if turn/start failed", input);
+  // A Stop stands until the next request reaches the agent. What if that request itself needs a retry?
+  for (const manual of [true, false]) {
+    const chat = await cut(H, manual ? "sooner" : "later", "sort the marbles", "codex");
+    H.chats.interrupt(chat, ends(H, chat)[0].turn);
+    person(H, chat, "reject before start count the tulips"); await ended(H, chat, 2);
+    const planned = !!H.chats.goesOnAt(chat);
+    if (manual) person(H, chat, "Go on. Your last turn was cut short.");
+    await ended(H, chat, 3);
+    const given = told().at(-1);
+    ok(planned && ends(H, chat)[2]?.outcome === "completed" && given.includes("the person stopped an earlier turn")
+      && given.split("> reject before start count the tulips").length === 2 && !given.includes("sort the marbles"),
+      `${manual ? "Go on now" : "automatic retry"} passes on the new task once, separate from the earlier Stop`, given);
+  }
   const wipe = agent(H, "wipe"); down();
   H.chats.send(wipe, { id: `p${++n}`, text: "read the chart", context: { open: [{ address: "studio:~/chart.md", shown: true }] } });
   await ended(H, wipe, 1); up();

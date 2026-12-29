@@ -237,7 +237,7 @@ export class Chats {
   private up = false;
   private endings = new Map<string, Endings>();
   /** the line each running turn began with ("": none), and whether its messages have one of the person's */
-  private cutSaid = new Map<string, { line: string; person: boolean }>();
+  private cutSaid = new Map<string, { line: string; person: boolean; pending?: { turn: string; text: string } }>();
   /** who is ending a running turn, by its id: its last event says so */
   private enders = new Map<string, Ended>();
   /** Why no turn begins now (the host restarts for an upgrade, once the running ones have ended: release/admin.ts), or
@@ -1585,7 +1585,7 @@ export class Chats {
         }
       }
       handing();
-      const c = this.cutSaid.get(turnId), now = this.endings.get(chat)?.line(agent, !!c?.person), first = !handed;
+      const c = this.cutSaid.get(turnId), now = this.endings.get(chat)?.line(agent, !!c?.person, c?.pending), first = !handed;
       handed = true;
       if (!first || !c || !now || now === c.line || !text.startsWith(c.line)) return text;
       const was = c.line; c.line = now;
@@ -1631,8 +1631,11 @@ export class Chats {
       if (fresh) { let pre = ""; try { pre = this.o.standing?.(l.meta) ?? ""; } catch {} return pre + freshPrompt(fresh, text) + timeNote(l.meta.zone); }
       if (msgs.some((x) => x.command)) return text;
       // (first of all, if its last turn was cut off: who by. Not with a command, which goes as it is: with the turn after)
-      const cut = this.endings.get(chat)?.line(agent, person) || (left?.kind && prior ? leftLine({ kind: left.kind, at: left.at }, person, prior.quoted.text, prior.steps, prior.n) : "");
-      this.cutSaid.set(turnId, { line: cut, person });
+      // An automatic retry already includes the quoted request in its message.
+      const pending = left?.kind ? { turn: left.turn, text: prior
+        ? leftLine({ kind: left.kind, at: left.at }, person, prior.quoted.text, prior.steps, prior.n) : "" } : undefined;
+      const cut = this.endings.get(chat)!.line(agent, person, pending);
+      this.cutSaid.set(turnId, { line: cut, person, pending });
       const plain = msgs.map((x) => x.lost?.length ? afterUpdateText(x.lost, (y) => this.withNote(l, y.text, y.context)) : this.withNote(l, x.text, x.context)).join("\n\n");
       const tells = tell + timeNote(l.meta.zone);
       if (!this.o.augment) return cut + plain + tells;
@@ -1913,7 +1916,7 @@ export class Chats {
   private tellStopped(chat: string, t: Turn) {
     const c = this.cutSaid.get(t.id);
     // (it says so already, if the Stop came before its agent was given it; a command says nothing of the one before)
-    if (t.ended || this.running.get(chat) !== t || !c?.line || !this.stopOwed(chat) && c.line === this.endings.get(chat)?.line(this.logs.get(chat)!.meta.agent, c.person) || t.canSteer() && t.steer(LATE_STOP)) return;
+    if (t.ended || this.running.get(chat) !== t || !c?.line || !this.stopOwed(chat) && c.line === this.endings.get(chat)?.line(this.logs.get(chat)!.meta.agent, c.person, c.pending) || t.canSteer() && t.steer(LATE_STOP)) return;
     setTimeout(() => this.tellStopped(chat, t), 100);
   }
 
