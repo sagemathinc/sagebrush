@@ -398,11 +398,15 @@ esac`);
     r = await inst(v1, ["install", "--work", join(h, "work"), "--origin", origin, "--channel", "dev", "--update-url", "http://127.0.0.1:9/none"]);
     const link = linkOf(r.out);
     if (r.code === 0 && exe !== v1) r = await inst(exe, ["install"]);
+    const want = exe === v1 ? "0.1.1" : "0.1.2";
     s = await st();
-    if (r.code !== 0 || !link || s?.version !== (exe === v1 ? "0.1.1" : "0.1.2")) throw new Error(`the host this part begins with didn't start: ${whyNot(r.out)}\n${r.out}`);
+    if (r.code !== 0 || !link || s?.version !== want) throw new Error(`the host this part begins with didn't start: ${whyNot(r.out)}\n${r.out}`);
     // (a version just put on is on trial for a moment: what goes wrong then is put down to it, and the version before runs.
     //  On a slow machine that isn't over by itself when the part goes on)
     if (!(await until(() => !readPending(D), 60_000, 50))) throw new Error("the version this part begins with is still on trial after a minute");
+    // (a trial also ends by going back to the version before: the one wanted must be what runs now)
+    s = await st();
+    if (s?.version !== want || linkVersion(layout(D).current) !== want) throw new Error(`the version this part begins with (${want}) didn't stay: ${s?.version ?? "nothing"} runs. ${s?.note?.text ?? ""}`);
     return { link, port: port() };
   };
   // (what each part's commands printed)
