@@ -41,7 +41,7 @@ import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookPlots, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { compact, formatRead, laidOut, PAGE_READ_MAX } from "./read-format";
-import type { BoardLook } from "../../board/agent-check";
+import type * as BoardCheck from "../../board/agent-check";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { BLIND_READ, CALL_MAX, fileId, plotOf, plotPicture } from "./pictures";
 import { modelPicture, pictureSize, pictureType } from "../../workspace/model-picture";
@@ -65,7 +65,7 @@ export type FileToolsDeps = {
   katex?(): Promise<Katex | null>;
   /** what looks at a board an agent writes (board/agent-check.ts, a file of its own, fetched when first needed); none, or
    *  not loaded: only that it's a board's JSON is looked at, and the answer says so */
-  boardCheck?(): Promise<{ lookAtBoard(text: string, was: string | null, katex: Katex | null): BoardLook }>;
+  boardCheck?(): Promise<typeof BoardCheck>;
   /** what the person lets this chat do with a place's file now (unset: read and change this browser's, read others') */
   may?(loc: FileLocation, path: string): "off" | "read" | "write";
   /** this browser's files are the person's My files, in Cloud: Python has them at /cloud */
@@ -107,6 +107,8 @@ export const FILE_TOOLS: ToolSpec[] = [
   { name: "read", args: { path: S, offset: I, limit: I, column: I }, required: ["path"], doc: `A file's text by its address: its revision (sha256:…) first, then numbered lines, as many as one answer holds (about 5,000 characters); it says where to read on (offset, and column for the rest of a long line). A line range as browser:/x.tex:10-40. A picture (PNG, JPEG, GIF, WebP) comes as an image, if you can see images, after a line with its type and size in pixels; other binary files are refused with their size. Give ${ADDR}. ${NB_FORM}` },
   { name: "write", changes: true, args: { path: S, content: S, expected_revision: S }, required: ["path", "content"], doc: `A whole file, by its address: a new file, or (with expected_revision, the revision read gave) a replacement of the version you read; without it, a file that's there already is refused, never overwritten. For a change to part of a file use edit. ${REVISION_HELP} ${NB_FORM}` },
   { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it. Keep each +++ id= line with its cell.` },
+  { name: "whiteboard_read", args: { path: S, page: I, find: S, offset: I }, required: ["path"], doc: "A whiteboard's (.board.json) items, one a line, and its edges; find: only those with these words." },
+  { name: "whiteboard_edit", changes: true, args: { path: S, expected_revision: S, page: I, items: { type: "array", items: { type: "object" } }, remove: { type: "array", items: S }, edges: { type: "array", items: { type: "object" } } }, required: ["path", "expected_revision"], doc: "Change a whiteboard. items: {id, title, text (Markdown, $math$), code, color, x, y, w}, by id: only the fields given change (null: removed), a new id is added (below: \"id\": under one with a place). remove: ids. edges: {from, to, label, remove: true}; was: its label now, of several." },
   { name: "open", changes: true, args: { path: S }, required: ["path"], doc: `Show a file to the person, beside this chat, by its address. Never tell the person to run a command to open a file: use this.` },
   { name: "notebook_check", args: { path: S }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: its code cells run in order on a copy (the person's notebook isn't changed; not those of a notebook set to standard Python, GNU R or GNU Octave: the answer says so), each failure said with its error; each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). After you change a notebook, check it and tell the person what it said.` },
 ];
@@ -318,6 +320,20 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     if (was !== null && !empty(was) && mod.lookAtBoard(was, null, null).refused) return ` It still can't be opened as a board: ${look.refused}.`;
     throw new EditError(`${r.shown} couldn't be opened as a board with that: ${look.refused}. Nothing was written.`);
   };
+  /** A whiteboard for whiteboard_read and whiteboard_edit, and what reads and changes its items. */
+  const boardAt = async (a: Record<string, unknown>, change = false) => {
+    const r = await where(arg(a, "path"));
+    if (change) mustWrite(r);
+    if (!isBoardFile(r.path)) throw new EditError(`${r.shown} isn't a whiteboard (.board.json)`);
+    const now = await current(r);
+    if (!now) throw new EditError(`${r.shown} isn't there${change ? ": make it with write" : ""}`);
+    if (!isText(now.bytes)) throw new EditError(`${r.shown} isn't UTF-8 text: it can't be read or changed as a whiteboard`);
+    const mod = await d.boardCheck?.().catch(() => null);
+    if (!mod) throw new EditError(`${r.shown}: whiteboards can't be read item by item now: use read and edit`);
+    return { r, now, mod };
+  };
+  /** A whiteboard's items read or changed: what's wrong said with its address. */
+  const items = <T>(r: Resolved, f: () => T, then = ""): T => { try { return f(); } catch (e) { throw new EditError(`${r.shown}: ${said(e)}.${then}`); } };
   /** An edit made to the text as the file has it, or, where read shows a compact JSON file laid out, to what read showed,
    *  the file kept compact. */
   const editText = (r: Resolved, text: string, a: Record<string, unknown>) => {
@@ -475,6 +491,29 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       d.wrote?.(r.shown, "edited");
       if (w.late) d.missed?.(r.shown, w.late);
       return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}${look}`;
+    },
+    async whiteboard_read(a) {
+      const { r, now, mod } = await boardAt(a);
+      const head = `(revision ${now.rev}) ${r.shown}: `;
+      const out = items(r, () => mod.readItems(asUtf8(now.bytes), a, RESULT_MAX - head.length - 700));
+      seen.add(seenKey(r, now.rev));
+      return head + out;
+    },
+    async whiteboard_edit(a, signal) {
+      const { r, now, mod } = await boardAt(a, true), by = mustWrite(r);
+      if (typeof a.expected_revision !== "string" || !a.expected_revision) throw new EditError(`give expected_revision: the revision whiteboard_read gave for ${r.shown}`);
+      checkRevision(r.shown, now.rev, a.expected_revision, { mayOverwrite: true });
+      mustHaveRead(r, now.rev);
+      const { next, did } = items(r, () => mod.editItems(asUtf8(now.bytes), a), " Nothing was written.");
+      const bytes = toBytes(r, next, now.bytes), look = await lookAt(r, bytes, now.bytes);
+      live(signal, r);
+      const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
+      if ("conflict" in w) throw new EditError(`${r.shown} changed while you edited it. Nothing was written: read it again, then redo your change.`);
+      if ("missing" in w) throw new EditError(`${r.shown} was removed while you edited it. Nothing was written.`);
+      seen.add(seenKey(r, shaRev(w.sha256)));
+      d.wrote?.(r.shown, "edited");
+      if (w.late) d.missed?.(r.shown, w.late);
+      return `Edited ${r.shown} (revision ${shaRev(w.sha256)}): ${did}${lateNote(w)}${look}`;
     },
     async open(a, signal) {
       const r = await where(arg(a, "path"));
