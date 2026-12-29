@@ -1,6 +1,6 @@
 // ci: web-hosts.1 order=73 runner=bun chrome
-// A narrow window's header names the chat first, then what it runs on, on one line that is as tall before either is known;
-// and the chat list opens where somebody waits for the person, in headless Chrome. At 390 and 360 pixels, in the page's
+// The header names the chat on one line as tall before the name is known,
+// and the chat list opens where somebody waits for the person, in headless Chrome. On phones and wider screens, in the page's
 // letters and in wider ones (another system's font).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-phone-chat.mjs
 //   SHOTS=<a folder that is there>: pictures
@@ -22,20 +22,20 @@ await rig("agents-phone-chat", async (K) => {
   const load = async (id) => { await P.navigate(`${origin}/agents/?chat=${id}&n=${Math.random()}`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(id)}`, 20_000); await sleep(1000); };
 
   const PHONES = [[320, 568], [360, 740], [390, 844], [430, 932]];
-  // ---- the chat's name in the narrow header, first, in one line that is as tall before it is known
+  // ---- the chat's name in the header, in one line that is as tall before it is known
   const long = "A long talk about elliptic curves and what they are good for";
   const talk = K.chat(H1, long); await say(talk, "hello");
-  const HEAD = `(() => { const w = document.querySelector("#who"), b = getComputedStyle(w, "::before"), t = document.querySelector("main > .top").getBoundingClientRect(), r = w.getBoundingClientRect(); return { name: b.content, shown: b.display !== "none" && b.position === "static", cut: w.scrollWidth > w.clientWidth, h: Math.round(r.height), top: Math.round(t.height), words: w.textContent.trim() }; })()`;
+  const HEAD = `(() => { const w = document.querySelector("#who"), b = getComputedStyle(w, "::before"), t = document.querySelector("main > .top").getBoundingClientRect(), r = w.getBoundingClientRect(); return { name: b.content, shown: b.display !== "none" && b.position === "static", cut: w.scrollWidth > w.clientWidth, h: Math.round(r.height), top: Math.round(t.height), title: document.title, dot: w.querySelector(".conn.on")?.getBoundingClientRect().width, agent: [...w.childNodes].some((n) => { if (!n.textContent.includes("Claude Code")) return false; const r = document.createRange(); r.selectNode(n); return (n.getBoundingClientRect ? n : r).getBoundingClientRect().width > 1; }) }; })()`;
   const head = () => P.ev(HEAD);
   // (the page's own letters, and wider ones, as another system has them)
   const letters = (font) => P.ev(`((document.querySelector("#wide-font") ?? document.head.appendChild(Object.assign(document.createElement("style"), { id: "wide-font" }))).textContent = ${js(font ? `* { font-family: "${font}" !important; }` : "")}, true)`);
   // (what the header's words and buttons may not do: run out of the window, or lie over each other)
   const OVER = `(() => { const t = document.querySelector("main > .top"), all = [...t.querySelectorAll("button, a")].filter((b) => b.getClientRects().length && getComputedStyle(b).visibility !== "hidden" && !b.closest("#who-info, .vh")).map((b) => [b.id || b.title || b.textContent.trim(), b.getBoundingClientRect()]).filter(([, r]) => r.width > 1); const bad = []; for (const [i, [n, r]] of all.entries()) { if (r.left < -.5 || r.right > innerWidth + .5) bad.push([n, "out of the window"]); for (const [m, q] of all.slice(i + 1)) if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) bad.push([n, "over", m]); } return bad; })()`;
-  for (const width of [390, 360, 780]) for (const font of ["", "DejaVu Sans"]) {
+  for (const [width, height] of [[320, 568], [360, 740], [390, 844], [780, 360], [1280, 800]]) for (const font of ["", "DejaVu Sans"]) {
     const tag = `${width}${font ? "-dejavu" : ""}`;
-    await K.size(width, width === 780 ? 360 : 844, true); await load(relay); await letters(font); await sleep(200); await K.shot(`phone-name-${tag}`);
+    await K.size(width, height, width < 900); await load(relay); await letters(font); await sleep(200); await K.shot(`phone-name-${tag}`);
     const a = await head(), o = await P.ev(OVER); await load(talk); await letters(font); await sleep(200); await K.shot(`phone-name-long-${tag}`); const b = await head(), p = await P.ev(OVER);
-    ok(a.name === '"Relay tests"' && a.shown && /^Claude Code/.test(a.words) && b.name === js(long) && b.cut && a.h === b.h && a.top === b.top && !o.length && !p.length, `ST-name-${tag}: the chat's name first in the header, then what it runs on; a long one is cut, the line as tall, nothing over anything  ${js([a, b, o, p])}`);
+    ok(a.name === '"Relay tests"' && a.shown && a.dot > 1 && !a.agent && a.title === "Relay tests · Sagebrush" && b.name === js(long) && (width > 900 || b.cut) && a.h === b.h && a.top === b.top && !o.length && !p.length, `ST-name-${tag}: the header and the tab name the chat, with its dot and without the program; a long one is cut where needed, the line as tall, nothing over anything  ${js([a, b, o, p])}`);
   }
   // (a chat with no agent yet: its name whole where there's room, else cut, and "Choose an agent" beside it whole)
   const LONG = "A chat of this browser about elliptic curves, and what they are good for in the end";
@@ -64,7 +64,8 @@ await rig("agents-phone-chat", async (K) => {
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.identifier });
   await K.size(1400, 900); await load(relay);
-  ok((await head()).name === "none", `ST-name-wide: a wide header is as it was  ${js(await head())}`);
+  await click("#new"); await click(".new-menu .on-host");
+  ok(await seen(`document.querySelector("#threads .thread.on .tname")?.textContent === "New chat" && getComputedStyle(document.querySelector("#who"), "::before").content === '"New chat"' && document.title === "New chat · Sagebrush"`), "ST-name-new: a new chat has the same name in the list, header and browser tab");
 
   // ---- somebody waits for the person: in sight as the list is opened, wherever the chat shown is in it
   for (let i = 0; i < 25; i++) { const id = K.chat(H1, `Chat ${i}`); await say(id, "hello"); }
