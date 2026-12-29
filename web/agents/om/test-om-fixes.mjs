@@ -140,6 +140,26 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     const t3 = Date.now(); ev = await turn("again"); ok(chats.length - from === 5 && Date.now() - t3 >= 600 && ev.some((x) => x.code === "credit_busy"), "told each time to try in a moment: the waits grow all the same", [chats.length - from, Date.now() - t3]);
     if (was === undefined) delete process.env.SB_OPENMODEL_RETRY_MS; else process.env.SB_OPENMODEL_RETRY_MS = was; t.omSession = undefined;
   }
+  // (a model with a small context takes over a chat, or has talked long: it's given what it has room for)
+  {
+    const was = t.entries.slice(), caps = t.openModel.caps, kept0 = t.omSession;
+    const small = (window) => () => { const b = chats.at(-1), n = JSON.stringify(b.messages).length / 4; return n + (b.max_tokens ?? 0) > window ? { status: 400, body: { error: { code: 400, message: `This endpoint's maximum context length is ${window} tokens. However, you requested about ${Math.round(n + b.max_tokens)} tokens.` } } } : sse({ role: "assistant", content: "It fits." }, { end: "stop" }); };
+    const talk = (q, a) => t.entries.push({ kind: "user", id: "uL", text: `QSTART ${"w ".repeat(q / 2)} QEND`, at: 1 }, { kind: "turn", turn_id: "TL", agent: "Claude", answers: "uL", state: "done", outcome: "completed", parts: [{ kind: "message", id: "mL", text: `${"z ".repeat(a / 2)} ANSWEND`, revision: 1 }], tools: {}, attention: {}, started: 1, finished: 2 });
+    const got = [];
+    for (const [window, q, a] of [[8192, 60000, 400], [8192, 60000, 20000], [32768, 200000, 400], [131072, 200000, 400]]) {
+      t.omSession = undefined; t.openModel.caps = { ...caps, window }; talk(q, a); answer = small(window);
+      const e = await turn("And now?"), sent = JSON.stringify(chats.at(-1).messages);
+      got.push([window, /It fits\./.test(words(e, "text_delta")), ["QSTART", "QEND", "ANSWEND", "And now?"].every((w) => sent.includes(w)), sent.includes("(its middle left out)"), /longer than this model has room for/.test(words(e, "text_delta"))].join());
+      t.entries.splice(0, t.entries.length, ...was);
+    }
+    ok(got.join(" ") === "8192,true,true,true,true 8192,true,true,true,true 32768,true,true,true,true 131072,true,true,false,false", "a last question longer than the model has room for goes as how it begins and ends, which the chat says; whole where there's room", got);
+    // (its own transcript, longer than its context)
+    const say1 = (i) => [{ role: "user", content: [{ type: "text", text: `q${i} ${"x".repeat(5000)}` }], timestamp: i }, { role: "assistant", content: [{ type: "text", text: `a${i}` }], api: "openai-completions", provider: "openrouter", model: row.id, usage: usage0, stopReason: "stop", timestamp: i }];
+    t.openModel.caps = { ...caps, window: 8192 }; t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: [1, 2, 3, 4, 5, 6, 7, 8].flatMap(say1) }; answer = small(8192);
+    const e = await turn("And now?"), sent = JSON.stringify(chats.at(-1).messages);
+    ok(/It fits\./.test(words(e, "text_delta")) && sent.includes("q8 ") && sent.includes("q7 ") && !sent.includes("q1 "), "a long talk with a model of a small context goes on: its oldest exchanges are left out", [sent.length, words(e, "text_delta"), e.at(-1)]);
+    t.openModel.caps = caps; t.omSession = kept0;
+  }
   // (credit for less than the longest reply)
   t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false };
   let from = chats.length;

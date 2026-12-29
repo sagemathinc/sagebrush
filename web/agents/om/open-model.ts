@@ -219,6 +219,8 @@ export const TURN_META: ToolSpec = { name: "turn_meta", args: { subject: { type:
 export const OM_TOOLS: ToolSpec[] = [...FILE_TOOLS, ...PY_TOOLS, TURN_META, FIND_MESSAGE];
 export const OM_TOOLS_LEAN: ToolSpec[] = [...FILE_TOOLS_LEAN, ...PY_TOOLS_LEAN];
 
+/** What the system prompt and the tools' descriptions take of a request, about (characters). */
+const WITH_TOOLS = 14_000;
 /** The history's budget on this browser's GPU (characters, about 3 a token): the context less a step's reply and a
  *  margin. fitMsgs counts the system prompt in it (with the tools' list, which jsonStepStreamFn adds to it, and which it
  *  never cuts): the history gets what the tools leave. */
@@ -282,13 +284,17 @@ export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.mod
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
 
 // ---- a chat's conversation so far, as the model's own turns (its answers as the final calls it made)
+/** How much of the conversation a request may hold beside the new message, in characters (about 3 a token), for a model whose
+ *  context is known: what's left of it with a quarter kept for the reply and `rest` (the system prompt, the tools) taken off. */
+export const roomFor = (window: number | undefined, rest: number): number | undefined => (window ? Math.max(2000, Math.floor(window * 0.75 * 3) - rest) : undefined);
+const MIDDLE = "(its middle left out)";
 const MAX_HISTORY = 10, HISTORY_CHARS = 16_000, OLD_LEAST = 1000, LAST_LEAST = 5000;
 const textOf = (t: Turn) => t.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
 /** The conversation before the message being answered, as one marked block of plain text (the person's messages and
  *  the agent's FINAL answers of completed turns only: no failed tool chatter, no "I stopped" notes), capped; never as
  *  the model's own replies, which a small model copies. "" when there's none. */
-export function earlierOf(t: Thread): string {
-  const h = historyOf(t);
+export function earlierOf(t: Thread, most?: number, cut?: () => void): string {
+  const h = historyOf(t, most, cut);
   if (!h.length) return "";
   const lines = h.map((m) => m.role === "user" ? `Person: ${m.content}` : `Agent: ${(() => { try { return String(JSON.parse(m.content).args.answer); } catch { return m.content; } })()}`);
   return `[Earlier in this conversation, for context only (answer only the new message below):\n${lines.join("\n\n")}]`;
@@ -296,8 +302,9 @@ export function earlierOf(t: Thread): string {
 /** A clone's summary of the chat it came from, while its context hasn't been cleared: never after a "Context cleared"
  *  line, whichever copy of the chat still holds it (cleared in one tab while another changed the model). */
 const summaryOf = (t: OMThread): string | undefined => (lastClear(t) ? undefined : t.openModel?.preamble);
-/** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
-export function historyOf(t: Thread): Msg[] {
+/** The exchanges before the message being answered (after a "Context cleared" line, none from before it). `most`: what the
+ *  model has room for (roomFor); `cutLast`: the person's last question had to be shortened for that. */
+export function historyOf(t: Thread, most?: number, cutLast?: () => void): Msg[] {
   const es = sinceClear(t.entries);
   // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
@@ -315,12 +322,13 @@ export function historyOf(t: Thread): Msg[] {
   // (two user messages in a row (one whose turn failed): kept, the model sees both; at most the last exchanges, capped)
   let msgs = out.slice(-MAX_HISTORY * 2);
   // (what fits goes whole. Else the answers are shortened, the oldest first, then the questions before the last one, then the
-  //  oldest go; the person's last question never: of an answer its end, where the next message goes on from; of a question how
+  //  oldest go; the person's last question not for that, only where the model has no room for it: of an answer its end, where the next message goes on from; of a question how
   //  it begins and ends)
-  const over = () => msgs.reduce((a, m) => a + m.content.length, 0) - HISTORY_CHARS, last = msgs.findLast((m) => m.role === "user");
+  let limit = Math.min(HISTORY_CHARS, most ?? HISTORY_CHARS), last = msgs.findLast((m) => m.role === "user");
+  const over = () => msgs.reduce((a, m) => a + m.content.length, 0) - limit;
   const cut = (m: Msg, least: number): Msg => {
     const asked = m.role === "user", text = asked ? m.content : (JSON.parse(m.content).args.answer as string);
-    const made = (n: number): Msg => asked ? { role: "user", content: `${text.slice(0, Math.ceil(n / 2))}\n(its middle left out)\n${text.slice(-Math.floor(n / 2))}` }
+    const made = (n: number): Msg => asked ? { role: "user", content: `${text.slice(0, Math.ceil(n / 2))}\n${MIDDLE}\n${text.slice(-Math.floor(n / 2))}` }
       : { role: "assistant", content: JSON.stringify({ thought: "", tool: "final", args: { answer: `(its beginning left out)\n${text.slice(-n)}` } }) };
     const want = m.content.length - over();
     // (LaTeX and line ends are longer as JSON than as they are)
@@ -332,6 +340,13 @@ export function historyOf(t: Thread): Msg[] {
   }
   while (over() > 0 && msgs.length > 1 && msgs[0] !== last) msgs = msgs.slice(1);
   if (msgs[0]?.role === "assistant") msgs = msgs.slice(1);
+  if (most !== undefined) {
+    // (the last question is longer than there's room for: how it begins and ends, then of its answer the end)
+    limit = most;
+    const i = last ? msgs.indexOf(last) : -1;
+    if (i >= 0 && over() > 0) { msgs[i] = cut(last!, OLD_LEAST); if (msgs[i] !== last) cutLast?.(); }
+    if (over() > 0 && msgs.at(-1)?.role === "assistant") msgs[msgs.length - 1] = cut(msgs.at(-1)!, OLD_LEAST);
+  }
   return msgs;
 }
 
@@ -461,7 +476,10 @@ export function openModels(d: OMDeps) {
       const key = modelKey(m), clears = clearsOf(t);
       const known = answeredIn(t), kept = ownTranscript(t.omSession, key, clears, known);
       // (one kept from before what a model thought was left out)
-      const own = kept && withoutThought(kept);
+      const own0 = kept && withoutThought(kept);
+      // (no more of it than the model has room for, its first exchanges left out; not even the last: as if it had none)
+      const most = local ? undefined : roomFor(m.context ?? m.caps?.window, prompt.length + (d.files && m.tools !== false ? WITH_TOOLS : 2000));
+      const fits = own0 && most !== undefined ? trimSession(own0, most) : own0, own = fits?.length ? fits : undefined;
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
@@ -475,7 +493,7 @@ export function openModels(d: OMDeps) {
       if (!own) {
         // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
         //  results), so it never claims files it didn't make)
-        const earlier = earlierOf(t), made = withTools ? filesMade(t) : [];
+        const earlier = earlierOf(t, most, () => say("_Your last question is longer than this model has room for: it was given how it begins and how it ends._")), made = withTools ? filesMade(t) : [];
         const madeWords = made.length ? `[Files created or changed in this chat so far, by its agents' tools: ${made.join(", ")}]` : "";
         const before = [earlier, madeWords].filter(Boolean).join("\n\n");
         if (before) text = `${before}\n\n${NEW_MESSAGE}${asked}`;
