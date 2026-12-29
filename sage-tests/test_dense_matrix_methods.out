@@ -4,12 +4,11 @@
 []
 [(1, 0), (2, 3)]
 [(1, 0), (1/2, 3/2)]
-[(1, -1), (1, 2)]
-[(3, 0)]
-[(1, 2, 0), (0, 1, 2), (2, 0, 1)] [Integer Ring, Finite Field of size 3, Finite Field of size 3]
+[(1, -1)]
+[]
+[(1, 2, 0), (0, 1, 2)] [Integer Ring, Finite Field of size 3]
 [(1, 2, 0), (0, 1, 2)] [Finite Field of size 3, Finite Field of size 3]
 [(1, 0), (0, 1)]
-TypeError
 ValueError
 TypeError
 [ 0  0  0 83]
@@ -164,7 +163,7 @@ NotImplementedError
 (0, 2) (0, 2) True [(0, 2), (0, 2)]
 [] (0, 10000000000)
 True True
-('TypeError', True) ('ValueError', True)
+None ('ValueError', True)
 None
 [True]
 Symbolic Ring Symbolic Ring

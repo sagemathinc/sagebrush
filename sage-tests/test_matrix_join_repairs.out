@@ -53,7 +53,7 @@ ZZ | [2, 6]
 ZZ wide | [2]
 ZZ tall | [2, 0, 0]
 maxspin QQ vector | [(1, 1), (a, 1)]
-maxspin ZZ vector | TypeError
+maxspin ZZ vector | [(1, 1), (g, 1)]
 maxspin K vector | [(1, 1), (2, 1)]
 maxspin GF3 vector | ValueError
 maxspin ZZ in SR | [(1, 1), (X, 1)]

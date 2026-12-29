@@ -6584,7 +6584,8 @@ def _identity_rows(K, m):
 def _maxspin(A, v):
     """The vectors v, v A, v A^2, ... up to the first one in the span of those before it.  v stays as it was
     given; the others and the span are over the ring where v and A meet or its field of fractions (Sage converts them
-    down into v's, often a TypeError); of rounded numbers the exact values count (_sage_matrix_more._RoundedSpan)."""
+    down into v's, often a TypeError; of residues it counts the integers that stand for them); of rounded numbers the
+    exact values count (_sage_matrix_more._RoundedSpan)."""
     if not isinstance(v, (Vector, _ffmat().FFVector)):
         raise TypeError("v must be a FreeModuleElement")
     if not any(x != 0 for x in v):
@@ -6595,6 +6596,9 @@ def _maxspin(A, v):
     from _sage_matrix_more import _span_for, _entry_bytes
     _shape(n, 2 * n)
     w = v * A
+    P = w.base_ring()
+    if v.base_ring() is _sa().ZZ and _ffmat()._mod_ring(P) and not any(P(x) for x in v):
+        return []
     span = _span_for(A, v, w)
     out, allowance, size = [], _allocation_allowance(), lambda u: sum(map(_entry_bytes, u))
     # (exact entries grow with each product: by at least an entry of A, and by as much as last time; a second and

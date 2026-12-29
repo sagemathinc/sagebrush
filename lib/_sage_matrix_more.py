@@ -827,11 +827,11 @@ def _span_for(A, v, w):
     B = B.base_ring() if type(B).__name__ in ("PolynomialRing_", "PolynomialRing_ff_", "PolynomialRing_nf_", "PolynomialRingInexact", "MPolynomialRing_") else B
     if P is sa.SR:
         return _SymbolicSpan(A, v)
-    if ff._mod_ring(S) and not S.is_field():
-        raise TypeError("%r is no integral domain: its vectors span no vector space" % (S,))
-    if (S is sa.ZZ or S is sa.QQ) and (P is S or P is sa.QQ or ff._mod_ring(P)):
-        # (residues count by their representatives, as in Sage)
-        return _RationalSpan() if not ff._mod_ring(P) else _Span(sa.QQ)
+    for R in (S, P) if S is sa.ZZ else (S,):
+        if ff._mod_ring(R) and not R.is_field():
+            raise TypeError("%r is no integral domain: its vectors span no vector space" % (R,))
+    if (S is sa.ZZ or S is sa.QQ) and (P is S or P is sa.QQ):
+        return _RationalSpan()
     if getattr(B, "_numeric", False):
         return _RoundedSpan(P, A, v) if B is P else _RoundedPolynomialSpan(P, A, v)
     if B is not P and (B is sa.ZZ or B.is_field()):
@@ -845,16 +845,16 @@ def _span_for(A, v, w):
 
 
 def _into(K, x):
-    """x converted into the field K as in Sage: a residue into QQ by its representative from 0 on, an element of a
-    larger finite field only from the prime field, a polynomial only if it is constant."""
-    from _sage_matrix import _ffmat, _sa
-    ff, QQ = _ffmat(), _sa().QQ
+    """x converted into the field K as in Sage: an element of a larger finite field only from the prime field, a
+    polynomial only if it is constant."""
+    from _sage_matrix import _ffmat
+    ff = _ffmat()
     if ff._is_residue(x):
         P = x.parent()
-        if P is not K and (K is QQ or isinstance(K, ff._ff.IntegerModRing_)):
+        if P is not K and isinstance(K, ff._ff.IntegerModRing_):
             c = list(x.polynomial().list()) if isinstance(P, ff._ff.FiniteField_ext) else [x]
             if any(c[1:]):
-                raise (TypeError if K is QQ else ValueError)("%s does not convert into %r" % (x, K))
+                raise ValueError("%s does not convert into %r" % (x, K))
             x = int(c[0]) if c else 0
     elif "Polynomial" in type(x).__name__ and type(K).__name__ != "_FractionField" and hasattr(x, "degree"):
         if x.degree() > 0:

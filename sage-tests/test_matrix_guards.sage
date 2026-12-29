@@ -40,3 +40,7 @@ print(matrix(GF(2), [[1]]).str(minus_one='-'), matrix(GF(4, 'a'), [[1]]).str(plu
 f(u, v) = (u*v, u + v); M = f.derivative(); M[0, 0] = matrix(SR, [[u]]); print(M(2, 3).list())
 # the Smith form with its transformations over SR, where only a diagonal matrix has one
 print(matrix(SR, [[x]]).smith_form(), matrix(SR, 1, 2).smith_form())
+# a vector of integers times a matrix over a finite field: independent over that field, where the integers' residues lie
+A = matrix(GF(5), 2, [2, 0, 0, 2]); v = vector(ZZ, [1, 3]); print(A.maxspin(v), v * A == 2 * vector(GF(5), [1, 3]))
+A = matrix(GF(5), 2, [0, 1, 2, 0]); v = vector(ZZ, [5, 0]); print(A.maxspin(v), vector(GF(5), [5, 0]) == 0, A.maxspin(vector(ZZ, [6, 0])))
+A = matrix(GF(9, 'a'), 2, [2, 0, 0, 2]); v = vector(ZZ, [1, 2]); print(A.maxspin(v), v * A == 2 * vector(GF(9, 'a'), [1, 2]))

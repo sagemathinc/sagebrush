@@ -15,6 +15,7 @@ Where Sagebrush differs from Sage 10.10 on purpose, or not yet agrees.
 **`maxspin`**
 
 - A vector and a matrix over different rings of characteristic 0 meet in a common field; Sage raises TypeError for many such pairs.
+- A vector of integers and a matrix over a finite field: independence is asked over that field, where `v*A` lies. `matrix(GF(5),2,[2,0,0,2]).maxspin(vector(ZZ,[1,3]))` is `[(1, 3)]`; Sage gives `[(1, 3), (2, 1)]`, which are independent only as integers. Over `Zmod(n)`, `n` not a prime, it is a TypeError.
 - With rounded entries, dependence is judged on the exact stored numbers. So a multiple of the identity always gives one vector; Sage gives two for `matrix(RR,2,[0.1,0,0,0.1]).maxspin(vector(RR,[0.1,0.7]))`, because it compares rounded products.
 
 **Smith forms and elementary divisors**

@@ -4635,12 +4635,15 @@ class FFMatrix(_ToNumPy):
         return _base_extend(self, R)
 
     def maxspin(self, v):
-        """The independent initial segment of v, v A, v A^2, ...
+        """The independent initial segment of v, v A, v A^2, ...: independent over this matrix's field, for a
+        vector of integers too.
 
         EXAMPLES::
 
             sage: matrix(GF(5), 2, [0, 1, 2, 0]).maxspin(vector(GF(5), [1, 0]))
             [(1, 0), (0, 1)]
+            sage: matrix(GF(5), 2, [2, 0, 0, 2]).maxspin(vector(ZZ, [1, 3]))
+            [(1, 3)]
         """
         from _sage_matrix import _maxspin
         return _maxspin(self, v)
