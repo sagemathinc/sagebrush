@@ -65,6 +65,8 @@
 //                                        has the disk, and didn't let go of it in time), "failed"; or "earlier": it's gone
 //                                        from the disk in use, and this browser keeps an earlier one that wasn't looked at,
 //                                        and may have it still: taking out all of Linux takes that too
+//     lasts      { on }                  said as Linux is there: whether what is made in it is kept in this browser (off: it goes
+//                                        with the page; on again once that Linux is ended)
 //     left       { ok }                  Linux isn't here any more, and all it had is on the disk (ok), or it is, and goes on:
 //                                        its disk couldn't be written
 //     dressed    { }                     the look was taken (only ever said in answer to one: an older page sends none)
@@ -712,13 +714,13 @@ const itsDisk = (vm) => vm.disks.find((d) => d.index === 0);
 const isKept = (vm) => itsDisk(vm)?.persistent === true;
 const OTHER_VERSION = "Your saved Linux disk is from another version of this page.";
 const notOpen = (vm) => new Error(/saved data disk is/.test(itsDisk(vm)?.notice) ? OTHER_VERSION : LOST_DISK);
-/** This tab's Linux runs on a disk in memory, for the browser keeps none and had none: said in the terminal, the page and each
- *  chat, and which conversation a chat has there is known in this tab only (loose), as it goes with it. What is stored of a chat
+/** This tab's Linux runs on a disk in memory, for the browser keeps none and had none: said in the terminal, and to the page, which
+ *  says it in each chat (lasts); which conversation a chat has there is known in this tab only (loose), as it goes
+ *  with it. What is stored of a chat
  *  is of another disk: neither read nor changed meanwhile. */
 let unkept = false;
 const UNKEPT = "This browser gives Linux no room to keep its files (its storage is full, or closed to this page): what is made in it, sign-ins too, is gone once this page is closed or loaded again.";
-const loose = new Map(), toldUnkept = new Set();
-const sayUnkept = (t, id) => { if (unkept && !toldUnkept.has(id)) { toldUnkept.add(id); t.emit({ type: "thinking_delta", text: UNKEPT }); } };
+const loose = new Map();
 /** Whether it is known here that this account's disk was used: marked as an agent is signed in, or as the disk was looked at (a chat
  *  cleared later leaves the mark), or an agent has begun a conversation. */
 const USED_KEY = (name) => `lf-used-${name}`;
@@ -841,7 +843,7 @@ function startLinux() {
       unkept = !isKept(vm);
       // (there is one, and it isn't open: nobody goes on without it. No answer to whether there is counts as yes)
       if (unkept && await soon(uk.dataDiskInfo({ name: disk, backend: "idb" })).then((d) => d.complete, () => true)) { const e = notOpen(vm); unkept = false; await end(); throw e; }
-      loose.clear(); toldUnkept.clear();
+      loose.clear();
     } catch (err) {
       if (/DataDiskFormatError|saved data disk is/.test(`${err?.name} ${err?.message}`)) throw new Error(OTHER_VERSION);
       throw err;
@@ -854,6 +856,7 @@ function startLinux() {
     mark("boot");
     // (less than asked for where the browser wouldn't give that: the SDK tries smaller ones)
     post({ memory: { sizes: SIZES, asked, runs: vm.memoryMiB } });
+    post({ lasts: { on: !unkept } });
     const save = () => { if (machine === vm) void vm.sync({ timeout: 10000 }).catch(() => {}); };
     setInterval(save, 15000);
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
@@ -940,6 +943,8 @@ async function endMachine() {
   $("term").replaceChildren();
   ready.clear(); procs.clear(); live.clear(); codexProcs.clear();
   signing = broken = null;
+  // (nothing is there any more that would go with the page)
+  if (unkept) post({ lasts: { on: true } });
   letDiskGo();
 }
 const stopAll = () => { for (const t of [...turns.values()]) handles.get(t.id)?.interrupt(); };
@@ -1489,7 +1494,6 @@ function claudeTurn({ id: tid, chat: id, model: wanted, effort: asked, prompt, p
     if (t.ended) return;
     if (!ready.has("claude")) t.emit({ type: "thinking_delta", text: "Starting Claude Code in this tab…" });
     const vm = await ensureAgent("claude", t);
-    sayUnkept(t, id);
     // (refused when Linux was started from the terminal, for the page answers only while a turn is at work: tried again now)
     await mountCloud(vm);
     if (t.ended) return;
@@ -1699,7 +1703,6 @@ function codexTurn({ id: tid, chat: id, model, effort: wanted, prompt, pictures:
     if (t.ended) return;
     if (!ready.has("codex")) t.emit({ type: "thinking_delta", text: "Starting Codex in this tab…" });
     const vm = await ensureAgent("codex", t);
-    sayUnkept(t, id);
     await mountCloud(vm);
     if (t.ended) return;
     mine = await ensureCodex(vm, id, t);

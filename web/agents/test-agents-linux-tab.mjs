@@ -46,6 +46,8 @@ addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.pos
     }
     if (!t) return;
     void heard(t.agent + ": " + t.prompt);
+    // (a browser that keeps nothing of Linux's, and a sign-in there)
+    if (t.prompt.startsWith("no room")) { p.postMessage({ lasts: { on: false } }); p.postMessage({ status: { text: "Sign in", frac: null, short: "Claude Code: sign in" } }); }
     const say = (draft) => p.postMessage({ event: { turn: t.id, draft } });
     say({ type: "turn_started" });
     if (!t.prompt.startsWith("wait")) { say({ type: "message_revised", message: "m", revision: 1 }); say({ type: "text_delta", message: "m", revision: 1, text: "frame: " + t.prompt }); say({ type: "turn_finished", outcome: "completed" }); }
@@ -227,6 +229,21 @@ try {
   await sleep(3500);
   const both = [await A.at(), await B.at()], got = site.asked.filter((x) => /: both, from [AB]$/.test(x)), lost = both.find((x) => /so nothing was sent/.test(x.log)), won = both.find((x) => /frame: both, from/.test(x.log));
   ok("LT-both", got.length === 1 && !!lost && !!won && lost !== won && lost.hint === HINT && !lost.frame && /Retry/.test(lost.log), "a message in both at the same moment: exactly one goes, the other tab says that nothing was sent, with Retry", [got, both.map(brief)]);
+
+  // ---- a browser that keeps nothing of Linux's: said in sight, once in each chat, and at the sign-in; and no other tab takes it away
+  await B.send("Page.navigate", { url: "about:blank" }); await A.load(); await A.chat();
+  const LINE = "This browser gives Linux no room to keep its files", lines = async () => (await A.at()).log.split(LINE).length - 1, answered = (words) => A.until(`document.getElementById('log').innerText.includes("frame: ${words}")`, 6000);
+  await A.say("no room"); const one = await answered("no room") && await lines();
+  await A.say("the same chat"); const two = await answered("the same chat") && await lines();
+  await A.chat(); await A.say("another chat"); const three = await answered("another chat") && await lines();
+  ok("LT-not-kept", one === 1 && two === 1 && three === 1, "this browser keeps nothing of Linux's: each chat says so in sight, once", [one, two, three, brief(await A.at())]);
+  const trust = await A.ev(`document.querySelector(".lp-trust").textContent`);
+  ok("LT-not-kept-sign-in", trust.includes("so your Claude sign-in lasts only until this page is closed or loaded again.") && !/is kept/.test(trust), "  ...and the words at the sign-in don't say that it's kept", trust);
+  await B.load(); await B.chat(); await hint(B); site.asked.length = 0;
+  await B.press("send-hint-act");
+  const refused = await B.until(`document.body.innerText.includes("The other tab couldn't save Linux's disk, so Linux stays there.")`, 6000);
+  await A.say("still here");
+  ok("LT-not-kept-stays", refused && !site.asked.includes("leave") && (await B.at()).hint === HINT && !(await B.at()).frame && await answered("still here"), "  ...Use it here in another tab: refused in words, nothing ended, and the first goes on", [refused, site.asked, brief(await B.at()), brief(await A.at())]);
 
   // ---- a browser without Web Locks (a page over plain http): no other tab can be known, and Linux starts all the same
   const C = await another();
