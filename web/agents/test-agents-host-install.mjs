@@ -72,7 +72,7 @@ try {
 
   // ---- the first message
   await say("hi");
-  ok(await seen(`${card} === "Claude Code isn't installed on this host. Installing it downloads ${mb} MB." && document.querySelector("#log .retry")?.textContent === "Try again"`) && R.asked.length === 0 && times("hi") === 0, "HI-asks: sent: nothing is installed by that; what it takes is said, with its size", [await P.ev(log), R.asked]);
+  ok(await seen(`${card} === "Claude Code isn't installed on this host. Installing it downloads ${mb} MB." && document.querySelector("#log .retry")?.textContent === "Install it (${mb} MB)"`) && R.asked.length === 0 && times("hi") === 0, "HI-asks: sent: nothing is installed by that; what it takes is said, with its size", [await P.ev(log), R.asked]);
   await shot(P, "install-wide-0-asks"); await press("#log .retry");
   ok(await seen(`${card} === "Downloading Claude Code 0% · 0 of ${mb} MB"`), "HI-size: pressed: what's installed, and its size, before any of it came", await P.ev(log));
   ok(await noError() && await P.ev(`document.querySelector("#log .model-prep progress").value === 0`), "HI-no-error: nothing says error, and one line moves", await P.ev(log));
