@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { openMessages, REPEATS } from "../src/messages/messages.ts";
 import { newDevice, pairedClient } from "./client.mjs";
-import { check, tempHome } from "./kit.mjs";
+import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("agent-names");
 const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname;
@@ -168,6 +168,11 @@ try {
   const e = await mk(""), nameOf = () => H.messages.handleOf(e), n0 = nameOf(); await client.call("chat.set", { conversation: e, title: "Reef survey" }); const n1 = nameOf();
   await client.call("chat.set", { conversation: e, title: "Kelp counts" }); const n2 = nameOf(); await set(e, { handle: "" });
   ok(/^agent-\d+$/.test(n0) && n1 === "reef-survey" && n2 === n1 && nameOf() === "kelp-counts", "a chat's first title gives it its name; a later one doesn't, till the person takes the name away", [n0, n1, n2, nameOf()]);
+  // (every page hears of it by itself: a name or a tag changed in another browser, and a name the host made)
+  const heard = async (fn, chat, its) => { const from = client.notes.length; await fn(); return until(() => client.notes.slice(from).some((x) => x.method === "chat.list" && x.params.chats.some((y) => y.id === chat && its(y))), 3000, 20); };
+  ok(await heard(() => H.messages.setAgent(d, { tags: [CC] }), d, (y) => y.handle === "four" && y.tags?.join() === CC) && await heard(() => H.messages.setAgent(d, { handle: "tides" }), d, (y) => y.handle === "tides"), "a tag alone, or a name, changed in another browser: every page is told, with the list");
+  const f = await mk("");
+  ok(await heard(() => client.call("chat.set", { conversation: f, title: "Dune maps" }), f, (y) => y.handle === "dune-maps"), "…and of the name that a first title gives an agent");
 } finally { await H.stop(); }
 
 done();

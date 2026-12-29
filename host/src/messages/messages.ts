@@ -168,7 +168,9 @@ export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; 
   word?: (link: string, from: string, to: string) => Word;
   /** the host's own secrets (its relay token, its open models' keys, its agents' tool tokens): never sent, by value (one
    *  shorter than 16 characters: masked) */
-  known?: () => readonly string[] };
+  known?: () => readonly string[];
+  /** an agent's name or tags changed */
+  changed?: () => void };
 export type Messages = ReturnType<typeof openMessages>;
 /** What away.ts goes on from: the state and its writing, and the guards, which are one for both. */
 export type Core = {
@@ -384,6 +386,7 @@ export function openMessages(o: MessagesOptions) {
     const held = heldAs(st.held, conversation, handle);
     try { commit({ ...st, agents: { ...st.agents, [conversation]: agent }, retired, held }); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
     if (cur?.handle !== handle) renamed();
+    try { o.changed?.(); } catch {}
     return { ok: true, agent };
   }
 

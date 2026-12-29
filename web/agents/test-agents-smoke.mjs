@@ -571,7 +571,7 @@ try {
     //  checked as it is, then turned off here, so the page is as on a computer with a mouse)
     const other = `[...document.querySelectorAll('#threads .trow')].find((r) => !r.querySelector('.thread.on'))`;
     const touch = await ev(`[...document.querySelectorAll('#threads .trow .thread-more')].map((b) => getComputedStyle(b).visibility)`);
-    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads/.test(r.cssText) && /thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
+    const mouseOnly = (on) => ev(`(() => { let n = 0; for (const ss of document.styleSheets) { let rules; try { rules = ss.cssRules; } catch { continue; } for (const r of rules) if (r instanceof CSSMediaRule && /#threads .trow .thread-more/.test(r.cssText) && /hover: none/.test(r.conditionText ?? r.media.mediaText)) { r.media.mediaText = ${on} ? 'not all' : '(hover: none), (pointer: coarse)'; n++; } } return n; })()`);
     const turnedOff = await mouseOnly(true);
     // (a row not selected: its ⋯ hidden, then shown under the pointer and with the focus in its row)
     const moreVis = () => ev(`getComputedStyle(${other}.querySelector('.thread-more')).visibility`);
