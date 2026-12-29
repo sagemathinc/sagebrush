@@ -13,7 +13,7 @@ import { $, toast } from "./dom";
 import { type Host, hostKey, leavingThread, paneShell, renderArtifacts, shownHost, takeOver } from "./pane";
 import { mountHost } from "./pane-hosts";
 import { current, session, state } from "./session";
-import { fileBehind, fileMode } from "./home";
+import { fileBehind, fileMode, readsFile } from "./home";
 import { paneShut } from "./pane-tab";
 import { hosts, openArtifact, personIn, setHeadKey, setOpenArtifact, workspace } from "./state";
 
@@ -181,6 +181,8 @@ export function madeAt(c: Created, p: { mayRunCreated(c: Created): boolean }): M
   //  artifact, or the panel closed by them: the pane stays so (board's BA12-1), so it isn't shown, nor run)
   if (!turn || !workspace || paneShut(thread.id) || paneShowsOther(c.path)) return null;
   if (!thread.artifacts.some((a) => a.id === c.path && a.kind === "notebook")) session.emit(thread, turn.turn_id, { type: "artifact", id: c.path, kind: "notebook", title: c.path.split("/").pop()!, path: c.path, body: "notebook" });
+  // (the person reads another file on a phone: it waits under Artifacts, and what isn't shown isn't run)
+  if (readsFile() && openArtifact !== c.path) { renderArtifacts(); return null; }
   // (shown now, at its creation, as the agent's own artifact shows it; nothing later switches the pane to it)
   setOpenArtifact(c.path);
   renderArtifacts();

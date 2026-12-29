@@ -123,8 +123,8 @@ export const session = new ChatSession({
       // (shown: its tab back if the person had closed it, #1792, as renderArtifacts does for any artifact shown)
       // (the next UI: never while Home is shown, whose tab it would take: the chat shows it when it is shown again)
       // (nor a panel the person closed: the header's count has it)
-      // (nor in place of the one they read on a phone)
-      if (!replayed && !fileMode && !paneShut(thread.id) && !readsFile()) setOpenArtifact((d as { id: string }).id);
+      // (nor in place of the one they read on a phone, unless the agent opened it for them)
+      if (!replayed && !fileMode && !paneShut(thread.id) && (!readsFile() || (d as { open?: unknown }).open === true)) setOpenArtifact((d as { id: string }).id);
       // (a notebook the agent wrote: which cells, as it wrote them, for the written-by label)
       const art = d as { kind?: string; path?: string };
       if (art.kind === "notebook" && art.path && workspace) {

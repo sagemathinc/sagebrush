@@ -953,7 +953,8 @@ function drawn(l: Live, id: string) {
   const had = firstPane?.chat === id ? undefined : arts.get(id), turn = runningTurn(t);
   if (!l.chats.problem(id)) firstFiles(t);
   arts.set(id, new Set(t.artifacts.map(seenAs)));
-  if (had && turn && id === state.current && !fileMode && !paneShut(id) && !readsFile()) { const a = t.artifacts.findLast((x) => !had.has(seenAs(x)) && x.turn_id === turn.turn_id); if (a) setOpenArtifact(a.id); }
+  // (over a file the person reads on a phone, only one the agent opened for them)
+  if (had && turn && id === state.current && !fileMode && !paneShut(id)) { const reads = readsFile(), a = t.artifacts.findLast((x) => !had.has(seenAs(x)) && x.turn_id === turn.turn_id && (!reads || x.opened !== undefined)); if (a) setOpenArtifact(a.id); }
   keep(l, id);
   if (up && id === state.current) schedule();
 }

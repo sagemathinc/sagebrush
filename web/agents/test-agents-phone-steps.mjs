@@ -101,8 +101,18 @@ await rig("agents-phone-steps", async (K) => {
   await arts(0); const r0 = await is(relay, "relay-one.md");
   await say(relay, "tool relay-four.md");
   const r1 = await seen(`/\\(4\\)/.test(document.querySelector("#arts-top").textContent)`) && await is(relay, "relay-one.md"), r2 = await said();
-  await arts(3); const r3 = await is(relay, "relay-four.md"); await back();
-  ok(r0 && r1 && r3 && await is(relay, ""), `ST-reads: the agent writes a file while another is read: the one read stays, the new one opens from Artifacts, and Back is the chat  ${js([r0, r1, r3])} ${r2}`);
+  await back(); const r4 = await is(relay, ""); await arts(3); const r3 = await is(relay, "relay-four.md"); await back();
+  ok(r0 && r1 && r4 && r3 && await is(relay, ""), `ST-reads: the agent writes a file while another is read: the one read stays, Back is the chat, and the new one opens from Artifacts  ${js([r0, r1, r4, r3])} ${r2}`);
+
+  // ---- …unless the agent opens one for the person: its tool says it is shown, so it is
+  await arts(0); const o0 = await is(relay, "relay-one.md");
+  H1.chats.send(relay, { id: `said-${++n}`, text: "slower, and show me the second" });
+  for (let i = 0; i < 100 && !H1.chats.isRunning(relay); i++) await sleep(50);
+  await sleep(600); // (its turn is in the page too)
+  const o1 = (await H1.tools.call(relay, "open", { path: `lite:${join(home, "lite-w", "relay-two.md")}` })).text, o2 = await is(relay, "relay-two.md"), o3 = await P.ev(`new URLSearchParams(location.search).get("file") ?? ""`);
+  for (let i = 0; i < 200 && H1.chats.isRunning(relay); i++) await sleep(50);
+  ok(o0 && /is shown to the person/.test(o1) && o2 && o3.includes("relay-two.md") && await is(relay, "relay-two.md"), `ST-opens: the agent opens a file it wrote before while another is read: it is shown, and the address names it  ${js([o0, o1, o2, o3])} ${await said()}`);
+  await back(); await is(relay, "");
 
   // ---- what its agent is told is shown: a file that is, never one behind the chat (codex-2's reading)
   const told = () => readFileSync(`${process.env.STUB_LOG}.told`, "utf8").trim().split("\n").map((l) => JSON.parse(l).text);
