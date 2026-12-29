@@ -15,6 +15,7 @@ points, labels) and shows two ways at once:
 import json as _json
 from types import MethodType as _MethodType
 import math
+import sys
 
 from _graphics import _esc, _fmt, shift_text as _shift_text, nice_ticks, _num, show as _show, describe_svg, to_color, colormap, CSS_COLORS as _CSS
 
@@ -686,10 +687,17 @@ class Graphics3d:
                              "color": _hex(p.color()) if p.options.get("color") else None})
             elif hasattr(p, "_object"):  # (sagebrush.world: a solid or a sheet from a formula)
                 objs.append(p._object())
+        # (sagebrush.world's handles of the @interact that shows this)
+        hands, values = getattr(sys.modules.get("_interact"), "_hands", ()), {}
+        if hands:
+            used = {t[1:] for p in objs if "f" in p for t in p["f"] if isinstance(t, str) and t[0] == "$"}
+            for name, c in hands:
+                objs.append(c._object(name, used))
+                values.update(zip(objs[-1].get("names", ()), c._where()))
         o = self._options
         labels = o.get("axes_labels") or ["x", "y", "z"]
         d = {"version": 1, "lo": list(lo), "hi": list(hi), "scale": scale, "objects": objs,
-             **({"background": ground, "ink": ink} if ground else {}), **({} if o.get("alive", True) else {"alive": False}),
+             **({"values": values} if values else {}), **({"background": ground, "ink": ink} if ground else {}), **({} if o.get("alive", True) else {"alive": False}),
              "frame": bool(o.get("frame", True)), "axes": bool(o.get("axes", False)),
              "labels": [str(s) for s in labels], "title": o.get("title"),
              "azimuth": float(o.get("azimuth", -60)), "elevation": float(o.get("elevation", 25)),

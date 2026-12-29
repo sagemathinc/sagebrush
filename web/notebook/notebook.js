@@ -536,6 +536,14 @@ export function createNotebook(root, opts = {}) {
     // (a plot of a rerun not on the page yet: showRerun decides whether the plot it replaces goes on with its scene)
     const it = plotOwner(fig);
     if (!onFail && it?.buffer && fig.parentNode === it.buffer) { fig.sbScene = sceneText; return; }
+    // (a handle in the picture is a control of the interact it is in: moved, the function runs again)
+    if (!onFail) fig.sbHandle = (id, value, done) => {
+      const it = plotOwner(fig);
+      if (!it?.handles?.has(id)) return;
+      it.setters[id](value);
+      it.held = !done;
+      changed(it, [id]);
+    };
     viewer3d.then((v) => v?.mount(fig, JSON.parse(sceneText), last)).then((shown) => { if (!shown) onFail?.(); }, () => onFail?.());
   }
   // An @interact's rerun draws its 3D plots anew: each takes over the view its predecessor, the plot at the same place
@@ -555,7 +563,9 @@ export function createNotebook(root, opts = {}) {
   }
   // A rerun's output takes the place of the one before. A 3D plot goes on in the view that is there, given the new
   // scene: it stays where it is on the page, so that a finger holding it doesn't lose it, and what is new goes round it.
-  function showRerun(it) {
+  // `whole`: the run came to its end without an error. In an interact with handles the plots of one that didn't stay as
+  // they were: a hand may hold one, and the next move may be right again.
+  function showRerun(it, whole = true) {
     const out = it.out, stays = new Map(), mounts = [];
     plots3d(it).forEach((fig, i) => {
       const scene = fig.sbScene, old = it.figs?.[i];
@@ -575,8 +585,9 @@ export function createNotebook(root, opts = {}) {
       old.querySelector(":scope > svg").replaceWith(svg);
     });
     forgetInteracts(out);
+    const kept = new Set(it.handles && !whole ? it.figs?.filter((fig) => fig.parentNode === out && ![...stays.values()].includes(fig)) : []);
     let at = out.firstChild;
-    const until = (end) => { while (at !== end) { const next = at.nextSibling; at.remove(); at = next; } };
+    const until = (end) => { while (at !== end) { const next = at.nextSibling; if (!kept.has(at)) at.remove(); at = next; } };
     for (const n of [...it.buffer.childNodes]) {
       const old = stays.get(n);
       if (old) { until(old); at = old.nextSibling; } else out.insertBefore(n, at);
@@ -1470,6 +1481,12 @@ export function createNotebook(root, opts = {}) {
     if (c.password || c.kind === "upload") (it.unkept ??= Object.create(null))[c.name] = c.password ? "password" : "upload";
     else if (it.unkept) delete it.unkept[c.name];
     if (c.kind === "text") return form.appendChild(h("div", "note", { textContent: c.value }));
+    // (sagebrush.world's handle: its hand is in the 3D picture, mount3d)
+    if (c.kind === "handle") {
+      (it.handles ??= new Set()).add(c.name);
+      it.setters[c.name] = (v) => { it.values[c.name] = v; };
+      return;
+    }
     // (shown only, never a value of the page's: a progress bar, HTML, an image, a check mark)
     if (c.kind === "progress" || c.kind === "html" || c.kind === "media" || c.kind === "valid") {
       delete it.values[c.name];
@@ -1980,8 +1997,9 @@ export function createNotebook(root, opts = {}) {
       if (it.manual && click) { (it.clicks ??= []).push(withRevs(it, { ...it.values })); return; }
       it.dirty = true;
       // (a rerun already showing its output is superseded: interrupted, what it still prints dropped, and the
-      // latest values run when it has stopped; only where a Stop keeps the interpreter and stops nothing else)
-      if (it.streaming && !it.superseded && kernel.pending?.size === 1 && (kernel.interruptFlag || kernel.worker?.interrupt)) {
+      // latest values run when it has stopped; only where a Stop keeps the interpreter and stops nothing else. While a
+      // hand moves a handle a run may come to its end, else no picture would ever come: letting go stops it)
+      if (it.streaming && !it.superseded && !(it.held && it.quick) && kernel.pending?.size === 1 && (kernel.interruptFlag || kernel.worker?.interrupt)) {
         it.superseded = true;
         it.buffer = document.createElement("div");
         it.buffer.sbBufferOf = it;
@@ -2054,6 +2072,8 @@ export function createNotebook(root, opts = {}) {
         }
         swap = setTimeout(() => {
           if (!it.buffer || it.superseded) return;
+          // (with handles the last picture stays until the next is there)
+          if (it.handles) { it.streaming = true; return; }
           if (ours()) keepResult(own); // (what it has so far shows from here on)
           showRerun(it);
           it.streaming = true;
@@ -2072,7 +2092,7 @@ export function createNotebook(root, opts = {}) {
           end(null);
           return finish();
         }
-        if (it.buffer) showRerun(it);
+        if (it.buffer) showRerun(it, !info?.interrupted && !info?.error);
         viewsDone(it, !info?.interrupted);
         end(ms);
         // (a Stop: the changes made while it ran are dropped with it)
@@ -2101,7 +2121,10 @@ export function createNotebook(root, opts = {}) {
     }
     it.sent = it.newer;
     it.newer = null;
-    ik.interact(it.iid, clicked ?? withRevs(it, it.values), { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
+    // (a hand holds a handle: Python may be quick about what only the still picture shows)
+    const values = clicked ?? withRevs(it, it.values);
+    it.quick = !!it.held;
+    ik.interact(it.iid, it.held ? { ...values, $held: true } : values, { ...sink, start() { it.sent = null; sink.start(); } }, { figures: figures(), ...(it.unkept ? { unkept: { ...it.unkept } } : {}) });
   }
 
   // ---------------------------------------------------------- running cells
