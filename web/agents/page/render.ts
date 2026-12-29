@@ -24,7 +24,7 @@ import { renderSidebar } from "./sidebar";
 import { mdWanted } from "./md-composer";
 import * as pictures from "./pictures";
 import type { Shown } from "./pictures";
-import { LINUX_PROTO, editor, hostAgents, pageAgent, setOpenArtifact, workspace } from "./state";
+import { LINUX_PROTO, editor, hostAgents, linuxClaude, pageAgent, setOpenArtifact, workspace } from "./state";
 import { revealEntry } from "./search-turns";
 import { uiNext } from "./ui-flag";
 import { chatMacros, chatTex, chatTexts, typesetChat, type MathModule } from "../chat-macros";
@@ -324,7 +324,7 @@ export function renderThread() {
     // A reloaded chat can still be held at the bottom while images and formulas settle.
     // Its resize observer mustn't undo the decision to stay here.
     letGo();
-    endTop = { chat: "", top: 0 };
+    endTop = { chat: "", top: 0, high: 0 };
   } else if (nearEnd) follow(); // (however much was added at once: a long message, a long part of a reply)
   // (what the chat holds, not what is drawn of it: the Turns view draws a turn at a time, and nothing came by that)
   const now = furthest(thread);
@@ -367,7 +367,7 @@ let later = ""; // (in the Turns view, at a turn that isn't the last: the chat's
 const furthest = (t: Thread) => { const e = t.entries.at(-1); return JSON.stringify([t.applied_seq, t.entries.length, e?.kind === "turn" ? [e.state, e.parts.length, Object.keys(e.tools).length, (e.parts.at(-1) as { text?: string } | undefined)?.text?.length] : 0]); };
 function toEnd(came = false) {
   const log = $("#log"), b = $("#to-end");
-  if (log.scrollHeight - log.scrollTop - log.clientHeight <= 0.5) endTop = { chat: renderedThread, top: log.scrollTop };
+  if (atVery(log, log.scrollHeight - log.scrollTop - log.clientHeight)) noteEnd(log);
   const away = !!later || log.scrollHeight - log.scrollTop - log.clientHeight > 30;
   if (b.hidden === away) b.hidden = !away;
   b.classList.toggle("new", away && (came || (endOf === renderedThread && b.classList.contains("new"))));
@@ -397,13 +397,20 @@ export function mountToEnd() {
   };
 }
 
+/** What may be left under a chat that is at its very end: the browser gives both heights as whole pixels, so with a part of a
+ *  pixel in each the end is up to one away by its numbers. */
+const ROUNDED = 1.01;
 /** how tall the chat was as it was last drawn: what is under it may have grown since */
 let tall = 0;
 /** The chat is at its end: there, or what's in it has grown since it was put there. Not once the person has scrolled up,
  *  by however little: what they read stays where it is. */
-export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return under <= 0.5 || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
+export const inEnd = (log: HTMLElement) => { const under = log.scrollHeight - log.scrollTop - Math.max(log.clientHeight, tall); return atVery(log, under) || (under < 80 && endTop.chat === renderedThread && log.scrollTop >= endTop.top); };
 /** how far it was scrolled as it was last at its end, and in which chat */
-let endTop = { chat: "", top: 0 };
+let endTop = { chat: "", top: 0, high: 0 };
+const noteEnd = (log: HTMLElement) => { endTop = { chat: renderedThread, top: log.scrollTop, high: log.scrollHeight }; };
+/** Nothing is under it but what the rounding leaves. A pixel that is there because the person scrolled up counts (the chat is as
+ *  tall as it was at its end, or taller, and further up than then); one there because the chat got shorter doesn't. */
+const atVery = (log: HTMLElement, under: number) => under <= 0.5 || (under <= ROUNDED && !(endTop.chat === renderedThread && log.scrollHeight >= endTop.high && log.scrollTop < endTop.top - 0.5));
 /** The room kept under the chat (its --kept), and for which chat. */
 let kept = 0, keptOf = "";
 function keepRoom(log: HTMLElement, px: number) { if (kept !== px) { kept = px; log.style.setProperty("--kept", `${px}px`); } }
@@ -441,7 +448,12 @@ export function keepEnd() {
 }
 /** The end stays in view. The person didn't go there, so where they read in this chat stays known (read-place.ts): one
  *  just shown is at its end only till it's put where it was left. */
-function follow() { const log = $("#log"); log.scrollTop = log.scrollHeight; }
+function follow() {
+  const log = $("#log");
+  log.scrollTop = log.scrollHeight;
+  // (known at once, not only once the scroll is told: what comes meanwhile, a pixel of a row or a card, doesn't leave it)
+  if (log.clientHeight) noteEnd(log);
+}
 export function scrollToEnd(force: boolean) {
   const log = $("#log");
   if (force || log.scrollHeight - log.scrollTop - log.clientHeight < 200) log.scrollTop = log.scrollHeight;
@@ -477,6 +489,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
     ...(!turn.outcome && hostAgents?.lost(thread.id) ? { lost: hostAgents.lost(thread.id)! } : {}),
     ...(uiNext() ? { next: true, redraw: (t: Turn) => drawTurnAnew(t.turn_id), retryable: (t: Turn) => retryableOf(thread, t), retry: (t: Turn, other: boolean) => void retryTurn(thread, t, other) } : {}),
+    ...(linuxClaude && !hostAgents?.has(thread.id) && !session.inOtherTab(thread, turn) ? { linux: { terminal: () => linuxClaude?.openTerminal(), again: (t: Turn) => { if (session.inOtherTab(thread, t)) return; void session.stopThen(thread, () => void retryTurn(thread, t, false, true)); linuxClaude?.giveUp(thread.id); } } } : {}),
     ...(hostAgents?.has(thread.id) && hooks.hostSignIn ? { signIn: (t: Turn) => hostAgents!.signIn(thread.id, t.error!.signIn!) } : {}),
   });
   // (a steer shown inside the turn keeps its own Copy, as it had as a message of its own)
