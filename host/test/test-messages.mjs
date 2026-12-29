@@ -75,7 +75,7 @@ try {
   await new Promise((r) => setTimeout(r, 50));
   const resumed = await client.call("messages.pause", { paused: false });
   ok(resumed.result?.delivered === 1 && resumed.result?.discarded === 1 && (await client.call("messages.list", {})).result.held.length === 0, "resumed: the held message delivered, the one past its deadline discarded (never late)", resumed.result);
-  ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 2, "kept in a versioned state file");
+  ok(JSON.parse(readFileSync(join(home, "state", "messages", "agents.json"), "utf8")).v === 1, "kept in a versioned state file, which released hosts read");
   { const { other } = ownEntries(join(home, "state")); ok(other.length === 0, "a host that has been used: every file in its folder is one uninstall knows for its own (src/release/own.ts)", other); }
 
   // ---- an open model's key too short to refuse for (8 to 15 characters): masked in a message and in a note
@@ -148,7 +148,7 @@ try {
     k.start();
     k.M.setAgent(x, { handle: "alpha", tags: ["t"] });
     k.M.setAgent(y, { handle: "beta", tags: ["t"] });
-    k.files = () => ["agents.json", "rates.json"].map((f) => { try { return readFileSync(join(k.dir, f), "utf8"); } catch { return ""; } }).join("\n").toLowerCase();
+    k.files = () => ["agents.json", "names.json", "rates.json"].map((f) => { try { return readFileSync(join(k.dir, f), "utf8"); } catch { return ""; } }).join("\n").toLowerCase();
     return k;
   };
   for (const again of [false, true]) {

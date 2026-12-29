@@ -30,6 +30,7 @@
 //     it's from is this one's word (a signed record says its name), never the message's.
 // Kept in <host>/messages/agents.json (a versioned state file, written before memory changes).
 import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Chats } from "../chats/chats.ts";
 import { AWAY_ID } from "../chats/log.ts";
@@ -55,7 +56,7 @@ const norm = (t: string) => t.toLowerCase().replace(/[0-9]+/g, "#").replace(/\s+
 export type AgentEntry = { handle?: string; tags: string[]; auto?: "title" | "plain" };
 /** …one with its name: here, or on another host as that says */
 export type Named = { handle: string; tags: string[]; /** there: which agent it is, whatever it's called; an older version doesn't say */ is?: string };
-/** a handle given up: where (no tags: everywhere, from before handles could change), and by which conversation, which
+/** a handle given up: where (no tags: everywhere, from before names could change), and by which conversation, which
  *  may have it again */
 type Retired = { handle: string; tags?: string[]; by?: string };
 /** `sent`: the hash of the message as sent (sendKey), where its text here may be masked */
@@ -67,13 +68,14 @@ export const AWAY_MAX = 2000;
 const HOST_ID = /^[a-z2-7]{26}$/, HAD_MAX = 5000;
 const isHandle = (h: unknown): h is string => typeof h === "string" && HANDLE_RE.test(h), areTags = (l: unknown) => Array.isArray(l) && l.every((t) => typeof t === "string" && TAG_RE.test(t));
 const isEntry = (e: any) => !!e && typeof e === "object" && (e.handle === undefined || isHandle(e.handle)) && areTags(e.tags) && e.tags.length <= MAX_TAGS && (e.auto === undefined || e.auto === "title" || e.auto === "plain"), isNamed = (e: any): e is Named => isEntry(e) && !!e.handle && (e.is === undefined || typeof e.is === "string");
+const isRetired = (r: any): r is Retired => !!r && isHandle(r.handle) && (r.tags === undefined || areTags(r.tags)) && (r.by === undefined || typeof r.by === "string");
 const isHeld = (h: any) => !!h && typeof h.id === "string" && typeof h.from === "string" && typeof h.to === "string" && typeof h.text === "string" && Number.isFinite(h.at) && (h.expires === undefined || Number.isFinite(h.expires)) && typeof h.fromConversation === "string" && typeof h.toConversation === "string" && (h.sent === undefined || typeof h.sent === "string") && (h.word === undefined || Array.isArray(h.word) && h.word.every((x: unknown) => typeof x === "string")) && (h.host === undefined || HOST_ID.test(h.host)) && (h.place === undefined || typeof h.place === "string") && (h.over === undefined || typeof h.over === "string") && (h.is === undefined || typeof h.is === "string");
 export const MESSAGES_STATE: StateFormat<State> = {
-  name: "agent messages", version: 2, initial: () => ({ agents: {}, paused: false, held: [], retired: [] }),
-  migrations: { 1: (d: any) => ({ ...d, retired: Array.isArray(d?.retired) ? d.retired.map((handle: unknown) => ({ handle })) : undefined }) },
+  name: "agent messages", version: 1, initial: () => ({ agents: {}, paused: false, held: [], retired: [] }),
   check: (d: any) => {
     if (!d || typeof d !== "object" || !d.agents || typeof d.agents !== "object" || typeof d.paused !== "boolean" || !Array.isArray(d.held) || !Array.isArray(d.retired)) throw new Error("not {agents, paused, held, retired}");
-    if (!d.retired.every((r: any) => !!r && isHandle(r.handle) && (r.tags === undefined || areTags(r.tags)) && (r.by === undefined || typeof r.by === "string"))) throw new Error("a bad retired handle");
+    const retired = d.retired.map((r: unknown) => (typeof r === "string" ? { handle: r } : r));
+    if (!retired.every(isRetired)) throw new Error("a bad retired handle");
     for (const [c, e] of Object.entries(d.agents)) if (!/^[a-z2-7]{16}$/.test(c) || !isEntry(e)) throw new Error(`a bad agent entry for ${c.slice(0, 20)}`);
     if (d.sentAway !== undefined && (!d.sentAway || typeof d.sentAway !== "object" || !Object.values(d.sentAway).every(isSend))) throw new Error("bad recent deliveries");
     if (!d.held.every(isHeld)) throw new Error("a bad held message");
@@ -84,9 +86,54 @@ export const MESSAGES_STATE: StateFormat<State> = {
     //  and keeps what it doesn't know)
     const { heldAway = [], ...s } = d;
     if (!Array.isArray(heldAway) || !heldAway.every(isHeld)) throw new Error("a bad message held for another host");
-    return { ...s, held: [...d.held, ...heldAway] } as State;
+    return { ...s, retired, held: [...d.held, ...heldAway] } as State;
   },
 };
+
+/** names.json. wrote: the handles given up as agents.json had them then: what it has beyond those, another host gave
+ *  up. agents: what each was called then, and where: a host from before names could change lets one lose a tag and says nothing
+ *  of the name it had there */
+type Names = { retired: Retired[]; wrote: string[]; agents?: Record<string, { handle: string; tags: string[] }> };
+const NAMES_STATE: StateFormat<Names> = {
+  name: "agents' earlier names", version: 1, initial: () => ({ retired: [], wrote: [] }),
+  check: (d: any) => { if (!d || !Array.isArray(d.retired) || !d.retired.every(isRetired) || !Array.isArray(d.wrote) || !d.wrote.every(isHandle) || d.agents !== undefined && !(d.agents && typeof d.agents === "object" && Object.values(d.agents).every(isNamed))) throw new Error("not {retired, wrote, agents}"); return d as Names; },
+};
+
+/** The two files, as one state. */
+function openState(dir: string): { state: State; /** till they're written: agents.json is in a form that older hosts don't read, or names.json doesn't say yet what the agents are called now */ newer(): boolean; write(s: State): void } {
+  const path = join(dir, "agents.json"), beside = join(dir, "names.json");
+  // (a version of this host that was never released wrote version 2: the same, with all of names.json's in it)
+  let newer = false;
+  try { newer = JSON.parse(readFileSync(path, "utf8"))?.v === 2; } catch {}
+  const st = readState(path, newer ? { ...MESSAGES_STATE, version: 2 } : MESSAGES_STATE), names = readState(beside, NAMES_STATE), wrote = [...names.wrote];
+  let retired = names.retired, last = JSON.stringify(names);
+  for (const r of st.retired) {
+    const i = r.tags || r.by ? -1 : wrote.indexOf(r.handle);
+    if (i >= 0) wrote.splice(i, 1);
+    else if (r.tags && r.by) retired = retire(retired, r.by, { handle: r.handle, tags: r.tags });
+    else retired = [...retired, r];
+  }
+  for (const [c, was] of Object.entries(names.agents ?? {})) {
+    const now = Object.hasOwn(st.agents, c) ? st.agents[c] : undefined;
+    if (now) retired = retire(retired, c, { handle: was.handle, tags: now.handle === was.handle ? was.tags.filter((t) => !now.tags.includes(t)) : was.tags });
+  }
+  const namesOf = (agents: Record<string, Named>) => Object.fromEntries(Object.entries(agents).map(([c, { handle, tags }]) => [c, { handle, tags }]));
+  const withNames = (agents: State["agents"]) => Object.fromEntries(Object.entries(agents).filter(([, e]) => e.handle)) as Record<string, Named>;
+  // (an older host may come next, with nothing changed here till then: what each is called has to be there first)
+  if (JSON.stringify(namesOf(withNames(st.agents))) !== JSON.stringify(names.agents ?? {})) newer = true;
+  return {
+    state: { ...st, retired }, newer: () => newer,
+    write(s) {
+      const agents = withNames(s.agents);
+      const names: Names = { retired: s.retired, wrote: [...new Set(s.retired.map((r) => r.handle))], agents: namesOf(agents) }, text = JSON.stringify(names);
+      // (this one first: with a name in it that isn't given up yet, nobody loses anything)
+      if (text !== last) { writeState(beside, NAMES_STATE, names); last = text; }
+      const heldAway = s.held.filter((m) => m.host);
+      writeState<unknown>(path, MESSAGES_STATE as StateFormat<unknown>, { ...s, agents, retired: names.wrote, held: s.held.filter((m) => !m.host), ...(heldAway.length ? { heldAway } : {}) });
+      newer = false;
+    },
+  };
+}
 
 /** …with what a conversation gives up: one of its own there already takes the tags too. */
 function retire(l: Retired[], by: string, e: AgentEntry): Retired[] {
@@ -94,8 +141,6 @@ function retire(l: Retired[], by: string, e: AgentEntry): Retired[] {
   const had = l.find((r) => r.handle === e.handle && r.by === by);
   return [...l.filter((r) => r !== had), { handle: e.handle, tags: [...new Set([...(had?.tags ?? []), ...e.tags])], by }];
 }
-
-const onDisk = (s: State) => { const l = s.held.filter((m) => m.host); return { ...s, held: s.held.filter((m) => !m.host), ...(l.length ? { heldAway: l } : {}) }; };
 
 /** a message given to its recipient's conversation (`to`): delivered (when), or put in its queue. What's held isn't
  *  here: the held list says it (files written before that may have "held" and "failed", and no `to`) */
@@ -144,8 +189,8 @@ export function openMessages(o: MessagesOptions) {
   const log = o.log ?? (() => {});
   const now = o.now ?? Date.now;
   openFolder(o.dir, log);
-  const path = join(o.dir, "agents.json");
-  let st: State = readState(path, MESSAGES_STATE);
+  const kept = openState(o.dir);
+  let st = kept.state;
   const hash = (s: string) => createHash("sha256").update(s).digest("hex");
   /** (from, to: conversations, which stay what they are when an agent is renamed; on another host, handle@its id) */
   const sendKey = (from: string, to: string, text: string) => hash(`${from}\0${to}\0${text}`);
@@ -154,7 +199,7 @@ export function openMessages(o: MessagesOptions) {
   const mask = (m: Held, known = o.known?.() ?? []): Held => { const text = scrubCredentials(m.text, known); return text === m.text ? m : { ...m, text, sent: keyOf(m) }; };
   /** Write the state, then keep it: nothing changes in memory unless it's on disk. */
   let stopped = false;
-  const commit = (s: State) => { if (stopped) throw new Error("this host is stopping"); const kn = o.known?.() ?? [], next = { ...s, held: s.held.map((m) => mask(m, kn)) }; writeState(path, MESSAGES_STATE, onDisk(next)); st = next; };
+  const commit = (s: State) => { if (stopped) throw new Error("this host is stopping"); const kn = o.known?.() ?? [], next = { ...s, held: s.held.map((m) => mask(m, kn)) }; kept.write(next); st = next; };
   // (once, before a name can change: whose each is. One that more than one had, or one that's gone, is nobody's)
   if (!st.was && (Object.keys(st.agents).length || st.retired.length)) {
     const by = new Map<string, Set<string>>(), add = (h: string, c: string) => by.set(h, (by.get(h) ?? new Set()).add(c));
@@ -269,9 +314,10 @@ export function openMessages(o: MessagesOptions) {
   }
   // (those from before every agent had one, together; also one whose name couldn't be written as it was made)
   {
-    const without = (o.chats.ids?.() ?? []).filter((c) => !entry(c)?.handle).map((c) => [o.chats.get(c)?.meta.created ?? 0, c] as const).sort((x, y) => x[0] - y[0]).map(([, c]) => c), used = usedBut(""), agents = { ...st.agents };
+    const without = [...new Set([...(o.chats.ids?.() ?? []), ...Object.keys(st.agents)])].filter((c) => !entry(c)?.handle).map((c) => [o.chats.get(c)?.meta.created ?? 0, c] as const).sort((x, y) => x[0] - y[0]).map(([, c]) => c), used = usedBut(""), agents = { ...st.agents };
     for (const c of without) { const n = made(c, used); used.add(n.handle); agents[c] = { ...n, tags: agents[c]?.tags ?? [] }; }
     if (without.length) try { commit({ ...st, agents }); log(`[messages] ${without.length} agent${without.length === 1 ? " was" : "s were"} given a name`); } catch (e) { log(`[messages] agents couldn't be given their names: ${(e as Error).message}`); }
+    if (kept.newer()) try { commit(st); } catch (e) { log(`[messages] the agents' names couldn't be written so that an older host can come next: ${(e as Error).message}`); }
   }
 
   /** The person sets a conversation's handle ("": the host makes it one) and tags. */
