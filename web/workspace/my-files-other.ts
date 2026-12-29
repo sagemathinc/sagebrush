@@ -18,8 +18,9 @@ import { inTx, req } from "./db";
 import { asOlder, olderHere, type Older } from "./older-here";
 import { claimFor, madeIn, MY_FILES_KEY, myFilesIn, TAKE_OVER, type MyFilesBinding } from "./my-files-bind";
 import { DRIVE_FOLDER, identOf } from "./my-files-ws";
+import { goesTo, type Place } from "./my-files-first";
 import { isElsewhere, type ContentHere } from "./row-meta";
-import { awayFrom, whoMade } from "./signed-in";
+import { awayFrom, unreadSince, whoMade } from "./signed-in";
 import { detectOldSync, PROTO, PROTO_KEY, PROTO_UNSEALED } from "./sync-old";
 import { untouched } from "./sync-kept";
 import { syncEnded, syncOffIn, type Ended } from "./sync-pins";
@@ -205,11 +206,14 @@ export const sayInstead = (w: Workspace, account: string, shown: Shown, away: ()
  *  mark or by who was signed in when it was made (othersMade), what a first visit made (`first`, nobody's yet), a notebook
  *  whose record couldn't be made (bringRecords), a file from before this browser kept who was signed in that the question
  *  didn't count, and the older version of a data file whose newer one never came: a file like
- *  any other from now on, which can be opened, and moved into My files by the person. */
-export async function bindHere(w: Workspace, b: { account: string; vid: string }, was: Was, left: () => boolean, mine: (e: Entry) => boolean, first: ReadonlySet<string>): Promise<MyFilesBinding | "unreadable" | "changed" | null> {
+ *  any other from now on, which can be opened, and moved into My files by the person.
+ *
+ *  Where this account is the first there ever was here, and there is no such sync, the files made before it came in are its
+ *  own too (my-files-first.ts): from now on, or, `into`, as they are in their place (my-files.ts bringIn). */
+export async function bindHere(w: Workspace, b: { account: string; vid: string }, was: Was, left: () => boolean, mine: (e: Entry) => boolean, first: ReadonlySet<string>, into: Place | null = null): Promise<MyFilesBinding | "unreadable" | "changed" | null> {
   // (which contents are here is in another database: looked up before, so that one that came since counts as missing still,
   //  and is looked at again)
-  const before = was.other ? await inTx(w.ws, "entries", "readonly", filesIn) : [], here = await contentHere(w, before), older = await olderIn(w, before);
+  const before = await inTx(w.ws, "entries", "readonly", filesIn), here = await contentHere(w, before), older = await olderIn(w, was.other ? before : []);
   const noRecord = noRecordOf(here);
   let ended: Ended | null = null, ns: unknown, came: Entry[] = [];
   const after = await w.locked(() => inTx(w.ws, ["meta", "entries"], "readwrite", async (tx) => {
@@ -224,14 +228,16 @@ export async function bindHere(w: Workspace, b: { account: string; vid: string }
     };
     if (!(await asWas())) { meta.delete(YES); return "changed"; }
     if (left()) return null;
-    const all = entries.filter(mine), marks = await madeIn(meta), who = whoMade(), theirs = takes(was.other) ? othersMade(b.account, marks, who) : null;
+    const begins = !was.other && (await goesTo(meta, b.account)), asked = unreadSince();
+    const all = entries.filter(mine), marks = await madeIn(meta), who = whoMade(), theirs = begins || takes(was.other) ? othersMade(b.account, marks, who) : null;
     // (one the question would have counted and didn't, as its contents came since: the yes wasn't to that. By its path too, as
     //  the oldest files have had an id only since bindNow. What is only a name, or in Trash, doesn't go up)
-    const early = new Set(((await req(meta.get(YES))) as Yes | undefined)?.early), unsaid = (e: Entry) => isEarly(e, marks, who) && !e.trashed && !isElsewhere(e, here) && !early.has(identOf(e)) && !early.has("path:" + e.path);
+    const early = new Set(((await req(meta.get(YES))) as Yes | undefined)?.early), unsaid = (e: Entry) => !begins && isEarly(e, marks, who) && !e.trashed && !isElsewhere(e, here) && !early.has(identOf(e)) && !early.has("path:" + e.path);
     const old = theirs ? all.flatMap((e) => { const x = older.get(identOf(e)); return x && x.rev === (e.rev ?? 0) && e.remote && !e.cloud ? [asOlder(e, x)] : []; }) : [], olds = new Set(old.map((e) => identOf(e)));
-    const taken = theirs ? all.filter((e) => !first.has(identOf(e)) && !theirs(e) && !olds.has(identOf(e)) && !noRecord(e) && !unsaid(e)) : [];
+    const some = theirs ? all.filter((e) => !first.has(identOf(e)) && !theirs(e) && !olds.has(identOf(e)) && !noRecord(e) && !unsaid(e) && !(begins && (e.missing || e.remote || e.created >= asked))) : [];
+    const taken = begins && into !== null ? [] : some, shown = begins ? some.map((e) => identOf(e)) : [];
     const ids = new Set(taken.map((e) => identOf(e))), held = all.map((e) => identOf(e)).filter((id) => !ids.has(id)), nobodys = held.filter((id) => first.has(id));
-    const bound: MyFilesBinding = { ...b, at: Date.now(), held, ...(nobodys.length ? { first: nobodys } : {}) }, made = claimFor(bound, b.account, ids) ?? bound;
+    const bound: MyFilesBinding = { ...b, at: Date.now(), held, ...(nobodys.length ? { first: nobodys } : {}), ...(!shown.length ? {} : into === null ? { brought: { ids: shown } } : { bring: { ids: shown, ...into } }) }, made = claimFor(bound, b.account, ids) ?? bound;
     came = [...old, ...taken.filter((e) => e.remote && !e.cloud && e.kind !== "file" && !isElsewhere(e, here)).map(({ remote: _, ...e }) => e)];
     if (came.length) await fenceCheck(tx, came.map((e) => e.path));
     for (const e of came) tx.objectStore("entries").put(e);
