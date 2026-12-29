@@ -11,7 +11,7 @@ import "../own-home.mjs";
 import { nextAllowed } from "../../host/src/sensors/schedule.ts";
 import { when } from "./window/window.ts";
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,8 +45,9 @@ process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 // (what the test does before one of the page's calls is answered)
 const before = {}, after = {}, gone = new Set(), call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); const a = await call0.call(this, gone.has(name) ? "none.such" : name, raw, ctx); return after[name]?.(a) ?? a; };
+VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); const a = await call0.call(this, gone.has(name) ? "none.such" : name, raw, ctx); return after[name]?.(a, raw) ?? a; };
 let H = startHost({ ...hostOpts, port: 0 });
+writeFileSync(join(home, "held.txt"), "one\n");
 const home2 = mkdtempSync(join(tmpdir(), "sb-agents-acthome2-"));
 const H2 = startHost({ ...hostOpts, dir: join(home2, ".sagebrush-host"), name: "workshop", home: home2, work: join(home2, "work"), port: 0 });
 
@@ -130,6 +131,8 @@ try {
     return false;
   };
   const key = (k) => `${D}[data-key^="${k}"]`;
+  /** the first computer's lists asked for again by the page, as after a change there */
+  const activityAgain = async () => { let n = 0; const was = before["sensor.pending"]; before["sensor.pending"] = () => { n++; }; H.watches.setPaused(true); H.watches.setPaused(false); for (let i = 0; i < 60 && !n; i++) await sleep(50); before["sensor.pending"] = was; await sleep(400); };
   const press = async (k) => (await seen(`!!document.querySelector(${JSON.stringify(key(k))}) && !document.querySelector(${JSON.stringify(key(k))}).disabled`, 5000)) && mouse(key(k));
   const said = (re, ms) => has(D + ".win-said", re, ms), body = () => text(D + ".win-body");
   const shut = async () => { await press("close"); await until(`!document.querySelector("dialog.win")`); };
@@ -196,8 +199,10 @@ try {
   ok("A-by-you", await has(D + ".act-more", /State\s+paused by you/), "paused by the person: said to them", await text(D + ".act-more"));
   ok("A-awaits", await has(D + ".win-body", /app\.log[^]*waiting for the file/, 30000) && !/failing/.test(await body()), "a watched file that isn't there yet is waited for, not failing", [watching, await body()]);
   await press("all");
+  // (what can wake a chat: at the end of its line, or, once something woke it, in the title of its name by the picture)
+  const canWake = (id, re) => seen(`(() => { const e = document.querySelector(${JSON.stringify(`${D}[data-key="chat ${ID}/`)} + ${JSON.stringify(id)} + '"]'); return ${re}.test(e?.querySelector(".act-when")?.innerText ?? e?.title ?? ""); })()`);
   const line = `${D}[data-key="chat ${ID}/${nightly.id}"] .act-when`;
-  ok("A-can", await has(line, /1 paused · 1 can wake it/) && !(await ev(`!!document.querySelector(${JSON.stringify(line + " .bad")})`)) && await ev(`document.querySelector("#chat-activity span").textContent === "1" && /^1 wake-up, 1 paused: /.test(document.querySelector("#chat-activity").title)`), "the paused one isn't counted as able to wake it", [await text(line), await ev(`document.querySelector("#chat-activity").title`)]);
+  ok("A-can", await canWake(nightly.id, /1 paused · 1 can wake it/) && !(await ev(`!!document.querySelector(${JSON.stringify(line + " .bad")})`)) && await ev(`document.querySelector("#chat-activity span").textContent === "1" && /^1 wake-up, 1 paused: /.test(document.querySelector("#chat-activity").title)`), "the paused one isn't counted as able to wake it", [await text(line), await ev(`document.querySelector("#chat-activity").title`)]);
   await verb(c1, "sensor.resume", { id: ping }); await press(`chat ${ID}/${nightly.id}`);
   for (const i of (await verb(c1, "sensor.list")).items.filter((i) => i.source === "watch" && i.conversation === nightly.id)) await verb(c1, "sensor.end", { id: i.id });
 
@@ -385,9 +390,9 @@ try {
     await press("all");
     await verb(c1, "sensor.pause", { paused: true });
     const chatLine = `${D}[data-key="chat ${ID}/${docs.id}"] .act-when`;
-    ok("A-all-paused", await has(chatLine, /2 paused/) && !/can wake/.test(await text(chatLine)) && await seen(`document.querySelector("#chat-activity span").textContent === "0" && /^0 wake-ups, 1 paused: /.test(document.querySelector("#chat-activity").title)`), "all of them paused: none can wake an agent", [await text(chatLine), await ev(`[document.querySelector("#chat-activity").title, document.querySelector("#activity-btn").title]`)]);
+    ok("A-all-paused", await canWake(docs.id, /2 paused$/) && await seen(`document.querySelector("#chat-activity span").textContent === "0" && /^0 wake-ups, 1 paused: /.test(document.querySelector("#chat-activity").title)`), "all of them paused: none can wake an agent", [await text(chatLine), await ev(`[document.querySelector("#chat-activity").title, document.querySelector("#activity-btn").title]`)]);
     await verb(c1, "sensor.pause", { paused: false });
-    ok("A-all-back", await has(chatLine, /2 can wake it/) && await seen(`document.querySelector("#chat-activity span").textContent === "1"`), "and on again: both", await text(chatLine));
+    ok("A-all-back", await canWake(docs.id, /2 can wake it$/) && await seen(`document.querySelector("#chat-activity span").textContent === "1"`), "and on again: both", await text(chatLine));
     await verb(c1, "sensor.end", { id: lost });
   }
 
@@ -583,6 +588,132 @@ try {
   await verb(c1, "job.end", { id: later });
   ok("A-jobs-none", await seen(`document.querySelector("#chat-activity").hidden`), "none left: the button goes", await alarm());
   await mouse("#activity-btn");
+
+  // ---- what woke the agents in the last 24 hours: a picture, and one agent asked to look through it
+  {
+    const Q = 900_000, last = Math.floor(Date.now() / Q), one = `${D}[data-host="${ID}"] `, lane = (c) => `${one}.wk-lane[data-key="lane ${ID}/${c}"]`;
+    const wakes = { from: last - 90, sources: ["end:jobs", "news:board", `script:${ping}`], chats: { [docs.id]: [[4, [24, 0], [6, 1]], [88, [2, 1]], [90, [1, 0]]], [nightly.id]: [[40, [3, 2]]] } };
+    const many = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`c${String(i).padStart(8, "0")}`, [[i * 3, [1, 0]]]]));
+    const has24 = (x) => { after["sensor.list"] = (r) => (r.result?.items.some((i) => i.conversation === far.id) ? r : { ...r, result: { ...r.result, wakes: x } }); };
+    has24(wakes); await verb(c1, "sensor.pause", { paused: true }); await verb(c1, "sensor.pause", { paused: false });
+    await wide();
+    ok("A-day", await has(one + ".wk-say", /^36 wakes in the last 24 hours, about 2 an hour\. About two thirds are commands that ended or went quiet\.$/) && await ev(`[...document.querySelectorAll(${JSON.stringify(one + ".wk-n")})].map((e) => e.textContent).join() === "33,3" && [...document.querySelectorAll(${JSON.stringify(one + ".wk-name")})].map((e) => e.textContent).join() === "docs,nightly"`), "a lane for each agent, the busiest first, with commands that ended counted, and one sentence over it", await text(one));
+    ok("A-day-one-number", await ev(`document.querySelector(${JSON.stringify(one + ".act-wakes")}).textContent === "at most 3,000 in 24 hours"`), "how many there were is said once, over the picture; beside the name, how many there may be", await text(one + ".act-h"));
+    await shot("day-wide"); await wide();
+    const over = async (q, part) => { const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0] + r[2] * part, y: r[1] + r[3] / 2 }); };
+    await over(lane(docs.id), 10.5 / 97);
+    ok("A-day-why", await has(one + ".wk-tip", /^30 wakes .*\d\d:\d\d to \d\d:\d\d\s+A command that ended, 24 times\s+A post on the message board, 6 times$/), "the pointer on a mark: when, and why", await text(one + ".wk-tip"));
+    await shot("day-tip"); await wide();
+    await over(lane(docs.id), 0.5);
+    ok("A-day-off", await seen(`!document.querySelector(${JSON.stringify(one + ".wk-tip")})`), "beside them: nothing");
+    await ev(`(document.querySelector(${JSON.stringify(lane(docs.id))}).focus(), true)`);
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "ArrowLeft", code: "ArrowLeft", windowsVirtualKeyCode: 37 });
+    const tip0 = await text(one + ".wk-tip"); await verb(c1, "sensor.pause", { paused: true }); await has(one, /are paused/);
+    ok("A-day-keys", /^1 wake /.test(tip0) && await has(one + ".wk-tip", /^1 wake /) && await ev(`document.activeElement?.dataset.key === "lane ${ID}/${docs.id}"`), "with the arrow keys too, from now back; it stays as the lists come anew", [tip0, await text(one + ".wk-tip")]);
+    await verb(c1, "sensor.pause", { paused: false });
+    has24({ ...wakes, chats: { ...wakes.chats, ...many } }); await activityAgain();
+    ok("A-day-many", await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 20`) && await has(one, /6 more agents, 6 wakes/), "of very many agents the busiest twenty", await text(one));
+    await press(`lanes ${ID}`);
+    ok("A-day-all", await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 26`), "and all of them, asked for");
+    await shot("day-many"); await shot("day-phone", 390, 844, true);
+    ok("A-day-phone", await ev(`(() => { const e = document.querySelector("dialog.win .win-body"); return e.scrollWidth <= e.clientWidth && document.querySelector(${JSON.stringify(lane(docs.id))}).offsetWidth > 280 && Math.abs(document.querySelector(${JSON.stringify(one + ".wk-name")}).getBoundingClientRect().top - document.querySelector(${JSON.stringify(one + ".wk-n")}).getBoundingClientRect().top) < 20; })()`), "on a phone a lane has the whole width, its name and count over it, and nothing is off to the side");
+    if (shots) {
+      // (a busy day, for a picture: the same one each time)
+      let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, names = (await verb(c1, "chat.list")).chats.map((c) => c.id);
+      has24({ ...wakes, chats: Object.fromEntries(names.map((id, k) => [id, Array.from({ length: 91 }, (_, q) => { const n = rnd() < 0.75 - k * 0.12 ? 1 + Math.floor(rnd() * 5) : 0, j = Math.round(n * rnd()); return n ? [q, ...(j ? [[j, 0]] : []), ...(n - j ? [[n - j, 1]] : [])] : null; }).filter(Boolean)])) });
+      await activityAgain(); await shot("day-busy"); await shot("day-busy-phone", 390, 844, true);
+      await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] }); await shot("day-busy-dark"); await send("Emulation.setEmulatedMedia", { features: [] });
+    }
+    await wide(); has24(wakes); await activityAgain(); await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 2`);
+    // (one more than there's room for: behind the fold)
+    has24({ ...wakes, chats: { ...wakes.chats, ...Object.fromEntries(Object.entries(many).slice(0, 19)) } }); await activityAgain();
+    // (all of them were asked for before: folded again)
+    if (await has(one, /Show fewer/, 2000)) await press(`lanes ${ID}`);
+    ok("A-day-21", await has(one, /1 more agent, 1 wake/) && await ev(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 20 && document.querySelector(${JSON.stringify(key("lanes " + ID))}).getAttribute("aria-expanded") === "false"`), "twenty-one agents: twenty, and one behind the fold", await text(one));
+    // (a chat that nothing but commands woke, renamed)
+    const plain = await agent(H, c1, "plain", []);
+    has24({ ...wakes, chats: { [plain.id]: [[90, [1, 0]]] } }); await activityAgain(); await has(one + ".wk-name", /plain/);
+    await verb(c1, "chat.set", { conversation: plain.id, title: "renamed one" });
+    ok("A-day-renamed", await has(one + ".wk-name", /^renamed one$/), "an agent only commands woke, renamed: by its new name", await text(one + ".wk-name"));
+    await verb(c1, "chat.remove", { conversation: plain.id });
+    // (a tap on one lane, then on another, on a phone)
+    has24(wakes); await activityAgain(); await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 2`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await sleep(300);
+    const tap = async (q, part) => { const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.x + b.width * ${part}, b.y + b.height / 2]; })()`); await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: r[0], y: r[1] }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(400); return text(one + ".wk-tip"); };
+    const taps = [await tap(lane(docs.id), 10.5 / 97), await tap(lane(nightly.id), 46.5 / 97), await tap(lane(docs.id), 10.5 / 97)];
+    ok("A-day-tap", /^30 wakes /.test(taps[0]) && /^3 wakes /.test(taps[1]) && /^30 wakes /.test(taps[2]), "a tap on another lane: its words stay", taps);
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await wide();
+    has24(undefined);
+    await activityAgain();
+    ok("A-day-old", await has(one + ".wk-say", /^What is known of the last 24 hours: [^]*too old to say more: commands, messages and what was deleted since are missing\.$/), "an older host: what it has, and what isn't in it", await text(one));
+    after["sensor.list"] = (r) => (r.result?.items.some((i) => i.conversation === far.id) ? r : { ...r, result: { ...r.result, items: [], wakes: undefined, budget: { ...r.result.budget, used: 1 } } }); await activityAgain();
+    ok("A-day-old-command", await has(one + ".wk-say", /too old to say what that wake came from, or when: a command, a message/) && !/Nothing here wakes/.test(await text(one)), "…and where only a command woke one", await text(one));
+    has24(wakes); await activityAgain();
+    await press(`chat ${ID}/${docs.id}`);
+    ok("A-day-chat", await has(D + ".win-title", /docs/), "an agent's name opens its own list", await text(D + ".win-title"));
+    await press("all");
+    // (of very many, how some turns ended isn't read: said)
+    has24({ ...wakes, chats: { ...wakes.chats, ...many } }); await activityAgain(); await press(`check ${ID}`); await press(`check-read ${ID}`);
+    ok("A-check-some", await has(one + ".wk-check pre", /How turns ended was read for the busiest 20 of 26 chats that were woken, not for the others\./) && await has(one + ".wk-check .act-note", /the last words of the busiest 20 agents\./), "whose last words it doesn't get is said, to the person and in the file", (await text(one + ".wk-check pre")).slice(0, 900));
+    await press(`check-no ${ID}`); has24(wakes); await activityAgain();
+    // (asked for: nothing is sent before the person does)
+    const sent = () => H.chats.get(docs.id).last, before0 = sent();
+    // (a computer that answers with the same event again and again isn't asked for ever)
+    let asked = 0; after["chat.events"] = (r, raw) => (raw?.conversation === nightly.id && ++asked < 400 ? { ...r, result: { events: raw.after > 1e9 ? [] : [{ seq: 1, t: 0, method: "turn.event", params: {} }], last: 50 } } : r);
+    await press(`check ${ID}`); await press(`check-read ${ID}`);
+    ok("A-check-stuck", await has(one + ".wk-check pre", /"nightly"[^]*How its turns ended couldn't be read\./) && asked < 10, "a computer whose answers go no further: said, and not asked again and again", [asked, (await text(one + ".wk-check pre")).slice(-600)]);
+    await press(`check-no ${ID}`);
+    // (one of them has a long turn that runs, which wrote its last 1,000 events; its computer gives at most 150 at once)
+    const log = [["turn.event", { turn_id: "t1", event: { type: "text_delta", message: "m", text: "All is well." } }], ["turn.event", { turn_id: "t1", event: { type: "turn_finished", outcome: "completed" } }], ...Array.from({ length: 1000 }, () => ["turn.event", { turn_id: "t2", event: { type: "text_delta", message: "n", text: "x" } }])].map(([method, params], i) => ({ seq: i + 1, t: 0, method, params }));
+    // (and of another, the last 400 events begin in the middle of an answer, with three turns' ends after it)
+    const said = (turn_id, event) => ({ t: 0, method: "turn.event", params: { turn_id, event } }), log2 = [said("u1", { type: "turn_started" }), said("u1", { type: "message_revised", message: "m", revision: 1 }), ...["It is", " not ", "safe to proceed."].map((text) => said("u1", { type: "text_delta", message: "m", revision: 1, text })), said("u1", { type: "turn_finished", outcome: "completed" }), ...["u2", "u3"].flatMap((u) => [said(u, { type: "turn_started" }), ...Array.from({ length: 197 }, () => said(u, { type: "thinking_delta", text: "x" })), said(u, { type: "turn_finished", outcome: "completed" })])].map((e, i) => ({ seq: i + 1, ...e }));
+    after["chat.events"] = (r, raw) => { const l = { [nightly.id]: log, [docs.id]: log2 }[raw?.conversation]; return l ? { ...r, result: { events: l.filter((e) => e.seq > raw.after).slice(0, Math.min(raw.max, 150)), last: l.length } } : r; };
+    await press(`check ${ID}`); await press(`check-read ${ID}`);
+    ok("A-check-read", await has(one + ".wk-check pre", /# What woke the agents on lab box[^]*commands that ended or went quiet[^]*By source:\n- "A command that ended": 25/) && await has(one + ".wk-check pre", /How its last turns ended:\n- completed/) && await ev(`document.querySelector(${JSON.stringify(one + ".wk-check pre")}).innerHTML.indexOf("<b>") < 0`), "all that it gets can be read first, as text", await text(one + ".wk-check pre"));
+    ok("A-check-long", /"nightly"[^]*How its last turns ended:\n- completed; its last words: "All is well\."/.test(await text(one + ".wk-check pre")), "how a turn ended is found also before a long one that runs", (await text(one + ".wk-check pre")).slice(-900));
+    ok("A-check-whole", log2.length === 404 && /completed; its last words: "It is not safe to proceed\."/.test(await text(one + ".wk-check pre")), "an answer is quoted from its beginning, also where the last events begin in its middle", [log2.length, /[^\n]*safe to proceed[^\n]*/.exec(await text(one + ".wk-check pre"))?.[0]]);
+    delete after["chat.events"];
+    await shot("day-check"); await wide();
+    const offered = await ev(`[...document.querySelector(${JSON.stringify(one + ".wk-check select")}).options].map((x) => x.textContent)`);
+    ok("A-check-who", offered[0] === "A new chat" && offered.includes("docs") && offered.includes("nightly") && !offered.includes("faraway"), "that computer's chats to choose from, a new one first", offered);
+    await ev(`(() => { const e = document.querySelector(${JSON.stringify(one + ".wk-check select")}); e.value = ${JSON.stringify(docs.id)}; e.dispatchEvent(new Event("change")); return true; })()`);
+    await press(`check-go ${ID}`);
+    const inBox = `(document.querySelector("#editor")?.innerText ?? "")`;
+    ok("A-check-write", await seen(`!document.querySelector("dialog.win") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)} && /Look through what woke my agents on lab box[^]*Change nothing yet\.[^]*wakes\.txt/.test(${inBox})`, 15000), "that chat, with the question and the file in its box", await ev(inBox));
+    const file = readdirSync(join(home, "work"), { recursive: true }).concat(readdirSync(home, { recursive: true })).map(String).filter((f) => /Attachments\/wakes\.txt$/.test(f));
+    ok("A-check-unsent", sent() === before0 && !H.chats.isRunning(docs.id) && file.length > 0, "nothing is sent: that's for the person to press", [before0, sent(), file]);
+    await shot("day-written"); await wide();
+    // (the new chat doesn't open, as that computer was forgotten at that moment: the chat shown, on another, gets nothing)
+    await ev(`(document.querySelector('#threads [data-thread="${far.id}"]').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(far.id)}`);
+    await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`); await press(`check ${ID}`);
+    await until(`document.querySelector(${JSON.stringify(key("check-go " + ID))})?.disabled === false`);
+    await ev(`(() => { const k = "sb-hosts-v1", now = () => dispatchEvent(new StorageEvent("storage", { key: k })), l = window.hosts0 = localStorage.getItem(k), v = JSON.parse(l), b = document.querySelector(${JSON.stringify(key("check-go " + ID))});
+      localStorage.setItem(k, JSON.stringify(Array.isArray(v) ? v.filter((h) => h.id !== ${JSON.stringify(ID)}) : { ...v, hosts: v.hosts.filter((h) => h.id !== ${JSON.stringify(ID)}) })); now(); b.click(); return true; })()`);
+    ok("A-check-stays", await has("#toast", /didn't open, so nothing was written/) && !/Look through/.test(await ev(inBox)) && !readdirSync(home2, { recursive: true }).some((f) => /wakes/.test(String(f))), "the new chat didn't open: nothing is written into the chat that is shown, nor on its computer", [await text("#toast"), await ev(inBox)]);
+    await ev(`(localStorage.setItem("sb-hosts-v1", window.hosts0), dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+    await until(`!!document.querySelector('#threads [data-thread="${docs.id}"]')`, 15000);
+    delete after["sensor.list"];
+    // (Home shown over the chosen chat, and not left, as a file open there can't be saved, nor a copy of it: nothing for the chat behind it)
+    await ev(`(document.querySelector('#threads [data-thread="${docs.id}"]').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)}`);
+    await mouse("#brand"); await until(`document.body.classList.contains("file-main")`);
+    const treeRow = `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.querySelector(".ft-name")?.textContent === "held.txt")`, shownHost = `document.querySelector("#artifacts .pane-host:not([hidden])")`, area = `${shownHost}?.querySelector("textarea.lf-edit")`, place = `globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:${ID}")`;
+    await until(`!!${treeRow}`); await ev(`(${treeRow}.click(), true)`);
+    await until(`[...${shownHost}?.querySelectorAll(".place-head .mode-toggle") ?? []].some((b) => !b.hidden && /Edit/.test(b.textContent))`);
+    await ev(`([...${shownHost}.querySelectorAll(".place-head .mode-toggle")].find((b) => !b.hidden && /Edit/.test(b.textContent)).click(), true)`); await until(`!!${area}`);
+    await ev(`(() => { const l = ${place}; window.write0 = l.writeIfUnchanged; window.create0 = l.create; l.writeIfUnchanged = async () => { throw new Error("refused"); }; l.create = function (path, ...x) { return /held/.test(path) ? Promise.reject(new Error("refused")) : window.create0.call(this, path, ...x); }; ${area}.focus(); return true; })()`); await send("Input.insertText", { text: "mine " });
+    const kept = () => readdirSync(join(home, "Attachments")).length, kept0 = kept();
+    await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`); await press(`check ${ID}`);
+    await until(`document.querySelector(${JSON.stringify(key("check-go " + ID))})?.disabled === false`);
+    await ev(`(() => { const e = document.querySelector(${JSON.stringify(one + ".wk-check select")}); e.value = ${JSON.stringify(docs.id)}; e.dispatchEvent(new Event("change")); document.querySelector("#toast").textContent = ""; return true; })()`);
+    await press(`check-go ${ID}`);
+    ok("A-check-home", await has("#toast", /didn't open, so nothing was written/, 15000) && await ev(`document.body.classList.contains("file-main") && /mine /.test(${area}?.value ?? "")`) && kept() === kept0, "Home wasn't left: nothing is saved or written for the chat behind it, and the text there stays", [await text("#toast"), kept0, kept(), await ev(`document.body.className`)]);
+    await ev(`(${place}.writeIfUnchanged = window.write0, ${place}.create = window.create0, ${area}.focus(), true)`); await send("Input.insertText", { text: "again " });
+    for (let i = 0; i < 200 && !/again/.test(readFileSync(join(home, "held.txt"), "utf8")); i++) await sleep(50);
+    await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`);
+    await press(`check ${ID}`); await press(`check-go ${ID}`);
+    ok("A-check-new", await seen(`!document.querySelector("dialog.win") && ![${[docs.id, nightly.id].map((x) => JSON.stringify(x)).join()}].includes(document.querySelector("#threads .thread.on")?.dataset.thread) && /Look through what woke/.test(${inBox})`, 15000), "or a new chat there, the same", await ev(inBox));
+    await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`);
+  }
 
   // ---- a computer that stops
   await H2.stop();

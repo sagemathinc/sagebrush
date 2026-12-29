@@ -8,7 +8,7 @@
 import { quote } from "../checks/checks.ts";
 
 /** What a wake of such a sensor carries, held with it (watches.ts) and in its message's line in the log. */
-export type Fresh = { sensor: string; title: string; instructions: string };
+export type Fresh = { sensor: string; title: string; instructions: string; /** the wake's cause (watches/budget.ts), for what its run tells the conversation's agent */ cause?: string };
 /** A sensor's instructions for its fresh runs, at most. */
 export const INSTRUCTIONS_MAX = 4_000;
 export const isFresh = (x: any): x is Fresh => !!x && typeof x === "object" && ["sensor", "title", "instructions"].every((k) => typeof x[k] === "string");

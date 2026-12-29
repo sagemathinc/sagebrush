@@ -176,7 +176,8 @@ export type HostAgents = {
   freshAll(): Promise<string | null>;
   /** its name for messages, or what it's in, said to its host: only what's given here changes. null once it's so, or why not */
   putIn(id: string, a: { handle?: string; tags?: string[] }): Promise<string | null>;
-  create(host: string, project?: string): void;
+  /** a new chat there, shown: its id once it is; null if it stays closed */
+  create(host: string, project?: string): Promise<string | null>;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];
   rename(id: string, title: string): void;
