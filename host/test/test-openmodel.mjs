@@ -6,15 +6,19 @@
 // ci: checks.1 order=58 runner=bun
 import "../../web/own-home.mjs";
 import { execSync } from "node:child_process";
-import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync, writeSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING, MARKS_WARNING } from "../src/agents/openmodel/models.ts";
-import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
+import { dropOutputs, pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
 import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, CUT_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
 import { scrub, isBatchId, BATCH_ONLY, keyInfoOf } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
 import { fitSaid, handoverOf, handoverRoom } from "../src/agents/openmodel/driver.ts";
+// (what a host that was killed left of its kept outputs, and what another that runs has: row 20)
+const leftBy = [execSync("echo $$").toString().trim(), process.ppid].map((pid) => join(tmpdir(), `sagebrush-output-${pid}-row20`));
+for (const d of leftBy) mkdirSync(d, { recursive: true });
 import { cutLine, LATE_STOP } from "../src/chats/endings.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
@@ -324,6 +328,17 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
     ok(more.text.length > 17_000 && more.text.length < 20_000 && page.text.length > 17_000 && page.text.length < 20_000, "(20) a model with more room reads more of it", [more.text.length, page.text.length]);
     for (let i = 0; i < 11; i++) await room.call("run", { command: "seq 1 6000" }, sig);
     ok(!existsSync(at(more)) && existsSync(at(await room.call("run", { command: "seq 1 6000" }, sig))), "(20) the last ten are kept");
+    // (the outputs go with the chat; a full disk is said; what a killed host left goes)
+    const goes = at(await room.call("run", { command: "seq 1 6000" }, sig)), others = at(uni);
+    dropOutputs("c20");
+    ok(!existsSync(leftBy[0]) && existsSync(leftBy[1]), "(20) what a killed host left there goes, a running one's stays", leftBy);
+    rmSync(leftBy[1], { recursive: true, force: true });
+    ok(goes && !existsSync(goes) && !existsSync(dirname(goes)) && existsSync(others), "(20) a chat's outputs go with it, and no other's", [goes, others]);
+    let put20 = 0;
+    const noRoom = (code, after) => openTools("c21", { ...T(false), writes: (fd, b, i) => { if (put20 >= after) throw Object.assign(new Error(code), { code }); const n = writeSync(fd, b, i, Math.min(b.length - i, after - put20)); put20 += n; return n; } });
+    const fullNow = await noRoom("ENOSPC", 200_000).call("run", { command: "seq 1 100000; echo the end" }, sig), part = /the disk is full: only its first 0\.2 MB are in (\S+) …\]/.exec(fullNow.text)?.[1];
+    ok(part && statSync(part).size === 200_000 && /the end\n\[exit 0\]$/.test(fullNow.text) && !fullNow.isError, "(20) a disk that's full meanwhile is said in words, with what's there; the command goes on to its end", fullNow.text.slice(-60));
+    dropOutputs("c21");
     const stop20 = new AbortController(), t21 = Date.now(), going = tools.call("run", { command: "echo begun; sleep 30" }, stop20.signal); setTimeout(() => stop20.abort(), 300);
     ok(/begun\n+\[stopped\]/.test((await going).text) && Date.now() - t21 < 5000, "(20) Stop ends a command that has no limit");
   }
@@ -1431,6 +1446,21 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   await new Promise((r) => setTimeout(r, 500));
   const leftover = existsSync(join(home, "state", "chats", id)) ? execSync(`find ${join(home, "state", "chats", id)}`).toString() : "";
   ok(!leftover, "a conversation removed while its turn runs: its folder isn't made again (its session not kept)", leftover);
+}
+{
+  // (the long outputs kept for a conversation go when it's removed, and when it starts afresh)
+  const fileOf = async (title) => {
+    let read = "";
+    script = (b) => (b.messages.at(-1)?.role === "tool" ? (read = String(b.messages.at(-1).content), { text: "ran it" }) : { call: { name: "run", args: { command: "seq 1 9000" } } });
+    const c = newChat(title); H.chats.send(c.id, { id: `o-${title}`, text: "count" });
+    await until(() => finished(c.L).length === 1);
+    const file = /the whole output is in (\S+) …\]/.exec(read)?.[1];
+    return { id: c.id, file, was: !!file && existsSync(file) };
+  };
+  H.models.set(m.id, { run: true });
+  const gone = await fileOf("outputs"), afresh = await fileOf("outputs afresh");
+  H.chats.remove(gone.id); await H.chats.clear(afresh.id); H.models.set(m.id, { run: false });
+  ok(gone.was && afresh.was && !existsSync(gone.file) && !existsSync(afresh.file), "a conversation's kept outputs go when it's removed, or starts afresh", [gone, afresh]);
 }
 {
   // (what comes during a turn's last step begins its next run: beside another agent's words, the person's say whose they are)

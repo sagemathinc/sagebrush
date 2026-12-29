@@ -23,6 +23,7 @@ import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, resultMax, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { dropOutputs } from "./tools.ts";
 import { freshFacts, replyRoom, thinkingOf } from "./facts.ts";
 import { openEnd } from "../../../../web/workspace/agent-chat/turn-end.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
@@ -324,6 +325,7 @@ export class OpenModelDriver {
     for (const t of [...this.live]) if (t.chat === chat) { t.dropped = true; t.ac.abort(); t.end("interrupted"); }
     this.taken.delete(chat);
     for (const f of [this.file(chat), this.stepsFile(chat)]) try { rmSync(f, { force: true }); } catch {}
+    dropOutputs(chat);
   }
   /** Every turn, running or waiting, ends interrupted, and nothing is delivered after (the host is stopping). */
   stopAll() {

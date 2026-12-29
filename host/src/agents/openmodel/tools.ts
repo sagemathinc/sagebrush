@@ -94,6 +94,8 @@ export type OpenToolsOptions = {
   onProcess?: (pid: number | undefined, runs: boolean) => void;
   /** the most of an answer the model reads, in characters (pi.ts resultMax); unset: ANSWER */
   answer?: number;
+  /** how a kept output is written (tests: a full disk) */
+  writes?: typeof writeSync;
   /** the host's own folder: never reached by the file tools (run, on a shared host, can) */
   hostDir?: string;
 };
@@ -263,21 +265,39 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
 
 /** run: bash in the working folder, as this host's user, its environment the agents' (no host secret, no key). */
 // ---- long outputs, whole: a folder of this chat's in the system's place for passing files (nothing of theirs goes among the
-//      person's), the last KEPT_LAST of them, gone when the host's program ends
-const KEPT_LAST = 10;
+//      person's), the last KEPT_LAST of them, gone with the chat, and when the host's program ends (one that was killed: at
+//      the next one's first)
+const KEPT_LAST = 10, KEPT_IN = "sagebrush-output-";
 const keptIn = new Map<string, { dir: string; n: number }>();
 let sweeps = false;
-function keepOutput(chat: string): { path: string; fd: number } | null {
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as { code?: string }).code === "EPERM"; } };
+/** What a host that was killed left there: only this user's folders, named for a program that isn't there any more. */
+function sweepOutputs() {
   try {
-    let k = keptIn.get(chat);
-    if (!k || !existsSync(k.dir)) {
-      keptIn.set(chat, (k = { dir: mkdtempSync(join(tmpdir(), "sagebrush-output-")), n: k?.n ?? 0 }));
-      if (!sweeps) { sweeps = true; process.once("exit", () => { for (const x of keptIn.values()) rmSync(x.dir, { recursive: true, force: true }); }); }
+    for (const n of readdirSync(tmpdir())) {
+      const pid = Number(new RegExp(`^${KEPT_IN}(\\d+)-`).exec(n)?.[1]), dir = join(tmpdir(), n);
+      if (!(pid > 0) || alive(pid)) continue;
+      try { const st = lstatSync(dir); if (st.isDirectory() && st.uid === process.getuid?.()) rmSync(dir, { recursive: true, force: true }); } catch {}
     }
-    const path = join(k.dir, `output-${++k.n}.txt`), fd = openSync(path, "wx", 0o600);
+  } catch {}
+}
+/** A chat is deleted, or starts afresh: its kept outputs go. */
+export function dropOutputs(chat: string) {
+  const k = keptIn.get(chat);
+  keptIn.delete(chat);
+  if (k) try { rmSync(k.dir, { recursive: true, force: true }); } catch {}
+}
+const diskFull = (e: unknown) => ["ENOSPC", "EDQUOT"].includes(String((e as { code?: string })?.code));
+/** (`string`: why there's none) */
+function keepOutput(chat: string): { path: string; fd: number } | string {
+  try {
+    if (!sweeps) { sweeps = true; sweepOutputs(); process.once("exit", () => { for (const x of keptIn.values()) rmSync(x.dir, { recursive: true, force: true }); }); }
+    let k = keptIn.get(chat);
+    if (!k || !existsSync(k.dir)) keptIn.set(chat, (k = { dir: mkdtempSync(join(tmpdir(), `${KEPT_IN}${process.pid}-`)), n: k?.n ?? 0 }));
+    const path = join(k.dir, `output-${++k.n}.txt`);
     rmSync(join(k.dir, `output-${k.n - KEPT_LAST}.txt`), { force: true });
-    return { path, fd };
-  } catch { return null; }
+    return { path, fd: openSync(path, "wx", 0o600) };
+  } catch (e) { return diskFull(e) ? "the disk is full" : "it couldn't be written to a file"; }
 }
 /** `s` without half a character at its end (or, `front`, at its beginning). */
 const whole = (s: string, front = false) => (front ? s.replace(/^[\uDC00-\uDFFF]/, "") : s.replace(/[\uD800-\uDBFF]$/, ""));
@@ -296,12 +316,12 @@ function run(chat: string, command: string, seconds: unknown, o: OpenToolsOption
   return new Promise((done) => {
     // (its first `half` characters and its last, however long it runs; past those, all of it goes to a file too)
     let head = "", tail = "", total = 0, settled = false;
-    let out = "", file: { path: string; fd: number } | null | undefined, wrote = 0, full = false;
+    let out = "", file: { path: string; fd: number } | undefined, lost = "", wrote = 0, full = false;
     const keep = (t: string) => {
       if (!file || full) return;
       const b = Buffer.from(t);
       if (wrote + b.length > KEPT_MAX) { full = true; return; }
-      try { for (let i = 0; i < b.length;) i += writeSync(file.fd, b, i); wrote += b.length; } catch { full = true; }
+      try { for (let i = 0; i < b.length;) { const n = (o.writes ?? writeSync)(file.fd, b, i); i += n; wrote += n; } } catch (e) { full = true; lost = diskFull(e) ? "the disk is full" : "the rest couldn't be written"; }
     };
     const utf = new TextDecoder(), utfErr = new TextDecoder();
     const place = placeFor(["bash", "-c", command], env, o.cwd);
@@ -312,7 +332,8 @@ function run(chat: string, command: string, seconds: unknown, o: OpenToolsOption
     p.on("exit", () => o.onProcess?.(p.pid, false));
     const add = (t: string) => {
       if (!t) return;
-      if (file === undefined && total + t.length > 2 * half) { file = keepOutput(chat); keep(head + tail); }
+      // (a chat deleted meanwhile keeps nothing more)
+      if (!file && !lost && !signal.aborted && total + t.length > 2 * half) { const f = keepOutput(chat); if (typeof f === "string") lost = f; else { file = f; keep(head + tail); } }
       keep(t);
       total += t.length;
       const take = t.slice(0, half - head.length);
@@ -333,7 +354,7 @@ function run(chat: string, command: string, seconds: unknown, o: OpenToolsOption
       try { p.stdout?.destroy(); p.stderr?.destroy(); } catch {}
       const cut = total - head.length - tail.length;
       if (!out && (sig === "SIGKILL" || code === 137 || wasKilled(tail || head)) && place.outOfMemory()) { why = noMemory("it"); out = `\n[${why}]`; }
-      const where = file ? (full ? `; its first ${Math.round(wrote / 1e6)} MB are in ${file.path}` : `; the whole output is in ${file.path}`) : "; the rest couldn't be kept";
+      const where = !file ? `; the whole couldn't be kept${lost ? `: ${lost}` : ""}` : full ? `; ${lost ? `${lost}: only ` : ""}its first ${(wrote / 1e6).toFixed(1)} MB are in ${file.path}` : `; the whole output is in ${file.path}`;
       const text = cut > 0 ? `${whole(head)}\n[… ${cut} characters left out here${where} …]\n${whole(tail, true)}${out}` : head + tail + out;
       finish({ text: `${text.trim() || "(no output)"}\n[exit ${code ?? sig ?? "killed"}]`, ...(code !== 0 ? { isError: true } : {}), ...(why ? { why } : {}) });
     }, 200));
