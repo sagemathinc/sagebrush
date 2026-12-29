@@ -21,6 +21,7 @@ import { newChatWords } from "./host-agents";
 import { over, ran } from "./left";
 import { offerLinuxClaude } from "./linux";
 import { renderHeader } from "./header";
+import { onFree } from "./linux-tab";
 import { renderAll, renderComposer } from "./render";
 import { current, session, state } from "./session";
 import { LINUX_PROTO, demoStill, hostAgents, linuxClaude, linuxHeld, pageAgent, setLinuxClaude, setLinuxHeld, setLinuxProto, workspace } from "./state";
@@ -136,6 +137,8 @@ function signedOut(why: "other" | "out") {
   if (why === "out") linuxOff("out", "Somebody signed out or in here, so Linux in this tab was closed.");
   if (signingOut()) later(); else void followLinuxMay(true);
 }
+// (another tab had Linux, and hasn't any more)
+onFree(goOn);
 /** The page is there: asked, anew if something came before that was to be asked for. */
 export function startLinuxMay() {
   const m = missed;

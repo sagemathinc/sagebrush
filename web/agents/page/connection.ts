@@ -24,7 +24,8 @@ import { agentChosen } from "./linux-frame";
 import { followLinuxMay, linuxAsked, linuxOver } from "./linux-may";
 import { linuxInvitation } from "./by-invitation";
 import { DEMO, uiNext } from "./ui-flag";
-import { LINUX_PROTO, linuxFor, linuxOf, linuxOpen, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setPairing } from "./state";
+import { taking, useLinuxHere } from "./linux-tab";
+import { LINUX_PROTO, linuxMoves, linuxFor, linuxOf, linuxOpen, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setPairing } from "./state";
 
 // ---------------------------------------------------------------------------
 // The connection (A14): a reload reconnects; a lost connection is never silent; a chat Claude was in never falls back
@@ -108,19 +109,19 @@ export function renderConn() {
   const action = connBar?.action ?? "connect";
   const act = $("#conn-act"), hact = $("#send-hint-act");
   // (a chat whose agent in this browser can't be used now: said by Send, with a way to ask the site again)
-  const gone = goneHere(current()), wait = !!gone && linuxAsked(), none = noAgent(current());
-  const words = gone && !wait && !linuxOver() ? linuxInvitation() : "";
+  const gone = goneHere(current()), wait = !!gone && linuxAsked(), none = noAgent(current()), other = !!gone && linuxMoves(), moving = other && taking();
+  const words = gone && !other && !wait && !linuxOver() ? linuxInvitation() : "";
   hint.classList.toggle("long", !!words);
-  setText($("#send-hint-text"), !gone ? (none ? "Nobody answers here yet." : "Not connected: Connect Claude to send") : wait ? `Checking whether ${gone} can be used here…` : linuxOver() ? "Another account is signed in here now. Reload the page." : `${gone} can't be used here now, so nothing is sent.${words && ` ${words}`}`);
-  hact.hidden = wait;
+  setText($("#send-hint-text"), !gone ? (none ? "Nobody answers here yet." : "Not connected: Connect Claude to send") : other ? (moving ? "Bringing Linux to this tab…" : "Linux is open in another tab of this browser.") : wait ? `Checking whether ${gone} can be used here…` : linuxOver() ? "Another account is signed in here now. Reload the page." : `${gone} can't be used here now, so nothing is sent.${words && ` ${words}`}`);
+  hact.hidden = wait && !other;
   const acts = b !== null && (b.action !== null || b.kind !== "restoring");
   ($(".acts", bar) as HTMLElement).hidden = !acts;
   act.hidden = !b?.action;
   for (const btn of [act, hact]) {
     const mine = reconnecting && busyBtn === btn;
-    setText(btn, gone && btn === hact ? (linuxOver() ? "Reload" : "Try again") : none && btn === hact ? "Choose an agent" : mine ? (action === "here" ? "Connecting…" : "Reconnecting…") : action === "connect" ? "Connect" : action === "here" ? "Use Claude here" : "Reconnect");
+    setText(btn, gone && btn === hact ? (other ? "Use it here" : linuxOver() ? "Reload" : "Try again") : none && btn === hact ? "Choose an agent" : mine ? (action === "here" ? "Connecting…" : "Reconnecting…") : action === "connect" ? "Connect" : action === "here" ? "Use Claude here" : "Reconnect");
     mine ? btn.setAttribute("aria-busy", "true") : btn.removeAttribute("aria-busy");
-    reconnecting || rememberBusy ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
+    reconnecting || rememberBusy || (moving && btn === hact) ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
   }
   const rem = !!b && !!rememberedGrant && b.kind !== "restoring" && b.kind !== "lost";
   ($(".remembered", bar) as HTMLElement).hidden = !rem;
@@ -205,6 +206,7 @@ export function wireConnBar() {
 $("#conn-act").onclick = () => void doAct($("#conn-act"));
 $("#send-hint-act").onclick = () => {
   if (!goneHere(current())) return void doAct($("#send-hint-act"));
+  if (linuxMoves()) { editor.focus(); return void useLinuxHere(); }
   if (linuxOver()) return location.reload();
   editor.focus();
   void followLinuxMay(true, true);
