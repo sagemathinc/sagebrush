@@ -72,8 +72,9 @@ export function stoppedOf(c: Pick<ChatSummary, "stopped" | "running"> | null | u
 /** The chats of a host's list that this browser keeps, the latest first: 500 of them, and no more than this many characters. */
 export const LIST_KEPT = 400_000;
 export function keptList(all: readonly ChatSummary[]): ChatSummary[] {
+  // An error and the time of a retry are live status. Keep neither in local storage.
   let left = LIST_KEPT;
-  return [...all].sort((a, b) => b.updated - a.updated).slice(0, 500).filter((c) => { const n = JSON.stringify(c).length + 1; if (n > left) return false; left -= n; return true; });
+  return [...all].sort((a, b) => b.updated - a.updated).slice(0, 500).map(({ stopped: _, ...c }) => c).filter((c) => { const n = JSON.stringify(c).length + 1; if (n > left) return false; left -= n; return true; });
 }
 export type ModelChoice = { slug: string; name: string; efforts?: string[]; isDefault?: boolean; /** its thinking level when none is chosen */ defaultEffort?: string };
 /** `default`: what Codex runs on there when no model is chosen (an older host doesn't say) */

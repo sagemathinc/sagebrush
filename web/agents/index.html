@@ -98,7 +98,7 @@
   .ic { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; } .artifact-card .ic { width: 20px; height: 20px; } .composer #mic .ic { width: 19px; height: 19px; }
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
-  .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
+  .thread .twait, .thost .tstop { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
   /* (the agents waiting for the person, over the chats) */
   #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: #b45309; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }
   #threads .asks-h .tcaret { color: inherit; }
@@ -207,7 +207,10 @@
   .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-tick small, .clq .clq-facts, .clq dd { white-space: pre-wrap; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
   .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
   .clq-row button:disabled { opacity: .5; } .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
-  .thread .tstop { background: var(--bad); } #threads .tplace.tstopped { color: var(--bad); } .thread .tstopped + .dot { margin-left: 0; }
+  .thost .tstop.tasks { width: auto; border-radius: 9px; padding: 0 4px; }
+  .thread .tstop, .thost .tstop { background: var(--bad); }
+  .thread .tstop.off, .thost .tstop.off { background: var(--muted); } #threads .tplace.tstopped.off { color: var(--muted); }
+  #threads .tplace.tstopped { color: var(--bad); } .thread .tstopped + .dot { margin-left: 0; }
   .thread .tplace { flex: none; margin-left: auto; color: var(--muted); font-size: 12px; }
   .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }

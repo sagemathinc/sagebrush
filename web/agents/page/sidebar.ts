@@ -169,7 +169,7 @@ const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBounding
  *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
 const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
 const howHere = (t: Thread) => ({ waiting: asksHere(t), running: isRunning(t), stopped: isRunning(t) ? null : stoppedHere(t) });
-const stopMark = (title: string, textContent = "!") => { const s = Object.assign(document.createElement("span"), { className: `twait tstop${textContent.length > 1 ? " tasks" : ""}`, textContent, title }); s.setAttribute("role", "img"); s.setAttribute("aria-label", title); return s; };
+const stopMark = (title: string, textContent = "!", off = false) => { const s = Object.assign(document.createElement("span"), { className: `twait tstop${textContent.length > 1 ? " tasks" : ""}${off ? " off" : ""}`, textContent, title }); s.setAttribute("role", "img"); s.setAttribute("aria-label", title); return s; };
 /** The browser tab's name: the chat shown, so several tabs of the page can be told apart. */
 export function sayTitle() {
   const was = document.documentElement.dataset.title ??= document.title;
@@ -260,7 +260,7 @@ export function renderSidebar() {
     const shut = folded(), sections = [
       ...blank.map((h) => ({ key: h.key, blank: h.n, name: "", title: "", dot: "", update: undefined as string | undefined, count: h.n, name2: "", open() {}, add: (): unknown => null, body() {} })),
       ...hosts.map((h) => ({ key: `host:${h.id}`, blank: -1, name: `On ${h.name}`, title: `${h.name}: ${h.words}. Click for this host's page; drag to move it.`, dot: h.state as string, update: h.update, count: h.chats.length, name2: h.name, open: () => hostAgents!.panel(h.id), add: () => hostAgents!.create(h.id),
-        body: () => { calm(h.chats).forEach((c) => row({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 } as Thread, c)); if (!h.chats.length) none(); } })),
+        body: () => { calm(h.chats).forEach((c) => row({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 } as Thread, c, h.state !== "on")); if (!h.chats.length) none(); } })),
       { key: "browser", blank: -1, name: "In this browser", title: "Chats with an agent in this browser. Drag to move.", dot: "", update: undefined, count: all.length, name2: "this browser", open: () => fold("browser"), add: () => newHere(), body: () => { mine(); if (!all.length) none(); } },
     ];
     sections.sort((a, b) => bySideOrder(a.key, b.key));
@@ -289,7 +289,9 @@ export function renderSidebar() {
         b.setAttribute("aria-label", b.title);
         return [b];
       });
-      head.append(caret, name, ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
+      const halted = closed ? (id ? hosts.find((h) => h.id === id)?.chats ?? [] : all.map(howHere)).filter((c) => c.stopped && !c.stopped.again && !c.waiting).length : 0;
+      const mark = halted ? [stopMark(`${halted} ${halted === 1 ? "chat" : "chats"} stopped`, halted === 1 ? "!" : `!${halted}`, !!id && s.dot !== "on")] : [];
+      head.append(caret, name, ...mark, ...waits, ...(upd ? [upd] : []), ...(closed && s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count) })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
@@ -346,7 +348,7 @@ export function renderSidebar() {
     }
   }
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it. */
-  function row(t: Thread, on?: { running: boolean; waiting: boolean; stopped?: ReturnType<typeof stoppedHere> }) {
+  function row(t: Thread, on?: { running: boolean; waiting: boolean; stopped?: ReturnType<typeof stoppedHere> }, off = false) {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
@@ -358,8 +360,8 @@ export function renderSidebar() {
     const stop = on ? on.stopped : isRunning(t) ? null : stoppedHere(t);
     if (stop?.again) a.append(Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: `goes on ${againShort(stop.again)}`, title: stopWords(stop) }));
     else if (stop) {
-      a.prepend(stopMark(stopWords(stop)));
-      a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped", textContent: END_SHORT[stop.kind] }));
+      a.prepend(stopMark(stopWords(stop), "!", off));
+      a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped" + (off ? " off" : ""), textContent: END_SHORT[stop.kind] }));
     }
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = () => {

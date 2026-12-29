@@ -120,4 +120,13 @@ await rig("agents-turn-ended", async (K) => {
   H2.watches.setPaused(false);
   H2.chats.times.waits = [900]; await say(H2, far, "do:overloaded Once more"); await until(() => !H2.chats.isRunning(far) && !H2.chats.goesOnAt(far), 8000);
   ok(await seen(`document.querySelector("#log").innerText.includes("Went on by itself, after its turn was cut short: the provider was overloaded") && !document.querySelector("#log").innerText.includes("Lines that begin with")`), "…and when it did, one line in the chat says so");
+
+  // ---- its host offline: nothing can be done about it now, so its mark asks for nothing
+  H2.chats.times.waits = []; await say(H2, far, "do:odd The last"); await seen(`${mark(far)} === "Stopped: an error"`); const colour = `getComputedStyle(${row(far)}.querySelector(".tstop")).backgroundColor`, was = await P.ev(colour);
+  const group = `document.querySelector('#threads .thost[data-key="host:${H2.transport.keys.id}"]')`;
+  await P.ev(`(${group}.querySelector(".tcaret").click(), true)`);
+  ok(await seen(`${group}.querySelector(".tstop")?.title === "1 chat stopped"`), "a closed group still shows the stopped count");
+  await P.ev(`(${group}.querySelector(".tcaret").click(), true)`);
+  await seen(`${row(far)}?.querySelector(".tstop")`);
+  await K.stop(H2); ok(await seen(`${row(far)}?.querySelector(".tstop.off") && ${colour} !== ${js(was)}`, 20_000), "TE-off: its host is offline: the mark is grey", [was, await P.ev(colour)]); await K.shot("te-off");
 });
