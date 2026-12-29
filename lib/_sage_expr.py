@@ -1673,6 +1673,31 @@ class Expression:
     # --- arithmetic
     def _bin(self, op, other, rev=False):
         if op != "pow":
+            if getattr(self, "_gaussian", False) and type(other).__name__ == "NumberFieldElement":
+                from _sage_nf import _cyclo_order, QuadraticField
+                K = other._K
+                if _cyclo_order(K) or tuple(K._f) == (1, 0, 1):
+                    # I belongs to the Gaussian field. Explicit SR(I) has no such marker.
+                    g = QuadraticField(-1, "I")(self._gaussian_value().list())
+                    a, b = (other, g) if rev else (g, other)
+                    if op == "add":
+                        return a + b
+                    if op == "sub":
+                        return a - b
+                    if op == "mul":
+                        return a * b
+                    if op == "div":
+                        return a / b
+            if getattr(self, "_gaussian", False) and op in ("add", "sub", "mul", "div") and type(other).__name__ in (
+                    "Polynomial_nf", "MPolynomial", "FractionFieldElement", "MFraction"):
+                # (over a number field with a square root of -1, I is that one, as Sage)
+                K = other.parent().base_ring()
+                if type(K).__name__ == "NumberField_absolute":
+                    from _sage_ffmat_nf import _i_scalar
+                    c = _i_scalar(K, self)
+                    if type(c).__name__ == "NumberFieldElement":
+                        a, b = (other, c) if rev else (c, other)
+                        return a + b if op == "add" else a - b if op == "sub" else a * b if op == "mul" else a / b
             if self._keeps_operand and isinstance(self, _atoms()._IntervalRelation):
                 return _interval_scalar(op, self, _expr(other), rev)
             if isinstance(other, Expression) and other._keeps_operand and isinstance(other, _atoms()._IntervalRelation):
@@ -2892,6 +2917,9 @@ class Expression:
         """The numerical value: an element of RR, or of CC if it is complex
         (or of RealField(prec), ComplexField(prec)).
 
+        More digits of an unevaluated integral are an estimate, not a proof: two quadratures with other nodes and at
+        another precision agree on them. If they don't, an error says so.
+
         EXAMPLES::
 
             sage: pi.n(), sqrt(2).n(), (1 + I).n(), exp(1).N()  # sagebrush only
@@ -2902,11 +2930,15 @@ class Expression:
             sage: m.n()  # sagebrush only
             1.93316636034285e-8
             sage: m.n(100)  # sagebrush only
+            1.9331663603428459630826807839e-8
+            sage: integrate(exp(-x)*log(x), x, 0, oo, hold=True).n(150)  # sagebrush only
+            -0.57721566490153286060651209008240243104215934
+            sage: integrate(abs(x - 1/3), x, 0, 1, hold=True).n(100)  # sagebrush only
             Traceback (most recent call last):
             ...
-            NotImplementedError: cannot evaluate integrate(e^(-x^2)*log(x), x, 4, 5) at 100 bits...
-            sage: t = var('t'); (t + pi).n(100)  # sagebrush only
-            t + 3.1415926535897932384626433833
+            NotImplementedError: cannot evaluate integrate(abs(x - 1/3), x, 0, 1) at 100 bits...
+            sage: t = var('t'); (t + pi).n(100), (pi/t^2).n()  # sagebrush only
+            (t + 3.1415926535897932384626433833, 3.14159265358979/t^2)
         """
         if prec is not None:
             digits = None  # (prec counts, as in Sage)
@@ -2927,6 +2959,8 @@ class Expression:
                 if _same(*self.operands()[2:]) or _closed(self):
                     return _integral_value(*self.operands(), bits)
             else:
+                if bits is not None and bits > 54:
+                    return self._n_partial(prec, digits) if _free_names(self) else _integrals_inside(self, bits)
                 reduced = _evaluate_integrals(self, bits)
                 if reduced._s != self._s:
                     return reduced.n(prec, digits)
@@ -3016,7 +3050,19 @@ class Expression:
             return self
         if tag in ("rational", "complex", "float", "constant"):
             return _expr(self.n(prec, digits))
-        kids = [Expression(s)._n_partial(prec, digits) if Expression(s)._names() else _expr(Expression(s).n(prec, digits)) for s in ops[1:]]
+        kids = [Expression(s) for s in ops[1:]]
+        if tag == "pow" and isinstance(_py_number(kids[1]._s), int):
+            # (a whole exponent is no approximate number: 3.14159265358979*meter/second^2)
+            return kids[0]._n_partial(prec, digits) ** kids[1]
+        if tag in ("add", "mul") and "F9:integrate4{" in self._s:
+            # (the constants together: one by one, those that cancel lose their digits)
+            constants = [k for k in kids if not _free_names(k)]
+            if len(constants) > 1:
+                whole = constants[0]
+                for k in constants[1:]:
+                    whole = whole + k if tag == "add" else whole * k
+                kids = [k for k in kids if _free_names(k)] + [whole]
+        kids = [k._n_partial(prec, digits) if _free_names(k) else _expr(k.n(prec, digits)) for k in kids]
         if tag == "add":
             r = kids[0]
             for k in kids[1:]:
@@ -3583,6 +3629,19 @@ class Expression:
         return plot(self, *args, **kw)
 
     # --- algebra
+    def convert(self, target=None):
+        """A quantity with units (units.length.meter, ...) in the units of target, or in SI base units.
+
+        EXAMPLES::
+
+            sage: v = 60*units.length.mile/units.time.hour; v.convert(units.length.foot/units.time.second)
+            88*(foot/second)
+            sage: v.convert(), (68*units.temperature.fahrenheit).convert(units.temperature.celsius)
+            (16764/625*meter/second, 20*celsius)
+        """
+        import _sage_units
+        return _sage_units.convert(self, target)
+
     def expand(self):
         """The expansion of products and powers.
 
@@ -4089,6 +4148,8 @@ class Expression:
 
             sage: (x^2 + 3*x + 1).polynomial(QQ), (x^2 + 3*x + 1).polynomial(QQ).parent()
             (x^2 + 3*x + 1, Univariate Polynomial Ring in x over Rational Field)
+            sage: (x^2/pi + sqrt(2)).polynomial(RR)
+            0.318309886183791*x^2 + 1.41421356237310
         """
         import sage_all as sa
         names = self._names()
@@ -4103,7 +4164,9 @@ class Expression:
         for c in self.list(names[0] if names else "x"):
             v = _py_number(c._s)
             if v is None or _inexact(v):
-                raise TypeError("%s is not a polynomial with exact coefficients" % self)
+                if ring.base_ring().is_exact():
+                    raise TypeError("%s is not a polynomial with exact coefficients" % self)
+                v = ring.base_ring()(c)
             cs.append(v)
         t, r = ring.gen(), ring(0)
         for i, c in enumerate(cs):
@@ -5132,6 +5195,8 @@ class _SymbolicRing:
             return r
         if isinstance(v, Expression) and getattr(v, "_gaussian", False):
             return Expression(v._s)
+        if type(v).__name__ == "NumberFieldElement" and getattr(v._K, "_cyclotomic_order", None) == 4 and v._K._emb is None:
+            return _expr(v._c[0]) + _expr(v._c[1]) * I
         # A decimal literal keeps its digits for subsequent conversion to QQ.
         if type(v) is complex or (isinstance(v, float) and type(v).__name__ == "_RealLiteral"):
             return _ObjectExpression(v)
@@ -10045,6 +10110,8 @@ def _in_ring(e, ring):
     B, name = ring.base_ring(), ring.variable_name()
     kind = type(B).__name__
     algebraic = kind.startswith(("NumberField", "_Algebraic"))
+    # (a ValueError: a number outside an embedded number field)
+    refused = (TypeError, ValueError) if kind.startswith("NumberField") else TypeError
 
     def guard(d):
         _sage_poly._admit_terms(d + 1, "Converting an expression of degree %d to a dense polynomial" % d)
@@ -10063,7 +10130,7 @@ def _in_ring(e, ring):
             for t in op[1:]:
                 try:
                     m = monomial(Expression(t))
-                except TypeError:
+                except refused:
                     if not algebraic:
                         raise
                     return None  # (fraction may take the numbers as one)
@@ -10107,7 +10174,7 @@ def _in_ring(e, ring):
                 try:
                     for t in numbers:
                         _in_base(B, t)
-                except TypeError:
+                except refused:
                     # (a whole number is converted as one, as in Sage; so is 2*sqrt(-2), which is one number times
                     # one root there and 2*I times sqrt(2) here, neither of them in QQ[sqrt(-2)].  Two roots are two
                     # numbers in Sage as well: sqrt(-2)*sqrt(3)*x is not in QQ[sqrt(-6)][x], and is refused below)
@@ -10119,11 +10186,20 @@ def _in_ring(e, ring):
                             c = c * t
                         try:
                             u, args = ring([_in_base(B, c)]), [t for t in args if t._names()]
-                        except TypeError:
+                        except refused:
                             if whole:
                                 raise
             for t in args:
-                a, b = fraction(t)
+                try:
+                    a, b = fraction(t)
+                except ValueError:
+                    if refused is TypeError or all(n.is_numeric() for n in numbers):
+                        raise
+                    # (I beside a root, as in sqrt(-3)*x: the root is refused in Sage, with a TypeError)
+                    c = numbers[0]
+                    for n in numbers[1:]:
+                        c = c * n
+                    raise TypeError("unable to convert %s to %r" % (c, B)) from None
                 guard(max(u.degree() + a.degree(), v.degree() + b.degree()))
                 u, v = u * a, v if b is one else v * b
             return u, v
@@ -10151,6 +10227,9 @@ def _in_ring(e, ring):
         return ring([_in_base(B, e)])
     one = ring(1)
     foreign = [str(u) for u in e.variables() if str(u) != name]  # (the first of these is named, as in Sage)
+    if foreign and algebraic and kind.startswith("NumberField"):
+        # (before any of its numbers is converted, as in Sage)
+        raise NotImplementedError("%s is not a variable of %r" % (foreign[0], ring))
     try:
         u, v = fraction(e)
     except (TypeError, ZeroDivisionError):
@@ -10237,6 +10316,8 @@ def _in_base(B, c):
     """The constant expression c in the ring B, a float by its value; a variable is refused with Sage's error."""
     if type(B).__name__.startswith(("NumberField", "_Algebraic")) and c._names():
         raise NotImplementedError("%s is not in %r" % (c, B))
+    if type(B).__name__ == "NumberField_absolute" and c._op()[0] == "complex":
+        return B(c._gaussian_value())
     v = _py_number(c._s)
     return B(c if v is None else v)
 
@@ -12012,9 +12093,11 @@ def _exact_floats(expr):
         t = todo.pop()
         op = t._op()
         if op[0] in ("float", "mp", "mpc"):
-            v = _py_number(t._s) if op[0] != "mpc" else None
-            if v is not None and _m.isfinite(v):
-                rules[t._s] = _expr(_Fraction(v.exact_rational() if hasattr(v, "exact_rational") else float(v)))._s
+            v = _any_number(t._s)
+            parts = [v.real(), v.imag()] if t._s[0] in "ghw" else [v]
+            if all(map(_m.isfinite, parts)):
+                parts = [_expr(_Fraction(u.exact_rational() if hasattr(u, "exact_rational") else float(u))) for u in parts]
+                rules[t._s] = (parts[0] if len(parts) == 1 else parts[0] + I * parts[1])._s
         elif op[0] not in ("symbol", "rational", "complex", "constant"):
             todo.extend(Expression(s) for s in op[1:])
     return _one("subs", expr._s, *[u for rule in rules.items() for u in rule]) if rules else expr
@@ -12032,10 +12115,7 @@ def _integral_value(f, x, a, b, bits):
         return RealField(bits)(0) if bits is not None and bits > 54 else _real(0.0)
     # (15 digits are 54 bits by Sage's count, and a double has them)
     if bits is not None and bits > 54:
-        # Everything below is in doubles: not the digits asked for (#26675).
-        raise NotImplementedError(
-            "cannot evaluate integrate(%s, %s, %s, %s) at %s bits: an unevaluated integral is computed in double precision "
-            "only. Its .n() gives that value, and numerical_integral an estimate of the error too" % (f, x, a, b, bits))
+        return _many_digits(f, x, a, b, bits)
     ends = a, b
     a, b = float(a), float(b)
     if a == b:
@@ -12068,6 +12148,87 @@ def _integral_value(f, x, a, b, bits):
                         return CC(z) if z.imag else _real(z.real)
     # A machine float, as Sage's N gives. Unlike numerical_integral, it has no error channel for a failed run.
     return _held_quadrature(f, x, a, b)
+
+
+def _many_digits(f, x, a, b, bits, unsure=None):
+    """The held integral to more digits than a double has: an estimate that two runs and the double agree on, else an error."""
+    from _sage_tanh_sinh import _NoValue, _definite
+    f, a, b = map(_exact_floats, (f, a, b))
+    if float(a) > float(b):
+        return -_many_digits(f, x, b, a, bits, unsure)
+    first = _in_doubles(f, x, a, b)
+    try:
+        return _definite(f, x, a, b, bits, first, _special_points(f, x, True), unsure)
+    except _NoValue as err:
+        why = str(err)
+    if first is not None:
+        why += ". Its .n() gives the value in double precision, and numerical_integral an estimate of the error too"
+    raise NotImplementedError("cannot evaluate integrate(%s, %s, %s, %s) at %s bits: %s" % (f, x, a, b, bits, why))
+
+
+def _in_doubles(f, x, a, b):
+    """The integral as .n() gives it, or None: also if the ends, as doubles, have lost their distance."""
+    try:
+        p, q = float(a), float(b)
+        if _m.isfinite(p) and _m.isfinite(q) and abs(q - p - float(_expr(b) - _expr(a))) > 1e-14 * abs(q - p):
+            return None
+        return complex(_integral_value(f, x, a, b, 53))
+    except (ValueError, ArithmeticError, NotImplementedError):
+        return None
+
+
+def _closed_integrals(expr):
+    """The strings of the integrals without free variables in expr, the outermost ones."""
+    if "F9:integrate4{" not in expr._s:
+        return set()
+    if expr._s.startswith("F9:integrate4{") and (_same(*expr.operands()[2:]) or _closed(expr)):
+        return {expr._s}
+    return set().union(*map(_closed_integrals, expr.operands()))
+
+
+def _integrals_inside(expr, bits):
+    """The value of an expression with unevaluated integrals in it, to more digits than a double has.
+
+    The integrals are put in as rational numbers, right to w bits, and the rest is certified. The answer is given if it stays
+    the same when the last bits of each integral change: what the operations around them lose shows there."""
+    from _sage_real import ComplexField, ComplexNumberMP, RealField, _certified_n, evaluate
+    expr = _exact_floats(expr)
+    held = {t: Expression(t).operands() for t in _closed_integrals(expr)}
+    zero = [t for t, (f, x, a, b) in held.items() if _same(a, b)]
+    if zero:
+        expr = _one("subs", expr._s, *[u for t in zero for u in (t, "n0/1;")])
+        return expr.n(bits)
+    extra = 32
+    while extra <= 3 * bits + 256:
+        w = bits + extra
+        values = {}
+        for t, args in held.items():
+            unsure = set()
+            v = _many_digits(*args, w, unsure)
+            parts = [_Fraction(u.exact_rational()) for u in ((v.real(), v.imag()) if isinstance(v, ComplexNumberMP) else (v, RealField(w)(0)))]
+            # (what each part may be off by: a part that may be 0 or not can have either sign)
+            size = max(map(abs, parts))
+            values[t] = [(p, (size if k in unsure else p) / (1 << (w - 8))) for k, p in enumerate(parts)]
+        found = []
+        # (one part of one integral at a time: together, their changes may cancel as in 2*A - 3*B = 0)
+        nudges = [(None, 0, 0)] + [(t, k, sign) for t, parts in values.items() for k in (0, 1) if parts[k][1] for sign in (1, -1)]
+        for one, which, sign in nudges:
+            rules = []
+            for t, parts in values.items():
+                re, im = (p + (sign * off if t == one and k == which else 0) for k, (p, off) in enumerate(parts))
+                rules.extend((t, (_expr(re) + (I * _expr(im) if im else 0))._s))
+            e = _one("subs", expr._s, *rules)
+            try:
+                v = _certified_n(e, bits + 16)
+            except NotImplementedError:
+                break  # (0, or as good as 0)
+            found.append(evaluate(e, w) if v is None else v)
+        if len(found) == len(nudges) and found[0] and all(abs(v - found[0]) <= abs(found[0]) >> (bits + 6) for v in found[1:]):
+            v = found[0]
+            return (ComplexField if isinstance(v, ComplexNumberMP) else RealField)(bits)(v)
+        extra *= 3
+    raise NotImplementedError(
+        "cannot evaluate %s at %s bits: the value is 0 or too close to it for a number of correct digits" % (expr, bits))
 
 
 def _held_quadrature(f, x, a, b, exact=False):
@@ -12509,9 +12670,9 @@ def _ieee_source(body, names, principal):
     return lambda *args: fast(*(_Double(float(t), principal) for t in args))
 
 
-def _special_points(f, x):
+def _special_points(f, x, roots=False):
     """Where f may have a narrow peak or a kink: the zeros of its linear
-    subexpressions and the vertices of its quadratic ones, as doubles."""
+    subexpressions and the vertices of its quadratic ones, as doubles; with roots, the zeros of those too."""
     points, seen, todo = set(), set(), [f]
     while todo:
         t = todo.pop()
@@ -12525,12 +12686,17 @@ def _special_points(f, x):
         todo.extend(Expression(s) for s in op[1:])
         if op[0] not in ("add", "mul", "pow"):
             continue
-        d = t.diff(x)
+        d, q = t.diff(x), t
         if d._names():
             t, d = d, d.diff(x)
         if not d._names() and not d.is_trivial_zero():
             try:
                 points.add(float(-t.subs({x: 0}) / d))
+                if roots and q is not t:
+                    p = float(-t.subs({x: 0}) / d)
+                    square = -2 * float(q.subs({x: p})) / float(d)
+                    if square > 0:
+                        points.update((p - _m.sqrt(square), p + _m.sqrt(square)))
             except (ArithmeticError, TypeError, ValueError):
                 pass
     return sorted(p for p in points if _m.isfinite(p))

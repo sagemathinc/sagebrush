@@ -1,0 +1,428 @@
+# NIST SP 811 (2008), appendix B.8, the conversion factors in alphabetical order: from | to | multiply by, as printed there.
+# A factor of at most five digits is exact there or states all its digits; the others are rounded to the digits given.
+# Left out: the faraday, 9.648 531 E+04 C, which the SI of 2019 made 96 485.332 123 310 018 4 C; mercury at 0 degC (0.0006 %
+# below the conventional one); the conversions between points on temperature scales.
+abampere | A | 1.0e1
+abcoulomb | C | 1.0e1
+abfarad | F | 1.0e9
+abhenry | H | 1.0e-9
+abmho | S | 1.0e9
+abohm | Ω | 1.0e-9
+abvolt | V | 1.0e-8
+standard_gravity | m/s2 | 9.80665e0
+survey_acre | m2 | 4.046873e3
+survey_acre_foot | m3 | 1.233489e3
+ampere_hour | C | 3.6e3
+ångström | m | 1.0e-10
+ångström | nm | 1.0e-1
+are | m2 | 1.0e2
+astronomical_unit | m | 1.495979e11
+atmosphere | Pa | 1.01325e5
+atmosphere | kPa | 1.01325e2
+technical_atmosphere | Pa | 9.80665e4
+technical_atmosphere | kPa | 9.80665e1
+bar | Pa | 1.0e5
+bar | kPa | 1.0e2
+barn | m2 | 1.0e-28
+barrel | m3 | 1.589873e-1
+barrel | L | 1.589873e2
+biot | A | 1.0e1
+btu_it | J | 1.055056e3
+btu_th | J | 1.054350e3
+btu_mean | J | 1.05587e3
+btu_39 | J | 1.05967e3
+btu_59 | J | 1.05480e3
+btu_60 | J | 1.05468e3
+btu_it foot/(hour foot^2 degree_fahrenheit ) | W/(m K) | 1.730735e0
+btu_th foot/(hour foot^2 degree_fahrenheit ) | W/(m K) | 1.729577e0
+btu_it inch/(hour foot^2 degree_fahrenheit ) | W/(m K) | 1.442279e-1
+btu_th inch/(hour foot^2 degree_fahrenheit ) | W / (m K) | 1.441314e-1
+btu_it inch/(second foot^2 degree_fahrenheit ) | W/(m K) | 5.192204e2
+btu_th inch/(second foot^2 degree_fahrenheit ) | W/(m K) | 5.188732e2
+btu_it /(foot^3 ) | J/m3 | 3.725895e4
+btu_th /(foot^3 ) | J/m3 | 3.723403e4
+btu_it /(degree_fahrenheit ) | J/K | 1.899101e3
+btu_th /(degree_fahrenheit ) | J/K | 1.897830e3
+btu_it /(degree_rankine ) | J/K | 1.899101e3
+btu_th /(degree_rankine ) | J/K | 1.897830e3
+btu_it /(hour ) | W | 2.930711e-1
+btu_th /(hour ) | W | 2.928751e-1
+btu_it /(hour foot^2 degree_fahrenheit ) | W/(m2 K) | 5.678263e0
+btu_th /(hour foot^2 degree_fahrenheit ) | W/(m2 K) | 5.674466e0
+btu_th /(minute ) | W | 1.757250e1
+btu_it /(pound ) | J/kg | 2.326e3
+btu_th /(pound ) | J/kg | 2.324444e3
+btu_it /(pound degree_fahrenheit ) | J/(kg K) | 4.1868e3
+btu_th /(pound degree_fahrenheit ) | J/(kg K) | 4.184e3
+btu_it /(pound degree_rankine ) | J/(kg K) | 4.1868e3
+btu_th /(pound degree_rankine ) | J/(kg K) | 4.184e3
+btu_it /(second ) | W | 1.055056e3
+btu_th /(second ) | W | 1.054350e3
+btu_it /(second foot^2 degree_fahrenheit ) | W/(m2 K) | 2.044175e4
+btu_th /(second foot^2 degree_fahrenheit ) | W/(m2 K) | 2.042808e4
+btu_it /(foot^2 ) | J/m2 | 1.135653e4
+btu_th /(foot^2 ) | J/m2 | 1.134893e4
+btu_it /(foot^2 hour ) | W/m2 | 3.154591e0
+btu_th /(foot^2 hour ) | W/m2 | 3.152481e0
+btu_th /(foot^2 minute ) | W/m2 | 1.891489e2
+btu_it /(foot^2 second ) | W/m2 | 1.135653e4
+btu_th /(foot^2 second ) | W/m2 | 1.134893e4
+btu_th /(inch^2 second ) | W/m2 | 1.634246e6
+bushel | m3 | 3.523907e-2
+bushel | L | 3.523907e1
+calorie_it | J | 4.1868e0
+calorie_th | J | 4.184e0
+calorie_mean | J | 4.19002e0
+calorie_15 | J | 4.18580e0
+calorie_20 | J | 4.18190e0
+kilocalorie_it | J | 4.1868e3
+kilocalorie_th | J | 4.184e3
+kilocalorie_mean | J | 4.19002e3
+calorie_th /(centimeter second degree_celsius ) | W/(m K) | 4.184e2
+calorie_it /(gram ) | J/kg | 4.1868e3
+calorie_th /(gram ) | J/kg | 4.184e3
+calorie_it /(gram degree_celsius ) | J/(kg K) | 4.1868e3
+calorie_th /(gram degree_celsius ) | J/(kg K) | 4.184e3
+calorie_it /(gram kelvin ) | J/(kg K) | 4.1868e3
+calorie_th /(gram kelvin ) | J/(kg K) | 4.184e3
+calorie_th /(minute ) | W | 6.973333e-2
+calorie_th /(second ) | W | 4.184e0
+calorie_th /(centimeter^2 ) | J/m2 | 4.184e4
+calorie_th /(centimeter^2 minute ) | W/m2 | 6.973333e2
+calorie_th /(centimeter^2 second ) | W/m2 | 4.184e4
+candela/(inch^2 ) | cd/m2 | 1.550003e3
+carat | kg | 2.0e-4
+carat | g | 2.0e-1
+centimeter_mercury | Pa | 1.333224e3
+centimeter_mercury | kPa | 1.333224e0
+cm water_4C | Pa | 9.80638e1
+centimeter_water | Pa | 9.80665e1
+cP | Pa s | 1.0e-3
+cSt | m2/s | 1.0e-6
+survey_chain | m | 2.011684e1
+circular_mil | m2 | 5.067075e-10
+circular_mil | mm2 | 5.067075e-4
+clo | m2 K/W | 1.55e-1
+cord | m3 | 3.624556e0
+foot^3 | m3 | 2.831685e-2
+foot^3/(minute ) | m3/s | 4.719474e-4
+foot^3/(minute ) | L/s | 4.719474e-1
+foot^3/(second ) | m3/s | 2.831685e-2
+inch^3 | m3 | 1.638706e-5
+inch^3/(minute ) | m3/s | 2.731177e-7
+mile^3 | m3 | 4.168182e9
+yard^3 | m3 | 7.645549e-1
+yard^3/(minute ) | m3/s | 1.274258e-2
+cup | m3 | 2.365882e-4
+cup | L | 2.365882e-1
+cup | mL | 2.365882e2
+curie | Bq | 3.7e10
+darcy | m2 | 9.869233e-13
+day | s | 8.64e4
+sidereal_day | s | 8.616409e4
+debye | C m | 3.335641e-30
+degree | rad | 1.745329e-2
+degree_celsius | K | 1.0e0
+degree_celsius | °C | 1.0e0
+degree_fahrenheit | °C | 5.555556e-1
+degree_fahrenheit | K | 5.555556e-1
+degree_rankine | K | 5.555556e-1
+denier | kg/m | 1.111111e-7
+denier | g/m | 1.111111e-4
+dyne | N | 1.0e-5
+dyne centimeter | N m | 1.0e-7
+dyne/(centimeter^2 ) | Pa | 1.0e-1
+electronvolt | J | 1.602177e-19
+erg | J | 1.0e-7
+erg/(second ) | W | 1.0e-7
+erg/(centimeter^2 second ) | W/m2 | 1.0e-3
+statfarad | F | 1.112650e-12
+statampere | A | 3.335641e-10
+statvolt | V | 2.997925e2
+stathenry | H | 8.987552e11
+statohm | Ω | 8.987552e11
+survey_fathom | m | 1.828804e0
+fermi | m | 1.0e-15
+fermi | fm | 1.0e0
+fluid_ounce | m3 | 2.957353e-5
+fluid_ounce | mL | 2.957353e1
+foot | m | 3.048e-1
+survey_foot | m | 3.048006e-1
+footcandle | lx | 1.076391e1
+footlambert | cd/m2 | 3.426259e0
+foot_mercury | Pa | 4.063666e4
+foot_mercury | kPa | 4.063666e1
+foot water_4C | Pa | 2.98898e3
+foot water_4C | kPa | 2.98898e0
+foot_water | Pa | 2.989067e3
+foot_water | kPa | 2.989067e0
+foot/(hour ) | m/s | 8.466667e-5
+foot/(minute ) | m/s | 5.08e-3
+foot/(second ) | m/s | 3.048e-1
+foot/(second^2 ) | m/s2 | 3.048e-1
+foot poundal | J | 4.214011e-2
+foot pound_force | J | 1.355818e0
+foot pound_force /(hour ) | W | 3.766161e-4
+foot pound_force /(minute ) | W | 2.259697e-2
+foot pound_force /(second ) | W | 1.355818e0
+foot^4 | m4 | 8.630975e-3
+franklin | C | 3.335641e-10
+imperial_gallon | m3 | 4.54609e-3
+imperial_gallon | L | 4.54609e0
+gallon | m3 | 3.785412e-3
+gallon | L | 3.785412e0
+gallon /(day ) | m3/s | 4.381264e-8
+gallon /(day ) | L/s | 4.381264e-5
+gallon /(horsepower hour ) | m3/J | 1.410089e-9
+gallon /(horsepower hour ) | L/J | 1.410089e-6
+gallon /(minute ) | m3/s | 6.309020e-5
+gallon /(minute ) | L/s | 6.309020e-2
+gamma_field | T | 1.0e-9
+gauss | T | 1.0e-4
+imperial_gill | m3 | 1.420653e-4
+imperial_gill | L | 1.420653e-1
+gill | m3 | 1.182941e-4
+gill | L | 1.182941e-1
+gon | rad | 1.570796e-2
+gon | degree | 9.0e-1
+grain | kg | 6.479891e-5
+grain | mg | 6.479891e1
+grain/(gallon ) | kg/m3 | 1.711806e-2
+grain/(gallon ) | mg/L | 1.711806e1
+gram_force /(centimeter^2 ) | Pa | 9.80665e1
+gram/(centimeter^3 ) | kg/m3 | 1.0e3
+hectare | m2 | 1.0e4
+horsepower | W | 7.456999e2
+horsepower_boiler | W | 9.80950e3
+horsepower_electric | W | 7.46e2
+horsepower_metric | W | 7.354988e2
+horsepower_uk | W | 7.4570e2
+horsepower_water | W | 7.46043e2
+hour | s | 3.6e3
+sidereal_hour | s | 3.590170e3
+hundredweight_long | kg | 5.080235e1
+hundredweight_short | kg | 4.535924e1
+inch | m | 2.54e-2
+inch | cm | 2.54e0
+inch_mercury_60F | Pa | 3.37685e3
+inch_mercury_60F | kPa | 3.37685e0
+inch_mercury | Pa | 3.386389e3
+inch_mercury | kPa | 3.386389e0
+inch_water_39F | Pa | 2.49082e2
+inch_water_60F | Pa | 2.4884e2
+inch_water | Pa | 2.490889e2
+inch/(second ) | m/s | 2.54e-2
+inch/(second^2 ) | m/s2 | 2.54e-2
+inch^4 | m4 | 4.162314e-7
+kayser | m-1 | 1.0e2
+kilocalorie_th /(minute ) | W | 6.973333e1
+kilocalorie_th /(second ) | W | 4.184e3
+kilogram_force | N | 9.80665e0
+kilogram_force meter | N m | 9.80665e0
+kilogram_force /(centimeter^2 ) | Pa | 9.80665e4
+kilogram_force /(centimeter^2 ) | kPa | 9.80665e1
+kilogram_force /(meter^2 ) | Pa | 9.80665e0
+kilogram_force /(millimeter^2 ) | Pa | 9.80665e6
+kilogram_force /(millimeter^2 ) | MPa | 9.80665e0
+kilogram_force second^2/(meter ) | kg | 9.80665e0
+km /(hour ) | m/s | 2.777778e-1
+kilopond | N | 9.80665e0
+kW hour | J | 3.6e6
+kW hour | MJ | 3.6e0
+kip | N | 4.448222e3
+kip | kN | 4.448222e0
+kip/(inch^2 ) | Pa | 6.894757e6
+kip/(inch^2 ) | kPa | 6.894757e3
+knot | m/s | 5.144444e-1
+lambert | cd/m2 | 3.183099e3
+langley | J/m2 | 4.184e4
+light_year | m | 9.46073e15
+liter | m3 | 1.0e-3
+lumen/(foot^2 ) | lx | 1.076391e1
+maxwell | Wb | 1.0e-8
+mho | S | 1.0e0
+1e-6 inch | m | 2.54e-8
+1e-6 inch | μm | 2.54e-2
+micron | m | 1.0e-6
+micron | μm | 1.0e0
+mil | m | 2.54e-5
+mil | mm | 2.54e-2
+mil_angle | rad | 9.817477e-4
+mil_angle | degree | 5.625e-2
+mile | m | 1.609344e3
+mile | km | 1.609344e0
+survey_mile | m | 1.609347e3
+survey_mile | km | 1.609347e0
+nautical_mile | m | 1.852e3
+mile/gallon | m/m3 | 4.251437e5
+mile/gallon | km/L | 4.251437e-1
+mile/(hour ) | m/s | 4.4704e-1
+mile/(hour ) | km/h | 1.609344e0
+mile/(minute ) | m/s | 2.68224e1
+mile/(second ) | m/s | 1.609344e3
+mbar | Pa | 1.0e2
+mbar | kPa | 1.0e-1
+millimeter_mercury | Pa | 1.333224e2
+millimeter_water | Pa | 9.80665e0
+arc_minute | rad | 2.908882e-4
+minute | s | 6.0e1
+sidereal_minute | s | 5.983617e1
+oersted | A/m | 7.957747e1
+ohm centimeter | Ω m | 1.0e-2
+ohm circular_mil /(foot) | Ω m | 1.662426e-9
+ohm circular_mil /(foot) | Ω mm2/m | 1.662426e-3
+ounce | kg | 2.834952e-2
+ounce | g | 2.834952e1
+ounce_troy | kg | 3.110348e-2
+ounce_troy | g | 3.110348e1
+imperial_fluid_ounce | m3 | 2.841306e-5
+imperial_fluid_ounce | mL | 2.841306e1
+ounce_force | N | 2.780139e-1
+ounce_force inch | N m | 7.061552e-3
+ounce_force inch | mN m | 7.061552e0
+ounce /(inch^3 ) | kg/m3 | 1.729994e3
+ounce /(imperial_gallon ) | kg/m3 | 6.236023e0
+ounce /(imperial_gallon ) | g/L | 6.236023e0
+ounce /(gallon ) | kg/m3 | 7.489152e0
+ounce /(gallon ) | g/L | 7.489152e0
+ounce /(foot^2 ) | kg/m2 | 3.051517e-1
+ounce /(inch^2 ) | kg/m2 | 4.394185e1
+ounce /(yard^2 ) | kg/m2 | 3.390575e-2
+parsec | m | 3.085678e16
+peck | m3 | 8.809768e-3
+peck | L | 8.809768e0
+pennyweight | kg | 1.555174e-3
+pennyweight | g | 1.555174e0
+perm_0C | kg/(Pa s m2) | 5.72135e-11
+perm_23C | kg/(Pa s m2) | 5.74525e-11
+perm_0C inch | kg/(Pa s m) | 1.45322e-12
+perm_23C inch | kg/(Pa s m) | 1.45929e-12
+phot | lx | 1.0e4
+pica_computer | m | 4.233333e-3
+pica_computer | mm | 4.233333e0
+pica_printer | m | 4.217518e-3
+pica_printer | mm | 4.217518e0
+dry_pint | m3 | 5.506105e-4
+dry_pint | L | 5.506105e-1
+pint | m3 | 4.731765e-4
+pint | L | 4.731765e-1
+point_computer | m | 3.527778e-4
+point_computer | mm | 3.527778e-1
+point_printer | m | 3.514598e-4
+point_printer | mm | 3.514598e-1
+poise | Pa s | 1.0e-1
+pound | kg | 4.535924e-1
+pound_troy | kg | 3.732417e-1
+poundal | N | 1.382550e-1
+poundal/(foot^2) | Pa | 1.488164e0
+poundal second/(foot^2) | Pa s | 1.488164e0
+pound foot^2 | kg m2 | 4.214011e-2
+pound_force | N | 4.448222e0
+pound_force foot | N m | 1.355818e0
+pound_force foot/(inch ) | N m/m | 5.337866e1
+pound_force inch | N m | 1.129848e-1
+pound_force inch/(inch ) | N m/m | 4.448222e0
+pound_force /(foot ) | N/m | 1.459390e1
+pound_force /(inch ) | N/m | 1.751268e2
+pound_force /(pound ) | N/kg | 9.80665e0
+pound_force /(foot^2 ) | Pa | 4.788026e1
+pound_force /(inch^2 ) | Pa | 6.894757e3
+pound_force /(inch^2 ) | kPa | 6.894757e0
+pound_force second/(foot^2 ) | Pa s | 4.788026e1
+pound_force second/(inch^2 ) | Pa s | 6.894757e3
+pound inch^2 | kg  m2 | 2.926397e-4
+pound/(foot^3 ) | kg/m3 | 1.601846e1
+pound/(inch^3 ) | kg/m3 | 2.767990e4
+pound/(yard^3 ) | kg/m3 | 5.932764e-1
+pound/(foot ) | kg/m | 1.488164e0
+pound/(foot hour ) | Pa s | 4.133789e-4
+pound/(foot second ) | Pa s | 1.488164e0
+pound/(imperial_gallon ) | kg/m3 | 9.977637e1
+pound/(imperial_gallon ) | kg/L | 9.977637e-2
+pound/(gallon ) | kg/m3 | 1.198264e2
+pound/(gallon ) | kg/L | 1.198264e-1
+pound/(horsepower hour ) | kg/J | 1.689659e-7
+pound/(hour ) | kg/s | 1.259979e-4
+pound/(inch ) | kg/m | 1.785797e1
+pound/(minute ) | kg/s | 7.559873e-3
+pound/(second ) | kg/s | 4.535924e-1
+pound/(foot^2 ) | kg/m2 | 4.882428e0
+pound/(inch^2 ) | kg/m2 | 7.030696e2
+pound/(yard ) | kg/m | 4.960546e-1
+psi | Pa | 6.894757e3
+psi | kPa | 6.894757e0
+quad | J | 1.055056e18
+dry_quart | m3 | 1.101221e-3
+dry_quart | L | 1.101221e0
+quart | m3 | 9.463529e-4
+quart | L | 9.463529e-1
+rad_dose | Gy | 1.0e-2
+rem | Sv | 1.0e-2
+revolution | rad | 6.283185e0
+revolution/minute | rad/s | 1.047198e-1
+rhe | 1/(Pa s) | 1.0e1
+survey_rod | m | 5.029210e0
+roentgen | C/kg | 2.58e-4
+rpm | rad/s | 1.047198e-1
+arc_second | rad | 4.848137e-6
+sidereal_second | s | 9.972696e-1
+shake | s | 1.0e-8
+shake | ns | 1.0e1
+slug | kg | 1.459390e1
+slug/(foot^3 ) | kg/m3 | 5.153788e2
+slug/(foot second ) | Pa s | 4.788026e1
+foot^2 | m2 | 9.290304e-2
+foot^2/(hour ) | m2/s | 2.58064e-5
+foot^2/(second ) | m2/s | 9.290304e-2
+inch^2 | m2 | 6.4516e-4
+inch^2 | cm2 | 6.4516e0
+mile^2 | m2 | 2.589988e6
+mile^2 | km2 | 2.589988e0
+survey_mile^2 | m2 | 2.589998e6
+survey_mile^2 | km2 | 2.589998e0
+yard^2 | m2 | 8.361274e-1
+statcoulomb | C | 3.335641e-10
+statmho | S | 1.112650e-12
+stere | m3 | 1.0e0
+stilb | cd/m2 | 1.0e4
+stokes | m2/s | 1.0e-4
+tablespoon | m3 | 1.478676e-5
+tablespoon | mL | 1.478676e1
+teaspoon | m3 | 4.928922e-6
+teaspoon | mL | 4.928922e0
+tex | kg/m | 1.0e-6
+therm_ec | J | 1.05506e8
+therm_us | J | 1.054804e8
+assay_ton | kg | 2.916667e-2
+assay_ton | g | 2.916667e1
+ton_force | N | 8.896443e3
+ton_force | kN | 8.896443e0
+ton_long | kg | 1.016047e3
+ton_long /(yard^3) | kg/m3 | 1.328939e3
+tonne | kg | 1.0e3
+ton_refrigeration | W | 3.516853e3
+ton_tnt | J | 4.184e9
+register_ton | m3 | 2.831685e0
+ton_short | kg | 9.071847e2
+ton_short /(yard^3) | kg/m3 | 1.186553e3
+ton_short /(hour) | kg/s | 2.519958e-1
+torr | Pa | 1.333224e2
+unit_pole | Wb | 1.256637e-7
+watt hour | J | 3.6e3
+watt/(centimeter^2 ) | W/m2 | 1.0e4
+watt/(inch^2 ) | W/m2 | 1.550003e3
+watt second | J | 1.0e0
+yard | m | 9.144e-1
+year_365 | s | 3.1536e7
+year_sidereal | s | 3.155815e7
+year_tropical | s | 3.155693e7
+galileo | m/s2 | 1.0e-2
+gilbert | A turn_of_wire | 7.957747e-1
+degree_fahrenheit hour/btu_it | K/W | 1.895634e0
+degree_fahrenheit hour/btu_th | K/W | 1.896903e0
+degree_fahrenheit hour foot^2/btu_it | m2 K/W | 1.761102e-1
+degree_fahrenheit hour foot^2/btu_th | m2 K/W | 1.762280e-1
+degree_fahrenheit hour foot^2/(btu_it inch) | m K/W | 6.933472e0
+degree_fahrenheit hour foot^2/(btu_th inch) | m K/W | 6.938112e0
+degree_fahrenheit s/btu_it | K/W | 5.265651e-4
+degree_fahrenheit s/btu_th | K/W | 5.269175e-4

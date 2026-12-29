@@ -8,7 +8,7 @@ own process on Pi's agent loop (`@earendil-works/pi-agent-core`), so there is no
 ## Keys
 
 The person makes a key for the host, scoped and low-value: on OpenRouter, a key with a credit limit and an expiry.
-A paired device sends it once, over the host's encrypted channel (`models.add`).
+A paired device sends it once, over the host's encrypted channel (`models.add`; another OpenRouter model can take the key of one that is there, `keyOf`).
 
 | | |
 |---|---|
@@ -38,7 +38,7 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   When the account's credit is held by other requests that run (OpenRouter's 402 "in flight"), the turn waits as long as
   Retry-After says, then 10, 20 and 30 s (without it, 5 s first), about a minute in all, and the chat says so; then it ends
   with that reason, its work kept.
-  A key's credit limit, an account out of credits, no provider under the data policy and a refused key are said in
+  A key's credit limit (`credit_limit`), an account low on credits (`no_credits`), one of the two when OpenRouter doesn't say which (`credit`, in its own words), no provider under the data policy and a refused key are said in
   words and never retried. `:batch` model ids (OpenRouter's Batch API only) are refused.
 - Guards: the step cap (50 by default); an empty reply is asked again once; a tool call written as text (gpt-oss) is
   run for it, at most twice, with a nudge; the same failing call a third time, or the same call 5 times in a row, ends
@@ -48,8 +48,11 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
 - The session (Pi's transcript, tool calls and results too) is kept in the conversation's `agent/` folder (0600), written
   as a turn ends. Till then each step goes into a file beside it (`openmodel-steps.jsonl`), so a turn that the host's end
   cuts off is remembered too: what it was asked (from before the model is), what it did, and that it isn't known what became of a call that ran. The
-  next turn of the same model gets it. Another model gets a handover instead: the messages, the answers and the files
-  made, never the tool calls.
+  next turn of the same model gets it. Another model takes over the
+  messages and the answers, and is told which files were made, never of the tool calls. It gets all of it if it fits: half as
+  many characters as its context has tokens, from 16,000 (also where the context isn't known) to 180,000. If it doesn't,
+  the answers are shortened, the oldest first, then the messages, then the oldest are left out; the person's last message
+  before the switch is shortened only if it's longer than all of that. The chat says when something was left out.
 
 ## Isolation, said plainly
 
@@ -77,6 +80,7 @@ person turns run on for a model.
   |---|---|---|
   | `chats` | `readChats` | the host's other conversations (not private ones): what it reads there could steer it |
   | `gh` | `ghReads` | GitHub as the host's sign-in sees it, private repositories included |
+  | `marks` | `readMarks` | the person's bookmarks and history (`find_bookmark`), from all their devices |
   | `run` | `run` | running a program (a script sensor, as `run` itself) |
 
   A tool meant for strict models says so with `uses: []`. A tool with no `uses` at all, or with a tag none of these

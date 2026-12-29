@@ -1287,7 +1287,8 @@ jobs:
         run: node scripts/web-tests.mjs run web-sync.11
       - name: the hosted site's production checks, the client and status browser suites and the floors (web-sync.12)
         if: matrix.shard == 'hosted-ui'
-        timeout-minutes: 30
+        # (28 to 31 minutes on Dec 29 2026; 30 cut off a run whose 24 suites had all passed; the job has 40)
+        timeout-minutes: 37
         run: node scripts/web-tests.mjs run web-sync.12
       - name: the hosted sync server's tiered store, agents and index (web-sync.13)
         if: matrix.shard == 'hosted-tiered'
@@ -1517,6 +1518,13 @@ jobs:
     # (the full tier only: master pushes, the nightly schedule, a dispatch, and a pull request with the full-ci label or
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-runner-sync,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true')) }}
+    # (on the long tier a second part, side by side, for the Numbl corpus and the Python tutorial: after the documents'
+    #  sync they began at about 19 minutes and were cut off at 25 on every night, Dec 26-29 2026.  The matrix keeps the
+    #  job's id: ci's needs.web-runner-sync.result is success only when every part's is)
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.long == 'true' && '[1, 2]' || '[1]') }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 25
     steps:
@@ -1543,6 +1551,7 @@ jobs:
           python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the documents' sync
+        if: matrix.part == 1
         run: |
           python3 web/serve.py 8765 &
           server_pid=$!
@@ -1558,7 +1567,7 @@ jobs:
           node scripts/web-tests.mjs run web-runner-sync.1
       # (the Numbl corpus ratchet, its target web-runner-sync.2: the long tier's)
       - name: the Numbl corpus
-        if: needs.changes.outputs.long == 'true'
+        if: needs.changes.outputs.long == 'true' && matrix.part == 2
         run: node scripts/web-tests.mjs run web-runner-sync.2
 
   # The Agents page with the person's own computers (hosts), in Chrome against the assembled host: their own job, split from
@@ -1686,7 +1695,8 @@ jobs:
     # (when web-artifacts runs, latex_budget included: its suites ran there)
     if: ${{ !contains(needs.changes.outputs.plan_skip, ',web-artifacts-files,') && (!cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true'))) }}
     runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'batch/') && (vars.SB_CI_RUNNER_TRAIN || 'sagebrush-spot-pr') || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || (github.event_name == 'pull_request' || github.event_name == 'pull_request_target') && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    # (15 to 20 min on trains in late December: at 20 it was cut off with every test green)
+    timeout-minutes: 30
     steps:
       - *stall-guard
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1952,6 +1962,7 @@ jobs:
         run: |
           scripts/ci-npm-ci.sh web/site
           BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-runner-engines.mjs
+          BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-firefox-stop.mjs
       - name: "code runs in the sandboxed runner in WebKit (its data: worker; site, network and storage refused inside it)"
         timeout-minutes: 5
         run: BROWSER=webkit PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-runner-engines.mjs
@@ -3220,6 +3231,7 @@ jobs:
           python3 engine/py/test_certify.py
           python3 engine/py/test_bench.py
           python3 engine/py/test_mcp.py
+          python3 engine/py/test_start.py
           python3 engine/py/test_runs.py
           python3 engine/py/test_runs_sweep.py
           python3 engine/py/test_workspace_tools.py
@@ -3229,6 +3241,7 @@ jobs:
           python3 engine/py/test_pairing.py
           python3 engine/py/test_chat.py
           python3 engine/py/test_sage_names.py
+          python3 engine/py/test_units.py
           python3 engine/py/test_integers.py
           python3 engine/py/test_limits.py
           python3 engine/py/test_engine_errors.py

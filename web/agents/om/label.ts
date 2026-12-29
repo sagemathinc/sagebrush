@@ -3,6 +3,7 @@
 // the model loop here: the page's bundle carries only this.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Thread } from "../../workspace/agent-chat/events";
+import type { OpenPrice } from "../../workspace/agent-chat/prices";
 import type { Caps } from "./core-backends";
 
 export type Provider = "openrouter" | "endpoint" | "webllm";
@@ -21,12 +22,19 @@ export type OpenModel = {
   open?: boolean;
   hf?: string;
   licence?: string | null;
-  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
+  /** settings: temperature (unset: the model's own while it thinks, else 0), the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
    *  this browser's GPU: unset is "auto", by the device) */
   temperature?: number;
+  /** how much it thinks before it answers (core-backends.ts levelsOf; unset: the browser's last choice, high at first) */
+  think?: string;
+  /** the chat's name for OpenRouter (random: it says nothing of the chat or the person), which keeps a named chat with one
+   *  provider, so what that has read already isn't paid for in full again */
+  chatName?: string;
   maxSteps?: number;
   maxTokens?: number;
   context?: number;
+  /** OpenRouter's prices of it, as its list last had them: what a turn is estimated by when OpenRouter doesn't say its cost */
+  price?: OpenPrice;
   /** a free model (OpenRouter's catalogue prices it at nothing): its label says "free" */
   free?: boolean;
   /** OpenRouter's privacy routing: allow providers that may store or train on the prompts (off: data_collection deny);
@@ -44,17 +52,36 @@ export type OpenModel = {
   /** whether the model takes native tool calls (OpenRouter's catalogue: supported_parameters "tools"); false: its turns
    *  get no server tools (web search) */
   tools?: boolean;
+  /** (an endpoint's) it takes pictures, as the person says */
+  sees?: boolean;
 };
 /** The chat's own model's transcript (Pi's: its tool calls and results), for its next turn: which model it is of, and
  *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead).
  *  `turns`: the chat's answered turns it follows on from, and its own: one answered in another tab meanwhile isn't in it,
- *  so the chat's words are given instead. */
-export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[] };
+ *  so the chat's words are given instead. `saw`: the model could see pictures then: else it lacks the chat's recent ones, once it's said to. */
+export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[]; saw?: boolean };
 /** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
  *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
  *  folders before it; omBack, the files of those the person opened again since the line `at`. */
 export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] } };
 
+/** The address an endpoint is asked at, all of it: two paths of one server are two endpoints ("": OpenRouter, this browser's own). */
+export const addressOf = (m: Pick<OpenModel, "provider" | "base">): string => { if (m.provider !== "endpoint") return ""; try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return m.base ?? ""; } };
+/** Which model a chat, an answer or a saved key means: whose, at which address, and its id. Nothing else tells two apart (a
+ *  name doesn't: two endpoints may both serve "local"), and nothing else is to be compared. */
+export const modelKey = (m: Pick<OpenModel, "provider" | "base" | "model">): string => `${m.provider}|${addressOf(m)}|${m.model}`;
+export const sameModel = (a: OpenModel | null | undefined, b: OpenModel | null | undefined): boolean => !!a && !!b && modelKey(a) === modelKey(b);
+/** The same in a turn, which is shown, copied and shared: a short mark, from which no address can be read. */
+export function modelMark(m: OpenModel): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const c of new TextEncoder().encode(modelKey(m))) { a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `m${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
+}
+
+/** Whether it takes pictures: what OpenRouter's catalogue or, for their own endpoint, the person says; none on this browser's
+ *  GPU does. null: not known (chosen before that was kept, or by an id the catalogue doesn't have). */
+export const seesOf = (m: OpenModel): boolean | null => (m.provider === "webllm" ? false : m.provider === "endpoint" ? !!m.sees : m.caps?.sees ?? null);
 /** Where the model runs, in words: "OpenRouter", "this browser", an endpoint's host. */
 export function whereOf(m: OpenModel): string {
   if (m.provider === "openrouter") return "OpenRouter";
@@ -74,6 +101,14 @@ export const unbatch = (id: string) => id.replace(/:batch$/, "");
 export const batchOnly = (m: { id: string; endpoints?: unknown }) => isBatch(m.id) || (Array.isArray(m.endpoints) && m.endpoints.length > 0 && !m.endpoints.includes("/api/v1/chat/completions"));
 /** A chat's saved model as it can run: a ":batch" choice made its base model ("(batch)" out of its name). */
 export function normalizeSaved(m: OpenModel): boolean {
+  // (a choice kept from when no model was let think: `reasoning` said so. How it thinks isn't known: on or off, till the
+  //  catalogue says)
+  const old = m.caps as (Caps & { reasoning?: unknown; maxTokens?: number }) | undefined;
+  if (old && "reasoning" in old) {
+    m.caps = { json: old.json, stop: old.stop, think: { must: !!old.maxTokens, efforts: [] }, guess: true };
+    normalizeSaved(m);
+    return true;
+  }
   if (m.provider !== "openrouter" || !isBatch(m.model)) return false;
   m.model = unbatch(m.model); m.name = m.name.replace(/\s*\(batch\)\s*$/i, "");
   return true;

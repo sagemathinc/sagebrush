@@ -203,16 +203,16 @@ try {
   await drag(at0.x - 300, at0.y + 120, 4000, 4000);
   const p3 = await rect();
   ok("HT-inside", p3.x + p3.w <= 1601 && p3.y + p3.h <= 901, "dragged past the window's edge: it stays whole on the screen", p3);
-  const bg = () => ev(`getComputedStyle(${D}).backgroundColor`), ink = () => ev(`getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).color`), dark = [await bg(), await ink()];
-  await press(btn("Light", D)); await sleep(200);
-  const light = [await bg(), await ink()], lum = (c) => c.match(/\d+/g).slice(0, 3).reduce((a, x) => a + +x, 0);
-  ok("HT-look", lum(dark[0]) < 150 && lum(dark[1]) > 500 && lum(light[0]) > 650 && lum(light[1]) < 200, "dark, then light: each readable", { dark, light });
+  const bg = () => ev(`getComputedStyle(${D}).backgroundColor`), ink = () => ev(`getComputedStyle(${D}.querySelector('.ht-body:not([hidden]) .xterm-rows')).color`), light = [await bg(), await ink()];
+  await press(btn("Dark", D)); await sleep(200);
+  const dark = [await bg(), await ink()], lum = (c) => c.match(/\d+/g).slice(0, 3).reduce((a, x) => a + +x, 0);
+  ok("HT-look", lum(dark[0]) < 150 && lum(dark[1]) > 500 && lum(light[0]) > 650 && lum(light[1]) < 200, "light as the page is, then dark: each readable", { dark, light });
   await press(btn("Full screen", D)); await sleep(200);
   const p4 = await rect();
   await press(btn("Smaller", D)); await sleep(200);
   ok("HT-full", p4.w > 1570 && p4.h > 870 && near(await rect(), p3), "full screen, and back to its place", p4);
-  ok("HT-keep", await ev(`!!localStorage.getItem('sb-host-term-place') && localStorage.getItem('sb-term-theme') === 'light'`), "its place, size and look are kept in this browser");
-  await press(btn("Dark", D));
+  ok("HT-keep", await ev(`!!localStorage.getItem('sb-host-term-place') && localStorage.getItem('sb-term-theme') === 'dark'`), "its place, size and look are kept in this browser");
+  await press(btn("Light", D));
 
   // ---- hidden and shown
   await press(`${D}.querySelector('.ht-hide')`);

@@ -136,7 +136,7 @@ export function createShareDialog(h: ShareDialogHost) {
   const licInfo = $(d, "#sharelicinfo"), licPop = $(d, "#sharelicpop");
   licInfo.addEventListener("click", () => { licPop.hidden = !licPop.hidden; licInfo.setAttribute("aria-expanded", String(!licPop.hidden)); });
   // (the tabs: Link, Download, Quick link; one shown at a time)
-  const tabs = [["#sharetab-link", "#shareup"], ["#sharetab-dl", "#sharepanel-dl"], ["#sharetab-quick", "#sharepanel-quick"]].map(([t, p]) => [$(d, t), $(d, p)] as const).filter(([t]) => t); // (the Agents page's has no Download: its File menu does)
+  const tabs = [["#sharetab-link", "#shareup"], ["#sharetab-dl", "#sharepanel-dl"], ["#sharetab-quick", "#sharepanel-quick"]].map(([t, p]) => [$(d, t), $(d, p)] as const).filter(([t]) => t); // (the Agents page's dialog has none of them: it publishes a link)
   const showTab = (k: number) => tabs.forEach(([t, p], i) => { t.setAttribute("aria-selected", String(i === k)); p.hidden = i !== k; });
   tabs.forEach(([t], k) => t.addEventListener("click", () => showTab(k)));
   const picker = createPicker(d, "share", { ...h, notebook: () => { const nb = h.notebook(); return { path: nb.path, size: nb.data.length }; } }, () => busy, (s) => {

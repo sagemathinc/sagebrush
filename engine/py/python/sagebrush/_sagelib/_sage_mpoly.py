@@ -1019,6 +1019,9 @@ class MPolynomialRing_(_ParentMethods):
             if self._base is _sa().SR:
                 # (the symbol t is a constant of SR['t, u'], not its variable)
                 return MPolynomial(self, {(0,) * self._n: x})
+            nf = _parents._modules.get("_sage_nf")
+            if _ring_kind(self._base) in ("nf", "real") or nf is not None and nf._is_tower_field(self._base):
+                return _expression_polynomial(self, x)
             # a symbolic expression in the variables
             return _eval_string(self, repr(x), True)
         if isinstance(x, MFraction):
@@ -1032,7 +1035,18 @@ class MPolynomialRing_(_ParentMethods):
                 except ValueError as e:
                     raise TypeError(*e.args)
             raise TypeError("fraction must have unit denominator")
-        c = dom._conv(x)
+        if _parents._is_a(x, _parents._SERIES) and _is_number_field(self._base):
+            x = _parents._series_value(x)
+        if _parents._is_a(x, _parents._INTERVAL) and _is_number_field(self._base):
+            if x._lo != x._hi or x._lo.denominator != 1:
+                raise TypeError("expected a single integer coefficient")
+            x = x._lo
+        try:
+            c = dom._conv(x)
+        except ValueError as err:
+            if _is_number_field(self._base):
+                raise TypeError("no image in the coefficient field") from err
+            raise
         if (dom.p is not None and c == 0) or (dom.p is None and not dom.generic and c == 0) or (dom.generic and not c):
             return MPolynomial(self, {})
         if self._base is _sa().ZZ and _F(c).denominator != 1:
@@ -1372,6 +1386,43 @@ def _map_vars(f, R, convert=False):
                 t[idx[k]] += v
         d[tuple(t)] = R._dom._add(d.get(tuple(t), R._dom.zero), R._dom._conv(coeff(c)))
     return MPolynomial(R, _integral(R, d))
+
+
+def _expression_polynomial(R, x):
+    # rewritten from public sources: Sage 10.10 printed answers, Lang, Algebra V §1
+    from _sage_expr import Expression, _integral, _in_base
+    if not x._names():
+        try:
+            return R(_in_base(R._base, x))
+        except ValueError as err:
+            if getattr(x, "_gaussian", False):
+                raise TypeError("no image of this Gaussian coefficient") from err
+            raise
+    tag, *args = x._op()
+    if tag == "symbol" and str(x) in R._names:
+        return R.gen(R._names.index(str(x)))
+    if tag in ("mul", "add"):
+        # Keep the entire coefficient together. A product can belong to
+        # the field even when its individual factors do not.
+        import operator
+        combine = operator.mul if tag == "mul" else operator.add
+        identity = 1 if tag == "mul" else 0
+        constant = _sa().SR(identity)
+        value = R(identity)
+        for a in args:
+            term = Expression(a)
+            if term._names():
+                value = combine(value, _expression_polynomial(R, term))
+            else:
+                constant = combine(constant, term)
+        return combine(value, R(_in_base(R._base, constant)))
+    if tag == "neg":
+        return -_expression_polynomial(R, Expression(args[0]))
+    if tag == "pow":
+        n = _integral(Expression(args[1]))
+        if n is not None and n >= 0:
+            return _expression_polynomial(R, Expression(args[0])) ** n
+    raise TypeError("expected a polynomial in the specified variables")
 
 
 def _plain_terms(R, s):
@@ -2007,6 +2058,8 @@ def _operands(f, o, strict=False):
     reduces 1/2 modulo 7, lifts 3 in GF(7) to 3 in QQ and parses strings.
     strict (for ==): in the ring that Sage finds only."""
     R = f._ring
+    if isinstance(o, int) and type(o) is not int:
+        o = int(o)  # (Sage's Integer beside Python's int)
     if type(o) is not int and not (isinstance(o, MPolynomial) and o._ring is R) and _nested(R._base) and callable(getattr(o, "parent", None)):
         t = _over_base(f, o)
         if t is not None:
@@ -2160,6 +2213,13 @@ def _symbolic(f, o):
     if R._base is SR:
         c = MPolynomial(R, {(0,) * R._n: o})
         return f, c if isinstance(f, MPolynomial) else MFraction(c, R.one(), False)
+    if getattr(o, "_gaussian", False) and type(R._base).__name__ == "NumberField_absolute":
+        # (I is the field's square root of -1 where it has one, as Sage)
+        from _sage_ffmat_nf import _i_scalar
+        o = _i_scalar(R._base, o)
+        if type(o).__name__ == "NumberFieldElement":
+            c = MPolynomial(R, {(0,) * R._n: o} if o else {})
+            return f, c if isinstance(f, MPolynomial) else MFraction(c, R.one(), False)
     try:
         if isinstance(f, MFraction):
             return (None if f._num._ring.characteristic() else (SR(f._num) / SR(f._den), o))
@@ -2821,7 +2881,8 @@ class MPolynomial:
                     neg, a = True, dom.one
                 elif mono and (" + " in cs or " - " in cs or cs.startswith("-")):
                     cs = "(" + cs + ")"
-            elif dom.generic and not dom._ext() and not _is_number_field(dom.base) and (" + " in cs or " - " in cs[1:]):
+            elif (dom.generic and not dom._ext() and not _is_number_field(dom.base)
+                  and (mono or type(c).__name__ != "_TowerElement") and (" + " in cs or " - " in cs[1:])):
                 cs = "(" + cs + ")"
             if not mono:
                 t = cs
@@ -2903,6 +2964,13 @@ class MPolynomial:
         if op in _ARITHMETIC and type(o).__name__ == "Expression":
             t = _symbolic(self, o)
         elif op == "*" or op == "/" and not reflected:
+            if type(self._ring._base).__name__ == "NumberField_absolute":
+                from _sage_nf_more import _residue_action
+                action = _residue_action(self._ring._base, o, op == "/")
+                if action is not None:
+                    Q, scale = action
+                    T = self._ring.change_ring(Q)
+                    return T({e: scale(c) for e, c in self._d.items()}), T.one()
             t = _frac_more()._scaled(self, o)
         if op in ("//", "%") and getattr(o, "_gaussian", False) and self._ring._base is not _sa().SR and self._ring._base.is_exact():
             o = _sa().QuadraticField(-1, "I")(o._gaussian_value().list())  # (in QQ(I), as Sage)
@@ -3187,6 +3255,11 @@ class MPolynomial:
         remainder = isinstance(o, int) or _univariate_ring(o) is not None
         quotient = P is not None and (P is _sa().RR or type(P).__name__ == "RealField_" or _ring_kind(P) in ("mod", "ff"))
         if not (remainder or quotient) and P is not None and type(o) is not float and type(o).__name__ != "Expression" and self.is_constant():
+            nf = _parents._modules.get("_sage_nf")
+            if nf is not None and _parents._characteristic(self):
+                B = P.base_ring() if _parents._is_a(o, _parents._POLYNOMIALS_SERIES) else P
+                if _is_number_field(B) or nf._is_tower_field(B):
+                    return NotImplemented
             return o / P(self.constant_coefficient()), 0
         t = self._pair(o, "//", True)
         if t is None:
@@ -4345,7 +4418,7 @@ def _has_place(K):
     """Whether the number field K has an embedding in the complex numbers
     (quadratic and cyclotomic fields, and those made with embedding=)."""
     from _sage_nf import _nf_embedded
-    return getattr(K, "_cyclotomic_order", None) is not None or _nf_embedded(K)
+    return _nf_embedded(K)
 
 
 def _quadratic(K):
@@ -4373,7 +4446,8 @@ def _sqrt_in(d, L):
     if n % abs(D):
         return None
     # the quadratic Gauss sum: the square root of the discriminant D
-    w = L.gen() ** (int(n) // abs(D))
+    from _sage_nf import _cyclo_power
+    w = L.gen() ** (int(n) // abs(D) * pow(_cyclo_power(L), -1, int(n)) % int(n))
     g = sum((int(sa.kronecker(D, a)) * w ** a for a in range(1, abs(D))), L(0))
     return g * (d / D).sqrt()
 
@@ -4382,26 +4456,14 @@ def _nf_image(K, L):
     """The image of the generator of K in L, for quadratic and cyclotomic
     fields with their embeddings; None if K is not in L or not of these."""
     m, n = getattr(K, "_cyclotomic_order", None), getattr(L, "_cyclotomic_order", None)
-    if any(o is None and not (F.degree() == 2 and _has_place(F)) for F, o in ((K, m), (L, n))):
+    if any(not _has_place(F) or (o is None and F.degree() != 2) for F, o in ((K, m), (L, n))):
         return None
     if m is None:
         a, b, D, s = _quadratic(K)
         r = _sqrt_in(D, L)
         return None if r is None else (s * r - b) / (2 * a)
-    m = int(m)
-    if n is None:
-        if m == 4:
-            return _sqrt_in(-1, L)
-        r = _sqrt_in(-3, L) if m in (3, 6) else None
-        return None if r is None else (r + (1 if m == 6 else -1)) / 2
-    n, z = int(n), L.gen()
-    if n % m == 0:
-        return z ** (n // m)
-    if m % 4 == 2 and n % (m // 2) == 0:
-        # (zeta_(2k) = -zeta_k^((k + 1)/2) for odd k)
-        k = m // 2
-        return -z ** (n // k * ((k + 1) // 2))
-    return None
+    from _sage_series_coerce import _generator_image
+    return _generator_image(K, L)
 
 
 def _into_base(B, c):

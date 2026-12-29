@@ -347,7 +347,7 @@ try {
     ok(!wrong && done > 100 && odd < done / 50, `T16: random keys, ${done} of them: the text is a plain textarea's after each (${odd} times Chrome's Redo lost it)`, wrong);
     // (Enter and the keys that join paragraphs too: Undo then Redo is the message as it was after each key, its paragraphs and
     //  the caret, so what's typed next goes where it would have; and what divided or joined them, undone, as before it)
-    Object.assign(K, { enter: ["Enter", 13, 0], home: ["Home", 36, 0, "moveToBeginningOfLine"], left: ["ArrowLeft", 37, 0, "moveBackward"], up: ["ArrowUp", 38, 0, "moveUp"] });
+    Object.assign(K, { enter: ["Enter", 13, 0], home: ["Home", 36, 0, "moveToBeginningOfLine"], left: ["ArrowLeft", 37, 0, "moveBackward"], up: ["ArrowUp", 38, 0, "moveUp"], down: ["ArrowDown", 40, 0, "moveDown"] });
     const all = async () => JSON.stringify(await E.ev(`new Promise((r) => setTimeout(r, 5)).then(() => [ed.fieldOffset + ed.field.selectionStart, ed.fieldOffset + ed.field.selectionEnd, ed.blocks.map((b) => [b.src, b.sep])])`));
     const parts = (s) => JSON.parse(s)[2].length, text = (s) => JSON.parse(s)[2].map((b, i, l) => b[0] + (i < l.length - 1 ? b[1] : "")).join("");
     await E.send("Page.bringToFront");
@@ -355,6 +355,57 @@ try {
     for (const [first, then, want] of [["o enter t home left enter undo redo", "m", "o\n\nm\n\nt"], ["o enter t home bs undo redo", "m", "omt"], ["1. o enter undo redo", "t enter h", "1. o\n2. t\n3. h"], ["1. o enter bs undo redo b undo", "redo undo", "1. o\n2."]]) {
       await E.reset(); for (const k of `${first} ${then}`.split(" ")) { if (k === "1.") await E.send("Input.insertText", { text: "1. " }); else await hit(E, k); }
       const got = (await E.now())[0]; if (got !== want) bad ??= { first, then, got, want };
+    }
+    // (a line break that what's typed needs below it goes with it, and comes back with it)
+    let kept = null;
+    for (const l of ["enter =words all up b", "home enter c c enter =words b bs left c enter bs space c home =words up home enter a all up enter b", "enter b c up c home home enter home c del enter a c space del bs bs home del all up =words", "enter =words all up b c"]) {
+      const its = l.split(" ").map((k) => (k === "space" ? " " : k)), n = l.endsWith("b c") ? 2 : 1;
+      await E.reset(); for (const k of its.slice(0, -n)) await hit(E, k);
+      const s0 = await all(); for (const k of its.slice(-n)) await hit(E, k); const s1 = await all();
+      await hit(E, "undo"); const u = await all(); await hit(E, "redo"); const s2 = await all(); await hit(E, "undo"); const u2 = await all();
+      if (text(s1) === text(s0) || u !== s0 || s2 !== s1 || u2 !== s0) kept ??= { l, before: s0, after: s1, undone: u, redone: s2, again: u2 };
+    }
+    ok(!kept, "T16: typed into an empty paragraph right over another: Undo takes back the line break that came below it too, and Redo brings both", kept);
+    let far = null;
+    for (const l of ["c enter b enter b del enter a all up b bs b home", "bs a bs bs all enter c c home c all up home a", "enter b home c b space enter enter a all up c del =words"]) {
+      await E.reset(); for (const k of l.split(" ")) await hit(E, k === "space" ? " " : k);
+      const end = text(await all()); for (let i = 0; i < 16; i++) await hit(E, "undo");
+      const start = text(await all()); for (let i = 0; i < 16; i++) await hit(E, "redo");
+      const again = text(await all()); if (start || again !== end) far ??= { l, end, start, again };
+    }
+    ok(!far, "T16: …and undone to the very start, the box is empty; redone, it's the whole text again", far);
+    // (…as one step, whatever is done in between: all selected, words added at the end by a tool, or another block written in;
+    //  and by the browser's own command, which tells the box only once it's done)
+    let whole = null;
+    const more = `ed.add(ed.value + "\\n\\nmore", true)`, cmd = (c) => `document.execCommand("${c}")`, over = "enter =words all up b";
+    for (const [l, ...want] of [
+      [`${over} undo all redo`, "\nb\n\nwords"], ["=a\n\nwords leave all up b undo undo redo redo", "a\n\nb\n\nwords"],
+      [`${over} undo + down redo`, "\nb\n\nwords\n\nmore"], [`${over} undo & down redo`, "\nb\n\nwords\n\nmore"], [`${over} + undo`, "\n\nwords\n\nmore"], ["a enter =-_x all up b undo + down redo", "a\n\nb\n- x\n\nmore"],
+      [`${over} U`, "\n\nwords", 1], [`${over} U R`, "\nb\n\nwords", 2], [`${over} U R undo`, "\n\nwords", 1], [`${over} U redo`, "\nb\n\nwords", 2], [`${over} U redo undo`, "\n\nwords", 1],
+    ]) {
+      await E.reset();
+      for (const k of l.split(" ")) {
+        if (k === "+") await E.ev(`(${more}, true)`); else if (k === "&") await E.ev(`(ed.putBeside(ed.value.length, 0, "\\n\\nmore"), true)`);
+        else if (k === "leave") await E.ev("(document.activeElement.blur(), ed.focus(), true)"); else if (k === "U" || k === "R") await E.ev(cmd(k === "U" ? "undo" : "redo")); else await hit(E, k.replace("_", " "));
+      }
+      const now = await E.now(); if (now[0] !== want[0] || (want[1] !== undefined && now[1] !== want[1])) (whole ??= []).push({ l, now, want });
+    }
+    ok(!whole, "T16: …as one step, with all selected, words added or another block written in between, and by the browser's own command", whole);
+    // (random keys, then undone and redone: each time a text that was there, with what a tool added meanwhile after it)
+    {
+      let off = null, rows = 0, added = 0;
+      for (const t1 = Date.now(); Date.now() - t1 < (Number(process.env.RANDOM_MS) || 5000) && !off; rows++) {
+        await E.reset(); const said = [], was = [""]; const now = async () => (await E.now())[0];
+        const go = async (k) => { await hit(E, k); said.push(k); return now(); };
+        for (let i = 0; i < 12; i++) { const r = rnd(100); was.push(await go(r < 35 ? "abc"[rnd(3)] : r < 45 ? "=words" : r < 65 ? "enter" : r < 73 ? "bs" : r < 80 ? "home" : r < 90 ? "up" : "all")); }
+        for (let i = 0, n = 1 + rnd(8); i < n && !off; i++) { const v = await go("undo"); if (!was.includes(v)) off = { said, v, was }; }
+        let end = ""; const v = await now();
+        if (!off && rnd(2) && v.trim() && !v.endsWith("\n")) { await E.ev(`(${more}, true)`); said.push("+more"); end = "\n\nmore"; added++; }
+        if (rnd(2)) await go(["all", "down", "up"][rnd(3)]);
+        for (let i = 0; i < 8 && !off; i++) { const v = await go(i < 6 ? "redo" : "undo"); if (!was.some((x) => x + end === v)) off = { said, v, was }; }
+        if (!off && !end) { for (let i = 0; i < 14; i++) await go("redo"); const last = await now(); if (last !== was.at(-1)) off = { said, last, was }; for (let i = 0; i < 16; i++) await go("undo"); if (await now()) off ??= { said, start: await now(), was }; }
+      }
+      ok(!off && rows > 3, `T16: …${rows} rows of random keys undone and redone, with words added in ${added}: always a text that was there`, off);
     }
     for (const t1 = Date.now(); Date.now() - t1 < (Number(process.env.RANDOM_MS) || 8000) && !bad; ) {
       await E.reset(); const said = [];
