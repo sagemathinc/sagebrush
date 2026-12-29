@@ -150,7 +150,7 @@ try {
   ok("FV-nb-no-write", opened.writes === 0, "a notebook only looked at isn't written", opened);
   ok("FV-head", nbv.name === "notes.ipynb" && /Test machine · \//.test(nbv.at ?? "") && nbv.copy, "its head: its name, its place and folder, Copy address", nbv);
   const head = await ev(`(() => { const h = document.querySelector('#artifacts .pane-head'); return { ids: [...h.querySelectorAll('button, a')].filter((b) => !b.closest('.tabs')).map((b) => b.id), text: [...h.querySelectorAll('button')].filter((b) => !b.closest('.tabs')).map((b) => b.textContent) }; })()`);
-  ok("FV-pane-head", JSON.stringify(head.ids) === JSON.stringify(["full", "close"]) && JSON.stringify(head.text) === JSON.stringify(["⤢", "✕"]), "the pane head as the prototype's: the tab, then ⤢ and ✕ (no Open ↗, no ⧉)", head);
+  ok("FV-pane-head", JSON.stringify(head.ids) === JSON.stringify(["mark-file", "full", "close"]) && JSON.stringify(head.text) === JSON.stringify(["", "⤢", "✕"]), "the pane head as the prototype's: the tab, then its bookmark, ⤢ and ✕ (no Open ↗, no ⧉)", head);
   let t = await tabs();
   ok("FV-preview", t.length === 1 && t[0].preview && t[0].on, "a single click in the tree: a preview tab (in italics)", t);
   ok("FV-preview-italic", (await ev(`getComputedStyle(document.querySelector('#artifacts .tab.preview')).fontStyle`)) === "italic", "…its title in italics");
@@ -293,7 +293,7 @@ try {
   const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.textContent) }; })()`);
   ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /asks before it changes one/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
   ok("FV-browser-open", await until(`document.querySelector('#open-main:not([hidden])')?.getAttribute("href")?.startsWith("/?nb=")`, 3000).catch(() => false), "the local notebook has Open ↗ to the notebook page");
-  ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["⇱", "✕"]), "…its pane head: ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
+  ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["", "⇱", "✕"]), "…its pane head: its bookmark, ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
   // (its toolbar and cells flush with the pane, as the prototype's: no inset of the notebook's own)
   const inset = await ev(`(() => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), hnb = h.querySelector('.hnb'); return { pad: hnb ? getComputedStyle(hnb).paddingLeft : null, dx: bar ? Math.round(bar.getBoundingClientRect().left - h.getBoundingClientRect().left) : null }; })()`);
   ok("FV-nb-flush", inset.pad === "0px" && inset.dx === 0, "This browser's notebook beside a chat: its toolbar flush with the pane's left edge", inset);

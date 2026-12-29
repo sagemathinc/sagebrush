@@ -99,6 +99,7 @@ import { mountSideAccount } from "./page/account";
 import { followFiles } from "../workspace/account";
 import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
+import { mountBookmarksPlace } from "./page/bookmarks";
 import "./page/activity";
 import "./page/usage";
 import "./page/memory";
@@ -467,6 +468,7 @@ if (uiNext()) watchPageBuild({ reload: reloadKept });
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
+mountBookmarksPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {

@@ -8,7 +8,7 @@ import { openCarry, type Peer, type Reply } from "../../../host/src/global/carry
 import { openCopy } from "./copy";
 import { inBrowser, newPageId } from "./db";
 import { openGate } from "./gate";
-import { type History, openHistory } from "./history";
+import { type History, keyOf, openHistory } from "./history";
 import { openMarks } from "./marks";
 import { openNotes } from "./notes";
 import { openOrders } from "./orders";
@@ -17,6 +17,8 @@ import { openServe } from "./serve";
 import { storedIn, type Use } from "./stored";
 import { openTogether } from "./together";
 import { openTools } from "./tools";
+import { findBookmark } from "../../../host/src/tools/find-bookmark";
+import { seenIn } from "../../../host/src/global/marks";
 
 /** Held, shared, by each change from the moment it's asked for (the click) till it's in the storage. */
 const WRITES = "sb-global-writes", locks = typeof navigator === "undefined" ? undefined : navigator.locks;
@@ -71,7 +73,7 @@ export async function openPart(o: PartOptions) {
   for (const x of early) heard(...x);
   const marks = openMarks(copy);
   let history: History | null = null;
-  const serve = openServe(notes, board), tools = openTools(notes, board);
+  const serve = openServe(notes, board), tools = openTools(notes, board, (a) => findBookmark(a, { marks: marks.all(), seen: history?.all() ?? seenIn(copy.all(), Date.now(), keyOf) }));
   return {
     /** whether it may be used now; for good not: it's opened anew */
     open: gate.open, over: gate.over,

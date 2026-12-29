@@ -420,7 +420,7 @@ try {
   await pick(PLAIN);
   await until(`!!${link("your words")}`);
   const over = await ev(`(() => { const l = ${link("your words")}; l.scrollIntoView({ block: "center" }); const u = l.closest(".user"), t = l.getBoundingClientRect(); return [...u.querySelectorAll(".copy-msg")].map((b) => { const r = b.getBoundingClientRect(); return r.bottom <= t.top + 3 || r.top >= t.bottom - 3 || r.left >= t.right || r.right <= t.left; }); })()`);
-  ok("ML-clear", over.length === 3 && over.every(Boolean), "a message's buttons don't lie over a link in it", over);
+  ok("ML-clear", over.length === 4 && over.every(Boolean), "a message's buttons don't lie over a link in it", over);
   await shot("buttons");
   H.stop();
 

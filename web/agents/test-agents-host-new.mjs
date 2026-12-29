@@ -1,8 +1,8 @@
 // ci: web-runner-sync.1 order=55 runner=bun chrome
 // New chats for a paired host, half written and not sent (page/host-agents.ts keepDrafts, takeLeft), over several tabs of
 // one browser, in headless Chromium against the assembled host: each is in one tab at a time, whatever becomes of the tab
-// (loaded again, copied, closed, crashed); one sent or deleted in another tab stays away; the latest 50 are kept, in
-// 256 KiB; and what's typed for a host goes with it when it's forgotten, and all of it at a sign-out.
+// (loaded again, copied, closed, crashed); one sent or deleted in another tab stays away; the setup of up to 50 fits in
+// 256 KiB, with a link retained for every draft beyond that. What's typed for a host goes with it when it's forgotten, and all of it at a sign-out.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-new.mjs
 import "../own-home.mjs";
 import { spawn } from "node:child_process";
@@ -17,7 +17,7 @@ import { plainBox } from "./plain-box.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mine = await inParts(import.meta.url, 4, 43);
+const mine = await inParts(import.meta.url, 4, 45);
 let fails = 0, checks = 0;
 const ok = (id, cond, msg, detail) => {
   checks++;
@@ -299,10 +299,12 @@ try {
     const other = await A.fresh("the other's words", "other box"); await sleep(500); await A.close();
     const B = await tab(); await B.has(a[50]); await sleep(1000);
     const l = await B.list(), s = await B.stored();
-    // (the other host's is one of the latest 50)
-    ok("HN-many", [...a.slice(2), other].every((x) => l.includes(x)) && l.length === 50, "closed, and opened again: the latest 50", { n: l.length, first: a.map((x, i) => (l.includes(x) ? 0 : i + 1)).filter(Boolean) });
-    ok("HN-many-words", !(a[0] in s.drafts) && !(a[1] in s.drafts) && a.slice(2).every((x) => s.drafts[x]), "…no words are kept of one that isn't", Object.keys(s.drafts).length);
-    // (more of them than are kept, one of long ago, and one written by a page of before)
+    // (the first two have only their host and id left in the shared list)
+    ok("HN-many", [...a, other].every((x) => l.includes(x)) && l.length === 52, "closed, and opened again: all of them, for each has words in it", { n: l.length, first: a.map((x, i) => (l.includes(x) ? 0 : i + 1)).filter(Boolean) });
+    ok("HN-many-words", a.every((x, i) => s.drafts[x] === `kept no ${i + 1}.`) && s.drafts[other] === "the other's words", "…with their own words", Object.keys(s.drafts).length);
+    if (l.includes(a[0])) await B.pick(a[0]);
+    ok("HN-many-box", (await B.box()) === "kept no 1.", "the oldest draft opens in the composer", await B.box());
+    // (two more, then a draft from an older page)
     await B.fresh("one more. "); await B.fresh("and one. "); await sleep(500);
     const old = `host-${(Date.now() - 9 * DAY).toString(36)}-longago`;
     await B.ev(`(() => { const r = JSON.parse(localStorage.getItem("${NEW}") ?? "[]"), d = JSON.parse(localStorage.getItem("${DRAFTS}")); r.push({ id: "${old}", host: "${H.transport.keys.id}", page: "gone", at: ${Date.now() - 8 * DAY}, key: "k", choice: { agent: "claude" }, artifacts: [] }); d["${old}"] = "kept no more"; localStorage.setItem("${NEW}", JSON.stringify(r)); localStorage.setItem("${DRAFTS}", JSON.stringify(d)); return true; })()`);
@@ -332,6 +334,16 @@ try {
     const one = await size(row(17, "a", 16240)), two = await size(row(17, "\u6f22", 6900));
     ok("HN-size", one.bytes <= 262144 && two.bytes <= 262144 && one.bytes > 200000 && two.bytes > 200000, "the new chats kept are 256 KiB at most as they're stored, in any script", [one.bytes, two.bytes]);
     ok("HN-size-ids", one.ids.length === 18 && two.ids.length === 18, "…and whose the others are stays known", [one.ids.length, two.ids.length]);
+    // Even the list of ids alone can exceed 256 KiB. Keep the link to each draft.
+    await A.ev(`(() => {
+      const rows = ${row(2200, "a", 0)};
+      localStorage.setItem("${NEW}", JSON.stringify(rows));
+      localStorage.setItem("${DRAFTS}", JSON.stringify(Object.fromEntries(rows.map(({ id }) => [id, id]))));
+      return true;
+    })()`);
+    const next = await A.fresh("more words"); await sleep(500);
+    const saved = await A.stored();
+    ok("HN-size-words", saved.ids.includes(next) && saved.ids.filter((id) => saved.drafts[id] === id).length === 2200, "every draft still has its host when the list of ids alone is over 256 KiB", saved.ids.length);
   });
 
   await part("HN-turns-kept", async () => {

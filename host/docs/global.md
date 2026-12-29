@@ -57,7 +57,7 @@ Two kinds, only ever signed by a browser of the person's. `mark`: a bookmark, on
 
 Of both only what counts is kept (`oldVersions`): of a bookmark the last version, of a week those that no later one names. What was replaced goes at once, in every copy that has the later one, and counts as had if it comes again.
 
-Reading them is one piece of code for the page and for hosts (`src/global/marks.ts`). Nothing tells an agent of them.
+Reading them is one piece of code for the page and for hosts (`src/global/marks.ts`). Agents have one tool for both, `find_bookmark` (`src/tools/find-bookmark.ts`), for when the person asks for something of theirs: at most 20 of each, with their addresses, quoted. Nothing else tells an agent of them. An open model has the tool only by a switch of its own, off at first (`readMarks`, [openmodels.md](openmodels.md)).
 
 ## Projects, agents outside, and orders
 
@@ -71,12 +71,12 @@ Three more kinds that only a browser of the person's signs. A copy from before t
 - A chat is dragged to a project, or put there under `⋯`, "Name and project…". Its host keeps what it's in, as tags. A chat of this browser's own is only listed there: no agent can write to it.
 - A press on a project's name shows its agents, what a project gives them and what it doesn't.
 - Dragging within a part sorts it by hand. Until then it goes by the latest activity.
-- A host whose list of chats doesn't say what an agent is in is asked beside it (`messages.list`). One that gives an agent no name by itself is told one, from the chat's title, as the agent is put in a project.
+- A host's list of chats says each agent's name and what it's in, as soon as either changes. An older host is asked beside it (`messages.list`). One that gives an agent no name by itself is told one, from the chat's title, as the agent is put in a project.
 - Who coordinates a project can be chosen only among agents whose hosts tell the others.
 
 ## Agents in the page
 
-They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.
+They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`, `find_bookmark`. The page answers from its copy.
 
 A conversation starts with the person's decisions and pinned notes, the index, the person's posts that hold, and the open threads. Later messages bring what's new. These come with the message, not in the agent's instructions: the frame has one set of instructions for all chats, and memory can be turned off for one chat. When a decision changes, the next message says so. `memory_index` gives all of it again, the board's part too, for an agent whose context was compacted. The first time an agent in a browser is given the person's decisions, a line on the page says so, and where to turn it off for a chat.
 

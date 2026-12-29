@@ -19,6 +19,7 @@
 //   (a relay's sign-in token comes from the environment, SB_RELAY_TOKEN, or the file install keeps it in, never the
 //    command line; SB_CLAUDE and
 //    SB_CODEX name the programs to run, if not the host's own pinned copies or the PATH's)
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join, resolve, sep } from "node:path";
@@ -90,6 +91,8 @@ import { keptNote } from "./board/kept.ts";
 import { type Board, openBoard } from "./board/store.ts";
 import { openPerson } from "./board/person.ts";
 import { registerBoardTools } from "./tools/board-tools.ts";
+import { registerFindBookmark } from "./tools/find-bookmark.ts";
+import { marksIn, seenIn } from "./global/marks.ts";
 import { registerBoardVerbs } from "./verbs/board.ts";
 import { openXchat, type Xchat } from "./xchat/xchat.ts";
 import { registerXchatTools } from "./tools/xchat-tools.ts";
@@ -367,6 +370,7 @@ export function startHost(o: HostOptions) {
       onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       works: (host, from) => messages?.works(host, from) ?? true,
+      agentOf: (id) => { const handle = messages?.handleOf(id), tags = messages?.tagsOf(id) ?? []; return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}) }; },
       augment, standing: (meta) => (meta.agent === "codex" ? codexStanding(memory.standing(scopesOf(meta.id))) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
@@ -409,7 +413,7 @@ export function startHost(o: HostOptions) {
     // (an open model's agent reads other chats only by the person's choice for that model)
     const mayRead = (chat: string) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); };
     const word = openWord({ get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, word: (link, from, to) => word.look(link, [from, to]), alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, changed: () => transport?.notify("chat.list", { chats: ch.list() }), word: (link, from, to) => word.look(link, [from, to]), alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages;
     registerMemoryTools(tools, memory, checker, (chat) => messages!.handleOf(chat), scopesOf, (chat) => (watches!.files(chat) === "host" ? paths : undefined), (chat) => chats!.openModelsOf(chat) !== null);
     const globalNotes = bridgeMemory({ global, memory, me: globalMe, log });
@@ -435,6 +439,7 @@ export function startHost(o: HostOptions) {
     board.onChange((thread) => transport?.notify("board.changed", { thread }));
     xchat = openXchat({ dir: join(o.dir, "xchat"), chats, index: () => (chatIndex?.ready ? chatIndex : null), handleOf: (c) => msgs.handleOf(c), known: knownSecrets, log, word: (link, reader) => word.look(link, [reader]) });
     registerXchatTools(tools, xchat, mayRead);
+    registerFindBookmark(tools, () => ({ marks: marksIn(global.all(), Date.now()), seen: seenIn(global.all(), Date.now(), (to) => createHash("sha256").update(to).digest("hex").slice(0, 32)) }));
     registerXchatVerbs(verbs, xchat);
     memory.onChange((note) => transport?.notify("memory.note", { note: memory.shown(note) }));
     // (at once, then what comes within a moment together: a page's thousands aren't as many messages)

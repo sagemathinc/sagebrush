@@ -179,6 +179,10 @@
   "web/notebook-console.ts :: pictures :: interact(spec: object) { const box = pictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out(\"[controls shown on the right]\\n\", false); }, #0": {
    "owner": "phase-3",
    "role": "host"
+  },
+  "web/agents/page/bookmark-files.ts :: picOf :: for (const x of cell.out.querySelectorAll<HTMLImageElement | HTMLCanvasElement>(\"img, canvas\")) { #0": {
+   "owner": "phase-2",
+   "role": "pixels"
   }
  },
  "sinks": {
@@ -1142,6 +1146,10 @@
   },
   "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
    "kind": "none",
+   "owner": "host"
+  },
+  "web/agents/bookmarks/view.ts :: mountBookmarks :: toggle.innerHTML = SIDE; #0": {
+   "kind": "host",
    "owner": "host"
   }
  }

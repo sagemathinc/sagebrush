@@ -62,7 +62,9 @@
     cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length && !q.has("tex") && !q.has("code")) ? "has-artifact" : "home-empty");
   } else if (here && S.pane === true) cl.add("has-artifact");
   if (here && S.full === true && S.pane === true) cl.add("fullscreen");
-  if (q.has("board")) cl.add("board-on");
+  if (q.has("board")) cl.add("board-on"); else if (q.has("bookmarks")) cl.add("marks-on");
+  /** (the board or the bookmarks lie over the chat) */
+  const over = () => cl.contains("board-on") || cl.contains("marks-on");
   if (get("sagebrush-agents-side-hidden") === "1") cl.add("side-hidden");
   function widths() {
     // (as layout.ts's compute)
@@ -76,7 +78,7 @@
 
   // ---- a node of the record: ["p", "classes", {sizes}?, ...children], or its text
   const TAGS = new Set("div span p b strong i em code pre ul ol li blockquote h1 h2 h3 h4 h5 h6 table thead tbody tr th td br hr del s sup sub kbd small button details summary".split(" "));
-  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin tend tmore-room thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg link-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
+  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin tend tmore-room thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg link-msg mark-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
     "tool ok error running unknown other steps thinking meta ti bad told in out diff status done retried retry-row retry turn-error attention approved denied open closed expired att-title att-state artifact-card ai marker speed cost model-prep prep-line prep-text ready stopped failed " +
     "hk hb hs hn hc hp hd hf sb-chip chip-name chip-place chip-dir chip-lines first-link first-bar first-gap").split(" "));
   let left = 8000;
@@ -122,7 +124,7 @@
     const high = pos("sb-side-agents-h");
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
     // (there for everybody, every host's: page/board.ts, page/memory.ts)
-    $("#side-board").hidden = $("#side-memory").hidden = false;
+    $("#side-board").hidden = $("#side-memory").hidden = $("#side-marks").hidden = false;
     // (Home as the page will have it: the 3D view's two buttons where the build says this site has it (web/build.ts), but
     //  where the page said it has none, and Add a host where the site has a host's installer, or this browser a host:
     //  page/hosts.ts)
@@ -228,7 +230,7 @@
     ta.addEventListener("input", () => { F.words.set(at, ta.value); F.send = null; fit(); $(".composer").classList.toggle("has-text", !!ta.value.trim()); unkept(); });
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } });
     for (const t of ["compositionstart", "compositionend"]) ta.addEventListener(t, () => { F.composing = t === "compositionstart"; });
-    if (!home && !cl.contains("board-on") && document.activeElement === document.body) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    if (!home && !over() && document.activeElement === document.body) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   }
   // (a browser that stores nothing: said at the box as the page does, and asked before it's left; that too where the storage
   //  is full. The page's own from then on: page/drafts.ts)
@@ -251,7 +253,7 @@
     if (F.over || !(e.target instanceof Element)) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
-    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
+    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #side-marks, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
     if (b?.id === "send") return send();
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
@@ -264,11 +266,11 @@
     row?.classList.add("on");
     const to = row ? row.dataset.was : "";
     // (the chat shown already, or New chat again: on with what's typed)
-    const on = () => { if (!home && !cl.contains("board-on")) ta.focus({ preventScroll: true }); };
+    const on = () => { if (!home && !over()) ta.focus({ preventScroll: true }); };
     if (to === at) { setTimeout(on); return; }
     at = to; F.send = null;
     ta.value = begin(); fit();
-    if (!home && !cl.contains("board-on")) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
+    if (!home && !over()) { clear($("#log")); cl.add("first-chat"); $("#who").replaceChildren(); F.head = false; setTimeout(on); on(); }
   }, true);
   // (left before the page was there: the words typed are the chat's draft. Where another tab has saved a newer one since,
   //  they're kept beside it, as page/drafts.ts keeps them, for whoever opens the chat next; so are a host's chat's, till

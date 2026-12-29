@@ -225,7 +225,7 @@ export class HostChats {
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
     const p = params as { chats?: unknown; event?: unknown } | null;
-    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = this.named(p.chats as ChatSummary[]); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
+    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = this.named(p.chats as ChatSummary[]); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
@@ -237,11 +237,32 @@ export class HostChats {
 
   /** The agents' names and what they're in, where the host's list doesn't say (one from before it did): asked for beside it. */
   private agents = new Map<string, In>();
-  /** …and one whose list does say also tells a project's agents who coordinates it (host/src/global/coordinator.ts). */
-  saysNames = false;
+  private saysNames = false;
+  /** whether the host tells a project's agents who coordinates it (none does yet: host/src/global/coordinator.ts) */
+  tellsLead = false;
   private named(l: ChatSummary[]): ChatSummary[] {
     if (l.some((c) => c.handle || c.tags)) this.saysNames = true;
     return this.saysNames ? l : l.map((c) => ({ ...c, ...this.agents.get(c.id) }));
+  }
+  private heardNames(r: Reply | null) {
+    const its = (r?.result as { agents?: unknown } | undefined)?.agents;
+    if (Array.isArray(its)) this.agents = new Map(its.filter((x) => typeof x?.conversation === "string").map((x): [string, In] => [x.conversation, inOf(x)]));
+  }
+  /** (Such a host doesn't say when another browser changed them: asked again as its list changes, once in a while.) */
+  private asking = false;
+  private askNames() {
+    if (this.saysNames || this.asking) return;
+    this.asking = true;
+    setTimeout(async () => {
+      const n = this.listAsked, was = JSON.stringify([...this.agents]), r = await this.client.call("messages.list", {});
+      this.asking = false;
+      // (asked with the whole list meanwhile, or changed from here: that is newer)
+      if (n !== this.listAsked || was !== JSON.stringify([...this.agents])) return;
+      this.heardNames(r);
+      if (was === JSON.stringify([...this.agents])) return;
+      this.chats = this.chats.map(({ handle: _h, tags: _t, ...c }) => ({ ...c, ...this.agents.get(c.id) }));
+      this.on.list?.();
+    }, 1000);
   }
   /** A chat's agent has this name now, and is in this: its host has just said so. */
   nowIn(conversation: string, a: { handle?: unknown; tags?: unknown }) {
@@ -258,9 +279,9 @@ export class HostChats {
     // (one asked for after this has answered already: this is older, and would take a chat made since out of the list)
     if (n < this.listGot) return null;
     this.listGot = n;
-    const its = (a?.result as { agents?: unknown } | undefined)?.agents;
-    if (Array.isArray(its)) this.agents = new Map(its.filter((x) => typeof x?.conversation === "string").map((x): [string, In] => [x.conversation, inOf(x)]));
+    this.heardNames(a);
     this.chats = this.named((r.result as { chats?: ChatSummary[] }).chats ?? []);
+    this.tellsLead = (r.result as { tellsLead?: unknown }).tellsLead === true;
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
     if (Array.isArray(cm)) this.claudeModels = cm.filter((x): x is ClaudeModel => !!x && typeof x.id === "string" && typeof x.label === "string");
     const ms = (r.result as { modes?: Record<string, unknown> }).modes;

@@ -2,6 +2,9 @@
 // own colours and sizes. All on a 24 by 24 grid. `icon` makes one for the page; `iconHtml` the same as HTML, for the
 // chat's log, which is made as text: every part of it is from the table below, never from a file, a chat or a host.
 const PATHS = {
+  bookmark: "M7 3.5h10v17l-5-4-5 4z",
+  message: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
+  chat: "M4 5h16v11H9l-5 4z",
   folder: "M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.5h8.4A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z",
   "folder-open": "M20 10.7V9a1.5 1.5 0 0 0-1.5-1.5h-7.4L9.1 5H4.5A1.5 1.5 0 0 0 3 6.5v11M3 17.5l2.7-5.9a1.5 1.5 0 0 1 1.4-.9h13.3a1 1 0 0 1 .9 1.4l-2.6 6a1.5 1.5 0 0 1-1.4.9H4.5A1.5 1.5 0 0 1 3 17.5z",
   "folder-new": "M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.5h8.4A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM12 10.7v5M9.5 13.2h5",

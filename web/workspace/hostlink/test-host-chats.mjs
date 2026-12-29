@@ -626,13 +626,16 @@ try {
     ok(of(L) === '[["relay",["pj-x"]],["",[]]]', "…and stay as the host says its list anew", of(L));
     L.nowIn("b", { handle: "docs", tags: ["pj-x"] });
     L.notify("chat.list", { chats });
-    ok(of(L) === '[["relay",["pj-x"]],["docs",["pj-x"]]]' && !L.saysNames, "…so does what an agent was just put in", of(L));
-    delete its.a; await L.refresh();
+    ok(of(L) === '[["relay",["pj-x"]],["docs",["pj-x"]]]', "…so does what an agent was just put in", of(L));
+    its.b = { conversation: "b", handle: "docs", tags: [] };
+    L.notify("chat.list", { chats }); await new Promise((r) => setTimeout(r, 1200));
+    ok(of(L) === '[["relay",["pj-x"]],["docs",[]]]', "changed in another browser: known a moment after the host's list changes", of(L));
+    delete its.a; delete its.b; await L.refresh();
     ok(of(L) === '[["",[]],["",[]]]', "asked again: an agent that is in nothing any more", of(L));
     asked.length = 0;
     const now = new HostChats({ call: async (m) => { asked.push(m); return { result: m === "messages.list" ? { agents: [{ conversation: "b", handle: "wrong", tags: [] }] } : { chats: [{ ...chats[0], handle: "relay", tags: [] }, chats[1]] } }; } }, {});
     await now.refresh(); await now.refresh();
-    ok(of(now) === '[["relay",[]],["",[]]]' && now.saysNames && asked.filter((m) => m === "messages.list").length === 1, "a list with names is taken at its word, and nothing more is asked", [of(now), asked]);
+    ok(of(now) === '[["relay",[]],["",[]]]' && asked.filter((m) => m === "messages.list").length === 1, "a list with names is taken at its word, and nothing more is asked", [of(now), asked]);
     const none = new HostChats({ call: async (m) => (m === "messages.list" ? { error: { code: 1, message: "no such call" } } : { result: { chats } }) }, {});
     ok((await none.refresh()) === null && none.chats.length === 2, "a host that can't say: its list as before");
   }
