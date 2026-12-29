@@ -4355,10 +4355,10 @@ try {
       const d = { ws, store, client, clock: 1000, turn: null, late: null, lose: false, fail: false, bins: 0 };
       ws.list = async (root, o) => [...ws.entries.values()].filter((e) => (root === "/" ? !e.path.startsWith("/Trash/") : e.path.startsWith(root + "/")) && (o?.recursive || e.path.lastIndexOf("/") === (root === "/" ? 0 : root.length)));
       // (what a sync removes is in Trash too, and one name may be refused)
-      const { remove, create, write } = ws;
-      ws.write = async (path, ...a) => { await write(path, ...a); const entry = { ...ws.entries.get(path) }; return { entry, rev: entry.rev }; };
+      const { remove, create, write } = ws, no = (path) => { if (path === d.refuse) { d.refuse = null; throw new DOMException("the disk failed", "AbortError"); } };
+      ws.write = async (path, ...a) => { no(path); await write(path, ...a); const entry = { ...ws.entries.get(path) }; return { entry, rev: entry.rev }; };
       ws.remove = async (path, ...a) => { const was = [...ws.entries].filter(([p]) => p === path || p.startsWith(path + "/")); await remove(path, ...a); for (const [p, e] of was) ws.entries.set(p, e); d.bin(path); };
-      ws.create = async (path, o) => { if (path === d.cut) { d.cut = null; await create(path, o); not.add(ws.entries.get(path).fid); throw new DOMException("the page closed", "AbortError"); } if (path === d.refuse) { d.refuse = null; throw new DOMException("the disk failed", "AbortError"); } return create(path, o); };
+      ws.create = async (path, o) => { if (path === d.cut) { d.cut = null; await create(path, o); not.add(ws.entries.get(path).fid); throw new DOMException("the page closed", "AbortError"); } no(path); return create(path, o); };
       const commit = async (...a) => { if (d.fail) { d.fail = false; throw new CloudError(503, "unavailable", "injected"); } if (!d.lose) return client.commit(...a); d.lose = false; d.late = () => client.commit(...a); throw new CloudError(503, "unavailable", "timed out"); };
       const files = myFilesFiles(ws, { scope: vid, store, owned: async () => (e) => !not.has(e.fid), adopt: async (e) => void (e && not.delete(e.fid)), disown: async (e) => void not.add(e.fid), away: async (at) => !!d.turn && (at === null || (at >= d.turn[0] && at <= d.turn[1])) });
       // (two changes of a file named "both" are put together by its lines, and of one named "both, and a copy" mine is kept too)
