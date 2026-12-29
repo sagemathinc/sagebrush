@@ -11,7 +11,7 @@
 // the account a turn uses; signing in is the person's, in a terminal on the host the page opens with the sign-in
 // started (signInCommand).
 import { createHash } from "node:crypto";
-import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
+import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { BUSY_FOR_MS, busyWait, isBusy } from "../share.ts";
 import PINS from "./pins.json";
@@ -174,6 +174,21 @@ export function agentPrograms(o: ProgramsOptions) {
     return p;
   }
 
+  /** The person's yes to `k`'s first installation here (they saw its size): kept till it's installed, over a restart too. */
+  const yes = new Set<AgentKind>(), yesFile = (k: AgentKind) => join(root, `${k}.yes`);
+  function allow(k: AgentKind) {
+    yes.add(k);
+    try { mkdirSync(root, { recursive: true, mode: 0o700 }); writeFileSync(yesFile(k), "", { mode: 0o600 }); } catch (e) { o.log(`[agents] that ${NAMES[k]} may be installed isn't kept: ${(e as Error).message}`); }
+  }
+  /** Whether `k` may be downloaded without asking: the person said so, or an older version of it, or a part of this one, is
+   *  here. (None for this computer: there's nothing to ask, and install says that.) */
+  function allowed(k: AgentKind): boolean {
+    if (!pinFor(k) || yes.has(k) || installing.has(k)) return true;
+    try { return readdirSync(root).some((n) => n === `${k}.yes` || [`${k}-`, `.${k}-`, `.install-${k}-`].some((x) => n.startsWith(x))); } catch { return false; }
+  }
+  /** How many bytes installing it downloads, if that's known. */
+  const size = (k: AgentKind) => pinFor(k)?.size;
+
   /** Install the pinned version of `k` (one install at a time per kind). `on` hears how far it is: at once, for one that
    *  joins an install under way too, then as it goes on. What came of a download that broke off is kept, so the next try
    *  (after a restart too) asks for the rest only. */
@@ -207,6 +222,7 @@ export function agentPrograms(o: ProgramsOptions) {
         renameSync(tmp, hostDir(k));
         rmSync(part, { force: true });
         found.delete(k);
+        yes.delete(k); rmSync(yesFile(k), { force: true });
         o.log(`[agents] installed ${NAMES[k]} ${pins[k].version} in ${hostDir(k)}`);
       } catch (e) {
         if (tmp) rmSync(tmp, { recursive: true, force: true });
@@ -327,6 +343,6 @@ export function agentPrograms(o: ProgramsOptions) {
   const forget = (k: AgentKind) => { found.delete(k); for (const key of [...signedIn.keys()]) if (key.startsWith(k + "|")) signedIn.delete(key); };
   /** The host stops: so does a download, what came of it kept for the next start. */
   const stop = () => ending.abort();
-  return { known, find, findAsync, install, stop, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
+  return { known, find, findAsync, install, allow, allowed, size, stop, status, statusAsync, isSignedIn, signOut, signOutAsync, signInCommand, pinned, hostCopy, forget };
 }
 export type AgentPrograms = ReturnType<typeof agentPrograms>;

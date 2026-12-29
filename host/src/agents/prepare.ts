@@ -4,6 +4,9 @@
 //     {state: "load", text, program, step: "download"|"unpack", frac?, done?, total?}, then {state: "ready", text, ms}
 //     before the agent is given anything, or {state: "failed", text}, and the turn ends as an error with no other words.
 //     (A page from before `program` shows the text and the percent.)
+//   - Nothing is downloaded because somebody wrote a message: the first install of a program waits for the person's yes to
+//     it (programs.ts allow()), given with its size before them. Until then the turn ends as one whose install failed, its
+//     messages kept: "model_prep" {state: "failed", code: "not_installed", size, text}.
 //   - Interrupted, the turn ends at once; the install goes on, for the next one.
 //   - Left (the host stops), it says no more: its log ends with it still waiting, and the next start takes it up again
 //     (chats.ts resume).
@@ -13,15 +16,20 @@ import type { Emit, Turn } from "./turn.ts";
 /** Gets a turn's program ready, saying how it goes. Rejects with why, short, for the person. */
 export type Prepare = (say: Emit) => Promise<void>;
 
+/** The program isn't here, and the person hasn't been asked. */
+class NotInstalled extends Error { readonly code = "not_installed"; constructor(message: string, readonly size?: number) { super(message); } }
+
 const MB = (n: number) => Math.round(n / 1e6), SAY_MS = 500;
 
 /** What gets `k`'s program here; null: it's here. (One that must first say its version may take a while to on a busy
  *  machine: the turn waits for it, and only when there's none is one installed.) */
-export function installs(programs: Pick<AgentPrograms, "known" | "findAsync" | "install">, k: AgentKind): Prepare | null {
+export function installs(programs: Pick<AgentPrograms, "known" | "findAsync" | "install" | "allowed" | "size">, k: AgentKind): Prepare | null {
   if (programs.known(k)) return null;
   const program = agentName(k);
   return async (say) => {
     if (await programs.findAsync(k)) return;
+    const size = programs.size(k);
+    if (!programs.allowed(k)) throw new NotInstalled(`${program} isn't installed on this host.${size ? ` Installing it downloads ${MB(size)} MB.` : ""}`, size);
     let last = "", said = 0, at: Progress | null = null, later: ReturnType<typeof setTimeout> | undefined;
     const tell = () => {
       clearTimeout(later); later = undefined;
@@ -60,7 +68,7 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     try {
       await ready(say);
       while (!over && o.held?.()) await new Promise((r) => setTimeout(r, 100));
-    } catch (e) { say({ type: "model_prep", state: "failed", program, text: (e as Error).message.slice(0, 300) }); return end("error"); }
+    } catch (e) { say({ type: "model_prep", state: "failed", program, text: (e as Error).message.slice(0, 300), ...(e instanceof NotInstalled ? { code: e.code, ...(e.size ? { size: e.size } : {}) } : {}) }); return end("error"); }
     if (over) return;
     // (from this event on it counts as run, whatever happens: it and what follows are one step. Not kept, its agent is given
     //  nothing: the next start would give it again. Nothing was said of an install, nor had to be: it was here all along)
