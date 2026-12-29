@@ -702,7 +702,7 @@ try {
         try {
           Y = await anotherTab(`{ const has = () => [...document.querySelectorAll("#side-files-body .ft-row")].some((r) => (r.dataset.path ?? "").endsWith("/proj/notes.txt")); window.had = 0; window.gone = 0; window.boxes = 0; window.told = [];
             setInterval(() => { if (has()) had++; else if (had) gone++; if (document.querySelector("#side-files-body input.ft-input")) boxes++; }, 20);
-            new MutationObserver((l) => { for (const c of l) for (const n of [c.target, ...c.addedNodes, ...c.removedNodes]) for (const m of n === document.body || n === document.documentElement ? [] : (n.textContent ?? "").match(/(Not deleted: )?\\w+[.]txt: it[^.;]*/g) ?? []) if (!told.includes(m)) told.push(m); }).observe(document, { childList: true, characterData: true, subtree: true }); }`);
+            new MutationObserver((l) => { for (const c of l) for (const n of [c.target, ...c.addedNodes, ...c.removedNodes]) for (const m of n === document.body || n === document.documentElement ? [] : (n.textContent ?? "").match(/(Not deleted: )?\\w+[.]txt: it[^.;]*|(What was selected|\\d+ of the \\d+ selected) (is|are)n't there any more[.] Nothing was done/g) ?? []) if (!told.includes(m)) told.push(m); }).observe(document, { childList: true, characterData: true, subtree: true }); }`);
           // the request held: the rows from before are there to be seen
           const asked = await asking(10000), here = await Y.until(`${isFile("notes.txt")} && ${isFile("swap.txt")}`, 5000).then(() => true, notYet), h0 = await Y.ev("had");
           await sleep(300);
@@ -730,12 +730,14 @@ try {
             ok("HF-rows-menu", Object.values(safe).every(Boolean), "a menu opened on a file, a folder by the time Delete, Rename or Cut (and a paste) is chosen: nothing is done to the folder, and it's said", safe);
             // (of two selected, one is another by then)
             put("one.txt"); put("two.txt"); await Y.until(`${isFile("one.txt")} && ${isFile("two.txt")}`, 10000);
-            await Y.ev(`(${row("one.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), true)`); await Y.ev(`(${row("two.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
+            await Y.ev(`(${row("one.txt")}.focus(), true)`); await Y.ev(`(${row("two.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
             const on = await Y.ev(`[...document.querySelectorAll("#side-files-body .ft-row.sel")].map((r) => r.dataset.path.split("/").pop())`); await open("one.txt");
             swap("two.txt"); await Y.until(isDir("two.txt"), 10000).catch(notYet);
             await choose("Delete"); const both = await says1("1 of the 2 selected isn't there any more. Nothing was done"); await sleep(500); const stays1 = existsSync(at("one.txt"));
-            ok("HF-rows-some", both === true && stays1 && existsSync(at("two.txt/important.txt")), "two files selected, one of them a folder by the time Delete is chosen: both stay, and it's said", { on, both, stays1 });
+            ok("HF-rows-some", both === true && stays1 && existsSync(at("two.txt/important.txt")), "two files selected, one of them a folder by the time Delete is chosen: both stay, and it's said", { on, both, stays1, told: await Y.ev("told.slice(-6)") });
           }
+          // (nothing selected, so the row that gets the keyboard is)
+          await Y.ev(`(${row("one.txt")}.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true })), true)`);
           await key("swap.txt", "Delete", 46);
           ok("HF-rows-then", await off("swap.txt"), "…which is deleted when asked for after that");
           // a host away and back: what's shown is from before it went
