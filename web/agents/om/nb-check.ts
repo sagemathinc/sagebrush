@@ -11,12 +11,16 @@ type Katex = { renderToString(tex: string, o: Record<string, unknown>): string }
 
 /** The most lines of a text whose formulas are looked for: past some tens of thousands, Marked's patterns for a paragraph, a
  *  quote or a table give up in Bun and Safari, and every line is then tried against all after it, for minutes. */
-export const LINES_MAX = 10_000;
-/** Whether a text has more lines than that: its formulas aren't checked, and who asked is told. */
-export function tooLong(text: string): boolean {
+const LINES_MAX = 10_000;
+/** The most characters of one: the look at a text can't be stopped halfway, and some take the square of their length. */
+const CHARS_MAX = 100_000;
+/** What a text has too much of for its formulas to be checked ("more than 10,000 lines"; null: it isn't too long): who asked
+ *  is told. */
+export function tooLong(text: string): string | null {
+  const more = (n: number, of: string) => `more than ${n.toLocaleString("en-US")} ${of}`;
   let n = 0;
-  for (const _ of text.matchAll(/\r\n?|\n/g)) if (++n >= LINES_MAX) return true;
-  return false;
+  for (const _ of text.matchAll(/\r\n?|\n/g)) if (++n >= LINES_MAX) return more(LINES_MAX, "lines");
+  return text.length > CHARS_MAX ? more(CHARS_MAX, "characters") : null;
 }
 
 /** A Markdown text with its code (fenced blocks, inline spans) blanked out, its other characters where they were. */
@@ -114,11 +118,11 @@ const PER_CELL = 6;
 export function markdownLines(cells: { index: number; code: string }[], katex: Katex | null): { lines: string[]; bad: number } {
   let bad = 0;
   const lines = cells.map((c) => {
-    const p = markdownProblems(c.code, katex);
+    const p = markdownProblems(c.code, katex), over = tooLong(c.code);
     if (p.length) bad++;
     // (a cell's first problems, the rest counted: one cell's line never so long that none of it is shown)
     const shown = p.slice(0, PER_CELL).join("; ") + (p.length > PER_CELL ? `; and ${p.length - PER_CELL} more` : "");
-    return `cell ${c.index + 1} (Markdown): ${p.length ? shown : "ok"}${tooLong(c.code) ? `; its formulas NOT checked (more than ${LINES_MAX.toLocaleString("en-US")} lines)` : ""}`;
+    return `cell ${c.index + 1} (Markdown): ${p.length ? shown : "ok"}${over ? `; its formulas NOT checked (${over})` : ""}`;
   });
   return { lines, bad };
 }
