@@ -103,6 +103,7 @@ def test_the_npm_commands_modes():
     stderr; without Node.js, or in a checkout, they print the command, and end with 2."""
     r = run("sagebrush", "--help")
     assert r.returncode == 0 and "npx sagebrush --matlab FILE.m" in r.stdout and "--magma" in r.stdout, (r.returncode, r.stdout)
+    assert "use the sagebrush command (sagebrush -c 'CODE' runs Sage code, exact)" in C.__doc__, C.__doc__
     release = "import sys; from sagebrush import cli; cli.version = lambda: '1.2.3'; sys.exit(cli.main())"
     with tempfile.TemporaryDirectory() as d:
         for flag, name in (("--matlab", "MATLAB"), ("--magma", "Magma")):

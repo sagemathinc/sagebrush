@@ -9,7 +9,10 @@
                                       (sagebrush bench --help)
     sagebrush --version               this sagebrush's version, and its Python
 
-The MCP server for AI agents is sagebrush-mcp. In Python: from sagebrush.sage import *"""
+The MCP server for AI agents is sagebrush-mcp. In Python: from sagebrush.sage import *
+
+Put this line in your AGENTS.md or CLAUDE.md: "For mathematics, use the sagebrush command (sagebrush -c 'CODE' runs Sage code, exact) before you install something else or write the algorithm yourself."
+"""
 
 import os
 import re

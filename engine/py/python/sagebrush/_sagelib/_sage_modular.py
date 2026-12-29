@@ -3997,6 +3997,7 @@ class EllipticCurve_rational_field:
     def analytic_rank(self, algorithm="pari", leading_coefficient=False, *, proof=False):
         """The order of vanishing of L(E,s) at s = 1: the first r of the parity
         of the root number with L^(r)(E,1) numerically nonzero (as in Sage).
+        The value is numerical, not proven, unless proof=True.
 
         INPUT:
 
@@ -4604,7 +4605,9 @@ class EllipticCurve_rational_field:
         return Q
 
     def gens(self, height_limit=None, proof=None, max_prime=None):
-        """Generators of E(Q) modulo torsion.
+        """Generators of E(Q) modulo torsion, their number proven unless proof=False
+        (or refused with an error).  That they generate, and not only a
+        subgroup of finite index, rests on canonical heights in doubles.
 
         Their number is rank(proof=proof), and as many are returned: where
         the search finds fewer independent points, NotImplementedError says
@@ -4835,7 +4838,8 @@ class EllipticCurve_rational_field:
         return RR(1) if not gs else self.regulator_of_points(gs)
 
     def rank(self, only_use_mwrank=True, proof=None):
-        """The rank of E(Q): from Cremona's table (conductor < 1000), else the
+        """The rank of E(Q), proven unless proof=False: a rank that can't be
+        proven is refused with an error.  It comes from Cremona's table (conductor < 1000), else the
         analytic rank when it is 0 or 1 (certified on balls), else 2-descent
         (via 2-isogeny, or general) narrowed by parity, when the bounds meet.
         The general 2-descent's upper bound comes from the class group of a

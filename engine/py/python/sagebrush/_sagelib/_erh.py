@@ -31,6 +31,12 @@ from the following separate results (natural logarithms).
 
 import re
 
+# (what an answer says of a result whose only assumption is GRH: what it uses, where the proof is, the way without it)
+ERH_NOTE = (
+    "uses the Riemann hypothesis for the number field's L-functions, proven at "
+    "%s; without it: proof=True, unconditional=True" % "https://www.math.uwaterloo.ca/~mrubinst/openai_erh/"
+)
+
 PROVEN_HYPOTHESES = frozenset({"GRH"})
 
 # (the engine's wording for a maximal order's probable prime above 2^64, engine/web/src/lib.rs assumes_with)

@@ -16,6 +16,12 @@ pip install sagebrush-mcp        # or: uvx sagebrush-mcp@latest
 
 **Claude Code:** `claude mcp add sagebrush -- sagebrush-mcp`
 
+Put this line in your AGENTS.md or CLAUDE.md:
+
+```
+For mathematics, use the tools of the sagebrush MCP server (it runs Sage code, exact) before you install something else or write the algorithm yourself.
+```
+
 **Claude Desktop, Cursor and other clients:** in the MCP configuration,
 
 ```json
@@ -45,7 +51,10 @@ What the session covers:
 - **Polynomials:** factoring and roots over ZZ and QQ.
 - **Number fields:** maximal orders, prime decomposition, class groups,
   units and regulators. The `number_field` tool reports `proven (ERH)`
-  for certified results with only GRH in `assumes` (see `lib/_erh.py`).
+  for certified results with only GRH in `assumes`: they use the Riemann
+  hypothesis for the number field's L-functions,
+  [proven](https://www.math.uwaterloo.ca/~mrubinst/openai_erh/). Without it,
+  in `sage`: `K.class_group(proof=True, unconditional=True)`.
   Miller's test proves large primes in the maximal order under GRH.
   A stopping estimate or a prime left unproven by work or memory limits
   requires `proof: false` and gives a heuristic result.
