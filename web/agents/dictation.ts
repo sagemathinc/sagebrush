@@ -56,8 +56,16 @@ export interface DictationHost {
 
 // (the person turned dictation on in this browser: "1"; absent, it asks first)
 const ON_KEY = "sb-dictation-on-v1";
-const isOn = () => { try { return localStorage.getItem(ON_KEY) === "1"; } catch { return false; } };
-const setOn = (on: boolean) => { try { on ? localStorage.setItem(ON_KEY, "1") : localStorage.removeItem(ON_KEY); } catch {} };
+export const dictationOn = () => { try { return localStorage.getItem(ON_KEY) === "1"; } catch { return false; } };
+export const setDictation = (on: boolean) => { try { on ? localStorage.setItem(ON_KEY, "1") : localStorage.removeItem(ON_KEY); } catch {} };
+/** A choice made in another window, including clearing this site's storage. */
+export function onDictationChange(changed: (on: boolean) => void) {
+  const other = (e: StorageEvent) => {
+    if ((e.key === ON_KEY || e.key === null) && e.storageArea === localStorage) changed(e.newValue === "1");
+  };
+  window.addEventListener("storage", other);
+  return () => window.removeEventListener("storage", other);
+}
 const join = (a: string, b: string) => (!a ? b : !b ? a : a + " " + b);
 
 export function mountDictation(h: DictationHost) {
@@ -189,14 +197,16 @@ export function mountDictation(h: DictationHost) {
   }
   btn.onclick = () => {
     if (rec) return finish();
-    if (isOn()) return start();
+    if (dictationOn()) return start();
     asked(!!ask.hidden); // (a second click on the mic puts the question away)
     if (!ask.hidden) setTimeout(() => on.focus(), 0); // (after the click's own handling, which may move focus)
   };
-  on.onclick = () => { setOn(true); asked(false); start(); };
+  on.onclick = () => { setDictation(true); asked(false); start(); };
   not.onclick = () => asked(false);
-  off.onclick = () => { finish(); setOn(false); btn.focus(); };
+  off.onclick = () => { finish(); setDictation(false); btn.focus(); };
   discard.onclick = () => { drop(); btn.focus(); };
+  // (two windows can both be visible. Turn off ends this recording even if Voice is turned on again at once)
+  onDictationChange((on) => { if (!on) finish(); });
   // (never in the background: a hidden tab stops listening)
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") finish(); });
   return { finish, available: true };

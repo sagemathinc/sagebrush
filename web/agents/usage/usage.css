@@ -3,7 +3,7 @@
 .win .use-ranges button { border: 0; background: none; padding: 5px 11px; font-size: 13px; }
 .win .use-ranges button + button { border-left: 1px solid var(--line); }
 .win .use-ranges button:hover { background: var(--side); }
-.win .use-ranges button[aria-pressed="true"] { background: #e2ded2; font-weight: 600; }
+.win .use-ranges button[aria-pressed="true"] { background: light-dark(#e2ded2, #303431); font-weight: 600; }
 .win .use-ranges button:focus-visible { outline-offset: -2px; }
 .win .use-place { margin-left: auto; font: inherit; font-size: 13px; max-width: 220px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
 /* (two sums, side by side: two numbers, never one) */
@@ -26,8 +26,8 @@
 .win .use-bar { display: block; width: 100%; max-width: 24px; background: #2a78d6; border-radius: 4px 4px 0 0; }
 .win .use-bar.paid { background: #d95f18; }
 .win .use-bar.apart, .win .use-key.apart::before { background: #867597; }
-.win .use-col.on .use-bar.apart { background: #614975; }
-.win .use-col.on { background: linear-gradient(#0000000d, #0000000d); } .win .use-col.on .use-bar { background: #1c5cab; } .win .use-col.on .use-bar.paid { background: #b04a0f; }
+.win .use-col.on .use-bar.apart { background: light-dark(#614975, #a794b8); }
+.win .use-col.on { background: linear-gradient(light-dark(#0000000d, rgba(255,255,255,.0688)), light-dark(#0000000d, rgba(255,255,255,.0688))); } .win .use-col.on .use-bar { background: light-dark(#1c5cab, #5b9be6); } .win .use-col.on .use-bar.paid { background: light-dark(#b04a0f, #f08a4b); }
 .win .use-days { display: flex; gap: 2px; padding-left: 52px; margin-top: 5px; height: 16px; font-size: 11.5px; line-height: 16px; color: var(--muted); }
 .win .use-days span { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
 .win .use-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }

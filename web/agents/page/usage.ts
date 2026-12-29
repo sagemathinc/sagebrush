@@ -7,9 +7,8 @@ import type { Thread } from "../../workspace/agent-chat/events";
 import { costOf } from "../../workspace/agent-chat/prices";
 import { modelsOf } from "../../workspace/agent-chat/usage";
 import type { Turn } from "../usage/data";
-import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
-import { fileMode, showChat } from "./home";
+import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openPricesSoon } from "./open-models";
@@ -50,7 +49,7 @@ async function load(): Promise<View | null> {
     usage,
     // (a chat is its own computer's: one that names another's has no name here)
     title: (place, id) => { if (!place) return state.threads.find((t) => t.id === id)?.title ?? null; const l = hostAgents?.about(id); return l?.host === place ? l.title : null; },
-    openChat(id) { leaveBoard(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
+    openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
   })); }, () => { opening = null; return null; });
   return opening;
 }

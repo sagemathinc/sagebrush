@@ -108,6 +108,18 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(!before && has(), "a host refused in one of 17 browsers, which was removed since: the person's next yes counts", [before, has()]);
   for (const b of [P, ...l]) b.copy.stop();
 }
+// ================= a host refused in one of many browsers, and that browser removed: one yes is enough
+{
+  const l = await Promise.all(Array.from({ length: 17 }, () => browser())), of = "a".repeat(43), P = await browser(), data = (linked) => ({ id: "a".repeat(26), name: "lite", linked });
+  const said = await Promise.all(l.map((b, i) => b.copy.make("host", of, data(i > 0), "person")));
+  for (const b of l) await P.copy.vouch(b.copy.key, true);
+  await P.copy.add(said.map((k) => k.rec), "hostA");
+  await P.copy.vouch(l[0].copy.key, false);
+  const has = () => { const all = [...P.copy.all()], keys = trustedKeys([P.copy.key], all); return linkedHosts(all, { keys, left: keys, ever: everTheirs([P.copy.key], all) }).has(of); }, before = has();
+  await P.copy.make("host", of, data(true), "person");
+  ok(!before && has(), "a host refused in one of 17 browsers, which was removed since: the person's next yes counts", [before, has()]);
+  for (const b of [P, ...l]) b.copy.stop();
+}
 // ================= an agent outside: the record alone
 {
   const OUT = "k".repeat(43), data = { name: "relay-tests", computer: "studio", id: "a".repeat(26), on: true, projects: [SB] }, rec = (d = {}, more = {}) => ({ v: 2, kind: "outside", of: OUT, after: [], n: 1, by: { key: KEY }, data: { ...data, ...d }, sig: SIG, ...more }), fits = (...a) => checked(JSON.parse(JSON.stringify(rec(...a)))).ok;
