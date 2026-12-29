@@ -2,6 +2,8 @@
 // An open model in the Agents page whose key or credit fails, against a stand-in for OpenRouter on this computer: the balance
 // under the composer is the one its settings say, also once an error said it's used up; an error in the middle of a reply keeps
 // the words and has its link; a refused key is replaced from the error, the model as it was; and a key with a space in it is told.
+// Tags a person types are shown as typed; the settings say what counts while an answer is written, which the same model chosen
+// again doesn't end and another does; and the picker's list is asked anew each time it opens.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-credit-page.mjs
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -27,7 +29,7 @@ const ok = (id, cond, msg, detail) => {
 
 // ---- the stand-in: OpenRouter's API at /api/v1, answered as OpenRouter answers a browser (CORS)
 const seen = [], notes = [];
-let left = 1.5, refuse = "";
+let left = 1.5, refuse = "", listLate = 0, goOn = null, /** (what is asked of a key meanwhile is answered once this is over, with what was left before) */ gate = null;
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
@@ -43,8 +45,8 @@ const stub = createServer((req, res) => {
     const url = req.url ?? "";
     seen.push({ method: req.method, url, auth: req.headers.authorization ?? "", body });
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
-    if (url === "/api/v1/models") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
-    if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: left, usage: 0.5 } })); }
+    if (url === "/api/v1/models") { const list = JSON.stringify(CATALOGUE), ms = listLate; listLate = 0; res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }); res.flushHeaders(); await sleep(ms); return res.end(list); }
+    if (url === "/api/v1/key") { const now = gate ? 1.5 : left; await gate; res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: now, usage: 0.5 } })); }
     if (!/^\/(?:api|a|c)\/v1\/chat\/completions$/.test(url) || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
     const users = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
@@ -52,13 +54,15 @@ const stub = createServer((req, res) => {
     const last = (users.at(-1) ?? "").replace(/\n\n\[Sagebrush: [\s\S]*\]$/, "");
     notes.push(/\[Sagebrush: [\s\S]*\]$/.exec(users.at(-1) ?? "")?.[0] ?? "");
     if (refuse && req.headers.authorization === `Bearer ${refuse}`) { res.writeHead(401, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 401, message: "User not found." } })); }
-    if (/STREAMED/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ error: { code: 401, message: "User not found." } })}\n\n`); }
+    if (/STREAMED refusal$/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ error: { code: 401, message: "User not found." } })}\n\n`); }
     if (/CREDIT$/.test(last)) { if (/LATER/.test(last)) await sleep(2500); left = 0; res.writeHead(403, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" } })); }
     if (/HALFWAY$/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", error: { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (/CUT/.test(last)) { res.write(chunk({ role: "assistant", content: "half of an" })); await sleep(300); return void res.destroy(); }
-    if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
+    if (/SLOW please$/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
     // ("WRITE name": the model writes that file in the working folder it was told of, then answers)
+    // ("TWICE WRITE name": the same, its first step held until goOn())
+    if (/TWICE WRITE \S+$/.test(last) && j.messages.at(-1).role !== "tool") { res.write(chunk({ role: "assistant", content: "first step" })); await new Promise((r) => (goOn = r)); }
     const w = /WRITE (\S+)$/.exec(last), dir = /Your working folder is (browser:\/Agents\/[^:]*?)\/?(?:[:.] )/.exec(body)?.[1];
     if (w && j.messages.at(-1).role !== "tool") {
       res.write(chunk({ role: "assistant", content: "", tool_calls: [{ index: 0, id: `c${seen.length}`, type: "function", function: { name: "write", arguments: JSON.stringify({ path: `${dir}/${w[1]}`, content: `words of ${w[1]}` }) } }] }));
@@ -154,6 +158,31 @@ try {
   await ev(`(document.querySelector('.om-set-x').click(), true)`);
   await soon(`!document.querySelector('.om-keyinfo') && document.activeElement?.classList.contains('om-line')`);
 
+  // ---- an answer about the key that comes after a later one
+  {
+    const asked = () => seen.filter((x) => x.url === "/api/v1/key" && x.method === "GET").length, n = asked(); let free;
+    gate = new Promise((r) => (free = r)); await say("CREDIT", `${over} && /credit limit is used up/.test(${last}.innerText)`); const first = asked() - n; gate = null;
+    left = 0.75; await say("HALFWAY", `${over} && /half of an answer/.test(${last}.innerText)`);
+    const later = await soon(`/\\$0\\.75 left/.test(document.querySelector('#agent-opts .om-line').textContent)`);
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await soon(`/\\$0\\.75 left/.test(document.querySelector('.om-keyinfo')?.textContent ?? "")`);
+    free(); await sleep(600);
+    const both = [await ev(`document.querySelector('.om-keyinfo')?.textContent`), await line()];
+    ok("CP-late-credit", first === 1 && later && both.every((x) => /\$0\.75 left/.test(x)), "an earlier answer about the key that comes last changes neither the line nor the open settings", [first, later, ...both]);
+    await ev(`(document.querySelector('.om-set-x').click(), true)`); await soon(`!document.querySelector('.om-keyinfo') && document.activeElement?.classList.contains('om-line')`);
+  }
+
+  // ---- settings changed while two answers about the key are on their way: neither brings back what was
+  {
+    await ev(`(document.querySelector('.om-set-x')?.click(), true)`); await soon(`!document.querySelector('.om-keyinfo')`);
+    let free1, free2; gate = new Promise((r) => (free1 = r)); await say("CREDIT", `${over} && /credit limit is used up/.test(${last}.innerText)`);
+    gate = new Promise((r) => (free2 = r)); left = 0.5; await say("HALFWAY", `${over} && /half of an answer/.test(${last}.innerText)`);
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await soon(`!!document.querySelector('.om-temp')`);
+    await ev(`(() => { const s = document.querySelector('.om-temp'); s.value = '0.7'; s.dispatchEvent(new Event('change')); document.querySelector('.om-set-x').click(); return true; })()`);
+    const before = await line(); gate = null; free1(); await sleep(300); free2();
+    const came = await soon(`/\\$1\\.50 left/.test(document.querySelector('#agent-opts .om-line').textContent)`); await sleep(300);
+    ok("CP-late-settings", came && /temp 0\.7/.test(before) && /temp 0\.7/.test(await line()), "the temperature chosen meanwhile stays on the line as they come", [before, await line()]);
+  }
+
   // ---- the credit ends in the middle of a reply
   left = 1.25; await say("HALFWAY", `${over} && /half of an answer/.test(${last}.innerText)`);
   ok("CP-middle", await soon(`/Your OpenRouter account is low on credits\\./.test(${last}.innerText)`, 3000) && /half of an answer/.test(await turn()) && await ev(`[...${last}.querySelectorAll("a.credit-link")].map((a) => a.href).join()`) === "https://openrouter.ai/settings/credits", "in the middle of a reply: what had come stays, whose credit it is, and the page that helps", await turn());
@@ -210,6 +239,73 @@ try {
   await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-change')`); await ev(`(document.querySelector('.om-change').click(), true)`);
   await until(`!!document.querySelector('.om-dlg .om-item[data-id="open/coder-7b"]')`); await ev(`(document.querySelector('.om-dlg .om-item[data-id="open/coder-7b"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`);
   ok("CP-other-model", offered && await soon(`/Coder 7B/.test(document.getElementById('who').textContent) && !document.querySelector('#log [data-retry="key"]')`), "another model chosen since: no other key is asked for under the old one's error", [offered, await ev(`document.getElementById('who').textContent`), await turn()]);
+
+  // ---- words in angle brackets
+  refuse = "";
+  await say("read hilbert_<d>.txt <b>now</b>", `${over} && /hello: read/.test(${last}.innerText)`);
+  const mine = await ev(`[...document.querySelectorAll('#log .user .bubble')].at(-1).innerText.trim()`);
+  ok("CP-tags", mine === "read hilbert_<d>.txt <b>now</b>", "a person's tags are shown as they were typed", mine);
+  ok("CP-tags-agent", /hilbert_<d>\.txt now/.test(await turn()), "in an answer, one that isn't HTML's too", await turn());
+
+  // ---- while an answer is being written
+  const cdlg = (q) => `document.querySelector('.om-dlg ${q}')`;
+  const change = async (id) => { await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-change').click(), true)`); await until(`!!${cdlg(id ? `.om-item[data-id="${id}"]` : '.om-item')}`); if (id) { await ev(`(${cdlg(`.om-item[data-id="${id}"]`)}.click(), true)`); await until(`!${cdlg('.om-use')}.disabled`); } };
+  await change("tiny/agent-1b"); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(`!document.querySelector('.om-dlg')`);
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-x')`);
+  const idle = await ev(`!!document.querySelector('.om-set-now')`); await ev(`(document.querySelector('.om-set-x').click(), true)`); await soon(`document.activeElement?.classList.contains('om-line')`);
+  await say("SLOW please", `/thinking slowly/.test(${last}.innerText)`);
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-x')`);
+  ok("CP-now", !idle && /Web search and privacy count from its next step, the rest from your next message/.test(await ev(`document.querySelector('.om-set-now')?.innerText ?? ""`)), "the settings say what counts for the answer being written, only while there is one", idle);
+  await ev(`(document.querySelector('.om-set-x').click(), true)`); await soon(`document.activeElement?.classList.contains('om-line')`);
+  await change("tiny/agent-1b"); const says = await ev(`${cdlg('.om-ends')}.getClientRects().length > 0`); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(`!document.querySelector('.om-dlg')`); await sleep(300);
+  ok("CP-same", says && await ev(`!document.querySelector('#stop').hidden`) && !/Interrupted/.test(await turn()), "the same model chosen again: the answer goes on", await turn());
+  await change("deep/think"); await ev(`(${cdlg('.om-use')}.click(), true)`);
+  ok("CP-other", await soon(`${over} && /Interrupted/.test(${last}.innerText)`) && /Think/.test(await ev(`document.getElementById('who').textContent`)), "another ends it, as the picker says", await turn());
+
+  // ---- the list, asked again
+  CATALOGUE.data = CATALOGUE.data.filter((m) => m.id !== "open/coder-7b"); CATALOGUE.data[0].pricing = { prompt: "0.000004", completion: "0.00002" };
+  await change();
+  ok("CP-list", await soon(`!${cdlg('.om-item[data-id="open/coder-7b"]')} && /\\$4\\b.*\\$20\\b/.test(${cdlg('.om-item[data-id="tiny/agent-1b"] .om-step')}?.title ?? "")`) && await ev(`${cdlg('.om-item[aria-selected="true"]')}?.dataset.id`) === "deep/think" && await ev(`!${cdlg('.om-ends')}.getClientRects().length`), "a model that's gone isn't offered, prices are the new ones, and the chat's own stays chosen", await ev(`${cdlg('.om-item[data-id="tiny/agent-1b"] .om-step')}?.title`));
+  await ev(`(${cdlg('.om-foot button')}.click(), true)`);
+
+  // ---- the list as it changes while the picker is open: a model that's gone can't be used, whatever is known or typed
+  const typed = async (words) => { await ev(`(() => { const q = document.querySelector('.om-dlg .om-q-row input'); q.value = ${JSON.stringify(words)}; q.dispatchEvent(new Event("input", { bubbles: true })); q.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); })()`); };
+  const foot = () => ev(`[${cdlg('.om-use')}?.disabled, ${cdlg('.om-chosen')}?.textContent]`), shut = () => ev(`(${cdlg('.om-foot button')}.click(), true)`), whoSays = () => ev(`document.getElementById('who').textContent`);
+  const all = CATALOGUE.data, CODER = { id: "open/coder-7b", name: "Open: Coder 7B", context_length: 65536, pricing: { prompt: "0.0000001", completion: "0.0000002" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1760000000 };
+  const there = async () => { CATALOGUE.data = [...all, CODER]; await change("open/coder-7b"); await shut(); };
+  await there(); CATALOGUE.data = all; listLate = 1400; await change("open/coder-7b"); await ev(`(${cdlg('.om-use')}.click(), true)`);
+  ok("CP-gone", await soon(`${cdlg('.om-use')}?.disabled && /Coder 7B is no longer on OpenRouter's list/.test(${cdlg('.om-chosen')}.textContent)`) && /Think/.test(await whoSays()), "chosen before the list came again, and gone from it: not used, and said", [await foot(), await whoSays()]);
+  if (!(await ev(`!!document.querySelector('.om-dlg')`))) await change();
+  await typed("open/coder-7b"); const f1 = await foot();
+  ok("CP-gone-typed", f1[0] === true && /no longer on/.test(f1[1]), "its name typed: no more than chosen", f1);
+  await typed("someone/unlisted-1b"); const f2 = await foot();
+  ok("CP-typed-new", f2[0] === false && /unlisted-1b/.test(f2[1]), "one that was never on it can be typed, as before", f2);
+  if (await ev(`!!${cdlg('.om-foot button')}`)) await shut();
+  await there(); listLate = 1200; await change(); await shut(); CATALOGUE.data = all; await change(); await soon(`!${cdlg('.om-item[data-id="open/coder-7b"]')}`); await sleep(1500);
+  await ev(`(() => { const q = document.querySelector('.om-dlg .om-q-row input'); q.value = "e"; q.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  ok("CP-late", await ev(`!${cdlg('.om-item[data-id="open/coder-7b"]')} && !!${cdlg('.om-item')}`), "an earlier asking answered late changes nothing", await ev(`[...document.querySelectorAll('.om-dlg .om-item')].map((x) => x.dataset.id)`));
+  await shut(); listLate = 1200; await change("tiny/agent-1b"); await ev(`(${cdlg('.om-use')}.click(), true)`); const waits = await foot();
+  ok("CP-waits", /still has it/.test(waits[1] ?? "") && await soon(`!document.querySelector('.om-dlg') && /Agent 1B/.test(document.getElementById('who').textContent)`), "one that's still there: used as soon as that's known, with no second press", [waits, await whoSays()]);
+
+  // ---- the same model chosen again in the middle of an answer: what's then set still counts from its next step
+  await say("TWICE WRITE two.txt", `/first step/.test(${last}.innerText)`);
+  await change("tiny/agent-1b"); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(`!document.querySelector('.om-dlg')`);
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-dlg .om-zdr')`);
+  await ev(`(document.querySelector('.om-set-dlg .om-web').click(), document.querySelector('.om-set-dlg .om-zdr').click(), document.querySelector('.om-set-x').click(), true)`);
+  const from = seen.length; goOn?.(); await soon(`${over} && /hello/.test(${last}.innerText)`);
+  const two = seen.slice(from).filter((x) => x.method === "POST").map((x) => JSON.parse(x.body));
+  ok("CP-live", two.length === 1 && two[0].provider?.zdr === true && !JSON.stringify(two[0].tools ?? []).includes("web_search"), "chosen again, then web search off and zero retention on: so from its next step", two.map((x) => [x.provider, JSON.stringify(x.tools ?? []).includes("web_search")]));
+  await change("deep/think"); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(`!document.querySelector('.om-dlg')`); await sleep(500);
+
+  // ---- the header's status pressed while the page still opens this browser's files, each database half a second late
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const open = IDBFactory.prototype.open, late = (r, f) => (e) => setTimeout(() => f.call(r, { target: r, type: e.type }), 500);
+    IDBFactory.prototype.open = function (...a) { const r = open.apply(this, a), add = r.addEventListener; Object.defineProperty(r, "onsuccess", { set: (f) => add.call(r, "success", late(r, f)) }); r.addEventListener = (t, f, o) => add.call(r, t, t === "success" ? late(r, f) : f, o); return r; };
+    const t = setInterval(() => { if (!/Think/.test(document.getElementById("who")?.textContent ?? "")) return; clearInterval(t); window.early = !document.querySelector("#who-info .om-who-change"); document.getElementById("who").click(); window.shut = document.getElementById("who-info").hidden; }, 5);
+  })()` });
+  await send("Page.reload"); await until(`window.shut !== undefined && !!document.querySelector('#editor .mb')`);
+  ok("CP-early", await ev("window.shut") && await soon(`!document.getElementById('who-info').hidden && !!document.querySelector('#who-info .om-who-change')`), "the header's status pressed before the page is ready opens once it is", await ev("[window.shut, document.getElementById('who-info').hidden, document.getElementById('who').textContent]"));
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   ok("CP-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

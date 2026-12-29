@@ -305,8 +305,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const info = [h.next && model ? modelWords(model) : model, effort ? `thinking: ${effort}` : undefined].filter(Boolean).join(" · ");
   // (the next UI: beside the name, no line of its own; the model's exact id in its title)
   const beside = h.next && info ? ` <span class="who-info"${model ? ` title="${esc(model)}"` : ""}>${esc(info)}</span>` : "", under = info && !h.next ? `<div class="who-info">${esc(info)}</div>` : "";
-  // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
-  const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
+  // (the agent's logo: Claude's and Codex's ✳; the next UI's open model, in this tab or on a host, Pi's mark (its agent loop))
+  const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && (inTab || h.place) ? "open" : "";
   if (h.next) parts.unshift(answersWhich(thread, turn));
   div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
   if (h.lost && !turn.outcome) div.classList.add("lost");

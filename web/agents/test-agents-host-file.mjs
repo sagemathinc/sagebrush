@@ -151,7 +151,7 @@ try {
     const log = String(z["log.jsonl"]).trim().split("\n").map((l) => JSON.parse(l));
     const answer = log.findLast((e) => e.params.event?.type === "text_delta").params.event;
     answer.attached = [join(att, "unrelated.png")]; // A path supplied by the ZIP itself must be ignored.
-    answer.text = `The answer. ![plot](agentfile:files/plot.png) ![unrelated](${att}/unrelated.png)`;
+    answer.text = `The answer in hilbert_<d>.txt. ![plot](agentfile:files/plot.png) ![unrelated](${att}/unrelated.png)`;
     f.add("log.jsonl", log.map((e) => JSON.stringify(e)).join("\n") + "\n");
     f.add("files/plot.png", plot);
     for (const n of ["context/claude.jsonl", "files/map.png"]) f.add(n, z[n]);
@@ -173,6 +173,7 @@ try {
   ok("AF-shown", await seen(`document.querySelector('#threads .thread.on')?.dataset.thread === "${S.id}" && document.querySelectorAll("#log .user").length === 3`), "its chat is shown", await ev(who));
   ok("AF-marked", (await ev(`[...document.querySelectorAll("#log .user")].filter((x) => x.querySelector(".tag")?.textContent === "Someone else").length`)) === 3 && await seen(`!!document.querySelector("#log .user img")?.naturalWidth`), "each message there says that someone else wrote it, and its picture shows", await ev(text("#log")));
   ok("AF-reply-picture", await seen(`!!document.querySelector('#log .msg img[alt="plot"]')?.naturalWidth`, 3500) && !await ev(`!!document.querySelector('#log .msg img[alt="unrelated"]')?.naturalWidth`), "the answer shows its own picture, only from the file", await ev(text("#log")));
+  ok("AF-reply-tags", /The answer in hilbert_<d>\.txt\./.test(await ev(text("#log"))), "…and a word in angle brackets as it was written", await ev(text("#log")));
   await menuOf(S.id); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg} .clq-tick")`); await press("Export"); await until(`/Downloaded /.test(${D})`);
   const copy = await landed(), again = await unzip(copy), files = Object.keys(again).filter((n) => n.startsWith("files/"));
   ok("AF-reply-copy", files.length === 2 && files.some((n) => again[n].equals(PNG)) && again["files/plot.png"]?.equals(plot) && again["log.jsonl"].includes("![plot](agentfile:files/plot.png)"), "For me keeps both pictures and their places, leaving an unrelated file alone", files);
