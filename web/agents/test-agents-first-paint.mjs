@@ -370,16 +370,17 @@ try {
     ok("FP-home-visit", v.length > 3 && v[0].at.start.some((x) => /^Explore in 3D/.test(x[0])) && vs.same, "a first visit: the same", vs.was);
     await seed(A, [], { "sb-hosts-preview": "1" });
     const w = await reload(A, { path: "/agents/?ui=next" }), ws = still(w, (f) => f.at.start);
-    ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same, "…with Connect a computer among them, where the page offers it", ws.was);
+    const words = await A.ev(`document.querySelector("#sb-hosts-home").textContent`);
+    ok("FP-home-host", w.length > 3 && w[0].at.start.some((x) => x[0] === "sb-hosts-home") && ws.same && words === "Connect a computer", "…with Connect a computer among them, where the page offers it", [words, ws.was]);
     // (a build that names this site's installer has it written into the page: web/build.ts)
     const kept = [{ urlPattern: "*/agents/agents*.js*" }, { urlPattern: "*/sagebrush-math.js*" }, { urlPattern: "*/katex.min.css*" }, { urlPattern: "*KaTeX_*" }, { urlPattern: "*/api/share/me*" }, { urlPattern: "*/auth/logout*" }];
-    let built = "";
-    A.page = (html) => html.replace(/(id="sb-hosts-home" data-at=")([^"]*)"/, (_, a, sites) => { built = sites; return `${a}example.org ${new URL(origin).hostname}"`; });
+    let built = "", says = "";
+    A.page = (html) => (says = /id="sb-hosts-home"[^>]*>([^<]*)</.exec(html)?.[1] ?? "", html).replace(/(id="sb-hosts-home" data-at=")([^"]*)"/, (_, a, sites) => { built = sites; return `${a}example.org ${new URL(origin).hostname}"`; });
     await seed(A, [], {});
     await A.send("Fetch.enable", { patterns: [...kept, { urlPattern: "*/agents/?ui=next", resourceType: "Document" }] });
     const x = await reload(A, { path: "/agents/?ui=next" });
     await A.send("Fetch.enable", { patterns: kept });
-    ok("FP-home-site", x[0].at.start.some((e) => e[0] === "sb-hosts-home") && !v[0].at.start.some((e) => e[0] === "sb-hosts-home"), "…or where the build says the site has a host's installer, and nowhere else", { built, was: x[0].at.start.map((e) => e[0]) });
+    ok("FP-home-site", x[0].at.start.some((e) => e[0] === "sb-hosts-home") && !v[0].at.start.some((e) => e[0] === "sb-hosts-home") && says === "Connect a computer", "…or where the build says the site has a host's installer, and nowhere else, in the same words", { built, says, was: x[0].at.start.map((e) => e[0]) });
     // (a build without the 3D view says so in the page: its buttons never shown before the page's script is there)
     let had3d = null;
     A.page = (html) => html.replace(/(<section id="home" data-3d=")([^"]*)"/, (_, a, sites) => { had3d = sites; return `${a}"`; });
