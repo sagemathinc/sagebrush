@@ -156,6 +156,9 @@
   /* (the agents waiting for the person, over the chats) */
   #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: light-dark(#b45309, #dc8655); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }
   #threads .asks-h .tcaret { color: inherit; }
+  /* (in sight also while the list is scrolled: somebody waits) */
+  #threads .asks-h { position: sticky; top: 0; z-index: 1; background: var(--side); } #threads:has(.asks-h) { scroll-padding-top: 30px; }
+  #threads .thost-off { flex: none; padding: 0 6px; font-size: 12px; font-weight: 400; } #host-off { max-width: 760px; margin: 0 auto 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
   #threads .asks-n { margin-left: 4px; min-width: 17px; padding: 0 5px; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; line-height: 17px; text-align: center; }
   #threads .asks-row { flex: none; display: flex; flex-direction: column; border: 0; border-left: 3px solid light-dark(#e5b567, #714f0d); border-radius: 0 7px 7px 0; background: none; font: inherit; text-align: left; padding: 4px 8px; margin: 1px 0 1px 9px; cursor: pointer; min-width: 0; }
   #threads .asks-row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1568,6 +1571,7 @@
       <!-- (the agent's bar, where the composer's footer row isn't shown (a task's view): a row above the composer; empty,
            and so of no height, otherwise. The footer's slot is numbered higher, so it wins wherever it shows) -->
       <div data-sbag-slot="1"></div>
+      <p id="host-off" hidden></p>
       <div class="composer">
         <div id="editor"></div>
         <!-- (the attach hint: the + button's tooltip and screen readers' words; not a line of its own) -->

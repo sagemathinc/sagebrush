@@ -249,6 +249,8 @@ try {
   ok("HC-off", await seen(`!document.querySelector("#threads .thost .conn.on") && /Renamed there/.test(${side}) && /hello host/.test(${log}) && /not connected/.test(${who})`, 15000), "the host stopped: its section and this chat stay, said as not connected", { side: await ev(side), who: await ev(who) });
   ok("HC-told-off", await seen(`${told}.endsWith("lab box: not connected.")`, 3000), "…and a screen reader is told so", await ev(told));
   ok("HC-box-off", await seen(`${hint} === "Message Claude Code on lab box (not connected)…"`, 5000), "…and that it isn't connected", await ev(hint));
+  const offs = `[document.querySelector("#host-off").innerText, document.querySelector("#threads .thost .thost-off")?.innerText ?? "", !!document.querySelector("#threads .thost .tcount")].join("|")`;
+  ok("HC-off-says", await seen(`${offs} === "Not connected: lab box may be off, or its host program not running.|offline|false"`, 8000), "…why is said above the box, and the list says offline by its name", await ev(offs));
   await sleep(100); cut.push(await ev(clipped));
   await wideBox("150px"); await sleep(300); cut.push(await ev(clipped));
   await wideBox("");
@@ -265,6 +267,7 @@ try {
   await new Promise((r) => mute.close(r));
   H = startHost({ ...hostOpts, port: hostPort });
   await box(); await enter();
+  ok("HC-off-gone", await seen(`${offs} === "||true"`, 25000), "connected again: neither is said any more", await ev(offs));
   ok("HC-again", await seen(`${turns(5)} && /while away/.test(${log})`, 25000), "started again: the same text goes, once", await ev(log));
   ok("HC-once", (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "while away").length === 1, "…and the host has it once");
   ok("HC-told-back", await seen(`/Claude Code answered\\.$/.test(${told})`, 3000), "…and a screen reader is told of the answer", await ev(told));

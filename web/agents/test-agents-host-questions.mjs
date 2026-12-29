@@ -210,6 +210,16 @@ try {
   await ev(`(() => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" })); document.querySelector(${JSON.stringify(ask("q2") + " .ask-ed")}).dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: d })); return true; })()`);
   ok("HQ-file", (await seen(`/Attachments\\/shot.png/.test(document.querySelector(${JSON.stringify(ask("q2") + " textarea")})?.value ?? ${text(ask("q2") + " .ask-ed")})`, 8000)) && !(await ev(`/shot.png/.test(${text("#editor")})`)), "a file dropped on an answer is saved on the host, its path in that answer", await ev(text(ask("q2"))));
 
+  // ---- a list that is scrolled: that somebody waits stays in sight, and a press there shows who
+  {
+    const kept = await ev(`(() => { const l = document.querySelector("#threads"), was = l.style.cssText; l.style.cssText = "max-height: 90px; flex: none"; l.scrollTop = 1000; return was; })()`);
+    const where = `(() => { const l = document.querySelector("#threads"), h = l.querySelector(".asks-h").getBoundingClientRect(), r = l.querySelector(".asks-row").getBoundingClientRect(), b = l.getBoundingClientRect(); return [l.scrollTop > 0, document.elementFromPoint(h.x + h.width / 2, h.y + h.height / 2)?.closest(".asks-h") !== null && Math.abs(h.top - b.top) < 3, r.top >= h.bottom - 1].join(); })()`;
+    ok("HQ-stays", await seen(`${where} === "true,true,false"`, 3000), "the list scrolled down: that somebody waits is still said at its top", await ev(where));
+    await click("#threads .asks-h");
+    ok("HQ-stays-press", await seen(`${where} === "false,true,true"`, 3000), "…a press there shows who asks", await ev(where));
+    await ev(`(document.querySelector("#threads").style.cssText = ${JSON.stringify(kept)}, true)`);
+  }
+
   // ---- the host away: kept, and sent once when it's back
   const port0 = H.transport.loopbackPort;
   H.stop();

@@ -363,7 +363,9 @@ export function renderSidebar() {
       const more = pid || uiNext() || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? (emptyProject(pid, hosts) ? "About, rename, sort or remove this project" : "About, rename or sort this project") : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
       if (more) { more.setAttribute("aria-label", `More for ${s.name}`); more.onclick = () => (pid ? projectMenu(pid, more) : sectionMenu(s.key, more, (item) => sortItem(s.key, item))); }
-      head.append(caret, name, ...(marks ? [marks] : []), ...waits, ...(upd ? [upd] : []), ...(busy ? [busy] : []), ...(s.count ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length || sections.some((x) => orderOf(x.key)) ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
+      // (in place of how many it has: none of them can be asked anything now)
+      const gone = hosts.find((h) => h.id === id)?.state === "off" ? Object.assign(document.createElement("small"), { className: "thost-off", textContent: "offline" }) : null;
+      head.append(caret, name, ...(marks ? [marks] : []), ...waits, ...(upd ? [upd] : []), ...(gone ? [gone] : []), ...(busy && !gone ? [busy] : []), ...(s.count && !gone ? [Object.assign(document.createElement("span"), { className: "tcount", textContent: String(s.count), title: `${s.count} ${s.count === 1 ? "agent" : "agents"}` })] : []), ...(more ? [more] : groups.length || sections.some((x) => orderOf(x.key)) ? [Object.assign(document.createElement("span"), { className: "tmore-room" })] : []), add);
       head.ondragstart = (e) => { e.dataTransfer?.setData("text/sb-section", s.key); head.classList.add("dragging"); };
       head.ondragend = () => head.classList.remove("dragging");
       const takes = (e: DragEvent) => !!e.dataTransfer?.types.includes("text/sb-section");
@@ -407,7 +409,8 @@ export function renderSidebar() {
     const head = Object.assign(document.createElement("button"), { type: "button", className: "asks-h" + (l.some((x) => x.h.linked) ? "" : " off"), title: "Agents that asked you something, or can't go on without you" });
     head.setAttribute("aria-expanded", String(!shut));
     head.append(Object.assign(document.createElement("span"), { className: "tcaret", textContent: shut ? "▸" : "▾" }), "Waiting for you", Object.assign(document.createElement("span"), { className: "asks-n", textContent: String(n) }));
-    head.onclick = () => fold("asks");
+    // (it stays at the top of a list that is scrolled: pressed there, it shows who asks)
+    head.onclick = () => { if (!shut && head.nextElementSibling!.getBoundingClientRect().top < head.getBoundingClientRect().bottom - 1) list.scrollTop = 0; else fold("asks"); };
     list.append(head);
     if (!shut) for (const { h, c, q } of l) {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") + (h.linked ? "" : " off") });
