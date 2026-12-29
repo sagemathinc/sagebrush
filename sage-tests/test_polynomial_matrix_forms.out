@@ -3438,9 +3438,9 @@ QQ[t] 8 echelon_form | [5] in Univariate Polynomial Ring in t over Rational Fiel
 QQ[t] 8 P | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
 QQ[t] 8 L | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
 QQ[t] 8 U | [5] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
-QQ[t] 8 smith_form | [5] in Univariate Polynomial Ring in t over Rational Field
+QQ[t] 8 smith_form | [1] in Univariate Polynomial Ring in t over Rational Field
 True True True [True, True]
-QQ[t] 8 elementary_divisors | [5]
+QQ[t] 8 elementary_divisors | [1]
 QQ[t] 8 eigenvectors_right [(5, [[1]], 1)] True
 QQ[t] 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Univariate Polynomial Ring in t over Rational Field
 QQ[t] 9 minpoly | x^2 - 4*x + 4 in Univariate Polynomial Ring in t over Rational Field
@@ -3634,9 +3634,9 @@ QQ[X,Y] 8 echelon_form | [1] in Multivariate Polynomial Ring in X, Y over Ration
 QQ[X,Y] 8 P | [1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
 QQ[X,Y] 8 L | [1] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
 QQ[X,Y] 8 U | [5] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
-QQ[X,Y] 8 smith_form | [5] in Multivariate Polynomial Ring in X, Y over Rational Field
+QQ[X,Y] 8 smith_form | [1] in Multivariate Polynomial Ring in X, Y over Rational Field
 True True True [True, True]
-QQ[X,Y] 8 elementary_divisors | [5]
+QQ[X,Y] 8 elementary_divisors | [1]
 QQ[X,Y] 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Multivariate Polynomial Ring in X, Y over Rational Field
 QQ[X,Y] 9 jordan_form | [2 1|0] / [0 2|0] / [---+-] / [0 0|2] in Fraction Field of Multivariate Polynomial Ring in X, Y over Rational Field
 QQ[X,Y] 9 hermite_form | [2 1 0] / [0 2 0] / [0 0 2] in Multivariate Polynomial Ring in X, Y over Rational Field
@@ -3757,9 +3757,9 @@ K[p] 8 echelon_form | [5] in Univariate Polynomial Ring in p over Number Field i
 K[p] 8 P | [1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
 K[p] 8 L | [1] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
 K[p] 8 U | [5] in Fraction Field of Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
-K[p] 8 smith_form | [5] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
+K[p] 8 smith_form | [1] in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
 True True True [True, True]
-K[p] 8 elementary_divisors | [5]
+K[p] 8 elementary_divisors | [1]
 K[p] 8 eigenvectors_right [(5, [[1]], 1)] True
 K[p] 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
 K[p] 9 minpoly | x^2 - 4*x + 4 in Univariate Polynomial Ring in p over Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?
@@ -3885,9 +3885,9 @@ GF(7)[g] 8 echelon_form | [5] in Univariate Polynomial Ring in g over Finite Fie
 GF(7)[g] 8 P | [1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
 GF(7)[g] 8 L | [1] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
 GF(7)[g] 8 U | [5] in Fraction Field of Univariate Polynomial Ring in g over Finite Field of size 7
-GF(7)[g] 8 smith_form | [5] in Univariate Polynomial Ring in g over Finite Field of size 7
+GF(7)[g] 8 smith_form | [1] in Univariate Polynomial Ring in g over Finite Field of size 7
 True True True [True, True]
-GF(7)[g] 8 elementary_divisors | [5]
+GF(7)[g] 8 elementary_divisors | [1]
 GF(7)[g] 8 eigenvectors_right [(5, [[1]], 1)] True
 GF(7)[g] 9 charpoly | x^3 + x^2 + 5*x + 6 in Univariate Polynomial Ring in g over Finite Field of size 7
 GF(7)[g] 9 minpoly | x^2 + 3*x + 4 in Univariate Polynomial Ring in g over Finite Field of size 7
@@ -4013,9 +4013,9 @@ QQ(t) 8 echelon_form | [1] in Fraction Field of Univariate Polynomial Ring in t 
 QQ(t) 8 P | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
 QQ(t) 8 L | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
 QQ(t) 8 U | [5] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
-QQ(t) 8 smith_form | [5] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
+QQ(t) 8 smith_form | [1] in Fraction Field of Univariate Polynomial Ring in t over Rational Field
 True True True [True, True]
-QQ(t) 8 elementary_divisors | [5]
+QQ(t) 8 elementary_divisors | [1]
 QQ(t) 8 eigenvectors_right [(5, [[1]], 1)] True
 QQ(t) 9 charpoly | x^3 - 6*x^2 + 12*x - 8 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
 QQ(t) 9 minpoly | x^2 - 4*x + 4 in Fraction Field of Univariate Polynomial Ring in t over Rational Field
