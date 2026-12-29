@@ -1458,7 +1458,8 @@ function lineMenuOf(chat: string) {
 }
 function drawLineOf(chat: string) {
   const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), s = summaryOf(id);
-  if (!l || (!dr && !s)) return;
+  // (its choices aren't known yet: no other chat's line stays there meanwhile)
+  if (!l || (!dr && !s)) { const box = $("#agent-opts"); if (box.querySelector(":scope > .om-line") && !lineOf(box, chat)) { box.replaceChildren(); box.hidden = true; } return; }
   const c: Choice = dr ? dr.choice : { ...s! }, on = runsThere(l, c, id), open = c.agent === "open";
   const name = open && !l.open?.models.some((m) => m.id === c.model) ? (l.open ? "Choose a model" : "Open model") : on.model || "Default model";
   drawLine($("#agent-opts"), { chat, label: name, bits: [on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
