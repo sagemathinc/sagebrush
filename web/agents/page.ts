@@ -637,12 +637,11 @@ $("#ws-retry").onclick = async () => {
   b.setAttribute("aria-busy", "true");
   b.setAttribute("aria-disabled", "true");
   setText(b, "Retrying…");
+  let there = false;
   try {
     if ((await openWorkspace(true)) && workspace && !over) {
+      there = true;
       mountPairing(workspace);
-      // (the focused [Retry] was inside the message that just hid: focus goes to the next step, Connect Claude, unless
-      // a dialog (the pairing link's) has taken it)
-      if (document.activeElement === b || document.activeElement === document.body) $("#connect").focus();
     }
   } finally {
     retrying = false;
@@ -650,6 +649,10 @@ $("#ws-retry").onclick = async () => {
     b.removeAttribute("aria-disabled");
     setText(b, "Retry");
     renderHeader();
+    // (the focused [Retry] was inside the message that just hid: focus goes to the next step that is on the screen, once the
+    // header is as it stays: Connect Claude, the choice of an agent, New chat, or Home's own (a phone's list is closed, the
+    // section may be folded), unless a dialog (the pairing link's) has taken it)
+    if (there && (document.activeElement === b || document.activeElement === document.body)) ["#connect", "#who", "#new", '[data-home="chat"]'].map((q) => document.querySelector<HTMLElement>(q)).find((e) => e?.checkVisibility({ visibilityProperty: true }))?.focus();
   }
 };
 $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
