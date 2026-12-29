@@ -737,6 +737,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   async function handle(m: any) {
     const { id } = m;
     const { main, host } = await ready;
+    // (each request's own order of the import search, src/compile.ts searched: Python's only for a Python cell or check;
+    // a request runs to its end with no await, so none sees another's)
+    R.loader.plain = m.interact === undefined && (m.code !== undefined || m.evaluate !== undefined) && modeOf(m) === "python";
     // (each asked question's one answer: cancelled, failed, or its own)
     const ask = m.check !== undefined ? "check" : m.complete !== undefined ? "complete" : m.warm !== undefined ? "warm" : null;
     if (ask !== null) {
@@ -839,7 +842,6 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       // (the language's environment first: a failed or stopped load ends the
       // run there, its code not run, the correctness review's WARM-1; the load's time is the
       // interpreter's, not the cell's)
-      R.loader.plain = modeOf(m) === "python"; // (src/compile.ts searched)
       const mode = modeOf(m), wasLoaded = loaded.has(mode) || !LOAD[mode];
       const r = ensureMode(mode, main, host, id);
       modeReady = r === "ready";

@@ -1018,6 +1018,9 @@ R.loader.load = (name: string, from?: any) => {
     const isPackage = !absent && fileExists(pkg);
     // A negative listing skips both probes. A package wins over a sibling .py.
     if (R.loader.search && !isVirtual(d)) R.loader.search(resolvePath(process.cwd(), cwdPath(pathJoin(d, leaf))), isPackage);
+    // (outside plain Python the packages Sagebrush carries come with the library's files, before the program's folder)
+    const carried = !R.loader.plain && parts.length === 1 && d === libDir() ? packageModule(name, false) : null;
+    if (carried !== null) return execFile(carried[0], carried[1], name, /[\\/]__init__\.py$/.test(carried[1]));
     if (absent) continue;
     // (`import sagebrush` that finds the library's own file: the one module object the library has, libraryPackage)
     if (isPackage) return isLibraryPackageFile(name, pkg) ? libraryPackage(name.slice(PUBLIC_PACKAGE.length), name) : execPathFile(d, pkg, name, true);
@@ -1125,7 +1128,8 @@ R.loader.graded = (name: string, m: any) => {
 // package's files are read once, each checked against its pin, and imported
 // from those same bytes.  sys.path is searched first, so a user's own file of
 // the same name comes first, as it does over lib/: moving a module from lib/
-// to a package changes no import's result.  The files come from the
+// to a package changes no import's result (outside plain Python a package comes
+// right after lib/, R.loader.load).  The files come from the
 // directory SAGEBRUSH_PACKAGES, else the bundle's own copies, else the
 // repository's packages/.
 export const PKG_VIRTUAL = "/$pyjs/packages";

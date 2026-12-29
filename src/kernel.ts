@@ -622,7 +622,6 @@ export function kernelWorker(mode: Mode) {
     await initParser();
     const sys = R.importModule("sys");
     // (the folder first in a Python kernel only, as Python has it; else the library's files first: src/cli.ts)
-    R.loader.plain = mode === "python";
     R.loader.folder = process.cwd();
     sys.path.push(...(mode === "python" ? [process.cwd(), libDir()] : [libDir(), process.cwd()]));
     // (the kernel's package set, which the main thread fetched and checked)
@@ -671,6 +670,8 @@ export function kernelWorker(mode: Mode) {
   const moduleNames = () => [...R.builtinModuleNames(), ...Object.keys((globalThis as any).__PYJS_LIB__ ?? {}).map((k: string) => k.split("/")[0].replace(/\.py$/, "")), ...packageModuleNames()];
   port.on("message", async (m: any) => {
     const { main, host } = await ready;
+    // (Python's order of the import search only for a Python cell, not a check or a completion: src/compile.ts searched)
+    R.loader.plain = mode === "python" && m.check === undefined && m.complete === undefined;
     if (m.check !== undefined) {
       port.postMessage({ id: m.id, more: mode === "r" ? rillIsIncomplete(m.check) : needsMore(ipythonCleanup(m.check), { sage: mode === "sage" }) });
       return;
