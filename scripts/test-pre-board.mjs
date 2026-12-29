@@ -79,9 +79,10 @@ const clauses = (x) => x.replace(/^\$\{\{|\}\}$/g, "").replace("(github.reposito
 for (const name of JOBS) {
   const steps = bare(w.jobs[name].steps), want = meant(name);
   if (readsList.includes(name)) {
-    assert.deepEqual([steps[0].uses, steps[0].with?.["fetch-depth"], steps[1].name], [want[0].uses, 2, QUARANTINE], `${name}: master's list is read first, from a checkout that has the first parent`);
-    steps.splice(1, 1);
-    want[0].with = { ...want[0].with, "fetch-depth": 2 };
+    // (steps[0]: what stops a checkout that hangs)
+    assert.deepEqual([steps[1].uses, steps[1].with?.["fetch-depth"], steps[2].name], [want[1].uses, 2, QUARANTINE], `${name}: master's list is read first, from a checkout that has the first parent`);
+    steps.splice(2, 1);
+    want[1].with = { ...want[1].with, "fetch-depth": 2 };
   }
   // (wasm-modules needs changes alone and has the usual condition of a job that does)
   const extra = name === "wasm-modules" ? ["!cancelled()", "needs.changes.result == 'success'"] : [];
@@ -150,7 +151,7 @@ try {
   const merge = git("commit-tree", `${own}^{tree}`, "-p", base, "-p", own, "-m", "merge");
   for (const name of readsList) {
     writeFileSync(env, "");
-    const q = run(w.jobs[name].steps[1].run, merge, { RUNNER_TEMP: tmp, GITHUB_ENV: env });
+    const q = run(w.jobs[name].steps[2].run, merge, { RUNNER_TEMP: tmp, GITHUB_ENV: env });
     assert.equal(q.status, 0, q.stderr);
     const [, file] = /^SB_QUARANTINE_LIST=(.+)$/m.exec(readFileSync(env, "utf8"));
     assert.equal(readFileSync(file, "utf8"), "[]\n", `${name}: master's list`);
