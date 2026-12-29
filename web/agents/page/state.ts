@@ -101,7 +101,7 @@ export type HostAgents = {
   waiting(id: string, message: import("../../workspace/agent-chat/events").UserEntry): import("../../workspace/agent-chat/view").Unsent["update"];
   remote(t: { id: string }): import("../../workspace/agent-chat/session").RemoteChat | null;
   /** its agent and host in words, for the header, the composer and Stop, and how the host is reached */
-  label(id: string): { agent: string; /** what it lacks there ("not installed here"), else "" */ lacks: string; model: string; /** its thinking level, if known */ effort: string; /** the words of these its host is still to say: their room is kept */ rest: string; /** …it didn't in time: they aren't waited for */ late: boolean; host: string; state: "on" | "wait" | ""; words: string } | null;
+  label(id: string): { agent: string; /** what it lacks there ("not installed here"), else "" */ lacks: string; /** it lacks a sign-in, and this one can be signed in from here */ signIn?: { agent: "claude" | "codex"; id: string }; model: string; /** its thinking level, if known */ effort: string; /** the words of these its host is still to say: their room is kept */ rest: string; /** …it didn't in time: they aren't waited for */ late: boolean; host: string; state: "on" | "wait" | ""; words: string } | null;
   /** a file or folder was moved: the files open beside each chat of the hosts follow it (`f`: a chat's, true if one did),
    *  those of chats kept in this browser and not opened yet too (`shut`: nothing of theirs is on the page) */
   follow(path: string, f: (t: import("../../workspace/agent-chat/events").Thread, shut?: true) => boolean, liveOnly?: boolean): Promise<void>;

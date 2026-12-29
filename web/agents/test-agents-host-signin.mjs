@@ -108,9 +108,22 @@ try {
   // (what a click there would reach: a dialog over it would take it)
   const reached = () => seen(`(() => { const r = ${D}?.querySelector('.ht-body:not([hidden])')?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#host-term'); })()`);
 
+  // ---- a chat with nothing in it yet: said before anything is written, with the way to it; and in its settings
+  // (pressed once it stays where it is: a message just drawn still moves what's under it)
+  const at = (sel) => ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const real = async (sel) => { let p = await at(sel); for (let i = 0; i < 20; i++) { await sleep(150); const q = await at(sel), same = q.x === p.x && q.y === p.y; p = q; if (same) break; } for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 }); };
+  const c0 = H.chats.create("claude").id;
+  await go(`${origin}/agents/?speed=20&chat=${c0}`);
+  await until(`/not signed in/.test(document.querySelector("#who").innerText)`, 15000);
+  const start = `document.querySelector("#empty-start")`, inStart = `[...${start}.querySelectorAll("button")].find((b) => b.offsetParent)`;
+  ok("HS-new-says", await seen(`${start}.offsetParent && ${start}.innerText === "Claude Code isn't signed in on lab box. Sign in"`, 5000) && await ev(`!document.querySelector("#who .conn.on")`), "a chat with nothing in it yet, whose program isn't signed in, says so, with no green dot", await ev(`[${start}.innerText, document.querySelector("#who").innerHTML]`));
+  await real(inStart);
+  ok("HS-new-opens", await has(/Paste the code:/, 15000), "…its Sign in opens the program's own sign-in", await ev(text));
+  await more("Stop the sign-in"); for (let i = 0; i < 100 && H.terms.list({ key: "" }).length; i++) await sleep(50);
+
   // ---- a chat with it before that
   const c = H.chats.create("claude").id, log = `document.querySelector("#log").innerText`, inLog = (words) => `[...document.querySelectorAll("#log button")].find((b) => b.textContent === ${JSON.stringify(words)})`;
-  const real = async (sel) => { const p = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...p, button: "left", clickCount: 1 }); };
+
   H.chats.send(c, { id: "s1", text: "words that wait" });
   await go(`${origin}/agents/?speed=20&chat=${c}`);
   const SAYS = "Claude Code isn't signed in on lab box. Your message waits until it is.";
@@ -122,6 +135,12 @@ try {
   await line("good");
   ok("HS-done", await seen(`/^Signed in\\./.test(${said})`), "the code pasted: it says so", await ev(said));
   ok("HS-chat-goes-on", await seen(`/stub reply to: words that wait/.test(${log})`) && await ev(`!${inLog("Sign in")} && !${log}.includes("waits until")`), "…and the chat's message runs by itself", await ev(log));
+  // (in that chat it's gone, and the settings say whose it is)
+  await go(`${origin}/agents/?speed=20&chat=${c0}`);
+  ok("HS-new-in", await seen(`!${start}.offsetParent && !!document.querySelector("#who .conn.on") && !document.querySelector("#log .turn")`, 8000), "signed in: that chat says nothing of it, its dot green", await ev(`document.querySelector("#who").innerHTML`));
+  await press(`document.querySelector("#who")`); await until(`!!document.querySelector("dialog.host-chat-dlg")`, 5000);
+  ok("HS-settings-who", await seen(`document.querySelector("dialog.host-chat-dlg .hcs-who")?.textContent === "Runs as person@example.com, max."`, 5000), "…and its settings say which account it runs as", await ev(`document.querySelector("dialog.host-chat-dlg").innerText`));
+  await press(btn("Cancel", `document.querySelector("dialog.host-chat-dlg")`));
   await page();
   ok("HS-who", await seen(`/person@example\\.com, max/.test(${row("claude/default")})`) && existsSync(join(own, "secret")), "the host's list says who, without being asked again", await ev(row("claude/default")));
 

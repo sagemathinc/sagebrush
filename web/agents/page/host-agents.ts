@@ -1001,6 +1001,10 @@ function keepChoice(host: string, { mode: _, folder: __, kept: ___, install: ___
 const thereOf = (l: Live): There => { const f = factsOf(l.link); return { program: (a) => f.program(a), models: l.open?.models ?? null }; };
 /** How what's chosen stands on its host: ready, or what it lacks. */
 const standing = (l: Live | undefined, c: { agent: AgentKind; model?: string }): Standing => (l ? standingOf(thereOf(l), c) : { lacks: null });
+/** Whose sign-in Claude Code or Codex has there: the account, or how many there are to run on; "" when none, or not known. */
+const signedAs = (l: Live | undefined, agent: AgentKind): string => { const its = l && agent !== "open" ? factsOf(l.link).program(agent)?.accounts.filter((a) => a.signedIn) ?? [] : []; return its.length > 1 ? `${its.length} accounts` : its[0]?.who ?? ""; };
+/** …and which one to sign in, when it's there and none is (one that the host itself can't sign in: undefined). */
+const toSignIn = (l: Live | undefined, agent: AgentKind) => { const p = l && agent !== "open" && standing(l, { agent }).lacks === "sign-in" ? factsOf(l.link).program(agent) : null; return p?.managed && hooks.hostSignIn ? { agent: p.agent, id: p.accounts[0].id } : undefined; };
 const offer = (l: Live | undefined): Choice => (l ? offerOf(thereOf(l), lastChoice(l.record.id), l.chats.chats) : { agent: "claude" });
 /** The new chats the person hasn't chosen for: what they're offered, as their hosts say what is ready there. Said once, it
  *  stays as they write, and with nothing written for as long as it can answer; a chat's first message goes to what is shown then. */
@@ -1468,7 +1472,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   /** what it offers is still asked for; and what of it these rows were drawn with */
   let asked = !on || !l.models?.codex.models.length, drawn = "";
   /** Claude Code and Codex as they stand there (an open model says what it lacks itself, below) */
-  const thereNow = () => (["claude", "codex"] as const).map((agent) => standing(l, { agent }));
+  const thereNow = () => (["claude", "codex"] as const).map((agent) => [standing(l, { agent }), signedAs(l, agent)]);
   /** what's left on the key of the open model shown: asked for, and how that went */
   let credit: { id: string; asked: Asked } | undefined;
   const draw = (pressed?: string) => {
@@ -1490,6 +1494,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
       ...(offered.length ? [pick("Model", its, c.agent !== "codex" ? c.model ?? normal : rowOf(c.model, normal), (v) => { c.model = v || undefined; if (c.effort && l.models && !effortsOf(l, c.agent, v).includes(c.effort)) c.effort = undefined; })] : open ? [] : [still("Model", its)]),
       ...(eff.length ? [pick("Thinking", rows(eff.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default"), rowOf(c.effort, level), (v) => { c.effort = v || undefined; })] : open ? [] : [still("Thinking", [{ v: "", t: unsaid ? "Default" : "None to choose" }])]),
       ...(open && l.open ? modelPart({ call: l.call, host: l.record.name, on: !!l.link.client, open: l.open, id: c.model, may, tick: (k, on, at) => { may = { ...may, [k]: on }; no = ""; draw(at); }, done, add: (other) => void add(other), asked: credit?.id === c.model ? credit?.asked : undefined }) : []),
+      ...(signedAs(l, c.agent) ? [el("p", { className: "muted small hcs-who", textContent: `Runs as ${signedAs(l, c.agent)}.` })] : toSignIn(l, c.agent) ? [el("p", { className: "small hcs-who" }, `${AGENT_NAMES[c.agent]} isn't signed in on ${l.record.name}. `, el("button", { type: "button", textContent: "Sign in", onclick: () => { d.close(); hooks.hostSignIn?.(l.record, toSignIn(l, c.agent)!, () => {}); } }))] : []),
       ...(size ? [el("p", { className: "muted small hcs-size", textContent: `${AGENT_NAMES[c.agent]} isn't on ${l.record.name} yet. Your first message to it installs it: a download of ${megabytes(size)}.` })] : []),
       // (said here, not in the page behind: this covers it, on a phone all of it)
       ...(no ? [el("p", { className: "small hcs-warn hcs-no", textContent: no })] : []),
@@ -1767,7 +1772,7 @@ const hostAgents: import("./state").HostAgents = {
     const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return null;
     const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort }, at = stateOf(l), on = runsThere(l, c, id), rest = restOf(l, c, on);
-    return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", lacks: lackWords(standing(l, c)), model: on.model, effort: rest && !on.model && l.room !== undefined ? "" : on.effort, rest, late: l.room === undefined, host: l.record.name, state: at === "off" ? "" : at, words: words(l) };
+    return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", lacks: lackWords(standing(l, c)), signIn: toSignIn(l, c.agent), model: on.model, effort: rest && !on.model && l.room !== undefined ? "" : on.effort, rest, late: l.room === undefined, host: l.record.name, state: at === "off" ? "" : at, words: words(l) };
   },
   awaited,
   unread(id) {
