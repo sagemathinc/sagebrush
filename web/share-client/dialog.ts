@@ -229,6 +229,8 @@ export function createShareDialog(h: ShareDialogHost) {
         if (me === authorOpen && !titleIn.dataset.typed && untouched && typeof c?.manifest?.title === "string" && c.manifest.title) { titleIn.value = c.manifest.title; titleIn.dataset.published = "1"; }
       }, () => {});
     }
+    // (not to be pressed before the files are listed: there's nothing yet to publish. The list's first drawing lets it be)
+    if (!picker.selection) btn.disabled = true;
     await picker.open("Share");
     // (the summary once the page has set the title: the notebook's name, or the published title read back)
     setTimeout(summarize, 0);

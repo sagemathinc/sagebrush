@@ -76,8 +76,10 @@ try {
   await P.ev(`fetch("/auth/dev", { method: "POST", headers: { "content-type": "application/json" }, body: ${J(J({ token: "dev-token", account_id: A }))} }).then((r) => r.status)`);
   await load(P);
   await show(P, "First.ipynb");
+  await P.ev(`(window.__early = null, new MutationObserver((_, o) => { const f = document.querySelector("#sharedlg[open] #shareform"); if (f && !f.hidden) { o.disconnect(); window.__early = document.querySelector("#shareupload").disabled; } }).observe(document.documentElement, { subtree: true, attributes: true, childList: true }), true)`);
   await share(P);
   await P.until(`${text("#sharestate")} !== "Checking…"`, 15000).catch(() => {});
+  ok("SA-not-yet", (await P.ev("window.__early")) === true && await P.until(`!${DLG}.querySelector("#shareupload").disabled`, 15000).then(() => true, () => false), "Publish link can't be pressed before the files are listed, when a press would do nothing, and can after", await P.ev("window.__early"));
   ok("SA-unpublished", (await P.ev(text("#sharestate"))) === "Not published yet" && (await P.ev(`${DLG}.querySelector("#sharetitlein").value`)) === "First" && (await collections()) === 0, "signed in: not published, and nothing sent by opening it", await P.ev(`${DLG}.innerText`));
   await P.until(`/its code wasn't analyzed/.test(${DLG}.innerText)`, 15000).catch(() => {});
   const seenShut = await P.ev(`${DLG}.innerText`), seenOpen = await P.ev(`(${DLG}.querySelector("#shareopts").open = true, ${DLG}.querySelector("#shareaddfiles").click(), ${DLG}.innerText)`);
