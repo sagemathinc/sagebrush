@@ -1223,7 +1223,9 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   mkdirSync(join(DIST, "agents", "connect"), { recursive: true });
   // (its Copy buttons' script, connect/copy.js, a file of the site's own: the page has no inline script; and the full
   //  reference for agents, connect.md, the long text the page's boxes stand on)
-  for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect/copy.js", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
+  for (const f of ["index.html", "chats-early.js", "connect/index.html", "connect.md"]) copyFileSync(join(here, "agents", f), join(DIST, "agents", f));
+  const copy = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "connect", "copy.js")], outdir: join(DIST, "agents", "connect"), target: "browser", format: "iife", minify: true });
+  if (!copy.success) { for (const l of copy.logs) console.error(l); process.exit(1); }
   // (the page's first scripts, small, put into it: they wait for no request; their hashes are in the page's policy, csp.ts)
   {
     const page = join(DIST, "agents", "index.html");
