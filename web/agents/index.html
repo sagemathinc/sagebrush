@@ -125,6 +125,7 @@
   #threads .thost .thread-more { flex: none; box-sizing: border-box; width: 29px; opacity: 0; border: 0; background: none; cursor: pointer; padding: 3px 0; text-align: center; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
   /* A closed project window can return focus to ⋯ even with the pointer away. */
   #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { opacity: 1; }
+  @media (hover: none), (pointer: coarse) { #threads .thost .thread-more { opacity: 1; } }
   #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
   /* (as wide as the most it can say, also when it says nothing: data-most) */
   #threads .truns { flex: none; margin: 0 -3px 0 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); } #threads .truns::after { content: attr(data-most) " of"; display: block; height: 0; padding-left: 12px; visibility: hidden; } #threads .truns i { font-style: normal; white-space: pre; }
@@ -708,6 +709,16 @@
     .nb-artifact .sbnb .cell .head button, .nb-artifact .sbnb .cell .head select { padding: 1px 5px; }
     .nb-artifact .sbnb .cell .adder button { padding: 1px 8px; }
   }
+  /* (under a finger, a cell's toolbar in the room above its cell, there for every cell: over the code it hid what is read
+     and tapped there; and nothing moves as another cell is chosen, nor while the notebook can only be read, its computer away.
+     Also for a phone on its side) */
+  @media (pointer: coarse) { @container sbnb-pane (max-width: 900px) {
+    .nb-artifact .sbnb .cell { padding-top: 21px; }
+    .nb-artifact .sbnb .cell .head { box-sizing: border-box; height: 28px; top: -8px; padding: 1px; }
+    .nb-artifact .sbnb .cell .head :is(button, select) { box-sizing: border-box; height: 24px; }
+    /* (its arrow drawn here: Safari's own chooser cuts its word off at this height) */
+    .nb-artifact .sbnb .cell .head select { appearance: none; padding: 0 20px 0 7px; line-height: 24px; background: linear-gradient(45deg, #0000 50%, currentColor 50%) right 10px center / 5px 5px no-repeat, linear-gradient(-45deg, #0000 50%, currentColor 50%) right 5px center / 5px 5px no-repeat; }
+  } }
   /* (the label spans the cell's grid, the gutter and the code: in the gutter column alone it squeezed the code, BAC-1) */
   .nb-written { grid-column: 2; font-size: 13px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
   .nb-agent-mark { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); margin: 0 0 2px var(--gutter, 44px); }

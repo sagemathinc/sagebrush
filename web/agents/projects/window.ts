@@ -24,7 +24,7 @@ export function openWindow(id: string, P: Parts) {
   const { activity, localActivity, agentsIn, coordinatorOf, openModel, worksWith, coordinate, dialog, nameAgent, rename, calledTag, projectNames, leadSign, openMemoryWindow, showChat, isRunning } = P;
   const d = dialog(calledTag(id)), head = d.querySelector("h3")!, button = (textContent: string, onclick: () => void, className = "") => el("button", { type: "button", textContent, onclick, className });
   d.classList.add("host-page-dlg", "project-page");
-  const list = el("div", { className: "pp-list" }), none = el("p", { className: "muted", textContent: "No agents yet. Drag one here in the chat list, or start a new chat." }), count = el("span", { className: "hp-v" });
+  const list = el("div", { className: "pp-list" }), none = el("p", { className: "muted", textContent: `No agents yet. ${matchMedia("(hover: none), (pointer: coarse)").matches ? "Put one here from its ⋯ menu in the chat list" : "Drag one here in the chat list"}, or start a new chat.` }), count = el("span", { className: "hp-v" });
   const rows = new Map<string, { box: HTMLElement; el: HTMLElement; now: HTMLElement; line: HTMLElement; name: HTMLElement; as: HTMLElement; at: HTMLElement; said: string; called: string }>();
   /** One agent's line: its chat's name, what others call it, its computer, and how it is. A press shows its chat. */
   function row(a: Agent, lead?: string) {
