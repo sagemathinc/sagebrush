@@ -116,7 +116,7 @@ await rig("agents-project-drag", async (K) => {
     // (without a computer: with one, the page's own first chat isn't the one shown, and + makes another)
     await A.P.navigate(`${A.origin}/agents/?ui=next&speed=20&chat`); await A.P.until(`!!document.querySelector("#threads .thread.on") && document.querySelector("#new-project")?.checkVisibility()`);
     await A.press("#new-project"); await A.P.until(`!!document.querySelector("dialog.project-dlg[open] input")`);
-    ok(await A.P.ev(`document.querySelector("dialog.project-dlg[open]").innerText.includes("Agents in a project can write to each other.")`), "a new project says what it lets agents do");
+    ok(await A.P.ev(`document.querySelector("dialog.project-dlg[open]").innerText.includes("A project groups chats. Agents in the same project can write to each other.")`), "a new project says what it lets agents do");
     await A.P.send("Input.insertText", { text: "Fresh" }); await A.press("dialog.project-dlg[open] .row .primary");
     const FRESH = `[...document.querySelectorAll("#threads .thost")].find((x) => x.querySelector(".thost-name").textContent === "Fresh")`;
     await A.P.until(`!!${FRESH}`); await A.P.ev(`(${FRESH}.querySelector(".tnew-host").click(), true)`);

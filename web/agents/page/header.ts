@@ -11,7 +11,7 @@ import { hostsOffered } from "./hosts";
 import { chooseLinuxAgent } from "./linux";
 import { noAgent } from "./no-agent";
 import { sayPlace } from "./say";
-import { agentName, current, live } from "./session";
+import { agentName, current, live, session } from "./session";
 import { LINUX_PROTO, linuxMoves, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -106,7 +106,8 @@ export function renderHeader() {
     who.innerHTML = `<span class="conn demo"></span>Claude <small>scripted demo</small>`;
   }
   // (a chat on a host: which one, also where the header has no room for it, as beside an open file)
-  const send = uiNext() && (!on || on.state === "on") ? " Shift+Enter to send" : "";
+  const send = uiNext() && !navigator.maxTouchPoints && !matchMedia("(any-pointer: coarse)").matches
+    && session.canSend(current()) && !goneHere(current()) && (!on || on.state === "on") ? " Shift+Enter to send" : "";
   const words = waits ? firstPlaceholder() : noAgent(current()) ? "Write a message…" : `Message ${agentName()}${on ? ` on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? " (connecting)" : " (not connected)"}` : ""}…${send}`;
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
   placeholderTo?.(words);

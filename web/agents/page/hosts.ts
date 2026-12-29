@@ -210,8 +210,8 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   // (whose account it isn't open to is said; signed out since: that)
   if ((got === "invitation" || got === "closed") && ((await knowOwner()) === "out" || signedInHere() === "")) got = "out";
   if (stop.aborted) return;
-  // (never less than the room it had)
-  box.style.minHeight = `${box.getBoundingClientRect().height}px`;
+  // Reserve the installer's room, except for the short sign-in prompt on a phone.
+  box.style.setProperty("--installer-height", `${box.getBoundingClientRect().height}px`);
   // (a host over this site's relay would be refused at the end of its installation: said before, with no line to run)
   if (typeof got !== "string") { box.replaceChildren(...parts(relay, got)); return; }
   // (another way to say it may have begun already, as the dialog's own listeners heard of it too)

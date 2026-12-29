@@ -192,7 +192,7 @@ async function again(deadline: number, mine: () => boolean): Promise<boolean> {
  * the reload record: its scope, and a callback for the restore's states; `quietLoss` leaves an involuntary loss to the
  * page's own bar (no dialog). `author`, on a page that keeps notebooks' TimeTravel for agents (agent-history.ts): who the
  * connected agent's changes to a notebook are by, there; `missed`: asked as a change begins, for whom to tell if its result isn't kept there. */
-export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string, by?: { actor: string; name: string }) => Promise<unknown>; author?: (actor: string, name: string) => Author | null; missed?: () => (path: string) => void; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; runVerbs?: RunVerbs; hostLink?: (text: string, close: () => void) => boolean; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true } } | null } = {}) {
+export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => string | null; button?: HTMLElement | null; onPairing?: (p: AgentPairing) => void; egressTurn?: boolean; notebookEdit?: (edit: NotebookEdit, may: () => boolean, hold?: () => Promise<() => void>, turnId?: string, by?: { actor: string; name: string }) => Promise<unknown>; author?: (actor: string, name: string) => Author | null; missed?: () => (path: string) => void; branches?: { gitBranch: typeof gitBranch; gitBranchParams: typeof gitBranchParams; gitBranchProblem: typeof gitBranchProblem; watchBranches: typeof watchBranches; gitServe?: typeof gitServe }; reload?: { scope: ReloadScope; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null; onState?: (s: RestoreState) => void; onRemembered?: (g: Kept["grant"]) => void }; quietLoss?: boolean; program?: string; command?: () => string; runVerbs?: RunVerbs; hostLink?: (text: string, close: () => void) => boolean; open?: (c: Created) => void; onCreated?: (c: Created, p: AgentPairing) => void; grantExtra?: (p: AgentPairing) => { nodes: Node[]; grant(): { delegate?: true } } | null } = {}) {
   style();
   // `program`: the page's own program (the Agents page: sagebrush-agent) named in the dialog instead of sagebrush-mcp
   const named = (s: string) => o.program ? s.replace(/(the agent's |your agent's )?sagebrush-mcp/g, o.program) : s;
@@ -586,13 +586,11 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
         });
       }
       const note = h("div", { className: "note" });
-      if (o.program === "sagebrush-agent") {
-        // As on /agents/connect/, the testing site needs its own origin.
-        const dev = location.origin === "https://dev.sagebrush.space" ? " --origin https://dev.sagebrush.space" : "";
+      if (o.command) {
         const phone = matchMedia("(max-width: 900px) and (pointer: coarse)").matches;
         const where = phone ? "on your computer, not on this phone" : "on this computer";
-        note.append(`Start sagebrush-agent in a terminal ${where}.`,
-          h("code", { textContent: "npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz" + dev }),
+        note.append(`Start sagebrush-agent in a terminal ${where}. Needs Node 20 or later, and Claude Code signed in.`,
+          h("code", { textContent: o.command() }),
           phone ? "Open the link it prints on your computer. " : "Open the link it prints, or paste it here. ", h("a", { href: "/agents/connect/", target: "_blank", rel: "noopener", textContent: "Learn more" }));
       } else note.textContent = "Ask your agent (Claude Code, Codex, …, with sagebrush-mcp) to connect to Sagebrush: it gives a link. Open it, or paste it here.";
       box.append(earlier, note,

@@ -46,7 +46,7 @@ try {
   await P.ev(`(document.getElementById("who").click(), true)`);
   const pop = await P.ev(`document.getElementById("who-info").innerText`);
   ok(/Nobody answers in this chat yet/.test(pop) && /Add a host…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
-  ok(/Use an open model…/.test(pop) && /key/.test(pop) && /graphics card/.test(pop), "the two ways to run an open model are clear before choosing it", pop);
+  ok(/Use an open model…/.test(pop) && pop.includes("Use a model online with your key, or run one in this browser (needs a graphics card)."), "the two ways to run an open model are clear before choosing it", pop);
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`/Add a host/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`, 3000), "…and its button opens Add a host");
   const how = await P.ev(text(DLG));
@@ -61,7 +61,10 @@ try {
   await P.until(`!!${CONNECT}`);
   await P.ev(`(${CONNECT}.click(), true)`);
   await P.until(`!!document.querySelector(".sbag-dlg input[type=text]")`);
-  ok(await P.ev(`document.querySelector(".sbag-dlg code")?.textContent.startsWith("npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-") && !!document.querySelector('.sbag-dlg a[href="/agents/connect/"]')`), "Connect gives the command and a link to its instructions");
+  const command = await P.ev(`document.querySelector(".sbag-dlg code")?.textContent`);
+  ok(command === await P.ev(`document.querySelector("#help pre").textContent.trim()`) && command.endsWith(" --origin " + origin)
+    && await P.ev(`document.querySelector(".sbag-dlg").innerText.includes("Needs Node 20 or later, and Claude Code signed in.") && !!document.querySelector('.sbag-dlg a[href="/agents/connect/"]')`),
+    "Connect gives this site's command, what it needs and a link to the instructions", command);
   await P.ev(`(() => { const d = document.querySelector(".sbag-dlg"); d.querySelector("input[type=text]").value = ${JSON.stringify(link())}; [...d.querySelectorAll("button")].find((b) => b.textContent === "Connect").click(); return true; })()`);
   ok(await seen(`/^Pair this browser with a host\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
   const ask = await P.ev(text(DLG));

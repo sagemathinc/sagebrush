@@ -128,6 +128,11 @@ try {
   const signedOut = await text(".sb-hosts-add");
   ok(signedOut.includes("Connecting a computer through this site is by invitation for now.") && !signedOut.includes("this account"), "before sign-in, an invitation-only site says so without judging an account", signedOut);
   ok(await P.ev(`(() => { const d = ${D}; return d.querySelector(".sb-hosts-what").getBoundingClientRect().top >= 0 && d.querySelector(".sb-hosts-signin button").getBoundingClientRect().bottom <= innerHeight; })()`), "on a phone the explanation and Sign in are in view when the dialog opens");
+  for (const width of [320, 390]) {
+    await P.send("Emulation.setDeviceMetricsOverride", { width, height: 568, deviceScaleFactor: 1, mobile: true });
+    const gap = await P.ev(`(() => { const d = ${D}; return d.querySelector(".sb-close").getBoundingClientRect().top - d.querySelector(".sb-hosts-signin").getBoundingClientRect().bottom; })()`);
+    ok(gap >= 0 && gap < 60, `at ${width} px Close follows Sign in without the installer's blank space`, gap);
+  }
   await P.send("Emulation.clearDeviceMetricsOverride", {});
   byList = false;
   await open();
@@ -178,7 +183,8 @@ try {
     const first = await P.ev(`({ h: ${D}.getBoundingClientRect().height, wait: ${D}.querySelector(".sb-hosts-add").innerText.trim() })`);
     go(); slow = null; await at;
     const h = await height(), says = await P.ev(`${D}.querySelector(".sb-hosts-add").innerText.trim()`);
-    ok(first.wait === "…" && says !== "…" && h === first.h, `waiting, then ${what}, ${width} px wide: "…" at once, and the dialog keeps its height`, { first, h, says });
+    const compact = what === "signed out" && width === 360;
+    ok(first.wait === "…" && says !== "…" && (compact ? h < first.h : h === first.h), `waiting, then ${what}, ${width} px wide: "…" at once, and the dialog ${compact ? "shrinks to Sign in" : "keeps its height"}`, { first, h, says });
     admits = true; who = "acct-1"; silent = false;
   }
   await P.send("Emulation.clearDeviceMetricsOverride", {});
