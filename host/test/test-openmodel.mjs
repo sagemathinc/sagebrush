@@ -307,7 +307,26 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   }
   // (17) a long output keeps its last lines
   const r17 = await tools.call("run", { command: 'seq 1 100000; echo "last line"; exit 3' }, sig);
-  ok(/last line\n\[exit 3\]/.test(r17.text) && /characters cut/.test(r17.text) && r17.text.length < 10_000, "(17) a long output keeps its end: the last line and the exit code", r17.text.slice(-60));
+  ok(/last line\n\[exit 3\]/.test(r17.text) && /characters left out here/.test(r17.text) && r17.text.length < 10_000, "(17) a long output keeps its end: the last line and the exit code", r17.text.slice(-60));
+  // (20) no time limit but the model's own; the whole of a long output in a file, which read takes; more of it where there's room
+  {
+    ok(/no time limit/.test(toolSpecs(T(false)).find((t) => t.name === "run").doc) && "seconds" in toolSpecs(T(false)).find((t) => t.name === "run").args, "(20) run: the model may give a time limit, and is told of none");
+    const t20 = Date.now(), lim = await tools.call("run", { command: "echo begun; sleep 30", seconds: 0.5 }, sig);
+    ok(lim.isError && /^begun\n/.test(lim.text) && /\[stopped: the 0\.5 s limit\]/.test(lim.text) && Date.now() - t20 < 5000, "(20) ...its own limit ends the command, which it says", lim.text);
+    const bad20 = [0, -1, "soon"].map((seconds) => tools.call("run", { command: "echo ran", seconds }, sig));
+    ok((await Promise.all(bad20)).every((r) => r.isError && /seconds: a number above 0/.test(r.text)), "(20) ...one that isn't a time runs nothing");
+    const at = (r) => /the whole output is in (\S+) …\]/.exec(r.text)?.[1], file = at(r17);
+    ok(file && !file.startsWith(cwd) && (statSync(file).mode & 0o777) === 0o600 && readFileSync(file, "utf8") === `${Array.from({ length: 100_000 }, (_, i) => `${i + 1}\n`).join("")}last line\n`, "(20) the whole of it is in a file, the person's alone, outside the working folder", file);
+    ok(/50000\t50000/.test((await tools.call("read", { path: file, offset: 50_000, limit: 1 }, sig)).text), "(20) ...which read opens");
+    const uni = await tools.call("run", { command: `python3 -c 'print("a" + chr(0x1d54a) * 60000)'` }, sig);
+    ok(!/\ufffd/.test(uni.text) && !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(uni.text) && readFileSync(at(uni), "utf8") === `a${"\u{1d54a}".repeat(60_000)}\n`, "(20) no character is cut in two, in the answer nor in the file", uni.text.slice(0, 40));
+    const room = openTools("c20", { ...T(false), answer: 20_000 }), more = await room.call("run", { command: "seq 1 100000" }, sig), page = await room.call("read", { path: "big.txt" }, sig);
+    ok(more.text.length > 17_000 && more.text.length < 20_000 && page.text.length > 17_000 && page.text.length < 20_000, "(20) a model with more room reads more of it", [more.text.length, page.text.length]);
+    for (let i = 0; i < 11; i++) await room.call("run", { command: "seq 1 6000" }, sig);
+    ok(!existsSync(at(more)) && existsSync(at(await room.call("run", { command: "seq 1 6000" }, sig))), "(20) the last ten are kept");
+    const stop20 = new AbortController(), t21 = Date.now(), going = tools.call("run", { command: "echo begun; sleep 30" }, stop20.signal); setTimeout(() => stop20.abort(), 300);
+    ok(/begun\n+\[stopped\]/.test((await going).text) && Date.now() - t21 < 5000, "(20) Stop ends a command that has no limit");
+  }
   // (strict mode's boundary, pinned: "..", an absolute path, "~", a link out)
   const bnd = ["../x.txt", join(home, "elsewhere.txt"), "~/x.txt", "link-out/x.txt"].map((pth) => { try { pathFor(pth, cwd, true); return "allowed"; } catch (e) { return /strict mode/.test(e.message) ? "refused" : e.message; } });
   ok(bnd.every((x) => x === "refused"), "strict mode refuses each way out: \"..\", an absolute path, \"~\", a link", bnd);

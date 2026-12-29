@@ -22,7 +22,7 @@ import { type Line, linesAfter, type Mark, markOf, settled, short } from "../giv
 import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
-import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, resultMax, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
 import { freshFacts, replyRoom, thinkingOf } from "./facts.ts";
 import { openEnd } from "../../../../web/workspace/agent-chat/turn-end.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
@@ -558,7 +558,7 @@ export class OpenModelDriver {
           maxSteps: this.o.maxSteps ?? 50, maxTokens: m.provider === "openrouter" ? replyRoom(m.facts, ROOM) : ROOM_OWN,
           // (a model that thinks has its own: with none, the makers of several warn, it goes in circles)
           ...(thinking && thinking.level !== "none" ? {} : { temperature: 0 }), signal: t.ac.signal, system, specs,
-          ...(session ? { session } : {}),
+          ...(session ? { session } : {}), answer: resultMax(m.facts?.context),
           steer: () => take(),
           onMessage: (m) => {
             if (opening && m.role === "user") { opening = false; return; }

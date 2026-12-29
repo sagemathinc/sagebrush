@@ -120,7 +120,7 @@ import { ERR } from "./protocol.ts";
 import { VerbTable } from "./verbs.ts";
 import { isFree, ModelStore, SWITCH_OF } from "./agents/openmodel/models.ts";
 import { openTools, toolSpecs } from "./agents/openmodel/tools.ts";
-import type { PiSpec } from "./agents/openmodel/pi.ts";
+import { resultMax, type PiSpec } from "./agents/openmodel/pi.ts";
 import type { ModelEntry } from "./agents/openmodel/models.ts";
 import { openClones, type Clones } from "./clones/clones.ts";
 import { registerCloneTools } from "./tools/clone-tools.ts";
@@ -381,7 +381,7 @@ export function startHost(o: HostOptions) {
         models, standing: openText, onTrim: (chat, left) => board.compacted(chat, left), hostName: o.name, strict, maxSteps: o.openModels?.maxSteps, secrets, log,
         ...(o.openModels?.spec ? { spec: o.openModels.spec } : {}),
         tools: (chat, isStrict, m) => {
-          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets, onProcess: running.onProcess };
+          const t = { ...openReach(m, isStrict), strict: () => isStrict, chat, table: tools, secrets, onProcess: running.onProcess, answer: resultMax(m.facts?.context) };
           return { tools: openTools(chat, t), specs: toolSpecs(t) };
         },
       },

@@ -369,9 +369,16 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
 
 const paramsOf = (t: ToolSpec) => ({ type: "object", properties: t.args, required: t.required, additionalProperties: false });
 const textOf = (m: AssistantMessage) => m.content.filter((c): c is { type: "text"; text: string } => c.type === "text").map((c) => c.text).join("").trim();
-/** what a tool result gives the model at most (tools.ts keeps its outputs under it, their notes included) */
+/** What a tool result gives the model at most (tools.ts keeps its outputs under it, their notes included), in characters:
+ *  more for a model whose context has the room. Each is sent again with every later step, so it's a small share of it. */
 const RESULT_MAX = 10_000;
-const clip = (s: string) => (s.length > RESULT_MAX ? s.slice(0, RESULT_MAX) + `\n[... cut: ${s.length - RESULT_MAX} more characters]` : s);
+export const resultMax = (context?: number) => Math.round(Math.min(20_000, Math.max(RESULT_MAX, (context || 0) / 6)));
+/** …its beginning and its end, where an error is said. */
+const clip = (s: string, max = RESULT_MAX) => {
+  if (s.length <= max) return s;
+  const half = Math.floor((max - 60) / 2);
+  return `${s.slice(0, half).replace(/[\uD800-\uDBFF]$/, "")}\n[… ${s.length - 2 * half} characters left out here …]\n${s.slice(-half).replace(/^[\uDC00-\uDFFF]/, "")}`;
+};
 export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: call a tool if you still need one, or give your answer.";
 export const TEXT_CALL_NUDGE = "Your last reply was a tool call written as text, not a call: it has been run for you. Now reply to the person in plain words (or call a tool the proper way).";
 export const CUT_NUDGE = "Your last reply was cut off at its length limit. Go on exactly where it stopped, without repeating anything or saying that it was cut.";
@@ -414,30 +421,30 @@ export const requestUse = (u: AssistantMessage["usage"] | undefined, charged = u
   return { input_tokens: u.input ?? 0, output_tokens: u.output ?? 0, ...(u.cacheRead ? { cache_read_tokens: u.cacheRead } : {}), ...(u.cacheWrite ? { cache_write_tokens: u.cacheWrite } : {}), ...(u.reasoning ? { thinking_tokens: u.reasoning } : {}), ...(searches ? { searches } : {}), ...(charged !== undefined ? { cost_usd: charged } : {}) };
 };
 
-const textResult = (r: ToolOut): AgentMessage => ({ role: "user", content: `${TEXT_CALL_NUDGE}\nIts result${r.isError ? " (an error)" : ""}:\n${clip(r.text) || "(no output)"}`, timestamp: Date.now() });
+const textResult = (r: ToolOut, max?: number): AgentMessage => ({ role: "user", content: `${TEXT_CALL_NUDGE}\nIts result${r.isError ? " (an error)" : ""}:\n${clip(r.text, max) || "(no output)"}`, timestamp: Date.now() });
 
 const callKey = (s: Step) => JSON.stringify([s.tool, s.args]);
 // Native results already have the wording the model reads.
-function resultKey(s: Step) {
+function resultKey(s: Step, max?: number) {
   const r = s.result!;
-  const text = s.note ? (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") : r.text;
+  const text = s.note ? (r.isError ? "Error: " : "") + (clip(r.text, max) || "(no output)") : r.text;
   return JSON.stringify([!!r.isError, text]);
 }
 
 /** Shorten only the loop that stopped this run, and only for the model. Match the actual
  *  parts of this run: a provider may use the same call ids again in a later reply. */
 type Loop = { calls: Step[]; skipped?: Step };
-function afterLoop(messages: AgentMessage[], loop: Loop, parts: Map<Step, ToolCall | AssistantMessage>): AgentMessage[] {
+function afterLoop(messages: AgentMessage[], loop: Loop, parts: Map<Step, ToolCall | AssistantMessage>, max?: number): AgentMessage[] {
   const n = loop.calls.length, first = loop.calls[0], end = loop.calls[n - 1];
   // A last call written as text stops before Pi can put its result in the next request.
-  if (end.result && messages.at(-1) === parts.get(end)) messages = [...messages, textResult(end.result)];
+  if (end.result && messages.at(-1) === parts.get(end)) messages = [...messages, textResult(end.result, max)];
   // The failure guard counts even across successes and other calls. Keep the
   // whole transcript unless every call in this stretch had the same result.
   const steps = [...parts.keys()], start = steps.indexOf(first);
   const key = callKey(first);
   for (const [i, s] of loop.calls.entries()) {
     if (steps[start + i] !== s || callKey(s) !== key) return messages;
-    if (s !== loop.skipped && (!s.result || resultKey(s) !== resultKey(first))) return messages;
+    if (s !== loop.skipped && (!s.result || resultKey(s, max) !== resultKey(first, max))) return messages;
   }
   const drop = new Set(loop.calls.slice(1).map((s) => parts.get(s)!));
   // Pi records even the calls left in the reply after the guard fired. They
@@ -481,6 +488,8 @@ export type RunOpts = {
   /** model turns at most (0: no cap; the repeat and failure guards still end a run that spins) */
   maxSteps: number; maxTokens: number; temperature?: number; signal: AbortSignal;
   system: string; specs: ToolSpec[];
+  /** the most of a tool's answer the model reads (resultMax) */
+  answer?: number;
   /** the conversation's Pi transcript so far (tool calls and results too) */
   session?: AgentMessage[];
   /** what came while the run works, each saying whose words it is (STEER_PREFIX, TOLD_PREFIX): taken at each model turn's end */
@@ -523,7 +532,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     const failures = failing.get(k) ?? [];
     failures.push(s); failing.set(k, failures);
     if (failures.length === 3 && !stuck) {
-      const same = failures.every((f) => resultKey(f) === resultKey(s));
+      const same = failures.every((f) => resultKey(f, o.answer) === resultKey(s, o.answer));
       stuck = same ? `${s.tool} failed the same way three times` : `${s.tool} failed three times`;
       loop = { calls: failures.slice() };
     }
@@ -540,7 +549,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       }
       const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e) => ({ text: errText(e), isError: true }));
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
-      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: {}, ...(r.isError ? { isError: true } : {}) };
+      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text, o.answer) || "(no output)") }], details: {}, ...(r.isError ? { isError: true } : {}) };
     },
   }));
   const agent = new Agent({
@@ -586,7 +595,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         if (s.result.isError) failed(k, s);
         o.onStep?.(s);
         if (stuck) return { action: "end" };
-        agent.steer(textResult(s.result));
+        agent.steer(textResult(s.result, o.answer));
         came();
         return { action: "continue" };
       }
@@ -669,7 +678,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   else if (stuck) { stop = "stuck"; errors.push(`stopped: ${stuck}`); }
   if (stop === "cap") errors.push(answer === null && calls < cap ? "ended without an answer" : `no final answer in ${o.maxSteps} steps`);
   const session = agent.state.messages.filter((m) => (m as { role?: string }).role !== "system");
-  return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: loop && !o.signal.aborted ? afterLoop(session, loop, parts) : session };
+  return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: loop && !o.signal.aborted ? afterLoop(session, loop, parts, o.answer) : session };
 }
 
 /** Even one answer (sometimes in several parts) may be too long. Keep both ends of its text, marked,

@@ -15,9 +15,9 @@
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import type { ToolTable } from "../../tools/table.ts";
 import { regularBytes } from "../../files/regular.ts";
@@ -35,10 +35,14 @@ export const FILE_TOOLS: ToolSpec[] = [
   { name: "write", args: { path: S, content: S, expected_revision: S }, required: ["path", "content"], doc: "a whole file: a new one, or (with expected_revision, the one read gave) a replacement. A notebook (.ipynb): its Markdown form as read gives it, never .ipynb JSON" },
   { name: "edit", args: { path: S, old_string: S, new_string: S, expected_revision: S }, required: ["path", "old_string", "new_string"], doc: "change part of a file: old_string (exact, once in the file) replaced by new_string. In a notebook, in its Markdown form" },
 ];
-export const RUN_TOOL: ToolSpec = { name: "run", args: { command: S }, required: ["command"], doc: "run a bash command in your working folder, as this host's user; 120 s limit; its output and exit code" };
+export const RUN_TOOL: ToolSpec = { name: "run", args: { command: S, seconds: { type: "number" } }, required: ["command"], doc: "run a bash command in your working folder, as this host's user: its output and exit code. There's no time limit: give seconds for one of your own when a command may not end, and start a server in the background (&, its output to a file). You see a long output's beginning and end; the whole is kept in a file" };
 
-/** What one read shows at most: the model is given up to pi.ts's RESULT_MAX, so this fits, its "read on" note too. */
-export const HEAD_OUT = 4000, TAIL_OUT = 4000, READ_OUT = 9000, FILE_MAX = 64 * 1024 * 1024, NOTEBOOK_MAX = 16 * 1024 * 1024, WRITE_MAX = 1024 * 1024, RUN_MS = 120_000, RUN_OUT = 64_000;
+/** The most of an answer the model reads (characters), where its context isn't known: a run's output and what one read shows
+ *  fit under it, their notes too. */
+export const ANSWER = 10_000;
+/** The most of a run's output kept in a file. */
+export const KEPT_MAX = 64 * 1024 * 1024;
+export const FILE_MAX = 64 * 1024 * 1024, NOTEBOOK_MAX = 16 * 1024 * 1024, WRITE_MAX = 1024 * 1024;
 const revOf = (b: Buffer | string) => `sha256:${createHash("sha256").update(b).digest("hex").slice(0, 16)}`;
 
 /** A path's real form: the deepest part that exists, its real path (a link anywhere on the way followed), the rest. */
@@ -88,6 +92,8 @@ export type OpenToolsOptions = {
   secrets: () => string[];
   /** a command's process started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number | undefined, runs: boolean) => void;
+  /** the most of an answer the model reads, in characters (pi.ts resultMax); unset: ANSWER */
+  answer?: number;
   /** the host's own folder: never reached by the file tools (run, on a shared host, can) */
   hostDir?: string;
 };
@@ -112,10 +118,10 @@ export function openTools(chat: string, o: OpenToolsOptions): Tools {
       try {
         switch (name) {
           case "ls": return ls(pathFor(args.path ?? ".", o.cwd, o.strict(), o.hostDir));
-          case "read": return read(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
+          case "read": return read(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args, (o.answer ?? ANSWER) - 1000);
           case "write": return write(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
           case "edit": return edit(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
-          case "run": return await run(String(args.command ?? ""), o, signal);
+          case "run": return await run(chat, String(args.command ?? ""), args.seconds, o, signal);
           default: return await o.table!.call(chat, name, args);
         }
       } catch (e) { return { text: errText(e), isError: true }; }
@@ -161,7 +167,7 @@ function bytesOf(p: string): Buffer {
   if (!b) throw new Error(`${p} isn't a regular file, or is too big to read here`);
   return b;
 }
-function read(p: string, a: Record<string, unknown>): ToolOut {
+function read(p: string, a: Record<string, unknown>, most: number): ToolOut {
   const st = statSync(p);
   if (st.isDirectory()) return ls(p);
   if (!st.isFile()) return { text: `${p} isn't a regular file`, isError: true };
@@ -175,7 +181,7 @@ function read(p: string, a: Record<string, unknown>): ToolOut {
   let out = "", i = from;
   for (; i < from + n && i <= lines.length; i++) {
     const l = lines[i - 1], line = `${String(i).padStart(5)}\t${l.length > 2000 ? l.slice(0, 2000) + " [… line cut]" : l}\n`;
-    if (out && out.length + line.length > READ_OUT) break;
+    if (out && out.length + line.length > most) break;
     out += line;
   }
   const more = i <= lines.length ? `\n[lines ${i}-${lines.length} not shown: read with offset ${i}]` : "";
@@ -256,35 +262,70 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
 }
 
 /** run: bash in the working folder, as this host's user, its environment the agents' (no host secret, no key). */
-function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise<ToolOut> {
+// ---- long outputs, whole: a folder of this chat's in the system's place for passing files (nothing of theirs goes among the
+//      person's), the last KEPT_LAST of them, gone when the host's program ends
+const KEPT_LAST = 10;
+const keptIn = new Map<string, { dir: string; n: number }>();
+let sweeps = false;
+function keepOutput(chat: string): { path: string; fd: number } | null {
+  try {
+    let k = keptIn.get(chat);
+    if (!k || !existsSync(k.dir)) {
+      keptIn.set(chat, (k = { dir: mkdtempSync(join(tmpdir(), "sagebrush-output-")), n: k?.n ?? 0 }));
+      if (!sweeps) { sweeps = true; process.once("exit", () => { for (const x of keptIn.values()) rmSync(x.dir, { recursive: true, force: true }); }); }
+    }
+    const path = join(k.dir, `output-${++k.n}.txt`), fd = openSync(path, "wx", 0o600);
+    rmSync(join(k.dir, `output-${k.n - KEPT_LAST}.txt`), { force: true });
+    return { path, fd };
+  } catch { return null; }
+}
+/** `s` without half a character at its end (or, `front`, at its beginning). */
+const whole = (s: string, front = false) => (front ? s.replace(/^[\uDC00-\uDFFF]/, "") : s.replace(/[\uD800-\uDBFF]$/, ""));
+
+function run(chat: string, command: string, seconds: unknown, o: OpenToolsOptions, signal: AbortSignal): Promise<ToolOut> {
   if (!command.trim()) return Promise.resolve({ text: "command: a bash command", isError: true });
   if (command.length > 32_000) return Promise.resolve({ text: "command: at most 32,000 characters", isError: true });
+  // (none given: only Stop ends it. One longer than a timer can wait is none)
+  const ms = seconds === undefined || seconds === null ? Infinity : Number(seconds) * 1000;
+  if (!(ms > 0)) return Promise.resolve({ text: "seconds: a number above 0 (or leave it out: there's no time limit)", isError: true });
+  if (signal.aborted) return Promise.resolve({ text: "[stopped]", isError: true });
+  const half = Math.floor(((o.answer ?? ANSWER) - 2000) / 2);
   const secrets = o.secrets();
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(agentEnv())) if (typeof v === "string" && !secrets.some((s) => s.length >= 8 && v.includes(s))) env[k] = v;
   return new Promise((done) => {
-    // (the first HEAD_OUT characters and the last TAIL_OUT, however long it runs: a long output keeps its end)
+    // (its first `half` characters and its last, however long it runs; past those, all of it goes to a file too)
     let head = "", tail = "", total = 0, settled = false;
-    let out = "";
+    let out = "", file: { path: string; fd: number } | null | undefined, wrote = 0, full = false;
+    const keep = (t: string) => {
+      if (!file || full) return;
+      const b = Buffer.from(t);
+      if (wrote + b.length > KEPT_MAX) { full = true; return; }
+      try { for (let i = 0; i < b.length;) i += writeSync(file.fd, b, i); wrote += b.length; } catch { full = true; }
+    };
+    const utf = new TextDecoder(), utfErr = new TextDecoder();
     const place = placeFor(["bash", "-c", command], env, o.cwd);
     let p: ChildProcess, why: string | undefined;
     try { p = spawn(place.argv[0], place.argv.slice(1), { cwd: o.cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true }); }
     catch (e) { place.over(); return done({ text: errText(e), isError: true }); }
     o.onProcess?.(p.pid, true);
     p.on("exit", () => o.onProcess?.(p.pid, false));
-    const add = (b: Buffer) => {
-      const t = b.toString();
+    const add = (t: string) => {
+      if (!t) return;
+      if (file === undefined && total + t.length > 2 * half) { file = keepOutput(chat); keep(head + tail); }
+      keep(t);
       total += t.length;
-      if (head.length < HEAD_OUT) { const take = t.slice(0, HEAD_OUT - head.length); head += take; tail = (tail + t.slice(take.length)).slice(-TAIL_OUT); }
-      else tail = (tail + t).slice(-TAIL_OUT);
+      const take = t.slice(0, half - head.length);
+      head += take; tail = (tail + t.slice(take.length)).slice(-half);
     };
-    p.stdout!.on("data", add); p.stderr!.on("data", add);
+    // (a character cut between two pieces is put together again)
+    p.stdout!.on("data", (b: Buffer) => add(utf.decode(b, { stream: true }))); p.stderr!.on("data", (b: Buffer) => add(utfErr.decode(b, { stream: true })));
     // (the whole process group: a command's children end with it)
     const kill = () => { try { process.kill(-p.pid!, "SIGKILL"); } catch { try { p.kill("SIGKILL"); } catch {} } };
-    const timer = setTimeout(() => { out += `\n[stopped: the ${RUN_MS / 1000} s limit]`; kill(); }, RUN_MS);
+    const timer = ms < 2 ** 31 ? setTimeout(() => { out += `\n[stopped: the ${ms / 1000} s limit]`; kill(); }, ms) : undefined;
     const onAbort = () => { out += "\n[stopped]"; kill(); };
     signal.addEventListener("abort", onAbort, { once: true });
-    const finish = (r: ToolOut) => { if (settled) return; settled = true; clearTimeout(timer); signal.removeEventListener("abort", onAbort); place.over(); done(r); };
+    const finish = (r: ToolOut) => { if (settled) return; settled = true; clearTimeout(timer); if (file) try { closeSync(file.fd); } catch {} signal.removeEventListener("abort", onAbort); place.over(); done(r); };
     p.on("error", (e) => finish({ text: errText(e), isError: true }));
     // (on exit, not on close: a child that left the process group can hold the pipes open for ever; what comes within
     //  a moment after is kept, then the pipes are let go)
@@ -292,7 +333,8 @@ function run(command: string, o: OpenToolsOptions, signal: AbortSignal): Promise
       try { p.stdout?.destroy(); p.stderr?.destroy(); } catch {}
       const cut = total - head.length - tail.length;
       if (!out && (sig === "SIGKILL" || code === 137 || wasKilled(tail || head)) && place.outOfMemory()) { why = noMemory("it"); out = `\n[${why}]`; }
-      const text = head + (cut > 0 ? `\n[... ${cut} characters cut ...]\n` : "") + tail + out;
+      const where = file ? (full ? `; its first ${Math.round(wrote / 1e6)} MB are in ${file.path}` : `; the whole output is in ${file.path}`) : "; the rest couldn't be kept";
+      const text = cut > 0 ? `${whole(head)}\n[… ${cut} characters left out here${where} …]\n${whole(tail, true)}${out}` : head + tail + out;
       finish({ text: `${text.trim() || "(no output)"}\n[exit ${code ?? sig ?? "killed"}]`, ...(code !== 0 ? { isError: true } : {}), ...(why ? { why } : {}) });
     }, 200));
   });
