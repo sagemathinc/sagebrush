@@ -35,8 +35,8 @@ VerbTable.prototype.call = function (name, ...a) { if (name === "chat.models") m
 R.limit = 0;
 let H = start(0);
 const port = H.transport.loopbackPort;
-/** as if it had never been installed */
-const uninstall = (k) => { H.programs.allow(k); for (const v of ["claude-2.1.354", "codex-0.171.0"]) if (v.startsWith(k)) rmSync(join(home, ".sagebrush-host", "agents", v), { recursive: true, force: true }); };
+/** as if it had never been installed, and the person had said yes to it (a yes to a program that's here isn't kept) */
+const uninstall = (k) => { for (const v of ["claude-2.1.354", "codex-0.171.0"]) if (v.startsWith(k)) rmSync(join(home, ".sagebrush-host", "agents", v), { recursive: true, force: true }); H.programs.allow(k); };
 
 const B = await browser({ plain: true, args: ["--window-size=1280,900"] });
 try {
