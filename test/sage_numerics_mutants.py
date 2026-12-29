@@ -56,7 +56,7 @@ if __name__ == "__main__":
     check("quadrature", [
         ("moment machine", "import _sage_expr as e\ne._log_gaussian = lambda *args: 0"),
         ("moment bits", fault("expr._integral_value", "bits > 54:", "bits > 100:")),
-        ("moment digits", fault("expr._integral_value", "a, b, bits))", "a, b, 53))")),
+        ("moment digits", fault("expr._many_digits", "_definite(f, x, a, b, bits,", "_definite(f, x, a, b, 53,")),
         ("moment bounds", fault("expr._integral_value", "if bits is not None and bits > 54:", "if float(a) != float(b) and bits is not None and bits > 54:")),
         ("gamma moment", fault("expr._integral_value", "bits > 54:", "bits > 64:")),
         ("tail cancellation", fault("expr._integral_value", "bits > 54:", "False:")),
