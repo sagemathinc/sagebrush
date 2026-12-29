@@ -517,17 +517,23 @@ try {
   }, 3);
   await part("HN-tie", async () => {
     const id = "host-" + (Date.now() - DAY).toString(36) + "-tie", x = { id, host: H.transport.keys.id, at: Date.now() - DAY, key: id, artifacts: [], page: "closed" };
+    const first = join(home, "project-a"), last = join(home, "project-b");
+    mkdirSync(first); mkdirSync(last);
     const A = await tab(null);
     await A.send("Page.navigate", { url: origin + "/favicon.ico" }); await sleep(300);
     await A.ev(`(() => {
       const x = ${JSON.stringify(x)};
-      localStorage.setItem("${NEW}", JSON.stringify([{ ...x, choice: { agent: "claude", mode: "acceptEdits" } }]));
+      localStorage.setItem("${NEW}", JSON.stringify([{ ...x, choice: { agent: "claude", mode: "acceptEdits", folder: ${JSON.stringify(realpathSync(last))} } }]));
       localStorage.setItem("${DRAFTS}", JSON.stringify({ [x.id]: "keep this" }));
-      sessionStorage.setItem("sb-host-draft-v1", JSON.stringify([{ ...x, choice: { agent: "claude", mode: "default" } }]));
+      sessionStorage.setItem("sb-host-draft-v1", JSON.stringify([{ ...x, choice: { agent: "claude", mode: "default", folder: ${JSON.stringify(realpathSync(first))} } }]));
     })()`);
     await A.go(); await A.has(id);
-    const row = await rowOf(A, id);
-    ok("HN-tie", row?.choice.mode === "default", "neither choice dated: use Manual over Accept edits", row);
+    await A.pick(id);
+    await A.ev('document.querySelector("#send").click()');
+    await A.until('/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")');
+    const m = H.chats.get(await A.shown()).meta;
+    ok("HN-tie", m.mode === "default" && m.folder === realpathSync(last),
+      "neither choice dated: send in the shared folder with Manual over Accept edits", [m.mode, m.folder]);
   }, 3);
 
   await part("HN-random", async () => {
