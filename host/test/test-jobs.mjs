@@ -42,6 +42,14 @@ await part("a job's life", async () => {
   js.stop();
 });
 
+await part("one that can't be started, and the host stops at once", async () => {
+  const { js } = harness("gone", { where: () => ({ cwd: join(home, "no-such-folder") }), limits: { graceMs: 50 } }), kill = process.kill, sent = [];
+  js.start("c1", "sleep 60");
+  process.kill = (pid, s) => { sent.push([pid, s]); return true; };
+  try { js.stop(); await nap(200); } finally { process.kill = kill; }
+  ok(!sent.some(([pid, s]) => s !== 0 && !(Math.abs(pid) > 1)), "nothing is sent to the host's own processes", sent.map(([p, s]) => [Object.is(p, -0) ? "-0" : p, s]));
+});
+
 await part("at most four, and ending one", async () => {
   const { js, told } = harness("four", { limits: { graceMs: 400 } });
   const all = [1, 2, 3, 4].map((n) => js.start("c1", `sleep 60 & echo $! > ${join(home, `kid${n}`)}; wait`));

@@ -135,6 +135,8 @@ export function openJobs(o: JobsOptions) {
 
   /** The job's whole group, by the number it was given here; never another's that has the number since. */
   function signal(x: Live, s: NodeJS.Signals) {
+    // (one that couldn't be started has no number, and 0 is this host's own group)
+    if (!x.pid) return;
     const at = startedAt(x.pid);
     if (x.over || x.gone || (at !== null && x.at !== null && at !== x.at)) return;
     try { process.kill(-x.pid, s); } catch {}

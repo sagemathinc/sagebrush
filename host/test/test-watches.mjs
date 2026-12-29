@@ -326,6 +326,14 @@ await part("the wake budget used up: told which watch used it", async () => {
   use("paid", ["w4"], 40); b.set({ daily: 1000 }); use("paid", ["w4"], 60);
   const its = said.filter((x) => x[1] === "paid" && /limit of 100/.test(x[2]));
   ok(its.length === 2 && /Of its 100, 100 came from the watch w4 .*Further wakes will wait/.test(its[0][2]) && its[1][0] === "agent" && /Of your 100, 100 came from/.test(its[1][2]), "a paid chat's own", its);
+  // (a watch that fires every five minutes for days: each wake that goes as an old one ages out is at the limit again)
+  { const file = join(home, "days.json"), had = [], DAY = 86_400_000, t0 = 1e9; let at = t0;
+    const mk = () => new WakeBudget({ file, now: () => at, active: () => ["p"], costs: () => true, notice: (c, x) => had.push(["person", at, x]), tell: (c, x) => had.push(["agent", at, x]) });
+    let x = mk(), went = 0; for (; at < t0 + 3 * DAY; at += 300_000) { if (at === t0 + DAY + 3_000_000) x = mk(); if (x.room("p")) { x.record("p", `p${at}`, at); went++; } }
+    const days = (who) => [0, 1, 2].map((d) => had.filter(([w, when]) => w === who && Math.floor((when - t0) / DAY) === d).length).join();
+    ok(went === 300 && days("person") === "1,1,1" && days("agent") === "1,1,1", "a paid chat at its limit for days: said once a day, to the person and to the agent, also over a restart", [went, days("person"), days("agent")]);
+    x.set({ paidDaily: 150 }); for (let i = 0; i < 60; i++) { at += 1000; if (x.room("p")) x.record("p", `q${i}`, at); }
+    ok(had.length === 8 && had.slice(6).every(([, , y]) => /150/.test(y)), "…a new limit, reached the same day, is said as well", had.slice(6)); }
   // (which limit holds it changes, there and back, as others' wakes come and go)
   { const file = join(home, "turns.json"), had = [], DAY = 86_400_000; let at = 1e9;
     const mk = () => new WakeBudget({ file, now: () => at, active: () => ["a", "b", "c", "d"], notice: (c, x) => had.push(x), tell: () => {} });
