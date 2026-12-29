@@ -219,9 +219,12 @@ try {
   const scopes = await ev(`[...document.querySelector(".sb-cs select").options].map((x) => x.text)`);
   ok("HS-scopes", scopes.join() === "All chats,In this browser,On lab box", "the host is a place to search by itself", scopes);
   H = startHost({ ...hostOpts, port: hostPort });
+  await until(`!!document.querySelector("#threads .thost .conn.on")`, 30000);
+  const back = await found("goalpost", `s.groups.length === 2 && s.sources[1].hits === 5 && !s.sources[1].status.includes("offline")`);
+  const joined = await search();
+  ok("HS-back", back && joined.groups[0].chat === SHORT && joined.groups[0].hits === 2 && joined.groups[1].chat === OTHER, "the host returns: its other chat joins the same search, the two kept results still first", joined);
 
   // ---- a chat of its found by name, opened: the chat itself, with no words to find in it
-  await until(`!!document.querySelector("#threads .thost .conn.on")`, 30000);
   await key("F", "KeyF", 70, 2 | 8);
   await typed("another one");
   await found("another one", `s.groups.length === 1 && s.groups[0].chat === "${OTHER}"`);
