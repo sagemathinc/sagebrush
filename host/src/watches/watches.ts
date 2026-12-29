@@ -708,9 +708,8 @@ export function openWatches(o: WatchesOptions) {
           continue;
         }
         if (w.kind === "time" && w.seen?.next !== undefined && t >= w.seen.next) {
-          // (a paid model's reminders have a time between them)
-          const earliest = o.budget?.nextReminder(w.chat) ?? 0;
-          if (t < earliest) { w.seen.next = earliest; saveSoon(); continue; }
+          // (a paid model's reminders have a time between them: this one waits, and those after it keep their own times)
+          if (t < (o.budget?.nextReminder(w.chat) ?? 0)) continue;
           const every = w.spec.every_minutes as number | undefined;
           if (every) { w.seen.next = w.seen.next + Math.ceil((t - w.seen.next + 1) / (every * MIN)) * every * MIN; fire(w, `a reminder${w.spec.note ? `: ${quote(w.spec.note, 500)}` : ""}`); }
           else { w.state = "ended"; w.ended = "fired"; fire(w, `a reminder${w.spec.note ? `: ${quote(w.spec.note, 500)}` : ""}`, [], true); }
@@ -867,7 +866,7 @@ export function openWatches(o: WatchesOptions) {
     overview(): WakeSource[] {
       const mine: WakeSource[] = st.watches.filter((w) => w.state === "armed" || now() - (w.last?.at ?? w.created) < DAY).map((w) => ({
         id: w.id, source: "watch", kind: w.kind, conversation: w.chat, what: what(w), state: w.state === "armed" ? (st.paused ? "paused" : "armed") : `ended: ${w.ended}`,
-        created: w.created, until: w.until, next: w.kind === "time" && w.state === "armed" ? w.seen?.next ?? null : null, last: w.last ?? null, wakes24h: wakes24h(w), checked: checks.get(w.id) ?? null,
+        created: w.created, until: w.until, next: w.kind === "time" && w.state === "armed" && w.seen?.next !== undefined ? Math.max(w.seen.next, o.budget?.nextReminder(w.chat) ?? 0) : null, last: w.last ?? null, wakes24h: wakes24h(w), checked: checks.get(w.id) ?? null,
       }));
       return [...mine, ...sources.flatMap((f) => { try { return f(); } catch { return []; } })];
     },

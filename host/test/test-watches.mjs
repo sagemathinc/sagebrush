@@ -304,6 +304,14 @@ await part("paid OpenRouter chats", async () => {
   ok(count() === 1, "nearby one-offs and a short repeat set before a model change wait together");
   t += 240_000; r.ws.tick(); await settle();
   ok(count() === 2, "the reminders go after five minutes");
+  { const g = harness("paid-grid", { budget: new WakeBudget({ file: join(home, "grid.json"), now, active: () => ["p"], costs: () => true }) }), t0 = t, at = [];
+    const step = async (m) => { while (t < t0 + m * 60_000) { t += 60_000; g.ws.tick(); await settle(); for (const d of g.delivered.splice(0)) at.push(`${(t - t0) / 60_000}${/hourly/.test(d.text) ? "h" : ""}`); } };
+    g.ws.add("p", { kind: "time", in_minutes: 1, note: "one" }); t += 120_000; g.ws.add("p", { kind: "time", every_minutes: 60, note: "hourly" }); t -= 120_000;
+    await step(63); const said = g.ws.overview().find((x) => x.next)?.next; await step(125);
+    ok(at.join() === "1,62h,122h" && said === t0 + 122 * 60_000, "a repeat in its own time", [at, (said - t0) / 60_000]);
+    g.ws.add("p", { kind: "time", in_minutes: 56, note: "two" }); await step(181); const next = g.ws.overview().find((x) => x.next)?.next; await step(245);
+    ok(at.slice(3).join() === "181,186h,242h" && next === t0 + 186 * 60_000, "…one that waits for the time between them goes late, and those after it keep their own times", [at, (next - t0) / 60_000]);
+    g.ws.stop(); t = t0; }
   r.ws.stop();
 });
 
@@ -820,7 +828,7 @@ await part("the assembled host", async () => {
       if (w.ok) H.watches.cancel(c.id, w.watch.id);
       return w.ok;
     };
-    ok(!minutes("openrouter", "test/paid") && minutes("openrouter", "test/model:free") && minutes("endpoint", "own"), "paid OpenRouter only, leaving free models and endpoints alone");
+    ok(!minutes("openrouter", "test/paid") && minutes("openrouter", "test/model:free") && minutes("openrouter", "openrouter/free") && minutes("endpoint", "own"), "paid OpenRouter only, leaving free models and endpoints alone");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
     ok(H.tools.uses("watch")?.join() === "gh" && ["unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
     const wid = list.items[0].id;

@@ -604,6 +604,17 @@ try {
     ok(got.filter((x) => x.free).length === 1 && got.filter((x) => x.how === "back").length === 9, "…they go by what it wrote", got);
     one("m-two"); got = [await claim("m-two")]; const next = claim("m-two"); await sleep(150); got[0].free(false);
     const n = await next; ok(!!n.free && !n.how, "…it couldn't tell: the next one may", n); n.free(false);
+    // (every tab writes the whole record, and may have read it before another wrote)
+    {
+      const key = "sb-host-sent-v1", lag = async (id, f) => { one(id); await sleep(2); const old = store2.get(key), x = await claim(id); say(id, "back"); x.free(true); await sleep(20); store2.set(key, f(old)); return x; };
+      await lag("m-lag", (old) => old);
+      const was = fates().get("m-lag"), late = await claim("m-lag"); late.free?.(false);
+      ok(!was && late.how === "back" && !late.free, "a tab that had read the record before writes it after: the message isn't given back a second time", { was, late });
+      const at = Date.now() + 5;
+      await lag("m-anew", () => JSON.stringify([{ host: "h", chat: "c", id: "m-anew", text: "ten", at, doubt: at }]));
+      await sleep(400);
+      ok(!fates().has("m-anew") && sentHere().some((x) => x.id === "m-anew" && x.text === "ten"), "…and one sent again since stays in doubt, with its words", readSent());
+    }
     store2.clear();
     // (one its host never had, in two pages; what the first asks its host is answered late. `heard`: the other hears of it before)
     const never = async (name, f) => {

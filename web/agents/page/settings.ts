@@ -3,12 +3,16 @@
 import { onTheme, setTheme, theme } from "../../workspace/theme";
 import { hostRecords } from "../../workspace/hostlink/hosts";
 import { HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden } from "../../workspace/hostlink/sign-out";
-import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
+import { signedInHere } from "../../workspace/signed-in";
 import { DICTATION_COPY, dictationOn, onDictationChange, setDictation } from "../dictation";
 import { toast } from "./dom";
 import { hooks } from "./hooks";
 import { onTermLook, setTermLook, termLook } from "./host-term";
 import { openHostsDialog } from "./hosts";
+import { fileMode, overPlace } from "./home";
+import { myBrowsers } from "./my-files";
+import { mayUse } from "./plus-menu";
+import { sideInSight } from "./side";
 import { state } from "./session";
 import { dictation, hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
@@ -33,7 +37,11 @@ export async function openSettings(returnTo: () => HTMLElement | null) {
     terminal: hasHosts() ? { now: termLook, set: setTermLook, on: (f) => { onTermLook.add(f); return () => void onTermLook.delete(f); } } : null,
     // (turned off while it listens: it stops, and what was heard is in the draft, as by its own Turn off)
     voice: dictation?.available ? { now: dictationOn, set: (on) => { if (!on) dictation.finish(); setDictation(on); }, on: onDictationChange, about: DICTATION_COPY.ask } : null,
-    live: () => ({ hosts: hostsHidden() ? [] : hostRecords(), hostAgents, hostPanel: hooks.hostPanel, menu: hooks.sideMenuItems, thread: state.threads.find((t) => t.id === state.current) ?? null, chat: state.current, addHost: openHostsDialog }),
+    live: () => {
+      // (at Home, on the board and on Bookmarks no chat is shown)
+      const chat = fileMode || overPlace() ? null : state.current;
+      return { hosts: hostsHidden() ? [] : hostRecords(), hostAgents, hostPanel: hooks.hostPanel, menu: hooks.sideMenuItems, thread: state.threads.find((t) => t.id === chat) ?? null, chat, mayUse: chat === null ? null : mayUse(), recovery: !!myBrowsers(), side: sideInSight, addHost: openHostsDialog };
+    },
   }, returnTo);
 }
 
@@ -44,8 +52,12 @@ export function mountSettings() {
   b.onclick = () => void openSettings(() => b);
   // (signed out, here or in another tab: the names of an account's computers go)
   addEventListener(HOSTS_FORGOTTEN, () => { asked++; if (named) open?.close(); });
-  const draw = () => { b.hidden = !!signedInHere(); };
-  draw();
-  addEventListener(SIGNED_IN_EVENT, draw);
-  addEventListener("storage", (e) => { if (e.key === SIGNED_IN_KEY || e.key === null) draw(); });
+  // Match the first paint while the account is being read.
+  b.hidden = !!signedInHere();
+}
+
+/** Once the site has answered, the menu itself decides, even if the last sign-in is still remembered. */
+export function settingsInMenu(shown: boolean) {
+  const b = document.getElementById("side-settings");
+  if (b && uiNext()) b.hidden = shown;
 }

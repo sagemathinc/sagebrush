@@ -8,9 +8,8 @@ import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { tokensOf } from "../../code/tokens";
 import { asleep, ended, inChat, openActivity, jobWords, wakesOf, type Host, type Job, type Wait } from "../activity/data";
 import { blockLang } from "../code-color";
-import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
-import { fileMode, showChat } from "./home";
+import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openThings } from "./open-things";
@@ -41,7 +40,7 @@ async function load(): Promise<View | null> {
       const a = await activity.call(l.host, "chat.interrupt", { conversation: r.id, ...(r.turn ? { turn: r.turn } : {}) });
       return "no" in a ? a.no : null;
     },
-    openChat(id) { leaveBoard(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
+    openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
     // (a chat is its own computer's: one that names another's has no name here)
     chat: (host, id) => { const l = hostAgents?.about(id); return l?.host === host ? l : null; },
     tokens: (code, language) => tokensOf(code, blockLang(code, language)).map(([c, t]) => [c ?? "", t]),
@@ -91,7 +90,7 @@ function draw() {
   if (text.textContent !== words) text.textContent = words;
 }
 /** The list over the clock, open: what can start this chat's agent, one line each; over the page, so nothing moves. */
-let list: { box: HTMLElement; chat: string; said: string; shut: (back?: boolean) => void } | null = null;
+let list: { box: HTMLElement; head: HTMLElement; jobs: HTMLElement; /** each job's row, by its id */ rows: Map<string, HTMLElement>; chat: string; said: string; rest: string; shut: (back?: boolean) => void } | null = null;
 function drawList() {
   if (!list) return;
   const l = here(), w = l && wakes(l.host, state.current);
@@ -106,17 +105,34 @@ function drawList() {
   const host = l.host.id, act = (words: string, title: string, onclick: () => void) => Object.assign(el("button", "wl-act", words), { type: "button", title, onclick });
   const note = (t: Wait) => { const p = el("p", t.holds ? "wl-note holds" : "wl-note", t.words); if (t.act) p.append(" ", t.act === "resume" ? act("Resume", `Wake-ups on ${l.host.name} go on`, () => void resume(host)) : act("Raise…", `Allow more a day, in the window of ${l.host.name}`, () => { list?.shut(); limit(host, t.act === "raise-chat"); })); return p; };
   const more = Object.assign(el("button", "wl-more", "Change them…"), { type: "button", title: "Pause, run or delete them, in Activity", onclick: () => { list?.shut(); show({ host: l.host.id, conversation: state.current }).catch(() => {}); } });
-  const focused = list.box.contains(document.activeElement) ? document.activeElement!.className : "";
-  // (what it started that goes on after its turns: each can be ended here)
-  const jobs = el("ul", "wl-jobs"); jobs.setAttribute("aria-label", "What this agent left running");
-  for (const j of l.jobs) {
-    const li = el("li", ""), end = Object.assign(el("button", "wl-end", "End"), { type: "button", title: `End it: ${j.command.slice(0, 300)}`, disabled: !l.host.on || ending.has(j.id), onclick: () => void endJobs(l.host.id, [j]) });
-    end.setAttribute("aria-label", `End ${j.title}`);
-    li.append(Object.assign(el("span", "", j.title), { title: j.command.slice(0, 1000) }), el("small", "", jobWords(j)), end); jobs.append(li);
+  const on = document.activeElement as HTMLElement | null, inside = !!on && list.box.contains(on), focused = inside && !list.jobs.contains(on) && on !== list.box ? on!.className : "";
+  // (what it started that goes on after its turns: each can be ended here. A job's row stays the same one as its words
+  //  change, so the focus, and a press under way, stay with that job)
+  const { jobs, rows } = list;
+  for (const [id, li] of rows) if (!l.jobs.some((j) => j.id === id)) { li.remove(); rows.delete(id); }
+  l.jobs.forEach((j, i) => {
+    let li = rows.get(j.id);
+    if (!li) {
+      const end = Object.assign(el("button", "wl-end", "End"), { type: "button", title: `End it: ${j.command.slice(0, 300)}`, onclick: () => void endJobs(host, [j]) });
+      end.setAttribute("aria-label", `End ${j.title}`);
+      li = el("li", ""); li.dataset.job = j.id; li.append(Object.assign(el("span", "", j.title), { title: j.command.slice(0, 1000) }), el("small", ""), end); rows.set(j.id, li);
+    }
+    const small = li.querySelector("small")!, words = jobWords(j);
+    if (small.textContent !== words) small.textContent = words;
+    li.querySelector("button")!.disabled = !l.host.on || ending.has(j.id);
+    if (jobs.children[i] !== li) jobs.insertBefore(li, jobs.children[i] ?? null);
+  });
+  const head = list.head; head.hidden = jobs.hidden = !l.jobs.length;
+  // (the rest is made anew only when it says something else)
+  const rest = JSON.stringify([top, w.rows, l.host.on, !l.jobs.length]);
+  if (rest !== list.rest) {
+    list.rest = rest;
+    for (const x of [...list.box.children]) if (x !== head && x !== jobs) x.remove();
+    list.box.append(...(w.rows.length || w.wait || !l.jobs.length ? [el("div", "wl-h", "Can start this agent by itself")] : []), ...top.map(note), ...(w.rows.length ? [ul] : []), ...(w.rows.length || w.wait ? [more] : []));
+    ul.scrollTop = at;
   }
-  list.box.replaceChildren(...(l.jobs.length ? [el("div", "wl-h", "Goes on after its turns"), jobs] : []), ...(w.rows.length || w.wait || !l.jobs.length ? [el("div", "wl-h", "Can start this agent by itself")] : []), ...top.map(note), ...(w.rows.length ? [ul] : []), ...(w.rows.length || w.wait ? [more] : []));
-  ul.scrollTop = at;
-  if (focused) list.box.querySelector<HTMLElement>(`.${CSS.escape(focused)}`)?.focus();
+  // (what had it is gone, or its job is ending: the list itself has it, never another job's End)
+  if (inside && (!on!.isConnected || (on as HTMLButtonElement).disabled)) ((focused && list.box.querySelector<HTMLElement>(`.${CSS.escape(focused)}`)) || list.box).focus({ preventScroll: true });
   const b = mine.getBoundingClientRect(), wide = list.box.offsetWidth;
   Object.assign(list.box.style, { left: `${Math.round(Math.max(8, Math.min(b.left, innerWidth - wide - 8)))}px`, bottom: `${Math.round(innerHeight - b.top + 6)}px`, maxHeight: `${Math.round(b.top - 14)}px` });
 }
@@ -125,13 +141,14 @@ function toggleList(open: () => void) {
   const l = here(), w = l && wakes(l.host, state.current);
   // (only what waits for the person: that's read in the window)
   if (!w || (!w.rows.length && !w.wait && !l!.jobs.length)) { open(); return; }
-  const box = Object.assign(document.createElement("div"), { id: "wakes-list" });
+  const box = Object.assign(document.createElement("div"), { id: "wakes-list", tabIndex: -1 }), head = Object.assign(document.createElement("div"), { className: "wl-h", textContent: "Goes on after its turns" }), jobs = Object.assign(document.createElement("ul"), { className: "wl-jobs" });
+  jobs.setAttribute("aria-label", "What this agent left running"); box.append(head, jobs);
   box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "What can start this agent by itself");
   const away = (e: Event) => { if (!box.contains(e.target as Node) && !mine.contains(e.target as Node)) list?.shut(); }, resized = () => list?.shut();
   document.body.append(box);
   addEventListener("pointerdown", away, true); addEventListener("resize", resized);
   box.onkeydown = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); list?.shut(true); } };
-  list = { box, chat: state.current, said: "", shut(back) { list = null; clearInterval(look); box.remove(); mine.setAttribute("aria-expanded", "false"); removeEventListener("pointerdown", away, true); removeEventListener("resize", resized); if (back) mine.focus(); } };
+  list = { box, head, jobs, rows: new Map(), chat: state.current, said: "", rest: "", shut(back) { list = null; clearInterval(look); box.remove(); mine.setAttribute("aria-expanded", "false"); removeEventListener("pointerdown", away, true); removeEventListener("resize", resized); if (back) mine.focus(); } };
   mine.setAttribute("aria-expanded", "true");
   // (what a job prints isn't said by its computer: asked again while the list is open)
   const look = setInterval(() => { const h = here(); if (h?.jobs.length) void activity.load(h.host.id); }, 5000);

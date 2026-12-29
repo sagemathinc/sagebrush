@@ -80,6 +80,7 @@ person turns run on for a model.
   |---|---|---|
   | `chats` | `readChats` | the host's other conversations (not private ones): what it reads there could steer it |
   | `gh` | `ghReads` | GitHub as the host's sign-in sees it, private repositories included |
+  | `marks` | `readMarks` | the person's bookmarks and history (`find_bookmark`), from all their devices |
   | `run` | `run` | running a program (a script sensor, as `run` itself) |
 
   A tool meant for strict models says so with `uses: []`. A tool with no `uses` at all, or with a tag none of these

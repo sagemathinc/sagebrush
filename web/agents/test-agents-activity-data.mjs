@@ -42,6 +42,24 @@ ok(act.get("a").on === false && act.get("a").has === undefined && !a.said.length
 a.items = [item("s1", "c1"), item("w1", "c1", { source: "watch", state: "ended: expired" })]; a.proposals = [proposal("s2", "c2")];
 a.on(); await sleep(20);
 ok(act.get("a").has && act.waiting() === 1 && a.said.join() === "sensor.list,sensor.pending,job.list", "connected: its lists are read", a.said);
+{
+  // (the jobs' answer fails while the others come; an old host; and what's asked while an answer is on its way)
+  const J = { id: "j1", conversation: "c1", title: "build", command: "make", started: 1, last: "", heard: 1, quiet: false }, jobs = () => act.get("a").jobs.map((j) => j.id).join();
+  let its = { result: { jobs: [J] } }; a.answer = async (m) => (m === "job.list" ? its : undefined);
+  await act.load("a"); const first = jobs();
+  for (const [what, bad, why] of [["an error", { error: { code: -32603, message: "internal error" } }, /internal error/], ["no answer", { timeout: true }, /no answer/]]) {
+    its = bad; await act.load("a"); const kept = jobs(), failed = act.get("a").failed, items = act.get("a").items.length, n = a.said.length;
+    ok(first === "j1" && kept === "j1" && why.test(failed ?? "") && items === 2, `the jobs' list: ${what}: they stay as they were, and it's said`, [kept, failed, items]);
+    if (what === "no answer") { its = { result: { jobs: [] } }; for (let i = 0; i < 130 && a.said.length === n; i++) await sleep(100); await sleep(20); ok(a.said.length > n && jobs() === "" && !act.get("a").failed, "…and asked again by itself", [a.said.length - n, jobs(), act.get("a").failed]); }
+  }
+  its = { result: { jobs: [J] } }; await act.load("a"); its = { error: { code: -32601, message: "no such method" } }; await act.load("a");
+  ok(jobs() === "" && !act.get("a").failed, "a computer too old for jobs: none, and nothing failed", [jobs(), act.get("a").failed]);
+  let go; const slow = new Promise((r) => (go = r)); let n = 0;
+  a.answer = async (m) => { if (m !== "job.list") return; if (!n++) { await slow; return { result: { jobs: [] } }; } return { result: { jobs: [J] } }; };
+  const before = act.load("a"), after = act.load("a").then(jobs); await sleep(5); go();
+  ok((await after) === "j1", "asked while an older answer is on its way: what comes back is from after that", jobs()); await before;
+  a.answer = null; a.said.length = 0; await act.load("a"); act.get("a").jobs = [];
+}
 ok(ended(a.items[1]) && inChat(act.get("a"), "c1").items.length === 1 && inChat(act.get("a"), "c2").proposals.length === 1 && !inChat(undefined, "c1").items.length, "a chat's own: what's live, and what waits");
 {
   const by = { state: "paused: by the person" }, all = { state: "paused" }, gone = { source: "watch", checked: { at: 1, ok: false, error: "the file isn't there (yet)" } };

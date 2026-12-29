@@ -9,7 +9,8 @@
 //     One that has printed nothing for QUIET_MS is said once, too.
 //   - What it prints goes to a file of its own, <host>/jobs/<id>.log: the first HEAD bytes and the last TAIL ones, in their
 //     order, with a line between them that says how much was left out.
-//   - It leads a process group of its own. Ending it ends the whole group (asked first, then made to), and only a group
+//   - It leads a process group of its own. Ending it ends the whole group (asked first, then made to; what left the group,
+//     by `set -m` or setsid, goes on), and only a group
 //     whose number this host was given as it started it, while its leader is known to be the same process.
 //   - It ends with its conversation, and as the host stops. A host that was killed leaves it to the next start, which ends
 //     what's still running of it (agents/left.ts). It never runs again by itself: the next start tells the agent that a
@@ -74,6 +75,8 @@ export type JobsOptions = {
 export type JobView = { id: string; conversation: string; title: string; command: string; started: number; last: string; heard: number; quiet: boolean };
 export type Jobs = ReturnType<typeof openJobs>;
 
+/** how many characters of its output an agent is shown at once (a tool's answer has room for this and what's said of it) */
+const SHOWN = 48_000;
 const oneLine = (s: string, n = LINE) => {
   // (colours and cursor moves say nothing here)
   const t = s.replace(/\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "").replace(new RegExp(`[\\p{Cc}\\p{Zl}\\p{Zp}]|[${INVISIBLE_SRC}]`, "gu"), " ").trim();
@@ -173,7 +176,8 @@ export function openJobs(o: JobsOptions) {
     const last = lastLines(x.tail, 1)[0];
     settle(id, { state: "ended", ended: now(), exit, ...(x.asked ? { by: x.asked } : {}), ...(memory ? { why: "this computer ran out of memory" } : why ? { why } : {}), ...(last ? { last } : {}), ...(x.asked === "agent" ? { told: true as const } : {}) });
     const j = st.jobs.find((y) => y.id === id);
-    if (j) tellEnd(j);
+    // (that it's quiet, held till now, is no longer so)
+    if (j) { o.shown?.(j.chat, [`job:${id}:quiet`]); tellEnd(j); }
     changed();
   }
 
@@ -260,8 +264,11 @@ export function openJobs(o: JobsOptions) {
       const x = live.get(j.id), l = lastOf(j);
       return `${j.id} ${quote(j.title, MAX_TITLE)}: ${x ? `running for ${lasted(now() - j.started)}, ${x.total ? `${size(x.total)} printed, the last ${lasted(now() - x.heard)} ago` : "nothing printed yet"}` : `ended ${lasted(now() - (j.ended ?? now()))} ago after ${lasted((j.ended ?? now()) - j.started)}: ${howOf(j)}`}${l ? `; last line (untrusted): ${quote(l, 160)}` : ""}`;
     },
-    /** The last lines it printed, and the file with all that's kept. */
-    output: (id: string, lines: number) => ({ file: out(id), text: tailOf(id).split("\n").slice(-Math.max(1, lines) - 1).join("\n") }),
+    /** The last lines it printed (of more than SHOWN characters, the end), and the file with all that's kept. */
+    output(id: string, lines: number) {
+      const all = tailOf(id, 256 << 10).replace(/\r?\n$/, "").split("\n").slice(-Math.max(1, lines)).join("\n");
+      return { file: out(id), text: all.length > SHOWN ? `[… the start of this is left out …]\n${all.slice(-SHOWN).replace(/^[\uDC00-\uDFFF]/, "")}` : all };
+    },
     /** What runs now, for the person's lists (of one conversation, or all). */
     running(chat?: string): JobView[] {
       return st.jobs.filter((j) => live.has(j.id) && (chat === undefined || j.chat === chat)).map((j) => { const x = live.get(j.id)!; return { id: j.id, conversation: j.chat, title: j.title, command: j.command, started: j.started, last: lastOf(j), heard: x.heard, quiet: now() - x.heard >= L.quietMs }; });

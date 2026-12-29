@@ -2,7 +2,7 @@
 // belongs to the calling conversation (the tool endpoint's token), never to one the call names.
 //   job {command, title?}   start one; the host messages the agent when it ends
 //   jobs {id?, lines?}      this conversation's jobs, or the last lines one printed
-//   job_end {id}            end one, with all it started
+//   job_end {id}            end one, with what still runs in its process group
 import type { Jobs } from "../jobs/jobs.ts";
 import type { ToolTable } from "./table.ts";
 
@@ -36,7 +36,7 @@ export function registerJobTools(t: ToolTable, js: Jobs) {
   });
   t.register({
     name: "job_end",
-    description: "End one of your jobs, with everything it started, by its id (jobs lists them).",
+    description: "End one of your jobs by its id (jobs lists them): the command and what it runs in its process group. What it set apart from itself (set -m, setsid, a daemon) goes on.",
     inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
     handler: (chat, a) => { const j = mine(chat, a.id); return !j ? none(a.id) : js.end(j.id, "agent") ? `Ending ${j.id}.` : `${j.id} has ended already (jobs says how).`; },
     uses: ["run"],
