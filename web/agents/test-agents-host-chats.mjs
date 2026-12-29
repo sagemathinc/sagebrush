@@ -259,11 +259,15 @@ try {
   //  something takes the connection, and drops it a moment later)
   const mute = createServer((c) => { c.on("error", () => {}); setTimeout(() => c.destroy(), 700); });
   await new Promise((r, no) => mute.once("error", no).listen(hostPort, "127.0.0.1", r));
+  // (what the list and the line above the box say of the host meanwhile, each moment it's looked at)
+  await ev(`(() => { const s = window.__offs = new Set(); window.__offing = setInterval(() => s.add(${offs}), 10); return true; })()`);
   await say("while away");
   ok("HC-kept", await seen(`/while away/.test(${text("#editor")}) && !/while away/.test(${log})`, 15000), "a message then: not shown as sent, its text kept in the box", { box: await ev(text("#editor")), log: await ev(log) });
   ok("HC-tried", await seen(`/not connected/.test(${who}) && !/connecting/.test(${who})`), "…the try over: not connected again, never left at connecting", await ev(who));
   const said = await ev(`(clearInterval(window.__saying), [...window.__said])`);
   ok("HC-box-says", said.some((x) => x.startsWith("connecting|")) && said.every((x) => new Set(x.split("|")).size === 1), "the header, its tooltip and the box say the same of the host, also while it's being reached", said);
+  const kept = await ev(`(clearInterval(window.__offing), [...window.__offs])`);
+  ok("HC-off-stays", said.some((x) => x.startsWith("connecting|")) && kept.length === 1 && /\|offline\|false$/.test(kept[0]), "…offline in the list, and why above the box, stay said while it's tried again", kept);
   await new Promise((r) => mute.close(r));
   H = startHost({ ...hostOpts, port: hostPort });
   await box(); await enter();
@@ -314,7 +318,7 @@ try {
 
   // ---- an answer that comes while another chat is shown: its row is marked, also after a reload, till it's opened
   const other = async () => { await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`); await until(`!/lab box/.test(${who})`, 5000); }, mark = `document.querySelector('#threads .thread[data-thread="${id}"] .tnew')`, dot = `!!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`;
-  const shownTurns = await ev(`document.querySelectorAll("#log .turn").length`);
+  let shownTurns = await ev(`document.querySelectorAll("#log .turn").length`);
   await say("quick words"); await until(turns(shownTurns + 1), 15000); await sleep(300); await other(); await sleep(300);
   ok("HC-answer-seen", !(await ev(`!!${mark}`)), "an answer that was seen leaves no mark");
   await click(`#threads .thread[data-thread="${id}"]`); await until(turns(shownTurns + 1), 5000);
@@ -352,7 +356,15 @@ try {
   ok("HC-answer-blank", blank && await ev(`!!${its(" .tnew")}`), "opened with its host offline, and none of its messages here: still marked", [blank, await ev(side)]);
   H = startHost({ ...hostOpts, port: hostPort }); await until(`!!document.querySelector("#threads .thost .conn.on")`, 40000); await sleep(300);
   await click(`#threads .thread[data-thread="${never}"]`); ok("HC-answer-blank-gone", await seen(`!${its(" .tnew")} && ${turns(1)}`, 8000), "…and gone once it's shown");
-  await click(there); H.chats.remove(never); await until(`!${its("")}`, 5000); await until(`!${mark} && ${turns(shownTurns + 6)}`, 8000);
+  // (its older messages are here and its newest answer isn't, its host away: opening it shows no news)
+  await other(); await go(`${origin}/agents/?speed=20&home&n=new4`); await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
+  H.chats.send(id, { id: "n2", text: "slow and not here" }); await until(`!!${mark}`, 15000); const newest = onHost()?.last;
+  H.stop(); await until(`!document.querySelector("#threads .thost .conn.on")`, 15000); await click(there); await until(`document.querySelectorAll("#log .turn").length > 0`, 8000); await sleep(500);
+  const older = !(await ev(`/slow and not here/.test(${log})`)), stays = await ev(`!!${mark}`); await other(); await sleep(300);
+  ok("HC-answer-older", older && stays && await ev(`!!${mark}`), "opened with its host offline, its older messages here and its new answer not: still marked", { older, stays, newest, side: await ev(side) });
+  H = startHost({ ...hostOpts, port: hostPort }); await until(`!!document.querySelector("#threads .thost .conn.on")`, 40000); shownTurns++;
+  await click(there); ok("HC-answer-older-gone", await seen(`!${mark} && /slow and not here/.test(${log})`, 10000), "…and gone once the answer is shown");
+  H.chats.remove(never); await until(`!${its("")}`, 5000); await until(`!${mark} && ${turns(shownTurns + 6)}`, 8000);
   await say("slower and stopped"); await until(dot, 5000); await other(); H.chats.interrupt(id); await ran();
   ok("HC-answer-stopped", !(await ev(`!!${mark}`)) && !(await ev(dot)), "stopped by the person: no answer to see", await ev(side));
   await click(there); await say("slow fail words"); await until(dot, 5000); await other(); await ran();
@@ -554,8 +566,21 @@ try {
     writeFileSync(at, "Revised report 42\n");
     ok("HC-file-again", first && await seen(`/Revised report 42/.test(${pane})`, 6000), "a file the agent wrote, open beside its chat, written again with other text: the pane shows the new text, without a reload", { first, pane: await ev(pane) });
     await until(turns(2), 20000);
+    // (the file covers a narrow window: an answer behind it hasn't been seen)
+    {
+      const mark = `document.querySelector("#threads .thread.on .tnew")`;
+      await say("slower behind a file"); await until(`!document.querySelector("#stop").hidden`, 5000);
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+      // (narrow, the chat is in front till the person opens the file)
+      await until(`!document.body.classList.contains("has-artifact")`, 5000); await click("#log [data-artifact]"); await until(`document.body.classList.contains("has-artifact")`, 5000);
+      await until(`document.querySelector("#stop").hidden`, 20000);
+      const covered = await seen(`!!${mark}`, 5000), shown = await ev(`getComputedStyle(document.querySelector("#artifacts")).position`);
+      await ev(`(document.querySelector("#artifacts #close").click(), true)`);
+      ok("HC-answer-file", covered && shown === "fixed" && await seen(`!${mark}`, 5000), "answered behind a file that covers the window: marked, and gone once the file is closed", { covered, shown });
+      await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    }
     // (on a phone: what the chat runs on is longer than its row; the button's arrow is by itself, as with a short name)
-    await ev(`(document.querySelector("#artifacts #close").click(), true)`);
+    await ev(`(document.querySelector("#artifacts #close")?.click(), true)`);
     await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await until(`document.querySelector("#who")?.getClientRects().length && innerWidth === 390`, 5000);
     await ev(`(window.__who = [...document.querySelector("#who").childNodes], document.querySelector("#who").firstChild.after("A name longer than any phone's row is, however narrow its letters "), document.activeElement?.blur(), true)`);
@@ -567,7 +592,7 @@ try {
     await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
     // (a word longer than the bubble)
     await say("long".repeat(80));
-    await until(turns(3), 20000);
+    await until(turns(4), 20000);
     const wide = await ev(`(() => { const b = [...document.querySelectorAll("#log .user .bubble")].at(-1); return [b.scrollWidth, b.clientWidth]; })()`);
     ok("HC-long-word", wide[0] <= wide[1], "a word longer than the person's bubble breaks in it", wide);
     // (one file, one tab: opened from Files and then written by the agent, or the other way round; a whiteboard is one,
@@ -580,12 +605,12 @@ try {
     await ev(`(${row("both.board.json")}.click(), true)`);
     const opened = await seen(`[...document.querySelectorAll("#artifacts .pane-head [data-tab]")].some((t) => /both\\.board/.test(t.textContent) && t.classList.contains("preview"))`, 10000);
     await say("tool both.board.json");
-    await until(turns(4), 20000);
+    await until(turns(5), 20000);
     const one = async (name) => (await tabs()).filter((t) => t.includes(name)).length === 1;
     ok("HC-one-tab", opened && await seen(`[...document.querySelectorAll("#artifacts .pane-head [data-tab]")].some((t) => /both\\.board/.test(t.textContent) && !t.classList.contains("preview"))`, 5000) && await one("both.board.json"), "a whiteboard open from Files, then written by the agent: one tab, kept", { opened, tabs: await tabs() });
     ok("HC-one-tab-board", await seen(`!![...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector("iframe.board-frame")`, 5000), "…and a whiteboard still, not its text");
     await say("tool later.board.json");
-    await until(turns(5), 20000);
+    await until(turns(6), 20000);
     await until(`!!${row("later.board.json")}`, 10000);
     ok("HC-agents-board", await seen(`!![...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector("iframe.board-frame")`, 5000), "a whiteboard the agent made: shown as one", await tabs());
     await ev(`(${row("later.board.json")}.click(), true)`);

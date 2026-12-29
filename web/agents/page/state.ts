@@ -90,6 +90,8 @@ export type HostAgents = {
   kept(id: string): Promise<import("../../workspace/agent-chat/events").Thread | null>;
   /** whether all its host has of a chat is here; and the rest read: null once it is, else why it isn't */
   whole(id: string): boolean;
+  /** …or, its host away, all it had when it was last heard */
+  wholeThen(id: string): boolean;
   read(id: string): Promise<string | null>;
   /** the event of its host's log that a message began with (workspace/message-link.ts); null: its host doesn't say */
   placeOf(id: string, entry: string, part?: string): Promise<number | null>;
@@ -168,7 +170,7 @@ export type HostAgents = {
   /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and
    *  how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; /** it has said which chats it has, since the page was loaded */ listed: boolean; words: string; /** connected: what's sent now gets there, also while its answers are slow ("not answering…") */ linked: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; /** one not made yet: when it was last typed in, or begun */ typed?: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; /** …or it ended without an answer: that, cut off, or the person stopped it */ noAnswer?: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; /** it was tried and isn't connected, also while it's being tried again */ away: boolean; /** it has said which chats it has, since the page was loaded */ listed: boolean; words: string; /** connected: what's sent now gets there, also while its answers are slow ("not answering…") */ linked: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; /** one not made yet: when it was last typed in, or begun */ typed?: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; /** …or it ended without an answer: that, cut off, or the person stopped it */ noAnswer?: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */

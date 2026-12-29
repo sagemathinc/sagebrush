@@ -1754,6 +1754,7 @@ const hostAgents: import("./state").HostAgents = {
   has: (id) => drafts.has(id) || !!hostOf(id),
   kept: async (id) => { const l = hostOf(id); return l ? (await cache.get(l.record.id, id))?.thread ?? null : null; },
   whole: (id) => drafts.has(id) || wholeHere(id),
+  wholeThen: (id) => (hostOf(id)?.chats.lastOf(id) ?? 0) >= (summaryOf(id)?.last ?? 0),
   async read(id) {
     const l = hostOf(id);
     if (!l) return drafts.has(id) ? null : "its chat isn't here any more.";
@@ -1785,7 +1786,7 @@ const hostAgents: import("./state").HostAgents = {
     const d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return null;
     const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort }, at = stateOf(l), on = runsThere(l, c, id), rest = restOf(l, c, on);
-    return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", lacks: lackWords(standing(l, c)), signIn: toSignIn(l, c.agent), model: on.model, effort: rest && !on.model && l.room !== undefined ? "" : on.effort, rest, late: l.room === undefined, host: l.record.name, state: at === "off" ? "" : at, words: words(l), ...(at === "off" && l.link.down !== undefined ? { away: whyAway(l.record.name, l.link.down) } : {}) };
+    return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", lacks: lackWords(standing(l, c)), signIn: toSignIn(l, c.agent), model: on.model, effort: rest && !on.model && l.room !== undefined ? "" : on.effort, rest, late: l.room === undefined, host: l.record.name, state: at === "off" ? "" : at, words: words(l), ...(away(l) ? { away: whyAway(l.record.name, l.link.down) } : {}) };
   },
   awaited,
   unread(id) {
@@ -1961,7 +1962,7 @@ const hostAgents: import("./state").HostAgents = {
       const empty = (c: ChatSummary) => !l.chats.thread(c.id)?.artifacts.length && !c.last && !c.title && !c.running && !c.queued && !pins[c.id] && c.id !== state.current && !attaching.has(c.id) && !hasDraft(c.id);
       const mine = l.chats.chats.filter((c) => !making(c) && (c.last || !made.has(c.id)) && (all || !empty(c))).sort((a, b) => b.updated - a.updated).map((c) => ({ id: c.id, title: titleOf(c), tags: tagsOf(c), ...(calledOf(c) ? { handle: calledOf(c) } : {}), created: c.created, updated: c.updated, typed: Math.max(c.updated, typedAt(c.id)), pinned: !!pins[c.id], running: !!c.running && !!l.link.client, stopped: stoppedOf(c), ...(c.cut || stoppedOf(c) ? { noAnswer: true } : {}), ...asksOf(c) }));
       const fresh = its.map((d) => ({ id: d.thread.id, title: d.thread.title, tags: d.tags, ...(d.handle ? { handle: d.handle } : {}), created: Infinity, updated: Infinity, typed: Math.max(d.typed ?? 0, typedAt(d.thread.id), begunAt(d.thread.id)), pinned: !!pins[d.thread.id], running: d.making, waiting: false, questions: [] }));
-      return { id: l.record.id, name: l.record.name, state: stateOf(l), listed: !!l.listed, words: words(l), linked: !!l.link.client, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
+      return { id: l.record.id, name: l.record.name, state: stateOf(l), away: away(l), listed: !!l.listed, words: words(l), linked: !!l.link.client, update: updatesOf(l.link).ready ?? undefined, chats: [...[...fresh, ...mine].filter((c) => c.pinned), ...[...fresh, ...mine].filter((c) => !c.pinned)] };
     });
   },
   open: (id) => show(id),

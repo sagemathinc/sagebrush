@@ -13,15 +13,15 @@ const read = (): Kept => { try { const v = JSON.parse(localStorage.getItem(HOST_
  *  after the other don't answer each other.) */
 const worked = new Map<string, boolean>();
 /** The chats that have an answer the person hasn't seen. `told`: the hosts that have said which chats they have; `current`: the
- *  chat that's chosen, and `seen`, whether it's in sight. */
-export function answered(chats: readonly Told[], told: ReadonlySet<string>, current: string, seen: () => boolean): Set<string> {
-  const was = JSON.stringify(read()), now = JSON.parse(was) as Kept, shown = (id: string) => id === current && seen();
+ *  chat that's chosen, and `seen`, whether its answer is in sight. */
+export function answered(chats: readonly Told[], told: ReadonlySet<string>, current: string, seen: (said: boolean) => boolean): Set<string> {
+  const was = JSON.stringify(read()), now = JSON.parse(was) as Kept, shown = (id: string, said: boolean) => id === current && seen(said);
   for (const { id, host, said, running, noAnswer } of chats) {
-    if (!said) { if (now[id]?.[0] === 2 && shown(id)) delete now[id]; continue; }
+    if (!said) { if (now[id]?.[0] === 2 && shown(id, said)) delete now[id]; continue; }
     const before = worked.get(id);
     worked.set(id, running);
     if (running) { if (!before) now[id] = [1, host]; }
-    else if (noAnswer || shown(id)) delete now[id];
+    else if (noAnswer || shown(id, said)) delete now[id];
     else if (before || (before === undefined && now[id]?.[0] === 1)) now[id] = [2, host];
   }
   // (a chat that's gone; of this browser's own, one this page has had)
