@@ -612,9 +612,11 @@ const OLD_INSTALL = /^Couldn't start (Claude Code|Codex): \1 isn't installed her
  *  the same height from start to end, so nothing below it moves. */
 function installHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean): string {
   if (stopped) return `<div class="model-prep stopped" data-prep="stopped">Stopped before ${esc(p.program!)} was installed: it didn't get your message.</div>`;
-  const mb = (n: number) => String(Math.round(n / 1e6)), frac = p.unpack ? undefined : p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : p.frac;
-  const far = p.unpack || p.done === undefined ? "" : !p.total ? `${mb(p.done)} MB` : p.done < 1e6 ? `${mb(p.total)} MB` : `${Math.floor(p.done / p.total * 100)}% · ${mb(p.done)} of ${mb(p.total)} MB`;
-  const what = `${p.unpack ? "Unpacking" : "Installing"} ${p.program}`;
+  const amount = (n: number) => n < 1000 ? `${n} B` : n < 1e6 ? `${Math.floor(n / 1000)} kB` : `${Math.round(n / 1e6)} MB`;
+  const frac = !p.unpack && p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : undefined;
+  const far = p.unpack || p.done === undefined ? "" : !p.total ? amount(p.done)
+    : `${Math.floor(frac! * 100)}% · ${!p.done || p.done >= 1e6 ? Math.round(p.done / 1e6) : amount(p.done)} of ${amount(p.total)}`;
+  const what = `${p.unpack ? "Installing" : "Downloading"} ${p.program}`;
   return `<div class="model-prep install" data-prep="${p.unpack ? "unpack" : "install"}"><div class="prep-line"><b class="prep-text">${esc(what)}</b><span class="prep-far">${far}</span></div><progress aria-label="${esc(what)}"${frac === undefined ? "" : ` max="1" value="${frac.toFixed(4)}"`}></progress></div>`;
 }
 /** What a turn of Claude's or Codex's in this tab says that ended because its page did: what went on then, and after two such
