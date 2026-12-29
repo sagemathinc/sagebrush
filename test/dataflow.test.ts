@@ -389,8 +389,8 @@ test("Sage var() and f(t) = ...: an assigned var() defines its names; a read bef
   };
   // (an assignment of var()'s value defines the variable too, as running it does)
   assert.deepEqual(sa('a = var("u")'), { defs: ["a", "u"], refs: ["var"] });
-  // (f(t) = t^2 is preparsed to __tmp__ = var("t"); f = ...: t is defined, and not a reference)
-  assert.deepEqual(sa("f(t) = t^2").defs, ["__tmp__", "f", "t"]);
+  // (f(t) = t^2 runs var("t"): t is defined, and not a reference)
+  assert.deepEqual(sa("f(t) = t^2").defs, ["f", "t"]);
   assert.ok(!sa("f(t) = t^2").refs.includes("t"));
   // (a read before the cell's own var() is the earlier provider's: a reference)
   assert.deepEqual(sa('a = u\nvar("u")'), { defs: ["a", "u"], refs: ["u", "var"] });

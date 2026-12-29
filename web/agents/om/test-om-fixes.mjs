@@ -24,6 +24,7 @@ const { fitMsgs, NEW_MESSAGE, SUMMARY_END } = await import("./pi-harness.ts");
 const { capsOf, levelFor, levelsOf, reasoningOf, scrubSecrets } = await import("./core-backends.ts");
 const { piOpenAI, piOverBackend, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
+const { hereEnd } = await import("../../workspace/agent-chat/turn-end.ts");
 
 let failures = 0;
 const ok = (c, msg, extra) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && extra !== undefined ? " " + JSON.stringify(extra).slice(0, 600) : "")); if (!c) failures++; };
@@ -150,10 +151,13 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
       // (a key's limit that isn't money; the key's, said in so many words; one of the two, not which; a provider that says what we would)
       [403, "API key rate limit exceeded", "", "model"], [403, "API key token limit exceeded. See https://openrouter.ai/settings/keys", "", "model"], [402, "This API key has reached its credit limit.", "", "credit_limit"], [402, "Your account or API key credit limit was reached.", "", "credit"],
       [402, "Provider returned error", "", "model", "OpenRouter says: Please retry"], [402, "Provider returned error", "", "model", "This key's credit limit is used up: raise it on OpenRouter, or add a new key"],
-      [403, "API key limit exceeded: 100 requests per minute", "", "model"], [403, "API key daily limit of 1000 tokens exceeded", "", "model"], [403, "API key daily limit exceeded: too many requests", "", "model"], [403, "Your account or API key credit limit was reached.", "", "credit"], [402, "Maximum in-flight requests exceeded", "", "model", undefined, "P"]]) {
+      [403, "API key limit exceeded: 100 requests per minute", "", "model"], [403, "API key daily limit of 1000 tokens exceeded", "", "model"], [403, "API key daily limit exceeded: too many requests", "", "model"], [403, "Your account or API key credit limit was reached.", "", "credit"], [402, "Maximum in-flight requests exceeded", "", "model", undefined, "P"],
+      // (a provider's 401 isn't the person's key refused)
+      [401, "Unauthorized", "", "model", undefined, "P"], [401, "Provider returned error", "", "model", "Unauthorized"]]) {
       from = chats.length;
       answer = () => ({ status, body: { error: { code: status, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } }); t.omSession = undefined;
       ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && (code !== "credit" || e.message === `OpenRouter says: ${message}`) && (!raw || e.message.includes(raw)) && ((behind !== "P" && !/out of credits/.test(message)) || chats.length - from === 1), `HTTP ${status} "${message}"${limit_source ? ` (${limit_source})` : ""}: ${code}`, e);
+      if (status === 401) ok(chats.length - from === 1 && hereEnd(e.code, e.message) === "unknown" && / \(P\) failed: Unauthorized\. HTTP 401\. /.test(e.message) && !/overloaded/.test(e.message), "…the provider's failure in words, with its name, asked once: not a key refused, nor overloaded", [e, chats.length - from]);
     }
     // (an error once the reply has begun, so inside HTTP 200: what had come stays, and it's told as before a reply)
     for (const [error, code] of [[{ code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, "no_credits"], [{ code: 402, message: "This request exceeds the in-flight budget", metadata: { limit_source: "openrouter_credits" } }, "no_credits"], [{ code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" }, "credit_limit"], [{ code: 402, message: "Insufficient credits for sk-or-v1-fakefakefakefakefake" }, "credit"],
@@ -163,6 +167,18 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
       t.omSession = undefined; answer = () => { const x = sse({ role: "assistant", content: "Half of the" }); return { ...x, sse: x.sse.replace("data: [DONE]\n\n", `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", error, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`) }; };
       ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && words(ev, "text_delta") === "Half of the" && !/fakefake/.test(e.message), `in the middle of a reply, "${error.message.slice(0, 50)}": ${code}`, [e, words(ev, "text_delta")]);
     }
+    // (a 401 is over there, whatever its words are and whatever wait it asks for: named, or the person's key; also on a free model)
+    { const or = t.openModel;
+      for (const model of [or.model, "a/b:free"]) for (const [message, raw, inside] of [["Provider returned error", "Failed to fetch access token (401 Unauthorized)"], ["Provider returned error", "connection error: fetch failed. HTTP 503. Tried 3 times over 2 s."], ["API key rate limit exceeded"], ["Unauthorized: privacy policy not accepted"], ["Provider returned error", "You hit your usage limit. See authentication and rate limits."], ["The free version of X is rate-limited right now."], ["Bad gateway", undefined, 502], ["Slow down", undefined, 429]]) for (const [half, named] of inside ? [[false, true]] : [[false, true], [true, true], [false, false]]) {
+        const error = { code: inside ?? 401, message, ...(named ? { metadata: { provider_name: "P", ...(raw ? { raw } : {}) } } : {}) };
+        t.openModel = { ...or, model }; t.omSession = undefined; from = chats.length;
+        answer = () => { if (!half) return { status: 401, headers: { "retry-after": "0.01" }, body: { error } }; const x = sse({ role: "assistant", content: "Half of the" }); return { ...x, sse: x.sse.replace("data: [DONE]\n\n", `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", error, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`) }; };
+        ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error");
+        ok(chats.length - from === 1 && (named ? e?.code === "model" && hereEnd(e.code, e.message) === "unknown" && e.message.includes(`(P) failed: ${raw ?? message}`) && /HTTP 401\. Tried 1 time over \d+ s\.$/.test(e.message) : e?.code === "key_refused"), `a 401${named ? " of a provider's" : ""}${half ? " in the middle of a reply" : ""}${/free/.test(model) ? ", a free model" : ""}, "${(raw ?? message).slice(0, 40)}"${inside ? ` (${inside} inside)` : ""}: ${named ? "its failure, with its name" : "the key refused"}, asked once`, [e, chats.length - from]);
+      }
+      t.openModel = { ...or, model: or.model }; t.omSession = undefined; answer = () => { const x = sse({ role: "assistant", content: "Half" }); return { ...x, sse: x.sse.replace("data: [DONE]\n\n", `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", error: { code: 429, message: "Slow down", metadata: { provider_name: "P" } }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`) }; };
+      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(/rate-limiting/.test(e?.message) && !/free|paid/i.test(e.message), "a paid model rate-limited: no advice about free ones", e);
+      t.openModel = or; }
     t.omSession = undefined; answer = () => ({ status: 401, body: { error: { code: 401, message: "User not found." } } });
     ev = await turn("again"); ok(ev.find((x) => x.type === "turn_error")?.code === "key_refused", "a key that's refused has a code of its own", ev.find((x) => x.type === "turn_error"));
     // (told "in a moment" each time: the first time as it says, then no sooner than these)
