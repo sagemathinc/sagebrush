@@ -20,7 +20,8 @@ import type { RawModel } from "./model-rank";
 import { headOf, tailOf } from "./fit";
 import { capsOf, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
+import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
+import { withoutThought } from "../../workspace/agent-chat/kept-chat";
 import { blindNote, changedNote, idsIn, idsOf, idsHeld, leftLine, leftNote, picturesIn, picturesNamed, readsWith, RECENT, recalled, unblinded, withoutPictures, type Earlier, type MessageReader, type Pic, type ReadFile } from "./pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
@@ -550,8 +551,8 @@ export function openModels(d: OMDeps) {
       //  what the chat said so far, one marked block before the message)
       const key = modelKey(m), clears = clearsOf(t);
       const known = answeredIn(t), stored = ownTranscript(t.omSession, key, clears, known);
-      // (one kept from before what a model thought was left out)
-      const kept = stored && withoutThought(stored);
+      // (as it was sent, what the model thought too: its provider has it in its cache then. Not where that's refused)
+      const kept = stored && (t.omSession?.noThoughts ? withoutThought(stored) : stored);
       // (a model with the tools: the files open beside the chat as the person sent this, a note after their words (the
       //  current request: never cut to fit a context))
       const withTools = !!d.files && m.tools !== false;
@@ -845,8 +846,8 @@ export function openModels(d: OMDeps) {
         if (!still || modelKey(still) !== modelKey(m)) return;
         if ((cut || r.stop !== "error") && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
-          const whole = withoutPictures(withoutThought(asSent(r.session))), messages = trimSession(whole);
-          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}) }; d.save();
+          const noThoughts = local || !!spec.noThoughts || (!!kept && !!t.omSession?.noThoughts), sent = withoutPictures(asSent(r.session)), whole = noThoughts ? withoutThought(sent) : sent, messages = trimSession(whole);
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}), ...(noThoughts && !local ? { noThoughts: true } : {}) }; d.save();
         }
       };
       used = () => {

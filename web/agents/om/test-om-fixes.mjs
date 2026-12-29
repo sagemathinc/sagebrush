@@ -81,7 +81,7 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   let ev = await turn("What is the class number of Q(sqrt(-23))?");
   ok(chats[0]?.reasoning?.effort === "high" && chats[0].max_tokens === 65536 && /^[0-9a-f]{32}$/.test(chats[0].session_id) && !("temperature" in chats[0]), "a chat that chose nothing: thinking high, a long reply, its own temperature, a name for the chat", { ...chats[0], messages: 0, tools: 0 });
   ok(words(ev, "thinking_delta") === "First, 23 is prime. So h = 3." && words(ev, "text_delta") === "The class number is 3." && ev.find((e) => e.type === "turn_info")?.effort === "high", "what it thinks is shown as that, beside its answer, and the level it ran with", ev.map((e) => [e.type, e.text]));
-  ok(t.omSession?.messages.length === 2 && !/prime/.test(JSON.stringify(t.omSession)) && /class number is 3/.test(JSON.stringify(t.omSession)), "the transcript kept for the next turn holds the answer, not the thinking", t.omSession);
+  ok(t.omSession?.messages.length === 2 && /prime/.test(JSON.stringify(t.omSession)) && /class number is 3/.test(JSON.stringify(t.omSession)), "the transcript kept for the next turn holds the answer and what it thought", t.omSession);
   t.openModel.think = "none"; await turn("again");
   ok(chats.at(-1).reasoning?.effort === "none" && chats.at(-1).temperature === 0, "switched off for the chat: asked for none", chats.at(-1).reasoning);
   // (a choice saved before models were let think)
@@ -91,14 +91,53 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   ok(guessed === "none,on" && chats.at(-1).reasoning?.effort === "high" && chats.at(-1).max_tokens === 65536 && levelsOf(t.openModel.caps).join() === "none,low,high,max", "a chat whose model was kept from before: it thinks now too, at the levels the catalogue says it has", [guessed, chats.at(-1).reasoning, t.openModel.caps]);
   t.openModel = { provider: "openrouter", model: "gone/from-it", name: "Gone", caps: { json: "none", stop: true, reasoning: { enabled: false } }, tools: false }; normalizeSaved(t.openModel); await turn("again");
   ok(chats.at(-1).reasoning?.enabled === true && !chats.at(-1).reasoning.effort && t.openModel.caps.guess, "…one the catalogue doesn't have: asked to think, at no level it may not have", chats.at(-1).reasoning);
-  // (what it thought, in a transcript kept from before that was left out; and in parts alone, as some providers say it)
+  // (what it thought goes with the next message, as it came; and in parts alone, as some providers say it)
   t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false };
   t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: [{ role: "user", content: [{ type: "text", text: "q1" }], timestamp: 1 }, { role: "assistant", content: [{ type: "thinking", thinking: "proofdraft", thinkingSignature: "reasoning" }, { type: "text", text: "answer1" }], api: "openai-completions", provider: "openrouter", model: row.id, usage: usage0, stopReason: "stop", timestamp: 2 }] };
   answer = () => sse({ role: "assistant", reasoning_details: [{ type: "reasoning.text", text: "in ", signature: null, id: "r1", index: 0 }] }, { reasoning_details: [{ type: "reasoning.summary", summary: "parts" }] }, { reasoning: "plain", reasoning_details: [{ type: "reasoning.text", text: "plain" }] }, { content: "ok" }, { end: "stop" });
   const parts = await turn("again"), kept = JSON.stringify(chats.at(-1).messages);
-  ok(kept.includes("answer1") && !kept.includes("proofdraft"), "a transcript from before: its answer goes with the next message, not what it thought", kept);
+  ok(kept.includes("answer1") && kept.includes("proofdraft"), "a kept transcript: its answer goes with the next message, and what it thought", kept);
   ok(words(parts, "thinking_delta") === "in partsplain" && words(parts, "text_delta") === "ok", "what it thinks, said in parts alone, is shown, and once where it's said both ways", words(parts, "thinking_delta"));
-  await turn("again"); ok(!/reasoning/.test(JSON.stringify(chats.at(-1).messages.filter((x) => x.role === "assistant"))), "…nor sent again with the next message", chats.at(-1).messages);
+  await turn("again"); ok(chats.at(-1).messages.filter((x) => x.role === "assistant" && JSON.stringify(x.reasoning_details ?? x.reasoning ?? "").length > 2).length === 2, "…and is sent again with the next message", chats.at(-1).messages);
+  // ---- what was sent once is sent again unchanged: its provider has it in its cache then
+  {
+    const head = (b) => JSON.stringify([b.model, b.tools, b.reasoning, b.session_id]), begins = (b, a) => head(a) === head(b) && b.messages.length > a.messages.length && JSON.stringify(b.messages.slice(0, a.messages.length)) === JSON.stringify(a.messages);
+    const think = (n) => ({ role: "assistant", reasoning: `thought${n}. `, reasoning_details: [{ type: "reasoning.text", text: `thought${n}. `, signature: `sig${n}`, index: 0 }] });
+    const steps = (n) => (n % 2 ? sse(think(n), { content: `look${n}`, tool_calls: [{ index: 0, id: `call${n}`, type: "function", function: { name: "ls", arguments: "{}" } }] }, { end: "tool_calls" }) : sse(think(n), { content: `said${n}` }, { end: "stop" }));
+    t.omSession = undefined; t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps };
+    let from = chats.length; answer = (n) => steps(n - from);
+    for (const q of ["one", "two", "three"]) await turn(q, withFiles);
+    const its = chats.slice(from), last = JSON.stringify(its.at(-1).messages);
+    ok(its.length === 6 && its.every((b, i) => !i || begins(b, its[i - 1])), "three messages, a tool used in each: every request begins with the very bytes of the one before", its.map((b, i) => (i ? begins(b, its[i - 1]) : b.messages.length)));
+    ok([1, 2, 3, 4, 5].every((n) => last.includes(`thought${n}. `) && last.includes(`sig${n}`)), "…with all that the model thought, and what its provider signs it with", last.slice(0, 600));
+    // (another model: what this one thought isn't given to it)
+    withFiles.set(t, { provider: "openrouter", model: "other/model", name: "Other", caps: row.caps }); from = chats.length; answer = () => sse({ role: "assistant", content: "hello" }, { end: "stop" });
+    await turn("four", withFiles); const next = JSON.stringify(chats.at(-1).messages);
+    ok(chats.length === from + 1 && !/thought\d|sig\d|"reasoning/.test(next), "another model chosen in the chat: what the one before thought isn't given to it", next);
+    // (a provider that refuses thoughts sent back: of messages before this one, or any)
+    for (const [which, refuses] of [["earlier messages'", (ms) => ms.slice(0, ms.findLastIndex((x) => x.role === "user")).some((x) => x.reasoning_details)], ["any", (ms) => ms.some((x) => x.reasoning_details)]]) {
+      t.omSession = undefined; t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps };
+      from = chats.length; let no = 0, n = 0; const refused = [];
+      answer = () => { const b = chats.at(-1); if (refuses(b.messages)) { no++; refused.push(chats.length - from); return { status: 400, body: { error: { code: 400, message: "Provider returned error", metadata: { raw: "messages.3.content.0: Invalid `signature` in `thinking` block" } } } }; } return steps(++n); };
+      const evs = []; for (const q of ["one", "two", "three"]) evs.push(await turn(q, withFiles));
+      const at3 = chats.at(-1);
+      ok(evs.every((e) => e.at(-1).outcome === "completed" && !e.some((x) => x.type === "turn_error")) && no >= 1 && no <= 3 && t.omSession.noThoughts && !/"reasoning_details"/.test(JSON.stringify(at3.messages.slice(0, at3.messages.findLastIndex((x) => x.role === "user")))) && at3.reasoning?.effort === "high", `a provider that refuses ${which} thoughts: every message is answered, and it still thinks`, [no, refused, evs.map((e) => e.at(-1)), at3.reasoning]);
+      from = chats.length; no = 0; await turn("four", withFiles);
+      ok(which === "any" ? no <= 1 : no === 0, "…and once it's known, the next message is asked right", [no, chats.length - from]);
+      ok(/look1/.test(JSON.stringify(chats.at(-1).messages)) && /said6/.test(JSON.stringify(chats.at(-1).messages)), "…with all that was said and done", chats.at(-1).messages.length);
+    }
+    // (longer than there's room for)
+    const out = (i, where) => `${`begin${i} ` + "x".repeat(9000)}\n[… 9000 characters left out here; the whole output is in browser:/Agents/a/output-${i}.txt …]\nend${i}`, ofModel = { api: "openai-completions", provider: "openrouter", model: row.id, stopReason: "toolUse", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, timestamp: 1 };
+    const many = [{ role: "user", content: [{ type: "text", text: "tables" }], timestamp: 1 }];
+    for (let i = 0; i < 8; i++) many.push({ role: "assistant", content: [{ type: "thinking", thinking: "plan ".repeat(60), thinkingSignature: "reasoning" }, { type: "toolCall", id: `k${i}`, name: "run_python", arguments: { code: "print(1)" } }], ...ofModel }, { role: "toolResult", toolCallId: `k${i}`, toolName: "run_python", content: [{ type: "text", text: out(i) }], isError: false, timestamp: 1 });
+    many.push({ role: "assistant", content: [{ type: "text", text: "all printed" }], ...ofModel, stopReason: "stop" });
+    t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps }; t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: many }; t.entries = [];
+    answer = () => sse({ role: "assistant", content: "yes" }, { end: "stop" }); from = chats.length;
+    for (const q of ["one", "two", "three"]) await turn(q, withFiles);
+    const b2 = chats[from + 1], tools = b2.messages.filter((x) => x.role === "tool").map((x) => String(x.content));
+    ok(tools.length === 8 && /^begin0 x+\n\[… 8\d{3} characters of this earlier output left out since; the whole output is in browser:\/Agents\/a\/output-0\.txt …\]\n[^]*end0$/.test(tools[0]) && tools[0].length < 1300 && tools[7] === out(7), "a chat longer than is kept: its oldest outputs are shortened, which says so and where each whole one is; the newest stay whole, and no message goes", [tools.length, tools.map((x) => x.length)]);
+    ok(begins(chats[from + 2], b2) && JSON.stringify(b2.messages).length < 60_000, "…cut once: the next message goes with the very same bytes before it", [JSON.stringify(b2.messages).length]);
+  }
   // (how much one chat thinks is its own from its first turn on)
   t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false }; mem.set("sb-open-model-think", "none");
   await turn("again"); mem.set("sb-open-model-think", "max"); await turn("again");
@@ -437,6 +476,21 @@ for (const [raw, want, why] of [
   const steer = [{ role: "user", content: [{ type: "text", text: "go " + part }], timestamp: 1 }, { role: "user", content: "The person adds, while you work: " + part, timestamp: 2 }, { role: "assistant", content: [{ type: "text", text: "a" }], timestamp: 3 }];
   const t2 = trimSession(steer, 6000);
   ok(t2.length === 0 || t2[0].role === "user" && !String(t2[0].content).startsWith("The person adds"), "a steer is never where a kept transcript starts", t2.map((m) => m.role));
+}
+
+// ---- what goes of a transcript that's too long, in order
+{
+  const u = (x) => ({ role: "user", content: [{ type: "text", text: x }] }), th = (n) => ({ type: "thinking", thinking: `T${n} ${"t".repeat(400)}` }), call = (n, name = "run_python", args = {}) => ({ role: "assistant", content: [th(n), { type: "toolCall", id: `c${n}`, name, arguments: args }] }), res = (n, size = 4000) => ({ role: "toolResult", toolCallId: `c${n}`, content: [{ type: "text", text: `R${n} ${"r".repeat(size)} E${n}` }] }), say = (x) => ({ role: "assistant", content: [{ type: "text", text: x }] });
+  const s = [u("Q1"), call(1, "read", { path: "browser:/a.txt" }), res(1), say("A1"), u("Q2"), call(2), res(2), say("A2"), u("Q3"), call(3), res(3), say("A3")], len = JSON.stringify(s).length;
+  const at = (n) => { const r = trimSession(s, n), j = JSON.stringify(r); return [`Q${r.filter((m) => m.role === "user").length}`, `T${(j.match(/"thinking"/g) ?? []).length / 2}`, ...[1, 2, 3].map((i) => (!j.includes(`R${i} `) ? "-" : j.includes("r".repeat(3900) + ` E${i}`) ? "whole" : "short"))].join(" "); };
+  const got = [len, len - 1, 11_000, 9_000, 4_000].map(at);
+  ok(trimSession(s, len) === s && got[0] === "Q3 T3 whole whole whole", "what fits is kept as it is, the very same", got);
+  ok(got.slice(1).join("|") === "Q3 T0 short whole whole|Q3 T0 short short whole|Q3 T0 short short short|Q2 T0 - short short", "else the thoughts go, then the middle of the outputs, the oldest first, and only then an exchange", got);
+  const j = trimSession(s, 11_000).filter((m) => m.role === "toolResult").map((m) => m.content[0].text);
+  ok(/left out since; read browser:\/a\.txt again for the whole …\]/.test(j[0]) && /left out since; the whole wasn't kept …\]/.test(j[1]), "…a file's says to read it again; one that is in no file says so", j.map((x) => x.slice(500, 640)));
+  const once = trimSession(s, 9_000); ok(trimSession(once, 9_000) === once && JSON.stringify(trimSession([...once, u("Q4"), say("A4")], 9_000).slice(0, once.length)) === JSON.stringify(once), "…and the next message leaves it as it is");
+  const one = trimSession([u("only"), { role: "toolResult", toolCallId: "c", content: [{ type: "text", text: "z".repeat(5000) }] }, say("done")], 1000);
+  ok(one.length === 3 && /left out since/.test(JSON.stringify(one)), "one exchange too long by itself is kept, its outputs shorter still", one);
 }
 
 // ---- a provider's error that repeats the key: the key in none of the run's errors, nor in the chat's error

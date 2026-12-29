@@ -21,7 +21,8 @@ import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTo
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { withoutTime } from "../../workspace/person-time";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
-import { fitter, tooLong, type Opening } from "./fit";
+import { asks, fitter, tooLong, type Opening } from "./fit";
+import { keptChat, withoutSentThoughts } from "../../workspace/agent-chat/kept-chat";
 import { newestPictures, toolPictures, withPictures, type Pic } from "./pictures";
 import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 import { chargedOf } from "../../workspace/agent-chat/prices";
@@ -44,7 +45,9 @@ export type PiSpec = { label: string; model: Model<any>; thinking: ThinkingLevel
   /** (OpenRouter) the last request's searches and what it cost the person, if it said */
   searches?: number; charged?: number;
   /** Pictures in that request, after fitting the conversation to the model. */
-  pictures?: number };
+  pictures?: number;
+  /** its provider refused what the model thought before, sent back to it: the chat is kept without that */
+  noThoughts?: boolean };
 /** One model request's web searches (OpenRouter's openrouter:web_search server tool): how many, the pages they gave
  *  (its url_citation annotations), and the request's whole cost (tokens and searches), in $ if OpenRouter said. */
 export type WebUse = { searches: number; sources: { url: string; title: string }[]; cost: number | null };
@@ -109,10 +112,19 @@ export function thoughtTap(said: (text: string) => void): (ev: any) => void {
     }
   };
 }
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean, hold?: (on: boolean) => void, fit?: ReturnType<typeof fitter>): typeof fetch {
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean, hold?: (on: boolean) => void, fit?: ReturnType<typeof fitter>, refusedThoughts?: () => void): typeof fetch {
+  // (thoughts sent back that were refused, for this turn's other requests too: 1, of the messages before the person's; 2, all)
+  let noThoughts = 0;
+  const without = (body: string, how: number) => {
+    const b = JSON.parse(body);
+    if (!Array.isArray(b?.messages)) return body;
+    const messages = withoutSentThoughts(b.messages as any[], how === 1 ? b.messages.findLastIndex(asks) : undefined);
+    return messages === b.messages ? body : JSON.stringify({ ...b, messages });
+  };
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
-    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false, credits = 0, busy = 0, busyMs = 0;
+    let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false, thoughts = noThoughts, credits = 0, busy = 0, busyMs = 0;
+    if (body && noThoughts) body = without(body, noThoughts);
     // (what the model has room for: before it's sent, and again when it's refused as too long)
     const fits = body === undefined ? undefined : fit?.();
     if (fits) body = fits.first(body!);
@@ -136,6 +148,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (keyless?.()) headers.delete("authorization");
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}), credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
       if (r.ok) {
+        // (it was the thoughts alone, not the setting)
+        if (thoughts > noThoughts && !stripped) { noThoughts = thoughts; refusedThoughts?.(); }
         // (a request with web search: its stream also read here, for the searches and their pages)
         const tap = tapOf?.(body);
         if (!tap || !r.body) return r;
@@ -176,8 +190,15 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         if (less === "") fail(new Error(fits.small(body!, msg)));
       }
       if ((refused || r.status === 413) && next && /max_(completion_|output_|new_)?tokens|(maximum|max|model's) (context|output|completion)|context (length|window|size)|too many tokens/i.test(all)) { setRoom(next); continue; }
-      // (an endpoint that refuses reasoning fields: asked once more without any of them, then its error stands)
-      if (refused && !stripped && body && (/reason/i.test(msg) || /reasoning|thinking|effort/i.test(all)) && /"reasoning/.test(body)) { stripped = true; body = withoutReasoning(body); continue; }
+      // (an endpoint that refuses reasoning fields: asked without the thoughts sent back to it, those of earlier messages, then
+      //  this turn's too; then once more without any such field, and its error stands)
+      const ofThoughts = refused && !!body && (/reason/i.test(msg) || /reasoning|thinking|effort|thought/i.test(all));
+      if (ofThoughts && !stripped) {
+        let less = body!;
+        while (less === body && thoughts < 2) less = without(body!, ++thoughts);
+        if (less !== body) { body = less; continue; }
+      }
+      if (ofThoughts && !stripped && body && /"reasoning/.test(body)) { stripped = true; body = withoutReasoning(body); continue; }
       if (freeModel && (r.status === 429 || /rate.?limit/i.test(msg))) {
         const ra = Number(r.headers.get("retry-after"));
         const wait = Number.isFinite(ra) && ra > 0 ? ra * 1000 : retryMs() * 2 ** freeTries;
@@ -237,7 +258,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
       const thought = thoughtTap((t) => spec.onThought?.(t)), at = performance.now(), credit = (ev: any) => { const w = isOR ? failedInStream(ev, (o.label ?? o.name ?? o.model).split(" · ")[0], performance.now() - at) : Number(ev?.error?.code) === 401 ? "the endpoint: the key was refused (401)" : null; if (w) last = scrubSecrets(w, [o.key()]); }, web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
       return (ev) => { if (isOR && ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); thought(ev); if (ev?.error) credit(ev); };
     }, () => !o.key(), (on) => spec.onHold?.(on),
-    fitter({ name: `${o.chat ?? ""}|${base}|${o.model}`, window: o.context ?? o.caps?.window, opening: () => spec.opening, fitted: (left) => spec.onFitted?.(left) }));
+    fitter({ name: `${o.chat ?? ""}|${base}|${o.model}`, window: o.context ?? o.caps?.window, opening: () => spec.opening, fitted: (left) => spec.onFitted?.(left) }), () => { spec.noThoughts = true; });
   const spec: PiSpec = {
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
     failure: () => last,
@@ -487,8 +508,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   return { answer, stop, steps, turns: calls, tokensIn, tokensOut, prefillTps: null, decodeTps: null, cost, providers, errors, wallMs: Math.round(performance.now() - t0), session: agent.state.messages.filter((m) => (m as { role?: string }).role !== "system"), ...(cut ? { cut } : {}) };
 }
 
-/** A chat's Pi transcript, kept with it: at most `chars` characters of it (JSON), whole exchanges dropped from the
- *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. A person's
+/** A chat's Pi transcript, kept with it: at most `chars` characters of it (JSON; what goes first: kept-chat.ts), whole
+ *  exchanges only from the start (from a person's message to the next one), so a tool call never loses its result. A person's
  *  message is as Pi records a prompt (its content a list of parts) or as a history's (a string); a steer ("The person
  *  adds …") or one of our own nudges is in the middle of an exchange, never where one starts. */
 export const userTextOf = (m: AgentMessage): string | null => {
@@ -497,11 +518,6 @@ export const userTextOf = (m: AgentMessage): string | null => {
   if (typeof x.content === "string") return x.content;
   return Array.isArray(x.content) ? x.content.map((c) => (c && typeof c === "object" && (c as { type?: unknown }).type === "text" ? String((c as { text?: unknown }).text ?? "") : "")).join("") : null;
 };
-/** A transcript as it's kept once its turn is over: without what the model thought, which only that turn's steps needed. */
-export const withoutThought = (s: AgentMessage[]): AgentMessage[] => s.map((m) => {
-  const x = m as { role?: string; content?: unknown };
-  return x.role === "assistant" && Array.isArray(x.content) && x.content.some((c) => c?.type === "thinking") ? { ...m, content: x.content.filter((c) => c?.type !== "thinking") } as AgentMessage : m;
-});
 const NOT_A_START = { has: (t: string) => t === EMPTY_NUDGE || t === ONE_LEFT || t.startsWith(TEXT_CALL_NUDGE) };
 /** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
 const STEER = "The person adds, while you work: ";
@@ -510,15 +526,7 @@ export const isSteer = (t: string) => t.startsWith(STEER);
 export const isOurs = (t: string) => NOT_A_START.has(t);
 /** Whether a message is where an exchange starts: the person's, no steer and no nudge of ours. */
 export const startsExchange = (m: AgentMessage) => { const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); };
-export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
-  let out = s;
-  while (JSON.stringify(out).length > chars) {
-    const next = out.findIndex((m, i) => i > 0 && startsExchange(m));
-    if (next <= 0) return [];
-    out = out.slice(next);
-  }
-  return out;
-}
+export const trimSession = (s: AgentMessage[], chars = 60_000): AgentMessage[] => keptChat(s, chars, startsExchange);
 
 // ---- WebLLM (or any of our backends) as a Pi provider: each turn one JSON step by grammar, as a native tool call
 const FINAL: ToolSpec = { name: "final", args: { answer: { type: "string" } }, required: ["answer"], doc: "the end: your answer to the person" };

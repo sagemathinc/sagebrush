@@ -13,6 +13,7 @@
 //   - the loop's guards: the step cap (0: none) with its "one reply left" note; an empty reply asked again once; a tool
 //     call written as text (gpt-oss) run for it, at most twice, with a nudge; the same failing call a third time, or
 //     the same call REPEAT_STOP times in a row, ends the run ("stuck"), never a silent spin.
+import { keptChat, withoutSentThoughts, withShortOutputs } from "../../../../web/workspace/agent-chat/kept-chat.ts";
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
@@ -144,20 +145,28 @@ function refusalOf(status: number, said: unknown[], had: number): Refusal | null
   if (reply) return { kind: "reply" };
   return { kind: text ? "unknown" : "unsaid" };
 }
-type History = { chars?: number; shortened?: () => void; /** it waits for the account's credit (or no longer) */ waits?: (on: boolean) => void };
+type History = { chars?: number; /** a provider refused the thoughts sent back to it: this conversation goes without them */ noThoughts?: boolean; shortened?: () => void; /** it waits for the account's credit (or no longer) */ waits?: (on: boolean) => void };
 type Message = { role: string; content: string | { text?: string }[] };
 
 const wordsOf = (m: Message) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((p) => p.text ?? "").join(""));
 
+const question = (m: Message) => {
+  if (m.role !== "user") return false;
+  const t = wordsOf(m);
+  return !(t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t.startsWith(TEXT_CALL_NUDGE) || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY);
+};
+const lengthOf = (messages: Message[]) => JSON.stringify(messages.filter((m) => m.role !== "system" && m.role !== "developer")).length;
+/** …first without what the model thought before the question, then with the middle of that part's tool outputs left out. */
+function leaner(messages: Message[], chars: number): Message[] {
+  const start = messages.findLastIndex(question), over = (m: Message[]) => lengthOf(m) > chars;
+  if (start < 0 || !over(messages)) return messages;
+  const out = withoutSentThoughts(messages, start);
+  return over(out) ? withShortOutputs(out, start, over) : out;
+}
 /** A refused request, retried with less history. Count what's actually sent. Keep the system instructions,
  *  the question and any later corrections. Take whole exchanges, then whole steps of the current exchange,
  *  so a tool call and its results stay together. Never shorten the question to meet a limit. */
 function recent(messages: Message[], chars: number): Message[] {
-  const question = (m: Message) => {
-    if (m.role !== "user") return false;
-    const t = wordsOf(m);
-    return !(t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t.startsWith(TEXT_CALL_NUDGE) || t === EMPTY_NUDGE || t === CUT_NUDGE || t === LAST_REPLY);
-  };
   const start = messages.findLastIndex(question);
   if (start < 0) return messages;
   // The latest step is part of the question too. Replaying just the question could repeat the action.
@@ -185,7 +194,8 @@ export const CUT_MAX = 3;
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
 function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string, retryAt?: number) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
   // (noReasoning: a provider refused the reasoning setting: this turn's other requests go without it too)
-  let took = 0, noReasoning = false;
+  //  (noThoughts: …or thoughts sent back to it: 1, those of the messages before the person's; 2, all)
+  let took = 0, noReasoning = false, noThoughts = 0;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
     let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, creditWaited = 0, creditTries = 0;
@@ -197,6 +207,18 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     init = { ...init, headers };
     let retryAt: number | undefined;
     const fail = (e: Error): never => { said(e.message, retryAt); throw e; };
+    if (history.noThoughts) noThoughts ||= 1;
+    let thoughts = noThoughts, dropped = false;
+    const dropThoughts = (how: number) => {
+      let b: any = null;
+      try { b = JSON.parse(body ?? ""); } catch {}
+      if (!Array.isArray(b?.messages)) return false;
+      const less = (m: Message[]) => withoutSentThoughts(m, how === 1 ? m.findLastIndex(question) : undefined), its = less(b.messages);
+      if (its === b.messages) return false;
+      messages = less(messages); if (sent) sent = its;
+      body = JSON.stringify({ ...b, messages: its });
+      return true;
+    };
     const askedRoom = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
     let original = 0, trimmed = false, small = false, last = false;
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
@@ -207,13 +229,14 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     const short = () => Buffer.byteLength(JSON.stringify(all().filter((m) => m.role !== "system" && m.role !== "developer"))) < SHORT;
     const shorter = (chars: number) => {
       all();
-      const next = recent(messages, chars);
-      if (next.length >= (sent ?? messages).length) return false;
+      const next = recent(leaner(messages, chars), chars);
+      if (next.length > (sent ?? messages).length || lengthOf(next) >= lengthOf(sent ?? messages)) return false;
       limit = chars;
       sent = next;
       body = JSON.stringify({ ...JSON.parse(body!), messages: sent });
       return true;
     };
+    if (noThoughts) dropThoughts(noThoughts);
     if (noReasoning && body) { const { reasoning: _, ...b } = JSON.parse(body); body = JSON.stringify(b); }
     if (limit !== undefined) shorter(limit);
     if (took && askedRoom() > took) setRoom(took);
@@ -221,8 +244,10 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       attempts++;
       const r = await fetch(url, { ...init, ...(body !== undefined ? { body } : {}) });
       if (r.ok) {
+        // (it was the thoughts alone, not the setting)
+        if (thoughts > noThoughts && !dropped) { noThoughts = thoughts; history.noThoughts = true; }
         if (learned !== undefined && sent) history.chars = learned;
-        if (sent) history.shortened?.();
+        if (sent && sent.length < messages.length) history.shortened?.();
         if (original || took) took = askedRoom();
         const tap = tapOf?.(body);
         if (!tap || !r.body) return r;
@@ -267,12 +292,14 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const why = refusalOf(r.status, [j?.error?.message, j?.message, typeof j?.error === "string" ? j.error : "", j?.detail, j?.error?.metadata?.raw, !j || typeof j === "string" ? raw.slice(0, 1000) : "", j?.error?.code, j?.error?.type, j?.code, j?.type], askedRoom());
       // (a reasoning setting the endpoint refuses: dropped, once; only if the request has one, never by its prompt's words;
       //  OpenRouter can have the provider's own words apart, in `raw`)
+      //  Before it, the thoughts sent back: those of earlier messages, then this turn's too
       const dropReasoning = (sure = false) => {
+        if (!sure && !dropped && refused && attempts < MAX_ATTEMPTS && /reason|thinking|thought/i.test(`${msg} ${JSON.stringify(j?.error?.metadata?.raw ?? "")}`)) while (thoughts < 2) if (dropThoughts(++thoughts)) return true;
         if (attempts >= MAX_ATTEMPTS || !refused || !body || noReasoning || !(sure || /reason/i.test(msg) || /reasoning|thinking/i.test(JSON.stringify(j?.error?.metadata?.raw ?? "")))) return false;
         let b: any = null;
         try { b = JSON.parse(body); } catch {}
         if (!b || typeof b !== "object" || !Object.hasOwn(b, "reasoning")) return false;
-        delete b.reasoning; body = JSON.stringify(b); noReasoning = true;
+        delete b.reasoning; body = JSON.stringify(b); noReasoning = dropped = true;
         plain?.();
         return true;
       };
@@ -672,43 +699,11 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: loop && !o.signal.aborted ? afterLoop(session, loop, parts) : session };
 }
 
-/** Even one answer (sometimes in several parts) may be too long. Keep both ends of its text, marked,
- *  without changing the messages on screen, the person's question or a tool call's arguments. */
-function fitReply<M>(messages: M[], chars: number): M[] {
-  let longest = 0;
-  for (const m of messages as any[]) {
-    if (m?.role !== "assistant" || !Array.isArray(m.content)) continue;
-    for (const c of m.content) if (c?.type === "text") longest = Math.max(longest, c.text.length);
-  }
-  for (let n = Math.floor(Math.min(chars, longest) / 4); n >= 32; n = Math.floor(n / 2)) {
-    const cut = messages.map((m: any) => {
-      if (m?.role !== "assistant" || !Array.isArray(m.content)) return m;
-      return { ...m, content: m.content.map((c: any) => {
-        if (c?.type !== "text" || c.text.length <= 2 * n + 40) return c;
-        const left = c.text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
-        const right = c.text.slice(-n).replace(/^[\uDC00-\uDFFF]/, "");
-        return { ...c, text: left + "\n[… middle of answer left out …]\n" + right };
-      }) };
-    });
-    if (JSON.stringify(cut).length <= chars) return cut;
-  }
-  return [];
-}
-
-/** A conversation's Pi transcript, kept with it: at most `chars` characters of JSON, whole exchanges dropped from the
- *  start (an exchange: from a person's message to the next one), so a tool call never loses its result. */
+/** A conversation's Pi transcript, kept with it: at most `chars` characters of JSON (what goes first: kept-chat.ts), whole
+ *  exchanges only from the start (from a person's message to the next one), so a tool call never loses its result. */
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
-  let out = s;
   const nudge = (t: string) => t.startsWith(STEER_PREFIX) || t.startsWith(TOLD_PREFIX) || t === EMPTY_NUDGE || t === CUT_NUDGE || t.startsWith(TEXT_CALL_NUDGE) || t === LAST_REPLY;
   // (a person's message: Pi keeps it as text, or as parts)
   const textOf = (c: unknown) => (typeof c === "string" ? c : Array.isArray(c) ? c.map((p: any) => (p?.type === "text" ? String(p.text ?? "") : "")).join("") : null);
-  const person = (m: AgentMessage) => { if ((m as { role?: string }).role !== "user") return false; const t = textOf((m as { content?: unknown }).content); return t !== null && !nudge(t); };
-  while (JSON.stringify(out).length > chars) {
-    const next = out.findIndex((m, i) => i > 0 && person(m));
-    if (next > 0) { out = out.slice(next); continue; }
-    // (one exchange too long by itself: its tool results cut short, the exchange kept; only if that's not enough, none)
-    const cut = out.map((m: any) => (m?.role === "toolResult" && Array.isArray(m.content) ? { ...m, content: m.content.map((p: any) => (p?.type === "text" && String(p.text ?? "").length > 300 ? { ...p, text: String(p.text).slice(0, 300) + " [… cut]" } : p)) } : m));
-    return JSON.stringify(cut).length <= chars ? cut : fitReply<AgentMessage>(cut, chars);
-  }
-  return out;
+  return keptChat(s, chars, (m) => { if ((m as { role?: string }).role !== "user") return false; const t = textOf((m as { content?: unknown }).content); return t !== null && !nudge(t); });
 }

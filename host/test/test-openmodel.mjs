@@ -158,7 +158,7 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const user = (t) => ({ role: "user", content: [{ type: "text", text: t }] });
   const tr = trimSession([user("first " + "y".repeat(400)), { role: "assistant", content: [{ type: "text", text: "a" }] }, user("second"), { role: "assistant", content: [{ type: "text", text: "b" }] }], 300);
   const one = trimSession([user("only"), { role: "toolResult", toolCallId: "c", content: [{ type: "text", text: "z".repeat(5000) }] }, { role: "assistant", content: [{ type: "text", text: "done" }] }], 1000);
-  ok(tr.length === 2 && JSON.stringify(tr).includes("second") && one.length === 3 && /\[… cut\]/.test(JSON.stringify(one)), "trimSession: a person's message kept as parts is a cut point; one exchange too long keeps its messages, its tool results cut short", { tr: tr.length, one: one.length });
+  ok(tr.length === 2 && JSON.stringify(tr).includes("second") && one.length === 3 && /left out since/.test(JSON.stringify(one)), "trimSession: a person's message kept as parts is a cut point; one exchange too long keeps its messages, its tool results cut short", { tr: tr.length, one: one.length });
 }
 
 // ================= the tools
@@ -330,6 +330,7 @@ const sse = (o) => {
   const chunks = [];
   const ch = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
   const calls = o.calls ?? (o.call ? [o.call] : null);
+  if (o.think) chunks.push(ch({ role: "assistant", reasoning: o.think, reasoning_details: [{ type: "reasoning.text", text: o.think, signature: `sig-${o.think}`, index: 0 }] }));
   if (calls) chunks.push(ch({ role: "assistant", ...(o.text ? { content: o.text } : {}), tool_calls: calls.map((c, i) => ({ index: i, id: o.noIds ? undefined : `call_${seen.length}_${i}`, type: "function", function: { name: c.name, arguments: JSON.stringify(c.args) } })) }), ch({}, "tool_calls"));
   else { for (const t of o.pieces ?? (o.text ? [o.text] : [])) chunks.push(ch({ role: "assistant", content: t, ...(o.annotations ? { annotations: o.annotations } : {}) })); chunks.push(ch({}, o.finish ?? "stop")); }
   if (o.error) return new Response(chunks.slice(0, -1).join("") + `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", error: o.error, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`, { headers: { "content-type": "text/event-stream" } });
@@ -1411,6 +1412,41 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   await new Promise((r) => setTimeout(r, 500));
   const leftover = existsSync(join(home, "state", "chats", id)) ? execSync(`find ${join(home, "state", "chats", id)}`).toString() : "";
   ok(!leftover, "a conversation removed while its turn runs: its folder isn't made again (its session not kept)", leftover);
+}
+{
+  // ---- what was sent once is sent again unchanged: its provider has it in its cache then
+  const begins = (b, a) => JSON.stringify([b.model, b.tools, b.reasoning]) === JSON.stringify([a.model, a.tools, a.reasoning]) && b.messages.length > a.messages.length && JSON.stringify(b.messages.slice(0, a.messages.length)) === JSON.stringify(a.messages);
+  const steps = (n) => (n % 2 ? { think: `thought${n}`, text: `look${n}`, call: { name: "ls", args: {} } } : { think: `thought${n}`, text: `said${n}` });
+  const talk = async (c, ...qs) => { const from = seen.length; for (const q of qs) { const n = finished(c.L).length; H.chats.send(c.id, { id: `${c.id}-${q}`, text: q }); await until(() => finished(c.L).length > n); } return seen.slice(from).map((x) => x.body); };
+  let n = 0; script = () => steps(++n);
+  const c = newChat("the same bytes"), its = await talk(c, "one", "two", "three"), last = JSON.stringify(its.at(-1).messages);
+  ok(its.length === 6 && its.every((b, i) => !i || begins(b, its[i - 1])), "three messages, a tool used in each: every request begins with the very bytes of the one before", its.map((b, i) => (i ? begins(b, its[i - 1]) : b.messages.length)));
+  ok([1, 2, 3, 4, 5].every((i) => last.includes(`"thought${i}"`) && last.includes(`sig-thought${i}`)), "…with all that the model thought, and what its provider signs it with", last.slice(-600));
+  H.chats.set(c.id, { model: H.models.add({ provider: "openrouter", model: "a/second", name: "Second", key: KEY }).id }); script = () => ({ text: "hello" });
+  const [next] = await talk(c, "four"), told = JSON.stringify(next.messages);
+  ok(/said6/.test(told) && !/thought\d|"reasoning/.test(told), "another model chosen: it's told what was said, not what the one before thought", told.slice(-600));
+  // (a provider that refuses thoughts sent back: of messages before this one, or any)
+  for (const [which, refuses] of [["earlier messages'", (ms) => ms.slice(0, ms.findLastIndex((x) => x.role === "user")).some((x) => x.reasoning_details)], ["any", (ms) => ms.some((x) => x.reasoning_details)]]) {
+    const d = newChat(`refuses ${which}`); let no = 0; n = 0;
+    script = (b) => (refuses(b.messages) ? (no++, { status: 400, error: { error: { code: 400, message: "Provider returned error", metadata: { raw: "messages.3.content.0: Invalid `signature` in `thinking` block" } } } }) : steps(++n));
+    await talk(d, "one", "two", "three"); const first = no; no = 0; const four = await talk(d, "four");
+    ok(finished(d.L).length === 4 && finished(d.L).every((e) => e.outcome === "completed") && first >= 1 && first <= 3 && /look1/.test(JSON.stringify(four.at(-1).messages)) && /said6/.test(JSON.stringify(four.at(-1).messages)), `a provider that refuses ${which} thoughts: every message is answered, with all that was said and done`, [first, finished(d.L)]);
+    ok(which === "any" ? no <= 1 : no === 0, "…and once it's known, the next message is asked right", no);
+    // (known after a restart too: it's kept with the conversation)
+    ok(JSON.parse(readFileSync(join(home, "state", "chats", d.id, "agent", "openmodel-session.json"), "utf8")).history?.noThoughts === true, "…which is kept with it");
+  }
+}
+{
+  // ---- a request refused as too long: what goes first
+  const c = newChat("too long"), before = H.models.get(m.id).run; H.models.set(m.id, { run: true });
+  let k = 0; script = (b) => (b.messages.at(-1)?.role === "tool" ? (++k % 4 ? { think: "plan", call: { name: "run", args: { command: `seq ${k} 9000` } } } : { text: "printed" }) : { think: "plan", call: { name: "run", args: { command: "seq 1 9000" } } });
+  H.chats.send(c.id, { id: "l1", text: "print them" }); await until(() => finished(c.L).length === 1);
+  const size = (b) => JSON.stringify(b.messages).length;
+  script = (b) => (size(b) > 24_000 ? { status: 400, error: { error: { message: "This model's maximum context length is 8000 tokens. However, your messages resulted in 9000 tokens." } } } : { text: "short enough" });
+  H.chats.send(c.id, { id: "l2", text: "and now?" }); await until(() => finished(c.L).length === 2);
+  const b = seen.at(-1).body, tools = b.messages.filter((x) => x.role === "tool").map((x) => String(x.content));
+  ok(finished(c.L).at(-1).outcome === "completed" && /print them/.test(JSON.stringify(b.messages)) && tools.length === 4 && /earlier output left out since; (the whole output is in \S+|the whole wasn't kept) …\]/.test(tools[0]) && !events(c.L).some((e) => e.type === "text_delta" && /left out to fit/.test(e.text)), "a request too long: old outputs are shortened, which each says, before any message goes", [tools.map((x) => x.length), finished(c.L).at(-1)]);
+  H.models.set(m.id, { run: !!before });
 }
 {
   // (what comes during a turn's last step begins its next run: beside another agent's words, the person's say whose they are)

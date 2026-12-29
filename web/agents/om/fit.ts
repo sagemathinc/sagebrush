@@ -2,6 +2,7 @@
 // and again when a provider refuses it as too long (its context may be smaller than the catalogue says, and a text may take
 // more tokens than it looks). The chat and its transcript are never changed by it. No DOM.
 import { isSteer, isOurs } from "./pi-harness";
+import { withoutSentThoughts, withShortOutputs } from "../../workspace/agent-chat/kept-chat";
 
 /** The least a reply may be asked to be (tokens): less isn't one. */
 export const LEAST = 1000;
@@ -29,17 +30,19 @@ const sizeOf = (x: unknown): number => {
 };
 const wordsOf = (m: Message) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((p) => p.text ?? "").join(""));
 /** The person's own message, not a step's pictures (pi-ai gives them as the user's), a steer or a note of ours. */
-const asks = (m: Message) => { const t = wordsOf(m); return m.role === "user" && !isOurs(t) && !isSteer(t) && !t.startsWith("Attached image(s) from tool result:"); };
+export const asks = (m: Message) => { const t = wordsOf(m); return m.role === "user" && !isOurs(t) && !isSteer(t) && !t.startsWith("Attached image(s) from tool result:"); };
 const isSystem = (m: Message) => m.role === "system" || m.role === "developer";
 
-/** `messages` in about `most` characters (JSON). What goes, in this order: the exchanges before the current one, the oldest
- *  first; what the chat said before this model took over, down to its newest part; this turn's steps but the last, the oldest
+/** `messages` in about `most` characters (JSON). What goes, in this order: what the model thought before the current exchange,
+ *  the middle of that part's tool outputs, then whole exchanges of it, the oldest first; what the chat said before this model took over, down to its newest part; this turn's steps but the last, the oldest
  *  first (a call always with its result); the middle of the last step's results. Never the person's message, nor what they
  *  added since. `left`: whole messages were left out. */
 export function fitMessages(messages: Message[], most: number, opening?: Opening | null): { messages: Message[]; left: boolean } {
   let out = messages.slice(), left = false;
   const over = () => sizeOf(out) - most;
   const at = () => out.findLastIndex(asks);
+  if (over() > 0) out = withoutSentThoughts(out, at());
+  if (over() > 0) out = withShortOutputs(out, at(), (m) => sizeOf(m) > most);
   while (over() > 0) {
     const first = out.findIndex((m) => !isSystem(m)), next = out.findIndex((m, i) => i > first && asks(m));
     if (first < 0 || next < 0 || first >= at()) break;
