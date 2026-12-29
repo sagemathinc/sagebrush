@@ -47,7 +47,7 @@ const site = { others: [], me: null, may: () => 404, asked: [], hold: null, out:
 // (a frame that answers, web/workspace/agent-frame-host.ts: each message with "frame: " and its words, but one that begins
 //  with "wait" ("wait 3000": it ends then); and "say off WHY" as the real one says that it can't be used. A turn that
 //  begins with "wait steer" takes words: each said to be given to the agent, but "no answer" and "say off WHY")
-const SPEAKS = `<!doctype html><script>
+const SPEAKS = `<!doctype html><meta charset="utf-8"><script>
 addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
   const says = (text, short, on) => { p.postMessage({ show: { on } }); p.postMessage({ status: { text, frac: null, short } }); };
   p.onmessage = ({ data: { turn: t, steer: s, leave, terminal } }) => {
@@ -778,7 +778,7 @@ try {
     await open(PROD);
     ok("LO-phone-again", await until(`!!document.querySelector(".lp-trust:not([hidden])") && !document.getElementById("host-term").hidden`, 8000) && reopens() === 1, "...the page loaded again: the sign-in is there again, with nothing pressed", { asked: site.asked, seen: await seen() });
     signed();
-    ok("LO-phone-signed", await until(`/Signed in to Claude Code\\. Press Retry/.test(document.body.innerText)`, 5000) && await until(`document.getElementById("host-term").hidden`, 5000), "...signed in: said, with how the message goes on, and the terminal goes");
+    ok("LO-phone-signed", await until(`/Signed in to Claude Code\\. Press Retry/.test(document.body.innerText)`, 5000) && await until(`document.getElementById("host-term").hidden`, 5000), "...signed in: said, with how the message goes on, and the terminal goes", await ev(`[document.getElementById("toast")?.innerText, document.getElementById("toast")?.hidden, document.getElementById("host-term").hidden, document.querySelector(".lp-trust")?.hidden, document.getElementById("lp-term-btn").title]`));
     site.asked.length = 0;
     await open(PROD); await until(BUTTON, 5000); await sleep(1500);
     ok("LO-phone-once", reopens() === 0 && !(await ev(`!!document.querySelector(".lp-panel")`)), "...and the page loaded again after that opens nothing by itself", site.asked);
