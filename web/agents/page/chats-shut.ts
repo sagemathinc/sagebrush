@@ -23,7 +23,7 @@ import { keepTyped } from "./signed-out";
 import { uiNext } from "./ui-flag";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const signIn = () => el("a", { href: signInUrl(location.pathname + location.search + location.hash), textContent: "Sign in" });
+const signIn = () => el("a", { href: signInUrl(location.pathname + location.search), textContent: "Sign in" });
 let shut = false;
 
 async function follow(): Promise<void> {
