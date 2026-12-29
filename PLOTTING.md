@@ -126,6 +126,24 @@ faces are flat-shaded. `size` is the circumradius, or the edge length for
 `rotate(axis, angle)`, `rotateX`/`rotateY`/`rotateZ(angle)` and
 `scale(s)` or `scale(sx, sy, sz)`. Each returns a new object.
 
+**Familiar things** (`from sagebrush.things import *`, in Python and Sage mode) give a scene its scale and a place to
+stand. They are scenery, one unit is one metre, and each is an ordinary Graphics3d that stands on z = 0:
+
+```python
+h = hills(seed=4)                                     # a function: h(x, y) is the height of the ground
+ground(height=h) + house() + tree(kind="golden").translate(5, 2, h(5, 2)) + person(pose="wave").translate(1, -4, h(1, -4))
+```
+
+- `ground(size=20, height=None, color=..., kind="island")`: a low island, or `kind="disk"`; `height` is a function
+  f(x, y) or a seed for gentle hills.
+- `house(width=5, depth=4, height=4.5, roof=..., chimney=True, windows=2, door=True, color=...)`.
+- `tree(height=5, seed=1, kind="round", color=None)`: also `"golden"`, `"fir"` and `"bare"`. The same seed gives the
+  same tree everywhere.
+- `stairs(steps=8, width=1, rise=0.18, run=0.28, turn=0, color=...)`: `turn=2*pi` winds once around the z-axis.
+- `person(height=1.75, pose="stand", color=...)`: also `"wave"` and `"sit"`.
+
+They ask for true proportions (`aspect_ratio=1`), and `ground` leaves out the box of axes (`frame=True` keeps it).
+
 A Graphics3d shows two ways at once:
 
 - **Interactive view (notebook, Jupyter, saved `.html`).** Our own WebGL
