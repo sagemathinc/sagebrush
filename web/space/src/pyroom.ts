@@ -1,11 +1,10 @@
-// A file's room: what one Python or Sage file holds, from a real parse (pyparse, CPython's own grammar; Sage's
-// preparser first for .sage), as a space of its own.  Its objects: each top-level function, each class (entered in
+// A file's room: what one Python or Sage file holds, from a real parse (pyparse, CPython's own grammar; with
+// Sage's syntax for .sage), as a space of its own.  Its objects: each top-level function, each class (entered in
 // turn: its methods), each run of other top-level code, and each imported module (a portal on the wall).  Its links
 // are the file's own references, read from the parse: a function that calls another, or uses a constant defined in a
 // block, or a class's base.  Laid out by roomlayout.js: what calls stands above what it calls.
 //   pythonRoom(text, { path, sage, scope })  -> a sagebrush-space (scope: a class's name, for that class's room)
-import { parse } from "../../../pyparse/src/index.ts";
-import { preparse } from "../../../src/sagepre.ts";
+import { argumentNames, rawParse, symbolicDefinitions } from "../../../src/sage-tree.ts";
 import { layered } from "./roomlayout.ts";
 import { checkSpace, utf8Bytes, ROOM_TEXT } from "./read.ts";
 
@@ -46,11 +45,32 @@ function walk(n, visit) {
   }
 }
 
+// (each assignment that Sage's f(x) = x^2 stands for, with its x: its own there, and nowhere else)
+const OWN = new WeakMap<object, Set<string>>();
+
 // what a stretch of code refers to: names it reads, `X.attr` pairs, which of them it calls, and the names it binds
-// itself (a function's parameters and locals shadow the file's names)
-function refsOf(nodes) {
+// itself (a function's parameters and locals shadow the file's names).  `top`: the file's own statements, where
+// f(x) = x^2 binds x as well; in a function it binds no local, and x elsewhere in it is still the file's
+function refsOf(nodes, top = false) {
   const loads = new Set<string>(), attrs = new Set<string>(), calls = new Set<string>(), binds = new Set<string>();
+  // (without `own`, which is another name there)
+  const add = (r, own) => {
+    for (const [to, from] of [[loads, r.loads], [attrs, r.attrs], [calls, r.calls]]) for (const x of from) if (!own.has(x.split(".")[0])) to.add(x);
+  };
   walk(nodes, (n) => {
+    const own = OWN.get(n);
+    if (own) {
+      const r = refsOf(n.value);
+      add(r, own);
+      for (const x of [...refsOf(n.targets).binds, ...r.binds]) binds.add(x);
+      return false;
+    }
+    if (top && (isDef(n) || n._type === "ClassDef")) {
+      const { _type, name, ...parts } = n, r = refsOf(Object.values(parts).filter((x) => x && typeof x === "object"));
+      add(r, new Set());
+      for (const x of [name, ...r.binds]) binds.add(x);
+      return false;
+    }
     if (n._type === "Name") {
       if (n.ctx?._type === "Store" || n.ctx?._type === "Del") binds.add(n.id); else loads.add(n.id);
     } else if (n._type === "Attribute" && n.value?._type === "Name") attrs.add(n.value.id + "." + n.attr);
@@ -59,9 +79,116 @@ function refsOf(nodes) {
       if (f?._type === "Name") calls.add(f.id);
       else if (f?._type === "Attribute" && f.value?._type === "Name") calls.add(f.value.id + "." + f.attr);
     } else if (n._type === "arg") binds.add(n.arg);
+    else if (n.silent) { if (top) for (const x of argumentNames(n)) binds.add(x); }
     else if (isDef(n) || n._type === "ClassDef") binds.add(n.name);
   });
   return { loads, attrs, calls, binds };
+}
+
+const paramsOf = (a) => [a?.posonlyargs, a?.args, a?.vararg, a?.kwonlyargs, a?.kwarg].flat().filter(Boolean);
+
+// The names that a function's decorators, defaults and annotations read (the function's header, which is read where the
+// `def` stands): of each, whether it's called, and whether a class body around the `def` is asked for it first (`direct`:
+// not in a lambda's body or past a comprehension's first iterable) and when (`later`: an annotation, read when it is
+// asked for or at once, by the version).  `set`: names it binds itself, by :=.
+function headerReads(f) {
+  const a = f.args ?? {}, args = paramsOf(a);
+  const reads = new Map<string, { called: boolean, direct: boolean, later: boolean, inner: boolean }>(), set = new Set<string>();
+  const go = (n, hidden, where) => {
+    if (Array.isArray(n)) { for (const x of n) go(x, hidden, where); return; }
+    if (!n || typeof n !== "object") return;
+    if (n._type === "Name") {
+      if (n.ctx?._type === "Store") set.add(n.id);
+      else if (!hidden.has(n.id)) {
+        const r = reads.get(n.id) ?? { called: false, direct: false, later: false, inner: false };
+        r[where] = true;
+        reads.set(n.id, r);
+      }
+      return;
+    }
+    if (n._type === "Lambda") {
+      const l = n.args;
+      go([l.defaults, l.kw_defaults], hidden, where);
+      go(n.body, new Set([...hidden, ...paramsOf(l).map((x) => x.arg)]), "inner");
+      return;
+    }
+    if (["ListComp", "SetComp", "DictComp", "GeneratorExp"].includes(n._type)) {
+      go(n.generators[0].iter, hidden, where);
+      const own = new Set([...hidden, ...refsOf(n.generators.map((g) => g.target)).binds]);
+      n.generators.forEach((g, i) => go(i ? [g.iter, g.ifs] : g.ifs, own, "inner"));
+      go([n.elt, n.key, n.value], own, "inner");
+      return;
+    }
+    if (n._type === "Call") {
+      go(n.func, hidden, where);
+      const to = n.func._type === "Attribute" ? n.func.value : n.func;
+      if (to._type === "Name" && !hidden.has(to.id)) reads.get(to.id).called = true;
+      go([n.args, n.keywords], hidden, where);
+      return;
+    }
+    for (const k in n) if (k !== "ctx") go(n[k], hidden, where);
+  };
+  go([f.decorator_list, a.defaults, a.kw_defaults], new Set(), "direct");
+  go(args.map((x) => x.annotation), new Set(), "later");
+  return { reads, set };
+}
+
+// what a function refers to: what its header and body read, without its parameters and locals.  Two things more are known
+// of its header.  `loads` leaves out a name that only the header reads and that the class body around it (`cls`, a
+// classNames) has surely bound by then.  `outer` has a name that a parameter or local hides (def f(x=x)) and that the
+// header surely reads outside: the file's, if the file has bound it by then; with whether it's called.
+function functionRefs(f, cls = null) {
+  const r = refsOf([...(f.decorator_list ?? []), f.args, ...f.body]), outer = new Map<string, boolean>();
+  for (const k of ["loads", "attrs", "calls"]) for (const x of r[k]) if (r.binds.has(x.split(".")[0])) r[k].delete(x);
+  const { reads, set } = headerReads(f);
+  let body = null;
+  for (const [x, { called, direct, later, inner }] of reads) {
+    const at = cls === null ? "outside" : cls.where(x);
+    if (r.loads.has(x)) {
+      if (at !== "class" || inner) continue;
+      body ??= refsOf(f.body); // (x is no parameter or local: those are out of r)
+      if (body.loads.has(x)) continue;
+      for (const k of ["loads", "attrs", "calls"]) for (const y of r[k]) if (y.split(".")[0] === x) r[k].delete(y);
+    } else if (!set.has(x) && (inner || (direct && (at === "outside" || at === "after")) || (later && at === "outside"))) outer.set(x, called);
+  }
+  return { ...r, outer };
+}
+
+// The names of a class body, statement by statement (`next`), for the headers of its methods: whether a name is the
+// class's at that place ("class"), is bound in it only below ("after"), nowhere in it ("outside"), or can't be told
+// ("unsure": bound under an `if`, in a loop, deleted, declared global, or the class has a keyword such as a metaclass).
+function classNames(c) {
+  const sure = new Set<string>(), maybe = new Set<string>(), all = new Set<string>();
+  // (those a statement binds for sure as it runs, and all that it may bind or unbind)
+  const targets = (t) => (t._type === "Name" ? [t.id] : t._type === "Starred" ? targets(t.value) : t._type === "Tuple" || t._type === "List" ? t.elts.flatMap(targets) : []);
+  const surely = (s) => s._type === "Assign" ? s.targets.flatMap(targets) : (s._type === "AnnAssign" && s.value) || s._type === "AugAssign" ? targets(s.target)
+    : isDef(s) || s._type === "ClassDef" ? [s.name] : s._type === "Import" || s._type === "ImportFrom" ? s.names.map((a) => a.asname ?? a.name.split(".")[0]) : [];
+  const any = (s) => {
+    const out = new Set<string>();
+    walk(s, (n) => {
+      if (n.silent) for (const x of argumentNames(n)) out.add(x);
+      if (n._type === "Name" && n.ctx?._type !== "Load") out.add(n.id);
+      if (n._type === "alias") out.add(n.asname ?? n.name.split(".")[0]);
+      if (n._type === "Global") for (const x of n.names) out.add(x);
+      for (const x of [n.name, n.rest]) if (typeof x === "string" && n._type !== "alias") out.add(x);
+      if (isDef(n)) { for (const x of headerReads(n).set) out.add(x); return false; }
+      if (n._type === "ClassDef") return false;
+    });
+    return out;
+  };
+  const names = new Map<object, Set<string>>(c.body.map((s) => [s, any(s)]));
+  for (const x of names.values()) for (const y of x) all.add(y);
+  const globals = new Set<string>();
+  walk(c.body, (n) => { if (n._type === "Global") for (const x of n.names) globals.add(x); if (isDef(n) || n._type === "ClassDef" || n._type === "Lambda") return false; });
+  return {
+    /** s, a statement of the body, begins (what stands in an `if` may be bound before what stands there too) */
+    begin(s) { if (!isDef(s)) for (const x of names.get(s)) maybe.add(x); },
+    end(s) {
+      const known = new Set(surely(s));
+      for (const x of names.get(s)) if (known.has(x)) sure.add(x); else { sure.delete(x); maybe.add(x); }
+    },
+    where: (x) => (globals.has(x) || c.keywords?.length ? "unsure" : sure.has(x) ? "class" : maybe.has(x) ? "unsure" : all.has(x) ? "after" : "outside"),
+  };
 }
 
 // the statements of a body, with those inside a top-level `if`, `try` or `with` (a def under `try:` is still one of
@@ -79,18 +206,14 @@ function flat(body) {
 }
 const containsDef = (s) => [s.body, s.orelse, s.finalbody, ...(s.handlers ?? []).map((h) => h.body)].some((b) => (b ?? []).some((x) => isDef(x) || x._type === "ClassDef" || x._type === "Import" || x._type === "ImportFrom"));
 
-// (Sage's preparser rewrites each `..` range by scanning the file around it again, so its time grows as the number of
-//  `..` times the file's length: a Sage file whose product is over this isn't preparsed, and isn't entered. A
-//  temporary bound, until the preparser rewrites ranges in one pass)
-export const ELLIPSIS_BUDGET = 5e7;
-export function parsePython(text, { sage = false } = {}) {
-  if (sage && (text.split("..").length - 1) * utf8Bytes(text) > ELLIPSIS_BUDGET) throw new Error("it's too long to enter here");
-  // (Sage's preparser lengthens a file (R.<x> = QQ[] becomes R = QQ[('x',)]; (x,) = R._first_ngens(1)): what is
-  //  parsed is held to ROOM_TEXT too)
-  const code = sage ? preparse(text) : text;
-  if (utf8Bytes(code) > ROOM_TEXT) throw new Error("it's too long to enter here");
+// (the parse; what a file holds is read from the text as typed, its lines and columns too.  `file`: a file's numbers are
+//  made at its top, so V.<a,b> = QQ^2 is right in a .sage file and not in a cell)
+export function parsePython(text, { sage = false, file = false } = {}) {
+  if (utf8Bytes(text) > ROOM_TEXT) throw new Error("it's too long to enter here");
   try {
-    return parse(code, "exec", { sage });
+    const tree = rawParse(text, "exec", { sage, file });
+    if (sage) for (const [n, own] of symbolicDefinitions(tree)) OWN.set(n, own);
+    return tree;
   } catch (e) {
     const i = e?.info;
     throw new Error(i ? `${i.type}: ${i.msg} (line ${i.lineno})` : String(e?.message ?? e));
@@ -98,7 +221,7 @@ export function parsePython(text, { sage = false } = {}) {
 }
 
 export function pythonRoom(text, { path = "", sage = /\.sage$/.test(path), scope = null } = {}) {
-  const tree = parsePython(text, { sage });
+  const tree = parsePython(text, { sage, file: true });
   const src = text.split("\n");
   const lang = sage ? "sage" : "python";
   // (an object's own lines, its decorators included, without the indentation it shares)
@@ -170,12 +293,13 @@ export function pythonRoom(text, { path = "", sage = /\.sage$/.test(path), scope
   for (const b of blocks) {
     const a = Math.min(...b.stmts.map((s) => startOf(s))), e = Math.max(...b.stmts.map((s) => s.end_lineno));
     const id = "b:" + a;
-    const r = refsOf(b.stmts);
+    const r = refsOf(b.stmts, true);
     const nd = { id, kind: "block", title: blockTitle(b.stmts, src), names: targetNames(b.stmts), group: "top-level code", lang, start: a, end: e, lines: e - a + 1, text: sliceOf(a, e), _stmts: b.stmts };
     nodes.push(nd);
     // (a block binds names: a function that reads one depends on the block)
     for (const n of r.binds) if (!named.has(n)) named.set(n, id);
   }
+  const starts = new Map(nodes.map((n) => [n.id, n.start]));
   // the links: who refers to whom, a call or a use
   const seen = new Map();
   const link = (from, to, kind) => {
@@ -195,16 +319,23 @@ export function pythonRoom(text, { path = "", sage = /\.sage$/.test(path), scope
       for (const b of s.bases ?? []) if (b._type === "Name") link(nd.id, named.get(b.id), "inherits");
       // (each method on its own, without its own parameters and locals; and the class's other statements)
       const body = flat(s.body);
-      for (const m of body.filter(isDef)) refer(nd.id, refsOf([...(m.decorator_list ?? []), m.args, ...m.body]), true);
-      refer(nd.id, refsOf([...(s.decorator_list ?? []), ...body.filter((x) => !isDef(x) && x._type !== "_Head")]), false);
-    } else refer(nd.id, refsOf(nd.kind === "fn" ? [...(part.decorator_list ?? []), part.args, ...part.body] : part), nd.kind === "fn");
+      const own = classNames(s);
+      for (const x of s.body) {
+        own.begin(x);
+        for (const m of flat([x]).filter(isDef)) refer(nd.id, functionRefs(m, own), startOf(s));
+        own.end(x);
+      }
+      refer(nd.id, refsOf([...(s.decorator_list ?? []), ...body.filter((x) => !isDef(x) && x._type !== "_Head")]));
+    } else if (nd.kind === "fn") refer(nd.id, functionRefs(part), nd.start);
+    else refer(nd.id, refsOf(part));
   }
   // (what a stretch refers to, as links; a function's own parameters and locals aren't the file's names, while a
   //  block's own bindings are the file's)
-  function refer(id, r, local) {
-    const own = local ? r.binds : new Set();
-    for (const n of r.loads) if (!own.has(n)) link(id, named.get(n), r.calls.has(n) ? "calls" : "uses");
-    for (const at of r.calls) if (at.includes(".") && !own.has(at.split(".")[0])) link(id, named.get(at.split(".")[0]), "calls");
+  function refer(id, r, start = 0) {
+    for (const n of r.loads) link(id, named.get(n), r.calls.has(n) ? "calls" : "uses");
+    for (const at of r.calls) if (at.includes(".")) link(id, named.get(at.split(".")[0]), "calls");
+    // (a header runs with its `def`: only what the file has bound above it)
+    for (const [n, called] of r.outer ?? []) if (starts.get(named.get(n)) < start) link(id, named.get(n), called ? "calls" : "uses");
   }
   for (const nd of nodes) { delete nd._ast; delete nd._stmts; }
   const room = { kind: "file", path, lang, labels: ["imports", "not linked here"] };
@@ -296,15 +427,25 @@ export function cellNames(code, { sage = false } = {}) {
   // (one statement's reads and bindings at the cell's level; a function's, lambda's or comprehension's own names
   //  (its parameters, locals, loop variables) are its own, and what else it reads is the cell's)
   const scan = (st, loads, binds) => walk(st, (n) => {
+    const own = OWN.get(n);
+    if (own) {
+      const reads = new Set<string>();
+      scan(n.value, reads, binds);
+      for (const x of reads) if (!own.has(x)) loads.add(x);
+      scan(n.targets, loads, binds);
+      return false;
+    }
     if (isDef(n) || n._type === "ClassDef" || INNER.has(n._type)) {
       if (n.name) binds.add(n.name);
-      const r = refsOf(isDef(n) ? [...(n.decorator_list ?? []), n.args, ...n.body] : n._type === "ClassDef" ? [...(n.decorator_list ?? []), ...(n.bases ?? []), ...n.body] : [n]);
+      if (isDef(n)) { const f = functionRefs(n); for (const x of [...f.loads, ...f.outer.keys()]) loads.add(x); return false; }
+      const r = refsOf(n._type === "ClassDef" ? [...(n.decorator_list ?? []), ...(n.bases ?? []), ...n.body] : [n]);
       for (const x of r.loads) if (!r.binds.has(x)) loads.add(x);
       return false;
     }
     if (n._type === "Name") (n.ctx?._type === "Store" || n.ctx?._type === "Del" ? binds : loads).add(n.id);
     if (n._type === "Import" || n._type === "ImportFrom") for (const al of n.names) if (al.name !== "*") binds.add(al.asname ?? al.name.split(".")[0]);
     if (n._type === "ExceptHandler" && n.name) binds.add(n.name);
+    if (n.silent) for (const x of argumentNames(n)) binds.add(x); // (Sage's f(x) = x^2 binds x)
     if (n._type === "AugAssign" && n.target?._type === "Name") loads.add(n.target.id); // (x += 1 reads x)
   });
   // (statement by statement: a read is the cell's use unless an earlier statement of the cell bound it, so

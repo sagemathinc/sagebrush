@@ -77,6 +77,15 @@ await rig("agents-turn-ended", async (K) => {
   const shown = (id) => P.ev(`(${row(id)}.click(), true)`), last = `[...document.querySelectorAll("#log .turn")].at(-1)`, buttons = `[...(${last}?.querySelectorAll("button.retry") ?? [])].map((b) => b.textContent).join()`;
   const click = async (sel) => { const p = await K.at(sel); await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); };
 
+  // ---- stop in the second of two steps, leaving them folded
+  await P.until(row(docs)); await shown(docs);
+  H1.chats.send(docs, { id: "two", text: "do:run-60,run-30000 Check both commands" });
+  await P.until(`${last}?.querySelectorAll(".tool").length === 2`);
+  H1.chats.interrupt(docs); await until(() => !H1.chats.isRunning(docs));
+  await P.until(`${last}?.innerText.includes("You stopped this turn")`);
+  const folded = await P.ev(`${last}.querySelector(".steps > summary")?.textContent`);
+  ok(folded?.includes("2 steps, 1 stopped") && !folded.includes("unknown"), "TE-stop-folded: the summary also counts the stopped command", folded);
+
   // ---- a passing fault, on the other host, in a chat nobody looks at
   await seen(`${row(docs)} && ${row(far)}`); await shown(docs);
   // The program begins the work, then fails. The provider is back by the time Go on repeats the request.
@@ -118,6 +127,31 @@ await rig("agents-turn-ended", async (K) => {
   if (both) await click("#log [data-go-on]");
   ok(both && await until(() => texts(H1, docs, "person").at(-1) === "Go on. Your last turn was cut short.", 5000)
     && await seen(`!document.querySelector("#log [data-go-on], #log [data-retry]")`), "TE-stop-go: the request to go on reaches the host and the old buttons go", texts(H1, docs, "person"));
+
+  // The host wrote the request to the program, but it hasn't taken it yet.
+  const early = K.chat(H1, "Inventory");
+  await P.until(row(early)); await shown(early);
+  process.env.STUB_TAKE_MS = "2500";
+  H1.chats.send(early, { id: "early", text: "write an inventory of planets" });
+  const sent = await until(() => H1.chats.get(early).after(0, 100_000).some((e) => e.method === "chat.given"), 10_000);
+  delete process.env.STUB_TAKE_MS;
+  H1.chats.interrupt(early);
+  await P.until(`${last}?.innerText.includes("You stopped this turn") && ${row(early)}.classList.contains("on")`);
+  // (what can be done about a turn is drawn a moment after the words that it was stopped)
+  await P.until(`!!(${buttons})`);
+  const offered = await P.ev(buttons);
+  ok(sent && offered === "Retry", "TE-stop-early: before the program has the task, only Retry", offered);
+
+  for (const during of [true, false]) {
+    const id = K.chat(H1, during ? "Stop and clear" : "Clear after Stop");
+    await P.until(row(id)); await shown(id);
+    H1.chats.send(id, { id: "birds", text: "hold until interrupted then list every bird" });
+    await P.until(`${row(id)}.classList.contains("on") && ${tool}.includes("make")`);
+    if (!during) { H1.chats.interrupt(id); await P.until(`${buttons} === "Go on,Retry"`); }
+    await H1.chats.clear(id, during);
+    await P.until(`document.querySelector("#log").innerText.includes("Context cleared")`);
+    ok(await P.ev(buttons) === "Retry", "TE-cleared: only Retry after " + (during ? "Stop and clear" : "clearing a stopped turn"), await P.ev(buttons));
+  }
 
   // ---- one that goes on by itself: said, and nothing to do
   H2.chats.times.waits = [3_600_000]; await shown(far); await say(H2, far, "do:step,overloaded Fetch more");
@@ -167,17 +201,31 @@ await rig("agents-turn-ended", async (K) => {
   await P.ev('(document.getElementById("te-size")?.remove(), true)');
 
   // ---- the reset is the program's time, even if it's too far off to schedule another try
+  const stated = K.chat(H1, "Time in words");
+  await say(H1, stated, "do:limit session");
+  await P.until(`!!${row(stated)}`); await shown(stated);
+  ok(await seen(`${turn}.includes("Stopped: usage limit reached.") && ${turn}.includes("resets 7pm (UTC)") && !${turn}.includes("time is unknown")`, 3000),
+    "TE-limit-words: the program gave the time in words alone", await P.ev(turn));
+  await say(H1, stated, "do:soon session");
+  ok(await seen(`${turn}.includes("resets soon, error 429") && ${turn}.includes("The reset time is unknown.")`, 3000),
+    "TE-limit-soon: an error number is not a reset time", await P.ev(turn));
   const capped = K.chat(H1, "Next allowance");
   H1.chats.times.waits = [3600000];
-  await say(H1, capped, "limit weeks");
+  await say(H1, capped, "limit unknown");
   await P.until(`!!${row(capped)}`); await shown(capped);
+  ok(await seen(`${turn}.includes("The reset time is unknown.")`, 3000), "TE-limit-unknown: no time reported, and none known", await P.ev(turn));
+  await say(H1, capped, "limit weeks");
   const reset = H1.chats.o.freeAt(H1.chats.get(capped).meta);
   const date = await P.ev(`new Date(${reset}).toLocaleDateString("en-US", { month: "short", day: "numeric" })`);
   ok(reset > Date.now() + 20 * 86400000 && await seen(`${turn}.includes("The limit resets on " + ${js(date)} + " at ") && !${turn}.includes("goes on by itself")`, 3000),
     "TE-limit-far: a reset three weeks away, with its date and time but no promised retry", await P.ev(turn));
   await say(H1, capped, "limit unknown");
-  ok(await seen(`${turn}.includes("The reset time is unknown.")`, 3000), "TE-limit-unknown: no time reported for this turn", await P.ev(turn));
-  ok(await P.ev(`document.querySelector("#log").innerText.includes("The limit resets on " + ${js(date)})`), "the earlier turn keeps its own reset time");
+  ok(await seen(`document.querySelector("#log").innerText.split("The limit resets on " + ${js(date)} + " at ").length === 3`, 3000), "TE-limit-again: no time reported for this turn, and its limit is still used up: the time it's known to end", await P.ev(`document.querySelector("#log").innerText`));
+  ok(await P.ev(`document.querySelector("#log").innerText.split("The reset time is unknown.").length === 2`), "the earlier turn keeps what was known then");
+
+  await say(H1, capped, "do:limit session");
+  ok(await seen(`${turn}.includes("Stopped: usage limit reached.") && ${turn}.includes("resets 7pm (UTC)") && !${turn}.includes("The limit resets on") && !${turn}.includes("time is unknown")`, 3000),
+    "TE-limit-own: the program's own words take precedence over a previous reset", await P.ev(turn));
 
   // ---- its host offline: nothing can be done about it now, so its mark asks for nothing
   H2.chats.times.waits = []; await say(H2, far, "do:odd The last"); await seen(`${mark(far)} === "Stopped: an error"`); const colour = `getComputedStyle(${row(far)}.querySelector(".tstop")).backgroundColor`, was = await P.ev(colour);

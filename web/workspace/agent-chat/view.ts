@@ -85,6 +85,8 @@ function disclosure(e: UserEntry) {
 /** The author of an imported message and the question it answers, also inside a turn. */
 const messageTags = (e: UserEntry) => (e.theirs ? '<div class="tag">Someone else</div>' : "") + (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
 
+const GOING = "Sending again…";
+
 const UNSENT = {
   unknown: "Not sent: the agent can't say whether it already has this message",
   full: "Not sent: too much was waiting to go to the agent",
@@ -105,8 +107,9 @@ export interface Unsent {
   to?: string;
   send?: () => void;
   remove?: () => void;
-  /** one to a chat on a computer that got no answer: which computer, and what the person can do */
-  doubt?: { host: string; back: () => void; again?: () => void };
+  /** one to a chat on a computer that got no answer: which computer, and what the person can do; `going`: it's
+   *  being sent again just now */
+  doubt?: { host: string; back: () => void; again?: () => void; going?: boolean };
   /** one its host keeps till it has updated: taken back; `off`: no update waits there any more, a turn does */
   update?: { back: () => void; off: boolean };
 }
@@ -135,12 +138,14 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
     row.className = "att-actions";
     // (Take back last: the row is aligned to the right, and it's where it was as Send again comes beside it, under a finger
     //  that's down on it too)
-    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([["Send again", doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([[doubt.going ? GOING : "Send again", doubt.going ? () => {} : doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = words;
       b.onclick = un.resend ? (ev) => { if (ev.isTrusted) f(); } : f;
+      // (still there, and it keeps the focus: a second press must not come to Take back)
+      if (words === GOING) b.setAttribute("aria-disabled", "true");
       // (a key held down presses it once: the focus goes on to the next message's)
       b.onkeydown = (ev) => { if (ev.repeat) ev.preventDefault(); };
       row.append(b);
@@ -236,7 +241,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const scope = `${thread.id}|${turn.turn_id}`, going = !turn.outcome && !turn.away && !h.lost;
   // (what goes on now is said in the turn's last line, not in a row that comes and goes)
   const now = h.next ? nowAtEnd(parts, steps, keys, going, scope) : [];
-  if (h.next) foldSteps(parts, steps, going, scope);
+  if (h.next) foldSteps(parts, steps, going, scope, turn.cut?.by === "person");
   // (its last line stands under a line of steps: that one takes the turn's own space below, so it moves nothing as it comes)
   if (h.next && /^<details class="(?:steps|tool)\b/.test(parts.at(-1) ?? "")) div.className += " step-last";
   if (h.next && going) div.className += " going";
@@ -281,7 +286,10 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   // The reset is when this subscription has room again, even if the host won't retry or will use another.
   const at = turn.limitReset;
   const reset = typeof at === "number" && at > 0 && at < 8e15 ? new Date(at) : null;
-  const limit = at === undefined && end?.kind !== "limit" ? "" : reset
+  // Claude Code can give the time in its error alone ("resets 7pm (UTC)"), including on older hosts.
+  // Leave those words in place without trying to interpret their time zone.
+  const stated = /\b(?:resets?|try again (?:at|on|in))\b[^\n]{0,40}\b\d{1,2}(?::[0-5]\d|\s*(?:am|pm)\b)/i.test(turn.error?.message ?? "");
+  const limit = stated || (at === undefined && end?.kind !== "limit") ? "" : reset
     ? `The limit resets on ${reset.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${reset.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
     : "The reset time is unknown.";
   const goesOnLine = why || limit || when ? `<div class="status">${esc([why, limit, when].filter(Boolean).join(" "))}</div>` : "";
@@ -435,7 +443,7 @@ const secs = (ms: number) => (ms < 59_950 ? `${(ms / 1000).toFixed(1)} s` : `${M
 /** The next UI: calls one after the other, with any thinking before, between and after them, made one quiet line in
  *  `parts` ("3 steps, 1 failed · 0.9 s") that opens to their rows. One alone is a line already, except at the end of a running turn,
  *  where more may come: however many there are, and whatever comes between them, it's one line there. */
-function foldSteps(parts: string[], steps: Step[], going: boolean, scope: string): void {
+function foldSteps(parts: string[], steps: Step[], going: boolean, scope: string, byPerson: boolean): void {
   for (let i = parts.length - 1; i >= 0; i--) {
     if (typeof steps[i] !== "object") continue;
     let end = i, from = i;
@@ -446,7 +454,7 @@ function foldSteps(parts: string[], steps: Step[], going: boolean, scope: string
     // Keep the summary over an open row. Removing it when the reply arrives moves the output being read.
     if (end === from && !(going && end === parts.length - 1) && !openChoice.get(`${scope}|steps:${calls[0].call}`)) continue;
     const n = (s: string) => calls.filter((t) => (s === "error" ? t.status === s : t.status !== "ok" && t.status !== "error" && t.status !== "running")).length;
-    const bad = [[n("error"), "failed"], [n(""), "unknown"]].filter(([k]) => k).map(([k, w]) => `, <span class="bad">${k} ${w}</span>`).join("");
+    const bad = [[n("error"), "failed"], [n(""), byPerson ? "stopped" : "unknown"]].filter(([k]) => k).map(([k, w]) => `, <span class="bad">${k} ${w}</span>`).join("");
     const ms = calls.reduce((sum, t) => sum + (count(t.duration_ms) ?? 0), 0);
     // (its key is its first call's, which stays as more are added)
     parts.splice(from, end + 1 - from, `<details class="steps" data-k="steps:${esc(String(calls[0].call))}"><summary>${calls.length} step${calls.length === 1 ? "" : "s"}${bad}${ms ? ` · ${secs(ms)}` : ""}</summary>${parts.slice(from, end + 1).join("")}</details>`);

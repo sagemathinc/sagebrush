@@ -1,15 +1,15 @@
 // The fs.* verbs: this host's files, for the person's own clients (files/place.ts has the rule: the host's own folder
 // is never reachable). A refusal is a FILE error whose data.reason a client acts on (not_found, exists, conflict, …).
 //   fs.home {} → {home, real?, place, sep}   (`real`: where home leads, when it is or goes through a link)
-//   fs.list {path} → {path, entries: [{name, kind, target?, size, mtime, etag?}], truncated?}   (folders first, then names;
+//   fs.list {path} → {path, entries: [{name, kind, target?, linkVersion?, size, mtime, etag?}], truncated?}   (folders first, then names;
 //     etag as fs.stat gives it: the file, or a link's target; none for a link that leads nowhere this host shows)
 //   fs.list {path, offset?, limit?, hidden?, find?} → {path, entries, offset, total, version, found?}   (a page)
-//   fs.stat {path} → {path, kind, target?, size, mtime, etag}
+//   fs.stat {path} → {path, kind, target?, linkVersion?, size, mtime, etag}
 //   fs.read {path, offset?, length?} → {path, data (base64), offset, size, mtime, etag, more?}   (8 MiB a read)
 //   fs.write {path, data (base64), etag?, create?} → {etag, created} | {conflict: true, etag}   (8 MiB a write)
 //   fs.mkdir {path} → {path, existed}
 //   fs.rename {from, to}, fs.copy {from, to}   (never over anything)
-//   fs.trash {path} → {id, path}, fs.trashList {} → {items}, fs.restore {id} → {path, was?}
+//   fs.trash {path, expect?: {files, sum}} → {id, path, checked?}, fs.trashList {} → {items}, fs.restore {id} → {path, was?}
 //   fs.watch {path} → {path, watching}, fs.unwatch {path} → {path, removed}   (fs.changed {path} to this connection)
 //   fs.search {query, path?} → {path, results: [{path, kind}], truncated?}
 import { ERR } from "../protocol.ts";
@@ -42,6 +42,7 @@ const optBool = (p: Record<string, unknown>, k: string) => {
 
 export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: () => string; hub?: WatchHub; log?: (s: string) => void; moved?: (from: string, to: string) => void }) {
   const P = o.place;
+  P.recoverTrash(o.log ?? (() => {}));
   const hub = o.hub ?? new WatchHub();
   // (each connection's watches, ended when it closes)
   const byConn = new Map<string, FolderWatches>();
@@ -91,7 +92,20 @@ export function registerFsVerbs(verbs: VerbTable, o: { place: Place; placeName: 
   reg("fs.mkdir", (p) => ({ path: path(p) }), (p) => P.mkdir(p.path));
   reg("fs.rename", (p) => ({ from: path(p, "from"), to: path(p, "to") }), (p) => { const r = P.rename(p.from, p.to); o.log?.(`[files] moved ${r.from} to ${r.to}`); o.moved?.(r.from, r.to); return r; });
   reg("fs.copy", (p) => ({ from: path(p, "from"), to: path(p, "to") }), async (p) => await P.copy(p.from, p.to));
-  reg("fs.trash", (p) => ({ path: path(p) }), async (p) => { const r = await P.trash(p.path); o.log?.(`[files] trashed ${r.path} (${r.id})`); return { id: r.id, path: r.path }; });
+  reg("fs.trash", (p) => {
+    const at = path(p);
+    if (p.expect === undefined) return { path: at, expect: undefined };
+    const e = obj(p.expect), files = optInt(e, "files", Number.MAX_SAFE_INTEGER);
+    if (files === undefined || typeof e.sum !== "string" || !/^[0-9a-f]{64}$/.test(e.sum)) throw new VerbError(ERR.BAD_PARAMS, "expect: a file count and SHA-256 sum");
+    return { path: at, expect: { files, sum: e.sum } };
+  }, async (p, ctx) => {
+    const r = await P.trash(p.path, p.expect, ctx.signal).catch(e => {
+      if (p.expect && ctx.signal?.aborted) o.log?.(`[files] ${fsError(e).message}`);
+      throw e;
+    });
+    o.log?.(`[files] trashed ${r.path} (${r.id})`);
+    return { id: r.id, path: r.path, ...(p.expect ? { checked: true } : {}) };
+  });
   reg("fs.trashList", () => ({}), () => ({ items: P.trashList() }));
   reg("fs.restore", (p) => { if (typeof p.id !== "string" || !p.id || p.id.length > 300) throw new VerbError(ERR.BAD_PARAMS, "id: a Trash item's id"); return { id: p.id }; }, (p) => P.restore(p.id));
   reg("fs.watch", (p) => ({ path: path(p) }), (p, ctx) => watchesOf(ctx).add(p.path));

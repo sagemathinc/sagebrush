@@ -19,7 +19,7 @@ const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const STUB_LOG = join(home, "stub.log");
 process.env.STUB_LOG = STUB_LOG;
-const stubRuns = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv) : []);
+const stubRuns = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv) : []);
 const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; } ok(e && re.test(e.message), what, e?.message); };
 
 // ================= the table

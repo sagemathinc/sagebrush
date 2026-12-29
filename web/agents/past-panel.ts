@@ -50,7 +50,8 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
       drawn = v.time; doc = null;
       const put = (d: any) => {
         doc = d;
-        viewEl.dataset.mode = d.mode; // (its language then: notebook-chrome.ts names it on paper)
+        viewEl.dataset.mode = d.mode; // (its language then: notebook-chrome.ts names it on paper, and in its menu)
+        o.language(d.mode);
         view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: d.mode, assetBase: o.assetBase, remotePictures: "click", images: o.images?.() ?? undefined });
         view.load(d);
       };
@@ -59,6 +60,8 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
       if (typeof d?.then !== "function") put(d);
       else {
         const its = p;
+        delete viewEl.dataset.mode; // (until it's read, the menu says the notebook's: not the language of the version before)
+        o.language(o.comp()?.mode ?? "python");
         view?.load({ mode: o.comp()?.mode ?? "python", cells: [] });
         d.then((x: any) => { if (p === its && drawn === v.time) { put(x); draw(); } }, (e: unknown) => { if (p === its && drawn === v.time) { info.textContent = `${of} · couldn't be read: ${words(e)}`; drawn = ""; } });
       }
@@ -95,6 +98,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
     p?.close();
     view?.destroy?.();
     p = view = doc = null;
+    delete viewEl.dataset.mode;
     at = drawn = why = "";
   }
   async function back() {
@@ -123,6 +127,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
     sec.hidden = !on;
     o.art.hidden = on;
     o.toggled(on);
+    if (!on && o.comp()) o.language(o.comp().mode);
     if (on) { draw(); void open(); } else { away(); o.comp()?.resize?.(); }
   }
   return { el: sec, get shown() { return !sec.hidden; }, show, close: away };

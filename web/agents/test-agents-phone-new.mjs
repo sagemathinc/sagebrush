@@ -5,6 +5,8 @@
 // (another system's font), in headless Chrome.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-phone-new.mjs
 //   SHOTS=<a folder that is there>: pictures
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { rig, sleep } from "./projects-kit.mjs";
 
 await rig("agents-phone-new", async (K) => {
@@ -111,6 +113,53 @@ await rig("agents-phone-new", async (K) => {
   const n7 = await P.ev(NOW), over7 = await P.ev(`document.body.classList.contains("has-artifact")`);
   ok(isNew(n7, [talk, relay, notes], lite) && !over7, `ST-plus-press-chat-file: pressed there: a new chat, nothing over it  ${js([n7, over7])}`);
 
+  // (a new chat not written in yet, on the computer, a file opened over it: the + shows that chat, the file put away)
+  const openFile = async () => { await K.size(1400, 900); await P.until(`!!${FILE}`, 20_000); await P.ev(`(${FILE}.click(), true)`); await P.until(`document.body.classList.contains("has-artifact")`, 20_000); await sleep(1200); await K.size(390, 844, true); await sleep(400); };
+  const IN_SIGHT = `(() => { const e = document.querySelector("#editor"), r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`;
+  await load(talk); await tap("#new-top"); await sleep(1200); const b0 = await P.ev(NOW);
+  await openFile(); const covered = !(await P.ev(IN_SIGHT));
+  await tap("#pane-new"); await sleep(1200); await P.send("Input.insertText", { text: "over the file" }); await sleep(300);
+  const b1 = [await P.ev(NOW), await P.ev(IN_SIGHT), await P.ev(`document.querySelector("#editor").innerText.trim()`)]; await K.shot("phone-plus-blank-file");
+  ok(covered && b1[0].where === lite && b1[1] && b1[2] === "over the file" && b1[0].box, `ST-plus-blank-file: a file over a new chat not written in yet: the + brings a new chat into sight, what is typed is in its box  ${js([b0.chat, covered, b1])}`);
+
+  // ---- where the person last worked: what was typed counts, sent or not
+  const toHome = async () => { await click("#brand"); await P.until(`document.body.classList.contains("home-empty")`, 20_000); await sleep(500); }, clear = async () => { await P.ev(`(() => { const k = "sagebrush-agents-drafts-v1"; localStorage.removeItem(k); return true; })()`); };
+  const plainAt = (ms) => P.ev(`(() => { const k = "sagebrush-agents-preview-v1", v = JSON.parse(localStorage.getItem(k)); if (v) for (const t of v.threads) if (t.id === "plain") t.entries[0].time = Date.now() + ${ms}; if (v) localStorage.setItem(k, JSON.stringify(v)); return !!v; })()`);
+  // (Home without the notebook opened there before)
+  await P.send("Page.navigate", { url: `${origin}/agents/no-such-page` }); await P.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`); await P.ev(`(localStorage.removeItem("sb-home-tabs-v1"), true)`);
+  await clear();
+  await plainAt(1500); await load(notes); await sleep(2000);
+  await click("#editor"); await P.ev(`(document.querySelector("#editor").querySelector("textarea, [contenteditable]")?.focus(), true)`); await P.send("Input.insertText", { text: "a reply not sent" }); await sleep(500);
+  const typed = await P.ev(`document.querySelector("#editor").innerText.trim() || document.querySelector("#editor textarea")?.value`); await toHome(); await tap("#home-new"); await sleep(1500);
+  const n8 = await P.ev(NOW);
+  ok(!!typed && isNew(n8, [talk, relay, notes], lite), `ST-plus-typed-host: a reply typed in a chat on the computer, not sent, after something was said in this browser: from Home, on the computer  ${js([typed, n8])}`);
+  await load("lengthy"); await say(relay, "later than all here"); await sleep(1500);
+  await tap("#new-top"); await sleep(1200); const c0 = await P.ev(NOW);
+  await P.send("Input.insertText", { text: "a draft here" }); await sleep(500); await tap("#new-top"); await sleep(1500); const c1 = await P.ev(NOW);
+  await P.send("Input.insertText", { text: "another here" }); await sleep(500); await toHome(); await tap("#home-new"); await sleep(1500); const c2 = await P.ev(NOW);
+  ok(c0.where === "browser" && isNew(c1, ["plain", "undated", "lengthy", c0.chat], "browser") && isNew(c2, ["plain", "undated", "lengthy", c0.chat, c1.chat], "browser"), `ST-plus-typed-browser: a new chat of this browser typed in, not sent, after something was said on the computer: the next one is here, from it and from Home  ${js([c0, c1, c2])}`);
+
+  // (a text file over a chat with nothing typed: the + brings that chat into sight. Then a browser with no messages of its
+  //  own: "In this browser" chosen, words typed and not sent, and something answered on the computer meanwhile: the next
+  //  one is here too)
+  const TEXT = `[...document.querySelectorAll('#side-files-body .ft-row')].find((r) => /over-a-chat\\.txt$/.test(r.dataset.path ?? ""))`;
+  writeFileSync(join(K.home, "over-a-chat.txt"), "some words\n");
+  await K.size(390, 844, true); await load(talk); await tap("#new-top"); await sleep(1200);
+  await K.size(1400, 900); await P.until(`!!${TEXT}`, 20_000); await P.ev(`(${TEXT}.click(), true)`); await P.until(`document.body.classList.contains("has-artifact")`, 20_000); await sleep(1200); await K.size(390, 844, true); await sleep(400);
+  const under = !(await P.ev(IN_SIGHT)); await tap("#pane-new"); await sleep(1200);
+  const t1 = [await P.ev(NOW), await P.ev(IN_SIGHT)]; await K.shot("phone-plus-text-file");
+  ok(under && t1[0].where === lite && t1[0].empty && t1[0].box && t1[1], `ST-plus-text-file: a text file over a chat not written in yet: the + brings one into sight, the cursor in its box  ${js([under, t1])}`);
+  const only = async () => {
+    await P.send("Page.navigate", { url: `${origin}/agents/no-such-page` }); await P.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`);
+    await P.ev(`(localStorage.removeItem("sagebrush-agents-preview-v1"), localStorage.removeItem("sagebrush-agents-drafts-v1"), localStorage.removeItem("sb-home-tabs-v1"), true)`);
+    await K.size(1400, 900); await load(notes); await click("#new"); await K.item("In this browser"); await sleep(1200); await K.size(390, 844, true); await sleep(300);
+    await P.send("Input.insertText", { text: "unsent" }); await sleep(500); return P.ev(NOW);
+  };
+  const u0 = await only(); await tap("#new-top"); await sleep(1200); const u1 = await P.ev(NOW);
+  ok(u0.where === "browser" && isNew(u1, [u0.chat], "browser"), `ST-plus-unsent: no messages in this browser, one typed and not sent: the next chat is here too  ${js([u0, u1])}`);
+  const u2 = await only(); await say(relay, "while they type"); await sleep(1500); await tap("#new-top"); await sleep(1200); const u3 = await P.ev(NOW);
+  ok(u2.where === "browser" && isNew(u3, [u2.chat], "browser"), `ST-plus-unsent-later: …and with an answer on the computer since  ${js([u2, u3])}`);
+
   // ---- with two computers it's asked where, as the list's own does; pressed again it's closed
   await K.size(390, 844, true); await letters("");
   await K.pair(K.H2); await load(relay); await tap("#new-top"); await sleep(500);
@@ -120,4 +169,35 @@ await rig("agents-phone-new", async (K) => {
   await tap("#new-top"); await sleep(400); await K.item("On big-server"); await sleep(1200);
   const n5 = await P.ev(NOW);
   ok(m1.inside && !m1.low.length && ["On lite", "On big-server", "In this browser"].every((x) => m1.rows.includes(x)) && shut && isNew(n5, [relay, talk, notes], `host:${K.idOf(K.H2)}`), `ST-plus-two: two computers: it's asked where, in rows for a finger, and made there  ${js([m1, shut, n5])}`);
+
+  // ---- pressed at Home before the page's script is there, words typed and Send: they go to the chat that is chosen, also
+  //      one from before that is still empty, and to no other. Nothing chosen: they wait for the next one, not sent
+  const held = [];
+  P.B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Fetch.requestPaused") held.push(m.params.requestId); });
+  const early = async (text) => {
+    await P.send("Network.enable"); await P.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }] });
+    await P.send("Page.navigate", { url: `${origin}/agents/?home&n=${Math.random()}` });
+    await P.until(`!!document.querySelector("#first-box") && !!document.querySelector("#home-new")?.getClientRects().length`, 20_000); await sleep(300);
+    await tap("#home-new"); await sleep(200); await click("#home-new"); await sleep(100);
+    await P.send("Input.insertText", { text }); await sleep(100);
+    for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
+    await sleep(100);
+    for (const requestId of held.splice(0)) await P.send("Fetch.continueRequest", { requestId });
+    await P.send("Fetch.disable"); await P.send("Network.setCacheDisabled", { cacheDisabled: false });
+    return seen(`[...document.querySelectorAll(".new-menu button b")].some((b) => b.textContent === "On lite")`, 20_000);
+  };
+  const { seen } = K, users = (t) => P.ev(`[...document.querySelectorAll("#log .user")].filter((e) => e.textContent.includes(${js(t)})).length`), inBox = () => P.ev(`document.querySelector("#editor").innerText.trim() || (document.querySelector("#editor textarea")?.value ?? "").trim()`);
+  const newOn = async (name) => { await tap("#new-top"); await sleep(500); await K.item(name); await sleep(1500); };
+  await load(relay); await newOn("On big-server"); await P.send("Input.insertText", { text: "a draft there" }); await sleep(400);
+  await newOn("On lite"); const e0 = await P.ev(NOW);
+  const e1 = await early("test phrase"); await K.item("On lite");
+  const e2 = await seen(`[...document.querySelectorAll("#log .user")].some((e) => e.textContent.includes("test phrase"))`, 8000), e3 = await P.ev(NOW); await sleep(500);
+  await newOn("On big-server"); await sleep(2500); const e4 = [await users("test phrase"), await inBox(), await P.ev(NOW)];
+  ok(e0.where === lite && e1 && e2 && e3.where === lite && e4[0] === 0 && !e4[1].includes("test phrase"), `ST-early-chosen: + before the page is there, words, Send, the computer chosen whose new chat is still empty: sent there, and nothing to the other computer's next one  ${js([e0.chat, e1, e2, e3, e4])}`);
+  await load(relay); const e5 = await early("for nobody yet"); await P.ev(`(document.querySelector(".new-menu").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`); await sleep(800);
+  if (await P.ev(`document.body.classList.contains("home-empty")`)) await tap("#home-new"); else await tap("#new-top");
+  await sleep(500); await K.item("On big-server"); await sleep(3000);
+  const e6 = [await users("for nobody yet"), await inBox(), await P.ev(NOW)];
+  ok(e5 && e6[0] === 0 && e6[1].includes("for nobody yet"), `ST-early-unchosen: …closed with nothing chosen: the words wait in the box of the next new chat, and aren't sent  ${js([e5, e6])}`);
 });
