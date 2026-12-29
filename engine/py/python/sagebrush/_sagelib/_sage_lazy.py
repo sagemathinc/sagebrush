@@ -232,6 +232,12 @@ def session(ns):
     hook = getattr(builtins, "__pyjs_lazy_namespace__", None)
     # (the symbolic ring, which Sage code uses at once: x is defined)
     sage_all._load_symbolic()
+    if hook is not None:
+        import _sbengine
+        if _sbengine.python_layer():
+            # (a Python cell imported sage first: its library leaves ints as they are, a Sage cell's 12 has .factor())
+            import _sage_lang
+            _sage_lang._extend_int()
     names = tuple(sage_all.__all__)
     loaded = sage_all.__dict__
     for name in names:

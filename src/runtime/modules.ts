@@ -194,9 +194,6 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
   throw raiseExc(e);
 }
 
-// (Python code written for Sage: said once no folder on sys.path has a sage of the person's own.  In Sage mode
-// lib/_sage_shim.py finds the module)
-const NO_SAGE = " in Python mode. Sage's names and syntax are in Sage mode: run the file with `sagebrush --sage FILE.py`, or name it FILE.sage; a command with `sagebrush --sage -c '...'`";
 export function importModule(name: string): any {
   // (a module's name is never one of the runtime's own, checked before the
   // lookup so a pre-seeded sys.modules entry cannot smuggle one in: rule 6)
@@ -277,8 +274,13 @@ export function importModule(name: string): any {
     }
   } else {
     m = loader.load(name);
+    if (m === null && name === "sage" && !sageLayer.python) {
+      // (no sage of the person's own on sys.path: Sagebrush's, whose finder answers from now on)
+      importModule("_sage_python");
+      return importModule(name);
+    }
     if (m === null) {
-      const e = T.ModuleNotFoundError(`No module named '${name}'${name === "sage" ? NO_SAGE : ""}`);
+      const e = T.ModuleNotFoundError(`No module named '${name}'`);
       e.name = name;
       throw e;
     }
@@ -1494,6 +1496,7 @@ newBuiltinModule("math", (m) => {
   // rounded half to even, an overflow is OverflowError
   fn(m, "ldexp", (x: any, i: any) => {
     const v = F(x);
+    if (i instanceof PrimBox && O.isPyInt(i.$v)) i = i.$v; // (an instance of a subclass of int)
     if (!O.isPyInt(i) && typeof i !== "boolean") raise(T.TypeError, "Expected an int as second argument to ldexp.");
     if (v === 0 || !Number.isFinite(v)) return O.mkfloat(v);
     const big = BigInt(typeof i === "boolean" ? +i : i);

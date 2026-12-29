@@ -566,6 +566,12 @@ function binaryNumeric(a: any, b: any, op: string): any {
   const [name, rname] = OPS[op];
   const ta = typeOf(a), tb = typeOf(b);
   if (tb === NP_RIGHT.bool || tb === NP_RIGHT.float32) NP_RIGHT.check(a, b, op);
+  if (sageLayer.integer !== null && SAGE_NP.read !== null && (ta === sageLayer.integer || tb === sageLayer.integer)) {
+    // (a Python program with Sage's names: its Integers beside NumPy's numbers count as in Sage source)
+    const l = ta === sageLayer.integer, r = tb === sageLayer.integer, x = l ? a.$v : a, y = r ? b.$v : b;
+    const p = SAGE_NP.read(x, y, (l ? 1 : 0) | (r ? 2 : 0), false);
+    if (p !== null) return BIN[op](p[0] === x && l ? a : p[0], p[1] === y && r ? b : p[1]);
+  }
   const seqMul = op === "mul";
   // (a type whose + is CPython's sq_concat (string.templatelib.Template, $sqConcat) has no nb_add: binaryDunder's)
   const left = (x: any) => {
@@ -1490,9 +1496,12 @@ export function richCompare(a: any, b: any, op: string): any {
   const ta = typeOf(a), tb = typeOf(b);
   // (an int past 2^53 beside an element of Sage's RR: rounded into RR first, RR(2^53) == 2^53 + 1. One past every
   // double is compared as it is)
-  if ((typeof b === "bigint" && ta !== T.float && lookupType(ta, "_rounds_integers") === true) || (typeof a === "bigint" && tb !== T.float && lookupType(tb, "_rounds_integers") === true)) {
+  // (a Python program's Integer, object.ts sageLayer, is its int here)
+  const whole = (x: any, t: any): boolean => typeof x === "bigint" || (t === sageLayer.integer && t !== null && typeof x.$v === "bigint");
+  const big = whole(b, tb);
+  if ((big && ta !== T.float && lookupType(ta, "_rounds_integers") === true) || (whole(a, ta) && tb !== T.float && lookupType(tb, "_rounds_integers") === true)) {
     const x = Number(unbox(a) instanceof FloatBox ? unbox(a).v : unbox(a)), y = Number(unbox(b) instanceof FloatBox ? unbox(b).v : unbox(b));
-    if (Number.isFinite(typeof b === "bigint" ? y : x)) return cmpResult(x < y ? -1 : x > y ? 1 : x === y ? 0 : NaN, op);
+    if (Number.isFinite(big ? y : x)) return cmpResult(x < y ? -1 : x > y ? 1 : x === y ? 0 : NaN, op);
   }
   // Sage Integer is represented by int. As for Rational in sage_all,
   // coerce a left integer before ordering number field elements: in an
@@ -3174,6 +3183,7 @@ export function index(x: any): number | bigint {
 const SAGE_SHIMS: Record<string, string> = {
   "_sage_lang.RealNumber": "sage.rings.real_mpfr.RealNumber",
   "_sage_rdf.RealDoubleElement": "sage.rings.real_double.RealDoubleElement",
+  "sage.rings.integer.Integer": "sage.rings.integer.Integer",
   "_sage_matrix.ComplexNumber": "sage.rings.complex_mpfr.ComplexNumber",
 };
 export function shimName(r: any, base: string): string | null {

@@ -1459,7 +1459,7 @@ class Vector(_FixedLength, _ToNumPy):
             return _over_qq(w, self, other) if _poly_base(self._ring) else _over_qq(w, self)
 
     def __rtruediv__(self, other):
-        if type(other) is int and other == 0:
+        if isinstance(other, int) and other == 0:
             # (an integer 0 over a vector: 0 in its fraction field, as Sage)
             return _sa().SR(0) if self.base_ring() is _sa().SR else _sa().QQ(0)
         if _is_scalar(other):

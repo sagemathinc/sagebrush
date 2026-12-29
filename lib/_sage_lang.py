@@ -2414,10 +2414,24 @@ def _install_int_methods(sa):
         return _integer_class(sa, methods)
     if _sbengine.python_layer():  # (a Python program: its own ints stay Python's)
         return _integer_class(sa, methods)
+    _extend_int()
+
+
+def _extend_int():
+    """Gives Python's ints Sage's Integer methods, for Sage mode: (12).factor()."""
+    import _sage_integer
+    import _sbengine
     _sbengine.extend_type(int, "numerator", property(lambda n: _CallableInt(n)))
     _sbengine.extend_type(int, "denominator", property(lambda n: _CallableInt(1)))
-    for name, f in methods.items():
+    for name, f in _sage_integer.METHODS.items():
         _sbengine.extend_type(int, name, f)
+
+
+try:
+    import _sbengine as _engine
+    _IN_CPYTHON = False
+except ImportError:  # (CPython)
+    _IN_CPYTHON = True
 
 
 def _integer_class(sa, methods):
@@ -2493,15 +2507,15 @@ def _integer_class(sa, methods):
     # asked with the integer first, as Sage answers by the operand order
     # at unequal precisions
     import operator
-    for name in ("__lt__", "__le__", "__gt__", "__ge__"):
+    _OPS = {"__lt__": "<", "__le__": "<=", "__gt__": ">", "__ge__": ">="}
+    for name in _OPS:
         def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
             v = sa._scalar_cmp_left(a, b)
             if v is not None:
                 return _op(v, 0)
             r = _g(a, b)
             if r is NotImplemented and type(b).__name__ == "Expression":
-                from _sage_expr import _expr
-                return getattr(_expr(int(a)), _n)(b)
+                return b._rel(_OPS[_n], int(a), True)  # (0 < x, with b's own rules: -1 < I^2 is False)
             return r
         c.__name__ = name
         setattr(Integer, name, c)
@@ -2526,7 +2540,7 @@ def _integer_class(sa, methods):
             continue
         setattr(Integer, name, method(f))
     Integer.str = int_str
-    Integer.__module__ = "sagebrush.sage"
+    Integer.__module__ = "sagebrush.sage" if _IN_CPYTHON else "sage.rings.integer"  # (where pickle finds it)
     Integer.__qualname__ = Integer.__name__ = "Integer"
     return Integer
 

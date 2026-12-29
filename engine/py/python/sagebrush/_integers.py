@@ -39,6 +39,7 @@ try:
     import _sbengine
 except ImportError:  # (CPython)
     _sbengine = None
+_HOME = "sagebrush.sage" if _sbengine is None else "sage.all"  # (the module of the exported functions)
 from copy import copy as _copy
 from types import FunctionType as _Function, GeneratorType as _Generator
 
@@ -411,7 +412,8 @@ def _powers(n, kwds):
 def _entries(v):
     """The places in iter(v): the entries of a vector over ZZ are ints, those over QQ are Rationals already."""
     if v._ring is _QQ:
-        return lambda r: _Map(*r.__reduce__()[1])  # (the library's own map)
+        # (the library's own map; the runtime's maps have no parts to take)
+        return (lambda r: r) if _sbengine is not None else lambda r: _Map(*r.__reduce__()[1])
     return "*t" if v._ring is _ZZ else True
 
 
@@ -751,12 +753,12 @@ def functions(names):
             w = made.get(id(f))  # (ln is log, mul is prod: they stay one function, and pickle finds it)
             if w is None:
                 w = made[id(f)] = _exported(f, name, table[name])
-                w.__module__ = "sagebrush.sage"  # (where pickle finds it)
+                w.__module__ = _HOME  # (where pickle finds it)
                 w._sagebrush_integers = table[name]
             if name == "moebius":
                 own, each = f.range, _converter("*")
                 w.range = _functools.wraps(own)(lambda *args, **kwds: each(own(*args, **kwds)))
-                w.range.__module__, w.range.__qualname__ = "sagebrush.sage", "moebius.range"
+                w.range.__module__, w.range.__qualname__ = _HOME, "moebius.range"
             names[name] = _USER[name] = w
     return names
 
@@ -767,5 +769,5 @@ def session(g):
     g.update(_USER)
 
 
-for _f in _Map, _Table, _integer, _rational, _resumed, _symbolic:
-    _f.__module__ = "sagebrush.sage"  # (pickle finds them where the library is loaded)
+for _f in (_Map, _Table, _integer, _rational, _resumed, _symbolic) if _sbengine is None else ():
+    _f.__module__ = _HOME  # (pickle finds them where the library is loaded)
