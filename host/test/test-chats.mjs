@@ -34,8 +34,8 @@ const STUB_REQUESTS = join(home, "stub-requests.log");
 process.env.STUB_REQUESTS = STUB_REQUESTS;
 /** how often the agents' own transcripts have these words */
 const recorded = (words) => readdirSync(home, { recursive: true }).filter((f) => /(^|\/)(projects|sessions)\/.*\.jsonl$/.test(f)).reduce((n, f) => n + readFileSync(join(home, f), "utf8").split(words).length - 1, 0);
-const requests = () => (existsSync(STUB_REQUESTS) ? readFileSync(STUB_REQUESTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
-const argvs = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv && l.argv.at(-1) !== "app-server" && !["--version", "auth"].includes(l.argv[0])).map((l) => l.argv) : []);
+const requests = () => (existsSync(STUB_REQUESTS) ? readFileSync(STUB_REQUESTS, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
+const argvs = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv && l.argv.at(-1) !== "app-server" && !["--version", "auth"].includes(l.argv[0])).map((l) => l.argv) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
 const dir = join(home, "chats");
@@ -1210,6 +1210,15 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   C3.withdraw(b.id, "b1");
   C3.signedIn(agent === "claude" ? "codex" : "claude");
   ok(!C3.isRunning(a.id), "the other program signed in: nothing runs");
+  {
+    // (another agent chosen since: its sign-in isn't a yes to giving it the message. Back on the first: that one's is)
+    const c = C3.create(agent), other = agent === "claude" ? "codex" : "claude";
+    C3.send(c.id, { id: "c1", text: `${agent} alone` }); await ends(c.id, 1);
+    C3.set(c.id, { agent: other }); C3.signedIn(other); await sleep(200);
+    const none = !C3.isRunning(c.id) && evs(c.id).filter((e) => e.type === "turn_started").length === 1;
+    ok(none, "the other program chosen, then signed in: the message waits for the person", evs(c.id));
+    C3.set(c.id, { agent }); C3.withdraw(c.id, "c1");
+  }
   // (signed in after the host started again: what waited is in the log)
   C3.stopAll(); await sleep(100); C3 = open();
   ok(!C3.isRunning(a.id), "the host started again: it goes on waiting");

@@ -115,6 +115,47 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
   await press(inBook("n1.ipynb", "Open"));
   ok("NM-board", await seen(`!document.body.classList.contains("board-on") && !!${nb} && ${nb}.getBoundingClientRect().width > 0`, 5000), "opened from Activity with the board over it: the board goes");
 
+  // ---- on a phone, one touch on a cell's text, another cell chosen before: the cursor is in it, and nothing covers it
+  await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  await sleep(500);
+  const touched = [];
+  for (const part of [0.1, 0.5, 0.9]) {
+    await ev(`(${cell("first")}.querySelector("textarea").focus(), true)`);
+    await sleep(100);
+    const at = await ev(`(() => { const t = ${cell("after")}.querySelector("textarea"); t.scrollIntoView({ block: "center" }); const b = t.getBoundingClientRect(); return { x: b.left + b.width * ${part}, y: b.top + 12 }; })()`);
+    await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [at] });
+    await sleep(60);
+    await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(300);
+    touched.push(await ev(`(() => { const c = ${cell("after")}, t = c.querySelector("textarea"), b = t.getBoundingClientRect(), h = c.querySelector(".head"); return { cursor: document.activeElement === t, tools: getComputedStyle(h).visibility === "visible" && h.getBoundingClientRect().bottom <= b.top, free: [0.1, 0.5, 0.9].every((x) => c.querySelector(".ed").contains(document.elementFromPoint(b.left + b.width * x, b.top + 12))) }; })()`));
+  }
+  ok("NM-touch", touched.every((x) => x.cursor && x.tools && x.free), "on a phone: one touch at the left, the middle or the right of a cell's text puts the cursor in it, its toolbar above it", touched);
+  // (each cell chosen in turn, on two widths: all of its text can be touched, and + Code and + Text)
+  const over = [];
+  for (const width of [402, 320]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 874, deviceScaleFactor: 1, mobile: true });
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }); // (no cell is under a pointer)
+    await sleep(400);
+    over.push(...await ev(`(async () => {
+      // (as if none had run: with no result under it, the controls are right below the text)
+      const out = [], bare = document.createElement("style"); bare.textContent = ".sbnb .cell :is(.out, .time) { display: none !important }"; document.head.append(bare);
+      for (const c of ${nb}.querySelectorAll(".cell:not(.markdown):not(.raw)")) {
+        const t = c.querySelector("textarea"), a = c.querySelector(".adder"), h = c.querySelector(".head");
+        t.focus(); c.scrollIntoView({ block: "center" }); await new Promise((r) => setTimeout(r, 80));
+        const b = t.getBoundingClientRect(), covers = (x, y, e) => { const at = document.elementFromPoint(x, y); return e.contains(at) ? null : at?.outerHTML.slice(0, 60) ?? "nothing"; };
+        for (const x of [b.left + 5, (b.left + b.right) / 2, b.right - 55, b.right - 5]) for (const y of [b.top + 3, b.bottom - 3]) { const by = covers(x, y, c.querySelector(".ed")); if (by) out.push([${width}, c.dataset.id ?? "", "text", Math.round(x - b.left), Math.round(y - b.top), by]); }
+        if (a.offsetParent) for (const e of [...a.querySelectorAll("button"), ...h.querySelectorAll("button, select")]) { const r = e.getBoundingClientRect(); if (!r.width) continue; const by = covers((r.left + r.right) / 2, (r.top + r.bottom) / 2, e); if (by) out.push([${width}, c.dataset.id ?? "", e.textContent.slice(0, 8), by]); }
+      }
+      bare.remove();
+      return out;
+    })()`));
+  }
+  ok("NM-touch-all", !over.length, "…and in every cell, on a screen 402 or 320 wide: no control covers its text or another control", over.slice(0, 8));
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
+
   // ---- signed out in another tab just after a new chat on the host had its first message, its notebook left behind
   const was = await current();
   await press(`document.querySelector("#new")`);

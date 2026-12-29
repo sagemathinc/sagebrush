@@ -2575,15 +2575,18 @@ try {
     await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`);
     for (const P of [u, v]) { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); }
     const others = (P) => P.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSince(seen0, me))`);
-    await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
+    // (what one tab writes in localStorage is there for another a few ms later: asked once it is, and red if it never is)
+    const COUNT = `localStorage.getItem("sagebrush-signed-in-count")`, missing = [];
+    const seen = async (n, ...tabs) => { for (const P of tabs) await P.until(`${COUNT} === ${J(n)}`, 5000).catch(async () => { missing.push([n, await P.ev(COUNT)]); }); };
+    await seen(await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => ${COUNT})`), v, p); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
     const first = [await others(u), await others(v)];
-    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true)`);
+    await seen(await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => ${COUNT})`), u, v);
     const then = [await others(u), await others(v)];
     // (one that was B's, signed out, then A's)
     await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`); await open(u, origins[1].origin + "/");
     await u.ev(`(window.seen0 = m.signedIn.accountsSeen(), m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(null)).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true))`);
     then.push(await others(u));
-    ok(early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then });
+    ok(!missing.length && early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then, missing });
     // (its first answer is another account: what it has open of this one's isn't its to write, nor what it keeps for later)
     const as = (P, who, at = "") => P.ev(`m.signedIn.setSignedInHere(${J(who)}${at && ", " + at}).then(() => sleep(5))`);
     const fresh = async (P) => { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); };

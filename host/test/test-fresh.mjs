@@ -21,7 +21,7 @@ mkdirSync(work);
 const LOG = process.env.STUB_LOG = join(home, "stub.log"), ASKED = process.env.STUB_REQUESTS = join(home, "asked.log");
 const HOLD = process.env.STUB_HOLD = join(home, "hold"), OUT = process.env.STUB_OUT = join(home, "out");
 process.env.CLAUDE_CONFIG_DIR = join(home, "cc");
-const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** Claude Code's sessions, as they were started: the session's id, and whether it went on with an older one */
 const sessions = () => lines(LOG).filter((x) => x.argv).map(({ argv }) => ({ id: argv[argv.indexOf("--resume") + 1 || argv.indexOf("--session-id") + 1], resumed: argv.includes("--resume"), system: argv[argv.indexOf("--append-system-prompt-file") + 1] }));
 const asked = () => lines(ASKED).map((x) => x.text);
