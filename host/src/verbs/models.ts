@@ -35,7 +35,7 @@ const idOf = (o: Record<string, unknown>) => {
 const plain = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
 export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict: () => boolean; log?: (s: string) => void }) {
-  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { const facts = d.models.refreshFacts(); if (p.fresh) await Promise.all([d.models.refreshKey(p.fresh), Promise.race([facts, new Promise((r) => setTimeout(r, 8000))])]); return { models: d.models.list(), strict: d.strict() }; } });
+  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { const facts = d.models.refreshFacts(p.fresh ? (d.models.get(p.fresh)?.model ?? "") : undefined); if (p.fresh) await Promise.all([d.models.refreshKey(p.fresh), Promise.race([facts, new Promise((r) => setTimeout(r, 8000))])]); return { models: d.models.list(), strict: d.strict() }; } });
   t.register({
     name: "models.add",
     params: (raw) => {
