@@ -41,7 +41,7 @@ _set_loops("float_power", 2, "dgDG")
 _set_loops("true_divide", 2, _LOOP_FLOATS + _LOOP_COMPLEX + "O")
 _set_loops("floor_divide remainder fmod", 2, _LOOP_INTS + _LOOP_FLOATS + "O")
 _set_loops("arctan2 hypot", 2, _LOOP_FLOATS + "O")
-_set_loops("copysign logaddexp", 2, _LOOP_FLOATS)
+_set_loops("copysign logaddexp logaddexp2", 2, _LOOP_FLOATS)
 _set_loops("equal not_equal less less_equal greater greater_equal", 2, "?" + _LOOP_INTS, "?",
            ["qQ?", "Qq?"] + ["%s%s?" % (c, c) for c in _LOOP_FLOATS + _LOOP_COMPLEX] + ["OO?", "OOO"])
 _set_loops("logical_and logical_or logical_xor", 2, "?" + _LOOP_INTS + _LOOP_FLOATS + _LOOP_COMPLEX, "?", ["OOO"])

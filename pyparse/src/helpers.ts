@@ -360,6 +360,8 @@ export class UnicodeNameTable {
       } catch {
         return undefined; // the optional name table is not bundled
       }
+      // (a build that fetches the table now, web/shims/unames-worker.ts: its failure is the fetch's, not an unknown name)
+      if (typeof t.load === "function") t = t.load();
       const m = new Map<string, number>();
       for (const line of (t.DATA as string).split("\n")) {
         const i = line.lastIndexOf(";");

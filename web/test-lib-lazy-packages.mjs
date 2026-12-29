@@ -17,7 +17,7 @@ const A = "from .b import B\n", B = "B = 2\n";
 const packages = {
   registry: { format: 1, modules: { networkx: "@sagebrush/networkx@1.0" }, packages: {
     "@sagebrush/networkx@1.0": { dir: "networkx", root: "py", manifest_sha256: "0".repeat(64), files: { "py/networkx/__init__.py": sha(A), "py/networkx/b.py": sha(B) } },
-    "@sagebrush/other@1.0": { dir: "other", root: "py", manifest_sha256: "1".repeat(64), files: { "py/other.py": sha("O = 1\n") } },
+    "@sagebrush/other@1.0": { dir: "other", root: "py", manifest_sha256: "1".repeat(64), files: { "py/other.py": sha("O = 1\n") }, pypi: { project: "other", version: "1.0", known: [{ test: "t", reason: "r" }] } },
   } },
   files: { "networkx/py/networkx/__init__.py": A, "networkx/py/networkx/b.py": B, "other/py/other.py": "O = 1\n" },
 };
@@ -139,6 +139,13 @@ await refused({ ...goodChunk, files: { ...goodChunk.files, "networkx/py/x\0.py":
   void globalThis.__SAGEBRUSH_PACKAGES__.registry.packages["@sagebrush/networkx@1.0"].files;
   const got = Object.keys(globalThis.__SAGEBRUSH_PRECOMPILED__.modules);
   ok(JSON.stringify(got) === JSON.stringify(["py|networkx"]), "its pre chunk installs only its own paths' code: " + JSON.stringify(got));
+}
+
+// (a PyPI package's known differences: in its chunk, not in the worker, and there when they are asked for)
+{
+  const { P } = await worker(built.manifest, new Map(built.chunks));
+  const p = P.registry.packages["@sagebrush/other@1.0"].pypi;
+  ok(!/"known"/.test(JSON.stringify(built.manifest)) && !/"known"/.test(JSON.stringify(P.registry)) && p.version === "1.0" && JSON.stringify(p.known) === '[{"test":"t","reason":"r"}]' && P.registry.packages["@sagebrush/networkx@1.0"].pypi === undefined, "a package's known differences are read from its own chunk: " + JSON.stringify(p.known));
 }
 
 // (the registry's JSON, as importlib.metadata and the docs search read it: no pins, and no package fetched, so a query

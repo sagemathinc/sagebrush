@@ -398,6 +398,16 @@ try {
     const got = (await run(compressed)).trim();
     ok(got === element && deflates() === 1, `compressed MAT v5 (${call} call) matches SciPy with one deflate fetch in total (${deflates()}): ${got}`);
   }
+  // (the Unicode names: a chunk of their own, fetched at the first "\N{...}", in a cell or in an imported package)
+  const names = () => libFetched.filter((g) => g === "mod-unames-json").length;
+  ok(names() === 0, "nothing before has fetched the Unicode names");
+  const named = (await run(`print("\\N{DEGREE SIGN}C", "\\N{greek small letter mu}", "\\N{HANGUL SYLLABLE GAG}", "\\N{CJK UNIFIED IDEOGRAPH-4E00}")`)).trim();
+  ok(named === "\u00b0C \u03bc \uac01 \u4e00" && names() === 1, `"\\N{...}" by the names, fetched once (${names()}): ${named}`);
+  const unnamed = await run(`"\\N{DEGREE SINE}"`);
+  ok(/unknown Unicode character name/.test(unnamed) && names() === 1, "a name no character has is a SyntaxError: " + unnamed.trim().split("\n").at(-1));
+  // (a curated package that reads a data file beside its modules, and four packages it needs)
+  const units = (await run(`import pint\nureg = pint.UnitRegistry()\nprint((3*ureg.meter/ureg.second).to("km/hour"), ureg("20 °C").to("K"))`)).trim();
+  ok(units === "10.8 kilometer / hour 293.15 kelvin" && libFetched.filter((g) => /^pkg-pypi-(pint|flex|platformdirs|typing)/.test(g)).length >= 4, "import pint, its units read from its own file: " + units);
   // (changing the language of a notebook with code asks first: yes)
   await ev("(() => { window.confirm = () => true; const m = document.querySelector('#mode'); m.value = 'sage'; m.dispatchEvent(new Event('change', {bubbles: true})); })()");
   await sleep(500);

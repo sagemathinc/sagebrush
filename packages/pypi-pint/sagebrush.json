@@ -1,0 +1,112 @@
+{
+  "name": "@sagebrush/pypi-pint",
+  "version": "0.26.2",
+  "sagebrush": ">=0.5 <0.6",
+  "modes": [
+    "python"
+  ],
+  "python": {
+    "root": "py",
+    "modules": [
+      "pint"
+    ]
+  },
+  "files": {
+    "py/pint/__init__.py": "b4ede1988254d6277021bef1caca71fde897676e3f0021d363ee2aa5e4c2485e",
+    "py/pint/_typing.py": "8a3e8d30a192d5950f9de590d85e394ada741e5cddf9bc2d414ea197b76be3c6",
+    "py/pint/babel_names.py": "744ae5f4c075c0587cd0bb4db5a4037b8640d3fcfe6b67e67b042f154fcc45f1",
+    "py/pint/compat.py": "d9afb098e4fd82f0a7c96043a9f20b2de40fa1078ea9b149c10ba855264387a1",
+    "py/pint/constants_en.txt": "a713dd2974ee78de1fb89c9ac633afdc262938b07ea77a5275ae3091147b2e7b",
+    "py/pint/converters.py": "e7ca91ecd764167165603a0f4a9815c22b714e3c2903a655b466ff2a5e69af88",
+    "py/pint/default_en.txt": "6602b05eaf9ca857e56b46865412a4f8e3d5eed841cbb5ead3692ddb06ea7f23",
+    "py/pint/definitions.py": "7fbb075904a69059d8c19898cf18b8de51be9308d302a9d1959dfe852fb78c2e",
+    "py/pint/delegates/__init__.py": "3694f0f7d8a80f4cd80efa42bd888b7836210a7ca503df6ff4f18dc1a539f30d",
+    "py/pint/delegates/base_defparser.py": "6616fd5a0133b0f520e52a0eb4de84e5665e4e04905ada0c9fe19ca6fd9e14a3",
+    "py/pint/delegates/formatter/__init__.py": "fcc69f55d30f07f32cc8ee553c1c19304056f3c879fffb7a0270c2780df9fdd7",
+    "py/pint/delegates/formatter/_compound_unit_helpers.py": "6b00e170221c35d7f7ae4cb5983306fec14b34491e06ff78733366295ec4dd8a",
+    "py/pint/delegates/formatter/_format_helpers.py": "e7bf39cb9f017d759bc1a7aa2b4862821a0e2a65d5aedf5dbdc89322185d3108",
+    "py/pint/delegates/formatter/_spec_helpers.py": "7c7bd1c1e984c16785e777da4c5280e778494f60234d49fa3a3e1f1b613224e7",
+    "py/pint/delegates/formatter/_to_register.py": "e3c3d61d233985744f387a97030b9da324e66303cddfdeb49b4a52b56ff4e1ca",
+    "py/pint/delegates/formatter/full.py": "8d88fd135257e6bada2659d468ac4c75f894da4d60097dc6b946befd6bf65a5d",
+    "py/pint/delegates/formatter/html.py": "5950f8bbb2e75ec5b41b3c5afb1f1935e3932e24befb218b0f0bedc7018dadc2",
+    "py/pint/delegates/formatter/latex.py": "15256f2659dfbe5538fcb8fcd1f17b94963ba520d7c8d4ec49142269250492ce",
+    "py/pint/delegates/formatter/plain.py": "d23fb8e05d716522ff6dc6f1d4c87cc7415a3906589b040ca44116699df67db3",
+    "py/pint/delegates/formatter/sorting.py": "77fac90f01ee5fd86d525a4f823e3529ee61504f363cd9a28754ed0d6d4acd35",
+    "py/pint/delegates/formatter/typst.py": "816bbc29a9608662fd55ee1192a781c9adfeaa550da979c43b1ab7399d738926",
+    "py/pint/delegates/txt_defparser/__init__.py": "d22f2560fbbf47305c41dc4c9664d1363fd055affc950f935e31313970306064",
+    "py/pint/delegates/txt_defparser/block.py": "18325b4d525a95f02385e597ea2caaaf633c5b6942d584cb2d176f3760c81230",
+    "py/pint/delegates/txt_defparser/common.py": "23c941a2e3f7abb04ef26789b921c3e826203e707e9cb8eb795b03e216bee4da",
+    "py/pint/delegates/txt_defparser/context.py": "766f4530328f80906b710830005c25cee97e2e7efc14c600befd275b6cd6a215",
+    "py/pint/delegates/txt_defparser/defaults.py": "cdd4347ad683a9ac9b02fc0896355dc982ee4a81072385c305162857c319bd97",
+    "py/pint/delegates/txt_defparser/defparser.py": "b0642575f2a02a75bd6de18f4e87b701ed0ac560c71d1fbc22b7b5880efd0f7e",
+    "py/pint/delegates/txt_defparser/group.py": "0430114bd24139b2135bf660d3466f43cd9075f130f457f29709e273ddd7a6f4",
+    "py/pint/delegates/txt_defparser/plain.py": "eef113d1fea1899d25c0437b21f892f7cefcaa685212429146e30e6a1d735f7a",
+    "py/pint/delegates/txt_defparser/system.py": "01e00be1267d78fa56f7281b009b56930f77cacbe0591ebb25a90b6aeb43b4a6",
+    "py/pint/errors.py": "d51b41e9d9c06cbc192b77ad2977bd70df933982b34e66f1601ef99670282bff",
+    "py/pint/facets/__init__.py": "5fa59d3597e0717bb2565e707b03936f8d78a8618a3a8005d6337b7abb00db81",
+    "py/pint/facets/context/__init__.py": "37d8b56b25483700c583b254eae43c171eae2ea2aa6c257ff9ee7048d4390163",
+    "py/pint/facets/context/definitions.py": "31eb3cac1996a2766192d8569b15cadb5be343d1a633f9a1fcfb071b20b35ffc",
+    "py/pint/facets/context/objects.py": "e393550c33f55268685f9dcdaf40d3a10d6b6c3fd185933a27d8cc99f2651928",
+    "py/pint/facets/context/registry.py": "cc8eb9352cf81ab67639f7a737c49283d64785c33bfeb6c2d284818da8fe3ba8",
+    "py/pint/facets/dask/__init__.py": "0fdefb7dd00a1bcc4c20caefa12873169519cc11ba414fb8b0012d4707c59df4",
+    "py/pint/facets/group/__init__.py": "bd2abf0fa9455f18bb0ca0d721ecf1490e3cb2fd80a6f5426a24ab55b7c5c808",
+    "py/pint/facets/group/definitions.py": "05c5cbdf0445bf4402d504e9617dfa76a3dc5564fe6ec5d63ca51e2fa1394f81",
+    "py/pint/facets/group/objects.py": "e35736a69c7a9dbe0963105217cac96c05ae933e6a981cfc5359f6bd2873b4eb",
+    "py/pint/facets/group/registry.py": "d00e9a036c8a6d4b104c6893e485722a8eae2b0ebf374d81b8b544036825b4d3",
+    "py/pint/facets/measurement/__init__.py": "9e4a4af6f28778934950fe92098b64e5d6c49315ffb3ebda372c72b940227872",
+    "py/pint/facets/measurement/objects.py": "6883378904d2572cdda8e28bf3fcee1075ef6c8aa3b21aaeacea60b682d3e3aa",
+    "py/pint/facets/measurement/registry.py": "2b840aa5fdd15508cbf698051bcd6c77180dddab51294bef4f6f98f47c7220bd",
+    "py/pint/facets/nonmultiplicative/__init__.py": "4fffb43b312fbdb3a8497b474cd682aa95ee23bcae3757589b92d35c9c3b91d6",
+    "py/pint/facets/nonmultiplicative/definitions.py": "a4ead552348122b482355a3962dfccd1761382d4365db54b6f77dbc00036f199",
+    "py/pint/facets/nonmultiplicative/objects.py": "75e51f7b5c8d55c4c259bdc0f5550156961c97e05b7299c38d48dd157b8f571e",
+    "py/pint/facets/nonmultiplicative/registry.py": "11a71c5ba02f8700db3ffccc2f30a9b0a4495f7fa8260d2ba924014cff3adc52",
+    "py/pint/facets/numpy/__init__.py": "be4849bfb071a5bf1ccc40d6d53e0fd0de33ad75c315360d6ea2e8f9c8d14ecd",
+    "py/pint/facets/numpy/numpy_func.py": "c8aad5187365382286982ce662945b6228d781e77433d33abb5a8a36bec77c1f",
+    "py/pint/facets/numpy/quantity.py": "d5dd501bd6bb2234431a2e2e17edbb3822050e1b1f8ff9ab01c3ab662e1f4e3e",
+    "py/pint/facets/numpy/registry.py": "d4db15cd52662b39e6ff6de2608f131bbd8a32ad5fc0aaf147c6d06642205884",
+    "py/pint/facets/numpy/unit.py": "3e52f780e6d581460218db08b50d8991976971fbfa4b39b71d3bb5a755028f22",
+    "py/pint/facets/plain/__init__.py": "aea59e512e0363a0c9c8fa5424a5118b61b786fcd5e27ac6f57fdc82454babbe",
+    "py/pint/facets/plain/definitions.py": "ab4da0a65dca2caddfb257aa40496725f1751a364ce78b8eec4a3d8404d8d0f7",
+    "py/pint/facets/plain/objects.py": "ba28506eda0846db704876459de9adc8d183cc5fb6599e938944fc67a3be790c",
+    "py/pint/facets/plain/qto.py": "bc04696168ba9c39cdf6ed43aae66c98ae7f885c083c094798d40a72053169aa",
+    "py/pint/facets/plain/quantity.py": "39b818436ff11601754991040068d813529d67c0ae9be36938a7393c691ae799",
+    "py/pint/facets/plain/registry.py": "480524c55e53db2b012034acabae1796a87dd79a86be585167b87660951de0cb",
+    "py/pint/facets/plain/unit.py": "834b18aed651b871484170092b76ff50f31c4ff7da7462a8797cb6ffcefeeb52",
+    "py/pint/facets/system/__init__.py": "3525f27e0803c63b96d34cb72c633cff608680c4987f1bd664ab582216cd46d6",
+    "py/pint/facets/system/definitions.py": "4e94ae227d4a0f9d0d5a8e8a9ea605bf5ef904e1cd7a507e6967e9e68e075376",
+    "py/pint/facets/system/objects.py": "fd2282afbb4d364b4c87e1a37ff74bfb48a9b02d9a9f4cd4ea30eb851a692050",
+    "py/pint/facets/system/registry.py": "27f1a429bea9c212ea4155b68cab6dc47cf5c5b00d54d99b55772e80ec830596",
+    "py/pint/formatting.py": "33a23e42fc08af4740d4ce6396571c6d65da49fed54ad2636128b16edc90bf37",
+    "py/pint/matplotlib.py": "c262ef4121fab06939ac76f09ba192e5adf787f5cbe933ef699a31eb0aa2bfa4",
+    "py/pint/pint_convert.py": "f8ac1611d03a526aa3cdfc38c06a3e708a49ac37f3216feba6aef12b68d073fb",
+    "py/pint/pint_eval.py": "40135f7ce5ad02d7eda542fecfda0276771d2a725f7df4bff7a1737c88feac92",
+    "py/pint/registry.py": "5a89481f35a1412a8087a3e75a01236a0b9580269f817dc9dbcf38dc1369386d",
+    "py/pint/registry_helpers.py": "a478f413cd5bba57b7d5680baf203d1cd58f96996dc6a1fc8ba0dea6f599483f",
+    "py/pint/testing.py": "7e8fad7805768007276b0aeb554a321d1f64302d847ea8d3b01930f93664db20",
+    "py/pint/util.py": "856f2e62de3c761bc54f2542abbb88446e5591c3ea025348550b53ca5b1e0ef9"
+  },
+  "requires": [],
+  "catalog": null,
+  "source": {
+    "pypi": {
+      "project": "Pint",
+      "version": "0.26.2",
+      "filename": "pint-0.26.2-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b7/d5/01ea71591a29e88926582e3ca7ed32f8b933e9ebc99187a7ab100587242d/pint-0.26.2-py3-none-any.whl",
+      "sha256": "c94124cdb19baa1a84bb65c8bb9a620a9636b9b9cd80f32f30ad7ff795ea2eb8",
+      "license": "BSD-3-Clause",
+      "exclude": [
+        "testsuite/",
+        "pint/xtranslated.txt"
+      ],
+      "data": [
+        "pint/constants_en.txt",
+        "pint/default_en.txt"
+      ],
+      "skipped": [
+        "pint/py.typed"
+      ],
+      "entry_points": "[console_scripts]\npint-convert = pint.pint_convert:main\n"
+    }
+  }
+}

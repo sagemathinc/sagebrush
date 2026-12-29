@@ -35,7 +35,7 @@ test("each removed numpy name warns once per call with a DeprecationWarning nami
       "DeprecationWarning `np.round_` is deprecated (current NumPy no longer has it); use `np.round` instead",
       "DeprecationWarning `np.row_stack` is deprecated (current NumPy no longer has it); use `np.vstack` instead",
       "DeprecationWarning `np.trapz` is deprecated (current NumPy no longer has it); use `np.trapezoid` instead",
-      "trapz True",
+      "trapz False", // (np.round and np.around are two functions in NumPy 2.5.1)
       "NotImplementedError",
       "array([0.2], dtype=float32)",
       "",

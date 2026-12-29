@@ -1,0 +1,36 @@
+{
+  "name": "@sagebrush/pypi-flexparser",
+  "version": "0.4.0",
+  "sagebrush": ">=0.5 <0.6",
+  "modes": [
+    "python"
+  ],
+  "python": {
+    "root": "py",
+    "modules": [
+      "flexparser"
+    ]
+  },
+  "files": {
+    "py/flexparser/__init__.py": "f8e6d1e47793dd8d69b83e59060d9d4377566ccd81903e29499ccc4321968d08",
+    "py/flexparser/flexparser.py": "a2fccf88840dfde1bd1e489b2dad39411f113acda65840f4ffb6f3502ffe3f1b"
+  },
+  "requires": [],
+  "catalog": null,
+  "source": {
+    "pypi": {
+      "project": "flexparser",
+      "version": "0.4",
+      "filename": "flexparser-0.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/fe/5e/3be305568fe5f34448807976dc82fc151d76c3e0e03958f34770286278c1/flexparser-0.4-py3-none-any.whl",
+      "sha256": "3738b456192dcb3e15620f324c447721023c0293f6af9955b481e91d00179846",
+      "license": "BSD-3-Clause",
+      "exclude": [
+        "testsuite/"
+      ],
+      "skipped": [
+        "flexparser/py.typed"
+      ]
+    }
+  }
+}

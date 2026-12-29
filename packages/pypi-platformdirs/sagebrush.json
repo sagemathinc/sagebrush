@@ -1,0 +1,39 @@
+{
+  "name": "@sagebrush/pypi-platformdirs",
+  "version": "4.5.1",
+  "sagebrush": ">=0.5 <0.6",
+  "modes": [
+    "python"
+  ],
+  "python": {
+    "root": "py",
+    "modules": [
+      "platformdirs"
+    ]
+  },
+  "files": {
+    "py/platformdirs/__init__.py": "88e451cbafe567db572ef3b45ba7c93e7f1057b179df68af97e7f658699a6c17",
+    "py/platformdirs/__main__.py": "1e7b14407a6205a893c70726c15c3e9c568f755359b5021d8b57960ed23e3332",
+    "py/platformdirs/android.py": "af40ec85505ff913b58d72465fc0b84e297b1755d6b7e6e47563209af1226988",
+    "py/platformdirs/api.py": "c0f1ce9703ac7f3da8a9067a03615c0aee641008fe2689ddce834e1d8150d21f",
+    "py/platformdirs/macos.py": "d17a0e8229f534aed0922ee2b240fea12f312b1c3a6d782828481daa90910054",
+    "py/platformdirs/unix.py": "5999a4500fbe2f724d4469b3df6b37e587e80f789c6bac4a20f74257f1e12dcb",
+    "py/platformdirs/version.py": "048fdd28b48cc25925e7bbe5c599d3f285633e2502d96fec771ffcfe1f7d1de4",
+    "py/platformdirs/windows.py": "5ef09f925194315c496d78ade758e960c37e94d79270f07cdaa4b50807a994bd"
+  },
+  "requires": [],
+  "catalog": null,
+  "source": {
+    "pypi": {
+      "project": "platformdirs",
+      "version": "4.5.1",
+      "filename": "platformdirs-4.5.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/cb/28/3bfe2fa5a7b9c46fe7e13c97bda14c895fb10fa2ebf1d0abb90e0cea7ee1/platformdirs-4.5.1-py3-none-any.whl",
+      "sha256": "d03afa3963c806a9bed9d5125c8f4cb2fdaf74a55ab60e5d59b3fde758104d31",
+      "license": "MIT",
+      "skipped": [
+        "platformdirs/py.typed"
+      ]
+    }
+  }
+}

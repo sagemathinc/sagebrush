@@ -1,0 +1,58 @@
+{
+  "project": "Pint",
+  "version": "0.26.2",
+  "archive": {
+    "url": "https://files.pythonhosted.org/packages/d3/b0/cef9c8913ebe959d97b2d57b1fc2a77a4291c4f2bd4dc3fe4d3313c938ea/pint-0.26.2.tar.gz",
+    "sha256": "391e5d2fc01fdb121c113b8eb47386688575542c1f5144c465ff318bf5133573",
+    "root": "pint-0.26.2/pint/testsuite"
+  },
+  "pytest": {
+    "package": "pint.testsuite"
+  },
+  "requires": [
+    "flexcache",
+    "flexparser",
+    "platformdirs",
+    "typing-extensions"
+  ],
+  "gate": {
+    "runner": "test/pypi-pint.test.ts",
+    "reason": "2,758 tests of a package whose import and registry take seconds: the test runs its modules in parallel in Sagebrush against expected.out, which a CPython with NumPy and SciPy wrote (CI's reference CPython has neither); python3 pypi-tests/run.py pint runs both here."
+  },
+  "files": {
+    "__init__.py": "18224c8654ce020d8d4df74d7fff59db31e1d42815f79474db9e5d26a0b6f419",
+    "conftest.py": "250b5ab05419d59401d794d2c3f393bd82fe1bfad6453ccf79f60f0341880289",
+    "helpers.py": "3fe82342da1beb86d36a69d634d629e4e975dfe64199ac193d457c4fdf554b6c",
+    "test_angular_mil.py": "a7f5079b02f1b66be1ce8ee9ab8875785c0ab7953a5b101fb01e7a5b72e03d7c",
+    "test_application_registry.py": "862f56bd18f06e31aeaf90c50550c2e530590cf6623c0af6dd71eee1dede0341",
+    "test_babel.py": "63e060591e4c2b0ecf1ab807a09df51edae70c3fab8039ed77fde076af689271",
+    "test_compat.py": "d25127e7a1213e9b10cab23b81af845c936d4d5581917d208755f9c506d7a7a8",
+    "test_compat_downcast.py": "dfbe8f894fb67f5bda87c3cd9cba0fb17a890241951eeb4bf04c7ec2f456c8d0",
+    "test_compat_upcast.py": "59ccdf9dece7995a61a00797cc643b27c2710a876d347356f572a61b92198688",
+    "test_contexts.py": "8aeef5300798083456ceb76f3cb75f5039cb8990b850ffa1a928b45d3ebbf674",
+    "test_converters.py": "8de1cb08300e167a683629300252c748b4f50202f75c8b88a857c6dce37b65d1",
+    "test_dask.py": "b27c2cee5033755598aa45bcf1c2c45bcc4f7f56aa26f5a16f704582303a02b5",
+    "test_definitions.py": "0e77843cbbd1c21c80353551365906b79a57f1cda334a248f96c9c4f27e50743",
+    "test_diskcache.py": "db16239cdc18686b1049843a72e19d231bfba288c2f662f8b30b5e1aa787f533",
+    "test_errors.py": "b6692a62fb06f8240a3fa975dec548ae16710068e74ca159f51a100a75708f39",
+    "test_formatter.py": "09207ad4e544d02a41a74ed36e74ab0bce9236e83d6f151deda54175e77912e5",
+    "test_formatting.py": "1ecae5715e445f86d0bea51052df1622babd86552a429f8bab65e541091f56db",
+    "test_infer_base_unit.py": "f3845e44765a4c4bfab7a9e22d8604bb95987d843faae7b7c5375e988611d8b6",
+    "test_issues.py": "e7252c05c8249ceae0b917d797d5493182e4ec8770228c197f3dc2ecb8774c3e",
+    "test_log_units.py": "4e26c1a0368049bf283aefd0eb6c8ac59567a67097406875bf90223f7b22002f",
+    "test_matplotlib.py": "a824ce4d183b788bd8796a775dd487b158c4045fab770f70f1060bce1ba11378",
+    "test_measurement.py": "30c66ed5fac25ee7aeca9507ebcd1cfad940d5f0f039d4a096c00545f0734515",
+    "test_non_int.py": "5905d83e5a1086eb19504c5f6651777eb6c69b91a1ae972b24697a6ab6004c76",
+    "test_numpy.py": "1d6e03efe313ee5714de0ea6d5f7fdc00294b7f56e8ff4af616f5e33126a301d",
+    "test_numpy_func.py": "efe0ed63efc5b91e298b62ed71ab8f27028972f7cecbe0f32f7571f64c369318",
+    "test_pint_eval.py": "e1d4f89f4aab7061cf2db8b889c4809edeee7f6189edfda0a2d7ef75a3233420",
+    "test_pitheorem.py": "91b8443f323a4d28b360b8c1bb73a8201d9eb885882dcad7c67a8565dc6fbbcb",
+    "test_quantity.py": "fba99aa57161c71f13889e87e291a191230b3399aa04fee82f2c01c2c0fa066f",
+    "test_systems.py": "f95fef5ae9352f651aacf1226117d6253f9ad2172c0673846a4079886213c4fc",
+    "test_testing.py": "e319bfdab462470b540b4229e2759144e72f7713b57c1037357cd04b69055fa5",
+    "test_umath.py": "224988bc18345b59de5ff933e982d6915e85b1152138b46240afed9aad002be7",
+    "test_unit.py": "8b88238e6cfaf285b3600bc49fbf48562c4df45392216b8a0a0f46d63f1f57ed",
+    "test_util.py": "9d2dc11b82fc75b0c1fd37ef8aebfbcfdd2198f9251671bfc705cd220c452cd9",
+    "test_wraps_varargs.py": "056de09d83183c1d2b93ab1fc25f17ab595a60963d0ef12525343d74f78f1ef5"
+  }
+}

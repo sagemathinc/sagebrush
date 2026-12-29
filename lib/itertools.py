@@ -129,14 +129,19 @@ class chain:
                 # iterator, ends the chain, as CPython's; one from the
                 # active iterator does not)
                 try:
-                    self._active = iter(next(self._source))
+                    it = next(self._source, _NULL)
+                    if it is not _NULL:
+                        self._active = iter(it)
                 except BaseException:
                     self._source = None
                     raise
-            try:
-                return next(self._active)
-            except StopIteration:
-                self._active = None
+                if it is _NULL:
+                    self._source = None
+                    break
+            x = next(self._active, _NULL)
+            if x is not _NULL:
+                return x
+            self._active = None
         raise StopIteration
 
 
@@ -457,11 +462,27 @@ def product(*args, repeat=1):
 
 
 def _product(pools):
-    result = [[]]
-    for pool in pools:
-        result = [x + [y] for x in result for y in pool]
-    for prod in result:
-        yield tuple(prod)
+    # (one tuple at a time, the last pool's items innermost, so that a product too long to hold can be begun)
+    if not pools:
+        yield ()
+        return
+    if not all(pools):
+        return
+    last = pools.pop()
+    at = [0] * len(pools)
+    head = tuple([pool[0] for pool in pools])
+    while True:
+        for x in last:
+            yield head + (x,)
+        i = len(pools) - 1
+        while i >= 0 and at[i] + 1 == len(pools[i]):
+            i -= 1
+        if i < 0:
+            return
+        at[i] += 1
+        for k in range(i + 1, len(pools)):
+            at[k] = 0
+        head = tuple([pool[k] for pool, k in zip(pools, at)])
 
 
 def permutations(iterable, r=None):

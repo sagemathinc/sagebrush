@@ -1,0 +1,12 @@
+{
+ "tests": [
+  {
+   "test": "test_issues.TestIssues.test_issue37",
+   "reason": "An expected failure upstream (xfail), which masked arrays, not in Sagebrush, make fail with another error."
+  },
+  {
+   "test": "test_matplotlib",
+   "reason": "Skipped where matplotlib isn't installed, as in the CPython these records are from; Sagebrush's own matplotlib has no figure comparison for it."
+  }
+ ]
+}

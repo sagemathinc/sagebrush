@@ -49,8 +49,8 @@ export type LibManifest = {
   modes: Record<string, string[]>;
   /** the packages' registry without each package's per-file pins (`files`), and each package's directory -> its
    * group: a package file "<dir>/<path>" is in its directory's group. The pins are in the package's own src chunk
-   * (`pins`), which the manifest pins by its SHA-256, so they are checked when the package is first used; the
-   * startup worker carries neither (#6906's size ruling) */
+   * (`pins`, and a PyPI package's `known` differences), which the manifest pins by its SHA-256, so they are checked when
+   * the package is first used; the startup worker carries none of them (#6906's size ruling) */
   packages: { registry: unknown; dirs: Record<string, string> };
   /** group -> its offline item (web/offline-inventory.mts), set by web/build.ts */
   items?: Record<string, string>;
@@ -309,12 +309,16 @@ export function libChunks(lib: Record<string, string>, recordings: Record<string
     (pkgGroups.get(g) ?? pkgGroups.set(g, {}).get(g)!)[key] = packages.files[key];
   }
   const entries = packages.registry.packages;
-  const pinsOf = new Map<string, { id: string; files: Record<string, string> }>();
+  const pinsOf = new Map<string, { id: string; files: Record<string, string>; known?: unknown[] }>();
   const slim: Record<string, unknown> = {};
   for (const id of Object.keys(entries).sort()) {
     const { files: pins, ...rest } = entries[id];
     slim[id] = rest;
-    if (Object.hasOwn(dirs, rest.dir)) pinsOf.set(dirs[rest.dir], { id, files: pins ?? {} });
+    if (!Object.hasOwn(dirs, rest.dir)) continue;
+    // (a PyPI package's known differences: kilobytes of sentences, read by the docs search alone, so in its chunk too)
+    const { known, ...pypi } = (rest as { pypi?: { known?: unknown[] } }).pypi ?? {};
+    if (known?.length) slim[id] = { ...rest, pypi };
+    pinsOf.set(dirs[rest.dir], { id, files: pins ?? {}, ...(known?.length ? { known } : {}) });
   }
   for (const g of pkgGroups.keys()) if (!pinsOf.has(g)) throw new Error(`library chunks: ${g} has files but no registry entry`);
   // (a recorded module's group: a library file's, or a package file's,

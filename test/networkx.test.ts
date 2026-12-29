@@ -45,7 +45,7 @@ except KeyError as e:
 `;
   const got = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8" }).trim().split("\n");
   assert.deepEqual(got, [
-    "EntryPoints EntryPoints((EntryPoint(name='tabulate', value='tabulate:_main', group='console_scripts'),))",
+    "EntryPoints EntryPoints((EntryPoint(name='pint-convert', value='pint.pint_convert:main', group='console_scripts'), EntryPoint(name='tabulate', value='tabulate:_main', group='console_scripts')))",
     "tabulate tabulate:_main console_scripts tabulate _main [] None _main",
     "['console_scripts', 'networkx.backends'] EntryPoints(()) {'nx_loopback'}",
     "['x', 'y'] True",

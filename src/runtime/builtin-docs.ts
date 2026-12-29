@@ -40,3 +40,64 @@ export function documentBuiltin(f: any, module: string, name: string): void {
   f.__doc__ = doc;
   f.__text_signature__ = signature;
 }
+
+// (the text signatures alone of the other functions of builtins, math, cmath and _operator that have one in CPython
+// 3.14.10, by signature: "signature", its functions; what inspect.signature(operator.add) reads. A name the runtime
+// doesn't have is not asked for)
+const SIGNATURES: Record<string, [string, string][]> = {
+  builtins: [
+    ["($module, /, name, globals=None, locals=None, fromlist=(),\n           level=0)", "__import__"],
+    ["($module, async_iterable, /)", "aiter"],
+    ["($module, aiterator, default=<unrepresentable>, /)", "anext"],
+    ["($module, obj, /)", "ascii callable hash id"],
+    ["($module, number, /)", "bin hex oct"],
+    ["($module, /, *args, **kws)", "breakpoint"],
+    ["($module, i, /)", "chr"],
+    ["($module, /, source, filename, mode, flags=0,\n        dont_inherit=False, optimize=-1, *, _feature_version=-1)", "compile"],
+    ["($module, obj, name, /)", "delattr hasattr"],
+    ["($module, source, /, globals=None, locals=None)", "eval"],
+    ["($module, source, /, globals=None, locals=None, *, closure=None)", "exec"],
+    ["($module, value, format_spec='', /)", "format"],
+    ["($module, /)", "globals locals"],
+    ["($module, prompt='', /)", "input"],
+    ["($module, obj, class_or_tuple, /)", "isinstance"],
+    ["($module, cls, class_or_tuple, /)", "issubclass"],
+    ["($module, character, /)", "ord"],
+    ["($module, /, *args, sep=' ', end='\\n', file=None, flush=False)", "print"],
+    ["($module, obj, name, value, /)", "setattr"],
+    ["($module, iterable, /, start=0)", "sum"],
+  ],
+  math: [
+    ["($module, x, /)", "acos acosh asin asinh atan atanh cbrt cosh degrees erf erfc exp2 expm1 fabs gamma isfinite isinf isnan lgamma log10 log1p log2 modf radians sinh tan tanh trunc ulp"],
+    ["($module, y, x, /)", "atan2"],
+    ["($module, n, k, /)", "comb"],
+    ["($module, x, y, /)", "copysign fmod pow remainder"],
+    ["($module, p, q, /)", "dist sumprod"],
+    ["($module, x, y, z, /)", "fma"],
+    ["($module, seq, /)", "fsum"],
+    ["($module, n, /)", "isqrt"],
+    ["($module, /, *integers)", "lcm"],
+    ["($module, x, i, /)", "ldexp"],
+    ["($module, x, y, /, *, steps=None)", "nextafter"],
+    ["($module, n, k=None, /)", "perm"],
+  ],
+  cmath: [
+    ["($module, z, /)", "acos acosh asin asinh atan atanh cos cosh exp isfinite isinf isnan log10 phase polar sin sinh sqrt tan tanh"],
+    ["($module, /, a, b, *, rel_tol=1e-09, abs_tol=0.0)", "isclose"],
+    ["($module, z, base=<unrepresentable>, /)", "log"],
+    ["($module, r, phi, /)", "rect"],
+  ],
+  _operator: [
+    ["($module, a, /)", "abs index inv invert is_none is_not_none neg not_ pos truth"],
+    ["($module, a, b, /)", "add and_ concat contains countOf delitem eq floordiv ge getitem gt iadd iand iconcat ifloordiv ilshift imatmul imod imul indexOf ior ipow irshift is_ is_not isub itruediv ixor le lshift lt matmul mod mul ne or_ pow rshift sub truediv xor"],
+    ["($module, obj, /, *args, **kwargs)", "call"],
+    ["($module, obj, default=0, /)", "length_hint"],
+    ["($module, a, b, c, /)", "setitem"],
+  ],
+};
+let signatures: Map<string, string> | null = null;
+export function builtinSignature(module: unknown, name: unknown): string | null {
+  if (typeof module !== "string" || !Object.hasOwn(SIGNATURES, module)) return null;
+  signatures ??= new Map(Object.entries(SIGNATURES).flatMap(([m, rows]) => rows.flatMap(([sig, names]) => names.split(" ").map((n): [string, string] => [m + "." + n, sig]))));
+  return signatures.get(module + "." + String(name)) ?? null;
+}

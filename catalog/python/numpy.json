@@ -1373,7 +1373,7 @@
   {
     "name": "numpy.pad",
     "kind": "function",
-    "signature": "(array, pad_width, mode='constant', constant_values=0)",
+    "signature": "(array, pad_width, mode='constant', **kwargs)",
     "summary": "An array with values added at its edges.",
     "examples": [
       {
@@ -1383,11 +1383,14 @@
       {
         "code": "np.pad([1, 2, 3], 2, mode='edge')",
         "expected": "array([1, 1, 1, 2, 3, 3, 3])\n"
+      },
+      {
+        "code": "np.pad([1, 2, 3], 3, 'reflect')",
+        "expected": "array([2, 3, 2, 1, 2, 3, 2, 1, 2])\n"
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2199,7 +2202,7 @@
   {
     "name": "numpy.clip",
     "kind": "function",
-    "signature": "(a, a_min, a_max)",
+    "signature": "(a, a_min=..., a_max=..., out=None, *, min=..., max=..., **kwargs)",
     "summary": "Values limited to an interval.",
     "examples": [
       {
@@ -2208,7 +2211,8 @@
       }
     ],
     "differs": [
-      "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+      "Not every value of a ufunc's own keywords (where=, casting=) is supported: one that isn't raises NotImplementedError.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3518,7 +3522,7 @@
   {
     "name": "numpy.intersect1d",
     "kind": "function",
-    "signature": "(ar1, ar2)",
+    "signature": "(ar1, ar2, assume_unique=False)",
     "summary": "The sorted common elements.",
     "examples": [
       {
@@ -3527,7 +3531,7 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments ar1, ar2, return_indices, which NumPy 2.5.1 has (a TypeError).",
+      "Does not accept the argument return_indices, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",
@@ -3545,7 +3549,6 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments ar1, ar2, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",
@@ -3554,7 +3557,7 @@
   {
     "name": "numpy.setdiff1d",
     "kind": "function",
-    "signature": "(ar1, ar2)",
+    "signature": "(ar1, ar2, assume_unique=False)",
     "summary": "The sorted elements of ar1 not in ar2.",
     "examples": [
       {
@@ -3563,7 +3566,6 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments ar1, ar2, which NumPy 2.5.1 has (a TypeError).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
     "status": "partial",
@@ -4111,7 +4113,7 @@
       }
     ],
     "differs": [
-      "Fixed-width bytes, void, structured and subarray dtypes, align=True, copy=True and metadata raise NotImplementedError.",
+      "Fixed-width bytes, void, structured and subarray dtypes, align=True and metadata raise NotImplementedError.",
       "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested.",
       "Byte order conversion supports numeric dtypes."
     ],
@@ -4521,6 +4523,306 @@
       "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.compress",
+    "kind": "function",
+    "signature": "(condition, a, axis=None, out=None)",
+    "summary": "The elements, or the slices along an axis, where a 1-D condition is true.",
+    "examples": [
+      {
+        "code": "np.compress([False, True, True], [[1, 2, 3], [4, 5, 6]], axis=1)",
+        "expected": "array([[2, 3],\n       [5, 6]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.extract",
+    "kind": "function",
+    "signature": "(condition, arr)",
+    "summary": "The elements of an array where a condition of the same size is true.",
+    "examples": [
+      {
+        "code": "a = np.arange(8)\nnp.extract(a % 3 == 0, a)",
+        "expected": "array([0, 3, 6])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.frexp",
+    "kind": "function",
+    "signature": "(x, /, out=(None, None), *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "The mantissa, at least 0.5 and less than 1 in size, and the exponent of 2 of each number.",
+    "examples": [
+      {
+        "code": "np.frexp([1.0, 6.0, -0.375])",
+        "expected": "(array([ 0.5 ,  0.75, -0.75]), array([ 1,  3, -1], dtype=int32))\n"
+      }
+    ],
+    "differs": [
+      "where=, casting=, order=, dtype= and signature= other than their defaults, and the methods at, reduce and outer, raise NotImplementedError.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.iscomplex",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Which elements have an imaginary part that isn't zero.",
+    "examples": [
+      {
+        "code": "np.iscomplex([1 + 1j, 1 + 0j, 4.5])",
+        "expected": "array([ True, False, False])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.isreal",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Which elements have no imaginary part, or a zero one.",
+    "examples": [
+      {
+        "code": "np.isreal([1 + 1j, 1 + 0j, 4.5])",
+        "expected": "array([False,  True,  True])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ldexp",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "x1 times 2 to the power x2, rounded once: the inverse of frexp.",
+    "examples": [
+      {
+        "code": "np.ldexp(0.75, [0, 1, 10])",
+        "expected": "array([7.50e-01, 1.50e+00, 7.68e+02])\n"
+      }
+    ],
+    "differs": [
+      "An x1 that is a Python int raises NotImplementedError: NumPy computes it in float16.",
+      "where=, casting=, order=, dtype= and signature= other than their defaults, and the methods at, reduce and outer, raise NotImplementedError.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.logaddexp2",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "The logarithm to base 2 of 2**x1 + 2**x2, without overflow.",
+    "examples": [
+      {
+        "code": "np.logaddexp2(1000, [1000, 999])",
+        "expected": "array([1001.       , 1000.5849625])\n"
+      }
+    ],
+    "differs": [
+      "A float32 result can differ from NumPy's in its last digit.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.matrix_transpose",
+    "kind": "function",
+    "signature": "(x, /)",
+    "summary": "The matrices, the last two dimensions, transposed.",
+    "examples": [
+      {
+        "code": "np.matrix_transpose([[1, 2], [3, 4], [5, 6]])",
+        "expected": "array([[1, 3, 5],\n       [2, 4, 6]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.matvec",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=..., axis=...)",
+    "summary": "The products of matrices and vectors, stacked by the other dimensions.",
+    "examples": [
+      {
+        "code": "np.matvec([[1, 2], [3, 4]], [[1, 0], [1, 1]])",
+        "expected": "array([[1, 3],\n       [3, 7]])\n"
+      }
+    ],
+    "differs": [
+      "axes= raises NotImplementedError.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.modf",
+    "kind": "function",
+    "signature": "(x, /, out=(None, None), *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "The fractional and the integral part of each number, both with its sign.",
+    "examples": [
+      {
+        "code": "np.modf([3.75, -0.5])",
+        "expected": "(array([ 0.75, -0.5 ]), array([ 3., -0.]))\n"
+      }
+    ],
+    "differs": [
+      "where=, casting=, order=, dtype= and signature= other than their defaults, and the methods at, reduce and outer, raise NotImplementedError.",
+      "Objects raise NotImplementedError.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.rollaxis",
+    "kind": "function",
+    "signature": "(a, axis, start=0)",
+    "summary": "One axis moved back until it stands before another; np.moveaxis is easier to read.",
+    "examples": [
+      {
+        "code": "np.rollaxis(np.ones((3, 4, 5, 6)), 3, 1).shape",
+        "expected": "(3, 6, 4, 5)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.trim_zeros",
+    "kind": "function",
+    "signature": "(filt, trim='fb', axis=None)",
+    "summary": "An array without the zeros at its front, its back or both.",
+    "examples": [
+      {
+        "code": "np.trim_zeros([0, 0, 1, 2, 0, 3, 0])",
+        "expected": "[1, 2, 0, 3]\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unwrap",
+    "kind": "function",
+    "signature": "(p, discont=None, axis=-1, *, period=6.283185307179586)",
+    "summary": "Angles in a row without their jumps by a period.",
+    "examples": [
+      {
+        "code": "np.unwrap([170, -170, -150, 175], period=360)",
+        "expected": "array([170, 190, 210, 175])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.vecdot",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=..., axis=..., keepdims=False)",
+    "summary": "The scalar products of the vectors along the last axis, the first conjugated.",
+    "examples": [
+      {
+        "code": "np.vecdot([[1, 2], [3, 4]], [1, 10])",
+        "expected": "array([21, 43])\n"
+      }
+    ],
+    "differs": [
+      "axes= and keepdims= raise NotImplementedError.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.vecmat",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=..., axis=...)",
+    "summary": "The products of vectors, conjugated, and matrices, stacked by the other dimensions.",
+    "examples": [
+      {
+        "code": "np.vecmat([1, 1], [[1, 2], [3, 4]])",
+        "expected": "array([4, 6])\n"
+      }
+    ],
+    "differs": [
+      "axes= raises NotImplementedError.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.datetime64",
+    "kind": "class",
+    "signature": "(value, unit)",
+    "summary": "NumPy's dates and times: not in Sagebrush yet.",
+    "examples": [
+      {
+        "code": "try:\n    np.datetime64('2026-01-01')\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n"
+      }
+    ],
+    "differs": [
+      "Fixed-width dates (datetime64 and timedelta64) aren't in Sagebrush's NumPy: the name says so when it is called or given as a dtype."
+    ],
+    "status": "stub-error",
+    "alternative": "datetime.datetime, or pandas' date columns",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.timedelta64",
+    "kind": "class",
+    "signature": "(value, unit)",
+    "summary": "NumPy's lengths of time: not in Sagebrush yet.",
+    "examples": [
+      {
+        "code": "try:\n    np.timedelta64(1, 'D')\nexcept NotImplementedError as e:\n    print(type(e).__name__)",
+        "expected": "NotImplementedError\n"
+      }
+    ],
+    "differs": [
+      "Fixed-width dates (datetime64 and timedelta64) aren't in Sagebrush's NumPy: the name says so when it is called or given as a dtype."
+    ],
+    "status": "stub-error",
+    "alternative": "datetime.timedelta",
     "upstream_version": "NumPy 2.5.1"
   }
 ]

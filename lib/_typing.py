@@ -386,7 +386,8 @@ def _new_typevar(name, bound, evaluate_bound, constraints, evaluate_constraints,
     tv._covariant = covariant
     tv._contravariant = contravariant
     tv._infer_variance = infer_variance
-    tv.__module__ = module
+    if module is not _UNSET:  # (a parameter a statement makes: its type's, 'typing')
+        tv.__module__ = module
     return tv
 
 
@@ -527,7 +528,8 @@ def _new_paramspec(name, bound, default, covariant, contravariant, infer_varianc
     ps._covariant = covariant
     ps._contravariant = contravariant
     ps._infer_variance = infer_variance
-    ps.__module__ = module
+    if module is not _UNSET:  # (a parameter a statement makes: its type's, 'typing')
+        ps.__module__ = module
     return ps
 
 
@@ -576,7 +578,8 @@ def _new_typevartuple(name, default, module):
     tvt._name = name
     tvt._default = default
     tvt._evaluate_default = None
-    tvt.__module__ = module
+    if module is not _UNSET:  # (a parameter a statement makes: its type's, 'typing')
+        tvt.__module__ = module
     return tvt
 
 
@@ -705,15 +708,15 @@ class Generic:
 # _Py_subscript_generic)
 def _make_typevar(name, evaluate_bound, evaluate_constraints):
     return _new_typevar(name, _UNSET, evaluate_bound, _UNSET, evaluate_constraints, _UNSET,
-                        False, False, True, None)
+                        False, False, True, _UNSET)
 
 
 def _make_paramspec(name):
-    return _new_paramspec(name, None, _UNSET, False, False, True, None)
+    return _new_paramspec(name, None, _UNSET, False, False, True, _UNSET)
 
 
 def _make_typevartuple(name):
-    return _new_typevartuple(name, _UNSET, None)
+    return _new_typevartuple(name, _UNSET, _UNSET)
 
 
 def _set_typeparam_default(tp, evaluate_default):

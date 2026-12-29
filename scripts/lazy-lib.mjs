@@ -4,7 +4,7 @@
 // its modules, once). The browser's worker needs no list: a file no start uses is a chunk group of its own
 // (web/lib-chunks.mts), fetched on import already.
 // (an entry ending in "/" is a package: every file under it; one ending in "*", every file whose path starts so)
-export const LAZY_LIB = ["pathlib/", "glob.py", "fnmatch.py", "stat.py", "ntpath.py", "genericpath.py", "errno.py", "_os_lazy.py", "difflib.py", "shutil.py", "pyexpat.py", "xml/", "_io_text.py", "_codecs_stream.py", "_io.py", "plotly/", "logging/", "_atexit.py", "gzip.py", "compression/", "_zlib_stream.py", "ast.py", "_ast.py", "_ast_unparse.py", "queue.py", "_queue.py", "bz2.py", "_bz2.py", "_blake2.py", "importlib/util.py", "importlib/resources/", "string/templatelib.py"];
+export const LAZY_LIB = ["pathlib/", "glob.py", "fnmatch.py", "stat.py", "ntpath.py", "genericpath.py", "errno.py", "_os_lazy.py", "difflib.py", "shutil.py", "pyexpat.py", "xml/", "_io_text.py", "_codecs_stream.py", "_io.py", "plotly/", "logging/", "_atexit.py", "gzip.py", "compression/", "_zlib_stream.py", "ast.py", "_ast.py", "_ast_unparse.py", "queue.py", "_queue.py", "bz2.py", "_bz2.py", "_blake2.py", "importlib/util.py", "token.py", "tokenize.py", "configparser.py", "importlib/resources/", "string/templatelib.py"];
 
 const has = (entries, p) => entries.some((e) => (e.endsWith("*") ? p.startsWith(e.slice(0, -1)) : e.endsWith("/") ? p.startsWith(e) : p === e));
 

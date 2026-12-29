@@ -111,10 +111,10 @@ def note_private(n):
     if m: out["prefixes"].add(m.group(1))
 def params(f):
     # (NumPy's functions that keep the matrix subclass, lib/numpy/__init__.py's _keeps_matrix, are wrapped in one that
-    # takes any arguments and passes them on: the parameters are the wrapped function's, as inspect.signature gives them)
-    if (getattr(f, "__module__", None) or "").split(".")[0] == "numpy":
-        w = getattr(f, "__wrapped__", None)
-        if getattr(w, "__code__", None) is not None: f = w
+    # takes any arguments and passes them on, and those that ask __array_function__, its _public, in another: the
+    # parameters are the wrapped function's, as inspect.signature gives them)
+    while (getattr(f, "__module__", None) or "").split(".")[0] == "numpy" and getattr(getattr(f, "__wrapped__", None), "__code__", None) is not None:
+        f = f.__wrapped__
     c = getattr(f, "__code__", None)
     if c is None or not hasattr(c, "co_varnames"): return None
     names = list(c.co_varnames)

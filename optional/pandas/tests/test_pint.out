@@ -1,0 +1,120 @@
+Series(q) -> Series
+0    1.0
+1    2.0
+2    3.0
+dtype: float64
+  warns UnitStrippedWarning
+Series(q.m) -> Series
+0    1.0
+1    2.0
+2    3.0
+dtype: float64
+Series(q, index) -> Series
+a    1.0
+b    2.0
+c    3.0
+dtype: float64
+  warns UnitStrippedWarning
+DataFrame({'a': q}) -> DataFrame
+     a
+0  1.0
+1  2.0
+2  3.0
+  warns UnitStrippedWarning
+df['f'] = q -> DataFrame
+     d    t    f
+0  1.0  0.5  1.0
+1  2.0  1.0  2.0
+2  4.0  1.0  3.0
+  warns UnitStrippedWarning
+df['f'] = q.to('cm').m -> DataFrame
+     d    t      f
+0  1.0  0.5  100.0
+1  2.0  1.0  200.0
+2  4.0  1.0  300.0
+df.assign(f=q) -> DataFrame
+     d    t    f
+0  1.0  0.5  1.0
+1  2.0  1.0  2.0
+2  4.0  1.0  3.0
+  warns UnitStrippedWarning
+too short ! ValueError: Length of values (2) does not match length of index (3)
+  warns UnitStrippedWarning
+two dimensions ! ValueError: Data must be 1-dimensional, got ndarray of shape (2, 2) instead
+  warns UnitStrippedWarning
+Series(list(q)) -> Series
+0    1.0 meter
+1    2.0 meter
+2    3.0 meter
+dtype: object
+df['f'] = one -> DataFrame
+     d    t          f
+0  1.0  0.5  3.0 meter
+1  2.0  1.0  3.0 meter
+2  4.0  1.0  3.0 meter
+== arith.array-with-units
+s * u.m -> Series
+0    1.0 meter
+1    2.0 meter
+2    4.0 meter
+Name: d, dtype: object
+u.m * s -> Series
+0    1.0 meter
+1    2.0 meter
+2    4.0 meter
+Name: d, dtype: object
+s * Q -> Series
+0    2.0 meter
+1    4.0 meter
+2    8.0 meter
+Name: d, dtype: object
+Q / s -> Series
+0    2.0 meter
+1    1.0 meter
+2    0.5 meter
+Name: d, dtype: object
+s * q -> Series
+0     1.0 meter
+1     4.0 meter
+2    12.0 meter
+Name: d, dtype: object
+q * s -> Series
+0     1.0 meter
+1     4.0 meter
+2    12.0 meter
+Name: d, dtype: object
+m + cm -> Series
+0    1.01 meter
+1    2.02 meter
+2    4.04 meter
+Name: d, dtype: object
+sum -> Quantity
+7.0 meter
+apply -> Series
+0    100.0
+1    200.0
+2    400.0
+Name: d, dtype: float64
+columns -> Series
+0    2.0 meter / second
+1    2.0 meter / second
+2    4.0 meter / second
+dtype: object
+s + Q ! DimensionalityError: Cannot convert from 'meter' to 'dimensionless'
+s + q ! DimensionalityError: Cannot convert from 'meter' to 'dimensionless'
+m + s ! DimensionalityError: Cannot convert from 'meter' ([length]) to 'second' ([time])
+speed -> Quantity
+[7.2 7.2 14.4] kilometer / hour
+Q(Series) ! TypeError: PlainQuantity cannot wrap upcast type <class 'pandas.Series'>
+a value with a unit into a float column ! TypeError: Invalid value '3.0 meter' for dtype 'float64'
+dtype ! NotImplementedError: pandas: dtype='pint[m]' is not in Sagebrush's pandas 0.x subset
+Series(Tape()) -> Series
+0    1
+1    2
+2    3
+dtype: int64
+s * Tape() -> Series
+0     1.0
+1     4.0
+2    12.0
+Name: d, dtype: float64

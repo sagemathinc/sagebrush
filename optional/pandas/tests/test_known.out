@@ -33,6 +33,7 @@ True
   value-counts.keyboard-interrupt
   value-counts.memory-error
   concat.object-none-nan
+  arith.array-with-units
 == value-cases-pinned
 []
 == sagebrush-only
@@ -48,6 +49,7 @@ True
   test_interval_empty.py
   test_known.py
   test_name_errors.py
+  test_pint.py
   test_qcut_shared.py
   test_read_excel_budget.py
   test_read_excel_limits.py

@@ -317,12 +317,19 @@ export function yieldFrom(x: any): any {
     next(v: any) {
       if (v !== undefined && v !== null) return step(() => Obj.callObj(Obj.getattr(target, "send"), [v]));
       if (it instanceof O.ProtoIter) return step(() => it.nx(it.o));
-      return step(() => {
+      // (its end: no exception made only to be caught here)
+      let r: any;
+      try {
         O.lastStop.e = null;
-        const r = it.$next();
-        if (r === Obj.DONE) throw O.lastStop.e ?? Obj.markRaised(T.StopIteration());
-        return r;
-      });
+        r = it.$next();
+      } catch (e: any) {
+        adaptor.live = false;
+        if (Obj.isinstance(e, T.StopIteration)) return stop(e);
+        throw e;
+      }
+      if (r !== Obj.DONE) return { done: false, value: r };
+      adaptor.live = false;
+      return O.lastStop.e === null ? { done: true, value: null } : stop(O.lastStop.e);
     },
     throw(e: any) {
       // generator.throw(typ, val): a delegate's own throw() gets the

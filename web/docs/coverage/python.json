@@ -475,16 +475,17 @@
     },
     {
       "id": "other-packages",
-      "title": "Other packages (sortedcontainers, tabulate)",
+      "title": "Other packages (Pint, sortedcontainers, tabulate)",
       "catalog": {
         "files": [],
         "tags": []
       },
       "suites": [
+        "pypi-tests/pint",
         "pypi-tests/sortedcontainers",
         "pypi-tests/tabulate"
       ],
-      "search": "sortedcontainers tabulate"
+      "search": "pint sortedcontainers tabulate"
     },
     {
       "id": "programming-tasks",

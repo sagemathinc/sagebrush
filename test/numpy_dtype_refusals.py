@@ -81,7 +81,7 @@ check("np.dtype(('i4', (2,3)))", "|V24", "subarray dtype is not supported yet")
 check("np.dtype([('a','i4',2),('b','S7')], align=True)", "|V16", "structured dtype with align=True is not supported yet")
 check("np.dtype('f8', align=True)", "<f8")
 check("np.dtype('f8', align=False)", "<f8")
-check("np.dtype('f8', copy=True)", "<f8", "dtype with copy=True or metadata is not supported yet")
+check("np.dtype('f8', copy=True)", "<f8", None)
 check("np.dtype('>i2')", ">i2")
 check("np.zeros(1, '>h')", ">i2")
 check("np.dtype('<u4')", "<u4")
@@ -96,7 +96,7 @@ check("np.array([([1,2],1)], dtype=[('x','i4',2),('y','i4')])", "|V12", record)
 check("np.dtype('>i02')", ">i2")
 check("np.dtype('T')", "StringDType()", "dtype 'T' is not supported yet")
 check("np.dtype('O4')", "|O", "dtype 'O4' is not supported yet")
-check("np.dtype('f8', metadata={})", "<f8", "dtype with copy=True or metadata is not supported yet")
+check("np.dtype('f8', metadata={})", "<f8", "dtype with metadata is not supported yet")
 
 for code in ("Q9z", "S-1", "S7x", "S2147483648", "Vx", "V-7", "a7", ">i3", ">int16", ">>i2", "<u3", ">U-2"):
     check(f"np.dtype({code!r})", f"TypeError: data type '{code}' not understood")
@@ -309,6 +309,13 @@ for args, want in (("np.str_('f8'),'f8'", False), ("np.str_('f8'),'U5'", True), 
                    ("np.str_('d'),object", True), ("'U5','f8','same_kind'", False), ("np.array(['a']).dtype,'?'", False)):
     check(f"np.can_cast({args})", want)
 check("np.promote_types(np.str_('i4'),'f8').str", "<f8")
+
+# (the functions of a number's parts refuse a loop in float16 and an array of where= by their own names)
+for name, rest in (("modf", ""), ("frexp", ""), ("ldexp", ", 1")):
+    pick, out = ("", "np.zeros(2)") if name == "ldexp" else ("[0]", "(None, np.zeros(2))")
+    check(f"np.{name}(np.array([True]){rest}){pick}.dtype.str", "<f2",
+          f"np.{name} of bool (NumPy computes it in float16): float16 (half precision) is not supported yet")
+    check(f"np.{name}(np.ones(2){rest}, out={out}, where=np.array([True, True])){pick}.dtype.str", "<f8", f"np.{name}: where= is not supported yet")
 
 print(count, "rows,", failed, "failed")
 if failed:

@@ -215,7 +215,8 @@ for name in names:
         else:
             print("%s %s: pinned files checked; its suite runs per PR in %s (python3 pypi-tests/run.py %s runs it here)" % (name, src["version"], gate["runner"], name))
         continue
-    pkgdir = os.path.join(packages, "pypi-" + name.lower(), "py")
+    # (SOURCE.json's "requires": the other curated packages it imports, which CPython takes from here too)
+    pkgdir = os.pathsep.join(os.path.join(packages, "pypi-" + n.lower(), "py") for n in [name] + src.get("requires", []))
     env = dict(os.environ, PYTHONPATH=pkgdir, PYTHONHASHSEED="0", PYPI_TEST_RECORD_PREFIX=RECORD_PREFIX)
     # (CPython, the reference, runs a package's own Python: the overlaid mpmath's default backend is Sagebrush's
     # core, which only Sagebrush has, so CPython takes the rollback, mpmath's python backend; other packages ignore it)

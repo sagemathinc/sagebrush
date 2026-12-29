@@ -225,6 +225,9 @@ let outputShellScriptHashes: string[] = [];
 ${await mat.outputs[0].text()}
 return exports.deflate;
 })({})`;
+  // (and the Unicode names, 1.1 MB, for "\\N{...}" in Python source: web/shims/unames-worker.ts)
+  const { ALGORITHMIC_RANGES, DATA } = await import("../pyparse/src/unames.gen");
+  lib["_unames.json"] = JSON.stringify({ ALGORITHMIC_RANGES, DATA });
   packs = await algosFiles(readFileSync(join(here, "..", "wasm", "sagebrush-algos.wasm")), lib);
   library = libChunks(Object.fromEntries(Object.entries(lib).filter(([p]) => !isPack(p))), recordings, buildId, readPackages(join(here, "..")));
   library.manifest.algos = packs.ref;
@@ -382,7 +385,7 @@ const result = await Bun.build(<any>{
         build.onResolve({ filter: /^\.\/algos-load$/ }, () => ({ path: join(here, "algos-load.ts") }));
         build.onResolve({ filter: /^\.\/special-load$/ }, () => ({ path: join(here, "special-load.ts") }));
         build.onResolve({ filter: /^pako\/lib\/deflate$/ }, () => ({ path: join(here, "shims", "deflate.ts") }));
-        build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames.ts") }));
+        build.onResolve({ filter: /unames\.gen$/ }, () => ({ path: join(here, "shims", "unames-worker.ts") }));
       },
     },
   ],
