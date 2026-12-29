@@ -45,15 +45,17 @@ await rig("agents-new-where", async (K) => {
   await P.ev(`(document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
 
   // ---- opened and closed again and again, the connections as they are: nothing of a closed list is kept
-  await P.ev(`(window.menus = [], true)`);
-  for (let i = 0; i < 20; i++) {
-    await K.press("#new"); await P.until(`document.querySelector(".new-menu .host-state")`);
-    await P.ev(`(window.menus.push(new WeakRef(document.querySelector(".new-menu"))), document.querySelector("#log").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })), true)`);
-    await P.until(`!document.querySelector(".new-menu")`);
+  for (const [how, close] of [["a press elsewhere", `document.querySelector("#log").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))`], ["Escape", `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`], ["＋ New chat again", `document.querySelector("#new").click()`]]) {
+    await P.ev(`(window.menus = [], true)`);
+    for (let i = 0; i < 20; i++) {
+      await K.press("#new"); await P.until(`document.querySelector(".new-menu .host-state")`);
+      await P.ev(`(window.menus.push(new WeakRef(document.querySelector(".new-menu"))), ${close}, true)`);
+      await P.until(`!document.querySelector(".new-menu")`);
+    }
+    let kept = -1;
+    for (let i = 0; i < 10 && kept; i++) { await sleep(300); await P.send("HeapProfiler.collectGarbage"); kept = await P.ev(`window.menus.filter((m) => m.deref()).length`); }
+    ok(kept === 0, `NW-let-go: 20 lists opened, and closed by ${how}, while the connections stay as they are: none is kept in memory`, kept);
   }
-  let kept = -1;
-  for (let i = 0; i < 10 && kept; i++) { await sleep(300); await P.send("HeapProfiler.collectGarbage"); kept = await P.ev(`window.menus.filter((m) => m.deref()).length`); }
-  ok(kept === 0, "NW-let-go: 20 lists opened and closed while the connections stay as they are: none is kept in memory", kept);
 
   // ---- a narrow window
   await K.size(390, 800, true);
@@ -84,5 +86,11 @@ await rig("agents-new-where", async (K) => {
     await K.shot(`a4-names-${w}`);
     await P.ev(`(document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
   }
+  // (a low window: the list is taller than it, and its last choice is reached all the same)
+  await K.size(844, 390); await P.ev(`(() => { const c = document.body.classList; c.remove("nav-open"); const r = document.querySelector("#new").getBoundingClientRect(); if (!r.width || r.right <= 0) c.add("nav-open"); })()`);
+  await K.press("#new"); await P.until(`document.querySelectorAll(".new-menu .on-host").length >= 4`);
+  const low = await P.ev(`(() => { const m = document.querySelector(".new-menu"), r = m.getBoundingClientRect(), b = [...m.querySelectorAll("button")], whole = b.every((x) => x.scrollHeight <= x.clientHeight + 1); m.scrollTop = 1e6; const l = b.at(-1).getBoundingClientRect(), at = document.elementFromPoint(l.left + l.width / 2, l.top + l.height / 2); return { over: m.scrollHeight > m.clientHeight, inside: r.top >= 0 && r.bottom <= innerHeight, whole, last: b.at(-1).textContent, hit: b.at(-1).contains(at) }; })()`);
+  ok(low.over && low.inside && low.whole && low.last === "Add a host…" && low.hit, "NW-low: in a low window the list is within it and scrolls to its last choice, no row squeezed", low);
+  await K.shot("a4-low");
   for (const H of more) await H.stop();
 });

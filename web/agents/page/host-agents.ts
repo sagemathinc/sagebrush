@@ -64,7 +64,7 @@ import { openBeside } from "./open-beside";
 import { headFor, whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
 import { mountNames } from "./host-names";
-import { hostState, stateMark } from "./host-state";
+import { hostState, stateMark, whenGone } from "./host-state";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
 import { leftSaid } from "./kept-files";
@@ -1770,7 +1770,8 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
     document.body.append(menu);
     // (wide enough for how a computer is and what choosing it means, on one line)
     const w = Math.min(Math.max(r.width, 280), innerWidth - 8);
-    Object.assign(menu.style, { position: "fixed", zIndex: "60", margin: "0", width: `${w}px`, left: `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px`, top: `${Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6))}px` });
+    Object.assign(menu.style, { position: "fixed", zIndex: "60", margin: "0", width: `${w}px`, maxHeight: `${innerHeight - 10}px` });
+    Object.assign(menu.style, { left: `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px`, top: `${Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6))}px` });
   }
   if (unknown) {
     const told = () => {
@@ -1785,8 +1786,8 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
     onOurs.add(told); window.addEventListener(HOSTS_FORGOTTEN, told);
   }
   menu.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
-  const away = (e: Event) => { if (!menu.contains(e.target as Node) && e.target !== anchor) { menu.remove(); removeEventListener("pointerdown", away, true); } };
-  if (!d) addEventListener("pointerdown", away, true);
+  const away = (e: Event) => { if (!menu.contains(e.target as Node) && e.target !== anchor) menu.remove(); };
+  if (!d) { addEventListener("pointerdown", away, true); whenGone(menu, () => removeEventListener("pointerdown", away, true)); }
   menu.addEventListener("keydown", (e) => {
     const bs = [...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === "Escape") { e.stopPropagation(); if (d) d.close(); else { menu.remove(); anchor.focus(); } }
