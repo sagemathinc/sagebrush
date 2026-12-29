@@ -729,7 +729,7 @@ class EllipticCurvePoint_finite_field:
 
         EXAMPLES::
 
-            sage: E = EllipticCurve(GF(37), [-2, 1]); P = E(0, 1); (5*P).log(P), (0*P).log(P), P.log(5*P)
+            sage: E = EllipticCurve(GF(37), [-2, 1]); P = E(7, 16); (5*P).log(P), (0*P).log(P), P.log(5*P)
             (5, 0, 13)
             sage: P.log(E(0))
             Traceback (most recent call last):

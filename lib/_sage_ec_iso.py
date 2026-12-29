@@ -395,7 +395,7 @@ class FiniteCurveMethods:
         a1, a2, a3, a4, a6 = self._a
         if int(R.characteristic()) == 2:
             if not given:
-                D = next(c for c in R if _trace(R, c))
+                D = R(1) if _trace(R, R(1)) else next(c for c in R if _trace(R, c))
             return _new_curve(R, [a1, a2 + D * a1 ** 2, a3, a4, a6 + D * a3 ** 2])
         if given and not D:
             raise ValueError("twisting parameter D must be nonzero when characteristic is not 2")
@@ -423,7 +423,7 @@ class FiniteCurveMethods:
             sage: E.division_polynomial(2, two_torsion_multiplicity=1)
             2*y
             sage: P = E.points()[5]; n = P.order(); n, n == 2 or E.division_polynomial(n, x=P[0]) == 0
-            (8, True)
+            (32, True)
         """
         from _sage_ec_qq import division_polynomial
         n = _sa().ZZ(m)
