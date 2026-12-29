@@ -51,6 +51,10 @@
   nav.side .side-split:hover::before, nav.side .side-split:focus-visible::before, nav.side .side-split.drag::before { background: var(--muted); }
   nav.side #side-agents:not(.open) ~ .side-split, nav.side .side-split:has(+ #side-files:not(.open)) { display: none; }
   nav.side #side-agents .sec-b { overflow: auto; }
+  nav.side #new-project { border: 0; border-radius: 8px; padding: 5px 11px; text-align: left; background: transparent; cursor: pointer; }
+  nav.side #new-project:hover { background: var(--card); }
+  /* When the divider is high, scroll the two buttons with the list so a chat stays in reach. */
+  #new-project:not([hidden]) + #threads:not(:empty) { min-height: 40px; }
   nav.side #side-files.open { flex: 1 1 auto; }
   nav.side #side-files .sec-b { flex: 1; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
   nav.side #side-files .sec-b > * { flex: 1; min-height: 0; }
@@ -184,6 +188,7 @@
   #host-ask.asks { flex-direction: row; align-items: center; gap: 10px; } #host-ask.asks > span { flex: 1; min-width: 0; }
   #host-ask.asks > button { flex: none; font: inherit; font-size: 13px; border: 0; border-radius: 8px; background: var(--accent2); color: #fff; padding: 5px 14px; cursor: pointer; }
   .new-menu { position: relative; z-index: 30; display: flex; flex-direction: column; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.12); overflow: hidden; flex: none; }
+  body > .new-menu { max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; }
   .new-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 8px 12px; cursor: pointer; }
   .new-menu .new-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; padding: 9px 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; } .new-menu .new-name input { min-width: 0; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; }
   .new-menu button:hover, .new-menu button:focus { background: rgba(0,0,0,.05); outline: none; }
@@ -917,7 +922,7 @@
   body.ui-next nav.side #side-files .sec-b { contain: size; }
   /* (Search chats open: the sidebar is its results', all but the account at the foot; closed, it's as it was) */
   body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) { flex: 1 1 0; max-height: none; }
-  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) #new, body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) ~ :is(#side-places, .side-split, .side-sec) { display: none; }
+  body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) :is(#new, #new-project), body.ui-next nav.side #side-agents.open:has(.sb-cs:not([hidden])) ~ :is(#side-places, .side-split, .side-sec) { display: none; }
   body.ui-next nav.side .side-sec:not(.open) { flex: 0 0 auto; }
   /* (the separators lie over the column to their RIGHT, 2 px over the left one: the column to their left has its
      scrollbar at that edge (William, Dec 20: dragging the chat's scrollbar beside an open pane moved the divider)) */
@@ -1440,7 +1445,7 @@
          opened here opens in the pane beside the chat, so the chat and its agent stay as they are) -->
     <section class="side-sec open" id="side-agents">
       <div class="sec-hrow"><button class="sec-h" type="button" aria-expanded="true">Agents</button></div>
-      <div class="sec-b"><button id="new">＋ New chat</button><div id="threads"></div></div>
+      <div class="sec-b"><button id="new">＋ New chat</button><button id="new-project" hidden>＋ New project…</button><div id="threads"></div></div>
     </section>
     <!-- (the next UI: the message board of the person's computers, page/board.ts; there once one of them has a board) -->
     <div id="side-places">

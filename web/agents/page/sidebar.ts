@@ -17,6 +17,7 @@ import { filesOnWay } from "./md-composer";
 import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
+import { hostRecords } from "../../workspace/hostlink/hosts";
 import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { arranged, byActivity, byHand, onAgentOrder, orderOf, type Place, place } from "./agent-order";
@@ -24,7 +25,7 @@ import { listedIn as inKnown, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { openProjectPage } from "./project-page";
 import { activity, coordinatorOf, localActivity } from "./project-who";
-import { emptyProject, moveTo, projectMenu, projectWindow, retitled, sectionMenu } from "./projects";
+import { emptyProject, moveTo, newProject, projectMenu, projectWindow, retitled, sectionMenu } from "./projects";
 import { nameNews } from "../../workspace/agent-name";
 import { whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
@@ -64,6 +65,8 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   for (const m of hooks.sideMenuItems) if (!!m.host === host && (m.shows?.(t) ?? true)) item(m.label, () => m.run(t));
   if (uiNext()) item(host ? "Name and project…" : "Project…", () => projectWindow(t.id));
   if (uiNext()) for (const [label, up] of [["Move up", true], ["Move down", false]] as const) if (beside(t.id, up)) item(label, () => { const to = beside(t.id, up); if (to) { place(to.part, to.ids, t.id, to.place); focusRow(t.id); } });
+  // With no section headings, the browser's chats have no section menu to undo a manual order.
+  if (uiNext() && !host && orderOf("browser") && !$("#threads").querySelector(".thost")) sortItem("browser", item);
   item("Delete", () => { if (host) hostAgents?.remove(t.id); else void deleteThread(t); }, true);
   const r = at.getBoundingClientRect();
   if (!uiNext()) Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
@@ -268,6 +271,8 @@ export function renderSidebar() {
   if (sidebarPressed || dragged) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id, hosts); return [g.id, c?.here && c.chat]; }));
+  // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
+  $("#new-project").hidden = !uiNext() || hosts.length > 0 || hostRecords().length > 0;
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
   const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
@@ -572,6 +577,7 @@ export function leadSign(project: string): HTMLElement {
   return e;
 }
 export function watchSidebarPress() {
+  $("#new-project").onclick = newProject;
   // (there before the finger is: only then may the browser be kept from scrolling with it)
   $("#threads").addEventListener("touchmove", (e) => { if (fingerHeld && e.cancelable) e.preventDefault(); }, { passive: false });
   onSideOrder(renderSidebar);
