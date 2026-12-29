@@ -525,10 +525,11 @@ async function dialWith() {
 }
 let dials = null;
 /** The connection there is, ended: the next thing Linux asks for makes a new one. */
-const redial = () => { const ch = dials; ch?.postMessage({ drop: true }); };
+let redial = () => {};
 function answerDials() {
   if (dials) return;
   const ch = (dials = new BroadcastChannel(DIAL));
+  redial = () => { ch.postMessage({ drop: true }); };
   ch.onmessage = async ({ data: m }) => {
     if (m.up) { if (lost && $("say").textContent === lost) say(""); lost = ""; return net(NETWORK); }
     if (m.down) return m.down === 4403 ? turnedOff() : net("Network: not connected. It connects again when Linux next needs it.");
