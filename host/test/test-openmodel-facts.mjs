@@ -48,7 +48,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (path.includes("/api/v1/model/")) { ones.push(path.split("/model/")[1]); auths.push(req.headers.get("authorization")); return path.endsWith("/a/on-off") ? Response.json({ data: { ...model("a/onoff", { mandatory: false }, { context: 1_000_000, reply: 64_000 }) } }) : path.endsWith("/a/slow") ? (await slow, new Response("no", { status: 503 })) : path.endsWith("/a/late") ? (await slow, Response.json({}, { status: 404 })) : path.endsWith("/a/ill") ? new Response("no", { status: 503 }) : Response.json({ error: { message: "Not Found", code: 404 } }, { status: 404 }); }
   if (req.method === "GET") return Response.json({ data: {} });
   const body = await req.json(); seen.push(body); names.push(req.headers.get("x-session-id"));
-  const no = script(body);
+  const no = await script(body);
   if (no?.status) return Response.json({ error: no.error }, { status: no.status, headers: no.headers });
   if (no?.call) return new Response(`data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: `t${seen.length}`, type: "function", function: { name: "ls", arguments: "{\"path\":\".\"}" } }] }, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
   const ch = (delta, finish = null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
@@ -233,6 +233,41 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   script = () => null;
 }
 {
+  // (a switch to a model the catalogue must be asked about: the message is written down before that, and how much of the
+  //  conversation goes over is known after it)
+  const LONG = `ALPHA ${"word ".repeat(6000)}OMEGA`, at = { dir: join(home, "state5"), name: "switch", home, work: join(home, "work5"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: OR }, log: () => {} };
+  const said = (b) => (b?.messages ?? []).filter((x) => x.role !== "system").map((x) => (typeof x.content === "string" ? x.content : (x.content ?? []).map((p) => p.text ?? "").join("")));
+  let W = startHost(at), id = "", n = 0, answer = () => {};
+  const evs = () => W.chats.get(id).after(0, 1e9).map((e) => e.params.event ?? e.params).filter(Boolean), ends = () => evs().filter((e) => e.type === "turn_finished").length;
+  const send = (text, mid = `w${++q}`) => (W.chats.send(id, { id: mid, text }), mid), turn = async (text) => { const k = ends(); send(text); await until(() => ends() > k, 12_000); return seen.at(-1); };
+  const own = W.models.add({ provider: "endpoint", model: "a/levels", base: OR }).id;
+  // (a conversation with a long message in it, then a switch: its model's facts are not here, and the catalogue holds)
+  const switched = async (before = async () => {}) => {
+    id = W.chats.create("open", "t").id; W.chats.set(id, { model: own }); await turn(LONG); await turn("a short one"); await before();
+    hold = new Promise((r) => (answer = () => { hold = null; r(); })); n = seen.length;
+    for (const x of W.models.list().filter((x) => x.provider === "openrouter")) W.models.remove(x.id);
+    W.chats.set(id, { model: W.models.add({ provider: "openrouter", model: "a/must", key: KEY }).id });
+  };
+  const once = (b, ...words) => { const l = said(b).join("\n"); return words.every((w) => l.split(w).length === 2); };
+  await switched(); setTimeout(() => answer(), 1000); let b = await turn("BRAVO"), l = said(b);
+  ok(seen.length === n + 1 && l.includes(LONG) && once(b, "ALPHA", "a short one", "BRAVO") && l.at(-1).endsWith("BRAVO") && !evs().some((e) => /left out/.test(e.text ?? "")), "a switch, and the catalogue answers after a second that the context is large: all of the conversation goes over, the message once", l.map((x) => x.length));
+  b = await turn("CHARLIE"); ok(said(b).includes(LONG) && once(b, "a short one", "BRAVO", "CHARLIE"), "…and the turn after that has the same", said(b).map((x) => x.length));
+  // (Stop in that wait)
+  await switched(); send("BRAVO"); await Bun.sleep(200); const early = seen.length - n; W.chats.interrupt(id); await until(() => ends() === 3, 3000); answer(); await Bun.sleep(200);
+  b = await turn("CHARLIE"); ok(early === 0 && said(b).includes(LONG) && once(b, "ALPHA", "a short one", "BRAVO", "CHARLIE"), "a Stop in that wait: the next turn has the message once, and all that was said before the switch", [early, said(b).map((x) => x.length)]);
+  // (the host's end in that wait, and another start)
+  await switched(); send("BRAVO"); await Bun.sleep(200); const none = seen.length - n; await W.stop(); answer(); await Bun.sleep(200);
+  W = startHost(at); await until(() => !W.chats.busy(), 12_000); b = await turn("CHARLIE");
+  ok(none === 0 && said(b).includes(LONG) && once(b, "ALPHA", "a short one", "BRAVO", "CHARLIE"), "the host's end in that wait, and another start: the same", [none, said(b).map((x) => x.length)]);
+  // (a message an update cut off before the model did anything is given again; now the model is another, and the host ends in the wait)
+  let free; await switched(async () => { script = () => new Promise((r) => (free = () => r(null))); send("DELTA"); await until(() => !!free, 3000); W.chats.paused = "restarting"; W.chats.interruptAll(); await until(() => ends() === 3, 3000); free(); script = () => null; await Bun.sleep(200); });
+  const its = JSON.parse(readFileSync(join(at.dir, "chats", id, "agent", "openmodel-session.json"), "utf8")).its; await W.stop();
+  W = startHost(at); await until(() => evs().filter((e) => e.type === "turn_started").length === 4, 5000); await Bun.sleep(200); const still = seen.length - n; await W.stop(); answer(); await Bun.sleep(200);
+  W = startHost(at); await until(() => !W.chats.busy(), 12_000); b = await turn("CHARLIE");
+  ok(its?.at === 4 && still === 0 && said(b).includes(LONG) && once(b, "ALPHA", "a short one", "DELTA", "CHARLIE"), "…also of a message that an update had cut off, given again after a switch: once", [its, still, said(b).map((x) => x.slice(-40))]);
+  await W.stop();
+}
+{
   // (the first turn waits a little for a slow catalogue, and Stop ends the waiting)
   const D = startHost({ dir: join(home, "state2"), name: "slow", home, work: join(home, "work2"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: OR }, log: () => {} });
   let go; hold = new Promise((r) => (go = r));
@@ -247,6 +282,10 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   // (the same question still open: a later turn doesn't wait for it again; and an endpoint of one's own never does)
   const t1 = Date.now(), c3 = start(); await until(() => evs(c3).some((e) => e.type === "turn_finished"), 12_000); const again = Date.now() - t1;
   ok(again < 2500, "the next turn doesn't wait for it again", again);
+  // (the message whose turn was stopped in that wait is there for the next one, once)
+  const n = seen.length; D.chats.send(c, { id: "later", text: "and now?" }); await until(() => evs(c).filter((e) => e.type === "turn_finished").length > 1, 12_000);
+  const asked = (seen[n]?.messages ?? []).filter((x) => x.role === "user").map((x) => (typeof x.content === "string" ? x.content : x.content.map((p) => p.text).join(""))).join("\n");
+  ok(asked.match(/\bhi\b|and now\?/g)?.join() === "hi,and now?", "a message stopped while the catalogue is waited for: the next turn has it, once", asked);
   go(); hold = null;
   const E = startHost({ dir: join(home, "state4"), name: "own", home, work: join(home, "work4"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: OR }, log: () => {} });
   E.models.add({ provider: "openrouter", model: "a/levels", key: KEY });
