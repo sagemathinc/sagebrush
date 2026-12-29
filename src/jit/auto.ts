@@ -41,6 +41,8 @@ const TYPICAL = 0.5;
  * more than it loses.  (50 calls of a microsecond and one of 50 have an average of 2, of which the short one is half)
  */
 const LONGER = 4, SHARE = 0.25;
+/** So many checked calls in a row, each of the usual length and slower compiled than in the interpreter, leave a function to the interpreter. */
+const LOSSES = 3;
 
 /** The step of the clock in ms: far below a microsecond in Node, 5 to 100 microseconds in a browser. */
 let step = 0;
@@ -113,6 +115,11 @@ export class Hot {
   /** The body repeats a compiled call, to be timed against it (wide.ts). */
   private again: Dispatcher["repeat"];
   private ratio = ASSUMED;
+  /** Checked calls in a row that were slower compiled, and the compiled time of the last: until it is clear, the next call of about that length is checked too. */
+  private losses = 0;
+  private lossMs = 0;
+  /** The compiled calls before the first check, without the one that compiled, and their time, by length too. */
+  private early = { calls: -1, spent: 0, lengths: Array(CLASSES).fill(0) as number[] };
   checks = 0;
   /** What a check found. */
   differs: string | null = null;
@@ -150,9 +157,14 @@ export class Hot {
       if (this.checks > 0) {
         if (this.timedMs > 0 && t < PAUSE && t >= muchLonger(this.timedMs) && --this.believe < 0 && this.repeats(args, make)) doubt = t;
         else this.count(t);
+      } else if (++this.early.calls > 0) {
+        this.early.spent += t;
+        this.early.lengths[classOf(t)] += t;
       }
       // (no time at all: the clock has not moved. Over many calls the times still add up)
-      if (check === Infinity || t > 0 && check >= t * (this.ratio + 1)) (kept.held = make()).ms = t;
+      // (nor is a loss followed by a check of a call that is much longer than it: that would cost its time in the interpreter)
+      const again = this.losses > 0 && t >= this.lossMs / LONGER && t <= this.lossMs * LONGER;
+      if (check === Infinity || again || t > 0 && check >= t * (this.ratio + 1)) (kept.held = make()).ms = t;
       else this.saved += t * Math.max(this.ratio - 1, LEAST);
     });
     if (doubt) this.count(this.shortest(args, doubt));
@@ -200,10 +212,11 @@ export class Hot {
     const t = performance.now() - t0, why = held.differs(value);
     if (why !== null) this.wrong(why, args);
     else {
-      const average = this.spent / (this.calls || 1);
-      this.saved = 0;
+      const average = this.spent / (this.calls || 1), losses = this.losses;
+      this.saved = this.losses = 0;
       // (one step of a coarse clock can be a very short call)
-      if (held.pure && tuning.check !== Infinity && t < Math.max(SHORT, 2 * clockStep()) && held.ms < PAUSE) {
+      const short = tuning.check !== Infinity && t < Math.max(SHORT, 2 * clockStep());
+      if (held.pure && short && held.ms < PAUSE) {
         const both = this.bothTimes(args);
         if (both) this.timedMs = both.compiled;
         // (small calls are checked first, and large ones may be what the function is for)
@@ -215,7 +228,20 @@ export class Hot {
           this.calls /= 2;
           if (this.lengths) for (let b = 0; b < CLASSES; b++) this.lengths[b] /= 2;
         }
-      } else this.ratio = (this.ratio + t / Math.max(held.ms, 1e-4)) / 2; // (half the last one: one slow moment is not the rule)
+      } else {
+        const measured = t / Math.max(held.ms, 1e-4);
+        // (half the last one: one call is not the rule. The first replaces what was only assumed)
+        const half = (this.ratio + measured) / 2;
+        if (short) this.ratio = half;
+        else if (!this.usual(held.ms)) this.ratio = Math.max(half, 1);
+        else if (measured >= 1) this.ratio = this.checks === 1 ? measured : half;
+        else {
+          // (one call can be of another kind than most: a search that ends at once)
+          this.losses = losses + 1;
+          this.lossMs = held.ms;
+          this.ratio = this.losses >= LOSSES ? measured : Math.max(half, 1);
+        }
+      }
       this.on = true;
       if (this.ratio < 1 && tuning.check !== Infinity) this.on = false;
     }
@@ -260,11 +286,16 @@ export class Hot {
     return t;
   }
   /** The compiled time in calls that were much longer than one of `ms` (a class that such calls share with shorter ones counts). */
-  private longer(ms: number): number {
+  private longer(ms: number, lengths = this.lengths): number {
     const least = muchLonger(ms);
     let sum = 0;
-    for (let b = 0; this.lengths && b < CLASSES; b++) if (classEnd(b) >= least) sum += this.lengths[b];
+    for (let b = 0; lengths && b < CLASSES; b++) if (classEnd(b) >= least) sum += lengths[b];
     return sum;
+  }
+  /** Whether a call that took `ms` compiled is not a small one among larger ones, those before the first check included. */
+  private usual(ms: number): boolean {
+    const { early } = this, spent = this.spent + early.spent, calls = this.calls + Math.max(early.calls, 0);
+    return ms * calls >= spent * TYPICAL && this.longer(ms) + this.longer(ms, early.lengths) <= spent * SHARE;
   }
   /**
    * One call of a microsecond says little: the interpreter's comes after hundreds of compiled ones and takes several

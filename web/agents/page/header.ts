@@ -90,8 +90,9 @@ export function renderHeader() {
     // (as it is)
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
+    // (one that can't answer yet has no green dot, though its host is there)
     const warning = on.state !== "on" && on.words !== "connecting…";
-    whoText(who, on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), warning ? `on ${on.host}: ${on.words}` : `on ${on.host}`, on.lacks ? "" : on.rest, on.late, warning);
+    whoText(who, on.lacks && on.state === "on" ? "" : on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), warning ? `on ${on.host}: ${on.words}` : `on ${on.host}`, on.lacks ? "" : on.rest, on.late, warning);
     if (!uiNext()) holdWidth(who, `${on.host}\n${on.agent}`, on.lacks || on.model, on.lacks ? "" : on.rest);
   } else if (live()) {
     whoText(who, "on", agentName(), "on your computer");
