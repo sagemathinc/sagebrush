@@ -47,6 +47,11 @@ r("t/J 0", lambda: t/J(0)); r("v/RDF 0", lambda: v/RDF(0)); r("u/RR 0", lambda: 
 # a fraction over a real field and one that is not real: refused on both sides
 for n, T in (('RR', t), ('RDF', d), ('D', p)):
     r("v/" + n, lambda: v/T); r(n + "/v", lambda: T/v); r("(j*v + 1)/" + n, lambda: (j*v + 1)/T); r(n + "/(j*v + 1)", lambda: T/(j*v + 1))
+# a cyclotomic field without an embedding has no numbers beside RR, CC and RDF
+for m in (5, 4):
+    M = CyclotomicField(m, embedding=None); g = M.gen(); y = M['t'].gen()
+    for n, T in (('RR', t), ('CC', CC['t'].gen()), ('RDF', d)):
+        F = T.base_ring(); r("None %s" % m, lambda: y + T); r("g*" + n, lambda: g*T); r(n + "(g)", lambda: T(g)); r("(y + g)(%s)" % n, lambda: (y + g)(F(2))); r("%s %% g" % n, lambda: T % g); r("y/" + n, lambda: y/T)
 # rounding down
 r("w*p", lambda: w*p); r("p*w", lambda: p*w); r("j*p", lambda: j*p); r("p/w", lambda: p/w); r("p*RealField(40)(1/3)", lambda: p*RealField(40)(1/3)); r("w*u at D", lambda: (w*u)(D(1)))
 # division with remainder over the inexact fields alone

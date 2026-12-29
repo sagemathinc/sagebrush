@@ -3577,6 +3577,42 @@ v/D | TypeError
 D/v | TypeError
 (j*v + 1)/D | TypeError
 D/(j*v + 1) | TypeError
+None 5 | TypeError
+g*RR | TypeError
+RR(g) | TypeError
+(y + g)(RR) | TypeError
+RR % g | TypeError
+y/RR | TypeError
+None 5 | TypeError
+g*CC | TypeError
+CC(g) | TypeError
+(y + g)(CC) | TypeError
+CC % g | TypeError
+y/CC | TypeError
+None 5 | TypeError
+g*RDF | TypeError
+RDF(g) | TypeError
+(y + g)(RDF) | TypeError
+RDF % g | TypeError
+y/RDF | TypeError
+None 4 | TypeError
+g*RR | TypeError
+RR(g) | TypeError
+(y + g)(RR) | TypeError
+RR % g | TypeError
+y/RR | TypeError
+None 4 | TypeError
+g*CC | TypeError
+CC(g) | TypeError
+(y + g)(CC) | TypeError
+CC % g | TypeError
+y/CC | TypeError
+None 4 | TypeError
+g*RDF | TypeError
+RDF(g) | TypeError
+(y + g)(RDF) | TypeError
+RDF % g | TypeError
+y/RDF | TypeError
 w*p | 1.4142135623*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 p*w | 1.4142135623*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
 j*p | I*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
