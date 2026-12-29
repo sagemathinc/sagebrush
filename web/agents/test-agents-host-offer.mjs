@@ -98,6 +98,17 @@ try {
   ok(await seen(`/^Open model · Large One/.test(${who})`), "HO-next-again: …also in a page that didn't choose it", await P.ev(who));
   await say("second question");
   ok(await seen(`/maker\\/large answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("second question") === "maker/large" && R.asked.length === 0, "HO-next-runs: its message is answered, with nothing more to choose", [await P.ev(log), toModels("second question")]);
+  // (sent before the page has reached its host: it's for the one the header named then, whatever the host turns out to have)
+  const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = window.WebSocket; window.__held = []; window.__go = () => { window.__open = true; for (const f of window.__held.splice(0)) f(); };
+    const H = class extends EventTarget { constructor(...a) { super(); this.a = a; this.readyState = 0; this.q = []; this.bt = "blob"; const go = () => { if (this.dead) return; const w = this.w = new W(...a); w.binaryType = this.bt; for (const t of ["open","message","close","error"]) w.addEventListener(t, (e) => { this.readyState = w.readyState; const n = t === "message" ? new MessageEvent(t, { data: e.data }) : t === "close" ? new CloseEvent(t, { code: e.code, reason: e.reason, wasClean: e.wasClean }) : new Event(t); this["on" + t]?.(n); this.dispatchEvent(n); }); }; if (window.__open) go(); else window.__held.push(go); }
+      set binaryType(v) { this.bt = v; if (this.w) this.w.binaryType = v; } get binaryType() { return this.bt; } send(x) { this.w.send(x); } close(...a) { if (this.w) this.w.close(...a); else { this.dead = true; this.readyState = 3; } } get bufferedAmount() { return this.w?.bufferedAmount ?? 0; } get url() { return this.a[0]; } get protocol() { return this.w?.protocol ?? ""; } };
+    for (const [k, v] of Object.entries({ CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 })) { H[k] = v; H.prototype[k] = v; } window.WebSocket = H; })()` });
+  await P.ev(`(localStorage.removeItem("sb-host-chat-choice-v1"), true)`); await P.navigate(`${site}/agents/?speed=20&n=early`);
+  await P.until(`!!document.querySelector('#threads .tnew-host[title="New chat on lite"]')`); await fresh();
+  const named = await seen(`/^Claude Code/.test(${who})`), sentAs = await P.ev(who); await say("early words"); await sleep(300);
+  const kept = await P.ev(`__held.length > 0 && !document.querySelector("#log .turn")`); await P.ev("(__go(), true)");
+  ok(await seen(`${buttons} === "Install it (${mb} MB)|Another model…"`) && named && kept && /^Claude Code/.test(await P.ev(who)) && toModels("early words") === "" && R.asked.length === 0, "HO-early: sent while the host isn't reached yet: it stays with the one named then, and goes to no other model", [sentAs, kept, await P.ev(who), toModels("early words"), await P.ev(buttons), await P.ev(log)]);
+  await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   // (one chosen in the menu under the message box is the person's: no later offer takes its place)
   await fresh(); await P.until(`/^Open model · Large One/.test(${who})`);
   await P.until(`!!document.querySelector("#agent-opts > .om-line")`); await press("#agent-opts > .om-line"); await P.until(`!!document.querySelector(".om-menu")`);

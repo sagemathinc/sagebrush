@@ -1092,6 +1092,8 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
     return false;
   }
   if (d?.making) { toast(`The chat is still being made on ${l.record.name}: send this once it is.`, 4000); return false; }
+  // (sent: it's for whom the header names now, also where it has to wait for its host: no later offer takes its place)
+  if (d?.offered) chooseDraft(d, d.choice);
   // (nor while it's still read what the host has since the last message without an answer: that one may be in the box; nor
   //  while the host is being told of one taken back, which may have begun; nor while others are still coming back to the
   //  box: they go together, in order)
