@@ -225,7 +225,7 @@ const listedIn = (tags: readonly string[] | undefined) => (grouped() ? inKnown(t
 /** The project one of this browser's own chats is listed in. */
 const listedHere = (t: Thread) => (t.project ? listedIn([t.project]) : undefined);
 /** When something was last said in it (nothing yet: later than any). */
-const lastIn = (t: Thread) => t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity;
+export const lastIn = (t: Thread) => t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity;
 /** The person's projects with their chats, from every host and this browser: the pinned first, then the latest. (Taken out
  *  of the lists: only while a chat is still in it.) */
 function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
@@ -285,7 +285,7 @@ export function renderSidebar() {
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
   // (those with an answer the person hasn't seen; a chat not made yet has none)
   const news = answered([...hosts.filter((h) => h.state === "on" && h.listed).flatMap((h) => h.chats.filter((c) => c.updated !== Infinity)), ...state.threads.map((t) => ({ id: t.id, running: isRunning(t) }))], fileMode || document.hidden ? "" : state.current);
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
+  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)

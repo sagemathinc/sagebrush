@@ -126,6 +126,10 @@ export type HostAgents = {
   retry(id: string, turn: import("../../workspace/agent-chat/events").Turn): Promise<void>;
   /** the agent or model chosen for the chat since that turn, which has its message: its name, and what installing it there
    *  first downloads; null: still the turn's own */
+  /** the chat's open model isn't on its host any more */
+  modelGone(id: string, turn?: import("../../workspace/agent-chat/events").Turn): boolean;
+  /** another key for the open model whose key that turn's error says was refused, there; null: the chat has another model now */
+  newKey(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => void) | null;
   insteadOf(id: string, turn: import("../../workspace/agent-chat/events").Turn): { name: string; size?: number } | null;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
@@ -164,7 +168,7 @@ export type HostAgents = {
   /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and
    *  how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; /** it has said which chats it has, since the page was loaded */ listed: boolean; words: string; /** connected: what's sent now gets there, also while its answers are slow ("not answering…") */ linked: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; /** it has said which chats it has, since the page was loaded */ listed: boolean; words: string; /** connected: what's sent now gets there, also while its answers are slow ("not answering…") */ linked: boolean; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; /** one not made yet: when it was last typed in, or begun */ typed?: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
