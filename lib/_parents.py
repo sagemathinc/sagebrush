@@ -46,6 +46,10 @@ EXAMPLES::
 import operator as _op
 from fractions import Fraction as _Fraction
 from sys import modules as _modules
+try:
+    from sys import _getframe
+except ImportError:
+    pass  # (a browser that has none: _asked)
 from weakref import ref as _ref
 
 # The class of symbolic expressions: _sage_expr puts it here as it defines it, so nothing is a symbolic expression while
@@ -217,6 +221,23 @@ _BIG_FLOAT = (("_sage_real", "RealNumberMP"),)
 _POLYNOMIALS_SERIES = _POLYNOMIALS + _SERIES
 _OF_POLYNOMIALS = _POLYNOMIALS + _FRACTIONS
 
+
+def left_of_several(f, g):
+    """f == g for a polynomial or a fraction f that has no answer of its own beside g: NotImplemented, so that g is
+    asked, but where both are zero and g has several variables.  The zero of several variables is equal to every zero
+    from the left only (_sage_mpoly._zero_meets_all).
+
+    EXAMPLES::
+
+        sage: z = RR['y,z'](0); [(z == f, f == z) for f in (QQ['x'](0), GF(7)['x'](0), Frac(QQ['x'])(0), QQ['y'](0))]
+        [(True, False), (True, False), (True, False), (True, True)]
+    """
+    if type(g).__name__ != "MPolynomial" or g._d or f:
+        return NotImplemented
+    r = g._equals(f)
+    return r is not NotImplemented and r
+
+
 _KINDS = {}  # (a type, id of one of the tuples above): whether it is one of the classes
 
 
@@ -284,6 +305,238 @@ def _rational(x):
     return None
 
 
+def _constant_number(x, python=False):
+    """The number that a constant polynomial or fraction is, whatever rings are between them; any other x itself.
+    A TypeError for a polynomial or fraction that is not constant (its text could be long: it isn't in the message).
+    python: for float(), int(), complex(), RDF and CDF, which know no residue in a field of fractions, as Sage.
+
+    EXAMPLES::
+
+        sage: c = QQ['s']['x'](5/2); RR(c), AA(c), float(c), int(c), RealField(100)(Frac(QQ['x'])(1/4))
+        (2.50000000000000, 5/2, 2.5, 2, 0.25000000000000000000000000000)
+        sage: from _parents import _constant_number  # sagebrush only
+        sage: _constant_number(c), _constant_number(7)  # sagebrush only
+        (5/2, 7)
+        sage: h = Frac(GF(7)['x'])(2); RR(h)
+        2.00000000000000
+        sage: RDF(h)
+        Traceback (most recent call last):
+        ...
+        TypeError: a fraction over a ring of characteristic 7 is no number
+        sage: RR(QQ['x'].gen())
+        Traceback (most recent call last):
+        ...
+        TypeError: not a constant polynomial
+    """
+    while _is_a(x, _OF_POLYNOMIALS):
+        kind, c = _layer(x)
+        if kind != "constant":
+            raise TypeError("not a constant polynomial")
+        if python and type(x).__name__ == "FractionFieldElement" and _characteristic(x):
+            raise TypeError("a fraction over a ring of characteristic %s is no number" % _characteristic(x))
+        if type(c).__name__ == "_RealLiteral" and not _is_a(x, _SEVERAL):
+            # (a coefficient is the rounded number, not the digits it was written with: RealField(100)(RR['x'](0.1));
+            # in several variables it keeps them, as Sage)
+            c = c.parent()(float(c))
+        x = c
+    return x
+
+
+# The methods __float__, __int__ and __complex__ of polynomials and fractions: a constant converts as its number does
+# when the program asks for it.  They answer no call of the library's own: much of it reads its arguments with int(n),
+# and a constant 5/2 would be 2 there, where Sage refuses it (randint, random_prime, a default precision); and an
+# operation or == that tries float() or complex() on its other operand would find a number where it has none in common.
+# The library converts constants by _constant_number, where that is meant.
+# (A conversion that is called often knows these classes by their __float__, which is faster than isinstance with Fraction.)
+def _asked(x, kind, instead):
+    """A TypeError unless the method of x that calls this was called by the program (map(int, ...) counts for its caller)."""
+    try:
+        f = _getframe(2)
+        library = f.f_code.co_filename.startswith(_LIBRARY) if _LIBRARY else f.f_globals.get("__name__") != "__main__"
+    except (AttributeError, RuntimeError, ValueError, NameError):
+        # (Firefox and Safari can't tell who called: refused, not guessed)
+        raise TypeError("%s() of a constant polynomial or fraction is not available in this browser; %s of it is" % (kind, instead)) from None
+    if library:
+        raise TypeError("%s() argument must be a number, not %r" % (kind, type(x).__name__))
+
+
+def _constant_float(self):
+    _asked(self, "float", "RDF()")
+    return _float_of(self)
+
+
+def _float_of(x):
+    c = _constant_number(x, True)
+    try:
+        return float(c)
+    except OverflowError:
+        # (an infinity, as Sage's float() of an integer or a rational past the doubles)
+        from _sage_rdf import _double
+        return _double(c)
+
+
+def _constant_int(self):
+    _asked(self, "int", "ZZ()")
+    c, x = _constant_number(self, True), self
+    while _is_a(x, _OF_POLYNOMIALS):
+        if _is_a(x, _FRACTIONS) and x.denominator() != 1 and x.denominator().degree() <= 0:
+            # (5/2 in the fraction field of ZZ['x'], at any level, as Sage; in that of QQ['x'] it has the denominator 1 and gives 2)
+            raise TypeError("the denominator is not 1")
+        x = _layer(x)[1]
+    if _is_a(c, _ALGEBRAIC):
+        raise TypeError("int() argument must be a string, a bytes-like object or a real number, not %r" % type(self).__name__)
+    return int(c)
+
+
+def _constant_complex(self):
+    _asked(self, "complex", "CDF()")
+    c = _constant_number(self, True)
+    try:
+        return complex(c)
+    except OverflowError:
+        return complex(_float_of(self))
+
+
+# (the folder of the library's modules, this one's too; "" where they have none)
+_LIBRARY = _constant_int.__code__.co_filename
+_LIBRARY = _LIBRARY[:max(_LIBRARY.rfind("/"), _LIBRARY.rfind("\\")) + 1]
+
+
+def _proportional(n, d):
+    """Whether the polynomials n and d over real or complex numbers, neither of them 0, are proportional: the products
+    of each one's coefficients with the leading coefficient of the other, of the numbers as they are stored, rounded
+    to the precision of the ring. Nothing over- or underflows there.
+
+    EXAMPLES::
+
+        sage: from _parents import _proportional  # sagebrush only
+        sage: x = RR['x'].gen(); c = 1e-200; _proportional(7*x + 7, 10*x + 10), _proportional(c*x + c, c*x + 2*c)  # sagebrush only
+        (True, False)
+    """
+    (K, f), (_, g) = _numbers_in(n), _numbers_in(d)
+    if f.keys() != g.keys():
+        return False
+    e = max(f)
+    a, b = [f.pop(e)], [g.pop(e)]  # (the leading ones first)
+    a, b = a + list(f.values()), b + [g[k] for k in f]
+    p = int(K.precision()) if hasattr(K, "precision") else 53
+
+    def stored(c):
+        """(m, e): the real number c is m*2^e."""
+        if hasattr(c, "_m"):
+            if c._special:
+                raise ValueError
+            return int(c._m), int(c._e)
+        m, d = float(c).as_integer_ratio()
+        return m, 1 - d.bit_length()
+
+    def plus(x, y):
+        (m, e), (k, f) = x, y
+        if not m or not k:
+            return x if m else y
+        if abs(m).bit_length() + e < abs(k).bit_length() + f:
+            m, e, k, f = k, f, m, e
+        if abs(m).bit_length() + e - abs(k).bit_length() - f > 5 * p:
+            k, f = (1 if k > 0 else -1), e - 3 * p  # (it decides a half at most)
+        g = min(e, f)
+        return (m << e - g) + (k << f - g), g
+
+    def rounded(x):
+        m, e = abs(x[0]), x[1]
+        if not m:
+            return 0, 0
+        b = m.bit_length() - p
+        if b > 0:
+            r = m & (1 << b) - 1
+            m, e = m >> b, e + b
+            m += r > 1 << b - 1 or r == 1 << b - 1 and m & 1
+        b = (m & -m).bit_length() - 1
+        return (m >> b if x[0] > 0 else -(m >> b)), e + b
+
+    def times(x, y):
+        product = lambda u, v: (u[0] * v[0], u[1] + v[1])
+        m, e = product(x[1], y[1])
+        return rounded(plus(product(x[0], y[0]), (-m, e))), rounded(plus(product(x[0], y[1]), product(x[1], y[0])))
+    try:
+        a, b = [[(stored(c.real()), stored(c.imag())) for c in f] for f in (a, b)]
+    except (ValueError, OverflowError):
+        return False  # (infinite or undefined)
+    return all(times(x, b[0]) == times(a[0], y) for x, y in zip(a, b))
+
+
+def _numbers_in(f):
+    """(K, {exponents: number}): the numbers in the polynomial f, whatever layers of polynomials it has, and their ring.
+
+    EXAMPLES::
+
+        sage: from _parents import _numbers_in  # sagebrush only
+        sage: y = RR['x,z']['y'].gen(); x = y.parent()('x'); _numbers_in(3*x*y + 2)  # sagebrush only
+        (Real Field with 53 bits of precision, {(0, (0, 0)): 2.00000000000000, (1, (1, 0)): 3.00000000000000})
+    """
+    K = f.parent().base_ring()
+    if type(f).__name__ == "MPolynomial":
+        terms = {tuple(int(i) for i in e): c for e, c in f.dict().items()}
+    else:
+        terms = {i: c for i, c in enumerate(f.list()) if c}
+    if not hasattr(K, "gens") or not hasattr(K(1), "constant_coefficient"):
+        return K, terms
+    out = {}
+    for e, c in terms.items():
+        K, inner = _numbers_in(c)
+        for i, v in inner.items():
+            out[e, i] = v
+    return K, out
+
+
+def _quotient_of_coefficients(n, d):
+    """n/d where it is in the field of fractions of the coefficients, for nested polynomials n and d of one degree with
+    real or complex coefficients: the quotient of their leading coefficients; None where n/d has the variable.  A
+    number where the two are proportional (_proportional); otherwise decided by the numbers as they are stored.
+
+    EXAMPLES::
+
+        sage: from _parents import _quotient_of_coefficients  # sagebrush only
+        sage: y = RR['x,z']['y'].gen(); x = y.parent()('x')
+        sage: [_quotient_of_coefficients(*f) for f in ((0.5*y, y), (x*y, y), (x*y + x, 2*y + 2), (x*y + 1, y + 1))]  # sagebrush only
+        [0.500000000000000, x, 0.500000000000000*x, None]
+    """
+    if _proportional(n, d):
+        (_, f), (_, g) = _numbers_in(n), _numbers_in(d)
+        e = max(f)
+        c = f[e] / g[e]
+        return c if c and c - c == 0 else None
+    u, v = n.leading_coefficient(), d.leading_coefficient()
+    from _sage_nthroot import _exact_numbers
+    terms = [_numbers_in(f)[1] for f in (n, d)]
+    try:
+        F, cs, _ = _exact_numbers([c for f in terms for c in f.values()])
+    except (ValueError, OverflowError, TypeError):
+        return None  # (infinite or undefined)
+    k = len(terms[0])
+    f, g = dict(zip(terms[0], cs)), dict(zip(terms[1], cs[k:]))
+    top = n.degree()
+
+    def times(p, q):
+        """p times the leading coefficient of q, by the exponents of the variable and of the coefficients."""
+        out = {}
+        for (i, e), c in p.items():
+            for (j, h), a in q.items():
+                if j == top:
+                    m = i, _sum_of(e, h)
+                    out[m] = out.get(m, 0) + c * a
+        return {m: c for m, c in out.items() if c}
+    if times(f, g) != times(g, f):
+        return None
+    if not getattr(v, "is_constant", bool)():
+        return u / v
+    return u * (1 / _numbers_in(v)[1].popitem()[1])
+
+
+def _sum_of(a, b):
+    """The sum of the exponents a and b of _numbers_in."""
+    return tuple(map(_sum_of, a, b)) if isinstance(a, tuple) else a + b
+
+
 def _layer(x):
     """(kind, constant): what x is among the elements of rings over another
     ring: "constant" with its value there, "other" for a polynomial, a
@@ -295,7 +548,22 @@ def _layer(x):
     if _is_a(x, _FRACTIONS):
         n, d = x.numerator(), x.denominator()
         if n.degree() > 0 or d.degree() > 0:
-            return "other", None
+            if n.degree() < d.degree() and n or n.degree() > d.degree() or n.parent().ngens() > 1 or getattr(n.parent().base_ring(), "is_exact", lambda: True)():
+                return "other", None
+            # (nothing cancels over inexact numbers: x/x is 1, 2*x/x is 2, 0/x is 0; in several variables
+            # Sage has x/x in no ring of numbers)
+            if not n:
+                K = n.parent().base_ring()
+                while hasattr(K(1), "constant_coefficient"):
+                    K = K.base_ring()
+                return "constant", K(0)  # (the zero of its numbers: that of CC is not in QQ)
+            if hasattr(n.leading_coefficient(), "constant_coefficient"):
+                c = _quotient_of_coefficients(n, d)
+                return ("other", None) if c is None else ("constant", c)
+            if not _proportional(n, d):
+                return "other", None
+            c = n.leading_coefficient() / d.leading_coefficient()
+            return ("constant", c) if c and c - c == 0 else ("other", None)
         n, d = n.constant_coefficient(), d.constant_coefficient()
         if d == 1:
             return "constant", n

@@ -1,0 +1,10 @@
+1/(s^2) | -1/(s^2) | True True True
+1/s | -1/s | True True True
+1/s*x - 1/(s^2) | 1/(s^2) | True True True
+1 | -y | True True True
+1/s*x + (3*s - 1)/(s^2)*y | (-3*s + 1)/(s^2)*y^2 | True True True
+1 | -1 | True True True
+x - 1 | 0 | True True True
+1/(s^2) | 0 | True True True
+0
+1/s^2 -1/s^2

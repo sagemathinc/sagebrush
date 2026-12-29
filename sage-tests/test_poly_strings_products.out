@@ -1,0 +1,63 @@
+(2*x, 3*x^2 + 2*x + 1, 1/2*x, -2*x, 6*x^2, x^3)
+SyntaxError
+2*x
+TypeError
+(2*x, 2*x^2 + 1, 2*x, 2*a, 2*a*x, 2*a*x, 3*x + a)
+(2*t, 2*s*t, 3*t^2 + 2*s)
+(2*x + 1, x)
+(2*x, 2*x)
+2*x
+2*x
+1/2*x
+SyntaxError
+SyntaxError
+TypeError
+TypeError
+SyntaxError
+TypeError
+TypeError
+TypeError
+TypeError
+2.50000000000000*x
+2.00000000000000*x
+TypeError
+100.000000000000*x
+3*x^2
+4*x
+2*x*y
+TypeError
+TypeError
+TypeError
+2*j
+x^3
+3*x1
+0
+2*L
+2*x2y
+2*t1
+0
+2*e
+a*x + 1
+2*a
+2*a
+2*a*x
+a
+TypeError
+2*b*x + 3*b + 4
+(x + 1, c^2*y^2 + c)
+(x^2 + x, x^2 + x, x^3 + 2*x^2 + x, -x^2)
+x^3 + x^2 + 1
+((s + 1)*t, s*t + s)
+x^2
+((a + 1)*x, (2*a + 1)*x^2 + 2*a)
+((a + 1)*x, 2*a*x)
+1/2*x
+(c*x^2 + c^3, (3*c + 1)*y^2)
+(a*x + 1, s*t, s*t^2)
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1.00000000000000) | 1.00000000000000/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .
+SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | SyntaxError | x/(x + 1) | 1/x | .

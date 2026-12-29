@@ -5,9 +5,9 @@ f==x of QQ[y,x] | True
 f==x of RR[x,y] | True
 1/y+x of RR[x,y] | (x*y + 1)/y
 1/y+Y of RR[x][y] | (y^2 + 1)/y
-no fraction x== | False
-no fraction y+z | refused
-x+Y | refused
+no fraction x== | True
+no fraction y+z | y + z
+x+Y | y + x
 QQ[x][y] 1/y+y of RR[y,z] | (y^2 + 1)/y
 1/y+y of QQ[y,z] | (y^2 + 1)/y
 y+y of RR[y,z] | 2.00000000000000*y

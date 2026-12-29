@@ -347,8 +347,12 @@ def polynomial_member(R, x, B=None):
         n, d = x.numerator(), x.denominator()
         if B is _ZZ[0] and _characteristic(x):
             return False
-        if d == 1:
-            return polynomial_member(R, n, B)
+        if d == 1 or several and not n and not _inexact(B) and _is_a(x, _SEVERAL):
+            return polynomial_member(R, n, B)  # (0/x over RR keeps its denominator)
+        if d.degree() > 0 and _is_a(n, _TOWER):
+            # (nothing is cancelled over rounded numbers: 0.5*y/y)
+            kind, c = _layer(x)
+            return kind == "constant" and c in R
         if d.degree() > 0 or not several and B is R.base_ring() and not hasattr(R, "_laurent"):
             return False
         d = d.constant_coefficient()
@@ -686,7 +690,7 @@ def _tower_member(R, x, B):
         return _all_in([_number(rest(d)) for d in parts.values()], B)
     if _is_a(x, _FRACTIONS):
         n, d = x.numerator(), x.denominator()
-        if not _tower_member(R, n, B) or not by and d not in B:
+        if not _tower_member(R, n, B) or not by and d not in B and not (d == 1 and not _is_a(d, _SEVERAL)):
             return False
         d = _number(d)
         if by and (d not in B or d != 1 and _over_integers(n.parent() if _is_a(n, _POLYNOMIALS) else R) and not _is_a(d, _POLYNOMIALS)):

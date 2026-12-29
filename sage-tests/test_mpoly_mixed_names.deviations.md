@@ -4,16 +4,12 @@ Lines of `test_mpoly_mixed_names.out` that are Sagebrush's; every other line is 
 
 - Where the two rings have their variables in different orders (`QQ['x']['y']` and `QQ['y,x']`), Sage has no common parent: a sum is refused and `==` is `False`. Here the polynomial is read by the names of its variables.
 - Beside a real polynomial some fractions are exact here (`design/sage-deviations/real-nested-fractions.md`), and some sums are refused.
-- Line 8 has no fraction: `x == b` for `x` of `QQ['x,z']['y']` and `b` of `QQ['y,x']` is `False`, a wrong answer that the fractions don't share.
 - The rest is the order in which the terms are printed.
 
 | Line | Sage 10.10 | Sagebrush |
 | --- | --- | --- |
 | 6 | `(x*y + 1.00000000000000)/y` | `(x*y + 1)/y` |
 | 7 | `(y^2 + 1.00000000000000)/y` | `(y^2 + 1)/y` |
-| 8 | `True` | `False` |
-| 9 | `y + z` | `refused` |
-| 10 | `y + x` | `refused` |
 | 11 | `(y^2 + 1.00000000000000)/y` | `(y^2 + 1)/y` |
 | 15 | `refused` | `(z*y + 1)/y` |
 | 18 | `2.00000000000000*x` | `2*x` |

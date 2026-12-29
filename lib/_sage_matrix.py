@@ -8360,6 +8360,8 @@ class ComplexField_(_ParentMethods):
         one = im is None
         if one:
             im = 0
+        if getattr(type(re), "__float__", None) is _parents._constant_float or getattr(type(im), "__float__", None) is _parents._constant_float:
+            re, im = _parents._constant_number(re), _parents._constant_number(im)
         for x in (re, im):
             if isinstance(x, str) and "_" in x:
                 # (Python's complex() accepts digit separators, Sage does

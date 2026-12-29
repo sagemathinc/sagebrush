@@ -645,6 +645,8 @@ class PolynomialRingInexact:
             Converting an expression of degree 1099511627776 to a dense polynomial needs about 35185 GB
             sage: R(SR.var('t')^2 + 1)
             t^2 + 1.00000000000000
+            sage: R(QQ[['t']].gen()/2 + 1)
+            0.500000000000000*t + 1.00000000000000
 
         Growing operations are admitted before their coefficients are built: a shift and a power
         past the memory, and (with the memory taken for almost none, for the example) a product and a square::
@@ -680,7 +682,11 @@ class PolynomialRingInexact:
         if isinstance(x, str):
             # (its numbers exact: 1/3 is the base's, not the float's)
             from _sage_ff import _eval_str
-            return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact"))
+            return self(_eval_str(x, self._name, self.gen(), _sa().QQ, decimals="exact", implied=True))
+        if type(x).__name__ == "Series":
+            # (the known coefficients of a power series, as over QQ)
+            from _sage_poly import _series_list
+            return self(_series_list(x, self))
         p = _symbolic_poly(x, self)
         if p is not None:
             return p
@@ -727,6 +733,8 @@ class PolynomialInexact:
         self._c = c
 
     # ---- data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
@@ -906,6 +914,17 @@ class PolynomialInexact:
         """
         import _sage_nt_more
         return _sage_nt_more.polynomial_is_square(self, root)
+
+    def is_unit(self):
+        """Whether the polynomial has an inverse in its ring.
+
+        EXAMPLES::
+
+            sage: R.<x> = RR[]; R(2).is_unit(), x.is_unit(), R(0).is_unit()
+            (True, False, False)
+        """
+        from _sage_polyops import _is_unit
+        return _is_unit(self)
 
     def is_constant(self):
         """Whether the degree is at most 0.
@@ -1103,6 +1122,11 @@ class PolynomialInexact:
             P = _inexact_parent(other)
             return self._in(S)._scale(_conv(F, _inverse(P, _conv(P, other))))
         c = F(0, 1) if s == "I" else _conv(F, other)
+        if S._complex and not self._ring._complex and s not in ("I", "exact") and c and _inexact_parent(other) is not F:
+            # (a polynomial over the reals by a complex number of another field: its inverse is rounded once)
+            x, y = (_sa()._real_qq(v) for v in (c.real(), c.imag()))
+            n = x * x + y * y
+            return self._in(S)._scale(F(x / n, -y / n))
         return self._in(S)._divide(c)
 
     def _complex_divides(self):
@@ -1130,8 +1154,10 @@ class PolynomialInexact:
         r = self.list()
         n = len(divisor._c)
         q = [None] * (len(r) - n + 1)
+        # (by the inverse of the leading coefficient, as / does)
+        inverse = _inverse(self._ring._base, divisor._c[-1])
         for i in reversed(range(len(q))):
-            q[i] = r.pop() / divisor._c[-1]
+            q[i] = r.pop() * inverse
             for j in range(n - 1):
                 r[i+j] -= q[i] * divisor._c[j]
         return PolynomialInexact(self._ring, q), PolynomialInexact(self._ring, r)
@@ -1177,7 +1203,7 @@ class PolynomialInexact:
 
     def _divided(self, other, rev, sym):
         """(q, r) of the division by other (rev: of other by self); NotImplemented for what is no such operand."""
-        if type(other).__name__ == "Expression":
+        if type(other).__name__ == "Expression" and _scalar(other) != "I":
             return NotImplemented
         if type(other).__name__ in ("AlgebraicReal", "AlgebraicNumber"):
             p = self._meeting(other, sym)
@@ -1186,6 +1212,16 @@ class PolynomialInexact:
             p = self._operands(other, rev, sym)
         if p is None:
             return NotImplemented
+        double, cplx, _ = _info(self._ring._base)
+        if sym == "//" and not rev and (double or cplx) and _scalar(other) is not None:
+            # (as Sage: over RDF, CDF and the complex fields the quotient by a number stays in the dividend's ring,
+            # whatever the number's precision is; over RDF and CDF each coefficient is divided)
+            if _scalar(other) == "I" and not cplx:
+                return NotImplemented
+            c = p[1]._c[0] if _scalar(other) == "I" else self._ring._base(other)
+            if double and c:
+                return PolynomialInexact(self._ring, [x / c for x in self._c]), self._ring(0)
+            p = self, self._ring(c)
         if not p[1]:
             raise ZeroDivisionError("other must be nonzero")
         return p[0]._quo_rem(p[1])
@@ -1300,13 +1336,35 @@ class PolynomialInexact:
         except TypeError:
             return False
         if p is None:
-            return NotImplemented
+            return _parents.left_of_several(self, other)
         a, b = p
         return len(a._c) == len(b._c) and all(x == y for x, y in zip(a._c, b._c))
 
     def __ne__(self, other):
         r = self.__eq__(other)
         return r if r is NotImplemented else not r
+
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]; ~t, ~(2*t)
+            (1.00000000000000/t, 1.00000000000000/(2.00000000000000*t))
+        """
+        return self._ring.fraction_field()(self._ring(1), self)
+
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root that the ring of coefficients gives.
+
+        EXAMPLES::
+
+            sage: R.<t> = RR[]; (4*(t + 1)^2).nth_root(2), (-t^3).nth_root(3)
+            (2.00000000000000*t + 2.00000000000000, -t)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_root(self, n)
 
     def monic(self):
         """self divided by its leading coefficient (times its inverse, as Sage).
@@ -2318,13 +2376,15 @@ def _placed(cs, x, A, F):
     from which the odd ones are taken: a root there is found also where Horner's rule leaves a
     rounding error, as (t - 1)*(t^2 + 1/3) over RealField(100) at RR(1).  None where Horner's rule
     in F gives the same, and for an infinity or a NaN."""
-    unit = 1 if x == 1 else -1 if x == -1 else 0
     P = _inexact_parent(x)
-    if F is A and (P is None or P is A or _info(P)[0]):
-        # (an integer, a rational and an element of RDF or a Python float are taken into A first)
-        if not unit:
-            return None
+    near = F is A and (P is None or P is A or _info(P)[0])
+    if near:
+        # (an integer, a rational and an element of RDF or a Python float are taken into A first,
+        # where 1 + 2^-60 is 1)
         x = A(x)
+    unit = 1 if x == 1 else -1 if x == -1 else 0
+    if near and not unit:
+        return None
     if any(c.is_infinity() or c.is_NaN() for c in (x, *cs)):
         return None
     prec, way = int(F.precision()), _rounding(A)
