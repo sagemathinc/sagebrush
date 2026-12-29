@@ -885,6 +885,7 @@ f <- units::set_units
 units::deparse_unit(f(units::set_units(3, km), m))
 3 |> units::set_units(m)
 lapply(1:2, units::as_units)
+units::unitless
 dplyr::filter(data.frame(x = 1:3), x > 1)
 `units`::"drop_units"(units:::as_units(3, "m"))
 set_units(3, m)
@@ -898,6 +899,7 @@ set_units(3, m)
 [[2]]
 2 [1]
 
+[1]
   x
 1 2
 2 3
@@ -965,6 +967,8 @@ d[, "u"] <- set_units(9, s)
 d
 names(d)[3] <- "t"
 d["t"] <- NULL
+d[, "v"] <- set_units(1:3, km)
+d
 d[3, "v"] <- set_units(1, s)
 ---
           v w
@@ -979,7 +983,11 @@ d[3, "v"] <- set_units(1, s)
 1 30.48 [cm] 4 [kg] 9 [s]
 2  2.54 [cm] 5 [kg] 9 [s]
 3 70.00 [cm] 6 [kg] 9 [s]
-Error: cannot convert s into cm
+       v      w
+1 1 [km] 4 [kg]
+2 2 [km] 5 [kg]
+3 3 [km] 6 [kg]
+Error: cannot convert s into km
 ===
 library(units)
 d <- data.frame(v = set_units(1:3, m))
@@ -1028,8 +1036,9 @@ f <- function() { e$p[1] <<- 99; e$p[1] <- 0; e$p }
 f()
 e$p
 e[0, "p"] <- 5
+e[1, c(0, 1)] <- 98
 e[2, "p"] <- "text"
-e$p
+e
 ---
   a  b    f
 1 1  a    y
@@ -1067,7 +1076,11 @@ r3 1 2   3 3
 r4 1 2   3 3
 [1] 0 1 1 1
 [1] 99  1  1  1
-[1] "99"   "text" "1"    "1"   
+      p q new n
+r1   98 2   3 3
+r2 text 2   3 7
+r3    1 2   3 3
+r4    1 2   3 3
 ===
 d <- data.frame(a = 1:4)
 d[c(TRUE, NA, FALSE, TRUE), "a"] <- 1L
@@ -1098,4 +1111,193 @@ d <- data.frame(a = 1:4)
 d[c(-1, 2), "a"] <- 1L
 ---
 Error: a row index can't have positive and negative numbers
+===
+# identical(): the numbers and the units
+library(units)
+x <- set_units(1, m)
+c(identical(x, set_units(1, m)), identical(x, set_units(100, cm)), identical(x, 1), x == set_units(100, cm))
+identical(units(x^100000000), units(set_units(3, m^100000000)))
+t <- set_units(c(20, 25), degC)
+identical(t[2] - t[1], set_units(5, degC))
+# (?identical: the default num.eq and single.NA)
+c(identical(0, -0), identical(NaN, NA_real_), identical(c(1, NaN, NA), c(1, NaN, NA)), identical(1:3, c(1, 2, 3)))
+c(identical(c(a = 1), c(b = 1)), identical(list(1, "a"), list(1, "a")), identical(NULL, NULL), identical(NULL, 0))
+d <- data.frame(v = x, w = 2)
+c(identical(d, data.frame(v = x, w = 2)), identical(d, data.frame(v = x, w = 3)), identical(quote(a + b), quote(a - b)))
+f <- function(x) x
+identical(f, f)
+identical(1, 1, num.eq = FALSE)
+---
+[1]  TRUE FALSE FALSE  TRUE
+[1] TRUE
+[1] FALSE
+[1]  TRUE FALSE  TRUE FALSE
+[1] FALSE  TRUE  TRUE FALSE
+[1]  TRUE FALSE FALSE
+[1] TRUE
+Error: Sagebrush's R doesn't support identical(num.eq = FALSE) yet
+===
+identical(function(x) x, function(x) x)
+---
+Error: Sagebrush's R doesn't support identical() of two functions yet
+===
+# the sets: of two values with units in the first one's units (?sets: of one kind, they keep their class)
+library(units)
+x <- set_units(1:3, m)
+y <- set_units(c(200, 500), cm)
+union(x, y)
+intersect(x, y)
+setdiff(x, y)
+setdiff(y, x)
+is.element(x, y)
+c(setequal(x, y), setequal(x, set_units(c(3, 2, 1, 1), m)))
+suppressPackageStartupMessages(library(dplyr))
+union(y, x)
+union(x, set_units(1, s))
+---
+Units: [m]
+[1] 1 2 3 5
+2 [m]
+Units: [m]
+[1] 1 3
+500 [cm]
+[1] FALSE  TRUE FALSE
+[1] FALSE  TRUE
+Units: [cm]
+[1] 200 500 100 300
+Error: cannot convert s into m
+===
+library(units)
+union(set_units(1, m), 5)
+---
+Error: Sagebrush's R doesn't support union() of values with units and values without yet
+===
+# the same without units, and the factors of the help page's examples
+union(c(1, 2, NA), c(2, 3, NA))
+intersect(1:5, c(9, 4, 2))
+setdiff(c("b", "a", "b"), "a")
+is.element(1:3, 2)
+c(setequal(1:3, c(3, 2, 2, 1)), setequal(1:3, 1:2), setequal(1:2, 1:3))
+union(NULL, c(2, 2))
+intersect(NULL, 1)
+x <- as.factor(c("A", "B", "A"))
+y <- as.factor(c("B", "c"))
+union(x, y)
+intersect(x, y)
+setdiff(x, y)
+union(x, "z")
+union(matrix(1:4, 2), 5)
+union(as.Date("2020-01-01"), as.Date("2020-01-02"))
+union(list(1), 2)
+---
+[1]  1  2 NA  3
+[1] 2 4
+[1] "b"
+[1] FALSE  TRUE FALSE
+[1]  TRUE FALSE FALSE
+[1] 2
+NULL
+[1] A B c
+Levels: A B c
+[1] B
+Levels: A B c
+[1] A
+Levels: A B
+[1] "A" "B" "z"
+[1] 1 2 3 4 5
+[1] "2020-01-01" "2020-01-02"
+Error: Sagebrush's R doesn't support union() of lists yet
+===
+# split() and unsplit()
+library(units)
+d <- data.frame(g = c("a", "b", "a"), v = set_units(c(1, 2, 4), m))
+split(d$v, d$g)
+split(d, ~g)
+do.call(c, lapply(split(d$v, d$g), mean))
+unsplit(lapply(split(d$v, d$g), function(v) v - mean(v)), d$g)
+unsplit(list(set_units(1:2, m), set_units(3, km)), d$g)
+unsplit(split(1:3, c("b", "c", "a")), c("b", "c", "a"))
+split(1:5, factor(c("p", NA, "q", "p", "q"), levels = c("q", "p", "r")))
+split(c(x = 1, y = 2), factor(c("p", "p"), levels = c("q", "p")), drop = TRUE)
+split(1:4, 1:2)
+split(1:3, 1:2)
+---
+$a
+Units: [m]
+[1] 1 4
+
+$b
+2 [m]
+
+$a
+  g     v
+1 a 1 [m]
+3 a 4 [m]
+
+$b
+  g     v
+2 b 2 [m]
+
+Units: [m]
+  a   b 
+2.5 2.0 
+Units: [m]
+[1] -1.5  0.0  1.5
+Units: [m]
+[1]    1 3000    2
+[1] 1 2 3
+$q
+[1] 3 5
+
+$p
+[1] 1 4
+
+$r
+integer(0)
+
+$p
+x y 
+1 2 
+
+$`1`
+[1] 1 3
+
+$`2`
+[1] 2 4
+
+Error: Sagebrush's R doesn't support split() of 3 elements by 2 yet
+===
+split(1:4, list(1:2, 1:2))
+---
+Error: Sagebrush's R doesn't support split() by a list of factors yet
+===
+# try()
+library(units)
+r <- try(set_units(1, m) + set_units(1, s), silent = TRUE)
+inherits(r, "try-error")
+cat(r)
+conditionMessage(attr(r, "condition"))
+try(3)
+try(invisible(4))
+y <- try(sqrt(16))
+y
+res <- lapply(1:3, function(i) try(if (i == 2) log("a") else i, TRUE))
+unlist(res[!sapply(res, inherits, "try-error")])
+f <- function() { try(return(5)); 6 }
+f()
+f <- function(x) stop("bad")
+try(f(1))
+cat("on\n")
+try(rbind(data.frame(a = 1), 1))
+---
+[1] TRUE
+Error: cannot convert s into m
+[1] "cannot convert s into m"
+[1] 3
+[1] 4
+[1] 1 3
+[1] 5
+on
+Error in f(1) : bad
+Error: Sagebrush's R doesn't support rbind of data frames yet
 ===

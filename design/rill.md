@@ -198,6 +198,8 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 
 **units** (`library(units)`, the part `_rill/parts/units/`) stands on Sagebrush's own table of units and its exact factors (`lib/_units`, design/units.md); UDUNITS-2's names, symbols and prefixes come from its published database (`names.py`). Behaviour is from the CRAN reference manual, the package's vignettes and the UDUNITS-2 documentation, whose printed outputs are the tests (test/units/r-documents.txt); no source was read. What an attached package needs from Rill itself is general: `values.KEPT` (how data frames, tibbles, lists and `str()` keep and show a class's vectors), `values.ALIKE` (pieces of one column brought to the units of the first, dplyr's groups), a replacement function found on the search path, `%*%`, `cbind` and `rbind` by the class of any argument, and a package's `HELP`.
 
+**everyday** (the part `_rill/parts/everyday/`) has functions of R's base that stand on others: `identical`, `union`, `intersect`, `setdiff`, `setequal`, `is.element`, `as.factor`, `split`, `unsplit` and `try`. They are written from R's help pages alone, without the oracle, so what a page leaves open is refused in words: `identical()` of two functions, `split()` by several factors or by groups that don't fit a whole number of times, sets of lists. `try()` writes an error as the top level does. Replacing inside a data frame (`d$v[2] <- x`, `d[i, j] <- x`; `frameassign.py`) is from the help page too, and each column takes the value by its own `[<-`.
+
 ### 5.9 Environments (R-80 item 1)
 
 Rill's environments (the best-80% plan's R item 1, part 1): new.env, local, assign, get, get0, mget, exists' and

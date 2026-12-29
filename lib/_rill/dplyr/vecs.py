@@ -7,7 +7,7 @@ frames and factors are refused.
 import math
 
 from ..eval import Callback, LazyArg, NotSupported, RError
-from ..values import NULL, RList, RVector, lgl
+from ..values import NULL, RBuiltin, RList, RVector, kept, lgl
 from .rlang import RlangError
 
 
@@ -70,6 +70,9 @@ def _set_operation(op, fn):
         x, y = _two(args, fn)
         x = (yield x.expr) if isinstance(x, LazyArg) else x
         y = (yield y.expr) if isinstance(y, LazyArg) else y
+        if kept(x):
+            # (values with units: base's own, parts/everyday)
+            return (yield Callback.call(RBuiltin(fn), [(None, x), (None, y)]))
         return op(_plain(x, fn), _plain(y, fn))
 
     def verb(sess, call, args):

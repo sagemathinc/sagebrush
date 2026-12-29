@@ -1441,6 +1441,46 @@
   "import:bisect": {
    "decision": "internal",
    "why": "finds places in a sorted list (spread.py): computes on values only, no host effect"
+  },
+  "builtin:identical": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:union": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:intersect": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setdiff": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setequal": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.element": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.factor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:split": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unsplit": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:try": {
+   "decision": "internal",
+   "why": "evaluates the program's own expression and gives its value, or the text of its R error"
   }
  }
 }

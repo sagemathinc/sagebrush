@@ -95,6 +95,10 @@ class Symbolic(RList):
         """The characters of m^100000000/s, about."""
         return sum(16 + len(s) + len(str(k)) for part in self.units for s, k in part)
 
+    def same(self, other):
+        """For identical(): a difference of two temperatures isn't a temperature."""
+        return type(self.units) is type(other.units) and self.units == other.units
+
 
 symbolic = Symbolic
 
