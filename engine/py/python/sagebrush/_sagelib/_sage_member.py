@@ -19,6 +19,11 @@ _SERIES_FRACTIONS_SEVERAL = _SERIES + _FRACTIONS + _SEVERAL
 _ALGEBRAIC_FIELDS = _NUMBER_FIELD + _ALGEBRAIC
 
 
+def _number_field(B):
+    nf = _modules.get("_sage_nf")
+    return nf is not None and (isinstance(B, nf.NumberField_absolute) or nf._is_tower_field(B))
+
+
 def _apart(R, x):
     """Whether x, an element of a ring over another one, has no ring in common
     with R: a polynomial in several variables over a field of characteristic
@@ -118,6 +123,8 @@ def number_field_member(K, x):
         return False
     kind, c = _layer(x)
     if kind is not None:
+        if kind == "constant" and _is_a(x, _FRACTIONS) and _is_a(c, _NUMBER_FIELD) and c._is_rational():
+            return True
         return kind == "constant" and not _is_a(x, _SERIES) and c in K
     if _is_a(x, _NUMBER_FIELD):
         P = x._K  # (x may be an element of an order)
@@ -506,6 +513,14 @@ def polynomial_member(R, x, B=None):
         return True  # (t is in QQ['t']['x,y'])
     if _is_a(x, _SEVERAL) and _is_a(x, _POLYNOMIALS) and x.is_constant() and _is_a(c := x.constant_coefficient(), _POLYNOMIALS_FRACTIONS):
         return c in R
+    nf = _modules.get("_sage_nf")
+    if several and nf is not None and nf._is_tower_field(B):
+        if _is_a(x, _SERIES):
+            return False
+        if _rational(x) == 0:
+            return True
+    if several and _is_a(x, _INTERVAL) and _is_a(_one(B), _NUMBER_FIELD):
+        return x._lo == x._hi and x._lo.denominator == 1 and _has_embedding(B)
     if several and _inexact(B):
         # (Sage's RR['x,y'] has the zero of every ring, and no fraction or series that isn't constant)
         if not isinstance(parent_of(x), type) and not hasattr(x, "nrows") and x == 0:
@@ -564,19 +579,22 @@ def polynomial_member(R, x, B=None):
         used = {str(v) for v in x.variables()} if _is_a(x, _SEVERAL) else theirs if x.degree() > 0 else set()
         return used <= ours and _all_in(x.coefficients() or [x.constant_coefficient()], B)
     if getattr(parent_of(x), "_symbolic_ring", False):
+        if getattr(x, "_gaussian", False) and _is_a(_one(B), _NUMBER_FIELD):
+            return x in B
         if x in B:
             return True
         if x.is_relational():
             return False  # (x == 1 converts, to x - 1)
         p = _ring_characteristic(B)
-        if _is_a(_one(B), _NUMBER_FIELD) and not _has_embedding(B):
+        if _number_field(B) and not _has_embedding(B):
             return False
         if p:
             q = _rational(x) if several else None
             return q is not None and q.denominator() == 1 and q.numerator() % p == 0
         try:
             if several or R.ngens() != 1:
-                return _all_in(R(x).coefficients(), B) and bool(R(x) == x)
+                f = R(x)
+                return _all_in(f.coefficients(), B) and (_is_a(_one(B), _NUMBER_FIELD) or bool(f == x))
             R(x)
             return True
         except (TypeError, ValueError, ArithmeticError, NotImplementedError):
@@ -950,12 +968,22 @@ def fraction_member(F, x):
             return False  # (1/(5*x) is not in GF(5)(x))
         return polynomial_member(R, x.numerator(), B) and polynomial_member(R, d, B)
     if _is_a(x, _SERIES):
+        if _number_field(B):
+            if x._R._laurent or x._R._name not in _names(R):
+                return False
+            if R.ngens() > 1:
+                return polynomial_member(R, x, B)
         if x._prec is None and x._R._name in _names(R) and x._c and (x._v or len(x._c) > 1):
             return _all_in(x._c, B)
         c = _series_value(x)
         return not _is_a(c, _SERIES) and fraction_member(F, c)
     if parent_of(x) is _parent_QQ():
         return x.numerator() in R and x.denominator() in R and bool(R(x.denominator()))
+    if _number_field(B):
+        if _is_a(x, _ALGEBRAIC):
+            return x in B
+        if getattr(parent_of(x), "_symbolic_ring", False) and not getattr(x, "_gaussian", False) and not _has_embedding(B):
+            return False
     r = _rational(x)
     if r is not None:
         # (Sage maps no number of the reals or of SR to a ring of positive characteristic; a rational number of an
@@ -1036,6 +1064,8 @@ def series_member(R, x):
     if _over_series(x):
         return _over_series_member(R, x)
     if _is_a(x, _SERIES):
+        if _number_field(B) and (x._R._name != name or x._R._laurent and not R._laurent):
+            return False
         if x._R._name == name and type(x._R._base).__name__ == "SeriesRing_" and type(B).__name__.startswith("PolynomialRing_"):
             return False  # (a conversion takes them, no coercion does)
         if x._R is R or x._R._name == name:
@@ -1055,6 +1085,11 @@ def series_member(R, x):
     if _over_symbols(B) and (getattr(P, "_symbolic_ring", False) or not R._laurent and not (
             _is_a(x, _POLYNOMIALS) and name in _names(P)) and not _is_a(x, _FRACTIONS) and x in B):
         return x in B  # (a variable is a coefficient)
+    if _number_field(B):
+        if getattr(P, "_symbolic_ring", False):
+            return getattr(x, "_gaussian", False) and x in B
+        if _is_a(x, _FRACTIONS) and name not in _names(x.numerator().parent()):
+            return False
     if not R._laurent:
         if _is_a(x, _FRACTIONS):
             return False
@@ -1103,5 +1138,8 @@ def matrix_member(M, x):
         if parent_of(x) is M:
             return True
         return (x.nrows(), x.ncols()) == (M._nrows, M._ncols) and _all_in(x.list(), M._base)
+    if _is_a(x, _FRACTIONS) and _number_field(M._base):
+        kind, c = _layer(x)
+        return M._nrows == M._ncols and kind == "constant" and c in M._base
     # (a scalar on the diagonal needs a square; the integer 0 is every zero matrix)
     return x in M._base if M._nrows == M._ncols else (type(x) is int or parent_of(x) is _ZZ[0]) and x == 0

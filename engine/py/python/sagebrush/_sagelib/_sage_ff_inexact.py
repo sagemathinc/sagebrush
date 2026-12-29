@@ -32,7 +32,7 @@ SAGE_POLYNOMIAL_CLASSES = ("sage.rings.polynomial.polynomial_gf2x.Polynomial_GF2
 def embedded(B):
     """Whether B is a number field with an embedding (QuadraticField(2), a cyclotomic
     field): Sage computes with those and RR, CC, ..."""
-    return _number_field(B) and (getattr(B, "_emb", None) is not None or getattr(B, "_cyclotomic_order", None) is not None)
+    return _number_field(B) and getattr(B, "_emb", None) is not None
 
 
 def sage_polynomial_class(B):
@@ -40,6 +40,8 @@ def sage_polynomial_class(B):
     without an embedding); None outside the families probed."""
     if _number_field(B):
         return SAGE_POLYNOMIAL_CLASSES[5]
+    if B.characteristic() == 0:
+        return None
     n, p = int(B.order()), int(B.characteristic())
     if n != p:
         return SAGE_POLYNOMIAL_CLASSES[4]

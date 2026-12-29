@@ -854,7 +854,7 @@ def _by_names(a, b, rounded=False):
         sage: P = Frac(QQ['s'])['x,y'].gens(); N = QQ['s','x']['y','z']; P[0] + N.gen(0) - N(N.base_ring().gen(1)) - P[1]
         0
         sage: t = QQ['s']['x'].gen(); y/t, 1/t + 1/x, (1/t - y)*t
-        (y/x, 2/x, -x*y + 1)
+        (y/x, 2/x, (-x)*y + 1)
     """
     from _sage_mpoly import MPolynomial, _exact_div, _is_fraction, _nested, _own_names, _univariate_ring
     parts = []

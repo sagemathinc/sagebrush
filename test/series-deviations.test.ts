@@ -22,8 +22,9 @@ f = (1 + a*R.gen())(z + z^2); print(f, '|', f.parent())
 });
 
 // (a series over Frac(QQ['a']) beside one over RR: Sage 10.10 prints the same three values)
+// (sqrt(2) is the nearest number of RR and CC here: ...310, where Sage prints ...309 and == is False over RR)
 // (and s*x == sqrt(2)*y over AA, by the names of the variables: True, as Sage 10.10; x and y are both named x)
-test("values under an embedding that Sagebrush does not have are refused, not converted", () => {
+test("values under a real embedding are converted, others refused", () => {
   assert.deepEqual(sage(`
 K = QuadraticField(2, 's')
 for A, B in ((K, RR), (K, CC), (K, AA), (QQ['a'].fraction_field(), RR)):
@@ -36,7 +37,9 @@ for f in (lambda: x*QQ['x,y'].gen(1), lambda: x + QQ['x,y'].gen(0)):
     try: print(f())
     except NotImplementedError: pass
 print("done")
-`), ["True", "(a + 1.00000000000000)*x", "(a + 1.00000000000000)*x", "a*x^2", "done"]);
+`), ["2.41421356237309*x", "2.41421356237309*x", "1.41421356237310*x^2", "True",
+  "2.41421356237309*x", "2.41421356237309*x", "1.41421356237310*x^2", "True",
+  "True", "(a + 1.00000000000000)*x", "(a + 1.00000000000000)*x", "a*x^2", "True", "done"]);
 });
 
 test("a constant with a precision composes into the argument's ring", () => {

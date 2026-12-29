@@ -108,7 +108,7 @@ class _TowerRing(_poly.PolynomialRing_):
                 return _eval_str_field(x, self, names)
             # (over a field of fractions x^-1*x is 1, as in Sage; over rounded numbers nothing is cancelled)
             negative = self._field and not self._symbolic and _multi._ring_kind(k) not in ("real", "complex")
-            return self(_eval_str(x, self._name, self.gen(), B, names, implied=True, negative=negative))
+            return self(_eval_str(x, self._name, self.gen(), B, names, decimals=_multi._ring_kind(k) == "nf" and "exact", implied=True, negative=negative))
         if isinstance(x, _frac.FractionFieldElement) and (type(x._num).__name__ == "_SeriesPolynomial" or x.parent().ring() == self):
             if x.denominator() != 1:
                 f = None
@@ -643,6 +643,9 @@ class _TowerPolynomial:
             sage: 1/Frac(RealField(100)['x'])['y'].gen()*RR(1/3)
             0.333333333333333/y
         """
+        if other is None or isinstance(other, (str, bytes, dict, set, frozenset)):
+            # (the ring reads '2', and None as 0, when asked; no operand becomes a number)
+            raise TypeError("unsupported operand type(s): %s and %s" % (type(self).__name__.lstrip("_"), type(other).__name__))
         R = self._ring
         if _parents.in_no_ring(other) or other is None or isinstance(other, (str, bytes, list, tuple, dict)):
             # (R converts these: x + 'x' was 2*x)
@@ -1154,6 +1157,8 @@ class _TowerPolynomial:
                 other = self.base_ring()(other)  # (as Sage: x//'2' is 1/2*x)
             except (NameError, SyntaxError):
                 raise TypeError("no conversion of %r to %r" % (other, self.base_ring())) from None
+            if not other:
+                raise TypeError("no quotient by a text that is 0")  # (sage-tests/test_poly_operands_none.deviations.md)
         a, b = self._pair(other, "//")
         if _frac._is_fraction_(a):
             raise TypeError("the quotient by a fraction that is no number is not in %r" % (self._ring,))

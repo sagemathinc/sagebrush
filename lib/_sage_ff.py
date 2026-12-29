@@ -5866,6 +5866,9 @@ class PolynomialRing_ff_(_ParentMethods):
             from _sage_poly import _series_list
             return self(_series_list(x, self))
         if type(x).__name__ in ("Vector", "FFVector"):
+            nf = _sys.modules.get("_sage_nf")
+            if nf is not None and nf._is_tower_field(B):
+                return Polynomial_ff(self, [B(x)])
             raise TypeError("unable to convert %r to an element of %r" % (x, self))
         if isinstance(x, (list, tuple, range)):
             from _sage_poly import _coefficients
@@ -5890,6 +5893,12 @@ class PolynomialRing_ff_(_ParentMethods):
                 return Polynomial_ff(self, [B(r)])
             if x.strip() == "None":
                 return self(None)
+            nf = _sys.modules.get("_sage_nf")
+            if nf is not None and nf._is_tower_field(B):
+                r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]), decimals="exact", implied=True, negative=True)
+                if isinstance(r, (list, tuple, set, dict)):
+                    raise SyntaxError("unable to convert %r to an element of %r" % (x, self))
+                return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
             names = {B.variable_name(): Polynomial_ff(self, [B.gen()])} if type(B).__name__ == "FiniteField_ext" else None
             return _eval_str_field(x, self, names)
         from _sage_poly import _symbolic_poly
@@ -6156,6 +6165,13 @@ def _acts_on_residues(b, B, op, name):
 def _not_invertible(B):
     """inverse_mod's error over the field B, as Sage's."""
     return ArithmeticError("element is non-invertible") if _is_ff_base(B) else ValueError("Impossible inverse modulo")
+
+
+def _apart_towers(A, B):
+    """Whether A and B are relative number fields of which neither coerces into the other."""
+    nf = _sys.modules.get("_sage_nf")
+    return (nf is not None and nf._is_tower_field(A) and nf._is_tower_field(B)
+            and not A.has_coerce_map_from(B) and not B.has_coerce_map_from(A))
 
 
 class Polynomial_ff:
@@ -6450,7 +6466,12 @@ class Polynomial_ff:
         return b._ring if self._ring._sparse else self._ring
 
     def _coerce(self, b):
+        if b is None or isinstance(b, (str, bytes, dict, set, frozenset)):
+            return None  # (R(None) is 0 when asked for; no operand becomes a number)
         R = self._ring
+        nf = _sys.modules.get("_sage_nf")
+        if nf is not None and nf._is_tower_field(R._base) and nf._residue_operand(b):
+            return None
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
             return None
@@ -7098,6 +7119,8 @@ class Polynomial_ff:
             # (AA[t] and QQbar[t]: one coerces into the other, so compare coefficients, as Sage's)
             return len(self._c) == len(b._c) and all(x == y for x, y in zip(self._c, b._c))
         if _is_ff_base(self._ring._base) and (type(b).__name__ == "Expression" or _foreign_series(b, self._ring._name)):
+            return False
+        if isinstance(b, Polynomial_ff) and _apart_towers(self._ring._base, b._ring._base):
             return False
         f, g = self._pair(b, "==")
         if g is None:

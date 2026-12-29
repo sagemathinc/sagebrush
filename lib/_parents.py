@@ -431,7 +431,7 @@ def _layer(x):
 
 def _has_embedding(K):
     """Whether the number field K has an embedding in the complex numbers."""
-    return getattr(K, "_emb", None) is not None or getattr(K, "_cyclotomic_order", None) is not None
+    return getattr(K, "_emb", None) is not None
 
 
 def _embedded(x, real):
@@ -1428,7 +1428,7 @@ class ParentMethods:
                 real = False
             elif t == "NumberField_absolute":
                 emb, n = getattr(S, "_emb", None), getattr(S, "_cyclotomic_order", None)
-                if emb is None and n is None:
+                if emb is None:
                     return False
                 real = (n is not None and n <= 2) or (n is None and "I" not in str(emb))
             if real is not None:

@@ -1,0 +1,73 @@
+AA(2)^RDF(1e9) | +infinity | Real Double Field
+AA(2)^RDF(-1e9) | 0.0 | Real Double Field
+AA(2)^RR(1e9) | 4.61297600116907e301029995 | Real Field with 53 bits of precision
+AA(2)^RR(1e18) | 1.63583273508510e301029995663981195 | Real Field with 53 bits of precision
+AA(2)^RR(1e300) | +infinity | Real Field with 53 bits of precision
+AA(2)^RealField(100)(1e9) | 4.6129760011690693931161192210e301029995 | Real Field with 100 bits of precision
+AA(2)^RR(1e5+.5) | 1.41280230878005e30103 | Real Field with 53 bits of precision
+AA(2)^RDF(1100) | +infinity | Real Double Field
+AA(2)^RDF(-1100) | 0.0 | Real Double Field
+AA(2)^RDF(-1075) | 0.0 | Real Double Field
+AA(2)^RR(1e-300) | 1.00000000000000 | Real Field with 53 bits of precision
+AA(1/2)^RDF(1e9) | 0.0 | Real Double Field
+AA(1/2)^RDF(-1e9) | +infinity | Real Double Field
+AA(1/2)^RR(1e9) | 2.16779796761693e-301029996 | Real Field with 53 bits of precision
+AA(1/2)^RR(1e18) | 6.11309444145570e-301029995663981196 | Real Field with 53 bits of precision
+AA(1/2)^RR(1e300) | 0.000000000000000 | Real Field with 53 bits of precision
+AA(1/2)^RR(.5) | 0.707106781186548 | Real Field with 53 bits of precision
+AA(1/2)^RealField(100)(1e9) | 2.1677979676169340021712045105e-301029996 | Real Field with 100 bits of precision
+AA(1)^RR(1e300) | 1.00000000000000 | Real Field with 53 bits of precision
+AA(1)^RDF(-1e9) | 1.0 | Real Double Field
+AA(0)^RR(1e300) | 0.000000000000000 | Real Field with 53 bits of precision
+AA(0)^RDF(-1e9) | ERR ZeroDivisionError
+AA(-2)^RR(1e9) | 4.61297600116907e301029995 | Real Field with 53 bits of precision
+AA(-2)^RR(1e18) | 1.63583273508510e301029995663981195 | Real Field with 53 bits of precision
+AA(-2)^RDF(1e9) | +infinity | Real Double Field
+AA(-2)^RR(1e5) | 9.99002093014385e30102 | Real Field with 53 bits of precision
+AA(4)^RR(.5) | 2.00000000000000 | Real Field with 53 bits of precision
+AA(4)^RR(1e5+.5) | 1.99601036369424e60206 | Real Field with 53 bits of precision
+AA(9)^RealField(2)(.5) | 3.0 | Real Field with 2 bits of precision
+AA(2).sqrt()^RR(.5) | 1.18920711500272 | Real Field with 53 bits of precision
+AA(2).sqrt()^RDF(1e9) | +infinity | Real Double Field
+AA(2).sqrt()^RR(1e300) | +infinity | Real Field with 53 bits of precision
+AA(10^300)^RR(1e300) | +infinity | Real Field with 53 bits of precision
+AA(1/10^300)^RDF(2) | 0.0 | Real Double Field
+AA(3)^RealField(1000)(1/2) | 1.73205080756887729352744634150587236694280525381038062805580697945193301690880003708114618675724857567562614141540670302996994509499895247881165551209437364852809323190230558206797482010108467492326501531234326690332288665067225466892183797122704713166036786158801904998653737985938946765034750657605 | Real Field with 1000 bits of precision
+AA(3)^RealField(10^4)(10^9+1/2) > 0 | True | <class 'bool'>
+QQbar(2)^RDF(-1e9) | 0.0 | Complex Double Field
+QQbar(1/2)^RR(1e300) | 0.000000000000000 | Complex Field with 53 bits of precision
+QQbar(1/2)^RR(.5) | 0.707106781186548 | Complex Field with 53 bits of precision
+QQbar(2)^RR(1e-300) | 1.00000000000000 | Complex Field with 53 bits of precision
+QQbar(I)^RR(1e-300) | 1.00000000000000 + 1.57079632679490e-300*I | Complex Field with 53 bits of precision
+QQbar(1+I)^RR(.5) | 1.09868411346781 + 0.455089860562227*I | Complex Field with 53 bits of precision
+QQbar(1+I)^RDF(-1e9) | 0.0 | Complex Double Field
+QQbar(1+I)^RR(1e-300) | 1.00000000000000 + 7.85398163397448e-301*I | Complex Field with 53 bits of precision
+QQbar(-2)^RR(1e-300) | 1.00000000000000 + 3.14159265358979e-300*I | Complex Field with 53 bits of precision
+QQbar(2*I)^RR(.5) | 1.00000000000000 + 1.00000000000000*I | Complex Field with 53 bits of precision
+QQbar(2)^RDF(-1100) | 0.0 | Complex Double Field
+QQbar(1/2)^RDF(1100) | 0.0 | Complex Double Field
+s^RR(.5) | 1.18920711500272 | Real Field with 53 bits of precision
+(s/2)^RR(.5) | 0.840896415253715 | Real Field with 53 bits of precision
+s^RR(1e-300) | 1.00000000000000 | Real Field with 53 bits of precision
+s^RDF(1e9) | ERR NotImplementedError
+L.gen()^RR(1e-300) | 1.00000000000000 + 1.57079632679490e-300*I | Complex Field with 53 bits of precision
+K(2)^RR(.5) | 1.41421356237310 | Real Field with 53 bits of precision
+K(2)^RR(1e5+.5) | 1.41280230878005e30103 | Real Field with 53 bits of precision
+K(2)^RR(1e-300) | 1.00000000000000 | Real Field with 53 bits of precision
+z^RR(1e-300) | 1.00000000000000 + 7.85398163397448e-301*I | Complex Field with 53 bits of precision
+s^float(.5) | 1.189207115002721 | float
+AA(2)^float(0.1) | 1.0717734625362931 | float
+AA(2)^float(1e18) | ERR OverflowError
+AA(101/100)^float(1e7+0.1) | ERR OverflowError
+AA(1/2)^float(1e18) | 0.0 | float
+AA(2)^complex(1e18,0) | ERR OverflowError
+s^complex(1e9,0) | ERR OverflowError
+AA(2)^RDF(infinity) | +infinity | Real Double Field
+AA(2)^RDF("nan") | NaN | Real Double Field
+AA(1/2)^RR(infinity) | 0.000000000000000 | Real Field with 53 bits of precision
+RR(.5)^(AA(2).sqrt()*10^9) | 2.82412426227135e-425720703 | Real Field with 53 bits of precision
+RR(.5)^(AA(2)*10^9) | 4.69934802840411e-602059992 | Real Field with 53 bits of precision
+RDF(2)^(AA(2)*10^9) | +infinity | Real Double Field
+RDF(2)^(QQbar(1+I)*10^9) | +infinity + +infinity*I | Complex Double Field
+RDF(2)^QQbar(I) | 0.7692389013639721 + 0.6389612763136348*I | Complex Double Field
+RR(2)^K(2) | 4.00000000000000 | Real Field with 53 bits of precision
