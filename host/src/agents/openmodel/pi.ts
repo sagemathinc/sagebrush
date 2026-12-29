@@ -158,10 +158,10 @@ const question = (m: Message) => {
 const lengthOf = (messages: Message[]) => JSON.stringify(messages.filter((m) => m.role !== "system" && m.role !== "developer")).length;
 /** …first without what the model thought before the question, then with the middle of that part's tool outputs left out. */
 function leaner(messages: Message[], chars: number): Message[] {
-  const start = messages.findLastIndex(question), over = (m: Message[]) => lengthOf(m) > chars;
-  if (start < 0 || !over(messages)) return messages;
+  const start = messages.findLastIndex(question), over = lengthOf(messages) - chars;
+  if (start < 0 || over <= 0) return messages;
   const out = withoutSentThoughts(messages, start);
-  return over(out) ? withShortOutputs(out, start, over) : out;
+  return withShortOutputs(out, start, out === messages ? over : lengthOf(out) - chars);
 }
 /** A refused request, retried with less history. Count what's actually sent. Keep the system instructions,
  *  the question and any later corrections. Take whole exchanges, then whole steps of the current exchange,

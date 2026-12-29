@@ -42,7 +42,7 @@ export function fitMessages(messages: Message[], most: number, opening?: Opening
   const over = () => sizeOf(out) - most;
   const at = () => out.findLastIndex(asks);
   if (over() > 0) out = withoutSentThoughts(out, at());
-  if (over() > 0) out = withShortOutputs(out, at(), (m) => sizeOf(m) > most);
+  if (over() > 0) out = withShortOutputs(out, at(), over());
   while (over() > 0) {
     const first = out.findIndex((m) => !isSystem(m)), next = out.findIndex((m, i) => i > first && asks(m));
     if (first < 0 || next < 0 || first >= at()) break;

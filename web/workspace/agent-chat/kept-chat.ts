@@ -1,8 +1,8 @@
 // An open model's chat as it's kept for its next message, on a host and in a page alike. What was sent once is sent again
 // unchanged, with what the model thought: its provider then has it in its cache, and asks a fraction of the price. Once the
 // chat is longer than there's room for, what goes is, in this order: the thoughts, the middle of old tool outputs, then
-// whole exchanges, the oldest first. Thoughts and outputs are cut to three quarters of the room, so that the next messages go
-// unchanged again; what was said, no further than it must. No DOM.
+// whole exchanges, the oldest first. Outputs are shortened to three quarters of the room, so that the next messages go
+// unchanged again; what was said goes no further than it must. No DOM.
 type Part = { type?: string; text?: string; id?: string; name?: string; arguments?: Record<string, unknown> };
 type Message = { role?: string; content?: unknown; toolCallId?: string; toolName?: string };
 
@@ -57,7 +57,8 @@ export function keptChat<M>(s: M[], chars: number, starts: (m: M) => boolean): M
   if (sizeOf(s) <= chars) return s;
   const room = Math.floor(chars * 0.75);
   let out = withoutThought(s);
-  if (sizeOf(out) > room) out = shortened(out, room);
+  // (one that fits without them loses nothing else)
+  if (sizeOf(out) > chars) out = shortened(out, room);
   // (what was said goes only as far as it must)
   while (sizeOf(out) > chars) {
     const next = out.findIndex((m, i) => i > 0 && starts(m));
@@ -75,19 +76,20 @@ export function withoutSentThoughts<M extends object>(messages: M[], until = mes
   return messages.some((m, i) => i < until && has(m)) ? messages.map((m, i) => (i < until && has(m) ? Object.fromEntries(Object.entries(m).filter(([k]) => !THOUGHTS.includes(k))) as M : m)) : messages;
 }
 const THOUGHTS = ["reasoning", "reasoning_content", "reasoning_details", "reasoning_opaque"];
-/** …and with the tool outputs before `until` shortened, the oldest first, while `over()` those messages. */
-export function withShortOutputs<M extends { role?: string; content?: unknown }>(messages: M[], until: number, over: (m: M[]) => boolean): M[] {
+/** …and with the tool outputs before `until` shortened, the oldest first, until they're `less` characters shorter (JSON). */
+export function withShortOutputs<M extends { role?: string; content?: unknown }>(messages: M[], until: number, less: number): M[] {
   const calls = new Map<string, { name?: string; path?: unknown }>(), out = messages.slice();
   for (const m of messages) for (const c of (m as { tool_calls?: { id?: string; function?: { name?: string; arguments?: string } }[] }).tool_calls ?? []) {
     let path: unknown;
     try { path = JSON.parse(c.function?.arguments ?? "{}")?.path; } catch {}
     if (c.id) calls.set(c.id, { name: c.function?.name, path });
   }
-  for (let i = 0; i < until && over(out); i++) {
+  for (let i = 0; i < until && less > 0; i++) {
     const m = out[i];
     if (m.role !== "tool") continue;
     const by = calls.get((m as { tool_call_id?: string }).tool_call_id ?? "");
-    out[i] = { ...m, content: typeof m.content === "string" ? shortOutput(m.content, by) : Array.isArray(m.content) ? m.content.map((p: Part) => (typeof p?.text === "string" ? { ...p, text: shortOutput(p.text, by) } : p)) : m.content };
+    const next = { ...m, content: typeof m.content === "string" ? shortOutput(m.content, by) : Array.isArray(m.content) ? m.content.map((p: Part) => (typeof p?.text === "string" ? { ...p, text: shortOutput(p.text, by) } : p)) : m.content };
+    less -= sizeOf(m) - sizeOf(next); out[i] = next;
   }
   return out;
 }

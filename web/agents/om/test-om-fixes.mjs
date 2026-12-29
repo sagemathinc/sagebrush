@@ -487,7 +487,7 @@ for (const [raw, want, why] of [
   const at = (n) => { const r = trimSession(s, n), j = JSON.stringify(r); return [`Q${r.filter((m) => m.role === "user").length}`, `T${(j.match(/"thinking"/g) ?? []).length / 2}`, ...[1, 2, 3].map((i) => (!j.includes(`R${i} `) ? "-" : j.includes("r".repeat(3900) + ` E${i}`) ? "whole" : "short"))].join(" "); };
   const got = [len, len - 1, 11_000, 9_000, 4_000].map(at);
   ok(trimSession(s, len) === s && got[0] === "Q3 T3 whole whole whole", "what fits is kept as it is, the very same", got);
-  ok(got.slice(1).join("|") === "Q3 T0 short whole whole|Q3 T0 short short whole|Q3 T0 short short short|Q2 T0 - short short", "else the thoughts go, then the middle of the outputs, the oldest first, and only then an exchange", got);
+  ok(got.slice(1).join("|") === "Q3 T0 whole whole whole|Q3 T0 short short whole|Q3 T0 short short short|Q2 T0 - short short", "else the thoughts go, and nothing more if it fits without them; then the middle of the outputs, the oldest first, and only then an exchange", got);
   const j = trimSession(s, 11_000).filter((m) => m.role === "toolResult").map((m) => m.content[0].text);
   ok(/left out since; read browser:\/a\.txt again for the whole …\]/.test(j[0]) && /left out since; the whole wasn't kept …\]/.test(j[1]), "…a file's says to read it again; one that is in no file says so", j.map((x) => x.slice(500, 640)));
   const once = trimSession(s, 9_000); ok(trimSession(once, 9_000) === once && JSON.stringify(trimSession([...once, u("Q4"), say("A4")], 9_000).slice(0, once.length)) === JSON.stringify(once), "…and the next message leaves it as it is");
