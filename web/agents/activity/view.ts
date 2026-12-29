@@ -203,7 +203,9 @@ export function mountActivity(o: ViewOptions): View {
     return el("span", "act-menu", {}, b, el("div", "", { role: "menu" },
       item(h.paused ? "Resume wake-ups" : "Pause wake-ups", () => paused(h, !h.paused)),
       item("Allow 1,000 more for 24 hours", () => { const had = h.budget?.limit ?? 0; return budget(h, { raise: true }, (b) => `${plural(b.limit - had, "more wake")} on ${h.name} for 24 hours.`); }),
-      item("Wakes a day…", () => limit(h))));
+      item("Wakes a day…", () => limit(h)),
+      // (named in the host's own notice of a paid chat's limit: watches/budget.ts)
+      h.budget?.paidDaily === undefined ? null : item("Paid OpenRouter wakes per chat…", () => limit(h, true))));
   }
   /** How many a day are allowed stands in the computer's own window, and is changed there. */
   function limit(h: Host, paid = false) { win.close(); o.limit(h.id, paid); }
