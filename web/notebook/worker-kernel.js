@@ -343,6 +343,10 @@ export class WorkerKernel {
    * Run waiting behind it, what runs by itself after them. The run under way goes on, and what the person asks for next runs. */
   endRuns(note) {
     this.countRefusal(note);
+    for (const entry of this.dropUnsent()) this.notRun(entry);
+  }
+  // the runs not sent yet, forgotten: their entries, to be told so
+  dropUnsent() {
     const waits = [...this.unsent].filter(([id, { entry }]) => this.pending.get(id) === entry);
     this.unsent.clear();
     for (const [id] of waits) {
@@ -351,7 +355,7 @@ export class WorkerKernel {
       this.runs.delete(id);
       this.interrupted.delete(id);
     }
-    for (const [, { entry }] of waits) this.notRun(entry);
+    return waits.map(([, { entry }]) => entry);
   }
   // the next run is sent, once the one sent before it has ended
   sendNext() {
@@ -960,6 +964,9 @@ export class WorkerKernel {
       Atomics.or(this.interruptFlag, 0, 1);
       Atomics.notify(this.interruptFlag, 0);
     } else this.worker.interrupt(this.nextId - 1);
+    // (the runs waiting behind the one under way: skipped here and at once, each as the interpreter would answer it, so
+    // that however many there are, the 2 s below are the running one's alone)
+    if (this.pending.has(this.sentRun)) for (const entry of this.dropUnsent()) entry.skipped ? entry.skipped() : entry.stopped("");
     const gen = this.generation;
     setTimeout(() => {
       if (this.generation === gen && waiting.some((id) => this.pending.has(id))) this.restart(message);

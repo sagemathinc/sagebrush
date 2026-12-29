@@ -9,7 +9,7 @@
 // steer once read, only to a frame that takes them, and said when they don't go. A stand-in frame on real MessagePorts.
 //   bun web/workspace/test-agent-frame-host.mjs
 import { CLOUD_ROOT } from "./cloud-at.ts";
-import { ACTOR, cleanDraft, cleanResult, FRAME_PROTOCOL, hostFrame, MAX_PROMPT, MAX_FILE_OPS } from "./agent-frame-host.ts";
+import { ACTOR, cleanDraft, cleanResult, END_MS, FRAME_PROTOCOL, hostFrame, MAX_PROMPT, MAX_FILE_OPS } from "./agent-frame-host.ts";
 import { attachmentsNamed, cleanPictures, messagePictures, PICTURES_DATA_MAX, PICTURES_MAX } from "./message-pictures.ts";
 import { PICTURE_DATA_MAX } from "./model-picture.ts";
 import { LINUX_FRAME_ORIGIN, linuxOriginFor } from "./linux-origin.ts";
@@ -89,6 +89,26 @@ function setup(over = {}) {
   ok(dressed === 1 && t.log.dropped.join() === "malformed dressed", "  ...the frame's answer to it, and no other", [dressed, t.log.dropped]);
   t.seen.length = 0; t.hello(); await tick();
   ok(t.seen[1]?.look?.light === true, "  ...a frame that loads again is told it");
+}
+
+// ---- Linux's memory: the size chosen goes before anything that starts it; none chosen: nothing said; and what the frame says
+{
+  let mib = 1024; const said = [];
+  const t = setup({ memory: () => mib, sized: (m) => said.push(m) });
+  t.host.resize();
+  t.host.terminal();
+  t.hello(); await tick();
+  ok(JSON.stringify(t.seen.map((m) => Object.keys(m)[0])) === '["grant","memory","terminal"]' && t.seen[1].memory.mib === 1024, "the memory chosen for Linux goes before what starts it", t.seen);
+  mib = 0; t.host.resize(); await tick();
+  ok(JSON.stringify(t.seen.at(-1)) === '{"memory":{"mib":0}}', "  ...and again when it changes, also back to the device's own", t.seen.at(-1));
+  t.seen.length = 0; t.hello(); await tick();
+  ok(!t.seen.some((m) => m.memory), "  ...none chosen: nothing is said (an older frame would refuse it)", t.seen);
+  const good = { sizes: [512, 2048], asked: 0, runs: null };
+  t.fromFrame({ memory: good }); t.fromFrame({ memory: { sizes: [512], asked: 512, runs: 512 } }); await tick();
+  ok(said.length === 2 && JSON.stringify(said[0]) === JSON.stringify(good) && said[1].runs === 512, "  ...the frame's word on it", said);
+  const bad = [{ ...good, sizes: [] }, { ...good, sizes: ["512"] }, { ...good, sizes: Array(9).fill(512) }, { ...good, sizes: 512 }, { ...good, asked: null }, { ...good, runs: "<b>" }, { ...good, runs: 0.5 }, { ...good, x: 1 }, { sizes: [512] }];
+  for (const m of bad) t.fromFrame({ memory: m }); await tick();
+  ok(said.length === 2 && t.log.dropped.length === bad.length, "  ...and nothing else", [said.length, t.log.dropped]);
 }
 
 // ---- the port: malformed messages refused, never acted on
@@ -457,6 +477,17 @@ function setup(over = {}) {
   const filed = (t) => t.seen.filter((m) => m.filed).map((m) => m.filed), J = JSON.stringify;
   const start = (t, chat = "c1", agent = "claude") => { t.host.turn({ chat, agent, model: "", effort: "", prompt: "hi" }, () => {}); };
   const turnId = (t, chat = "c1") => t.seen.findLast((m) => m.turn?.chat === chat).turn.id;
+  // (closed while one is on its way)
+  {
+    const t = make(); t.fromFrame({ mount: { can: true } }); start(t); await tick();
+    let answer; reply = () => new Promise((r) => (answer = r));
+    t.fromFrame({ file: { id: 71, op: "list", args: { path: AT } } }); await tick();
+    const before = filed(t).length, over = t.host.end("Closed."); await tick();
+    const now = filed(t); answer({ value: [] }); await tick();
+    t.fromFrame({ left: { ok: true } });
+    ok(before === 0 && now.length === 1 && now[0].id === 71 && now[0].code === "EACCES" && filed(t).length === 1 && (await over) === true, "one asked before the frame is closed: refused at once, and once, so that its Linux doesn't wait for it as it writes its disk", now);
+    reply = async () => ({ value: 1 }); ops.length = ends.length = 0; stops = 0;
+  }
   const end = (t, id, outcome = "completed") => t.fromFrame({ event: { turn: id, draft: { type: "turn_finished", outcome } } });
   const stat = (id, path = AT + "/My files/x") => ({ file: { id, op: "stat", args: { path } } });
 
@@ -596,6 +627,36 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   ok(JSON.stringify(said) === JSON.stringify([["out", "Signed out."]]) && events.length === 0, "off: the page is told, and ends nothing by itself", { said, events });
   t.fromFrame({ off: { why: "other", text: "Somebody else." } }); await tick();
   ok(JSON.stringify(events) === JSON.stringify([{ type: "turn_error", code: "linux", message: "Somebody else." }, { type: "turn_finished", outcome: "error" }]) && !t.host.connected(), "closed with the reason: its turns end with those words, once", events);
+}
+
+// ---- closed, and its Linux ends first: the page takes the frame away only then
+{
+  const go = async () => {
+    const events = [], calls = [], t = setup({ call: async (c) => { calls.push(c); return { content: [] }; } });
+    t.hello(); await tick();
+    t.host.turn({ chat: "c1", agent: "claude", model: "", effort: "", prompt: "hi" }, (d) => events.push(d)); await tick();
+    const id = t.seen.filter((m) => m.turn).at(-1).turn.id;
+    let left; const from = t.seen.length, done = t.host.end("Somebody else.").then((v) => (left = v));
+    await tick();
+    return { t, id, events, calls, from, done, left: () => left };
+  };
+  let g = await go();
+  ok(JSON.stringify(g.t.seen.slice(g.from).map((m) => Object.keys(m)[0])) === '["interrupt","leave"]' && g.events.at(-1)?.outcome === "error" && !g.t.host.connected() && g.left() === undefined, "closed to end: its turns end here at once, its agents are stopped, then it's asked to leave; not over yet", { seen: g.t.seen.slice(g.from), events: g.events });
+  const n = g.events.length;
+  g.t.fromFrame({ event: { turn: g.id, draft: { type: "turn_started" } } }); g.t.fromFrame({ call: { id: 9, chat: "c1", actor: "agent:claude-in-browser", name: "ls", args: {} } });
+  g.t.fromFrame({ file: { id: 3, op: "list", args: { path: CLOUD_ROOT } } }); g.t.fromFrame({ left: { ok: "yes" } }); await tick();
+  ok(g.events.length === n && !g.calls.length && g.left() === undefined && g.t.seen.at(-1).filed?.code === "EACCES", "  ...meanwhile nothing it says is heard, no tool runs, and its files are refused, not kept waiting", g.t.seen.at(-1));
+  g.t.fromFrame({ left: { ok: true } }); await g.done;
+  ok(g.left() === true, "  ...it says that it has ended: over");
+  g = await go(); g.t.fromFrame({ left: { ok: false } }); await g.done;
+  ok(g.left() === false, "  ...or that its disk couldn't be written: over, and told apart");
+  const real = globalThis.setTimeout; let late;
+  globalThis.setTimeout = (f, ms, ...a) => (ms === END_MS ? ((late = f), 0) : real(f, ms, ...a));
+  try { g = await go(); } finally { globalThis.setTimeout = real; }
+  late(); await g.done;
+  ok(g.left() === false && END_MS <= 10_000, "  ...or nothing, in time: over too, as one that didn't say");
+  const t = setup();
+  ok((await t.host.end()) === true, "  ...a frame that never connected: over at once");
 }
 
 // ---- pictures with a turn and a steer: sent once read, to a frame that takes them; to an older one, said

@@ -78,6 +78,19 @@ An undeclared name in a `try` is reported when it is reached, after what the sta
 | --- | --- | --- |
 | `K<w> := GF(4); Eltseq(QuadraticTwist(EllipticCurve([K \| 1, 0, 0, 0, 1]), w));` | `[ 1, w, 0, 0, 1 ]` or `[ 1, w^2, 0, 0, 1 ]` | `[ 1, w, 0, 0, 1 ]` |
 
+## The number of indexes of an associative array after Remove
+
+`#A` is the number of indexes the array has now, always the same as `#Keys(A)`. Magma 2.18-5 still counts an index that was removed:
+
+| After `A := AssociativeArray(); A["x"] := 5; Remove(~A, "x");` | Magma 2.18-5 | Sagebrush |
+| --- | --- | --- |
+| `#A;` | `1` | `0` |
+| `Keys(A);` | `{}` | `{}` |
+| `IsDefined(A, "x");` | `false` | `false` |
+| `A["y"] := 1; #A;` | `1` | `1` |
+
+Magma's own `#A` and `Keys(A)` disagree there, and `#A` stays `1` when another index is added.
+
 ## Computed permutation groups: generators, cosets and the list of the elements
 
 A subgroup that is computed has many sets of generators, and a coset many representatives. Magma 2.18-5 doesn't say how it chooses them. Sagebrush makes its own choice, and the answers are the same groups and the same cosets.

@@ -434,6 +434,10 @@ try {
     await wait(500);
     const back = await until(p, (s) => /older version/.test(s.status), 60000);
     ok(back.line === "" && /older version/.test(back.status), "...and an older one after it isn't taken for it: " + J([back.line, back.status]));
+    await press(p);
+    await wait(500);
+    const kept = await until(p, (s) => !s.waits, 60000);
+    ok(kept.out === "42" && kept.time === "not run" && /older version/.test(await p.evaluate(() => document.querySelector(".cell .time").title)), "...and pressed again, the output stays, not run, with why beside it: " + J(kept));
   }));
   rows.push(row("a project's files, an interpreter that never answers", [], async (p, ctx) => {
     await inProject(ctx);
@@ -651,6 +655,68 @@ try {
     }
     const then = [["33", "44"], true, false];
     ok(J(runs) === J([[["OLD-2", "OLD-3"], false, false], then, then]), `Run all, ${reactive ? "reactive" : "not reactive"}, after Don't allow: not asked again, the later cells run, and it says why the file isn't there: ${J(runs)}`);
+  }));
+  // (the page's tools for an agent in the browser (WebMCP): each cell that wasn't run is said, and its output of before never
+  // given as the run's)
+  const TOOLS = () => { window.__tools = {}; Object.defineProperty(navigator, "modelContext", { value: { registerTool(t) { window.__tools[t.name] = t; } }, configurable: true }); };
+  const tool = (p, name, args) => p.evaluate(([name, args]) => window.__tools[name].execute(args).then((r) => (window.__told = r)), [name, args]).then((r) => { const text = r.content[0].text; try { return JSON.parse(text); } catch { return text; } });
+  const WRITES = "try: open('out.csv', 'w').close()\nexcept PermissionError: print('skipped export')";
+  for (const reactive of [true, false]) for (const how of ["Don't allow", "Escape"]) rows.push(row(`edit_notebook, ${reactive ? "reactive" : "not reactive"}, a file question answered by ${how}`, [], async (p, ctx) => {
+    await ctx.addInitScript(TOOLS);
+    await several(p, ctx, reactive, ["print(6 * 6)", "print(6 * 7)"]);
+    await until(p, (s) => s.ready, 60000);
+    const no = async () => { await p.waitForSelector("#filesbar[open]", { timeout: 60000 }); await wait(1000); if (how === "Escape") await p.keyboard.press("Escape"); else await p.click("#fbdeny"); };
+    const [r] = await Promise.all([tool(p, "edit_notebook", { set: [{ id: "s0", code: WRITES }, { id: "s1", code: "print(13)" }] }), no()]);
+    const s = await allDone(p);
+    ok(J(r.outputs) === J({ s0: "skipped export\n" }) && J(r.notRun) === J(["s1"]) && /the change to .*out\.csv.* (wasn't|isn't) allowed/.test(r.reason) && s.outs[1] === "OLD-1", `edit_notebook, ${reactive ? "reactive" : "not reactive"}, ${how}: the cell after it is said as not run, without its old output: ${J([r, s.outs])}`);
+    const again = await tool(p, "edit_notebook", { set: [{ id: "s0", code: "print(12)" }, { id: "s1", code: "print(13)" }] });
+    ok(!again.notRun && J(again.outputs) === J({ s0: "12\n", s1: "13\n" }), "...and edited again, it runs: " + J(again));
+  }));
+  for (const reactive of [true, false]) rows.push(row(`the tools, ${reactive ? "reactive" : "not reactive"}, where Python can't start`, [], async (p, ctx) => {
+    await ctx.addInitScript(TOOLS);
+    await several(p, ctx, reactive, ["print(6 * 6)", "print(6 * 7)", ""]);
+    await until(p, (s) => s.ready, 60000);
+    await ctx.route(RUNNER, stub(FAILS));
+    await p.evaluate(() => window.sagebrush.kernel.restart());
+    const r = await tool(p, "edit_notebook", { set: [{ id: "s0", code: "print(12)" }, { id: "s1", code: "print(13)" }] });
+    ok(J(r.outputs) === "{}" && J(r.notRun) === J(["s0", "s1"]) && /no shared memory/.test(r.reason), `edit_notebook, ${reactive ? "reactive" : "not reactive"}, where Python can't start: every cell not run, the first too, and why: ${J(r)}`);
+    const run = await tool(p, "run_python", { code: "print(14)" });
+    ok(/(wasn't|not) run.*no shared memory/s.test(run) && !/OLD/.test(run), "...run_python in the last cell, blank with an output: not run, and why, never that output: " + J(run));
+  }));
+  for (const reactive of [true, false]) rows.push(row(`verify_notebook, ${reactive ? "reactive" : "not reactive"}, a file question answered by Don't allow`, [], async (p, ctx) => {
+    await ctx.addInitScript(TOOLS);
+    await several(p, ctx, reactive, [WRITES, "print(13)"]);
+    await until(p, (s) => s.ready, 60000);
+    const [r] = await Promise.all([tool(p, "verify_notebook", {}), p.waitForSelector("#filesbar[open]", { timeout: 60000 }).then(async () => { await wait(1000); await p.click("#fbdeny"); })]);
+    ok(r.same === 0 && r.changed.length === 1 && r.changed[0].after === "skipped export\n" && J(r.notRun) === J(["s1"]) && /allowed/.test(r.reason), `verify_notebook, ${reactive ? "reactive" : "not reactive"}: a cell that wasn't run isn't counted as the same: ${J(r)}`);
+  }));
+  // (however many runs wait behind the one a Stop reaches, they are over with it, not each asked of the interpreter)
+  rows.push(row("Stop, 3,000 runs waiting", [], async (p) => {
+    await openOwn(p);
+    await until(p, (s) => s.ready, 60000);
+    const r = await p.evaluate(async () => {
+      const k = window.sagebrush.kernel, asked = k.refusals, ends = { done: 0, skipped: 0, stopped: 0 }, all = [], gen = k.generation;
+      let began;
+      const begun = new Promise((go) => (began = go));
+      const one = (code, start) => all.push(new Promise((over) => { const end = (how) => () => { ends[how]++; over(); }; k.execute(code, { mode: "python", asked }, { start, out() {}, display() {}, interact() {}, clear() {}, done: end("done"), skipped: end("skipped"), stopped: end("stopped") }); }));
+      const says = (code) => new Promise((over) => { let t = ""; const end = () => over(t.trim()); k.execute(code, { mode: "python", asked: k.refusals }, { start() {}, out: (x) => (t += x), display() {}, interact() {}, clear() {}, done: end, skipped: end, stopped: end }); });
+      await says("kept = 41");
+      one("import time\nwhile True: time.sleep(0.01)", () => began());
+      for (let i = 0; i < 3000; i++) one("kept += 1", () => {});
+      await begun;
+      await new Promise((go) => setTimeout(go, 300));
+      const w = k.worker, post = w.postMessage;
+      let sent = 0;
+      w.postMessage = function (m, ...x) { if (m?.code !== undefined) sent++; return post.call(this, m, ...x); };
+      const t = performance.now();
+      k.interrupt();
+      await Promise.all(all);
+      const ms = Math.round(performance.now() - t);
+      delete w.postMessage;
+      return { ms, sent, kept: (await says("print(kept)")).slice(-80), ends, same: k.generation === gen, waiting: k.pending.size + k.unsent.size };
+    });
+    const can = await shares(p);
+    ok(r.waiting === 0 && (can ? r.ms < 1000 && r.sent === 0 && r.same && J(r.ends) === J({ done: 1, skipped: 3000, stopped: 0 }) && r.kept === "41" : /NameError/.test(r.kept)), `Stop, 3,000 runs waiting: ${can ? "over at once, and the variables are kept" : "(no memory shared here: the interpreter starts anew)"}: ${J(r)}`);
   }));
   // (another notebook shown while the cell before the change still runs: nobody can be asked, so the same, and said on return)
   for (const reactive of [true, false]) rows.push(row(`Run all, ${reactive ? "reactive" : "not reactive"}, a file question with another notebook shown`, [], async (p, ctx) => {

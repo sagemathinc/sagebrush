@@ -638,11 +638,15 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const c = told || halted ? null : find();
           if (!c || told || halted || !modRef.sandboxed(kernel)) return { status: "stopped" as const, images };
           inKernel = true;
-          const asked = kernel.refusals;
+          const asked = kernel.refusals, begun = c.begun;
+          // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
+          const ended = () => { const ends = (kernel.refusedSince?.(asked) ?? r.note ?? r.unstarted)?.trim().replace(/^This code wasn't run/, "not run"); return ends ? { ends } : {}; };
           kernel.refusedFiles = [];
           const ran = await byAgent<any>(comp.runCells([id], { budget: 0 })).finally(() => { inKernel = false; });
           const r = Array.isArray(ran) ? ran[0] : ran;
           if (!here() || !r) return { status: "stopped" as const, images };
+          // (its run never began: why, and never the output it still shows from before)
+          if (c.begun === begun) return { status: "stopped" as const, images, ...ended() };
           for (const o of comp.snapshot().cells.find((x: any) => x.id === id)?.outputs ?? []) {
             if (o.output_type === "stream") out.add(text(o.text));
             else if (o.output_type === "error") out.add(text(o.traceback?.join?.("\n")) || `${o.ename}: ${o.evalue}\n`);
@@ -657,9 +661,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const has = (k: string) => Array.isArray(r[k]) && r[k].includes(id);
           const stopped = r.stopped || r.interrupted || has("stale") || has("cancelled") || (Array.isArray(r.ran) && !r.ran.includes(id) && !has("failed"));
           const failed = r.ok === false || has("failed") || c.el.classList.contains("error");
-          // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
-          const ends = kernel.refusedSince?.(asked)?.trim();
-          return { status: stopped ? ("stopped" as const) : failed ? ("error" as const) : ("ok" as const), images, ...(ends ? { ends } : {}), refused: kernel.refusedFiles as string[] };
+          return { status: stopped ? ("stopped" as const) : failed ? ("error" as const) : ("ok" as const), images, ...ended(), refused: kernel.refusedFiles as string[] };
         },
         // (saved only if the workspace's copy has the shown code cells and their outputs: a save can end in a refusal it
         //  only says)

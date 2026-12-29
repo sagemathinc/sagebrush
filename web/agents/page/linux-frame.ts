@@ -10,7 +10,7 @@
 // Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
 // this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
 // origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
-import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type FrameMemory, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import { rowOf, rows } from "./runs-on";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
@@ -18,6 +18,7 @@ import type { MessagePictures } from "../../workspace/message-pictures";
 import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { hostsOffered, openHostsDialog } from "./hosts";
+import { linuxProgress } from "./linux-progress";
 import { uiNext } from "./ui-flag";
 import type { OwnTab, OwnTerminal } from "./host-term";
 
@@ -40,6 +41,14 @@ export type LinuxAgents = {
   /** no longer offered: the frame, its button, its menus and an open chooser go; a turn of its ends (`why`: in words) */
   close(why?: string): void;
   release(): void;
+  /** another tab is to have Linux: its disk written, its Linux ended and the frame gone, till it's needed here again. False:
+   *  it stays, for that couldn't be done */
+  leave(): Promise<boolean>;
+  /** Linux's terminal, shown */
+  openTerminal(): void;
+  /** the chat's turn, which waits for Linux, is being stopped to try its message again: Linux with it where nothing else is at
+   *  work there, so that the next one starts it anew */
+  giveUp(chat: string): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -71,6 +80,12 @@ export type LinuxFrameDeps = {
   may?(): boolean;
   /** the frame is made: Linux is this account's from here on */
   begun?(): void;
+  /** one tab of this browser has Linux at a time (page/linux-tab.ts): this one is to; and its frame is gone. Nothing goes to the
+   *  frame before the first says yes */
+  claim?(): Promise<boolean>;
+  dropped?(): void;
+  /** another tab has it: true, and the person is asked whether this one is to have it (`open`: once it does) */
+  elsewhere?(open: () => void): boolean;
   /** the site says to the frame that it can't be used now (agent-frame-host.ts) */
   off?(why: "other" | "off" | "out", text: string): void;
 };
@@ -101,6 +116,9 @@ const claudeLevels = (): Record<string, string> => { try { const v = JSON.parse(
 //  kept, across reloads, until the frame has taken that turn's prompt)
 type Chat = { agent?: AgentId | null; model?: string; effort?: string; preamble?: string; forget?: number };
 const LAST = "lp-agent";
+/** Linux's memory as chosen in this browser, in MiB; 0: a size for this device. */
+const MEMORY = "lp-linux-memory";
+const memoryChosen = (): number => { try { const n = Number(localStorage.getItem(MEMORY)); return Number.isSafeInteger(n) && n > 0 ? n : 0; } catch { return 0; } };
 /** The chat shown, with the agent it is shown with: one with none of its own yet has the agent last chosen as it's shown,
  *  and keeps that one while it is, whatever another tab chooses meanwhile: a message goes to the agent the header names. */
 let shownAs: { id: string; agent: AgentId } | null = null;
@@ -129,8 +147,9 @@ const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2
 .lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}
 .lp-panel{width:100%;height:100%;display:flex;flex-direction:column}.lp-panel iframe{border:0;width:100%;flex:1;min-height:0;display:block}.lp-panel.waits iframe{visibility:hidden}
 .lp-trust{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}.lp-trust:not([hidden])+iframe{min-height:120px}
+.lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}
 body:not(.ui-next) #lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}body:not(.ui-next) #lp-term-btn:hover,body:not(.ui-next) #lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
-#lp-reload{border:0;border-radius:12px;padding:18px 20px;max-width:440px;box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px system-ui,sans-serif}#lp-reload p{margin:0 0 14px}#lp-reload form{display:flex;gap:10px;justify-content:flex-end}#lp-reload button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}`;
+#lp-reload,#lp-tab{border:1px solid var(--line,#d9dfd6);border-radius:12px;padding:18px 20px;box-sizing:border-box;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px/1.45 system-ui,sans-serif;background:var(--card,#fff);color:var(--ink,#1d241a)}:is(#lp-reload,#lp-tab)::backdrop{background:rgba(0,0,0,.35)}:is(#lp-reload,#lp-tab) p{margin:0 0 14px}:is(#lp-reload,#lp-tab) form{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}:is(#lp-reload,#lp-tab) button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cfd6cb);background:var(--card,#fff);color:inherit;cursor:pointer}`;
 // (an element with its properties and children; any, as each use knows its own tag)
 const el = (tag: string, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): any => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 
@@ -161,18 +180,49 @@ const signInAfter = (whose: string, short: string): string =>
 const DRESS_MS = 700;
 
 /** The in-browser agents, their frame made at the first turn (or >_) that needs it. */
+/** A frame closed whose Linux still ends (nothing new begins here till then: the disk is that one's). */
+let ending: Promise<void> | null = null;
 export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   if (!document.getElementById("lp-css")) document.head.append(el("style", { id: "lp-css", textContent: css }));
   let host: FrameHost | null = null, tab: OwnTab | null = null, look: FrameLook | null = null;
   // (dressed: the frame draws its terminal as the page's; unasked: it's shown because the frame asked, for a sign-in)
-  let dressed = false, unasked = false;
+  let dressed = false, unasked = false, late: ReturnType<typeof setTimeout> | undefined;
+  /** this tab has Linux: what is to go to the frame may */
+  let has = !d.claim && !ending;
+  const progress = linuxProgress();
+  /** an agent has been signed in and running in this frame's Linux */
+  let ran = false;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
+  // (Linux's memory: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
+  //  only with a frame that knows of sizes)
+  let sized: FrameMemory | null = null;
+  /** whose sign-in the terminal shows now ("": nobody's) */
+  let asking = "";
+  const sizes: HTMLSelectElement = el("select"), sizeSays = el("span", { role: "status" });
+  const memory = el("div", { className: "lp-mem", hidden: true }, el("label", {}, "Linux's memory ", sizes), sizeSays);
+  const mb = (n: number) => `${n.toLocaleString("en-US")} MB`;
+  let offers = "";
+  // (changed in place: this comes also as the person comes back to the tab, with the menu open or the keyboard on it)
+  function drawMemory() {
+    memory.hidden = !sized || !tab?.shown || unasked || !!asking;
+    if (!sized) return;
+    if (offers !== (offers = sized.sizes.join())) sizes.replaceChildren(new Option("Right for this device", "0"), ...sized.sizes.map((n) => new Option(mb(n), String(n))));
+    const { asked, runs } = sized, now = memoryChosen(), own = sized.sizes.includes(now) ? now : 0;
+    if (sizes.value !== String(own)) sizes.value = String(own);
+    const says = runs === null ? "" : `Linux runs with ${mb(runs)}${own !== asked ? ". To use the new size, reload this page." : asked && runs < asked ? ": this browser didn't give it more." : "."}`;
+    if (sizeSays.textContent !== says) sizeSays.textContent = says;
+  }
+  sizes.onchange = () => {
+    try { if (sizes.value === "0") localStorage.removeItem(MEMORY); else localStorage.setItem(MEMORY, sizes.value); } catch {}
+    host?.resize();
+    drawMemory();
+  };
   let shownChat: string | null = null, drawnFor = ""; // (and what its menus were drawn for)
   const saysOf = (c: Chat) => JSON.stringify([c.agent ?? "", c.model ?? "", c.effort ?? ""]);
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
-  const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
+  const forget = (id: string, c: Chat) => { d.afresh?.(id); progress.forget(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const termBtn = el("button", { id: "lp-term-btn", type: "button", title: "Linux in this tab: show the terminal" }, d.icon?.() ?? ">_");
   if (d.icon) termBtn.className = "ghost";
@@ -183,6 +233,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const show = (on: boolean) => {
     if (!tab) return;
     if (on) { if (!tab.shown) unasked = true; tab.show(false); } else if (!dressed || unasked || !tab.shown) { unasked = false; tab.hide(); }
+    drawMemory();
   };
   /** The frame, made once: an iframe on the Linux origin, in the terminals' panel, out of sight until the person or a
    *  sign-in needs it. */
@@ -195,9 +246,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox");
     frame.setAttribute("referrerpolicy", "no-referrer");
     // (until it's drawn as the panel is, only the panel's own colour shows)
-    const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame);
-    let late: ReturnType<typeof setTimeout> | undefined, asking = "";
-    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; own.placed(); };
+    const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame, memory);
+    asking = "";
+    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; drawMemory(); own.placed(); };
     const seen = () => {
       clearTimeout(late);
       if (!box.classList.contains("waits")) return;
@@ -210,7 +261,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       name: "Linux in this tab",
       look: (l) => { look = l; host?.relook(); },
       focus: () => frame.focus(),
-      shown: (on) => { termBtn.setAttribute("aria-pressed", String(on)); if (!on) unasked = false; },
+      shown: (on) => { termBtn.setAttribute("aria-pressed", String(on)); if (!on) unasked = false; drawMemory(); },
       again: () => host?.terminal(),
       // (the words, and under them the sign-in itself, with what the smallest panel gives it alone; in a window too low for
       //  both, the words scroll)
@@ -222,27 +273,76 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       win: window, frame, origin: d.origin, grant: d.grant, call: d.call, ...(d.cloud ? { cloud: d.cloud } : {}),
       look: () => look,
       dressed: () => { dressed = true; seen(); },
+      memory: memoryChosen,
+      sized: (m) => { sized = m; drawMemory(); },
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
+      status: (s) => { progress.status(s); ran ||= / · signed in$/.test(s.short); signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
-      ...(d.may ? { may: d.may } : {}),
+      may: () => has && (d.may?.() ?? true),
       unsaid: () => d.say?.("A picture in your message couldn't be shown to the agent, and the message is too long for a line telling it so: send the picture again on its own."),
       lost: () => d.say?.("Linux in this tab restarted: the agent's turn stopped."),
       dropped: (why) => console.warn(`linux frame: ${why}`),
     });
+    const h = host;
+    // (a page there that never comes: what waits for it isn't left without a word. Counted while this page is awake: a locked phone
+    //  stops it)
+    let n = 0;
+    const waits = setInterval(() => {
+      if (host !== h || h.connected()) return clearInterval(waits);
+      if (++n < 45) return;
+      clearInterval(waits);
+      away("Linux's page didn't load within 45 seconds. Look at your connection, then try again.");
+    }, 1000);
+    if (!has) void (ending ?? Promise.resolve()).then(() => d.claim?.() ?? true).then((ok) => {
+      if (host !== h) { if (ok && !host) d.dropped?.(); return; }
+      if ((has = ok)) return h.release();
+      away("Linux is open in another tab of this browser, so nothing was sent. Press Use it here, then Retry.");
+    });
     return host;
   }
+  /** The frame gone, and its Linux with it: made anew when it's needed. */
+  function away(why?: string) {
+    host?.close(why); host = null;
+    tab?.gone(); tab = null;
+    afresh();
+    if (d.claim && has) { has = false; d.dropped?.(); }
+  }
+  /** …closed at once, and out of sight; the frame gone once its Linux has written its disk and ended. */
+  function ends(why?: string) {
+    const h = host, t = tab, lock = !!d.claim && has;
+    if (!h?.connected() || !t) return away(why);
+    host = tab = null;
+    t.going();
+    afresh();
+    if (lock) has = false;
+    const mine = ending = h.end(why).then((written) => {
+      t.gone();
+      if (lock) d.dropped?.();
+      if (!written) d.say?.("Linux in this tab was closed before it could say that everything was saved: what was written in its last moments can be missing.");
+    }).finally(() => { if (ending === mine) ending = null; });
+  }
+  function afresh() {
+    clearTimeout(late);
+    dressed = unasked = ran = false; sized = null; asking = "";
+    progress.gone();
+    termBtn.title = "Linux in this tab: show the terminal";
+    termBtn.setAttribute("aria-pressed", "false");
+  }
   termBtn.onclick = () => {
-    if (d.terminal?.() || d.may?.() === false) return;
-    const h = ensure();
+    if (d.terminal?.() || (!tab?.shown && d.elsewhere?.(openTerminal)) || d.may?.() === false) return;
+    ensure();
     if (tab!.shown) { tab!.hide(); return; }
+    openTerminal();
+  };
+  function openTerminal() {
+    const h = ensure();
     unasked = false;
     from = document.activeElement;
     tab!.show(true);
     h.terminal();
-  };
+  }
   // (the reload guard: reloading while an agent here is mid-turn stops it (its Linux is this tab's), so it asks first.
   //  The reload keys get this page's own dialog; the browser's button and closing the tab, the browser's)
   let reloadOk = false;
@@ -380,7 +480,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
 
   // (each chat's settings are this browser's: changed in another tab, they're what the next message goes with, so shown;
   //  looked at again as the person comes back to this tab too, for one in the background may not have been told)
-  const changed = () => { if (shownChat !== null && saysOf(chatOf(shownChat)) !== drawnFor) d.changed?.(); };
+  const changed = () => { drawMemory(); if (shownChat !== null && saysOf(chatOf(shownChat)) !== drawnFor) d.changed?.(); };
   const TOLD = ["storage", "focus", "visibilitychange"];
   for (const e of TOLD) addEventListener(e, changed);
 
@@ -413,7 +513,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
       if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
-      const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
+      const accepted = (sent: boolean) => {
+        progress.had(id);
+        if (forgot === undefined && !preamble && !more) return;
         if (more) d.given?.(id, sent);
         const k = chatOf(id);
         if (forgot !== undefined && k.forget === forgot) delete k.forget;
@@ -425,7 +527,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const at = comesTo(c), listed = c.agent === "codex" ? codexModels.find((m) => m.slug === at.model) ?? (at.model ? null : defaultCodex()) : null;
       const model = at.model || (okArg(listed?.slug) ? listed!.slug : "");
       const effort = at.effort || (okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "");
+      const seen = progress.turn(id, c.agent, emit);
       const told = (e: Record<string, unknown> & { type: string }) => {
+        if (!seen(e)) return;
         // (no level chosen: the one it says it runs at is that model's own)
         if (e.type === "turn_info" && c.agent === "claude" && !effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
           try { localStorage.setItem(LEVELS, JSON.stringify({ ...claudeLevels(), [model]: e.effort })); } catch {}
@@ -465,10 +569,19 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     },
     running: busy,
     release: () => host?.release(),
+    giveUp(id) {
+      // (its disk written first, as far as it answers: the next one starts from that)
+      if (!ran && busy().every((x) => x === id)) ends("Linux in this tab is started again.");
+    },
     regrant() { host?.regrant(); },
+    openTerminal,
+    async leave() {
+      if (host && !(await host.leave())) return false;
+      away("Linux was opened in another tab of this browser, so this turn was stopped.");
+      return true;
+    },
     close(why) {
-      host?.close(why); host = null;
-      tab?.gone(); tab = null;
+      ends(why);
       unchoose?.();
       for (const e of TOLD) removeEventListener(e, changed);
       (document.getElementById("lp-reload") as HTMLDialogElement | null)?.close();

@@ -2227,16 +2227,18 @@ export function createNotebook(root, opts = {}) {
     b.onclick = async () => { b.disabled = true; await runInTurn([d, cell], true); };
   }
 
-  // Cells asked for at once and run one after another: none after a refused start (WorkerKernel.refusals).
+  // Cells asked for at once and run one after another: none after a refused start (WorkerKernel.refusals). Resolves to why
+  // one wasn't run, where that is said.
   async function runInTurn(which, gesture = false) {
     const k = kernel;
-    let refusals;
+    let refusals, why = null;
     for (const c of which) {
-      if (refusals !== undefined && k.refusals !== refusals) return;
+      if (refusals !== undefined && k.refusals !== refusals) return k.refusal;
       const r = run(c, gesture);
       refusals ??= k?.refusals;
-      await r;
+      why ??= (await r)?.note ?? null;
     }
+    return why;
   }
   // (`gesture`: a person's Run, from its handler: their consent to run the cell as shown is captured)
   // (`too`: the cells it needs run first, none asked about)
@@ -2362,6 +2364,7 @@ export function createNotebook(root, opts = {}) {
     if (!code.trim() && !reactive() && !viaWave) {
       clear();
       cell.kept = null;
+      cell.begun = (cell.begun || 0) + 1;
       setPrompt(cell, "[ ]");
       // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
       kernel?.ran?.delete(cell.id);
@@ -2374,6 +2377,7 @@ export function createNotebook(root, opts = {}) {
       clear();
       cell.kept = null;
       cell.el.style.minHeight = "";
+      cell.begun = (cell.begun || 0) + 1;
       appendText(cell.out, "(no kernel: this notebook cannot run code)\n", true);
       return Promise.resolve({ ok: false, ms: 0, stopped: true });
     }
@@ -2411,6 +2415,7 @@ export function createNotebook(root, opts = {}) {
     let started = false, below;
     const begin = () => {
       started = true;
+      counted.begun = (counted.begun || 0) + 1; // (how many of its runs began: its output is of the last of them, notBegun)
       // If the running assignment is deleted, its position will be gone at completion.
       if (runMode === "gnur" && !executed.numbered && owner === shown) {
         const all = cells(), i = all.indexOf(cell);
@@ -5628,7 +5633,9 @@ export function createNotebook(root, opts = {}) {
   //   {set: [{id, code?, type?}], insert: [{code, type?, after?: id | null (first), id?}], remove: [id]}
   // `run: false`: nothing runs; with `register` too (a language this page can't run, opts.cantRun), the reactive notebook's
   // scheduler is still told of the cells changed, added and removed, and of no others.
-  // Resolves to {ids (of inserted cells), report (the run's), outputs (id -> text of the cells that ran)}.
+  // Resolves to {ids (of inserted cells), report (the run's), outputs (id -> text of the cells that ran), notRun (the ids of
+  // those changed whose run never began, if any: a Stop, a file change not allowed, or no interpreter, before it), reason
+  // (why, where that is known)}.
   async function applyEdits(changes = {}, { run: doRun = true, register = false, budget: b, agent } = {}) {
     const changed = [];
     for (const c of changes.set ?? []) {
@@ -5666,12 +5673,21 @@ export function createNotebook(root, opts = {}) {
     if (!cells().length) addCell("");
     relabel();
     schedule();
-    let report = null;
+    let report = null, why = null;
+    // (asked for now, as a Run is, though a start was refused before)
+    if (doRun) kernel?.pressed?.();
+    const left = notBegun(cells().filter((c) => c.type === "code")), asked = kernel?.refusals;
     if (doRun && reactive()) report = await engine().run(changed, { remove: removed, ...(b !== undefined ? { budget: b } : {}) });
-    else if (doRun) await runInTurn(changed.map(cellById));
+    else if (doRun) why = await runInTurn(changed.map(cellById));
     else if (register && reactive()) await engine().run(changed, { remove: removed });
-    const ran = report ? report.ran : changed;
-    return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : ""])) };
+    const not = left(), notRun = doRun ? changed.filter((id) => not.includes(id)) : [], reason = notRun.length ? (kernel?.refusedSince?.(asked) ?? report?.unstarted ?? why)?.trim() : "";
+    const ran = (report ? report.ran : changed).filter((id) => !not.includes(id));
+    return { ids, report, outputs: Object.fromEntries(ran.map((id) => [id, cellById(id) ? outputText(cellById(id).out) : ""])), ...(notRun.length ? { notRun, ...(reason ? { reason } : {}) } : {}) };
+  }
+  // Which of `which`, asked again later, no run of has begun since: what each shows is from before.
+  function notBegun(which) {
+    const was = which.map((c) => [c, c.begun]);
+    return () => was.filter(([c, n]) => c.begun === n).map(([c]) => c.id);
   }
   // The dependency graph, for agents: each code cell's names and edges, and its state.
   function graph() {
@@ -5703,7 +5719,7 @@ export function createNotebook(root, opts = {}) {
     });
   }
   // Recompute everything from scratch in a fresh interpreter and compare
-  // with what was shown: resolves to {same, changed: [{id, before, after}], report}.
+  // with what was shown: resolves to {same, changed: [{id, before, after}], report, notRun and reason as applyEdits's}.
   // (A difference means an output depended on something besides the code:
   // a mutation the graph does not see, the clock, an unseeded random number.)
   async function verify() {
@@ -5740,17 +5756,19 @@ export function createNotebook(root, opts = {}) {
     const ready = kernel.whenReady ? null : new Promise((resolve) => { const off = kernel.on("ready", () => { off(); resolve(); }); });
     kernel.restart();
     // (one whose start is refused, or fails, runs nothing: there is nothing to compare, and every cell keeps its output)
+    const left = notBegun(cells().filter((c) => c.type === "code"));
     if (ready) await ready;
     else if (!(await kernel.whenReady(asked))) return { same: [], changed: [], report: null, unstarted: kernel.unready ?? kernel.refusal.trim() };
     const report = reactive() ? await engine().runAll() : (await Promise.all(cells().map((c) => run(c))), null);
-    const same = [], changed = [];
+    // (one whose run never began, as after a file change not allowed: nothing to compare)
+    const same = [], changed = [], notRun = left(), reason = notRun.length ? kernel.refusedSince?.(asked)?.trim() : "";
     for (const c of cells()) {
-      if (c.type !== "code") continue;
+      if (c.type !== "code" || notRun.includes(c.id)) continue;
       const after = outputText(c.out), [beforeText, beforeWhole, beforeShort, beforeFull] = before.get(c.id) ?? ["", "", "", ""];
       if (whole(c) === beforeWhole) same.push(c.id);
       else changed.push({ id: c.id, before: beforeText, after, ...(outputText(c.out, HTML_TEXT_MAX, false) !== beforeShort ? {} : outputText(c.out, Infinity, false) === beforeFull ? { pictures: true } : { left_out: true }) }); // (left_out: they differ in the part shortText left out)
     }
-    return { same, changed, report };
+    return { same, changed, report, ...(notRun.length ? { notRun, ...(reason ? { reason } : {}) } : {}) };
   }
   // A cell's output as text: pictures by their descriptions, controls by their values, HTML in at most htmlMax characters
   // for all of the cell's HTML outputs, its controls' too; without the controls' ids (a run's own) if !ids.

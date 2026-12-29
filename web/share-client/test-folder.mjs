@@ -16,6 +16,7 @@ const ok = (cond, what) => {
 
 // (the dialog's promise about search engines: what a share's answers set (noindex), a request, not a guarantee)
 ok(/Shared pages ask search engines not to list them\./.test(SHARE_OPEN) && !/Nothing shared is listed/.test(SHARE_OPEN), "the share dialog says shared pages ask search engines not to list them, no more");
+ok(/Sagebrush can read what you share/.test(SHARE_OPEN), "…and that Sagebrush can read what is shared");
 const J = JSON.stringify;
 
 // ---- the plan
