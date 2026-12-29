@@ -337,11 +337,13 @@ try {
   // ---- the host dead in the middle of a reply (its log as it was then, as kill -9 or a power cut leaves it), and back
   const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button[data-retry]")`, CUT = "The host stopped while this ran, so the reply was cut off.";
   const upTo = await ev(`document.querySelectorAll("#log .turn").length`);
+  // (held at its first words, so that it isn't over before the host stops, however slow the machine)
+  const HOLD = process.env.STUB_HOLD = join(home, "hold"); writeFileSync(HOLD, "cut off");
   await say("slow cut off");
   await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`);
   const folder = H.chats.get(id).dir, then = join(home, "as-it-was");
   cpSync(folder, then, { recursive: true });
-  H.stop();
+  H.stop(); rmSync(HOLD);
   rmSync(folder, { recursive: true }); cpSync(then, folder, { recursive: true });
   await until(`!document.querySelector("#threads .thost .conn.on")`);
   H = startHost({ ...hostOpts, port: hostPort });
