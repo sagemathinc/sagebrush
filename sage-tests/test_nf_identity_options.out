@@ -1,0 +1,43 @@
+True
+False
+False
+False
+TypeError
+TypeError
+False
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> a
+[1/4*a + 1/2, 1/2*a]
+5
+5
+3
+True
+False
+False
+True
+True
+False
+False
+True
+False
+TypeError
+False
+False
+True
+False
+False
+True
+True
+True
+4
+TypeError
+TypeError
+False
+False
+True
+True
+True
+False
+None

@@ -205,7 +205,7 @@ pub fn certify(f: &[BigInt], limits: &Limits) -> Result<Proof, crate::nf::factor
         }
     };
     // step 2 first (cheap, and B decides whether to go on)
-    let zeta = root_of_unity_generator(o, &emb, w).ok_or("no generator of the roots of unity found")?;
+    let zeta = root_of_unity_generator(o, &emb, w)?;
     let units = if r == 0 { None } else { Some(units_near(o, &emb, &rel.elems, &dense, &sel, r, b.regulator)?) };
     lap("units", &mut timing);
     let r_low = regulator_lower(r1, r2, w, 128).ok_or("Zimmert's regulator bound could not be evaluated")?;
@@ -396,15 +396,15 @@ fn class_group_of(dense: &[Vec<i64>], sel: &[usize], c: usize) -> Result<(BigInt
 /// A generator of the roots of unity (order w), order coordinates: -1 for
 /// w = 2, else one of the elements with T2 = n (Kronecker) of order
 /// exactly w, checked exactly.
-fn root_of_unity_generator(o: &Order, emb: &Embeddings, w: u32) -> Option<Vec<BigInt>> {
+fn root_of_unity_generator(o: &Order, emb: &Embeddings, w: u32) -> Result<Vec<BigInt>, String> {
     let one = o.one();
     if w == 2 {
-        return Some(one.iter().map(|x| -x).collect());
+        return Ok(one.iter().map(|x| -x).collect());
     }
     let n = o.n;
     let id: ZMat = (0..n).map(|i| (0..n).map(|j| BigInt::from((i == j) as i32)).collect()).collect();
-    let red = lll(&id, emb);
-    let g = emb.t2_gram(&red);
+    let red = lll(&id, emb)?;
+    let g = emb.t2_gram(&red)?;
     let pw = |x: &[BigInt], e: u32| -> Vec<BigInt> {
         let mut acc = one.clone();
         for _ in 0..e {
@@ -416,10 +416,10 @@ fn root_of_unity_generator(o: &Order, emb: &Embeddings, w: u32) -> Option<Vec<Bi
     for cand in super::bnf::short_vectors(&g, n as f64 * (1.0 + 1e-9), 1000) {
         let x: Vec<BigInt> = (0..n).map(|k| cand.iter().zip(&red).map(|(ci, row)| BigInt::from(*ci) * &row[k]).sum()).collect();
         if pw(&x, w) == one && qs.iter().all(|&q| pw(&x, w / q) != one) {
-            return Some(x);
+            return Ok(x);
         }
     }
-    None
+    Err("no generator of the roots of unity found".into())
 }
 
 // ---------------------------------------------------------------- step 1
@@ -461,7 +461,7 @@ fn prove_generation(o: &Order, emb: &Embeddings, dk: &BigInt, bound: u64, mbound
     for &(np, p, i) in &todo {
         sagebrush_interrupt::check();
         let pr = decompose_cached(&mut cache, o, dk, p)?[i].clone();
-        let mut red = lll(&pr.basis, emb);
+        let mut red = lll(&pr.basis, emb)?;
         let mut done = false;
         for attempt in 0..2000 {
             let mut next = || {
@@ -474,7 +474,7 @@ fn prove_generation(o: &Order, emb: &Embeddings, dk: &BigInt, bound: u64, mbound
             let fresh = attempt >= 100 && attempt % 40 == 0 && !fb.is_empty();
             if fresh {
                 let q = &fb[(next() % fb.len().min(30) as u64) as usize];
-                red = lll(&super::bnf::ideal_mul(o, &pr.basis, &q.basis), emb);
+                red = lll(&super::bnf::ideal_mul(o, &pr.basis, &q.basis), emb)?;
             }
             let start = if attempt < 100 { 0 } else { attempt - attempt % 40 };
             // the reduced basis, then random small combinations

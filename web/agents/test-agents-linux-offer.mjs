@@ -47,9 +47,12 @@ const site = { others: [], me: null, may: () => 404, asked: [], hold: null, out:
 // (a frame that answers, web/workspace/agent-frame-host.ts: each message with "frame: " and its words, but one that begins
 //  with "wait" ("wait 3000": it ends then); and "say off WHY" as the real one says that it can't be used. A turn that
 //  begins with "wait steer" takes words: each said to be given to the agent, but "no answer" and "say off WHY")
-const SPEAKS = `<!doctype html><script>
+const SPEAKS = `<!doctype html><meta charset="utf-8"><script>
 addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.postMessage({ tells: { steers: true } }); p.postMessage({ ready: { v: 1, claude: "2.1.354", codex: "0.177.4" } });
-  p.onmessage = ({ data: { turn: t, steer: s, leave } }) => {
+  const says = (text, short, on) => { p.postMessage({ show: { on } }); p.postMessage({ status: { text, frac: null, short } }); };
+  p.onmessage = ({ data: { turn: t, steer: s, leave, terminal } }) => {
+    // (its terminal asked for: a sign-in that was open as the page was loaded again is open there again, if the test says so)
+    if (terminal) return void fetch("/reopen").then((r) => r.json()).then((whose) => { if (whose) { says("Sign in to " + whose, whose + ": sign in", true); fetch("/signed").then(() => says(whose + " is signed in", whose + " 1.0 · signed in", false)); } });
     // (asked to leave: once the test lets it, with the test's answer)
     if (leave) return void fetch("/leave").then((r) => r.json()).then((ok) => p.postMessage({ left: { ok } }), () => {});
     // (what it was given is told to this test first: the page takes the frame away as it hears "off", its requests too)
@@ -60,7 +63,6 @@ addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.pos
     // ("sign in Codex": as the real frame asks for it, until the test lets it be done)
     const asks = /^sign in (.+)/.exec(t.prompt)?.[1];
     if (asks) {
-      const says = (text, short, on) => { p.postMessage({ show: { on } }); p.postMessage({ status: { text, frac: null, short } }); };
       says("Sign in to " + asks, asks + ": sign in", true);
       fetch("/others").then((r) => r.json()).then((all) => all.forEach((short) => p.postMessage({ status: { text: short, frac: null, short } })));
       fetch("/signed").then(() => { says(asks + " is signed in", asks + " 1.0 · signed in", false); p.postMessage({ event: { turn: t.id, draft: { type: "turn_finished", outcome: "completed" } } }); });
@@ -93,6 +95,7 @@ try {
     if (u.origin === "https://linux.sagebrush.space" || u.origin === "https://linux-dev.sagebrush.space") {
       site.asked.push(u.href);
       if (u.pathname === "/linux/frame") await site.loading;
+      if (u.pathname === "/reopen") return give(200, "application/json", JSON.stringify(site.reopen ?? null), { "cross-origin-resource-policy": "cross-origin" });
       if (u.pathname === "/signed") await site.signed;
       if (u.pathname === "/leave") { await site.leaving; return give(200, "application/json", JSON.stringify(site.left ?? true), { "cross-origin-resource-policy": "cross-origin" }); }
       if (u.pathname === "/others") return give(200, "application/json", JSON.stringify(await new Promise((r) => site.others.push(r))), { "cross-origin-resource-policy": "cross-origin" });
@@ -757,6 +760,30 @@ try {
     await ev(`(localStorage.setItem("sb-host-term-place", ${JSON.stringify(SMALL)}), document.getElementById("lp-term-btn").click(), true)`); await sleep(300);
     ok("LO-trust-size", await high() === 160 && !(await ev(`document.getElementById("host-term").hidden`)), "  ...then the terminal is as small as it was made", await high());
     await ev(`(localStorage.removeItem("sb-host-term-place"), document.getElementById("lp-term-btn").click(), true)`);
+  }
+  // ---- a sign-in on a phone, and the page dropped while claude.ai is in front: it opens again by itself, once
+  {
+    let signed; const reopens = () => site.asked.filter((a) => a.includes("/reopen")).length;
+    site.signed = new Promise((r) => (signed = r)); site.others = []; site.reopen = "Claude Code";
+    await ev(`(localStorage.setItem("lp-agent", "claude"), true)`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 402, height: 700, deviceScaleFactor: 2, mobile: true }); await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+    await fresh(); await say("sign in Claude Code");
+    const seen = () => ev(`(() => { const p = document.querySelector(".lp-trust:not([hidden])"), f = document.querySelector(".lp-panel iframe"); if (!p || !f) return null; const i = f.getBoundingClientRect(); return { words: p.innerText, all: p.scrollHeight <= p.clientHeight + 1, high: Math.round(p.offsetHeight), room: Math.round(i.height), end: i.bottom <= innerHeight }; })()`);
+    const right = (o) => o?.words === "The agent can't see your phone or your other tabs, only your Sagebrush files, unless you allow more. Your Claude sign-in is kept in this browser and sent only to Anthropic. You're trusting this page and the agent with it." && o.all && o.end && o.room >= 230 && o.high <= 110;
+    await until(`!!document.querySelector(".lp-trust:not([hidden])")`, 5000); await sleep(400);
+    const at = await seen();
+    ok("LO-phone-sign-in", right(at), "a sign-in on a phone: what the person trusts with it in fewer words, and room for its link and its code's field under them", at);
+    if (process.env.SHOTS) { const { writeFileSync } = await import("node:fs"); writeFileSync(`${process.env.SHOTS}/phone-sign-in.png`, Buffer.from((await send("Page.captureScreenshot")).data, "base64")); }
+    site.asked.length = 0;
+    await open(PROD);
+    ok("LO-phone-again", await until(`!!document.querySelector(".lp-trust:not([hidden])") && !document.getElementById("host-term").hidden`, 8000) && reopens() === 1, "...the page loaded again: the sign-in is there again, with nothing pressed", { asked: site.asked, seen: await seen() });
+    signed();
+    ok("LO-phone-signed", await until(`/Signed in to Claude Code\\. Press Retry/.test(document.body.innerText)`, 5000) && await until(`document.getElementById("host-term").hidden`, 5000), "...signed in: said, with how the message goes on, and the terminal goes", await ev(`[document.getElementById("toast")?.innerText, document.getElementById("toast")?.hidden, document.getElementById("host-term").hidden, document.querySelector(".lp-trust")?.hidden, document.getElementById("lp-term-btn").title]`));
+    site.asked.length = 0;
+    await open(PROD); await until(BUTTON, 5000); await sleep(1500);
+    ok("LO-phone-once", reopens() === 0 && !(await ev(`!!document.querySelector(".lp-panel")`)), "...and the page loaded again after that opens nothing by itself", site.asked);
+    site.reopen = null;
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
   }
   await ev(`(localStorage.removeItem("lp-agent"), true)`);
   // ---- an agent chosen, and nothing sent yet, as the no comes

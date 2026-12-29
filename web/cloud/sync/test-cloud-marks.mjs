@@ -24,6 +24,8 @@ const LATE = 495287770;
 /** …and two more of those */
 const BETWEEN = 502349735;
 const TAKEN = 502400576;
+/** …and one in which a file is fetched just as a sync takes it off, which is cut off then, and is put back elsewhere */
+const OFF = 930002369;
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
 const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
 const run = async (M, seed, rounds, count, back) => {
@@ -36,7 +38,7 @@ const run = async (M, seed, rounds, count, back) => {
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -127,6 +129,8 @@ const PLANTS = [
   ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
   ["…or for that name's own, though its removal at the other is still to be sent", "return at.some((q) => q !== p && ours.has(q) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
   ["…or stays though each of its two names was deleted there", "&& !offThere.has(q)", "", 1],
+  ["a file that a sync took off as it was fetched, and was cut off, counts as deleted by the person", "await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), (r) => r);", "await this.files.remove(path, sha, is);", 930002369],
+  ["…or one of them that the person put back goes once more", "this.taking([[path, is]]);", "", 1],
   ["…or though another version was put at the other name there", "gone.has(p) || changed.has(p)", "gone.has(p)", 1],
   ["the journal isn't asked for a sent file's old name", "if (was !== null && files[p] === undefined && !Object.hasOwn(landed.sent.files, p))", "if (false)", 502349735],
   ["…or a file in Trash is looked at without what the journal says", "if (q === undefined && was.at(-1) === null)", "if (false)", 502400576],
