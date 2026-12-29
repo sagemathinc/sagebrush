@@ -563,8 +563,11 @@ export class HostChats {
     const again = o.id === undefined ? undefined : this.sent.get(o.id)?.place, place = again ?? o.place ?? this.place(conversation);
     if (o.place && o.place !== place) this.order.over(o.place);
     const not = (failed: string, id: string) => { this.notSent(place); return { failed, id }; };
+    const tried = o.id === undefined ? undefined : this.sent.get(o.id), doubted = tried?.at !== undefined ? tried : undefined;
     const no = again ? null : await this.unsettled(conversation, place);
-    if (no !== null) return not(no, o.id ?? this.idFor(conversation, text));
+    // (one in doubt that was taken back while it waited for the setting, or its host had it after all: it doesn't go)
+    if (doubted && (this.sent.get(doubted.id) !== doubted || doubted.at === undefined)) { doubted.going = false; this.notSent(place); return { state: this.entry(doubted) ? "sent" : "withdrawn", id: doubted.id }; }
+    if (no !== null) { if (doubted) { doubted.going = false; this.on.change?.(conversation); } return not(no, o.id ?? this.idFor(conversation, text)); }
     const id = o.id ?? this.idFor(conversation, text), had = this.sent.get(id), t = this.convs.get(conversation)?.thread;
     const runs = this.turnIn(conversation), turn = o.steer ? o.turn ?? runs : undefined;
     let p = had;
@@ -812,6 +815,9 @@ export class HostChats {
     this.hear();
     if (p?.at === undefined || p.going || p.there || this.sent.get(id) !== p) return null;
     if (this.over(p)) { p.refused = true; void this.catchUp(conversation); return { unsure: TURN_OVER, id, refused: true }; }
+    // (from the press on, also while a setting is still on its way: a second press sends nothing)
+    p.going = true;
+    this.on.change?.(conversation);
     return this.send(conversation, p.text, { id, steer: p.steer, turn: p.turn });
   }
   /** Whether one in doubt is on its way again. */
