@@ -17,6 +17,11 @@ let failures = 0;
 const ok = (c, msg, extra) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && extra !== undefined ? " " + JSON.stringify(extra).slice(0, 900) : "")); if (!c) failures++; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const KEY = (n) => `sk-fake-${n}-0123456789`, OR = "openrouter", AT = "https://api.example.com/v1", V1 = "sb-open-model-keys-v1", V2 = "sb-open-model-keys-v2", OLD_ALWAYS = "sb-open-model-allow-always", ASKED = "sagebrush-signed-in-asked";
+{ // (what can't be a key: said for what it is)
+  const good = "sk-or-v1-" + "a1b2c3d4".repeat(8), at = (x) => good.slice(0, 20) + x + good.slice(20), bad = [" ", "\n", "\u00a0", "\u200b", "\u2014", "\u00e9"];
+  ok(bad.every((x) => !O.keyAllowed(OR, at(x)) && !O.keyAllowed("http://localhost:11434/v1", at(x))) && O.keyAllowed(OR, ` ${good}\n`) && O.keyAllowed("http://localhost:11434/v1", "ollama"), "a key with a space, a line break or a letter no key has in the middle isn't taken; around it they do nothing");
+  ok(bad.slice(0, 4).every((x) => /space or a line break/.test(O.notAKey(at(x)))) && /no key has \(\u2014\)/.test(O.notAKey(at("\u2014"))) && O.notAKey("abc") === O.NOT_A_KEY && !bad.some((x) => O.notAKey(at(x)).includes("a1b2")), "...which is said, and nothing of the key", bad.map((x) => O.notAKey(at(x))));
+}
 const as = (id) => S.setSignedInHere(id), nap = (ms) => new Promise((r) => setTimeout(r, ms));
 /** No page has had the site's answer since this one was loaded. */
 const unknown = () => L.set(ASKED, String(Math.floor(performance.timeOrigin) - 60_000));

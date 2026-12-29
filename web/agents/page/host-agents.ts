@@ -498,9 +498,14 @@ async function openOn(l: Live, fresh?: string): Promise<void> {
   l.opens = true;
   if (first && JSON.stringify(m) === was) redraw();
   if (JSON.stringify(m) === was) return;
+  const id = state.current, gone = hostOf(id) === l && hostAgents.modelGone(id);
   l.open = m;
   redraw();
+  // (its last turn offers another model then, or a retry again)
+  if (hostOf(id) === l && state.current === id && hostAgents.modelGone(id) !== gone) renderThread();
 }
+/** the turns that said that their model isn't on their host any more, and the models this page didn't know: asked for since */
+const goneSaid = new Set<string>();
 /** What its agents may run on, and do by default: as it says it, and kept here, so the names are there as the page opens. */
 function modelsOn(l: Live, v: unknown) {
   const m = modelsFrom(v);
@@ -1803,6 +1808,35 @@ const hostAgents: import("./state").HostAgents = {
     else if (!r && l.chats.thread(id)?.entries.findLast((e) => e.kind === "turn")?.turn_id === turn.turn_id) toast("Nothing is waiting there. Send your message again.", 5000);
   },
   insteadOf,
+  modelGone(id, turn) {
+    const l = hostOf(id), s = summaryOf(id);
+    // (removed elsewhere, and this page hears of it from the turn)
+    if (l && turn && /open model isn't on this host any more/.test(turn.error?.message ?? "") && !goneSaid.has(turn.turn_id)) { goneSaid.add(turn.turn_id); void openOn(l); }
+    const gone = !!l && s?.agent === "open" && !!standing(l, { agent: "open", model: s.model }).gone;
+    // (or it was added elsewhere since this page asked)
+    if (l && gone && !goneSaid.has(`${l.record.id} ${s!.model}`)) { goneSaid.add(`${l.record.id} ${s!.model}`); void openOn(l); }
+    return gone;
+  },
+  newKey(id, turn) {
+    // (of the model that was refused, as long as it's the chat's)
+    // (its id there is one provider's, at one address, with one model. A host from before its turns said it: only where no
+    //  other model there has that name)
+    const l = hostOf(id), its = () => { const all = l?.open?.models ?? [], m = all.find((x) => x.id === summaryOf(id)?.model), of = turn.info?.of; return m && (of ? of === m.id : m.model.slice(0, 128) === turn.info?.model && all.filter((x) => x.model === m.model).length === 1) ? m : undefined; };
+    if (summaryOf(id)?.agent !== "open" || (l?.open && !its())) return null;
+    return () => void (async () => {
+      if (!l || !(await ensure(l))) return;
+      await openOn(l);
+      const m = its();
+      if (!m) return renderThread();
+      // (a host that doesn't say where that is: in the chat's settings)
+      if (m.provider === "endpoint" && !m.base) return settings(id);
+      const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, m);
+      if (!got || l.forgotten.signal.aborted) return;
+      if ("no" in got) return settings(id, undefined, got.no);
+      await openOn(l); redraw();
+      toast(`${l.record.name} asks with the new key from now on.`, 5000);
+    })();
+  },
   dontGoOn(id, turn) {
     const l = hostOf(id);
     if (!l?.chats.mayGoOn(id, turn)) return null;

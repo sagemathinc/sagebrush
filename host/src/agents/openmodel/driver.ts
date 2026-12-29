@@ -458,7 +458,8 @@ export class OpenModelDriver {
       m = this.o.models.get(m.id) ?? m;
     }
     const thinking = m.provider === "openrouter" ? thinkingOf(m.facts, effort) : null;
-    emit({ type: "turn_info", model: m.model.slice(0, 128), ...(thinking ? { effort: thinking.level } : {}) });
+    // (`of`: which of this host's models: two endpoints may serve one of the same name)
+    emit({ type: "turn_info", model: m.model.slice(0, 128), of: m.id, ...(thinking ? { effort: thinking.level } : {}) });
     const web = () => m.web !== false;
     let creditWaits = 0;
     const history: Session["history"] & { shortened?: () => void; waits?: (on: boolean) => void } = { waits: (on) => {
@@ -594,7 +595,7 @@ export class OpenModelDriver {
         session = r.session;
         if (r.stop === "final" && r.truncated) { say(`om${runs}-cut-${turnId.slice(-6)}`, "\n\n_(The answer was cut off: the model reached its output limit.)_"); flush(); }
         const why = r.errors.at(-1) ?? "the model didn't answer";
-        const or = m.provider === "openrouter", code = or && why.includes(CREDIT_BUSY) ? "credit_busy" : or && why.includes(NO_CREDITS) ? "no_credits" : or && why.includes(CREDIT_LIMIT) ? "credit_limit" : or && why.includes(CREDIT_SAID) ? "credit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
+        const or = m.provider === "openrouter", code = or && why.startsWith(CREDIT_BUSY) ? "credit_busy" : or && why.startsWith(NO_CREDITS) ? "no_credits" : or && why.startsWith(CREDIT_LIMIT) ? "credit_limit" : or && why.startsWith(CREDIT_SAID) ? "credit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(why) ? "key_refused" : "open_model";
         // Only the chat can tell which unanswered requests still stand at the next turn.
         // Keep the opening until the chat has recorded that it owns it. If the
         // end cannot be written, the session still has the original request.

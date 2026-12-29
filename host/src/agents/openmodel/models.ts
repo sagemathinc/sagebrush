@@ -132,7 +132,9 @@ export class ModelStore {
     const from = p.keyOf === undefined ? null : this.raw(p.keyOf);
     if (p.keyOf !== undefined && (p.provider !== "openrouter" || p.key !== undefined || from?.provider !== "openrouter" || !from.key)) throw new Error("keyOf: another OpenRouter model of this host whose key it takes, in place of a key");
     const key = from?.key ?? (p.key ?? "").trim();
-    if (key.length > 400 || /\s/.test(key) || (key && key.length < 8)) throw new Error("key: that doesn't look like a key (at least 8 characters, or none for an endpoint that takes none)");
+    if (!from && /\s/.test(key)) throw new Error("key: it has a space or a line break in it: copy it again");
+    if (!from && /[^\x21-\x7e]/.test(key)) throw new Error("key: there's a character in it that no key has: copy it again");
+    if (key.length > 400 || (key && key.length < 8)) throw new Error("key: that doesn't look like a key (at least 8 characters, or none for an endpoint that takes none)");
     const was = this.all.find((m) => m.provider === p.provider && m.base === base && m.model === model);
     if (p.provider === "openrouter" && !key && !was?.key) throw new Error("key: OpenRouter needs your key");
     if (!was && this.all.length >= MAX_MODELS) throw new Error(`at most ${MAX_MODELS} open models on a host`);
