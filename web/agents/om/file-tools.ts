@@ -39,7 +39,6 @@ import { locations, type ChangeBy, type FileLocation, type LocationEntry } from 
 import { authorOf, missedNotice, type Author } from "../../workspace/author";
 import { kindOf } from "../../workspace/paths";
 import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
-import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookPlots, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { compact, formatRead, laidOut, PAGE_READ_MAX } from "./read-format";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
@@ -510,8 +509,10 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (!now) throw new EditError(`${r.shown} isn't there`);
       const nb = parseNotebook(ipynbOf(r, now.bytes)), cells: any[] = nb.cells ?? [], mode: string = modeOf(nb.metadata);
       const md = cells.map((c, index) => ({ index, c })).filter((x) => x.c?.cell_type === "markdown").map((x) => ({ index: x.index, code: Array.isArray(x.c.source) ? x.c.source.join("") : String(x.c.source ?? "") }));
-      const k = md.length ? ((await d.katex?.().catch(() => null)) ?? null) : null;
-      const { lines: mdLines, bad } = markdownLines(md, k);
+      // (the page's own reader of formulas is large: it comes with the whiteboard tools' file, not with every chat)
+      const look = md.length ? ((await d.whiteboards?.().catch(() => null)) ?? null) : null;
+      const k = look ? ((await d.katex?.().catch(() => null)) ?? null) : null;
+      const { lines: mdLines, bad } = look ? look.markdownLines(md, k) : { lines: [], bad: 0 };
       const codeCells = cells.filter((c) => c?.cell_type === "code").map((c) => (Array.isArray(c.source) ? c.source.join("") : String(c.source ?? "")));
       const code = codeCells.length;
       // (its code cells run in order on a copy, where the page can: the failures said, a line each; a notebook of a
@@ -531,7 +532,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         shown.push(l); size += l.length + 1;
       }
       if (shown.length < lines.length) shown.push(`(${lines.length - shown.length} more lines not shown: fix these, then check again)`);
-      return `${r.shown}: ${cells.length} cells (${md.length} Markdown, ${code} code${runWords}).\n${shown.join("\n") || "(no Markdown cells)"}\n${bad ? `${bad} Markdown cell${bad === 1 ? "" : "s"} with problems: fix them, then check again.` : "Markdown cells: no problems found."}${md.length && !k ? " (Math wasn't typeset here.)" : ""}${failed.length ? ` ${failed.length} code cell${failed.length === 1 ? "" : "s"} failed: fix ${failed.length === 1 ? "it" : "them"}, then check again.` : ""}`;
+      return `${r.shown}: ${cells.length} cells (${md.length} Markdown, ${code} code${runWords}).\n${shown.join("\n") || (md.length ? "" : "(no Markdown cells)")}\n${md.length && !look ? "The Markdown cells were NOT checked: the check couldn't be loaded." : bad ? `${bad} Markdown cell${bad === 1 ? "" : "s"} with problems: fix them, then check again.` : "Markdown cells: no problems found."}${look && !k ? " (Math wasn't typeset here.)" : ""}${failed.length ? ` ${failed.length} code cell${failed.length === 1 ? "" : "s"} failed: fix ${failed.length === 1 ? "it" : "them"}, then check again.` : ""}`;
     },
   };
 

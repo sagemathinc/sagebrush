@@ -15,6 +15,8 @@ import { RESULT_MAX } from "./harness";
 import type { EditError } from "../../workspace/file-edit";
 
 export { lookAtBoard, parseBoard };
+// (for file-tools.ts notebook_check, which reads formulas by the same reader)
+export { markdownLines } from "./nb-check";
 export function opensAsBoard(text: string) {
   try { const d = JSON.parse(text); return isBoard(d) && !formatError(d); } catch { return false; }
 }
