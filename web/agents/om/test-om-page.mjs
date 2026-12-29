@@ -146,13 +146,16 @@ try {
   await until(`!!document.querySelector('.om-dlg .om-item')`);
   const ids = await ev(`[...document.querySelectorAll('.om-dlg .om-item')].map((d) => d.dataset.id)`);
   ok("OM-picker", ids.includes("tiny/agent-1b") && !ids.some((x) => /:batch$/.test(x)), "the picker lists OpenRouter's catalogue, no Batch-API-only entry", ids);
-  // (a phone's height, the details open: what is above the list scrolls with it, and nothing is drawn over the details)
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+  // (a phone with its keyboard up, the details open: what is above the list scrolls with it, and nothing is drawn over the details)
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 520, deviceScaleFactor: 1, mobile: false });
   await ev(`(document.querySelector(".om-box summary").click(), true)`); await new Promise((r) => setTimeout(r, 300));
   const at = await ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), p = r(".om-pane"), b = r(".om-box"); return { pane: p.bottom, details: r(".om-box .om-details").top, foot: r(".om-foot").bottom, box: b.bottom, scrolls: getComputedStyle(document.querySelector(".om-pane")).overflowY, list: r(".om-list").bottom, wide: document.querySelector(".om-pane").scrollWidth - document.querySelector(".om-pane").clientWidth }; })()`);
   ok("OM-narrow", at.pane <= at.details && (at.list <= at.details || at.scrolls === "auto") && at.foot <= at.box && at.wide <= 0, "on a phone, with the details open, the list isn't drawn over them", at);
   await ev(`(document.querySelector(".om-box summary").click(), true)`);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  const says = await ev(`({ where: document.querySelector(".om-dlg .om-sub").textContent, note: [...document.querySelectorAll(".om-dlg .om-note")].some((n) => n.checkVisibility() && /^A step is one thing the agent does/.test(n.textContent)), price: document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"] .om-step').textContent })`);
+  ok("OM-where", says.where === "The model runs at OpenRouter. Your key stays in this browser.", "the picker says where the model runs", says);
+  ok("OM-step-words", says.note && / a step$/.test(says.price), "…and what a step is, beside the price of one", says);
   ok("OM-no-password", await ev(`!document.querySelector('.om-dlg input[type=password]')`), "the key is never in a password field");
   await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
   await until(`!document.querySelector('.om-dlg .om-use').disabled`);
