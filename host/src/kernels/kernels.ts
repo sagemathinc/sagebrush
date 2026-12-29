@@ -79,9 +79,20 @@ type Kernel = {
 
 export const NO_PROGRAM = "Notebooks need the sagebrush program on this host, and it isn't installed. In a terminal on the host, run: curl -fsSL https://get.sagebrush.space/install.sh | sh   Then run the cell again.";
 
-/** What's wrong with SB_SAGEBRUSH, where it's set and can't be read; null: nothing. Installing the program wouldn't help. */
+/** The words of SB_SAGEBRUSH: a command, or a JSON list of its words; null: it can't be read. */
+function wordsOf(v: string): string[] | null {
+  if (!v.startsWith("[")) return v.split(/\s+/);
+  try { const a = JSON.parse(v); return Array.isArray(a) && a.length && a.every((x) => typeof x === "string" && x) ? a : null; } catch { return null; }
+}
+/** The first of its words that names a file by a path that isn't whole: another file in each notebook's folder, so nobody
+ *  knows which version runs. (Of the words after the first: one that begins with a dot, or is a script by its name) */
+const notWhole = (w: string[]) => w.find((x, i) => !x.startsWith("/") && (i ? /^\.\.?\/|^[^-][^:]*\.(?:[cm]?[jt]s|sh)$/.test(x) : x.includes("/"))) ?? null;
+
+/** What's wrong with SB_SAGEBRUSH, where it's set and can't be used; null: nothing. Installing the program wouldn't help. */
 export function badOverride(env: Record<string, string | undefined> = process.env): string | null {
-  return env.SB_SAGEBRUSH?.trim().startsWith("[") && !sagebrushCommand("", env, () => null) ? `This host was started with SB_SAGEBRUSH=${env.SB_SAGEBRUSH.trim().slice(0, 80)}, which isn't a command or a JSON list of its words. Correct it or take it away, and restart the host.` : null;
+  const v = env.SB_SAGEBRUSH?.trim(), w = v ? wordsOf(v) : null, part = w && notWhole(w);
+  if (!v || (w && !part)) return null;
+  return `This host was started with SB_SAGEBRUSH=${v.slice(0, 80)}, ${part ? `where ${part.slice(0, 80)} isn't a whole path: write it from / on` : "which isn't a command or a JSON list of its words. Correct it"} or take it away, and restart the host.`;
 }
 
 /** Where the person set the command that runs notebooks here, and what to do when it can't; null: they didn't. It's used
@@ -98,23 +109,26 @@ export function setCommand(dir: string, env: Record<string, string | undefined> 
  *  Looked for at each start, so one installed meanwhile is found without a restart. */
 export function sagebrushCommand(dir: string, env: Record<string, string | undefined> = process.env, which: (n: string) => string | null = (n) => Bun.which(n), home = homedir(), oldest = OLDEST): string[] | null {
   const v = env.SB_SAGEBRUSH?.trim();
-  if (v) {
-    if (!v.startsWith("[")) return v.split(/\s+/);
-    try { const a = JSON.parse(v); return Array.isArray(a) && a.length && a.every((x) => typeof x === "string" && x) ? a : null; } catch { return null; }
-  }
+  if (v) { const w = wordsOf(v); return w && !notWhole(w) ? w : null; }
   const mine = join(dir, "bin", "sagebrush");
   if (existsSync(mine)) return [mine];
   const own = ownCopy(dir, oldest);
   if (own) return [own];
   const w = which("sagebrush"), local = join(home, ".local", "bin", "sagebrush");
-  for (const p of [w, existsSync(local) ? local : null]) if (p && !olderVersion([p], oldest)) return [p];
+  // (the same file by two names is asked once: one that says nothing takes seconds)
+  const file = (p: string) => { try { return realpathSync(p); } catch { return p; } };
+  for (const p of w && existsSync(local) && file(w) !== file(local) ? [w, local] : [w ?? (existsSync(local) ? local : null)]) if (p && !olderVersion([p], oldest)) return [p];
   return null;
 }
 
 /** The command for whatever runs the program in a folder of the person's (a kernel, an agent's check or build), or why
  *  there's none though the person set one: that one is never passed by, so it's said. */
 export function commandHere(dir: string, home = homedir(), oldest = OLDEST): { cmd: string[] | null; refused: string | null } {
-  const cmd = sagebrushCommand(dir, process.env, undefined, home, oldest), set = cmd && setCommand(dir), old = set ? olderVersion(cmd, oldest) : null;
+  let cmd = sagebrushCommand(dir, process.env, undefined, home, oldest);
+  // (a name looked up once: the file asked its version is the one that runs, whatever folder that is in)
+  const at = cmd && !cmd[0].includes("/") ? Bun.which(cmd[0], { PATH: process.env.PATH, cwd: "/" }) : null;
+  if (cmd && at) cmd = [at, ...cmd.slice(1)];
+  const set = cmd && setCommand(dir), old = cmd && set ? olderVersion(cmd, oldest) : null;
   return { cmd: old ? null : cmd, refused: old ? `Notebooks here need sagebrush ${oldest} or later, and this ${old}. ${set}` : cmd ? null : badOverride() };
 }
 /** The oldest version for these options: a test's own pin has its own. */

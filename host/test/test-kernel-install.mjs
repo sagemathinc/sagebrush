@@ -5,9 +5,9 @@
 // ci: checks.1 order=89 runner=bun
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { openKernels, sagebrushCommand } from "../src/kernels/kernels.ts";
+import { badOverride, commandHere, openKernels, sagebrushCommand } from "../src/kernels/kernels.ts";
 import { isOlder, olderVersion, ownCopy } from "../src/kernels/copy.ts";
 import { notebookProgram } from "../src/kernels/program.ts";
 import PINNED from "../src/kernels/program.json";
@@ -146,13 +146,50 @@ ok(r.state === "failed" && /doesn't run here/.test(r.error) && !r.left.length, "
   ok(use("3.0.0") === own && use("3.0.1") === local && use("3.0.3") === null, "older ones on the PATH and in ~/.local/bin are passed by", [use("3.0.0"), use("3.0.1"), use("3.0.3")]);
   put("theirs", "3.10.0");
   ok(use("3.0.3") === theirs, "…and used once they're updated");
-  const asked = () => readFileSync(join(h, "asked"), "utf8").trim().split("\n"), n = asked().length;
-  use("3.0.3");
-  ok(asked().length === n && asked().every((x) => x === "/"), "one new enough is asked its version once, and none in a folder of the person's", asked());
+  const asked = () => readFileSync(join(h, "asked"), "utf8").trim().split("\n"), src = join(h, "real.js"), real = join(h, "real");
+  writeFileSync(src, `require("fs").appendFileSync(${JSON.stringify(join(h, "asked"))}, process.cwd() + "\\n"); console.log("sagebrush 3.10.0");`);
+  spawnSync(process.execPath, ["build", "--compile", src, "--outfile", real], { cwd: h });
+  const n = asked().length;
+  ok(use("3.0.3", real) === real && use("3.0.3", real) === real && asked().length === n + 1 && asked().every((x) => x === "/"), "a program new enough is asked its version once, and none in a folder of the person's", asked());
+  // (a script, a starter, or a command of several words may run another one the next time)
+  const other = join(h, "other-one"), cmds = [[put("theirs", "3.10.0")], ["/bin/sh", put("by-sh", "3.10.0")]];
+  const before = cmds.map((c) => olderVersion(c, "3.0.3")); put("theirs", "3.0.0"); put("by-sh", "3.0.1");
+  ok(before.every((x) => x === null) && cmds.map((c) => olderVersion(c, "3.0.3")).join() === "is 3.0.0,is 3.0.1", "a script, or one a shell runs, that becomes an older one later isn't run then", before);
+  symlinkSync(real, other); const n2 = asked().length; olderVersion([other], "3.0.3"); olderVersion([other], "3.0.3");
+  ok(asked().length === n2 + 2, "…and one by a link of another name is asked each time");
+  put("theirs", "3.10.0");
   ok(olderVersion([put("other", "of theirs")], "3.0.0") === null && olderVersion([join(h, "none")], "3.0.0") === null, "one that doesn't say a version is used as it was");
   const slow = join(h, "slow"); writeFileSync(slow, "#!/bin/sh\nexec sleep 30\n", { mode: 0o755 });
   const t0 = Date.now(), said = olderVersion([slow], "3.0.0");
   ok(/didn't say its version within 5 seconds/.test(said) && Date.now() - t0 < 9000, "one that hangs isn't run, and the host waits 5 seconds for it at most", said);
+  // (nothing it started is left: neither of one that takes too long, nor of one that's over itself)
+  const kids = join(h, "kids"), left = () => readFileSync(kids, "utf8").trim().split("\n").filter((p) => { try { process.kill(Number(p), 0); return !/^State:\s+Z/m.test(existsSync(`/proc/${p}/status`) ? readFileSync(`/proc/${p}/status`, "utf8") : ""); } catch { return false; } });
+  writeFileSync(kids, ""); writeFileSync(slow, `#!/bin/sh\nsleep 31 &\necho $! >> '${kids}'\nwait\n`);
+  const waits = join(h, "waits"); writeFileSync(waits, `#!/bin/sh\nsleep 31 &\necho $! >> '${kids}'\necho 'sagebrush 3.0.0'\n`, { mode: 0o755 });
+  const t1 = Date.now(), gone = [olderVersion([slow], "3.0.0"), olderVersion([waits], "3.0.0")];
+  ok(/within 5 seconds/.test(gone[0]) && gone[1] === null && Date.now() - t1 < 14_000 && readFileSync(kids, "utf8").trim().split("\n").length === 2 && !!(await until(() => !left().length, 3000)), "nothing a question of its version started is left running", [gone, left(), Date.now() - t1]);
+  // (found by two names, the PATH's and where the installer puts it: one file, asked once, and again at the next start)
+  const twice = join(h, "twice"), quiet = join(h, ".local", "bin", "sagebrush"); symlinkSync(quiet, twice);
+  writeFileSync(quiet, `#!/bin/sh\necho x >> '${h}/silent'\nexec sleep 30\n`);
+  const t2 = Date.now(), none = use("3.0.3", twice), took = Date.now() - t2, times = () => readFileSync(join(h, "silent"), "utf8").trim().split("\n").length, first = times();
+  ok(none === null && first === 1 && took < 9000 && use("3.0.3", twice) === null && times() === 2, "a silent one found by two names is asked once each time it's looked for", [none, first, took, times()]);
+  rmSync(twice);
+  // (what the person set by a path that isn't whole would be another file in each folder: it's never run)
+  const odd = ["../bin/sagebrush", "bin/sagebrush", "~/bin/sagebrush", "bun build/pyjs.cjs", '["bun","./x"]', '["bun","pyjs.cjs"]'], whole = ["sagebrush", "bun /x/y.cjs", '["/a b/sage","--flag","a:b"]', "npx sagebrush@1.2"];
+  ok(odd.every((v) => sagebrushCommand(d, { SB_SAGEBRUSH: v }, () => theirs, h) === null && /SB_SAGEBRUSH=.* isn't a whole path/.test(badOverride({ SB_SAGEBRUSH: v }))) && whole.every((v) => sagebrushCommand(d, { SB_SAGEBRUSH: v }, () => null, h) && badOverride({ SB_SAGEBRUSH: v }) === null), "SB_SAGEBRUSH with a path that isn't whole: refused, and that's said", odd.map((v) => badOverride({ SB_SAGEBRUSH: v })));
+  {
+    const was = [process.env.SB_SAGEBRUSH, process.env.PATH], e3 = mkdtempSync(join(root, "e3-")), pageOf = { id: "p", device: "d", notify: () => {} }, book = join(home, "work", "c.ipynb");
+    writeFileSync(join(home, "work", "sagebrush"), program("3.0.0"), { mode: 0o755 }); writeFileSync(ran, ""); put("by-name", "3.10.0");
+    const K3 = openKernels({ dir: e3, home: h, log: () => {}, place: { whyNot: () => null }, program: { pinned: { ...v.pinned, oldest: "3.0.1" }, url: v.url } });
+    process.env.SB_SAGEBRUSH = "./sagebrush";
+    let no = null; try { K3.start(pageOf, "o", book); } catch (x) { no = x; }
+    ok(no?.reason === "no_program" && /isn't a whole path/.test(no.message) && !no.more?.offer && readFileSync(ran, "utf8") === "", "…by a notebook too, whose folder has an older one: nothing runs", no?.message);
+    process.env.SB_SAGEBRUSH = "by-name"; process.env.PATH = `${h}:${was[1]}`;
+    const by = commandHere(e3, h, "3.0.1").cmd;
+    ok(by?.[0] === join(h, "by-name"), "a bare name is looked up on the PATH once: the file that was asked is the one that runs", by);
+    K3.stopAll();
+    if (was[0] === undefined) delete process.env.SB_SAGEBRUSH; else process.env.SB_SAGEBRUSH = was[0]; process.env.PATH = was[1];
+  }
   r = await tries(R.put("3.0.1", program("3.0.1")), d);
   ok(r.state === "installed" && ownCopy(d, "3.0.1") === join(d, "agents", "sagebrush-3.0.1", "sagebrush"), "the version this host names installs beside the older copy, and is the one that runs", r);
   // the person's own setting is never passed by: it's said, and nothing is offered

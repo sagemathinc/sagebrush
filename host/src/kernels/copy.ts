@@ -2,10 +2,10 @@
 // with the size and SHA-256 its pin names for the unpacked program, never by its name alone. So a file of the person's
 // that has the same name is never run, replaced or named for deleting. And as only a program that ran here as `--version`
 // is put in place, one that's still those bytes is one that runs.
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncOptionsWithStringEncoding } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, closeSync, constants, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { agentEnv } from "../agents/turn.ts";
 import { compareVersions, platformKey, type FileEntry } from "../release/upgrade.ts";
 import PINNED from "./program.json";
@@ -63,20 +63,29 @@ export function runsIn(p: string, platform = platformKey()): boolean {
   try { accessSync(exe, constants.X_OK); return !!version && lstatSync(p).isDirectory() && isProgram(exe, version, platform); } catch { return false; }
 }
 export const isOlder = (v: string, oldest = OLDEST) => !!oldest && compareVersions(v, oldest) < 0;
-// (asked once for a file that hasn't changed and is new enough: an older one is asked again, it may be a link to one updated since)
+// (asked once for a program by itself that hasn't changed and is new enough. A script, a link of another name (a starter), or
+//  a command of several words runs another, which may change while it stays the same: asked each time; and an older one, it may be a link to one updated since)
 const newEnough = new Set<string>(), ASK_MS = 5000; // (the host stands still meanwhile)
+/** Is this file a program itself, not a script? (ELF, Mach-O, and one of those for two processors) */
+function isBinary(p: string): boolean {
+  const b = Buffer.alloc(4), fd = openSync(p, "r");
+  try { readSync(fd, b, 0, 4, 0); } finally { closeSync(fd); }
+  return ["7f454c46", "cffaedfe", "cafebabe"].includes(b.toString("hex"));
+}
 /** What's said of the program `cmd` where it isn't to be run: "is " and its version, one older than `oldest`, or that it
  *  gave none in time (asked again at the next start); null: it's new enough, or it doesn't say. It's asked in the root
- *  folder, not in one of the person's. */
+ *  folder, not in one of the person's, and as the first of a group of its own, of which nothing is left after it. */
 export function olderVersion(cmd: string[], oldest = OLDEST): string | null {
   if (!oldest) return null;
   let as = "";
-  try { as = `${oldest} ${JSON.stringify(cmd)} ${asOf(realpathSync(cmd[0]))}`; } catch {}
+  try { const p = realpathSync(cmd[0]); if (cmd.length === 1 && basename(p) === basename(cmd[0]) && isBinary(p)) as = `${oldest} ${asOf(p)}`; } catch {}
   if (as && newEnough.has(as)) return null;
-  const r = spawnSync(cmd[0], [...cmd.slice(1), "--version"], { cwd: "/", env: agentEnv() as NodeJS.ProcessEnv, encoding: "utf8", timeout: ASK_MS, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"] });
+  const r = spawnSync(cmd[0], [...cmd.slice(1), "--version"], { cwd: "/", env: agentEnv() as NodeJS.ProcessEnv, encoding: "utf8", timeout: ASK_MS, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "ignore"], detached: true } as SpawnSyncOptionsWithStringEncoding);
+  const late = (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  if (r.pid) try { process.kill(-r.pid, "SIGKILL"); } catch {}
   const v = /^sagebrush v?(\d+\.\d+\.\d+)(\s|$)/.exec(r.stdout ?? "")?.[1];
   if (v && isOlder(v, oldest)) return `is ${v}`;
-  if (!v && (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT") return `didn't say its version within ${ASK_MS / 1000} seconds`;
+  if (!v && late) return `didn't say its version within ${ASK_MS / 1000} seconds`;
   if (v && as) newEnough.add(as);
   return null;
 }

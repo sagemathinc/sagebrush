@@ -19,6 +19,8 @@ own, and this host is its only client. The program is, in order: `SB_SAGEBRUSH`,
 the copy this host installed, `sagebrush` on the PATH, `~/.local/bin/sagebrush`. It gets the host's environment without the host's own secrets.
 A program older than `oldest` in `src/kernels/program.json` isn't used: the host's own copy and those on the PATH are passed
 by, so the page offers this host's version, and one the person set is refused with its version, for a kernel and for an agent's `notebook_check` and `latex_build`.
+The version is asked before a start, and the host waits for the answer, 5 seconds at most. A program that hasn't changed is asked once; a script, or a command
+of several words, each time. A path in `SB_SAGEBRUSH` has to be whole: one that isn't would be another file in each folder, and is refused.
 
 Where there's none, `kernel.start` is refused as `no_program`, with `data.offer` (`{version, size}`), and the page asks the
 person. On a yes, `kernel.install {start: true}` downloads the version this host names (`src/kernels/program.json`: its
