@@ -16,7 +16,10 @@ import { goingAlong } from "./files";
 import { FILES } from "./home";
 import { letFilesGo, openFiles } from "./pane";
 import { foldersOf, folderMoved } from "../om/folder";
-import { save, state } from "./session";
+import { spaceNow } from "../../workspace/agent-chat/chat-space";
+import { space } from "../../workspace/agent-chat/page-space";
+import { over } from "./left";
+import { chatStore, save, state } from "./session";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
@@ -156,11 +159,16 @@ const chats: Chats = {
   moving: goingAlong,
 };
 
+/** Once this page stays: it loads again as another's chats are to be shown (chats-shut.ts), which would cut off keys being
+ *  made, and the recovery sheet with them. (The bar it has then says that it stays all the same.) */
+async function stays(): Promise<void> {
+  while (chatStore && !over && spaceNow() !== space && !document.querySelector("#chats-shut")) await new Promise((r) => setTimeout(r, 100));
+}
 function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; chats?: Chats; leave?: (over: Promise<void>) => Leaving; open?: () => string[] }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at, stays()]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; chats?: Chats; leave?: (over: Promise<void>) => Leaving; open?: () => string[] }): { mf: MyFiles; ui: KeysUI } }, number]) => {
     chunk = m;
     ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), chats, leave: letFilesGo, open: openFiles }));
     mf.onCopied = copied;

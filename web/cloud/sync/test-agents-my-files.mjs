@@ -107,11 +107,14 @@ try {
   let refused = 0;
   origins[0].session(session);
   origins[0].rewrite((url) => (url.startsWith("/api/share/me") ? (refused++, 503) : null));
+  // (a sign-in begun in this tab, as a person's is: what was made here before, and is open, goes along as the page loads again)
+  await a.ev(`(sessionStorage.setItem("sb-sign-in-begun", String(Date.now())), localStorage.setItem("sb-sign-in-pressed", String(Date.now())), true)`);
   await a.send("Page.reload");
   for (let i = 0; i < 100 && refused === 0; i++) await new Promise((r) => setTimeout(r, 100));
   await a.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
   const early = await where(a, "early.ipynb");
-  await a.ev(`(document.body.insertAdjacentHTML("beforeend", '<span class="sb-chip" id="chip80" data-addr="browser:/early.ipynb"><span class="chip-place">This browser</span></span>'), true)`);
+  // (in the page that loads again as the account is known, from its start)
+  await a.send("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => { if (!sessionStorage.chip80) { sessionStorage.chip80 = 1; document.body.insertAdjacentHTML("beforeend", '<span class="sb-chip" id="chip80" data-addr="browser:/early.ipynb"><span class="chip-place">This browser</span></span>'); } });` });
   origins[0].rewrite(null);
   await offline(a, true);
   await a.until(`navigator.onLine === false`);
@@ -428,16 +431,9 @@ try {
     const out = await quiet(a.ev(FILES));
     ok(out?.says === "Sign in to see your files." && out.to.startsWith("/auth/login?return=") && !out.bar, "a: signed out: Files says to sign in, with its link; there's no bar as if something had failed", out);
     ok(out?.hash === "#aside=NOT-FOR-THE-SITE" && !out.to.includes("NOT-FOR"), "a: …and the link hasn't what's after the address's #", out);
-    // (what the panes left open say then)
-    const PANE = `[...document.querySelectorAll('#artifacts .pane-host')].find((x) => x.offsetParent !== null)?.innerText.replace(/\\s+/g, " ").trim() ?? null`;
-    const says = async (name) => ((await quiet(a.until(`(${PANE} ?? "").includes(${J(`You're signed out. Sign in to open ${name} from your My files. Nothing of it is lost.`)})`, 20000))) !== null ? true : await a.ev(PANE));
-    const nb = await says("shut.ipynb");
-    await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /stale\\.txt/.test(x.textContent))?.click(); return true; })()`);
-    const file = await says("stale.txt");
-    await a.ev(`(() => { [...document.querySelectorAll('#artifacts [data-tab]')].find((x) => /table\\.csv/.test(x.textContent))?.click(); return true; })()`);
-    const csv = await says("table.csv");
-    const places = await a.ev(`[...document.querySelectorAll('#artifacts .pane-host .place-where')].map((x) => x.textContent)`);
-    ok(nb === true && file === true && csv === true && places.length === 3 && places.every((x) => /My files/.test(x)), "a: …and the notebook that was open, the file and the CSV say that they open again once signed in, and are in My files", { nb, file, csv, places });
+    // (what was open beside the account's chat goes off the page with it, and is there again below)
+    const names = await quiet(a.ev(`({ tabs: document.querySelectorAll('#artifacts [data-tab]').length, named: /shut\\.ipynb|stale\\.txt|table\\.csv/.test(document.body.innerText) })`));
+    ok(names?.tabs === 0 && !names.named, "a: …and the notebook, the file and the CSV that were open aren't on the page, nor their names", names);
     // (somebody else signed in)
     origins[0].session(await h.signIn(B));
     await a.send("Page.reload");
