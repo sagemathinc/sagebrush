@@ -1,10 +1,10 @@
 """Run Sage code natively: the Rust engines compiled for this machine (all
 cores where they use threads), Sage syntax through the preparser.
 
-    python -m sagebrush FILE.sage [ARGS...]   # a Sage file (sys.argv = [FILE, ARGS...])
-    python -m sagebrush -c "CODE"             # Sage code from the command line
-    python -m sagebrush FILE.py               # plain Python with sagebrush.sage's names
-    npx sagebrush --matlab FILE.m             # MATLAB or Magma (--magma): the npm package's command
+    sagebrush FILE.sage [ARGS...]    # a Sage file (sys.argv = [FILE, ARGS...])
+    sagebrush -c "CODE"              # Sage code from the command line
+    sagebrush FILE.py                # plain Python with sagebrush.sage's names
+    sagebrush --matlab FILE.m        # MATLAB or Magma (--magma): runs the npm package's command, npx sagebrush --matlab FILE.m
 
 Module paths of code written for Sage resolve to Sagebrush's names
 (sage.rings.ideal.Katsura, from sage.all import *, ...), so a real Sage
@@ -26,10 +26,9 @@ def main(argv=None):
         print(__doc__.strip())
         return 0
     if argv[0] in ("--matlab", "--magma"):
-        # (not a file to open: MATLAB and Magma run in the npm package's command, not in this one)
-        print(f"sagebrush: {argv[0]} is the npm package's: npx sagebrush {argv[0]} FILE.m "
-              "(python -m sagebrush runs Sage and Python code)", file=sys.stderr)
-        return 2
+        # (not a file to open: the npm package's command runs them)
+        from sagebrush.cli import npm_mode
+        return npm_mode(argv)
     from sagebrush import sage as S  # sets up the library's import paths
     from sagebrush.preparse import preparse
     import _sage_shim
@@ -38,14 +37,24 @@ def main(argv=None):
     import sage as _sage_pkg
 
     if argv[0] == "-c":
+        if len(argv) < 2:
+            print("sagebrush: -c needs the code to run", file=sys.stderr)
+            return 2
         name, src, sage_syntax = "<string>", argv[1], True
         sys.argv = ["-c"] + argv[2:]
     else:
         name = argv[0]
-        with open(name) as f:
-            src = f.read()
+        try:
+            with open(name, encoding="utf-8") as f:
+                src = f.read()
+        except OSError as e:
+            print(f"sagebrush: can't open {name!r}: {e.strerror}", file=sys.stderr)
+            return 2
         sage_syntax = not name.endswith(".py")
         sys.argv = argv
+    # what the program can import: the modules beside it, after this package's and Python's own
+    from sagebrush import _start
+    _start.folder_last(None if name == "<string>" else os.path.dirname(os.path.abspath(name)))
     main_mod = types.ModuleType("__main__")
     sys.modules["__main__"] = main_mod
     ns = main_mod.__dict__
