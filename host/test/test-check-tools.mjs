@@ -194,14 +194,14 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   ok(no.every((r) => r.isError) && metas().length === n, "nothing said, or a priority that isn't one: refused", no);
   await end();
   ok((await say({ subject: "Too late" })).isError && metas().length === n && metas().every((e) => e.params.turn_id === metas()[0].params.turn_id), "the turn over: it stays as it was");
-  ok(claudeQuiet.includes("mcp__sagebrush__turn_meta") && H.chats.claude.o.system(A).includes("turn_meta"), "an agent is told to say it, and never asks for leave to");
+  ok(claudeQuiet.includes("mcp__sagebrush_host__turn_meta") && H.chats.claude.o.system(A).includes("turn_meta"), "an agent is told to say it, and never asks for leave to");
 }
 
 // ================= the agent has them
 {
   const words = H.chats.claude.o.system(A);
   ok(words.includes("latex_build builds a .tex") && words.includes("notebook_check runs a notebook"), "an agent is told to look at its work before it says it's done");
-  ok(claudeQuiet.includes("mcp__sagebrush__open") && codexQuiet.some((x) => x.includes("tools.open.")) && !claudeQuiet.some((x) => /latex_build|notebook_check/.test(x)), "showing a file is never asked about; a build and a check are, in a mode that asks", claudeQuiet);
+  ok(claudeQuiet.includes("mcp__sagebrush_host__open") && codexQuiet.some((x) => x.includes("tools.open.")) && !claudeQuiet.some((x) => /latex_build|notebook_check/.test(x)), "showing a file is never asked about; a build and a check are, in a mode that asks", claudeQuiet);
   // (a picture goes to the agent as one, through its own MCP server)
   const p = spawnTracked(process.execPath, [new URL("../src/tools/server.ts", import.meta.url).pathname], { env: { PATH: process.env.PATH, SB_HOST_URL: H.endpoint.url, SB_HOST_TOKEN: H.endpoint.tokenFor(A) }, stdio: ["pipe", "pipe", "inherit"] });
   let out = ""; p.stdout.on("data", (d) => { out += d; });
