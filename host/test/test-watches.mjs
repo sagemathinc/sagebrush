@@ -686,6 +686,8 @@ await part("the assembled host", async () => {
     await H.tools.call(id, "watch", { kind: "time", in_minutes: 0, note: "now" });
     H.watches.tick();
     ok(await until(() => client.notes.some((n) => n.method === "chat.event" && n.params.event.method === "chat.message" && n.params.event.params.author === "host" && /a reminder: "now"/.test(n.params.event.params.text ?? "")), 15_000), "a wake: in the conversation as the host's message");
+    const seen1 = (await H.tools.call(id, "watches", {})).text, cl = await client.call("chat.clear", { conversation: id, stop: true }), seen2 = (await H.tools.call(id, "watches", {})).text;
+    ok(!/before the context was cleared/.test(seen1) && cl.result?.cleared === true && seen2.split("\n").every((l) => l.startsWith("- (set before the context was cleared) ")), "a chat's context cleared: its watches are listed as from before", [seen1, cl, seen2]);
     // (a wake whose turn can't start: in the conversation once, the person told in a notice; never written again)
     const id2 = (await client.call("chat.create", { agent: "claude", title: "w2" })).result.conversation.id;
     const turn = H.chats.claude.turn;

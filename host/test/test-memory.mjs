@@ -237,6 +237,13 @@ for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
     ok(M.shown(M.get(own.id)).scope === "group:[key]" && two.isError && /more than one brief/.test(two.text), "known again: masked again; two briefs shown by one name are read by their ids", two);
   }
   {
+    // (a name that isn't one: the briefs there are, but a private one's name isn't told to an open model)
+    const M = open(join(home, "briefs")), G = M.scopesFor([]), mk = (name, x = {}) => { const r = M.write({ kind: "brief", name, description: `About ${name}`, body: "b", ...x }, P); if (!r.ok) throw new Error(r.why); M.change(r.note.id, { approve: true }, P); };
+    mk("trips"); mk("health", { private: true, scope: "host" }); M.write({ kind: "brief", name: "draft", description: "d", body: "b" }, A);
+    const why = (o) => M.brief("nope", G, { conversation: "c", open: o }).why;
+    ok(/"trips"/.test(why(false)) && /"health"/.test(why(false)) && !/"draft"/.test(why(false)) && /"trips"/.test(why(true)) && !/health/.test(why(true)), "a brief that isn't there: the approved ones are named, to an open model without the private", [why(false), why(true)]);
+  }
+  {
     // (a name is checked as it's kept)
     const M = open(join(home, "later-16"), { known: () => ["abcdefghijklmnop", "SampleXY"] });
     const long = M.write({ kind: "brief", name: "run-ABCDEFGHIJKLMNOP", description: "x" }, A), mixed = M.write({ kind: "brief", name: "run-SampleXY", description: "x" }, A), r = M.write({ kind: "brief", name: "run", description: "x" }, A);
