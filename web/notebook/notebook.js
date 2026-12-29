@@ -2069,7 +2069,7 @@ export function createNotebook(root, opts = {}) {
     const ran = underRun(cell);
     cell.el.classList.remove("queued", "running");
     runOver(cell);
-    cell.kept = null;
+    cell.kept = cell.wasOf = null;
     // (its result: saved soon, also while others still run, though not once for each of many quick ones, nor later than
     //  what is typed waits for)
     if (ran && cell.el.isConnected && !loading && !(timer > 0)) arm(underWayHere() ? RESULTS_WAIT : 500);
@@ -2372,6 +2372,8 @@ export function createNotebook(root, opts = {}) {
       releaseInteract(cell);
       cell.el.classList.remove("running");
     }
+    // (the code the result it still has is from, till this run ends: another one meanwhile doesn't change that)
+    cell.wasOf ??= markBefore || (ranBefore == null ? null : codeMark(ranBefore));
     cell.el.classList.add("queued");
     runBegan(cell);
     setPrompt(cell, "[*]");

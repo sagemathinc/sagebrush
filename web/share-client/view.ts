@@ -451,12 +451,12 @@ async function main() {
     /** the cells whose result is of other code than theirs, with that code's mark: the notebook shows those as stale */
     readonly ranMarks = new Map<string, string>();
     private old: Old;
-    /** what of `doc`, as the notebook here has it now, is so */
+    /** what of `doc`, as the notebook here has it now, is so (a cell whose run has only been asked for has the result from before) */
     private noteOld(doc: any) {
       const live = new Map<string, any>((nb?.cells() ?? []).map((x: any) => [x.id, x]));
       this.old = {};
       for (const x of doc.cells ?? []) {
-        const cell = live.get(x.id), code = x.code ?? "", from = cell?.ranMark || (typeof cell?.ranText === "string" ? codeMark(cell.ranText) : null);
+        const cell = live.get(x.id), code = x.code ?? "", from = cell?.wasOf || cell?.ranMark || (typeof cell?.ranText === "string" ? codeMark(cell.ranText) : null);
         if (cell?.type === "code" && x.outputs?.length && from && from !== codeMark(code)) this.old[x.id] = [from, resultMark(x)];
       }
     }

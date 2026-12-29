@@ -391,7 +391,15 @@ try {
   await until(`!document.querySelectorAll("#nb .cell")[3].matches(".running, .queued, .stale")`, 120000); await sleep(1500); await saved("print(1)");
   await four();
   ok((await stale()) === "00000", "…nor when opened again, nor one run since", await stale());
-  ok(!/ranMark|"ran"/.test(await ev(`JSON.stringify(window.shared.nb.snapshot())`)), "nothing of it is in the notebook");
+  // (changed and run again, and left before the interpreter is there: what it shows is still the old code's)
+  const held = await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(HTMLIFrameElement.prototype, "src", { set() {} });` });
+  await four();
+  await caret(0, 7); await send("Input.insertText", { text: "+1" }); await key("Enter", "Enter", 13, 2); await sleep(300);
+  const waits = await ev(`document.querySelector("#nb .cell").matches(".queued, .running")`) && await saved("print(1+1)");
+  await sleep(1500); await saved("print(1+1)");
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: held.identifier }); await four();
+  ok(waits && (await code())[0] === "print(1+1)" && (await stale()) === "10000", "run again, and the page loaded again before that run began: its old result is still stale", [waits, await stale(), await code()]);
+  ok(!/ranMark|wasOf|"ran"/.test(await ev(`JSON.stringify(window.shared.nb.snapshot())`)), "nothing of it is in the notebook");
   await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Emulation.clearDeviceMetricsOverride");
 
