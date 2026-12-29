@@ -918,7 +918,8 @@ export function createFiles(hooks: TreeHooks) {
       const { sc, y0 } = view();
       if (!sc.clientHeight) return;
       if (topsFor !== rows || topsStale) measureTops();
-      const r = sc.scrollTop > 0 ? rows[rowAt(y0)] : undefined;
+      // In a shared panel the top can be among the chats, well above the first file.
+      const r = sc.scrollTop > 0 && y0 >= 0 ? rows[rowAt(y0)] : undefined;
       if (r) sessionStorage.setItem(FILES_AT_KEY, JSON.stringify({ key: r.key, dy: Math.round(tops[indexOfKey(r.key)] - y0) }));
       else if (!back) sessionStorage.removeItem(FILES_AT_KEY);
     } catch {}
@@ -1899,11 +1900,30 @@ export function createFiles(hooks: TreeHooks) {
       let f = 0;
       const onScroll = () => { if (!f) f = requestAnimationFrame(() => { f = 0; if (rows.length > FULL) paint(); }); };
       scrollEl = null;
-      const sc = scroller();
-      sc.addEventListener("scroll", onScroll, { passive: true });
-      if (typeof ResizeObserver !== "undefined") new ResizeObserver(onScroll).observe(sc);
+      // A short phone scrolls the whole sidebar. When it turns, Files may scroll by itself again.
+      let sc = scroller();
+      const cancelBack = () => { back = null; };
+      const events = ["wheel", "touchstart", "pointerdown", "keydown"];
+      const listen = () => {
+        sc.addEventListener("scroll", onScroll, { passive: true });
+        for (const t of events) sc.addEventListener(t, cancelBack, { capture: true, passive: true });
+      };
+      listen();
+      if (typeof ResizeObserver !== "undefined") {
+        const resize = new ResizeObserver(() => {
+          scrollEl = null;
+          const next = scroller();
+          if (next !== sc) {
+            sc.removeEventListener("scroll", onScroll);
+            for (const t of events) sc.removeEventListener(t, cancelBack, true);
+            if (sc !== container) resize.unobserve(sc);
+            sc = next; listen(); resize.observe(sc);
+          }
+          onScroll();
+        });
+        resize.observe(container); resize.observe(sc);
+      }
       try { const v = JSON.parse(sessionStorage.getItem(FILES_AT_KEY) ?? "null"); if (typeof v?.key === "string" && Number.isFinite(v.dy)) back = { key: v.key, dy: v.dy, until: Date.now() + 30_000 }; } catch {}
-      for (const t of ["wheel", "touchstart", "pointerdown", "keydown"]) sc.addEventListener(t, () => { back = null; }, { capture: true, passive: true });
       window.addEventListener("pagehide", keepAt);
     }
     // (this computer's network back: each place that was offline tried; in the background, once the page is looked at)
