@@ -181,13 +181,18 @@ export class Pool {
 
     if (info.status === "rejected") {
       const k = name ?? (okAt ? "unknown" : "guess"), until = Math.max(now + 60_000, okAt ? at * 1000 : now + FIVE_HOURS_MS);
-      limited[k] = k === "unknown" ? Math.max(until, limited[k] ?? 0) : until;
-      if (okAt && at * 1000 > now) told.add(k); else told.delete(k);
+      // (a guess is for want of anything said: none beside a limit whose reset was)
+      if (k !== "guess" || !Object.keys(limited).some((x) => told.has(x) && limited[x] > now)) {
+        limited[k] = k === "unknown" ? Math.max(until, limited[k] ?? 0) : until;
+        if (okAt && at * 1000 > now) { told.add(k); free("guess"); } else told.delete(k);
+      }
       if (name && okAt) put(name, { utilization: 1, resets_at: at });
     } else if (name) {
       if (/^allowed/.test(String(info.status))) {
+        // (the last window known to be refused, or the 5 hours: what was guessed goes with it)
+        const was = !!limited[name];
         free(name);
-        if (name === "five_hour") free("guess");
+        if (name === "five_hour" || (was && Object.keys(limited).every((k) => k === "guess"))) free("guess");
       }
       const old = get(name);
       if (u !== undefined && okAt) put(name, { utilization: u, resets_at: at });
