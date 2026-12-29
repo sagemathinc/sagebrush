@@ -703,11 +703,13 @@ try {
   const side2 = await seen(N, `/Ben/.test(document.querySelector("#acctslot").innerText)`, 6000);
   await N.go("&board");
   ok(side2, "…and the side of that page names them then, not Sign in", { said, side: await N.ev(`document.querySelector("#acctslot").innerText`) });
-  ok(asks2 && there2 && N.loads === n7 + 2 && await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000), "the board's own address, signed out: it asks to sign in, and is there once somebody has (the page loads once more, with that account's chats)", { said, asks2, there2, loads: N.loads - n7 });
+  // (the board may be there a moment before the page loads again)
+  const loaded = async (n) => { for (let i = 0; i < 100 && N.loads < n; i++) await sleep(100); await sleep(500); return N.loads === n; };
+  ok(asks2 && there2 && await loaded(n7 + 2) && await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000), "the board's own address, signed out: it asks to sign in, and is there once somebody has (the page loads once more, with that account's chats)", { said, asks2, there2, loads: N.loads - n7 });
   // (…also when it's another account than the last)
   who = null; await N.go("&board"); await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000); await sleep(700);
   const n8 = N.loads; who = "acct-1"; await P.go("&home");
-  ok(await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000) && N.loads === n8 + 1, "…and that one's, when it is another account that signs in", { said, loads: N.loads - n8, on: await N.ev(`document.body.className + " " + location.search + " " + document.querySelector("#board-page")?.innerText.slice(0, 80)`) });
+  ok(await loaded(n8 + 1) && await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000), "…and that one's, when it is another account that signs in", { said, loads: N.loads - n8, on: await N.ev(`document.body.className + " " + location.search + " " + document.querySelector("#board-page")?.innerText.slice(0, 80)`) });
   // (…or here, as this tab is looked at)
   who = null; await N.go("&board"); await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000);
   who = "acct-2"; await N.look();

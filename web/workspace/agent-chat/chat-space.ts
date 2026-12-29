@@ -12,6 +12,8 @@ import { accountsEver, signedInHere } from "../signed-in";
 export const OF_KEY = "sagebrush-agents-chats-of";
 const get = (k: string): string | null => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } };
 const some = (k: string): boolean => { try { return JSON.parse(get(k) ?? "null")?.threads?.length > 0; } catch { return false; } };
+/** …more than the empty chat a page always has, which nobody misses */
+const real = (k: string): boolean => { try { return !!JSON.parse(get(k) ?? "null")?.threads?.some((t: { title?: unknown }) => t.title !== "New chat"); } catch { return false; } };
 const INDEX = "sagebrush-agents-index-v1", CLASSIC = "sagebrush-agents-preview-v1";
 const whose = (): string => { const n = accountsEver().length; return n > 1 ? "*" : n || some(INDEX) || some(CLASSIC) ? "?" : ""; };
 /** (not said yet, or a full storage refused it: as it would be said now) */
@@ -43,10 +45,10 @@ export function inDoubt(at: number, space: string): boolean {
  *  that were ever made here are shown, for it can't be told whose they are. */
 export function shutHere(): "" | "account" | "out" | "all" {
   const f = first(), who = signedInHere() ?? "", index = INDEX;
-  if (who) return some(`${index}@out`) || (f.of === "" && some(index)) ? "out" : "";
+  if (who) return real(`${index}@out`) || (f.of === "" && real(index)) ? "out" : "";
   if (f.of === "*") return some(index) ? "all" : "";
-  if (f.of && some(index) && spaceNow()) return "account";
-  try { return Object.keys(localStorage).some((k) => k.startsWith(`${index}@`) && k !== `${index}@out` && some(k)) ? "account" : ""; } catch { return ""; }
+  if (f.of && real(index) && spaceNow()) return "account";
+  try { return Object.keys(localStorage).some((k) => k.startsWith(`${index}@`) && k !== `${index}@out` && real(k)) ? "account" : ""; } catch { return ""; }
 }
 /** Whether whoever is signed in is to be asked if the first store's chats are theirs. */
 export const askWhose = (): boolean => first().of === "?" && !!signedInHere();
