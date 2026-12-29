@@ -67,6 +67,8 @@ async function walk(W, HT) {
       await seen(`!!document.querySelector("dialog[open] .sb-yes")`, 15000); await P.ev(`(document.querySelector("dialog[open] .sb-yes")?.click(), true)`);
       if (!(await seen(`!!document.querySelector("#threads .thost .conn.on")`, 20000))) throw new Error("not paired: " + await P.ev("document.body.innerText.slice(0, 300)"));
     } finally { paired(); }
+    // (made as the page would: once it has asked the host for something itself, a moment after it's connected)
+    for (const t = Date.now(); !ctx0 && Date.now() - t < 20_000; ) await sleep(50);
     chat ??= call0.call(table, "chat.create", { agent: "claude", title: "harbor" }, ctx0).then((r) => r.result.conversation.id);
     const its = `document.querySelector('#threads .thread[data-thread="${await chat}"]')`;
     await P.send("Emulation.setDeviceMetricsOverride", { width: W, height: HT, deviceScaleFactor: 1, mobile: W < 600 });
