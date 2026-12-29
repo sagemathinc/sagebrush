@@ -465,6 +465,12 @@ try {
     before["board.post"] = (raw) => { if (!("for" in raw)) posted++; return old(raw); }; before["messages.list"] = () => { delete before["messages.list"]; names("elm", "maple"); };
     await press("Post", FORM + " .acts");
     ok("B-whom-older", await has(SAY, /you chose as @maple is called @elm now, and @maple is another one/, 5000) && !posted && (await sum(FORM)) === "For @elm on lab box" && (await val(WORDS)) === "Water the plants.", "an older host: refused by the page, which asks for the names just before", [await text(SAY), posted, await sum(FORM)]);
+    // (renamed, and shown so, while that host's first answer is on its way: the names it would get are the ones compared)
+    before["board.post"] = async (raw) => { if (!("for" in raw)) { posted++; return; } names("oak", "elm"); await has(FORM + " .whom summary", /@oak/, 5000); return old(raw); };
+    await press("Post", FORM + " .acts");
+    ok("B-whom-older-between", await has(SAY, /you chose as @elm is called @oak now, and @elm is another one/, 8000) && !posted && (await sum(FORM)) === "For @oak on lab box" && !(await made("For the second")).length, "…also where the form had the new name before the answer came: never the name of before, which is another's", [await text(SAY), posted, await sum(FORM)]);
+    before["board.post"] = (raw) => { if (!("for" in raw)) posted++; return old(raw); }; names("elm", "maple");
+    await seen(`/For @elm on/.test(document.querySelector(${JSON.stringify(FORM + " .whom summary")})?.textContent ?? "")`, 5000);
     await press("Post", FORM + " .acts"); await has(MAIN, /You · instruction · @elm/, 5000);
     { const [t] = await made("For the second"), x = t && (await read(t.id))[0]; ok("B-whom-older-posted", posted === 1 && x?.for?.join() === one.id, "…and posted once they agree", [posted, x]); if (t) await verb(c1, "board.done", { thread: t.id, done: true }); }
     delete before["board.post"]; delete before["board.reach"];

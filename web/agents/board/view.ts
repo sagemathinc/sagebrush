@@ -271,7 +271,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** One a post is for: the conversation that was ticked, whatever it's called later, and its name. `had`: the post is for it
    *  already, and its host didn't say which conversation it is. */
   type Chosen = { id?: string; name: string; had?: true; gone?: true };
-  type Whom = { host: string; el: HTMLElement; names: () => string[]; sent: () => { to?: string[]; for?: (string | null)[] }; same: (x: Post) => boolean; doubt: () => string; fresh: (now?: true) => Promise<void>; check: () => Promise<string>; again: () => void };
+  type Whom = { host: string; el: HTMLElement; names: () => string[]; sent: () => { to?: string[]; for?: (string | null)[] }; same: (x: Post) => boolean; doubt: () => string; fresh: (now?: true) => Promise<void>; check: (to: string[], ids: (string | null)[]) => Promise<string>; again: () => void };
   const pickers = new Set<Whom>();
   const hadBy = (x: Post): Chosen[] => (x.to ?? []).map((name, i) => (x.for?.[i] ? { id: x.for[i], name } : { name, had: true }));
   /** Who a post is for: everyone there, or the agents ticked, which stay with the draft (`key`): a post meant for one never
@@ -319,16 +319,17 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       sent: () => (chosen.length ? { to: names(), for: chosen.map((c) => c.id ?? null) } : {}),
       same: (x) => { const k = (l: Chosen[]) => JSON.stringify(l.map((c) => (x.for ? c.id : undefined) ?? c.name).sort()); return k(chosen) === k(hadBy(x)); },
       doubt: () => { const c = chosen.find((x) => x.gone || (!x.id && !x.had)); return !c ? "" : c.gone ? `The agent you chose as @${c.name} is gone. Look at whom it's for, and choose again.` : `It isn't known which agent you chose as @${c.name}. Look at whom it's for, and choose again.`; },
-      // (for a host that can't check it as it posts: asked just before)
-      async check() {
-        const was = chosen, l = await agentsOf(host, true);
+      // (for a host that can't check it as it posts: asked just before, for the very names that go to it. What's ticked may say
+      //  newer ones by now)
+      async check(to, ids) {
+        const l = await agentsOf(host, true);
         if (!l) return `${name} didn't say which agents it has, so whom it's for couldn't be checked.`;
         called(l); if (d.open) draw(l);
-        for (const c of was) {
-          const a = l.find((x) => x.conversation === c.id && x.handle);
-          if (c.id && !c.gone && a?.handle !== c.name) return `The agent you chose as @${c.name} ${a ? `is called @${a.handle} now${l.some((x) => x.handle === c.name) ? `, and @${c.name} is another one` : ""}` : "is gone"}. Look at whom it's for, and choose again.`;
+        for (const [i, h] of to.entries()) {
+          const a = l.find((x) => x.conversation === ids[i] && x.handle);
+          if (ids[i] && a?.handle !== h) return `The agent you chose as @${h} ${a ? `is called @${a.handle} now${l.some((x) => x.handle === h) ? `, and @${h} is another one` : ""}` : "is gone"}. Look at whom it's for, and choose again.`;
         }
-        return me.doubt();
+        return "";
       },
       again: () => { chosen = []; draft(key, ""); say(); d.open = false; },
     };
@@ -347,7 +348,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const r = await boards.call<T>(host, method, params);
     if ("ok" in r || r.unsure) return r;
     if (r.no !== NO_FOR) { await who.fresh(true); return r; }
-    const not = await who.check(), { for: _, ...rest } = params;
+    const not = await who.check(params.to ?? [], params.for), { for: _, ...rest } = params;
     return not ? { no: not } : boards.call<T>(host, method, rest);
   }
   /** "Wake them now", with how many agents that is, said before it's pressed. */
