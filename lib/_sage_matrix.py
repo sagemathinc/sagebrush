@@ -6948,22 +6948,24 @@ def matrix(*args, **kwds):
         if ring is None:
             return A
         return matrix(ring, [list(r) for r in A.rows()])
-    if not (args and args[0] in (sa.ZZ, sa.QQ)):
-        # (a matrix over ZZ or QQ doesn't need this module and those that it loads)
-        import _sage_ffmat
-    if args and args[0] not in (sa.ZZ, sa.QQ) and _sage_ffmat._is_ff(args[0]):
-        return _sage_ffmat.matrix(*args, **kwds)
-    if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
-        # (one row, over the vector's ring)
-        return _sage_ffmat.FFMatrix(args[0].base_ring(), [args[0]._e])
-    if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFMatrix):
-        a = args[0]
-        return _sage_ffmat.FFMatrix(a.base_ring(), a._rows, a.ncols())
-    if args and _is_padic(args[0]):
-        import _sage_padic
-        return _sage_padic.padic_matrix(*args)
-    if args and (_is_SR(args[0]) or args[0] in (sa.ZZ, sa.QQ)):
+    if args and args[0] in (sa.ZZ, sa.QQ):
+        # (these don't need _sage_ffmat and the modules that it loads; where base is None below, it is there)
         base, args = args[0], args[1:]
+    else:
+        import _sage_ffmat
+        if args and _sage_ffmat._is_ff(args[0]):
+            return _sage_ffmat.matrix(*args, **kwds)
+        if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFVector):
+            # (one row, over the vector's ring)
+            return _sage_ffmat.FFMatrix(args[0].base_ring(), [args[0]._e])
+        if len(args) == 1 and isinstance(args[0], _sage_ffmat.FFMatrix):
+            a = args[0]
+            return _sage_ffmat.FFMatrix(a.base_ring(), a._rows, a.ncols())
+        if args and _is_padic(args[0]):
+            import _sage_padic
+            return _sage_padic.padic_matrix(*args)
+        if args and _is_SR(args[0]):
+            base, args = args[0], args[1:]
     if base is None and args and not isinstance(args[0], (list, tuple, range)) and _is_parent(args[0]):
         # a ring this function does not know: never iterated (Zp's K[0],
         # K[1], ... would build polynomial rings forever)

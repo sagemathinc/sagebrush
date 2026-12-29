@@ -44,3 +44,16 @@ print(matrix(SR, [[x]]).smith_form(), matrix(SR, 1, 2).smith_form())
 A = matrix(GF(5), 2, [2, 0, 0, 2]); v = vector(ZZ, [1, 3]); print(A.maxspin(v), v * A == 2 * vector(GF(5), [1, 3]))
 A = matrix(GF(5), 2, [0, 1, 2, 0]); v = vector(ZZ, [5, 0]); print(A.maxspin(v), vector(GF(5), [5, 0]) == 0, A.maxspin(vector(ZZ, [6, 0])))
 A = matrix(GF(9, 'a'), 2, [2, 0, 0, 2]); v = vector(ZZ, [1, 2]); print(A.maxspin(v), v * A == 2 * vector(GF(9, 'a'), [1, 2]))
+# matrix(R) and matrix(R, one argument) over ZZ and QQ
+print(matrix(QQ).dimensions(), matrix(ZZ).dimensions(), matrix(QQ).base_ring(), matrix(ZZ).base_ring())
+D = [[], (), [[]], {}, 0, 2, 4/2, [1, 2], [[1, 2], [3, 4]], range(3), {(0, 1): 2}, vector(ZZ, [1, 2]), vector(SR, [1, 2]), vector(RDF, [1, 2]), [vector([1, 2]), vector([3, 4])]]
+D += [matrix(ZZ, 1, 2, [1, 2]), matrix(QQ, 1, 2, [1, 2]), matrix(SR, 1, 2, [1, 2]), matrix(RDF, 1, 2, [1, 2]), matrix(ZZ, 0, 3), matrix(GF(5), 0, 3), graphs.PathGraph(2)]
+for R in (ZZ, QQ):
+    for a in D + [(i for i in [1, 2])]:
+        M = matrix(R, a); print(M.dimensions(), M.list(), M.base_ring() is R, end='; ')
+    print()
+for a in (vector(QQ, [1/2, 2]), {(1, 1): 1/2}, vector(GF(5), [1, 2]), [vector(GF(5), [1, 2])], matrix(GF(5), 1, 2, [1, 2])): M = matrix(QQ, a); print(M.dimensions(), M.list(), M.base_ring())
+for R, a in [(ZZ, vector(QQ, [1/2, 2])), (ZZ, {(1, 1): 1/2})] + [(R, a) for R in (ZZ, QQ) for a in (1/2, 1.5, x, lambda i, j: i + j, '12')]:
+    try: print(matrix(R, a))
+    except TypeError: print('TypeError', end=' ')
+print()
