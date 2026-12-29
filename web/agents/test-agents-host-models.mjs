@@ -40,7 +40,7 @@ process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 // (what the test does before one of the page's calls is answered, with the host's verbs; what it gives is the answer)
 const before = {}, call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { const a = await before[name]?.(raw, this); return a ?? call0.call(this, name, raw, ctx); };
+VerbTable.prototype.call = async function (name, raw, ctx) { const a = await before[name]?.(raw, this, ctx); return a ?? call0.call(this, name, raw, ctx); };
 // (a stand-in for OpenRouter as the host calls it, and for a server of the person's own)
 const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), asked = [];
 let left = 1.5, keysAsked = 0, deaf = false, spent = "";
@@ -253,6 +253,8 @@ try {
   ok("O-credit-back", await has(S, /tiny\/agent-1b[^]*\$0\.50 left of \$2/), "and the first again: not what it was before", await text(S));
   await row("Agent", "claude"); await sleep(1000); left = 0.25; await row("Agent", "open");
   ok("O-credit-agent", await has(S, /tiny\/agent-1b[^]*\$0\.25 left of \$2/), "an open model instead of another agent: what's left now", await text(S));
+  // (a host from before `keyOf`: all it says but that)
+  const older = before["models.list"] = async (raw, verbs, ctx) => { const a = await call0.call(verbs, "models.list", raw, ctx); return a.result ? { result: { ...a.result, keyOf: undefined } } : a; };
   H.models.remove(second); await button("Cancel"); await settings(); await seen(`!document.querySelector("dialog.host-chat-dlg").innerText.includes("Agent 2B") && ![...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(second)})`);
 
   // ---- the key there is, in the picker
@@ -269,9 +271,8 @@ try {
   ok("O-there-deaf", await has(dlg + ".om-host-keys", /left of \$2 on this key · OpenRouter didn't answer now: as of .*\d:\d\d/), "OpenRouter doesn't answer: when the figure is from", await text(dlg)); deaf = false; await leave();
   // (a host's program that can: what it's asked, and the field only for another key)
   const KEY3 = "sk-or-v1-" + "e5f6a7b8".repeat(8), third = H.models.add({ provider: "openrouter", model: "tiny/agent-3b", name: "Agent 3B", key: KEY3 }).id, adds = [];
-  before["models.list"] = (raw) => ({ result: { models: H.models.list(), strict: false, keyOf: true } });
-  before["models.add"] = (raw) => { adds.push(raw); return { result: { model: H.models.add({ ...raw, key: raw.key ?? (raw.keyOf ? H.models.get(raw.keyOf).key : undefined) }) } }; };
-  await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(third)})`); await again1();
+  delete before["models.list"]; before["models.add"] = (raw) => { adds.push(raw); };
+  await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(third)})`); await has(S, /asked just now/); await again1();
   ok("O-lends", !(await field()) && await ev(`document.querySelectorAll(".om-dlg .om-host-key").length === 2 && document.querySelectorAll(".om-dlg .om-host-key input:checked").length === 1`) && await has(dlg + ".om-host-keys", /ending in 3d4 [^]* for [^]*ending in 7b8 [^]* for Agent 3B/), "several keys: each with the models that use it, no empty field", await text(dlg));
   await shot("key-two"); await shot("key-two-phone", 390, 780, true); await wide();
   await mouse(dlg + ".om-host-key:nth-child(2) input"); await choose("tiny/agent-1b"); await pick(dlg + ".om-use"); await seen(`!!document.querySelector("dialog.host-chat-dlg")`);
@@ -302,7 +303,7 @@ try {
   const first = await ev(`(() => { const x = document.querySelector(".om-dlg .om-item"); x.scrollIntoView({ block: "nearest" }); const r = x.getBoundingClientRect(); return { keys: document.querySelectorAll(".om-dlg .om-host-key").length, top: r.top, bottom: r.bottom, hit: x.contains(document.elementFromPoint(r.x + 40, r.y + 10)) }; })()`);
   ok("O-many-keys", first.keys === 11 && first.bottom <= 780 && first.hit, "eleven keys on a phone: the models are still within reach", first); await shot("key-many-phone", 390, 780, true); await wide(); await leave();
   for (const x of [...many, fourth]) H.models.remove(x);
-  delete before["models.list"]; delete before["models.add"]; H.models.remove(third);
+  delete before["models.add"]; before["models.list"] = older; H.models.remove(third);
   await button("Cancel"); await settings(); await seen(`![...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(third)})`);
 
   // ---- a free one is asked about; one removed
