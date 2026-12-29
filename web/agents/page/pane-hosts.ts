@@ -89,6 +89,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     // (the next UI: the notebook page's toolbar above it, its line saying where it runs and whether it's saved)
     let chrome: NotebookChrome | null = null;
     const path = a.path, ws = workspace;
+    bh?.shares(() => chrome?.share());
     const extras: NotebookExtras = bh ? {
       reactive: true,
       cloud: cloudVersions,

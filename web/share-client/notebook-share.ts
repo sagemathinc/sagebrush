@@ -35,7 +35,7 @@ export interface ShareNotebookHost {
 const HTML = `<form method="dialog" class="sharetop"><b id="sharetitle">Share</b><button aria-label="Close">✕</button></form>
 <div id="shareup">
 <p class="note" id="shareelsewhere" hidden>This site can't publish. Open the notebook on <a class="learn" href="https://sagebrush.space/" target="_blank" rel="noopener">sagebrush.space</a> and sign in to publish it there.</p>
-<div id="sharesignin" hidden><a class="btn" id="signin" href="#">Sign in</a></div>
+<div id="sharesignin" hidden><p class="note">Sharing publishes a copy, with a link anyone can open. The notebook itself stays here.</p><a class="btn" id="signin" href="#">Sign in</a></div>
 <p class="note" id="shareunreachable" hidden>Sagebrush couldn't reach its server to check your sign-in. Open Share again in a moment.</p>
 <div id="shareform" hidden>
 <div class="sharecard" id="sharecard" hidden>

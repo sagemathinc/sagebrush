@@ -61,6 +61,12 @@ try {
   await make("/First.ipynb", doc(`print(open("data.csv").read())`));
   await make("/Second.ipynb", doc("x = 1"));
   await show(P, "First.ipynb");
+  const head = await P.ev(`(() => { const h = document.querySelector("#artifacts .pane-host:not([hidden])"), b = [...h.querySelectorAll(".place-head button")].filter((x) => x.offsetWidth).map((x) => x.textContent); return { b, copy: !!document.querySelector('[data-f="copyaddr"]') }; })()`);
+  await P.ev(`(document.querySelector("#artifacts .pane-host:not([hidden]) .place-share")?.click(), true)`);
+  await P.until(`${text("#sharechecking")} && ${DLG}.querySelector("#sharechecking").dataset.state === "done"`, 20000).catch(() => {});
+  ok("SA-head", head.b.includes("Share") && !head.b.includes("Copy address") && head.copy && (await P.ev(`!!${DLG}?.open`)), "Share is in the notebook's head and opens the window; Copy address is in its File menu", head);
+  ok("SA-says", /Sharing publishes a copy, with a link anyone can open\. The notebook itself stays here\./.test(await P.ev(`${DLG}.innerText`)), "signed out, the window says what sharing does", await P.ev(`${DLG}.innerText`));
+  await close(P);
   await share(P);
   ok("SA-signed-out", /Sign in to publish/.test(await P.ev(text("#sharechecking"))) && (await P.ev(`decodeURIComponent(${DLG}.querySelector("#signin").getAttribute("href"))`)).startsWith("/auth/login?return=/agents/") && (await P.ev(`${DLG}.querySelector("#shareform").hidden`)), "signed out: it says to sign in, which comes back here", await P.ev(`${DLG}.innerText`));
 
