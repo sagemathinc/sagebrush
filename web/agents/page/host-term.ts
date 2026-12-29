@@ -235,10 +235,16 @@ class Session {
     this.term = this.view.term;
     this.ahead = k.predictor(this.term, { rtt: () => this.client?.trip?.ms });
     this.term.textarea?.addEventListener("focus", () => this.sized(true));
-    const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus());
-    if (keys) this.box.after(keys);
+    const keys = k.extraKeysRow("ht-keys", (d) => this.type(new TextEncoder().encode(d)), () => this.term?.focus(), {
+      above: this.box,
+      // (what can't go now stays in the field)
+      paste: (t) => { if (!this.term || this.over || this.ending || this.held || this.unsure) return false; this.term.paste(t); return true; },
+    });
+    if (keys) { this.box.after(keys); this.closePaste = () => keys.closePaste?.(); }
     this.linkChanged();
   }
+  /** the field for pasting (term/xterm-view.ts), emptied and closed */
+  closePaste = () => {};
   private focused() { return document.hasFocus() && !!this.term?.textarea && document.activeElement === this.term.textarea; }
   private size() { const t = this.term!; return { cols: Math.max(10, Math.min(500, t.cols)), rows: Math.max(3, Math.min(200, t.rows)) }; }
   /** Tell the host its size here; `use`: the person is in it now, so it's this page's. */
@@ -478,6 +484,7 @@ class Session {
   private end(words: string, again: string | null) {
     if (this.over) return;
     this.over = true; this.again = again;
+    this.closePaste();
     this.ahead?.clear();
     if (!this.maybe) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
@@ -532,6 +539,7 @@ class Session {
     const c = back ? null : this.client;
     if (!this.over && c) void c.call(stop ? "term.end" : "term.close", { id: this.id, ...(stop && this.run ? { run: this.run } : {}) }, ANSWER_MS).then((r) => { if (stop && !r.result) toast(`${this.record.name} didn't answer: the sign-in may go on there, 10 minutes at most.`, 5000); });
     this.over = true;
+    this.closePaste();
     if (!back) this.forget();
     clearTimeout(this.retry); clearTimeout(this.hold);
     this.off();
@@ -648,6 +656,7 @@ function makeDock() {
       const on = s === shown;
       if (s.tab.textContent !== s.name) s.tab.textContent = s.name;
       s.tab.setAttribute("role", "tab"); s.tab.setAttribute("aria-selected", String(on)); s.box.hidden = !on;
+      if (s instanceof Session && (!on || root.hidden)) s.closePaste();
       if (s instanceof Own) { const up = on && !root.hidden; s.tab.hidden = !s.listed; if (!up) s.giveBack?.(); s.box.toggleAttribute("inert", !up); if (up) s.tab.classList.remove("asks"); s.o.shown?.(up); }
     }
     // (nothing to choose for the page's own; its room is kept)
