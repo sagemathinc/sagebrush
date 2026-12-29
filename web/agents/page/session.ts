@@ -10,6 +10,7 @@ import { renderSidebar } from "./sidebar";
 import { hooks } from "./hooks";
 import { linuxOpen, STORE, agentCellsByPath, demoStill, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
+import { zoneHere } from "../../workspace/person-time";
 import { over } from "./left";
 import { fileMode } from "./home";
 import { closedElsewhere } from "./pane";
@@ -105,7 +106,8 @@ export const session = new ChatSession({
   remote: (t) => hostAgents?.remote(t) ?? null,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
   // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
-  demo: (prompt, emit, chat, opened, by) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened, by) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat) : startFakeTurn(prompt, emit, speed())),
+  zone: zoneHere,
+  demo: (prompt, emit, chat, opened, by, zone) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened, by, zone) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat, zone) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
   elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
   cutOff: (turn) => !!chatStore?.cutOff.has(turn),

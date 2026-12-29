@@ -187,14 +187,17 @@ const WORKER = ${JSON.stringify(`(${guest})();`)};
 F.net = []; F.dials = 0;
 // (the disks as the SDK keeps them: a database in IndexedDB, or a folder in the browser's file storage)
 export async function dataDiskInfo({ name, backend }) {
-  if (backend === "idb") return { backend, exists: (await indexedDB.databases()).some((d) => d.name === "kwdisk:" + name + "-v1") };
+  if (backend === "idb") { if (globalThis.__noInfo) throw new Error("no answer"); const exists = (await indexedDB.databases()).some((d) => d.name === "kwdisk:" + name + "-v1"); return { backend, exists, complete: exists && !globalThis.__half }; }
   try { await (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).getDirectoryHandle(name + "-v1"); return { backend, exists: true, complete: true }; } catch { return { backend, exists: false }; }
 }
 export const opfsAvailable = async () => !globalThis.__noFiles;
+// (one that can't be opened, or not written: the SDK throws nothing, and Linux runs on an empty disk in memory. Its state says so,
+//  while sync() says true: so did 0.3.0-261211-8c60aa6 in Chrome with the storage full, refused to its worker, or held by another)
+const refused = (backend) => globalThis.__otherVersion ? 'the saved data disk is "x", this page expects "y"; it was left untouched' : (backend === "opfs" ? globalThis.__noWorkerFiles : globalThis.__noWorkerIdb) ? "refused" : "";
 async function openDisk({ name, mode, backend }) {
   if (mode !== "persistent") throw new Error("only a disk that is kept");
+  if (refused(backend)) return null;
   if (backend === "opfs") {
-    if (globalThis.__noWorkerFiles) throw Object.assign(new Error("OPFS is refused here"), { name: "OpfsUnavailableError" });
     await (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk", { create: true })).getDirectoryHandle(name + "-v1", { create: true });
     return null;
   }
@@ -211,7 +214,7 @@ export async function createKernel(opts) {
   // (a start the test holds back until it says)
   if (globalThis.__holdKernel) await globalThis.__holdKernel;
   F.opts = JSON.parse(JSON.stringify(opts));
-  const db = await openDisk(opts.disks[0]);
+  const db = await openDisk(opts.disks[0]), why = refused(opts.disks[0].backend);
   if (!globalThis.__noWorker) {
     const url = URL.createObjectURL(new Blob([WORKER], { type: "text/javascript" })), w = new Worker(url);
     w.onmessage = (e) => F.net.push(e.data);
@@ -220,6 +223,7 @@ export async function createKernel(opts) {
   }
   return held("kernel", {
     memoryMiB: globalThis.__gives ?? opts.memoryMiB,
+    disks: [{ index: 0, kind: "data", persistent: !why, ...(why ? { notice: why + "; this tab's /data is a fresh disk in memory (changes are not saved)" } : { backend: opts.disks[0].backend }) }],
     async exec(cmd, args = [], o = {}) {
       const s = [cmd, ...args].join(" ");
       // (the loop that writes to the disk: it runs for as long as Linux does)
@@ -1551,6 +1555,7 @@ try {
     ok(/doesn't open its private storage now/.test(JSON.stringify(await outcome(133))) && await evalIn(N.X, "__fake.kernels ?? 0") === 0, "  ...the file storage can't be opened just now: said, and no new, empty disk is made in its place", [JSON.stringify(await outcome(133)), await kept(N.X)]);
     N = await started(134, "globalThis.__noWorkerFiles = true"); await until(() => finished(134));
     ok(/doesn't open its private storage now/.test(JSON.stringify(await outcome(134))) && JSON.parse(await kept(N.X))[2] === 0, "  ...nor where only Linux's worker isn't let use it");
+    ok(await evalIn(N.X, "__fake.kernels === 1 && __fake.stops === 1"), "  ...and the Linux that started on an empty disk in memory is ended", await evalIn(N.X, "JSON.stringify([__fake.kernels, __fake.stops ?? 0])"));
     await wipe(N.X);
     N = await started(135, "globalThis.__noFiles = true"); await until(() => steerOn(135));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "a browser with no file storage: IndexedDB, and not a word about it", await kept(N.X));
@@ -1580,7 +1585,7 @@ try {
     ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,1,0,false]", "  ...it can't be looked at: in doubt, the disk stays in use", [await kept(N.X), await looks()]);
     await unmarked();
     N = await started(149, `${PHONE}; globalThis.__noWorkerFiles = true;`); await until(() => steerOn(149));
-    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,3,1,false]", "  ...nobody used it, but the file storage is refused to Linux's worker: it's opened again, and nothing is said of a new one", [await kept(N.X), await looks()]);
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,3,2,false]", "  ...nobody used it, but the file storage is refused to Linux's worker: it's opened again, and nothing is said of a new one", [await kept(N.X), await looks()]);
     await unmarked();
     N = await started(150, `${PHONE}; globalThis.__noStop = true;`); await until(() => finished(150));
     ok(/couldn't be ended/.test(JSON.stringify(await outcome(150))) && await evalIn(N.X, "__fake.kernels") === 1 && JSON.parse(await kept(N.X))[3] === 0, "  ...looked at, and that Linux can't be ended: said, and no other is started", [await outcome(150), await kept(N.X)]);
@@ -1598,6 +1603,36 @@ try {
     ok(both[0] === '{"id":1,"ok":false,"why":"earlier"}' && both[1] === '["codex while one runs"]' && both[2] === '["opfs","persistent",1,1]', "  ...signed out there: taken off the new disk, and never said to be done while the earlier one is kept", both);
     await old(N.X, "deleteDatabase(name)");
     ok(await signOut(2) === '{"id":2,"ok":true}', "  ...without an earlier one: done");
+    // (a disk the browser doesn't let Linux open or write: the SDK says nothing of it, but in its disk's state)
+    const marks = () => evalIn(N.X, `Object.keys(localStorage).filter((k) => /^lf-(chat|used|disk)-/.test(k)).map((k) => k.slice(3, 7)).sort().join()`);
+    const failed = async (id, re) => re.test(JSON.stringify(await outcome(id))) && await evalIn(N.X, "__fake.kernels === (__fake.stops ?? 0)");
+    const UNOPENED = /doesn't open its private storage now/;
+    await wipe(N.X); await unmarked();
+    N = await started(151, "globalThis.__noFiles = true"); await until(() => steerOn(151)); await unmarked();
+    N = await started(152, `${PHONE}; globalThis.__noWorkerIdb = true;`); await until(() => finished(152));
+    ok(await failed(152, UNOPENED) && await marks() === "" && await looks() === "[0,1,1,false]" && JSON.parse(await kept(N.X)).slice(2).join() === "1,0", "a phone's earlier disk that can't be opened: said, never taken for one that nobody used, nothing marked, and no new one made", [await outcome(152), await marks(), await looks(), await kept(N.X)]);
+    N = await started(153, `${PHONE}; globalThis.__onDisk = "./notes.txt\\n";`); await until(() => steerOn(153));
+    ok(await kept(N.X) === '["idb","persistent",1,0]' && await looks() === "[1,1,0,false]", "  ...the next time, that one", [await kept(N.X), await looks()]);
+    N = await started(154, "globalThis.__noFiles = globalThis.__noWorkerIdb = true"); await until(() => finished(154));
+    ok(await failed(154, UNOPENED), "  ...on a computer: said too, and nobody goes on without it", await outcome(154));
+    N = await started(155, "globalThis.__noFiles = globalThis.__otherVersion = true"); await until(() => finished(155));
+    ok(await failed(155, /disk is from another version of this page/), "  ...it's of another version: said as that", await outcome(155));
+    await wipe(N.X); await unmarked();
+    N = await started(156, "globalThis.__noFiles = globalThis.__noWorkerIdb = globalThis.__noInfo = true"); await until(() => finished(156));
+    ok(await failed(156, UNOPENED), "  ...no answer to whether there is one: as if there were", await outcome(156));
+    const FULL = "globalThis.__noWorkerFiles = globalThis.__noWorkerIdb = true", GONE = "is gone once this page is closed or loaded again";
+    N = await started(157, FULL); await until(() => steerOn(157));
+    const words = async () => [(await evalIn(N.X, `(globalThis.__wrote ?? "").replace(/\\s+/g, " ")`)).includes(GONE), await ev(`__h.log.some((m) => m.status?.text?.includes(${JSON.stringify(GONE)}))`), await ev(`JSON.stringify(__h.log.filter((m) => m.lasts))`)].join();
+    ok(await words() === 'true,true,[{"lasts":{"on":false}}]' && await evalIn(N.X, "JSON.stringify([__fake.kernels, __fake.stops])") === "[2,1]", "no disk yet, and the browser keeps none (its storage is full): Linux runs, and the terminal and the page say that it's gone with the page, which says it in each chat", [await words(), await looks()]);
+    ok(await marks() === "", "  ...and nothing here says later that it was used, or which conversation was on it", await marks());
+    N = await started(158); await until(() => steerOn(158));
+    ok(await kept(N.X) === '["opfs","persistent",0,1]' && await words() === 'false,false,[{"lasts":{"on":true}}]' && await evalIn(N.X, `!__fake.spawns.some((s) => s.args?.includes?.("--resume"))`), "  ...the next time there is room: a disk that is kept, not a word of it, and the chat's agent begins anew", [await kept(N.X), await words()]);
+    const conversation = () => evalIn(N.X, `localStorage.getItem("lf-chat-n1")`), had = await conversation();
+    await wipe(N.X);
+    N = await started(159, FULL); await until(() => steerOn(159));
+    ok(JSON.parse(had).claudeStarted === true && !(await evalIn(N.X, `__fake.spawns.some((s) => s.args?.includes?.("--resume"))`)) && await conversation() === had, "  ...a chat with a conversation on another disk: a new one on this Linux, and what is known of the other stays as it is", [had, await conversation()]);
+    await evalIn(N.X, `new BroadcastChannel("sagebrush-linux-forget").postMessage({ ask: "all", what: "disk" })`); await until(() => ev(`__h.log.filter((m) => m.lasts).length > 1`));
+    ok(await words() === 'true,true,[{"lasts":{"on":false}},{"lasts":{"on":true}}]' && await conversation() === had, "  ...that Linux ended: nothing is there any more that would go with the page, and that is told", await words());
     await wipe(N.X);
     N = await started(137, "globalThis.__noWorkerFiles = true"); await until(() => steerOn(137));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "no disk yet, and the file storage is refused to Linux's worker only: IndexedDB", await kept(N.X));
