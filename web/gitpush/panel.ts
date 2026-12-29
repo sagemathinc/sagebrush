@@ -4,6 +4,7 @@
 //   rules.ts (notebooks without outputs; .sagebrush and git-unsafe names never; data files over 50 MB listed), and
 //   handed to the git worker (git-worker.ts), which holds the token, commits and pushes to sagebrush/<name>.
 import type { Entry, Workspace } from "../workspace/api";
+import { downloadName } from "../workspace/download-name";
 import type { BoardDoc } from "../board/doc";
 import { Images } from "../board/images";
 import { boardPictureFiles } from "../workspace/board-pictures";
@@ -186,7 +187,7 @@ export async function showHistory(host: GitpushHost, o: { scope: string; repo: s
           if (!bytes.includes(0)) try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, 2 ** 20)); } catch {}
           const save = el("button", { textContent: "Download", onclick: () => {
             const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/octet-stream" }));
-            const a = el("a", { href: url, download: path.split("/").pop() || "file" });
+            const a = el("a", { href: url, download: downloadName(path.split("/").pop() || "file") });
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 10_000);
           } });

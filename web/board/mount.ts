@@ -35,6 +35,7 @@
 // step(n), snapshot(), edit(f), run(), outputs(), versions(), version(i),
 // ...), and destroy().
 import { Board, type Camera, type CodeHost, type Edge, type Item, plainTitle, titleEl as titleOf } from "./board";
+import { downloadName } from "../workspace/download-name";
 import { Drawer } from "./drawer";
 import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { boardFileText } from "./file-text";
@@ -1928,7 +1929,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   on(window, "click", () => { for (const [, m] of menus) m.hidden = true; });
   // (foo.board.json: the board's file, canonical JSON)
-  const fileName = () => ((doc?.title ?? "board").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "board") + ".board.json";
+  const fileName = () => downloadName(((doc?.title ?? "board").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "board") + ".board.json");
   // Help: what the keys and gestures do, and where to read more (the ? in
   // the top bar, ⋯'s Help, or ?), where the hint once was (William's B5)
   const help = () => { const h = $("helpdlg") as HTMLDialogElement; if (!h.open) { showVersion(); h.showModal(); } };

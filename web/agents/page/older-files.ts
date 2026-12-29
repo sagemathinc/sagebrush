@@ -2,8 +2,8 @@
 // the boards' page have it. Nothing is deleted, and nothing is brought in twice.
 // - Notebooks, data files and boards from before there was a list of files: listed (workspace/migrate.ts), their bytes
 //   moved beside the list a little at a time (workspace/migrator.ts).
-// - What was typed in a page of this tab that couldn't open the files: a notebook of its own (web/page/typed-kept.ts). Typed
-//   while they were closed, it's made only if the person says so.
+// - What was typed in a page of this tab that couldn't open the files: a notebook of its own (web/page/typed-kept.ts). Where
+//   it doesn't say that it's of the account whose the files are, it's made only if the person says so.
 // - Notebooks and boards made while the files here were closed, an account's that wasn't signed in: kept apart from that
 //   account's, so they're listed only while its files are closed (listApart), never among them. With the account in, a line
 //   says where they are (apartLine).
@@ -15,7 +15,8 @@ import "../../active";
 import type { Entry, Workspace } from "../../workspace/api";
 import { migrate } from "../../workspace/migrate";
 import { startMigrator } from "../../workspace/migrator";
-import { safeName } from "../../workspace/paths";
+import { downloadName } from "../../workspace/download-name";
+import { nameOf, safeName } from "../../workspace/paths";
 import { filesBound, signedInHere } from "../../workspace/signed-in";
 import { FENCE, openDb } from "../../notebook/stores.js";
 import { toIpynb } from "../../notebook/ipynb.js";
@@ -37,8 +38,8 @@ export async function bringOlder(w: Workspace, page: Bring) {
   void startMigrator(w);
   let said = false;
   await typedKept((doc, id) => keepTyped(w, doc, id, page), filesBound(),
-    () => { if (!said) toastKept("What was typed in this tab while another account was signed in here isn't brought into these files. It's still kept."); said = true; },
-    (doc, take) => toastKept(`"${String(doc.name || "Untitled").slice(0, 200)}" was changed in this tab while you were signed out. It isn't in your files.`, take, "Add it"));
+    () => { if (!said) toastKept("What was typed in this tab, when another account may have been signed in here, isn't brought into these files. It's still kept."); said = true; },
+    (words, take) => toastKept(words, take, "Add it"));
 }
 
 /** A notebook of `doc`, typed in a page of this tab that couldn't save it: made once, by its own id. */
@@ -52,8 +53,9 @@ async function keepTyped(w: Workspace, doc: any, id: string, { open, toastKept }
     catch (e) { if ((e as { code?: string }).code !== "exists" || i >= 1000) throw e; }
   }
   // (null: made before, of another tab's copy of the same kept text)
+  // (the name it has: another may have been there)
   const e = made;
-  if (e) toastKept(`What you typed while your files couldn't be opened is kept as "${name}".`, () => open(e));
+  if (e) toastKept(`What you typed while your files couldn't be opened is kept as "${nameOf(e.path).replace(/\.ipynb$/, "")}".`, () => open(e));
 }
 
 const APART = "sagebrush-signed-out", BOARDS = "sagebrush-signed-out-boards";
@@ -90,7 +92,7 @@ async function downloadApart(id: string, say: typeof toast) {
   const n: any = await apart((st, done) => { const r = st.get(id); r.onsuccess = () => done(r.result); });
   if (!n) return say("It isn't kept in this browser any more.", 6_000);
   // (its name cut, never its extension)
-  const f = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([toIpynb(n)], { type: "application/x-ipynb+json" })), download: safeName(n.name, 194) + ".ipynb" });
+  const f = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([toIpynb(n)], { type: "application/x-ipynb+json" })), download: downloadName(safeName(n.name, 1000) + ".ipynb") });
   document.body.append(f); f.click(); f.remove();
   setTimeout(() => URL.revokeObjectURL(f.href), 10_000);
 }

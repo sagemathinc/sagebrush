@@ -12,6 +12,7 @@
 // read folder by folder as they open; what only this browser's workspace has (sync, versions and the file preview,
 // the Storage panel, Open in 3D) isn't offered, nor, while the project's files are read-only here, any write.
 import { Workspace, WorkspaceError, LIMITS, type Entry, type TrashGate } from "./api";
+import { downloadName } from "./download-name";
 import { TRASH, freePath, join, kindOf, nameOf, parentOf, splitExt, within, type DocKind } from "./paths";
 import { fileHead, openableAsFile } from "./upload";
 import { dropFolderVersions, estimate, fmtBytes, openPreview, openStorage } from "./preview";
@@ -1058,7 +1059,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     try {
       const { content } = await w.read(e.path);
       const url = URL.createObjectURL(new Blob([content]));
-      const a = h("a", { href: url, download: nameOf(e.path) });
+      const a = h("a", { href: url, download: downloadName(nameOf(e.path)) });
       document.body.append(a);
       a.click();
       a.remove();

@@ -138,7 +138,8 @@
   #unsaved { margin-top: 6px; font-size: 13px; color: var(--err); white-space: pre-line; overflow-wrap: anywhere; }
   #copybar { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); }
   #copybar[hidden] { display: none; }
-  #copybar span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+  #typedbar > div { display: flex; align-items: center; gap: 10px; margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); }
+  #typedbar span, #copybar span { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
   #writerbar, #octave-refused { margin-top: 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--fg); background: var(--cell); position: sticky; top: var(--bar-h, 0px); z-index: 8; }
   #nbname { field-sizing: content; font: 600 16px system-ui, sans-serif; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; min-width: 8em; max-width: 100%; }
   #nbname:hover, #nbname:focus { border-color: var(--line); background: var(--cell); }
@@ -515,7 +516,7 @@
     @page { margin: 14mm 12mm; }
     body { background: #fff; font-size: 13px; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-    header, footer, .bar, #copybar, #nbline, #unsaved, #files, .about, #console, .menu, #announce { display: none !important; }
+    header, footer, .bar, #copybar, #typedbar, #nbline, #unsaved, #files, .about, #console, .menu, #announce { display: none !important; }
     /* (the workspace's file browser, the side panel and their buttons: the page, not the app around it) */
     #wssidebar, #hostfiles, #sbside, #wsfilesbtn, #sidebtn, #sbcorner { display: none !important; }
     body.wsfiles { padding-left: 0 !important; }
@@ -630,6 +631,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
   <div id="unsaved" role="status" hidden></div>
   <div id="writerbar" role="status" hidden></div>
   <div id="copybar" role="status" hidden><span></span><button type="button">OK</button></div>
+  <div id="typedbar" role="status" hidden></div>
   <div id="octave-refused" role="alert" hidden></div>
   <!-- one row: what you do most on the left (one of Run all / Stop shows, by
        whether cells are running); settings and menus on the right -->
@@ -906,6 +908,7 @@ import { fromMyst } from "./notebook/myst.js";
 import { bookAccess } from "./workspace/book-cap.ts";
 import { filesToggle } from "./workspace/files-toggle.ts";
 import { normPath, TRASH, within } from "./workspace/paths.ts";
+import { downloadName } from "./workspace/download-name.ts";
 import { filesResize, texSplit } from "./workspace/resize.ts";
 import { notebookFileText } from "./workspace/file-bytes.ts";
 import { toMarimo } from "./notebook/marimo.js";
@@ -2093,22 +2096,23 @@ const keepAsCopy = async (doc, theirs, key, why) => {
   const { id: _i, rev: _r, updated: _u, baseRev: _b, share_id: _s, share_attempt: _a, ...rest } = doc;
   // (`why`: a save refused or failed, not a change made elsewhere: the copy's name and the line say so)
   const was = String(doc.name || "Untitled"), name = was + (why ? " (your changes, not saved there)" : " (your changes, made while it changed elsewhere)");
-  const said = () => (statusEl.textContent = why
-    ? `Your changes to "${was}" weren't saved${why.shown ? "" : " after you left it"} (the save ${why.refused ? "was refused" : "failed"}: ${why.message}): they are kept as "${name}"`
-    : `"${was}" was changed elsewhere after you left it: your changes are kept as "${name}"`);
+  // (by the name its file has: another may have been there)
+  const said = async (id) => { const p = await ws?.pathOf("notebook", id).catch(() => null), as = p ? nameOf(p).replace(/\.ipynb$/, "") : name; statusEl.textContent = why
+    ? `Your changes to "${was}" weren't saved${why.shown ? "" : " after you left it"} (the save ${why.refused ? "was refused" : "failed"}: ${why.message}): they are kept as "${as}"`
+    : `"${was}" was changed elsewhere after you left it: your changes are kept as "${as}"`; };
   const copy = nbKept.get(key);
   if (copy && (await idb(db, "notebooks", "readonly", (st) => st.get(copy.id)))) {
     const out = await (await storeFor(copy.id)).save({ ...rest, id: copy.id, name, baseRev: copy.rev });
     if (typeof out === "string") throw new Error(out);
     if (!out.conflict) {
       copy.rev = out.rev;
-      said();
+      await said(copy.id);
       return;
     }
   }
   const id = why?.id ?? newId(), st = await storeFor(id, { ...rest, id, name });
-  await st.load();
-  if (st.journaled) st.release();
+  // (its lock let go of also when it can't be written: the next try needs it)
+  try { await st.load(); } finally { if (st.journaled) st.release(); }
   const rec = await idb(db, "notebooks", "readonly", (s) => s.get(id));
   if (!rec) throw new Error(`"${name}" couldn't be written`);
   // (listed in the workspace, or not kept: a notebook no entry lists is
@@ -2118,7 +2122,7 @@ const keepAsCopy = async (doc, theirs, key, why) => {
     throw e;
   }
   nbKept.set(key, { id, rev: rec.rev });
-  said();
+  await said(id);
 };
 nb.onDetachedConflict(keepAsCopy);
 // (a page whose workspace couldn't be opened saves nothing and asks for a reload: what was typed in it is kept over that,
@@ -2133,6 +2137,14 @@ const typedUnsaved = () => {
   return written(doc) === was ? null : { ...doc, name: docName() };
 };
 if (!LOCAL) keepTyped(typedUnsaved);
+// (what doesn't say that the account whose files these are typed it: a line, and made only by its button)
+const askTyped = (said, take) => {
+  const bar = $("#typedbar"), line = document.createElement("div"), add = Object.assign(document.createElement("button"), { type: "button", textContent: "Add it" });
+  add.onclick = () => { line.remove(); bar.hidden = !bar.firstChild; void take(); };
+  line.append(Object.assign(document.createElement("span"), { textContent: said }), add);
+  bar.append(line);
+  bar.hidden = false;
+};
 // (`notLeft`: a way out that stayed because the notebook wasn't saved (toBoard), said with each refusal until one is)
 let notLeft = "";
 nb.on("saved", (text, of) => {
@@ -3559,7 +3571,7 @@ async function openDiskFile(o) {
 
 // .ipynb and .py, in and out
 function download(name, text, type = "application/json") {
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type })), download: downloadName(name) });
   document.body.appendChild(a);
   a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
@@ -7188,7 +7200,7 @@ agentHistory = installAgentHistory({ load: () => loadHistory(), db: () => histor
     const had = await idb(db, "notebooks", "readonly", (st) => st.get("typed-" + id));
     if (had) return wsAdoptNotebook(had.id, had.name, had.mode);
     await keepAsCopy(doc, null, {}, { id: "typed-" + id, shown: true, refused: true, message: "this browser's files couldn't be opened" });
-  }, filesBound(), () => { statusEl.textContent = "What was typed in this tab while another account was signed in here isn't brought into these files."; })).catch((e) => console.warn("typed text:", e));
+  }, filesBound(), () => { statusEl.textContent = "What was typed in this tab, when another account may have been signed in here, isn't brought into these files."; }, askTyped)).catch((e) => console.warn("typed text:", e));
   // a share link opened in this tab while the page is already open (pasted into the address bar, or a link followed
   // here): only the fragment changes and nothing reloads, so it is opened here as it would be at load (run 13's
   // APP-share-link-same-tab: the old notebook stayed, and its Run all ran its own cells). Through open(), as File > Open:

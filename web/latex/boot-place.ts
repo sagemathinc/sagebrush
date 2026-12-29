@@ -2,6 +2,7 @@
 // (inPane), and a .tex of another place (a host, My files), read and written by the page around the frame (mountPlaceTex).
 // Apart from boot.ts, the notebook page's, so that the editor's own page (frame.ts) has this and nothing of the workspace.
 import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
+import { downloadName } from "../workspace/download-name";
 import { render as markdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { siteHref } from "../docs-link";
@@ -107,7 +108,7 @@ function placeFileMenu(menu: HTMLElement, o: { print(): void; close(): void; tex
     o.close();
     if (k === "texprint") o.print();
     else if (k === "texsrc") {
-      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([o.text() ?? ""], { type: "text/x-tex;charset=utf-8" })), download: (frameElement as HTMLElement | null)?.title || info.path.split("/").pop() || "document.tex" });
+      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([o.text() ?? ""], { type: "text/x-tex;charset=utf-8" })), download: downloadName((frameElement as HTMLElement | null)?.title || info.path.split("/").pop() || "document.tex") });
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
     } else if (k === "copyaddr") bridge.act("copy");
     else if (k.startsWith("act:")) bridge.act(k.slice(4));

@@ -7,6 +7,7 @@
 // panel says what this browser holds, whether the browser may clear it,
 // and frees old versions.
 import { migrationState, type MigrationState } from "./migrator";
+import { downloadName } from "./download-name";
 import { LIMITS, WorkspaceError, type Entry, type Version, type Workspace } from "./api";
 import { TRASH, nameOf, splitExt } from "./paths";
 import { syncSection } from "./sync-panel";
@@ -173,7 +174,7 @@ function panel(label: string): { root: HTMLElement; box: HTMLElement; close: () 
 /** Bytes downloaded as a file named `name`. */
 export function downloadBytes(bytes: Uint8Array, name: string) {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart]));
-  const a = h("a", { href: url, download: name });
+  const a = h("a", { href: url, download: downloadName(name) });
   document.body.append(a);
   a.click();
   a.remove();

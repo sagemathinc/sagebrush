@@ -118,6 +118,25 @@ function changedSince(before: Seen, owner: string): boolean {
   return now.n !== before.n && !(before.n === 0 && before.who === "" && now.n === 1 && now.who === owner);
 }
 
+/** Whether nobody had ever been signed in on this browser at `before` (pageSeen), and `owner` is the only one since: what was
+ *  made here then is its own, and needn't be asked about. (No `before`: not known, so it's asked.) */
+export function firstAccountHere(owner: string, before?: Seen): boolean {
+  const now = accountsSeen();
+  return !!before && before.n === 0 && before.who === "" && now.n === 1 && now.who === owner && !awayFrom(owner, null);
+}
+
+/** Whose turn it is here (null: none is noted), and `first`: the only one there has been. */
+export function turnNow(): { who: string; read: number; first: boolean } | null {
+  const all = turns(), t = all.at(-1);
+  return t ? { who: t.who, read: t.read, first: all.length === 1 } : null;
+}
+/** Whether it's still the turn that `was` (turnNow) was. The same account's, out and in again, is another one: so a page that
+ *  heard nothing of that, frozen or put away meanwhile, can tell. (None then: the first since is that of who was in.) */
+export function sameTurn(was: ReturnType<typeof turnNow>): boolean {
+  const now = turnNow();
+  return was ? now?.who === was.who && now.read === was.read : !now || now.first;
+}
+
 /** A page asks for the account now (before it does): when, for the answer (setSignedInHere, accountStill). */
 export function accountAsked(): number {
   const now = Date.now();

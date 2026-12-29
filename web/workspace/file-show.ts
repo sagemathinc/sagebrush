@@ -4,6 +4,7 @@
 // text as code in colour, anything else with its size; and Download, its bytes as a file of its name. What a place sends
 // is content an agent may have written: shown, never run.
 import { filterOutputs } from "./review/outputs";
+import { downloadName } from "./download-name";
 import { colorBlock } from "../agents/code-color";
 
 export type ShownFile = { path: string; name: string; bytes: Uint8Array; mime: string; size: number; mtime: number };
@@ -21,7 +22,7 @@ export function downloadButton(f: ShownFile): HTMLButtonElement {
   b.type = "button";
   b.onclick = () => {
     const url = URL.createObjectURL(new Blob([f.bytes as BlobPart], { type: "application/octet-stream" }));
-    const a = Object.assign(document.createElement("a"), { href: url, download: f.name });
+    const a = Object.assign(document.createElement("a"), { href: url, download: downloadName(f.name) });
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };

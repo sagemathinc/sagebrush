@@ -8,6 +8,7 @@
 // files, TimeTravel (where this page keeps one), Python's files (where the kernel is this chrome's), the kernel's
 // details and Help.
 import { renderFileMenu, menuGroup } from "../workspace/filemenu";
+import { downloadName } from "../workspace/download-name";
 import { BAR_TEXT, LANG_NAME, MODES, MODE_TITLE, fitBar, labelAuto, mayChangeLanguage, menuOf, notebookBar, reactiveAbout, reactiveControls, runOrStop } from "../notebook-bar";
 import { makeDocDialog, mountDocSearch } from "../docsearch-ui";
 import { consolePanel, consolePanelMarkup } from "../notebook-console";
@@ -328,7 +329,7 @@ export function notebookChrome(o: {
   T.fileMenu.querySelector('[data-item="saveCopy"]')?.setAttribute("title", `A copy of this notebook beside it in ${o.savedIn}`);
   const fileName = (ext: string) => (o.path.split("/").pop() || "notebook.ipynb").replace(/\.ipynb$/i, "") + ext;
   const download = (name: string, text: string, type: string) => {
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type })), download: name });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type })), download: downloadName(name) });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
   };
@@ -517,7 +518,7 @@ export function notebookChrome(o: {
     for (const [path, data] of [...pyFiles].sort(([a], [b]) => a.localeCompare(b))) {
       const li = el("li", "");
       const dl = btn("Download"), rm = btn("Delete");
-      dl.onclick = () => { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([data as BlobPart])), download: path.split("/").pop()! }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000); };
+      dl.onclick = () => { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([data as BlobPart])), download: downloadName(path.split("/").pop()!) }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000); };
       rm.onclick = () => { pyFiles.delete(path); try { o.kernel()?.worker?.postMessage?.({ fsPut: path, data: null }); } catch {} o.comp()?.filesChanged?.([path]); drawPyFiles(); };
       li.append(el("span", "hnb-pyname", path.replace(/^\//, "")), el("span", "muted", `${data.length.toLocaleString()} B`), dl, rm);
       pyList.append(li);

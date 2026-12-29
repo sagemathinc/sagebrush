@@ -2,6 +2,7 @@
 // ?pane=1). Its code runs in this browser, and so its files are here only, gone once the frame is: they are named, over
 // the board, each with Download. Names and bytes are the board's own code's: shown as text, saved only by a click, and
 // kept up to a bound.
+import { downloadName } from "../workspace/download-name";
 
 /** How much is kept for Download, how many files are named, and how many of them are listed. */
 export const WRITTEN_MAX = 64 * 2 ** 20, WRITTEN_FILES = 500, WRITTEN_LISTED = 6;
@@ -79,6 +80,6 @@ export class Written {
 
 function save(path: string, bytes: Uint8Array) {
   const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
-  Object.assign(document.createElement("a"), { href: url, download: path.split("/").pop() || "file" }).click();
+  Object.assign(document.createElement("a"), { href: url, download: downloadName(path.split("/").pop() || "file") }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
