@@ -123,9 +123,11 @@ export async function rig({ account, n = 2, built = false, more = {} }) {
       async tab(i) {
         const P = await devices[i].tab();
         if (!built) { await open(P, origins[i].origin + "/"); return P; }
+        // (the key is there before the page starts, from another page of the site: without it the page asks for this browser to be approved, which these keys can't)
+        await open(P, origins[i].origin + "/alpha-banner.js", "true");
+        await P.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
         await P.send("Page.navigate", { url: origins[i].origin + "/agents/?ui=next&chat&speed=20" });
         await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
-        await P.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
         await P.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 40000);
         return P;
       },
