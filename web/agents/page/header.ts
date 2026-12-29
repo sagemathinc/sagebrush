@@ -153,6 +153,15 @@ export function renderHeader() {
 //  on switching from Files): the status opens it, and a click elsewhere, Escape or the status again closes it)
 export function mountWhoPopover() {
   const who = $("#who"), info = $("#who-info");
+  // (what it's called: the chat's name whole, however little of it the header has room for, and what it runs on)
+  const call = () => {
+    const words = who.cloneNode(true) as HTMLElement, chat = who.dataset.chat;
+    for (const x of words.querySelectorAll(".who-rest")) x.remove();
+    const on = words.textContent!.replace(/\s+/g, " ").trim();
+    if (chat) who.setAttribute("aria-label", on ? `${chat}, ${on}` : chat); else who.removeAttribute("aria-label");
+  };
+  new MutationObserver(call).observe(who, { childList: true, characterData: true, subtree: true, attributeFilter: ["data-chat"] });
+  call();
   // (under the status, as far left as it fits: kept inside the top bar, so a phone's narrow window never scrolls sideways;
   //  placed again on a resize while it is open)
   const place = () => {

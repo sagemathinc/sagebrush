@@ -175,7 +175,8 @@
   }
   function head() {
     // (a narrow header names the chat: index.html, #who[data-chat])
-    if (!home && titles.get(F.chat)) $("#who").dataset.chat = titles.get(F.chat);
+    const name = home ? "" : titles.get(F.chat);
+    if (name) { $("#who").dataset.chat = name; $("#who").style.setProperty("--chat-letters", String(name.length)); }
     const h = S.head;
     if (!h || typeof h.name !== "string" || typeof h.where !== "string") return;
     // (whether it's connected isn't known: no green dot)

@@ -1451,7 +1451,8 @@
   }
   /* (under a finger its buttons are 36 px high: so are its rows, before they're there) */
   @media (pointer: coarse) and (max-width: 900px) { body.ui-next:not(.host-opening) .top:not(.x) #who { min-height: 36px; box-sizing: border-box; align-content: center; } body.ui-next .top .top-actions { min-height: 38px; box-sizing: border-box; } }
-  @media (pointer: coarse) and (max-width: 480px) { body.ui-next:is(.first, .first-head) .top .top-actions { min-width: 60%; justify-content: flex-end; } } /* (in the second row from the start) */
+  @media (pointer: fine) and (max-width: 480px) { body.ui-next .top .top-actions { min-height: 28px; } }
+  @media (max-width: 480px) { body.ui-next:is(.first, .first-head) .top .top-actions { min-width: 60%; justify-content: flex-end; } } /* (in the second row from the start) */
   /* (a section's heading is as tall before its buttons are there; "Use your own Claude" is the classic page's) */
   body.ui-next nav.side .sec-hrow { min-height: 28px; } body:not(.ui-classic) #howto { display: none; }
   /* ==== the next UI under a finger: what is pressed is as large as a finger needs, and nothing is only a pointer's or a

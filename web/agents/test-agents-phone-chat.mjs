@@ -39,17 +39,29 @@ await rig("agents-phone-chat", async (K) => {
   }
   // (a chat with no agent yet: its name whole where there's room, else cut, and "Choose an agent" beside it whole)
   const LONG = "A chat of this browser about elliptic curves, and what they are good for in the end";
-  await P.ev(`(() => { const k = "sagebrush-agents-preview-v1", v = JSON.parse(localStorage.getItem(k)); v.threads.push(...${js([["trip", "Trip"], ["short", "A longer name than most"], ["lengthy", LONG]].map(([id, title]) => ({ ...plainChat, id, title })))}); localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
+  await P.ev(`(() => { const k = "sagebrush-agents-preview-v1", v = JSON.parse(localStorage.getItem(k)); v.threads.push(...${js([["trip", "Trip"], ["short", "A longer name than most"], ["lengthy", LONG], ["arabic", "ABC بالعربي 数学 📚"]].map(([id, title]) => ({ ...plainChat, id, title })))}); localStorage.setItem(k, JSON.stringify(v)); return true; })()`);
   const NAME = `(() => { const w = document.querySelector("#who"), b = getComputedStyle(w, "::before"), c = Object.assign(document.createElement("canvas").getContext("2d"), { font: b.font }), full = c.measureText(w.dataset.chat).width, r = document.createRange(), t = w.querySelector(".who-choose") ?? [...w.childNodes].find((x) => x.nodeType === 3 && x.data.trim()); r.selectNode(t); const q = (t.getBoundingClientRect ? t : r).getBoundingClientRect(), o = w.getBoundingClientRect(); return { words: w.textContent.trim(), name: Math.round(parseFloat(b.width)), whole: !(t.scrollWidth > t.clientWidth), full: Math.round(full), beside: q.left >= o.left && q.right <= o.right + 1, right: Math.round(q.right), h: Math.round(o.height) }; })()`;
   for (const [width, height] of [[800, 844], [500, 390], [780, 390], ...PHONES, ...PHONES.map(([w, h]) => [h, w]).filter(([w]) => w <= 900)]) for (const font of ["", "DejaVu Sans"]) {
     await K.size(width, height, true);
     const at = []; for (const id of ["short", "lengthy", "trip"]) { await load(id); await letters(font); await sleep(200); at.push(await P.ev(NAME)); await K.shot(`phone-choose-${id}-${width}${font && "-dejavu"}`); }
     const [a, b, c] = at, o = await P.ev(OVER);
-    ok(at.every((x) => x.words === "Choose an agent" && x.beside && x.right <= width && (x.whole || width <= 320 || width === 500)) && a.name >= 36 && b.name >= 36 && a.h === b.h && (width < 800 || a.name >= a.full - 2) && b.name < b.full && c.name >= c.full - 2 && !o.length, `ST-choose-${width}x${height}${font && "-dejavu"}: no agent yet: the chat's name is cut only where there's no room for it, and "Choose an agent" is beside it  ${js([a, b, c, o])}`);
+    ok(at.every((x) => x.words === "Choose an agent" && x.beside && x.right <= width && (x.whole || width <= 390 || width === 500)) && a.name >= 36 && b.name >= 36 && a.h === b.h && (width < 800 || a.name >= a.full - 2) && b.name < b.full && c.name >= c.full - 2 && !o.length, `ST-choose-${width}x${height}${font && "-dejavu"}: no agent yet: the chat's name is cut only where there's no room for it, and "Choose an agent" is beside it  ${js([a, b, c, o])}`);
+  }
+  // (what the button is called has the chat's whole name, also where the header shows its first letters alone)
+  await P.send("Accessibility.enable");
+  for (const width of [320, 360, 490, 780]) {
+    await K.size(width, 844, true); await load("arabic"); await load("arabic");
+    const { root } = await P.send("DOM.getDocument"), { nodeId } = await P.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#who" });
+    const { nodes } = await P.send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false }), called = nodes[0]?.name?.value, first = await P.ev(`document.querySelector("#who").style.getPropertyValue("--chat-letters")`);
+    ok(called === "ABC بالعربي 数学 📚, Choose an agent" && first === "17", `ST-choose-called-${width}: the button is called by the chat's whole name  ${js([called, first])}`);
   }
   // (every frame of a load: the header's height, once it's drawn, and where the chat begins)
   const s = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__h = []; { const look = () => { const t = document.querySelector("main > .top"), l = document.querySelector("#log"); if (t && l && document.readyState !== "loading") { const x = Math.round(document.querySelector("#who").getBoundingClientRect().top) + "/" + Math.round(l.getBoundingClientRect().top); if (__h.at(-1) !== x) __h.push(x); } requestAnimationFrame(look); }; look(); }` });
   for (const [w, h] of [[390, 844], [780, 390]]) for (const [k, id] of [["browser", "plain"], ["host", talk]]) { await K.size(w, h, true); await load(id); await load(id); const h1 = await P.ev("window.__h"); ok(h1.length === 1, `ST-name-still-${w}-${k}: nothing in the header or under it moves as the name comes  ${js(h1)}`); }
+  // (a narrow window with a mouse, too; and the room a short name keeps is its own from the first paint)
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  for (const [k, id] of [["browser", "plain"], ["host", talk]]) { await K.size(360, 740); await load(id); await load(id); const h1 = await P.ev("window.__h"); ok(h1.length === 1, `ST-name-still-mouse-${k}: …nor in a narrow window with a mouse  ${js(h1)}`); }
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
   await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: s.identifier });
   await K.size(1400, 900); await load(relay);
   ok((await head()).name === "none", `ST-name-wide: a wide header is as it was  ${js(await head())}`);
