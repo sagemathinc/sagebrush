@@ -52,3 +52,10 @@ g := function(T) return SequenceToList(T); end function; L := g(T); L[1][1] := 8
 t := <[1],[2]>; s := <TupleToList(t), Tuplist(t)>; L := s[1]; Append(~L[1], 3); s; t;
 M := [* SequenceToList(T), T *]; Append(~T[1], 0); M; M[1][1] := 1; M;
 S := [1..10]; L := SequenceToList([S : j in [1..3]]); L[1][1] := 0; L[2][1], L[3][1], S[1];
+"a loop over the list of a nested sequence that the loop writes into, of 127 and of 128 rows";
+grid := func<n | [[[i,j] : j in [1..n]] : i in [1..n]]>;
+G := grid(127); k := 1; for row in SequenceToList(G) do if k eq #G then break; end if; k +:= 1; G[k][1][1] := row[1][1]; end for; G[2][1][1], G[3][1][1], G[127][1][1];
+G := grid(128); k := 1; for row in SequenceToList(G) do if k eq #G then break; end if; k +:= 1; G[k][1][1] := row[1][1]; end for; G[2][1][1], G[3][1][1], G[128][1][1];
+G := grid(128); k := 1; for row in Seqlist(G) do if k eq #G then break; end if; k +:= 1; Append(~G[k][1], row[1][1]); G[k][2] := row[2]; end for; G[2][1..2], G[128][1..2];
+t := <grid(128), 1>; k := 1; for row in TupleToList(t)[1] do if k eq #t[1] then break; end if; k +:= 1; t[1][k][1][1] := row[1][1]; end for; t[1][2][1][1], t[1][3][1][1], t[1][128][1][1];
+T := [1..3]; L := SequenceToList([T, T]); L[1][1] := 7; L; T;
