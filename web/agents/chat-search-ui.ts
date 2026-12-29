@@ -557,7 +557,7 @@ export interface SearchPlace {
   /** its own search, over every chat there but their names (`reading`: how much of them it has read into its index so far, 0 to 1, if
    *  not all; `unread`: how many of them it can't read to the end), once it's connected; else why not: it can't be reached, it's too old to be asked, it didn't answer, the
    *  words are too long for it, it couldn't */
-  ask(query: string, o: SearchOptions): Promise<(Found & { reading?: number; unread?: number }) | { none: "off" | "old" | "slow" | "long" | "failed"; why?: string }>;
+  ask(query: string, o: SearchOptions, current?: () => boolean): Promise<(Found & { reading?: number; unread?: number }) | { none: "off" | "old" | "slow" | "long" | "failed"; why?: string }>;
 }
 
 export interface ChatsSearchOptions {
@@ -575,7 +575,8 @@ export interface ChatsSearchOptions {
   show?(): void;
   /** the box closed: what was read for it may go */
   closed?(): void;
-  open(h: OpenHit): void | Promise<void>;
+  /** Close this search once its hit opens, if the person hasn't started another search meanwhile. */
+  open(h: OpenHit, closeSearch: () => void): void | Promise<void>;
 }
 
 const PER_CHAT = 50, PER_FIELD = 1000;
@@ -613,7 +614,7 @@ export const searchLocal = (threads: Thread[], query: string, o: SearchOptions =
   searchFields((function* () { for (const t of threads) yield { id: t.id, title: t.title, fields: localFields(t) }; })(), query, o, max);
 
 /** Where a search looked (this browser, or a host) and what it found there. */
-type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement; /** its line said again, by what's listed of it now */ tell?: () => void; /** the chats known to have been there since the search began */ known: Set<string> };
+type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement; away?: boolean; /** its line said again, by what's listed of it now */ tell?: () => void; /** the chats known to have been there since the search began */ known: Set<string> };
 /** A chat's results as listed; `later`: those that came after it was. */
 type Group = { src: Source; chat: string; title: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
 
@@ -621,8 +622,8 @@ export interface ChatsSearch {
   /** scope: "all", "browser" or a host's id */
   open(scope?: string, query?: string): void;
   close(): void;
-  /** the hosts there are, or their chats' names, have changed: what's listed of a host that's gone (forgotten, signed out)
-   *  goes at once, one that's new is searched too, and a chat is listed by the name it has now */
+  /** What's listed of a host that's gone (forgotten, signed out) goes at once, one that's new or back is searched too,
+   *  and a chat is listed by the name it has now. */
   placesChanged(): void;
   state(): { open: boolean; scope: string; query: string; sources: { id: string; name: string; status: string; hits: number }[]; groups: { chat: string; source: string; hits: number; later: number }[] };
 }
@@ -681,7 +682,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     b.onclick = async () => {
       // (its place may have to be read from its host first)
       b.setAttribute("aria-busy", "true");
-      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, seq: h.seq, query, ...opts }); } finally { b.removeAttribute("aria-busy"); }
+      // Closing or running another search changes asked. The input can change before its search runs.
+      const mine = asked, closeSearch = () => { if (mine === asked && input.value === query) api.close(); };
+      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, seq: h.seq, query, ...opts }, closeSearch); } finally { b.removeAttribute("aria-busy"); }
     };
     return b;
   };
@@ -759,19 +762,21 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   const newSource = (id: string, name: string): Source => { const s: Source = { id, name, hits: [], cut: new Set(), more: false, status: "", line: el("div"), known: new Set() }; sources.push(s); return s; };
   /** A host's own search; its line says how it's going, and one that can't be asked says so there. */
   const askHost = (p: SearchPlace, src: Source) => {
-    const mine = asked, now = () => mine === asked && sources.includes(src), q = query, how = { ...opts };
+    // A new search of this host alone also retires its earlier answer and any pending index check.
+    const mine = asked, now = () => mine === asked && sources.includes(src) && src.tell === tell, q = query, how = { ...opts };
+    src.away = p.away();
     for (const id of p.titles().keys()) src.known.add(id);
     // (never "0 results" of chats that weren't searched)
     const not = (none: keyof typeof NONE, why?: string) => (n: string) => `${NONE[none]}${why ? ` (${why})` : ""}, ${src.hits.length ? `${n} kept here` : "not searched"}`;
-    let words = p.away() ? not("off") : (n: string) => (src.hits.length ? `${n}, searching…` : "searching…");
+    let words = src.away ? not("off") : (n: string) => (src.hits.length ? `${n}, searching…` : "searching…");
     const tell = src.tell = () => say(src, words(count(src)));
     tell();
     // (some of what's kept still being read: searched again once it is)
     void p.ready()?.then(() => { if (!now()) return; joinNamed(p, src, p.here(q, how)); tell(); });
     const ask = async (): Promise<void> => {
-      const r = await p.ask(q, how);
+      const r = await p.ask(q, how, now);
       if (!now()) return;
-      if ("none" in r) { joinNamed(p, src); words = not(r.none, r.why); }
+      if ("none" in r) { if (r.none === "off") src.away = true; joinNamed(p, src); words = not(r.none, r.why); }
       else {
         joinNamed(p, src, r);
         const { reading, unread = 0 } = r;
@@ -881,8 +886,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       if (box.hidden || !query.trim()) return;
       for (const p of places()) {
         const its = sources.find((s) => s.id === p.id);
-        if (its) { joinNamed(p, its); its.tell?.(); }
-        if (its || (scope.value !== "all" && scope.value !== p.id)) continue;
+        if (its) {
+          joinNamed(p, its);
+          if (its.away && !p.away()) askHost(p, its);
+          else { its.away = p.away(); its.tell?.(); }
+          continue;
+        }
+        if (scope.value !== "all" && scope.value !== p.id) continue;
         const src = newSource(p.id, p.name);
         status.append(src.line);
         join([{ src, r: p.here(query, opts) }]);

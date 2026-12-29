@@ -27,7 +27,7 @@ process.env.STUB_BEFORE_TAKE = join(home, "before-take");
 const beforeTake = () => writeFileSync(process.env.STUB_BEFORE_TAKE, ""), allowTake = () => rmSync(process.env.STUB_BEFORE_TAKE, { force: true });
 /** turns whose words say "hold on" run until they're let go */
 const hold = () => writeFileSync(process.env.STUB_HOLD, "hold on"), letGo = () => rmSync(process.env.STUB_HOLD, { force: true });
-const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** every text an agent was given, in order */
 const given = () => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).filter((x) => x.turnStart).map((x) => x.turnStart.text)];
 const times = (words) => given().filter((t) => t.includes(words)).length;

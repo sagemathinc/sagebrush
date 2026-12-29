@@ -61,7 +61,7 @@ export const HOST_MODELS = "sb-host-models-v1";
 export const HOST_COPIES_DB = "sagebrush-host-copies-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
-/** What was marked in the hosts' chats just before a page went: stars, unread marks, the view (agents/page/host-reader.ts). */
+/** What was marked in the hosts' chats just before a page went: stars, unread marks, the view; and the files opened or closed beside them (agents/page/host-reader.ts). */
 export const HOST_READER = "sb-host-reader-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
  *  agents/page/questions.ts). */
@@ -154,6 +154,8 @@ function forgetFiles(host: string | undefined, edit: Edit) {
 export function forgetSeen(host: string) {
   const edit = editor(false);
   for (const k of [HOST_FACTS, HOST_MODELS]) edit(k, (v) => without(v, (h) => h === host));
+  // (what a page that went had marked in its chats stays, not the files it had open beside them)
+  edit(HOST_READER, (v) => (Array.isArray(v) ? v.flatMap((x) => { if (x?.host !== host || !x.files) return [x]; const { files: _, ...rest } = x; return JSON.stringify(rest.base) === JSON.stringify(rest.mine) ? [] : [rest]; }) : []));
   forgetFiles(host, edit);
 }
 
@@ -202,12 +204,13 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(AGENT_ORDER_KEY, (v) => without(v, (k) => { const part = k.replace(/^was:/, ""); return host === undefined ? part !== "browser" : section(part); }));
   // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)
   if (host === undefined) edit(FILES_RECENT_KEY, (v) => (Array.isArray(v) ? v.filter((x) => /^(browser|cloud):/.test(String(x))) : v));
-  // (…but what's kept of such text for after its tab is closed goes with a host forgotten too)
+  // (…but what's kept of such text for after its tab is closed goes with a host forgotten too; `of`: an account's, of its
+  //  own files in this browser)
   if (!tab) try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith(FILE_KEPT_PREFIX)) { let p: unknown, from: unknown; try { p = JSON.parse(k.slice(FILE_KEPT_PREFIX.length))[0]; from = JSON.parse(localStorage.getItem(k)!).from; } catch {} if (at(p) || at(from)) localStorage.removeItem(k); }
+    for (const k of Object.keys(localStorage)) if (k.startsWith(FILE_KEPT_PREFIX)) { let p: unknown, from: unknown, of: unknown; try { p = JSON.parse(k.slice(FILE_KEPT_PREFIX.length))[0]; ({ from, of } = JSON.parse(localStorage.getItem(k)!)); } catch {} if (at(p) || at(from) || (of && host === undefined)) localStorage.removeItem(k); }
   } catch {}
   if (host === undefined) try {
-    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown, from: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; from = JSON.parse(sessionStorage.getItem(k)!).from; } catch {} if (at(p) || at(from)) sessionStorage.removeItem(k); }
+    for (const k of Object.keys(sessionStorage)) if (k.startsWith(UNSAVED_PREFIX)) { let p: unknown, from: unknown, of: unknown; try { p = JSON.parse(k.slice(UNSAVED_PREFIX.length))[0]; ({ from, of } = JSON.parse(sessionStorage.getItem(k)!)); } catch {} if (at(p) || at(from) || of) sessionStorage.removeItem(k); }
   } catch {}
 }
 /** Where a sign-out tells this site's other tabs. */

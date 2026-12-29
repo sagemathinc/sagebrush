@@ -194,7 +194,11 @@ class _SageModule(types.ModuleType):
         if not name.startswith("_") and _gives(self.__name__, name):
             src = _source_of(name)
             if src is not None:
-                return getattr(sys.modules.get(src) or __import__(src), name)
+                value = getattr(sys.modules.get(src) or __import__(src), name)
+                own = sys.modules.get("_sage_integers")
+                # (a Python program's function: the one that gives Sage's Integers, where it was made from this one)
+                user = None if own is None else own._USER.get(name)
+                return value if user is None or user.__wrapped__ is not value else user
             # a submodule by attribute (sage.rings.ideal.Katsura without an
             # import, as in a Sage session)
             if name.islower() and _child_exists(self.__name__, name):
