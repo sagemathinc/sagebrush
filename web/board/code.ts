@@ -654,10 +654,16 @@ export class BoardCode {
     return out;
   }
 
-  /** Run these code items, then what depends on them (resolves to the reactive notebook's report). */
-  run(ids: string[]): Promise<any> {
+  /** Whether its items are these, in this order. */
+  holds(items: { id: string; code: string }[]): boolean {
+    const now = this.nb?.cells().filter((c: any) => c.type === "code") ?? [];
+    return now.length === items.length && items.every((it, i) => now[i].id === it.id && now[i].ta.value === it.code.replace(/\r\n?/g, "\n"));
+  }
+  /** Run these code items, then what depends on them (resolves to the reactive notebook's report). `may`: asked once its
+   * turn has come, right before; false: nothing is run, and null. */
+  run(ids: string[], may?: () => boolean): Promise<any> {
     return this.queued(async () => {
-      if (!(await this.ready) || this.closed) return null;
+      if (!(await this.ready) || this.closed || (may && !may())) return null;
       this.release(ids);
       this.started = true;
       const report = await this.nb.runCells(ids).finally(() => this.changed());
@@ -665,9 +671,9 @@ export class BoardCode {
       return report;
     });
   }
-  runAll(): Promise<any> {
+  runAll(may?: () => boolean): Promise<any> {
     return this.queued(async () => {
-      if (!(await this.ready) || this.closed) return null;
+      if (!(await this.ready) || this.closed || (may && !may())) return null;
       this.release(null);
       this.started = true;
       const report = await this.nb.runAll().finally(() => this.changed());

@@ -1019,6 +1019,8 @@ export class InPlace {
     set("ref", v(this.ref));
   }
   // (code left empty: no code)
+  /** Whether its code is changed here and not kept yet. */
+  get codeTyped() { const d = this.host.doc(), n = d && (this.host.node(d, this.id) as DocNote | null); return this.hasCode && this.codeNow() !== (n?.code ?? "").replace(/\s+$/, ""); }
   private codeNow() { return this.hasCode ? this.code!.value.replace(/\s+$/, "") : ""; }
 
   /** Keep what is written: the visit's undo step, or part of it. */

@@ -36,7 +36,7 @@ const base = (more = {}) => ({ format: "sagebrush-board", version: 1, title: "Su
 // ---- the tools' cost: both under 600 characters of words, none of it for a small model
 {
   const two = FILE_TOOLS.filter((t) => /^whiteboard_/.test(t.name));
-  ok(two.length === 2 && two.reduce((n, t) => n + t.doc.length, 0) <= 600 && !FILE_TOOLS_LEAN.some((t) => /^whiteboard_/.test(t.name)), "both tools' words under 600 characters, not among the small models' tools", two.map((t) => t.doc.length));
+  ok(two.length === 3 && two.reduce((n, t) => n + t.doc.length, 0) <= 600 && !FILE_TOOLS_LEAN.some((t) => /^whiteboard_/.test(t.name)), "the three tools' words under 600 characters, not among the small models' tools", two.map((t) => t.doc.length));
 }
 // ---- read
 {
@@ -207,6 +207,28 @@ const base = (more = {}) => ({ format: "sagebrush-board", version: 1, title: "Su
   ok(!r.isError && /n12 3600,0 260×60\./.test(r.text), "thirteen added: each one's place said", r.text);
   r = await rig(base({ nodes: [], edges: [] })).edit({ items: add(1000) });
   ok(!r.isError && /; and \d+ more, which whiteboard_read gives\./.test(r.text) && r.text.length < RESULT_MAX, "a thousand: as many as an answer holds", r.text.length);
+}
+// ---- its code run where the person has it open (page/run-board.ts, a stand-in here)
+{
+  const L = place({ "/s.board.json": JSON.stringify(base({ nodes: [{ id: "k", code: "1/0" }, { id: "m", code: "2" }] })) }), got = [];
+  let may = "write", meanwhile = null, answer = { items: [{ id: "k", page: 1, state: "failed", output: "x".repeat(20000) + "ZeroDivisionError" }, { id: "m", page: 1, state: "", output: "" }] };
+  const T = (o = {}) => fileTools({ locations: () => [L], may: () => may, chat: "c1", author: () => ({ kind: "agent", actor: "agent:test", label: "Test", place: "this browser", person: null }), boardCheck: () => import("../../board/agent-check.ts"), runBoard: async (chat, loc, path, text, ids, ok) => { got.push([chat, path, ids]); if (meanwhile) { meanwhile(); const why = ok(); if (why) return { why }; } return answer; }, ...o });
+  const run = (a = {}, o) => T(o).call("whiteboard_run", { path: "lite:/s.board.json", ...a }, new AbortController().signal);
+  let r = await run();
+  ok(!r.isError && /"k": failed\nx+\n…\[\d+ characters left out\]…\nx+ZeroDivisionError\n"m": ran, no text output$/.test(r.text) && r.text.length <= RESULT_MAX && got[0].join() === "c1,/s.board.json,", "run: each item's state and output, a long one cut in its middle", r.text.slice(-300));
+  await run({ ids: ["m"] });
+  ok(got[1][2].join() === "m", "only the items asked", got);
+  answer = { why: "it isn't open" };
+  r = await run(); ok(r.isError && /it isn't open\.$/.test(r.text), "why it wasn't run: said", r.text);
+  answer = { items: [] }; meanwhile = () => { may = "read"; };
+  r = await run(); ok(r.isError && /Its code wasn't run\.$/.test(r.text), "allowed to read only by the time it would run: not run", r.text);
+  meanwhile = null; const n = got.length;
+  r = await run(); ok(r.isError && got.length === n, "a place it may only read: not run", r.text);
+  may = "write";
+  const C = Object.assign(place({ "/Cloud/V/s.board.json": JSON.stringify(base({ nodes: [{ id: "k", code: "1" }] })) }), { id: "browser", label: "This browser", kind: "browser", place: { name: "browser" } });
+  r = await T({ locations: () => [C] }).call("whiteboard_run", { path: "browser:/Cloud/V/s.board.json" }, new AbortController().signal);
+  ok(r.isError && /holds Cloud volumes/.test(r.text) && got.length === n, "a Cloud volume's folder, which agents don't change: not run", r.text);
+  r = await run({}, { chat: undefined }); ok(r.isError && got.length === n, "no chat known: not run", r.text);
 }
 // ---- the guards: the revision read, what this chat may change, a file laid out by hand
 {

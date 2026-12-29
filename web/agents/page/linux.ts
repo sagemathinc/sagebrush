@@ -1,6 +1,7 @@
 // The Agents page (web/agents/page.ts): Claude and Codex in the browser, in Linux in a frame on the Linux origin
 // (./linux-frame.ts draws them here; web/workspace/agent-frame-host.ts is the port and its grant; the frame itself is
 // web/cloud/linux's /linux/frame). This module gives the frame what it may use: the GRANT, below.
+import { runOpenBoard } from "./run-board";
 import { GIVEN_SO_FAR, runningTurn } from "../../workspace/agent-chat/events";
 import { RUN_VERBS } from "../../workspace/agent-pair";
 import { runVerbsFor } from "../../workspace/run-holder";
@@ -78,6 +79,8 @@ function filesFor(c: FrameCall): FileToolsDeps {
     open: (loc, e, _shown) => openLocationFile(loc, e, c.chat),
     person: personName,
     boardCheck: () => import(new URL("./board-check.js", import.meta.url).href) as Promise<typeof import("../../board/agent-check")>,
+    runBoard: runOpenBoard,
+    chat: c.chat,
     katex,
     author: () => authorOf({ kind: "agent", actor: c.actor, label: NAMES[c.actor] ?? "An agent in your browser", place: "this browser", person: personName() || null }),
     seen: seenOf(`${c.chat}\u0000${c.actor}`),

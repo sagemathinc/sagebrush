@@ -6,6 +6,7 @@
 //
 // The loop, the picker and the OpenAI SDK are a chunk of their own (om/chunk.ts, dist/agents/open-models.js), fetched
 // the first time a chat needs them; the page's bundle carries only the chat's model's name (om/label.ts).
+import { runOpenBoard } from "./run-board";
 import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
@@ -45,6 +46,7 @@ function modelOf(chat: string): OpenModel | null {
 const fileDeps = {
   // (into the chat whose agent asked: another may be shown by the time the call answers)
   open: (loc: FileLocation, e: LocationEntry, _shown: string, chat?: string) => openLocationFile(loc, e, chat),
+  runBoard: runOpenBoard,
   person: personName,
   cloud: () => { const v = myFilesView(); return !!v && v.state !== "other-account"; },
   boardCheck: () => import(new URL("./board-check.js", import.meta.url).href) as Promise<typeof import("../../board/agent-check")>,

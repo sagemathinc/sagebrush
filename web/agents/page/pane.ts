@@ -41,6 +41,8 @@ export type Host = {
   /** A whiteboard's code: whether it runs, or has ("": it hasn't), and a Stop; `tab`: the frame's own answer to other
    *  tabs is by this (web/shell/presence.ts). */
   code?: () => { state: "" | "running" | "idle"; stop: () => void; tab?: string } | null;
+  /** A whiteboard of this browser in the board page's frame: which (its identity), and the board's own API (run-board.ts). */
+  board?: { ref: string; api(): import("./run-board").BoardApi | null };
   running: boolean;
   /** Changed by the agent while another tab was shown: its tab says so until it is shown. */
   changed?: boolean;

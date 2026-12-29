@@ -44,6 +44,20 @@ const SCRIPTS = {
   OPENIT: [{ open: { path: "browser:/notes.md" } }],
   READUP: [{ read: { path: "@UPLOAD@" } }],
   READNB: [{ read: { path: "@UPLOADNB@" } }],
+  BOARDCLOSED: [{ write: { path: "browser:/b.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, title: "B", nodes: [{ id: "a", code: "x = 6 * 7\nprint('a', x)", x: 0, y: 0 }, { id: "b", code: "print('b', x + 1)", x: 0, y: 300 }, { id: "n", text: "words", x: 400, y: 0 }] }) } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
+  BOARDOPEN: [{ open: { path: "browser:/b.board.json" } }, { whiteboard_run: { path: "browser:/b.board.json" } }],
+  BOARDBAD: [{ write: { path: "browser:/bad.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "y = 5", x: 0, y: 0 }, { id: "b", code: "1 / 0", x: 0, y: 300 }] }) } }, { open: { path: "browser:/bad.board.json" } }, { whiteboard_run: { path: "browser:/bad.board.json", ids: ["b"] } }],
+  BOARDNONE: [{ open: { path: "browser:/b.board.json" } }, { whiteboard_run: { path: "browser:/b.board.json", ids: ["n"] } }],
+  BOARDLOOP: [{ write: { path: "browser:/loop.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "w", code: "while True: pass", x: 0, y: 0 }] }) } }, { open: { path: "browser:/loop.board.json" } }, { whiteboard_run: { path: "browser:/loop.board.json" } }],
+  RUNLOOP: [{ whiteboard_run: { path: "browser:/loop.board.json" } }],
+  BOARDSLOW: [{ write: { path: "browser:/slow.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "x = 0", x: 0, y: 0 }, { id: "b", code: "import time\ntime.sleep(3)\n1 / x", x: 0, y: 300 }] }) } }, { open: { path: "browser:/slow.board.json" } }],
+  RUNSLOW: [{ whiteboard_run: { path: "browser:/slow.board.json", ids: ["a"] } }],
+  SLOWALL: [{ whiteboard_run: { path: "browser:/slow.board.json" } }],
+  BOARDDEP: [{ write: { path: "browser:/dep.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "x = 0", x: 0, y: 0 }, { id: "b", code: "1 / x", x: 0, y: 300 }] }) } }, { open: { path: "browser:/dep.board.json" } }, { whiteboard_run: { path: "browser:/dep.board.json", ids: ["a"] } }],
+  BOARDBEHIND: [{ open: { path: "browser:/notes.md" } }, { whiteboard_run: { path: "browser:/dep.board.json" } }],
+  BOARDPAUSED: [{ open: { path: "browser:/dep.board.json" } }, { whiteboard_run: { path: "browser:/dep.board.json" } }],
+  RUNV: [{ whiteboard_run: { path: "browser:/v.board.json" } }],
+  RUNTYPED: [{ whiteboard_run: { path: "browser:/v.board.json" } }],
   VBSTALE: [{ write: { path: "browser:/v.board.json", content: vBoard("stale"), expected_revision: "sha256:0000000000000000" } }],
   VBNOTT: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("lost"), expected_revision: "@REV@" } }],
   VBCLOSED: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("second"), expected_revision: "@REV@" } }],
@@ -55,6 +69,7 @@ const SCRIPTS = {
   WBEDIT: [{ read: { path: "browser:/v.board.json" } }, { edit: { path: "browser:/v.board.json", old_string: '"title":"V"', new_string: '"title":"Vee"', expected_revision: "@REV@" } }],
   WBITEMS: [{ whiteboard_read: { path: "browser:/v.board.json" } }, { whiteboard_edit: { path: "browser:/v.board.json", expected_revision: "@REV@", items: [{ id: "n", text: "by item" }, { id: "c", code: "print(6 * 7)", below: "n" }] } }],
   WBBROKEN: [{ whiteboard_read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", expected_revision: "@REV@", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "n", text: "a", x: 0, y: 0 }, { id: "n", text: "b", x: 0, y: 200 }] }) } }],
+  WBRUN: [{ whiteboard_read: { path: "browser:/v.board.json" } }, { whiteboard_edit: { path: "browser:/v.board.json", expected_revision: "@REV@", items: [{ id: "c", code: "print(6 * 8)" }] } }, { whiteboard_run: { path: "browser:/v.board.json" } }],
   OPENNB: [{ open: { path: "browser:/spiral.ipynb" } }],
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
@@ -270,12 +285,93 @@ try {
   await say("again READIT", `/done READIT/.test([...document.querySelectorAll('#log .turn')].at(-1)?.innerText ?? '') && document.querySelector('#stop').hidden`);
   ok("F-note-closed", /again READIT\n\n\[Sagebrush: [\s\S]*- shown [^\n]*: browser:\/spiral\.ipynb \(notebook\)\]$/.test(asked.at(-1)?.text ?? "") && !/notes\.md/.test(asked.at(-1)?.text ?? ""), "a file whose tab was closed: not in the note", asked.at(-1)?.text);
 
+  // ---- a whiteboard's code, run in the board open beside the chat (whiteboard_run), and nowhere else
+  {
+    const did = (k, n) => `/done ${k} after ${n} tool calls?/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`;
+    await say("BOARDCLOSED", did("BOARDCLOSED", 2));
+    ok("F-board-closed", /isn't open beside this chat/.test(results.at(-1) ?? ""), "not open: its code isn't run, and what to do is said", results.at(-1));
+    await say("BOARDOPEN", did("BOARDOPEN", 2), 90000);
+    ok("F-board-run", /^Ran in the open board browser:\/b\.board\.json:\n"a": ran\na 42\n"b": ran\nb 43$/.test(results.at(-1) ?? ""), "opened and run at once: each item's output", results.at(-1));
+    await say("BOARDBAD", did("BOARDBAD", 3), 90000);
+    ok("F-board-error", /^Ran in the open board browser:\/bad\.board\.json:\n"b": \w+\n[\s\S]*ZeroDivisionError/.test(results.at(-1) ?? "") && !/"a"/.test(results.at(-1)), "one item asked for: only it, with its error", results.at(-1));
+    await say("BOARDNONE", did("BOARDNONE", 2), 60000);
+    ok("F-board-none", /no code in "n"/.test(results.at(-1) ?? ""), "an item without code: said", results.at(-1));
+    const frame = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentWindow.sagebrushBoard`;
+    // (the runaway code runs until Stop: the tool has asked for its run and waits, seen in the turn's last row)
+    await say("BOARDLOOP", `${frame}?.kernel() === 'running' && document.querySelectorAll('#artifacts [data-tab]').length > 0 && /loop/.test([...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab).join())`, 60000);
+    await sleep(3000);
+    const before = await ev(`({ kernel: ${frame}.kernel(), turn: !document.querySelector('#stop').hidden })`), t0 = Date.now();
+    await ev(`(document.querySelector('#stop').click(), true)`);
+    const over = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false);
+    ok("F-board-stop", before.kernel === "running" && before.turn && over, `Stop while its code runs: the turn ends and the board's code stops (${Date.now() - t0} ms)`, { before, over });
+    // (the person's own run of it goes on while the agent's waits: Stop ends the first, and the second never begins)
+    await ev(`(void [...document.querySelectorAll('iframe.board-frame')].at(-1).contentWindow.sagebrush.board.run(), true)`);
+    await until(`${frame}.kernel() === 'running'`, 30000);
+    await say("RUNLOOP", `!document.querySelector('#stop').hidden && [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.includes('loop.board.json')`, 60000);
+    await sleep(1500);
+    await ev(`(document.querySelector('#stop').click(), true)`);
+    const quiet = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false), again = [];
+    for (let i = 0; i < 30; i++) { again.push(await ev(`${frame}.kernel()`)); await sleep(100); }
+    ok("F-board-stop-waiting", quiet && !again.includes("running"), "Stop while the run waits for one the person began: that one stops, and the agent's isn't run after it", { quiet, again: again.join() });
+    // (the same, stopped in Activity: its Stop is the board's own)
+    const loops = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentWindow.sagebrush.board`;
+    await ev(`(void ${loops}.run(), true)`);
+    await until(`${frame}.kernel() === 'running'`, 30000);
+    await say("again RUNLOOP", `!document.querySelector('#stop').hidden && [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.includes('loop.board.json')`, 60000);
+    await sleep(1500);
+    await ev(`(${frame}.stop(), true)`);
+    const ended = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false), after = [];
+    for (let i = 0; i < 20; i++) { after.push(await ev(`${frame}.kernel()`)); await sleep(100); }
+    ok("F-board-stop-activity", ended && !after.includes("running") && /the board's code was stopped: it wasn't run/.test(results.at(-1) ?? ""), "Activity's Stop while the run waits: the board's code stops, and the agent's isn't run after it, and it's told", { ended, after: after.join(), r: results.at(-1) });
+    if (!ended) await ev(`(document.querySelector('#stop').click(), true)`);
+    // (Stop before the open board has what the file has: what runs in it stops too)
+    await ev(`(void ${loops}.run(), true)`);
+    await until(`${frame}.kernel() === 'running'`, 30000);
+    await ev(`(() => { const b = ${loops}, was = b.snapshot; b.snapshot = () => { const s = was(); return { ...s, doc: { ...s.doc, nodes: [] } }; }; globalThis.__shown = () => { b.snapshot = was; }; return true; })()`);
+    await say("third RUNLOOP", `!document.querySelector('#stop').hidden && [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.includes('loop.board.json')`, 60000);
+    await sleep(1500);
+    await ev(`(document.querySelector('#stop').click(), true)`);
+    const early = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false);
+    await ev(`(globalThis.__shown(), true)`);
+    ok("F-board-stop-behind", early, "Stop while the open board hasn't the file's code yet: what runs in it stops");
+    // (what depends on the item run is taken off the board as it runs: its error isn't lost in "ran")
+    await say("BOARDSLOW", did("BOARDSLOW", 2), 60000);
+    await until(`!!${frame}?.runFor && !!${loops}.snapshot().doc`, 60000);
+    await until(`${loops}.outputs().then((o) => o.length === 2 && o[1].state === "failed")`, 90000);
+    await say("RUNSLOW", `${frame}.kernel() === 'running'`, 30000);
+    await sleep(1000);
+    await ev(`(${loops}.edit((d) => { d.nodes = d.nodes.filter((n) => n.id !== "b"); }), true)`);
+    await until(did("RUNSLOW", 1), 30000);
+    ok("F-board-gone", /"a": ran, no text output\n"b": ran, its result not known\n\(it was changed or taken off the board meanwhile\)$/.test(results.at(-1) ?? ""), "an item taken off the board as it ran: said, never that it ran well", results.at(-1));
+    // (a run the person begins just after Stop is theirs)
+    await ev(`(${loops}.edit((d) => { d.nodes = [{ id: "a", code: "import time\\ntime.sleep(2)\\nprint(42)", x: 0, y: 0 }]; }), true)`);
+    await until(`${loops}.outputs().then((o) => /42/.test(o[0]?.output))`, 60000);
+    await sleep(2500);
+    await say("SLOWALL", `${frame}.kernel() === 'running'`, 30000);
+    await sleep(300);
+    await ev(`(document.querySelector('#stop').click(), true)`);
+    await sleep(700);
+    const own = await ev(`${loops}.run().then((o) => o[0])`);
+    ok("F-board-stop-once", own?.state === "" && /42/.test(own.output), "a run of the person's just after Stop: not stopped", own);
+    await say("BOARDDEP", did("BOARDDEP", 3), 90000);
+    ok("F-board-dependents", /^Ran in the open board browser:\/dep\.board\.json:\n"a": ran, no text output\n"b": \w+\n[\s\S]*ZeroDivisionError/.test(results.at(-1) ?? ""), "one item run: what depends on it, with its error, too", results.at(-1));
+    await say("BOARDBEHIND", did("BOARDBEHIND", 2), 60000);
+    ok("F-board-behind", /isn't open beside this chat/.test(results.at(-1) ?? ""), "a board behind another tab: not run", results.at(-1));
+    // (a board whose code was stopped opens paused, until the person runs it)
+    await ev(`(() => { const f = [...document.querySelectorAll('iframe.board-frame')].find((f) => /dep\.board\.json/.test(f.title)); localStorage.setItem("sagebrush-board-stopped", JSON.stringify([new URL(f.src).searchParams.get("doc").slice(6)])); [...document.querySelectorAll('#artifacts [data-close]')].find((b) => /dep\\.board\\.json$/.test(b.dataset.close)).click(); return true; })()`);
+    await until(`![...document.querySelectorAll('iframe.board-frame')].some((f) => /dep\.board\.json/.test(f.title))`);
+    await say("BOARDPAUSED", did("BOARDPAUSED", 2), 90000);
+    ok("F-board-paused", /waits for the person's approval, and wasn't run/.test(results.at(-1) ?? ""), "code that waits for the person's Run: not run, and said", results.at(-1));
+  }
+
   // ---- an agent changes a board: its TimeTravel keeps the board before and the result, each with who made it, whether
   // the board is open or not; refused with nothing written where that can't be
   {
     const did = (k, n) => `/done ${k} after ${n} tool calls?/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`;
     const text = async () => JSON.parse(await fileText("/v.board.json")).nodes[0].text;
-    const kept = () => ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains("history")) { db.close(); return ok([]); } const q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { db.close(); ok(q.result.filter((x) => x.env?.patch !== undefined).map((x) => ({ nb: x.nb, step: x.env.meta?.step ?? null, label: x.env.meta?.author?.label ?? null, place: x.env.meta?.author?.place ?? null }))); }; }; })`);
+    const allKept = () => ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains("history")) { db.close(); return ok([]); } const q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { db.close(); ok(q.result.filter((x) => x.env?.patch !== undefined).map((x) => ({ nb: x.nb, step: x.env.meta?.step ?? null, label: x.env.meta?.author?.label ?? null, place: x.env.meta?.author?.place ?? null }))); }; }; })`);
+    // (not those of the boards run above)
+    const above = new Set((await allKept()).map((v) => v.nb)), kept = async () => (await allKept()).filter((v) => !above.has(v.nb));
     await ev(`${REG}.create('/v.board.json', new TextEncoder().encode(${JSON.stringify(vBoard("first"))})).then(() => true)`);
     await ev(`(() => { const open = IDBFactory.prototype.open; globalThis.__idbOpen = open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-board-history") throw new Error("no storage"); return open.call(this, name, ...a); }; return true; })()`);
     await say("VBNOTT", did("VBNOTT", 2));
@@ -342,8 +438,28 @@ try {
     await sleep(2500);
     const now = JSON.parse(await fileText("/v.board.json")), wb = (await kept()).filter((v) => v.nb === one[0].nb);
     ok("F-board-edited", now.title === "Vee" && now.nodes.find((n) => n.id === "n")?.text === "by item" && now.nodes.find((n) => n.id === "c")?.code === "print(6 * 7)" && wb.length === 7 && wb.slice(5).every((v) => v.step === "after" && /Agent 1B/.test(v.label ?? "")), "a board that is there: changed by edit and item by item, shown where it is open, each a version of the agent's", { r: results.at(-1), now, wb: wb.map((v) => [v.step, v.label]) });
+    // (changed and run at once: the code just written, never the one before it)
+    await say("WBRUN", did("WBRUN", 3), 90000);
+    ok("F-board-edit-run", /^Ran in the open board browser:\/v\.board\.json:\n"c": ran\n48$/.test(results.at(-1) ?? ""), "an item's code changed, then run at once: the new code's output", results.at(-1));
+    await ev(`(${bb("timetravel")}.click(), true)`);
+    await until(`!${bb("tt")}.hidden && /^Version/.test(${bb("ttwhen")}.textContent)`);
+    await say("RUNV", did("RUNV", 1), 60000);
+    ok("F-board-run-tt", /looking at its earlier versions \(TimeTravel\): its code wasn't run/.test(results.at(-1) ?? ""), "TimeTravel open in it: not run", results.at(-1));
+    await ev(`(${bb("ttclose")}.click(), true)`);
+    // (the person in its code, a change of theirs not kept yet)
+    await ev(`(async () => { const b = ${frame}.defaultView.sagebrush.board; b.editing(true); b.focus(["c"]); return true; })()`);
+    await sleep(1200);
+    const p = await ev(`(() => { const f = [...document.querySelectorAll('iframe.board-frame')].at(-1), r = f.getBoundingClientRect(), c = f.contentWindow.board.clientRect("c"); return { x: r.left + c.left + Math.min(120, c.width / 2), y: r.top + c.top + Math.min(24, c.height / 3) }; })()`);
+    for (const [type, clickCount] of [["mousePressed", 1], ["mouseReleased", 1], ["mousePressed", 2], ["mouseReleased", 2]]) await send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount });
+    await until(`!!${frame}.querySelector('.board-editing .be-code')`, 8000);
+    await ev(`(() => { const t = ${frame}.querySelector('.board-editing .be-code'); t.value += "\\n# more"; t.dispatchEvent(new (${frame}.defaultView.Event)("input", { bubbles: true })); return true; })()`);
+    await say("RUNTYPED", did("RUNTYPED", 1), 60000);
+    ok("F-board-run-typed", /person is writing code in it: its code wasn't run/.test(results.at(-1) ?? "") && await ev(`/# more$/.test(${frame}.querySelector('.board-editing .be-code')?.value ?? '')`), "the person's change of its code not kept yet: not run, and still being written", results.at(-1));
+    await ev(`(() => { const t = ${frame}.querySelector('.board-editing .be-code'); t.value = t.value.replace(/\\n# more$/, ""); t.dispatchEvent(new (${frame}.defaultView.Event)("input", { bubbles: true })); return true; })()`);
+    await sleep(500);
+    const then = await fileText("/v.board.json"), versions = (await kept()).filter((v) => v.nb === one[0].nb).length;
     await say("WBBROKEN", did("WBBROKEN", 2));
-    ok("F-board-broken", JSON.stringify(JSON.parse(await fileText("/v.board.json"))) === JSON.stringify(now) && !/^Wrote/.test(results.at(-1) ?? "") && (await kept()).filter((v) => v.nb === one[0].nb).length === 7, "two items of one id: refused, the board as it was, no version kept", results.at(-1));
+    ok("F-board-broken", (await fileText("/v.board.json")) === then && !/^Wrote/.test(results.at(-1) ?? "") && (await kept()).filter((v) => v.nb === one[0].nb).length === versions, "two items of one id: refused, the board as it was, no version kept", results.at(-1));
     await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /v\\.board\\.json$/.test(b.dataset.close)).click(), true)`);
   }
 

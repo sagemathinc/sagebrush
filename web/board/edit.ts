@@ -337,6 +337,8 @@ export class Editor {
   get writing() {
     return !!this.inplace;
   }
+  /** Whether code is being changed where it is, and not kept yet. */
+  get codeTyped() { return !!this.inplace?.codeTyped; }
   /** While the page is leaving (making where it goes, the correctness review's CORR-134-1): nothing starts being
    * written, and no change is made, so nothing can be written that the leaving would lose. */
   private leaving = false;

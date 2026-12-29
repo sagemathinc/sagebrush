@@ -19,6 +19,8 @@ import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
 import { cloudVersions, hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
+import type { BoardDoc } from "../../board/doc";
+import type { BoardApi } from "./run-board";
 import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, saveDownload, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
@@ -169,6 +171,10 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       // (this page about to load afresh, back from the browser's cache: a board whose last changes aren't kept in the
       //  files says no)
       h.leave = () => askFrame(frame, "html[data-asks]");
+      h.board = { ref: e.ref, api: () => {
+        const w = frame.contentWindow as { sagebrush?: { board?: { snapshot(): { doc: BoardDoc | null } } }; sagebrushBoard?: { runFor: BoardApi["runFor"] } } | null, b = w?.sagebrush?.board, run = w?.sagebrushBoard?.runFor;
+        return b && run ? { doc: () => b.snapshot().doc, runFor: run } : null;
+      } };
       h.code = () => { const b = (frame.contentWindow as { sagebrushBoard?: { tab: string; kernel(): "" | "running" | "idle"; stop(): void } } | null)?.sagebrushBoard; return b ? { state: b.kernel(), stop: b.stop, tab: b.tab } : null; };
       // (and closing asks the same: a frame taken away takes what it was still saving with it)
       h.release = async () => {

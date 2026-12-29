@@ -1858,7 +1858,7 @@ if (openAsFailed && host.store) {
 const mounted = mountBoard(document.getElementById("board")!, host);
 mountedYet = true;
 // (for the page whose pane this is in, of this very origin: Activity)
-if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop };
+if (q.get("embed") === "1") (window as any).sagebrushBoard = { tab: TAB, kernel: mounted.kernel, stop: mounted.stop, runFor: mounted.runFor };
 // (in a page's pane: that the board is drawn, for it to take its "Opening…" away)
 if (window.parent !== window && (framedPane || q.get("embed") === "1")) void mounted.opened.catch(() => {}).then(() => requestAnimationFrame(() => parent.postMessage({ sagebrush: "shown", version: 1 }, "*")));
 // (embedded in the Agents page's pane: that page asks before it loads afresh, {t: "may-close", id}, as it asks a .tex's

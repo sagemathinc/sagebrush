@@ -225,14 +225,20 @@ export class BoardCodes {
     return e?.highlight ? e.highlight(src) : null;
   }
 
-  /** Run these items, then what depends on them, each in its language. */
-  async run(ids: string[]): Promise<any> {
-    const reports = await Promise.all([...this.split(ids)].map(([e, part]) => e.run(part)));
+  /** Whether its interpreters have these items as they are (a language refused has none). */
+  holds(items: { id: string; code: string; mode: BoardMode }[]): boolean {
+    const mine = items.filter((it) => !this.refused.has(it.id));
+    return !this.waiting.size && mine.length === this.modeOf.size && mine.every((it) => this.modeOf.get(it.id) === it.mode) &&
+      [...this.engines].every(([m, e]) => e.holds(mine.filter((it) => it.mode === m)));
+  }
+  /** Run these items, then what depends on them, each in its language. `may`: asked right before each is given (code.ts). */
+  async run(ids: string[], may?: () => boolean): Promise<any> {
+    const reports = await Promise.all([...this.split(ids)].map(([e, part]) => e.run(part, may)));
     return { ran: reports.flatMap((r) => (Array.isArray(r?.ran) ? r.ran : [])) };
   }
   /** Run every item: each language's, in the board's order. */
-  async runAll(): Promise<any> {
-    const reports = await Promise.all([...this.engines.values()].map((e) => e.runAll()));
+  async runAll(may?: () => boolean): Promise<any> {
+    const reports = await Promise.all([...this.engines.values()].map((e) => e.runAll(may)));
     return { ran: reports.flatMap((r) => (Array.isArray(r?.ran) ? r.ran : [])) };
   }
   async idle(): Promise<void> {
