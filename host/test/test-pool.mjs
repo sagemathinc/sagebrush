@@ -68,6 +68,21 @@ q.report("a", { status: "allowed", rateLimitType: "five_hour", resetsAt: s(now +
 ok(q.members[0].limited_until === s(now + 30 * H) * 1000, "…but an \"allowed\" for the five-hour window doesn't clear a weekly limit");
 q.report("a", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 30 * H), utilization: 0.1 }, now + 2000);
 ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week clears the weekly limit (review #12)");
+{
+  // (a month, by its length; and a week kept as "5 hours" by a host that read Codex's so)
+  const r = new Pool(null, ["a", "b", "c"]), at = (id) => r.members.find((m) => m.id === id), month = "minutes_43200", D = 24 * H;
+  r.report("a", { status: "rejected", rateLimitType: month, resetsAt: s(now + 20 * D), utilization: 1 }, now);
+  r.report("a", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 3 * D), utilization: 0.1 }, now + 1000);
+  ok(at("a").limited_until > now + 6 * D, "a month used up: an \"allowed\" for the week doesn't clear it", at("a"));
+  r.report("a", { status: "allowed", rateLimitType: month, resetsAt: s(now + 30 * D), utilization: 0 }, now + 2000);
+  ok(at("a").limited_until === undefined, "…and one for the month does: a new month that began early", at("a"));
+  Object.assign(at("b"), { limited_until: now + 4 * D, limited_by: "five_hour", five_hour: { utilization: 1, resets_at: s(now + 4 * D) } });
+  r.report("b", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 7 * D), utilization: 0 }, now);
+  ok(at("b").limited_until === undefined && availableAt(at("b"), cost, now) === now, "a week kept as \"5 hours\", its reset days away: a new week that began early frees it", at("b"));
+  r.report("c", { status: "rejected", resetsAt: s(now + 4 * D) }, now);
+  r.report("c", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 7 * D), utilization: 0 }, now);
+  ok(at("c").limited_until === s(now + 4 * D) * 1000, "a limit that nothing names stays till its reset", at("c"));
+}
 const before = q.samples.length;
 for (const x of [-0.01, 1.01, NaN, Infinity]) q.sample(x);
 ok(q.samples.length === before, "samples outside 0..1 (and not numbers) are dropped");
