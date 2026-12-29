@@ -2568,10 +2568,9 @@ autorunEl.onchange = () => {
   nb.setBudget(budgetOf(autorunEl.value));
   autoLabel();
 };
-runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity, stale: true }); };
+runStaleEl.onclick = () => { const s = nb.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity, stale: true }); };
 let staleShown = 0;
 function showReactiveBar() {
-  const r = nb.reactive;
   autorunEl.hidden = !nb.reactiveOn;
   const howRuns = $("#howruns");
   howRuns.hidden = !nb.reactiveOn || howRuns.parentElement?.hidden;
@@ -2581,7 +2580,7 @@ function showReactiveBar() {
     autorunEl.value = v;
     autoLabel();
   }
-  const s = r?.staleSummary();
+  const s = nb.staleSummary();
   runStaleEl.hidden = !s?.cells.length;
   if (s?.cells.length) {
     // (an estimate from the cells' last run times: "+" when some were never timed)
@@ -2591,7 +2590,7 @@ function showReactiveBar() {
     runStaleEl.title = `Run the ${s.cells.length} stale cell${s.cells.length > 1 ? "s" : ""}` + (est ? `: about ${t} by their last runs${s.untimed ? ` (${s.untimed} not timed yet)` : ""}` : " (not timed yet)");
   }
 }
-nb.on("status", () => { cancelAnimationFrame(staleShown); staleShown = requestAnimationFrame(showReactiveBar); });
+for (const what of ["status", "empty"]) nb.on(what, () => { cancelAnimationFrame(staleShown); staleShown = requestAnimationFrame(showReactiveBar); });
 nb.on("budget", showReactiveBar);
 $("#add").onclick = () => nb.addCell("", null, true);
 $("#addmd").onclick = () => nb.addCell("", null, true, "markdown");

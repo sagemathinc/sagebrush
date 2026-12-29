@@ -64,10 +64,6 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: markStale :: if (!cell.out.childNodes.length && !cell.ta.value.trim()) { freshen(cell); clearTiming(cell); return; } #0": {
-   "owner": "phase-2",
-   "role": "host"
-  },
   "web/notebook/notebook.js :: sayProblem :: const said = problemOf(cell), was = cell.el.querySelector(\".problem\"), out = cell.out.firstChild; #0": {
    "owner": "phase-2",
    "role": "host"

@@ -78,6 +78,10 @@ try {
   await P.key("Backspace", { windowsVirtualKeyCode: 8 });
   ok(await seen(P, `!/^Compare/.test(${itsName} ?? "")`), "…and with it taken out again, a new chat's", await P.ev(itsName));
 
+  // (words that are a new chat's own name: not sent either)
+  await P.draft("New chat");
+  ok(await seen(P, `document.querySelector('#threads .thread[data-thread="${begun}"]').title === "Not sent yet: New chat"`), "typed words that are \"New chat\": said not to be sent", await P.ev(`document.querySelector('#threads .thread[data-thread="${begun}"]').title`));
+
   // ---- a long name
   const cut = await P.ev(`(() => { const a = ${mine}, n = a.querySelector('.tname') ?? a, s = getComputedStyle(n), r = n.getBoundingClientRect(), b = a.getBoundingClientRect(); return { ellipsis: s.textOverflow, display: s.display, cut: n.scrollWidth > n.clientWidth, inside: r.right <= b.right + 1, text: a.textContent }; })()`);
   ok(cut.ellipsis === "ellipsis" && cut.display !== "flex" && cut.cut && cut.inside, "a name too long for the list ends in an ellipsis", cut);

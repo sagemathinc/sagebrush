@@ -1540,27 +1540,69 @@ try {
   await ev("sagebrush.kernel.restart(); true");
   await until("sagebrush.kernel.ready", 15000);
 
+  {
   // an empty cell has nothing to run: never stale, and Run stale isn't offered for it; another language is asked about
   // only where there is code
   const choose = (to) => ev(`(() => { const e = document.querySelector("#mode"), was = window.confirm; let said = ""; window.confirm = (x) => { said = x; return true; }; e.value = ${JSON.stringify(to)}; e.dispatchEvent(new Event("change", { bubbles: true })); window.confirm = was; return said; })()`);
   const offered = () => ev("!document.querySelector('#runstale').hidden");
+  // (what the person sees of it: the cell's own label)
+  const says = (i) => ev(`(() => { const c = sagebrush.notebook.cells()[${i}]; return c.time.checkVisibility() && c.el.classList.contains("stale") ? c.time.textContent : ""; })()`);
+  const button = () => ev("document.querySelector('#runstale').hidden ? '' : document.querySelector('#runstale').textContent");
+  const typeIn = async (i, text) => { await ev(`(sagebrush.notebook.cells()[${i}].ta.focus(), true)`); await send("Input.insertText", { text }); await sleep(100); };
+  const erase = async (i) => { await ev(`(() => { const t = sagebrush.notebook.cells()[${i}].ta; t.focus(); t.select(); return true; })()`); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); };
+  const restart = async () => { await ev("sagebrush.kernel.restart(); true"); await until("sagebrush.kernel.ready", 15000); await sleep(300); };
+  const justOpened = async () => { await ev("sagebrush.notebook.reactive.load().then(() => true)"); await sleep(200); };
+  const clickStale = async () => { await ev("document.querySelector('#runstale').click(); true"); await until("!document.querySelector('#cells .cell.running, #cells .cell.queued')", 15000); await sleep(300); };
+  const reader = "try:\n    print(x)\nexcept NameError:\n    print(0)";
   await fileNew();
   const asked0 = await choose("sage");
   await sleep(300);
-  ok(asked0 === "" && !(await has(0, "stale")) && !(await offered()), `an empty notebook in another language: nothing asked, nothing stale, no Run stale (${JSON.stringify(asked0)})`);
+  ok(asked0 === "" && !(await says(0)) && !(await offered()), `an empty notebook in another language: nothing asked, nothing stale, no Run stale (${JSON.stringify([asked0, await says(0), await button()])})`);
   await set(["1 + 1", ""]);
   await run(0);
   const asked1 = await choose("python");
   await sleep(300);
   ok(/written in Sage\. Some of it may need changes to run as Python\.$/.test(asked1), `another language, with code: some of it may need changes (${JSON.stringify(asked1)})`);
-  ok((await has(0, "stale")) && !(await has(1, "stale")) && (await offered()), "…the cell with code is stale, the empty one isn't");
+  ok(/^stale/.test(await says(0)) && !(await says(1)) && /^Run 1 stale/.test(await button()), `…the cell with code is stale, the empty one isn't (${JSON.stringify([await says(0), await says(1), await button()])})`);
   await fileNew();
   await set(["", "1 + 1"]);
   await run([0, 1]);
-  await ev("sagebrush.kernel.restart(); true");
-  await until("sagebrush.kernel.ready", 15000);
+  await restart();
+  ok(!(await says(0)) && /^stale/.test(await says(1)) && /^Run 1 stale/.test(await button()), `after a restart: the cell with code is stale, the empty one that ran isn't (${JSON.stringify([await says(0), await says(1), await button()])})`);
+  // …and with its code taken out before it ever ran
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('python'); true");
+  await set(["x = 1"]);
+  await justOpened();
+  await erase(0);
+  await restart();
+  const e1 = [await says(0), await button()];
+  await choose("sage");
   await sleep(300);
-  ok(!(await has(0, "stale")) && (await has(1, "stale")), `after a restart: the cell with code is stale, the empty one that ran isn't`);
+  const e2 = [await says(0), await button()];
+  ok(![...e1, ...e2].some((x) => x), `code taken out before it ran, then a restart, and another language: no stale, no Run stale (${JSON.stringify([e1, e2])})`);
+  // but it's only what is shown: with something in it again it's stale as it was, and what reads it doesn't run without it
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('python'); true");
+  await set(["x = 1", reader]);
+  await run([0, 1]);
+  await erase(0);
+  await restart();
+  const gone = [await says(0), await button()];
+  await typeIn(0, "x = 1");
+  const back = [await says(0), await button()];
+  await run(1);
+  ok((await out(1)) === "1" && !gone[0] && /^Run 1 stale/.test(gone[1]) && /^stale/.test(back[0]) && /^Run 2 stale/.test(back[1]), `a definition taken out, a restart, and put back: stale again, and its reader has it (${JSON.stringify([gone, back, await out(1)])})`);
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('python'); true");
+  await set(["", reader]);
+  await justOpened();
+  const opened = [await says(0), await button()];
+  await typeIn(0, "x = 1");
+  const typedIn = await button();
+  await clickStale();
+  ok((await out(1)) === "1" && !opened[0] && /^Run 1 stale/.test(opened[1]) && /^Run 2 stale/.test(typedIn), `a definition typed into a cell that was empty as the notebook opened: Run stale runs it, then its reader (${JSON.stringify([opened, typedIn, await out(1)])})`);
+  }
 
   // F9: the same numbers on a cell's first run and its rerun (numpy imported before random); os.urandom stays random
   await fileNew();

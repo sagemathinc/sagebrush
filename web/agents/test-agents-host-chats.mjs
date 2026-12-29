@@ -163,6 +163,15 @@ try {
   ok("HC-choose", await ev(`${whoHost} === "New chat on lab box,Add a host…" && !/Add a host to use/.test(document.querySelector("#who-info").innerText)`), "…whose header offers a new chat on the host there is, before another host", await ev(text("#who-info")));
   await ev(`(document.querySelector("#who-info .who-host").click(), true)`);
   ok("HC-choose-new", await seen(`/lab box/.test(${who}) && document.querySelector("#who-info").hidden`), "…and it's made there", await ev(who));
+  // (what is typed there and not sent is its name in the list, and goes on being so)
+  const typedName = `(() => { const a = document.querySelector("#threads .thread.on"); return [a.querySelector(".tname").textContent, a.title].join("|"); })()`;
+  await box(); await send("Input.insertText", { text: "Draft memo" });
+  const name1 = await seen(`${typedName} === "Draft memo|Not sent yet: Draft memo"`), was1 = await ev(typedName);
+  await send("Input.insertText", { text: " again" });
+  const name2 = await seen(`${typedName} === "Draft memo again|Not sent yet: Draft memo again"`), was2 = await ev(typedName);
+  await ev(`(document.querySelector("#editor textarea").select(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  ok("HC-draft-name", name1 && name2 && (await seen(`${typedName} === "New chat|New chat"`)), "a new chat there is called by what is typed for it, as it changes, and New chat with it taken out", [was1, was2, await ev(typedName)]);
   await click(`#threads .thread[data-thread="${id}"]`);
   ok("HC-back", await seen(`/hello host/.test(${log}) && /on lab box/.test(${who})`, 3000), "back to the host's chat, as it was", await ev(log));
 

@@ -143,9 +143,8 @@ export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HT
     nb.setBudget(budgetOf(autorunEl.value));
     autoLabel();
   };
-  runStaleEl.onclick = () => { const s = nb.reactive?.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity }); };
+  runStaleEl.onclick = () => { const s = nb.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity }); };
   function show() {
-    const r = nb.reactive;
     // fitBar observes labels and visibility. Writing the same values still makes it measure the whole bar.
     if (autorunEl.hidden !== !nb.reactiveOn) autorunEl.hidden = !nb.reactiveOn;
     o.shown?.(!!nb.reactiveOn);
@@ -157,7 +156,7 @@ export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HT
     }
     // (there as long as the notebook is reactive, greyed with nothing stale, and as wide whatever it counts: a run moves
     //  none of the buttons beside it. How long it would take is in its tooltip)
-    const s = r?.staleSummary(), n = s?.cells.length ?? 0;
+    const s = nb.staleSummary(), n = s?.cells.length ?? 0;
     if (runStaleEl.hidden !== !nb.reactiveOn) runStaleEl.hidden = !nb.reactiveOn;
     runStaleEl.disabled = !n || !!o.readOnly?.();
     const label = n ? `Run ${n} stale` : BAR_TEXT.runstale[0];
@@ -171,7 +170,7 @@ export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HT
     }
   }
   let shown = 0;
-  nb.on("status", () => { cancelAnimationFrame(shown); shown = requestAnimationFrame(show); });
+  for (const what of ["status", "empty"]) nb.on(what, () => { cancelAnimationFrame(shown); shown = requestAnimationFrame(show); });
   nb.on("budget", show);
   return show;
 }
