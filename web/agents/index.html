@@ -1611,7 +1611,7 @@
     body.ui-next:not(.box-open) #attach-add { order: 1; }
     body.ui-next:not(.box-open) #stop { order: 3; }
     body.ui-next:not(.box-open) #send { order: 4; }
-    body.ui-next:not(.box-open) #agent-opts:not(main:has(#empty:not([hidden])) *) { display: none !important; }
+    body.ui-next:not(.box-open) #agent-opts:not(main:has(#empty:not([hidden])) *, :has(.om-l-warn)) { display: none !important; }
     body.ui-next .composer .row > :is(#queued:not(:empty), #send-hint) { order: -1; flex: 0 0 100%; box-sizing: border-box; padding: 4px 14px 0; text-align: left; }
     body.ui-next .composer .row > :is(#attach-add, #mic, #stop, #send) { flex: none; box-sizing: border-box; width: 44px; height: 44px; min-height: 44px; padding: 5px; border: 0; background-clip: content-box; }
     /* (Stop: a place of its own beside Send, a square; its word for a screen reader) */
@@ -1621,9 +1621,13 @@
     body.ui-next.box-open .composer-wrap > .composer { padding: 6px 4px 0; border-radius: 14px; }
     body.ui-next.box-open #editor { padding: 0 8px; }
     body.ui-next.box-open .composer .row { margin-top: 0; }
-    /* (the model, in the same row, between the box's own buttons) */
-    body.ui-next.box-open .composer:not(:has(#stop:not([hidden]))) + #agent-opts:not([hidden]) { position: relative; z-index: 1; box-sizing: border-box; height: 44px; margin: -45px 82px 0 100px; align-items: center; overflow: hidden; pointer-events: none; }
+    /* (the model, in the same row, between the box's own buttons; one that isn't signed in says so on a line of its own, at rest too) */
+    body.ui-next.box-open .composer:not(:has(#stop:not([hidden]))) + #agent-opts:not([hidden], :has(.om-l-warn)) { position: relative; z-index: 1; box-sizing: border-box; height: 44px; margin: -45px 82px 0 100px; align-items: center; overflow: hidden; pointer-events: none; }
     body.ui-next.box-open .composer + #agent-opts > * { pointer-events: auto; }
+    /* (while a turn runs, with Stop in that row: above the box. Below it, they came under the finger that had just sent) */
+    body.ui-next.box-open .composer-wrap:has(#stop:not([hidden])) { display: flex; flex-direction: column; align-items: stretch; }
+    body.ui-next.box-open .composer-wrap:has(#stop:not([hidden])) > #agent-opts { order: -1; margin: 0; }
+    body.ui-next.box-open .composer-wrap:has(#stop:not([hidden])) > .composer { box-sizing: border-box; width: 100%; }
   }
   @media (prefers-reduced-motion: reduce) { body.ui-next main > .top { transition: none !important; } }
 </style>

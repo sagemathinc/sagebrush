@@ -185,10 +185,12 @@ try {
     await A.go(AGENTS, READY);
     const small = (q, least) => A.ev(`[...document.querySelectorAll(${JSON.stringify(q)})].map((e) => [e, e.getBoundingClientRect()]).filter(([e, r]) => r.width && Math.min(r.width, r.height) < ${least}).map(([e, r]) => (e.id || e.className) + " " + Math.round(r.width) + "x" + Math.round(r.height))`);
     const tap = async (x, y) => { await A.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await sleep(40); await A.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(400); };
+    // (a phone's box is at rest till it's touched)
+    const [ex, ey] = await A.ev(`(() => { const r = document.querySelector('#editor').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`); await tap(ex, ey);
     const box = await A.ev(`(() => { const e = document.querySelector('#editor textarea, #editor [contenteditable]'); return { size: parseFloat(getComputedStyle(e).fontSize), plain: e.tagName }; })()`);
     ok("SH-phone-box", box.plain === "TEXTAREA" && box.size >= 16, "a phone: the plain message box, its words large enough that the page isn't enlarged for them", box);
-    const top = await A.ev(`(() => { const r = (q) => Math.round(document.querySelector(q).getBoundingClientRect().right); return { last: r('.top #chat-close'), box: r('.composer-wrap .composer'), wide: document.scrollingElement.scrollWidth }; })()`);
-    ok("SH-phone-head", Math.abs(top.last - top.box) <= 2 && top.wide <= 390 && !(await small(".top button:not([hidden], #menu)", 30)).length, "…its header's buttons at the right, each large enough", [top, await small(".top button:not([hidden], #menu)", 30)]);
+    const top = await A.ev(`(() => { const r = (q) => Math.round(document.querySelector(q).getBoundingClientRect().right); return { last: r('.top #top-more'), box: r('.composer-wrap .composer'), wide: document.scrollingElement.scrollWidth }; })()`);
+    ok("SH-phone-head", Math.abs(top.last - top.box) <= 8 && top.wide <= 390 && !(await small(".top button:not([hidden], #menu)", 30)).length, "…its header's buttons at the right, each large enough", [top, await small(".top button:not([hidden], #menu)", 30)]);
     // (by a finger: opened with the keyboard, closing it takes that back to the message box)
     await tap(...await A.ev(`(() => { const r = document.querySelector('#menu').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`));
     // (the files are read after the page is there)

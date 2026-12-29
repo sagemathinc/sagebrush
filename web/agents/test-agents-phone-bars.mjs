@@ -71,8 +71,8 @@ await rig("agents-phone-bars", async (K) => {
   await blur(); await K.size(390, 844, true); await sleep(300); await tap("#editor"); await type("slow answer please");
   const p = await at("#send"); await tapAt(p); await sleep(120); await tapAt(p);
   const runs = await seen(`!document.querySelector("#stop").hidden`, 4000);
-  const beside = await P.ev(`(() => { const s = document.querySelector("#stop").getBoundingClientRect(), g = document.querySelector("#send").getBoundingClientRect(); return { stop: [s.width, s.height], send: [g.width, g.height], left: s.right <= g.left + 1, asks: !!document.querySelector(".stop-confirm"), label: document.querySelector("#stop").textContent }; })()`); await K.shot("bars-running");
-  ok(runs && beside.left && beside.stop.every((x) => x >= 44) && beside.send.every((x) => x >= 44) && !beside.asks && beside.label === "Stop", `PB-stop: a double tap on Send stops nothing; Stop has its own place, left of Send  ${js(beside)}`);
+  const beside = await P.ev(`(() => { const s = document.querySelector("#stop").getBoundingClientRect(), g = document.querySelector("#send").getBoundingClientRect(); return { stop: [s.width, s.height], send: [g.width, g.height], left: s.right <= g.left + 1, asks: !!document.querySelector(".stop-confirm, dialog[open]"), moved: Math.round(Math.hypot(g.left + g.width / 2 - ${p.x}, g.top + g.height / 2 - ${p.y})), label: document.querySelector("#stop").textContent }; })()`); await K.shot("bars-running");
+  ok(runs && beside.left && beside.stop.every((x) => x >= 44) && beside.send.every((x) => x >= 44) && !beside.asks && beside.moved <= 2 && beside.label === "Stop", `PB-stop: a double tap on Send stops nothing and opens nothing, Send stays under the finger; Stop has its own place, left of Send  ${js(beside)}`);
   await seen(`document.querySelector("#stop").hidden`);
 
   // ---- the menu
@@ -89,12 +89,22 @@ await rig("agents-phone-bars", async (K) => {
   const findKeys = await P.ev(`document.querySelector("main > .top").getBoundingClientRect().top`); await K.shot("bars-find");
   ok(find.focus === "Find in this chat" && find.under && find.head === 0 && findKeys === 0, `PB-find: Find has its row under the header, with the keyboard up too  ${js([find, findKeys])}`);
   await P.ev(`(document.querySelector('.sb-find [aria-label="Close find"]').click(), true)`); await blur(); await K.size(390, 844, true); await sleep(300);
-  await pick(/^Bookmark/); const marked = await items(); await tapAt({ x: 60, y: 500 }); await sleep(200);
+  await pick(/^Bookmark/); await seen(`document.querySelector("main > .top .mark-b")?.getAttribute("aria-pressed") === "true"`, 5000); const marked = await items(); await tapAt({ x: 60, y: 500 }); await sleep(200);
   ok(marked.includes("Remove the bookmark"), `PB-mark: the chat is bookmarked from there  ${js(marked)}`);
   await pick(/^Artifacts/);
   ok(await seen(`!!document.querySelector("dialog[open]")`, 3000), "PB-arts: …and its artifacts open"); await P.ev(`(document.querySelector("dialog[open]")?.close(), true)`);
   await pick(/^Close chat/);
   ok(await seen(`document.body.classList.contains("home-empty") || document.body.classList.contains("file-main")`, 5000), "PB-close: …and Close chat closes it");
+
+  // ---- its agent isn't signed in there: in sight at rest, on the smallest phone
+  await K.size(320, 568, true);
+  const facts = H1.accounts.now; H1.accounts.now = (...a) => { const out = (l) => l.map((x) => ({ ...x, accounts: x.accounts.map((c) => ({ ...c, signedIn: false })) })), l = facts.apply(H1.accounts, a); return l.then ? l.then(out) : out(l); };
+  H1.transport.notify("accounts.changed", {}); await load();
+  const warned = await seen(`(() => { const e = document.querySelector("#agent-opts .om-l-warn"), r = e?.getBoundingClientRect(); return !!r && r.height > 0 && r.right <= innerWidth && r.bottom <= innerHeight && e.textContent === "not signed in"; })()`, 8000), w0 = await M(); await K.shot("bars-signed-out");
+  await tap("#editor"); await K.size(320, 260, true); await sleep(400);
+  const w1 = await P.ev(`(() => { const e = document.querySelector("#agent-opts .om-l-warn").getBoundingClientRect(), s = document.querySelector("#send").getBoundingClientRect(); return { seen: e.right <= innerWidth && e.bottom <= innerHeight && e.height > 0, over: e.right > s.left && e.bottom > s.top && e.top < s.bottom }; })()`); await K.shot("bars-signed-out-keyboard"); await blur();
+  ok(warned && w0.low === 568 && w0.wide <= 0 && w1.seen && !w1.over, `PB-signed-out: said at rest and over the keyboard, at 320  ${js([w0, w1])}`);
+  H1.accounts.now = facts; H1.transport.notify("accounts.changed", {});
 
   // ---- its computer is away: said at rest too
   await K.size(320, 568, true); await load(); await H1.stop();

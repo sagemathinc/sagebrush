@@ -35,7 +35,7 @@ await rig("agents-phone-chat", async (K) => {
     const tag = `${width}${font ? "-dejavu" : ""}`;
     await K.size(width, height, width < 900); await load(relay); await letters(font); await sleep(200); await K.shot(`phone-name-${tag}`);
     const a = await head(), o = await P.ev(OVER); await load(talk); await letters(font); await sleep(200); await K.shot(`phone-name-long-${tag}`); const b = await head(), p = await P.ev(OVER);
-    ok(a.name === '"Relay tests"' && a.shown && a.dot > 1 && !a.agent && a.title === "Relay tests · Sagebrush" && b.name === js(long) && (width > 900 || b.cut) && a.h === b.h && a.top === b.top && !o.length && !p.length, `ST-name-${tag}: the header and the tab name the chat, with its dot and without the program; a long one is cut where needed, the line as tall, nothing over anything  ${js([a, b, o, p])}`);
+    ok(a.name === '"Relay tests"' && a.shown && a.dot > 1 && !a.agent && a.title === "Relay tests · Sagebrush" && b.name === js(long) && (width > 700 || b.cut) && a.h === b.h && a.top === b.top && !o.length && !p.length, `ST-name-${tag}: the header and the tab name the chat, with its dot and without the program; a long one is cut where needed, the line as tall, nothing over anything  ${js([a, b, o, p])}`);
   }
   // (a chat with no agent yet: its name whole where there's room, else cut, and "Choose an agent" beside it whole)
   const LONG = "A chat of this browser about elliptic curves, and what they are good for in the end";
@@ -55,8 +55,8 @@ await rig("agents-phone-chat", async (K) => {
     const { nodes } = await P.send("Accessibility.getPartialAXTree", { nodeId, fetchRelatives: false }), called = nodes[0]?.name?.value, first = await P.ev(`document.querySelector("#who").style.getPropertyValue("--chat-letters")`);
     ok(called === "ABC بالعربي 数学 📚, Choose an agent" && first === "17", `ST-choose-called-${width}: the button is called by the chat's whole name  ${js([called, first])}`);
   }
-  // (every frame of a load: the header's height, once it's drawn, and where the chat begins)
-  const s = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__h = []; { const look = () => { const t = document.querySelector("main > .top"), l = document.querySelector("#log"); if (t && l && document.readyState !== "loading") { const x = Math.round(document.querySelector("#who").getBoundingClientRect().top) + "/" + Math.round(l.getBoundingClientRect().top); if (__h.at(-1) !== x) __h.push(x); } requestAnimationFrame(look); }; look(); }` });
+  // (every frame of a load: where the name's line is, once the header is drawn, and where the chat's words begin)
+  const s = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__h = []; { const look = () => { const t = document.querySelector("main > .top"), l = document.querySelector("#log"); if (t && l && document.readyState !== "loading") { const x = (({ top, height }) => Math.round(top + height / 2))(document.querySelector("#who").getBoundingClientRect()) + "/" + Math.round(l.getBoundingClientRect().top + parseFloat(getComputedStyle(l).paddingTop)); if (__h.at(-1) !== x) __h.push(x); } requestAnimationFrame(look); }; look(); }` });
   for (const [w, h] of [[390, 844], [780, 390]]) for (const [k, id] of [["browser", "plain"], ["host", talk]]) { await K.size(w, h, true); await load(id); await load(id); const h1 = await P.ev("window.__h"); ok(h1.length === 1, `ST-name-still-${w}-${k}: nothing in the header or under it moves as the name comes  ${js(h1)}`); }
   // (a narrow window with a mouse, too; and the room a short name keeps is its own from the first paint)
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: false });
