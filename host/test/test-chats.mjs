@@ -679,6 +679,28 @@ C.stopAll();
   // (each turn that answered `text`: once, it ran once)
   const answers = (l, text) => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(`reply to: ${text}`)).map((e) => e.params.turn_id)).size;
   const receipts3 = (l, id) => l.after(0, 1e9).filter((e) => e.method === "chat.receipt" && e.params.id === id).map((e) => e.params.state + (e.params.reason ? `:${e.params.reason}` : ""));
+  for (const agent of ["claude", "codex"]) await part(`round 3: ${agent}, sent after shutdown`, async () => {
+    const dir = join(home, "after-stop"), Q = R3(dir), { id } = Q.create(agent, "idle");
+    Q.stopAll();
+    const pair = [{ id: "first", text: "Count October." }, { id: "second", text: "Include November.", steer: true }];
+    const sent = pair.map((m) => Q.send(id, m));
+    // Kill right after the second acknowledgement. Only what's on disk can come back.
+    cpSync(dir, dir + "-killed", { recursive: true });
+    const back = R3(dir + "-killed"), l = back.get(id);
+    const saved = l.after(0, 1e9).filter((e) => e.method === "chat.message").map((e) => e.params);
+    ok(sent.join() === "queued,queued" && saved.length === 2 && pair.every((m, i) =>
+      saved[i].id === m.id && saved[i].text === m.text && !saved[i].turn_id && receipts3(l, m.id)[0]?.startsWith("queued")),
+      `${agent}: both messages wait on disk without a turn of their own`, { sent, saved });
+    back.resume();
+    const idle = await until(() => !back.isRunning(id));
+    const again = pair.map((m) => back.send(id, m));
+    const given = agent === "claude" ? requests().map((r) => r.text) :
+      readFileSync(STUB_LOG, "utf8").trim().split("\n").map((line) => JSON.parse(line)).flatMap((e) => (e.turnStart ?? e.turnSteer)?.text ?? []);
+    ok(idle && again.join() === "duplicate,duplicate" && finishedTurns(l).length === 1 &&
+      given.join("\n").match(/Count October|Include November/g)?.join() === "Count October,Include November",
+      `${agent}: the next start gives both once, in order, even with a resend`, { again, given });
+    back.stopAll();
+  });
   for (const agent of ["claude", "codex"]) await part(`round 3: ${agent}, a receipt fails`, async () => {
     for (const how of ["crash", "stopAll", "no restart"]) {
       const D3 = join(home, `r3-${agent}-${how.replace(" ", "-")}`);

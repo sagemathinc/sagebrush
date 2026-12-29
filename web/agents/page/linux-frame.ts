@@ -10,7 +10,7 @@
 // Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
 // this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
 // origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
-import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type FrameMemory, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { hostFrame, MAX_PROMPT, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type FrameMemory, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import { rowOf, rows } from "./runs-on";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
@@ -18,12 +18,14 @@ import type { MessagePictures } from "../../workspace/message-pictures";
 import { pinPlaces, readsOthers, setOthers } from "./may-use";
 import { locations } from "../../workspace/locations";
 import { hostsOffered, openHostsDialog } from "./hosts";
+import { linuxProgress } from "./linux-progress";
 import { uiNext } from "./ui-flag";
+import { withTime, zoneHere } from "../../workspace/person-time";
 import type { OwnTab, OwnTerminal } from "./host-term";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
-  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
+  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string, zone?: string | null): LocalTurn;
   /** the page's own words to the person, in the chat's turn that runs now (false: none does) */
   tell(chat: string, text: string): boolean;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
@@ -45,6 +47,9 @@ export type LinuxAgents = {
   leave(): Promise<boolean>;
   /** Linux's terminal, shown */
   openTerminal(): void;
+  /** the chat's turn, which waits for Linux, is being stopped to try its message again: Linux with it where nothing else is at
+   *  work there, so that the next one starts it anew */
+  giveUp(chat: string): void;
 };
 export type LinuxFrameDeps = {
   /** the Linux origin, exactly */
@@ -133,17 +138,17 @@ export function agentChosen(id: string): string | null {
 function putChat(id: string, c: Chat) { try { if (okChat(id)) localStorage.setItem(`lp-chat-${id}`, JSON.stringify(c)); } catch {} }
 
 const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2000;display:flex;align-items:center;justify-content:center;font:14px system-ui,sans-serif}
-.lp-box{background:#fff;color:#1d241a;border-radius:12px;padding:20px 22px;width:min(460px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25)}
-.lp-box h2{margin:0 0 6px;font-size:18px}.lp-box p{margin:0 0 14px;color:#4a5546}
-.lp-opt{display:block;width:100%;text-align:left;margin:8px 0;padding:12px 14px;border:1px solid #cfd6cb;border-radius:10px;background:#f7f9f6;font:inherit;cursor:pointer}
+.lp-box{background:light-dark(#fff, #1e211f);color:light-dark(#1d241a, #d6ded3);border-radius:12px;padding:20px 22px;width:min(460px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.lp-box h2{margin:0 0 6px;font-size:18px}.lp-box p{margin:0 0 14px;color:light-dark(#4a5546, #afbaab)}
+.lp-opt{display:block;width:100%;text-align:left;margin:8px 0;padding:12px 14px;border:1px solid light-dark(#cfd6cb, #41463f);border-radius:10px;background:light-dark(#f7f9f6, #222522);font:inherit;cursor:pointer}
 .lp-opt b{display:block;font-size:15px}.lp-two{display:flex;gap:10px}.lp-two .lp-opt{flex:1;text-align:center;padding:16px 12px}
 .lp-opt span.lp-logo{display:block;font-size:30px;line-height:1;margin-bottom:6px}.lp-opt span.lp-logo-claude{color:#d97757}.lp-opt span.lp-logo-codex{color:#10a37f}
-.lp-why{margin:10px 0 0;font-size:13px;color:#4a5546}.lp-why summary{cursor:pointer}.lp-why p{margin:6px 0}.lp-row.lp-row2{justify-content:space-between}
-.lp-carry{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 4px;font-size:13px;color:#4a5246;cursor:pointer}.lp-carry input{margin-top:2px}.lp-link{text-decoration:none;color:inherit;background:#fff}.lp-opt span{color:#5b6656;font-size:13px}
-.lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid #cfd6cb;background:#fff;cursor:pointer}
+.lp-why{margin:10px 0 0;font-size:13px;color:light-dark(#4a5546, #afbaab)}.lp-why summary{cursor:pointer}.lp-why p{margin:6px 0}.lp-row.lp-row2{justify-content:space-between}
+.lp-carry{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 4px;font-size:13px;color:light-dark(#4a5246, #b3baaf);cursor:pointer}.lp-carry input{margin-top:2px}.lp-link{text-decoration:none;color:inherit;background:light-dark(#fff, #1e211f)}.lp-opt span{color:light-dark(#5b6656, #a3ae9f);font-size:13px}
+.lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid light-dark(#cfd6cb, #41463f);background:light-dark(#fff, #1e211f);cursor:pointer}
 .lp-panel{width:100%;height:100%;display:flex;flex-direction:column}.lp-panel iframe{border:0;width:100%;flex:1;min-height:0;display:block}.lp-panel.waits iframe{visibility:hidden}
 .lp-trust{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}.lp-trust:not([hidden])+iframe{min-height:120px}
-.lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:inherit;background:transparent;border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}
+.lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}
 body:not(.ui-next) #lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}body:not(.ui-next) #lp-term-btn:hover,body:not(.ui-next) #lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
 #lp-reload,#lp-tab{border:1px solid var(--line,#d9dfd6);border-radius:12px;padding:18px 20px;box-sizing:border-box;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px/1.45 system-ui,sans-serif;background:var(--card,#fff);color:var(--ink,#1d241a)}:is(#lp-reload,#lp-tab)::backdrop{background:rgba(0,0,0,.35)}:is(#lp-reload,#lp-tab) p{margin:0 0 14px}:is(#lp-reload,#lp-tab) form{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}:is(#lp-reload,#lp-tab) button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cfd6cb);background:var(--card,#fff);color:inherit;cursor:pointer}`;
 // (an element with its properties and children; any, as each use knows its own tag)
@@ -159,12 +164,15 @@ const PREAMBLE_MAX = 24000;
  *  frame's short status says when (web/cloud/linux/src/frame-client.js, "Claude Code: sign in"). Each
  *  word is to stay true: what an agent may read is page/may-use.ts's; the sign-in is kept on the Linux origin's disk in this
  *  browser, where the agent itself can read it, and leaves it only on the agent's own encrypted connections, which the
- *  relay passes on and can't read. */
-function signInWords(whose: string): string {
+ *  relay passes on and can't read. `lasts`: this browser keeps that disk. */
+function signInWords(whose: string, lasts: boolean): string {
   if (!whose) return "";
   const [account, to] = whose === "Codex" ? ["ChatGPT", "OpenAI"] : ["Claude", "Anthropic"];
-  return `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}. You're trusting this page and the agent with it.`;
+  return `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. ${lasts ? `Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}.` : `This browser gives Linux no room to keep its files, so your ${account} sign-in lasts only until this page is closed or loaded again. This page sends it only to ${to}.`} You're trusting this page and the agent with it.`;
 }
+
+/** Said once in each chat, in sight, while this browser keeps nothing of Linux's. */
+const NOT_KEPT = "This browser gives Linux no room to keep its files: its storage is full, or closed to this page. What the agent makes inside Linux, and your sign-in, are gone once this page is closed or loaded again.";
 
 /** Whose sign-in waits in the terminal after the frame's next short status ("": none's): it ends as that program is
  *  signed in, or isn't asked for any more, or all of it is turned off. What the frame says meanwhile of the other one
@@ -185,6 +193,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let dressed = false, unasked = false, late: ReturnType<typeof setTimeout> | undefined;
   /** this tab has Linux: what is to go to the frame may */
   let has = !d.claim && !ending;
+  const progress = linuxProgress();
+  /** an agent has been signed in and running in this frame's Linux */
+  let ran = false;
   /** where the keyboard was as the person opened it: the terminal's once it's there, if it's there still */
   let from: Element | null = null;
   // (Linux's memory: a line under its terminal, there when the person opened that, not while a sign-in is in it; and
@@ -192,6 +203,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let sized: FrameMemory | null = null;
   /** whose sign-in the terminal shows now ("": nobody's) */
   let asking = "";
+  /** this browser keeps what is made in the Linux that runs; and the chats that were told it doesn't */
+  let lasts = true;
+  const toldNot = new Set<string>();
   const sizes: HTMLSelectElement = el("select"), sizeSays = el("span", { role: "status" });
   const memory = el("div", { className: "lp-mem", hidden: true }, el("label", {}, "Linux's memory ", sizes), sizeSays);
   const mb = (n: number) => `${n.toLocaleString("en-US")} MB`;
@@ -215,7 +229,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const saysOf = (c: Chat) => JSON.stringify([c.agent ?? "", c.model ?? "", c.effort ?? ""]);
   // (a chat's agent told to forget: at once while the frame is connected; otherwise marked in the chat's settings (the
   //  caller saves them) and told before its next turn, so a reload meanwhile loses nothing)
-  const forget = (id: string, c: Chat) => { d.afresh?.(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
+  const forget = (id: string, c: Chat) => { d.afresh?.(id); progress.forget(id); if (host?.connected()) host.clear(id); else c.forget = Date.now() + Math.random(); };
   let codexModels: CodexModel[] = (() => { try { const v = JSON.parse(localStorage.getItem("lp-codex-models") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const termBtn = el("button", { id: "lp-term-btn", type: "button", title: "Linux in this tab: show the terminal" }, d.icon?.() ?? ">_");
   if (d.icon) termBtn.className = "ghost";
@@ -241,7 +255,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     // (until it's drawn as the panel is, only the panel's own colour shows)
     const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame, memory);
     asking = "";
-    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; drawMemory(); own.placed(); };
+    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose, lasts); trust.hidden = !whose; drawMemory(); own.placed(); };
     const seen = () => {
       clearTimeout(late);
       if (!box.classList.contains("waits")) return;
@@ -268,8 +282,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       dressed: () => { dressed = true; seen(); },
       memory: memoryChosen,
       sized: (m) => { sized = m; drawMemory(); },
+      lasts: (on) => { lasts = on; toldNot.clear(); for (const id of telling.keys()) notKept(id); },
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
+      status: (s) => { progress.status(s); ran ||= / · signed in$/.test(s.short); signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
@@ -318,7 +333,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   }
   function afresh() {
     clearTimeout(late);
-    dressed = unasked = false; sized = null; asking = "";
+    dressed = unasked = ran = false; sized = null; asking = ""; lasts = true;
+    progress.gone();
     termBtn.title = "Linux in this tab: show the terminal";
     termBtn.setAttribute("aria-pressed", "false");
   }
@@ -476,12 +492,24 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const TOLD = ["storage", "focus", "visibilitychange"];
   for (const e of TOLD) addEventListener(e, changed);
 
+  // (a message with the person's local time after it, one into a running turn too, which may have run for hours, by the zone
+  //  they sent it in; never a /command of Claude's, whose words it would be, nor where it would make the message too long to go)
+  const timed = (text: string, agent: AgentId, zone: string | null, room = MAX_PROMPT) => withTime(text, zone, { command: agent === "claude", room });
   // (the turns that run, each by its chat, for tell)
   const telling = new Map<string, { emit: (d: ChatDraft) => void }>();
   let told = 0;
+  /** A word of the page's own in the chat's running turn. */
+  const tell = (id: string, text: string) => {
+    const t = telling.get(id), message = `page-${++told}`;
+    if (!t) return false;
+    t.emit({ type: "message_revised", message, revision: 1 });
+    t.emit({ type: "text_delta", message, revision: 1, text });
+    return true;
+  };
+  const notKept = (id: string) => { if (!lasts && !toldNot.has(id) && tell(id, NOT_KEPT)) toldNot.add(id); };
   return {
     agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },
-    turn(prompt, emit, id) {
+    turn(prompt, emit, id, zone = zoneHere()) {
       const c = chatOf(id);
       if (!c.agent || !okChat(id)) {
         let finish!: () => void; const done = new Promise<void>((r) => (finish = r));
@@ -492,7 +520,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  another chat's later choice never changes it)
       putChat(id, c);
       pinPlaces(id);
-      const h = ensure();
+      const h = ensure(), agent = c.agent;
       // (begun here, not once the frame says so: with the page closed before that, the message has a turn that says it was
       //  interrupted, and Retry)
       emit({ type: "turn_started" });
@@ -504,8 +532,11 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       // (the conversation so far, given to an agent switched to, before the person's message: kept until the frame has
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
-      if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
-      const accepted = forgot === undefined && !preamble && !more ? undefined : (sent: boolean) => {
+      const before = preamble ? `${preamble}\n\n---\n\nThe person's new message:\n\n` : "";
+      prompt = before + timed(prompt, c.agent, zone, MAX_PROMPT - before.length);
+      const accepted = (sent: boolean) => {
+        progress.had(id);
+        if (forgot === undefined && !preamble && !more) return;
         if (more) d.given?.(id, sent);
         const k = chatOf(id);
         if (forgot !== undefined && k.forget === forgot) delete k.forget;
@@ -517,7 +548,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const at = comesTo(c), listed = c.agent === "codex" ? codexModels.find((m) => m.slug === at.model) ?? (at.model ? null : defaultCodex()) : null;
       const model = at.model || (okArg(listed?.slug) ? listed!.slug : "");
       const effort = at.effort || (okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "");
+      const seen = progress.turn(id, c.agent, emit);
       const told = (e: Record<string, unknown> & { type: string }) => {
+        if (!seen(e)) return;
         // (no level chosen: the one it says it runs at is that model's own)
         if (e.type === "turn_info" && c.agent === "claude" && !effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
           try { localStorage.setItem(LEVELS, JSON.stringify({ ...claudeLevels(), [model]: e.effort })); } catch {}
@@ -528,16 +561,11 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const t = h.turn({ chat: id, agent: c.agent, model, effort, prompt, pictures, ...(more ? { more, still: () => d.still?.(id) ?? true } : {}) }, told, accepted);
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
+      notKept(id);
       void t.done.then(over, over);
-      return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
+      return { ...t, steer: (text) => t.steer(timed(text, agent, zoneHere()), d.pictures?.(text) ?? null) } as LocalTurn;
     },
-    tell(id, text) {
-      const t = telling.get(id), message = `page-${++told}`;
-      if (!t) return false;
-      t.emit({ type: "message_revised", message, revision: 1 });
-      t.emit({ type: "text_delta", message, revision: 1, text });
-      return true;
-    },
+    tell,
     choose,
     chooserFor(id) { if (id !== choosing) unchoose?.(); },
     showChat(id) {
@@ -557,9 +585,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     },
     running: busy,
     release: () => host?.release(),
+    giveUp(id) {
+      // (its disk written first, as far as it answers: the next one starts from that)
+      if (!ran && busy().every((x) => x === id)) ends("Linux in this tab is started again.");
+    },
     regrant() { host?.regrant(); },
     openTerminal,
     async leave() {
+      // (its disk can't be written: Linux stays, as with any other that can't, and nothing of it is stopped)
+      if (host && !lasts) return false;
       if (host && !(await host.leave())) return false;
       away("Linux was opened in another tab of this browser, so this turn was stopped.");
       return true;

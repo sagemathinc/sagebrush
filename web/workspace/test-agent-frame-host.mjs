@@ -291,6 +291,13 @@ function setup(over = {}) {
   ok(!t.seen.some((m) => /asked (after|last)/.test(m.turn?.prompt ?? "")) && ended.at(-1)?.type === "turn_finished" && ended.at(-1).outcome === "error", "...and the frame closed meanwhile: what waited never goes, its turn ends", ended.slice(-2));
 }
 {
+  const said = [], t = setup({ lasts: (on) => said.push(on) });
+  t.hello();
+  for (const m of [{ on: false }, { on: true }, { on: 0 }, {}, { on: false, x: 1 }]) t.fromFrame({ lasts: m });
+  await tick();
+  ok(said.join() === "false,true" && t.log.dropped.join() === "malformed lasts,malformed lasts,malformed lasts", "whether this browser keeps what is made in Linux: told as the frame says it; a malformed word of it refused", [said, t.log.dropped]);
+}
+{
   let may = true;
   const t = setup({ may: () => may });
   t.hello(); t.fromFrame({ tells: { steers: true } });
@@ -581,8 +588,17 @@ const pic = (n, over = {}) => ({ name: `/Attachments/c1/${n}.png`, mimeType: "im
   const A = "/Attachments/c1/a.png";
   ok([`Image: \`${A}\``, `File: \`browser:${A}\``, `![x](${A})`, `![](<${A}>)`, `![](${A} "title")`, `<img src="${A}" width=300>`, `<img alt='x'\n  src='${A}'>`, `see ![x](${A}) and \`${A}\``].every((t) => named(t) === JSON.stringify([A])), "pictures a message names: the composer's Image and File lines, Markdown's image, an <img> tag; each once");
   ok(named("![](/Attachments/c1/my%20pic%20(2).png) `/Attachments/c1/my pic.png`") === JSON.stringify(["/Attachments/c1/my pic (2).png", "/Attachments/c1/my pic.png"]), "  ...a name with spaces and parentheses, as a link has it or as it is", named("![](/Attachments/c1/my%20pic%20(2).png) `/Attachments/c1/my pic.png`"));
-  const no = [`![](https://evil.example${A})`, `<img src="//evil.example${A}">`, `<img src="https://evil.example${A}">`, `<a href="${A}">`, "![](/notes/a.png)", "![](/Attachments/a.png)", "![](/Attachments/c1/../../secret.png)", "![](/Attachments/c1/%2e%2e/a.png)", "![](/Attachments/c1/x%2Fy.png)", "![](/Attachments/../a/b.png)", "![](/Attachments/c1/.hidden.png)", "![](/Attachments/c1/a%0Ab.png)", "![](/Attachments/c1/a%E2%80%AEb.png)", `cloud:${A}`, `![](cloud:${A})`, `just ${A} in words`, "File: `browser:/Attachments/c1/data.csv`", "![](/Attachments/c1/%zz.png)"];
+  const no = [`![](https://evil.example${A})`, `<img src="//evil.example${A}">`, `<img src="https://evil.example${A}">`, `<a href="${A}">`, "![](/notes/a.png)", "![](/Attachments/a.png)", "![](/Attachments/c1/../../secret.png)", "![](/Attachments/c1/%2e%2e/a.png)", "![](/Attachments/../a/b.png)", "![](/Attachments/c1/.hidden.png)", `cloud:${A}`, `![](cloud:${A})`, `just ${A} in words`, "File: `browser:/Attachments/c1/data.csv`"];
   ok(no.every((t) => named(t) === "[]"), "  ...never a web address, a link, another folder, a path that climbs, a hidden name, a control or invisible character, another place, or a file that isn't a picture", no.filter((t) => named(t) !== "[]"));
+  // (a "%" in a file's own name: the composer writes the name as it is, so never as another file's, a folder's or with a hidden character)
+  for (const n of ["x%2Fy.png", "a%0Ab.png", "a%E2%80%AEb.png", "%zz.png", "95% CI.png"]) for (const t of [`![](</Attachments/c1/${n}>)`, `<img src="/Attachments/c1/${n}">`])
+    ok(named(t) === JSON.stringify([`/Attachments/c1/${n}`]), `  ...${t}: the file of that very name`, named(t));
+  {
+    const has = new Map([["/Attachments/c1/score%20plot.png", 1], ["/Attachments/c1/score plot.png", 2], ["/Attachments/c1/only this.png", 3]]), sent = [];
+    const read = async (p) => { if (!has.has(p)) throw new Error("missing"); return Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, has.get(p)); };
+    const got = await messagePictures("![](/Attachments/c1/score%20plot.png) ![](/Attachments/c1/only%20this.png)", read, async (u) => { sent.push(u[8]); return { mimeType: "image/png", data: "", w: 1, h: 1, from: { w: 1, h: 1 } }; });
+    ok(sent.join() === "1,3" && got.pictures.map((p) => p.name).join() === "/Attachments/c1/score%20plot.png,/Attachments/c1/only this.png", "  ...of two files, the one of that very name; with none of it, what a link's code says", [sent, got]);
+  }
   // (the address is what the chat's own Markdown makes of it: whole, or none; never a part of it)
   for (const [t, name] of [["![](/Attachments/c1/plot.png(v(2)).png)", "plot.png(v(2)).png"], ["![]( /Attachments/c1/plot.png )", "plot.png"], ["![](/Attachments/c1/plot\\(2\\).png)", "plot(2).png"], ["<img src=/Attachments/c1/plot.png>", "plot.png"], ["![x][p]\n\n[p]: /Attachments/c1/plot.png 'a'", "plot.png"], ["[![x](/Attachments/c1/plot.png)](https://x.org)", "plot.png"], ["| a |\n|---|\n| ![x](/Attachments/c1/a&amp;b.png) |", "a&b.png"], ["- $x$\n  > ![x](/Attachments/c1/plot.png)", "plot.png"]])
     ok(named(t) === JSON.stringify([`/Attachments/c1/${name}`]), `  ...${JSON.stringify(t)}: as Markdown reads it`, named(t));
@@ -790,7 +806,7 @@ ok(cleanResult({ content: [] }).content[0].text === "no answer" && cleanResult({
   ok(!names.some((n) => /^workspace_|shell|exec|term|key/.test(n)), "  ...no workspace verbs, shell, exec, terminal or keys");
   ok(g.tools.every((t) => /^[a-z][a-z0-9_]{0,63}$/.test(t.name) && t.inputSchema.type === "object" && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && JSON.stringify(g).length < 64 << 10 && g.instructions.length <= 16384, "  ...each a plain name and a closed object schema, within the frame's bounds");
   const more = linuxGrant({ tools: GLOBAL_TOOLS, instruction: ` ${GLOBAL_INSTRUCTION}` });
-  ok(more.tools.length === g.tools.length + 12 && more.tools.slice(g.tools.length).every((t) => /^(memory|board)_[a-z]+$/.test(t.name) && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && !more.tools.some((t) => /confirm|import|approve|pin/.test(t.name)) && JSON.stringify(more).length < 64 << 10 && more.instructions.length <= 16384, "  ...with the memory and the board: twelve more, none that confirms, uploads or pins, within the same bounds", more.tools.map((t) => t.name));
+  ok(more.tools.length === g.tools.length + 13 && more.tools.slice(g.tools.length).every((t) => /^((memory|board)_[a-z]+|find_bookmark)$/.test(t.name) && t.inputSchema.additionalProperties === false && t.description.length <= 8192) && !more.tools.some((t) => /confirm|import|approve|pin/.test(t.name)) && JSON.stringify(more).length < 64 << 10 && more.instructions.length <= 16384, "  ...with the memory and the board: thirteen more, none that confirms, uploads or pins, within the same bounds", more.tools.map((t) => t.name));
   ok(g.instructions.includes("by address") && /run_notebook/.test(g.instructions), "  ...its instructions: the files by address, and the run verbs");
   ok(RUN_NAMES.has("latex_build") && runArgs("latex_build", { path: "browser:/a/b.tex", pages: [1, 2] }).path === "/a/b.tex" && runArgs("run_file", { path: "//x.py" }).path === "/x.py", "run verbs: this browser's paths, browser:/ accepted");
   for (const [name, a] of [["run_file", { path: "cloud:/My files/x.py" }], ["run_file", { path: "x.py" }], ["run_file", { path: "/x.py", timeout_s: 601 }], ["latex_build", { path: "/x.md" }], ["latex_build", { path: "/x.tex", pages: [1, 2, 3, 4, 5] }], ["run_notebook", { path: "/x.ipynb", cmd: "rm" }], ["run_file", { path: 7 }]]) {

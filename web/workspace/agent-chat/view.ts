@@ -24,6 +24,8 @@ export interface TurnHooks {
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
+  /** An imported answer with files resolved by its host. */
+  mdWithFiles?(src: string, attached: string[]): string;
   /** the same for a message of the person's own inside a turn, its lines kept as written; without it, md */
   said?(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, finished tool
@@ -41,6 +43,9 @@ export interface TurnHooks {
   dontGoOn?(turn: Turn): (() => Promise<void>) | null;
   /** a turn's node is to be drawn anew (the person pressed what runs in it now, to see it) */
   redraw?(turn: Turn): void;
+  /** Linux in this tab, while a turn of this tab's waits for it: its terminal shown; and its message tried again, with a new
+   *  start. Absent: another tab's turn, which only that one can do something about */
+  linux?: { terminal(): void; again(turn: Turn): void };
   /** its agent's sign-in on its host: opened there (offered beside Retry) */
   signIn?(turn: Turn): void;
 }
@@ -141,6 +146,22 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
 
 const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image") };
 
+/** A turn that doesn't stand under the message it answers (one tried again, a later message waiting above it): which one, in
+ *  short. Turns of the same message may stand between them. */
+function answersWhich(thread: Thread, turn: Turn): string {
+  const of = turn.answers === undefined ? undefined : messageKey(turn.answers);
+  if (of === undefined) return "";
+  for (let i = thread.entries.lastIndexOf(turn) - 1; i >= 0; i--) {
+    const e = thread.entries[i];
+    if (e.kind === "turn" ? e.answers === undefined || messageKey(e.answers) === of : !!e.marker || e.mode === "note") continue;
+    if (e.kind === "user" && messageKey(e.id) === of) return "";
+    // (one that went into the turn above as it ran has no answer of its own)
+    if (e.kind === "user" && e.mode === "steer" && e.receipt === "delivered") continue;
+    const asked = thread.entries.find((x): x is UserEntry => x.kind === "user" && messageKey(x.id) === of), words = asked?.text.trim().replace(/\s+/g, " ") ?? "";
+    return !words ? "" : `<div class="tag answers">Answers: ${esc(words.length > 100 ? `${words.slice(0, 99)}…` : words)}</div>`;
+  }
+  return "";
+}
 export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement {
   const div = document.createElement("div");
   div.className = "turn";
@@ -169,9 +190,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "prep") {
       // (a model getting ready on this browser's GPU: the next UI's card; the classic view draws nothing new)
       // (a program that couldn't be installed, tried again since: no longer what's wrong)
-      if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p, !!turn.outcome || !!turn.away));
+      if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p.linux && !turn.here ? { ...p, linux: undefined } : p, !!turn.outcome || !!turn.away, turn.started, !!h.linux)); // (Linux is this tab's: a computer's turn has none)
     } else if (p.kind === "message") {
-      parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
+      parts.push(`<div class="msg board-text" data-part="${pi}">${p.attached && h.mdWithFiles ? h.mdWithFiles(p.text, p.attached) : h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
       if (h.next && rows.has(p.call)) continue;
       rows.add(p.call);
@@ -224,13 +245,15 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   else if (turn.error) parts.push(`<div class="turn-error">${esc((h.next && creditWords(turn.error)) || errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
-  const status =
+  // (Linux getting ready says itself what goes on now)
+  const starts = h.next && !turn.outcome && !turn.away && !h.lost && prep?.kind === "prep" && !!prep.linux && prep.state === "load";
+  const status = starts ? "" :
     install && !turn.away && !(h.lost && !turn.outcome) && (h.next ? turn.outcome !== "error" : !turn.outcome)
       ? h.next ? "" : `<div class="status working"><span class="spinner"></span>Installing…</div>`
       : turn.outcome && cutWords(turn)
       ? `<div class="status">${esc(cutWords(turn))}</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
       : turn.outcome === "interrupted"
-      ? `<div class="status">Interrupted</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
+      ? `<div class="status">${esc((h.next && reloaded(thread, turn)) || "Interrupted")}</div>${h.next && turn.usage ? turnMeta(turn, true) : ""}`
       : !turn.outcome && turn.away
         ? `<div class="status">The connection to the agent was lost while this ran. Connect again to see how it went.</div>`
       : !turn.outcome && h.lost
@@ -258,6 +281,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const beside = h.next && info ? ` <span class="who-info"${model ? ` title="${esc(model)}"` : ""}>${esc(info)}</span>` : "", under = info && !h.next ? `<div class="who-info">${esc(info)}</div>` : "";
   // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
   const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
+  if (h.next) parts.unshift(answersWhich(thread, turn));
   div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
   if (h.lost && !turn.outcome) div.classList.add("lost");
   if (h.next) keepDetails(div, scope);
@@ -274,6 +298,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-artifact]")) {
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-linux]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.linux === "terminal") h.linux?.terminal(); else { b.disabled = true; h.linux?.again(turn); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else h.retry?.(turn, b.dataset.retry === "other"); };
   return div;
@@ -589,18 +614,60 @@ const OLD_INSTALL = /^Couldn't start (Claude Code|Codex): \1 isn't installed her
  *  the same height from start to end, so nothing below it moves. */
 function installHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean): string {
   if (stopped) return `<div class="model-prep stopped" data-prep="stopped">Stopped before ${esc(p.program!)} was installed: it didn't get your message.</div>`;
-  const mb = (n: number) => String(Math.round(n / 1e6)), frac = p.unpack ? undefined : p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : p.frac;
-  const far = p.unpack || p.done === undefined ? "" : !p.total ? `${mb(p.done)} MB` : p.done < 1e6 ? `${mb(p.total)} MB` : `${Math.floor(p.done / p.total * 100)}% · ${mb(p.done)} of ${mb(p.total)} MB`;
-  const what = `${p.unpack ? "Unpacking" : "Installing"} ${p.program}`;
+  const amount = (n: number) => n < 1000 ? `${n} B` : n < 1e6 ? `${Math.floor(n / 1000)} kB` : `${Math.round(n / 1e6)} MB`;
+  const frac = !p.unpack && p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : undefined;
+  const far = p.unpack || p.done === undefined ? "" : !p.total ? amount(p.done)
+    : `${Math.floor(frac! * 100)}% · ${!p.done || p.done >= 1e6 ? Math.round(p.done / 1e6) : amount(p.done)} of ${amount(p.total)}`;
+  const what = `${p.unpack ? "Installing" : "Downloading"} ${p.program}`;
   return `<div class="model-prep install" data-prep="${p.unpack ? "unpack" : "install"}"><div class="prep-line"><b class="prep-text">${esc(what)}</b><span class="prep-far">${far}</span></div><progress aria-label="${esc(what)}"${frac === undefined ? "" : ` max="1" value="${frac.toFixed(4)}"`}></progress></div>`;
+}
+/** What a turn of Claude's or Codex's in this tab says that ended because its page did: what went on then, and after two such
+ *  in a row, whose pages the browser ended itself, what may be the matter. "": it ended some other way. */
+function reloaded(thread: Thread, turn: Turn): string {
+  const who = /^(Claude|Codex)\b.* in browser$/.exec(turn.agent ?? "")?.[1];
+  if (!who || !turn.here || !turn.left) return "";
+  const p = turn.parts.find((x) => x.kind === "prep"), prep = p?.kind === "prep" && p.linux && p.state === "load" ? p : null, t = prep?.text ?? "";
+  const on = !prep ? `${who} was at work` : prep.linux!.waits ? "it waited for your sign-in" : prep.linux!.turns ? "it waited for another chat's turn to end" : prep.linux!.first ? `${who} was being installed` : /^(Starting|Getting) (Claude|Codex)/.test(t) ? `${who} was starting` : "Linux was starting";
+  const before = thread.entries.slice(0, thread.entries.indexOf(turn)).findLast((e): e is Turn => e.kind === "turn");
+  const phone = typeof navigator !== "undefined" && /iPhone|iPad|Android/.test(navigator.userAgent);
+  return `This page was loaded again while ${on}.${turn.cutOff && before?.cutOff ? ` That is twice in a row. ${phone ? `This phone may not have enough memory for Linux and ${who}. It works on a computer.` : `This browser may not have enough memory for Linux and ${who}. Closing other tabs may help.`}` : ""}`;
+}
+/** How long Linux may say nothing new before the card says so (`slow`: at a step that never does). */
+const QUIET_MS = 20_000, QUIET_SLOW_MS = 60_000;
+const clock = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+const quietWords = (ms: number, slow = false) => (slow ? `This step has taken ${Math.floor(ms / 1000)} seconds so far. On a slow connection or device it can take some minutes.` : `Nothing has moved for ${Math.floor(ms / 1000)} seconds.`);
+/** Linux and an agent's program getting ready in this tab: what happens now, how far where that's known, how long it has taken,
+ *  and what the person can do if nothing moves. Its time goes on by tickPrep. `mine`: this tab runs it: of another's, what it said
+ *  as the chat was last kept, so never that nothing moves, and nothing to press. */
+function linuxHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean, started: number, mine: boolean): string {
+  if (stopped) return `<div class="model-prep stopped" data-prep="stopped">${esc(p.text)} · stopped</div>`;
+  const l = p.linux!, now = Date.now(), at = Number(l.at) || now, asks = !!l.waits || !!l.turns || !mine, still = asks ? 0 : now - at, quiet = still >= (l.slow ? QUIET_SLOW_MS : QUIET_MS);
+  const terminal = `<button type="button" class="retry" data-linux="terminal">Show the terminal</button>`;
+  const bar = l.waits ? "" : `<progress aria-label="${esc(p.text)}"${p.frac === undefined ? "" : ` max="1" value="${p.frac.toFixed(4)}"`}></progress>`;
+  return `<div class="model-prep linux" data-prep="linux" data-started="${Number(started) || now}" data-at="${asks ? 0 : at}"${l.slow ? " data-slow" : ""}><div class="prep-line">${l.waits ? "" : `<span class="spinner"></span>`}<span class="prep-text" role="status">${esc(p.text)}</span><span class="prep-far">${clock(now - started)}</span></div>${bar}` +
+    (l.first ? `<small class="prep-note">Only the first time: after that it starts in seconds.</small>` : "") +
+    (!mine ? `<small class="prep-note">In another tab of this browser.</small>` : l.turns ? "" : l.waits ? `<div class="retry-row">${terminal}</div>` : `<div class="prep-quiet"${quiet ? "" : " hidden"}><span role="status">${quiet ? quietWords(still - still % 10_000, l.slow) : ""}</span><div class="retry-row">${terminal} <button type="button" class="retry" data-linux="again">Try again</button></div></div>`) + `</div>`;
+}
+/** The time on the cards of Linux getting ready in `root`, and that nothing has moved: in place, so a button stays under the
+ *  finger that is on it. */
+export function tickPrep(root: ParentNode, now = Date.now()) {
+  for (const c of root.querySelectorAll<HTMLElement>('[data-prep="linux"]')) {
+    c.querySelector(".prep-far")!.textContent = clock(now - Number(c.dataset.started));
+    const at = Number(c.dataset.at), q = c.querySelector<HTMLElement>(".prep-quiet");
+    if (!at || !q) continue;
+    const still = now - at, quiet = still >= ("slow" in c.dataset ? QUIET_SLOW_MS : QUIET_MS);
+    if (q.hidden === quiet) q.hidden = !quiet;
+    if (quiet) q.firstElementChild!.textContent = quietWords(still - still % 10_000, "slow" in c.dataset);
+  }
 }
 const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
 /** A model getting ready on this browser's GPU: its one line and a bar while it downloads and loads; then one quiet line
  *  (ready, how long, downloaded or loaded from this browser); or what went wrong. `stopped`: its turn ended (or its agent
  *  is gone) before it was ready: how far it got, and nothing that moves. */
-export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false): string {
+export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false, started = 0, mine = true): string {
   if (p.state === "ready") return `<div class="model-prep ready" data-prep="ready">${esc(p.text)}</div>`;
   if (p.state === "failed") return `<div class="model-prep failed" data-prep="failed" role="alert">${esc(p.text)}</div>`;
+  if (p.linux) return linuxHtml(p, stopped, started, mine);
   if (p.program) return installHtml(p, stopped);
   // (how far: the bytes where they're said, else the fraction)
   const total = p.state === "download" && p.total ? p.total : 0;

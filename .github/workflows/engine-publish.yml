@@ -38,7 +38,7 @@ jobs:
        github.event.workflow_run.event == 'push' &&
        (github.event.workflow_run.head_branch == 'master' ||
         (github.event.workflow_run.head_branch == 'track/release-0.10.12' &&
-         github.event.workflow_run.head_sha == '131654788108ea9459305a1982262ca849641b54')) &&
+         github.event.workflow_run.head_sha == '4befc3ae67174cfea2b51c475ae0b675869806d6')) &&
        github.event.workflow_run.head_repository.full_name == 'sagemathinc/sagebrush') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'))
     runs-on: ubuntu-24.04

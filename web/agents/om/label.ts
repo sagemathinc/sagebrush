@@ -3,6 +3,7 @@
 // the model loop here: the page's bundle carries only this.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Thread } from "../../workspace/agent-chat/events";
+import type { OpenPrice } from "../../workspace/agent-chat/prices";
 import type { Caps } from "./core-backends";
 
 export type Provider = "openrouter" | "endpoint" | "webllm";
@@ -32,6 +33,8 @@ export type OpenModel = {
   maxSteps?: number;
   maxTokens?: number;
   context?: number;
+  /** OpenRouter's prices of it, as its list last had them: what a turn is estimated by when OpenRouter doesn't say its cost */
+  price?: OpenPrice;
   /** a free model (OpenRouter's catalogue prices it at nothing): its label says "free" */
   free?: boolean;
   /** OpenRouter's privacy routing: allow providers that may store or train on the prompts (off: data_collection deny);
@@ -49,17 +52,22 @@ export type OpenModel = {
   /** whether the model takes native tool calls (OpenRouter's catalogue: supported_parameters "tools"); false: its turns
    *  get no server tools (web search) */
   tools?: boolean;
+  /** (an endpoint's) it takes pictures, as the person says */
+  sees?: boolean;
 };
 /** The chat's own model's transcript (Pi's: its tool calls and results), for its next turn: which model it is of, and
  *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead).
  *  `turns`: the chat's answered turns it follows on from, and its own: one answered in another tab meanwhile isn't in it,
- *  so the chat's words are given instead. */
-export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[] };
+ *  so the chat's words are given instead. `saw`: the model could see pictures then: else it lacks the chat's recent ones, once it's said to. */
+export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[]; saw?: boolean };
 /** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
  *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
  *  folders before it; omBack, the files of those the person opened again since the line `at`. */
 export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] } };
 
+/** Whether it takes pictures: what OpenRouter's catalogue or, for their own endpoint, the person says; none on this browser's
+ *  GPU does. null: not known (chosen before that was kept, or by an id the catalogue doesn't have). */
+export const seesOf = (m: OpenModel): boolean | null => (m.provider === "webllm" ? false : m.provider === "endpoint" ? !!m.sees : m.caps?.sees ?? null);
 /** Where the model runs, in words: "OpenRouter", "this browser", an endpoint's host. */
 export function whereOf(m: OpenModel): string {
   if (m.provider === "openrouter") return "OpenRouter";

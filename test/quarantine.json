@@ -162,16 +162,6 @@
   },
   {
     "suite": "web",
-    "name": "web/workspace/test-workspace-sync-d11.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48423610380
-    ]
-  },
-  {
-    "suite": "web",
     "name": "web/workspace/test-workspace-sync-pins.mjs",
     "issue": 14392,
     "since": "2026-12-21",

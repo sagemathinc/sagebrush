@@ -18,6 +18,7 @@
 // - Linux in this tab (the agents in the browser: linux-frame.ts) has its terminal in the same panel, as one more tab. It's
 //   drawn by its own frame on another origin, which is told the look to draw itself in; its element is put in the panel
 //   once and never moved (an iframe that moves loads again, and its Linux with it), and out of sight it keeps its size.
+import { isDark, onTheme } from "../../workspace/theme";
 import { HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { HOST_TERMS, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden } from "../../workspace/hostlink/sign-out";
 import type { HostClient, Reply } from "../../workspace/hostlink/host-client";
@@ -45,13 +46,23 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => 
 /** The line icon of a terminal: a prompt. */
 const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "15"); s.setAttribute("height", "15"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.5"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M3 4.5 6.5 8 3 11.5M8.5 11.5H13"); s.append(p); return s; };
 
-/** The terminal's own look, light or dark, whatever the page's: dark until the person says otherwise (each colour is
- *  drawn at a readable contrast: xterm-view.ts). */
+/** The terminal follows the page until the person chooses Light or Dark here or in Settings.
+ *  xterm-view.ts draws each colour at a readable contrast. */
 const THEMES = {
   dark: { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" },
   light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
 };
-const look = (): keyof typeof THEMES => (get(LOOK) === "light" ? "light" : "dark");
+export type TermLook = "light" | "dark" | "page";
+let unsavedLook: TermLook | undefined;
+export const termLook = (): TermLook => { const l = unsavedLook ?? get(LOOK); return l === "light" || l === "dark" ? l : "page"; };
+const look = (): keyof typeof THEMES => { const l = termLook(); return l === "page" ? (isDark() ? "dark" : "light") : l; };
+export const onTermLook = new Set<() => void>();
+const redress = () => { for (const f of onTermLook) f(); };
+export function setTermLook(l: TermLook) {
+  try { localStorage.setItem(LOOK, l); unsavedLook = undefined; }
+  catch { unsavedLook = l; }
+  redress();
+}
 const theme = () => THEMES[look()];
 
 /** A terminal the page has itself, in an element of its own (Linux in this tab), as the panel shows it. */
@@ -564,7 +575,8 @@ const CSS = `
 #host-term .ht-body[hidden], #host-term .ht-body[hidden] + .ht-keys { display: none; }
 #host-term .ht-keys { background: var(--t-head); border-color: var(--t-line); }
 #host-term .ht-menu { position: absolute; right: 8px; top: 36px; z-index: 7; display: flex; flex-direction: column; min-width: 180px; padding: 4px; background: var(--t-head); border: 1px solid var(--t-line); border-radius: 10px; box-shadow: 0 8px 28px #0000004a; }
-#host-term .ht-menu button { text-align: left; }`;
+#host-term .ht-menu button { text-align: left; }
+@media (max-width: 640px) { #host-term .ht-head { flex-wrap: wrap; } #host-term .ht-tabs { flex: 1; } #host-term .ht-say { order: 1; flex: 1 0 100%; white-space: normal; padding-bottom: 2px; } #host-term .ht-say:empty { display: none; } }`;
 /** The buttons that open it, there before it is. */
 const OPEN_CSS = `.ht-open:not([hidden]), body.ui-next #lp-term-btn { display: inline-flex; align-items: center; margin-left: 6px; }
 body.chat-on-host #lp-term-btn { display: none !important; }`;
@@ -627,8 +639,9 @@ function makeDock() {
     whole.textContent = f ? "Smaller" : "Full screen"; whole.title = f ? "Back to its panel" : "Fill the window";
     for (const s of sessions) s.fit();
   };
+  onTermLook.add(dress); onTheme(dress);
   const fullOr = () => { root.classList.toggle("full"); dress(); if (shown) show(shown); };
-  look2.onclick = () => { set(LOOK, look() === "light" ? "dark" : "light"); dress(); shown?.term?.focus(); };
+  look2.onclick = () => { setTermLook(look() === "light" ? "dark" : "light"); shown?.term?.focus(); };
   whole.onclick = fullOr;
   const draw = () => {
     for (const s of sessions) {
@@ -827,5 +840,8 @@ if (typeof window !== "undefined" && uiNext()) {
   for (const e of [HOSTS_CHANGED, HOSTS_FORGOTTEN]) window.addEventListener(e, gone);
   onOurs.add(gone);
   // (in another tab too)
-  window.addEventListener("storage", (e) => { if (e.key === null || e.key === HOSTS_KEY) gone(); });
+  window.addEventListener("storage", (e) => {
+    if (e.key === null || e.key === LOOK) { unsavedLook = undefined; redress(); }
+    if (e.key === null || e.key === HOSTS_KEY) gone();
+  });
 }

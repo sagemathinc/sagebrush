@@ -8,6 +8,7 @@ import type { DownloadFile } from "../notebook-whole";
 import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
 import { icon as panelIcon } from "../../workspace/files-toggle";
+import { fileMark } from "./bookmark-files";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import type { Leaving } from "../../workspace/my-files";
@@ -55,12 +56,16 @@ export type Host = {
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
   /** Closing without keeping anything. */
-  dispose?: () => Promise<void>;
+  dispose?: (unkept?: boolean) => Promise<void>;
   /** Its file is about to be renamed or moved (`to`: its path then, in the same place): everything typed written first,
    *  and no write of it left on its way; rejects, saying why, where something of it would be lost. */
   settle?: (to?: string) => Promise<void>;
   /** …and it wasn't, after all: written in again. */
   stay?: () => void;
+  /** Its file is about to be moved, not by the person, who may be typing in it: it goes on there (`moved`), as it is. */
+  along?: () => void;
+  /** Its file was moved in another tab: whether it can go on there as it is, what is typed in it too (`moved` is next). */
+  goesAlong?: () => boolean;
   /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its
    *  variables and the cells that run); false: it doesn't, and is opened anew there. */
   moved?: (path: string) => boolean;
@@ -103,7 +108,7 @@ const notClosed = (threadId: string, h: Host, why: string): Bar => ({
       label: "Close without keeping",
       run: () =>
         void (async () => {
-          await h.dispose?.();
+          await h.dispose?.(true);
           if (hosts.get(h.key) === h) hosts.delete(h.key);
           h.el.remove();
           await closePaneOf(threadId);
@@ -312,6 +317,18 @@ async function closePaneOf(threadId: string) {
   renderArtifacts();
 }
 
+/** The pane put away where it lies over the chat (a narrow window, or a file in full screen), for something in the chat that
+ *  the person asked to see. Nothing is closed: its files stay among the tabs, with what was typed in them. The caller draws. */
+export function uncoverChat(): boolean {
+  const narrow = matchMedia("(max-width: 900px)").matches;
+  if (fileMode || openArtifact === null || !(narrow || fullscreen)) return false;
+  // (what was just typed is written now: a phone may put the page to sleep at any moment)
+  void shownHost()?.flush?.().catch(() => {});
+  if (narrow) setOpenArtifact(null);
+  setFullscreen(false);
+  return true;
+}
+
 /** The bar of the host shown: its own state, its actions only while it is still that host (ART-C5). */
 export function renderBar(h: Host | undefined) {
   const bar = $("#artifacts .pane-bar");
@@ -467,7 +484,7 @@ export async function closeTab(threadId: string, id: string) {
           actions: [
             { label: "Try again", run: () => void closeTab(threadId, id) },
             ...(h.download?.() ? [{ label: "Download a copy", run: () => saveDownload(h.download!()) }] : []),
-            { label: "Close without keeping", run: () => void (async () => { await h.dispose?.(); if (hosts.get(k) === h) hosts.delete(k); h.el.remove(); await closeTab(threadId, id); })() },
+            { label: "Close without keeping", run: () => void (async () => { await h.dispose?.(true); if (hosts.get(k) === h) hosts.delete(k); h.el.remove(); await closeTab(threadId, id); })() },
           ],
         };
         if (paneOf().id === threadId) { setOpenArtifact(id); renderArtifacts(); }
@@ -610,7 +627,7 @@ export function renderArtifacts(liveOnly = false) {
     const openLink = `<a class="open-full${localNotebook ? " notebook-link" : ""}" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>`;
     head.innerHTML = uiNext()
       ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
-        `<div class="tabs">${tabs}</div>` +
+        `<div class="tabs">${tabs}</div><span id="mark-file"></span>` +
         (localNotebook ? openLink : "") +
         (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
         `<button class="icon" id="close" title="Close">✕</button>`
@@ -620,6 +637,8 @@ export function renderArtifacts(liveOnly = false) {
         `<button class="icon" id="copy" title="Copy">⧉</button>` +
         full +
         `<button class="icon" id="close" title="Close">✕</button>`;
+    const mark = head.querySelector("#mark-file"), markB = mark && fileMark(a);
+    if (markB) mark.replaceWith(markB); else mark?.remove();
     const bar = head.querySelector<HTMLElement>(".tabs"), shown = bar?.querySelector<HTMLElement>(".tab-wrap.on");
     if (bar && shown && bar.scrollWidth > bar.clientWidth) {
       const from = shown.offsetLeft - bar.offsetLeft;
