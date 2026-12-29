@@ -894,7 +894,7 @@ import { RUNNER_BROWSER } from "./notebook/runner-browser.js";
 import { createRunnerPill } from "./notebook/runner-pill.js";
 import { consoleHost } from "./console-host.ts";
 import { stopWords } from "./notebook/stop-guard.js";
-import { sandboxed } from "./notebook/page-worker.js";
+import { sandboxed, Unstarted } from "./notebook/page-worker.js";
 const runnerPill = createRunnerPill({ mount: document.getElementById("nbline"), before: document.getElementById("status") });
 // Python runs in the runner, an opaque-origin sandboxed frame (design/runner.md),
 // where the page is cross-origin isolated (the runner hands files to the
@@ -911,6 +911,10 @@ const runnerAway = () => runnerGaveUp && navigator.onLine === false;
 // (whether a run goes to an interpreter outside the runner, not so by design (page-worker.js sandboxed), as where the page
 // isn't cross-origin isolated: only the person's own Run may; `sagebrush notebook`'s Python is the computer's own)
 const runsPlain = (k) => !LOCAL && (!sandboxed(k) || (!k?.worker && runnerAway()));
+// (the notebooks an agent runs a cell of now: said before the run begins, as its beginning may start an interpreter
+// (rotateIfWidened), which is then no plain one)
+const agentIn = [];
+const byAgent = async (ref, run) => { agentIn.push(ref); try { return await run(); } finally { agentIn.splice(agentIn.indexOf(ref), 1); } };
 import { IdbStore, IdbPatchStore, openDb, openHistoryDb, openBlobDb, openShareSentDb, idb, getBlob, putBlob, bytesHash, setSaveGate, FENCE, onHistoryRefused, LOCK_WAIT, deleteNotebookRecord } from "./notebook/stores.js";
 // (TimeTravel not keeping up while another tab holds the workspace's lock: said, notebook/stores.js HISTORY_BACKLOG)
 onHistoryRefused((m) => showBusyNotice(m));
@@ -1312,7 +1316,7 @@ function makeKernel(owner) {
       const plain = () => (TAURI ? new NativeWorker(TAURI.core, { name, fallback: own }) : own());
       // (offline, a sandbox this page has given up on isn't waited for again: the next interpreter, after a grant or a restart,
       // is what its fallback would have been, without first holding a run for it)
-      return LOCAL ? new RemoteWorker() : RUNNER && !runnerAway() ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), outsideFrame(plain())) }) : RUNNER ? outsideFrame(plain()) : plain();
+      return LOCAL ? new RemoteWorker() : RUNNER && !runnerAway() ? new RunnerWorker("runner/", { name, fallback: () => ((runnerGaveUp = true), outsideFrame(plain())) }) : !RUNNER ? plain() : agentIn.includes(owner) ? new Unstarted() : outsideFrame(plain());
     },
     // the browser's files (and, in the app, the notebook's folder) for Python's open()
     // (a resumed session: the files it had, from the journal)
@@ -6669,7 +6673,7 @@ let agentAnnounced = 0, agentMadeLast = null;
 const agentMade = createdRunner({
   read: async (path) => { const w = await wsNow(); return w && (await w.read(path)); },
   open: (c, intent) => agentOpen(c.ref, intent),
-  runIfShown: (ref, ok) => { if (current.id !== ref || runsPlain(kernel) || !ok(nb.snapshot())) return false; nb.runAll(); return true; },
+  runIfShown: (ref, ok) => { if (current.id !== ref || runsPlain(kernel) || !ok(nb.snapshot())) return false; void byAgent(ref, () => nb.runAll()); return true; },
   ...(testHost ? {
     // (the tests' holds, on a local host only: between the announcement and the read back, and between the open and the admission)
     holdRead: (path) => (typeof window.__agentReadHold === "function" ? window.__agentReadHold(path) : undefined),
@@ -6724,7 +6728,7 @@ function agentPageRun(ref, path, gone) {
       const ended = () => { const ends = (k.refusedSince?.(asked) ?? r.note ?? r.unstarted)?.trim().replace(/^This code wasn't run/, "not run"); return ends ? { ends } : {}; };
       k.refusedFiles = [];
       // (this cell alone: in a reactive notebook its descendants aren't rerun, as each runs here in its turn)
-      const ran = await nb.runCells([id], { budget: 0 });
+      const ran = await byAgent(ref, () => nb.runCells([id], { budget: 0 }));
       const r = Array.isArray(ran) ? ran[0] : ran;
       if (!here() || !r) return { status: "stopped", images };
       // (its run never began: why, and never the output it still shows from before)

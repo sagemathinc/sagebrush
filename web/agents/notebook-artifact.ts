@@ -275,9 +275,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let nb: Nb = null;
   let kernel: any = null, python: PageKernel | null = null; // (python: its files and what it may change, notebook/page-kernel.ts)
   let running = 0;
-  // (runs in progress that an agent began, not the person)
+  // (runs in progress that an agent began, not the person: counted before each begins, as its beginning may start an
+  //  interpreter, page-kernel.ts beforeRun)
   let agentRuns = 0;
-  const byAgent = <T,>(run: Promise<T>) => { agentRuns++; return run.finally(() => { agentRuns--; }); };
+  const byAgent = async <T,>(run: () => Promise<T>) => { agentRuns++; try { return await run(); } finally { agentRuns--; } };
   let moving = false; // (its file is being renamed or moved, by the person here: not looked at till that's done)
   let check: () => Promise<void> = async () => {}; // (the path, ref and fence checked again: set once attached)
   // (a copy beside it: its name, and what couldn't be put in it, "" when all is)
@@ -403,7 +404,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
       const comp = nb;
       if (!alive || !comp || !attached || !bound || frozen || guard !== "open" || docRef !== ref || !owns(comp)) return false;
       if (!modRef.sandboxed(kernel) || !ok(comp.snapshot())) return false;
-      void byAgent(comp.runAll());
+      void byAgent(() => comp.runAll());
       return true;
     },
     async edit(e, may, hold, by) {
@@ -642,7 +643,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
           const ended = () => { const ends = (kernel.refusedSince?.(asked) ?? r.note ?? r.unstarted)?.trim().replace(/^This code wasn't run/, "not run"); return ends ? { ends } : {}; };
           kernel.refusedFiles = [];
-          const ran = await byAgent<any>(comp.runCells([id], { budget: 0 })).finally(() => { inKernel = false; });
+          const ran = await byAgent<any>(() => comp.runCells([id], { budget: 0 })).finally(() => { inKernel = false; });
           const r = Array.isArray(ran) ? ran[0] : ran;
           if (!here() || !r) return { status: "stopped" as const, images };
           // (its run never began: why, and never the output it still shows from before)
@@ -932,6 +933,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, onExplicitRun: () => python?.beforeRun(), cantRun: (m: string) => !!cantRun(m) }));
     // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)
     if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneRunAll = () => comp.runAllGesture();
+    // (… and an agent's run of it, as page/agent-pane.ts paneRun has it)
+    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) ((globalThis as any).__sbTestPageRun ??= {})[path] = () => host.pageRun(docRef!, path, () => {}, () => true);
 
     // The store, bound to this document while the pane shows it. The database it writes through refuses every write
     // transaction once the pane lets go (gone, dispose), so a save already on its way (past this wrapper, waiting for

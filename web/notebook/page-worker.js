@@ -33,6 +33,16 @@ export function sandboxed(kernel) {
   return byDesign() || (w ? !!w.frame && !w.inner : inFrame() && !waitsOffline());
 }
 
+/** What's said where code isn't run outside the frame. */
+export const UNSEALED = "not run: this browser can't start the sealed frame its code runs in";
+/** In place of an interpreter where only a person's own Run may have one: what's asked of it isn't run (UNSEALED), and the
+ *  next Run starts another (worker-kernel.js startFailed). */
+export class Unstarted {
+  constructor() { this.onmessage = null; this.onerror = null; }
+  postMessage(m) { if (m?.code !== undefined || m?.interact !== undefined) this.onerror?.({ message: UNSEALED, said: true }); }
+  terminate() { this.onerror = null; }
+}
+
 const ONLY = "not run: an agent's Python runs only in its sandbox";
 const REFUSED = {
   none: `${ONLY}, which this page can't start in this browser. What helps: the person opens Sagebrush in a current Chrome, Edge, Firefox or Safari. Go on without running code, and say so.`,

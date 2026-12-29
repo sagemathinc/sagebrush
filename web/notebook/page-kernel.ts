@@ -4,7 +4,7 @@
 // sagebrush-notebook.js, loaded with the first notebook.
 import { WorkerKernel } from "./worker-kernel.js";
 import { NOT_RUN, outsideFrame, RunnerWorker } from "./runner-worker.js";
-import { frameOr, inFrame } from "./page-worker.js";
+import { frameOr, inFrame, UNSEALED } from "./page-worker.js";
 import { createPermissions, canonicalScope } from "./permissions.js";
 import { covers, EPOCH_MAX, meetTrees, sameTrees, stateOf } from "./confine.js";
 import type { PageKernel } from "./types";
@@ -762,19 +762,20 @@ class Asking {
 const trusted = new Set<string>();
 /** Whether `w` runs in the page's own worker, not the sealed frame. */
 const isPlain = (w: any) => !(w instanceof RunnerWorker) || !!w.inner;
-/** What's said where another's notebook isn't run outside the frame. */
-const UNSEALED = "not run: this browser can't start the sealed frame its code runs in";
 /**
  * The worker a notebook's Python runs in here: in the sealed frame. Where that can't start, the page's own for the
  * person's own notebook (`own`, asked then); for another, only once they say so. `key`: the notebook's. The run that found it
  * out is asked about too (Asking); in the person's own it isn't run, and says so: they press Run again. An agent's run
- * (`agent`) is neither asked about nor run there.
+ * (`agent`) is neither asked about nor run there, in the person's own either.
  */
 export function sealedWorker(o: { site: string; name?: string; key: string; title(): string; own(): boolean; shown(): boolean; agent?(): boolean }): any {
   const plain = () => { const w = new Worker(new URL("sagebrush-worker.js", o.site), { type: "module", name: o.name ?? "" }); return inFrame() ? outsideFrame(w) : w; };
   // (`found`: the frame was given up just now, with runs waiting for it)
   const instead = (found: boolean): any => {
-    if (o.own() || trusted.has(o.key)) return plain();
+    // (one that an agent's run starts, as where its permissions were widened since, isn't the page's own: what the run asks
+    //  of it is refused below. Not where there's no frame by design; and just `found`, what waited isn't run, whoever
+    //  asked: runner-worker.js)
+    if ((found || !inFrame() || !o.agent?.()) && (o.own() || trusted.has(o.key))) return plain();
     return new Asking((yes, no) => {
       const refuse = () => no(UNSEALED);
       if (o.agent?.()) return refuse();

@@ -15,7 +15,8 @@
 //   5. an agent's Python (run_python, notebook_check) is never outside the frame, by none of its three ways there: the
 //      frame's page can't be had, an interpreter after that one, a page that isn't cross-origin isolated: each call is
 //      answered as not run, with why and what helps; nor is a notebook run for an agent, one whose interpreter is outside
-//      it or would be: neither run in the page's own nor asked about (test-agents-artifacts-agent.mjs J10c, J10d).
+//      it or would be: neither run in the page's own nor asked about (test-agents-artifacts-agent.mjs J10c, J10d), here and
+//      on the notebook page also where its run is what starts the interpreter anew, its permissions widened since.
 //   BROWSER=firefox|webkit|chromium PLAYWRIGHT=<playwright's dir> node web/agents/test-agents-notebook-frame.mjs   (CHROME=... for chromium; ONLY=text of a row's name)
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -377,6 +378,77 @@ try {
     await p.goto(`${site}/?runner=0`);
     const r = await agents(p);
     ok(r.plain > 0 && r.out.every(([t, x]) => (t === "run_python" ? x.text === "42" : x[0]?.ok)), "(the tests' ?runner=0, on this computer's own address, is the one exception: it runs, in a plain worker: " + J(r) + ")");
+  });
+  // (its run may start the interpreter anew itself, its permissions widened since it started: offline by then, the frame
+  //  given up for another notebook, that one would be outside it)
+  for (const at of ["the front page", "the notebook page"]) row(`an agent, ${at}: offline, the notebook's permissions widened since it started`, async (p, ctx) => {
+    let away = false;
+    await ctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "onLine", { get: () => !window.__away, configurable: true }));
+    await ctx.route(RUNNER, (route) => (away ? route.abort() : route.continue()));
+    const leave = async () => { away = true; await p.evaluate(() => { window.__away = true; }); };
+    const A = "print(6 * 7)", B = "print(6 * 8)", WHY = "this browser can't start the sealed frame its code runs in";
+    if (at === "the front page") {
+      await fresh(p, "one", [A]);
+      const first = await run(p, "42");
+      await leave();
+      await make(p, "two", [B]);
+      await open(p, "two", B);
+      await press(p);
+      const gave = await until(p, (s) => !s.busy && s.plain === 1, 30000);
+      await open(p, "one", A);
+      // (as run_notebook does it: page/agent-pane.ts, workspace/run-verbs.ts)
+      const agent = () => p.evaluate(async () => {
+        const r = window.__sbTestPageRun["/one.ipynb"](), said = [], i = await r.inputs();
+        try { return i === "fallback" ? i : { ...(await r.cell(i.cells[0].id, { add: (t) => said.push(t) })), said: said.join("") }; } finally { r.close(); }
+      });
+      const same = await agent();
+      ok(first.plain === 0 && gave.plain === 1 && same.status === "ok" && same.said === "42\n", `${at}: offline, an agent's run in the interpreter still in its frame: ${J([gave, same])}`);
+      // (each notebook that was open here has a menu of its own: this one's)
+      for (let i = 0; i < await p.evaluate(() => document.querySelectorAll('[data-f="permissions"]').length); i++) {
+        await p.evaluate((i) => document.querySelectorAll('[data-f="permissions"]')[i].click(), i);
+        if (await p.evaluate(() => /"one/.test(document.querySelector("dialog.nb-perms[open]").textContent))) await p.click('dialog.nb-perms button:text-is("Allow file changes anywhere")');
+        await p.click('dialog.nb-perms button:text-is("Close")');
+      }
+      const r = await agent(), after = await shows(p), next = await agent();
+      ok(r.status === "stopped" && r.ends?.trim() === `not run: ${WHY}` && !/42/.test(r.said) && after.plain === 1 && next === "fallback", `...its permissions widened: not run, the agent is told, and no plain worker: ${J([r, after, next])}`);
+      const own = await run(p, "42");
+      ok(own.out === "42" && own.plain === 2 && own.line === LINE, `...and the person's own Run runs it, with the line: ${J(own)}`);
+      return;
+    }
+    await p.goto(`${site}/notebook`);
+    const fresh1 = async (code) => {
+      await p.evaluate(() => document.querySelector("#filemenu [data-f=new]").click());
+      await p.waitForFunction(() => document.querySelectorAll(".cell").length === 1 && !document.querySelector(".cell textarea").value, null, { timeout: 30000 });
+      return p.evaluate(async (code) => { const n = window.sagebrush.notebook; await n.applyEdits({ set: [{ id: n.cells()[0].id, code }] }, { run: false }); await n.saved(); return window.sagebrush.imagesTest.ref(); }, code);
+    };
+    const ready = () => p.waitForFunction(() => window.sagebrush?.kernel?.ready, null, { timeout: 90000 });
+    await ready();
+    const one = await fresh1(A);
+    await ready();
+    const where = () => p.evaluate(() => ({ plain: window.__plain.length, frame: !!window.sagebrush.kernel.worker?.frame && !window.sagebrush.kernel.worker.inner, out: document.querySelector(".cell .out").textContent.trim(), line: document.querySelector(".runner-plain:not([hidden])")?.textContent ?? "" }));
+    const agent = () => p.evaluate(async (id) => {
+      const R = await window.__agentRunsFor(), M = await R.load(), h = R.host(), path = await h.ws.pathOf("notebook", id);
+      const g = { id: "a".repeat(32), agent: "Test agent", client: "test", folders: ["/"], write: true, run: true, expires: null, created: 0, lastUsed: 0 };
+      const r = await M.run("workspace.run_notebook", { path }, { agent: "Test agent", actor: "agent:Test-agent", grant: g, live: () => true, why: () => "", grantNow: () => g, onChange: () => () => {} }, h, { current: null, show() {}, hide() {} }).then((r) => r, (e) => ({ threw: e.code, message: e.message }));
+      return { ok: r.ok, reason: r.reason, cells: r.cells, threw: r.threw, message: r.message };
+    }, one);
+    const before = await agent();
+    await leave();
+    await fresh1(B);
+    await p.waitForFunction(() => window.__plain.length === 1, null, { timeout: 60000 });
+    await p.evaluate((id) => window.sagebrush.open(id), one);
+    await p.waitForFunction((A) => document.querySelector(".cell textarea")?.value === A, A, { timeout: 30000 });
+    const same = await agent(), kept = await where();
+    ok(before.cells?.[0]?.out === "42\n" && same.cells?.[0]?.out === "42\n" && kept.plain === 1 && kept.frame, `${at}: offline, an agent's run in the interpreter still in its frame: ${J([before, same, kept])}`);
+    await p.evaluate(() => document.querySelector("#permsmenu").click());
+    await p.click("#filesperm");
+    await p.click('#permsdlg button[aria-label="Close"]');
+    const r = await agent(), after = await where();
+    ok(r.ok === false && r.cells?.[0]?.status === "skipped" && !r.cells[0].out && r.reason === `code cell 1 not run: ${WHY}` && after.plain === 1, `...its permissions widened: not run, the agent is told, and no plain worker: ${J([r, after])}`);
+    await p.evaluate(() => void window.sagebrush.notebook.runAll());
+    await p.waitForFunction(() => window.__plain.length === 2 && window.sagebrush.kernel.ready && document.querySelector(".cell .out").textContent.trim() === "42" && !document.querySelector(".cell.running, .cell.queued"), null, { timeout: 60000 });
+    const own = await where();
+    ok(!own.frame && own.line === LINE, `...and the person's own Run runs it, with the line: ${J(own)}`);
   });
   // (a few at a time)
   const go = async () => { for (let f; (f = rows.shift()); ) await f(); };
