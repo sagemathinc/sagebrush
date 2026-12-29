@@ -344,6 +344,7 @@ addEventListener("popstate", (e) => {
 let pops = 0; // (which Back or Forward is the last)
 function onPopState() {
   if (over) return;
+  if (document.querySelector(".sb3d-view[popover]")) return; // (a 3D view over the page: that is what Back ends, web/viewer3d.js)
   const pop = ++pops;
   going = false;
   awaited = null; due = null;
