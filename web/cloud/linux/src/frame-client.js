@@ -713,7 +713,8 @@ const isKept = (vm) => itsDisk(vm)?.persistent === true;
 const OTHER_VERSION = "Your saved Linux disk is from another version of this page.";
 const notOpen = (vm) => new Error(/saved data disk is/.test(itsDisk(vm)?.notice) ? OTHER_VERSION : LOST_DISK);
 /** This tab's Linux runs on a disk in memory, for the browser keeps none and had none: said in the terminal, the page and each
- *  chat, and which conversation a chat has there is known in this tab only (loose), as it goes with it. */
+ *  chat, and which conversation a chat has there is known in this tab only (loose), as it goes with it. What is stored of a chat
+ *  is of another disk: neither read nor changed meanwhile. */
 let unkept = false;
 const UNKEPT = "This browser gives Linux no room to keep its files (its storage is full, or closed to this page): what is made in it, sign-ins too, is gone once this page is closed or loaded again.";
 const loose = new Map(), toldUnkept = new Set();
@@ -813,6 +814,7 @@ function startLinux() {
     status("Starting Linux…", 0.08, "starting Linux");
     navigator.storage?.persist?.().catch(() => {});
     let vm;
+    unkept = false;
     const asked = mib;
     try {
       const start = (backend) => intoTime(withRelaySocket(() => uk.createKernel({
@@ -1181,7 +1183,7 @@ function ensureAgent(id, t) {
 
 // ---- each chat's agent session here (Claude Code's session id; Codex's thread), on this origin: the page keeps the
 // chat's agent, model and thinking level, and sends them with each turn (`of`: whose, for a session is on its account's disk)
-function chatOf(id) { try { if (loose.has(id)) return { ...loose.get(id) }; const c = okChat(id) && JSON.parse(localStorage.getItem(`lf-chat-${id}`) ?? "{}"); return c && c.of === whose ? c : {}; } catch { return {}; } }
+function chatOf(id) { try { if (unkept) return { ...loose.get(id) }; const c = okChat(id) && JSON.parse(localStorage.getItem(`lf-chat-${id}`) ?? "{}"); return c && c.of === whose ? c : {}; } catch { return {}; } }
 function putChat(id, c) { try { if (unkept) loose.set(id, { ...c }); else if (okChat(id)) localStorage.setItem(`lf-chat-${id}`, JSON.stringify({ ...c, of: whose })); } catch {} }
 /** The chat's agent forgets: a new session (Claude) or thread (Codex) at its next turn; its processes here end. */
 // (each chat's clears so far: a turn sent before the latest one keeps its own process, which the chat never gets back,

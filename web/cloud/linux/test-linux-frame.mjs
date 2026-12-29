@@ -1627,6 +1627,10 @@ try {
     ok(await marks() === "", "  ...and nothing here says later that it was used, or which conversation was on it", await marks());
     N = await started(158); await until(() => steerOn(158));
     ok(await kept(N.X) === '["opfs","persistent",0,1]' && await words(158) === "false,false,0" && await evalIn(N.X, `!__fake.spawns.some((s) => s.args?.includes?.("--resume"))`), "  ...the next time there is room: a disk that is kept, not a word of it, and the chat's agent begins anew", [await kept(N.X), await words(158)]);
+    const conversation = () => evalIn(N.X, `localStorage.getItem("lf-chat-n1")`), had = await conversation();
+    await wipe(N.X);
+    N = await started(159, FULL); await until(() => steerOn(159));
+    ok(JSON.parse(had).claudeStarted === true && !(await evalIn(N.X, `__fake.spawns.some((s) => s.args?.includes?.("--resume"))`)) && await conversation() === had, "  ...a chat with a conversation on another disk: a new one on this Linux, and what is known of the other stays as it is", [had, await conversation()]);
     await wipe(N.X);
     N = await started(137, "globalThis.__noWorkerFiles = true"); await until(() => steerOn(137));
     ok(await kept(N.X) === '["idb","persistent",1,0]', "no disk yet, and the file storage is refused to Linux's worker only: IndexedDB", await kept(N.X));
