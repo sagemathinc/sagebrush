@@ -665,7 +665,7 @@ async function main() {
     }
   };
 
-  // ("Copy to my workspace": the copy the first edit makes, made now, then opened in the notebook page (/?nb=<its ref>, as
+  // ("Copy to my workspace": the copy the first edit makes, made now, then opened in the notebook page (?nb=<its ref>, as
   // the File menu's Recent opens one), where the reader goes on; once the notebook has one, "Open my copy" opens it.  A
   // copy deleted since is made again)
   const mineBtn = $("#mine") as HTMLButtonElement;
