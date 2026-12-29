@@ -217,6 +217,11 @@ try {
     ok("HQ-stays", await seen(`${where} === "true,true,false"`, 3000), "the list scrolled down: that somebody waits is still said at its top", await ev(where));
     await click("#threads .asks-h");
     ok("HQ-stays-press", await seen(`${where} === "false,true,true"`, 3000), "…a press there shows who asks", await ev(where));
+    // (folded, and pressed as the list is scrolled: one press shows them too)
+    await click("#threads .asks-h"); await until(`!document.querySelector("#threads .asks-row")`, 3000);
+    await ev(`(document.querySelector("#threads").scrollTop = 1000, true)`); const folded = await ev(`document.querySelector("#threads").scrollTop > 0`);
+    await click("#threads .asks-h");
+    ok("HQ-stays-folded", folded && await seen(`!!document.querySelector("#threads .asks-row") && ${where} === "false,true,true"`, 3000), "…folded and scrolled: one press shows who asks", folded);
     await ev(`(document.querySelector("#threads").style.cssText = ${JSON.stringify(kept)}, true)`);
   }
 
