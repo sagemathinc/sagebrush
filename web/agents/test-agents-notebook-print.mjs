@@ -69,6 +69,14 @@ try {
   const after = await P.until(`document.title === "Renamed meanwhile · Sagebrush"`, 5000).then(() => true, () => false);
   ok("PR-title", naming && /Renamed meanwhile/.test(drawn1.rows) && drawn1.title === "My work", "the list of chats drawn anew while it prints: the PDF still has the notebook's name", { naming, drawn1 });
   ok("PR-title-back", after, "…and after it the tab has the chat's name as it is by then", await P.ev(`document.title`));
+  // (once more: after the first the list is drawn anew by itself soon, which says the name too; after this one nothing does)
+  await P.ev(`(document.querySelector("#threads .thread-more")?.click(), true)`);
+  await P.ev(`([...document.querySelectorAll("button")].filter((b) => b.textContent === "Rename" && !b.closest("#threads")).at(-1)?.click(), true)`);
+  await P.until(`!!document.querySelector("#threads input.trename")`, 5000).catch(() => {});
+  await begin();
+  await P.ev(`((i) => { if (i) { i.value = "Once more"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); } return true; })(document.querySelector("#threads input.trename"))`);
+  await end();
+  ok("PR-title-again", await P.until(`document.title === "Once more · Sagebrush"`, 5000).then(() => true, () => false), "…by itself, not only when the list is next drawn", await P.ev(`document.title`));
   was = await now();
   const many = await pages();
   ok("PR-pages", many > 3, "a long one is on as many pages as it needs", many);
