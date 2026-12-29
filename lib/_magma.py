@@ -3158,7 +3158,7 @@ def _read(v):
     t = type(v)
     if t in _GROWN and getattr(v, "_mine", None):
         v._mine = 0
-    if t is MRec or t is MSeq and len(v) and (v[0] is _UNDEF or type(v[0]) not in _SCALARS) \
+    if t is MRec or isinstance(v, _AssocBase) or t is MSeq and len(v) and (v[0] is _UNDEF or type(v[0]) not in _SCALARS) \
             or (t is MList or t is MTuple) and not _SCALARS.issuperset(map(type, v)):
         _GIVEN[0] += 1
     return v

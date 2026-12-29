@@ -173,6 +173,19 @@ test("the same where each program is an input of its own, as Magma", async () =>
       "[ 1, 2 ] [ 1, 2, 3 ]"],
     ["F := recformat<a>; r := rec<F | a := rec<F | a := [1]>>; k := \"a\"; Append(~r`a``(k), 2); U := [r`a``(k) | 1]; Append(~r`a``(k), 3); Universe(U); r`a``(k);",
       "[ 1, 2 ] [ 1, 2, 3 ]"],
+    // (a part in an associative array)
+    ["A := AssociativeArray(); A[1] := [1]; Append(~A[1], 2); f := func<T | [T[1] | 1]>; U := f(A); Append(~A[1], 3); Universe(U); A[1];",
+      "[ 1, 2 ] [ 1, 2, 3 ]"],
+    ["A := AssociativeArray(); A[1] := [1]; A[1] cat:= [2]; f := func<T | [T[1] | 1]>; U := f(A); A[1] cat:= [3]; Universe(U); A[1];",
+      "[ 1, 2 ] [ 1, 2, 3 ]"],
+    ["A := AssociativeArray(); A[\"x\"] := [1]; Append(~A[\"x\"], 2); f := func<T | [T[\"x\"] | 1]>; U := f(A); Append(~A[\"x\"], 3); Universe(U); A[\"x\"];",
+      "[ 1, 2 ] [ 1, 2, 3 ]"],
+    ["A := AssociativeArray(); A[\"x\"] := [1]; A[\"x\"] cat:= [2]; f := func<T | [T[\"x\"] | 1]>; U := f(A); A[\"x\"] cat:= [3]; Universe(U); A[\"x\"];",
+      "[ 1, 2 ] [ 1, 2, 3 ]"],
+    ["A := AssociativeArray(); A[1] := [[1]]; Append(~A[1][1], 2); f := func<T | [T[1][1] | 1]>; U := f(A); Append(~A[1][1], 3); Universe(U); A[1][1];",
+      "[ 1, 2 ] [ 1, 2, 3 ]"],
+    ["A := AssociativeArray(); A[1] := [[1]]; A[1][1] cat:= [2]; f := func<T | [T[1][1] | 1]>; U := f(A); A[1][1] cat:= [3]; Universe(U); A[1][1];",
+      "[ 1, 2 ] [ 1, 2, 3 ]"],
     // (each line an input of its own)
     ["S := [[1]]; Append(~S[1], 2);\nU := [S[1] | 1];\nAppend(~S[1], 3);\nUniverse(U); S;", "[ 1, 2 ] [ [ 1, 2, 3 ] ]"],
   ];
