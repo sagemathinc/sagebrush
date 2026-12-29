@@ -33,6 +33,16 @@ await rig("agents-bookmarks", async (K) => {
   ok((await shows(T)) === "0.8" && (await shows(U)) === "0.8" && await P.ev(`[...document.styleSheets].flatMap((x) => [...x.cssRules]).some((x) => x.selectorText === ".copy-msg" && x.style.opacity === "0")`), "it shows where a message's Copy does", [await shows(T), await shows(U)]);
   const apart = await P.ev(`[".user", ".turn"].map((q) => { const l = [...document.querySelectorAll("#log " + q + " > .copy-msg")].map((b) => b.getBoundingClientRect()).sort((a, b) => a.left - b.left); return l.length >= 3 && l.every((r, i) => !i || r.left >= l[i - 1].right - 0.5) && l[0].left >= 0; })`);
   ok(apart.every(Boolean), "beside Copy link and Copy, over neither", apart);
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  for (const [w, h] of [[320, 568], [390, 844]]) {
+    await K.size(w, h, true); await sleep(200);
+    const boxes = await P.ev(`[".user", ".turn"].map((q) => [...document.querySelectorAll("#log " + q + " > .copy-msg")].map((b) => {
+      const r = b.getBoundingClientRect(); return [r.left, r.right, r.width, r.height];
+    }).sort((a, b) => a[0] - b[0]))`);
+    ok(boxes.every((row) => row.length >= 3 && row.every(([l, r, width, height], i) => width >= 36 && height >= 36 && r <= w && l >= (i ? row[i - 1][1] + 2 : 0))), `At ${w} px by touch, the message and answer buttons are at least 36 px across and apart`, boxes);
+    await K.shot(`messages-${w}`);
+  }
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: false }); await K.size(1500, 900); await sleep(250);
   await click(T);
   ok(await seen(`document.querySelector(${js(T)}).getAttribute("aria-pressed") === "true"`), "one press at an answer bookmarks it");
   await P.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 }); await sleep(250);
