@@ -118,7 +118,7 @@ function hostsList(d: HTMLDialogElement) {
   // (what it's for, and the way to add one: said anew once there turn out to be none, or the last one is forgotten)
   if (d.dataset.first !== first) {
     d.dataset.first = first;
-    (d.querySelector("h3") as HTMLElement).textContent = list.length ? "Your hosts" : "Add a host";
+    (d.querySelector("h3") as HTMLElement).textContent = list.length ? "Your hosts" : "Connect a computer";
     const what = d.querySelector(".sb-hosts-what") as HTMLElement;
     what.textContent = list.length ? "" : "You install a small Sagebrush program on your Linux computer or Mac. It runs Claude Code or Codex with your own subscription."; what.hidden = !!list.length;
     addingTo.get(d)?.();

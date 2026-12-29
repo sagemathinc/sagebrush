@@ -62,7 +62,7 @@ try {
     const wait = await P.ev(`${DLG}.textContent`);
     ok(/Looking/.test(wait) && !/lab box/.test(wait), `${ui}: somebody else signed in, the site's answer on its way: no host is shown`, wait);
     answer();
-    ok(await seen(P, `/^Add a host/.test(${DLG}?.textContent ?? "") && !/lab box/.test(${DLG}.textContent)`), `${ui}: …and none once it has come`, await P.ev(`${DLG}?.textContent`));
+    ok(await seen(P, `/^Connect a computer/.test(${DLG}?.textContent ?? "") && !/lab box/.test(${DLG}.textContent)`), `${ui}: …and none once it has come`, await P.ev(`${DLG}?.textContent`));
     const now = await kept();
     ok(now.hosts === 0 && await seen(P, `localStorage.getItem("sb-hosts-owner") === "acct-2"`), `${ui}: …the host forgotten, and the hosts here are theirs from now on`, await kept());
     // (their own pairing link, opened where the first person's host is still kept: Pair waits for the same answer)
