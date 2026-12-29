@@ -124,8 +124,11 @@ export function drawLine(box: HTMLElement, p: LineParts, open: () => void): HTML
 export const lineOf = (box: HTMLElement, chat: string) => { const b = box.querySelector<HTMLButtonElement>(":scope > .om-line"); return b && b.dataset.chat === chat ? b : null; };
 
 export type MenuPart = { title?: string; rows: { t: string; /** one of several, and whether it's the one chosen */ on?: boolean; run: () => void }[] };
-let shut: (() => void) | null = null;
-/** What the line opens, just above it (`at`: the line as it is now): the models, one of them marked, and what else there is
+let shut: (() => void) | null = null, stands: (() => boolean) | null = null;
+/** Closes the menu if the line it's of isn't on the page any more, or `at` says it's not to be used: asked as the page is drawn. */
+export const lineMenuStays = () => { if (stands && !stands()) shut?.(); };
+/** What the line opens, just above it (`at`: the line as it is now, null once nothing
+ *  of this menu is to be chosen: another chat is shown, say): the models, one of them marked, and what else there is
  *  to choose; `note`, under it all. ↑ and ↓ move in it, Enter chooses, and Escape or a press elsewhere closes it. */
 export function lineMenu(at: () => HTMLElement | null, parts: MenuPart[], note: string): void {
   style();
@@ -140,7 +143,8 @@ export function lineMenu(at: () => HTMLElement | null, parts: MenuPart[], note: 
       const b = Object.assign(document.createElement("button"), { type: "button", textContent: r.t, tabIndex: -1 });
       b.setAttribute("role", r.on === undefined ? "menuitem" : "menuitemradio");
       if (r.on !== undefined) b.setAttribute("aria-checked", String(r.on));
-      b.onclick = () => { shut?.(); at()?.focus({ preventScroll: true }); if (!r.on) r.run(); };
+      // (the one marked too: another may be on its way there)
+      b.onclick = () => { const there = at(); shut?.(); if (!there) return; there.focus({ preventScroll: true }); r.run(); };
       g.append(b);
     }
     menu.append(g);
@@ -153,7 +157,8 @@ export function lineMenu(at: () => HTMLElement | null, parts: MenuPart[], note: 
     menu.style.left = `${Math.max(8, Math.min(r.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 8))}px`;
   };
   const away = (e: Event) => { const t = e.target as Node; if (!menu.contains(t) && !at()?.contains(t)) shut?.(); };
-  shut = () => { shut = null; menu.remove(); removeEventListener("pointerdown", away, true); removeEventListener("resize", place); at()?.setAttribute("aria-expanded", "false"); };
+  stands = () => !!at()?.getClientRects().length;
+  shut = () => { shut = stands = null; menu.remove(); removeEventListener("pointerdown", away, true); removeEventListener("resize", place); at()?.setAttribute("aria-expanded", "false"); };
   menu.addEventListener("keydown", (e) => {
     // (Escape closes this, and stops no turn)
     e.stopPropagation();

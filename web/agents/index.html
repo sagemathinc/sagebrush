@@ -519,6 +519,7 @@
   .stop-confirm button { min-height: 36px; }
   .stop-confirm button.danger { color: #fff; background: var(--bad); border-color: var(--bad); }
   #agent-opts { max-width: 760px; margin: 4px auto 0; display: flex; gap: 14px; justify-content: flex-end; font-size: 13px; color: var(--muted); }
+  body.line-room #agent-opts[hidden] { display: flex !important; visibility: hidden; height: 21.25px; } /* (its line's, om/settings.ts) */
   #agent-opts select { border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; padding: 2px 0; }
   #agent-opts select:hover { color: var(--ink); }
   /* (the keys, once there's something to send: the empty prompt shows none, #1806; the place is kept, nothing moves) */

@@ -58,7 +58,7 @@ import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
-import { drawLine, lineMenu, lineOf } from "../om/settings";
+import { drawLine, lineMenu, lineMenuStays, lineOf } from "../om/settings";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
@@ -1141,6 +1141,7 @@ function hearSent() { for (const l of live.values()) l.chats.hear(); }
 async function first(d: Draft, text: string) {
   const l = live.get(d.host)!, t = d.thread, was = t.id;
   d.making = true;
+  lineMenuStays();
   if (d.sent?.text !== text) d.sent = { id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`, text };
   t.entries.push({ kind: "user", id: d.sent.id, text, mode: "sent", time: Date.now() });
   if (!d.named) t.title = titleFrom(text).title;
@@ -1241,8 +1242,12 @@ const runsThere = (l: Live, c: Choice, id?: string) => {
 };
 const effortsOf = (l: Live, a: AgentKind, model: string) => {
   const m = l.models?.codex.models ?? [];
-  return a === "claude" ? l.models?.claude.efforts ?? [] : a === "codex" ? m.find((x) => x.slug === (model || defaultModel(l, a)))?.efforts ?? [] : [];
+  return a === "claude" ? l.models?.claude.efforts ?? [] : a === "codex" ? m.find((x) => x.slug === (model || defaultModel(l, a)))?.efforts ?? [] : l.open?.models.find((x) => x.id === model)?.levels ?? [];
 };
+/** The thinking level that runs when none is chosen. */
+const levelOf = (l: Live, a: AgentKind, model: string | undefined) => (a === "open" ? l.open?.models.find((x) => x.id === model)?.level : defaultLevel(l.models, a, model));
+/** Why nothing can be chosen for it now: what its first message goes with is on its way to its host. */
+const beingMade = (l: Live, d: Draft | undefined) => (d?.making ? `The chat is being made on ${l.record.name}: choose it once it is.` : "");
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 function dialog(cls: string, title: string) {
@@ -1319,7 +1324,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     const known = effortsOf(l, c.agent, c.model ?? ""), eff = c.effort && !known.includes(c.effort) ? [...known, c.effort] : known;
     const models = modelsOf(l, c.agent), offered = c.model && !models.some((m) => m.slug === c.model) ? [...models, { slug: c.model, name: c.model }] : models;
     const open = c.agent === "open", agents: AgentKind[] = ["claude", "codex", ...(l.open || open ? ["open" as const] : [])];
-    const normal = defaultModel(l, c.agent), level = defaultLevel(l.models, c.agent, c.model), choices = offered.map((m) => ({ v: m.slug, t: m.name })), one = codexDefault(l.models);
+    const normal = defaultModel(l, c.agent), level = levelOf(l, c.agent, c.model), choices = offered.map((m) => ({ v: m.slug, t: m.name })), one = codexDefault(l.models);
     // (Claude's default is one of its rows, by its version: the first. An open model has none: it's the one that's chosen)
     const its = (c.agent === "claude" && models.length) || (open && c.model) ? choices : rows(choices, one && c.agent === "codex" ? { v: one.model, t: one.name } : undefined, open ? "Choose one" : "Default");
     // (Claude's and Codex's rows are there from the start, whatever isn't known of them yet: nothing below moves as it comes)
@@ -1401,6 +1406,7 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
       if (!d.isConnected && r.model) toast(`${l.record.name} had saved what ${r.model.name} may do before you closed this.`, 5000);
       if (r.no || !d.isConnected) return;
     }
+    if (dr && drafts.has(id) && dr.making) { say(beingMade(l, dr)); return; }
     if (dr && drafts.has(id)) { dr.choice = c; keepDrafts(); keepChoice(dr.host, c); d.close(); redraw(); return; }
     const change = { ...(c.agent !== now.agent ? { agent: c.agent } : {}), ...(c.agent !== now.agent || (c.model ?? "") !== (now.model ?? "") ? { model: c.model ?? "" } : {}), ...(c.agent !== now.agent || (c.effort ?? "") !== (now.effort ?? "") ? { effort: c.effort ?? "" } : {}) };
     if (Object.keys(change).length) { ok.disabled = body.inert = true; const e = await l.chats.choose(nowId(id), async () => ((await ensure(l)) ? l.chats.set(nowId(id), change) : "")); if (e !== null) { ok.disabled = body.inert = false; if (e) say(e); return; } }
@@ -1420,26 +1426,33 @@ function modelRows(l: Live, c: Choice): { rows: Row[]; now: string } {
   return { rows: !all.length || (c.agent === "claude" && models.length) || (open && c.model) ? all : rows(all, one && { v: one.model, t: one.name }, open ? "Choose one" : "Default"), now: c.agent !== "codex" ? c.model ?? normal : rowOf(c.model, normal) };
 }
 function levelRows(l: Live, c: Choice): { rows: Row[]; now: string } {
-  const known = effortsOf(l, c.agent, c.model ?? ""), all = c.effort && !known.includes(c.effort) ? [...known, c.effort] : known, level = defaultLevel(l.models, c.agent, c.model);
+  const known = effortsOf(l, c.agent, c.model ?? ""), all = c.effort && !known.includes(c.effort) ? [...known, c.effort] : known, level = levelOf(l, c.agent, c.model);
   return { rows: all.length ? rows(all.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default") : [], now: rowOf(c.effort, level) };
 }
 /** Another model, with the thinking level as it was if the new one has it. */
-const withModel = (l: Live, c: Choice, model: string) => ({ model: model || undefined, effort: c.effort && l.models && !effortsOf(l, c.agent, model).includes(c.effort) ? undefined : c.effort });
-/** A model or a thinking level chosen in that menu, at once: kept with a chat that isn't made there yet, else its host's. */
-async function chooseNow(chat: string, what: (l: Live, c: Choice) => Partial<Choice>) {
+const withModel = (l: Live, c: Choice, model: string) => ({ model: model || undefined, effort: c.effort && (l.models || c.agent === "open") && !effortsOf(l, c.agent, model).includes(c.effort) ? undefined : c.effort });
+/** A model or a thinking level chosen in that menu for its `agent`, at once: kept with a chat that isn't made there yet, else
+ *  its host's, worked out from what it has there once the choices before it are done. */
+async function chooseNow(chat: string, agent: AgentKind, what: (l: Live, c: Choice) => Partial<Choice>) {
   const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
   if (!l) return;
-  if (dr) { dr.choice = { ...dr.choice, ...what(l, dr.choice) }; keepDrafts(); keepChoice(dr.host, dr.choice); redraw(); return; }
-  const s = summaryOf(id);
-  if (!s) return;
-  const change = Object.fromEntries(Object.entries(what(l, { agent: s.agent, model: s.model, effort: s.effort })).map(([k, v]) => [k, v ?? ""]));
-  const no = await l.chats.choose(id, async () => ((await ensure(l)) ? l.chats.set(nowId(id), change) : ""));
+  if (dr?.making) { toast(beingMade(l, dr), 6000); return; }
+  if (dr) { if (dr.choice.agent !== agent) return; dr.choice = { ...dr.choice, ...what(l, dr.choice) }; keepDrafts(); keepChoice(dr.host, dr.choice); redraw(); return; }
+  const no = await l.chats.choose(id, async () => {
+    if (!(await ensure(l))) return "";
+    const s = summaryOf(id);
+    if (!s) return "the chat isn't there any more";
+    if (s.agent !== agent) return "its agent changed: choose again";
+    const has: Choice = { agent, model: s.model, effort: s.effort }, change = Object.fromEntries(Object.entries(what(l, has)).map(([k, v]) => [k, v ?? ""]).filter(([k, v]) => v !== (has[k as "model" | "effort"] ?? "")));
+    return Object.keys(change).length ? l.chats.set(id, change) : null;
+  });
   if (no) toast(`Not changed: ${no}`, 6000);
   redraw();
 }
 function lineMenuOf(chat: string) {
   const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), s = summaryOf(id);
   if (!l) return;
+  if (dr?.making) { toast(beingMade(l, dr), 6000); return; }
   const c: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort }, open = c.agent === "open", models = modelRows(l, c), levels = levelRows(l, c);
   const add = async () => {
     if (!(await ensure(l))) return;
@@ -1447,12 +1460,14 @@ function lineMenuOf(chat: string) {
     if (!got || l.forgotten.signal.aborted) return;
     if ("no" in got) { toast(got.no, 8000); return; }
     await openOn(l);
-    await chooseNow(id, () => ({ model: got.id }));
+    await chooseNow(id, "open", () => ({ model: got.id }));
   };
-  lineMenu(() => { const box = $("#agent-opts"); return lineOf(box, state.current); }, [
-    { title: "Model", rows: models.rows.filter((r) => !open || r.v).map((r) => ({ t: r.t, on: r.v === models.now, run: () => void chooseNow(id, (l, c) => withModel(l, c, r.v)) })) },
+  // (of this chat, on this agent, and not while it's being made: else it closes, and nothing in it counts)
+  const still = () => { const d = drafts.get(chat); return state.current === chat && !d?.making && (d ? d.choice.agent : summaryOf(nowId(chat))?.agent) === c.agent; };
+  lineMenu(() => (still() ? lineOf($("#agent-opts"), chat) : null), [
+    { title: "Model", rows: models.rows.filter((r) => !open || r.v).map((r) => ({ t: r.t, on: r.v === models.now, run: () => void chooseNow(id, c.agent, (l, c) => withModel(l, c, r.v)) })) },
     { rows: open ? [{ t: "Add another model…", run: () => void add() }] : [] },
-    { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, () => ({ effort: r.v || undefined })) })) },
+    { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, c.agent, () => ({ effort: r.v || undefined })) })) },
     { rows: [{ t: open ? "Model settings…" : "Agent and model…", run: () => settings(id) }] },
   ], dr ? "" : "A change takes effect at its next turn.");
 }
@@ -1462,9 +1477,12 @@ function drawLineOf(chat: string) {
   if (!l || (!dr && !s)) { const box = $("#agent-opts"); if (box.querySelector(":scope > .om-line") && !lineOf(box, chat)) { box.replaceChildren(); box.hidden = true; } return; }
   const c: Choice = dr ? dr.choice : { ...s! }, on = runsThere(l, c, id), open = c.agent === "open";
   const name = open && !l.open?.models.some((m) => m.id === c.model) ? (l.open ? "Choose a model" : "Open model") : on.model || "Default model";
-  drawLine($("#agent-opts"), { chat, label: name, bits: [on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
+  drawLine($("#agent-opts"), { chat, label: name, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
 }
-if (typeof window !== "undefined" && uiNext()) hooks.headerRender.push((t) => drawLineOf(t.id));
+if (typeof window !== "undefined" && uiNext()) {
+  hooks.headerRender.push((t) => { drawLineOf(t.id); lineMenuStays(); });
+  hooks.paneShown.push(() => lineMenuStays());
+}
 
 /** It was tried and isn't connected; not while an update restarts it, which waits for what runs. */
 const away = (l: Live) => !l.link.client && l.link.down !== undefined && !l.link.away;

@@ -41,6 +41,8 @@ const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), asked = [];
 let slow = false;
 const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (new URL(req.url).pathname.endsWith("/key")) return Response.json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5, expires_at: null } });
+  // (its catalogue, asked without a key: two that can be told how much to think)
+  if (req.method === "GET") return Response.json({ data: ["a", "b"].map((x) => ({ id: `tiny/deep-${x}`, context_length: 32768, supported_parameters: ["tools", "reasoning"], reasoning: { supported_efforts: ["none", "low", "high", "max"] } })) });
   asked.push(await req.json());
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   if (slow) await sleep(4000);
@@ -192,6 +194,55 @@ try {
   await until(`!!document.querySelector("#log .turn")`, 10000); await sleep(500);
   const made = H.chats.list().find((c) => ![chat, claude, codex].includes(c.id));
   ok("ML-new-made", made?.model === big, "…and its host has it with the first message", made);
+
+  // ---- the menu is its chat's: another chat shown, or its agent changed elsewhere, and it's gone
+  const lag = (ms) => ev(`(window.lag = ${ms}, true)`), settled = async (f) => { for (let i = 0; i < 100 && !f(); i++) await sleep(50); await sleep(300); };
+  await show(chat); await show(claude); await openMenu();
+  const had = [meta(chat).model, meta(claude).model];
+  await ev(`(history.back(), true)`); await until(`document.querySelector('#threads [data-thread="${chat}"]').classList.contains("on")`, 10000);
+  ok("ML-back", await seen(`!document.querySelector(".om-menu")`, 2000) && [meta(chat).model, meta(claude).model].join() === had.join(), "Back to another chat: the menu goes, and nothing is changed", [await menu(), had]);
+  await ev(`(document.querySelector(".om-menu")?.remove(), true)`);
+  await show(claude); await openMenu(); H.chats.set(claude, { agent: "codex" });
+  ok("ML-agent", await seen(`!document.querySelector(".om-menu")`, 5000), "its agent changed from elsewhere: the menu of the one before goes", await menu());
+  H.chats.set(claude, { agent: "claude" }); await lineIs("/^(Opus|Sonnet|Fable|Haiku|Claude)/", 10000);
+
+  // ---- two choices, the second before the host has answered the first
+  H.chats.set(claude, { model: "", effort: "" }); await lineIs("/^Opus/", 10000); await sleep(300);
+  await openMenu(); const names = (await menu()).rows.map((r) => r.replace(/^\* /, "")), sonnet = names.find((r) => /^Sonnet/.test(r)), haiku = names.find((r) => /^Haiku/.test(r)); await key("Escape");
+  await lag(850); await openMenu(); await item("high"); await openMenu(); await item(sonnet);
+  await settled(() => /sonnet/.test(meta(claude).model ?? "") && meta(claude).effort === "high"); await lag(0);
+  ok("ML-quick", /sonnet/.test(meta(claude).model ?? "") && meta(claude).effort === "high" && await lineIs(`/^${sonnet}.* high$/`, 5000), "two choices, one right after the other: both count", [meta(claude).model, meta(claude).effort, await line()]);
+
+  // ---- while a new chat is being made: nothing can be chosen that would be lost
+  const before = new Set(H.chats.list().map((c) => c.id));
+  await ev(`(document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn") && !!document.querySelector("${LINE}")`, 5000); await sleep(300);
+  await openMenu(); await item("Agent and model…").then((x) => x || item("Model settings…")); await until(`!!document.querySelector('${D} [data-k="Agent"]')`, 5000); await row("Agent", "claude"); await button("Save"); await closed();
+  await press(`document.querySelector("#editor .mb")`); await send("Input.insertText", { text: "Hello again" }); await sleep(200); await lag(1500); await press(`document.querySelector("#send")`);
+  await until(`!!document.querySelector("#log .turn, #log .user")`, 5000).catch(() => {});
+  await press(`document.querySelector("${LINE}")`); await sleep(150);
+  const while0 = [await menu(), await ev(`(() => { const t = document.querySelector("#toast"); return t && !t.hidden ? t.innerText : ""; })()`)];
+  ok("ML-making", while0[0] === null && /^The chat is being made on lab box: choose it once it is\.$/.test(while0[1]), "a chat on its way to its host: the menu doesn't open, and it says why", while0);
+  await lag(0); await until(`!!document.querySelector('#threads .thread.on') && [...document.querySelectorAll("#log .turn")].length > 0`, 15000).catch(() => {}); await sleep(2500);
+  const fresh = H.chats.list().find((c) => !before.has(c.id)); await openMenu(); await item(haiku); await settled(() => /haiku/.test(meta(fresh.id).model ?? ""));
+  ok("ML-made", /haiku/.test(meta(fresh.id).model ?? ""), "…and once it's made, a choice counts", [fresh?.id, fresh && meta(fresh.id).model, await line()]);
+
+  // ---- open models that can be told how much to think
+  const deepA = add("tiny/deep-a", "Deep A"), deepB = add("tiny/deep-b", "Deep B"), deep = make("open", "deep", { model: deepA });
+  await settled(() => H.models.list().filter((m) => m.levels?.length === 4).length === 2);
+  await go(`${origin}/agents/?speed=20&n=deep&chat=${deep}`); await lineIs("/^Deep A/", 15000); await sleep(500); await openMenu(); const m4 = await menu();
+  ok("ML-levels", ["none", "low", "* high (default)", "max"].every((x) => m4?.rows.includes(x)) && await lineIs("/ · high$/"), "an open model's thinking levels are offered, the one that runs marked", [m4, await line()]);
+  await item("low"); await settled(() => meta(deep).effort === "low"); await openMenu(); await item("Deep B"); await settled(() => meta(deep).model === deepB);
+  const r6 = await turn(deep, "Think a little");
+  ok("ML-levels-kept", meta(deep).model === deepB && meta(deep).effort === "low" && r6[0]?.model === "tiny/deep-b" && r6[0].reasoning?.effort === "low" && await lineIs("/^Deep B.* low$/"), "another model that has the level chosen keeps it, and the next turn has it", [meta(deep), r6[0]?.reasoning, await line()]);
+
+  // ---- a direct link to a chat, the page's sizes kept of another: the message box stays where it is as the line comes
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  await show(claude); await sleep(1500); await ev(`(sessionStorage.setItem("lag0", "250"), true)`);
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { window.boxAt = []; const f = () => { const b = document.querySelector(".composer"); if (b && document.querySelector("#first-box, #editor .mb") && b.getBoundingClientRect().height) { const t = Math.round(b.getBoundingClientRect().bottom); if (window.boxAt.at(-1) !== t) window.boxAt.push(t); } requestAnimationFrame(f); }; f(); })()` });
+  await go(`${origin}/agents/?speed=20&n=steady&chat=${chat}`); await lineIs("/Agent 1B/", 15000); await sleep(600);
+  const boxAt = await ev(`window.boxAt`);
+  ok("ML-steady", boxAt.length > 0 && Math.max(...boxAt) - Math.min(...boxAt) <= 1, "by a direct link, too, the message box stays where it is as its line comes", boxAt);
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier }); await ev(`(sessionStorage.removeItem("lag0"), true)`); await wide();
 
   // ---- a phone
   await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 }); phone = true;

@@ -13,6 +13,8 @@ export type HostModel = {
   id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; key: string | null;
   web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[]; allowCollection?: boolean;
   keyInfo?: KeyFacts | null; keyAs?: string;
+  /** its thinking levels, the least first, and the one that runs when none is chosen (none: it has none, or its host doesn't say) */
+  levels?: string[]; level?: string;
 };
 /** `keyOf`: a new model there can use the key of one it has. */
 export type OpenModels = { models: HostModel[]; strict: boolean; keyOf?: boolean };

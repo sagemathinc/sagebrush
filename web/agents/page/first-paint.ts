@@ -284,7 +284,7 @@ export async function firstDone(offered: Promise<unknown> | null, settled: () =>
 /** …under the box of a host's chat once its line is there (it comes with the host's chats, page/host-agents.ts), another
  *  chat is shown, or it doesn't come: the box doesn't go down and up again meanwhile. */
 function letUnder() {
-  const id = state.current, opts = $("#agent-opts"), go = () => { seen.disconnect(); clearTimeout(late); $(".composer-wrap").style.minHeight = ""; };
+  const id = state.current, opts = $("#agent-opts"), go = () => { seen.disconnect(); clearTimeout(late); $(".composer-wrap").style.minHeight = ""; document.body.classList.remove("line-room"); };
   const seen = new MutationObserver(() => { if (!opts.hidden) go(); }), late = setTimeout(go, 5000);
   if (!isHostChat(id) || !opts.hidden) return go();
   seen.observe(opts, { attributes: true, attributeFilter: ["hidden"], childList: true });
