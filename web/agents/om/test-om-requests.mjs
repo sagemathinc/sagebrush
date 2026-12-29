@@ -266,6 +266,8 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
   const c = chat(L); c.send("astext"); await until(() => c.t.entries.at(-1).outcome, "its turn");
   const row = Object.values(c.t.entries.at(-1).tools)[0];
   ok(row?.status === "ok" && c.t.entries.at(-1).outcome === "completed", "a call written as text, slower than the answer after it: its row is done when the turn is", row);
+  const told = c.requests.at(-1).body;
+  ok(/it has been run for you\.[^\n]*Its result:[^\n]*revision sha256:[^\n]*1\\ta/.test(told), "…and the model is given its result", told.slice(-700));
 }
 // ---- a clone's summary: what its model is told until the context is cleared, once in each request, whatever happened to
 //      the turns before it, and whichever model

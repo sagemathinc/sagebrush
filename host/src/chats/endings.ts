@@ -129,8 +129,17 @@ export class Endings {
   }
   /** Whether `turn` is the last one, and was cut off. */
   wasCut(turn: string) { return this.last?.turn === turn && !!this.last.cut; }
-  /** What `agent`'s next turn begins with ("" if its last wasn't cut off, or it knows). */
-  line(agent: string, person: boolean) { const c = this.cuts.get(agent); return c ? cutLine(c, person) : ""; }
+  /** What the agent should hear before the next message. A Stop may still stand for an older turn when a
+   *  later request hasn't reached the agent yet. Never confuse that Stop with one for the pending request. */
+  line(agent: string, person: boolean, pending?: { turn: string; text: string }) {
+    const c = this.cuts.get(agent);
+    if (!c) return pending?.text ?? "";
+    if (!pending || c.turn === pending.turn) return cutLine(c, person);
+    const earlier = c.by === "person"
+      ? `${HEAD}the person stopped an earlier turn of yours, before the request below. Don't resume that earlier work unless they ask.]\n\n`
+      : cutLine(c, person);
+    return earlier + pending.text;
+  }
   /** Whether `agent` has yet to hear that this turn of its was cut off, and not by the person: none has done anything since. */
   goesOn(agent: string, turn: string) { return !this.now && this.broke.get(agent) === turn; }
   /** The conversation's last turn, if it was cut off and none has run since, and who did it: for the person, who can say

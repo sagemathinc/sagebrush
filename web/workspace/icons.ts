@@ -2,6 +2,9 @@
 // own colours and sizes. All on a 24 by 24 grid. `icon` makes one for the page; `iconHtml` the same as HTML, for the
 // chat's log, which is made as text: every part of it is from the table below, never from a file, a chat or a host.
 const PATHS = {
+  bookmark: "M7 3.5h10v17l-5-4-5 4z",
+  message: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
+  chat: "M4 5h16v11H9l-5 4z",
   folder: "M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.5h8.4A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z",
   "folder-open": "M20 10.7V9a1.5 1.5 0 0 0-1.5-1.5h-7.4L9.1 5H4.5A1.5 1.5 0 0 0 3 6.5v11M3 17.5l2.7-5.9a1.5 1.5 0 0 1 1.4-.9h13.3a1 1 0 0 1 .9 1.4l-2.6 6a1.5 1.5 0 0 1-1.4.9H4.5A1.5 1.5 0 0 1 3 17.5z",
   "folder-new": "M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.5h8.4A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM12 10.7v5M9.5 13.2h5",
@@ -17,6 +20,7 @@ const PATHS = {
   link: "M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8",
   // (My files, a cloud)
   mine: "M7 18.5a4.5 4.5 0 0 1-.5-8.97A6 6 0 0 1 18 10.6a4 4 0 0 1-.5 7.9z",
+  flag: "M6.5 21V4h11.5l-3 4 3 4H6.5",
   laptop: "M5.5 5.5h13v9.5h-13zM2.5 18.5h19",
   computer: "M3.5 4.5h17v11.5h-17zM12 16v4M8.5 20h7",
   trash: "M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5a1.5 1.5 0 0 0 1.5 1.5h6.4a1.5 1.5 0 0 0 1.5-1.5L17.5 7M10.2 11v6M13.8 11v6",

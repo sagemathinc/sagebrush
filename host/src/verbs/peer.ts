@@ -1,7 +1,7 @@
 // The verbs between the person's hosts (peers/peers.ts), and what the person sees of that.
 //   peer.list {}                            -> {on, relay, hosts: [{id, name, connected}]}     for the person's clients, who
 //                                              are told that it changed: peer.changed {} (ask again)
-//   peer.agents {tags, to?, after?}         -> {agents: [{handle, tags, is?}], more?, all}   another host asks: who here has one of those
+//   peer.agents {tags, to?, after?}         -> {agents: [{handle, tags, is?, taken?}], more?, all}   another host asks: who here has one of those
 //                                              tags (to: only that agent; after: those that come after it; all: none was left out for want of a name). A tag goes as a
 //                                              hash that only the two hosts can make, both ways, and of theirs only those asked for
 //   peer.message {id, from, tags, to, is?, group?, text, after?, left?} -> {state, ago?} | {no} | {later}   …and brings a message from an agent of its

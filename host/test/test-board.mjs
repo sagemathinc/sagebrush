@@ -813,12 +813,12 @@ try {
       h.chats.paused = "restarting";
       const q0 = await tool(cy, "board_post", { title: `Of the crew ${again}`, text: `${words} is ours. @bob-b`, scope: "group:crew" }), t0 = /as (t[0-9a-f]{10})/.exec(q0)?.[1], waits = had(bob, words);
       // (…and one that another host brought for that group)
-      const far = `${AWAY_ID}crew-${again}`; h.chats.send(bob, { id: far, from: "zoe-z@far", away: { host: "far" }, group: "crew", text: `${words}, from afar` });
+      const far = `${AWAY_ID}crew-${again}`; h.chats.send(bob, { id: far, from: "zoe-z@far", away: { host: "far" }, group: "crew", text: `${words}, from afar` }); const kept = h.chats.groupOf(bob, far);
       await tags(bob, ["team"]);
       if (again) { await h.stop(); h = start(); cl = await link(); } else { h.chats.paused = null; h.chats.resume(); }
       await idle(bob); await call("chat.send", { conversation: bob, id: `then-${again}`, text: "next turn" }); await idle(bob);
       const to = Object.values((await call("board.seen", { thread: t0 })).posts).flat(), l = h.chats.get(bob).after(0, 100_000).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped"), why = l.map((e) => [e.params.id.slice(0, 3), e.params.reason]).slice(-2);
-      ok(waits === 1 && !asked().some((x) => x.includes(words)) && to[0]?.is === "no" && /left the group/.test(to[0].why) && new Set(why.map(([x]) => x)).size === 2 && why.every(([, r]) => r === "group"), `a group's post that waits in the queue of an agent that leaves the group${again ? ", and the host starts anew" : ""}: it isn't given, and that's said; nor one that another host brought`, [q0, waits, to, why]);
+      ok(waits === 1 && kept === "crew" && !asked().some((x) => x.includes(words)) && to[0]?.is === "no" && /left the group/.test(to[0].why) && new Set(why.map(([x]) => x)).size === 2 && why.every(([, r]) => r === "group"), `a group's post that waits in the queue of an agent that leaves the group${again ? ", and the host starts anew" : ""}: it isn't given, and that's said; nor one that another host brought`, [q0, waits, to, why]);
       await tags(bob, ["team"]); await tags(cy, ["team"]);
     }
     // (what waits isn't read; what the person's Stop drops is news again)

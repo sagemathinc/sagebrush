@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { startHost } from "../src/main.ts";
 import { openMessages, REPEATS } from "../src/messages/messages.ts";
 import { newDevice, pairedClient } from "./client.mjs";
-import { check, tempHome } from "./kit.mjs";
+import { check, tempHome, until } from "./kit.mjs";
 
 const { ok, done } = check("agent-names");
 const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname;
@@ -70,10 +70,10 @@ const SB = "crew-a", CC = "crew-c";
     near.M.setPaused(true); const said = await near.send("b", "tests@far", "for the first one only");
     farther.set("a", "checks", SB); farther.set("c", "tests", CC); clock += 120_000; near.M.setPaused(false);
     for (let i = 0; i < 200 && near.M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
-    ok(/^Held/.test(said) && !farther.sent.length && !near.M.held().length, "a message held for another host's agent never goes to another one there that has its name by then: it's refused", [said, farther.sent, near.M.held()]);
-    farther.set("d", "relay", SB); await near.M.reachableAway(id("b")); farther.set("d", "relay-2", SB); farther.set("f", "relay", CC); clock += 120_000;
+    ok(/^Held/.test(said) && farther.sent.map((x) => x.c).join() === id("a") && !near.M.held().length, "a message held for another host's agent never goes to another one there that has its name by then: it goes to the one it's for, under its new name", [said, farther.sent, near.M.held()]);
+    clock += 60_000; farther.set("d", "relay", SB); await near.M.reachableAway(id("b")); farther.set("d", "relay-2", SB); farther.set("f", "relay", CC); clock += 120_000;
     const one = await near.send("b", "relay@far", "who is it now"), two = await near.send("b", "relay@far", "who is it now");
-    ok(/^Not sent: @relay on far is another agent now/.test(one) && /^Delivered/.test(two) && farther.sent.length === 1, "…and one sent to a name that another one has since: not sent, and that is said", [one, two]);
+    ok(/^Not sent: @relay on far is another agent now/.test(one) && /^Delivered/.test(two) && farther.sent.slice(1).map((x) => x.c).join() === id("f"), "…and one sent to a name that another one has since: not sent, and that is said", [one, two]);
     near.M.stop(); farther.M.stop(); }
   // (…two of one name there, each another agent's here: the list of the one is no news of the other's)
   { const there = open("two-there", { others }), HOME = "b".repeat(26), GG = "crew-g"; let clock = Date.now();
@@ -84,7 +84,7 @@ const SB = "crew-a", CC = "crew-c";
     here.M.setPaused(true); const said = await here.send("b", "tests@far", "for the first one only"), other = await here.send("d", "tests@far", "for the second one");
     here.M.stop(); here = start(); there.set("a", "checks", SB); there.set("c", "tests", CC, GG); clock += 120_000; here.M.setPaused(false);
     for (let i = 0; i < 200 && here.M.held().length; i++) await new Promise((r) => setTimeout(r, 10));
-    ok(seen.join("|") === `tests@far ${CC}|tests@far ${SB}` && /^Held/.test(said) && /^Held/.test(other) && there.sent.map((x) => `${x.c[0]} ${x.text}`).join() === "c for the second one" && !here.M.held().length, "two of one name there, each known to another agent here, and one takes the other's place for it: each message goes to the one it was for, or to nobody", [seen, said, other, there.sent]);
+    ok(seen.join("|") === `tests@far ${CC}|tests@far ${SB}` && /^Held/.test(said) && /^Held/.test(other) && there.sent.map((x) => `${x.c[0]} ${x.text}`).sort().join() === "a for the first one only,c for the second one" && !here.M.held().length, "two of one name there, each known to another agent here, and one takes the other's place for it: each message goes to the one it was for", [seen, said, other, there.sent]);
     // (both may be meant)
     here.set("e", "scout", SB, GG); await here.M.reachableAway(id("e")); there.set("f", "tests", SB, "crew-x"); there.set("a", "checks", "crew-x");
     there.set("b", "relay", SB); there.set("d", "relay", GG); clock += 120_000;
@@ -164,6 +164,15 @@ try {
   const turn = (chat) => H.board.forTurn(chat, H.board.scopesFor(H.messages.tagsOf(chat)), H.messages.handleOf(chat), false, "claude");
   ok(turn(a).includes("Stop the heron.") && !turn(c).includes("Stop the heron."), "…given to it with its next turn, and not to the other one of that name");
   ok(H.board.personChange(one.post.id, { text: "Stop the heron now." }, P).ok && H.board.person.get(one.post.id).for.join() === a, "…and changed, it's still that agent's");
+  // (a chat's first title, given by the person and not by a message; and its name taken away)
+  const e = await mk(""), nameOf = () => H.messages.handleOf(e), n0 = nameOf(); await client.call("chat.set", { conversation: e, title: "Reef survey" }); const n1 = nameOf();
+  await client.call("chat.set", { conversation: e, title: "Kelp counts" }); const n2 = nameOf(); await set(e, { handle: "" });
+  ok(/^agent-\d+$/.test(n0) && n1 === "reef-survey" && n2 === n1 && nameOf() === "kelp-counts", "a chat's first title gives it its name; a later one doesn't, till the person takes the name away", [n0, n1, n2, nameOf()]);
+  // (every page hears of it by itself: a name or a tag changed in another browser, and a name the host made)
+  const heard = async (fn, chat, its) => { const from = client.notes.length; await fn(); return until(() => client.notes.slice(from).some((x) => x.method === "chat.list" && x.params.chats.some((y) => y.id === chat && its(y))), 3000, 20); };
+  ok(await heard(() => H.messages.setAgent(d, { tags: [CC] }), d, (y) => y.handle === "four" && y.tags?.join() === CC) && await heard(() => H.messages.setAgent(d, { handle: "tides" }), d, (y) => y.handle === "tides"), "a tag alone, or a name, changed in another browser: every page is told, with the list");
+  const f = await mk("");
+  ok(await heard(() => client.call("chat.set", { conversation: f, title: "Dune maps" }), f, (y) => y.handle === "dune-maps"), "…and of the name that a first title gives an agent");
 } finally { await H.stop(); }
 
 done();
