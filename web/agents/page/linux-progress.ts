@@ -43,12 +43,14 @@ const EVERY_MS = 500;
 /** What the frame says before the agent does: nothing of the agent's own. */
 const ABOUT = new Set(["turn_started", "turn_state", "turn_info", "turn_meta"]);
 
-type Waiting = { agent: AgentId; emit(d: Draft): void; since: number; said: string; at: number; next: Words; own: Words; slot?: true; timer?: ReturnType<typeof setTimeout> };
+type Waiting = { agent: AgentId; emit(d: Draft): void; since: number; said: string; at: number; next: Words; own: Words; slot?: true; /** it waits no more */ ready?(): void; timer?: ReturnType<typeof setTimeout> };
 export type LinuxProgress = {
   /** what the frame says now */
   status(s: LinuxStatus): void;
   /** a turn begins; every event of its goes through what this returns: false, it isn't to be shown */
   turn(chat: string, agent: AgentId, emit: (d: Draft) => void): (e: { type: string } & Record<string, unknown>) => boolean;
+  /** the chat's program has its message: one that waited for a place waits no more, though it hasn't answered yet */
+  had(chat: string): void;
   /** the chat's agent starts anew at its next turn */
   forget(chat: string): void;
   /** the frame is gone */
@@ -96,6 +98,12 @@ export function linuxProgress(): LinuxProgress {
       if (was) over(chat, was);
       const own: Words = last ? { text: `Getting ${PRODUCT[agent]} ready` } : { text: "Loading Linux" }, next = (last && progressWords(last, agent)) ?? own;
       const w: Waiting = { agent, emit, since: Date.now(), said: "", at: 0, next, own: next.waits ? own : next };
+      w.ready = () => {
+        over(chat, w);
+        warm.add(key);
+        const ms = Date.now() - w.since;
+        if (w.said) emit({ type: "model_prep", state: "ready", step: "linux", text: w.slot ? `${PRODUCT[agent]} began after ${took(ms)}, once another chat's turn had ended.` : `${PRODUCT[agent]} was ready after ${took(ms)}.`, ms });
+      };
       waiting.set(chat, w);
       say(w);
       return (e) => {
@@ -109,14 +117,12 @@ export function linuxProgress(): LinuxProgress {
           say(w);
           return false;
         }
-        over(chat, w);
-        if (e.type === "turn_error" || (e.type === "turn_finished" && e.outcome !== "completed")) return true;
-        warm.add(key);
-        const ms = Date.now() - w.since;
-        if (w.said) emit({ type: "model_prep", state: "ready", step: "linux", text: w.slot ? `${PRODUCT[agent]} began after ${took(ms)}, once another chat's turn had ended.` : `${PRODUCT[agent]} was ready after ${took(ms)}.`, ms });
+        if (e.type === "turn_error" || (e.type === "turn_finished" && e.outcome !== "completed")) over(chat, w);
+        else w.ready!();
         return true;
       };
     },
+    had(chat) { const w = waiting.get(chat); if (w?.slot) w.ready!(); },
     forget(chat) { for (const a of Object.keys(PRODUCT)) warm.delete(`${a}|${chat}`); },
     gone() { last = null; warm.clear(); },
   };
