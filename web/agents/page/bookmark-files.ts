@@ -97,16 +97,32 @@ function picOf(cell: Cell): string | undefined {
 }
 let soon = 0;
 type CellEl = HTMLElement & { cell?: Cell };
+/** Each cell's first words, read once, as they're first asked for. */
+const wordsOf = (cells: Cell[]) => { let l: string[] | undefined; return () => (l ??= cells.map((c) => firstLines(c.ta.value))); };
 /** Which of a notebook's cells a bookmark is of: the one with its id, else by its words and place. */
-function cellOf(m: Pick<Mark, "to" | "lines" | "nth">, cells: Cell[]): Cell | undefined {
+function cellOf(m: Pick<Mark, "to" | "lines" | "nth">, cells: Cell[], words = wordsOf(cells)): Cell | undefined {
   const id = CELL.exec(m.to)?.[1], its = cells.find((c) => c.id === id);
   if (its || !m.lines) return its;
-  const near = (is: (words: string) => boolean) => cells.map((c, i) => ({ c, i })).filter(({ c }) => is(firstLines(c.ta.value))).sort((a, b) => Math.abs(a.i - (m.nth ?? 0)) - Math.abs(b.i - (m.nth ?? 0)))[0]?.c;
+  const near = (is: (words: string) => boolean) => cells.map((c, i) => ({ c, i })).filter(({ i }) => is(words()[i])).sort((a, b) => Math.abs(a.i - (m.nth ?? 0)) - Math.abs(b.i - (m.nth ?? 0)))[0]?.c;
   // (changed since: by its first line, if that says enough)
   const first = m.lines.split("\n")[0];
   return near((w) => w === m.lines) ?? (first.length >= 8 ? near((w) => w.split("\n")[0] === first) : undefined);
 }
 const cellsOf = (cell: Cell): Cell[] => [...(cell.el.parentElement?.querySelectorAll<CellEl>(".cell") ?? [])].flatMap((e) => e.cell ?? []);
+/** The bookmarks of a notebook's cells that are known by their words, by the cell each is of. Worked out once for all its
+ *  icons, which are drawn together. */
+let found: Map<Element, Map<Cell, string>> | null = null;
+function foundIn(cell: Cell, at: string): Map<Cell, string> {
+  const nb = cell.el.parentElement;
+  if (!found) { found = new Map(); queueMicrotask(() => { found = null; }); }
+  let m = nb && found.get(nb);
+  if (m) return m;
+  m = new Map();
+  const l = (globalNow()?.marks.all() ?? []).filter((x) => x.kind === "cell" && CELL.exec(x.to)?.[2] === at && x.lines);
+  if (l.length) { const all = cellsOf(cell), words = wordsOf(all); for (const x of l) { const c = cellOf(x, all, words); if (c && !m.has(c)) m.set(c, x.to); } }
+  if (nb) found.set(nb, m);
+  return m;
+}
 /** The icon in a cell's toolbar. */
 export function cellMark(cell: Cell): HTMLButtonElement | null {
   if (!uiNext()) return null;
@@ -114,10 +130,8 @@ export function cellMark(cell: Cell): HTMLButtonElement | null {
   const to = () => {
     const f = notebookOf(cell), at = f && fileTo(f.place, f.path);
     if (!at) return null;
-    const own = `cell:${cell.id} ${at}`, p = globalNow()?.marks, l = !p || p.has(own) ? [] : p.all().filter((m) => m.kind === "cell" && CELL.exec(m.to)?.[2] === at && m.lines);
-    if (!l.length) return own;
-    const all = cellsOf(cell);
-    return l.find((m) => cellOf(m, all) === cell)?.to ?? own;
+    const own = `cell:${cell.id} ${at}`, p = globalNow()?.marks;
+    return !p || p.has(own) ? own : foundIn(cell, at).get(cell) ?? own;
   };
   const b = markButton({
     key: to,

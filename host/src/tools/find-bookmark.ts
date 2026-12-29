@@ -1,5 +1,5 @@
-// find_bookmark: the person's bookmarks and history, searched for them when they ask an agent for something of theirs
-//. The same in a host (its copy of the records) and in the page (web/agents/page/global-tools.ts).
+// find_bookmark: the person's bookmarks and history, searched for them when they ask an agent for something of theirs.
+// The same in a host (its copy of the records) and in the page (web/agents/page/global-tools.ts).
 //   find_bookmark {query?, in?, kind?}   those that have every word, the newest first; no words: the latest
 // What it gives is quoted: titles and lines are what others wrote. Agents are told of neither list by themselves, and an
 // open model has the tool only by the person's switch (`uses`: "marks").

@@ -27,13 +27,18 @@ export function setHistoryOff(on: boolean) {
   try { if (on) localStorage.setItem(OFF, "1"); else localStorage.removeItem(OFF); } catch { off = on; }
 }
 const tell = () => { for (const f of [...onHistory]) f(); };
-/** What was opened and couldn't be kept, in words for the History tab; "": all of it is. */
-let trouble = "", unkept = "";
+/** What was opened and couldn't be kept, in words for the History tab; "": all of it is. (`whose`: counted on as the copy is
+ *  let go of: what was said of one account's things isn't the next one's to read) */
+let trouble = "", unkept = "", whose = 0;
 export const historyTrouble = () => trouble || unkept;
 const hist = () => globalNow()?.historyOf(browserName()) ?? null;
 export const historyNow = (): Seen[] | null => hist()?.all() ?? null;
 /** One thing taken out of it, on every device; null: all of it. Null, or why it wasn't. */
-export async function forget(to: string | null): Promise<string | null> { const h = hist(); return h ? (to === null ? h.clear() : h.remove(to)) : "nobody is signed in"; }
+export async function forget(to: string | null): Promise<string | null> {
+  const h = hist(), why = h ? await (to === null ? h.clear() : h.remove(to)) : "nobody is signed in";
+  if (to === null && !why) unkept = "";
+  return why;
+}
 
 /** the files the person opened, or did something in, by their tabs */
 const theirs = new Set<string>();
@@ -47,7 +52,7 @@ function look(was: Looked, key: string, thing: () => Thing | null): Looked {
   const t = thing(), h = hist();
   if (!t || !h) return was;
   const why = h.saw(t);
-  if (why) unkept = `“${t.title ?? "Something you opened"}” isn't listed here: ${why}.`;
+  unkept = why ? `“${t.title ?? "Something you opened"}” isn't listed here: ${why}.` : "";
   noted = now;
   tell();
   return { ...was, noted: true };
@@ -68,7 +73,8 @@ function write() {
   if (!h) return;
   wrote = Date.now(); noted = 0;
   if (!h.waits()) return;
-  void h.flush().then((why) => { const was = trouble; trouble = why ? `What you opened lately isn't kept yet: ${why}.` : ""; if (trouble !== was) tell(); }, () => {});
+  const now = whose;
+  void h.flush().then((why) => { if (now !== whose) return; const was = trouble; trouble = why ? `What you opened lately isn't kept yet: ${why}.` : ""; if (trouble !== was) tell(); }, () => {});
 }
 
 if (typeof window !== "undefined" && uiNext()) {
@@ -78,6 +84,6 @@ if (typeof window !== "undefined" && uiNext()) {
   setInterval(tick, EACH_MS);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") write(); });
   addEventListener("pagehide", write);
-  onProjects.add(tell);
+  onProjects.add((p) => { if (!p) { whose++; trouble = unkept = ""; noted = 0; chat = { key: "", since: 0, noted: true }; file = { ...chat }; } tell(); });
   window.addEventListener("storage", (e) => { if (e.key === OFF || e.key === null) tell(); });
 }
