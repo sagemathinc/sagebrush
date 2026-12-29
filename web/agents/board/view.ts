@@ -271,7 +271,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   /** One a post is for: the conversation that was ticked, whatever it's called later, and its name. `had`: the post is for it
    *  already, and its host didn't say which conversation it is. */
   type Chosen = { id?: string; name: string; had?: true; gone?: true };
-  type Whom = { host: string; el: HTMLElement; names: () => string[]; sent: () => { to?: string[]; for?: (string | null)[] }; same: (x: Post) => boolean; doubt: () => string; fresh: (now?: true) => Promise<void>; check: (to: string[], ids: (string | null)[]) => Promise<string>; again: () => void };
+  type Whom = { host: string; scope: () => string; el: HTMLElement; names: () => string[]; sent: () => { to?: string[]; for?: (string | null)[] }; same: (x: Post) => boolean; doubt: () => string; fresh: (now?: true) => Promise<void>; check: (to: string[], ids: (string | null)[], scope: string) => Promise<string>; again: () => void };
   const pickers = new Set<Whom>();
   const hadBy = (x: Post): Chosen[] => (x.to ?? []).map((name, i) => (x.for?.[i] ? { id: x.for[i], name } : { name, had: true }));
   /** Who a post is for: everyone there, or the agents ticked, which stay with the draft (`key`): a post meant for one never
@@ -283,8 +283,10 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const names = () => chosen.map((c) => c.name), say = () => { sum.textContent = `${forWhom(name, scope(), names()).replace(/^for/, "For")}`; };
     const keep = () => { draft(key, JSON.stringify(chosen)); say(); };
     const its = (a: Agent) => chosen.find((c) => (c.id ? c.id === a.conversation : c.had && c.name === a.handle));
-    /** Those ticked by the names they have now. */
+    /** Those ticked by the names they have now. (An answer that comes once this is replaced, or its form was left, cancelled or
+     *  signed out of, changes nothing: the draft is the next one's by then) */
     function called(l: Agent[]) {
+      if (!d.isConnected) return;
       let is = false;
       chosen = chosen.map((c) => {
         const a = c.id ? l.find((x) => x.conversation === c.id && x.handle) : undefined;
@@ -296,12 +298,14 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     }
     function draw(all: Agent[]) {
       const g = groupOf(scope()), at = (box.contains(document.activeElement) ? document.activeElement as HTMLElement : null)?.dataset.agent, l = all.filter((a) => a.handle && (!g || a.tags?.includes(g) || its(a)));
+      // (one name in two groups: the group says which is which)
+      const two = (a: Agent) => l.some((x) => x !== a && x.handle === a.handle), of = (a: Agent) => ` (${(a.tags ?? []).map((t) => calledScope(`group:${t}`)).join(", ") || "in no group"})`;
       const row = (c: Chosen, on: boolean, more = "") => {
         const b = el("input", "", { type: "checkbox", checked: on, "data-agent": c.id ?? c.name });
         b.onchange = () => { chosen = b.checked ? [...chosen, c] : chosen.filter((x) => !(x.id === c.id && (c.id || x.name === c.name))); keep(); changed(); };
         return el("label", "", {}, b, `@${c.name}${more}`);
       };
-      const rows = [...l.map((a) => { const c = its(a); return row(c ?? { id: a.conversation, name: a.handle! }, !!c); }), ...chosen.filter((c) => !l.some((a) => its(a) === c)).map((c) => row(c, true, c.gone ? " (gone)" : c.id || c.had ? "" : " (choose again)"))];
+      const rows = [...l.map((a) => { const c = its(a); return row(c ?? { id: a.conversation, name: a.handle! }, !!c, two(a) ? of(a) : ""); }), ...chosen.filter((c) => !l.some((a) => its(a) === c)).map((c) => row(c, true, c.gone ? " (gone)" : c.id || c.had ? "" : " (choose again)"))];
       box.replaceChildren(...(rows.length ? rows : [el("span", "", {}, "No agent there has a name you could choose, so it's for all of them.")]));
       if (at) [...box.querySelectorAll<HTMLElement>("input")].find((x) => x.dataset.agent === at)?.focus({ preventScroll: true });
     }
@@ -315,19 +319,21 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     d.ontoggle = () => { if (d.open && d.closest("[aria-busy]")) d.open = false; else if (d.open) void fresh(); };
     say();
     const me: Whom = {
-      host, el: d, names, fresh,
+      host, scope, el: d, names, fresh,
       sent: () => (chosen.length ? { to: names(), for: chosen.map((c) => c.id ?? null) } : {}),
       same: (x) => { const k = (l: Chosen[]) => JSON.stringify(l.map((c) => (x.for ? c.id : undefined) ?? c.name).sort()); return k(chosen) === k(hadBy(x)); },
       doubt: () => { const c = chosen.find((x) => x.gone || (!x.id && !x.had)); return !c ? "" : c.gone ? `The agent you chose as @${c.name} is gone. Look at whom it's for, and choose again.` : `It isn't known which agent you chose as @${c.name}. Look at whom it's for, and choose again.`; },
       // (for a host that can't check it as it posts: asked just before, for the very names that go to it. What's ticked may say
       //  newer ones by now)
-      async check(to, ids) {
-        const l = await agentsOf(host, true);
+      async check(to, ids, scope) {
+        const l = await agentsOf(host, true), g = groupOf(scope);
         if (!l) return `${name} didn't say which agents it has, so whom it's for couldn't be checked.`;
         called(l); if (d.open) draw(l);
         for (const [i, h] of to.entries()) {
           const a = l.find((x) => x.conversation === ids[i] && x.handle);
           if (ids[i] && a?.handle !== h) return `The agent you chose as @${h} ${a ? `is called @${a.handle} now${l.some((x) => x.handle === h) ? `, and @${h} is another one` : ""}` : "is gone"}. Look at whom it's for, and choose again.`;
+          // (by its name alone, that host would take another of the group that has it)
+          if (ids[i] && g && !a!.tags?.includes(g)) return `The agent you chose as @${h} isn't in ${calledScope(scope)} now. Look at whom it's for, and choose again.`;
         }
         return "";
       },
@@ -343,12 +349,12 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
    *  tell, so its list is compared just before. */
   async function callFor<T>(host: string, method: string, params: { to?: string[]; for?: (string | null)[]; [other: string]: unknown }, who: Whom): Promise<Answer<T>> {
     if (!params.for) return boards.call<T>(host, method, params);
-    const no = who.doubt();
+    const no = who.doubt(), scope = who.scope();
     if (no) return { no };
     const r = await boards.call<T>(host, method, params);
     if ("ok" in r || r.unsure) return r;
     if (r.no !== NO_FOR) { await who.fresh(true); return r; }
-    const not = await who.check(params.to ?? [], params.for), { for: _, ...rest } = params;
+    const not = await who.check(params.to ?? [], params.for, scope), { for: _, ...rest } = params;
     return not ? { no: not } : boards.call<T>(host, method, rest);
   }
   /** "Wake them now", with how many agents that is, said before it's pressed. */
