@@ -8,7 +8,7 @@ import { accountHash } from "../../sync-protocol/protocol";
 import { openDeleteAccount } from "./delete-account";
 import { browsersLook, myBrowsers, onMyFiles, setAccount } from "./my-files";
 import { sideRead, watchSignedOut } from "./signed-out";
-import { openSettings } from "./settings";
+import { openSettings, settingsInMenu } from "./settings";
 import { workspace } from "./state";
 
 /** The notebook page (web/build.ts SITE_MOVED: /notebook where this page is the first one). */
@@ -29,13 +29,15 @@ export function mountSideAccount(beforeNavigate: () => Promise<boolean>, stayed:
     const m = (now = mountAccount(slot, { side: true, beforeNavigate, stayed, browsers: myBrowsers, settings: (b) => openSettings(() => b), deleteAccount: openDeleteAccount, older: () => (workspace && olderSync(workspace) ? () => void window.open(NOTEBOOK_PAGE(), "_blank", "noopener") : null) }));
     m.look(browsersLook());
     void m.ready.then((a) => {
+      if (now !== m) return;
+      settingsInMenu(a.state === "in");
       signedInName = a.state === "in" ? a.name : null;
       if (a.state === "in" && a.id) setAccount(a.id, a.email);
       void (async () => {
         const who = a.state === "out" ? "" : a.state === "in" && a.id && !a.older ? await accountHash(a.id) : null;
         if (now === m) { shows = who; sideRead(); }
       })();
-    }, () => {});
+    }, () => { if (now === m) settingsInMenu(false); });
   };
   read();
   onMyFiles(() => now?.look(browsersLook()));

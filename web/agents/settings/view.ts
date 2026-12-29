@@ -23,6 +23,7 @@ dialog.om-set-dlg .set-seg label { position: relative; display: block; padding: 
 .set-seg label + label { border-left: 1px solid var(--line); }
 dialog.om-set-dlg .set-seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .set-seg label:has(input:checked) { background: var(--accent2); color: var(--on-accent); }
+@media (forced-colors: active) { .set-seg label:has(input:checked) { text-decoration: underline 2px; text-underline-offset: 3px; } }
 .set-seg label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: -3px; }
 `;
 const styled = () => { if (!document.getElementById("sb-set-css")) document.head.append(Object.assign(document.createElement("style"), { id: "sb-set-css", textContent: CSS })); };

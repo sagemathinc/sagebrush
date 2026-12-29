@@ -50,6 +50,20 @@ await part("one that can't be started, and the host stops at once", async () => 
   ok(!sent.some(([pid, s]) => s !== 0 && !(Math.abs(pid) > 1)), "nothing is sent to the host's own processes", sent.map(([p, s]) => [Object.is(p, -0) ? "-0" : p, s]));
 });
 
+await part("what it printed last, and one that was quiet and is over", async () => {
+  const shown = [], { js, told } = harness("tail", { limits: { quietMs: 300 }, shown: (chat, keys) => shown.push(...keys) });
+  const over = async (cmd) => { const id = js.start("c1", cmd).job.id; await until(() => js.get(id).state === "ended"); return id; };
+  const a = await over("printf 'first\\nlast'"), b = await over("printf 'first\\nlast\\n'");
+  ok(js.output(a, 1).text === "last" && js.output(b, 1).text === "last" && js.output(b, 2).text === "first\nlast" && js.output(b, 9).text === "first\nlast", "as many of its last lines as were asked for", [js.output(a, 1), js.output(b, 1), js.output(b, 2)]);
+  const c = js.output(await over(`l=$(printf 'x%.0s' $(seq 1400)); for i in $(seq 48); do echo "$i $l"; done; echo FINAL_RESULT; echo END_MARK`), 50).text;
+  ok(c.length < 60_000 && c.endsWith("\nFINAL_RESULT\nEND_MARK") && c.startsWith("[… the start of this is left out …]\n"), "…of long ones the end, whatever is left out", [c.length, c.slice(0, 60), c.slice(-40)]);
+  const q = js.start("c1", "sleep 60").job.id; await nap(400); js.tick();
+  const quiet = told.filter((x) => x.key === `job:${q}:quiet`).length; shown.length = 0;
+  js.end(q, "agent"); await until(() => js.get(q).state === "ended");
+  ok(quiet === 1 && shown.includes(`job:${q}:quiet`), "one that's over isn't said to be quiet any more, where that still waits", [quiet, shown]);
+  js.stop();
+});
+
 await part("at most four, and ending one", async () => {
   const { js, told } = harness("four", { limits: { graceMs: 400 } });
   const all = [1, 2, 3, 4].map((n) => js.start("c1", `sleep 60 & echo $! > ${join(home, `kid${n}`)}; wait`));

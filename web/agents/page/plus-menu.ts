@@ -200,6 +200,8 @@ function hostSheet(chat: string, use: HostUse, closed: () => void) {
   s.d.showModal();
 }
 
+/** What the agent of the chat shown may do (on a host) or use (in this browser), as + has it; null: + has only files there. */
+export let mayUse: () => { host: boolean; open: () => void } | null = () => null;
 /** The menu, on +. */
 export function mountPlus(button: HTMLButtonElement, d: PlusDeps) {
   document.head.append(el("style", { textContent: CSS }));
@@ -225,6 +227,11 @@ export function mountPlus(button: HTMLButtonElement, d: PlusDeps) {
     if (to >= 0) { e.preventDefault(); bs[to].focus(); }
     else if (e.key === "Tab") close(true);
   };
+  const back = () => focusBack(() => button);
+  mayUse = () => {
+    const chat = d.chat(), host = d.hostUse?.(chat) ?? null;
+    return host ? { host: true, open: () => hostSheet(chat, host, back) } : d.here(chat) ? { host: false, open: () => placesSheet(chat, back) } : null;
+  };
   // (the caret, and a phone's keyboard, stay as they are until something is chosen)
   button.onmousedown = (e) => e.preventDefault();
   button.onclick = (e) => {
@@ -242,7 +249,6 @@ export function mountPlus(button: HTMLButtonElement, d: PlusDeps) {
       menu!.append(b);
     };
     item("Attach files…", "", d.attach);
-    const back = () => focusBack(() => button);
     if (host) item("What it may do…", host.words, () => hostSheet(chat, host, back));
     else item("What it may use…", placesWords(chat), () => placesSheet(chat, back));
     button.after(menu);

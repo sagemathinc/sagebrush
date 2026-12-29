@@ -186,10 +186,21 @@ export async function openInHome(a: Artifact) {
 // (A2: the address says the place, and Home's file: ?home[&file=<id>] or ?chat=<id>, with &task=<id> while a task's view
 //  is over that chat; other parameters (a test's) kept. A new place is a new history entry, so Back goes to the place
 //  before; a file within Home replaces it)
-/** The message board (board.ts), a place that lies over the others: whether it's shown; `pop`: Back or Forward went to
- *  another entry (true: it was the board's); `moved`: the place under it was drawn; `leave`: board.ts's leaveBoard, for
- *  what it imports itself. */
-export const boardPlace: { on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void; leave: (same?: boolean) => void } = { on: startQ.has("board") && uiNext(), pop: () => false, moved: () => {}, leave: () => {} };
+/** A place that lies over the others, the message board (board.ts) or the bookmarks (bookmarks.ts), one at a time. `key`:
+ *  its word in the address; whether it's shown; `pop`: Back or Forward went to another entry (true: it was this one's);
+ *  `moved`: the place under it was drawn; `hide`: it goes, and the address with it, unless `say` is false. */
+export type OverPlace = { readonly key: string; readonly title: string; on: boolean; pop: (q: URLSearchParams) => boolean; moved: () => void; hide: (say?: boolean) => void };
+const place = (key: string, title: string, on: boolean): OverPlace => ({ key, title, on: on && uiNext(), pop: () => false, moved: () => {}, hide: () => {} });
+export const boardPlace = place("board", "Board", startQ.has("board")), marksPlace = place("bookmarks", "Bookmarks", startQ.has("bookmarks") && !startQ.has("board"));
+const PLACES = [boardPlace, marksPlace];
+/** The one that's shown. */
+export const overPlace = () => PLACES.find((p) => p.on);
+/** Any other than this one goes, as this one is shown in its place. */
+export const onlyPlace = (p: OverPlace) => { for (const x of PLACES) if (x !== p && x.on) x.hide(false); };
+/** (a chat opened from elsewhere than the sidebar; `same`: the one behind such a place, which nothing else draws: the
+ *  address says it again; not with a task's view over it, which goes then, and the address with it: the task is no step
+ *  of its own on the way) */
+export const leavePlaces = (same = false) => overPlace()?.hide(same && delegateUi.showing() === null);
 /** The task the address names over the chat shown, while the agent hasn't listed its tasks (a page just loaded, Tasks
  *  turned off, the agent away): shown once it's listed (taskListed), unless the person goes on in the chat meanwhile. */
 let awaited: { chat: string; task: string } | null = null;
@@ -197,14 +208,15 @@ const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing()
 const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : ""}`);
 /** A new entry's state: the last one's, but for where the person was in it and what they were taken to (message-links.ts). */
 export const stateOfNew = () => { const { sbSpot: _s, sbTo: _t, ...rest } = history.state ?? {}; return Object.keys(rest).length ? rest : null; };
-let behind = ""; // (the place the board was opened over)
+let behind = ""; // (the place the board, or the bookmarks, was opened over)
+const isOver = (key: string) => PLACES.some((p) => p.key === key);
 let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
 let going = false; // (Back or Forward on its way to a task's entry, the chat it's over not shown yet)
 let placeWas = "", moves = 0, brought: string[] = [];
 /** How often another place was gone to (a chat, Home, the board, a task's view), so that what comes late doesn't take
  *  the person from where they went. A chat the page itself brings isn't counted (nor the one left for it, drawn on the way). */
 export function placeMoves() {
-  const task = delegateUi?.showing() ?? null, key = boardPlace.on ? "board" : task !== null ? `task:${task}` : placeKey();
+  const task = delegateUi?.showing() ?? null, key = overPlace()?.key ?? (task !== null ? `task:${task}` : placeKey());
   if (key !== placeWas) { placeWas = key; if (!brought.includes(key)) moves++; }
   return moves;
 }
@@ -217,11 +229,12 @@ export function syncPlaceUrl(settled = false) {
   // (a document that is over loads afresh where the address says: it no longer moves it)
   if (!placeReady || over || popping || going) return;
   if (awaited && (fileMode || awaited.chat !== state.current || delegateUi.showing() !== null)) awaited = null;
-  if (boardPlace.on) boardPlace.moved();
-  // (the address is the board's while it's shown; what comes after it is a new entry)
-  if (boardPlace.on) { if (placePushed !== "board") behind = placeKey(); placePushed = "board"; return; }
+  overPlace()?.moved();
+  // (the address is the board's while it's shown, or the bookmarks'; what comes after it is a new entry)
+  const over1 = overPlace();
+  if (over1) { if (!isOver(placePushed)) behind = placeKey(); placePushed = over1.key; return; }
   const q = new URLSearchParams(location.search);
-  for (const k of ["home", "chat", "msg", "file", "task", "new", "board"]) q.delete(k);
+  for (const k of ["home", "chat", "msg", "file", "task", "new", "board", "bookmarks"]) q.delete(k);
   const extra = q.toString();
   const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : "");
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
@@ -229,7 +242,7 @@ export function syncPlaceUrl(settled = false) {
   const key = placeKey();
   // (a task closed, also one the board lay over: on the way to another place, the chat under it is no step of its own; an
   //  entry only if it stays, so not while it's being left, the person asked whether a running cell may be stopped)
-  if ((!settled || leaving) && (placePushed === "board" ? behind : placePushed).startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
+  if ((!settled || leaving) && (isOver(placePushed) ? behind : placePushed).startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
   if (placePushed && placePushed !== key) history.pushState(stateOfNew(), "", url);
   else history.replaceState(history.state, "", url);
   placePushed = key;
@@ -241,7 +254,7 @@ function onPopState() {
   going = false;
   awaited = null;
   const q = new URLSearchParams(location.search);
-  if (boardPlace.pop(q)) return;
+  if (PLACES.map((p) => p.pop(q)).some(Boolean)) return;
   // (a task's own entry: its view again, over the chat it was opened over)
   const task = q.get("task"), over1 = q.get("chat");
   if (task && over1 && session.chat(over1)) { void toTask(over1, task, pop); return; }
@@ -313,7 +326,7 @@ function openTask(task: string): boolean {
 /** The agent's tasks changed: the one the address names is shown once it's listed; one it doesn't have (any more) leaves
  *  the address the chat's. */
 export function taskListed() {
-  if (!awaited || !placeReady || over || going || boardPlace.on || fileMode || awaited.chat !== state.current || delegateUi.showing() !== null) return;
+  if (!awaited || !placeReady || over || going || overPlace() || fileMode || awaited.chat !== state.current || delegateUi.showing() !== null) return;
   if (openTask(awaited.task) || !delegateTasks.listed) return;
   awaited = null;
   placePushed = placeKey();

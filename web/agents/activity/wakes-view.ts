@@ -122,7 +122,7 @@ export function wakesPicture(o: WakesOptions) {
     pick.onchange = () => { a.chat = pick.value; };
     return el("div", "act-ask wk-check", {},
       el("div", "act-line", {}, el("span", "", {}, "Who looks through it?"), pick),
-      el("p", "act-note", {}, `Its message box opens with a question you can change and a file of what woke them. The file is saved on ${h.name} as the message is written, even if you never send it. Nothing goes to the agent before you press Send.`),
+      el("p", "act-note", {}, `Its message box opens with a question you can change and a file of what woke them, with the last words of each agent. The file is saved on ${h.name} as the message is written, even if you never send it. Nothing goes to the agent before you press Send.`),
       a.shown && a.text !== null && el("pre", "win-code", { tabIndex: 0, "data-scroll": `check ${h.id}`, "aria-label": "All that it gets" }, ...whole([["", a.text]])),
       el("div", "act-acts", {},
         o.button(a.text === null ? "Gathering it…" : "Write the message", `check-go ${h.id}`, () => { const text = a.text!; asking = null; o.write(h.id, a.chat, promptFor(h.name), text); }, "btn", { disabled: a.text === null || !h.on }),
