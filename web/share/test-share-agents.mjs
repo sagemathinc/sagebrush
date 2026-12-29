@@ -42,7 +42,12 @@ const share = async (P) => {
 const publish = async (P) => {
   await P.until(`${DLG}.querySelector("#shareupload").offsetParent !== null && !${DLG}.querySelector("#shareupload").disabled`, 15000);
   await P.ev(`(${DLG}.querySelector("#shareupload").click(), true)`);
-  await P.until(`/^Published version \\d/.test(${text("#sharestate")}) && ${text("#shareresult")} || /failed|deleted|No answer|earlier try/.test(${text("#shareresult")})`, 30000);
+  await P.until(`/^Published version \\d/.test(${text("#sharestate")}) && ${text("#shareresult")} || /failed|deleted|No answer|earlier try/.test(${text("#shareresult")})`, 30000).catch(async (e) => {
+    // (seen a few times in CI, never when repeated: what the dialog, its requests and its locks were waiting at)
+    const at = await P.ev(`navigator.locks.query().then((q) => ({ dialog: ${DLG}?.innerText, button: ${DLG}?.querySelector("#shareupload")?.disabled, saved: ${PANE}?.querySelector(".hnb-saved")?.textContent, held: q.held.map((x) => x.name), waiting: q.pending.map((x) => x.name), at: Math.round(performance.now()), answered: performance.getEntriesByType("resource").filter((r) => /\\/api\\//.test(r.name)).slice(-10).map((r) => [new URL(r.name).pathname, Math.round(r.startTime), Math.round(r.duration)]) }))`).catch((x) => String(x));
+    console.log("SA-run stood at:", J(at), J(P.errors ?? []));
+    throw e;
+  });
   return P.ev(`({ state: ${text("#sharestate")}, result: ${text("#shareresult")}, button: ${text("#shareupload")}, url: ${DLG}.querySelector("#sharecardlink").getAttribute("href") })`);
 };
 const close = async (P) => { await P.ev(`(${DLG}.querySelector('[aria-label="Close"]').click(), true)`); await P.until(`!document.querySelector("#sharedlg")`, 5000); };
