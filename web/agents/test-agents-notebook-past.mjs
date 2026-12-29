@@ -139,9 +139,11 @@ try {
   await looked(); await press(P, button("Older version"));
   ok("NP-inserted", await revert(["one = 1", "two = 2"]) && JS(await P.ev(live)) === "[false,false]", "a cell put between two others: gone back to before it was, and they are on", [await now(P), await P.ev(live)]);
   await settled();
-  await P.ev(`(window.confirm = () => true, true)`); // (another language is asked about first)
+  await P.ev(`(window.confirm = (x) => { window.__asked = x; return true; }, true)`); // (another language is asked about first)
   const lang = `${PANE}.querySelector('[data-nb="mode"]')`;
   await P.ev(`(() => { const s = ${lang}; s.value = "sage"; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`); await settled();
+  const said = await P.ev(`window.__asked ?? ""`);
+  ok("NP-language-asked", /written in Python\. Some of it may need changes to run as Sage\.$/.test(said), "…and what is asked says that some of the code may need changes", said);
   await looked(); await press(P, button("Older version")); await press(P, button("Revert to this version"));
   ok("NP-language", await until(P, `!${TT} && ${lang}.value === "python"`, 6000), "gone back to before the language was another: the toolbar says the one it's in", await P.ev(`${lang}.value`));
   await settled();

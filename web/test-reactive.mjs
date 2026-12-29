@@ -1540,6 +1540,28 @@ try {
   await ev("sagebrush.kernel.restart(); true");
   await until("sagebrush.kernel.ready", 15000);
 
+  // an empty cell has nothing to run: never stale, and Run stale isn't offered for it; another language is asked about
+  // only where there is code
+  const choose = (to) => ev(`(() => { const e = document.querySelector("#mode"), was = window.confirm; let said = ""; window.confirm = (x) => { said = x; return true; }; e.value = ${JSON.stringify(to)}; e.dispatchEvent(new Event("change", { bubbles: true })); window.confirm = was; return said; })()`);
+  const offered = () => ev("!document.querySelector('#runstale').hidden");
+  await fileNew();
+  const asked0 = await choose("sage");
+  await sleep(300);
+  ok(asked0 === "" && !(await has(0, "stale")) && !(await offered()), `an empty notebook in another language: nothing asked, nothing stale, no Run stale (${JSON.stringify(asked0)})`);
+  await set(["1 + 1", ""]);
+  await run(0);
+  const asked1 = await choose("python");
+  await sleep(300);
+  ok(/written in Sage\. Some of it may need changes to run as Python\.$/.test(asked1), `another language, with code: some of it may need changes (${JSON.stringify(asked1)})`);
+  ok((await has(0, "stale")) && !(await has(1, "stale")) && (await offered()), "…the cell with code is stale, the empty one isn't");
+  await fileNew();
+  await set(["", "1 + 1"]);
+  await run([0, 1]);
+  await ev("sagebrush.kernel.restart(); true");
+  await until("sagebrush.kernel.ready", 15000);
+  await sleep(300);
+  ok(!(await has(0, "stale")) && (await has(1, "stale")), `after a restart: the cell with code is stale, the empty one that ran isn't`);
+
   // F9: the same numbers on a cell's first run and its rerun (numpy imported before random); os.urandom stays random
   await fileNew();
   await set(["import numpy as np\nimport random\nprint(np.random.random(), random.random(), np.random.default_rng().random())", "import os\nprint(os.urandom(8).hex())"]);

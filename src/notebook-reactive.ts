@@ -464,8 +464,10 @@ export class Reactive {
   }
   private async loadNow(opts: { stale?: boolean; fresh?: Pick<Set<string>, "has"> }): Promise<RunReport> {
     {
-      const cells = this.host.cells();
-      this.waitsForRun = new Set(cells.filter((c) => c.manual).map((c) => c.id));
+      const all = this.host.cells();
+      this.waitsForRun = new Set(all.filter((c) => c.manual).map((c) => c.id));
+      // (an empty cell has nothing to run: it's as one just added, until there's something in it)
+      const cells = all.filter((c) => c.code.trim());
       await this.registerAll(new Map(cells.map((c) => [c.id, c.code])), cells, undefined, new Map(cells.map((c) => [c.id, c.version])));
       this.setErrors(new Map(this.graph.errors));
       for (const [id, errors] of this.errors) this.host.status(id, { state: "error", errors });
@@ -529,7 +531,7 @@ export class Reactive {
     this.widgetDriven.clear();
     this.cancelledBy.clear();
     // A removal can already be registered while the old graph is still visible.
-    for (const id of this.graph.ids) if (this.registered.has(id) && !this.errors.has(id)) this.markStale(id, "restart");
+    for (const id of this.graph.ids) if (this.registered.has(id) && !this.errors.has(id)) this.restartedCell(id);
   }
 
   /**
@@ -1153,7 +1155,7 @@ export class Reactive {
         // new cells or clearing errors afterwards. Before the next action can
         // run, include those cells in Run stale too.
         if (session !== this.session) {
-          for (const id of this.graph.ids) if (!this.errors.has(id) && !this.stale.has(id)) this.markStale(id, "restart");
+          for (const id of this.graph.ids) if (!this.errors.has(id) && !this.stale.has(id)) this.restartedCell(id);
         }
         this.consent = undefined;
         this.host.endAction?.();
@@ -1264,6 +1266,12 @@ export class Reactive {
   private markStale(id: string, why: Extract<CellState, { state: "stale" }>["why"], note?: string): void {
     this.stale.add(id);
     this.host.status(id, { state: "stale", why, ...(note ? { note } : {}), ...(note && this.leave.get(id) === note ? { left: this.leaving } : {}) });
+  }
+
+  /** …after a restart: the new interpreter has nothing of it, so an empty one has nothing to run. */
+  private restartedCell(id: string): void {
+    const now = this.host.cells().find((c) => c.id === id);
+    if (now && !now.code.trim()) this.stale.delete(id); else this.markStale(id, "restart");
   }
 
   private report(ran: string[], stale: string[], failed: string[], cancelled: string[]): RunReport {

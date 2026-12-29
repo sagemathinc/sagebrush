@@ -61,6 +61,23 @@ try {
   await click(P, `#threads .thread[data-thread="${id}"]`);
   ok(!was && await seen(P, `!!document.querySelector('#threads .thread[data-thread="${early}"] .twait')`, 15000), "one that comes to ask while another chat is shown is marked at once", was);
 
+  // ---- typed and not sent: the chat is called by the beginning of it, also from another chat
+  await click(P, "#new");
+  await P.until(`!document.querySelectorAll('#log .turn').length`);
+  await P.draft("Compare the two printers we looked at\nand say which is cheaper");
+  const begun = await P.ev(`document.querySelector('#threads .thread.on').dataset.thread`), itsName = `document.querySelector('#threads .thread[data-thread="${begun}"] .tname')?.textContent`;
+  ok(await seen(P, `/^Compare the two printers/.test(${itsName})`), "what is typed in a new chat is its name in the list", await P.ev(itsName));
+  await click(P, `#threads .thread[data-thread="${id}"]`);
+  await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(id)}`);
+  ok(await P.ev(`/^Compare the two printers/.test(${itsName}) && /^Not sent yet: /.test(document.querySelector('#threads .thread[data-thread="${begun}"]').title)`), "…also from another chat, and it says it isn't sent", await P.ev(itsName));
+  await click(P, `#threads .thread[data-thread="${begun}"]`);
+  await P.until(`document.querySelector('#threads .thread.on')?.dataset.thread === ${JSON.stringify(begun)}`);
+  await P.draft("!");
+  await P.send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2, commands: ["selectAll"] });
+  await P.send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+  await P.key("Backspace", { windowsVirtualKeyCode: 8 });
+  ok(await seen(P, `!/^Compare/.test(${itsName} ?? "")`), "…and with it taken out again, a new chat's", await P.ev(itsName));
+
   // ---- a long name
   const cut = await P.ev(`(() => { const a = ${mine}, n = a.querySelector('.tname') ?? a, s = getComputedStyle(n), r = n.getBoundingClientRect(), b = a.getBoundingClientRect(); return { ellipsis: s.textOverflow, display: s.display, cut: n.scrollWidth > n.clientWidth, inside: r.right <= b.right + 1, text: a.textContent }; })()`);
   ok(cut.ellipsis === "ellipsis" && cut.display !== "flex" && cut.cut && cut.inside, "a name too long for the list ends in an ellipsis", cut);

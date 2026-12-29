@@ -88,6 +88,31 @@ test("running a cell runs its descendants, in order", async () => {
   assert.deepEqual((await nb2.r.run(["c0"])).ran, ["c1", "c0"]);
 });
 
+test("an empty cell is never stale: not in a notebook just opened, in another language, or after a restart", async () => {
+  const nb = notebook(["", "a = 1", "  \n", "print(a)"]);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  assert.deepEqual(nb.r.staleSummary().cells, ["c1", "c3"]);
+  assert.equal(nb.states.has("c0") || nb.states.has("c2"), false);
+  await nb.r.reset();
+  assert.deepEqual(nb.r.staleSummary().cells, ["c1", "c3"]);
+  await nb.r.run(["c0", "c1", "c2", "c3"]);
+  assert.equal(nb.r.stale.size, 0);
+  nb.r.restarted();
+  assert.deepEqual(nb.r.staleSummary().cells, ["c1", "c3"]);
+  // written in since the notebook opened: it runs, first where another cell needs it, as one just added does
+  const later = notebook(["", "print(b)"]);
+  later.r.budget = Infinity;
+  await later.r.load();
+  later.set(0, "b = 2");
+  assert.deepEqual(await later.r.plan(["c1"], ["c0"]), ["c0"]);
+  assert.deepEqual((await later.r.run(["c0"])).ran, ["c0", "c1"]);
+  // emptied after it ran: what it defined goes once it's run, and what needs that waits
+  later.set(0, "");
+  await later.r.run(["c0"]);
+  assert.equal(later.globals.has("b"), false);
+});
+
 test("lazy (budget 0): descendants go stale; running one runs its stale ancestors", async () => {
   const nb = notebook(["a = 1", "b = a + 1", "c = b + 1"]);
   nb.r.budget = 0;

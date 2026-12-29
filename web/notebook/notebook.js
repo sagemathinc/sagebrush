@@ -1075,6 +1075,8 @@ export function createNotebook(root, opts = {}) {
   function markStale(cell) {
     const ran = reactive() ? cell.ms != null : /\d/.test(cell.n.textContent);
     if (cell.type !== "code" || (!cell.out.childNodes.length && !ran)) return;
+    // (an empty cell with no output has nothing to run)
+    if (!cell.out.childNodes.length && !cell.ta.value.trim()) { freshen(cell); clearTiming(cell); return; }
     cell.el.classList.add("stale");
     // (the cell the restart stopped keeps saying so, UI-D1D-1)
     if (cell.stoppedAfter != null) {
