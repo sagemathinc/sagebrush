@@ -160,23 +160,43 @@ function runsOf(masked: string, c: "*" | "_"): Runs {
 }
 // (where a text begins so, Marked passes over its first "*", or "_": it's alone in strong text of the other sign)
 const PASSED = { "*": /[^_*]*__[^_*]*\*[^_*]*__/y, _: /[^_*]*\*\*[^_*]*_[^_*]*\*\*/y };
-/** Marked's own method for emphasis, tried only where enough runs after this one can end it. (Marked counts as here, but
- * for runs that can both begin and end one, which may not end this one: so it finds no end where there is none here.) */
-export function emStrong(this: Tokenizer, src: string, masked: string, before = ""): ReturnType<Tokenizer["emStrong"]> {
-  const c = src[0];
-  if (c !== "*" && c !== "_") return undefined;
-  if (this.options.gfm && !this.options.pedantic) {
+/** Whether enough runs after the one `src` begins with can end it. (Marked counts as here, but for runs that can both begin
+ * and end one, which may not end this one: so it finds no end where there is none here.) */
+function canEnd(reading: Reading, src: string, masked: string, c: "*" | "_"): boolean {
+  const left = src.length;
+  // (a long run is counted once: it's looked at from each of its signs on, where it's text)
+  let run = reading.run;
+  if (!run || left > run.from || left <= run.after) {
     let n = 1;
     while (src[n] === c) n++;
-    const { at, open, least } = (readingIn(this.lexer, masked)[c] ??= runsOf(masked, c)), from = masked.length - src.length + n, i = firstFrom(at, from);
-    if (i === at.length || n + least[i]! - open[i]! > (hits(PASSED[c], masked, from) ? 1 : 0)) return undefined;
+    reading.run = run = { from: left, after: left - n };
   }
-  return Tokenizer.prototype.emStrong.call(this, src, masked, before);
+  const n = left - run.after, { at, open, least } = (reading[c] ??= runsOf(masked, c)), from = masked.length - run.after, i = firstFrom(at, from);
+  return i < at.length && n + least[i]! - open[i]! <= (hits(PASSED[c], masked, from) ? 1 : 0);
+}
+/** The emphasis `src` begins with, as Marked's own method finds it, what's nested in it not read yet. */
+function emphasisAt(t: Tokenizer, src: string, masked: string, before: string) {
+  const c = src[0] as "*" | "_", reading = t.options.gfm && !t.options.pedantic ? readingIn(t.lexer, masked) : undefined;
+  // (looked for only once Marked has found no end for one: where each has its end, that takes no time of its own)
+  if (reading?.missed?.[c] && !canEnd(reading, src, masked, c)) return undefined;
+  const token = Tokenizer.prototype.emStrong.call(Object.create(t, { lexer: { value: UNREAD } }), src, masked, before);
+  if (!token && reading) (reading.missed ??= {})[c] = true;
+  return token;
+}
+const UNREAD = { inlineTokens: () => [] };
+/** Marked's own method for emphasis, tried only where something after it can end it. */
+export function emStrong(this: Tokenizer, src: string, masked: string, before = ""): ReturnType<Tokenizer["emStrong"]> {
+  if (src[0] !== "*" && src[0] !== "_") return undefined;
+  const t = emphasisAt(this, src, masked, before);
+  // (read here, with nothing of the above on the stack)
+  if (t) t.tokens = this.lexer.inlineTokens(t.text);
+  return t;
 }
 
-/** What was read last, by the lexer: of a text, of the one nested in it that is being read, and so on (each is shorter
- * than the one it's in). */
-interface Reading { masked: string; ends?: Ends; "*"?: Runs; _?: Runs }
+/** What was read last, by the lexer: of a text, of the one nested in it that is being read, and so on (each is at most half
+ * as long as the one it's in, so together they're no more than twice the first). run: the last run of a sign that was
+ * looked at, by how much of the text there is from it on, and after it. missed: a sign that begins something had no end. */
+interface Reading { masked: string; ends?: Ends; "*"?: Runs; _?: Runs; run?: { from: number; after: number }; missed?: { "*"?: true; _?: true } }
 const read = new WeakMap<Lexer, Reading[]>();
 function readingIn(lexer: Lexer, masked: string): Reading {
   let l = read.get(lexer);
@@ -184,7 +204,9 @@ function readingIn(lexer: Lexer, masked: string): Reading {
   while (l.length && l.at(-1)!.masked.length < masked.length) l.pop();
   const last = l.at(-1);
   if (last?.masked === masked) { last.masked = masked; return last; } // (the same string from here on: compared at once)
-  if (last?.masked.length === masked.length) l.pop();
+  // (a text most of which is nested in it isn't kept meanwhile: reading it once more after that takes no longer than what
+  //  was read in between)
+  if (last && last.masked.length < 2 * masked.length) l.pop();
   const now: Reading = { masked };
   l.push(now);
   return now;
