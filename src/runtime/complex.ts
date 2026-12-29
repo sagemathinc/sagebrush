@@ -9,7 +9,8 @@ import { floatRepr, formatComplex, formatSpecText, repr } from "./format";
 import { newBuiltinModule } from "./modules";
 import * as FD from "./fdlibm";
 import * as CR from "./crmath";
-import { glibcExp, complexLength, glibcLog, log1p, glibcPow } from "./libm";
+import { glibcExp, complexLength, glibcLog, log1p, glibcPow, logPair, prodErr } from "./libm";
+import { LN2HI, LN2LO } from "./log_data";
 
 export class PyComplex {
   constructor(public re: number, public im: number) {}
@@ -31,6 +32,9 @@ export function toC(x: any): [number, number] | undefined {
 // cos or sin of an infinity, or from the quotient's division by zero, is
 // ZeroDivisionError; then _Py_ADJUST_ERANGE2: an infinite part of the
 // result, unless EDOM was set, is OverflowError; any other errno cleared.
+// Not CPython's: where |a| ** re(b), exp(-im(b) arg a) or their product leaves
+// the normal numbers, cpowEdge computes the result without them (CPython then
+// has an OverflowError, 0, or digits lost to a subnormal factor).
 function cpow(a: [number, number], b: [number, number]): PyComplex {
   const [ar, ai] = a, [br, bi] = b;
   const st = { edom: false };
@@ -43,22 +47,58 @@ function cpow(a: [number, number], b: [number, number]): PyComplex {
     if (bi !== 0 || br < 0) st.edom = true;
     [re, im] = [0, 0];
   } else {
-    const vabs = complexLength(ar, ai);
-    let len = glibcPow(vabs, br);
-    const at = CR.atan2(ai, ar);
+    const vabs = complexLength(ar, ai), at = CR.atan2(ai, ar);
+    const len1 = glibcPow(vabs, br), len2 = bi !== 0 ? glibcExp(-at * bi) : 1, len = len1 * len2;
     let phase = at * br;
-    if (bi !== 0) {
-      len *= glibcExp(-at * bi);
-      phase += bi * glibcLog(vabs);
+    if (!(isNormal(len1) && isNormal(len2) && isNormal(len) && vabs !== Infinity) && isFin(ar) && isFin(ai) && isFin(br) && isFin(bi)) {
+      [re, im, phase] = cpowEdge(ar, ai, br, bi, at);
+    } else {
+      if (bi !== 0) phase += bi * glibcLog(vabs);
+      re = len * CR.cos(phase);
+      im = len * CR.sin(phase);
     }
     // (glibc's cos and sin of an infinity set EDOM)
     if (phase === Infinity || phase === -Infinity) st.edom = true;
-    re = len * CR.cos(phase);
-    im = len * CR.sin(phase);
   }
   if (st.edom) raise(T.ZeroDivisionError, "zero to a negative or complex power");
   if (isInf(re) || isInf(im)) raise(T.OverflowError, "complex exponentiation");
   return new PyComplex(re, im);
+}
+
+const isNormal = (x: number) => x >= 2.2250738585072014e-308 && x < Infinity;
+/**
+ * (ar + i ai) ** (br + i bi) for finite operands, and its phase, by the same formula with the magnitude taken whole:
+ * e^x, x = br log|a| - bi at, at = arg a.  Our own.  x is the sum of two doubles (xh + xl): log|a| = lh + ll is pow's
+ * logarithm of the rounded length v, plus (|a|^2 - v^2) / (2 v^2) for that rounding (a |a| within an ulp of 1 has all of
+ * its logarithm there), and the products are taken with their errors.  Then e^x = m 2^k with m near 1, and each part of
+ * the result is one product of m with the cosine or sine, 2^k divided exactly between the two factors: so it is rounded
+ * once, below 2^-1022 too, and overflows only if the part itself does.
+ */
+function cpowEdge(ar: number, ai: number, br: number, bi: number, at: number): [number, number, number] {
+  // a in [2^-474, 2^500], where no square overflows and no square's error is lost, times 2^e
+  const top = Math.max(Math.abs(ar), Math.abs(ai)), e = top > 2 ** 500 ? 600 : top < 2 ** -400 ? -600 : 0, s = 2 ** -e;
+  const p = top * s, q = Math.min(Math.abs(ar), Math.abs(ai)) * s, v = complexLength(p, q);
+  const pp = p * p, qq = q * q, vv = v * v;
+  const d = (pp - vv + qq + (prodErr(p, p, pp) + prodErr(q, q, qq) - prodErr(v, v, vv))) / (2 * vv);
+  const [h, t] = logPair(v), [h1, t1] = twoSum(e * LN2HI, h), [lh, ll] = twoSum(h1, t1 + (t + d + e * LN2LO));
+  const phase = bi !== 0 ? at * br + bi * lh : at * br; // (not + 0: the sign of -0)
+  // (an exponent whose products, or their splitting, would overflow: scaled, x being far past the range or 0)
+  const f = Math.max(Math.abs(br), Math.abs(bi)) > 2 ** 900 ? 2 ** -200 : 1, c = br * f, g = bi * f;
+  const u = c * lh, w = g * at, [x0, x1] = twoSum(u, -w), xh = x0 / f;
+  let k = xh > 0 ? 4000 : -4000, m = 1;
+  if (Math.abs(xh) < 2500) {
+    k = Math.round(xh / Math.LN2);
+    m = glibcExp(xh - k * LN2HI);
+    m += m * ((x1 + (prodErr(c, lh, u) - prodErr(g, at, w) + c * ll)) / f - k * LN2LO);
+  }
+  const k1 = Math.max(-1000, Math.min(1000, k)), k2 = Math.max(-1000, Math.min(1000, k - k1));
+  const mk = m * 2 ** k1, z = 2 ** k2;
+  return [mk * (CR.cos(phase) * z), mk * (CR.sin(phase) * z), phase];
+}
+// a + b = s + e exactly (Knuth)
+function twoSum(a: number, b: number): [number, number] {
+  const s = a + b, c = s - a;
+  return [s, a - (s - c) + (b - c)];
 }
 
 function power(a: any, b: any, m: any = null): PyComplex | typeof NotImplemented {

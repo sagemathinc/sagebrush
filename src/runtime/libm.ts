@@ -357,7 +357,7 @@ const phi = (x: number): number => ((ef[0] = x), eu[1]);
 const plo = (x: number): number => ((ef[0] = x), eu[0]);
 let POW_TAIL = 0, POW_ERR = 0;
 // a*b - p for p = a*b rounded, exactly (Dekker)
-function prodErr(a: number, b: number, p: number): number {
+export function prodErr(a: number, b: number, p: number): number {
   const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
   const cb = 134217729 * b, bh = cb - (cb - b), bl = b - bh;
   return ah * bh - p + ah * bl + al * bh + al * bl;
@@ -392,6 +392,11 @@ function powLog(x: number): number {
   POW_TAIL = hi - y + lo;
   POW_ERR = Math.abs(ar3) * 2 ** -50 + 2 ** -83;
   return y;
+}
+/** powLog for others (cpow in complex.ts): log(x) = h + l, x > 0 finite */
+export function logPair(x: number): [number, number] {
+  const h = powLog(x);
+  return [h, POW_TAIL];
 }
 // sign * exp(x + xtail), or NaN where the fused steps have to answer: err bounds what they could move x + xtail by
 function powExp(x: number, xtail: number, neg: boolean, err: number): number {

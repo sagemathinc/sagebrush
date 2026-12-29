@@ -14842,7 +14842,8 @@ newBuiltinModule("_numpy", (m) => {
         // hypot needs the original NaN bits even for two scalars.
         if (ct.kind === "f" && !spec.noBool && !bitwise && op !== "hypot") {
           const rt = spec.out === "bool" ? D.bool : ct;
-          const f = spec.f;
+          // (float32: powf, but in a ufunc for the exponents its loop has formulas for)
+          const f = op !== "power" || ct !== D.float32 ? spec.f : operator ? powf32 : POW_ONE[powerExponent(ct, { size: 1, offset: 0, data: [wb.v] } as any)];
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
           // (a NaN not in a new array, which can lose its sign: ffloordiv)
