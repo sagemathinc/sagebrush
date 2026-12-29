@@ -120,8 +120,25 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   ok(b.reasoning.effort === "high", "back to the usual level");
   // (a switch: a model with a large context gets a long conversation whole)
   const LONG = `begin ${"word ".repeat(6000)}end`; await turn(c, LONG); await turn(c, "a short one"); H.chats.set(c, { model: add("a/must") }); [b] = await turn(c, "and now?");
-  const got = b.messages.at(-1).content, all = typeof got === "string" ? got : got.map((x) => x.text ?? "").join("");
-  ok(all.includes(LONG) && all.includes("and now?"), "a switch to a model with a large context: a question of 30,000 characters goes over whole", all.length);
+  const texts = (b) => b.messages.slice(1).map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((x) => x.text ?? "").join("")));
+  ok(texts(b).includes(LONG) && texts(b).at(-1).endsWith("and now?") && !events(c).some((e) => /left out/.test(e.text ?? "")), "a switch to a model with a large context: a question of 30,000 characters goes over whole", texts(b).map((x) => x.length));
+  // (…and is still there after more turns than the session keeps; and a paste too long for a small one leaves the turn whole)
+  const c5 = chat(add("a/levels")); for (let i = 1; i < 6; i++) await turn(c5, `FACT${i} ${"word ".repeat(9000)}`); H.chats.set(c5, { model: add("a/must") });
+  for (let i = 1; i < 5; i++) [b] = await turn(c5, `NEW${i} ${"text ".repeat(9000)}`);
+  const marks = [...new Set(JSON.stringify(b.messages).match(/(?:FACT|NEW)\d/g))].join(); ok(/FACT5/.test(marks) && /NEW1,NEW2,NEW3,NEW4/.test(marks), "…and, later, what the other model was told isn't dropped at once", marks);
+  const cp = chat(add("a/must")); await turn(cp, "my name is Kim"); await turn(cp, `begin ${"\u6570".repeat(40_000)} end`); H.chats.set(cp, { model: add("a/small") });
+  script = (b) => (JSON.stringify(b.messages).length > 32_768 ? { status: 400, error: { message: "This endpoint's maximum context length is 32768 tokens" } } : null);
+  let bs = await turn(cp, "and?"), was = texts(bs.at(-1)).join("|");
+  ok(bs.length === 1 && events(cp).at(-1).outcome === "completed" && /my name is Kim/.test(was) && /begin \u6570/.test(was) && /\u6570 end/.test(was) && events(cp).some((e) => /Earlier messages were shortened or left out/.test(e.text ?? "")), "a paste longer than a small model has room for: its beginning, its end and what was before it, and the chat says so", [bs.length, was.length]);
+  // (a session as long as one gets, then a switch and a long question: none of it goes in one piece)
+  const c4 = chat(add("a/must")); script = () => null; for (let i = 1; i < 5; i++) await turn(c4, `LONG${i} ${"y".repeat(57_000)}`); H.chats.set(c4, { model: add("a/levels") }); await turn(c4, `FIRST ${"z".repeat(15_000)}`); [b] = await turn(c4, "and then?");
+  ok(/LONG4/.test(texts(b).join()) && /FIRST/.test(texts(b).join()) && texts(b).length > 4, "after a switch with a long conversation and a long question, the next turn has both", texts(b).map((x) => x.length));
+  // (an endpoint that takes less than it says: what goes first is the oldest, not the turn)
+  const c6 = chat(add("a/must")); await turn(c6, `OLD ${"o".repeat(13_000)}`); await turn(c6, "SHORT"); H.chats.set(c6, { model: H.models.add({ provider: "endpoint", model: "a/own", base: OR }).id });
+  let kept = null; script = (b) => { kept = JSON.parse(readFileSync(join(home, "state", "chats", c6, "agent", "openmodel-session.json"), "utf8")); return JSON.stringify(b.messages.slice(1)).length > 20_000 ? { status: 400, error: { message: "context length exceeded" } } : null; };
+  bs = await turn(c6, `NEW ${"n".repeat(9000)}`); was = texts(bs.at(-1)).join("|"); script = () => null;
+  ok(events(c6).at(-1).outcome === "completed" && /SHORT/.test(was) && /NEW n/.test(was) && !/OLD/.test(was), "a switch to one that refuses the length: the oldest messages are left out, and it answers", [bs.length, was.length]);
+  ok(/a\/own/.test(kept.model) && kept.messages.length === 4 && /^OLD/.test(kept.messages[0].content), "what it took over is its session before it answers: a turn that's cut off loses none of it", [kept.model, kept.messages.length]);
   [b] = await turn(chat(add("a/plain")));
   ok(!("reasoning" in b) && b.temperature === 0, "a model that can't think isn't asked to");
   const whole = JSON.stringify(b.messages[0]).length; [b] = await turn(chat(add("a/tiny")));
