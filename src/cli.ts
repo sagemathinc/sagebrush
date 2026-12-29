@@ -1077,7 +1077,8 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     return;
   }
   // sagebrush --search QUERY [--json]: search the documentation (lib/_pyjs_docsearch.py)
-  if (argv[0] === "--search" || argv[0] === "search") argv.splice(0, 1, "-m", "_pyjs_docsearch");
+  const search = argv[0] === "--search" || argv[0] === "search";
+  if (search) argv.splice(0, 1, "-m", "_pyjs_docsearch");
   let emit = false, inspect = false, quiet = false;
   let pkgset: string | null = process.env.SAGEBRUSH_PKGSET || null;
   let cmd: string | null = null, mod: string | null = null, file: string | null = null;
@@ -1236,10 +1237,15 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   const sys = R.importModule("sys");
   sys.argv.length = 0;
   sys.argv.push(cmd !== null ? "-c" : mod !== null ? "-m" : file ?? "", ...argv);
+  // (Python's rule, the program's folder first, is plain Python's only. The other languages and --search run on the
+  // library's Python files, which a program there never named: they come first, so that a fractions.py beside a Magma
+  // program isn't what the library imports, and the folder's modules can still be imported after them)
+  const plain = !search && !sage && !sprig && !(file !== null && file.endsWith(".sage")) && !isMagma(file) && !isMatlab(file) && !isRill(file);
+  if (!plain) sys.path.push(libDir());
   const scriptAt = sys.path.length;
-  if (file !== null && file !== "-") sys.path.push(dirname(resolve(file)));
-  else sys.path.push(process.cwd());
-  sys.path.push(libDir());
+  R.loader.plain = plain;
+  if (!search) sys.path.push((R.loader.folder = file !== null && file !== "-" ? dirname(resolve(file)) : process.cwd()));
+  if (plain) sys.path.push(libDir());
   if (pkgset !== null) {
     try {
       const [S, index, read] = await prepareSet(pkgset, coreBuildId(), reservedNames());
@@ -1258,11 +1264,11 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   // (as CPython's startup, the standard warnings module, imported before the program's directory is on
   // sys.path: a warnings.py beside the program doesn't replace it)
   if (sys._sagebrush_warnoptions.length !== 0) {
-    const [dir] = sys.path.splice(scriptAt, 1);
+    const dir = search ? [] : sys.path.splice(scriptAt, 1);
     try {
       code = guarded(() => void R.importModule("warnings"));
     } finally {
-      sys.path.splice(scriptAt, 0, dir);
+      sys.path.splice(scriptAt, 0, ...dir);
     }
   }
   // (the __main__ of a -c program or of one on stdin, made first: with --sage, its `from sage_all import *` may

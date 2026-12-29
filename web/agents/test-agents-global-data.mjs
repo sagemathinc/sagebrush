@@ -602,6 +602,8 @@ try {
     const L = await browser(), l1 = await pair(H1), left = () => [...L.copy.rows()].filter((r) => !r.there).map((r) => r.rec.of);
     await L.carry.met(l1);
     for (const more of [false, true]) {
+      // (not connected as it's written: what's new goes to a connected host by itself a moment later)
+      L.carry.left(l1.id);
       const id = (await L.call("memory.write", { kind: "fact", description: `Said once${more ? " more" : ""}` })).result.note.id;
       let gone = false;
       await L.carry.met({ ...l1, call: async (m, p) => { const r = gone ? null : await l1.call(m, p); gone ||= m === "global.give"; return gone ? { closed: true } : r; } });

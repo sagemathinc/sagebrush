@@ -43,10 +43,12 @@ const before = {}, call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) { const a = await before[name]?.(raw, this); return a ?? call0.call(this, name, raw, ctx); };
 // (a stand-in for OpenRouter as the host calls it, and for a server of the person's own)
 const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), asked = [];
-let left = 1.5;
+let left = 1.5, keysAsked = 0, deaf = false, spent = "";
 const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
-  if (new URL(req.url).pathname.endsWith("/key")) { await sleep(700); return Response.json({ data: { limit: 2, limit_remaining: left, usage: 2 - left, expires_at: null } }); }
+  if (new URL(req.url).pathname.endsWith("/key")) { keysAsked++; await sleep(700); if (deaf) return new Response("busy", { status: 503 }); return Response.json({ data: { limit: 2, limit_remaining: left, usage: 2 - left, expires_at: null } }); }
+  if (req.method === "GET") return Response.json({ data: [] });
   asked.push({ auth: req.headers.get("authorization") });
+  if (spent) return Response.json({ error: { code: 402, message: spent } }, { status: 402 });
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   return new Response(c({ role: "assistant", content: "Forty-two, says the model." }) + c({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 } });
@@ -184,7 +186,7 @@ try {
   await pick(".om-dlg .om-use");
   ok("O-added", await seen(`/^Tiny|^Agent/.test([...document.querySelectorAll("dialog.host-chat-dlg .hcs-row")].find((r) => r.firstChild.textContent === "Model")?.querySelector("select")?.selectedOptions[0]?.textContent ?? "")`) && models().length === 1 && models()[0].model === "tiny/agent-1b", "added there, and chosen in the chat's settings, which are back", [await text(S), models()]);
   const om = models()[0]?.id;
-  ok("O-key", await has(S, /key …c3d4 on lab box, \$1\.50 left of \$2/, 8000), "its key's last four characters, and what is left on it once that is known", await text(S));
+  ok("O-key", await has(S, /Key ending in 3d4 is on lab box · \$1\.50 left of \$2 on this key · asked just now Manage on OpenRouter/, 8000), "its key's last four characters, and what is left on it once that is known", await text(S));
   ok("O-key-let-go", await ev(`window.keyBox.value === "" && !window.keyBox.isConnected`), "the picker closed: no key left in its field");
   await shot("models-settings"); await wide();
   await button("Save");
@@ -193,6 +195,14 @@ try {
   ok("O-answers", await has("#log", /Forty-two, says the model\./, 15000) && asked.at(-1)?.auth === `Bearer ${KEY}`, "it answers there, asked with that key", await text("#log"));
   const kept = await ev(`(async () => { const all = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.documentElement.outerHTML]; for (const d of await indexedDB.databases()) { const db = await new Promise((r) => { const q = indexedDB.open(d.name); q.onsuccess = () => r(q.result); q.onerror = () => r(null); }); if (!db) continue; for (const st of db.objectStoreNames) all.push(JSON.stringify(await new Promise((r) => { const q = db.transaction(st).objectStore(st).getAll(); q.onsuccess = () => r(q.result); q.onerror = () => r([]); }))); db.close(); } return all.join().includes(${JSON.stringify(KEY)}); })()`);
   ok("O-key-gone", kept === false, "the key is nowhere in the page or its storage");
+
+  // (no credit: whose, as OpenRouter's answer says; and what helps)
+  for (const [i, [words, says, links]] of [["This request requires more credits. To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit", /This key's credit limit is used up on OpenRouter\. This isn't your account's balance\./, "keys"], ["Insufficient credits. Add more using https://openrouter.ai/settings/credits", /Your OpenRouter account is low on credits\. This isn't the key's limit\./, "credits"], ["This request requires more credits, or fewer max_tokens", /OpenRouter says: This request requires more credits, or fewer max_tokens/, "credits,keys"]].entries()) {
+    spent = words; await c1.call("chat.send", { conversation: chat, id: `m-spent-000${i}`, text: `spent ${i}` });
+    const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, there = await seen(`${says}.test(${last}?.innerText ?? "")`, 20000), got = await ev(`[...${last}.querySelectorAll("a.credit-link")].map((a) => a.href.replace(/.*\\//, "")).join()`);
+    ok(`O-spent-${i}`, there && got === links, "a turn there without credit: whose it is, if that's said, and the page that helps", [await ev(`${last}.innerText`), got]);
+  }
+  spent = "";
 
   // ---- what more it may do
   await settings();
@@ -218,6 +228,12 @@ try {
   await pick(box("readChats")); await pick(box("web")); await save(); await again0();
   ok("O-each", await checked("web") === false && models()[0].readChats && !models()[0].web && !models()[0].ghReads, "several at once, each on its own", models()[0]);
 
+  // (their bookmarks and history: a switch of its own; not shown for a host that doesn't have it)
+  const offFirst = await checked("readMarks"); await pick(box("readMarks"));
+  const wouldLook = await has(S, /With Save, it may look through your bookmarks and history/); await save(); await again0();
+  ok("O-marks", offFirst === false && wouldLook && models()[0].readMarks === true && await checked("readMarks") && await has(S, /Bookmarks are on: /), "find things in their bookmarks and history: off at first, and saved when ticked", await text(S));
+  await pick(box("readMarks")); await save(); await again0();
+
   // (saved, and then the list doesn't come: the switch is as the host said it is)
   await sleep(1500); // (the lists asked for before are in)
   before["models.list"] = () => ({ error: { code: -32000, message: "too busy" } });
@@ -238,6 +254,56 @@ try {
   await row("Agent", "claude"); await sleep(1000); left = 0.25; await row("Agent", "open");
   ok("O-credit-agent", await has(S, /tiny\/agent-1b[^]*\$0\.25 left of \$2/), "an open model instead of another agent: what's left now", await text(S));
   H.models.remove(second); await button("Cancel"); await settings(); await seen(`!document.querySelector("dialog.host-chat-dlg").innerText.includes("Agent 2B") && ![...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(second)})`);
+
+  // ---- the key there is, in the picker
+  const dlg = ".om-dlg ", again1 = async () => { await pick(box("add")); await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000); }, field = () => ev(`document.querySelector(".om-dlg .om-key").getClientRects().length > 0`);
+  const choose = (id) => ev(`document.querySelector('.om-dlg .om-item[data-id="${id}"]').click()`), leave = async () => { await ev(`[...document.querySelectorAll(".om-dlg .om-foot button")].find((b) => b.textContent === "Cancel").click()`); await until(`!!document.querySelector("dialog.host-chat-dlg")`); };
+  left = 1.25; let n0 = keysAsked; await again1();
+  ok("O-there", await has(dlg + ".om-host-keys", /Key ending in 3d4 is on lab box · \$1\.25 left of \$2 on this key · asked just now/) && keysAsked > n0 && await ev(`(() => { const a = document.querySelector(".om-dlg .om-manage"); return a.href === "https://openrouter.ai/settings/keys" && a.target === "_blank" && /noopener/.test(a.rel); })()`), "a host with a key: which, and what's left on it, asked for now", await text(dlg));
+  ok("O-there-again", await field() && await has(dlg, /To add another model, lab box needs the key again, or a new one\./), "one whose keys a new model can't use says that it needs it again, before anything is chosen", await text(dlg));
+  await shot("key-older-host"); await shot("key-older-host-phone", 390, 780, true); await wide();
+  await choose("tiny/agent-1b"); await pick(dlg + ".om-use");
+  ok("O-there-same", await seen(`!!document.querySelector("dialog.host-chat-dlg") && !document.querySelector(".om-dlg")`) && !(await ev(`!!document.querySelector(".hcs-no")`)) && models().length === 1 && H.models.get(om).key === KEY, "a model it has already needs no key again", [await text(S), models()]);
+  for (let i = 0; i < 100 && !H.models.get(om).keyInfo; i++) await sleep(50);
+  await button("Cancel"); await settings(); await has(S, /asked just now/); deaf = true; await again1();
+  ok("O-there-deaf", await has(dlg + ".om-host-keys", /left of \$2 on this key · OpenRouter didn't answer now: as of .*\d:\d\d/), "OpenRouter doesn't answer: when the figure is from", await text(dlg)); deaf = false; await leave();
+  // (a host's program that can: what it's asked, and the field only for another key)
+  const KEY3 = "sk-or-v1-" + "e5f6a7b8".repeat(8), third = H.models.add({ provider: "openrouter", model: "tiny/agent-3b", name: "Agent 3B", key: KEY3 }).id, adds = [];
+  before["models.list"] = (raw) => ({ result: { models: H.models.list(), strict: false, keyOf: true } });
+  before["models.add"] = (raw) => { adds.push(raw); return { result: { model: H.models.add({ ...raw, key: raw.key ?? (raw.keyOf ? H.models.get(raw.keyOf).key : undefined) }) } }; };
+  await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(third)})`); await again1();
+  ok("O-lends", !(await field()) && await ev(`document.querySelectorAll(".om-dlg .om-host-key").length === 2 && document.querySelectorAll(".om-dlg .om-host-key input:checked").length === 1`) && await has(dlg + ".om-host-keys", /ending in 3d4 [^]* for [^]*ending in 7b8 [^]* for Agent 3B/), "several keys: each with the models that use it, no empty field", await text(dlg));
+  await shot("key-two"); await shot("key-two-phone", 390, 780, true); await wide();
+  await mouse(dlg + ".om-host-key:nth-child(2) input"); await choose("tiny/agent-1b"); await pick(dlg + ".om-use"); await seen(`!!document.querySelector("dialog.host-chat-dlg")`);
+  ok("O-lent", adds.length === 1 && adds[0].keyOf === third && !("key" in adds[0]) && H.models.get(om).key === KEY3, "the one chosen is named, never a key", adds.map((a) => ({ ...a, key: !!a.key })));
+  // (another key for the model shown, from its settings: that model's key, and nothing else of it, nor what is ticked and not saved)
+  H.models.set(om, { name: "My little one", readChats: true }); await button("Cancel"); await settings(); await until(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => /^My little one/.test(o.textContent))`); await until(`document.querySelector(${JSON.stringify(box("readChats"))})?.checked`);
+  await pick(box("readChats")); await until(`!document.querySelector(${JSON.stringify(box("readChats"))}).checked`);
+  await pick(box("other")); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
+  ok("O-other", await field() && await text(dlg + "h2") === "Another key for My little one on lab box" && await ev(`document.querySelector(".om-dlg .om-use").textContent === "Use this key" && !document.querySelector(".om-dlg .om-list") && !document.querySelector(".om-dlg .om-tabs") && !/\bnull\b/.test(document.querySelector(".om-dlg").innerText)`), "another key for this model: the field, and no other model or endpoint to choose", await text(dlg));
+  await shot("key-other"); await shot("key-other-phone", 390, 780, true); await wide();
+  await pick(dlg + ".om-use"); const bare = adds.length; await typeKey(dlg + ".om-key", KEY); await pick(dlg + ".om-use"); await seen(`!!document.querySelector("dialog.host-chat-dlg")`);
+  ok("O-other-set", bare === 1 && adds.length === 2 && adds[1].model === "tiny/agent-1b" && H.models.get(om).key === KEY && H.models.get(third).key === KEY3 && models().length === 2, "nothing without one; then this model has it, the other keeps its own", adds.length);
+  ok("O-other-rest", models().find((m) => m.id === om).name === "My little one" && await has(S, /With Save, it may no longer read the other chats/) && !(await checked("readChats")), "its name is as it was, and what was cleared still waits for Save", await text(S));
+  await button("Save"); await seen(`!document.querySelector("dialog.host-chat-dlg")`);
+  ok("O-other-saved", models().find((m) => m.id === om).readChats === false, "…which then takes it from the model", models()); H.models.set(om, { name: "Agent 1B" }); await settings();
+  // (two keys with the same last four characters; the one chosen is still it after a look at the field; and ten of them)
+  const KEY4 = "sk-or-v1-" + "0a0a0a0a".repeat(7) + "c5d6c3d4", fourth = H.models.add({ provider: "openrouter", model: "tiny/agent-2b", name: "Agent 2B", key: KEY4 }).id;
+  await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(fourth)})`); await again1();
+  const lines = await ev(`[...document.querySelectorAll(".om-dlg .om-host-key")].map((x) => x.innerText)`), nth = lines.findIndex((x) => /for Agent 2B$/.test(x.trim())) + 1;
+  ok("O-twins", lines.length === 3 && nth > 0 && lines.filter((x) => /ending in 3d4 /.test(x)).length === 2, "two keys that end alike are two", lines);
+  await mouse(dlg + `.om-host-key:nth-child(${nth}) input`); await pick(dlg + ".om-other-key"); const typed = await field(); await pick(dlg + ".om-other-key");
+  await choose("tiny/agent-1b"); await pick(dlg + ".om-use"); await seen(`!!document.querySelector("dialog.host-chat-dlg")`);
+  ok("O-twin-lent", typed && adds.length === 3 && adds[2].keyOf === fourth && H.models.get(om).key === KEY4, "…the one chosen is used, also after a look at the field for another", adds.map((a) => ({ ...a, key: !!a.key })));
+  H.models.add({ provider: "openrouter", model: "tiny/agent-1b", name: "Agent 1B", key: KEY });
+  const many = Array.from({ length: 8 }, (_, i) => H.models.add({ provider: "openrouter", model: `many/m${i}`, name: `Many ${i}`, key: "sk-or-v1-" + `${i}b7c8d9e`.repeat(8) }).id);
+  await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(many[7])})`); await again1();
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+  const first = await ev(`(() => { const x = document.querySelector(".om-dlg .om-item"); x.scrollIntoView({ block: "nearest" }); const r = x.getBoundingClientRect(); return { keys: document.querySelectorAll(".om-dlg .om-host-key").length, top: r.top, bottom: r.bottom, hit: x.contains(document.elementFromPoint(r.x + 40, r.y + 10)) }; })()`);
+  ok("O-many-keys", first.keys === 11 && first.bottom <= 780 && first.hit, "eleven keys on a phone: the models are still within reach", first); await shot("key-many-phone", 390, 780, true); await wide(); await leave();
+  for (const x of [...many, fourth]) H.models.remove(x);
+  delete before["models.list"]; delete before["models.add"]; H.models.remove(third);
+  await button("Cancel"); await settings(); await seen(`![...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.value === ${JSON.stringify(third)})`);
 
   // ---- a free one is asked about; one removed
   // (this browser has a key of its own, and allows that model always: neither is the host's)
@@ -292,7 +358,7 @@ try {
   await at0(far.id); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
   await pick(box("add")); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`, 15000); await ev(`document.querySelector('.om-dlg [data-tab="endpoint"]').click()`);
   await typeKey(".om-dlg .om-url", OR0); await typeKey(".om-dlg .om-model", "local-7b"); await pick(".om-dlg .om-use");
-  ok("O-strict", await has(S, /local-7b at 127\.0\.0\.1:\d+; no key/) && await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]').disabled) && !document.querySelector(${JSON.stringify(box("web"))})`), "an endpoint without a key; a strict host's switches stay off", await text(S));
+  ok("O-strict", await has(S, /local-7b at 127\.0\.0\.1:\d+; no key/) && await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads", "readMarks"].every((k) => document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]').disabled) && !document.querySelector(${JSON.stringify(box("web"))})`), "an endpoint without a key; a strict host's switches stay off", await text(S));
   H2.models.set(H2.models.list()[0].id, { run: true, readChats: true, ghReads: true }); await button("Cancel"); await settings(); await seen(`[...document.querySelectorAll("dialog.host-chat-dlg option")].some((o) => o.textContent === "Open model")`); await row("Agent", "open");
   ok("O-strict-off", await has(S, /started so that no open model may do more/) && await ev(`["run", "readChats", "ghReads"].every((k) => { const e = document.querySelector('dialog.host-chat-dlg [data-k="' + k + '"]'); return e.disabled && !e.checked; })`) && models2()[0].run, "allowed before the host was started so: shown off, as they are", await text(S));
   await button("Cancel");

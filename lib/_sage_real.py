@@ -1613,6 +1613,9 @@ def _to_real(R, x, base=10):
             if rnd != "RNDN":
                 raise NotImplementedError("Choose rounding to nearest for an algebraic expression.")
             return _to_real(R, x.n(prec))
+        if "F9:integrate4{" in s and not x._names():
+            # (an integral is a double: no guard bits are to be had)
+            return _to_real(R, x.n(prec))
         v = evaluate(x, prec + 20)
         if isinstance(v, ComplexNumberMP):
             if not v._im.is_zero():
@@ -4759,6 +4762,8 @@ class ComplexField_(_ParentMethods):
         if s is not None:
             if hasattr(s, "atoms"):
                 return self(x.n(self._prec))
+            if "F9:integrate4{" in s and not x._names():
+                return self(x.n(self._prec))
             v = evaluate(x, self._prec + 20)
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
@@ -5598,6 +5603,8 @@ def _ev(s, R, prec):
             return RealNumberMP(R, 0, 0, "+inf" if name == "+" else "-inf")
         f = {"pi": "p"}.get(name)
         raise TypeError("cannot evaluate the constant %r" % name)
+    if s.startswith("F9:integrate4{") and _sage_expr._closed(e):
+        return _ev_number(_sage_expr._integral_value(*e.operands(), prec), R, prec)
     args = [_ev(t, R, prec) for t in op[1:]]
     cx = any(isinstance(a, ComplexNumberMP) for a in args)
     if tag == "add":

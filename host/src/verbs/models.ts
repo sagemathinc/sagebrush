@@ -4,15 +4,17 @@
 //   models.list {fresh?: id}                                             -> {models: [view], strict}
 //                                                                        (fresh: that one's key asked about first: what's
 //                                                                         left on it now, or after 8 s what was known)
+//                                                                        (a view's levels and level: what chat.set's
+//                                                                         effort may be, and what runs without one)
 //   models.add {provider: "openrouter"|"endpoint", model, base?, name?, key?, allowCollection?, zdr?, web?, run?,
-//               readChats?, ghReads?}
+//               readChats?, ghReads?, readMarks?}
 //                                                                        -> {model: view}
-//   models.set {id, name?, allowCollection?, zdr?, web?, run?, readChats?, ghReads?}
+//   models.set {id, name?, allowCollection?, zdr?, web?, run?, readChats?, ghReads?, readMarks?}
 //                                                                        -> {model: view}   (all of it, or none)
 // Open models are strict by default: their file tools in the working folder only, no run, and of the host's tools only
 // those that reach nothing beyond the conversation. Each wider reach is the person's own per-model switch, off by
-// default: `run`, `readChats` (the host's other conversations), `ghReads` (GitHub as the host's sign-in sees it); a
-// view lists a plain warning for each switch that's on (`warnings`). `strict` in models.list: this host refuses every
+// default: `run`, `readChats` (the host's other conversations), `ghReads` (GitHub as the host's sign-in sees it), `readMarks`
+// (the person's bookmarks and history); a view lists a plain warning for each switch that's on (`warnings`). `strict` in models.list: this host refuses every
 // switch to every open model (--open-models-strict), whatever a model's choice.
 //   models.remove {id}                                                   -> {removed}
 import type { ModelStore } from "../agents/openmodel/models.ts";
@@ -33,7 +35,7 @@ const idOf = (o: Record<string, unknown>) => {
 const plain = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
 export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict: () => boolean; log?: (s: string) => void }) {
-  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { if (p.fresh) await d.models.refreshKey(p.fresh); return { models: d.models.list(), strict: d.strict() }; } });
+  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { const facts = d.models.refreshFacts(p.fresh ? (d.models.get(p.fresh)?.model ?? "") : undefined); if (p.fresh) await Promise.all([d.models.refreshKey(p.fresh), Promise.race([facts, new Promise((r) => setTimeout(r, 8000))])]); return { models: d.models.list(), strict: d.strict() }; } });
   t.register({
     name: "models.add",
     params: (raw) => {
@@ -44,19 +46,20 @@ export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict
         provider: provider as "openrouter" | "endpoint", model: str(o, "model", { max: 128 }),
         base: o.base === undefined ? undefined : str(o, "base", { max: 500 }), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }),
         key: o.key === undefined ? undefined : str(o, "key", { max: 400 }),
-        allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"),
+        allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), readMarks: bool(o, "readMarks"),
       };
     },
     handler: (p) => {
       const model = plain(() => d.models.add(p));
       // (its key's limit and expiry, asked of OpenRouter in the background: shown with the model once known)
       void d.models.refreshKey(model.id).catch(() => {});
+      void d.models.refreshFacts();
       return { model };
     },
   });
   t.register({
     name: "models.set",
-    params: (raw) => { const o = obj(raw); return { id: idOf(o), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }), allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads") }; },
+    params: (raw) => { const o = obj(raw); return { id: idOf(o), name: o.name === undefined ? undefined : str(o, "name", { max: 60 }), allowCollection: bool(o, "allowCollection"), zdr: bool(o, "zdr"), web: bool(o, "web"), run: bool(o, "run"), readChats: bool(o, "readChats"), ghReads: bool(o, "ghReads"), readMarks: bool(o, "readMarks") }; },
     handler: (p) => ({ model: plain(() => d.models.set(p.id, p)) }),
   });
   t.register({ name: "models.remove", params: (raw) => ({ id: idOf(obj(raw)) }), handler: (p) => ({ removed: plain(() => d.models.remove(p.id)) }) });
