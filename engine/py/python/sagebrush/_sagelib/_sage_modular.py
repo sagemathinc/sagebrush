@@ -5137,8 +5137,7 @@ class EllipticCurve_rational_field:
             ArithmeticError: p must be prime
         """
         from sage_all import Integer, is_prime
-        p = _zz_int(p, "p")
-        if not is_prime(p):
+        if not isinstance(p, int) or not is_prime(p):
             raise ArithmeticError("p must be prime")
         return Integer(p + 1 - int(self.ap(p)))
 

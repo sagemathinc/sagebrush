@@ -213,6 +213,8 @@ class WeierstrassIsomorphism:
         return WeierstrassIsomorphism(other._E, self._F, (u * v, u ** 2 * r1 + r, u * s1 + s, u ** 3 * t1 + s * u ** 2 * r1 + t), K)
 
     def __invert__(self):
+        if self._E.base_ring() != self._field:
+            raise ValueError("no inverse: the first curve is over a smaller field than the second")
         u, r, s, t = self._urst
         return WeierstrassIsomorphism(self._F, self._E, (1 / u, -r / u ** 2, -s / u, (r * s - t) / u ** 3), self._field)
 
@@ -263,6 +265,16 @@ class FiniteCurveMethods:
             sage: E = EllipticCurve(GF(37), [1, 2, 3, 4, 5]); F = E.short_weierstrass_model()
             sage: [f.tuple() for f in E.isomorphisms(F)], E.isomorphisms(E.quadratic_twist())
             ([(6, 27, 18, 22), (31, 27, 18, 22)], [])
+
+        From a curve over a larger field to one over a smaller field, ``field`` says over which::
+
+            sage: E = EllipticCurve(GF(5), [1, 1]); F = E.change_ring(GF(25, 'a'))
+            sage: len(E.isomorphisms(F)), len(F.isomorphisms(E, field=GF(25, 'a')))
+            (2, 2)
+            sage: F.isomorphisms(E)
+            Traceback (most recent call last):
+            ...
+            ValueError: the second curve is over a smaller field: give the field, for example field=Finite Field in a of size 5^2
         """
         if not _is_finite_curve(other):
             raise ValueError("the second argument must be an elliptic curve over a finite field")
@@ -273,6 +285,8 @@ class FiniteCurveMethods:
         R = E.base_ring()
         if field is not None:
             return [WeierstrassIsomorphism(E, F, v, R) for v in _transformations(R, E._a, F._a)]
+        if F.base_ring() != other.base_ring():
+            raise ValueError("the second curve is over a smaller field: give the field, for example field=%s" % (R,))
         return [WeierstrassIsomorphism(self, other, v, R) for v in _transformations(R, E._a, F._a)]
 
     def isomorphism_to(self, other):
@@ -331,16 +345,32 @@ class FiniteCurveMethods:
 
             sage: EllipticCurve(GF(37), [1, 2, 3, 4, 5]).change_weierstrass_model(2, 1, 3, 4)
             Elliptic Curve defined by y^2 + 22*x*y + 20*y = x^3 + 26*x^2 + 19*x + 2 over Finite Field of size 37
+
+        Those left out are 0, and one in a larger field gives a curve over that field::
+
+            sage: K = GF(25, 'a'); a = K.gen(); E = EllipticCurve(GF(5), [1, 1]); E.change_weierstrass_model(2) == E.change_weierstrass_model(2, 0, 0, 0)
+            True
+            sage: E.change_weierstrass_model(a).a_invariants(), E.change_weierstrass_model(K(1)).order()
+            ((0, 0, 0, 3*a + 4, 3), 27)
         """
         if len(urst) == 1 and isinstance(urst[0], (tuple, list)):
             urst = tuple(urst[0])
-        if len(urst) != 4:
+        if not 0 < len(urst) < 5:
             raise ValueError("the change of variables is given by u, r, s and t")
+        from _sage_ec_ff import common_ring
+        from _sage_ff import FiniteFieldElement, IntegerMod
         R = self.base_ring()
-        urst = [R(c) for c in urst]
+        for c in urst:
+            if not isinstance(c, (int, FiniteFieldElement, IntegerMod)):
+                raise TypeError("u, r, s and t must be in a finite field of characteristic %s: %s is in %s" % (R.characteristic(), c, _sa().parent(c)))
+        K = common_ring([R(1)] + list(urst))
+        if K.characteristic() != R.characteristic():
+            raise TypeError("no common field of %s and u, r, s and t" % (R,))
+        a = [K(c) for c in self._a]
+        R, urst = K, [K(c) for c in urst] + [K(0)] * (4 - len(urst))
         if not urst[0]:
             raise ValueError("u must be nonzero")
-        return _new_curve(R, _changed(R, self._a, urst))
+        return _new_curve(R, _changed(R, a, urst))
 
     def short_weierstrass_model(self, complete_cube=True):
         """y^2 = x^3 + A x + B, or with the square alone completed y^2 = x^3 + a x^2 + A x + B.
@@ -422,15 +452,22 @@ class FiniteCurveMethods:
             (3*x^4 + 25*x^2 + 12*x + 33, 4*x^3 + 29*x + 4, 20)
             sage: E.division_polynomial(2, two_torsion_multiplicity=1)
             2*y
+            sage: E.division_polynomial(2, x=E(0, 1), two_torsion_multiplicity=1)
+            2
             sage: P = E.points()[5]; n = P.order(); n, n == 2 or E.division_polynomial(n, x=P[0]) == 0
             (32, True)
         """
+        from _sage_ec_ff import EllipticCurvePoint_finite_field
         from _sage_ec_qq import division_polynomial
         n = _sa().ZZ(m)
         if n < -2 or n == 0:
             raise ValueError("n must be a positive integer (or -1 or -2)")
         if two_torsion_multiplicity not in (0, 1, 2):
             raise ValueError("two_torsion_multiplicity must be 0, 1, or 2")
+        if isinstance(x, EllipticCurvePoint_finite_field):  # (x.xy() of the point at infinity: ZeroDivisionError)
+            if two_torsion_multiplicity != 1:
+                raise TypeError("the value at a point needs two_torsion_multiplicity=1, or x=P[0]")
+            x = x.xy()
         return division_polynomial(self, m, x, two_torsion_multiplicity, R=self.base_ring())
 
     torsion_polynomial = division_polynomial

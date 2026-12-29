@@ -48,3 +48,20 @@ refused(lambda: E.division_polynomial(0))
 refused(lambda: E.is_isogenous(EllipticCurve(GF(41), [1, 2])))
 refused(lambda: EllipticCurve(K, [a, 1]).plot())
 refused(lambda: EllipticCurve([-1, 1]).Np(4))
+
+# a change of variables over a larger field, maps between fields, a point for x
+A = EllipticCurve(GF(5), [1, 1])
+L = GF(25, 'a')
+b = L.gen()
+B = A.change_ring(L)
+print(A.change_weierstrass_model(L(1), 0, 0, 0).order(), A.change_weierstrass_model(b, 0, 0, 0).ainvs(), A.change_weierstrass_model(2), A.change_weierstrass_model([b, 1]).base_ring())
+print([h.tuple() for h in A.isomorphisms(B)], [h.tuple() for h in B.isomorphisms(A, field=L)], all(h(B(1, 2*b + 4)) in B for h in B.isomorphisms(A, field=L)))
+print(A.division_polynomial(2, x=A(0, 1), two_torsion_multiplicity=1), A.division_polynomial(2, x=B(1, 2*b + 4), two_torsion_multiplicity=1), A.division_polynomial(4, x=(0, 1), two_torsion_multiplicity=1))
+refused(lambda: B.isomorphisms(A))
+refused(lambda: ~A.isomorphism_to(B))
+refused(lambda: A.division_polynomial(2, x=A(0), two_torsion_multiplicity=1))
+for u in [GF(7)(2), 1/2, 2.0]:
+    try:
+        print(A.change_weierstrass_model(u))
+    except TypeError:
+        print("TypeError")

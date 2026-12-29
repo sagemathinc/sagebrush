@@ -48,3 +48,12 @@ ValueError
 ValueError
 NotImplementedError
 ArithmeticError
+27 (0, 0, 0, 3*a + 4, 3) Elliptic Curve defined by y^2 = x^3 + x + 4 over Finite Field of size 5 Finite Field in a of size 5^2
+[(1, 0, 0, 0), (4, 0, 0, 0)] [(1, 0, 0, 0), (4, 0, 0, 0)] True
+2 4*a + 3 4
+ValueError
+ValueError
+ZeroDivisionError
+TypeError
+TypeError
+TypeError
