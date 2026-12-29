@@ -697,7 +697,7 @@ try {
     async home() {
       await ev(`${REG}.create("/mine.png", Uint8Array.from(atob(${JSON.stringify(PNG)}), (c) => c.charCodeAt(0))).then(() => true)`);
       await press("mine.png", "browser"); await until(`!!${shown}?.querySelector('.host-img')`, 10000);
-      const ids = await ev(`[...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.id)`);
+      const ids = await ev(`[...document.querySelectorAll('#artifacts .pane-head > button')].filter((b) => b.checkVisibility()).map((b) => b.id)`);
       ok("FE-picture-to-home", JSON.stringify(ids) === '["mark-file","to-home","close"]', "This browser's picture: its bookmark, ⇱ (to Home) and ✕", ids);
       await ev(`(document.querySelector('#to-home').click(), true)`); await until(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`, 8000).catch(() => {});
       ok("FE-picture-in-home", await ev(`document.body.classList.contains('file-main') && !!${shown}?.querySelector('.host-img')`), "…⇱: shown in Home");
