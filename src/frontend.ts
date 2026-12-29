@@ -547,7 +547,7 @@ class Convert {
           }
           return null;
         }
-        return { k: "ImportFrom", line, module: s.module ?? "", level: s.level ?? 0, names: s.names.map((a: any) => ({ name: a.name, asname: a.asname ? this.m(a.asname) : this.m(a.name) !== a.name ? this.m(a.name) : null })) };
+        return { k: "ImportFrom", line, module: s.module ?? "", level: s.level ?? 0, names: s.names.map((a: any) => ({ name: a.name, asname: a.asname ? this.m(a.asname) : this.m(a.name) !== a.name ? this.m(a.name) : null, ...(this.sage && SAGE_FORMS.has(a.name) ? { sage: true as const } : {}) })) };
       case "Global":
         return { k: "Global", line, names: s.names.map((n: string) => this.m(n)) };
       case "Nonlocal":

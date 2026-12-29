@@ -161,9 +161,28 @@ def ${n}h(n):
   const python = `(False, True, 1.5, True) 0.125 0.125 ([0.1, 0.5], [10, 5], ["<class 'int'>"]) differ`, sage = "(True, False, 3/2, False) 1/8 1/8 ([1/10, 1/2], [5, 10], ['Integer Ring']) equal";
   assert.deepEqual(session([["python", "from sage.all import *\n" + define("p") + "\n" + show("p")], ["sage", define("s") + "\n" + show("s") + "\n" + show("p")], ["python", show("s") + "\n" + show("p")], ["sage", show("p") + "\n" + show("s")]]),
     [python, sage + "\n" + python, sage + "\n" + python, python + "\n" + sage]);
+  // (a string that eval or exec runs is Python's, as in Sage; the person's own values under these names stay; an import's names)
+  const own = `parent = {1: 0}
+def tree(parent, pow=3): return parent[1] + pow
+class T:
+    parent = 7
+    def sqrt(self, sqrt=4): return sqrt
+def g():
+    global pow
+    pow = 5
+print(tree({1: 5}), tree(parent=[1, 2]), [parent for parent in (1, 2)], T.parent, T().sqrt(), dict(sqrt=3))
+g(); print(pow); del pow
+print(pow(2, -1), eval('pow(2, -1)'), sage_eval('pow(2, -1)'))
+from sage.all import sqrt as s, factorial, parent
+print(s(4).parent(), factorial(3)/4, parent(1), eval('parent(1)'))
+from math import *
+print(sqrt(4), pow(2, -1))
+def factorial(n): return 'mine'
+print(factorial(3))`;
+  assert.deepEqual(session([["python", "from sage.all import *"], ["sage", own]]), ["", `8 5 [1, 2] 7 4 {'sqrt': 3}\n5\n1/2 0.5 1/2\nInteger Ring 3/2 Integer Ring <class 'int'>\n2.0 0.5\nmine`]);
   // (and pickle finds them)
-  const kept = "import pickle\\nprint([pickle.loads(pickle.dumps(f)) is f for f in (pow, sqrt, parent, factorial, sage_eval)], factorial(3).parent())";
-  assert.deepEqual(session([["python", "from sage.all import *\\n" + kept.replace(", factorial(3).parent()", "")], ["sage", kept]]), ["[True, True, True, True, True]", "[True, True, True, True, True] Integer Ring"]);
+  const kept = "import pickle\nprint([pickle.loads(pickle.dumps(f)) is f for f in (pow, sqrt, parent, factorial, sage_eval)], factorial(3).parent())";
+  assert.deepEqual(session([["python", "from sage.all import *\n" + kept.replace(", factorial(3).parent()", "")], ["sage", kept]]), ["[True, True, True, True, True]", "[True, True, True, True, True] Integer Ring"]);
   // (one of Sage's Integers among the three decides a power modulo m)
   assert.deepEqual(session([["python", "from sage.all import *\nprint(pow(2, gcd(3, 6), -5), pow(2, 3, ZZ(-5)), pow(2, ZZ(-1), 5), pow(2, 3, -5), parent(pow(2, ZZ(3), 5)))"]]), ["3 3 3 -2 Integer Ring"]);
 });

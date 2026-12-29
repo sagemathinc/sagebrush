@@ -852,7 +852,9 @@ def functions(names):
                 w.__module__ = _HOME  # (where pickle finds it)
                 w._sagebrush_integers = table[name]
                 if _sbengine is not None and table[name] in ("%", "&", "~", ",*"):
-                    _sbengine.set_sage(w, f if name == "parent" else _in_sage(f))
+                    s = f if name == "parent" else _in_sage(f)
+                    for own in (w, __import__("builtins").pow) if name == "pow" else (w,):  # (Python's own: after `del pow`)
+                        _sbengine.set_sage(own, s)
             if name == "moebius":
                 own, each = f.range, _converter("*")
                 w.range = _functools.wraps(own)(lambda *args, **kwds: each(own(*args, **kwds)))
