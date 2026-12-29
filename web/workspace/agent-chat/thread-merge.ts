@@ -173,6 +173,7 @@ function furtherTurn(m: Turn, t: Turn, when: (id: string) => number): Turn {
   for (const k of ["state", "outcome", "finished", "error", "usage"] as const) put(k, end[k] ?? (over && (k === "error" || k === "usage") ? words[k] : undefined));
   put("away", over ? undefined : end.away);
   put("left", over ? undefined : end.left);
+  put("cutOff", over ? undefined : end.cutOff);
   if (over || end.outcome) delete out.live;
   put("v", Math.max(m.v ?? 0, t.v ?? 0) || undefined);
   put("seq", m.seq === undefined ? t.seq : t.seq === undefined ? m.seq : Math.max(m.seq, t.seq));

@@ -11,15 +11,16 @@
 // bottom"): a title, one short line, the tabs, the key, the filter and its sort, the list; every longer explanation in
 // one "Details" disclosure, closed. Keys are typed into a masked TEXT field (-webkit-text-security: Chrome, Safari,
 // Firefox 114+), never a password field, so no browser offers to save or update a "password" after using it.
-import { PERMISSIVE, type KeyInfo } from "./core-backends";
+import { PERMISSIVE, STEP, stepCostAt, type KeyInfo } from "./core-backends";
 import { allowAlways, allowedAlways, allowTraining, FULL, offered, onKept, take } from "./kept-for";
+import { askedNow, keyLabel, keyLine, OPENROUTER_KEYS, type Asked, type KeyFacts } from "../../workspace/agent-chat/credit-help";
 import { signedInHere, whoseNow } from "../../workspace/signed-in";
 import { focusBack } from "../../workspace/focus-back";
 import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
 import { cacheState, items, totalBytes } from "./webllm/pins";
-import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
+import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, openRouterBase, setKey, shortName, thinkOf, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
@@ -58,6 +59,9 @@ function style() {
   .om-key-saved, .om-key-confirm { font-size: 13px; color: var(--muted, #666); gap: 6px 8px; }
   .om-key-saved .om-key-state { margin-right: auto; }
   .om-row.om-key-before { flex-wrap: nowrap; margin-bottom: 8px; font-size: 13px; } .om-key-before > button { flex: none; }
+  .om-host-keys { display: flex; flex-direction: column; gap: 6px; font-size: 13px; } .om-host-lines { display: flex; flex-direction: column; gap: 6px; max-height: 25vh; overflow-y: auto; }
+  .om-host-key { display: flex; gap: 6px; align-items: baseline; } .om-host-key small { color: var(--muted, #666); }
+  .om-host-acts { gap: 6px 12px; } .om-dlg a.om-manage { color: inherit; font-size: 13px; }
   .om-key-confirm > span { margin-right: auto; color: var(--ink, #111); }
   .om-small { padding: 3px 10px; border-radius: 7px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
   .om-small.om-key-forget { border-color: #b3412f; color: #b3412f; }
@@ -129,7 +133,12 @@ const known = (m: CatModel) => (m.hf && m.hf in lic ? lic[m.hf].l : undefined);
 
 let cat: CatModel[] | null = null, catFor = "";
 
-type Picked = OpenModel & { _key?: string; _allow?: "chat" | "model" };
+/** A key a host has for OpenRouter's models: as it's shown, those that use it, what's known of its credit. `id`: one of them. */
+export type HostKey = { id: string; key: string; models: string[]; info?: KeyFacts | null };
+/** The host the picker is for. `has`: OpenRouter's models it has; `ask`: what's left on a key, asked now (undefined: no answer);
+ *  `lends`: a new model there can use a key it has. `other`: it's for another key for the model it opens with. */
+export type ToHost = { host: string; gone: AbortSignal; has?: string[]; keys?: HostKey[]; ask?: (id: string) => Promise<KeyFacts | null | undefined>; lends?: boolean; other?: boolean };
+type Picked = OpenModel & { _key?: string; _keyOf?: string; _allow?: "chat" | "model" };
 /** A free model (its providers, OpenRouter's free ones, may store or train on prompts): shown on request, chosen with
  *  one inline yes (for this chat, or for this model always). */
 const zeroPriced = (m: { inPerM: number; outPerM: number }) => m.inPerM === 0 && m.outPerM === 0;
@@ -148,11 +157,12 @@ function askTrain(at: HTMLElement, _name: string, done: (a: "chat" | "model" | n
   at.append(box);
 }
 /** The picker: resolves with the model chosen (and its key kept as the person said), or null. `now`: the chat's model.
- *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), nothing of it is
+ *  `to`: one for a host of the person's, which calls it: the model comes with the key typed (`_key`), or which model's key there it uses (`_keyOf`), nothing of it is
  *  kept in this browser, and it closes if the host is forgotten (`gone`).
  *  The models IN this browser: only while this tab is open; the key stays here. `left`: it closes, nothing chosen. */
-export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone: AbortSignal }, left = to?.gone): Promise<(OpenModel & { _key?: string }) | null> {
+export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.gone): Promise<(OpenModel & { _key?: string; _keyOf?: string }) | null> {
   const toHost = to?.host;
+  wanted = now?.think;
   style();
   return new Promise((done) => {
     const dlg = el("div", { className: "om-dlg" });
@@ -168,7 +178,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
     const close = (v: OpenModel | null) => { off(); left?.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
     left?.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = to?.other ? [["openrouter", "OpenRouter"]] : [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -179,7 +189,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
     const about = toHost ? `${toHost} runs it, with or without this page open. It reads and changes files in its chat's folder there; what more it may do is yours to say, in the chat's settings.` : "It runs in this tab, and only while this tab is open: no sensors, nothing on its own. A model that calls tools reads and changes your files by address (in this browser; elsewhere only if you allow it in its settings), runs Python in this browser, and on OpenRouter can search the web.";
     const det: Det = (...n) => detBody.append(...n.map((x) => (typeof x === "string" ? para(x) : x)));
     const chosenLine = el("span", { className: "om-chosen" });
-    const use = el("button", { type: "button", className: "primary om-use", textContent: toHost ? `Add it to ${toHost}` : "Use this model", disabled: true });
+    const use = el("button", { type: "button", className: "primary om-use", textContent: to?.other ? "Use this key" : toHost ? `Add it to ${toHost}` : "Use this model", disabled: true });
     const cancel = el("button", { type: "button", textContent: "Cancel" });
     cancel.onclick = () => close(null);
     let pick: (() => Picked | null) | null = null;
@@ -198,12 +208,12 @@ export function pickOpenModel(now?: OpenModel | null, to?: { host: string; gone:
       const sp = (f: (() => Picked | null) | null, w?: string) => { if (live()) setPick(f, w); };
       detBody.replaceChildren(para(about, "om-about"));
       const go = () => { if (live()) use.click(); };
-      row = tab === "openrouter" ? drawOpenRouter(pane, now, sp, go, det, toHost) : tab === "endpoint" ? drawEndpoint(pane, now, sp, det, toHost) : null;
+      row = tab === "openrouter" ? drawOpenRouter(pane, now, sp, go, det, to) : tab === "endpoint" ? drawEndpoint(pane, now, sp, det, toHost) : null;
       if (tab === "webllm") drawWebLLM(pane, now, sp, det);
     };
-    box.append(el("h2", { textContent: toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
+    box.append(el("h2", { textContent: to?.other ? `Another key for ${now?.name || now?.model} on ${toHost}` : toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
       el("p", { className: "om-sub", textContent: toHost ? `${toHost} runs it. Your key goes there and stays there.` : "Runs in this tab. Your key stays in this browser." }),
-      tabBar, pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
+      ...(tabs.length > 1 ? [tabBar] : []), pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
@@ -224,6 +234,31 @@ const rememberFor = (slot: string) => (keyFor(slot) ? keyRemembered(slot) : remC
  *  typed for one slot is cleared when another is shown, Remember starts as the person left it for that slot, and only
  *  that slot is ever written; an empty field forgets nothing (Clear does). */
 type Key = ReturnType<typeof keyRow>;
+const manage = () => el("a", { href: OPENROUTER_KEYS, target: "_blank", rel: "noopener noreferrer", className: "om-manage", textContent: "Manage on OpenRouter" });
+/** The keys a host has for OpenRouter, in place of the empty field: each in one line, with what's left on it asked for now.
+ *  The field comes for another one; a host whose keys a new model can't use needs it again, which is said. */
+function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
+  let use = to.other || !to.lends ? null : keys[0].id, last = keys[0].id;
+  const many = keys.length > 1, group = `om-host-key-${Math.random().toString(36).slice(2)}`;
+  const lines = keys.map((k) => {
+    const words = el("span"), radio = many && to.lends && !to.other ? el("input", { type: "radio", name: group, checked: k.id === use }) : null;
+    const say = (i: KeyFacts | null | undefined, asked?: Asked) => { words.textContent = keyLine(k.key, to.host, i, asked); };
+    if (radio) radio.onchange = () => { use = last = k.id; };
+    if (to.ask) { say(k.info, { is: "asking" }); void to.ask(k.id).then((i) => say(i ?? k.info, askedNow(k.info, i)), () => say(k.info, { is: "failed" })); } else say(k.info);
+    return el("label", { className: "om-host-key" }, radio, el("span", {}, words, many ? el("small", { textContent: ` for ${k.models.join(", ")}` }) : null));
+  });
+  const other = el("button", { type: "button", className: "om-small om-other-key", hidden: !to.lends || !!to.other });
+  const draw = () => {
+    key.row.hidden = use !== null;
+    other.textContent = use === null ? "Use the one that's there" : "Use another key";
+    for (const r of row.querySelectorAll<HTMLInputElement>("input")) { r.disabled = use === null; r.checked = !r.disabled && lines.indexOf(r.closest("label")!) === keys.findIndex((k) => k.id === use); }
+  };
+  other.onclick = () => { use = use === null ? last : null; key.input.value = ""; draw(); if (use === null) key.input.focus(); };
+  const row = el("div", { className: "om-host-keys" }, el("div", { className: "om-host-lines" }, ...lines), el("div", { className: "om-row om-host-acts" }, manage(), other),
+    to.lends || to.other ? null : el("p", { className: "om-note om-key-again", textContent: `To add another model, ${to.host} needs the key again, or a new one.` }));
+  draw();
+  return { row, /** the model whose key there is used; null: the one typed */ using: () => use };
+}
 function keyRow(slot0: string, label: string, where: string, optional = false, toHost?: string, info = false) {
   let slot = slot0;
   let stored = toHost ? "" : keyFor(slot);
@@ -239,7 +274,7 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
   const state = el("span", { className: "om-key-state" });
   const replace = el("button", { type: "button", className: "om-key-replace om-small", textContent: "Replace" });
   const clear = el("button", { type: "button", className: "om-key-clear om-small", textContent: "Clear" });
-  const savedRow = el("div", { className: "om-row om-key-saved" }, state, replace, clear);
+  const savedRow = el("div", { className: "om-row om-key-saved" }, state, info ? manage() : null, replace, clear);
   // (a key too short to be one: said under the field, and the model not chosen)
   const bad = el("p", { className: "om-err om-key-bad", hidden: true });
   k.addEventListener("input", () => { bad.hidden = true; });
@@ -260,7 +295,7 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
   // (the line: kept where, and (OpenRouter) its limit, what's left and its expiry, asked of OpenRouter; warnings amber)
   const paint = (i: KeyInfo | null | undefined) => {
     const head = keyRemembered(slot) ? "Key saved in this browser" : "Key kept until this tab closes";
-    const parts = [head];
+    const parts = [head, ...(keyLabel(i) ? [keyLabel(i)] : [])];
     if (i && i.limit !== null) parts.push(`${leftWords(i).replace(/ left$/, "")} left of ${usd(i.limit)}`);
     if (i?.expires) parts.push(`expires ${dayOf(i.expires)}`);
     const warns = i ? [...(i.limit === null ? ["no credit limit"] : []), ...lineWarnings({ keyInfo: i })] : [];
@@ -339,11 +374,15 @@ function keyRow(slot0: string, label: string, where: string, optional = false, t
 }
 
 
-// (the sorts, in the Sort menu's order: "Cheapest" is an agent step's estimated cost, 10k tokens in and 1k out;
+// (the sorts, in the Sort menu's order: "Cheapest" is an agent step's estimated cost, its thinking counted (core-backends.ts STEP);
 //  "Newest", the catalogue's created; "Largest context"; ties by name. Another order (e.g. a ranking for agents) is one
 //  more entry here, put first: the menu and the list read only SORTS and sortBy.)
-const SORT = "sb-open-model-sort", DEFAULT_SORT = "best", STEP_IN = 10_000, STEP_OUT = 1_000;
-export const stepCost = (m: Pick<CatModel, "inPerM" | "outPerM">) => (STEP_IN * m.inPerM + STEP_OUT * m.outPerM) / 1e6;
+const SORT = "sb-open-model-sort", DEFAULT_SORT = "best";
+//  (how much it thinks is the chat's: a model chosen for it keeps that)
+let wanted: string | undefined;
+const levelNow = (m: { caps?: CatModel["caps"] }) => thinkOf({ caps: m.caps, think: wanted });
+export const stepCost = (m: Pick<CatModel, "inPerM" | "outPerM"> & { caps?: CatModel["caps"] }) => stepCostAt(m, levelNow(m));
+const stepOf = (m: { caps?: CatModel["caps"] }) => { const n = STEP.think[levelNow(m) ?? ""] ?? 0; return `${STEP.in / 1000}k in + ${STEP.out / 1000}k out${n ? ` + about ${n / 1000}k of thinking` : ""}`; };
 export const stepWords = (x: number) => (x <= 0 ? "free" : x < 0.00001 ? "<$0.00001" : `$${x >= 0.01 ? x.toFixed(3).replace(/0+$/, "").replace(/\.$/, "") : Number(x.toPrecision(2))}`);
 const byKey = (key: (m: CatModel) => number) => (ms: CatModel[]) => [...ms].sort((a, b) => key(a) - key(b) || a.name.localeCompare(b.name));
 /** "Best for agents" (model-rank.ts): each current line's newest version first, by agent quality for the price; its
@@ -353,10 +392,12 @@ export type BestRow = { m: CatModel; why: string; more: { m: CatModel; why: stri
 export function bestRows(ms: CatModel[], query = ""): BestRow[] {
   const by = new Map(ms.map((m) => [m.id, m]));
   const r = rankModels(ms.map((m) => m.raw ?? { id: m.id, name: m.name, context_length: m.context, pricing: { prompt: m.inPerM / 1e6, completion: m.outPerM / 1e6 }, supported_parameters: m.tools ? ["tools"] : [] }), query);
-  // (its cost a step in the row's own words (STEP_IN in, STEP_OUT out, as the row and Cheapest say), never a second
+  // (its cost a step in the row's own words (as the row and Cheapest say), never a second
   //  estimate beside it)
   const stepSaid = (m: CatModel | undefined) => { if (!m) return null; const c = stepCost(m); return Number.isFinite(c) ? (c > 0 ? `≈${stepWords(c)} a step` : "free") : null; };
-  const why = (e: Ranked, m?: CatModel) => { const s = stepSaid(m); const reason = s ? e.reason.replace(/≈\S+ a step/, s) : e.reason; return `${reason}${e.basis !== "rated" && !/estimat/i.test(e.reason) ? " (quality estimated from related versions)" : ""}`; };
+  // (and how many times it the newest version costs, of the same)
+  const times = (e: Ranked, m?: CatModel) => { const n = m && by.get(e.newerVersion ?? ""), x = n ? stepCost(n) / stepCost(m!) : NaN; return Number.isFinite(x) ? `, ${x >= 10 ? Math.round(x) : Number(x.toFixed(1))}× the price` : null; };
+  const why = (e: Ranked, m?: CatModel) => { const s = stepSaid(m), x = times(e, m); const reason = (s ? e.reason.replace(/≈\S+ a step/, s) : e.reason).replace(/, \d+× the price/, (was) => x ?? was); return `${reason}${e.basis !== "rated" && !/estimat/i.test(e.reason) ? " (quality estimated from related versions)" : ""}`; };
   const seen = new Set<string>(), out: BestRow[] = [];
   for (const e of r.entries) {
     const m = by.get(e.id);
@@ -388,8 +429,10 @@ export function sortBy(ms: CatModel[], by: string, query = ""): CatModel[] {
 }
 (globalThis as any).__sbOmSort = { stepCost, stepWords, sortBy, bestRows };
 
-function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, go: () => void, det: Det, toHost?: string) {
+function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, go: () => void, det: Det, to?: ToHost) {
+  const toHost = to?.host;
   const key = keyRow("openrouter", "Your OpenRouter key", "OpenRouter (openrouter.ai)", false, toHost, true);
+  const there = to?.keys?.length ? hostKeys(to, to.keys, key) : null;
   // (a key just for this: OpenRouter's own limits (a credit limit, a reset, an expiry) are what it's worth)
   const mk = el("p", { className: "om-key-advice" }, el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", textContent: "Make a key" }), toHost ? ` just for ${toHost}, with a credit limit (e.g. $5) and an expiry. Any agent on ${toHost} can read it, so the limit is what it's worth.` : " just for this browser, with a credit limit (e.g. $5) and an expiry. Pages of this site in this browser could read it, so the limit is what it's worth.");
   // (in this browser: its limit, asked of OpenRouter with it as it's typed; on a host, the host asks once it has it)
@@ -424,13 +467,13 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   sort.value = (() => { try { const v = localStorage.getItem(SORT); return v && SORTS.some((x) => x.v === v) ? v : DEFAULT_SORT; } catch { return DEFAULT_SORT; } })();
   sort.onchange = () => { try { localStorage.setItem(SORT, sort.value); } catch {} fill(); };
   const catWords = el("p", { className: "om-cat-words" });
-  pane.replaceChildren(key.row, kinfo,
+  pane.replaceChildren(...(there ? [there.row] : []), key.row, kinfo,
     el("div", { className: "om-row om-q-row" }, q, sort),
     el("div", { className: "om-row om-filters" }, el("label", {}, openOnly, "Open weights"), el("label", {}, perm, "Permissive licence"), el("label", { className: "om-free-only-row" }, freeOnly, "Free only")),
     freeNote, count, list);
   det(key.note, mk, privNote,
     para("Free models (OpenRouter's free variants, both prices 0) are rate-limited, and their providers may store or train on your prompts: they're hidden unless you tick Free only, and choosing one asks you first. Fine for public data, such as big tables of mathematical data."),
-    para(`Cheapest sorts by an agent step's estimated cost: ${STEP_IN / 1000}k tokens in and ${STEP_OUT / 1000}k out, at the model's prices.`),
+    para(`Cheapest sorts by an agent step's estimated cost: ${STEP.in / 1000}k tokens in, ${STEP.out / 1000}k out and what it's likely to think, at the model's prices.`),
     para(`Best for agents puts each model's newest version first, by how well it does as an agent (Agent Arena's votes on coding-agent sessions) for its cost per step; a model with no rating of its own is estimated from related versions, and its tooltip says so. Hover a model for why it's where it is. ${signalSources().lines.join(" ")}`),
     catWords);
   const choose = (m: CatModel) => {
@@ -441,14 +484,16 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x.dataset.id === m.id));
     const pickWith = (allow: "chat" | "model" | null) => setPick(() => {
       if (!key.ok()) return null;
-      if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
+      // (one that host has already keeps its key; a new one uses one that's there, or the one typed)
+      const lent = there?.using() ?? null, keeps = !!to && !to.lends && !!to.has?.includes(m.id);
+      if (!key.value() && !lent && !keeps) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
       // (Free only: a model that isn't priced at nothing is never given (its prices unknown, or not free))
       if (freeOnly.checked && !zeroPriced(m)) return null;
       if (!key.keep()) return null;
       const leave: Pick<Picked, "model" | "allowCollection" | "allowBy"> = { model: m.id, ...(allow ? { allowCollection: true } : {}) };
       // (always: no room to keep that, and it's for this chat)
       if (allow && !toHost && !(allow === "model" && allowAlways(m.id))) allowTraining(leave, true);
-      return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(toHost ? { _key: key.value() } : {}), ...leave, ...(allow ? { _allow: allow } : {}) };
+      return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(!toHost ? {} : lent ? { _keyOf: lent } : key.value() ? { _key: key.value() } : {}), ...leave, ...(allow ? { _allow: allow } : {}) };
     }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}`);
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
@@ -463,7 +508,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const item = (m: CatModel, why?: string, older?: boolean) => {
     const l = known(m);
     const free = m.inPerM === 0 && m.outPerM === 0;
-    const cost = el("span", { className: "om-step", textContent: free ? "" : `≈${stepWords(stepCost(m))}/step`, title: `${per(m.inPerM)} in, ${per(m.outPerM)} out per million tokens; a step ≈ ${STEP_IN / 1000}k in + ${STEP_OUT / 1000}k out` });
+    const cost = el("span", { className: "om-step", textContent: free ? "" : `≈${stepWords(stepCost(m))}/step`, title: `${per(m.inPerM)} in, ${per(m.outPerM)} out per million tokens; a step ≈ ${stepOf(m)}` });
     const facts = el("div", { className: "om-facts" },
       free ? el("span", { className: "om-badge", textContent: "free (rate-limited)", title: "Free on OpenRouter: rate-limited. Sagebrush asks for providers that don't store or train on your prompts; if none of this model's do, the chat says so." }) : null,
       `${Math.round(m.context / 1000)}k context${free ? "" : " · "}`, free ? null : cost,
@@ -519,6 +564,13 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     }
     fill();
   };
+  // (another key for a model that host has: the field and no list, for it's that model and no other)
+  if (to?.other && now) {
+    pane.replaceChildren(...(there ? [there.row] : []), key.row);
+    setPick(() => { if (!key.ok()) return null; if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter the other key first"; return null; } return { ...now, _key: key.value() }; }, "");
+    setTimeout(() => key.input.focus(), 0);
+    return key;
+  }
   const base = openRouterBase();
   (cat && catFor === base ? Promise.resolve(cat) : catalogue(base).then((c) => { cat = c; catFor = base; return cat; }))
     .then(() => {
@@ -538,7 +590,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     choose(m);
   };
   if (!key.value() && !toHost) noKey();
-  setTimeout(() => (key.value() ? q : key.input).focus(), 0);
+  setTimeout(() => (key.value() || key.row.hidden ? q : key.input).focus(), 0);
   return key;
 }
 
