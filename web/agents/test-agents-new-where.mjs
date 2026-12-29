@@ -1,10 +1,10 @@
 // ci: web-hosts.1 order=66 runner=bun chrome
 // Where a new agent runs (page/host-agents.ts newChatMenu, page/host-state.ts), in headless Chrome with two hosts: how each
-// computer is, in a word and a dot, beside its name; the ones that can be used first; it changes while the list is open,
+// computer is, in a word and a dot, under its name, which is there in full; the ones that can be used first; it changes while the list is open,
 // and nothing in it moves; one that's off can be chosen, and the list says what that means. The same word in the window
 // that clones an agent.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-new-where.mjs
-import { rig, until } from "./projects-kit.mjs";
+import { rig, sleep } from "./projects-kit.mjs";
 
 await rig("agents-new-where", async (K) => {
   const { ok, P, H1, H2, seen } = K;
@@ -44,6 +44,17 @@ await rig("agents-new-where", async (K) => {
   ok(await seen(`${ROWS}.includes(${JSON.stringify(`On big-server|online/on|${USE}`)})`, 30_000), "NW-back: it's back while the list is open: online again", await rows());
   await P.ev(`(document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
 
+  // ---- opened and closed again and again, the connections as they are: nothing of a closed list is kept
+  await P.ev(`(window.menus = [], true)`);
+  for (let i = 0; i < 20; i++) {
+    await K.press("#new"); await P.until(`document.querySelector(".new-menu .host-state")`);
+    await P.ev(`(window.menus.push(new WeakRef(document.querySelector(".new-menu"))), document.querySelector("#log").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })), true)`);
+    await P.until(`!document.querySelector(".new-menu")`);
+  }
+  let kept = -1;
+  for (let i = 0; i < 10 && kept; i++) { await sleep(300); await P.send("HeapProfiler.collectGarbage"); kept = await P.ev(`window.menus.filter((m) => m.deref()).length`); }
+  ok(kept === 0, "NW-let-go: 20 lists opened and closed while the connections stay as they are: none is kept in memory", kept);
+
   // ---- a narrow window
   await K.size(390, 800, true);
   await P.ev(`(document.body.classList.add("nav-open"), true)`);
@@ -60,4 +71,18 @@ await rig("agents-new-where", async (K) => {
   await K.stop(H1);
   ok(await seen(`${C}.textContent.includes("lite (offline)")`, 30_000), "NW-clone-off: …and that the computer went off", await P.ev(`${C}?.textContent`));
   await H3.stop();
+
+  // ---- two whose long names differ only at the end: each is there in full, here and on a phone
+  const NAMES = [1, 2].map((n) => `the-computer-in-the-machine-room-downstairs-${n}`), more = NAMES.map((n) => K.start(n));
+  for (const H of more) await K.pair(H);
+  const FULL = `[...document.querySelectorAll(".new-menu .on-host")].filter((b) => /downstairs/.test(b.textContent)).map((b) => { const n = b.querySelector("b"), g = document.createRange(), box = b.getBoundingClientRect(); g.selectNodeContents(n); const last = document.createRange(), t = n.firstChild; last.setStart(t, t.length - 1); last.setEnd(t, t.length); const r = last.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { name: n.textContent, title: b.title, whole: n.scrollWidth <= n.clientWidth && [...g.getClientRects()].every((x) => x.left >= box.left && x.right <= box.right && x.top >= box.top && x.bottom <= box.bottom), end: at === n }; })`;
+  for (const [w, h, phone] of [[1280, 900, false], [390, 800, true]]) {
+    await K.size(w, h, phone); await P.ev(`(document.body.classList.toggle("nav-open", ${phone}), true)`);
+    await K.press("#new"); await P.until(`document.querySelectorAll(".new-menu .on-host").length >= 4`);
+    const its = await P.ev(FULL);
+    ok(its.length === 2 && its.every((x, i) => x.name === `On ${NAMES[i]}` && x.title === NAMES[i] && x.whole && x.end), `NW-names-${w}: names that differ only at the end are told apart: whole in the list, and in its tooltip`, its);
+    await K.shot(`a4-names-${w}`);
+    await P.ev(`(document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
+  }
+  for (const H of more) await H.stop();
 });

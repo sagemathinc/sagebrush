@@ -1753,6 +1753,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   const host = (l: Live) => {
     const b = item(`On ${l.record.name}`, "…", () => void create(l.record.id)), sub = b.lastElementChild!;
     b.classList.add("on-host");
+    b.title = l.record.name;
     sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Claude Code or Codex"; }));
   };
   const order = { on: 0, wait: 1, off: 2 }, hosts = (which = (_l: Live) => true) => { for (const l of [...live.values()].filter(which).sort((a, b) => order[hostState(a.link).dot] - order[hostState(b.link).dot] || a.record.name.localeCompare(b.record.name))) host(l); }, off = (l: Live) => hostState(l.link).dot === "off";
@@ -1767,7 +1768,8 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   else {
     // (over the list, which stays where it is)
     document.body.append(menu);
-    const w = Math.min(Math.max(r.width, 240), innerWidth - 8);
+    // (wide enough for how a computer is and what choosing it means, on one line)
+    const w = Math.min(Math.max(r.width, 280), innerWidth - 8);
     Object.assign(menu.style, { position: "fixed", zIndex: "60", margin: "0", width: `${w}px`, left: `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px`, top: `${Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6))}px` });
   }
   if (unknown) {
