@@ -6,14 +6,14 @@ import { type Again, againOf } from "./goes-on.ts";
 import { type Step, stepOf, STEPS } from "./given-again.ts";
 
 /** `kind` null: it ended well. again: it was to go on by itself. */
-export type TurnEnd = { turn: string; at: number; kind: EndKind | null; says?: string; waits?: true; again?: Again };
+export type TurnEnd = { turn: string; agent?: string; at: number; kind: EndKind | null; says?: string; waits?: true; again?: Again };
 /** A turn's work. given: the messages its agent had, or was to have, from others: not the host's own words to go on, and
  *  not what comes to it another way (`lost`: there was such a one); steps: the last few, and how many in all; of: the
  *  turns whose work it went on with. */
 type Work = { given: Set<string>; lost: boolean; steps: Map<string, Step>; n: number; of: string[] };
 /** What a message is, where that matters here. aside: not for the conversation's agent to work on (a command, a fresh
  *  run's, its program's own turn); goes: the host's, that a turn goes on with; of: the turn whose work it gives again. */
-type Kind = { host: boolean; notices: boolean; aside: boolean; goes: boolean };
+type Kind = { person: boolean; host: boolean; notices: boolean; aside: boolean; goes: boolean };
 
 const MESSAGES = 2000, TRIES = 3;
 const trim = (m: Map<string, unknown>, max: number) => { while (m.size > max) m.delete(m.keys().next().value!); };
@@ -23,7 +23,7 @@ export class TurnEnds {
   private kinds = new Map<string, Kind>();
   /** of the turn that runs, the last one, and those whose work isn't done */
   private work = new Map<string, Work>();
-  private now: { turn: string; error?: { kind: EndKind; says: string }; waits?: true; steps: number; notices: boolean; aside: boolean; goes: boolean } | null = null;
+  private now: { guided?: boolean; turn: string; error?: { kind: EndKind; says: string }; waits?: true; steps: number; notices: boolean; aside: boolean; goes: boolean } | null = null;
   /** the turn that goes on by itself, till it does or another begins */
   private plan: TurnEnd | null = null;
   /** …as it was before the turn that runs, or ran last, took it over */
@@ -35,6 +35,7 @@ export class TurnEnds {
   private last: TurnEnd | null = null;
   /** what the provider's filter refused in a row, in this context, without making progress */
   private refused = 0;
+  private program?: string;
   /** the turns in a row it stopped, whatever they had done by then */
   private inRow = 0;
   /** One event of the log, in its order; true: a turn ended, or doesn't go on after all, or a message was dropped. */
@@ -42,10 +43,11 @@ export class TurnEnds {
     const id = String(p.id);
     if (method === "chat.message") {
       const host = p.author === "host";
-      const k: Kind = { host, notices: p.author !== "agent" && p.notices === true, aside: p.command === true || p.own === true || p.fresh !== undefined, goes: host && typeof p.again === "string" };
+      const k: Kind = { person: p.author === "person", host, notices: p.author !== "agent" && p.notices === true, aside: p.command === true || p.own === true || p.fresh !== undefined, goes: host && typeof p.again === "string" };
       this.kinds.delete(id);
-      if (host || k.notices || k.aside) { this.kinds.set(id, k); trim(this.kinds, MESSAGES); }
+      if (host || k.person || k.notices || k.aside) { this.kinds.set(id, k); trim(this.kinds, MESSAGES); }
     } else if (method === "chat.receipt") {
+      if (p.state === "read" && this.now && p.turn_id === this.now.turn && this.kinds.get(id)?.person) this.now.guided = true;
       // (on its way to its agent, which may have it from now on: never a second time)
       if (this.kinds.get(id)?.goes && p.state !== "dropped" && typeof p.turn_id === "string") this.begins(p.turn_id);
       if (this.kinds.get(id)?.goes && p.state === "dropped" && p.reason === "restart") this.never();
@@ -55,18 +57,33 @@ export class TurnEnds {
     } else if (method === "chat.stop") {
       // (for one that was to go on just now: that one has it)
       if (this.now?.goes && this.now.turn === p.turn_id) this.begins(this.now.turn);
+      // A newer message took the old work along. Keep just the new turn's
+      // own messages and steps if it too has to be retried.
+      if (this.now && this.cutShort.at(-1)?.turn === p.turn_id) {
+        this.work.get(this.now.turn)!.of = [];
+        this.lapse();
+      }
       // (pressed as the turn was ending: it's the person's)
       if (this.last?.turn === p.turn_id && this.last?.kind) { this.last.kind = "stopped"; delete this.last.says; }
-      if (this.plan?.turn === p.turn_id) return this.lapse();
+      if (this.plan?.turn === p.turn_id || this.last?.turn === p.turn_id && !this.now) return this.lapse();
     } else if (method === "chat.cleared") { this.refused = this.inRow = 0; this.last = null; this.took = null; return this.lapse(); }
-    else if (method === "turn.event") return this.event(t, p.turn_id as string, p.messages, p.event as Record<string, unknown> | undefined);
+    else if (method === "turn.event") {
+      const ev = p.event as Record<string, unknown> | undefined;
+      if (ev?.type === "turn_started" && typeof p.agent === "string" && p.agent !== this.program) {
+        this.refused = this.inRow = 0;
+        this.program = p.agent;
+      }
+      return this.event(t, p.turn_id as string, p.messages, p.continues, ev);
+    }
     return false;
   }
-  private event(t: number, turn: string, given: unknown, ev?: Record<string, unknown>): boolean {
+  private event(t: number, turn: string, given: unknown, continues: unknown, ev?: Record<string, unknown>): boolean {
     if (ev?.type === "turn_started") {
       const l = Array.isArray(given) ? (given as string[]) : [];
       const all = (is: (k: Kind) => boolean) => l.length > 0 && l.every((id) => { const k = this.kinds.get(id); return !!k && is(k); });
       const aside = all((k) => k.aside), goes = !!this.plan && all((k) => k.goes);
+      // The last scheduled try failed. Only an explicit Go on takes that work up again.
+      if (!aside && this.manual && continues === this.manual.turn) this.cutShort = [this.manual];
       this.now = { turn, steps: 0, notices: all((k) => k.notices), aside, goes };
       this.work.set(turn, { given: new Set(l.filter((id) => !this.kinds.get(id)?.goes)), lost: false, steps: new Map(), n: 0, of: aside ? [] : this.cutShort.map((x) => x.turn) });
       if (!aside && !goes) this.begins(turn);
@@ -91,12 +108,18 @@ export class TurnEnds {
         this.begins(turn);
       }
       const says = kind && kind !== "stopped" && kind !== "host" && n.error ? sentence(scrubCredentials(n.error.says)) : "";
-      const end: TurnEnd = { turn, at: t, kind, ...(says ? { says } : {}), ...(kind && kind !== "stopped" && n.waits ? { waits: true as const } : {}) };
+      const end: TurnEnd = { turn, agent: this.program, at: t, kind, ...(says ? { says } : {}), ...(kind && kind !== "stopped" && n.waits ? { waits: true as const } : {}) };
       const again = kind ? againOf(ev.again) : undefined;
       if (again) end.again = again;
       if (!n.aside) {
-        this.plan = again ? end : null; this.cutShort = again ? [...this.cutShort, end] : []; this.tries = 0;
-        const keep = again || kind === "host" && this.took?.turn === turn ? this.chain(turn) : new Set();
+        this.plan = again ? end : null;
+        // A retry waiting for sign-in still depends on the earlier messages. Its own
+        // messages will come back separately, just as for any other waiting turn.
+        if (again) this.cutShort = [...this.cutShort, end];
+        else if (!end.waits) this.cutShort = [];
+        this.tries = 0;
+        const recoverable = kind === "network" || kind === "overloaded" || kind === "limit";
+        const keep = again || recoverable || end.waits || kind === "host" && this.took?.turn === turn ? this.chain(turn) : new Set();
         for (const x of [...this.work.keys()]) if (!keep.has(x)) this.work.delete(x);
       } else this.work.delete(turn);
       this.now = null;
@@ -148,13 +171,19 @@ export class TurnEnds {
   lapse(): boolean { const was = !!this.plan; this.plan = null; this.cutShort = []; this.took = null; if (!this.now) this.work.clear(); return was; }
   /** The turn that goes on by itself, and when. */
   get goesOn(): (TurnEnd & { again: Again }) | null { return this.plan as (TurnEnd & { again: Again }) | null; }
+  /** Exhaustion ends the timer. Keep that work available to the button until another turn begins. */
+  get manual(): TurnEnd | null {
+    const e = this.last;
+    return e && !this.plan && (e.kind === "overloaded" || e.kind === "network" || e.kind === "limit") && this.work.has(e.turn) ? e : null;
+  }
+  get guided() { return !!this.now?.guided; }
   /** The turns cut short that nothing has gone on with yet. */
   get left(): readonly TurnEnd[] { return this.cutShort; }
   /** Whether the turn that runs is one that may go on by itself when it's cut short: its agent was given work. */
   get works(): boolean { return !!this.now && !this.now.aside && !this.now.notices; }
   /** Its provider refused this conversation twice in a row, whatever it was asked: something earlier in it sets the filter
    *  off, and will till its context is cleared. */
-  get stuck() { return this.refused > 1; }
+  get stuck() { return this.refused > 1 && !this.now?.steps; }
   /** The filter stopped its last two turns: that's the person's to look at. */
   get twice() { return this.inRow > 1; }
   /** The last turn's end, till another begins; the one's that is to go on, also with a command after it. */

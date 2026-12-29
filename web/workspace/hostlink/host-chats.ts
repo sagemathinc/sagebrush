@@ -67,7 +67,7 @@ export type Stopped = { turn: string; kind: EndKind; at: number; says: string; t
 export function stoppedOf(c: Pick<ChatSummary, "stopped" | "running"> | null | undefined): Stopped | null {
   const s = c?.stopped;
   if (!s || typeof s !== "object" || c.running || typeof s.turn !== "string") return null;
-  return { turn: s.turn, kind: isEndKind(s.kind) ? s.kind : "unknown", at: Number.isFinite(s.at) ? s.at : 0, says: sentence(s.says), twice: s.twice === true || s.stuck === true, stuck: s.stuck === true, ...(s.paused === true ? { paused: true as const } : typeof s.again === "number" && s.again > 0 && s.again < 8e15 ? { again: s.again } : {}) };
+  return { turn: s.turn, kind: isEndKind(s.kind) ? s.kind : "unknown", at: Number.isFinite(s.at) ? s.at : 0, says: sentence(s.says), twice: s.twice === true, stuck: s.stuck === true, ...(s.paused === true ? { paused: true as const } : typeof s.again === "number" && s.again > 0 && s.again < 8e15 ? { again: s.again } : {}) };
 }
 /** The chats of a host's list that this browser keeps, the latest first: 500 of them, and no more than this many characters. */
 export const LIST_KEPT = 400_000;

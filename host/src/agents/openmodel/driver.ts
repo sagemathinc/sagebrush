@@ -199,7 +199,7 @@ export function handoverOf(msgs: AgentMessage[], room = HANDOVER_MIN, tools: Map
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
 type Steer = { text: string; ids?: string[]; read?: () => void; /** the person's words */ person: boolean };
-type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** a passing notice, taken back when it's over or the turn ends */ unsay?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
+type TurnState = { retryAt?: () => number | undefined; ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** a passing notice, taken back when it's over or the turn ends */ unsay?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
 /** What a long turn used so far is logged this often, so a host killed outright loses no more than that of it. */
@@ -321,7 +321,10 @@ export class OpenModelDriver {
         // (a turn that never began frees its place when the one before it does; one that began frees it when its run
         //  has wholly unwound (below), so the next turn never overlaps it, nor its session's last write)
         if (!began) { if (before) void before.then(freeSlot, freeSlot); else freeSlot(); }
-        if (outcome === "error") emit0({ type: "turn_error", code: code ?? "open_model", message: this.scrub(String(message ?? "The model's turn failed.")).slice(0, 2000), kind: openEnd(code ?? "open_model", message) });
+        if (outcome === "error") {
+          const retryAt = t.retryAt?.();
+          emit0({ type: "turn_error", code: code ?? "open_model", message: this.scrub(String(message ?? "The model's turn failed.")).slice(0, 2000), kind: openEnd(code ?? "open_model", message), ...(retryAt ? { retryAt } : {}) });
+        }
         emit0({ type: "turn_finished", outcome });
         finish(outcome);
       },
@@ -495,6 +498,7 @@ export class OpenModelDriver {
     };
     const flush = () => { if (open) flushTo(open, true); open = null; };
     const calls = new Map<Step, { id: string; at: number }>();
+    t.retryAt = () => spec.retryAt;
     spec.onWeb = (w: WebUse) => {
       heard();
       const id = `ow${randomBytes(4).toString("hex")}`;

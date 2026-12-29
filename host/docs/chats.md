@@ -103,17 +103,24 @@ list of processes couldn't be read as the turn began, every command.
 time, reason, and a short explanation when available. Older hosts omit it.
 
 After a network failure or an overloaded provider the host tries again at most five times. The waits are about
-30 seconds, 2 minutes, 8 minutes, 20 minutes and an hour, varied by up to a fifth. After a usage limit the host
+30 seconds, 2 minutes, 8 minutes, 20 minutes and an hour, varied by up to a fifth. If the provider asks for a longer
+wait with `Retry-After`, the host waits at least that long. After a usage limit the host
 waits one to three minutes past the earliest known availability of a sign-in. A guessed reset time doesn't count.
 The host never schedules this for a refusal, lack of credit, a missing sign-in, a full conversation, a command,
 a fresh run, or a turn the person stopped. A browser acting alone doesn't schedule it either.
 
 A planned try has `again: {at, n}` in `turn_finished`, with the time in milliseconds since the epoch and the try
 number. It survives a restart. Only an automatic retry uses up a try. A message from the person starts the count
-over. Messages from other agents keep the current count and go with the unfinished work on the next try.
+over, including guidance the agent read while working. Messages from other agents keep the current count and go with the unfinished work on the next try.
 The summary shows `again` as the time, or `paused: true` while wake-ups are paused.
 A plan more than a day overdue expires. **Don't go on** sends `chat.interrupt` for that turn. Clearing the chat
 also cancels the plan. A new conversation message takes precedence and its agent hears where work stopped.
+
+When another message has already started a turn, **Don't go on** for the earlier task tells the running
+agent to leave that task alone and removes it from future retries. If all five tries fail, **Go on** still
+carries the earlier request. A missing sign-in keeps that work waiting across a restart. A forwarded message
+past its deadline is dropped. An answer to a reopened question travels with the retry only while the question
+is still open. Dismissing it or giving another answer withdraws the old one.
 
 The retry starts a new turn with a host message whose `again` names the earlier turn. The message quotes the
 original requests and recent steps and asks the agent to check what ran before repeating work. File context

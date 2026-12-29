@@ -1,3 +1,6 @@
+/** Sent as an ordinary message, including by older pages, when the person chooses Go on. */
+export const GO_ON = "Go on. Your last turn was cut short.";
+
 // Why an agent's turn ended in another way than well: one table of kinds, for the host (host/src/agents) and the page. A
 // driver names the kind by what its program or provider says in fields; else by words known to be its own; else it's
 // "unknown", with the sentence it gave. Never guessed.
@@ -96,7 +99,7 @@ export const hereEnd = (code: string, words = ""): EndKind => (code === "connect
 
 /** An open model's: the code of the error, and its words (web/agents/om/words.ts). */
 export function openEnd(code: string, words = ""): EndKind {
-  if (code === "credit_limit") return "credit";
+  if (code === "credit_limit" || code === "credit" || code === "credit_busy") return "credit";
   if (code === "key_refused") return "signin";
   if (code === "free_rate_limited") return "overloaded";
   if (code === "no_provider" || code === "batch_only") return "unknown";

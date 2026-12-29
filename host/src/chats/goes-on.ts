@@ -24,11 +24,15 @@ export type GoesOnTimes = { waits: readonly number[]; limit: number; late: numbe
 export const GOES_ON: GoesOnTimes = { waits: [30_000, 120_000, 480_000, 1_200_000, 3_600_000], limit: 60_000, late: 86_400_000, blocked: 15_000, look: 60_000 };
 const WEEK = 7 * 86_400_000 + 3_600_000;
 
-/** When a turn that ended so goes on, if it does. n: which try; free: when a sign-in for it has room again, if known.
+/** When a turn that ended so goes on, if it does. n: which try; free: earliest time allowed by Retry-After or a reported sign-in reset.
  *  (Not all at the same moment: many agents share one provider and one limit.) */
 export function planOf(kind: EndKind, n: number, free: number | null, T = GOES_ON, now = Date.now(), random = Math.random): Again | null {
   if (n > T.waits.length) return null;
-  if (kind === "overloaded" || kind === "network") return { at: Math.round(now + T.waits[n - 1] * (0.8 + 0.4 * random())), n };
+  if (kind === "overloaded" || kind === "network") {
+    const retryAt = free ?? 0;
+    if (!Number.isFinite(retryAt) || retryAt >= 8e15) return null;
+    return { at: Math.max(retryAt, Math.round(now + T.waits[n - 1] * (0.8 + 0.4 * random()))), n };
+  }
   if (kind !== "limit" || free === null || !Number.isFinite(free) || free > now + WEEK) return null;
   return { at: Math.round(Math.max(free, now) + T.limit * (1 + 2 * random())), n };
 }

@@ -10,7 +10,7 @@
 // - A new chat is made on the host by its first message: until then it's only here (a chat never written in leaves
 //   nothing on the host). Its agent, model and thinking level are chosen before it, or later.
 // - A file the agent wrote is the host's: it opens from the host's place in Files, never from this browser's files.
-import type { EndKind } from "../../workspace/agent-chat/turn-end";
+import { GO_ON, type EndKind } from "../../workspace/agent-chat/turn-end";
 import { movePane } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
@@ -1259,7 +1259,7 @@ function dialog(cls: string, title: string) {
 
 /** the ends after which its agent can simply be asked to go on; the filter isn't one (what would it go on with?), nor is
  *  what waits for a sign-in, which goes on once that's there */
-const GOES_ON = new Set<EndKind>(["limit", "credit", "overloaded", "network", "program", "host", "unknown"]), GO_ON = "Go on. Your last turn was cut short.";
+const GOES_ON = new Set<EndKind>(["limit", "credit", "overloaded", "network", "program", "host", "unknown"]);
 const clearing = new Set<string>();
 /** A chat's agent there starts afresh, after a question: what's above stays, for the person. */
 async function clear(chat: string) {
