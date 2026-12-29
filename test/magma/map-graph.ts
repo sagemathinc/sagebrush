@@ -89,3 +89,47 @@ test("a map's graph: elements of another parent, two images, no image", () => {
     "",
   ].join("\n") + "\n");
 });
+
+test("a map's graph: a type isn't a string, and a set without a known order is a domain and a codomain", () => {
+  assert.equal(magma([
+    "V := VectorSpace(Rationals(),2); f := map<{1,3} -> {V.1,V.2} | [<1,V.2>,<3,V.1>]>; f(3);",
+    "f := pmap<{V.1,V.2} -> Integers() | [<V.1,8>]>; f(V.1);",
+    "M := MatrixAlgebra(GF(5),2); f := map<{1,2} -> {M!1,M!2} | [<1,M!2>,<2,M!1>]>; f(2) eq M!1;",
+    "f := map<{\"MonStgElt\",\"a\"} -> Integers() | [<\"MonStgElt\",1>,<\"a\",2>]>; f(\"a\");",
+    "f(Type(\"a\"));",
+  ]), [
+    "(1 0)",
+    "8",
+    "true",
+    "2",
+    "",
+    ">> f(Type(\"a\"));",
+    "    ^",
+    "Runtime error in map application: Application of map failed",
+    "",
+  ].join("\n") + "\n");
+});
+
+test("a map's graph: a use makes one key, not those of the first element, of the domain or of the other pairs", () => {
+  const r = spawnSync(process.execPath, [CLI, "-c", [
+    "import _magma as m",
+    "calls = [0]",
+    "def counted(f):",
+    "    def g(*a, **k):",
+    "        calls[0] += 1",
+    "        return f(*a, **k)",
+    "    return g",
+    "m._eq, m._key = counted(m._eq), counted(m._key)",
+    "def pairs(*p): return m._seq([m.MTuple(q) for q in p])",
+    "long, short = m._seq(list(range(5000))), m._seq([0])",
+    "f = m._map('map', m._set([short, long]), m._ZZ, pairs=pairs((long, 2), (short, 1)))",
+    "f(short); calls[0] = 0; print(f(short), calls[0] < 10)",
+    "K = m.GF(5**4); S = m._set(list(m._iter(K))); one = K._magma_coerce(1)",
+    "calls[0] = 0; f = m._map('pmap', S, S, pairs=pairs((one, one))); print(f(one) == one, calls[0] < 20)",
+    "f = m._map('pmap', m._set(list(range(101))), m._ZZ, pairs=pairs(*[(i, i) for i in range(100)])); f(1); calls[0] = 0",
+    "try: f(100)",
+    "except m.MagmaError as e: print(e, calls[0] < 10)",
+  ].join("\n")], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "1 True\nTrue True\nApplication of map failed True\n");
+});
