@@ -275,7 +275,6 @@ export type SpaceHost = {
   unsaved: () => boolean;
   /** The last selection written now, not a moment later; whether everything here is then in the file. */
   leave: () => Promise<boolean>;
-  copy: () => string;
   dispose: () => Promise<void>;
 };
 
@@ -454,7 +453,6 @@ export function mountSpace(ws: SpaceFiles, path: string, el: HTMLElement, own?: 
       await writePicked();
       return !writing && !picked && !viewUnsaved();
     },
-    copy: () => text,
     dispose: async () => {
       alive = false;
       clearTimeout(timer);

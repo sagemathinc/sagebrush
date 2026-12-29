@@ -30,7 +30,6 @@ import { unsentSaid, wordsFor } from "./unsent";
 import { hasHostLinks, letGoOfHosts, onNotAdmitted, ourHosts } from "./host-live";
 import { draftOf, editor } from "./state";
 import { session, state } from "./session";
-import { uiNext } from "./ui-flag";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 /** Which chat and answers this tab had words in as the page noticed, and whose they are: for the notice, which reads the
@@ -68,7 +67,7 @@ function sideNow(news = false) {
 /** It has been read. */
 export function sideRead() {
   schedule();
-  if (uiNext()) sideNow();
+  sideNow();
 }
 /** Ask the site who is signed in, unless it was asked `ms` ago or less; what is new is read as the page's start reads it. */
 async function ask(ms: number, behind = false) {
@@ -202,8 +201,8 @@ function retry() {
   else if (side.shows() !== undefined) void ask(0, true);
 }
 /** Something of an account's is out of sight here: the computers and their chats, or the notes and the board for all its
- *  agents, which this browser has with no computer paired too. (Never on the old page.) */
-const hidden = (): Hid => (!uiNext() || !copyHidden() ? "" : inDoubt() ? "asked" : "out");
+ *  agents, which this browser has with no computer paired too. */
+const hidden = (): Hid => (!copyHidden() ? "" : inDoubt() ? "asked" : "out");
 /** Who is signed in here has changed, in this tab or another. */
 function follow() {
   // (a sign-out chosen here forgets the computers itself, and loads the page: a moment later it's known to be one)
@@ -229,9 +228,7 @@ function follow() {
 /** Watched from here on; `place`: the account's in the side, read as the page's start reads it. */
 export function watchSignedOut(place: typeof side) {
   side = place;
-  addEventListener("online", () => { if (againT !== undefined) retry(); else if (uiNext()) void ask(SOON_MS); });
-  // (the old page only has its account's place read again, while that has no answer)
-  if (!uiNext()) return;
+  addEventListener("online", () => { if (againT !== undefined) retry(); else void ask(SOON_MS); });
   hid = hidden();
   if (!hid) text.set([]);
   draw(); schedule();

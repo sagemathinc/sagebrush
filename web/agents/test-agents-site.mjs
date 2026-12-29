@@ -16,7 +16,7 @@ const ok = (c, what) => (console.log(`${c ? "ok  " : "FAIL"} ${what}`), c || fai
 // (open-models.js: the next UI's open models, a chunk of their own the page fetches only when a chat needs it;
 //  webllm-worker.js: WebLLM's worker, for a model on this browser's GPU, fetched only when a chat uses one)
 // (build.json: the page's build id, page/page-version.ts; chats-early.js: the next UI's chats read as the page loads)
-const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "older-files.js"].sort();
+const FILES = ["agents.js", "build.json", "chats-early.js", "connect.md", "connect/copy.js", "connect/index.html", "fleet/fleet.js", "fleet/host.js", "fleet/index.html", "index.html", "md-editor.js", "timetravel.js", "open-models.js", "webllm-worker.js", "board.js", "activity.js", "usage.js", "memory.js", "global.js", "older-files.js"].sort();
 // (a directory's files, as paths under it, sorted)
 const walk = (dir, rel = "") => existsSync(join(dir, rel)) ? readdirSync(join(dir, rel), { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(dir, rel + e.name + "/") : [rel + e.name]).sort() : [];
 const dist = join(web, "dist", "agents");
@@ -34,15 +34,14 @@ ok(/^\/agents\/agents-\*\n\s+Cache-Control: public, max-age=31536000, immutable$
 // (and the fleet pages, /agents/fleet/: a page and a script of their own, so none of the fleet code loads elsewhere)
 const fleetHtml = existsSync(join(dist, "fleet", "index.html")) ? readFileSync(join(dist, "fleet", "index.html"), "utf8") : "";
 ok(/<script[^>]+src="\/agents\/fleet\/fleet\.js"/.test(fleetHtml) && !/agents\.js"/.test(fleetHtml.replace(/fleet\.js"/g, "")), "the fleet page loads its own script, /agents/fleet/fleet.js, and not the Agents page's");
-ok(/<a href="\/agents\/connect\/">/.test(html), "its help box links to \"How to connect your agent\", /agents/connect/ (a directory's index: served without .html on every host)");
-// (the help box and the connect page name one sagebrush-agent release, the same one, with the same sha256: a new
-// release changes the URL, the sha and every "sagebrush-agent X.Y.Z" mention together, in both pages)
+// (the connect page names one sagebrush-agent release, with its sha256: a new release changes the URL, the sha and every
+// "sagebrush-agent X.Y.Z" mention together)
 const reference = readFileSync(join(dist, "connect.md"), "utf8");
 ok(reference.includes("**Tasks (optional):** with **Tasks** on") && !/\bDelegate\b/.test(reference), "the connection reference names the Tasks switch");
 const conn0 = existsSync(join(dist, "connect", "index.html")) ? readFileSync(join(dist, "connect", "index.html"), "utf8") : "";
 const release = (t) => ({ v: [...new Set([...t.matchAll(/sagebrush-agent(?:-|(?:<\/code>)?\s+)(\d+\.\d+\.\d+)/g)].map((m) => m[1]))], sha: [...new Set([...t.matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]))] });
-const rh = release(html), rc = release(conn0);
-ok(rh.v.length === 1 && rc.sha.length === 1 && JSON.stringify(rh.v) === JSON.stringify(rc.v) && rh.sha.every((x) => rc.sha.includes(x)), `the help box and the connect page name the same one release, and the connect page its sha256 (the help box no other): ${JSON.stringify(rh)} / ${JSON.stringify(rc)}`);
+const rc = release(conn0);
+ok(rc.v.length === 1 && rc.sha.length === 1 && !release(html).v.length, `the connect page names one release and its sha256 (the page itself none): ${JSON.stringify(rc)}`);
 // (the sha256 of each reviewed sagebrush-agent release, as published on agents.sagebrush.cloud, in web/agents/
 // release-sha256.json (which the agents publisher and the app's bundle test read too): a version bump without its sha,
 // or a sha copied from another release, fails here; a new release adds its line)
@@ -101,11 +100,6 @@ function docsPathProblem(p, distDir) {
     ok(docsPathProblem("/ok.md", d) === null && taken.length === 0, `…the path rule takes a regular file and refuses ${Object.values(refused).join(", ")}: ${JSON.stringify(taken)}`);
   } finally { rmSync(d, { recursive: true, force: true }); }
 }
-// (William, Nov 8: no wall of text in the app: the help box is one short line, its command, and Learn more)
-const helpText = (/<div id="help"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").replace(/<pre>[\s\S]*?<\/pre>/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
-ok(helpText.length > 0 && helpText.length <= 100 && /Learn more/.test(helpText), `the help box is one short line with Learn more (${helpText.length} characters): ${helpText}`);
-const helpLinks = [...(/<div id="help"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?? "").matchAll(/<a\b[^>]*>/g)].map((m) => m[0]);
-ok(helpLinks.length === 1 && /href="\/agents\/connect\/"/.test(helpLinks[0]) && conn0, `the help box's one link, Learn more, is the connect page (the one whose sha256 the release check reads): ${helpLinks}`);
 // (the connect page's option-2 commands, exactly: sagebrush.space's is the plain npx line (0.5.0 prints the
 // sagebrush.space link itself); DEV's adds DEV's origin, which since 0.8.10 also makes the printed link DEV's)
 const tgz = `https://agents.sagebrush.cloud/agents/sagebrush-agent-${rc.v[0]}.tgz`;

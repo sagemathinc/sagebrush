@@ -1,5 +1,5 @@
 // The Agents page (web/agents/page.ts): the header's agent status, and its popover.
-import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
+import { stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
 import { linuxAsked } from "./linux-may";
 import { linuxInvitation, linuxWords } from "./by-invitation";
@@ -13,7 +13,6 @@ import { noAgent } from "./no-agent";
 import { sayPlace } from "./say";
 import { agentName, current, live } from "./session";
 import { LINUX_PROTO, linuxMoves, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
-import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). `rest`: words still
  *  to come after the name, whose room is kept, so nothing moves as they do (`late`: hardly to come now, so no gap for
@@ -63,16 +62,14 @@ const inTab = (id: string) => linuxFor(id) && !hostAgents?.has(id) && !hostAgent
 export function renderHeader() {
   const who = $("#who");
   // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
-  //  chooser, so the page's own Connect, "Use your own Claude" and the composer's not-connected row aren't shown (B4),
+  //  chooser, so the page's own Connect and the composer's not-connected row aren't shown (B4),
   //  but as it says that the agent can't be used now (after a sign-out that failed, say))
   if (LINUX_PROTO) {
-    $("#howto").hidden = true; $("#connect").hidden = true;
     if (!goneHere(current())) $("#send-hint").hidden = true;
     linuxClaude?.showChat(inTab(current().id) ? current().id : null);
   }
-  // (the next UI: no classic "Use your own Claude" or "Connect Claude" in the header (the prototype's B4); Connect is the
-  //  status's popover's, below, or the chooser's "on your computer")
-  if (uiNext()) { $("#howto").hidden = true; $("#help").hidden = true; $("#connect").hidden = true; }
+  // (Connect is the status's popover's, below, or the chooser's "on your computer")
+  $("#connect").hidden = true;
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
@@ -110,11 +107,10 @@ export function renderHeader() {
   for (const el of document.querySelectorAll<HTMLElement>("#editor [data-placeholder]")) el.dataset.placeholder = words;
   placeholderTo?.(words);
   $("#attach-hint").textContent = ATTACH_COPY.help + (live() && pairing?.hello?.features?.includes("workspace.image") ? " " + ATTACH_COPY.sees(agentName()) : "");
-  $("#attach-add").title = uiNext() ? "Attach files, and what the agent may use" : $("#attach-hint").textContent!;
+  $("#attach-add").title = "Attach files, and what the agent may use";
   $("#connect").textContent = live() ? "Connected" : "Connect Claude";
-  // (the next UI: "Stop", the agent in its tooltip; the classic page: "Stop <agent>")
-  if (uiNext()) { $("#stop").textContent = "Stop"; $("#stop").title = stopTitle(agentName()); }
-  else $("#stop").textContent = stopLabel(agentName());
+  // ("Stop", the agent in its tooltip)
+  $("#stop").textContent = "Stop"; $("#stop").title = stopTitle(agentName());
   $("#connect").toggleAttribute("disabled", live());
   $("#who-info").innerHTML = waits
     ? keptWhere()
@@ -130,14 +126,14 @@ export function renderHeader() {
     ? `Nobody answers in this chat yet. ${keptWhere()}`
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
-    : uiNext() && hostsOffered()
+    : hostsOffered()
     ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Add a host to use your own Claude Code or Codex."} ${keptWhere()}`
-    : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
+    : `This chat is a <b>scripted</b> demo. ${keptWhere()}`;
   // (an empty chat has these words itself, page/no-agent.ts)
   if (!waits && (goneHere(current()) || (noAgent(current()) && current().entries.length)) && linuxInvitation()) $("#who-info").append(linuxWords("p"));
-  // (the next UI: the header's Connect, in the popover; the page's own Connect dialog, as the button opened it)
+  // (the header's Connect, in the popover; the page's own Connect dialog, as the button opened it)
   //  (a way to a host, where the page offers one, is hosts.ts's, put first)
-  if (uiNext() && !live()) {
+  if (!live()) {
     const p = Object.assign(document.createElement("p"), { className: "who-connect" });
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: "Connect sagebrush-agent…", title: "For an agent you run in a terminal on this device" });
     b.onclick = () => { $("#who-info").hidden = true; $("#who").setAttribute("aria-expanded", "false"); $("#who").focus(); $("#connect").click(); };

@@ -18,7 +18,6 @@
 // - the Files list stays where it's scrolled to when a place that was away is back;
 // - a 3D view under the same head as any file; a whiteboard's own bar without the site's name or "Untitled" for one;
 // - a PDF drawn in the pane, a newer version of it in place of the old one once it's drawn.
-// The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
 import { spawn } from "node:child_process";
@@ -756,7 +755,7 @@ try {
   await shut("words.md"); await parts(true); await size(960); await look("code.py"); await look("words.md");
   const inSight = () => ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), bs = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth); return { w: r.width, h: r.height, over: h.scrollWidth - h.clientWidth, n: bs.length, hidden: bs.filter((b) => { const q = b.getBoundingClientRect(); return q.left < r.left || q.right > r.right || !b.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }).map((b) => b.textContent) }; })()`);
   const h0 = await inSight(); await edit(); const h1 = await inSight(); await shot("head-narrow");
-  ok("FV-head-narrow", h1.w < 400 && h0.n >= 3 && h1.n >= 5 && !h0.hidden.length && !h1.hidden.length && h1.over <= 0 && h1.h === h0.h && h1.n === 6, "a narrow pane beside the chat: every button of the file's head in sight, read and edited", { h0, h1 });
+  ok("FV-head-narrow", h1.w < 400 && h0.n >= 3 && h1.n >= 5 && !h0.hidden.length && !h1.hidden.length && h1.over <= 0 && h1.h === h0.h && h1.n === 7, "a narrow pane beside the chat: every button of the file's head in sight, read and edited", { h0, h1 });
   await parts(false); await size(1440); await look("code.py");
 
   // (a picture that's in the text itself; one pasted whose name has a colon; one changed there since: told, or at Reload)
@@ -817,10 +816,7 @@ try {
   await look("off.md"); if (!(await ev(`!!${shown}.querySelector('.mb-edit textarea')`))) await edit(".mb-edit textarea");
   ok("FV-md-off", await ev(`!!${shown}.querySelector('.mb-edit textarea') && !${shown}.querySelector('.me') && ${plain}.hidden`), "?editor=plain: a file's plain editor too");
 
-  // ---- the classic UI: its pane head as it was
-  await fresh(1440, "&ui=classic");
-  ok("FV-classic", (await ev(`document.body.classList.contains('ui-next')`)) === false, "the classic UI is the one shown");
-  ok("FV-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  ok("FV-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

@@ -10,13 +10,11 @@ import type { mountDelegate } from "../delegate-ui";
 import type { Host } from "./pane";
 import { linuxGiven, linuxMayNow } from "../../workspace/linux-may";
 import { signingOut } from "../../workspace/hostlink/sign-out";
-import { uiNext } from "./ui-flag";
 
 // (Claude and Codex in the browser (page/linux.ts, linux-frame.ts), known before anything renders: where this page has
 //  a Linux origin to frame (workspace/linux-origin.ts) and the site lets this account use them (workspace/linux-may.ts:
-//  its last answer here; page.ts sets it as the site answers). The classic page has them only on a loopback page given a
-//  Linux origin)
-export let LINUX_PROTO = uiNext() ? linuxMayNow() : linuxGiven();
+//  its last answer here; page.ts sets it as the site answers).)
+export let LINUX_PROTO = linuxMayNow();
 export function setLinuxProto(v: boolean) { LINUX_PROTO = v; }
 /** Set from a click on Sign out (or a word of one from another tab) till the site has said yes again (page/linux-may.ts). */
 export let linuxHeld = false;
@@ -55,8 +53,8 @@ type LinuxAgents = {
   giveUp(chat: string): void;
 };
 export let linuxClaude: LinuxAgents | null = null;
-// (an agent that runs in this page for some chats (the next UI's open models, page/open-models.ts): a chat it has goes
-//  to it whatever else is connected; registered by its module as the page starts, none in the classic UI)
+// (an agent that runs in this page for some chats (the page's open models, page/open-models.ts): a chat it has goes
+//  to it whatever else is connected; registered by its module as the page starts)
 export type PageAgent = {
   has(chat: string): boolean;
   /** the chat's agent's name for its turns ("Qwen3.5-9B · OpenRouter in browser") */
@@ -71,8 +69,8 @@ export type PageAgent = {
 };
 type OpenFile = { address: string; shown?: boolean };
 export let pageAgent: PageAgent | null = null;
-// (the chats on the person's paired hosts (the next UI, page/host-agents.ts): kept and run there, shown as this browser's
-//  own are; registered by its module as the page starts, null in the classic UI)
+// (the chats on the person's paired hosts (page/host-agents.ts): kept and run there, shown as this browser's
+//  own are; registered by its module as the page starts)
 export type HostAgents = {
   /** a chat on a host, by its id */
   thread(id: string): import("../../workspace/agent-chat/events").Thread | null;
@@ -107,6 +105,9 @@ export type HostAgents = {
   lost(id: string): string | null;
   /** the computer a chat is on, by its id, with its name and its agent's as that computer lists it */
   about(id: string): { host: string; title: string; agent: string } | null;
+  /** the agent that changed a host's file (its path from the home folder) just now, as the one chat that did says, once for
+   *  each change; null: none did, or more than one */
+  wrote(host: string, path: string): import("../../workspace/author").Author | null;
   /** whether what this browser kept of a host's chat is still being read */
   keptUnread(id: string): boolean;
   /** a chat as this browser has it now (asks nothing of its host) */

@@ -36,7 +36,6 @@ import { current, state } from "./session";
 import { addMarker } from "./sidebar";
 import { demoStill, editor, linuxClaude, linuxOf, linuxOpen, pageAgent, pendingFirst, setLinuxClaude, setPendingFirst, workspace } from "./state";
 import { changeOpenModel, hasOpenModel, linuxCloudHere, runCellsHere, stopOpenModel } from "./open-models";
-import { uiNext } from "./ui-flag";
 import { PI_MARK, PI_TITLE } from "../../workspace/agent-chat/pi-mark";
 import type { Thread } from "../../workspace/agent-chat/events";
 
@@ -63,7 +62,7 @@ import type { Thread } from "../../workspace/agent-chat/events";
 //   - nothing else: no workspace verbs (the prototype's workspace_*), no host terminal, no keys, no Cloud writes.
 const NAMES: Record<string, string> = { "agent:claude-in-browser": "Claude in your browser", "agent:codex-in-browser": "Codex in your browser" };
 // (what the message box's + has of it, for the agents given it)
-hooks.mayUse.push({ label: "Memory and board in this chat", shows: (chat) => uiNext() && !!linuxOf(chat), on: chatMemory, set: setChatMemory });
+hooks.mayUse.push({ label: "Memory and board in this chat", shows: (chat) => !!linuxOf(chat), on: chatMemory, set: setChatMemory });
 // (another chat shown, by Back say, while the chooser is open: it says "this chat", so it goes with the chat it was for)
 hooks.headerRender.push((t) => linuxClaude?.chooserFor(t.id));
 // (each chat's revisions read, by its agent: a change only on a version it read, a read in one turn serving the next)
@@ -145,7 +144,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff, ...(uiNext() ? { claim: claimLinux, dropped: dropLinux, elsewhere: terminalElsewhere } : {}) }));
+    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, icon: terminalIcon, grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff, claim: claimLinux, dropped: dropLinux, elsewhere: terminalElsewhere }));
     // (My files turned on, or off, while Linux runs: said to it, once each, also where it's offered again after a no)
     if (cloudWas === null) onMyFiles(() => { if (cloud.on() !== cloudWas) { cloudWas = !cloudWas; linuxClaude?.regrant(); } });
     cloudWas = cloud.on();
@@ -217,8 +216,8 @@ export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
   const history = thread.entries.some((e) => e.kind === "turn");
   let carry: boolean | null = null;
   const asked = linuxClaude.choose(chat, { history, carry: (on) => { carry = on; } });
-  // (the next UI: "Open model" beside Claude and Codex in the chooser: it closes it, and the open models' picker opens)
-  const open = uiNext() ? offerOpenModelIn() : { wanted: false };
+  // ("Open model" beside Claude and Codex in the chooser: it closes it, and the open models' picker opens)
+  const open = offerOpenModelIn();
   const got = await asked;
   if (open.wanted) { await chooseOpenModelIn(thread, sendAfter); return true; }
   // (from an open model back to Claude or Codex (William, Dec 20: "no way to switch back"): the open model goes, and a

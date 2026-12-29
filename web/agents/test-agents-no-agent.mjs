@@ -21,7 +21,7 @@ const B = await browser({ args: ["--host-resolver-rules=MAP *.localhost 127.0.0.
 try {
   const P = await B.tab();
   errors = async () => P.errors;
-  const go = async (q, at = origin) => { await P.navigate(`${at}/agents/${q}`); await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.body.classList.contains("ui-next") === !${/ui=classic/.test(q)} && !document.querySelector("#first-note")?.checkVisibility()`); };
+  const go = async (q, at = origin) => { await P.navigate(`${at}/agents/${q}`); await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && !document.querySelector("#first-note")?.checkVisibility()`); };
   const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
   const text = (q) => P.ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); return e && e.getClientRects().length ? e.innerText.replace(/\\s+/g, " ").trim() : ""; })()`);
   const press = async (q) => {
@@ -200,8 +200,6 @@ try {
   await P.ev(`(localStorage.setItem("sb-agent-demo", "1"), true)`);
   await go("?ui=next&new&speed=20", `http://site.localhost:${port}`);
   ok(!(await answers()) && (await P.composer()) === "What can you do?", "asked for on any other address: it doesn't");
-  await go("?ui=classic&new");
-  ok(await answers(), "the old page: it answers, as before");
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
 } catch (e) {
   ok(false, "stopped", [String(e?.stack ?? e).slice(0, 300), await errors?.()]);

@@ -37,7 +37,7 @@ try {
   };
 
   // ======================================================================== #1615: the draft, by chat
-  await P.navigate(`${site}/agents/?ui=old`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   await P.draft("draft in chat one");
   // (reloaded at once: within the 300 ms the draft waits to be written, so it is the page's leaving that keeps it)
   await P.reload();
@@ -52,12 +52,11 @@ try {
   await chat(0);
   ok((await P.composer()) === "second draft", "D2: and in the second chat, its own", await P.composer());
 
-  // (to Files and back, as the person goes: the chat list's Files…, then the Agents page again)
-  await P.ev(`(document.querySelector('#files-big').click(), true)`);
-  for (const t = Date.now(); (await P.ev(`location.pathname`).catch(() => "")) !== "/" && Date.now() - t < 15000; ) await sleep(100);
-  ok((await P.ev(`location.pathname`).catch(() => "")) === "/", "D3: Files… left the Agents page");
-  await P.navigate(`${site}/agents/?ui=old`);
-  ok((await P.composer()) === "second draft", "D3: back from Files, the chat shown has its draft", await P.composer());
+  // (to another page of the site and back)
+  await P.send("Page.navigate", { url: `${site}/agents/connect/` });
+  await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
+  ok((await P.composer()) === "second draft", "D3: back from another page, the chat shown has its draft", await P.composer());
   await chat(1);
   ok((await P.composer()) === "draft in chat one", "D3: and the other chat has its own", await P.composer());
 
@@ -84,6 +83,8 @@ try {
   //  1 MiB: the page's 300 ms timers held (the test's, never fired, with a handle as a timer has), so all are written
   //  only when the page is left; the composer's chat keeps its own, the correctness review's SEC case)
   const d6 = async (ui) => {
+    // (in the plain box: the Markdown editor, fetched at the first press, may take its place between two of the lines below)
+    await P.navigate(`${site}/agents/?chat&speed=20&editor=plain`);
     const next = await P.ev(`!!localStorage.getItem('sagebrush-agents-index-v1')`), [of, fit, limit] = next ? [20, 17, 1048576] : [10, 8, 524288];
     await P.ev(`(() => { const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 300 ? -1 : st(f, ms, ...a)); return true; })()`);
     const big = "x".repeat(60000);
@@ -149,8 +150,7 @@ try {
   await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
   await clearDatabases(P.send, site);
   await P.ev(`(localStorage.clear(), sessionStorage.clear())`);
-  // (the classic page's record, whichever UI the build has on)
-  await P.navigate(`${site}/agents/?ui=classic`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   await P.until(`document.querySelectorAll('#threads .thread').length === 1`);
   await P.draft("in the first chat");
   await sleep(800);
@@ -159,14 +159,14 @@ try {
   await P.until(`document.querySelectorAll('#threads .thread').length === 2`);
   await P.draft("in the new chat");
   const ran = await P.ev(`(() => { const f = __held.filter(Boolean).at(-1); f?.(); return !!f; })()`);
-  const d8 = await P.ev(`(() => { const v = JSON.parse(localStorage.getItem('sagebrush-agents-preview-v1') ?? '{}'); return { current: v.current, ids: v.threads?.map((t) => t.id) }; })()`);
+  const d8 = await P.ev(`window.__sbChatStore.flush().then(() => window.__sbChatStore.read()).then((v) => ({ current: v.current, ids: v.threads.map((t) => t.id) }))`);
   ok(ran && d8.ids?.length === 2 && d8.current === d8.ids[1], "D8: the new chat, added to the stored chats with its draft, is stored as the one shown", d8);
   await P.reload();
 
   // ======================================================================== #1617: Saving… only while a change is saved
   // (from a page of no chats: the pairing link's dialog, as a first visit shows it)
   await P.ev(`(localStorage.clear(), sessionStorage.clear(), true)`);
-  await P.navigate(`${site}/agents/?ui=old&pair=123-456&port=${H.port}`);
+  await P.navigate(`${site}/agents/?pair=123-456&port=${H.port}`);
   await P.until(`[...document.querySelectorAll('.sbag-dlg button')].some((b) => b.textContent === 'Connect')`, 30000);
   await P.ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Connect').click()`);
   await P.until(`[...document.querySelectorAll('.sbag-box h2')].some((h) => h.textContent === 'Allow this agent?')`, 30000);
@@ -239,8 +239,8 @@ try {
   made = await H.call("workspace.create", { path: "/qa.py", content: { text: "print(1)\n" } });
   ok(!made.error, "the agent wrote /qa.py", made.error);
   show("t-py", "/qa.py", "code");
-  await P.until(`!!document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle:not([hidden])') && ${LINE} === 'Saved'`, 30000);
-  await P.ev(`(document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle').click(), true)`);
+  await P.until(`!!document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle:not(.place-copy, .place-reload, [hidden])') && ${LINE} === 'Saved'`, 30000);
+  await P.ev(`(document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle:not(.place-copy, .place-reload, [hidden])').click(), true)`);
   await P.until(`!!document.querySelector('#artifacts .pane-host:not([hidden]) textarea.code-edit')`);
   await P.ev(watch);
   await P.ev(`(document.querySelector('#artifacts .pane-host:not([hidden]) textarea.code-edit').focus(), true)`);
@@ -255,14 +255,14 @@ try {
   made = await H.call("workspace.create", { path: "/mandel.py", content: { text: "def f(z):\n    return z * z + 1  # step\n# <img src=x onerror=\"window.__xss = 1\">\n" } });
   ok(!made.error, "the agent wrote /mandel.py", made.error);
   show("t-mandel", "/mandel.py", "code");
-  await P.until(`document.querySelector('${HOST} .file-path')?.textContent.startsWith('/mandel.py') && !!document.querySelector('${HOST} pre.code-view .hk')`, 30000);
-  const v = await P.ev(`(() => { const h = document.querySelector('${HOST}'), b = h.querySelector('.mode-toggle'); return { text: h.querySelector('pre.code-view').textContent, kw: [...h.querySelectorAll('pre.code-view .hk')].map((e) => e.textContent), comment: h.querySelector('pre.code-view .hc')?.textContent, ta: !!h.querySelector('textarea'), label: b.textContent, img: !!h.querySelector('img'), xss: !!window.__xss }; })()`);
+  await P.until(`document.querySelector('${HOST} .place-copy')?.title.endsWith(':/mandel.py') && !!document.querySelector('${HOST} pre.code-view .hk')`, 30000);
+  const v = await P.ev(`(() => { const h = document.querySelector('${HOST}'), b = h.querySelector('.mode-toggle:not(.place-copy, .place-reload, [hidden])'); return { text: h.querySelector('pre.code-view').textContent, kw: [...h.querySelectorAll('pre.code-view .hk')].map((e) => e.textContent), comment: h.querySelector('pre.code-view .hc')?.textContent, ta: !!h.querySelector('textarea'), label: b.textContent, img: !!h.querySelector('img'), xss: !!window.__xss }; })()`);
   ok(v.text === "def f(z):\n    return z * z + 1  # step\n# <img src=x onerror=\"window.__xss = 1\">\n" && v.kw.includes("def") && v.kw.includes("return") && v.comment === "# step", "C1: a .py artifact is shown in colour (keywords, comment), its text exactly", v);
   ok(!v.ta && v.label === "✎ Edit", "C1: read only (no field), with ✎ Edit", v);
   ok(!v.img && !v.xss, "C1: markup in the file is text, never an element (no <img>, its onerror never runs)", v);
-  await P.ev(`(document.querySelector('${HOST} .mode-toggle').click(), true)`);
+  await P.ev(`(document.querySelector('${HOST} .mode-toggle:not(.place-copy, .place-reload, [hidden])').click(), true)`);
   await P.until(`!!document.querySelector('${HOST} textarea.code-edit')`);
-  const e = await P.ev(`(() => { const h = document.querySelector('${HOST}'), ta = h.querySelector('textarea.code-edit'), hl = h.querySelector('pre.code-hl'), b = h.querySelector('.mode-toggle'), r1 = ta.getBoundingClientRect(), r2 = hl.getBoundingClientRect(), s1 = getComputedStyle(ta), s2 = getComputedStyle(hl);
+  const e = await P.ev(`(() => { const h = document.querySelector('${HOST}'), ta = h.querySelector('textarea.code-edit'), hl = h.querySelector('pre.code-hl'), b = h.querySelector('.mode-toggle:not(.place-copy, .place-reload, [hidden])'), r1 = ta.getBoundingClientRect(), r2 = hl.getBoundingClientRect(), s1 = getComputedStyle(ta), s2 = getComputedStyle(hl);
     return { value: ta.value, focused: document.activeElement === ta, hlKw: [...hl.querySelectorAll('.hk')].map((x) => x.textContent), label: b.textContent, same: r1.left === r2.left && r1.top === r2.top && s1.font === s2.font && s1.paddingLeft === s2.paddingLeft && s1.paddingTop === s2.paddingTop && s1.lineHeight === s2.lineHeight, color: s1.color,
       d: [r1.left, r2.left, r1.top, r2.top, s1.font, s2.font, s1.paddingLeft, s2.paddingLeft, s1.paddingTop, s2.paddingTop, s1.lineHeight, s2.lineHeight] }; })()`);
   ok(e.value === "def f(z):\n    return z * z + 1  # step\n# <img src=x onerror=\"window.__xss = 1\">\n" && e.focused && e.label === "View", "C2: ✎ Edit makes it a field, with its text, focused; the switch says View", e);
@@ -273,7 +273,7 @@ try {
   const r = await H.call("workspace.read", { path: "/mandel.py" });
   ok(JSON.stringify(r.result ?? r).includes("while True:"), "C2: typed text is saved to the file", r);
   ok(await P.ev(`[...document.querySelectorAll('${HOST} pre.code-hl .hk')].some((x) => x.textContent === 'while')`), "C2: and coloured as it is typed (the new keyword)");
-  await P.ev(`(document.querySelector('${HOST} .mode-toggle').click(), true)`);
+  await P.ev(`(document.querySelector('${HOST} .mode-toggle:not(.place-copy, .place-reload, [hidden])').click(), true)`);
   const back = await P.ev(`(() => { const h = document.querySelector('${HOST}'); return { ta: !!h.querySelector('textarea'), text: h.querySelector('pre.code-view')?.textContent ?? null }; })()`);
   ok(!back.ta && back.text?.endsWith("while True:\n"), "C3: View again shows the text as edited, read only", back);
   // (the one remembered is /qa.py's, left in Edit above (S2); /mandel.py, left in View, isn't)
@@ -281,32 +281,11 @@ try {
   ok(Array.isArray(modes) && modes.length === 1, "C3: left in View, this file isn't remembered (View is the default); the one left in Edit is", modes);
 
   // ======================================================================== #1614: Open, at the head's right
-  // (the next UI has ⇱ there instead: the file in Home, at full width. The classic page's Open is in test-agents-artifacts too)
-  if (await P.ev(`!!document.querySelector('#artifacts .pane-head #to-home')`)) {
+  // (⇱: the file in Home, at full width)
+  {
     const o = await P.ev(`(() => { const head = document.querySelector('#artifacts .pane-head'), [ra, rt, rc] = ['#to-home', '.tabs', '#close'].map((q) => head.querySelector(q).getBoundingClientRect());
       return { title: head.querySelector('#to-home').title, seen: head.querySelector('#to-home').checkVisibility(), right: ra.left >= rt.right && ra.right <= rc.left, row: Math.abs((ra.top + ra.bottom) / 2 - (rc.top + rc.bottom) / 2) < 3, links: document.querySelectorAll('#artifacts .pane-head a, ${HOST} .file-path a').length }; })()`);
-    ok(o.seen && /^Open in Home/.test(o.title) && o.right && o.row && !o.links, "O1 (next UI): ⇱, to open the file in Home, at the head's right, after the tabs, in the row of Close, and no other way there", o);
-  } else {
-    const o = await P.ev(`(() => { const a = document.querySelector('#artifacts .pane-head a.open-full'), head = document.querySelector('#artifacts .pane-head'), tabs = head.querySelector('.tabs'), close = head.querySelector('#close');
-      const ra = a.getBoundingClientRect(), rt = tabs.getBoundingClientRect(), rc = close.getBoundingClientRect();
-      return { hidden: a.hidden, href: a.getAttribute('href'), target: a.target, rel: a.rel, text: a.textContent, right: ra.left >= rt.right && ra.right <= rc.left, row: Math.abs((ra.top + ra.bottom) / 2 - (rc.top + rc.bottom) / 2) < 3, inBody: !!document.querySelector('${HOST} .file-path a') }; })()`);
-    const st = await H.call("workspace.stat", { path: "/mandel.py" }).catch(() => null);
-    ok(!o.hidden && /^\/\?code=[0-9a-f]+$/.test(o.href ?? "") && o.target === "_blank" && /noopener/.test(o.rel) && /^Open/.test(o.text), "O1: the head has Open, the code file's own page (/?code=<its id>), in a new tab", { o, st });
-    // (exactly the file's own page, as the workspace's stat names it to the agent, not only an address of that shape)
-    const entryOf = (r) => r?.result?.entry ?? r?.entry ?? r?.result ?? r;
-    const pageOf = (e) => { try { const u = new URL(e.url); return u.pathname + u.search; } catch { return null; } };
-    const codeEntry = entryOf(st);
-    ok(!!pageOf(codeEntry) && o.href === pageOf(codeEntry), "O1: Open is exactly this file's page, as the workspace names it", { href: o.href, entry: codeEntry });
-    ok(o.right && o.row, "O1: at the head's right, after the tabs, in the row of Copy and Close", o);
-    ok(!o.inBody, "O1: the small text link under the head is gone (one way, the head's)", o);
-    await P.ev(`([...document.querySelectorAll('#artifacts .pane-head [data-tab]')].find((t) => /qa\.ipynb/.test(t.textContent)).click(), true)`);
-    await P.until(`(document.querySelector('#artifacts .pane-head a.open-full:not([hidden])')?.getAttribute('href') ?? '').startsWith('/?nb=')`, 10000).catch(() => {});
-    const onb = await P.ev(`document.querySelector('#artifacts .pane-head a.open-full:not([hidden])')?.getAttribute('href') ?? null`);
-    ok((onb ?? "").startsWith("/?nb="), "O2: on the notebook's tab, Open is the notebook's page (/?nb=<its id>)", onb);
-    const nbEntry = entryOf(await H.call("workspace.stat", { path: "/qa.ipynb" }).catch(() => null));
-    ok(!!pageOf(nbEntry) && onb === pageOf(nbEntry), "O2: exactly this notebook's page, as the workspace names it", { onb, entry: nbEntry });
-    const page = await P.ev(`fetch(${"document.querySelector('#artifacts .pane-head a.open-full').getAttribute('href')"}).then((r) => r.status)`);
-    ok(page === 200, "O2: that address answers 200", page);
+    ok(o.seen && /^Open in Home/.test(o.title) && o.right && o.row && !o.links, "O1: ⇱, to open the file in Home, at the head's right, after the tabs, in the row of Close, and no other way there", o);
   }
   // ======================================================================== R1: the resize watcher goes with the editor
   const before = await P.ev(`({ live: window.__codeWatchers.live.size, made: window.__codeWatchers.made })`);
@@ -314,16 +293,16 @@ try {
   await P.until(`!document.body.classList.contains('has-artifact')`, 15000).catch(() => {});
   const after = await P.ev(`({ live: window.__codeWatchers.live.size, made: window.__codeWatchers.made, open: document.body.classList.contains('has-artifact') })`);
   ok(before.made >= 1 && before.live >= 1 && !after.open && after.live === 0, "R1: the code editors' resize watchers are let go when the pane closes (none left watching)", { before, after });
-  // ======================================================================== D6 in the next UI, from no chats
+  // ======================================================================== D6, from no chats
   await P.send("Page.navigate", { url: `${site}/agents/connect/` });
   await P.until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
   await clearDatabases(P.send, site);
   await P.ev(`(localStorage.clear(), sessionStorage.clear())`);
-  await P.navigate(`${site}/agents/?ui=next&chat`);
+  await P.navigate(`${site}/agents/?chat&speed=20`);
   await P.draft("first");
   await P.until(`!!localStorage.getItem('sagebrush-agents-index-v1')`);
   await sleep(500);
-  ok(await d6(" (next UI)"), "D6 (next UI): the page was the next UI's");
+  ok(await d6(""), "D6: the page came to its end");
   ok(P.errors.length === 0, "no page errors", P.errors);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

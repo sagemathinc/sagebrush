@@ -1,4 +1,4 @@
-// The person's hosts under Agents (the next UI): each paired host is a section of the chat list, with its chats, and a
+// The person's hosts under Agents: each paired host is a section of the chat list, with its chats, and a
 // chat there is shown and answered in the page as this browser's own are. The host keeps and runs them (its chat.*
 // verbs, workspace/hostlink/host-chats.ts, over its one connection, host-live.ts), with or without this page.
 //
@@ -55,7 +55,6 @@ import type { TabArt } from "./tabs";
 import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
 import { sayAsks, sayWhileReading } from "./say";
-import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, rowOf, rows, runsOn } from "./runs-on";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
@@ -66,6 +65,8 @@ import { aboutChat } from "./chat-about";
 import { mountNames } from "./host-names";
 import { hostSearch, type HostToSearch } from "./host-search";
 import { hostPast } from "./host-past";
+import { authorOf } from "../../workspace/author";
+import { personName } from "./account";
 import { leftSaid } from "./kept-files";
 
 const LISTS = HOST_CHAT_LISTS, PINS = HOST_CHAT_PINS, LAST = HOST_CHAT_CHOICE, DRAFT = HOST_DRAFT;
@@ -1428,6 +1429,12 @@ async function forget(l: Live, d: HTMLDialogElement) {
   settle();
 }
 
+/** how long after a turn a file's change is still its (told by the host a moment later) */
+const WROTE_MS = 30_000;
+/** the agents' changes a file's version was named after already: each names one */
+const wroteTold = new Set<string>();
+/** a host's key (public), as a change's author names it */
+const keyHex = (key: string) => [...atob(key.replace(/-/g, "+").replace(/_/g, "/"))].map((x) => x.charCodeAt(0).toString(16).padStart(2, "0")).join("").slice(0, 32);
 const hostAgents: import("./state").HostAgents = {
   follow(path, f, liveOnly) {
     for (const l of live.values()) for (const id of l.chats.opened()) { const t = l.chats.thread(id); if (t && f(t) && !liveOnly) keep(l, id); }
@@ -1497,6 +1504,28 @@ const hostAgents: import("./state").HostAgents = {
     return l.link.stopped ? `${l.record.name} stopped while this ran.` : `${l.record.name} isn't connected. The rest shows here when it's back.`;
   },
   about(id) { const l = hostOf(id), c = summaryOf(id); return l && c ? { host: l.record.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "its agent" } : null; },
+  wrote(host, path) {
+    const l = live.get(host), home = l?.chats.home.replace(/\/+$/, "");
+    if (!l || !home) return null;
+    const news: string[] = [];
+    const by = l.chats.opened().filter((id) => {
+      const t = l.chats.thread(id)?.entries.findLast((e) => e.kind === "turn"), s = l.chats.chats.find((c) => c.id === id);
+      if (!t || (t.finished !== undefined && Date.now() - t.finished > WROTE_MS)) return false;
+      // (a path as the agent gave it: whole, or from the folder it works in; by the host's own tools, an address)
+      const work = s?.folder || (typeof l.chats.work === "string" ? home + l.chats.work.replace(/\/+$/, "") : home);
+      return Object.values(t.tools).filter((c) => {
+        const k = `${id} ${t.turn_id} ${c.call}`;
+        if (!/^(Wrote|Edited)$/.test(c.tool) || c.status === "error" || wroteTold.has(k)) return false;
+        const on = (c.summary ?? "").replace(/ → [^]*$/, "");
+        const its = on.startsWith("/") ? on === home + path : on.includes(":/") ? on.endsWith(":" + path) : `${work}/${on.replace(/^\.\//, "")}` === home + path;
+        if (its) news.push(k);
+        return its;
+      }).length > 0;
+    });
+    for (const k of news) wroteTold.add(k);
+    const c = by.length === 1 ? l.chats.chats.find((x) => x.id === by[0]) : undefined;
+    return c ? authorOf({ kind: "agent", actor: `agent:${c.agent}`, label: AGENT_NAMES[c.agent] ?? "An agent", place: { host: l.record.name.slice(0, 64), fingerprint: keyHex(l.record.key) }, person: personName() || null }) : null;
+  },
   here: (id) => drafts.get(id)?.thread ?? hostOf(id)?.chats.thread(id) ?? null,
   ids: () => [...drafts.keys(), ...[...live.values()].flatMap((l) => l.chats.chats).sort((a, b) => b.updated - a.updated).map((c) => c.id)],
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name, ...(c.turn ? { turn: c.turn } : {}) })) : [])),
@@ -1740,7 +1769,7 @@ export function newChatWords() { const s = document.querySelector(".new-menu .ne
 export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   const was = document.querySelector(".new-menu");
   if (was) { const w = was.closest("dialog"); if (w) w.close(); else was.remove(); return true; }
-  const unknown = !live.size && uiNext() && ourHosts() === null ? hostRecords().length : 0;
+  const unknown = !live.size && ourHosts() === null ? hostRecords().length : 0;
   if (!live.size && !unknown) return false;
   // (the button isn't on the screen (its section folded, a phone's list closed; Home's New agent asks too): in a window)
   const r = anchor.getBoundingClientRect(), seen = anchor.getClientRects().length > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
@@ -1787,7 +1816,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
 
 let cloned = 0, shownClone = 0; // (the clones the person made here, counted: the last, and the last one shown)
 // (with no host paired there is nothing here: no section, no menu)
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   setHostAgents(hostAgents);
   sayWhileReading((id) => loads.has(id));
   const of = (id: string) => { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; };

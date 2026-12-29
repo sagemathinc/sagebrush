@@ -1,4 +1,4 @@
-// The Agents page's next UI: links to messages (workspace/message-link.ts), as an agent or the person writes them in
+// The Agents page: links to messages (workspace/message-link.ts), as an agent or the person writes them in
 // Markdown: [my 10:00 message](message:<chat>/<entry>). A chat's Markdown draws one with no address of the web's
 // (messageLinkHtml), and here is all it can do:
 //   - pointed at, or with the keyboard's focus: who said that message, when, and its first words, as plain text, from
@@ -8,7 +8,6 @@
 //     something else. It's a new entry of the tab's history: Back returns to the chat, and the place in it, they were at.
 //   - Copy link, beside each message's Copy: its web address, ?chat=<chat>&msg=<entry>. Opened from the address bar, the
 //     page goes to that message; in a chat it's a link as above.
-// In the classic UI nothing here runs.
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { HOSTS_FORGOTTEN, hostsHidden, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { firstWords, messageIn, messageLink, messageUrl, parseMessageLink, type MessageRef } from "../../workspace/message-link";
@@ -22,7 +21,6 @@ import { copyText, drawnThread, renderedNode, scrollToEnd } from "./render";
 import { revealEntry, showChatAt } from "./search-turns";
 import { current, state } from "./session";
 import { hostAgents } from "./state";
-import { uiNext } from "./ui-flag";
 
 const GONE = "That message isn't in its chat any more.", NO_CHAT = "That message is in a chat this browser doesn't have.";
 const names = (l: string[]) => (l.length > 2 ? `${l.length} hosts` : l.join(" and "));
@@ -274,7 +272,7 @@ function copyLink(node: HTMLElement, chat: Thread, e: UserEntry | Turn) {
 /** The message the page's address named as it opened (syncPlaceUrl, home.ts, then has the chat alone there). */
 const opensAt = typeof location === "undefined" ? null : messageIn(new URLSearchParams(location.search));
 
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   hooks.entryNode.push((node, thread, e) => {
     if (e.kind === "user") { if (!e.marker && node.matches(".user")) copyLink(node, thread, e); return; }
     copyLink(node, thread, e);

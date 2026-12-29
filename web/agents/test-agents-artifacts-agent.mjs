@@ -10,7 +10,7 @@
 import {
   artifactTurn, barText, call, canonical, cdpPort, cellForm, cellHash, cellJs, converse, docFor, editHere, ev, event,
   FENCE, freshPage, holdStore, IDB, lockWorkspace, logs, notes, ok, openNotebook, outs, pair, PANE, putRecord,
-  record, refOf, runIn, S, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
+  record, refOf, runIn, S, SAVED, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
 } from "./test-artifacts-kit.mjs";
 
 const AGENT = "Claude"; // (the stand-in's name, test-artifacts-kit.mjs)
@@ -37,7 +37,7 @@ await suite(async () => {
     await call("workspace.create", { path, content: docFor(path, [{ code: "print('SELF', 6 * 7)" }]), mode: "python" });
     const ran = await until(`/SELF 42/.test(document.querySelector('${PANE} .nb-root .cell .out')?.textContent ?? '')`, 120000);
     ok(ran, "a notebook the agent creates in its turn opens in the pane and runs once by itself", await outs().catch(() => null));
-    await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+    await until(`${SAVED}?.textContent === 'Saved'`, 10000).catch(() => {});
     await sleep(1500);
     const r = await call("workspace.read", { path });
     ok(JSON.stringify(r.content.json.cells[0].outputs ?? []).includes("SELF 42"), "its output is saved, as after the person's Run all", r.content.json.cells[0]);
@@ -50,7 +50,7 @@ await suite(async () => {
     await call("workspace.create", { path: pathE, content: docFor(pathE, [{ code: "print('LAST', 6 * 8)" }]), mode: "python" });
     event(tE, { type: "turn_finished", outcome: "completed" });
     const ranE = await until(`/LAST 48/.test(document.querySelector('${PANE} .nb-root .cell .out')?.textContent ?? '')`, 120000).catch(() => false);
-    await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+    await until(`${SAVED}?.textContent === 'Saved'`, 10000).catch(() => {});
     await sleep(1500);
     const rE = await call("workspace.read", { path: pathE });
     const runsE = (await ev(`document.querySelector('${PANE} .nb-root .cell .out')?.textContent ?? ''`)).match(/LAST 48/g)?.length ?? 0;
@@ -164,7 +164,7 @@ await suite(async () => {
       await sleep(300);
       await call("workspace.create", { path: PS, content: docFor(PS, [{ code: "import time\ntime.sleep(1.5)\nprint('SELF', 7)" }]), mode: "python" });
       const rS = await runIn(PS, tS);
-      await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+      await until(`${SAVED}?.textContent === 'Saved'`, 10000).catch(() => {});
       const fS = await call("workspace.read", { path: PS });
       ok(rS?.ended === "done" && rS.cells?.[0]?.status === "ok" && rS.cells?.[0]?.out === "SELF 7\n" && JSON.stringify(fS.content.json.cells[0].outputs ?? []).includes("SELF 7"),
         "PR-SELF: the agent's run of a notebook it just created, while its run once by itself still holds the cell: done, its output, saved (not stopped)", { rS });
@@ -185,7 +185,7 @@ await suite(async () => {
       const rT = await pT;
       // (until the cell is idle and stays so: a late run would start only as the run it waited for ends)
       for (let quiet = 0, t0 = Date.now(); quiet < 4000 && Date.now() - t0 < 30000; ) { await sleep(250); quiet = /running|queued/.test(await ev(`document.querySelector('${PANE} .nb-root .cell')?.className ?? ''`)) ? 0 : quiet + 250; }
-      await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+      await until(`${SAVED}?.textContent === 'Saved'`, 10000).catch(() => {});
       const outT = await ev(`document.querySelector('${PANE} .nb-root .cell .out')?.textContent ?? ''`);
       const fileT = JSON.stringify((await call("workspace.read", { path: PT })).content.json.cells[0].outputs ?? []);
       ok(waiting && st?.stopped === true && rT?.ended === "stopped" && /RUNS 1/.test(outT) && !/RUNS 2|Interrupt/.test(outT) && /RUNS 1/.test(fileT) && !/RUNS 2/.test(fileT),
@@ -201,7 +201,7 @@ await suite(async () => {
       const rU = await call("workspace.run_notebook", { path: PU, timeout_s: 1, conversation: S.conv, turn_id: tU }).catch((e) => ({ error: e.message }));
       // (until the cell is idle and stays so: a late run would start only as the run it waited for ends)
       for (let quiet = 0, t0 = Date.now(); quiet < 4000 && Date.now() - t0 < 30000; ) { await sleep(250); quiet = /running|queued/.test(await ev(`document.querySelector('${PANE} .nb-root .cell')?.className ?? ''`)) ? 0 : quiet + 250; }
-      await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+      await until(`${SAVED}?.textContent === 'Saved'`, 10000).catch(() => {});
       const outU = await ev(`document.querySelector('${PANE} .nb-root .cell .out')?.textContent ?? ''`);
       const fileU = JSON.stringify((await call("workspace.read", { path: PU })).content.json.cells[0].outputs ?? []);
       ok(rU?.ended !== "done" && /TRIES 1/.test(outU) && !/TRIES 2|Interrupt/.test(outU) && /TRIES 1/.test(fileU) && !/TRIES 2/.test(fileU),
@@ -230,7 +230,7 @@ await suite(async () => {
       const returned = Date.now() - t0;
       await ev(`(window.__runHold = () => undefined, true)`);
       await sleep(5500);
-      await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+      await until(`${SAVED}?.textContent === 'Saved'`, 10000).catch(() => {});
       const f = await call("workspace.read", { path: PX });
       const saved = JSON.stringify(f.content.json.cells[0].outputs ?? []), shown = await ev(`document.querySelector('${PANE} .cell .out')?.textContent ?? ''`);
       const late = saved.includes(`${word} 2`) || shown.includes(`${word} 2`);
@@ -365,7 +365,7 @@ await suite(async () => {
     const p9 = runIn(P9, t9b);
     const held9 = await until(`window.__held === true`, 30000).catch(() => false);
     await ev(`document.querySelector('#new').click()`);
-    const left9 = await until(`!!document.querySelector('[data-try]')?.offsetParent`, 15000).catch(() => false);
+    const left9 = await until(`!!document.querySelector('#empty')?.offsetParent`, 15000).catch(() => false);
     await release();
     const r9 = await p9;
     const f9 = await call("workspace.read", { path: P9 });
@@ -380,7 +380,7 @@ await suite(async () => {
     const p9b = runIn(P9b, t9c);
     const held9b = await until(`window.__held === true`, 30000).catch(() => false);
     await ev(`document.querySelector('#new').click()`);
-    const left9b = await until(`!!document.querySelector('[data-try]')?.offsetParent`, 15000).catch(() => false);
+    const left9b = await until(`!!document.querySelector('#empty')?.offsetParent`, 15000).catch(() => false);
     await release();
     const r9b = await p9b;
     const f9b = await call("workspace.read", { path: P9b });
@@ -427,7 +427,7 @@ await suite(async () => {
     const untilNote = async (m) => { for (const t = Date.now(); !notes.some((x) => x.method === m) && Date.now() - t < 10000; ) await sleep(50); };
     await ev(`(document.querySelector("#new")?.click(), true)`);
     await sleep(700);
-    await pair({ ui: "next" });
+    await pair();
     await ask("run it");
     const t = `t${++S.turnN}`, path = "/notes/run-behind.ipynb";
     await call("workspace.create", { path, content: docFor(path, [{ code: "import time\nprint('on')\ntime.sleep(4)\nprint('BEHIND', 6 * 7)" }]), mode: "python" });
@@ -441,7 +441,6 @@ await suite(async () => {
     ok(began && left && r?.ended === "done" && r.saved === "saved" && /BEHIND 42/.test(r.cells?.[0]?.out ?? "") && JSON.stringify(f.content.json.cells[0].outputs ?? []).includes("BEHIND 42"),
       "the next UI: the person goes to another chat while the agent's run is at a cell: it runs on to its end, its output saved", { began, left, r });
     event(t, { type: "turn_finished", outcome: "completed" });
-    await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     await freshPage();
   }
 
@@ -452,7 +451,7 @@ await suite(async () => {
     await ev(`(document.querySelector("#new")?.click(), true)`);
     await sleep(700);
     S.FEATURES = true;
-    await pair({ ui: "next", run: false });
+    await pair({ run: false });
     await until(`!!document.querySelector("#editor :is(textarea, [role=textbox])")`, 15000);
     notes.length = 0;
     await ev(`(document.querySelector("#editor :is(textarea, [role=textbox])").focus(), true)`);
@@ -490,7 +489,6 @@ await suite(async () => {
     ok(result === "ok" && kept[1].code === "print(3)" && kept[0].code === "6 * 7" && kept[0].outputs[0]?.data["text/plain"] === "42",
       "an agent can edit a notebook run elsewhere without losing another cell's result", { result, kept });
     event(t, { type: "turn_finished", outcome: "completed" });
-    await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     S.FEATURES = false;
     await freshPage();
   }
@@ -661,7 +659,7 @@ await suite(async () => {
     const rec = (path) => record(refs.get(path));
     const same = (a, b) => canonical(a) === canonical(b);
     const byId = (cs) => Object.fromEntries(cs.map((c) => [c.id, c]));
-    const untilSaved = () => until(`/^Saved/.test(document.querySelector('${PANE} .saved')?.textContent ?? '')`, 10000);
+    const untilSaved = () => until(`/^Saved/.test(${SAVED}?.textContent ?? '')`, 10000);
 
     // E1, E2, E3, E15: one set: every unnamed cell byte-identical, in order; the set cell's text changed, its output kept
     // and marked as from before; exactly one new version (a document in the notebook's own form: a save keeps it byte
@@ -1149,7 +1147,7 @@ await suite(async () => {
         const rec = await record(ref);
         const vs = await timeTravel(ref);
         ok(vs.at(-1)?.step === "after" && vs.at(-1).author?.label === AGENT && vs.at(-1).code === "a = 2  # agent" && vs.at(-2)?.code === "a = 1" && !vs.at(-2).author, "J2-kept: ...and its version is the agent's, by name, the state before it there", vs);
-        ok(res.ok, "J2: under sync's journal an agent's edit of the pane's notebook is applied", { res, saved: await ev(`document.querySelector('${PANE} .saved')?.textContent`), rec: rec && { rev: rec.rev, j: rec.j, hash: !!rec.hash, unjournaled: rec.unjournaled, cells: rec.cells?.map((c) => c.code) }, logs: logs.slice(-5) });
+        ok(res.ok, "J2: under sync's journal an agent's edit of the pane's notebook is applied", { res, saved: await ev(`${SAVED}?.textContent`), rec: rec && { rev: rec.rev, j: rec.j, hash: !!rec.hash, unjournaled: rec.unjournaled, cells: rec.cells?.map((c) => c.code) }, logs: logs.slice(-5) });
         // (the notebook page in another tab, through the journal's store: what the journal has)
         const B = await tab(`${site}/?nb=${ref}`);
         const ready = await tabReady(B);
@@ -1268,7 +1266,7 @@ await suite(async () => {
           if (yielding) await ev(`(window.__sbTestPaneJournal().yielding = false, true)`);
           await ev(`(delete window.__agentRunHold, true)`);
           event(t10, { type: "turn_finished", outcome: "completed" });
-          await until(`/^Saved/.test(document.querySelector('${PANE} .saved')?.textContent ?? '')`, 10000).catch(() => {});
+          await until(`/^Saved/.test(${SAVED}?.textContent ?? '')`, 10000).catch(() => {});
           const rec = await record(await refOf(path));
           return { held, owner, out, recOut: JSON.stringify(rec?.cells?.[0]?.outputs ?? []) };
         };
@@ -1343,7 +1341,7 @@ await suite(async () => {
         await sleep(300);
         await call("workspace.create", { path, content: docFor(path, [{ code: "print('J12', 12)" }, { code: plot("[1, 4, 9]") }]), mode: "python" });
         const ran = await until(`!!document.querySelector('${PANE} .nb-root .cell .out img, ${PANE} .nb-root .cell .out svg')`, 180000).catch(() => false);
-        await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+        await until(`${SAVED}?.textContent === 'Saved'`, 10000).catch(() => {});
         await sleep(1500);
         event(t1, { type: "turn_finished", outcome: "completed" });
         const t2 = `t${++S.turnN}`;
@@ -1351,7 +1349,7 @@ await suite(async () => {
         const r = await readOf(path);
         const added = await call("notebook.edit", { conversation: S.conv, path, ref: r.ref, base: r.base, was: r.was, turn_id: t2, insert: [{ source: plot("[9, 4, 1]"), after: r.cells.at(-1).id }] }).then(() => true, (e) => e.code ?? e.message);
         const run2 = await runIn(path, t2).then((x) => x?.ended, (e) => "refused: " + (e.code ?? e.message));
-        await until(`document.querySelector('${PANE} .saved')?.textContent === 'Saved'`, 10000).catch(() => {});
+        await until(`${SAVED}?.textContent === 'Saved'`, 10000).catch(() => {});
         await sleep(1500);
         event(t2, { type: "turn_finished", outcome: "completed" });
         const rec = await record(await refOf(path));
@@ -1381,8 +1379,7 @@ await suite(async () => {
           A.ev(`window.__sbTestWs.write(${JSON.stringify(path)}, { cells: ${JSON.stringify(nbCells(cells))} }, { base: ${base} }).then(() => ({ ok: true }), (e) => ({ ok: false, code: e?.code ?? null, msg: String(e?.message ?? e) }))`),
           sleep(30000).then(() => ({ ok: false, code: "timeout", msg: "no answer in 30 s" })),
         ]);
-        const r1 = await call("workspace.read", { path });
-        const res = await whole([{ code: "w = 2  # whole" }, { code: "v = 1" }], r1.rev);
+        const res = await whole([{ code: "w = 2  # whole" }, { code: "v = 1" }], rev0);
         const shown = await until(`(document.querySelector('${PANE} .nb-root .cell textarea')?.value ?? "") === "w = 2  # whole"`, 10000).catch(() => false);
         const rec1 = await record(ref);
         const stillWrites = await ev(`document.querySelector('${PANE} .nb-root .cell textarea')?.readOnly === false`);
@@ -1390,7 +1387,7 @@ await suite(async () => {
           "J13: an agent's whole write of the notebook the pane writes: saved, the pane shows it (still the writer) and the journal has it",
           { aReady, writes, res, shown, rev0, rec1: rec1 && { rev: rec1.rev, cells: rec1.cells?.map((c) => c.code) }, stillWrites });
         // J14: read, then the person types in the pane's second cell, then the agent writes from what it read
-        const r2 = await call("workspace.read", { path });
+        const r2 = await record(ref);
         await ev(`(() => { const t = ${cellJs(1)}.querySelector("textarea"); t.focus(); t.value = "v = 1  # person"; t.dispatchEvent(new Event("input", { bubbles: true })); })()`);
         const res2 = await whole([{ code: "w = 3  # whole" }, { code: "v = 1" }], r2.rev);
         const pane2 = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell textarea')].map((t) => t.value)`);
@@ -1399,6 +1396,39 @@ await suite(async () => {
         ok(!res2.ok && res2.code === "conflict" && pane2?.[0] === "w = 2  # whole" && pane2?.[1] === "v = 1  # person" && rec2?.cells?.[0]?.code === "w = 2  # whole" && rec2?.cells?.[1]?.code === "v = 1  # person",
           "J14: the person typed in the pane after the agent read the notebook: the agent's whole write is a conflict, the person's text kept in the pane and the journal",
           { res2, pane2, rec2: rec2 && { rev: rec2.rev, cells: rec2.cells?.map((c) => c.code) } });
+        // J14a..: the counts a notebook's file has (its cells', and its results') are none of the pane's, which shows each
+        // cell its place: a whole write keeps the counts it names, an untouched notebook is no conflict, and none is made
+        // for a cell that never ran. Each: the notebook as it was, the whole write, what is in the file after
+        const run = (code, n, result) => ({ type: "code", code, n, outputs: result ? [{ output_type: "execute_result", execution_count: result, data: { "text/plain": "2" }, metadata: {} }] : [] });
+        const counts = (r) => r?.cells?.map((c) => [c.code, c.n === null || c.n === undefined ? null : +c.n, c.outputs?.find((o) => o.output_type === "execute_result")?.execution_count ?? null]);
+        for (const [name, what, was, then] of [
+          ["J14a", "a write that changes one count", [run("1 + 1", 9), run("v = 1", null)], [run("1 + 1", 8), run("v = 1", null)]],
+          ["J14b", "a write over two cells that never ran", [run("1 + 1", null), run("v = 1", null)], [run("1 + 1", null), run("v = 2", null)]],
+          ["J14c", "a write of the second cell under a saved result", [run("1 + 1", 9, 7), run("v = 1", null)], [run("1 + 1", 9, 7), run("v = 2", null)]],
+          ["J14d", "a write that brings a result and its counts", [run("1 + 1", null), run("v = 1", null)], [run("1 + 1", 9, 7), run("v = 2", null)]],
+        ]) {
+          const at = `/notes/counts-${name}.ipynb`, tagged = (cells) => cells.map((c, i) => ({ ...c, id: tagOf(at) + i }));
+          // (made by the person, in the other tab: one the agent makes in its turn runs once by itself)
+          await A.ev(`window.__sbTestWs.createByPerson(${JSON.stringify(at)}, { content: { cells: ${JSON.stringify(tagged(was))} }, mode: "python" }).then(() => true)`);
+          const r = await refOf(at);
+          await openNotebook(at, { finish: false, turn });
+          const mine = await until(`document.querySelector('${PANE} .nb-root .cell textarea')?.readOnly === false`, 10000).catch(() => false);
+          const before = await record(r);
+          const put = (cells, base) => Promise.race([
+            A.ev(`window.__sbTestWs.write(${JSON.stringify(at)}, { cells: ${JSON.stringify(tagged(cells))} }, { base: ${base} }).then((x) => ({ ok: true, rev: x?.rev ?? null }), (e) => ({ ok: false, code: e?.code ?? null, msg: String(e?.message ?? e) }))`),
+            sleep(30000).then(() => ({ ok: false, code: "timeout", msg: "no answer in 30 s" })),
+          ]);
+          const one = await put(then, before?.rev), after = await record(r);
+          // (and another at once, on what the first left: compared with the file, not with the places shown)
+          const two = await put([then[0], run("v = 3", null)], after?.rev), last = await record(r);
+          await sleep(900); // (a save of the pane's own, had it one to make)
+          const end = await record(r);
+          const want = (cells) => JSON.stringify(cells.map((c) => [c.code, c.n, c.outputs[0]?.execution_count ?? null]));
+          const prompts = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell')].map((e) => e.cell?.n?.textContent)`);
+          ok(mine && JSON.stringify(counts(before)) === want(was) && one.ok && after.rev === before.rev + 1 && JSON.stringify(counts(after)) === want(then)
+            && two.ok && last.rev === after.rev + 1 && end.rev === last.rev && JSON.stringify(counts(end)) === want([then[0], run("v = 3", null)]) && JSON.stringify(prompts) === JSON.stringify(["[1]", "[2]"]),
+            `${name}: ${what}: saved with the file's counts as written, once, the pane showing places`, { mine, one, two, revs: [before?.rev, after?.rev, last?.rev, end?.rev], was: counts(before), after: counts(after), end: counts(end), prompts });
+        }
         await A.close();
         await send("Page.bringToFront");
       }
@@ -1443,8 +1473,8 @@ await suite(async () => {
           `${name}: the pane frozen (still holding the writer lock) while a whole write was held at its ${stage}: answered lost, nothing replaced, shown or saved by the pane, and the write not confirmed`,
           { writes, aReady, held, frozen, res, stages, pane, base, rec0rev: rec0?.rev, rec: rec1 && { rev: rec1.rev, cells: rec1.cells?.map((c) => c.code) } });
         // (the pane closed: its writer lock let go, so the write goes straight to the record)
-        await ev(`document.querySelector('#close')?.click()`);
-        const closed = await until(`!document.body.classList.contains('has-artifact')`, 15000).catch(() => false);
+        await ev(`document.querySelector('#artifacts [data-close=${JSON.stringify(path)}]')?.click()`);
+        const closed = await until(`!document.querySelector('#artifacts [data-tab=${JSON.stringify(path)}]')?.getClientRects().length`, 15000).catch(() => false);
         const free = await until(`navigator.locks.query().then((q) => !q.held.some((l) => l.name.endsWith(${JSON.stringify(ref)})))`, 15000).catch(() => false);
         await start(base);
         const res2 = await result();

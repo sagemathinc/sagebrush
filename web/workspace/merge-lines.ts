@@ -7,6 +7,9 @@
 // both sides left as it was stands between them, and which of the shortest ways is taken makes no difference.
 // Pure: no page, no store.
 
+/** Not put together by lines: they can be other data then than either side meant. */
+export const isJson = (t: string) => { try { JSON.parse(t.replace(/^\ufeff/, "")); return true; } catch { return false; } };
+
 /** The largest table kept while two texts are compared (its bytes are twice this): beyond it, null. */
 const CELLS = 2 ** 24;
 const FAR = 0xffff;

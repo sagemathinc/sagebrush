@@ -1,17 +1,16 @@
 // ci: web-artifacts-files.1 order=21 runner=bun chrome
-// The Agents page's smoke test, run for each UI: the new page (the default, page/ui-flag.ts; "next" here) and the old one
-// (?ui=old; "classic" here). Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat; start a
-// second chat; switch back to the first; reload, and nothing is lost. Each page-landing slice keeps this passing both ways.
-// S2 (the chat view): a tool row the person opened stays open as the chat is drawn again (the next UI; the classic page
-// draws it closed, as before), and math with a macro defined in the chat renders (the next UI; the classic page as before).
-// N1 (Home and the places): the next UI opens on Home; the address follows the place, with Back and Forward; Home's
+// The Agents page's smoke test. Open the page; chat with the in-tab scripted agent, which opens a file in a tab beside the chat;
+// start a second chat; switch back to the first; reload, and nothing is lost.
+// S2 (the chat view): a tool row the person opened stays open as the chat is drawn again, and math with a macro defined in
+// the chat renders.
+// N1 (Home and the places): the page opens on Home; the address follows the place, with Back and Forward; Home's
 // files at full width with their own tabs; the chat's ✕ and "☰ Artifacts (n)"; the agent chooser's Open model card.
-// N5 (the next UI): find in this chat (Ctrl+F: its count, ↑↓, Aa, whole words, highlights), Search chats (Ctrl+Shift+F:
+// N5: find in this chat (Ctrl+F: its count, ↑↓, Aa, whole words, highlights), Search chats (Ctrl+Shift+F:
 // a result opens its chat at the hit), and the Turns view (a new turn unread, Mark all read, Mark unread, High only, its
-// state kept over a reload); the classic page has none of them.
-// N1b (the next UI's shell as the prototype's): ☰ Artifacts (n) follows a file opened from the Files tree; a chat's ⋯ on
+// state kept over a reload).
+// N1b (the shell as the prototype's): ☰ Artifacts (n) follows a file opened from the Files tree; a chat's ⋯ on
 // hover and focus (every row on a touch screen); the place menu's "3D view"; Stop says "Stop"; a newer build said by the
-// side panel's toggle with Reload; the chats read as the page loads (chats-early.js). The classic page as it was.
+// side panel's toggle with Reload; the chats read as the page loads (chats-early.js).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-smoke.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -120,15 +119,15 @@ try {
     await sleep(500); // (the chats' save, 300 ms after the last change)
   };
   /** The chats as this browser keeps them (the page's store). */
-  // (the next UI keeps them in IndexedDB, a record per chat (S3: agent-chat/thread-store.ts), read through the page's
-  //  test hook after its write under way; the classic page in its one localStorage key)
+  // (in IndexedDB, a record per chat (S3: agent-chat/thread-store.ts), read through the page's test hook after its write
+  //  under way)
   const shapeOf = `(s) => s && { current: s.current, threads: s.threads.map((t) => ({ id: t.id, entries: t.entries.length, turns: t.entries.filter((e) => e.kind === 'turn').length, artifacts: t.artifacts.length })) }`;
   const stored = () => ev(`(async () => { const shape = ${shapeOf}; if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return shape({ current: r.current, threads: r.threads }); } return shape(JSON.parse(localStorage.getItem(${JSON.stringify(STORE)}) ?? 'null')); })()`);
 
   const key = async (key, code, vk, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode: vk, modifiers }); };
   const click = (sel) => ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}); if (!b) return false; b.click(); return true; })()`);
   const findState = () => ev(`(() => { const s = window.__sbFind.state(); return { ...s, label: document.querySelector('.sb-find-count')?.textContent ?? '', shown: !document.querySelector('.sb-find').hidden, cur: !!CSS.highlights?.get('sb-find-cur')?.size, marks: CSS.highlights?.get('sb-find')?.size ?? 0 }; })()`);
-  /** The next UI's find in this chat, Search chats and the Turns view, in the chat `first` (its Fourier exchange and its
+  /** Find in this chat, Search chats and the Turns view, in the chat `first` (its Fourier exchange and its
    *  macros message) and the page's second chat. */
   const n5 = async (first) => {
     // (find in this chat: Ctrl+F from the composer, typed, its count; the next match; case and whole words; Esc)
@@ -237,97 +236,60 @@ try {
     return pane.getBoundingClientRect().width >= 320 && tab?.checkVisibility({ visibilityProperty: true }) &&
       tab.offsetWidth && tab.offsetHeight ? tab.dataset.tab : null;
   })()`);
-  // One pass per UI: the next (the default) and the classic (?ui=old). In each: a chat with the in-tab scripted agent
-  // that opens a file in a tab beside it; a second chat; back to the first, its file still there; a reload, nothing lost.
-  // (the next UI opens on Home (N1, page/home.ts): ?chat, the current chat, is where these cases chat)
-  for (const [ui, query] of [["next", "&chat"], ["classic", "&ui=old"]]) {
-    await fresh(1600, { query });
-    ok(`SM-${ui}-mode`, (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), `the ${ui} UI is the one shown`);
+  // A chat with the in-tab scripted agent that opens a file in a tab beside it; a second chat; back to the first, its file
+  // still there; a reload, nothing lost. (the page opens on Home (N1, page/home.ts): ?chat, the current chat, is where these
+  // cases chat)
+  {
+    await fresh(1600, { query: "&chat" });
     // (a chat that opens a file in a tab: the scripted agent's code artifact)
     await say("plot a Fourier series", `!!document.querySelector('#artifacts [data-tab]') && document.querySelector('#stop').hidden`);
     const a = await stored();
     const first = a?.threads.find((t) => t.id === a.current);
     const file = await visibleFile();
-    ok(`SM-${ui}-file-tab`, !!file && !!first && first.turns >= 1 && first.artifacts >= 1 && (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= 1, "a chat with the in-tab agent opens its file in a tab beside the chat", { first });
+    ok("SM-next-file-tab", !!file && !!first && first.turns >= 1 && first.artifacts >= 1 && (await ev(`document.querySelectorAll('#artifacts [data-tab]').length`)) >= 1, "a chat with the in-tab agent opens its file in a tab beside the chat", { first });
     // (S2: the person opens the turn's first tool row)
     const rows = await ev(`document.querySelectorAll('#log details.tool').length`);
-    ok(`SM-${ui}-tool-rows`, rows >= 1, "the turn has its tool rows", rows);
+    ok("SM-next-tool-rows", rows >= 1, "the turn has its tool rows", rows);
     await ev(`(document.querySelector('#log details.tool:not([open]) summary')?.click(), true)`);
     await sleep(100);
-    ok(`SM-${ui}-row-opened`, await ev(`!!document.querySelector('#log details.tool')?.open`), "the person opens a tool row");
+    ok("SM-next-row-opened", await ev(`!!document.querySelector('#log details.tool')?.open`), "the person opens a tool row");
     // (a second chat)
     await ev(`(document.getElementById('new').click(), true)`);
     await until(`!document.querySelector('#artifacts [data-tab]') || !document.body.classList.contains('has-artifact')`, 5000);
     await say("What can you do?", `document.querySelector('#stop').hidden && document.querySelectorAll('#threads [data-thread]').length >= 2 && document.querySelectorAll('#log .turn').length >= 1`);
     const b = await stored();
-    ok(`SM-${ui}-second-chat`, b.threads.length === 2 && b.current !== first.id, "a second chat, with its own reply", b);
+    ok("SM-next-second-chat", b.threads.length === 2 && b.current !== first.id, "a second chat, with its own reply", b);
     // (back to the first: its messages and its file are there)
     await ev(`(document.querySelector('#threads [data-thread="${first.id}"]').click(), true)`);
     await until(`!!document.querySelector('#artifacts [data-tab]') && !!document.querySelector('#threads [data-thread="${first.id}"].on')`, 5000);
     await sleep(500); // (the chats' save)
     const back = await stored();
-    ok(`SM-${ui}-switch-back`, !!file && await visibleFile() === file && back.current === first.id && back.threads.find((t) => t.id === first.id).entries === first.entries, "back to the first chat: its messages and its file tab are there", back);
-    // (S2: the chat drawn again from scratch: the row the person opened is as they left it in the next UI; as before, its
-    //  default (closed), in the classic page)
+    ok("SM-next-switch-back", !!file && await visibleFile() === file && back.current === first.id && back.threads.find((t) => t.id === first.id).entries === first.entries, "back to the first chat: its messages and its file tab are there", back);
+    // (S2: the chat drawn again from scratch: the row the person opened is as they left it)
     const reopened = await ev(`!!document.querySelector('#log details.tool')?.open`);
-    ok(`SM-${ui}-row-kept`, reopened === (ui === "next"), ui === "next" ? "back in the chat, the tool row the person opened is still open" : "classic: the chat drawn again draws the row closed, as before", reopened);
-    // (a reload: the chats, their replies and files, and the UI chosen, all kept; the next UI without its query, remembered)
+    ok("SM-next-row-kept", reopened === true, "back in the chat, the tool row the person opened is still open", reopened);
+    // (a reload: the chats, their replies and files, all kept)
     await send("Page.navigate", { url: `${origin}/agents/?speed=20&chat` });
     await sleep(500);
     // Workspace opening can finish after the editor appears. The layout mounts just before renderAll().
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.getElementById('sep-side').hasAttribute('aria-valuenow')`);
     const r = await stored();
     const same = JSON.stringify(r.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort()) === JSON.stringify(back.threads.map((t) => [t.id, t.entries, t.turns, t.artifacts]).sort());
-    ok(`SM-${ui}-reload`, same && !!file && await visibleFile() === file && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2 && (await ev(`document.body.classList.contains('ui-next')`)) === (ui === "next"), "after a reload: both chats, their replies and files, and the UI chosen", { before: back, after: r });
-    // (S2: a macro defined in the chat, and a built-in one: rendered in the next UI; the classic page as before, unknown:
-    //  KaTeX draws an unknown command in its error colour)
+    ok("SM-next-reload", same && !!file && await visibleFile() === file && (await ev(`document.querySelectorAll('#threads [data-thread]').length`)) === 2, "after a reload: both chats, their replies and files", { before: back, after: r });
+    // (S2: a macro defined in the chat, and a built-in one: rendered)
     await say("Notation: $\\newcommand{\\LL}{\\mathcal{L}}$ so $\\LL_p(E)$ over $\\QQ$.", `document.querySelector('#stop').hidden && /plot a Fourier series/.test([...document.querySelectorAll('#log .turn')].pop()?.textContent)`); // (its reply said to its end: what's found below is counted)
     await until(`document.querySelectorAll('#log .user .math .katex, #log .user .math .katex-error').length >= 2`, 15000).catch(notYet);
     const m = await ev(`(() => { const u = [...document.querySelectorAll('#log .user')].pop(); return { math: u?.querySelectorAll('.math').length ?? 0, katex: u?.querySelectorAll('.math .katex').length ?? 0, errs: u?.querySelectorAll('.katex-error, .katex [style*="cc0000"], .katex [style*="204, 0, 0"]').length ?? 0, html: u?.innerHTML.slice(0, 300) }; })()`);
-    ok(`SM-${ui}-macros`, ui === "next" ? m.katex >= 2 && m.errs === 0 : m.errs > 0, ui === "next" ? "a macro defined in the chat, and \\QQ, render without errors" : "classic: as before, the macros are unknown to the chat's math", m);
-    if (ui === "next") await n5(first.id);
-    else ok("SM-classic-n5-absent", await ev(`!document.querySelector('.sb-find, .sb-find-btn, .rd-toggle, .sb-cs-btn, #reader-list, #reader-bar') && window.__sbFind === undefined`), "classic: no find bar, Search chats or Turns view");
-    ok(`SM-${ui}-no-errors`, exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+    ok("SM-next-macros", m.katex >= 2 && m.errs === 0, "a macro defined in the chat, and \\QQ, render without errors", m);
+    await n5(first.id);
+    ok("SM-next-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
-  // (S3: a draft in the next UI's chat; the classic page then, a chat of its own and a draft in it; the next UI again:
-  //  both drafts kept, the next UI's in its composer. The classic page never knew the next UI's chat (it's in the next
-  //  UI's store, not the old key) and took its draft for one of a deleted chat)
-  {
-    const go = async (q) => {
-      await send("Page.navigate", { url: `${origin}/agents/?speed=20${q}` });
-      await sleep(500);
-      await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && document.getElementById('sep-side').hasAttribute('aria-valuenow')`);
-      await sleep(300);
-    };
-    const type = async (text) => {
-      if (!(await ev(`!!document.querySelector('#editor textarea')`))) {
-        const [x, y] = await ev(`(() => { const r = document.querySelector('#editor .mb-block').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-        for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
-      }
-      await until(`!!document.querySelector('#editor textarea')`);
-      await ev(`document.querySelector('#editor textarea').focus()`);
-      await send("Input.insertText", { text });
-      await sleep(1200); // (the draft's write, 300 ms after the last key; the chat's, a moment after)
-    };
-    const drafts = () => ev(`Object.values(JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')).sort()`);
-    await fresh(1600, { query: "&ui=next&chat" });
-    await type("next draft");
-    await go("&ui=classic");
-    await ev(`(document.getElementById('new').click(), true)`);
-    await sleep(400);
-    await type("classic draft");
-    const mid = await drafts();
-    await go("&ui=next&chat");
-    const end = await drafts();
-    const shown = await ev(`(document.querySelector('#editor textarea')?.value ?? document.querySelector('#editor').innerText).trim()`);
-    ok("SM-drafts-across-uis", JSON.stringify(end) === JSON.stringify(["classic draft", "next draft"]) && shown === "next draft", "a next UI draft, then a classic chat and draft, then the next UI: both drafts kept, the first in its composer", { mid, end, shown });
-  }
-  // (S3, the next UI: a second tab of the page opened while the first runs a turn: the turn runs on to its end in the
+  // (S3: a second tab of the page opened while the first runs a turn: the turn runs on to its end in the
   //  first, its words all there; the second tab never ends it as interrupted)
   {
-    await fresh(1600, { query: "&ui=next&chat", speed: 0.1 });
+    await fresh(1600, { query: "&chat", speed: 0.1 });
     await say("plot a Fourier series", `!document.querySelector('#stop').hidden`);
-    // (N1b: the next UI's Stop says just "Stop"; the agent is in its tooltip)
+    // (N1b: Stop says just "Stop"; the agent is in its tooltip)
     const stopB = await ev(`({ text: document.getElementById('stop').textContent, title: document.getElementById('stop').title })`);
     ok("N1b-stop-label", stopB.text === "Stop" && /^Stop \S/.test(stopB.title), "a turn running: Stop says \"Stop\", the agent named in its tooltip", stopB);
     await until(`window.__sbChatStore.read().then((r) => r.threads.some((t) => t.entries.some((e) => e.kind === 'turn')))`, 30000);
@@ -339,7 +301,7 @@ try {
     b.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && bw.has(m.id)) (bw.get(m.id)(m.result ?? m.error), bw.delete(m.id)); };
     const bsend = (method, params = {}) => browserCall(method, params, (r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); return () => bw.delete(id); });
     await bsend("Page.enable"); await plainBox(bsend);
-    await bsend("Page.navigate", { url: `${origin}/agents/?speed=0.1&ui=next&chat` });
+    await bsend("Page.navigate", { url: `${origin}/agents/?speed=0.1&chat` });
     await send("Page.bringToFront");
     // (watched as it runs: the turn is never seen ended as interrupted, stored or drawn, while the first tab runs it)
     let seenInterrupted = null;
@@ -354,10 +316,10 @@ try {
     b.close();
     await fetch(`http://127.0.0.1:${cdpPort}/json/close/${t2.id}`).catch(() => {});
   }
-  // ---- N1, the next UI's Home and places (page/home.ts, the prototype's one mode): the page opens on Home (brand,
+  // ---- N1, Home and places (page/home.ts, the prototype's one mode): the page opens on Home (brand,
   //  New buttons, files at full width with tabs of their own); the address says the place (?home[&file=], ?chat=), Back
   //  and Forward go between places; the chat's ✕ goes Home; "☰ Artifacts (n)" is in the header; the header has no
-  //  classic Connect/Use your own Claude, wordmark, Files|Agents switch or Tasks. The classic page has none of it.
+  //  Connect button, Files|Agents switch or Tasks.
   {
     const vis = (sel) => `(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; })()`;
     const place = () => ev(`({ home: document.body.classList.contains('file-main'), empty: document.body.classList.contains('home-empty'), search: location.search, current: window.__sbChatStore ? null : null })`);
@@ -367,16 +329,16 @@ try {
       for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: p[0], y: p[1], button: "left", clickCount: 1 });
       return true;
     };
-    await fresh(1600, { query: "&ui=next" });
-    const h = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { home: document.body.classList.contains('file-main') && document.body.classList.contains('home-empty'), shown: ${vis("#home")}, main: document.querySelector('main').getBoundingClientRect().width, search: location.search, brand: ${vis("#brand")} && document.getElementById('brand').textContent, agents: ${vis("nav.side .brand > span.brand-name")}, sw: !!document.querySelector('nav.side .sb-mode'), wordmark: d('.top .wordmark'), tasks: d('#tasks'), buttons: [...document.querySelectorAll('#home [data-home]')].filter((b) => !b.hidden).map((b) => b.textContent) }; })()`);
-    ok("N1-home-start", h.home && h.shown && h.main === 0 && /^\?home(&|$)/.test(h.search) && h.brand === "Sagebrush" && !h.agents && !h.sw, "the next UI opens on Home: where to start at full width, the chat hidden, the address ?home, the brand Sagebrush (no Agents title, no Files|Agents switch)", h);
+    await fresh(1600, { query: "" });
+    const h = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { home: document.body.classList.contains('file-main') && document.body.classList.contains('home-empty'), shown: ${vis("#home")}, main: document.querySelector('main').getBoundingClientRect().width, search: location.search, brand: ${vis("#brand")} && document.getElementById('brand').textContent, agents: ${vis("nav.side .brand > span.brand-name")}, sw: !!document.querySelector('nav.side .sb-mode'), tasks: d('#tasks'), buttons: [...document.querySelectorAll('#home [data-home]')].filter((b) => !b.hidden).map((b) => b.textContent) }; })()`);
+    ok("N1-home-start", h.home && h.shown && h.main === 0 && /^\?home(&|$)/.test(h.search) && h.brand === "Sagebrush" && !h.agents && !h.sw, "the page opens on Home: where to start at full width, the chat hidden, the address ?home, the brand Sagebrush (no Agents title, no Files|Agents switch)", h);
     ok("N1-home-buttons", ["New notebook", "New LaTeX document", "New whiteboard", "New agent", "Examples…"].every((t) => h.buttons.includes(t)), "Home's New buttons: notebook, LaTeX, whiteboard, agent, Examples", h.buttons);
-    // (New agent: the chat, its address; the header without the classic page's buttons)
+    // (New agent: the chat, its address; the header with nothing of connecting in it)
     await click("#home [data-home=chat]");
     await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search)`, 5000);
-    const c = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { search: location.search, main: document.querySelector('main').getBoundingClientRect().width, x: ${vis("#chat-close")}, howto: ${vis("#howto")}, connect: ${vis("#connect")}, wordmark: d('.top .wordmark'), tasks: d('#tasks'), on: !!document.querySelector('#threads .thread.on') }; })()`);
+    const c = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { search: location.search, main: document.querySelector('main').getBoundingClientRect().width, x: ${vis("#chat-close")}, connect: ${vis("#connect")}, tasks: d('#tasks'), on: !!document.querySelector('#threads .thread.on') }; })()`);
     ok("N1-new-agent", c.main > 600 && c.x && c.on, "Home's New agent: a chat shown, its ✕ in the header, its row marked in the list", c);
-    ok("N1-header-clean", !c.howto && !c.connect && c.wordmark === "none" && c.tasks === "none", "the next UI's header: no Use your own Claude, no Connect Claude, no wordmark; no Tasks heading", c);
+    ok("N1-header-clean", !c.connect && c.tasks === "none", "the chat's header: nothing of connecting an agent in it; no Tasks heading", c);
     const chatUrl = c.search;
     // (the chat's ✕: Home, a new history entry; Back: the chat; Forward: Home)
     await click("#chat-close");
@@ -413,7 +375,7 @@ try {
     await click("#threads .thread");
     await until(`!document.body.classList.contains('file-main') && !!document.querySelector('#threads .thread.on')`, 5000);
     await sleep(500);
-    // (the next UI's Files tree (N3, web/workspace/files-tree.ts): the file's row in This browser's place, once the tree
+    // (the Files tree (N3, web/workspace/files-tree.ts): the file's row in This browser's place, once the tree
     //  has listed it after the reload (about 1.5 s: a click before it would land on "Loading…"))
     const rowSel = `#side-files-body .ft-row[data-place="browser"][data-path=${JSON.stringify(f.tabs[0])}]`;
     await until(`!!document.querySelector(${JSON.stringify(rowSel)})`, 10000).catch(notYet);
@@ -505,7 +467,7 @@ try {
       const bsend = (method, params = {}) => browserCall(method, params, (r) => { const id = ++bn; bw.set(id, r); b.send(JSON.stringify({ id, method, params })); return () => bw.delete(id); });
       const bev = async (expression) => (await bsend("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
       await bsend("Page.enable"); await plainBox(bsend);
-      await bsend("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&home` });
+      await bsend("Page.navigate", { url: `${origin}/agents/?speed=20&home` });
       for (let i = 0; i < 200 && !(await bev(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && !!document.querySelector('#threads [data-thread="${other}"]')`)); i++) await sleep(100);
       await sleep(300);
       await bev(del.replace("ID", other));
@@ -527,7 +489,7 @@ try {
     await click("#brand");
     await until(`document.body.classList.contains('file-main')`, 5000);
     await ev(`window.__sbChatStore.flush().then(() => true)`);
-    await send("Page.navigate", { url: `${origin}/agents/?speed=20&ui=next&new` });
+    await send("Page.navigate", { url: `${origin}/agents/?speed=20&new` });
     await sleep(500);
     await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb') && /[?&]chat=/.test(location.search)`, 20000).catch(notYet);
     await sleep(500);
@@ -540,13 +502,13 @@ try {
     ok("N1-new-back", nb.home && nb.chat === null, "Back from ?new: Home, where the person came from, not the chat before", nb);
     ok("N1-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   }
-  // ---- N1: "☰ Artifacts (n)" in the chat's header (in place of the chat's ☰ row and the pane's ☰), folding with the
+  // ---- N1: "☰ Artifacts (n)" in the chat's header (none in the pane), folding with the
   //  header beside an open pane, never drawn past the chat
   {
-    await fresh(1600, { query: "&ui=next&chat" });
+    await fresh(1600, { query: "&chat" });
     await say("plot a Fourier series", `!!document.querySelector('#artifacts [data-tab]') && document.querySelector('#stop').hidden`);
-    const a = await ev(`(() => { const b = document.getElementById('arts-top'); return { shown: !b.hidden && b.getBoundingClientRect().width > 0, text: b.textContent, n: document.querySelectorAll('#artifacts [data-tab]').length, row: !document.getElementById('all-arts-chat').hidden, paneAll: !!document.querySelector('#artifacts #all-arts') }; })()`);
-    ok("N1-arts-top", a.shown && a.text === `☰ Artifacts (${a.n})` && !a.row && !a.paneAll, "☰ Artifacts (n) in the header, the count the chat's; no ☰ row in the chat, none in the pane's head", a);
+    const a = await ev(`(() => { const b = document.getElementById('arts-top'); return { shown: !b.hidden && b.getBoundingClientRect().width > 0, text: b.textContent, n: document.querySelectorAll('#artifacts [data-tab]').length, paneAll: !!document.querySelector('#artifacts #all-arts') }; })()`);
+    ok("N1-arts-top", a.shown && a.text === `☰ Artifacts (${a.n})` && !a.paneAll, "☰ Artifacts (n) in the header, the count the chat's; none in the pane's head", a);
     await ev(`(document.getElementById('arts-top').click(), true)`);
     await until(`!!document.querySelector('dialog.arts-dlg[open]')`, 5000).catch(notYet);
     ok("N1-arts-top-opens", await ev(`!!document.querySelector('dialog.arts-dlg[open] .arts-item')`), "☰ Artifacts (n) opens everything the chat has made");
@@ -562,7 +524,7 @@ try {
   // ---- N1b: the shell's details as in the prototype: ⋯ on any chat row on hover and focus (on every row on a touch
   //  screen); the place menu's "3D view"; a newer build said by the side panel's toggles; the chats read early
   {
-    await fresh(1600, { query: "&ui=next&chat" });
+    await fresh(1600, { query: "&chat" });
     await use();
     await ev(`(document.getElementById('new').click(), true)`);
     await until(`document.querySelectorAll('#threads .trow').length >= 2`, 5000);
@@ -608,13 +570,13 @@ try {
     await send("Fetch.disable");
     const stale = await ev(`({ stale: document.body.classList.contains('page-stale'), reload: !document.getElementById('page-reload').hidden && document.getElementById('page-reload').getBoundingClientRect().width > 0, title: document.getElementById('sidetoggle').title, dot: getComputedStyle(document.getElementById('sidetoggle'), '::after').content })`);
     ok("N1b-page-version", /^[0-9a-f]{16}$/.test(own.page ?? "") && own.page === own.file && stale.stale && stale.reload && /newer version/.test(stale.title) && stale.dot !== "none", "this page's build is build.json's; a newer one there: a dot on the side panel's toggle, its tooltip says so, and Reload", { own, stale });
-    // (the chats, read as the page loads (chats-early.js): the next UI only)
-    ok("N1b-chats-early", await ev(`window.__sbChatsEarly instanceof Promise && performance.getEntriesByName('sb-chats-early').length === 1`), "the next UI reads its chats as the page loads (chats-early.js)");
+    // (the chats, read as the page loads (chats-early.js))
+    ok("N1b-chats-early", await ev(`window.__sbChatsEarly instanceof Promise && performance.getEntriesByName('sb-chats-early').length === 1`), "it reads its chats as the page loads (chats-early.js)");
   }
   // ---- the keyboard alone: after a chat is renamed, pinned or deleted from its ⋯, and the search closed, it goes on from
   //  there, not from the page's start; the send menu opens with it; and the two headings show it
   {
-    await fresh(1600, { query: "&ui=next&chat" });
+    await fresh(1600, { query: "&chat" });
     const press = async (key, vk = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38 }[key]) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: vk, ...(type === "keyDown" && key === "Enter" ? { text: "\r" } : {}) }); await sleep(120); };
     // (where the keyboard is: a chat's row, else the element's id, label or name)
     const on = () => ev(`(() => { const e = document.activeElement; return e.closest("#threads .trow")?.querySelector(".thread")?.dataset.thread ?? (e.id || e.getAttribute("aria-label") || e.tagName); })()`);
@@ -693,7 +655,7 @@ try {
   {
     // (the in-browser agents' chooser is the page's own (page/linux-frame.ts); this loopback page is given a loopback Linux
     //  origin (workspace/linux-origin.ts), never loaded here: no turn is sent)
-    await fresh(1600, { query: "&ui=next&chat" });
+    await fresh(1600, { query: "&chat" });
     await ev(`(localStorage.setItem('lp-linux-origin', 'http://localhost:1'), true)`);
     await send("Page.reload");
     await sleep(500);
@@ -712,19 +674,12 @@ try {
     await sleep(300);
     ok("N1-chooser-noframe", await ev(`!document.querySelector('.lp-panel') && !document.querySelector('iframe[src*="/linux/frame"]')`), "choosing never makes the Linux frame: it waits for a turn or >_");
     // (they aren't offered (no Linux origin for this page; or, on the site, an account that may not): the status's popover)
-    await fresh(1600, { query: "&ui=next&chat" });
+    await fresh(1600, { query: "&chat" });
     await sleep(500);
     await ev(`(document.getElementById('who').click(), true)`);
     await until(`!document.getElementById('who-info').hidden`, 10000).catch(notYet);
     const pop = await ev(`({ shown: !document.getElementById('who-info').hidden, om: !!document.querySelector('#who-info .om-who-use'), expanded: document.getElementById('who').getAttribute('aria-expanded') })`);
     ok("N1-who-fallback", pop.shown && pop.om && pop.expanded === "true", "Claude and Codex not offered in this browser: the status opens its popover, with the open models' entry", pop);
-  }
-  // ---- N1: the classic page as it was: no Home, the address left alone, the Agents title and its switch, the wordmark
-  {
-    await fresh(1600, { query: "&ui=old" });
-    const k = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { next: document.body.classList.contains('ui-next'), home: document.body.classList.contains('file-main'), search: location.search, brand: d('#brand'), agents: d('nav.side .brand > span.brand-name'), sw: !!document.querySelector('nav.side .sb-mode'), wordmark: d('.top .wordmark'), homeSec: d('#home'), x: d('#chat-close'), arts: document.getElementById('arts-top').hidden, main: document.querySelector('main').getBoundingClientRect().width }; })()`);
-    ok("N1b-classic", await ev(`window.__sbChatsEarly === undefined && window.__sbPageBuild === undefined && document.getElementById('page-reload').hidden && document.getElementById('stop').textContent.startsWith('Stop ') && document.getElementById('stop').textContent !== 'Stop '`), "the classic page: no early chats' read, no build check, its Stop named after the agent, as before");
-    ok("N1-classic", !k.next && !k.home && k.search === "?speed=20&ui=old" && k.brand === "none" && k.agents !== "none" && k.sw && k.wordmark !== "none" && k.homeSec === "none" && k.x === "none" && k.arts && k.main > 600, "the classic page: no Home, its address left alone, Agents and its switch, the wordmark; none of the next UI's header", k);
   }
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

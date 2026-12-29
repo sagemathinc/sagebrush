@@ -17,7 +17,10 @@
   "files": [
     "web/board/text-imports.d.ts",
     "web/agents/page.ts",
-    "web/timetravel/everywhere.ts",
+    "web/timetravel/view.ts",
+    "web/timetravel/main.ts",
+    "web/timetravel/own-files.ts",
+    "web/timetravel/menu.ts",
     "web/agents/chats-early.js",
     "web/agents/old-address.js",
     "web/agents/first-paint.js",

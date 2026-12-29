@@ -10,12 +10,11 @@ import { boardPlace, fileMode, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { forgetPlacesOf } from "./may-use";
-import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
+import { artifactsPending, delegateUi, hostAgents, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
 import { hasDraft } from "./drafts";
 import { filesOnWay } from "./md-composer";
 import { UNTITLED } from "../../workspace/agent-chat/title";
-import { uiNext } from "./ui-flag";
 import { whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
 import { agoNode } from "./questions";
@@ -37,45 +36,37 @@ function threadMenu(t: Thread, at: HTMLElement, rowBtn: HTMLButtonElement, pos?:
   document.querySelector(".tmenu")?.remove();
   const menu = Object.assign(document.createElement("div"), { className: "tmenu" });
   menu.setAttribute("role", "menu");
-  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) byKey(t.id); if (uiNext()) rowBtn.focus({ preventScroll: true }); fn(); }; menu.append(b); };
+  const item = (label: string, fn: () => void, danger = false) => { const b = Object.assign(document.createElement("button"), { type: "button", textContent: label, className: danger ? "danger" : "" }); b.setAttribute("role", "menuitem"); b.onclick = (e) => { menu.remove(); /* (by key: on from the chat's row, not from the page's start) */ if (e.detail === 0) byKey(t.id); rowBtn.focus({ preventScroll: true }); fn(); }; menu.append(b); };
   item("Rename", () => renameThread(t, rowBtn));
   item(t.pinned ? "Unpin" : "Pin", () => { if (host) { hostAgents?.pin(t.id); return; } t.pinned = !t.pinned; save(); renderSidebar(); });
   if (host) { item("Agent and model…", () => hostAgents?.settings(t.id)); if (hostAgents?.clearable(t.id)) item("Clear context…", () => void hostAgents?.clear(t.id)); }
   else {
-  // (C8: the agent starts over at the next message; what was said stays visible, above a "Context cleared" line)
-  // (the next UI: Clone…, a new chat with this chat's agent and configuration, and Clear context…, its agent fresh after
+    // (C8: the agent starts over at the next message; what was said stays visible, above a "Context cleared" line)
+  // (Clone…, a new chat with this chat's agent and configuration, and Clear context…, its agent fresh after
   //  a confirm (page/chat-polish.ts))
-  if (uiNext()) item("Clone…", () => void cloneChat(t));
-  if (uiNext()) { if (clearable(t)) item("Clear context…", () => void clearContext(t)); }
-  else if (LINUX_PROTO && linuxOf(t.id) && t.entries.some((e) => e.kind === "turn")) item("Clear", () => {
-    if (isRunning(t)) { toast("Stop this chat's agent before clearing its context.", 5000); return; }
-    linuxClaude?.clear?.(t.id);
-    addMarker(t, "context-cleared", "Context cleared");
-  });
+    item("Clone…", () => void cloneChat(t));
+    if (clearable(t)) item("Clear context…", () => void clearContext(t));
   }
   for (const m of hooks.sideMenuItems) if (!!m.host === host && (m.shows?.(t) ?? true)) item(m.label, () => m.run(t));
   item("Delete", () => { if (host) hostAgents?.remove(t.id); else void deleteThread(t); }, true);
   const r = at.getBoundingClientRect();
-  if (!uiNext()) Object.assign(menu.style, { left: `${Math.round(r.left)}px`, top: `${Math.round(r.bottom + 4)}px` });
   document.body.append(menu);
-  // (the next UI: under its ⋯, or where it was right-clicked or long-pressed, kept on the screen; its first item
+  // (under its ⋯, or where it was right-clicked or long-pressed, kept on the screen; its first item
   //  focused, ↑ and ↓ move, Escape closes it back on the chat)
-  if (uiNext()) {
-    const x = pos?.x ?? r.left, y = pos?.y ?? r.bottom + 4;
-    Object.assign(menu.style, { left: `${Math.round(Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 6)))}px`, top: `${Math.round(Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 6)))}px` });
-    menu.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
-    menu.addEventListener("keydown", (e) => {
-      const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
-    });
-    // (wherever the keyboard is by then: Tab may have left the menu)
-    const esc = (e: KeyboardEvent) => {
-      if (menu.isConnected && e.key !== "Escape") return;
-      removeEventListener("keydown", esc, true);
-      if (menu.isConnected) { e.preventDefault(); e.stopPropagation(); menu.remove(); focusRow(t.id); }
-    };
-    addEventListener("keydown", esc, true);
-  }
+  const x = pos?.x ?? r.left, y = pos?.y ?? r.bottom + 4;
+  Object.assign(menu.style, { left: `${Math.round(Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 6)))}px`, top: `${Math.round(Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 6)))}px` });
+  menu.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+  menu.addEventListener("keydown", (e) => {
+    const bs = [...menu.querySelectorAll<HTMLButtonElement>("button")], i = bs.indexOf(document.activeElement as HTMLButtonElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(i + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
+  });
+  // (wherever the keyboard is by then: Tab may have left the menu)
+  const esc = (e: KeyboardEvent) => {
+    if (menu.isConnected && e.key !== "Escape") return;
+    removeEventListener("keydown", esc, true);
+    if (menu.isConnected) { e.preventDefault(); e.stopPropagation(); menu.remove(); focusRow(t.id); }
+  };
+  addEventListener("keydown", esc, true);
   const off = (e: Event) => { if (!menu.contains(e.target as Node)) { menu.remove(); removeEventListener("pointerdown", off, true); } };
   addEventListener("pointerdown", off, true);
 }
@@ -120,7 +111,7 @@ function renameThread(t: Thread, rowBtn: HTMLButtonElement) {
 async function deleteThread(t: Thread) {
   if (isRunning(t)) { toast("Stop this chat's agent before deleting the chat.", 5000); return; }
   if (!confirm(`Delete the chat ${whoWords(aboutChat(t.id))}? Its messages are removed from this browser; files it made stay.`)) return;
-  // (the next UI: from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
+  // (from Home the chat isn't shown, so there is nothing of it to leave, and Home stays as it is)
   // (asked before anything of it is put away: Cancel leaves it as it was)
   if (!(await mayEndThread(t.id))) return;
   if (t.id === state.current && !fileMode && !(await mayLeaveThread())) return;
@@ -192,7 +183,7 @@ function bringUp() {
   }
 }
 /** A chat with nothing in it: no message, nothing typed for it or attached, no file open beside it, and neither named nor
- *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
+ *  pinned. It isn't listed but as the one shown; it's kept as it is. */
 const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.questions.length).map((c) => ({ h, c, q: c.questions[0] }))).sort((a, b) => a.q.at - b.q.at);
@@ -225,7 +216,7 @@ export function renderSidebar() {
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed) { sidebarPending = true; return; }
-  const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
+  const chats = state.threads.filter((t) => t.id === state.current || !nothingIn(t));
   const own = [...chats].reverse(), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...(hostAgents?.hosts() ?? []).map((h) => h.chats)].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
   const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hostAgents?.hosts() ?? null, hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()]);
   if (key === sidebarKey) return;
@@ -241,7 +232,7 @@ export function renderSidebar() {
   const all = [...chats].reverse(), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned);
   const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
   const mine = () => { if (pinned.length) { group("Pinned"); calm(pinned).forEach((t) => row(t)); group("Recent"); } calm(rest).forEach((t) => row(t)); };
-  // (the next UI, with paired hosts: a section for each, then this browser's own chats; each folds to its heading, and a
+  // (with paired hosts: a section for each, then this browser's own chats; each folds to its heading, and a
   //  heading is dragged where the person wants it)
   const hosts = hostAgents?.hosts() ?? [];
   // (whose they are isn't known yet, as the page starts: bars in their place, as many as they had; page/first-paint.ts)
@@ -354,15 +345,13 @@ export function renderSidebar() {
       if (on) { hostAgents!.open(t.id); return; }
       void showChat(t.id);
     };
-    const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: uiNext() ? "Rename, pin, clone or delete this chat" : "Rename, pin or delete this chat" });
+    const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: "Rename, pin, clone or delete this chat" });
     more.setAttribute("aria-label", `More for ${t.title}`);
     more.onclick = (e) => { e.stopPropagation(); threadMenu(t, more, a, undefined, !!on); };
-    // (the next UI: the same menu by right-click, a long press, or the ContextMenu key (Shift+F10) on the chat)
-    if (uiNext()) {
-      wrap.addEventListener("contextmenu", (e) => { e.preventDefault(); threadMenu(t, more, a, { x: e.clientX, y: e.clientY }, !!on); });
-      a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(t, more, a, undefined, !!on); } });
-      longPress(wrap, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
-    }
+    // (the same menu by right-click, a long press, or the ContextMenu key (Shift+F10) on the chat)
+    wrap.addEventListener("contextmenu", (e) => { e.preventDefault(); threadMenu(t, more, a, { x: e.clientX, y: e.clientY }, !!on); });
+    a.addEventListener("keydown", (e) => { if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); threadMenu(t, more, a, undefined, !!on); } });
+    longPress(wrap, (x, y) => threadMenu(t, more, a, { x, y }, !!on));
     if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); wrap.append(pin); }
     wrap.prepend(a);
     wrap.append(more);

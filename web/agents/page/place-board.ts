@@ -10,8 +10,9 @@
 import { editState, type Change, type EditState } from "../../board/edit-state";
 import { bytesAre, editRecords, fromEditRecords, roundTrips, serialize } from "../../board/lossless";
 import { boardMerge3, canon, keyOf, type Rec } from "../../board/merge";
-import { FORMAT, VERSION, formatError, isBoard } from "../../board/doc";
+import { FORMAT, VERSION, carryFields, formatError, isBoard } from "../../board/doc";
 import { imageSizeOf, MAX_PIXELS, MAX_SIDE } from "../../image-size";
+import type { Look } from "../../timetravel/space-look";
 
 const uuid = () => crypto.randomUUID();
 /** A picture the frame has apart from the board: named by its bytes, of a type and size the frame takes. */
@@ -403,8 +404,48 @@ export function openingOver(frame: HTMLIFrameElement): { el: HTMLElement; done: 
   return { el, done };
 }
 
+/** A board's file as it was, `was`, for the board as it is, `now`: with the pictures `now` still has, where the version only
+ *  names them (one made on the board's own page), `now`'s toolbar, which is a setting, and what it says that this editor doesn't
+ *  know of, which a version may not have (doc.ts carryFields). */
+export function asWas(was: string, now: string): string {
+  try {
+    const d = JSON.parse(was), r = readBoard(now), pics = (r.doc.images ?? {}) as Pictures;
+    for (const [n, p] of Object.entries((d.images ?? {}) as Pictures)) if (!p.src && Object.hasOwn(pics, n) && pics[n].src) p.src = pics[n].src;
+    if (r.doc.tools === undefined) delete d.tools; else d.tools = r.doc.tools;
+    return write({ doc: carryFields(r.doc, d), end: r.end });
+  } catch { return was; }
+}
+/** A board only looked at, in the same frame from one to the next: its code isn't run, and nothing can be changed on it. */
+export function boardLook(name: string): Look {
+  const el = Object.assign(document.createElement("div"), { className: "board-host" }), f = document.createElement("iframe");
+  const note = Object.assign(document.createElement("p"), { className: "tt-note", hidden: true });
+  let text: string | null = null, ready = false, nth = 0, there = (_: boolean) => {};
+  note.setAttribute("role", "status");
+  f.className = "board-frame";
+  f.title = `${name}, as it was`;
+  f.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fafaf7";
+  f.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads");
+  f.src = "/frame/board/?pane=1&look=1";
+  const post = () => { if (ready && text !== null) f.contentWindow?.postMessage({ sagebrush: "board", version: 1, text, name, look: nth }, "*"); };
+  const heard = (e: MessageEvent) => {
+    const m = e.data;
+    if (!e.source || e.source !== f.contentWindow || m?.version !== 1) return;
+    if (m.sagebrush === "ready") { ready = true; post(); }
+    // (it's drawn; or it can't be, and the one before is no longer in sight)
+    else if (m.sagebrush === "looked" && m.look === nth) {
+      note.hidden = !m.error; note.textContent = m.error ? `This version can't be shown: ${m.error}` : "";
+      f.style.visibility = m.error ? "hidden" : "";
+      there(!m.error);
+    }
+  };
+  addEventListener("message", heard);
+  const cover = openingOver(f);
+  el.append(note, f, cover.el);
+  return { el, show(t) { text = t; nth++; const done = new Promise<boolean>((ok) => { there = ok; }); post(); return done; }, end() { removeEventListener("message", heard); cover.done(); el.remove(); } };
+}
+
 /** The frame.  `edited`: the file's new text, by the person; `say`: what's wrong with the board as it is, or null. */
-export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; /** what writing() or kept() says has changed */ holds?: () => void }): BoardFrame {
+export function boardFrame(o: { name: string; edited: (text: string) => void; say: (why: string | null) => void; /** its code is about to run */ runs?: () => void; travel?: () => void; /** what writing() or kept() says has changed */ holds?: () => void }): BoardFrame {
   const el = Object.assign(document.createElement("div"), { className: "board-host" });
   let cover: ReturnType<typeof openingOver> | null = null;
   let frame: HTMLIFrameElement | null = null, nonce = "", port: MessagePort | null = null, board: BoardFile | null = null;
@@ -448,7 +489,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
       port.onmessage = (e) => { if (f === frame) from(e.data); };
       // (as it is by now: what came while the frame was loading is in it)
       waiting = []; last = Date.now();
-      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, revision: `r${++rev}`, edit: true, pictures: "by-reference" }, "*", [ch.port2]);
+      f.contentWindow!.postMessage({ sagebrush: "board", version: 1, text: board.shown(), name: o.name, revision: `r${++rev}`, edit: true, pictures: "by-reference", ...(o.travel ? { timetravel: true } : {}) }, "*", [ch.port2]);
     };
     cover?.done(); cover = openingOver(f);
     el.replaceChildren(f, cover.el);
@@ -487,6 +528,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
     if (m.sagebrush === "writing") { writing = m.on === true; kept = m.kept === true; if (!kept && stale) load(); o.holds?.(); return; }
     if (!board) return;
     switch (m.sagebrush) {
+      case "timetravel": if (navigator.userActivation?.isActive !== false) o.travel?.(); return;
       case "edit": {
         // (what changed elsewhere before it, first: its answer follows from that)
         if (timer) { clearTimeout(timer); send(); }

@@ -54,7 +54,7 @@ export async function askedTwice(a: AccountState, asked: number): Promise<{ a: A
 
 /** Whose this browser's paired hosts are: the last signed-in account's; another one's are forgotten (hostlink/sign-out.ts).
  *  Signed out, or no answer: they stay, for the same person usually comes back. The account control has asked where the
- *  page has one; where it doesn't (the Agents page's classic UI), the site is asked here, the first time; `anew`,
+ *  page has one; where it doesn't, the site is asked here, the first time; `anew`,
  *  every time (a sign-in can end, and another begin, while a page stays open). */
 export const knowOwner = (anew = false): Promise<Whose> => (!anew || ownerAsked() ? ownerKnown() : undefined) ?? askOwner(askSite);
 /** …and an answer counts for all of this browser, whoever asked: who is signed in here is written by it, for every tab

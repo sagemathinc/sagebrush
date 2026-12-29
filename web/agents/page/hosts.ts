@@ -26,7 +26,6 @@ import { commandLine, RELEASE, tokenRoom } from "./host-install";
 import { linkOf } from "./host-live";
 import { justPaired, sayApart } from "./global";
 import { versionLine } from "./host-update";
-import { chooseNext, uiNext } from "./ui-flag";
 import { hostAgents } from "./state";
 import { leftSaid } from "./kept-files";
 import { icon } from "../../workspace/icons";
@@ -88,7 +87,7 @@ export async function forget(h: HostRecord): Promise<boolean> {
   if (linkEpoch() !== at) return false;
   // (nor does it work with their other hosts any more: said while it's still known here, also where this browser knows of
   //  no other: another of theirs may)
-  const apart = !uiNext() || (await sayApart(h));
+  const apart = await sayApart(h);
   if (linkEpoch() !== at) return false;
   const r = await forgetHost(h, { relays, token: hostLinkAuth.token });
   // (what this browser kept of its chats and its files too, whichever UI this is and whichever showed them)
@@ -350,34 +349,10 @@ function askToPair(link: Pairing) {
     if (r.ok === false) { if (uninvited) msg.replaceChildren(r.message.replace("not admitted: sign in", "not admitted"), " ", whileThem(Object.assign(document.createElement("span"), { textContent: invitation(HOSTS_INVITATION) }))); else msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();
     justPaired(r.record);
-    if (!uiNext() && !preview()) return pairedInClassic(r.record.name);
     toast(`Paired with ${r.record.name}.`, 2500);
-    // (the next UI: on to a new chat there, under the host's own heading)
+    // (on to a new chat there, under the host's own heading)
     hostAgents?.create(r.record.id);
   };
-  d.showModal();
-}
-
-/** Paired in a tab that has the classic page, which shows no host: the next UI from the next load on, and now in a tab of
- *  its own. This one stays, with all that's open and running in it. */
-function pairedInClassic(host: string) {
-  chooseNext();
-  const d = dialog();
-  d.setAttribute("aria-labelledby", "sb-paired-t");
-  const h = Object.assign(document.createElement("h3"), { id: "sb-paired-t", textContent: `Paired with ${host}` });
-  const p = Object.assign(document.createElement("p"), { textContent: "Hosts are in the new Agents page. This tab stays as it is until you load it again." });
-  const button = (className: string, textContent: string, onclick: () => void) => Object.assign(document.createElement("button"), { type: "button", className, textContent, onclick });
-  const stay = button("sb-stay", "Stay here", () => d.close());
-  const next = button("sb-next primary", "Open the new page", () => { d.close(); window.open(`${location.pathname}?ui=next`, "_blank", "noopener"); });
-  next.autofocus = true;
-  const row = Object.assign(document.createElement("div"), { className: "row" });
-  row.append(stay, " ", next);
-  d.append(h, p, row);
-  // (the hosts here forgotten, by a sign-out in any tab or for somebody else signed in: the name goes at once, not left to
-  //  a close event, which a tab in the background gets late)
-  const gone = () => { window.removeEventListener(HOSTS_FORGOTTEN, gone); d.close(); d.remove(); };
-  window.addEventListener(HOSTS_FORGOTTEN, gone);
-  d.addEventListener("close", () => window.removeEventListener(HOSTS_FORGOTTEN, gone));
   d.showModal();
 }
 
@@ -401,11 +376,11 @@ function refused(message: string) {
 
 /** Whether this page offers a way to its hosts, and to add one (below): where the site has their installer (host-install.ts
  *  RELEASE), or this browser is paired with one. */
-export const hostsOffered = () => preview() || (uiNext() && (!!RELEASE || !!hostRecords().length));
+export const hostsOffered = () => preview() || !!RELEASE || !!hostRecords().length;
 const preview = () => { try { return localStorage.getItem("sb-hosts-preview") === "1"; } catch { return false; } };
 
-// (the way in, behind the preview switch, each once. The next UI: "+ Host" beside the Files heading, where a host's files
-//  then are, and "Add a host" among Home's buttons where the page has a Home; the classic UI: Hosts in the header)
+// (the way in, behind the preview switch, each once: "+ Host" beside the Files heading, where a host's files
+//  then are, and "Add a host" among Home's buttons where the page has a Home)
 function entry(id: string, at: Element | null, text: string, title: string, cls = "") {
   const there = document.getElementById(id) as HTMLButtonElement | null;
   if (!at || there?.onclick) return;
@@ -432,16 +407,11 @@ hooks.headerRender.push(() => {
   }
   // (Home's is in the page's markup, shown by first-paint.js already: it holds its place from the start)
   const home = document.getElementById("sb-hosts-home") as HTMLButtonElement | null;
-  if (home) { home.hidden = !uiNext() || !hostsOffered(); home.onclick = openHostsDialog; }
-  // (in the next UI, also once a host is paired (its link works without the switch): it's shown, so it can be managed)
+  if (home) { home.hidden = !hostsOffered(); home.onclick = openHostsDialog; }
+  // (also once a host is paired (its link works without the switch): it's shown, so it can be managed)
   if (!hostsOffered()) return;
-  if (!uiNext()) return entry("sb-hosts-btn", document.querySelector(".top .top-actions"), "Hosts", "The hosts this browser is paired with", "ghost");
   entry("sb-hosts-btn", document.querySelector("#side-files .sec-hrow"), "+ Host", "Add a host, and the ones you have", "sb-hosts-plus");
 });
-
-// (copies that couldn't be deleted as their host was forgotten go at the page's next start: here in the classic UI, by
-//  host-agents.ts in the next one, which reads them)
-if (typeof document !== "undefined" && !uiNext()) void keepListed();
 
 // (the link this page was opened with, once the page is up)
 const show = (f: ReturnType<typeof readPairing>) => { if ("refused" in f) refused(f.refused); else if ("pairing" in f) askToPair(f.pairing); };

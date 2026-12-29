@@ -275,15 +275,6 @@ try {
     await seed(A, CHATS, { ...WIDE, "sb-ui": "next" }); await A.go(URL_("gamma"), REAL); await sleep(1500);
   }
 
-  // ---- the classic page: bars till its script is there, no demo and no greeting; then itself
-  {
-    // ("Use your own Claude" is a button of its own)
-    const MAYBE = /scripted demo|What should we work on|Ask anything|Choose an agent/;
-    const fr = await reload(A, { path: "/agents/?ui=classic&speed=20" }), early = fr.filter((f) => f.bars);
-    ok("FP-classic-first", early.length > 3 && early.every((f) => !MAYBE.test(f.words) && !f.first) && await A.ev(`document.body.classList.contains("ui-classic") && !document.body.classList.contains("first") && !!document.querySelector("#who").innerText.trim()`), "the classic page: bars till its script is there", early.find((f) => MAYBE.test(f.words))?.words.slice(0, 300));
-    await seed(A, CHATS, { ...WIDE, "sb-ui": "next" }); await A.go(URL_("gamma"), REAL); await sleep(1500);
-  }
-
   // ---- a phone
   {
     await A.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
@@ -445,24 +436,6 @@ try {
     await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 
-  // ---- the first paint is the next UI's and the page then the classic one: its own box and chat, nothing over them
-  {
-    await A.go(URL_("gamma"), REAL); await sleep(1500);
-    const kept = await record(A);
-    const { identifier } = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const get = Storage.prototype.getItem; Storage.prototype.getItem = function (k) { return k === "sb-ui" ? (document.readyState === "loading" ? "next" : "classic") : get.call(this, k); }; }` });
-    let had = false;
-    await reload(A, { path: "/agents/?chat=gamma&speed=20", meanwhile: async () => { had = await A.ev(`!!document.querySelector("#first-box") && !!document.querySelector(".first-was")`); } });
-    ok("FP-classic", had && await A.ev(`document.body.classList.contains("ui-classic") && document.querySelector("#side-board").hidden && document.querySelector("#side-memory").hidden && !document.querySelector("#first-box, .first-was") && !!document.querySelector("#editor .mb")?.getClientRects().length`), "the classic page after all: nothing of the first paint over it", { had, n: await A.ev(`[document.body.className, document.querySelectorAll("#log > .turn").length, !!document.querySelector("#first-box")]`) });
-    ok("FP-classic-record", (await record(A)) === null, "…and it keeps no record, which would lay the next page out as the next UI's");
-    // (Home, as the first paint laid it out, its Board row shown: the classic page has none, its chat and header are there)
-    await A.ev(`(localStorage.setItem("sb-first-paint-v1", ${JSON.stringify(JSON.stringify({ ...JSON.parse(kept), board: true }))}), true)`);
-    let home = false;
-    await reload(A, { path: "/agents/?speed=20", meanwhile: async () => { home = await A.ev(`document.body.classList.contains("file-main") && !document.querySelector("#side-board").hidden`); } });
-    const left = await A.ev(`({ body: document.body.className, board: document.querySelector("#side-board").hidden, header: !!document.querySelector("#connect").getClientRects().length, log: !!document.querySelector("#log").getClientRects().length })`);
-    ok("FP-classic-home", home && !/file-main|home-empty|board-on|first/.test(left.body) && left.board && left.header && left.log, "…nor is Home's layout left, which hides the classic page's header", { home, left });
-    await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
-  }
-
   // ---- a record somebody made
   {
     await seed(A, CHATS, { ...WIDE, "sb-ui": "next" });
@@ -541,27 +514,27 @@ try {
     const { identifier } = await A.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.pathname === "/agents/") { Object.defineProperty(window, "indexedDB", { configurable: true, value: undefined }); for (const s of ["localStorage", "sessionStorage"]) Object.defineProperty(window, s, { configurable: true, get() { throw new DOMException("denied", "SecurityError"); } }); }` });
     const back = () => A.ev(`(window.__old = 1, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`);
     const SAID = `window.__old && !document.querySelector("#older-copy").hidden && /isn't saved/.test(document.querySelector("#older-copy").textContent)`;
-    const open = async (ui) => {
+    const open = async () => {
       await A.go(BLANK, "true");
-      await A.go(`/agents/?ui=${ui}&speed=20`, `!document.body.classList.contains('first') && !!document.querySelector('#editor .mb')`);
-      // (the next UI starts at Home: its chat, then its box)
-      if (ui === "next") await A.click("#threads .thread");
+      await A.go(`/agents/?speed=20`, `!document.body.classList.contains('first') && !!document.querySelector('#editor .mb')`);
+      // (it starts at Home: its chat, then its box)
+      await A.click("#threads .thread");
       await A.until(`document.querySelector("#editor").getClientRects().length > 0`);
       await A.click("#editor");
     };
-    for (const ui of ["next", "classic"]) {
-      await open(ui);
+    {
+      await open();
       await A.type("only in this page");
       const typed = await A.until(`/only in this page/.test(document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText)`, 5000);
       await back();
       const said = await A.until(SAID, 8000);
       await sleep(1500);
       const now = await A.ev(`({ same: !!window.__old, box: document.querySelector("#editor textarea")?.value ?? document.querySelector("#editor").innerText })`);
-      ok(`FP-denied-back-${ui}`, typed && said && now.same && /only in this page/.test(now.box), "a browser that keeps nothing: back from its cache the page stays with what was typed, and says it isn't saved", { typed, said, ...now });
+      ok("FP-denied-back", typed && said && now.same && /only in this page/.test(now.box), "a browser that keeps nothing: back from its cache the page stays with what was typed, and says it isn't saved", { typed, said, ...now });
     }
-    // (the classic page's chats, stored in this page alone: the save done, and one still waiting as it goes)
+    // (a chat, stored in this page alone: the save done, and one still waiting as it goes)
     for (const [id, wait] of [["FP-denied-back-chat", 1000], ["FP-denied-back-chat-now", 0]]) {
-      await open("classic");
+      await open();
       await A.type("said in this page"); for (const type of ["keyDown", "keyUp"]) await A.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 8 });
       const sent = await A.until(`/said in this page/.test(document.querySelector("#log").innerText)${wait ? ` && !/Working/.test(document.querySelector("#log").innerText)` : ""}`, 15000);
       await sleep(wait);
@@ -569,13 +542,13 @@ try {
       const said = await A.until(SAID, 8000);
       await sleep(1500);
       const now = await A.ev(`({ same: !!window.__old, log: document.querySelector("#log").innerText.slice(0, 200) })`);
-      ok(id, sent && said && now.same && /said in this page/.test(now.log), "the same for a chat of the classic page", { sent, said, ...now });
+      ok(id, sent && said && now.same && /said in this page/.test(now.log), "the same for what was said in a chat", { sent, said, ...now });
     }
-    for (const ui of ["next", "classic"]) {
-      await open(ui);
+    {
+      await open();
       await sleep(600);
       await back();
-      ok(`FP-denied-back-${ui}-none`, await A.until(`!window.__old && !!document.querySelector('#editor .mb')`, 8000), "with nothing typed or said it loads afresh", await A.ev(`document.querySelector("#older-copy").innerText`).catch(String));
+      ok("FP-denied-back-none", await A.until(`!window.__old && !!document.querySelector('#editor .mb')`, 8000), "with nothing typed or said it loads afresh", await A.ev(`document.querySelector("#older-copy").innerText`).catch(String));
     }
     await A.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
     await A.go(BLANK, "true");

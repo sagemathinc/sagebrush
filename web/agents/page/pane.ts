@@ -19,7 +19,6 @@ import { FILES, fileMode, leaveFiles, openInHome, paneOf, placeRender, saveHome,
 import { fileOpened } from "./hooks";
 import { HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { atHost, oldForm } from "./location-file";
-import { uiNext } from "./ui-flag";
 import { current, save, session } from "./session";
 import { moveTab, pinOnUse, pinTab, type TabArt } from "./tabs";
 import { noteStale } from "./page-version";
@@ -35,7 +34,6 @@ export type Host = {
   key: string;
   el: HTMLElement;
   body: string; // (a static host's content key: redrawn only when the artifact's body changes)
-  copy: () => string;
   nb?: NotebookHost;
   /** A whiteboard's code: whether it runs, or has ("": it hasn't), and a Stop; `tab`: the frame's own answer to other
    *  tabs is by this (web/shell/presence.ts). */
@@ -123,10 +121,10 @@ export function moveHost(h: Host, to: string, id: string) {
   if (h.bar?.kind === "refused") h.bar = notClosed(to, h, h.bar.text);
 }
 
-// ---- notebooks that go on when their chat (or Home) is left (the next UI): one with an interpreter started stays as it
+// ---- notebooks that go on when their chat (or Home) is left: one with an interpreter started stays as it
 // is, hidden, its cells running on, and is there again with its variables when its place is shown. Only its own tab
 // closed, its kernel stopped (Activity), or its chat deleted ends it. One without an interpreter is closed as any file.
-export const goesOn = (h: Host) => { try { return uiNext() && !going.has(h) && !!h.nb?.kernel?.(); } catch { return false; } };
+export const goesOn = (h: Host) => { try { return !going.has(h) && !!h.nb?.kernel?.(); } catch { return false; } };
 /** those being closed behind the chat shown, their last changes on the way to the file */
 const going = new WeakSet<Host>();
 /** when each was left, and how many of those not running a cell stay (each holds an interpreter's memory) */
@@ -147,7 +145,7 @@ export function fileOf(k: string): { place: string; path: string } | null {
 const sameFile = (a: ReturnType<typeof fileOf>, b: ReturnType<typeof fileOf>) => !!a && !!b && a.place === b.place && a.path === b.path;
 /** The notebook of the file `key` is of, that goes on in another place. */
 function elsewhere(key: string): Host | undefined {
-  const f = uiNext() && !hosts.has(key) ? fileOf(key) : null;
+  const f = !hosts.has(key) ? fileOf(key) : null;
   if (f) for (const [k, h] of hosts) if (h.nb && ownerOf(k) !== ownerOf(key) && goesOn(h) && sameFile(fileOf(k), f)) return h;
 }
 /** …taken here: one notebook, whichever chat shows it. (Its tab a kept one: the next file clicked doesn't close it.) */
@@ -195,7 +193,6 @@ async function letGo(h: Host) {
  *  only wait, the ones left longest ago once there are many, never one that runs a cell. (Not in the midst of a chat being left: its own are closed
  *  or go on by releaseHosts.) */
 function trim() {
-  if (!uiNext()) return;
   const here = paneOf().id, behind = [...hosts].filter(([k, h]) => h.nb && ownerOf(k) !== here);
   const idle = behind.filter(([k, h]) => threadOf(ownerOf(k)) && goesOn(h) && !h.nb!.isRunning()).sort((a, b) => (leftAt.get(b[1]) ?? 0) - (leftAt.get(a[1]) ?? 0));
   const n = new Map<string, number>(), on = (h: Host) => h.nb!.kernel()?.host ?? "", more = (w: string) => { n.set(w, (n.get(w) ?? 0) + 1); return n.get(w)!; };
@@ -351,7 +348,7 @@ export async function mayLeaveThread(): Promise<boolean> {
 /** Not 0: the thread is being left, or the person asked whether it may be: where that goes isn't known yet. */
 export let leaving = 0;
 async function mayLeave(): Promise<boolean> {
-  // (the next UI: Home shown is left first, its files saved, as a chat's are: page/home.ts)
+  // (Home shown is left first, its files saved, as a chat's are: page/home.ts)
   if (!(await leaveFiles())) return false;
   const from = current().id;
   if (!(await mayClosePane(from)) || current().id !== from) return false;
@@ -503,7 +500,7 @@ export async function closeTab(threadId: string, id: string) {
     renderArtifacts();
     if (hadFocus) {
       const tab = openArtifact ? document.querySelector<HTMLElement>(`#artifacts [data-tab="${CSS.escape(openArtifact)}"]`) : null;
-      const all = $(uiNext() ? "#arts-top" : "#all-arts-chat");
+      const all = $("#arts-top");
       (tab ?? (all.hidden ? null : all))?.focus();
     }
   }
@@ -552,7 +549,7 @@ export function renderArtifacts(liveOnly = false) {
   const thread = paneOf();
   const pane = $("#artifacts");
   const a = thread.artifacts.find((x) => x.id === openArtifact);
-  // (the next UI: Home's classes, its tab kept, the address following the place: page/home.ts)
+  // (Home's classes, its tab kept, the address following the place: page/home.ts)
   placeRender(a);
   for (const f of hooks.paneShown) f(a ?? null, liveOnly);
   if (!paneHeld(!!a)) applyPaneClasses(a, fullscreen);
@@ -580,7 +577,7 @@ export function renderArtifacts(liveOnly = false) {
   if (seenHost) seenHost.changed = false;
   trim(); // (after that: the one opened here isn't among those left behind)
   // the head: tabs (a dot on its icon for a running notebook, and for one the agent changed behind another: neither changes
-  // the tab's size), copy, full screen, close
+  // the tab's size), full screen, close
   const hk = JSON.stringify([thread.id, thread.artifacts.map((x) => [x.id, x.title, runsIn(hostKey(thread.id, x.id)), hosts.get(hostKey(thread.id, x.id))?.changed ?? false, closed.has(x.id), !!(x as TabArt).preview]), a.id, fullscreen]);
   if (hk !== headKey) {
     setHeadKey(hk);
@@ -591,39 +588,33 @@ export function renderArtifacts(liveOnly = false) {
         const run = runsIn(hostKey(thread.id, x.id));
         const changed = hosts.get(hostKey(thread.id, x.id))?.changed;
         const on = x.id === a.id ? " on" : "";
-        // (the next UI: a preview tab (a single click in Files), its title in italics, the next single click there
+        // (a preview tab (a single click in Files), its title in italics, the next single click there
         //  replaces it; every tab dragged into another order)
-        const pv = uiNext() && (x as TabArt).preview ? " preview" : "";
-        const drag = uiNext() ? ` draggable="true" data-drag="${esc(x.id)}"` : "";
+        const pv = (x as TabArt).preview ? " preview" : "";
+        const drag = ` draggable="true" data-drag="${esc(x.id)}"`;
         return `<span class="tab-wrap${on}${pv}"${drag}${atHost(x) ? " data-at-host" : ""}><button class="tab${on}${pv}" data-tab="${esc(x.id)}"${pv ? ` title="Preview: the next file you click in Files opens here instead. Double-click to keep it open."` : ""}><span class="tab-ic${run ? " runs" : changed ? " new" : ""}"${run || changed ? ` title="${run ? "Running" : "Changed"}"` : ""}>${artifactIcon(x)}</span> ${esc(x.title)}${run ? `<span class="tab-running vh"> · running</span>` : ""}${changed ? `<span class="tab-changed vh"> · changed</span>` : ""}</button><button class="tab-x" type="button" data-close="${esc(x.id)}" title="Close" aria-label="Close ${esc(x.title)}">×</button></span>`;
       })
       .join("");
-    // (the control that had the focus has it again after the head is redrawn: a tab, copy, full screen or close, BAC-6)
+    // (the control that had the focus has it again after the head is redrawn: a tab, full screen or close, BAC-6)
     const had = document.activeElement instanceof HTMLElement && head.contains(document.activeElement) ? document.activeElement : null;
     const refocus = had ? (had.dataset.tab !== undefined ? `[data-tab="${CSS.escape(had.dataset.tab)}"]` : had.dataset.close !== undefined ? `[data-close="${CSS.escape(had.dataset.close)}"]` : had.id ? `#${had.id}` : null) : null;
-    // (the next UI: Home's own corner button for the sidebar, where it is hidden; this chat's ☰ is the header's "☰
+    // (Home's own corner button for the sidebar, where it is hidden; this chat's ☰ is the header's "☰
     //  Artifacts (n)"; Home has no full screen (hiding the sidebar is that), and beside a chat a file of this browser's
     //  opens in Home at full width (⇱), anything else keeps full screen: the prototype's A9)
     const full = `<button class="icon" id="full" title="${fullscreen ? "Exit full screen" : "Full screen"}">${fullscreen ? "⤡" : "⤢"}</button>`;
-    // (the next UI, as the prototype's pane head: the tabs, then ⇱ (this browser's file, to Home at full width) or ⤢,
+    // (as the prototype pane head: the tabs, then ⇱ (this browser's file, to Home at full width) or ⤢,
     //  and ✕; each file's own head under it has Copy address, and its view its own File menu)
     // (more tabs than fit: the bar stays as it was scrolled, and a tab newly shown is all in sight, its ✕ too)
     const along = head.querySelector(".tabs")?.scrollLeft ?? 0, shownWas = head.querySelector<HTMLElement>(".tab.on")?.dataset.tab;
     // Reserve Open's width before scrolling the selected tab into view, while stat is pending.
     const localNotebook = a.kind === "notebook" && a.path && !a.location;
     const openLink = `<a class="open-full${localNotebook ? " notebook-link" : ""}" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>`;
-    head.innerHTML = uiNext()
-      ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
-        `<div class="tabs">${tabs}</div>` +
-        (localNotebook ? openLink : "") +
-        (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
-        `<button class="icon" id="close" title="Close">✕</button>`
-      : `<div class="tabs">${tabs}</div>` +
-        `<button class="icon" id="all-arts" title="All artifacts in this chat">☰</button>` +
-        openLink +
-        `<button class="icon" id="copy" title="Copy">⧉</button>` +
-        full +
-        `<button class="icon" id="close" title="Close">✕</button>`;
+    head.innerHTML =
+      (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
+      `<div class="tabs">${tabs}</div>` +
+      (localNotebook ? openLink : "") +
+      (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
+      `<button class="icon" id="close" title="Close">✕</button>`;
     const bar = head.querySelector<HTMLElement>(".tabs"), shown = bar?.querySelector<HTMLElement>(".tab-wrap.on");
     if (bar && shown && bar.scrollWidth > bar.clientWidth) {
       const from = shown.offsetLeft - bar.offsetLeft;
@@ -632,13 +623,12 @@ export function renderArtifacts(liveOnly = false) {
     for (const t of head.querySelectorAll<HTMLButtonElement>("[data-tab]")) {
       t.onclick = () => (setOpenArtifact(t.dataset.tab!), fileOpened(thread, t.dataset.tab!), renderArtifacts());
       // (a double click on a preview's tab keeps it)
-      if (uiNext()) t.ondblclick = () => pinTab(thread, t.dataset.tab!);
+      t.ondblclick = () => pinTab(thread, t.dataset.tab!);
       // (a middle click closes it, as a browser's tab; its mousedown doesn't start the page's autoscroll)
       t.onmousedown = (e) => { if (e.button === 1) e.preventDefault(); };
       t.onauxclick = (e) => { if (e.button === 1) { e.preventDefault(); void closeTab(thread.id, t.dataset.tab!); } };
     }
     for (const x of head.querySelectorAll<HTMLButtonElement>("[data-close]")) x.onclick = () => void closeTab(thread.id, x.dataset.close!);
-    head.querySelector<HTMLButtonElement>("#all-arts")?.addEventListener("click", () => artifactBrowser());
     if (fileMode) { const b = $("#pane-side", head); b.replaceChildren(panelIcon()); noteStale(b); b.onclick = () => $("#menu").click(); }
     head.querySelector<HTMLButtonElement>("#to-home")?.addEventListener("click", () => void openInHome(a));
     // (tabs dragged into another order, kept with the place: the left half of a tab is before it, the right half after
@@ -706,11 +696,6 @@ export function renderArtifacts(liveOnly = false) {
       if (!(await mayClosePane(thread.id)) || paneOf().id !== thread.id) return;
       await closePaneOf(thread.id);
     };
-    const copy = head.querySelector<HTMLButtonElement>("#copy");
-    if (copy) copy.onclick = () => {
-      const h = hosts.get(hostKey(thread.id, openArtifact ?? ""));
-      navigator.clipboard?.writeText(h?.copy() ?? "").then(() => toast("Copied"), () => toast("Couldn't copy"));
-    };
     if (refocus) head.querySelector<HTMLElement>(refocus)?.focus();
   }
   // this artifact's host: mounted once; the others of this thread hidden (kept)
@@ -726,10 +711,10 @@ export function renderArtifacts(liveOnly = false) {
     const el = document.createElement("div");
     el.className = "pane-host";
     body.append(el);
-    h = { key, el, body: staticBody, copy: () => a.body, running: false, bar: null };
+    h = { key, el, body: staticBody, running: false, bar: null };
     hosts.set(key, h);
-    // (the next UI: a preview tab is kept once the person works in it)
-    if (uiNext()) pinOnUse(key, a.id, el);
+    // (a preview tab is kept once the person works in it)
+    pinOnUse(key, a.id, el);
     mountHost(thread.id, a, h);
   }
   for (const x of hosts.values()) {

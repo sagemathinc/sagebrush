@@ -1,4 +1,4 @@
-// The Agents page (web/agents/page.ts): the memory of the person's computers (the next UI only). A window (memory/view.ts),
+// The Agents page (web/agents/page.ts): the memory of the person's computers. A window (memory/view.ts),
 // a file fetched when it's first opened: from the sidebar's Memory row, below Board's, from a host's own page (Memory…) and from Remember on one of the person's
 // messages in a chat there, or on the part of it they selected. How many notes of agents wait for the person is said on the
 // way to it: on that row, beside the computer's name in the chat list, and on its page's button.
@@ -14,7 +14,6 @@ import { onOurs, openLink } from "./host-live";
 import { openUploads } from "./memory-uploads";
 import { md, typeset } from "./render";
 import { renderSidebar } from "./sidebar";
-import { uiNext } from "./ui-flag";
 
 type Mod = typeof import("../memory/view");
 type View = import("../memory/view").View;
@@ -71,7 +70,7 @@ export async function openMemoryWindow(where?: Parameters<View["open"]>[0]) {
   if (v) v.open(where); else toast("This couldn't be loaded. Check your connection, then try again.", 5000);
 }
 
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   window.addEventListener(HOSTS_FORGOTTEN, () => { forgotten++; });
   // (there with no host paired too: this browser has the notes for every agent itself)
   const row = () => { $("#side-memory").hidden = !withGlobal.hosts()?.length; };

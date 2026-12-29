@@ -1,4 +1,4 @@
-// The next UI: how tall the message box is (as CoCalc's). As tall as its text, up to about half the window; the grip in
+// How tall the message box is (as CoCalc's). As tall as its text, up to about half the window; the grip in
 // the middle of its top edge makes it smaller, to see more of the chat while writing (its text scrolls in it), or taller.
 // That's for the message being written: once it's sent, or another chat is shown, the box is as tall as its text again,
 // as after a double click (or Enter) on the grip.

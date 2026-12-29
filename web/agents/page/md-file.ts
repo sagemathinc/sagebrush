@@ -1,4 +1,4 @@
-// The next UI: a Markdown file being edited in the pane, this browser's files and every other place's alike. With a mouse
+// A Markdown file being edited in the pane, this browser's files and every other place's alike. With a mouse
 // or trackpad it's the new Markdown editor (web/agents/md-editor.ts, fetched as such a file opens); a touch screen, one who
 // turned it off, or a page that couldn't fetch it has the plain one, a block at a time. Either way what's saved is the Markdown source, and
 // what wasn't edited stays as it was in it.
@@ -9,9 +9,8 @@ import { addressOf } from "../../workspace/address";
 import type { FileLocation } from "../../workspace/locations";
 import { openAddress } from "./addresses";
 import { toast } from "./dom";
-import { besideFile, elsewhere, inText } from "./pictures";
+import { besideFile, elsewhere, inText, type picturesOf } from "./pictures";
 import { md, typeset } from "./render";
-import { uiNext } from "./ui-flag";
 
 export type MdFile = {
   el: HTMLElement;
@@ -40,7 +39,7 @@ let editors: Editors | null = null, coming: Promise<void> | null = null;
 /** Fetches the editor, where it's used: null once it's here, or won't be. Done when it's here, or couldn't be fetched, or
  *  takes too long: the file then opens in the plain one, and asks again only when Edit is pressed again. */
 export function mdComing(): Promise<void> | null {
-  if (editors || !uiNext() || !mdWanted()) return null;
+  if (editors || !mdWanted()) return null;
   return (coming ??= Promise.race([
     fetchEditor<Editors>(new URL("./md-editor.js", import.meta.url).href).then((m) => { editors = m; }, () => {}),
     new Promise<void>((ok) => setTimeout(ok, WAIT_MS)),
@@ -94,6 +93,15 @@ export function fileLinks(box: HTMLElement, loc: () => FileLocation | undefined,
     const at = l && to !== null && addressOf(l, to);
     if (at) void openAddress(at); else toast(`Can't open ${to ?? href}`, 4000);
   }, true);
+}
+/** Markdown as it looked (TimeTravel's), with the pictures and the links of the file at `path`. `again`: a picture has come. */
+export function pastMarkdown(loc: () => FileLocation | undefined, path: () => string, its: () => Pick<ReturnType<typeof picturesOf>, "get"> | null) {
+  let last: { el: HTMLElement; text: string } | null = null;
+  const draw = () => { const { el, text } = last!; el.innerHTML = md(text, { picture: (src) => its()?.get(src) ?? null }); typeset(el); };
+  return {
+    looks(el: HTMLElement, text: string) { el.className = "doc board-text"; last = { el, text }; draw(); fileLinks(el, loc, path); },
+    again() { if (last?.el.isConnected) draw(); },
+  };
 }
 /** ✎ Edit or View pressed (`turn`) while `ed` is written in: at once, or, a picture pasted a moment ago still being saved,
  *  once that's in the text. */

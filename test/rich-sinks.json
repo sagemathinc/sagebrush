@@ -989,10 +989,6 @@
    "kind": "none",
    "owner": "host"
   },
-  "web/agents/page/location-file.ts :: mount :: h.el.innerHTML = `<div class=\"file-path\">${esc(path)}</div><div class=\"file-body\"><p class=\"muted\" style=\"padding:12px\">This file is from another place in your Files; it opens in the new Agents page (add <code>?ui=next</code> to the address).</p></div>`; #0": {
-   "kind": "host",
-   "owner": "host"
-  },
   "web/cloud/linux/src/frame-client.js :: startLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: 'ui-monospace, \"SF Mono\", Menlo, Consolas, monospace', scrollback: 5000, theme: look?.colors ?? OWN_COLORS, minimumContrastRatio: 4.5, linkHandler }); #0": {
    "kind": "rich",
    "owner": "terminal",
@@ -1032,11 +1028,6 @@
    "owner": "phase-4",
    "readers": []
   },
-  "web/agents/page/files.ts :: look :: const view = document.createElement(\"div\"), read = () => { view.innerHTML = md(text, { picture: pictures.get }); typeset(view); }; #0": {
-   "kind": "rich",
-   "owner": "phase-4",
-   "readers": []
-  },
   "web/agents/page/location-file.ts :: drawView :: if (isMd) { view.className = \"doc board-text place-view\"; view.innerHTML = md(t, { picture: pictures.get }); typeset(view); } #0": {
    "kind": "rich",
    "owner": "phase-5",
@@ -1050,7 +1041,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/agents/page/pane.ts :: renderArtifacts :: head.innerHTML = uiNext() #0": {
+  "web/agents/page/pane.ts :: renderArtifacts :: head.innerHTML = #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1074,7 +1065,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${beside}${tag ? \" \" + tag : \"\"}</div>${under}${parts.join(\"\")}${status}${retryLine}`; #0": {
+  "web/workspace/agent-chat/view.ts :: k :: div.innerHTML = `<div class=\"who\"><span class=\"avatar\" data-agent=\"${kind}\"${kind === \"open\" ? ` title=\"${PI_TITLE}\"` : \"\"}>${kind === \"open\" ? PI_MARK : \"✳\"}</span>${esc(name)}${beside}${tag ? \" \" + tag : \"\"}</div>${parts.join(\"\")}${status}${retryLine}`; #0": {
    "kind": "host",
    "owner": "host"
   },
@@ -1143,6 +1134,16 @@
   "web/mdedit/from-html.ts :: fromHtml :: const body = new DOMParser().parseFromString(html, \"text/html\").body; #0": {
    "kind": "none",
    "owner": "host"
+  },
+  "web/agents/page/files.ts :: look :: const view = document.createElement(\"div\"), read = () => { view.innerHTML = md(text, { picture: shown.get }); typeset(view); }; #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
+  },
+  "web/agents/page/md-file.ts :: draw :: const draw = () => { const { el, text } = last!; el.innerHTML = md(text, { picture: (src) => its()?.get(src) ?? null }); typeset(el); }; #0": {
+   "kind": "rich",
+   "owner": "phase-4",
+   "readers": []
   }
  }
 }

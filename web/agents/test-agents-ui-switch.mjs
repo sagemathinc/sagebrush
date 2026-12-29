@@ -1,8 +1,8 @@
 // ci: web-runner-sync.1 order=63 runner=bun chrome
-// Which Agents page a browser gets (page/ui-flag.ts), in headless Chromium, on the built page: the new one for everybody,
-// with the chats, drafts and pins the old page kept; the old one with ?ui=old (or ?ui=classic), remembered until
-// ?ui=next, and found as it was left; the addresses people have kept (?chat=<id>, ?new, an agent's ?pair= link); the
-// notebook page's list of chats; and the scripts that run before the page agreeing with it.
+// A browser that used the Agents page there was before this one, in headless Chromium, on the built page: its chats, drafts
+// and pins are here, that page's own copy of them left as it is; the choices it kept (sb-ui) and the addresses that asked
+// for it (?ui=old, ?ui=classic) open this page; the addresses people have kept (?chat=<id>, ?new, an agent's ?pair= link);
+// the notebook page's list of chats; and a browser that keeps nothing for the site.
 //   bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-ui-switch.mjs
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -22,9 +22,9 @@ const B = await browser({ args: ["--disable-features=BackForwardCache"] });
 try {
   const P = await B.tab();
   errors = async () => P.errors;
-  /** What page this is, and what each script that runs before it decided. */
-  const page = () => P.ev(`(() => { const c = document.body.classList; return { next: c.contains("ui-next") && !c.contains("ui-classic"), old: c.contains("ui-classic") && !c.contains("ui-next"), first: window.__sbFirst.next, early: window.__sbChatsEarly !== undefined, kept: localStorage.getItem("sb-ui") }; })()`);
-  const isNew = (x) => x.next && x.first && x.early, isOld = (x) => x.old && !x.first && !x.early;
+  /** The page there is, whatever was asked for, its chats read early. */
+  const page = () => P.ev(`(() => { const c = document.body.classList; return { classes: c.contains("ui-next") || c.contains("ui-classic"), early: window.__sbChatsEarly !== undefined, search: location.search }; })()`);
+  const isPage = (x) => !x.classes && x.early;
   const go = async (q) => { await P.navigate(at(q)); await P.until(`document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.getElementById("sep-side").hasAttribute("aria-valuenow")`); };
   const titles = () => P.ev(`[...document.querySelectorAll("#threads .thread")].map((b) => b.textContent)`);
   const seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
@@ -32,20 +32,20 @@ try {
   // ---- a new visitor
   await go("");
   const v = await page();
-  ok(isNew(v) && v.kept === null, "a first visit: the new page, and nothing remembered", v);
+  ok(isPage(v), "a first visit: the page", v);
   ok(await P.ev(`document.title === "Sagebrush" && !/preview|scripted/i.test(document.querySelector("meta[name=description]").content)`), "its title and description don't call it a preview");
 
   // ---- somebody who used the old page: their chats, pin and draft
   await P.ev(`(localStorage.setItem(${JSON.stringify(KEY)}, ${JSON.stringify(OLD)}), localStorage.setItem("sagebrush-agents-drafts-v1", JSON.stringify({ "c-one": "a draft of before" })), true)`);
   await go("");
-  ok(isNew(await page()) && (await seen(`document.querySelectorAll("#threads .thread").length >= 2`)), "a browser with the old page's chats: the new page");
+  ok(isPage(await page()) && (await seen(`document.querySelectorAll("#threads .thread").length >= 2`)), "a browser with the old page's chats: the page");
   const l = await titles();
   ok(l.indexOf("Second of the old page") >= 0 && l.indexOf("Second of the old page") < l.indexOf("First of the old page"), "…has them all, the pinned one first", l);
   ok((await P.ev(`localStorage.getItem(${JSON.stringify(KEY)})`)) === OLD, "…and leaves the old page's own copy as it is");
 
   // ---- the addresses people have kept
   await go("?chat=c-one");
-  ok(isNew(await page()) && (await seen(`document.querySelector("#log").textContent.includes("the answer to one")`)) && (await P.composer()).includes("a draft of before"), "?chat=<id>: that chat, with its draft", await P.composer());
+  ok(isPage(await page()) && (await seen(`document.querySelector("#log").textContent.includes("the answer to one")`)) && (await P.composer()).includes("a draft of before"), "?chat=<id>: that chat, with its draft", await P.composer());
   await go("?new");
   ok(await seen(`!document.body.classList.contains("file-main") && !document.querySelector("#log .user") && document.querySelector("#who").getClientRects().length > 0`), "?new: a new chat");
   await P.ev(`(document.querySelector("#who").click(), true)`);
@@ -69,35 +69,18 @@ try {
   const nb = await listed();
   ok(nb.includes("Third, of the new page") && nb.includes("First of the old page"), "the notebook page lists the new page's chats too", nb);
 
-  // ---- the old page, asked for
-  await go("?ui=old");
-  const o = await page();
-  ok(isOld(o) && o.kept === "classic", "?ui=old: the old page, remembered", o);
-  const ot = await titles();
-  ok(ot.includes("First of the old page") && ot.includes("Second of the old page"), "…with its chats as they were", ot);
-  await go("");
-  ok(isOld(await page()), "…and so without it, the next time", await page());
-  const ob = await listed();
-  ok(ob.includes("First of the old page") && !ob.includes("Third, of the new page"), "…the notebook page then lists the old page's chats, which it can open", ob);
-  await go("?ui=next");
-  const n = await page();
-  ok(isNew(n) && n.kept === null, "?ui=next: the new page again, the choice forgotten", n);
-  await go("");
-  ok(isNew(await page()) && (await titles()).includes("First of the old page"), "…and so without it, with every chat");
-  await go("?ui=classic");
-  ok(isOld(await page()), "?ui=classic, its name until now: the old page", await page());
-  // (who had asked for the new page before it was everybody's)
-  await P.ev(`(localStorage.setItem("sb-ui", "next"), true)`);
-  await go("");
-  ok(isNew(await page()), "a browser that had asked for the new page has it still", await page());
+  // ---- the old page, asked for by an address or by what the browser kept
+  for (const [q, kept] of [["?ui=old", null], ["?ui=classic", null], ["", "classic"], ["", "next"], ["?ui=next", "classic"]]) {
+    await P.ev(`(${kept ? `localStorage.setItem("sb-ui", ${JSON.stringify(kept)})` : `localStorage.removeItem("sb-ui")`}, true)`);
+    await go(q);
+    const x = await page(), there = await seen(`["First of the old page", "Second of the old page"].every((t) => [...document.querySelectorAll("#threads .thread")].some((b) => b.textContent.includes(t)))`);
+    ok(isPage(x) && there, `${q || "no query"}${kept ? `, sb-ui=${kept} kept` : ""}: this page, with every chat`, [x, await titles()]);
+  }
 
-  // ---- a browser that keeps nothing for the site: the address's own choice, and the new page without one
+  // ---- a browser that keeps nothing for the site
   const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.pathname === "/agents/") for (const n of ["localStorage", "sessionStorage"]) Object.defineProperty(window, n, { configurable: true, get() { throw new DOMException("no", "SecurityError"); } });` }).then((r) => r.result ?? r);
   await go("");
-  const b0 = await P.ev(`[document.body.classList.contains("ui-next"), window.__sbFirst.next]`);
-  await go("?ui=old");
-  const b1 = await P.ev(`[document.body.classList.contains("ui-next"), window.__sbFirst.next]`);
-  ok(b0.every((x) => x) && b1.every((x) => !x), "no storage at all: the new page, or the old one where the address asks", [b0, b1]);
+  ok(isPage(await page()), "no storage at all: the page", await page());
   await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
 } catch (e) {

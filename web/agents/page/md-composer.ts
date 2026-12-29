@@ -1,13 +1,12 @@
-// The Agents page: the new Markdown editor as the message box (web/agents/md-editor.ts; the next UI, with a mouse or
+// The Agents page: the new Markdown editor as the message box (web/agents/md-editor.ts; with a mouse or
 // trackpad: a touch screen keeps the plain box). The box the page came with stays until the person first presses a key or
 // the mouse in it; then the editor's file is fetched and takes over its text, caret and focus. If it can't be fetched,
 // the plain box goes on.
 import type { mountComposer } from "../../workspace/agent-chat/composer";
 import { fetchEditor, keepSource, mdSource, mdWanted as mdOn, onSource } from "../../mdedit/option";
-import { uiNext } from "./ui-flag";
 
-/** Whether it's the box in this page (mdedit/option.ts: on in the next UI, off with ?editor=plain, kept for this browser). */
-export const mdWanted = (): boolean => (wanted ??= uiNext() && mdOn());
+/** Whether it's the box in this page (mdedit/option.ts: on, but off with ?editor=plain, kept for this browser). */
+export const mdWanted = (): boolean => (wanted ??= mdOn());
 let wanted: boolean | undefined;
 type Box = ReturnType<typeof mountComposer>;
 export type MdHost = Pick<import("../md-editor").Parts, "chat" | "nowId" | "picture" | "typeset" | "address" | "asFile"> & {
