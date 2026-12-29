@@ -38,11 +38,12 @@ process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 // (a stand-in for OpenRouter as the host calls it, and for a server of the person's own)
 const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), asked = [];
-let slow = false;
+let slow = false, slowList = 0;
 const provider = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (new URL(req.url).pathname.endsWith("/key")) return Response.json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5, expires_at: null } });
-  // (its catalogue, asked without a key: three that can be told how much to think)
-  if (req.method === "GET") return Response.json({ data: ["a", "b", "c"].map((x) => ({ id: `tiny/deep-${x}`, context_length: 32768, supported_parameters: ["tools", "reasoning"], reasoning: { supported_efforts: x === "c" ? ["none", "high"] : ["none", "low", "high", "max"] } })) });
+  // (its catalogue, asked without a key: those that can be told how much to think; `slowList`: later)
+  if (req.method === "GET") await sleep(slowList);
+  if (req.method === "GET") return Response.json({ data: ["a", "b", "c", "d", "e"].map((x) => ({ id: `tiny/deep-${x}`, context_length: 32768, supported_parameters: ["tools", "reasoning"], reasoning: { supported_efforts: x === "c" ? ["none", "high"] : ["none", "low", "high", "max"] } })) });
   asked.push(await req.json());
   const c = (delta, finish_reason = null) => `data: ${JSON.stringify({ id: "c1", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
   if (slow) await sleep(4000);
@@ -240,6 +241,22 @@ try {
   const no6 = await seen(`/^Not changed: Deep C.* has no thinking level "low": choose again$/.test(document.querySelector("#toast")?.innerText ?? "")`, 8000); await lag(0); await sleep(500);
   const r7 = await turn(deep, "Think again");
   ok("ML-level-gone", no6 && meta(deep).model === deepC && meta(deep).effort !== "low" && r7[0]?.model === "tiny/deep-c" && r7[0].reasoning?.effort === "high" && await lineIs("/^Deep C.* high$/"), "a level the new model hasn't got: refused in words, and the line says what the next turn has", [no6, meta(deep), r7[0]?.reasoning, await line(), await ev(`document.querySelector("#toast")?.innerText`)]);
+
+  // (one added, that its host learns of a second later: the level stays, for it has it; from the menu, and from the window)
+  const pickIt = async (id) => {
+    await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
+    await ev(`document.querySelector(".om-dlg .om-key").focus()`); await send("Input.insertText", { text: KEY });
+    await ev(`document.querySelector('.om-dlg .om-item[data-id="${id}"]').click()`); await press(`document.querySelector(".om-dlg .om-use:not([disabled])")`);
+  };
+  answerMe = { data: ["d", "e"].map((x) => ({ ...answerMe.data[0], id: `tiny/deep-${x}`, name: `Tiny: Deep ${x.toUpperCase()}`, supported_parameters: ["tools", "stop", "reasoning"] })) };
+  H.chats.set(deep, { model: deepA, effort: "low" }); await lineIs("/^Deep A.* low$/", 10000); slowList = 1000;
+  await openMenu(); await item("Add another model…"); await pickIt("tiny/deep-d");
+  await settled(() => H.models.get(meta(deep).model)?.model === "tiny/deep-d"); const r8 = await turn(deep, "And one more");
+  ok("ML-add-keeps", r8[0]?.model === "tiny/deep-d" && r8[0].reasoning?.effort === "low" && await lineIs("/Deep D.* low$/"), "a model added from the menu that has the level chosen keeps it, though its host hears of that later", [meta(deep), r8[0]?.model, r8[0]?.reasoning, await line()]);
+  await openMenu(); await item("Model settings…"); await button("Add another…"); await pickIt("tiny/deep-e");
+  await until(`!!document.querySelector('${D} [data-k="Thinking"]')`, 15000); const kept9 = await row("Thinking"); await button("Save"); await closed();
+  await settled(() => H.models.get(meta(deep).model)?.model === "tiny/deep-e"); const r9 = await turn(deep, "And the last"); slowList = 0;
+  ok("ML-add-keeps-window", kept9?.value === "low" && r9[0]?.model === "tiny/deep-e" && r9[0].reasoning?.effort === "low", "…and one added from the settings window", [kept9, meta(deep), r9[0]?.reasoning]);
 
   // ---- a direct link to a chat, the page's sizes kept of another: the message box stays where it is as the line comes
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });

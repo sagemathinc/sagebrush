@@ -1380,7 +1380,8 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open, other);
     if (l.forgotten.signal.aborted) return;
     const added = got && "id" in got ? got.id : undefined;
-    if (added) await openOn(l);
+    // (with a thinking level chosen: once its host knows which the new one has)
+    if (added) await openOn(l, c.effort ? added : undefined);
     // (another key: what was ticked or cleared of that model and isn't saved is as it was)
     settings(id, added ? { ...c, ...withModel(l, c, added) } : c, got && "no" in got ? got.no : "", added && added !== other?.id ? {} : may);
   };
@@ -1465,7 +1466,8 @@ function lineMenuOf(chat: string) {
     const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open);
     if (!got || l.forgotten.signal.aborted) return;
     if ("no" in got) { toast(got.no, 8000); return; }
-    await openOn(l);
+    // (with a thinking level chosen: once its host knows which the new one has)
+    await openOn(l, (drafts.get(nowId(id))?.choice ?? summaryOf(nowId(id)))?.effort ? got.id : undefined);
     await chooseNow(id, "open", (l, c) => withModel(l, c, got.id));
   };
   // (of this chat, on this agent, and not while it's being made: else it closes, and nothing in it counts)
