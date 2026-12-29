@@ -10957,9 +10957,9 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
         if t is list:
             ind = asarray(indices, dtype=int64)
             if ind.ndim:
-                return (self if self.ndim == 1 else self.ravel())[ind]
+                return _np.indexed_in_c(self if self.ndim == 1 else self.ravel(), ind)
         elif t is ndarray and indices.ndim and indices.dtype.kind == "i" or t is int and -2 ** 63 <= indices < 2 ** 63:
-            return (self if self.ndim == 1 else self.ravel())[indices]
+            return _np.indexed_in_c(self if self.ndim == 1 else self.ravel(), indices)
     # A rank-zero operand is treated as a length-one vector, even with an explicit axis.
     a = self.ravel() if axis is None or not self.ndim else self
     ax = 0 if axis is None else _normalize_axis_index(_axis_arg(axis), a.ndim)
@@ -11009,7 +11009,7 @@ def _m_take(self, indices, axis=None, out=None, mode="raise"):
         ind = _np.bound_index(ind, n, mode == "wrap")
     idx = [slice(None)] * a.ndim
     idx[ax] = ind.item() if ind.ndim == 0 else ind
-    r = a[tuple(idx)]
+    r = _np.indexed_in_c(a, tuple(idx))
     # Array indices already gather a copy. A single index leaving other axes
     # selects a view, which must be detached even if out overlaps the input.
     if ind.ndim == 0 and a.ndim > 1:
