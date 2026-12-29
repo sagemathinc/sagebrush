@@ -360,9 +360,17 @@ type Step = { said: string; page: number; id?: string; title?: number; arrow?: b
  *  that it opens, what covers what, and the items as the agent knows them now. */
 function steps(d: Json, a: Args, one: (d: Json, a: Args) => Step): Done {
   if (a.items !== undefined && (!Array.isArray(a.items) || !a.items.length)) no("items is a list of them");
+  // (a text beside the list is another item's, or was meant for one of them: never left out without a word)
+  const extra = a.items !== undefined ? Object.keys(a).filter((k) => !["path", "page", "items"].includes(k) && a[k] !== undefined && a[k] !== null && a[k] !== "") : [];
+  if (extra.length) no(`${extra.join(", ")} beside items: put ${extra.length > 1 ? "them" : "it"} in the list, as an item's own field${extra.length > 1 ? "s" : ""}`);
+  // (the items of a refused call were never saved: the list of those there now doesn't name them)
+  const were = a.items !== undefined ? taken(d) : null, unsaved = (m: string) => {
+    const now = "The items there now: ", at = m.indexOf(now), made = new Set([...taken(d)].filter((id) => !were!.has(id)).map((id) => `[${id}]`));
+    return at < 0 || !made.size ? m : m.slice(0, at) + now + (m.slice(at + now.length).split(", ").filter((x) => !made.has(x)).join(", ") || "none");
+  };
   const list = a.items as Args[] | undefined, done = !list ? [one(d, a)] : list.map((x, i) => {
     if (!x || typeof x !== "object" || Array.isArray(x)) no(`items[${i}] isn't an item's fields`);
-    try { return one(d, { ...(a.page !== undefined ? { page: a.page } : {}), ...x }); } catch (e) { if (e instanceof BoardToolError) no(`items[${i}]: ${e.message}`); throw e; }
+    try { return one(d, { ...(a.page !== undefined ? { page: a.page } : {}), ...x }); } catch (e) { if (e instanceof BoardToolError) no(`items[${i}]: ${unsaved(e.message)}`); throw e; }
   });
   const beside = new Map<number, Map<string, string>>(), wrote: Stamp[] = [];
   for (const page of new Set(done.map((x) => x.page))) {

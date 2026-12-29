@@ -291,6 +291,11 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   let was = dec.decode(f.get(FILE));
   r = await T("add", { items: [{ kind: "note", text: "one" }, { kind: "arrow", from: "n1", to: "nowhere" }] });
   ok(r.isError && /items\[1\]: there's no item \[nowhere\]/.test(r.text) && dec.decode(f.get(FILE)) === was, "one that can't be: none is added, and which it was is said", r.text);
+  ok(/The items there now: /.test(r.text) && [...r.text.split("The items there now: ")[1].matchAll(/\[([^\]]+)\]/g)].every((m) => JSON.stringify(get()).includes(`"id":"${m[1]}"`)), "…and names only items that are saved", r.text);
+  for (const [name, more] of [["add", { kind: "note", text: "OUTER" }], ["change", { id: "n1", text: "OUTER" }], ["add", { page: 1, x: 5, y: 5 }]]) {
+    const was = dec.decode(f.get(FILE)), q = await T(name, { ...more, items: [name === "add" ? { kind: "note", text: "inner" } : { id: "c1", x: 1, y: 1 }] });
+    ok(q.isError && / beside items: put them in the list/.test(q.text) && !/page/.test(q.text.split(" beside")[0].split(": ").at(-1)) && dec.decode(f.get(FILE)) === was, `fields beside items (${name}): refused, named, nothing changed`, q.text);
+  }
   r = await T("add", { items: [{ kind: "note", text: "one", as: "n1" }] });
   ok(r.isError && /"n1" is taken/.test(r.text), "a name that is an item's id: refused", r.text);
   r = await T("change", { items: [{ id: "n1", x: 10, y: 700 }, { id: "c1", text: "E = 11" }, { id: "n1->f1", text: "next" }, { title: "Week 4" }] });
