@@ -141,3 +141,8 @@ for t, v in TYPES.items():
         for x in w: print("   ", x.category.__name__, x.message)
 for G in ("pcg", "old"):
     for n, p, size in (("x", [2, 3.], None), (-1, [2, 3.], None), ("1", [.5, .5], -1), (-1, [.5, .5], -1), (3, [.5, .5], -1), (3, [.5, .5], (2, -1)), ([3, 4], [.5, .5], -1), (3, [[.5, .5]], (-1, 1))): show(("multinomial", G, n, p, size), gens[G](), lambda g: g.multinomial(n, p, size))
+# a wrapped normal, for a large kappa; a shape inside another array that is the output's too
+for mu in (3.1415, -3.1415, 100): show(("vonmises wrapped", mu), gens["pcg"](), lambda g: g.vonmises(mu, 1.5e6, 6))
+a = np.arange(1., 9); show("gamma out inside", gens["pcg"](), lambda g: (g.standard_gamma(a[:4], out=a[2:6]).tolist(), a.tolist()))
+for G in ("pcg", "old"):
+    for x in (.5, 1e20): show(("noncentral nan", G, x), gens[G](), lambda g: g.noncentral_chisquare(np.nan, x, 3))

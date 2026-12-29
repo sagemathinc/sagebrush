@@ -924,7 +924,7 @@ function noncentralChisquare(s: Source, df: number, nonc: number): number {
     const chi2 = chisquare(s, df - 1), n = gauss(s) + Math.sqrt(nonc);
     return chi2 + n * n;
   }
-  if (nonc > 1.8e19) {
+  if (nonc > 1.8e19 && !Number.isNaN(df)) {
     // (the count NumPy draws doesn't fit into 64 bits; so far out it is the normal's square, as above 1 degree of freedom)
     const n = gauss(s) + Math.sqrt(nonc);
     return n * n;

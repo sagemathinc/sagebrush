@@ -759,7 +759,7 @@ Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keep
 Ruling: December 22, 2026 (where the reference is provably wrong, Sagebrush keeps the right answer).  Pinned by
 `test/python-deviations.test.ts`.
 
-## NumPy: `RandomState.zipf` with a large exponent, `RandomState.negative_binomial` of NaN, a noncentrality past 1.8e19
+## NumPy: `RandomState.zipf` with a large exponent, `RandomState.negative_binomial` of NaN, a noncentrality from $2^{63}$ on
 
 | Program | NumPy 2.5.1 | Sagebrush | Why |
 | --- | --- | --- | --- |
