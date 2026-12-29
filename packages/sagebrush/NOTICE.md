@@ -50,3 +50,8 @@ This package (`dist/sagebrush.cjs` and `bin/sagebrush.cjs`) bundles:
    `_cmap_data.py`): Copyright (c) 1996 The Regents of the University of
    California, by David H. Munro, under a BSD-style license, whose text is in
    `THIRD-PARTY-NOTICES.txt`.
+
+10. **The names of UDUNITS-2's units** (embedded in `_rill/parts/units/names.py`):
+    from its units database, Copyright 2025 University Corporation for
+    Atmospheric Research and contributors, under a BSD-style license, whose
+    text is in `THIRD-PARTY-NOTICES.txt`.

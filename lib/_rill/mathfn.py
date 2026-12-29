@@ -1,6 +1,6 @@
 """Rill's elementary mathematical functions (first-hour items fh-005, fh-006 and fh-069): sqrt, exp, expm1, log,
 log10, log2, log1p, floor, ceiling, trunc, round and signif, as R 4.5.3 gives them (rill-tests/math/), and sin, cos, tan,
-their inverses and the hyperbolic functions, from R's help pages.
+their inverses and the hyperbolic functions, by their definitions.
 
 What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a black box:
 
@@ -235,7 +235,8 @@ def _atanh(e):
     return math.copysign(INF, e) if abs(e) == 1 else math.atanh(e) if abs(e) < 1 else NAN
 
 
-# (the trigonometric and hyperbolic functions, angles in radians: R's help pages Trig and Hyperbolic)
+# (the trigonometric and hyperbolic functions by their definitions, angles in radians as R's help page Trig says, and
+# NaN where a function has no real value)
 TRIG = {"sin": _of(math.sin, open_=True), "cos": _of(math.cos, open_=True), "tan": _of(math.tan, open_=True),
         "asin": _of(math.asin, -1, 1), "acos": _of(math.acos, -1, 1), "atan": _of(math.atan),
         "sinh": _of(math.sinh), "cosh": _of(math.cosh), "tanh": _of(math.tanh),
