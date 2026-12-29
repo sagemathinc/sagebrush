@@ -215,7 +215,7 @@ const CSS = `
 .sbacct-out ul.sbacct-list { list-style: disc; max-height: none; padding-left: 20px; }
 .sbacct-out ul.sbacct-list li { display: list-item; padding: 1px 0; }
 .sbacct-delete input { box-sizing: border-box; width: 100%; margin-top: 5px; padding: 6px 9px; font: inherit; color: inherit; border-radius: 7px; border: 1px solid var(--line, var(--board-border, #d4d4cb)); background: var(--bg, var(--cell, #fff)); }
-.sbacct-dlg .sbacct-foot button.sbacct-danger { border-color: var(--err, #b3261e); background: var(--err, #b3261e); color: #fff; }
+.sbacct-dlg .sbacct-foot button.sbacct-danger { border-color: var(--err, #b3261e); background: var(--err, #b3261e); color: var(--on-accent, #fff); }
 .sbacct-said:empty { display: none; }
 .sbacct-bad { color: var(--err, #b3261e); }
 .sbacct.sbacct-side:not([hidden]) { display: flex; width: 100%; }

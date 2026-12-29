@@ -1324,6 +1324,7 @@
   @media (pointer: coarse) and (max-height: 599.98px) {
     body.ui-next nav.side .sb-cs { gap: 3px; } body.ui-next nav.side .sb-cs-row :is(input[type=search], select) { padding-top: 1px; padding-bottom: 1px; }
     /* (Settings: its sign alone, in the brand's row, which takes no room from them) */
+    body.ui-next nav.side:has(#side-settings:not([hidden])) .brand { padding-right: 40px; }
     body.ui-next #side-settings:not([hidden]) { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; margin: 0; justify-content: center; } #side-settings > span { display: none; }
   }
   @media (pointer: coarse) and (max-height: 599.98px) and (min-width: 901px) { body.ui-next nav.side { position: relative; } }

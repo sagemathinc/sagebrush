@@ -136,7 +136,7 @@ const CSS = `
 .sbag-bar .made { display: flex; gap: 8px; align-items: center; padding-left: 10px; border-left: 1px solid light-dark(#e0ddd2, #3a3e3b); white-space: nowrap; min-width: 0; max-width: 480px; }
 .sbag-bar .made b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .sbag-bar .made button { flex: none; }
-.sbag-bar button.cta { background: #8fd17a; color: light-dark(#10200c, #d5e8d1); font-weight: 600; padding: 4px 16px; }
+.sbag-bar button.cta { background: #8fd17a; color: #10200c; font-weight: 600; padding: 4px 16px; }
 `;
 
 let styled = false;
