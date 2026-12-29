@@ -190,7 +190,8 @@ const chatScroller = (list: HTMLElement) => {
 const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
 /** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
  *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
-const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
+const askedHere = (t: Thread) => { for (const e of t.entries) if (e.kind === "turn" && !e.outcome && !e.away) { const a = Object.values(e.attention ?? {}).find((x) => x.state === "open"); if (a) return { text: a.title, at: e.started }; } return null; };
+const asksHere = (t: Thread) => !!askedHere(t);
 const howHere = (t: Thread) => ({ waiting: asksHere(t), running: isRunning(t), stopped: isRunning(t) ? null : stoppedHere(t) });
 const stopMark = (title: string, textContent = "!", off = false) => { const s = Object.assign(document.createElement("span"), { className: `twait tstop${textContent.length > 1 ? " tasks" : ""}${off ? " off" : ""}`, textContent, title }); s.setAttribute("role", "img"); s.setAttribute("aria-label", title); return s; };
 const titleLater = () => { setTimeout(sayTitle); };
@@ -291,13 +292,22 @@ function recentChats(chats: Thread[], hosts: ListedHosts, questions: ReturnType<
     top.splice(i < 0 ? top.length : i, 0, { id: t.id, title: t.title, at, computer });
     if (top.length > 3) top.pop();
   }
+  const asked: RecentChat[] = [];
   for (const t of chats) {
-    const e = t.entries.at(-1);
-    if (e) add(t, e.kind === "user" ? e.time : e.finished ?? e.started);
+    // (back to the last turn: a note, or a message that waits, stands after one that ends later)
+    let at = 0;
+    for (let i = t.entries.length - 1; i >= 0; i--) {
+      const e = t.entries[i], x = e.kind === "user" ? e.time : e.finished ?? e.started;
+      if (Number.isFinite(x)) at = Math.max(at, x);
+      if (e.kind === "turn") break;
+    }
+    add(t, at);
+    const q = askedHere(t);
+    if (q) asked.push({ id: t.id, title: t.title, at: q.at, waiting: { text: q.text } });
   }
   for (const h of hosts) for (const c of h.chats) add(c, c.updated, h.name);
-  // The same agents first as in Waiting for you, whether or not that section is folded.
-  const recent: RecentChat[] = questions.slice(0, 3).map(({ h, c, q }) => ({ id: c.id, title: c.title, at: q.at, computer: h.name, waiting: q }));
+  // The same agents first as in Waiting for you, whether or not that section is folded, and this browser's own that ask.
+  const recent: RecentChat[] = [...questions.map(({ h, c, q }): RecentChat => ({ id: c.id, title: c.title, at: q.at, computer: h.name, waiting: q })), ...asked].sort((a, b) => a.at - b.at).slice(0, 3);
   for (const x of top) if (recent.length < 3 && !recent.some((f) => x.id === f.id)) recent.push(x);
   recentForPaint = recent.map((x) => x.computer === undefined ? [x.id, x.at] : null);
   if (fileMode) renderRecent(recent, hosts.length > 0, agoNode);
