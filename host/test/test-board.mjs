@@ -266,7 +266,7 @@ const macKey = new Uint8Array(32).fill(7);
   // (a refusal that says the group: the one it's to be for now has left it)
   for (const key of ["sprint-8", "sprint-key-of-16"]) {
     const d = join(home, `board-left-${key.length}`), now1 = [], left = new Set(), at = `group:${key}`; mkdirSync(d);
-    const b1 = openBoard({ dir: d, macKey, known: () => now1, reaches: (h) => !left.has(h), person: openPerson({ dir: d, seqFile: join(home, `seq-left-${key.length}.json`), macKey, host: "h", now: () => t }), now: () => t }), V1 = new VerbTable();
+    const b1 = openBoard({ dir: d, macKey, known: () => now1, agentsNamed: (h) => (left.has(h) ? [] : [h]), person: openPerson({ dir: d, seqFile: join(home, `seq-left-${key.length}.json`), macKey, host: "h", now: () => t }), now: () => t }), V1 = new VerbTable();
     registerBoardVerbs(V1, b1, { paired: () => true, memory: M2, reach: () => ({ agents: [], wakes: [] }), wake: () => false, woken: () => false });
     const q = b1.personPost({ title: "For two", text: "Mind it.", scope: at, to: ["one", "two"] }, P).post, edit = () => V1.call("board.edit", { post: q.id, to: ["two"] }, by).then((r) => r.error?.message ?? "changed");
     left.add("two"); const before = await edit(); now1.push(key);
@@ -357,7 +357,7 @@ const macKey = new Uint8Array(32).fill(7);
 
   // (changed, withdrawn, past its date, done)
   ok(/started it: board_read shows/.test(f("docs", host)) && !part(f("docs", host)).includes("Rank fails"), "a reply in an agent's thread: the agent's title isn't in the person's section");
-  { const x = openBoard({ dir, macKey, person: person(), now: () => t, reaches: (h, sc) => h === "docs" && sc === "host" });
+  { const x = openBoard({ dir, macKey, person: person(), now: () => t, agentsNamed: (h, sc) => (h === "docs" && sc === "host" ? ["docs"] : []) });
     ok(!x.personPost({ title: "x", text: "x", to: ["dcos"] }, P).ok && !x.personPost({ title: "x", text: "x", to: ["docs"], scope: "group:algebra" }, P).ok && !x.personChange(to.post.id, { to: ["dcos"] }, P).ok, "to an agent there isn't, or one not in the group: refused"); }
   const w1 = b.personPost({ title: "Twice", text: "same words", to: ["docs"] }, P), w2 = b.personPost({ title: "Twice", text: "same words", to: ["tests"] }, P);
   ok(w1.post.id !== w2.post.id, "the same words for another agent: another post");
