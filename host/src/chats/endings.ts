@@ -18,7 +18,7 @@
 import { isFresh } from "../agents/fresh.ts";
 import type { Ended } from "../agents/turn.ts";
 import { AWAY_ID } from "./log.ts";
-import { WORK } from "./questions.ts";
+import { works } from "./questions.ts";
 
 /** `turn`: the one that was cut off; `told`: the person's Stop, which the agent has heard of. */
 type Cut = { by: Ended["by"] | "nobody"; why?: Ended["why"]; turn: string; told?: true };
@@ -52,6 +52,8 @@ export class Endings {
   private now: { turn: string; agent: string; worked: boolean; waits: boolean; stopped: boolean; /** what the host notes just before it gives it (a wake, another host's message) */ handed?: true } | null = null;
   /** the last one that ended; cut: who cut it off, if anyone did */
   private last: { turn: string; agent: string; onlyOn: boolean; /** it had words of the person's */ wrote: boolean; cut: Pick<Cut, "by" | "why"> | null; /** what its agent was to hear, and what of its was to go on, before it */ before: { cut?: Cut; broke?: string } } | null = null;
+  /** what became of each turn that ended lately: over, or cut off by the host's own end */
+  private were = new Map<string, "over" | "cut">();
   /** what each message is: "command", "fresh" (a wake a fresh run answers), "on" (the host's, that has a turn go on; "on+": it
    *  gives the agent the person's words again), or whose */
   private kinds = new Map<string, string>();
@@ -107,16 +109,18 @@ export class Endings {
         this.now = { turn, agent, worked: false, waits: false, stopped: false };
       }
       const t = this.now!;
-      if (WORK.has(ev?.type ?? "")) t.worked = true;
+      if (works(ev)) t.worked = true;
       // (nothing is left of what it waited with: it's over, its agent given nothing)
       else if (ev?.type === "model_prep" && ev.step === "back") { this.now = null; this.given.delete(turn); this.first.delete(turn); }
       else if (ev?.type === "model_prep") t.waits = ev.state !== "ready";
       else if (ev?.type === "turn_finished") this.end(ev.outcome === "completed", (ev.outcome !== "completed" && ev.ended) || null);
     }
   }
-  private end(completed: boolean, by: Pick<Cut, "by" | "why"> | null) {
+  private end(completed: boolean, by: Pick<Cut, "by" | "why"> | null, killed = false) {
     const t = this.now!, cut: typeof by = t.stopped ? { by: "person" } : by;
     this.now = null;
+    this.were.set(t.turn, cut?.by === "host" || cut?.by === "nobody" || killed ? "cut" : "over");
+    if (this.were.size > 50) this.were.delete(this.were.keys().next().value!);
     // (a fresh run's turn is another session's: nothing the conversation's agent had, did or is told of)
     if (!t.waits && !this.has(t.turn, (k) => k === "fresh")) {
       // (its agent had what it was given, so it knows of the one before)
@@ -139,8 +143,10 @@ export class Endings {
    *  noted as one that goes on after its update: cut off, whatever its agent had done for it. */
   over(on?: string) {
     const t = this.now;
-    if (t && !t.waits) this.end(false, t.worked || t.handed && t.turn === on || this.has(t.turn, (k) => !NOTED(k)) || t.handed && this.has(t.turn, (k) => k === "away") ? { by: "nobody" } : null);
+    if (t && !t.waits) this.end(false, t.worked || t.handed && t.turn === on || this.has(t.turn, (k) => !NOTED(k)) || t.handed && this.has(t.turn, (k) => k === "away") ? { by: "nobody" } : null, true);
   }
+  /** What became of `turn`: over, or cut off by the host's own end; null: it isn't known to have ended. */
+  was(turn: string): "over" | "cut" | null { return this.were.get(turn) ?? null; }
   /** Whether `turn` is the last one, and was cut off. */
   wasCut(turn: string) { return this.last?.turn === turn && !!this.last.cut; }
   /** What the agent should hear before the next message. A Stop may still stand for an older turn when a

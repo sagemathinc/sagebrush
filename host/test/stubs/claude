@@ -37,7 +37,7 @@
 //   "do:X,Y…"   in the person's message, or another agent's (quoted): each in turn. gate-F: it waits until the file F is
 //               beside $STUB_LOG; step: a command, finished; filter, limit, credit, overloaded, status-N, network, odd,
 //               the turn ends so, in Claude Code's own words; die: the program ends; else it replies. While the file $STUB_DOWN is
-//               there, every message ends as "overloaded"; with $STUB_DOWN.limit, as "limit"
+//               there, every message ends as "overloaded", or as the file says; with $STUB_DOWN.limit, as "limit"
 //   "toolfail P" a Write tool call to P whose result is an error (nothing written)
 //   otherwise   a reply quoting the text, streamed in two pieces, then the whole message
 // Each message it's given goes to $STUB_LOG.told, {id, text}: its session and the words.
@@ -163,7 +163,7 @@ async function handle(x) {
     overloaded: ["API Error: Repeated 529 Overloaded errors", { api_error_status: 529 }, "overloaded"], network: ["API Error: Unable to connect to API (ECONNRESET)", {}, "unknown"], odd: ["Something nobody has seen", {}, "unknown"],
   };
   const down = process.env.STUB_DOWN;
-  const fault = down && (existsSync(down + ".limit") ? "limit" : existsSync(down) ? "overloaded" : null);
+  const fault = down && (existsSync(down + ".limit") ? "limit" : existsSync(down) ? readFileSync(down, "utf8") || "overloaded" : null);
   for (const x of isOut() ? [] : fault ? [fault] : /^(?:> )?do:(\S+)/m.exec(text)?.[1].split(",").flatMap((x) => { const m = /^(\d+)x(.+)$/.exec(x); return m ? Array(Number(m[1])).fill(m[2]) : [x]; }) ?? []) {
     if (/^(run|edit|think|say)-/.test(x)) {
       const [what, ms] = x.split("-"), k = `${id}d${++acts}`, says = (content) => out({ type: "assistant", message: { id: `${k}m`, model, content: [content] } });

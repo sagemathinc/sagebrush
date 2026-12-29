@@ -148,7 +148,7 @@ process.env.STUB_LOG = join(home, "stub.log");
   H.chats.send(q.id, { id: "q1", text: "slow limit again" });
   await sleep(300);
   ok(H.chats.send(q.id, { id: "q2", text: "queued after" }) === "queued", "(a message queued behind a limited turn)");
-  ok(await until(() => textsOf(Q).includes("stub reply to: queued after")), "the pool's file can't be written: the limited turn ends, and the queued message still runs");
+  ok(await until(() => textsOf(Q).some((x) => x.startsWith("stub reply to: queued after\n") && x.split("> slow limit again").length === 2)), "the pool's file can't be written: the limited turn ends, and the queued message still runs, with the request that got no answer");
   H.stop();
   // (account ids that aren't strings: the file is refused)
   const bad = (accounts) => { const d = join(home, `r1bad-${Math.random().toString(36).slice(2)}`); mkdirSync(d); writeFileSync(join(d, "accounts.json"), JSON.stringify({ v: 1, data: { accounts } })); try { accountChoice(d); return null; } catch (x) { return x; } };

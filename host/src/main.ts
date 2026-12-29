@@ -86,6 +86,7 @@ import { openFolder } from "./state-file.ts";
 import { bridgeBoard, SIGNED, withSigned } from "./global/board.ts";
 import { registerGlobalVerbs } from "./verbs/global.ts";
 import { openPeers } from "./peers/peers.ts";
+import { type Ends, type EndsOptions, openEnds } from "./messages/ends.ts";
 import { openMessages, type Messages } from "./messages/messages.ts";
 import { registerMessageTools } from "./tools/message-tools.ts";
 import { registerMessageVerbs } from "./verbs/messages.ts";
@@ -166,6 +167,8 @@ export type HostOptions = {
   /** the agents' jobs (jobs/): for tests, smaller limits */
   jobs?: Pick<JobsOptions, "limits">;
   goesOn?: Partial<import("./chats/goes-on.ts").GoesOnTimes>;
+  /** (tests) when it looks at who waits for whom, and how long another host is away before that is said */
+  ends?: EndsOptions["times"];
   /** how programs are found and pinned (tests: a stand-in PATH or registry) */
   programs?: Pick<ProgramsOptions, "which" | "pins" | "platform">;
   log?: (s: string) => void;
@@ -265,7 +268,7 @@ export function startHost(o: HostOptions) {
   const openText = (tools: ReadonlySet<string>) => systemText(null, (t) => tools.has(t));
   const hidden = [hostDir];
   const checker = new Checker({ resolvePath: (p) => underWork(work, p, hidden), inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), log });
-  let messages: Messages | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, agentFiles: AgentFiles | null = null;
+  let messages: Messages | null = null, ends: Ends | null = null, xchat: Xchat | null = null, watches: Watches | null = null, sensors: Sensors | null = null, clones: Clones | null = null, imports: Import | null = null, agentFiles: AgentFiles | null = null;
   // (the host's own secrets, by value: its relay token, its open models' keys and its agents' tool tokens; never in a
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
@@ -386,8 +389,9 @@ export function startHost(o: HostOptions) {
       freeAt: (meta) => accounts.freeAt(meta), wakesPaused: () => !!watches?.isPaused(), goesOn: o.goesOn,
       onLimited: (meta) => accounts.limited(meta),
       onSignedOut: (meta) => accounts.signedOut(meta),
-      onEvent: (e) => { transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
+      onEvent: (e) => { if (e.method === "chat.receipt" && e.params.state === "read") watches?.readOn(String(e.params.conversation)); transport?.notify("chat.event", { event: e }); chatIndex?.added(e); usage?.added(e); },
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
+      onEnded: (chat) => ends?.ended(chat), saysUnsure: (id) => ends?.saysUnsure(id) ?? false,
       works: (host, from) => messages?.works(host, from) ?? true, inGroup: (chat, group) => scopesOf(chat).has(`group:${group}`),
       onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       agentOf: (id) => { const handle = messages?.handleOf(id), tags = messages?.tagsOf(id) ?? []; return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}) }; },
@@ -433,7 +437,12 @@ export function startHost(o: HostOptions) {
     // (an open model's agent reads other chats only by the person's choice for that model)
     const mayRead = (chat: string) => { const ms = ch.openModelsOf(chat); return ms === null || ms.every((id) => { const m = models.get(id); return !!m && openReach(m).allow.has("chats"); }); };
     const word = openWord({ get: (c) => ch.get(c), title: (c) => ch.titleOf(c, (s) => scrubCredentials(s, knownSecrets())), may: (reader, chat) => mayRead(reader) && (reader === chat || !!xchat?.settings().agents), known: knownSecrets, came: (c) => !!ch.get(c)?.meta.came, accounts: () => new Set(transport?.sessions.list().devices.map((d) => d.account).filter(Boolean)).size });
-    messages = openMessages({ dir: join(o.dir, "messages"), chats, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: () => transport?.notify("chat.list", { chats: ch.list() }), word: (link, from, to) => word.look(link, [from, to]), alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
+    // (what an agent wrote last another sees as it may read that one's chat: the person's setting, and their choice for a rented model)
+    ends = openEnds({
+      dir: join(o.dir, "messages"), chats, wake: (chat, line, key) => watches?.wakeSaved(chat, line, key, undefined, undefined, true) ?? false, handleOf: (c) => messages?.handleOf(c), tagsOf: (c) => messages?.tagsOf(c) ?? [], nameAway: (h, is) => messages?.nameAway(h, is), held: (id) => messages?.heldFor(id),
+      mayRead: (reader) => mayRead(reader) && !!xchat?.settings().agents, mayTell: () => !!xchat?.settings().agents, others: { list: () => peers.list().hosts, call: peers.call }, place: (h) => messages?.placeOf(h), known: knownSecrets, log, times: o.ends,
+    });
+    messages = openMessages({ dir: join(o.dir, "messages"), chats, ends, others: { place: placeOf(o.name), list: () => peers.list().hosts, call: peers.call, secret: peers.secret }, log, known: knownSecrets, called: (tag) => naming.told(tag), onRenamed: () => board.follow(), never: (id, why) => tell.undelivered(id, why), changed: () => transport?.notify("chat.list", { chats: ch.list() }), word: (link, from, to) => word.look(link, [from, to]), alert: (conv, text, about, again) => { try { return ch.notice(conv, text, about, again); } catch (e) { log(`[messages] the person couldn't be told: ${(e as Error).message}`); return false; } } });
     const msgs = messages;
     // (…also what couldn't be written as one was renamed)
     board.follow();
@@ -443,7 +452,7 @@ export function startHost(o: HostOptions) {
     shared = globalNotes.shared;
     registerMemoryVerbs(verbs, memory, globalNotes.has, globalNotes.trouble);
     registerGlobalVerbs(verbs, { global, sessions: () => transport!.sessions, host: () => ({ id: globalKeys.id, name: o.name }), signer: peers.look });
-    registerPeerVerbs(verbs, { peers, messages });
+    registerPeerVerbs(verbs, { peers, messages, ends });
     registerMessageTools(named, messages, (chat) => [...coordination.mine(chat), ...coordination.lines(chat)], naming.told);
     registerMessageVerbs(verbs, messages);
     registerBoardTools(named, board, (chat) => messages!.handleOf(chat), boardScopes, tell, naming.told);
@@ -478,7 +487,7 @@ export function startHost(o: HostOptions) {
     const budget = new WakeBudget({ file: join(wdir, "budget.json"),
       costs: (chat) => ch.openModelsOf(chat)?.some((id) => { const m = models.get(id); return m?.provider === "openrouter" && !isFree(m); }) ?? false,
       notice: (chat, text) => ch.notice(chat, text),
-      tell: (chat, text) => ch.leaveNote(chat, text),
+      tell: (chat, text) => ch.tellAgent(chat, text),
       called: (id) => { const s = sensors?.get(id); return watches?.source(id) ?? (s ? `the sensor ${id} ${JSON.stringify(s.approved?.title ?? s.label?.title ?? "")}` : id.startsWith("w") ? `the watch ${id}` : id.startsWith("s") ? `the sensor ${id}` : id); },
       active: () => [...new Set([...(watches?.liveChats() ?? []), ...(sensors?.liveChats() ?? [])])], log });
     const hostPath = (p: string) => {
@@ -489,7 +498,7 @@ export function startHost(o: HostOptions) {
     // (and only what the conversation's own agent may read now, for an open model)
     const reach = watchReach({ models: (chat) => ch.openModelsOf(chat), reach: (id) => { const m = models.get(id); return m ? openReach(m) : null; }, work, hostPath, uses: WATCH_USES });
     let pausedWakes = false;
-    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) ? "turn" : null), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => {
+    watches = openWatches({ ...o.watches, dir: wdir, checker, hostPath, names: paths, reach, inside: (real) => within(work, real) && !hidden.some((h) => within(h, real)), budget, deliver: (chat, id, text, fresh) => ch.wake(chat, { id, text, ...(fresh ? { fresh } : {}) }), takes: (chat) => ch.takesWake(chat), into: (chat, id, text) => ch.wakeInto(chat, { id, text }), waits: (chat) => (ch.paused ? "restart" : ch.isRunning(chat) ? "turn" : null), turnNow: (chat) => ch.turnNow(chat), turnWas: (chat, turn) => ch.turnWas(chat, turn), had: (chat, id) => ch.had(chat, id), gaveUp: (chat, id, n) => ch.sayGaveUp(chat, id, n), others: () => sensors?.live() ?? 0, log, changed: () => {
       transport?.notify("sensor.changed", {});
       if (watches && pausedWakes !== watches.isPaused()) {
         pausedWakes = watches.isPaused();
@@ -498,14 +507,14 @@ export function startHost(o: HostOptions) {
       }
     } });
     pausedWakes = watches.isPaused();
-    registerWatchTools(tools, watches);
+    registerWatchTools(tools, watches, (chat) => !!ch.freshRun(chat));
     // (sensors: an agent proposes, the person approves the exact spec, and only the host's approved copy runs)
     // (jobs: a command an agent leaves running after its turn. It runs outside of what the person holds back, so only an
     //  agent that runs commands without asking may start one; it gets no secret of the host's)
     const js = (jobs = openJobs({
       ...o.jobs, dir: join(o.dir, "jobs"), log, onProcess: running.onProcess, changed: () => transport?.notify("job.changed", {}),
       env: () => Object.fromEntries(Object.entries(agentEnv()).filter(([, v]) => typeof v === "string" && !secrets().some((x) => x.length >= 8 && v.includes(x)))),
-      tell: (chat, line, key) => !ch.get(chat) || watches!.wakeSaved(chat, line, key),
+      tell: (chat, line, key) => !ch.get(chat) || watches!.wakeSaved(chat, line, key, undefined, undefined, true),
       shown: (chat, keys) => watches!.shown(chat, keys),
       where: (chat) => {
         if (ch.freshRun(chat)) return { why: "a session a sensor started ends with its run, so it starts no jobs: use your own shell" };
@@ -516,7 +525,7 @@ export function startHost(o: HostOptions) {
         return r?.allow.has("run") ? { cwd: r.cwd } : { why: "the model of this chat may not run commands" };
       },
     }));
-    registerJobTools(tools, js);
+    registerJobTools(tools, js, (chat) => !!ch.freshRun(chat));
     registerJobVerbs(verbs, js);
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
     registerSensorTools(tools, ss, heldBack, {
@@ -594,6 +603,7 @@ export function startHost(o: HostOptions) {
     try { jobs?.stop(); } catch {}
     try { drive?.close(); } catch {}
     try { messages?.stop(); } catch {}
+    try { ends?.stop(); } catch {}
     try { watches?.stop(); } catch {}
     try { sensors?.stop(); } catch {}
     try { admin?.stop(); } catch {}
@@ -611,6 +621,8 @@ export function startHost(o: HostOptions) {
   peers.look();
   // (before anything can reach them: the turns that waited for their program when the host last stopped)
   c.resume();
+  // (…and who waits for one of them: its turn may have ended as the host did)
+  ends?.start();
   void tell.resume().catch((e) => log(`[board] ${(e as Error).message}`));
   // (which programs are here: asked now, so the first message needn't wait for it)
   for (const k of AGENT_KINDS) void programs.findAsync(k).catch(() => {});
@@ -623,7 +635,7 @@ export function startHost(o: HostOptions) {
     /** A one-time pairing link for this terminal only. */
     pairingLink: () => pairingLink(t),
     pairAnswer: () => pairAnswer(t),
-    stop() { garden.stop(); global.stop(); messages?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
+    stop() { garden.stop(); global.stop(); messages?.stop(); ends?.stop(); sensors?.stop(); watches?.stop(); updater?.stop(); admin?.stop(); drive?.close(); terms?.stop(); kernels?.stopAll(); checks?.stop(); jobs?.stop(); peers.stop(); t.stop(); files?.stop(); c.stopAll(); chatIndex?.stop(); programs.stop(); usage?.stop(); endpoint.stop(); },
   };
 }
 

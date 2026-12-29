@@ -43,7 +43,9 @@ conversations open as usual.
   it had it: it runs next. Then,
   of a steer, `read`, once its agent is known to have it; and of an answer (or a message that carried a dismissal's
   note) whose turn a restart ended before its agent had it, `unread`: its question is open again. Another agent's
-  message that its turn isn't known to have read is `unread` too, and `queued` after that.
+  message that its turn isn't known to have read is `unread` too, and `queued` after that. What a watch saw
+  that went into a running turn (`author` `host`, `steer`) has the same receipts; `unread` when that turn ended without
+  its agent known to have it: it's given again, in a turn of its own ([sensors.md](sensors.md)).
 - `chat.given`: just before a turn's agent is given something: the turn (`turn_id`), a sum of the words (`sum`), and where
   the agent's own record of the session ended then (`mark`). What goes into the running turn has the same in its
   `dispatching` receipt. `settled`: the host stopped in order, after the agent's program had ended and its record was on
@@ -143,8 +145,9 @@ agent to leave that task alone and removes it from future retries. If all five t
 carries the earlier request. If the agent never received the task, the next message comes first with the
 unanswered request quoted below it until Stop or a day after the last try. If it had begun on the task, the next message
 lists the steps it took and asks it to look at what is there first. A request sent again before any answer is given once.
-A missing sign-in keeps that work waiting across a restart. Pausing wake-ups also pauses the automatic retry after
-sign-in: a command runs without it, and it goes on once they aren't paused.
+A missing sign-in keeps that work waiting across a restart. While wake-ups are paused, a sign-in starts neither the
+automatic retry nor a wake that waited for it. A command runs without the retry, and any message runs without the wake.
+Both go once wake-ups aren't paused.
 Stop cancels any message waiting for sign-in, including the first request. The person can choose
 **Send again** beside their stopped message. A forwarded message
 past its deadline is dropped, and so is one for a group its agent has left, on whichever computer its sender is. An answer to a reopened question travels with the retry only while the question

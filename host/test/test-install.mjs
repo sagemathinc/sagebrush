@@ -628,6 +628,18 @@ for (const how of ["stopped", "killed", "failed"]) {
   ok(await until(() => since(m).join().includes("behind it")) && times("taken back later") === 0, "…and the person's taken back: the other chat's goes, alone", since(m));
   H.stop();
 }
+{
+  // (…nor as wake-ups are paused, and what failed there was one)
+  fresh(); R.status = 404; const H = start("i8e"), a = H.chats.create("codex"), n = given().length;
+  H.chats.wake(a.id, { id: "w1", text: "a wake for the other" }); await failedTurn(H, a.id); fresh();
+  H.chats.set(a.id, { agent: "claude" }); H.chats.paused = "the host is restarting"; H.chats.send(a.id, { id: "m1", text: "mine behind a wake" }); H.chats.paused = null; await sleep(100);
+  const o = H.chats.o, was = o.wakesPaused; o.wakesPaused = () => true;
+  const r = H.chats.send(a.id, { id: "x1", text: "from another chat, wakes paused", from: "tests" }); await sleep(300);
+  ok(r === "queued" && !H.chats.isRunning(a.id) && since(n).length === 0, "…nor while wake-ups are paused, by what another chat sends", [r, since(n)]);
+  H.chats.send(a.id, { id: "m2", text: "now go on" }); await until(() => since(n).join().includes("now go on")); await quiet(H, a.id);
+  ok(["mine behind a wake", "from another chat, wakes paused", "now go on"].every((w) => times(w) === 1), "…all of it once with the person's next message", since(n));
+  o.wakesPaused = was; H.stop();
+}
 for (const how of ["given up", "made, with a restart"]) {
   // (…nor by an update, whoever writes while it waits)
   fresh(); R.status = 404;

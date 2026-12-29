@@ -883,9 +883,9 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     const tries = [];
     script = (b) => { tries.push([b.messages.length, b.max_tokens]); return { status: 400, error: { error: { message: "Invalid tool schema" } } }; };
     const failed = !await ask(c, 14);
-    let messages = 0;
-    script = (b) => { messages = b.messages.length; return { text: "fine" }; };
-    ok(failed && tries.length === 2 && tries[0][0] === tries[1][0] && await ask(c, 15) && messages > tries[0][0], "an error of another kind late in a conversation: two requests, both with all of it, as is the next turn's", { tries, messages });
+    let messages = 0, twice = null;
+    script = (b) => { messages = b.messages.length; twice = JSON.stringify(b.messages).split(/question 14\b/).length - 1; return { text: "fine" }; };
+    ok(failed && tries.length === 2 && tries[0][0] === tries[1][0] && await ask(c, 15) && messages === tries[0][0] && twice === 1, "an error of another kind late in a conversation: two requests, both with all of it, as is the next turn's, which has the unanswered request beside its own", { tries, messages, twice });
   }
   // (what the person said is never left out for a refusal that isn't about its length: the sum of what was said shows it)
   for (const own of [false, true]) for (const [what, refuse] of [
@@ -947,9 +947,10 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
     for (let i = 1; i <= 4; i++) await ask(c, i);
     script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return JSON.stringify(b.messages).length > 90_000 ? { status: 400, error: { error: { message } } } : { text: "ok" }; };
     const done = await ask(c, 5), told = events(c.L).some((e) => e.type === "text_delta" && /left out/i.test(e.text)), n = sizes.length;
-    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); return { text: "ok" }; };
+    let fifth = 0;
+    script = (b) => { sizes.push([b.messages.length, b.max_tokens]); fifth = JSON.stringify(b.messages).split(/question 5\b/).length - 1; return { text: "ok" }; };
     await ask(c, 6);
-    ok(done === less && told === less && n === (less ? 3 : 2) && sizes[1][0] === sizes[0][0] && sizes.at(-1)[0] > sizes[0][0], (less ? "less of a long conversation, this once, and it's said: " : "nothing left out: ") + message, { done, told, sizes });
+    ok(done === less && told === less && n === (less ? 3 : 2) && sizes[1][0] === sizes[0][0] && (less ? sizes.at(-1)[0] > sizes[0][0] : sizes.at(-1)[0] === sizes[0][0]) && fifth === 1, (less ? "less of a long conversation, this once, and it's said: " : "nothing left out: ") + message, { done, told, sizes, fifth });
   }
   // (what an endpoint says in plain words is shown)
   for (const [error, words] of [["The model is asleep today", /The model is asleep today/], [{ error: "Nope: computer says no" }, /computer says no/], [{ detail: "Out of paper" }, /Out of paper/], [{ detail: [{ loc: ["body"], msg: "field required" }] }, /field required/]]) {
