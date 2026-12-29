@@ -4719,11 +4719,11 @@ class Matrix(_ToNumPy):
             out = _smith_uv(self._integer_rows(), self._nc)
         elif integral is None or integral is False or integral is sa.QQ:
             # (one entry is its own Smith form, as Sage gives it)
-            out = (self, sa.identity_matrix(sa.QQ, 1), sa.identity_matrix(sa.QQ, 1)) if self.nrows() == self.ncols() == 1 else self._smith_field()
+            out = (self.__copy__(), sa.identity_matrix(sa.QQ, 1), sa.identity_matrix(sa.QQ, 1)) if self.nrows() == self.ncols() == 1 else self._smith_field()
         elif integral is True or integral is sa.ZZ:
             # (over ZZ, of the matrix times its denominator)
             if self.nrows() == self.ncols() == 1:
-                out = self, sa.identity_matrix(sa.ZZ, 1), sa.identity_matrix(sa.ZZ, 1)
+                out = self.__copy__(), sa.identity_matrix(sa.ZZ, 1), sa.identity_matrix(sa.ZZ, 1)
             else:
                 d = self.denominator()
                 D, U, V = (d * self).change_ring(sa.ZZ).smith_form()

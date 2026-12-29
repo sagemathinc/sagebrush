@@ -67,3 +67,7 @@ for f in (lambda: J*T, lambda: J - J, lambda: J - A(2), lambda: J*(1/2), lambda:
         print(f())
     except TypeError:
         print("TypeError")
+# a Smith form is a matrix of its own, and a slice of the coordinates holds rationals
+for f in (lambda M: M.smith_form(), lambda M: [M.smith_form(False)], lambda M: [M.smith_form(False, integral=True)]):
+    M = matrix(QQ, [[3]]); D = f(M)[0]; D[0, 0] = 7; print(M, D)
+a, b = (1 + 3*s)[:]; print(parent(a), parent(b), a/b, (a/b)*s, (1 + 3*s)[1:], (4*s)[::-1])

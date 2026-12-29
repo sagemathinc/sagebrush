@@ -2287,7 +2287,9 @@ class NumberFieldElement(_RationalValue):
         if n == 2 and not self._K._f[1] and type(self) is NumberFieldElement:
             # (Sage: in the field of a square root the pair of coordinates, with its negative indices and slices)
             try:
-                return tuple(self.list())[i if isinstance(i, slice) else operator.index(i)]
+                if isinstance(i, slice):
+                    return tuple(map(_sa().QQ, self.list()[i]))
+                return self.list()[operator.index(i)]
             except IndexError:
                 raise IndexError("index must be either 0 or 1") from None
         i = operator.index(i)
