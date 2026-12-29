@@ -35,7 +35,8 @@ export function findBox(d: HTMLDialogElement, all: () => Setting[]) {
       li.append(b);
       return li;
     }));
-    const say = !l.length ? "No setting has these words. Try another, or fewer." : l.length > MOST ? `${l.length - MOST} more: type another word.` : "";
+    const none = /\bnotif/i.test(q) ? "Sagebrush sends no notifications." : "No setting has these words. Try another, or fewer.";
+    const say = !l.length ? none : l.length > MOST ? `${l.length - MOST} more: type another word.` : "";
     if (q && say) { const li = document.createElement("li"), p = Object.assign(document.createElement("p"), { textContent: say }); p.setAttribute("role", "status"); li.append(p); list.append(li); }
   };
   box.oninput = draw;
