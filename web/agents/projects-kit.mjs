@@ -17,8 +17,10 @@ const here = dirname(fileURLToPath(import.meta.url)), STUBS = new URL("../../hos
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export { until };
 
+/** For a headless Chrome on a machine without a mouse, which says "(hover: none)": the page is beside a mouse, till a suite says touch. */
+export const MOUSE = ["--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"];
 /** `run(K)`, then everything is stopped. */
-export async function rig(suite, run) {
+export async function rig(suite, run, chromeArgs = []) {
   const { ok, done } = check(suite);
   let dist, who = "acct-1";
   const port = await startServe(() => (dist = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -33,7 +35,7 @@ export async function rig(suite, run) {
   chmodSync(join(STUBS, "claude"), 0o755);
   process.env.STUB_LOG = join(home, "stub.log");
   const start = (name, port = 0) => startHost({ dir: join(home, name), name, home, work: join(home, `${name}-w`), port, origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
-  const H1 = start("lite"), H2 = start("big-server"), stopped = new Set(), B = await browser();
+  const H1 = start("lite"), H2 = start("big-server"), stopped = new Set(), B = await browser({ args: chromeArgs });
   try {
     /** Everything done in one browser: this one's page is P. */
     const kitOf = async (P) => {

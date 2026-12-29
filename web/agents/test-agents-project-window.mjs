@@ -3,7 +3,7 @@
 // it, on which computer, and how each is, drawn in place as that changes; what it gives them and what it doesn't; its notes
 // in Memory. The fold is the arrow's alone.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-window.mjs
-import { rig, sleep, until } from "./projects-kit.mjs";
+import { MOUSE, rig, sleep, until } from "./projects-kit.mjs";
 
 await rig("agents-project-window", async (K) => {
   const { ok, P, H1, H2, seen } = K;
@@ -252,4 +252,24 @@ await rig("agents-project-window", async (K) => {
     ok(await seen(`JSON.stringify(${shows}) === ${JSON.stringify(want)}`, 4000), "PW-moved-typed: moved while what was typed in its window waited: opened again, it shows the project it's in now, and what was typed", await P.ev(shows));
     ok(await save() && [...of().tags].sort().join() === [S, "day", "late", "night"].sort().join(), "PW-moved-typed-save: …and a Save adds the tag and leaves it there", of());
   }
-});
+
+  // ---- on a phone: nothing there needs a mouse
+  {
+    const made = await K.project("Phone"), N = made || await P.ev(`[...document.querySelectorAll("#threads .thost")].find((x) => x.querySelector(".thost-name").textContent === "Phone")?.dataset.key.slice(8)`), mores = `[...document.querySelectorAll("#threads .thost .thread-more")]`, seenAt = {};
+    const mouse = await P.ev(`({ is: matchMedia("(hover: hover) and (pointer: fine)").matches, shown: ${mores}.filter((b) => !b.closest(".thost").matches(":hover, :focus-within") && getComputedStyle(b).opacity !== "0").length })`);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    for (const w of [360, 390]) {
+      await K.size(w, 800, true); await P.ev(`(document.body.classList.add("nav-open"), document.activeElement?.blur(), true)`); await sleep(400);
+      await K.shot(`phone-${w}-list`);
+      const list = await P.ev(`({ touch: matchMedia("(pointer: coarse)").matches, n: ${mores}.length, dim: ${mores}.filter((b) => getComputedStyle(b).opacity !== "1").length, names: Math.min(...[...document.querySelectorAll("#threads .thost-name")].map((e) => e.getBoundingClientRect().width)), wide: document.querySelector("#threads").scrollWidth <= document.querySelector("#threads").clientWidth })`);
+      await K.press(`${K.sec(N)} .thread-more`); await K.item("About"); await seen(`/^No agents yet/.test(${D}?.querySelector(".muted").innerText ?? "")`);
+      await K.shot(`phone-${w}-empty`);
+      seenAt[w] = { ...list, says: await P.ev(`${D}.querySelector(".muted").innerText`), fits: await P.ev(`${D}.scrollWidth <= ${D}.clientWidth + 1`) };
+      await P.ev(`(${D}.close(), true)`);
+    }
+    const all = Object.values(seenAt);
+    ok(mouse.is && !mouse.shown && all.every((x) => x.touch && x.n >= 4 && !x.dim && x.names > 40 && x.wide), "PW-phone-more: on a touch screen the \u22ef of each project and computer is in sight; beside a mouse it comes with the pointer, as before", { mouse, seenAt });
+    ok(all.every((x) => x.fits && x.says === "No agents yet. Put one here with Name and project\u2026 in its \u22ef menu, or start a new chat."), "PW-phone-empty: \u2026and an empty project says a way that works there", seenAt);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: false }); await P.send("Emulation.clearDeviceMetricsOverride");
+  }
+}, MOUSE);
