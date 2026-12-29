@@ -27,15 +27,17 @@ const ev = async (expression) => { const r = await send("Runtime.evaluate", { ex
 const until = async (expr, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await ev(expr)) return true; await sleep(50); } throw new Error("timeout: " + expr); };
 const CELLS = [
   // (`slow`: the first plot is on the page before the second is made)
-  "import time\nfrom ipywidgets import interact\nfrom sage_plot3d import sphere, cube\nfrom IPython.display import display\n@interact\ndef f(n=(1, 9), az=(-60, 60, 30), slow=False):\n    display(sphere(size=n))\n    if slow: time.sleep(1.5)\n    display(cube(size=n, azimuth=az))",
+  "import time\nfrom ipywidgets import interact\nfrom sage_plot3d import sphere, cube\nfrom IPython.display import display\n@interact\ndef f(n=(1, 9), az=(-60, 60, 30), slow=False, two=True):\n    display(sphere(size=n))\n    if slow: time.sleep(1.5)\n    if two: display(cube(size=n, azimuth=az))",
+  // (an interact whose output has an interact with a plot, then a plot of its own; without the inner one from k = 2 on)
+  "@interact\ndef outer(k=(1, 2)):\n    if k == 1:\n        @interact\n        def inner(m=(1, 3)):\n            display(sphere(size=m))\n    display(cube(size=k))",
 ];
 const canvases = "[...sagebrush.notebook.cells()[0].out.querySelectorAll('.iout .sb3d-view canvas')]";
 const KEY = "sagebrush.notebook.cells()[0].out.querySelector('.interact').dataset.key";
 const views = () => ev(`${canvases}.map((c) => c.sagebrush.view)`);
 // (moves the control and waits for the two new plots)
-const change = async (values) => {
+const change = async (values, count = 2) => {
   await ev(`(() => { for (const c of ${canvases}) c.old = true; return sagebrush.notebook.setInteract(${KEY}, ${JSON.stringify(values)}).then(() => true); })()`);
-  await until(`${canvases}.length === 2 && ${canvases}.every((c) => !c.old)`);
+  await until(`${canvases}.length === ${count} && ${canvases}.every((c) => !c.old)`);
   await sleep(150);
 };
 const near = (a, b, e = 0.02) => Math.abs(a - b) <= e * Math.max(1, Math.abs(b));
@@ -88,6 +90,22 @@ try {
   const led = await views();
   ok(near(led[1].az, 60) && near(led[1].el, first[1].el) && same(led[0], turned), "another azimuth from the function is what is shown, the other plot as it was: " + JSON.stringify(led));
 
+  // cut short: a slow rerun shows its first plot, then the slider moves again, before the second is made
+  await change({ az: 0 });
+  await turn(1, -60, 30, 0);
+  const before = await views();
+  await ev(`(() => { for (const c of ${canvases}) c.old = true; window.__a = sagebrush.notebook.setInteract(${KEY}, { slow: true }); return true; })()`);
+  await until(`${canvases}.length === 1 && !${canvases}[0].old`);
+  await change({ slow: false, n: 4 });
+  const resumed = await views();
+  ok(same(resumed[0], before[0]) && same(resumed[1], before[1]), "a rerun cut short after its first plot loses neither view: " + JSON.stringify(resumed));
+  // a whole output without the second plot: when it comes back, it is a new one
+  await change({ two: false }, 1);
+  ok(await ev(`!document.querySelector(".interact").sbIt.views`), "nothing is held of the plots a finished rerun replaced");
+  await change({ two: true });
+  const back = await views();
+  ok(same(back[0], before[0]) && near(back[1].az, 0) && near(back[1].el, 25), "a plot left out by a whole rerun begins anew when it comes back: " + JSON.stringify(back));
+
   await ev(`(() => { ${canvases}[0].sagebrush.home(); return true; })()`);
   await sleep(1200);
   ok(same((await views())[0], first[0]), "Home is the scene's own view, not the one kept");
@@ -97,6 +115,20 @@ try {
   const a = (await views())[0].az;
   await sleep(700);
   ok(Math.abs((await views())[0].az - a) > 3, "a plot that was spinning goes on");
+
+  // an interact's output with another interact in it: each has its own plots
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1]).then(() => true)");
+  const own = "[...sagebrush.notebook.cells()[1].out.querySelectorAll('.sb3d-view canvas')]";
+  await until(`${own}.length === 2`);
+  await sleep(150);
+  await ev(`(() => { ${own}[0].sagebrush.focus([0.3, 0.2, 0.1]); return true; })()`);
+  await sleep(1200);
+  const [inner, outer] = await ev(`${own}.map((c) => c.sagebrush.view)`);
+  await ev(`sagebrush.notebook.setInteract(sagebrush.notebook.cells()[1].out.querySelector('.interact').dataset.key, { k: 2 }).then(() => true)`);
+  await until(`${own}.length === 1`);
+  await sleep(150);
+  const [alone] = await ev(`${own}.map((c) => c.sagebrush.view)`);
+  ok(!same(inner, outer) && same(alone, outer), "a plot never takes the view of one in an interact beside it: " + JSON.stringify([inner, outer, alone]));
 } catch (e) { ok(false, String(e)); }
 ws.close(); chrome.kill(); await sleep(300);
 try { rmSync(profile, { recursive: true, force: true }); } catch {}
