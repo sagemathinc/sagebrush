@@ -18,6 +18,8 @@ const LINES = 10000, LIMIT = 10000, DEEPEST = 8000; // (1.6 s at most where this
 const line = {
   words: ["aa"], dollars: ["$$a"], dollar: ["$a"], bracket: ["\\[a"], paren: ["\\(a"], equation: ["\\begin{equation}a"],
   "dollars once": ["$$a", "aa"], "bracket once": ["\\[a", "aa"], "equation once": ["\\begin{equation}a", "aa"], "no-break space": ["a\u00a0"],
+  // ("*" and "_" that begin emphasis and that nothing ends, or only the last)
+  patterns: ["see *.py"], "arguments": ["f(*args, **kw)"], "low lines": ["_a"], "strong and not": ["**a *b*"], "strong in what isn't": ["*a **b**"],
 };
 const lines = ([first, rest = first], before) => `${before}${first}\n` + `${before}${rest}\n`.repeat(LINES - 1);
 const shape = {
@@ -91,6 +93,18 @@ for (let n = 0; n < 6000 && !differ; n++) {
   if (JSON.stringify(newLexer({ gfm: true }).lex(s)) !== want) differ = s;
 }
 ok(!differ && headings > 300, `6000 random texts, ${headings} with underlined headings: Marked's own tokens${differ ? `; not for ${JSON.stringify(differ)}` : ""}`);
+
+// (emphasis, begun and ended, within words and beside signs, and in strong text of the other sign)
+differ = null;
+const marks = ["*", "**", "***", "_", "__", "___", "a", "b ", " ", ".", "(", ")", "\"", "é", "😀", "\\", "`", "[a](b*)", "<b>", "~", "\n", "\u00a0"], fewMarks = ["*", "**", "_", "__", "a", " ", "."];
+let emphasized = 0;
+for (let n = 0; n < 40000 && !differ; n++) {
+  const from = n % 2 ? marks : fewMarks, s = Array.from({ length: 2 + pick(n % 3 ? 14 : 36) }, () => from[pick(from.length)]).join(""), of = (l) => JSON.stringify(l.inlineTokens(s));
+  const want = of(new Lexer({ gfm: true }));
+  if (/"type":"(?:em|strong)"/.test(want)) emphasized++;
+  if (of(newLexer({ gfm: true })) !== want) differ = s;
+}
+ok(!differ && emphasized > 8000, `40000 random texts of * and _, ${emphasized} with emphasis: Marked's own tokens${differ ? `; not for ${JSON.stringify(differ)}` : ""}`);
 
 // ---- long texts
 const dir = mkdtempSync(join(tmpdir(), "sb-md-"));

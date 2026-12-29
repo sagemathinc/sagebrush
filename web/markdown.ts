@@ -7,7 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
-import { del, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
+import { del, emStrong, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
 import { masked } from "./markdown-scan";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePicture, safeHtml, safeImage } from "./safe-html";
@@ -142,6 +142,7 @@ export function render(src: string, opts: Options = {}): string {
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
       del,
+      emStrong,
       // (text ends where Markdown may begin: where that's within such a word, it goes on to the word's end)
       inlineText(src: string) {
         const t = Tokenizer.prototype.inlineText.call(this, src);
