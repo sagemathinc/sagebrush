@@ -5,6 +5,7 @@
 
 import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
 
+import type { EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 import { agentName } from "./programs.ts";
 
 export type Emit = (event: Record<string, unknown>) => void;
@@ -52,7 +53,7 @@ export type Account = { id: string; configDir?: string };
  *  with the sign-in it was (`agent`, `account`), in the host's words. The program's own ("Please run /login") name a way
  *  that isn't here. */
 export const NOT_SIGNED_IN = "host_not_signed_in";
-export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account });
+export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account, kind: "signin" as EndKind });
 
 /** A tool call's body as the page shows it opened: its input, then its output, each capped. */
 export const TOOL_INPUT_CAP = 4096, TOOL_OUTPUT_CAP = 16384;

@@ -4,6 +4,7 @@
 // What it gives is quoted: titles and lines are what others wrote. Agents are told of neither list by themselves, and an
 // open model has the tool only by the person's switch (`uses`: "marks").
 import type { Device, Item, Mark, Thing } from "../global/marks.ts";
+import { hides } from "../board/kept.ts";
 import type { ToolTable } from "./table.ts";
 
 const MOST = 20, LINES = 240, KINDS = ["message", "chat", "file", "cell", "board"], IN = ["bookmarks", "history"];
@@ -19,11 +20,17 @@ export const FIND_BOOKMARK = {
     },
   },
 };
-const lower = (s: string) => s.normalize("NFKC").toLowerCase(), flat = (s: string) => s.replace(/[\s\p{C}]+/gu, " ").trim();
+const lower = (s: string) => s.normalize("NFKC").toLowerCase(), flat = (s: string) => { const cs = [...s.replace(/[\s\p{Cc}\p{Cs}\p{Co}\p{Cn}]+/gu, " ")]; return cs.map((c, i) => (/\p{Cf}/u.test(c) && hides(cs, i) ? " " : c)).join("").replace(/ +/g, " ").trim(); };
 /** Whether all the words are somewhere in it. */
 export const fits = (words: string, of: (string | undefined)[]): boolean => { const all = lower(of.filter(Boolean).join("\n")); return lower(words).split(/\s+/).every((w) => all.includes(w)); };
-/** An address as an agent's tools take it, or as near as it gets. */
-const asIs = (s: string) => s.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " ");
+/** An address as an agent's tools take it. One with a character that doesn't show, or a blank that isn't a plain space
+ *  between two others, is a JSON string, with that character by its number: no two addresses look the same. */
+function asIs(s: string): string {
+  const cs = [...s], odd = cs.map((c, i) => /[\p{C}\p{Zl}\p{Zp}]|[^\P{Zs} ]/u.test(c) && !(/\p{Cf}/u.test(c) && !hides(cs, i)) || hides(cs, i));
+  if (!odd.includes(true) && s === s.trim()) return s;
+  const by = (c: string) => Array.from({ length: c.length }, (_, k) => `\\u${c.charCodeAt(k).toString(16).padStart(4, "0")}`).join("");
+  return `"${cs.map((c, i) => (odd[i] ? by(c) : /["\\]/.test(c) ? `\\${c}` : c)).join("")}" (a JSON string)`;
+}
 function address(t: Thing): string {
   if (t.kind === "chat") return `chat ${flat(t.to)}`;
   const was = /^old:\S+ ([^]*)$/.exec(t.to), to = was ? was[1] : t.to, c = /^cell:(\S+) ([^]*)$/.exec(to), a = c ? c[2] : to, b = /^in-[A-Za-z0-9_-]{4,64}\/(browser:[^]*)$/.exec(a);

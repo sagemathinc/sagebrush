@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING, MARKS_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
 import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, CUT_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
-import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
+import { scrub, isBatchId, BATCH_ONLY, keyInfoOf } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
 import { fitSaid, handoverOf, handoverRoom } from "../src/agents/openmodel/driver.ts";
@@ -92,6 +92,16 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   ok(cut.messages.map((m) => textOf(m.content)).join("|") === "count|one, two,three", "…nor the host's own word that a reply was cut off at its length", cut);
 }
 
+// ================= what OpenRouter says of a key
+{
+  let data; const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ data }) }), ask = (d) => { data = d; return keyInfoOf(`http://127.0.0.1:${srv.port}`, KEY); };
+  const a = await ask({ label: "sk-or-v1-ac8...123", limit: 20, limit_remaining: 15.5, usage: 4.5, limit_reset: "monthly", expires_at: null });
+  ok(a.label === "sk-or-v1-ac8...123" && a.reset === "monthly" && a.limit === 20 && a.remaining === 15.5, "a key's name as OpenRouter's list has it, and when its limit starts again", a);
+  const odd = []; for (const label of [KEY, `${KEY}...x`, `sk...${KEY.slice(3)}`, 5, "my key"]) odd.push(await ask({ label, limit: null, limit_reset: null }));
+  ok(odd.every((x) => x && !("label" in x) && !("reset" in x)) && !JSON.stringify(odd).includes(KEY.slice(9, 30)), "…never a whole key, or any other form", odd);
+  srv.stop(true);
+}
+
 // ================= the model store: keys stay here
 {
   const dir = join(home, "store");
@@ -116,6 +126,22 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   ok(off.run === false && off.warnings.length === 0 && new ModelStore(dir).get(v.id).run === undefined, "turning run back off persists; the warning goes", off);
 }
 
+{
+  // (what's left on a key: the last asked holds, for every model with that key, and never for another key)
+  mkdirSync(join(home, "store-keys"), { recursive: true });
+  const dir = join(home, "store-keys"), K2 = KEY.slice(0, -6) + "zzzzzz", asks = [], S = new ModelStore(dir, { keyInfo: (_, key) => new Promise((r) => asks.push({ key, says: (remaining) => r({ limit: 10, remaining, usage: 0, expires: null, at: remaining }) })) });
+  const left = (T = S) => T.list().map((x) => x.keyInfo?.remaining), a = S.add({ provider: "openrouter", model: "a/one", key: KEY });
+  let p = S.refreshKey(a.id); asks[0].says(9); await p;
+  S.add({ provider: "openrouter", model: "a/two", keyOf: a.id });
+  ok(left().join() === "9,9", "a model that takes another's key has what's known of that key at once", left());
+  const early = S.refreshKey(a.id), late = S.refreshKey(a.id); asks[2].says(2); await late; asks[1].says(5); await early;
+  ok(left().join() === "2,2" && left(new ModelStore(dir)).join() === "2,2", "what's left on a key: the answer to the last asking holds, and for each model with that key", left());
+  const old = S.refreshKey(a.id); S.add({ provider: "openrouter", model: "a/one", key: K2 }); p = S.refreshKey(a.id); asks[4].says(8); await p; asks[3].says(1); await old;
+  const by = Object.fromEntries(S.list().map((x) => [x.model, x.keyInfo?.remaining]));
+  ok(asks[4].key === K2 && by["a/one"] === 8 && by["a/two"] === 1, "…and an answer about a key that was replaced meanwhile isn't the new one's", by);
+  const slow = S.refreshKey(a.id), t0 = performance.now(); await S.keysAsked(50); const ms = performance.now() - t0; asks[5].says(7); await slow;
+  ok(ms >= 45 && ms < 1500, "…waited for no longer than said", ms);
+}
 
 // ================= the pre-review's findings, each a row
 {
@@ -351,14 +377,14 @@ await part("steers after failure", async () => {
   try {
     const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
     const other = H.chats.create("claude", "other").id;
-    for (const agent of [false, true]) for (const restart of [false, true]) for (const how of ["no finish", "arguments", "reset", "502", "retry"]) {
+    for (const agent of [false, true]) for (const restart of [false, true]) for (const how of ["no finish", "arguments", "reset", "502", "502 twice", "retry"]) {
       const name = `${agent ? "another agent" : "the person"}, ${how}${restart ? ", restart" : ""}`;
       const { id } = H.chats.create("open", name);
       H.chats.set(id, { model });
       const log = () => H.chats.get(id);
       const send = (key, text) => H.chats.send(id, { id: key, text, ...(agent ? { from: "docs", fromConversation: other } : { steer: true }) });
       const requests = [], sent = [];
-      const retry = how === "retry";
+      const retry = how === "retry", twice = how === "502 twice";
       let failed = 0;
       reply = async (messages, res) => {
         const n = requests.push(messages.map((m) => textOf(m.content)).join("\n"));
@@ -371,14 +397,17 @@ await part("steers after failure", async () => {
         }
         if (n === 2) {
           sent.push(send("late", "Second correction."));
-          if (restart) H.chats.paused = "restarting";
+          if (restart && !twice) H.chats.paused = "restarting";
         }
-        if (finished(log()).length) return stream(await sse({ text: "Done." }).text());
+        // The queued turn starts with the corrections. Refuse that whole turn too,
+        // so the next message must reconstruct the order from the log.
+        const ends = finished(log()).length;
+        if (ends && (!twice || ends > 1)) return stream(await sse({ text: "Done." }).text());
         // The retry succeeds with the first correction. Only the second still needs an answer.
         if (retry && n === 3) return stream(await sse({ call: { name: "ls", args: { path: "." } } }).text());
-        failed++;
+        if (!ends) failed++;
         if (how === "reset") return res.destroy();
-        if (how === "502" || retry && n === 2) return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
+        if (how === "502" || twice || retry && n === 2) return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
         const delta = { role: "assistant", content: "Part of an answer" };
         if (how === "arguments") delta.tool_calls = [{ index: 0, id: "cut", type: "function", function: { name: "read", arguments: '{"path":"' } }];
         stream(`data: ${JSON.stringify({ id: "cut", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`);
@@ -394,6 +423,7 @@ await part("steers after failure", async () => {
       const expected = "First correction. Second correction. Ordinary message.";
       const next = requests[failed + (retry ? 2 : 1)];
       ok(sent.join() === "delivered,delivered" && requests[1]?.includes("First correction.") && !requests[1].includes("Second correction.") &&
+        (!twice || finished(log())[1]?.outcome === "error") &&
         end === "error" && read.join() === (retry ? "early" : "") && order(next) === expected && order(requests.at(-1)) === expected &&
         (how !== "arguments" || next.includes(TEXT_CALL_NUDGE)) &&
         finished(log()).at(-1)?.outcome === "completed" && events(log()).filter((e) => e.type === "tool_call_started").length === (retry ? 2 : 1),
@@ -1208,15 +1238,22 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(b.id, { id: "k1", text: "hi" });
   ok(await until(() => finished(b.L).length === 1), "(a key at its limit)");
   const ce = events(b.L).find((e) => e.type === "turn_error");
-  ok(ce?.code === "credit_limit" && /credit limit is used up/.test(ce.message) && seen.length - n0 === 1, "a key's credit limit: said in words, code credit_limit, never retried", ce);
+  ok(ce?.code === "credit_limit" && /key's own credit limit is used up/.test(ce.message) && seen.length - n0 === 1, "a key's credit limit: said in words, code credit_limit, never retried", ce);
+  // (the account's balance is told apart from the key's limit)
+  script = () => ({ status: 402, error: { error: { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } } } });
+  const asksK = H.models.refreshKey, askedK = []; H.models.refreshKey = async (id) => { askedK.push(id); };
+  const b2 = newChat("balance"); H.chats.send(b2.id, { id: "k2", text: "hi" }); await until(() => finished(b2.L).length === 1); H.models.refreshKey = asksK;
+  const ne = events(b2.L).find((e) => e.type === "turn_error");
+  ok(ne?.code === "no_credits" && /account is low on credits/.test(ne.message) && /isn't the key's limit/.test(ne.message) && askedK.length === 1, "an account low on credits: said in words of its own, code no_credits, and what's left is asked again", [ne, askedK]);
   // (which it is, only if OpenRouter says so; and another provider's 402 is none of OpenRouter's credit)
   const own = H.models.add({ provider: "endpoint", base: H.models.get(m.id).base, model: "own-7b" }).id, afford = "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12.";
   let i402 = 0;
-  for (const [message, code, on, limit_source, raw, behind] of [[`${afford} To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit`, "credit_limit"], [`${afford} To increase, visit https://openrouter.ai/settings/credits and add more credits`, "no_credits"], ["Something", "no_credits", "", "openrouter_credits"],
+  for (const [message, code, on, limit_source, raw, behind] of [[`${afford} To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit`, "credit_limit"], [`${afford} To increase, visit https://openrouter.ai/settings/credits and add more credits`, "no_credits"], ["Something", "no_credits", "", "openrouter_credits"], ["Your account is out of credits", "no_credits"], ["This request exceeds the in-flight budget", "no_credits", "", "openrouter_credits"],
     [afford, "credit"], ["Your account or API key has insufficient credits", "credit"], ["Insufficient credits on your plan", "open_model", own], ["This key's credit limit is used up: see https://openrouter.ai/settings/keys", "open_model", own], ["Provider returned error", "open_model", "", "", "Insufficient Balance"], ["Insufficient balance", "open_model", "", "", "", "Acme"]]) {
     script = () => ({ status: 402, error: { error: { code: 402, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } });
-    const x = newChat(`credit${++i402}`, on || undefined); H.chats.send(x.id, { id: `kk${i402}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
+    const n1 = seen.length, x = newChat(`credit${++i402}`, on || undefined); H.chats.send(x.id, { id: `kk${i402}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
     const e = events(x.L).find((v) => v.type === "turn_error");
+    if (/in-flight/.test(message)) ok(seen.length - n1 === 1 && !events(x.L).some((v) => v.phase === "credit"), "one request over the whole budget: not waited for, nor asked again", seen.length - n1);
     ok(e?.code === code && (!/^(credit|open_model)$/.test(code) || e.message.includes(raw || message)), `HTTP 402 "${message.slice(-60)}"${on ? " from an endpoint of the person's own" : ""}: ${code}`, e);
   }
   { // (which models have the same key, said without a word of any key)
@@ -1680,6 +1717,21 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const list = await client.call("models.list", {});
   const bad = await client.call("models.add", { provider: "openrouter", model: "x/y:batch", key: KEY });
   ok(add.result?.model?.key === "…" + KEY.slice(-4) && !JSON.stringify(list).includes(KEY) && list.result.strict === false && /Batch API/.test(bad.error?.message ?? ""), "models.add and models.list: the key goes in once and never comes back; a :batch model refused", { add, bad });
+  const same = await client.call("models.add", { provider: "openrouter", model: "mistralai/other", keyOf: add.result.model.id });
+  ok(list.result.keyOf === true && H.models.get(same.result?.model?.id)?.key === KEY && !JSON.stringify(same).includes(KEY) && same.result.model.run === false, "models.add with keyOf: another OpenRouter model with the key of one that is there; the key isn't told", same);
+  const own = await client.call("models.add", { provider: "endpoint", base: "http://127.0.0.1:9/v1", model: "own", key: "own-key-123456" });
+  const noKey = [{ provider: "endpoint", base: "https://elsewhere.example/v1", model: "x/y", keyOf: add.result.model.id }, { provider: "openrouter", model: "x/y", keyOf: own.result.model.id }, { provider: "openrouter", model: "x/y", keyOf: add.result.model.id, key: KEY }, { provider: "openrouter", model: "x/y", keyOf: "om00000000" }];
+  const refused = []; for (const p of noKey) refused.push((await client.call("models.add", p)).error?.message);
+  ok(refused.every((x) => /keyOf/.test(x ?? "")) && !H.models.list().some((x) => x.model === "x/y"), "…never to an endpoint, nor an endpoint's, nor beside a key, nor one that isn't there", refused);
+  {
+    // (a turn ends for want of credit: the first list after it has what's left now, for both models with that key)
+    const opt = H.models.o, was = opt.keyInfo; opt.keyInfo = () => new Promise((r) => setTimeout(() => r({ limit: 9, remaining: 0, usage: 9, expires: null, at: Date.now() }), 300));
+    script = () => ({ status: 403, error: { error: { code: 403, message: "Key limit exceeded", metadata: { limit_source: "openrouter_key_limit" } } } });
+    const x = newChat("the last of it", same.result.model.id); H.chats.send(x.id, { id: "last", text: "hi" }); await until(() => finished(x.L).length === 1);
+    const l = (await client.call("models.list", {})).result.models, two = [add, same].map((y) => l.find((z) => z.id === y.result.model.id)?.keyInfo?.remaining); opt.keyInfo = was;
+    ok(two.join() === "0,0", "a key at its limit: the next list says what's left on it now, for each model with it", two);
+  }
+  for (const x of [same, own]) await client.call("models.remove", { id: x.result.model.id });
   const setOn = await client.call("models.set", { id: add.result.model.id, run: true });
   const badRun = await client.call("models.set", { id: add.result.model.id, run: "yes" });
   ok(add.result.model.run === false && setOn.result?.model?.run === true && setOn.result.model.warnings[0] === RUN_WARNING && /run: true or false/.test(badRun.error?.message ?? ""), "models.set run: the person's per-model choice; turned on, its reply carries the plain warning", setOn);
@@ -1700,7 +1752,7 @@ H.stop();
 // ================= the host's end cuts a turn off before its session is written
 await part("a turn that the host's end cuts off", async () => {
   const opts = { name: "ends", work, origins: [], site: "https://sagebrush.space", port: 0, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, openModels: { openRouterBase: OR }, log: () => {} };
-  for (const how of ["an update now", "killed", "killed in a call"]) {
+  for (const how of ["an update now", "killed", "killed in a call", "killed, by the steps a host before this one kept"]) {
     const dir = join(home, `ends-${how.replaceAll(" ", "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
     const { id } = S.chats.create("open", "e"), L = S.chats.get(id); S.chats.set(id, { model: m1.id });
     script = () => ({ text: "hello" }); S.chats.send(id, { id: "e0", text: "an earlier word" }); await until(() => finished(L).length === 1);
@@ -1713,6 +1765,7 @@ await part("a turn that the host's end cuts off", async () => {
     if (how === "an update now") { S.chats.paused = "restarting"; S.chats.interruptAll(); }
     if (how !== "killed in a call") cpSync(dir, `${dir}-after`, { recursive: true });
     S.stop();
+    if (how.includes("before this one")) { const f = join(`${dir}-after`, "chats", id, "agent", "openmodel-steps.jsonl"), l = readFileSync(f, "utf8").trim().split("\n").map((x) => JSON.parse(x)); delete l[0].turn; writeFileSync(f, l.filter((x) => !x.said).map((x) => `${JSON.stringify(x)}\n`).join("")); }
     script = () => ({ text: "gone on" }); const n2 = seen.length;
     const T = startHost({ ...opts, dir: `${dir}-after` });
     if (how !== "an update now") T.chats.send(id, { id: "e2", text: "where were you?" });
@@ -1720,7 +1773,7 @@ await part("a turn that the host's end cuts off", async () => {
     const ms = seen[n2]?.body.messages ?? [], asked = ms.filter((x) => x.role === "user").map((x) => textOf(x.content)), result = ms.filter((x) => x.role === "tool").map((x) => textOf(x.content));
     const well = asked.length === 3 && asked[0].includes("an earlier word") && asked[1].includes("count the quokkas") && ms.filter((x) => x.tool_calls?.[0]?.function?.name === "write").length === 1 && result.length === 1;
     ok(well && asked[2].includes(how === "an update now" ? "[after the host's update] Go on" : "where were you?") && /not known: the host stopped while this ran/.test(result[0]) === (how === "killed in a call"), `${how}: the model has its task and what it did, once${how === "killed in a call" ? ", and that it isn't known what became of the call that ran" : ""}`, ms.map((x) => [x.role, textOf(x.content).slice(0, 90)]));
-    ok(!existsSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-steps.jsonl")), "…and its session, once that turn is over, is one file", readdirSync(join(`${dir}-after`, "chats", id, "agent")));
+    ok(readFileSync(join(`${dir}-after`, "chats", id, "agent", "openmodel-session.json"), "utf8").split("count the quokkas").length === 2, "…and its session, once that turn is over, has that once");
     T.stop();
   }
   // No time for the provider or even the first asynchronous step before shutdown.
@@ -1758,8 +1811,9 @@ await part("a turn that the host's end cuts off", async () => {
       "two messages after shutdown reach the model once, in order, even if killed as they were queued", { queued, again, requests });
     U.stop();
   }
-  // (before the model said a word: what it was asked is there, once, after as many turns as there were before; also where the
-  //  host gives it again itself, after an update)
+  // (before the model said a word: what it was asked is there, once, after as many turns as there were before: the host asks it
+  //  again by itself, after an update in the turn that goes on, else as the message it was (not where it had answered something, if
+  //  nothing). What the person writes then comes after)
   for (const n of [1, 2]) for (const how of ["stopped", "killed", "an update now", "an update now, killed", "an update now, given up", "killed as it asks again", "an update now as it asks again, killed"]) {
     const dir = join(home, `asked-${n}-${how.replace(/\W+/g, "-")}`), S = startHost({ ...opts, dir }), m1 = S.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", key: KEY });
     const { id } = S.chats.create("open", "a"), L = S.chats.get(id), before = ["June", "July"].slice(-n); S.chats.set(id, { model: m1.id });
@@ -1773,9 +1827,11 @@ await part("a turn that the host's end cuts off", async () => {
     let T = S;
     if (/given up/.test(how)) { await until(() => !S.chats.busy()); S.chats.paused = null; } else { S.stop(); T = startHost({ ...opts, dir: /killed/.test(how) ? `${dir}-after` : dir }); }
     if (!/update/.test(how)) T.chats.send(id, { id: "d", text: "Continue." });
-    await until(() => seen.length > at && !T.chats.busy(), 15_000);
-    const asked = (seen[at]?.body.messages ?? []).filter((x) => x.role === "user").map((x) => textOf(x.content)), all = asked.join("\n"), where = [...before, "August"].map((w) => all.indexOf(`Count orders in ${w}.`));
-    ok(where.every((x, i) => x >= 0 && x > (where[i - 1] ?? -1)) && all.split("orders in August").length === 2 && (/update/.test(how) ? asked.at(-1).includes("[after the host's update] Go on") : asked.at(-1).includes("Continue.")) && seen.length === at + 1, `${how}, before the model said anything, ${n === 1 ? "a turn" : `${n} turns`} before it: the next request has what it was asked, once, in its place`, asked.map((x) => x.slice(-160)));
+    const askedOf = (x) => (x?.body.messages ?? []).filter((m) => m.role === "user").map((m) => textOf(m.content)), update = /update/.test(how);
+    await until(() => seen.length > at && !T.chats.busy() && (update || askedOf(seen.at(-1)).at(-1).includes("Continue.")), 15_000);
+    const inPlace = (l) => { const all = l.join("\n"), where = [...before, "August"].map((w) => all.indexOf(`Count orders in ${w}.`)); return where.every((x, i) => x >= 0 && x > (where[i - 1] ?? -1)) && all.split("orders in August").length === 2; };
+    const asked = askedOf(seen[at]), last = askedOf(seen.at(-1));
+    ok(inPlace(asked) && inPlace(last) && (update ? asked.at(-1).includes("[after the host's update] Go on") && seen.length === at + 1 : empty ? asked.at(-1).endsWith("Continue.") && seen.length === at + 1 : asked.at(-1).endsWith("Count orders in August.") && last.at(-1).endsWith("Continue.") && seen.length === at + 2), `${how}, before the model said anything, ${n === 1 ? "a turn" : `${n} turns`} before it: the next request has what it was asked, once, in its place`, { n: seen.length - at, asked: asked.map((x) => x.slice(-160)), last: last.map((x) => x.slice(-160)) });
     T.stop();
   }
 });
@@ -1869,7 +1925,8 @@ await part("a file watch's reach", async () => {
     appendFileSync(join(box, "log.txt"), "UNSAID own\n");
     ok(await said(id, /are off for the model this conversation uses now/) && !/UNSAID/.test(hostSaid(id)) && W.watches.list(id).every((w) => w.state === "ended"), "GitHub reads off: the watches that came with them end, with a plain note", hostSaid(id));
 
-    // (a wake, its host killed as the model's provider got its request: not asked again, and the person is told)
+    // (a wake, its host killed as the model's provider got its request, with nothing of an answer yet: its conversation hasn't
+    //  got it, so it's asked now, once)
     const id5 = chat(), D5 = join(H2, ".state5"), asked = () => seen.filter((x) => /wake KILL/.test(textOf(lastUser(x.body)))).length;
     let copied = false;
     mkdirSync(join(opts.dir, "chats", id5, "agent"), { recursive: true }); writeFileSync(join(opts.dir, "chats", id5, "agent", "openmodel-session.json"), "not a session"); // (its turn says so before the request: that isn't its answer)
@@ -1877,9 +1934,51 @@ await part("a file watch's reach", async () => {
     W.watches.wake(id5, "wake KILL");
     await until(async () => { await step(id5); return asked() === 1; }, 20_000); await idle(id5); W.stop();
     W = startHost({ ...opts, dir: D5 });
+    await until(async () => { await step(id5); return asked() === 2; }, 20_000); await idle(id5);
     await new Promise((r) => setTimeout(r, 300)); await step(id5); await step(id5);
     const notes = W.chats.get(id5).after(0, 1e9).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
-    ok(copied && asked() === 1 && notes.length === 1 && /may not have been answered/.test(notes[0]), "an open model: the host killed as the provider got a wake's request: the next start doesn't ask again, and says so", { copied, asked: asked(), notes });
+    ok(copied && asked() === 2 && !notes.length, "an open model: the host killed as the provider got a wake's request, no answer begun: the next start asks, once", { copied, asked: asked(), notes });
+    // (its host killed in the middle of a turn: what the model did by then, and was given, is in its next request; a call that
+    //  was running says so; and what it hadn't answered anything after isn't there, but given again)
+    const id6b = chat(), D6 = join(H2, ".state6"), L = () => W.chats.get(id6b).after(0, 1e9), big = "earlier words ".repeat(20);
+    script = () => ({ text: "I know" }); W.chats.send(id6b, { id: "s0", text: big }); await until(() => !W.chats.isRunning(id6b), 10_000);
+    const agentDir = (d) => join(d, "chats", id6b, "agent"), steps0 = join(agentDir(D5), "openmodel-steps.jsonl"), whole = join(agentDir(D5), "openmodel-session.json"), before = readFileSync(whole, "utf8");
+    let n6 = 0, cut6 = false, sizes = [];
+    script = () => { n6++; sizes.push([statSync(steps0).size, readFileSync(whole, "utf8") === before]); if (n6 === 1) return { calls: [{ name: "ls", args: { path: "." } }] }; if (n6 === 2) return { calls: [{ name: "ls", args: { path: "." } }, { name: "ls", args: { path: "/nowhere" } }] }; return { text: "done" }; };
+    const append6 = W.chats.get(id6b).append, l6 = W.chats.get(id6b); let starts = 0;
+    l6.append = (m, p, ...r) => { const x = append6.call(l6, m, p, ...r); if (p.event?.type === "tool_call_started" && ++starts === 3 && !cut6) { cut6 = true; cpSync(D5, D6, { recursive: true }); } return x; };
+    W.chats.send(id6b, { id: "s1", text: "count the quokkas" }); await until(() => !W.chats.isRunning(id6b), 10_000); W.stop();
+    ok(cut6 && sizes.length === 3 && sizes.every((x) => x[1]) && sizes[0][0] < sizes[1][0] && sizes[2][0] < before.length * 20 && !readFileSync(steps0, "utf8").includes("earlier words"), "an open model's turn: each step is added to a file of its own, the session before it isn't written anew", sizes);
+    W = startHost({ ...opts, dir: D6 }); await new Promise((r) => setTimeout(r, 300)); n6 = 10; let next6;
+    script = (b) => { next6 = b; return { text: "on it" }; }; W.chats.send(id6b, { id: "s2", text: "where were you?" }); await until(() => next6 && !W.chats.isRunning(id6b), 10_000);
+    const ms = (next6?.messages ?? []).filter((m) => m.role !== "system"), asked6 = ms.map((m) => textOf(m.content)), calls6 = ms.flatMap((m) => m.tool_calls ?? []), res6 = ms.filter((m) => m.role === "tool");
+    ok(asked6.filter((x) => x.includes("count the quokkas")).length === 1 && asked6.some((x) => x.includes("earlier words")) && asked6.at(-1).includes("where were you?") && calls6.length === 3 && res6.length === 3 && calls6.every((c) => res6.some((r) => r.tool_call_id === c.id)) && /not known: the host stopped while this ran/.test(textOf(res6[2].content)) && !/not known/.test(textOf(res6[1].content)), "…its host killed in it: the next turn remembers what it was asked and did, once, and that it isn't known what became of the call that ran", ms.map((m) => [m.role, textOf(m.content).slice(0, 80)]));
+    const kept6 = readFileSync(join(agentDir(D6), "openmodel-session.json"), "utf8"); W.stop(); W = startHost({ ...opts, dir: D6 });
+    script = (b) => { next6 = b; return { text: "yes" }; }; next6 = null; W.chats.send(id6b, { id: "s3", text: "still there?" }); await until(() => next6 && !W.chats.isRunning(id6b), 10_000);
+    ok(kept6.split("count the quokkas").length === 2 && JSON.stringify(next6.messages).split("count the quokkas").length === 2, "…and once only, also after another start");
+    // (an update ends its turn once it has what two agents wrote, before it answers: its next turn has that there, once)
+    const id7 = chat(), from = chat(), words7 = () => JSON.stringify(seen.at(-1).body.messages).match(/look around|two pears|three beans/g)?.join(); let hold7, held7 = new Promise((r) => (hold7 = r)), n7 = 0;
+    script = () => (++n7 === 1 ? { call: { name: "ls", args: { path: "." } } } : { text: "ok", holds: { 0: held7 } });
+    const gate7 = W.chats.get(id7).append, l7 = W.chats.get(id7); let into7 = false;
+    l7.append = (m, p, ...r) => { const x = gate7.call(l7, m, p, ...r); if (p.event?.type === "tool_call_started" && !into7) { into7 = true; for (const [i, t] of ["two pears", "three beans"].entries()) W.chats.send(id7, { id: `u${i}`, text: t, from: "shed", fromConversation: from }); } return x; };
+    W.chats.send(id7, { id: "u", text: "look around" }); await until(() => n7 === 2, 10_000); const had7 = words7();
+    W.chats.paused = "restarting"; W.chats.interruptAll(); await until(() => !W.chats.isRunning(id7), 10_000);
+    const st7 = ["u0", "u1"].map((x) => W.chats.get(id7).after(0, 1e9).filter((e) => e.method === "chat.receipt" && (e.params.ids ?? [e.params.id]).includes(x)).at(-1)?.params.state); await new Promise((r) => setTimeout(r, 100)); W.stop(); hold7();
+    script = () => ({ text: "went on" }); const k7 = seen.length; W = startHost({ ...opts, dir: D6 }); await new Promise((r) => setTimeout(r, 300)); const own7 = seen.length - k7; W.chats.send(id7, { id: "u2", text: "and now?" }); await until(() => seen.length > k7 && !W.chats.isRunning(id7), 10_000);
+    ok(had7 === "look around,two pears,three beans" && own7 === 1 && words7() === had7 && st7.every((x) => x === "queued"), "an update ends its turn before the model answers the request with the messages: they wait, and are there once in the next one, which goes on by itself", [had7, own7, words7(), st7]);
+
+    // (a call it wrote as text, its host killed: once its result was in a request; and while it ran)
+    for (const when of ["had its result", "ran"]) {
+      const id8 = chat(), D8 = join(H2, `.state8-${when.length}`), l8 = W.chats.get(id8), app8 = l8.append, dir8 = D6; let cut8 = false, n8 = 0;
+      const copy8 = () => { if (!cut8) { cut8 = true; cpSync(dir8, D8, { recursive: true }); } };
+      script = () => { if (++n8 === 1) return { text: '{"name": "write", "arguments": {"path": "t8.txt", "content": "from text"}}' }; if (when !== "ran") copy8(); return { text: "done" }; };
+      l8.append = (m, p, ...r) => { const x = app8.call(l8, m, p, ...r); if (when === "ran" && p.event?.type === "tool_call_started") copy8(); return x; };
+      W.chats.send(id8, { id: "t1", text: "make t8.txt" }); await until(() => !W.chats.isRunning(id8), 10_000);
+      const other = startHost({ ...opts, dir: D8 }); await new Promise((r) => setTimeout(r, 300)); script = () => ({ text: "yes" });
+      other.chats.send(id8, { id: "t2", text: "what now?" }); await until(() => /what now/.test(JSON.stringify(seen.at(-1).body.messages)) && !other.chats.isRunning(id8), 10_000); other.stop();
+      const all8 = seen.at(-1).body.messages.map((m) => textOf(m.content)), its8 = all8.filter((x) => /Its result/.test(x));
+      ok(cut8 && its8.length === 1 && (when === "ran" ? /Its result \(an error\):\nError: not known: the host stopped while this ran/ : /Its result:\nWrote /).test(its8[0]) && all8.filter((x) => x.includes("make t8.txt")).length === 1, `a call written as text, its host killed when it ${when}: ${when === "ran" ? "it's said that it isn't known what became of it" : "its result is there"}`, all8.slice(1).map((x) => x.slice(0, 260)));
+    }
   } finally { W.stop(); for (const k of ["HOME", "PATH"]) process.env[k] = was[k]; }
 });
 server.stop(true);
