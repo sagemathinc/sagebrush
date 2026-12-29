@@ -1735,22 +1735,23 @@ export async function runA14({ site, ok, want = () => true }) {
     ok(mid === "Saving…" && (await fileText(A, path)) === FIRST, "A14-11tb: an edit taken back while its save is under way: back from the cache the file is as the editor had it", { mid, text: await fileText(A, path) });
   });
 
-  // A14-11tc: a notebook moved elsewhere with a change in it not saved: what is shown is in this page alone, and it stays
+  // A14-11tc: a notebook put in Trash elsewhere with a change in it not saved: what is shown is in this page alone, and it
+  // stays (one moved is followed there, and its change saved: test-agents-artifacts.mjs)
   await run("A14-11tc", async (B, A) => {
     const P = await B.tab({ retry: true });
     let asked = 0;
     B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked++; void P.send("Page.handleJavaScriptDialog", { accept: false }); } });
     await pair(P, A, site, "page");
     const conversation = await chat(P, A), T = "#artifacts .file-body textarea";
-    await does(A, "workspace.create", { path: "/moved.ipynb", content: { json: { cells: [{ id: "c1", type: "code", code: "1 + 1" }] } } });
-    for (const event of [{ type: "turn_started" }, { type: "artifact", id: "a1", kind: "notebook", title: "moved", path: "/moved.ipynb" }, { type: "turn_finished", outcome: "completed" }]) A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: "t-nb", event } }));
+    await does(A, "workspace.create", { path: "/thrown.ipynb", content: { json: { cells: [{ id: "c1", type: "code", code: "1 + 1" }] } } });
+    for (const event of [{ type: "turn_started" }, { type: "artifact", id: "a1", kind: "notebook", title: "thrown", path: "/thrown.ipynb" }, { type: "turn_finished", outcome: "completed" }]) A.page.send(JSON.stringify({ jsonrpc: "2.0", method: "turn.event", params: { conversation, turn_id: "t-nb", event } }));
     await P.until(`!!document.querySelector('${T}')`);
     await sleep(1000);
     await click(P, T);
     await P.send("Input.insertText", { text: "# in this page alone\n" });
-    await does(A, "workspace.rename", { from: "/moved.ipynb", to: "/there.ipynb" });
+    const { entry: { path: inTrash } } = await does(A, "workspace.remove", { path: "/thrown.ipynb" });
     const let_go = await until2(() => P.ev(`/isn't saved anymore/.test(document.querySelector('#artifacts').innerText)`), 5000);
-    const stored = JSON.stringify(await does(A, "workspace.read", { path: "/there.ipynb" })).includes("in this page alone");
+    const file = JSON.stringify(await does(A, "workspace.read", { path: inTrash })), stored = !file.includes("1 + 1") || file.includes("in this page alone");
     await markDoc(P);
     await P.ev(`(${HIDE}, ${SHOW}, true)`).catch(() => {});
     await until2(() => olderCopy(P), 8000);
