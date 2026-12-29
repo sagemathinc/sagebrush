@@ -14,7 +14,7 @@
 // failed) and the site has said yes after it: while it's under way the site still says who was signed in. The same once
 // they were taken back: only a yes of the site's own brings them again, never one kept from before, nor an error
 // (state.ts linuxOpen, the one place that says whether anything may go).
-import { askLinuxMay, linuxGiven, linuxMayNow, linuxNoMore } from "../../workspace/linux-may";
+import { askLinuxMay, linuxGiven, linuxMayNow, linuxNoMore, linuxNotInvited } from "../../workspace/linux-may";
 import { HOSTS_FORGOTTEN, LEAVING_KEY, LEAVING_MS, ownerNow, signingOut } from "../../workspace/hostlink/sign-out";
 import { goneHere, ranHere } from "./connection";
 import { newChatWords } from "./host-agents";
@@ -38,7 +38,9 @@ export const linuxBegun = () => { mine ??= ownerNow(); };
 let ended = false;
 /** It was another account's: none here till the page is loaded again. */
 export const linuxOver = () => ended;
-const drawn = () => { if (goneHere(current())) { renderComposer(); renderHeader(); } };
+// (`told`: whether it's said on the page that they are by invitation, page/by-invitation.ts)
+let told = false;
+const drawn = () => { if (goneHere(current()) || told !== linuxNotInvited()) { told = linuxNotInvited(); renderComposer(); renderHeader(); } };
 /** Nothing begins there now (`on`), or it may again. */
 function hold(on: boolean) {
   if (linuxHeld === on) return;
@@ -73,7 +75,7 @@ export function leaveLinux() {
 export function stayedLinux() {
   if (!leavingHere) return;
   leavingHere = false;
-  if (LINUX_PROTO) void followLinuxMay(true); else hold(false);
+  if (LINUX_PROTO) void followLinuxMay(true); else { hold(false); renderComposer(); renderHeader(); }
 }
 /** What waits for them goes on, but what the demo has. */
 function goOn() {
@@ -147,7 +149,8 @@ if (typeof window !== "undefined" && uiNext()) {
   window.addEventListener("online", again);
   // (nothing goes there from now on, also while the page still loads)
   window.addEventListener(HOSTS_FORGOTTEN, (e) => {
-    if (linuxGiven() || !LINUX_PROTO) return;
+    if (linuxGiven()) return;
+    if (!LINUX_PROTO) { if (ran) drawn(); return; }
     const why = (e as CustomEvent).detail === "other" ? "other" : "out";
     hold(true);
     if (early(why)) { if (why === "out") linuxNoMore(); } else signedOut(why);

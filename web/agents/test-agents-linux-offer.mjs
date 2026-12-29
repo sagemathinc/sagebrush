@@ -6,6 +6,8 @@
 //   - an account that may: offered once the site says so, from the first moment of the next load; the frame is its own
 //     deployment's Linux origin, which the page's policy lets through;
 //   - one that may not, one signed out, a site without the route: not a word of it; the open models are there;
+//   - one the site says isn't invited: told so where they'd use it, as whom they're signed in, and whom to ask; never one
+//     that may, nor while the answer is on its way or for want of one;
 //   - a yes taken back: gone at the next load as soon as the site says no, and from its first moment after that;
 //   - a yes given to another account in this browser counts for nothing; an error of the site's changes nothing;
 //   - a chat Claude in the browser was in never goes to the scripted demo once the account may not: nothing is sent, what
@@ -23,7 +25,7 @@
 //   - the classic page neither asks nor offers.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-offer.mjs
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -169,13 +171,50 @@ try {
     ok("LO-not", nothing(o), `${what}: no Claude or Codex in the browser anywhere, and the open models offered`, o);
     ok("LO-not-asked", JSON.stringify(tokenAsks()) === JSON.stringify(["GET /api/relay/token"]), "  ...asked once, and never for a token", site.asked);
   }
+  // ---- one that isn't invited: told, once the site has said so and not before; nobody else is
+  const INVITED = "You're signed in as a@example.com. Claude and Codex in the browser are by invitation for now, and this account isn't invited. To be invited, ask the person who told you about Sagebrush.";
+  const START = `document.getElementById("empty-start").innerText.replace(/\\s+/g, " ")`, invites = () => ev(`/invit/i.test(document.body.innerText)`);
+  // (SHOTS=FOLDER: pictures of it, to look at, on a phone too)
+  const shots = async (name) => {
+    if (!process.env.SHOTS) return;
+    for (const [w, h, on] of [[1280, 800, "desktop"], [393, 852, "phone"]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: w < 500 });
+      await sleep(400);
+      writeFileSync(join(process.env.SHOTS, `${name}-${on}.png`), Buffer.from((await send("Page.captureScreenshot", {})).data, "base64"));
+    }
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+  };
+  {
+    let answered; signIn("a"); site.may = () => ({ may: false, invitation: true }); site.hold = new Promise((r) => (answered = r));
+    await open(PROD, { held: true });
+    const before = await invites();
+    answered(); site.hold = null;
+    ok("LO-invite", !before && await until(`${START}.includes(${JSON.stringify(INVITED)})`, 5000) && nothing(await offers()), "an account that isn't invited: nothing of it while the site is asked, then as whom they're signed in, that it's by invitation, and whom to ask", { before, start: await ev(START) });
+    await shots("start");
+    await send("Emulation.setDeviceMetricsOverride", { width: 393, height: 852, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+    ok("LO-invite-phone", await ev(`(() => { const r = document.querySelector(".empty-invitation")?.getBoundingClientRect(); return !!r && r.left >= 0 && r.right <= innerWidth && r.height > 0 && document.documentElement.scrollWidth <= innerWidth; })()`), "  ...in sight on a phone");
+    await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+    // (another tab of this browser signs out: the address goes with it)
+    await ev(`(localStorage.removeItem("sb-hosts-owner"), window.dispatchEvent(new CustomEvent("sb-hosts-forgotten", { detail: "out" })), true)`);
+    ok("LO-invite-out", await until(`!/invit|a@example/i.test(${START})`, 3000), "  ...gone as somebody signs out in another tab", await ev(START));
+    for (const [what, may, down] of [["500", () => 500], ["429", () => 429], ["a plain no", () => ({ may: false })], ["no such route", () => 404], ["no word of who is signed in", () => ({ may: false, invitation: true }), true]]) {
+      site.may = may; site.down = !!down;
+      await open(PROD);
+      ok("LO-invite-not", !(await invites()), `the site's answer ${what}: nothing of invitations`, await ev(START));
+    }
+    site.down = false; signIn(null); site.may = () => ({ may: false, invitation: true });
+    await open(PROD);
+    ok("LO-invite-signed-out", !(await invites()), "signed out: nothing of invitations");
+    await shots("signed-out");
+    signIn("a");
+  }
   // ---- one that may: offered as the site says so, then from the start
   site.may = () => ({ may: true });
   let release; site.hold = new Promise((r) => (release = r));
   await open(PROD, { held: true });
   ok("LO-first-wait", !(await ev(BUTTON)), "production, an account that may, the first time here: nothing before the site has said so");
   release(); site.hold = null;
-  ok("LO-first", await until(BUTTON, 5000) && all(await offers()), "  ...then Claude and Codex offered, with no reload", await offers());
+  ok("LO-first", !(await invites()) && await until(BUTTON, 5000) && !(await invites()) && all(await offers()), "  ...then Claude and Codex offered, with no reload", await offers());
   ok("LO-first-asked", JSON.stringify(site.asked) === JSON.stringify(["GET /api/relay/token"]), "  ...asked once; no token, and no frame before it is needed", site.asked);
   site.hold = new Promise((r) => (release = r));
   await open(PROD, { held: true });
@@ -274,6 +313,10 @@ try {
     const q = await chat();
     ok("LO-chat-load", !o.demo && /Claude can't be used here now/.test(o.who) && o.hint === NOW && !q.demo && q.box.includes(`words after ${what}`) && q.turns === o.turns, `the chat opened again, the site's answer ${what}: the same, and nothing is sent`, { o, q });
   }
+  site.may = () => ({ may: false, invitation: true }); await reopen(one);
+  const inv = await chat();
+  ok("LO-chat-invite", !inv.demo && inv.hint === `${NOW} ${INVITED}` && inv.again === "Try again" && await ev(`document.getElementById("who-info").textContent.includes(${JSON.stringify(INVITED)})`), "...an account that isn't invited (any more): that, and whom to ask, by Send", inv);
+  await shots("chat");
   site.may = () => 500; await ev(`(localStorage.setItem("sb-linux-may", "a"), true)`); await reopen(one);
   const er = await chat();
   ok("LO-chat-error", !er.demo && /in your browser/.test(er.who) && er.send !== "true", "...but an error of the site's is no answer: Claude is there as before", er);

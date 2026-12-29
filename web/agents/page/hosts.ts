@@ -9,7 +9,7 @@
 //   terminal or panel, never from a message.
 import { browserName } from "../../workspace/browser-name";
 import { signInUrl } from "../../share-client/upload";
-import { knowOwner } from "../../workspace/account";
+import { knowOwner, signedInAs } from "../../workspace/account";
 import { SIGNED_IN_EVENT, SIGNED_IN_KEY, signedInHere } from "../../workspace/signed-in";
 import { askNote } from "../../workspace/hostlink/loopback";
 import { cantPair, forgetHost, hostRecords, pairFromLink, type HostRecord } from "../../workspace/hostlink/hosts";
@@ -19,6 +19,7 @@ import { asYou } from "../../workspace/hostlink/deployment";
 import { forgetKept, HOSTS_FORGOTTEN, HOSTS_KEY, hostsHidden, inDoubt, linkEpoch, ownerAsked, ownerLeft, ownerSettled, type Whose } from "../../workspace/hostlink/sign-out";
 import { keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostFiles } from "../../workspace/file-cache";
+import { HOSTS_INVITATION, invitation } from "./by-invitation";
 import { esc, toast } from "./dom";
 import { hooks } from "./hooks";
 import { commandLine, RELEASE, tokenRoom } from "./host-install";
@@ -206,12 +207,15 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   // (a relay token of the person's, for this site's own relay: made here, where an account may use it)
   const got = !relay || relay !== own ? null : left ? "out" : await import("./relay-tokens").then((m) => m.relayTokens(!!RELEASE), () => null);
   if (got && typeof got === "object") { if (stop.aborted) got.close(); else stop.addEventListener("abort", got.close, { once: true }); }
+  // (whose account it isn't open to is said)
+  if (got === "invitation" || got === "closed") await knowOwner();
   if (stop.aborted) return;
   // (never less than the room it had)
   box.style.minHeight = `${box.getBoundingClientRect().height}px`;
   // (a host over this site's relay would be refused at the end of its installation: said before, with no line to run)
   if (typeof got !== "string") { box.replaceChildren(...parts(relay, got)); return; }
-  const why = got === "closed" ? p("", "Hosts over this site are not open to your account yet.")
+  const why = got === "invitation" ? p("sb-hosts-closed", invitation(HOSTS_INVITATION))
+    : got === "closed" ? p("sb-hosts-closed", `${signedInAs() && `You're signed in as ${signedInAs()}. `}Hosts over this site are not open to this account.`)
     : p("sb-hosts-signin", RELEASE ? "Sign in to add a host. " : "Sign in to make a relay token for a host. ", Object.assign(tag("button", "Sign in"), { type: "button", className: "primary", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }));
   box.replaceChildren(...(RELEASE ? [] : parts(relay, null)), why);
 }
@@ -337,6 +341,9 @@ function askToPair(link: Pairing) {
     try { r = await pairFromLink(link, { relays, token: hostLinkAuth.token, name: browserName(), signal: stop.signal, onCode: () => { sent = true; no.disabled = true; } }); }
     catch (e) { r = { ok: false, message: String((e as Error)?.message ?? e).slice(0, 300) }; }
     finally { sent = false; no.disabled = false; }
+    if (dropped || stop.signal.aborted) return;
+    // (the relay tells whoever it doesn't let in to sign in; somebody signed in, and not invited, is told that)
+    if (r.ok === false && ours && r.message.includes("not admitted: sign in") && (await import("./relay-tokens").then((m) => m.notInvited(), () => false))) r.message = `${r.message.replace("not admitted: sign in", "not admitted")} ${invitation(HOSTS_INVITATION)}`;
     if (dropped || stop.signal.aborted) return;
     if (r.ok === false) { msg.textContent = r.message; yes.disabled = false; yes.textContent = "Try again"; return; }
     d.close();

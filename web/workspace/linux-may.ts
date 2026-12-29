@@ -27,6 +27,10 @@ export function linuxMayNow(): boolean {
   const id = ownerNow();
   return !!id && kept() === id && !signingOut();
 }
+/** Whom the site told, since this page was loaded, that they may not for want of an invitation (its own word for it:
+ *  a site with no relay says only no). Never kept: nothing is said of it till the site has. */
+let uninvited: string | null = null;
+export const linuxNotInvited = (): boolean => uninvited !== null && uninvited === ownerNow() && !signingOut();
 /** The yes that was kept is taken back: the next one is the site's own. */
 export const linuxNoMore = () => keep(null);
 
@@ -36,17 +40,18 @@ export const linuxNoMore = () => keep(null);
 export async function askLinuxMay(anew = false): Promise<boolean | null> {
   if (!hosted()) return linuxGiven();
   const whose = await knowOwner(anew);
-  if (whose === "out") { keep(null); return false; }
+  if (whose === "out") { uninvited = null; keep(null); return false; }
   const id = ownerNow(), at = linkEpoch();
   if (whose !== "in" || !id || signingOut()) return null;
-  let may: boolean | null = null;
+  let may: boolean | null = null, invitation = false;
   try {
     const r = await fetch(URL_PATH, { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(10_000) });
-    if (r.ok) may = ((await r.json()) as { may?: unknown } | null)?.may === true;
+    if (r.ok) { const a = (await r.json()) as { may?: unknown; invitation?: unknown } | null; may = a?.may === true; invitation = a?.invitation === true; }
     else if (r.status < 500 && r.status !== 429) may = false;
   } catch {}
   // (somebody else's browser by now: the answer was for the one before)
   if (may === null || ownerNow() !== id || linkEpoch() !== at || signingOut()) return null;
   keep(may ? id : null);
+  uninvited = !may && invitation ? id : null;
   return may;
 }

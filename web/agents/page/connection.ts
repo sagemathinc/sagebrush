@@ -22,6 +22,7 @@ import { cards, current, live, session } from "./session";
 import { hooks } from "./hooks";
 import { agentChosen } from "./linux-frame";
 import { followLinuxMay, linuxAsked, linuxOver } from "./linux-may";
+import { linuxInvitation } from "./by-invitation";
 import { DEMO, uiNext } from "./ui-flag";
 import { LINUX_PROTO, linuxFor, linuxOf, linuxOpen, connectedHere, delegateTasks, editor, hostAgents, pageAgent, pairing, setConnectedHere, setPairing } from "./state";
 
@@ -108,7 +109,9 @@ export function renderConn() {
   const act = $("#conn-act"), hact = $("#send-hint-act");
   // (a chat whose agent in this browser can't be used now: said by Send, with a way to ask the site again)
   const gone = goneHere(current()), wait = !!gone && linuxAsked(), none = noAgent(current());
-  setText($("#send-hint-text"), !gone ? (none ? "Nobody answers here yet." : "Not connected: Connect Claude to send") : wait ? `Checking whether ${gone} can be used here…` : linuxOver() ? "Another account is signed in here now. Reload the page." : `${gone} can't be used here now, so nothing is sent.`);
+  const words = gone && !wait && !linuxOver() ? linuxInvitation() : "";
+  hint.classList.toggle("long", !!words);
+  setText($("#send-hint-text"), !gone ? (none ? "Nobody answers here yet." : "Not connected: Connect Claude to send") : wait ? `Checking whether ${gone} can be used here…` : linuxOver() ? "Another account is signed in here now. Reload the page." : `${gone} can't be used here now, so nothing is sent.${words && ` ${words}`}`);
   hact.hidden = wait;
   const acts = b !== null && (b.action !== null || b.kind !== "restoring");
   ($(".acts", bar) as HTMLElement).hidden = !acts;

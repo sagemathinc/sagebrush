@@ -63,6 +63,10 @@ export const askSite = async (first?: AccountState, begun?: number): Promise<Acc
   if (counts) await setSignedInHere(a.state === "in" ? a.id : null, asked).catch(() => {});
   return a;
 };
+/** Who is signed in here, as the site last said it: their email, else their name; "" when that isn't known. */
+export const signedInAs = (): string => (seen && seen.id && seen.id === ownerNow() ? seen.email || (seen.name === NO_NAME ? "" : seen.name) : "");
+let seen: { id: string; email: string; name: string } | null = null;
+const NO_NAME = "Your account";
 /** Every question who is signed in goes through here: asked now, or `first`, the answer to what was asked at `asked`. An
  *  answer older than what is known here is asked for again, twice at most. `counts`: it's the newest there is. If none is, `a`
  *  is an older one that names whom this browser knows to be signed in, or none at all: one that says otherwise would delete
@@ -81,6 +85,7 @@ export async function lookUp(first?: AccountState, asked = Date.now()): Promise<
       if (i < 2) continue;
       a = (await outdated(id, asked).catch(() => true)) ? { state: "none" } : a.state === "in" ? { ...a, older: true } : a;
     }
+    if (counts) seen = a.state === "in" ? a : null;
     if (typeof dispatchEvent === "function") dispatchEvent(new CustomEvent(ACCOUNT_READ, { detail: counts && id !== "" }));
     return { a, asked, epoch, counts };
   }
@@ -88,7 +93,7 @@ export async function lookUp(first?: AccountState, asked = Date.now()): Promise<
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
-  const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || "Your account";
+  const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || NO_NAME;
   // (the server's own id for the signed-in account, shown only to that account, in Account…)
   const id = typeof a?.account_id === "string" ? a.account_id : "";
   // (whether this site offers "Sign out everywhere…": only when its server says so)
