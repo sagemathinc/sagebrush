@@ -98,6 +98,13 @@ await rig("agents-project-window", async (K) => {
   ok(await seen(`/has agents/.test(document.querySelector("#toast").innerText)`, 2000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-arrived: Remove explains why the newly occupied project stays");
   H2.messages.setAgent(up, { tags: [S] });
   await K.has("CoCalc", []);
+  // (…and where this page hasn't heard of it: a host from before it told of that)
+  await sleep(1500);
+  { const tell = H2.transport.notify; H2.transport.notify = () => {}; H2.messages.setAgent(up, { tags: [C] }); H2.transport.notify = tell; }
+  await P.ev(`(document.querySelector("#toast").hidden = true, true)`);
+  await K.press(`${K.sec(C)} .thread-more`); await K.item("Remove");
+  ok(await seen(`!document.querySelector("#toast").hidden && /has agents/.test(document.querySelector("#toast").innerText)`, 4000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-unheard: Remove asks the hosts first: an agent added elsewhere, which this page hasn't heard of, keeps the project", await K.said());
+  H2.messages.setAgent(up, { tags: [S] }); await K.has("CoCalc", []);
   // (one never written in isn't in the list, and is in the project all the same)
   const unseen = K.chat(H2, "");
   H2.messages.setAgent(unseen, { handle: "quiet", tags: [C] }); await sleep(2500);

@@ -21,7 +21,6 @@ import { hasPlaces } from "./may-use";
 import { FILES, fileMode, leaveFiles, paneOf, saveHome, started } from "./home";
 import { agentChosen } from "./linux-frame";
 import { delegateUi, editor, hostAgents, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
-import { startsIn } from "./projects";
 import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
@@ -186,21 +185,21 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
 /** Whether somebody was chosen for this chat: an open model, Claude or Codex in the browser, a host's agent. A new chat
  *  asked for is never this one: its first message would go to them. */
 const picked = (id: string) => !!pageAgent?.has(id) || !!agentChosen(id) || !!hostAgents?.has(id);
-/** The chat shown, a first visit's own: this browser's only one, and nobody has used it yet: nothing said in it, no file,
- *  no agent, name or places of its own, and nothing in its box. */
-export function shownUnused(): boolean {
+/** Whether the chat shown is one of this browser's own that nobody has used yet: nothing said in it, no file, no agent, name,
+ *  project or places of its own, and nothing in its box. Only such a one is taken for the new chat that's asked for. */
+function unused(): boolean {
   const t = state.threads.find((x) => x.id === state.current);
-  return !!t && state.threads.length === 1 && !picked(t.id) && !hasPlaces(t.id) && !t.entries.length && !t.artifacts.length && !t.pinned && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
+  return !!t && !picked(t.id) && !hasPlaces(t.id) && !t.entries.length && !t.artifacts.length && !t.pinned && !t.project && t.title === "New chat" && !(editor.value.trim() || (draftsPending.get(t.id) ?? readDrafts()[t.id] ?? "").trim());
 }
-// (a new chat asked for from the Files page's Agents section: the chat shown, if it is still empty (the first visit's
-//  own fresh chat, say, with no draft in its composer and nobody chosen for it), rather than a second empty one beside it; `starting`: asked for
+/** …and it's a first visit's own: this browser's only one. */
+export const shownUnused = () => state.threads.length === 1 && unused();
+// (a new chat asked for from the Files page's Agents section: the chat shown, if it's still unused (the first visit's
+//  own fresh chat, say), rather than a second empty one beside it; `starting`: asked for
 //  by the address the page opened with)
 export const newFromFiles = (starting = false): void => {
   // (the next UI: Home shown is left for the chat first)
   if (fileMode) { void leaveFiles().then((ok) => { if (ok) newFromFiles(); }); return; }
-  const id = current().id, draft = editor.value.trim() || (draftsPending.get(id) ?? readDrafts()[id] ?? "").trim();
-  // (an empty one shown already is the new one: in no project, as New chat makes it. A computer's, begun in a project, stays there)
-  if (delegateUi.showing() === null && current().entries.length === 0 && !draft && !picked(id) && !hostAgents?.agentIn(id)?.tags.length) { startsIn(); setOpenArtifact(null); renderAll(); editor.focus(); return; }
+  if (delegateUi.showing() === null && unused()) { setOpenArtifact(null); renderAll(); editor.focus(); return; }
   // (the next UI, as the page starts: made at once, with nothing open yet to leave, so the address never names the chat
   //  before it and Back goes to where the person came from)
   if (starting && uiNext()) { session.newThread(); setOpenArtifact(null); return; }
