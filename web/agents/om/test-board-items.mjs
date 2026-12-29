@@ -21,7 +21,7 @@ function place(files) {
     async versions(ps) { return ps.map((p) => (f.has(p) ? { path: p, version: "1" } : { path: p, missing: true })); },
     async writeIfUnchanged(p, bytes, base) { const now = await sha(f.get(p)); if (now !== base) return { conflict: true, current: { version: "1", sha256: now } }; f.set(p, bytes.slice()); return { ok: true, version: "1", sha256: await sha(bytes) }; },
     async create() { throw new Error("no"); },
-    now: (p) => dec.decode(f.get(p)), theirs: (p, t) => f.set(p, enc.encode(t)),
+    now: (p) => dec.decode(f.get(p)), theirs: (p, t) => f.set(p, enc.encode(t)), raw: (p, b) => f.set(p, b), bytes: (p) => f.get(p),
   };
 }
 const rig = (doc, may = "write") => {
@@ -97,6 +97,82 @@ const base = (more = {}) => ({ format: "sagebrush-board", version: 1, title: "Su
   ok(!r.isError && p.nodes[0].children.map((n) => n.id).join() === "k,n,m" && p.nodes[2].id === "y" && p.nodes[2].x === undefined && doc().pages[0].nodes.length === 1, "added in a group, after one in it, and free on a board that arranges itself (no place written)", r.text);
   r = await edit({ page: 2, remove: ["g"] });
   ok(!r.isError && /removed g and the 3 in it with 1 edge/.test(r.text) && doc().pages[1].nodes.map((n) => n.id).join() === "z,y", "a group removed with what's in it", r.text);
+}
+// ---- two edges the same way: the one meant, by its label
+{
+  const E = [{ from: "a", to: "b", label: "fast" }, { from: "a", to: "b", label: "slow", color: "red" }];
+  const on = async (edges, change) => { const x = rig(base({ edges })), r = await x.edit({ edges: [change] }); return { r, edges: x.doc().edges, same: x.L.now("/s.board.json") === x.was }; };
+  let g = await on(E, { from: "a", to: "b", label: "fast", remove: true });
+  ok(!g.r.isError && JSON.stringify(g.edges) === JSON.stringify([E[1]]) && /removed the edge a → b "fast"\./.test(g.r.text), "one of two removed by its label: the other stays", [g.r.text, g.edges]);
+  g = await on(E, { from: "a", to: "b", was: "fast", label: "faster" });
+  ok(!g.r.isError && JSON.stringify(g.edges) === JSON.stringify([{ from: "a", to: "b", label: "faster" }, E[1]]), "one of two given another label: changed, none added", g.edges);
+  g = await on(E, { from: "a", to: "b", label: "slow", color: "blue" });
+  ok(!g.r.isError && g.edges.length === 2 && g.edges[1].color === "blue" && g.edges[0].color === undefined, "…or a colour, by the label it has", g.edges);
+  for (const [what, edges, c, why] of [
+    ["one of two removed, not said which", E, { remove: true }, /2 edges go a → b, "fast", "slow": say which with was/], ["another label, not said whose", E, { label: "faster" }, /no edge a → b "faster": there are 2, "fast", "slow"/],
+    ["the only one, by another's label", [E[1]], { label: "fast", remove: true }, /no edge a → b "fast": there is one, "slow"/], ["two of one label that differ", [E[1], { ...E[1], color: "blue" }], { label: "slow", remove: true }, /change one with edit/],
+  ]) { g = await on(edges, { from: "a", to: "b", ...c }); ok(g.r.isError && why.test(g.r.text) && g.same, `${what}: refused, nothing written`, g.r.text); }
+  g = await on([E[0], E[0]], { from: "a", to: "b", remove: true });
+  ok(!g.r.isError && g.edges.length === 1 && /one of 2/.test(g.r.text), "one of two that are the same in all: one removed", g.r.text);
+}
+// ---- a board whose list of pages is empty: the board itself
+{
+  const { edit, call, doc } = rig({ format: "sagebrush-board", version: 1, pages: [] }), r = await edit({ items: [{ id: "z", text: "Z" }] });
+  ok(!r.isError && doc().nodes[0].text === "Z" && /"id":"z"/.test((await call("whiteboard_read", {})).text), "no pages in its list: the item is there", [r.text, doc()]);
+}
+// ---- below: in a group too; where the board places them, said
+{
+  const g = rig(base({ nodes: [{ id: "g", kind: "group", x: 0, y: 0, children: [{ id: "a", text: "One", x: 0, y: 0 }] }], edges: [] }));
+  let r = await g.edit({ items: [{ id: "z", text: "Z", below: "a" }] });
+  const z = g.doc().nodes[0].children[1], B = Object.fromEntries([...(await g.call("whiteboard_read", {})).text.matchAll(/"id":"(\w+)".*box (-?\d+),(-?\d+) (\d+)×(\d+)/g)].map((m) => [m[1], m.slice(2).map(Number)]));
+  ok(!r.isError && z.x === 0 && z.y >= 60 && B.z[0] === B.a[0] && B.z[1] >= B.a[1] + B.a[3] && !/Not below|lie on/.test(r.text), "below one with a place in a group: under it", [r.text, B]);
+  const auto = rig(base({ nodes: [{ id: "a", text: "One" }], edges: [] }));
+  r = await auto.edit({ items: [{ id: "z", text: "Z", below: "a" }] });
+  ok(!r.isError && /Drawn at: z 300,0 .*\nNot below, as the board places items without x and y itself: z \(below a\)\. Give both x and y\./.test(r.text), "below one the board places itself: said that it isn't", r.text);
+}
+// ---- what lies on what: in groups, a group moved, one that grew
+{
+  const G = (more) => ({ id: "g", kind: "group", x: 0, y: 0, children: [{ id: "a", text: "A" }], ...more });
+  let x = rig(base({ nodes: [{ id: "b", text: "B", x: 0, y: 0 }], edges: [] })), r = await x.edit({ items: [G()] });
+  ok(!r.isError && /lie on each other: a and b\. Move/.test(r.text), "a group added over a note: what's in it and the note, said", r.text);
+  x = rig(base({ nodes: [{ id: "b", text: "B", x: 0, y: 0 }, G({ x: 1000 })], edges: [] })); r = await x.edit({ items: [{ id: "g", x: 0 }] });
+  ok(!r.isError && /lie on each other: a and b\. Move/.test(r.text), "…moved over it", r.text);
+  x = rig(base({ nodes: [{ id: "b", text: "B", x: 1000, y: 1000 }, G({ w: 2000, h: 1500, x: 3000 })], edges: [] })); r = await x.edit({ items: [{ id: "g", x: 0 }] });
+  ok(!r.isError && /lie on each other: g and b\. Move/.test(r.text), "…only its frame", r.text);
+  x = rig(base({ nodes: [G({ children: [{ id: "a", text: "A", x: 0, y: 0 }] }), { id: "b", text: "B", x: 0, y: 130 }], edges: [] })); r = await x.edit({ items: [{ id: "c", text: "C", in: "g", x: 0, y: 100 }] });
+  ok(!r.isError && /lie on each other: .*\bb\b/.test(r.text), "one in a group that grew over another", r.text);
+  r = await rig(base({ nodes: [G({ x: 1000 })], edges: [] })).edit({ items: [{ id: "c", text: "C", in: "g" }, { id: "s", kind: "sticker", emoji: "⭐", x: 1000, y: 0 }] });
+  ok(!r.isError && !/lie on/.test(r.text), "in its group, and a sticker on it: nothing to say", r.text);
+}
+// ---- numbers JavaScript would write otherwise: read and kept as the file has them
+{
+  const N = `{"format":"sagebrush-board","version":1,"nodes":[{"id":"q","kind":"ask","text":"#n0: How many? \\"7.0\\"","type":"number","answer":9007199254740993,"tolerance":1.0,"x":0.0,"y":0},{"id":"b","text":"B","x":400,"y":0,"own":[1e400,-0,1E5]}]}`;
+  for (const [how, text] of [["compact", N], ["over lines", N.replace(/,(?=\{"id")/, ",\n")]]) {
+    const { L, edit, call } = rig(text), t = (await call("whiteboard_read", {})).text, r = await edit({ items: [{ id: "b", text: "B2 #n1:" }] }), now = L.now("/s.board.json");
+    ok(!r.isError && /"answer":9007199254740993,"tolerance":1\.0,.*box 0,0/.test(t) && /\[1e400,-0,1E5\]/.test(t) && (how === "compact" ? now === text.replace('"B"', '"B2 #n1:"') : [/"answer": 9007199254740993,/, /"tolerance": 1\.0/, /\[1e400, -0, 1E5\]/, /"x": 0\.0/, /"#n0: How many\? \\"7\.0\\""/].every((x) => x.test(now))), `exact numbers, a file ${how}: read, and kept by a change beside them`, [t, now]);
+    ok(/1 with those words/.test((await call("whiteboard_read", { find: "9007199254740993" })).text), "…and found");
+  }
+}
+// ---- bytes that aren't text; a byte-order mark
+{
+  const { L, was, call } = rig(base()), bytes = enc.encode(was), at = was.indexOf("Those");
+  bytes[at] = 0xe9; L.raw("/s.board.json", bytes);
+  let r = await call("whiteboard_read", {});
+  ok(r.isError && /isn't UTF-8 text/.test(r.text) && !/sha256/.test(r.text), "bytes that aren't UTF-8: not read, no revision", r.text);
+  r = await call("whiteboard_edit", { expected_revision: "sha256:" + (await sha(bytes)).slice(0, 16), items: [{ id: "a", text: "x" }] });
+  ok(r.isError && /isn't UTF-8 text/.test(r.text) && L.bytes("/s.board.json")[at] === 0xe9, "…nor changed", r.text);
+  L.raw("/s.board.json", enc.encode("\ufeff" + was));
+  const rev = /revision (sha256:\w+)/.exec((await call("whiteboard_read", {})).text)?.[1];
+  r = await call("whiteboard_edit", { expected_revision: rev, items: [{ id: "a", text: "x" }] });
+  ok(!r.isError && L.bytes("/s.board.json")[0] === 0xef && dec.decode(L.bytes("/s.board.json")) === was.replace("Which primes are $a^2+b^2$?", "x"), "a byte-order mark: read past, and kept", r.text);
+}
+// ---- many at once: every place that fits
+{
+  const add = (n) => Array.from({ length: n }, (_, i) => ({ id: "n" + i, text: "N" + i, x: 300 * i, y: 0 }));
+  let r = await rig(base({ nodes: [], edges: [] })).edit({ items: add(13) });
+  ok(!r.isError && /n12 3600,0 260×60\./.test(r.text), "thirteen added: each one's place said", r.text);
+  r = await rig(base({ nodes: [], edges: [] })).edit({ items: add(1000) });
+  ok(!r.isError && /; and \d+ more, which whiteboard_read gives\./.test(r.text) && r.text.length < RESULT_MAX, "a thousand: as many as an answer holds", r.text.length);
 }
 // ---- the guards: the revision read, what this chat may change, a file laid out by hand
 {
