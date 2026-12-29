@@ -243,9 +243,10 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const after = retryAfterMs(r.headers.get("retry-after"));
       // A delay too long to wait inside this turn still applies to the host's next automatic try.
       retryAt = after === null ? undefined : Math.ceil(Date.now() + after);
-      // (the credit is set aside for requests that run beside this one, or have just run: a passing state, whatever else
-      //  the words say. The longest reply is set aside while a request runs: several at once ask for less each, after the wait)
-      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && /in[- ]flight/i.test(msg)))) {
+      // (the credit is set aside for requests that run beside this one, or have just run: a passing state. By its
+      //  words only where it names no source: one request over the whole budget says "in-flight" too, and waiting can't help
+      //  that. The longest reply is set aside while a request runs: several at once ask for less each, after the wait)
+      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && !src && /in[- ]flight/i.test(msg)))) {
         if (askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); }
         const least = CREDIT_WAITS[creditTries]! * retryMs(), wait = after !== null && creditTries === 0 ? after : Math.max(after ?? 0, least);
         if (creditTries >= CREDIT_WAITS.length || creditWaited + wait > CREDIT_WAIT_MAX * retryMs()) fail(new WordsError("credit_busy", CREDIT_BUSY));

@@ -166,9 +166,15 @@ try {
   await openMenu(); await press(`document.querySelector("${LINE}")`); await sleep(200); ok("ML-again", !(await menu()), "and one on the line again");
 
   // ---- a third, added from the menu
+  // (a host that has a key offers it, and the field only for another one)
+  const typeKey = async () => {
+    const other = `document.querySelector(".om-dlg .om-other-key:not([hidden])")`, field = `document.querySelector(".om-dlg .om-key")`;
+    if (await ev(`!!${other} && !${field}.getClientRects().length`)) await press(other);
+    await ev(`${field}.focus()`); await send("Input.insertText", { text: KEY });
+  };
   await openMenu(); await item("Add another model…");
   await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
-  await ev(`document.querySelector(".om-dlg .om-key").focus()`); await send("Input.insertText", { text: KEY });
+  await typeKey();
   await ev(`document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click()`); await press(`document.querySelector(".om-dlg .om-use:not([disabled])")`);
   ok("ML-added", await lineIs("/Agent 1B/", 15000) && H.models.get(meta().model)?.model === "tiny/agent-1b" && H.models.list().length === 3 && !(await ev(`!!document.querySelector("dialog[open]")`)), "one more, added on that host straight from the menu, and the chat is on it", [await line(), H.models.list().length, meta().model]);
 
@@ -254,7 +260,7 @@ try {
   // (one added, that its host learns of a second later: the level stays, for it has it; from the menu, and from the window)
   const pickIt = async (id) => {
     await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
-    await ev(`document.querySelector(".om-dlg .om-key").focus()`); await send("Input.insertText", { text: KEY });
+    await typeKey();
     await ev(`document.querySelector('.om-dlg .om-item[data-id="${id}"]').click()`); await press(`document.querySelector(".om-dlg .om-use:not([disabled])")`);
   };
   answerMe = { data: ["d", "e", "f", "g", "h", "i"].map((x) => ({ ...answerMe.data[0], id: `tiny/deep-${x}`, name: `Tiny: Deep ${x.toUpperCase()}`, supported_parameters: ["tools", "stop", "reasoning"] })) };
