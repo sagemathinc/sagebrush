@@ -36,6 +36,10 @@ _PREFER_SUBMODULE = {"sage"} | {"sage." + p for p in (
 _EXPLICIT = {"sage.manifolds.operators": ["grad", "div", "curl", "laplacian"]}
 
 
+# Modules whose names are those of one of ours, all of them public there and few in a session (sage.symbolic.units.convert)
+_IS = {"sage.symbolic.units": "_sage_units"}
+
+
 # Names of an interactive session that few modules have, as in Sage: any other
 # `from sage.x import *` leaves the user's own i, reset and restore alone.
 _SESSION_HOMES = ("sage.all", "sage.all_cmdline", "sage.misc.benchmark", "sage.repl.ipython_kernel.all_jupyter")
@@ -145,6 +149,9 @@ class _SageModule(types.ModuleType):
             # the Sage layer, so the whole layer is imported then, not before
             # (the root package has no name sage, as Sage's: its star import
             # leaves it out)
+            if self.__name__ in _IS:
+                self.__all__ = list(__import__(_IS[self.__name__]).__all__)
+                return self.__all__
             if only is not None:
                 self.__all__ = list(only)
                 return self.__all__
@@ -153,6 +160,10 @@ class _SageModule(types.ModuleType):
             return self.__all__
         if name.startswith("__"):
             raise AttributeError(name)
+        if self.__name__ in _IS:
+            m = __import__(_IS[self.__name__])
+            if name in m.__all__:
+                return getattr(m, name)
         if name == "sage" and self.__name__ != "sage" and only is None:
             # sage_all adds this to __all__ when it starts with the shim installed;
             # every module but the root has it (from sage import sage is an

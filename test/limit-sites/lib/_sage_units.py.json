@@ -1,0 +1,12 @@
+{
+ "lib/_sage_units.py ::  :: magnetic_flux: maxwell weber #0": {
+  "class": "none",
+  "owner": "Sage units",
+  "reason": "a name in the list of units: the maxwell, a unit of magnetic flux; no limit"
+ },
+ "lib/_sage_units.py :: _exponent :: q = Fraction(float(x)).limit_denominator(12) #0": {
+  "class": "none",
+  "owner": "Sage units",
+  "reason": "not a cap: a decimal exponent is read as the fraction with a denominator up to 12 only if that is exactly the same double (0.5, 0.333333333333333), otherwise as the decimal it is written as; no size is refused"
+ }
+}
