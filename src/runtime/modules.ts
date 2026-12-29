@@ -204,6 +204,9 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
   throw raiseExc(e);
 }
 
+// (Python code written for Sage: said once no folder on sys.path has a sage of the person's own.  In Sage mode
+// lib/_sage_shim.py finds the module)
+const NO_SAGE = " in Python mode. Sage's names and syntax are in Sage mode: run the file with `sagebrush --sage FILE.py`, or name it FILE.sage; a command with `sagebrush --sage -c '...'`";
 export function importModule(name: string, from?: any): any {
   // (a module's name is never one of the runtime's own, checked before the
   // lookup so a pre-seeded sys.modules entry cannot smuggle one in: rule 6)
@@ -285,7 +288,7 @@ export function importModule(name: string, from?: any): any {
   } else {
     m = loader.load(name, from);
     if (m === null) {
-      const e = T.ModuleNotFoundError(`No module named '${name}'`);
+      const e = T.ModuleNotFoundError(`No module named '${name}'${name === "sage" ? NO_SAGE : ""}`);
       e.name = name;
       throw e;
     }
