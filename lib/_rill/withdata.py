@@ -43,7 +43,8 @@ PRIMITIVES = frozenset("""! != $ %% %*% %/% & * + - / : < <= == > >= Im Re [ [<-
 as.complex as.double as.integer as.logical as.numeric as.raw attr c class crossprod cummax cummin cumprod cumsum dim
 dimnames invisible is.character is.complex is.double is.finite is.infinite is.integer is.list is.logical is.na is.nan
 is.null is.numeric length list max min names names<- prod range rep seq_along seq_len sum tcrossprod |
-( { && || <- = <<- quote ~ $<- sqrt exp expm1 log log10 log2 log1p floor ceiling trunc round signif""".split())
+( { && || <- = <<- quote ~ $<- sqrt exp expm1 log log10 log2 log1p floor ceiling trunc round signif
+sin cos tan asin acos atan sinh cosh tanh asinh acosh atanh""".split())
 
 FRAMES = ("with", "with.default", "eval", "eval")
 EVAL_CALL = Lang(sym("eval"), [(None, Lang(sym("substitute"), [(None, sym("expr"))])), (None, sym("data")),

@@ -1030,6 +1030,54 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:sin": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cos": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tan": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:asin": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:acos": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:atan": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:sinh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cosh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tanh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:asinh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:acosh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:atanh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:floor": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

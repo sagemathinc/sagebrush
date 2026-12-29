@@ -1813,6 +1813,18 @@ log_ = _lazy("mathfn", "log")
 log10_ = _lazy("mathfn", "log10")
 log2_ = _lazy("mathfn", "log2")
 log1p_ = _lazy("mathfn", "log1p")
+sin_ = _lazy("mathfn", "sin")
+cos_ = _lazy("mathfn", "cos")
+tan_ = _lazy("mathfn", "tan")
+asin_ = _lazy("mathfn", "asin")
+acos_ = _lazy("mathfn", "acos")
+atan_ = _lazy("mathfn", "atan")
+sinh_ = _lazy("mathfn", "sinh")
+cosh_ = _lazy("mathfn", "cosh")
+tanh_ = _lazy("mathfn", "tanh")
+asinh_ = _lazy("mathfn", "asinh")
+acosh_ = _lazy("mathfn", "acosh")
+atanh_ = _lazy("mathfn", "atanh")
 floor_ = _lazy("mathfn", "floor")
 ceiling_ = _lazy("mathfn", "ceiling")
 trunc_ = _lazy("mathfn", "trunc")
@@ -2055,7 +2067,8 @@ FORMALS = {
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
 FORMALS["abs"] = Primitive("x")
-for _f in ("sqrt", "exp", "expm1", "log10", "log2", "log1p", "floor", "ceiling"):
+for _f in ("sqrt", "exp", "expm1", "log10", "log2", "log1p", "floor", "ceiling", "sin", "cos", "tan", "asin", "acos", "atan", "sinh",
+           "cosh", "tanh", "asinh", "acosh", "atanh"):
     FORMALS[_f] = Primitive("x")
 FORMALS["trunc"] = Primitive("x", dots=True, least=0)
 FORMALS["log"] = Closure("x", "base", required=("x",))
@@ -2236,6 +2249,18 @@ BUILTINS["log"] = log_
 BUILTINS["log10"] = log10_
 BUILTINS["log2"] = log2_
 BUILTINS["log1p"] = log1p_
+BUILTINS["sin"] = sin_
+BUILTINS["cos"] = cos_
+BUILTINS["tan"] = tan_
+BUILTINS["asin"] = asin_
+BUILTINS["acos"] = acos_
+BUILTINS["atan"] = atan_
+BUILTINS["sinh"] = sinh_
+BUILTINS["cosh"] = cosh_
+BUILTINS["tanh"] = tanh_
+BUILTINS["asinh"] = asinh_
+BUILTINS["acosh"] = acosh_
+BUILTINS["atanh"] = atanh_
 BUILTINS["floor"] = floor_
 BUILTINS["ceiling"] = ceiling_
 BUILTINS["trunc"] = trunc_
@@ -2471,7 +2496,8 @@ TABLE_BUILTINS = frozenset((
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
-    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)
