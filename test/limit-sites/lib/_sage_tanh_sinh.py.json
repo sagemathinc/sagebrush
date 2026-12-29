@@ -1,0 +1,17 @@
+{
+ "lib/_sage_tanh_sinh.py ::  :: @functools.lru_cache(maxsize=16) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Cache of the quadrature's nodes and constants: an evicted one is computed again."
+ },
+ "lib/_sage_tanh_sinh.py ::  :: @functools.lru_cache(maxsize=4096) #0": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Cache of the quadrature's nodes and constants: an evicted one is computed again."
+ },
+ "lib/_sage_tanh_sinh.py ::  :: @functools.lru_cache(maxsize=4096) #1": {
+  "class": "none",
+  "owner": "Sage numerics",
+  "reason": "Cache of the quadrature's nodes and constants: an evicted one is computed again."
+ }
+}
