@@ -18,6 +18,7 @@ import { check } from "../../host/test/kit.mjs";
 import { browser } from "./a14-cases.mjs";
 import * as W from "./page/delete-account.ts";
 import { DELETE_MAYBE_ONLY_HERE_QUESTION, DELETE_ONLY_HERE_QUESTION } from "../workspace/account.ts";
+import { AWAY_DB } from "../workspace/hostlink/put-away.ts";
 import { GLOBAL_DB } from "../workspace/hostlink/sign-out.ts";
 
 const { ok, done } = check("agents-delete-account"), here = import.meta.dirname, J = JSON.stringify;
@@ -139,6 +140,9 @@ try {
   answer = null; await P.ev(`(window.before = true)`); await answers(true); await press();
   ok(await says(W.DONE) && (await P.ev(`T.asked.length`)) === 1, "yes, and deleted: says so");
   ok((await noted()) === null, "…and the note went with it, as was said", await noted());
+  // (not put away for an account that nobody can sign in to again: hostlink/put-away.ts)
+  const away = await P.ev(`(async () => { if (!(await indexedDB.databases()).some((d) => d.name === ${J(AWAY_DB)})) return []; const d = await new Promise((r, no) => { const q = indexedDB.open(${J(AWAY_DB)}); q.onsuccess = () => r(q.result); q.onerror = () => no(q.error); }); const l = await new Promise((r) => { const q = d.transaction("rows").objectStore("rows").getAll(); q.onsuccess = () => r(q.result); }); d.close(); return l.filter((x) => x.row).map((x) => x.id); })()`);
+  ok(!away.length, "…and isn't put away in this browser either", away);
   ok(J(await paired()) === J([false, false, false]) && (await P.ev(`window.before === true && !button("Cancel") && document.activeElement === button("Done")`)), "this browser forgot its hosts and keys, and the page waits to be read", await paired());
   await shot("delete-done");
   await P.ev(`(button("Done").click(), true)`);
