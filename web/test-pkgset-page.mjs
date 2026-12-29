@@ -18,7 +18,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPort, devtoolsTargets, startServe } from "./test-port.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome, startServe } from "./test-port.mjs";
 import { allowFiles } from "./test-allow.mjs";
 import { browserCall, runChild, socketOpen } from "./test-deadline.mjs";
 
@@ -33,6 +33,9 @@ setTimeout(() => { console.log("FAIL the test did not end within 400 s"); buildi
 
 // two sets with hello: without and with its precompiled code (two set ids)
 const setDir = mkdtempSync(join(tmpdir(), "sb-pkgset-page-"));
+// (each way out ends the servers, a wait that fails before its suite's own cleanup included; launchChrome does it for Chrome)
+const servers = new Set();
+process.on("exit", () => { for (const p of servers) p.kill("SIGKILL"); rmSync(setDir, { recursive: true, force: true }); });
 const build = async (...a) => (await (building = runChild("node", [join(root, "scripts", "optional-packages.mjs"), "build", "--out", setDir, ...a, "hello"], { stdio: ["ignore", "pipe", "inherit"] }))).trim().split("\n").at(-1);
 const S1 = await build(), S2 = await build("--pre");
 
@@ -40,7 +43,7 @@ const S1 = await build(), S2 = await build("--pre");
 // for recorded, and pkgset/latest.json held until answer(id) answers the oldest
 function site() {
   return (async () => {
-    const { child: server, port: listening } = startServe(() => spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] }));
+    const { child: server, port: listening } = startServe(() => { const p = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] }); servers.add(p); return p; });
     const upstream = await listening;
     const asked = [], held = [];
     let auto = null; // answer at once with this id, if set
@@ -77,8 +80,7 @@ function site() {
 
 // a Chrome with one profile; tab() attaches to a page (a new one after the first)
 async function chromium() {
-  const profile = mkdtempSync(join(tmpdir(), "sb-pkgset-page-chrome-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+  const { profile, close: end } = launchChrome("sb-pkgset-page-chrome-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "about:blank"]);
   const port = await devtoolsPort(profile);
   const cdp = `http://127.0.0.1:${port}`;
   let first = true;
@@ -130,9 +132,7 @@ async function chromium() {
   }
   const close = async () => {
     for (const ws of sockets) ws.close();
-    chrome.kill("SIGKILL");
-    await sleep(300);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await end();
   };
   return { tab, close };
 }
@@ -327,6 +327,5 @@ const fetched = (s, S) => s.asked.includes(`/pkgset/${S}.json`);
   } finally { await c.close(); await s.stop(); }
 }
 
-rmSync(setDir, { recursive: true, force: true });
 console.log(failures ? `${failures} failures` : "all passed");
 process.exit(failures ? 1 : 0);

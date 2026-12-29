@@ -7,17 +7,15 @@
 // put; check() refuses malformed data. Serve web/dist first:
 //   bun web/build.ts && (cd web/dist && python3 ../serve.py 8765) &
 //   node web/test-graph-view.mjs
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { browserCall, socketOpen } from "./test-deadline.mjs";
-import { devtoolsPort, devtoolsTargets } from "./test-port.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome } from "./test-port.mjs";
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
 let port = Number(process.env.CDP_PORT) || 0;
-const profile = mkdtempSync(join(tmpdir(), "sb-graphview-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`, "--window-size=1000,900", "--force-device-scale-factor=1", `--user-data-dir=${profile}`, "about:blank"], { stdio: "ignore" });
+// (ended on each way out, a wait that fails before the cleanup below included)
+const { profile, close } = launchChrome("sb-graphview-", ["--headless", "--no-sandbox", "--disable-gpu", `--remote-debugging-port=${port}`, "--window-size=1000,900", "--force-device-scale-factor=1", "about:blank"]);
 if (!port) port = await devtoolsPort(profile);
 const targets = await devtoolsTargets(port); // (every wait of the start bounded, and named if it fails)
 const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) process.exitCode = 1; };
@@ -153,6 +151,5 @@ try {
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
-  chrome.kill();
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch {}
+  await close().catch(() => {});
 }

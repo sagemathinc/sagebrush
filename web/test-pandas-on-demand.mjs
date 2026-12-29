@@ -12,12 +12,11 @@
 // - nothing else under pkg/ is fetched for it.
 //   bun web/build.ts && node web/test-pandas-on-demand.mjs      (CHROME=... for the browser)
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer, request } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserCall, socketOpen } from "./test-deadline.mjs";
-import { devtoolsPort, devtoolsTargets, startServe } from "./test-port.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome, startServe } from "./test-port.mjs";
 import { allowFiles } from "./test-allow.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -36,9 +35,12 @@ ok(/^[0-9a-f]{64}$/.test(S) && !!pandas, `latest.json names a set with pandas ($
 ok(pandas && Object.keys(pandas.pre).length === 0, "source only: no precompiled chunk");
 const SRC = `/pkg/${pandas?.src.sha256}.json`;
 
+// (each way out ends the servers, a wait that fails before its suite's own cleanup included; launchChrome does it for Chrome)
+const servers = new Set();
+process.on("exit", () => { for (const p of servers) p.kill("SIGKILL"); });
 // web/dist behind a recording proxy
 async function site() {
-  const { child: server, port: listening } = startServe(() => spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] }));
+  const { child: server, port: listening } = startServe(() => { const p = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] }); servers.add(p); return p; });
   const upstream = await listening;
   const asked = [];
   const bytes = new Map(); // a pkg/ path -> bytes served
@@ -60,8 +62,7 @@ async function site() {
 
 // a Chrome with a fresh profile, one tab
 async function chromium() {
-  const profile = mkdtempSync(join(tmpdir(), "sb-pandas-demand-chrome-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const { chrome, profile, close: end } = launchChrome("sb-pandas-demand-chrome-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const port = await devtoolsPort(profile, undefined, { child: chrome });
   // (every wait of the start bounded, and named if it fails: one of them once hung until the 400 s above, without a word)
   const target = (await devtoolsTargets(port)).find((t) => t.type === "page");
@@ -95,9 +96,7 @@ async function chromium() {
   };
   const close = async () => {
     ws.close();
-    chrome.kill("SIGKILL");
-    await sleep(300);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await end();
   };
   return { t, close };
 }
