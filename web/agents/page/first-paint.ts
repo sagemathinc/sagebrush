@@ -10,8 +10,9 @@
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
-import { fileMode } from "./home";
+import { earlyWords } from "./early-words";
 import { space3dHere } from "./files";
+import { fileBehind, fileMode } from "./home";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
 import { over } from "./left";
@@ -26,6 +27,7 @@ import { uiNext } from "./ui-flag";
 /** What first-paint.js leaves on the window. */
 type First = {
   next: boolean; list: boolean; log: boolean; head: boolean; math?: Promise<unknown>; over: boolean; /** the page has started */ done?: boolean; composing?: boolean; box?: HTMLTextAreaElement; chat: string;
+  notebook?: HTMLTextAreaElement;
   /** the scroll it drew the chat's end at (none: it was read further up) */
   end?: number;
   /** the words typed, by chat ("": a new one's) */
@@ -92,6 +94,8 @@ export const NOT_SENT = "Your message wasn't sent: it's in the box.";
 let said = "";
 /** Whether the page says now that a message sent as it opened wasn't: nothing said after it may leave that out. */
 export const unsentShown = () => !!said && !$("#toast").hidden && $("#toast").textContent === said;
+/** Which buttons ask for a new chat: the list's, the header's and Home's (first-paint.js too). */
+const isNewButton = (id?: string) => ["new", "new-top", "home-new"].includes(id ?? "");
 /** The words typed in the first box, its caret and focus, into the page's own; the click made meanwhile, done. */
 function takeBox() {
   const ta = F!.box;
@@ -116,11 +120,13 @@ function takeBox() {
     }
   }
   ta.remove();
-  if (focused) { editor.focus(); if (!last?.chat && last?.id !== "new") place(); }
+  if (focused) { editor.focus(); if (!last?.chat && !isNewButton(last?.id)) place(); }
   void act(focused);
 }
 /** Whether these words are a chat's that's there: not a new one's, nor of an address that names none. */
 const inChat = (id: string) => !!id && ((isHostChat(id) && (ourHosts() === null || onHosts()(id))) || isNewHostChat(id) || !!hostAgents?.has(id) || state.threads.some((t) => t.id === id));
+/** Whether the person wrote in the message box before the page was there. */
+export const typedFirst = () => !!F?.words.size;
 let caret: { text: string; a: number; b: number } | null = null;
 /** The caret where it was in the first box, if its words are the ones in the page's. */
 function place() {
@@ -147,12 +153,19 @@ function land() {
   soLong();
 }
 hooks.threadRender.push(() => { if (fresh) setTimeout(land); });
+/** Home's button may have been pressed before this script arrived. Keep the same field, selection and input method. */
+export function notebookWords() {
+  const box = F?.notebook;
+  if (F) delete F.notebook;
+  return earlyWords("New notebook", box);
+}
 async function act(focused: boolean) {
   const a = F!.asked;
   F!.asked = null;
+  if (F!.notebook && a?.home !== "notebook") notebookWords().lost();
   const press = (sel: string) => document.querySelector<HTMLElement>(sel)?.click(), row = (id: string) => `#threads .thread[data-thread="${CSS.escape(id)}"]`;
   // (New chat, and something else after it: the new one first, if there are words for it)
-  if (F!.news && a?.id !== "new" && (fresh || !a?.chat)) {
+  if (F!.news && !isNewButton(a?.id) && (fresh || !a?.chat)) {
     press("#new");
     if (a?.chat) {
       for (let i = 0; i < 80 && fresh && !document.querySelector(".new-menu"); i++) await new Promise((r) => setTimeout(r, 25));
@@ -440,7 +453,7 @@ function write() {
     const rec: Record<string, unknown> = { v: 1, w: innerWidth, ...rows, listTop: off ? was.listTop : Math.round($("#side-agents .sec-b").scrollTop), ...(space3dHere() ? {} : { flat: true }) };
     if (chat) {
       const h = (e: HTMLElement) => round(e.getBoundingClientRect().height);
-      Object.assign(rec, { chat: id, pane: is("has-artifact"), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
+      Object.assign(rec, { chat: id, pane: is("has-artifact") || (fileBehind() && openArtifact !== null), arts: $("#arts-top").hidden ? 0 : current().artifacts.length, full: is("fullscreen"), topH: h($("main > .top")), wrapH: h($(".composer-wrap")), boxH: h($("#editor")) });
       if (!theirs) {
         rec.head = headShape();
         if (rec.head) rec.ph = document.querySelector<HTMLElement>("#editor [data-placeholder]")?.dataset.placeholder || document.querySelector<HTMLTextAreaElement>("#editor textarea")?.placeholder || "";
