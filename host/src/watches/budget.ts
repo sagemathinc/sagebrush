@@ -19,9 +19,9 @@ export type WakeTimes = { from: number; sources: string[]; chats: Record<string,
 export const BUDGET = { base: 2000, paidDaily: 100, reminderMinutes: 5, raise: 1000, burst: 3, min: 1, max: 100_000 };
 /** n: wakes counted together (one conversation's within a minute of the first, `from`), so a big budget's count is never
  *  cut; `at`: the last of them, so they count until a day after it (never early; the first at most a minute long) */
-type Wake = { at: number; chat: string; n?: number; from?: number; reminder?: number; warned?: number; /** how many of them each watch, sensor or other source had a part in (watches.ts sourceOf) */ by?: Record<string, number> };
+type Wake = { at: number; chat: string; n?: number; from?: number; reminder?: number; /** how many of them each watch, sensor or other source had a part in (watches.ts sourceOf) */ by?: Record<string, number> };
 /** last: each conversation's last wake counted, by its message's id: one counted again after a crash counts once */
-type State = { paidDaily?: number; daily: number | null; raises: { at: number; n: number }[]; wakes: Wake[]; last?: Record<string, string>; /** when each conversation was last told of each limit ("conversation/limit"), but for a paid chat's own (`warned`) */ said?: Record<string, number> };
+type State = { paidDaily?: number; daily: number | null; raises: { at: number; n: number }[]; wakes: Wake[]; last?: Record<string, string>; /** when each conversation was last told of each limit ("conversation/limit"; a paid chat's own with its number: a new one is said again) */ said?: Record<string, number> };
 /** how many conversations' last wakes are kept */
 const MAX_LAST = 2000;
 const validPaid = (n: number) => Number.isSafeInteger(n) && n >= BUDGET.paidDaily && n <= BUDGET.max;
@@ -33,7 +33,7 @@ export const BUDGET_STATE: StateFormat<State> = {
     if (d.daily !== null && !(Number.isSafeInteger(d.daily) && d.daily >= BUDGET.min && d.daily <= BUDGET.max)) throw new Error("daily isn't a budget");
     if (d.paidDaily !== undefined && !validPaid(d.paidDaily)) throw new Error("invalid paid chat budget");
     if (!Array.isArray(d.raises) || !d.raises.every((r: any) => r && isNum(r.at) && isNum(r.n))) throw new Error("raises aren't a list of raises");
-    if (!Array.isArray(d.wakes) || !d.wakes.every((w: any) => w && isNum(w.at) && typeof w.chat === "string" && (w.n === undefined || (Number.isSafeInteger(w.n) && w.n > 0)) && (w.from === undefined || isNum(w.from)) && (w.reminder === undefined || isNum(w.reminder)) && (w.warned === undefined || isNum(w.warned)))) throw new Error("wakes aren't a list of wakes");
+    if (!Array.isArray(d.wakes) || !d.wakes.every((w: any) => w && isNum(w.at) && typeof w.chat === "string" && (w.n === undefined || (Number.isSafeInteger(w.n) && w.n > 0)) && (w.from === undefined || isNum(w.from)) && (w.reminder === undefined || isNum(w.reminder)))) throw new Error("wakes aren't a list of wakes");
     if (!d.wakes.every((w: any) => w.by === undefined || (w.by && typeof w.by === "object" && Object.values(w.by).every((n) => Number.isSafeInteger(n))))) throw new Error("what wakes came from isn't counts");
     const said = d.said ?? {};
     if (typeof said !== "object" || Array.isArray(said) || !Object.values(said).every(isNum)) throw new Error("said isn't when limits were told of");
@@ -76,20 +76,6 @@ export class WakeBudget {
     const last = this.st.wakes.findLast((w) => w.chat === chat && w.reminder !== undefined);
     return last?.reminder === undefined ? 0 : last.reminder + BUDGET.reminderMinutes * 60_000;
   }
-  // Remember the notice with the last counted wake, across restarts and retries.
-  // A model switch or a lower limit can also put an existing chat at its limit.
-  private warn(chat: string) {
-    const s = this.spent(chat);
-    if (s && s.of !== "chat") return this.say(chat, s);
-    const limit = this.paidDaily(), last = this.st.wakes.findLast((w) => w.chat === chat);
-    if (!this.o.notice || !last || last.warned === limit) return;
-    try {
-      this.o.notice(chat, `This chat reached its limit of ${limit} automatic wakes in 24 hours on a paid OpenRouter model.${this.from(chat, "its")} Further wakes will wait. To change the limit, open Activity and choose “Paid OpenRouter wakes per chat” in this host’s ⋯ menu.`);
-      last.warned = limit;
-      this.commit(this.st);
-      this.tellAgent(chat, s?.why ?? "");
-    } catch (e) { this.o.log?.(`[budget] couldn't record the wake limit notice: ${(e as Error).message}`); }
-  }
   /** What had a part in the most of a conversation's wakes in the last 24 hours, or null. */
   most(chat: string): { source: string; n: number } | null {
     const by = new Map<string, number>();
@@ -106,13 +92,17 @@ export class WakeBudget {
     try { this.o.tell?.(chat, `[From this host (Sagebrush): ${why}, so nothing more wakes you by itself for now.${this.from(chat, "your")} What comes meanwhile waits, and reaches you as those 24 hours pass, or once the person allows more. If you don't need all of it, end that watch or sensor, or have it say less.]`); }
     catch (e) { this.o.log?.(`[budget] an agent couldn't be told of the wake limit: ${(e as Error).message}`); }
   }
-  /** The host's limit, or the conversation's share of it, holds its wakes: said once a day. */
-  private say(chat: string, s: Spent & { why: string }) {
-    const t = this.now(), key = `${chat}/${s.of}`;
+  /** A limit holds a conversation's wakes: said once a day, also over restarts. */
+  private say(chat: string) {
+    const s = this.spent(chat);
+    if (!s) return;
+    const t = this.now(), own = s.of === "chat", key = `${chat}/${s.of}${own ? `/${s.limit}` : ""}`;
     if (t - (this.st.said?.[key] ?? -Infinity) < DAY || !this.o.notice && !this.o.tell) return;
     const said = Object.fromEntries(Object.entries(this.st.said ?? {}).filter(([, at]) => t - at < DAY));
     // (noted first: a host that can't write it says nothing, rather than the same at every try)
-    try { this.commit({ ...this.st, said: { ...said, [key]: t } }); this.o.notice?.(chat, `Its agent isn't woken by itself for now: ${s.why}.${this.from(chat, "this chat's")} Further wakes wait. To allow more, open Activity.`); }
+    try { this.commit({ ...this.st, said: { ...said, [key]: t } }); this.o.notice?.(chat, own
+      ? `This chat reached its limit of ${s.limit} automatic wakes in 24 hours on a paid OpenRouter model.${this.from(chat, "its")} Further wakes will wait. To change the limit, open Activity and choose “Paid OpenRouter wakes per chat” in this host’s ⋯ menu.`
+      : `Its agent isn't woken by itself for now: ${s.why}.${this.from(chat, "this chat's")} Further wakes wait. To allow more, open Activity.`); }
     catch (e) { this.o.log?.(`[budget] couldn't say that a wake limit is reached: ${(e as Error).message}`); return; }
     this.tellAgent(chat, s.why);
   }
@@ -122,9 +112,8 @@ export class WakeBudget {
   private over(chat: string) { return 2 * this.used() >= this.limit() && this.used(chat) >= BUDGET.burst * this.share(chat); }
   /** May a wake for this conversation go now? Under the host's budget, and not over its part. */
   room(chat: string) {
-    if (this.capped(chat)) { this.warn(chat); return false; }
-    if (this.used() < this.limit() && !this.over(chat)) return true;
-    this.warn(chat);
+    if (!this.spent(chat)) return true;
+    this.say(chat);
     return false;
   }
   /** The limit that holds a conversation's wakes, in words too, or null: its own (a paid model's chat), the host's, or
@@ -144,7 +133,6 @@ export class WakeBudget {
   record(chat: string, id?: string, at = this.now(), reminder = false, sources: readonly string[] = []) {
     const s = this.pruned(this.st), t = this.now(), wakes = [...s.wakes];
     const retry = id !== undefined && s.last?.[chat] === id;
-    const warned = retry ? wakes.findLast((w) => w.chat === chat)?.warned : undefined;
     if (retry) {
       const i = wakes.findLastIndex((w) => w.chat === chat), n = wakes[i]?.n ?? 1;
       const less = Object.fromEntries(Object.entries(wakes[i]?.by ?? {}).map(([k, m]) => [k, m - (sources.includes(k) ? 1 : 0)] as const).filter(([, m]) => m > 0));
@@ -156,7 +144,6 @@ export class WakeBudget {
       if (last && last.chat === chat && at >= from && at - from < 60_000) wakes[wakes.length - 1] = { ...last, from, at: Math.max(last.at, at), n: (last.n ?? 1) + 1 };
       else wakes.push({ at, chat });
       const counted = wakes.at(-1)!;
-      counted.warned = warned;
       if (sources.length) counted.by = { ...counted.by, ...Object.fromEntries([...new Set(sources)].map((k) => [k, (counted.by?.[k] ?? 0) + 1])) };
       if (reminder) counted.reminder = at;
     }
@@ -164,7 +151,7 @@ export class WakeBudget {
     const next = { ...s, wakes, last: id === undefined ? s.last : Object.fromEntries([...Object.entries(others), [chat, id]].slice(-MAX_LAST)) };
     try { this.commit(next); }
     catch (e) { this.st = next; this.o.log?.(`[budget] a wake couldn't be counted on disk: ${(e as Error).message}`); }
-    if (this.capped(chat)) this.warn(chat);
+    if (this.capped(chat)) this.say(chat);
   }
   /** When the last 24 hours' wakes were and what they came from, small, for the person's picture of them (it goes with
    *  every sensor.list): `chats` has each conversation's rows, one for each quarter of an hour with any, oldest first:
