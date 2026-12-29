@@ -1,0 +1,51 @@
+amu: (1.66053906892000e-27)*kilogram
+solar_mass: 1.98840987069805e30*kilogram
+slug: 8896443230521/609600000000*kilogram
+elementary_charge: 801088317/5000000000000000000000000000*ampere*second
+faraday: 120606665154137523/1250000000000*ampere*second
+electron_volt: 801088317/5000000000000000000000000000*kilogram*meter^2/second^2
+rydberg: (2.17987236110299e-18)*kilogram*meter^2/second^2
+elementary_entity: 1/602214076000000000000000*mole
+bohr_magneton: (9.27401006570000e-24)*ampere*meter^2
+nuclear_magneton: (5.05078373930000e-27)*ampere*meter^2
+astronomical_unit: 149597870700*meter
+parsec: 96939420213600000*meter/pi
+x_unit: (1.00209952000000e-13)*meter
+inch_mercury: 3386388640341/1000000000*kilogram/(meter*second^2)
+millimeter_mercury: 26664477483/200000000*kilogram/(meter*second^2)
+gravity: 196133/20000*meter/second^2
+roentgen: 129/500000*ampere*second/kilogram
+hefnerkerze: 0.903000000000000*candela
+candle: candela
+sidereal_year: 3.15581497635456e7*second
+tropical_year: 3.15569252507328e7*second
+sidereal_day: 17280000000000000000/200547581870159*second
+sidereal_second: 200000000000000/200547581870159*second
+drachma: 0.00429234000000000*kilogram
+mina: 0.429234000000000*kilogram
+obol: 0.000715390000000000*kilogram
+talent: 25.7540400000000*kilogram
+0 C: 273.150000000000*kelvin
+32 F in C in K: 273.150000000000*kelvin
+0 in F: ValueError: cannot convert: 0 doesn't say of which temperature scale it is
+J/K: kilogram*meter^2/(kelvin*second^2)
+J/K in cal/R: 12500/94203*(calorie/rankine)
+K^2 in m: ValueError: Incompatible units
+C^2: ValueError: cannot convert
+x C: kelvin*(x + 273.150000000000)
+K in foot: ValueError: Incompatible units
+K in 2 R: 9/10*(2*rankine)
+sqrt(acre): 12573/125*sqrt(2)*meter/sqrt(5)
+sqrt(acre) in foot: foot*(66*sqrt(10))
+m/ft in 1: 1250/381
+m/ft in 1, an integer: 1250/381
+0 in foot: 0
+a relation: 5000/127*inch == 12*inch
+an integer in foot: ValueError: Incompatible units
+a string: TypeError: the target must be a unit or an expression in units, such as units.length.foot, not 'foot'
+amu in dalton: dalton
+lumen: candela*steradian
+3 (12 cos(1)) inch: 36*inch*cos(1)
+no such unit: AttributeError: no unit metre in units.length; similar: meter
+another kind's: AttributeError: no unit mole in units.length; there is units.amount_of_substance.mole
+no such kind: AttributeError: no kind of units lenght in units; similar: length, talent

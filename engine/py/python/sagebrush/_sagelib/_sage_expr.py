@@ -3576,6 +3576,19 @@ class Expression:
         return plot(self, *args, **kw)
 
     # --- algebra
+    def convert(self, target=None):
+        """A quantity with units (units.length.meter, ...) in the units of target, or in SI base units.
+
+        EXAMPLES::
+
+            sage: v = 60*units.length.mile/units.time.hour; v.convert(units.length.foot/units.time.second)
+            88*(foot/second)
+            sage: v.convert(), (68*units.temperature.fahrenheit).convert(units.temperature.celsius)
+            (16764/625*meter/second, 20*celsius)
+        """
+        import _sage_units
+        return _sage_units.convert(self, target)
+
     def expand(self):
         """The expansion of products and powers.
 
@@ -4082,6 +4095,8 @@ class Expression:
 
             sage: (x^2 + 3*x + 1).polynomial(QQ), (x^2 + 3*x + 1).polynomial(QQ).parent()
             (x^2 + 3*x + 1, Univariate Polynomial Ring in x over Rational Field)
+            sage: (x^2/pi + sqrt(2)).polynomial(RR)
+            0.318309886183791*x^2 + 1.41421356237310
         """
         import sage_all as sa
         names = self._names()
@@ -4096,7 +4111,9 @@ class Expression:
         for c in self.list(names[0] if names else "x"):
             v = _py_number(c._s)
             if v is None or _inexact(v):
-                raise TypeError("%s is not a polynomial with exact coefficients" % self)
+                if ring.base_ring().is_exact():
+                    raise TypeError("%s is not a polynomial with exact coefficients" % self)
+                v = ring.base_ring()(c)
             cs.append(v)
         t, r = ring.gen(), ring(0)
         for i, c in enumerate(cs):
@@ -10664,6 +10681,13 @@ def solve(f, *args, **kw):
         sage: assume(x > 0); s = solve(sin(x) == 0, x)[0]; z = s.rhs().variables()[0]; bool(s.rhs() == pi*z), s.conditions() == [pi*z > 0]; forget()  # sagebrush only (Sage: [])
         (True, True)
     """
+    units = _sys.modules.get("_sage_units")
+    if units is not None:
+        # (foot*x == 3*meter: a unit is never 0)
+        given = units._positive(f, args)
+        if given:
+            with assuming(*given):
+                return solve(f, *args, **kw)
     if isinstance(f, Expression) and isinstance(f._s, _AlgebraicWire):
         f = Expression(f._s.image())
     import _sage_expr_more   # (the kernel method, lazily: it is outside Sage mode's start)

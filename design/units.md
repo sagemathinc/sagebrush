@@ -9,6 +9,9 @@ factor.
 - **lib/_units/__init__.py**: the core. Products, quotients and rational powers
   of units, whether two are convertible, the exact factor between them, reading
   and writing of unit expressions, temperature scales, a user's own units.
+- **lib/_sage_units.py**: Sage's `units` on it: Sage's 295 names, `.convert()`,
+  the functions of `sage.symbolic.units` (differences:
+  design/sage-deviations/units.md).
 - **test/units/**: the common cases, which every front end runs.
 
 ## Why one core in Python
@@ -66,8 +69,8 @@ A language makes a `Units` of its own, once:
     Units({"ha_US": "10000 survey_foot^2", "year": "year_365"}, plain=False,
           prefixes=True, prefixable={"m", "g"}, equate={"A": {}, "S": {}})
 
-`names`: the language's name -> a unit of the table or an expression in the
-table's units. `plain=False`: only those names. `prefixes`: True (names with
+`names`: the language's name -> a unit of the table, by any of its names, or an
+expression in the table's units. `plain=False`: only those names. `prefixes`: True (names with
 names, symbols with symbols), "all" (UDUNITS: on every unit, either form with
 either), False, or a dict of the language's own. `equate`: `{"A": {}}` makes
 radians numbers, `{"S": {"A": 2}}` a steradian a square radian.
@@ -76,6 +79,8 @@ radians numbers, `{"S": {"A": 2}}` a steradian a square radian.
 v. `absolute=True`: points on a scale; `False`: differences; `None`: refused
 with an OffsetError where the two would differ. A scale with a zero of its own
 inside a product (degC/m) converts as a difference only, and only when told so.
+A new unit that is a multiple of such a scale is refused: `2 degC` leaves its
+zero open, `2 K @ 10` says it.
 
 Every refusal is a `UnitError` (a ValueError) that names what it is about; an
 `Incompatible` has `.source` and `.target`, an `UnknownUnit` has `.name`.
@@ -90,6 +95,7 @@ none (MATLAB's `mach`), are left out rather than guessed.
 
 test/units/core.py runs in Sagebrush and in CPython (test/units.test.ts):
 `cases.txt`, pairs with their exact factor, every unit at least once; `sp811.txt`,
-424 factors as NIST prints them; the constants against scipy.constants. A front
-end adds a test that runs `cases.txt` through its own conversion, by the names
+424 factors as NIST prints them; the constants against scipy.constants. `sage.sage` runs the
+cases through Sage's `.convert()`, and every unit of Sage there and back;
+engine/py/test_units.py does both in the CPython package. A front end adds a test that runs `cases.txt` through its own conversion, by the names
 its language has. Adding a unit: a row with its source, and a line in cases.txt.

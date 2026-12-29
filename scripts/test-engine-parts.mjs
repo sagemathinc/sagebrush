@@ -147,6 +147,7 @@ const expectedPython = {
     "python3 engine/py/test_pairing.py",
     "python3 engine/py/test_chat.py",
     "python3 engine/py/test_sage_names.py",
+    "python3 engine/py/test_units.py",
     "python3 engine/py/test_integers.py",
     "python3 engine/py/test_limits.py",
     "python3 engine/py/test_engine_errors.py",
