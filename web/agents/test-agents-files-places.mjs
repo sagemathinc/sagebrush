@@ -24,6 +24,20 @@ await rig("agents-files-places", async (K) => {
   await P.until(`document.querySelectorAll("#side-files-body .ft-place").length === 3`, 20_000);
   ok(await inFiles("big-server", "lite", "This browser") && await inAgents("On big-server", "On lite", "In this browser"), "(both lists: the hosts by name, then this browser)", [await files(), await agents()]);
 
+  // ---- The computer of the chat at hand goes first in Files alone, without moving the hosts in Agents.
+  const chat = K.chat(H1, "On the smaller computer"), other = K.chat(H2, "On the larger computer");
+  const show = async (id) => {
+    const row = `document.querySelector('#threads .thread[data-thread="${id}"]')`;
+    await P.until(`!!${row}`); await P.ev(`(${row}.click(), true)`); await P.until(`${row}?.classList.contains("on")`);
+  };
+  await show(chat);
+  ok(await inFiles("lite", "big-server", "This browser") && await inAgents("On big-server", "On lite", "In this browser"), "FP-chat: the chat's computer first in Files alone", await files());
+  await show(other);
+  const switched = await inFiles("big-server", "lite", "This browser");
+  await show(chat);
+  ok(switched && await inFiles("lite", "big-server", "This browser"), "FP-other: another chat and back, each computer first in turn", await files());
+  await P.ev(`(document.querySelector("#brand").click(), true)`); await P.until(`document.body.classList.contains("file-main")`);
+
   // ---- the click
   const box = (key, part) => P.ev(`(() => { const e = document.querySelector(${js(place(key))} + ${js(part ? ` ${part}` : "")}), r = (e.scrollIntoView({ block: "nearest" }), e.getBoundingClientRect()); return { x: r.left + ${part ? "r.width / 2" : "1"}, y: r.top + r.height / 2 }; })()`);
   const click = async (p) => { await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); await sleep(150); };
@@ -70,6 +84,9 @@ await rig("agents-files-places", async (K) => {
   ok(await inAgents("On big-server", "On lite", "In this browser") && await inFiles("This browser", "big-server", "lite"), "FP-agents: …and moved in Agents, in Files, this browser's files still at the top", [await agents(), await files()]);
   await K.open();
   ok(await inFiles("This browser", "big-server", "lite"), "FP-kept: kept: the page opened again", await files());
+  await show(other); await show(chat);
+  ok(await inFiles("This browser", "big-server", "lite"), "FP-chat-kept: opening both chats after a drag keeps the order chosen in Files", await files());
+  await P.ev(`(document.querySelector("#brand").click(), true)`); await P.until(`document.body.classList.contains("file-main")`);
 
   // (nothing can be kept, this browser's room is full: it's moved all the same)
   await P.ev(`(() => { const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === "sb-side-order") throw new DOMException("Full", "QuotaExceededError"); return put.call(this, k, v); }; window.room = () => { Storage.prototype.setItem = put; }; return true; })()`);
