@@ -8,7 +8,7 @@ import { openBoards } from "../board/data";
 import { $, toast } from "./dom";
 import { boardPlace, fileMode, placeMoves, stateOfNew, syncPlaceUrl } from "./home";
 import { boardWaits } from "./first-paint";
-import { heldHere, isKnown, knownHere, onBack, onShut, threadHere, withGlobal } from "./global";
+import { behindFor, heldHere, isKnown, knownHere, onBack, onBehind, onShut, threadHere, withGlobal } from "./global";
 import { onOurs, openLink } from "./host-live";
 import { over } from "./left";
 import { keepPlace } from "./read-place";
@@ -22,7 +22,7 @@ type View = import("../board/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null, at = "";
 const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-page");
 
-const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
+const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread, gone) => { drawRow(); view?.changed(host, thread, gone); } });
 
 /** The sidebar's row: there once a board is (this page has one of its own: page/global.ts). */
 function drawRow() {
@@ -45,6 +45,7 @@ async function load(): Promise<View | null> {
     //  where it's drawn (board.css keeps what it draws inside its own box)
     markdown: (e, text) => { e.innerHTML = md(text); for (const x of e.querySelectorAll("[style]")) x.removeAttribute("style"); typeset(e); },
     side: () => $("#home-side").click(),
+    behind: () => behindFor("post"),
     at: (k) => { at = k; address(true); },
   })), () => { opening = null; return null; });
   return opening;
@@ -118,8 +119,10 @@ export function mountBoardPlace() {
     if (boardPlace.on && t?.dataset.thread === state.current && !fileMode) leaveBoard(true);
     else if (boardPlace.on && (e.target as Element).closest?.("#brand, #new, #threads .thread, #threads .asks-row, #tasks button.task, #side-files .ft-row:not(.ft-dir)")) hide(false);
   }, true);
-  const sync = () => boards.sync();
+  // (a host forgotten or renamed, here or in another tab: what is said of it too)
+  const sync = () => { boards.sync(); view?.behind(); };
   onOurs.add(sync);
+  onBehind.add(() => view?.behind());
   window.addEventListener(HOSTS_CHANGED, sync);
   window.addEventListener("storage", (e) => { if (e.key === null || e.key === "sb-hosts-v1") sync(); });
   // (nothing of it was drawn yet: it stays at its address, for whoever is here next)
