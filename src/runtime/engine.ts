@@ -1636,10 +1636,8 @@ newBuiltinModule("_sbengine", (m) => {
     let used: number | null = null;
     try {
       const p = (globalThis as any).process;
-      if (p?.versions?.v8 && !p.versions.bun && !p.versions.deno) {
-        const h = p.getBuiltinModule?.("node:v8")?.getHeapStatistics?.();
-        used = h?.used_heap_size ?? null;
-      } else used = (globalThis as any).performance?.memory?.usedJSHeapSize ?? null;
+      if (p?.versions?.v8 && !p.versions.bun && !p.versions.deno) used = p.getBuiltinModule?.("node:v8")?.getHeapStatistics?.().used_heap_size ?? null;
+      else used = (globalThis as any).performance?.memory?.usedJSHeapSize ?? null;
     } catch {
       used = null;
     }
