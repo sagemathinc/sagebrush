@@ -157,7 +157,7 @@ export type HostAgents = {
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
   /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
+  panel(host: string, view?: "main" | "signins" | "updates" | "agents" | "wakes" | "details"): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
   agentIn(id: string): { title: string; host: string } | null;
   create(host: string): void;

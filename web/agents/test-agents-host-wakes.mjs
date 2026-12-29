@@ -1,0 +1,109 @@
+// ci: web-runner order=184 runner=bun chrome
+// How often a host's agents may be woken, in its own window (page/host-wakes.ts), in headless Chromium against the
+// assembled host: under Details with its value and one plain sentence; a number set, refused, given back; 1,000 more for a
+// day; all wake-ups paused; each as the host then has it. What another browser changes is shown, but never over a number
+// being typed; an answer from before a change says nothing; what the host refuses is said; one too old for it says so.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-wakes.mjs
+//   SHOTS=<folder>: pictures of it, wide and on a phone
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { startHost } from "../../host/src/main.ts";
+import { VerbTable } from "../../host/src/verbs.ts";
+import { check, tempHome } from "../../host/test/kit.mjs";
+import { startServe } from "../test-port.mjs";
+import { browser } from "./a14-cases.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const { ok, done } = check("agents-host-wakes");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let server;
+const site = `http://127.0.0.1:${await startServe(() => (server = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port}`;
+const home = tempHome("sb-agents-hostwakes-"), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
+process.env.STUB_LOG = join(home, "stub.log");
+// (`at`: a call answered in the host's place, or held before it)
+const at = {}, call0 = VerbTable.prototype.call;
+let table, ctx0;
+VerbTable.prototype.call = async function (name, raw, ctx) { table = this; if (name === "sensor.list") ctx0 = ctx; return (await at[name]?.(() => call0.call(this, name, raw, ctx))) ?? call0.call(this, name, raw, ctx); };
+const H = await startHost({ dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), port: 0, origins: [site], site, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} });
+const ID = H.transport.keys.id;
+// (as the host has it; and changed as from another browser)
+const verb = async (name, p = {}) => (await call0.call(table, name, p, ctx0)).result;
+const budget = async () => (await verb("sensor.list")).budget;
+
+const B = await browser({ args: ["--window-size=1280,900"] });
+try {
+  const P = await B.tab();
+  const seen = async (expr, ms = 8000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+  const D = `document.querySelector("dialog.host-page-dlg[open]")`, W = `${D}.querySelector(".hp-wakes")`, box = `${W}.querySelector("input[type=text]")`;
+  const name = `document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name')`;
+  const size = (w, h, mobile = false) => P.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile });
+  const shot = async (n) => { if (!process.env.SHOTS) return; mkdirSync(process.env.SHOTS, { recursive: true }); await sleep(150); writeFileSync(join(process.env.SHOTS, `${n}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
+  const press = (label) => P.ev(`(() => { const b = [...${W}.querySelectorAll("button")].find((x) => x.textContent === ${JSON.stringify(label)} && !x.disabled && !x.hidden); b?.click(); return !!b; })()`);
+  const type = async (t) => { await P.ev(`(${box}.focus(), ${box}.select(), true)`); await P.send("Input.insertText", { text: t }); };
+  const enter = async (key = "Enter", code = 13) => { for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" && type === "keyDown" ? { text: "\r" } : {}) }); };
+  const text = () => P.ev(`${W}.innerText`), said = (re, ms) => seen(`${re}.test(${W}?.innerText ?? "")`, ms);
+  const open = async () => {
+    await P.navigate(`${site}/agents/?speed=20&n=${Math.random()}`);
+    await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+    await P.ev(`(${name}.click(), true)`); await P.until(`!!${D}`);
+    await P.ev(`(${D}.querySelector("summary").click(), true)`);
+  };
+  await P.navigate(`${site}/agents/?speed=20&setup=1`);
+  await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await P.navigate(`${site}/agents/?speed=20#${H.transport.pairing().query}`);
+  await P.until(`!!document.querySelector("dialog[open] .sb-yes")`);
+  await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
+  await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
+
+  await open();
+  ok(await seen(`${box}?.value === "2000" && !${box}.disabled`), "HK-value: under Details, how many wakes a day, with the control", await text());
+  ok(await said(/0 used in the last 24 hours/) && await said(/Each wake starts a turn, which uses your subscription or costs money\. A higher number breaks nothing\./), "HK-words: how many were used, and in plain words what the limit is for", await text());
+  ok(!/Usual number/.test(await text()), "HK-usual-not: the host's own number holds: nothing to give back");
+  for (const [w, h, where] of [[1280, 900, "wide"], [390, 844, "phone"]]) {
+    await size(w, h, where === "phone"); await P.ev(`(${W}.scrollIntoView({ block: "center" }), true)`);
+    const fits = await P.ev(`(() => { const d = ${D}, w = ${W}.getBoundingClientRect(); return d.scrollWidth <= d.clientWidth && w.right <= innerWidth && [...${W}.querySelectorAll("button, input")].filter((x) => !x.hidden).every((x) => { const r = x.getBoundingClientRect(); return r.left >= w.left - 1 && r.right <= w.right + 1; }); })()`);
+    ok(fits, `HK-fits: ${where}: nothing cut off`); await shot(`${where}-wakes`);
+  }
+  await size(1280, 900);
+
+  for (const bad of ["0", "100001", "many", "1.5", ""]) { await type("5"); await type(bad || " "); await press("Set"); if (!(await said(/whole number from 1 to 100,000/)) || (await budget()).daily !== null) { ok(false, `HK-bad: ${bad || "nothing"} is refused`, await text()); } }
+  ok((await budget()).daily === null, "HK-bad: what isn't a number of wakes is refused, and the limit stays");
+  await enter("Escape", 27);
+  ok(await seen(`!!${D} && ${box}.value === "2000"`), "HK-escape: Escape gives back the number that holds, and the window stays open");
+  await type("3500"); await enter();
+  ok(await said(/Saved: 3,500/) && (await budget()).daily === 3500, "HK-set: a number of the person's, by Enter: the host has it", [await text(), await budget()]);
+  await press("1,000 more for 24 hours");
+  ok(await said(/of 4,500: 1,000 more are allowed for now/) && (await budget()).limit === 4500 && (await P.ev(`${box}.value`)) === "3500", "HK-more: 1,000 more for a day, said apart from the number a day", [await text(), await budget()]);
+  await press("Usual number");
+  ok(await seen(`${box}.value === "2000"`) && (await budget()).daily === null, "HK-usual: given back", await budget());
+
+  // ---- changed in another browser
+  const reopen = async () => { await P.ev(`(${D}.querySelector("summary").click(), true)`); await sleep(100); await P.ev(`(${D}.querySelector("summary").click(), true)`); };
+  await verb("sensor.budget", { daily: 700 }); await reopen();
+  ok(await seen(`${box}.value === "700"`), "HK-other: what another browser set is shown", await P.ev(`${box}.value`));
+  await type("1234"); await verb("sensor.budget", { daily: 800 }); await verb("sensor.pause", { paused: true }); await reopen();
+  ok(await seen(`${W}.querySelector("input[type=checkbox]").checked`) && (await P.ev(`${box}.value`)) === "1234", "HK-typing: but never over a number being typed", await P.ev(`${box}.value`));
+  await enter("Escape", 27); await seen(`${box}.value === "800"`);
+  await P.ev(`(${W}.querySelector("input[type=checkbox]").click(), true)`);
+  ok(await seen(`!${W}.querySelector("input[type=checkbox]").checked && !${W}.querySelector("input[type=checkbox]").disabled`) && (await verb("sensor.list")).paused === false, "HK-pause: all wake-ups paused, and on again");
+
+  // ---- an answer from before a change
+  let go; at["sensor.list"] = async (real) => { const r = await real(); await new Promise((f) => (go = f)); return r; };
+  await reopen(); for (let i = 0; i < 80 && !go; i++) await sleep(50);
+  delete at["sensor.list"]; await type("900"); await press("Set"); await said(/Saved: 900/); go?.(); await sleep(400);
+  ok(!!go && (await P.ev(`${box}.value`)) === "900", "HK-late: an answer begun before a change says nothing after it", await P.ev(`${box}.value`));
+
+  // ---- refused, and a host from before it
+  at["sensor.budget"] = async () => ({ error: { code: -32000, message: "the disk is full" } });
+  await type("950"); await press("Set");
+  ok(await said(/Not changed: the disk is full/) && (await budget()).daily === 900, "HK-refused: what the host refuses is said", await text());
+  delete at["sensor.budget"];
+  at["sensor.list"] = async () => ({ error: { code: -32601, message: "no such method" } });
+  await open();
+  ok(await said(/lab box runs an older host program, which has no such limit/) && await P.ev(`${box}.disabled`), "HK-old: a host from before it says so, with nothing to press", await text());
+  ok(!P.errors.length, "HK-errors: no error in the page", P.errors);
+} catch (e) { ok(false, "stopped early", String(e?.stack ?? e).slice(0, 600)); }
+finally { try { H.stop(); } catch {} server.kill(); await B.close(); }
+done();
