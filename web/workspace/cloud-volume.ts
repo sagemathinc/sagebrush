@@ -1229,7 +1229,7 @@ export class VolumeSync {
         if (k === "mark") return each("mark", (c: { was: Marked }) => c.was.path);
         if (k === "place") return each("place", (c: { path: string }) => c.path);
         // (nobody asks which are bad: they are skipped)
-        if (k === "list") return (skipped?: Set<string>, others?: Set<string>, apart?: Set<string>, idents?: Map<string, string>, marks?: Marked[], empty?: Set<string>, back?: Map<string, string>, bad = new Map<string, unknown>()) => t.list(skipped, others, apart, idents, marks, empty, back, bad);
+        if (k === "list") return (skipped?: Set<string>, others?: Set<string>, apart?: Set<string>, idents?: Map<string, string>, marks?: Marked[], empty?: Set<string>, back?: Map<string, string>, bad = new Map<string, unknown>()) => (v as Files["list"]).call(t, skipped, others, apart, idents, marks, empty, back, bad);
         if (!one.has(k as string)) return v.bind(t);
         return async (p: string, ...more: unknown[]) => { try { return await v.call(t, p, ...more); } catch (e) { throw this.of(e, p); } };
       },
@@ -2109,8 +2109,8 @@ export class VolumeSync {
     const forRoom = (p: string) => unread[p] === "" && !this.files.refuses?.(p);
     // (the files that were left out of this sync, or of one before, and are still to come)
     const toCome = () => new Set(Object.keys(unread).filter((p) => unread[p] === LATER && leftOut.has(p)));
-    const awaited = toCome(), waited = new Set(Object.keys(unread).filter((p) => unread[p] === WAITS)), waits = new Set(Object.keys(unread).filter((p) => isLater(unread[p]) && unread[p] !== WAITS));
-    const retry = Object.keys(unread).filter((p) => (isLater(unread[p]) ? !leftOut.has(p) && (unread[p] !== WAITS || ours.has(p) || !awaited.size) : forRoom(p) ? !local.has(p) && fits(p) : !this.retried));
+    const waited = new Set(Object.keys(unread).filter((p) => unread[p] === WAITS)), waits = new Set(Object.keys(unread).filter((p) => isLater(unread[p]) && unread[p] !== WAITS));
+    const retry = Object.keys(unread).filter((p) => (isLater(unread[p]) ? !leftOut.has(p) : forRoom(p) ? !local.has(p) && fits(p) : !this.retried));
     const drop: string[] = [];
     // (what is new here where not all of the volume's files are listed: the volume may have one of that name, or of a folder
     //  of its path)
