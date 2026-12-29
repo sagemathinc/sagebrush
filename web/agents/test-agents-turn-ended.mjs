@@ -137,7 +137,10 @@ await rig("agents-turn-ended", async (K) => {
   delete process.env.STUB_TAKE_MS;
   H1.chats.interrupt(early);
   await P.until(`${last}?.innerText.includes("You stopped this turn") && ${row(early)}.classList.contains("on")`);
-  ok(sent && await P.ev(buttons) === "Retry", "TE-stop-early: before the program has the task, only Retry", await P.ev(buttons));
+  // (what can be done about a turn is drawn a moment after the words that it was stopped)
+  await P.until(`!!(${buttons})`);
+  const offered = await P.ev(buttons);
+  ok(sent && offered === "Retry", "TE-stop-early: before the program has the task, only Retry", offered);
 
   for (const during of [true, false]) {
     const id = K.chat(H1, during ? "Stop and clear" : "Clear after Stop");
