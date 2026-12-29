@@ -151,6 +151,8 @@
   dialog.project-dlg.host-chat-dlg .hcs-row { grid-template-columns: 145px 1fr; } dialog.project-dlg .pj-also { display: grid; grid-template-columns: 145px 1fr; gap: 10px; margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-also[hidden] { display: none; } dialog.project-dlg .muted { color: var(--muted); font-size: 13px; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.project-dlg.host-chat-dlg :is(.hcs-row, .pj-also) { grid-template-columns: 1fr; gap: 4px; } } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
   dialog.project-dlg .pj-others { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; font-size: 14px; } dialog.project-dlg .pj-others label { display: flex; gap: 8px; align-items: center; } dialog.project-dlg summary { cursor: pointer; font-size: 14px; }
   .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
+  /* (…on a host that is offline: nothing can be done about it now) */
+  #threads .asks-h.off { color: var(--muted); } #threads .asks-h.off .asks-n, .thread .twait.off, #threads .twait.off { background: light-dark(#6b6a62, #747c75); } #threads .asks-row.off { border-left-color: var(--line); }
   /* (the agents waiting for the person, over the chats) */
   #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: light-dark(#b45309, #dc8655); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }
   #threads .asks-h .tcaret { color: inherit; }
@@ -1561,7 +1563,7 @@
     </div>
     <div id="help" hidden>
       <b>Run this on your computer</b>, then open the link it prints. <a href="/agents/connect/">Learn more</a>
-      <pre>npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz</pre>
+      <pre>npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz</pre>
     </div>
     <div id="first-log" aria-hidden="true"><div><i style="width: 38%; margin-left: 62%"></i><br><i style="width: 22%"></i><i style="width: 94%"></i><i style="width: 88%"></i><i style="width: 61%"></i><br><i style="width: 90%"></i><i style="width: 47%"></i></div></div>
     <div id="log">

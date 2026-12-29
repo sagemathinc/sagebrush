@@ -85,6 +85,8 @@ function disclosure(e: UserEntry) {
 /** The author of an imported message and the question it answers, also inside a turn. */
 const messageTags = (e: UserEntry) => (e.theirs ? '<div class="tag">Someone else</div>' : "") + (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
 
+const GOING = "Sending again…";
+
 const UNSENT = {
   unknown: "Not sent: the agent can't say whether it already has this message",
   full: "Not sent: too much was waiting to go to the agent",
@@ -105,8 +107,9 @@ export interface Unsent {
   to?: string;
   send?: () => void;
   remove?: () => void;
-  /** one to a chat on a computer that got no answer: which computer, and what the person can do */
-  doubt?: { host: string; back: () => void; again?: () => void };
+  /** one to a chat on a computer that got no answer: which computer, and what the person can do; `going`: it's
+   *  being sent again just now */
+  doubt?: { host: string; back: () => void; again?: () => void; going?: boolean };
   /** one its host keeps till it has updated: taken back; `off`: no update waits there any more, a turn does */
   update?: { back: () => void; off: boolean };
 }
@@ -135,12 +138,14 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
     row.className = "att-actions";
     // (Take back last: the row is aligned to the right, and it's where it was as Send again comes beside it, under a finger
     //  that's down on it too)
-    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([["Send again", doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([[doubt.going ? GOING : "Send again", doubt.going ? () => {} : doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = words;
       b.onclick = un.resend ? (ev) => { if (ev.isTrusted) f(); } : f;
+      // (still there, and it keeps the focus: a second press must not come to Take back)
+      if (words === GOING) b.setAttribute("aria-disabled", "true");
       // (a key held down presses it once: the focus goes on to the next message's)
       b.onkeydown = (ev) => { if (ev.repeat) ev.preventDefault(); };
       row.append(b);
