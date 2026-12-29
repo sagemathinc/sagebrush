@@ -23,7 +23,9 @@ const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) fai
 const src = readFileSync(new URL("../share-client/view.ts", import.meta.url), "utf8");
 const cut = (from, to) => { const i = src.indexOf(from), j = src.indexOf(to, i); if (i < 0 || j < i) throw new Error(`view.ts: ${from} not found`); return src.slice(i, j); };
 const T = new Bun.Transpiler({ loader: "ts" });
-const code = T.transformSync(cut("  const fetchChecked = ", "  // (what a reader writes") + "\nreturn CopyStore;");
+// (the marks of results older than their code, which are kept beside a copy: web/gh/test-gh-page.mjs)
+const MARKS = "const codeMark = String, oldResults = () => ({}), rememberOld = () => {};\n";
+const code = MARKS + "const nb = null;\n" + T.transformSync(cut("  const fetchChecked = ", "  // (what a reader writes") + "\nreturn CopyStore;");
 const folderOf = new Function(T.transformSync(cut("const folderOf = ", "\n\nasync function main()") + "\nreturn folderOf;"))();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const sha = async (text) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
@@ -178,13 +180,14 @@ for (const when of ["fetch", "read"]) {
 }
 // ---- before the notebook makes way for something else
 {
-  const page = T.transformSync(cut("  const fetchChecked = ", "  // (what a reader writes") + "\n  let copying;\n" + cut("  mineBtn.onclick = async () => {", "  // (a notebook published with") + "\nreturn { CopyStore, mayLeave, stayed, use: (s) => { store = s; } };");
+  const page = MARKS + T.transformSync(cut("  const fetchChecked = ", "  // (what a reader writes") + "\n  let copying;\n" + cut("  mineBtn.onclick = async () => {", "  // (a notebook published with") + "\nreturn { CopyStore, mayLeave, stayed, use: (s) => { store = s; } };");
   /** A page with one notebook open. `refused`: why its files don't open; `answers`: to each question, in order. */
   const opened = (o = {}) => {
     const p = { asked: [], went: [], text: "the book's", lastSaved: "the book's", refused: "signed out", status: { textContent: "" }, stat: async () => undefined, saves: null, copies: {}, ...o };
     const queue = []; // (what the notebook has sent to its store)
     const nb = {
       snapshot: () => doc(p.text),
+      cells: () => [],
       flush() { if (p.text !== p.lastSaved) { p.lastSaved = p.text; queue.push(p.store.save(doc(p.text))); } },
       async saved() { nb.flush(); await Promise.all(queue); },
     };

@@ -7,7 +7,7 @@
 // attachments (attachment:name), as in Jupyter.
 import { decodeHTMLAttribute } from "entities/decode";
 import type { PixelBudget } from "./image-size";
-import { del, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
+import { del, emStrong, lheading, newLexer, sealed, underlinedRule } from "./markdown-lexer";
 import { masked } from "./markdown-scan";
 import { Marked, Tokenizer, type Token, type Tokens } from "marked";
 import { cocalcBlobMarkup, cocalcBlobSrc, isCocalcBlob, markdownLink, remotePicture, safeHtml, safeImage } from "./safe-html";
@@ -172,7 +172,6 @@ export function render(src: string, opts: Options = {}): string {
         const text = trimAscii(marks.open(underlinedRule(this).exec(src)![1]!));
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
-      del,
       ...(opts.html !== "typed" ? {} : {
         // (a block of HTML: a paragraph, as its Markdown and its pictures are the person's too)
         html: () => undefined,
@@ -265,6 +264,8 @@ export function render(src: string, opts: Options = {}): string {
       },
     },
   });
+  // (as they are: a method given to `use` is called through one of Marked's, which takes room on the stack at each level)
+  Object.assign(md.defaults.tokenizer!, { del, emStrong });
   // (a list item's text is a paragraph's; all other text is left to the renderer above)
   md.use({ renderer: { text(t: Tokens.Text | Tokens.Escape) { return math && "tokens" in t && t.tokens ? math.paragraph(this.parser.parseInline(t.tokens), false) : false; } } });
   if (opts.myst) {
