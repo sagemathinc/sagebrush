@@ -123,6 +123,7 @@
     for (const id of ["side-agents", "side-files"]) if (get(`sb-side-${id}`) === "0") { $(`#${id}`).classList.remove("open"); $(`#${id} .sec-h`).setAttribute("aria-expanded", "false"); }
     const high = pos("sb-side-agents-h");
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
+    $("#new-project").hidden = known.size > 0;
     // (there for everybody, every host's: page/board.ts, page/memory.ts)
     $("#side-board").hidden = $("#side-memory").hidden = $("#side-marks").hidden = false;
     // (Home as the page will have it: the 3D view's two buttons where the build says this site has it (web/build.ts), but
@@ -258,6 +259,7 @@
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
     else if (b) F.asked = { id: b.id };
+    else if (e.target.id === "new-project" && !e.target.onclick) F.asked = { id: e.target.id };
     if (!row && b?.id !== "new") return;
     // (a new chat asked for is made whatever is clicked after it, for the words typed in it)
     if (!row) F.news = true;

@@ -1824,7 +1824,9 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
     // (over the list, which stays where it is)
     document.body.append(menu);
     const w = Math.min(Math.max(r.width, 240), innerWidth - 8);
-    Object.assign(menu.style, { position: "fixed", zIndex: "60", margin: "0", width: `${w}px`, left: `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px`, top: `${Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6))}px` });
+    Object.assign(menu.style, { position: "fixed", zIndex: "60", margin: "0", width: `${w}px`, left: `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px` });
+    // Measure after setting the width, as a computer's name may wrap.
+    menu.style.top = `${Math.max(4, Math.min(r.bottom + 4, innerHeight - menu.offsetHeight - 6))}px`;
   }
   if (unknown) {
     const told = () => {

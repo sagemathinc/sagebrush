@@ -14,6 +14,20 @@ await rig("agents-agent-order", async (K) => {
   const works = async (H, id) => { await sleep(5); H.chats.send(id, { id: `w${++n}`, text: "Go on" }); await until(() => H.chats.list().find((x) => x.id === id)?.running !== true); };
   for (const x of [d, c, b, a]) await works(H1, x);
   await K.pair(H1); await K.pair(H2);
+  // The last choice must be reachable even if the menu is taller than the window.
+  for (const height of [300, 220]) {
+    await K.size(1280, height); await K.press("#new");
+    const fits = await P.ev(`(() => {
+      const menu = document.querySelector(".new-menu"), last = menu.querySelector("button:last-child");
+      last.scrollIntoView({ block: "nearest" });
+      const r = last.getBoundingClientRect(), m = menu.getBoundingClientRect();
+      return m.top >= 0 && m.bottom <= innerHeight && r.bottom <= m.bottom && r.top >= m.top &&
+        last.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) &&
+        (menu.scrollHeight <= menu.clientHeight || getComputedStyle(menu).overflowY === "auto");
+    })()`);
+    ok(fits && !(await P.ev(`!!document.querySelector("#new-project")?.checkVisibility()`)), `AO-short-${height}: with two computers, the last New chat choice is in reach and New project is only in the menu`);
+    await K.press("#new");
+  }
   await K.size(1280, 1400);
   // (the empty chat the page began with, shown once and left: it goes)
   /** The empty chats the page began with go. */
@@ -210,4 +224,38 @@ await rig("agents-agent-order", async (K) => {
   for (const H of [H1, H2]) { await sort(K.sec(`host:${K.idOf(H)}`)); await away(); await sleep(400); }
   const slow = parts.every((x, i) => kept(H1, x) === was[i]); await P.ev(`(window.busy = false, true)`);
   ok(slow && await until(() => [H1, H2].every((H) => parts.every((x, i) => kept(H, x) !== was[i])), 8000), "AO-both: two parts sorted while this browser was slow to write: both reach every computer", [slow, was, parts.map((x) => kept(H2, x))]);
+
+  // A browser without a paired computer starts a chat in one press. There is no heading for its Sort menu.
+  const local = await K.another(), tab = local.P;
+  await local.size(1280, 900);
+  await tab.navigate(`${local.origin}/agents/?ui=next&speed=20&chat`);
+  await tab.until(`!!document.querySelector("#threads .thread.on[data-thread]")`);
+  const offer = await tab.ev(`document.querySelector("#new + #new-project")?.checkVisibility() && document.querySelector("#new-project").textContent.includes("New project")`);
+  for (const title of ["Older", "Newer"]) {
+    if (title === "Newer") {
+      await local.press("#new");
+      await tab.until(`document.querySelector("#threads .thread.on .tname")?.textContent === "New chat"`);
+    }
+    await local.press("#threads .thread.on + .thread-more"); await local.item("Rename");
+    await tab.until(`!!document.querySelector("input.trename")`);
+    await tab.send("Input.insertText", { text: title });
+    await tab.ev(`(document.querySelector("input.trename").blur(), true)`);
+    await tab.until(`document.querySelector("#threads .thread.on .tname")?.textContent === ${js(title)}`);
+  }
+  const namesHere = `[...document.querySelectorAll("#threads .tname")].map((e) => e.textContent).join()`;
+  await tab.until(`${namesHere} === "Newer,Older"`);
+  await local.press("#threads .trow:last-child .thread-more"); await local.item("Move up");
+  await tab.until(`${namesHere} === "Older,Newer"`);
+  await local.press("#threads .trow:first-child .thread-more");
+  const reset = await tab.ev(`[...document.querySelectorAll(".tmenu button")].some((b) => b.textContent === "Sort by newest")`);
+  if (reset) await local.item("Sort by newest");
+  else await local.press("#threads .thread.on");
+  ok(reset && await local.seen(`${namesHere} === "Newer,Older"`), "AO-local: after Move up without a heading, Sort by newest on a chat restores the order", await local.list());
+  if (offer) {
+    await local.press("#new-project");
+    await tab.until(`!!document.querySelector("dialog.project-dlg[open] input")`);
+    await tab.send("Input.insertText", { text: "First project" });
+    await local.press("dialog.project-dlg[open] .row .primary");
+  }
+  ok(offer && await local.has("First project", []), "AO-project: New project is offered on the first visit, and makes a project without a paired computer", await local.list());
 });
