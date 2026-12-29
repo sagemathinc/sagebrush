@@ -78,6 +78,8 @@ export interface SessionHost {
   remote?(t: Thread): RemoteChat | null;
   /** what other tabs of this browser run now, where they share the kept chats: their turns' ids, and their chats' */
   elsewhere?(): ReadonlySet<string>;
+  /** a turn of this browser's whose page ended without a word, as one the browser ended itself */
+  cutOff?(turn_id: string): boolean;
   /** an event was applied to a thread (the page draws it, opens an artifact, ...); `replayed`: it came from the agent's
    *  log after a reconnect, not live (the page records it but doesn't move the pane for it) */
   emitted(thread: Thread, d: Draft, replayed?: boolean): void;
@@ -248,7 +250,7 @@ export class ChatSession {
       // (one the page ran itself ended with the page, and no agent's log will say otherwise)
       const resumes = r.agent && !r.here && t.agent_instance;
       // (a page's word: a tab that ran it may yet say how it ended)
-      if (!resumes || this.host.inPage?.(t)) { r.left = true; r.v = (r.v ?? 0) + 1; }
+      if (!resumes || this.host.inPage?.(t)) { r.left = true; if (this.host.cutOff?.(r.turn_id)) r.cutOff = true; r.v = (r.v ?? 0) + 1; }
       if (resumes && !r.left) this.setAway(t, r);
       else this.emit(t, r.turn_id, { type: "turn_finished", outcome: "interrupted" });
     }
@@ -269,13 +271,16 @@ export class ChatSession {
   /** Look at a thread another tab runs a turn in again in a while, as if that tab had written: it may be gone. */
   private look(t: Thread) {
     this.theirs.add(t.id);
-    this.lookAgain ??= setTimeout(() => {
-      this.lookAgain = undefined;
-      const ids = [...this.theirs];
-      this.theirs.clear();
-      this.merged(ids);
-      this.host.changed(true);
-    }, ELSEWHERE_MS);
+    this.lookAgain ??= setTimeout(() => this.lookNow(), ELSEWHERE_MS);
+  }
+  /** Look at them now: a tab is known to be gone. */
+  lookNow() {
+    clearTimeout(this.lookAgain);
+    this.lookAgain = undefined;
+    const ids = [...this.theirs];
+    this.theirs.clear();
+    this.merged(ids);
+    this.host.changed(true);
   }
 
   /** The chat's agent is another now (the person chose one that runs in this page, or stopped using it): what they wrote

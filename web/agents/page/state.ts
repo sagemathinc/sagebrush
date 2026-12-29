@@ -51,7 +51,8 @@ type LinuxAgents = {
   release?(): void;
   running?(): string[];
   leave?(): Promise<boolean>;
-  openTerminal?(): void;
+  openTerminal(): void;
+  giveUp(chat: string): void;
 };
 export let linuxClaude: LinuxAgents | null = null;
 // (an agent that runs in this page for some chats (the next UI's open models, page/open-models.ts): a chat it has goes
