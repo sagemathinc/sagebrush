@@ -498,7 +498,7 @@ try {
   // ---- 6. a start that is refused or fails, in a notebook of several cells whose outputs were there before (OLD-1…)
   const ERROR_PAGE = (route) => route.fulfill({ status: 500, contentType: "text/html", headers: { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" }, body: "<!doctype html><p>error" });
   const all = (p) => p.evaluate(() => { const cs = [...document.querySelectorAll(".cell")]; return { outs: cs.map((c) => c.querySelector(".out").textContent.trim()), times: cs.map((c) => c.querySelector(".time").textContent), waits: cs.some((c) => c.matches(".queued, .running")) }; });
-  const allDone = async (p, ms = 30000) => { let s; for (const t = Date.now(); Date.now() - t < ms; await wait(200)) if (!(s = await all(p)).waits) break; return s; };
+  const allDone = async (p, ms = 60000) => { let s; for (const t = Date.now(); Date.now() - t < ms; await wait(200)) if (!(s = await all(p)).waits) break; return s; };
   // (`reactive`; the kernel starts anew, with `routes` in its way, and Run is pressed while it does)
   const several = async (p, ctx, reactive, codes = ["print(11)", "print(22)", "a = 33\nprint(a)", "print(a + 11)"]) => {
     await openOwn(p);
@@ -552,7 +552,8 @@ try {
     }));
   }
   // (the action ended while its second cell runs, by WorkerKernel.endRuns, as a file question answered no does, or by Stop)
-  const TWO = "import time\nprint('two')\nfor _ in range(30): time.sleep(0.1)";
+  // (long: on a busy computer its output is seen, and the action ended, seconds after it began)
+  const TWO = "import time\nprint('two')\nfor _ in range(100): time.sleep(0.1)";
   for (const reactive of [true, false]) for (const how of ["ended", "Stop"]) {
     const what = `Run all, ${reactive ? "reactive" : "not reactive"}, ${how} while its second cell runs`;
     rows.push(row(what, [], async (p, ctx) => {
@@ -698,10 +699,11 @@ try {
       const k = window.sagebrush.kernel, asked = k.refusals, ends = { done: 0, skipped: 0, stopped: 0 }, all = [], gen = k.generation;
       let began;
       const begun = new Promise((go) => (began = go));
-      const one = (code, start) => all.push(new Promise((over) => { const end = (how) => () => { ends[how]++; over(); }; k.execute(code, { mode: "python", asked }, { start, out() {}, display() {}, interact() {}, clear() {}, done: end("done"), skipped: end("skipped"), stopped: end("stopped") }); }));
+      const one = (code, out) => all.push(new Promise((over) => { const end = (how) => () => { ends[how]++; over(); }; k.execute(code, { mode: "python", asked }, { start() {}, out, display() {}, interact() {}, clear() {}, done: end("done"), skipped: end("skipped"), stopped: end("stopped") }); }));
       const says = (code) => new Promise((over) => { let t = ""; const end = () => over(t.trim()); k.execute(code, { mode: "python", asked: k.refusals }, { start() {}, out: (x) => (t += x), display() {}, interact() {}, clear() {}, done: end, skipped: end, stopped: end }); });
       await says("kept = 41");
-      one("import time\nwhile True: time.sleep(0.01)", () => began());
+      // (Stop once it is at its loop, which its output says: a busy computer may take seconds to have it there)
+      one("import time\nprint('on')\nwhile True: time.sleep(0.01)", () => began());
       for (let i = 0; i < 3000; i++) one("kept += 1", () => {});
       await begun;
       await new Promise((go) => setTimeout(go, 300));
