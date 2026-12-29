@@ -142,7 +142,7 @@ try {
     // (the link to the host's window, with something typed: it's there when this one is opened again; Cancel lets it go)
     const typed = () => ev(`[${box("Name for messages")}.value, ${box("Tags")}.value].join("|")`), hosts = async () => { await ev(`(${dlg}.querySelector(".hn-all button").click(), true)`); await seen(`!!document.querySelector("dialog.host-page-dlg[open]")`); await ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`); };
     await fill("Name for messages", "drafter"); await fill("Tags", "ideas"); await hosts(); await open();
-    ok("HM-names-typed", (await typed()) === "drafter|ideas" && await ev(`/isn't saved yet/.test(${dlg}.innerText)`) && !mine(), "typed, then the link to the host's own window: there when it's opened again, and said not to be saved", await typed());
+    ok("HM-names-typed", (await typed()) === "drafter|ideas" && await ev(`/isn't saved yet/.test(${dlg}.innerText)`) && mine()?.handle === "the-first-chat" && !mine().tags.length, "typed, then the link to the host's own window: there when it's opened again, and said not to be saved", await typed());
     await ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(), true)`); await open();
     ok("HM-names-let-go", (await typed()) === "the-first-chat|", "…Cancel lets it go", await typed());
     await fill("Name for messages", "builder"); await fill("Tags", "Paper, #data data"); await save();
@@ -156,6 +156,12 @@ try {
     ok("HM-names-renamed", await closed() && mine()?.handle === "editor" && mine().tags.join() === "paper,data", "another name: saved, the tags as they were", mine());
     await open(); await fill("Name for messages", ""); await save();
     ok("HM-names-made", await closed() && mine()?.handle === "the-first-chat", "its name taken away: the one its host makes from its title", mine());
+    // (a host from before names could change: it doesn't say that one can)
+    { const call = VerbTable.prototype.call;
+      VerbTable.prototype.call = async function (name, ...a) { const r = await call.call(this, name, ...a); if (name === "messages.list" && r.result) delete r.result.rename; return r; };
+      await open(); const locked = await ev(`${box("Name for messages")}.disabled && !${box("Tags")}.disabled`); await fill("Tags", "paper"); await save();
+      ok("HM-names-older", locked && await closed() && mine()?.handle === "the-first-chat" && mine().tags.join() === "paper", "on a host whose names don't change: the name can't be typed over, the tags can", [locked, mine()]);
+      VerbTable.prototype.call = call; }
     await open();
     await fill("Tags", ""); await save();
     ok("HM-names-none", await closed() && !mine().tags.length, "no tag any more", mine());

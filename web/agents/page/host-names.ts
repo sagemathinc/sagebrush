@@ -36,18 +36,21 @@ async function names(A: Has, chat: string) {
   d.showModal();
   const m = await h.call("messages.list", {});
   if (!d.isConnected) return;
-  const now = m.result as { agents?: unknown } | undefined;
+  const now = m.result as { agents?: unknown; rename?: unknown } | undefined;
   if (!now) { note.textContent = `Not read from ${host}: ${why(m)}.`; return; }
   const mine = (Array.isArray(now.agents) ? now.agents : []).find((a: { conversation?: unknown } | null) => a?.conversation === chat) as { handle?: unknown; tags?: unknown } | undefined;
   const had = typeof mine?.handle === "string" ? mine.handle : "", tagged = list(mine?.tags);
   handle.value = had; tags.value = tagged.join(", "); shown = [handle.value, tags.value].join("\n");
   const was = typed.get(chat);
   typed.delete(chat);
-  if (was) { handle.value = was.name; tags.value = was.tags; note.textContent = "What you typed here before isn't saved yet."; }
-  handle.disabled = tags.disabled = ok.disabled = false;
+  // (on a host from before names could change, one that's given is the chat's for good)
+  const fixed = !!had && now.rename !== true;
+  if (was) { if (!fixed) handle.value = was.name; tags.value = was.tags; note.textContent = "What you typed here before isn't saved yet."; }
+  tags.disabled = ok.disabled = false;
+  handle.disabled = fixed; handle.title = fixed ? "This name never changes on this host's version" : ""; handle.style.opacity = fixed ? ".55" : "";
   (had ? tags : handle).focus();
   ok.onclick = async () => {
-    const name = handle.value.trim(), renamed = name.replace(/^@/, "").toLowerCase() !== had, want = tagsOf(tags.value);
+    const name = handle.value.trim(), renamed = !fixed && name.replace(/^@/, "").toLowerCase() !== had, want = tagsOf(tags.value);
     if (renamed || want.join() !== tagged.join()) {
       ok.disabled = true; note.textContent = "";
       const r = await h.call("messages.set", { conversation: chat, ...(renamed ? { handle: name } : {}), tags: want });
