@@ -33,16 +33,6 @@
   "owner": "number fields",
   "reason": "n() of an irrational element of a number field; not available yet"
  },
- "lib/_sage_nf_more.py :: _embedded_eq :: raise NotImplementedError(\"comparing elements of %r and %r is not available in sagebrush yet\" % (x._K, y._K)) #0": {
-  "class": "coverage",
-  "owner": "number fields",
-  "reason": "equality of irrational elements of two embedded fields that are neither quadratic nor cyclotomic; not available yet"
- },
- "lib/_sage_nf_more.py :: _embedded_value_eq :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "number fields",
-  "reason": "an element without a form in radicals beside a constant of SR: compared as algebraic numbers instead"
- },
  "lib/_sage_nf_more.py :: _expression_order :: elif k.denominator == 2 and b._s.startswith(\"n\") and max(abs(_F(b.pyobject()).numerator), _F(b.pyobject()).denominator) <= _MAX_EXPRESSION_ORDER ** 2: #0": {
   "class": "none",
   "owner": "number fields",

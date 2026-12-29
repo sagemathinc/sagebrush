@@ -183,7 +183,7 @@ function recent(messages: Message[], chars: number): Message[] {
 export const CUT_MAX = 3;
 
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string, retryAt?: number) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
   // (noReasoning: a provider refused the reasoning setting: this turn's other requests go without it too)
   let took = 0, noReasoning = false;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -195,7 +195,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     const headers = new Headers(init?.headers);
     for (const k of [...headers.keys()]) if (/^x-stainless/i.test(k)) headers.delete(k);
     init = { ...init, headers };
-    const fail = (e: Error): never => { said(e.message); throw e; };
+    let retryAt: number | undefined;
+    const fail = (e: Error): never => { said(e.message, retryAt); throw e; };
     const askedRoom = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
     let original = 0, trimmed = false, small = false, last = false;
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
@@ -240,6 +241,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
       if (attempts < MAX_ATTEMPTS && afford > 0 && afford < askedRoom()) { original = afford; setRoom(afford); continue; }
       const after = retryAfterMs(r.headers.get("retry-after"));
+      // A delay too long to wait inside this turn still applies to the host's next automatic try.
+      retryAt = after === null ? undefined : Math.ceil(Date.now() + after);
       // (the credit is set aside for requests that run beside this one, or have just run: a passing state, whatever else
       //  the words say. The longest reply is set aside while a request runs: several at once ask for less each, after the wait)
       if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && /in[- ]flight/i.test(msg)))) {
@@ -326,7 +329,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 }
 
 /** How a run's model is called: pi-ai's Model, how a turn streams, and the last request's failure in our words. */
-export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void; /** what the last request cost the person, if OpenRouter said */ searches?: number; charged?: number };
+export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; retryAt?: number; onWeb?: (w: WebUse) => void; webTurn(): void; /** what the last request cost the person, if OpenRouter said */ searches?: number; charged?: number };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
 export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; /** the conversation's name for OpenRouter, which then keeps to one provider for it: another has none of it in its cache, and reads it all again at the full price */ session?: string; history?: History; /** its reasoning setting was refused, and left out */ plain?: () => void; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
@@ -339,12 +342,12 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   const api = openAICompletionsApi();
   let last: string | null = null, turnSearches = 0;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
-  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {}, o.plain,
+  const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m, at) => { last = m; spec.retryAt = at; }, o.history ?? {}, o.plain,
     (body) => { const web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null; return isOR ? (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); } : web; });
   const spec: PiSpec = {
     model, failure: () => last, webTurn: () => { turnSearches = 0; },
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => {
-      last = null; spec.searches = spec.charged = undefined;
+      last = null; spec.searches = spec.charged = undefined; delete spec.retryAt;
       return api.streamSimple(m, ctx, {
         ...opts, ...(isOR && o.session ? { sessionId: o.session } : {}), apiKey: o.key() || "none", temperature, maxTokens: o.caps?.maxTokens ?? maxTokens, maxRetries: 0, fetch: f, identity: null as any,
         onPayload: (p: any) => ({

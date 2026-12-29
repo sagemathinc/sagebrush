@@ -204,6 +204,7 @@
   .new-menu button { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 8px 12px; cursor: pointer; }
   .new-menu .new-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; padding: 9px 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; } .new-menu .new-name input { min-width: 0; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; }
   .new-menu button:hover, .new-menu button:focus { background: light-dark(rgba(0,0,0,.05), rgba(255,255,255,.0675)); outline: none; }
+  @media (pointer: coarse) { .new-menu button { min-height: 44px; justify-content: center; align-content: center; } }
   .new-menu button:disabled { color: var(--muted); cursor: default; background: transparent; }
   .new-menu button span { font-size: 12px; color: var(--muted); }
   /* (a computer's: its whole name, and under it how it is now and what can be done there) */
@@ -286,6 +287,9 @@
   .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
   .clq-row button:disabled { opacity: .5; } .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: light-dark(#fff, #10140f); }
   .thread .tend { display: flex; flex: none; width: 7px; margin-left: auto; } .thread .tplace + .tend { margin-left: 0; }
+  /* (how one's last turn ended, if not well: on its row, and how many so in a closed section) */
+  .thread .tstop, #threads .thost .tstop { background: var(--bad); } #threads .tplace.tstopped { color: var(--bad); }
+  .thread .tstop.off, #threads .thost .tstop.off { background: var(--muted); } #threads .tplace.tstopped.off { color: var(--muted); }
   .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }
@@ -1076,6 +1080,15 @@
   #home-side { display: none; position: fixed; top: 8px; left: 8px; z-index: 12; }
   body.file-main.home-empty.side-hidden #home-side, body.file-main.home-empty.side-collapsed #home-side { display: inline-grid; }
   @media (max-width: 900px) { body.file-main #pane-side, body.file-main.home-empty #home-side { display: inline-grid; } }
+  /* (New chat, wherever the chat list isn't in sight: under a finger 44 px, over the room around it, so its row is no taller) */
+  .new-top, .top button.new-top { display: none; place-items: center; flex: none; box-sizing: border-box; width: 36px; height: 36px; min-width: 0; min-height: 0; margin: -4px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .new-top > span { display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); pointer-events: none; } .new-top svg { width: 16px; height: 16px; }
+  .new-top:hover > span { background: light-dark(rgba(0, 0, 0, .07), rgba(255,255,255,.0945)); } .new-top:focus-visible { outline: none; } .new-top:focus-visible > span { outline: 2px solid var(--accent2); outline-offset: 1px; }
+  @media (pointer: coarse) { body.ui-next .new-top, body.ui-next .top button.new-top { width: 44px; height: 44px; min-width: 44px; min-height: 44px; } .new-top > span { width: 34px; height: 34px; } .new-top svg { width: 18px; height: 18px; } }
+  #home > .new-top { position: fixed; top: 8px; right: 12px; z-index: 12; }
+  body.ui-next:is(.side-hidden, .side-collapsed) :is(.new-top, .top button.new-top) { display: inline-grid; }
+  @media (max-width: 900px) { body.ui-next .new-top, body.ui-next .top button.new-top { display: inline-grid; } }
+  @media (max-width: 340px) { .pane-head > .new-top.new-top.new-top { display: none; } } /* (the open file's tab needs the room) */
   /* (a narrow window's chat list, asked for in Home: over the file, which fills the window) */
   /* (over a file that covers the window, beside a chat too: Settings' search opens the list from there) */
   @media (max-width: 900px) { body:is(.file-main, .has-artifact).nav-open nav.side { z-index: 21; } }
@@ -1491,10 +1504,10 @@
   @media (max-width: 340px) { .pane-head { gap: 0; padding-inline: 4px; } .pane-head .mark-b { width: 28px; } }
   /* (a phone's header: what the chat runs on with its ✕ on one row, the buttons on the next, whatever the name's length) */
   @media (max-width: 480px) {
-    body.ui-next .top #who { order: 1; flex: 1 1 calc(100% - 110px); } body.ui-next:not(.has-artifact) .top #chat-close { order: 2; margin-left: 0; }
+    body.ui-next .top #who { order: 1; flex: 1 1 calc(100% - 156px); } body.ui-next:not(.has-artifact) .top :is(#new-top, #chat-close) { order: 2; } body.ui-next:not(.has-artifact) .top #chat-close { margin-left: 0; }
     /* (a name longer than its row ends before the arrow, not under it) */
     body.ui-next .top #who { display: block; text-align: left; } body.ui-next .top #who .conn { display: inline-block; vertical-align: middle; margin-right: 8px; }
-    body.ui-next .top > :not(#menu, #who, #who-info, #chat-close, .vh, .wordmark, .spacer) { order: 3; }
+    body.ui-next .top > :not(#menu, #who, #who-info, #new-top, #chat-close, .vh, .wordmark, .spacer) { order: 3; }
     body.ui-next .top .top-actions { flex-wrap: nowrap; min-width: 0; gap: 4px; } body.ui-next .top .top-tools { gap: 4px !important; } body.ui-next .top .mark-chat { width: 24px; }
   }
   /* (the header's buttons keep their room, never over each other: the name gives way) */
@@ -1564,6 +1577,8 @@
         <button id="arts-top" class="link" type="button" hidden title="Everything this chat has made or opened"></button>
       </span>
       <span id="who-status" class="vh" role="status"></span>
+      <!-- (New chat, where the chat list isn't beside the chat: page.ts) -->
+      <button class="new-top" id="new-top" type="button" title="New chat" aria-label="New chat"><span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></button>
       <!-- (the next UI: the chat's own ✕, as the files pane has one: shown only while no pane is open beside the chat (the
            pane's ✕ is the one then); it leaves the chat as the brand does, for Home) -->
       <button class="icon" id="chat-close" type="button" title="Close this chat (back to Home)" aria-label="Close this chat">✕</button>
@@ -1638,6 +1653,7 @@
   <section id="marks-page" aria-label="Bookmarks"></section>
   <section id="home" data-3d aria-label="Home">
     <button id="home-side" class="sb-side-toggle" type="button" aria-controls="chats"></button>
+    <button class="new-top" id="home-new" type="button" title="New chat" aria-label="New chat"><span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></button>
     <h2><span>Sagebrush</span> · Math ecosystems, rewritten to run anywhere</h2>
     <p class="ltag">A lightweight, open-source rewrite of the most-used parts of Python, LaTeX, Magma, MATLAB, R and Mathematica-style symbolic math, with research mathematics at its core. Built for AI agents and the people they work with.</p>
     <nav class="links" aria-label="Site"><a href="/blog/">Blog</a><a href="/articles/">How it is built</a><a href="https://github.com/sagemathinc/sagebrush">Source on GitHub</a><a href="/llms.txt">llms.txt (for agents)</a></nav>
