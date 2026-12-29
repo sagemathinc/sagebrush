@@ -145,7 +145,7 @@ try {
   let t2; for (let i = 0; i < 20 && (t2 = await tex()).bar < 90; i++) await sleep(50);
   ok("ST-tex-now", !(await dark()) && t2.bar > 200 && t2.source > 200 && t2.words < 90, "Light: the page and the LaTeX editor in it, at once", t2);
 
-  // ---- the terminal's own look: as it was till now, or as the page's
+  // ---- the terminal follows the page by default and can have its own colours
   const term = `document.querySelector("#host-term")`;
   await shut();
   await press(".top [aria-label*=erminal], .top [title*=erminal], .top [title*=hell]");
@@ -153,10 +153,13 @@ try {
   const light = () => ev(`${term}.classList.contains("light")`);
   const t0 = await light();
   await press("#side-settings");
+  const follows = await ev(`document.querySelector('${SET} [aria-label="Terminal"] input:checked').value === "page"`);
+  await choose("Terminal", "dark");
+  const ownDark = !(await light());
   await choose("Terminal", "page");
   const t3 = await light();
   await choose("Appearance", "dark");
-  ok("ST-term", !t0 && t3 && !(await light()), "a terminal, dark on its own; As the page: light with it, and dark with it", [t0, t3, await light()]);
+  ok("ST-term", t0 && follows && ownDark && t3 && !(await light()), "the terminal follows the page by default, can go dark on its own and can follow the page again", { t0, follows, ownDark, t3, light: await light() });
 
   await full("sb-term-theme");
   await choose("Terminal", "light");

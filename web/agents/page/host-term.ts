@@ -46,15 +46,15 @@ const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => 
 /** The line icon of a terminal: a prompt. */
 const icon = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 16 16"); s.setAttribute("width", "15"); s.setAttribute("height", "15"); s.setAttribute("fill", "none"); s.setAttribute("stroke", "currentColor"); s.setAttribute("stroke-width", "1.5"); s.setAttribute("aria-hidden", "true"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", "M3 4.5 6.5 8 3 11.5M8.5 11.5H13"); s.append(p); return s; };
 
-/** The terminal's own look, light or dark, whatever the page's: dark until the person says otherwise, here or in Settings,
- *  where it can be the page's too (each colour is drawn at a readable contrast: xterm-view.ts). */
+/** The terminal follows the page until the person chooses Light or Dark here or in Settings.
+ *  xterm-view.ts draws each colour at a readable contrast. */
 const THEMES = {
   dark: { background: "#0e1116", foreground: "#e6edf3", cursor: "#e6edf3", selectionBackground: "#3b4a5f" },
   light: { background: "#fbfbf8", foreground: "#1f2328", cursor: "#1f2328", selectionBackground: "#c8d7ee", black: "#1f2328", brightBlack: "#57606a", white: "#6e7781", brightWhite: "#8c959f", yellow: "#9a6700", brightYellow: "#7d4e00" },
 };
 export type TermLook = "light" | "dark" | "page";
 let unsavedLook: TermLook | undefined;
-export const termLook = (): TermLook => { const l = unsavedLook ?? get(LOOK); return l === "light" || l === "page" ? l : "dark"; };
+export const termLook = (): TermLook => { const l = unsavedLook ?? get(LOOK); return l === "light" || l === "dark" ? l : "page"; };
 const look = (): keyof typeof THEMES => { const l = termLook(); return l === "page" ? (isDark() ? "dark" : "light") : l; };
 export const onTermLook = new Set<() => void>();
 const redress = () => { for (const f of onTermLook) f(); };
