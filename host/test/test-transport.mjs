@@ -342,15 +342,25 @@ console.log("stopped " + T.link.state);
 // ---- a client on this computer that reads nothing for a while
 {
   const C = await pair("cli");
-  const slow = async (n, size, ms) => {
-    const p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n, size, ms })], { stdout: "pipe", stderr: "inherit" });
+  const slow = async (n, size, ms, more = {}) => {
+    const p = Bun.spawn([process.execPath, join(import.meta.dir, "slow-reader.mjs"), JSON.stringify({ at: { ...at, hostKey: Buffer.from(at.hostKey).toString("base64") }, code: T.pairing().code, n, size, ms, ...more })], { stdout: "pipe", stderr: "inherit" });
     const other = (await C.client.call("chat.echo", { text: "beside it" })).result?.said; // (the others go on)
     return { ...JSON.parse(await new Response(p.stdout).text() || "{}"), other };
   };
   const a = await slow(40, 1e6, 1500);
   ok(a.whole === 40 && a.closed === null && a.other === "beside it", "40 MB for a client that stands still a while: all of it comes once it reads on, and the connection stays", a);
   const b = await slow(90, 1e6, 3000);
-  ok(b.whole < 90 && b.closed !== null && b.other === "beside it", "90 MB: more than waits for one: its connection is closed, and it's told so", b);
+  ok(b.whole < 90 && b.closed === 4413 && b.other === "beside it", "90 MB: more than waits for one: its connection is closed, and it's told so", b);
+  // (one that removes itself, and reads what it asked for only later: what was said before the end still comes, then the end)
+  const r = await slow(1, 12e6, 1200, { leaves: true });
+  ok(r.whole === 1 && r.removed === true && r.closed === 4403, "12 MB asked for, then its own device removed, and nothing read for a while: the answer comes, then the removal's, then 4403", r);
+  // (…and one that never reads on)
+  {
+    const open = T.connections(), dead = slow(1, 12e6, 9000, { leaves: true });
+    const came = await until(() => T.connections() > open, 5000), t0 = Date.now(), gone = await until(() => T.connections() <= open, 8000), took = Date.now() - t0;
+    ok(came && gone && took > 1000, "a removed device that reads nothing: its connection is ended after some seconds, not when it likes", { came: !!came, gone: !!gone, took });
+    await dead;
+  }
   // (one that goes while it stands still, with a call the host is still at: what waited for it goes too)
   const MB = async () => { for (let i = 0; i < 3; i++) { await sleep(50); Bun.gc(true); } return Math.round(process.memoryUsage().external / 1e6); };
   let free; gate = new Promise((r) => (free = r));

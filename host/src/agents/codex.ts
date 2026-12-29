@@ -417,10 +417,10 @@ export class CodexDriver {
     for (const [w, nth] of [[rl.primary, "five_hour"], [rl.secondary, "seven_day"]] as const) {
       if (!w || typeof w.usedPercent !== "number") continue;
       // (some plans have only a week, said first: it goes by its length, where that's said. One of another length is neither,
-      //  and goes by that)
+      //  and goes by that. An update may leave a window out, so each also says its place)
       const mins = w.windowDurationMins, type = typeof mins !== "number" ? nth : mins === 300 ? "five_hour" : mins === 10_080 ? "seven_day" : `minutes_${mins}`;
       const used = w.usedPercent / 100;
-      this.o.onRateLimit?.(account, { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type, utilization: Math.min(1, Math.max(0, used)), resetsAt: w.resetsAt });
+      this.o.onRateLimit?.(account, { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type, utilization: Math.min(1, Math.max(0, used)), resetsAt: w.resetsAt, place: nth, ...(typeof mins === "number" ? {} : { unsaid: true }) });
     }
   }
 
