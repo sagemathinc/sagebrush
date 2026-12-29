@@ -37,10 +37,10 @@ function style() {
   s.textContent = `
   #agent-opts:has(> .om-line) { gap: 0; }
   .om-line { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; max-width: 100%; min-width: 0; font-size: 12.5px; line-height: 1.7; color: var(--muted, #6b6a63); cursor: pointer; white-space: nowrap; padding: 0 6px; border-radius: 6px; }
-  .om-line:hover, .om-line:focus-visible { color: var(--ink, #24231f); background: rgba(0,0,0,.045); }
+  .om-line:hover, .om-line:focus-visible { color: var(--ink, #24231f); background: light-dark(rgba(0,0,0,.045), rgba(255,255,255,.0607)); }
   .om-line:focus-visible { outline: 2px solid var(--accent2, #4a6b49); outline-offset: 1px; }
   .om-line .om-l-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .om-line .om-l-warn { flex: none; margin-left: 8px; color: #a3530f; font-weight: 600; }
+  .om-line .om-l-warn { flex: none; margin-left: 8px; color: light-dark(#a3530f, #d99060); font-weight: 600; }
   .om-line .om-l-gear { flex: none; display: inline-flex; margin-left: 7px; }
   @media (max-width: 640px) { .om-line .om-l-where, .om-line .om-l-bit { display: none; } }
   .om-menu { position: fixed; z-index: 60; box-sizing: border-box; min-width: 240px; max-width: min(360px, calc(100vw - 16px)); overflow-y: auto; overscroll-behavior: contain; padding: 6px; background: var(--card, #fff); color: var(--ink, #24231f); border: 1px solid var(--line, #e3e0d6); border-radius: 12px; box-shadow: 0 8px 28px #0000002a; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -57,7 +57,7 @@ function style() {
   .om-set-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 10px 18px; }
   .om-set-head h2 { margin: 0; font-size: 16px; font-weight: 650; }
   .om-set-x { all: unset; cursor: pointer; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--muted, #6b6a63); font-size: 20px; line-height: 1; }
-  .om-set-x:hover, .om-set-x:focus-visible { background: rgba(0,0,0,.06); color: var(--ink, #24231f); }
+  .om-set-x:hover, .om-set-x:focus-visible { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink, #24231f); }
   .om-set-sec { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 2px 14px; padding: 11px 18px; border-top: 1px solid var(--line, #e3e0d6); }
   .om-set-sec:last-child { padding-bottom: 16px; }
   .om-set-sec h3 { margin: 0; padding-top: 5px; font-size: 13px; font-weight: 600; color: var(--muted, #6b6a63); }
@@ -71,7 +71,7 @@ function style() {
   .om-set-dlg label input { margin: 3px 0 0; flex: none; }
   .om-set-dlg p { margin: 0; }
   .om-set-dlg .om-keyinfo { font-size: inherit; color: inherit; }
-  .om-set-dlg .om-warn, .om-set-dlg .om-keyinfo.om-warn { color: #a3530f; }
+  .om-set-dlg .om-warn, .om-set-dlg .om-keyinfo.om-warn { color: light-dark(#a3530f, #d99060); }
   @media (max-width: 640px) {
     dialog.om-set-dlg { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 14px 14px 0 0; border-left: 0; border-right: 0; border-bottom: 0; }
     .om-set-sec { grid-template-columns: minmax(0, 1fr); }
@@ -175,7 +175,7 @@ export function lineMenu(at: () => HTMLElement | null, parts: MenuPart[], note: 
 }
 
 export type Section = { title: string; body: (Node | string)[]; cls?: string };
-/** The "Model settings" dialog, or another by its `title`: its sections, each a title and its controls (which apply at once); closed by Esc, a
+/** The "Model settings" dialog, and the page's own Settings (page/settings.ts): its sections, each a title and its controls (which apply at once); closed by Esc, a
  *  click outside it, × or Done, focus then back on the line, unless it's somewhere by then. */
 export function settingsDialog(sections: Section[], returnTo: () => HTMLElement | null, title = "Model settings"): HTMLDialogElement {
   style();
