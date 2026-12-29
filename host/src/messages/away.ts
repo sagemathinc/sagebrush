@@ -462,6 +462,8 @@ export function openAway(c: Core, others: Others | undefined) {
   return {
     /** Whether a host works with this one: by its id; or by whom an agent of its is called here. */
     works: (id: string | undefined, from: string) => id !== undefined ? isOther(id) : places().some((h) => h.id === from.split("@").at(-1) || h.names.includes(from.split("@").at(-1)!)),
+    /** what that host is called here now, by any name it goes by */
+    called: (name: string) => { const h = hostBy(name); return Array.isArray(h) ? undefined : h.place; },
     reachable, seek, unsure, send, sharing, receive, became, hostsChanged, retryCuts, placeNow, brought,
     /** connected to another host (again): who's there, and what's held for it goes */
     async met(id: string) {

@@ -539,6 +539,8 @@ export function openMessages(o: MessagesOptions) {
     meantAway: (conversation: string, handle: string, tag?: string) => { const mine = (entry(conversation)?.tags ?? []).filter((t) => tag === undefined || t === tag), l = (o.others?.list() ?? []).flatMap((h) => (st.away?.[h.id]?.some((e) => e.handle === handle && share(e.tags, mine)) ? [`${handle}@${away.placeNow(h.id) ?? h.id}`] : [])); return l.length === 1 ? l[0] : undefined; },
     /** …asked of those hosts now, where nobody asked lately */
     seekAway: away.seek,
+    /** …and one name for each host, whichever of its names was written */
+    hostCalled: away.called,
     held: () => { const kn = o.known?.() ?? []; return st.held.filter((x) => !x.there && !x.over).map((x) => { const { fromConversation: _f, toConversation: _t, sent: _s, went: _w, there: _th, place, host, ...m } = mask(x, kn); return { ...m, ...(host ? { to: `${m.to}@${away.placeNow(host) ?? place}` } : {}), text: m.text.slice(0, 200) }; }); },
     directory: () => Object.entries(st.agents).map(([conversation, e]) => ({ conversation, ...e })),
     handleOf: (conversation: string) => entry(conversation)?.handle,

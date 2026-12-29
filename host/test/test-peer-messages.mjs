@@ -124,6 +124,9 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
     ok(r3 === r2 && id(r1) === id(r2) && A.board.get(th).posts.filter((p) => p.text.includes("kelp")).length === 1, "…it's one post, and a call made again says the same", [r1, r2, r3]);
     const q = "@tests: the urchins are back.", u = await Promise.all([say(undefined, q), say(["sponge"], q), say(["sponge"], q)]);
     ok(had(tests, "the urchins") === 1 && had(reef, "the urchins") === 1 && u.every((x) => / @(sponge@big-server, @)?tests@big-server got it/.test(x)) && /sponge/.test(u[1]) && /sponge/.test(u[2]), "one that the text names isn't told twice by the next call, nor by three at once", u);
+    // (its host by that host's id in one place and by its name in the other: one agent)
+    const w1 = await say([`tests@${B.transport.keys.id}`], "@tests@big-server: mind the sea grass.");
+    ok(had(tests, "the sea grass") === 1 && (w1.match(/@tests@/g) ?? []).length === 1 && /@tests@big-server got it/.test(w1), "one agent there by two of its host's names: one message", w1);
     cfg(reef, "reef");
   }
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });

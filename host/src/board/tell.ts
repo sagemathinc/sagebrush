@@ -37,7 +37,7 @@ export const TELL_MAX = 10;
 
 export type Tell = ReturnType<typeof openTell>;
 export function openTell(o: {
-  dir: string; board: () => Board; messages: () => Pick<Messages, "sendOne" | "meant" | "meantAway" | "seekAway" | "handleOf" | "directory" | "agentsNamed" | "waits" | "brought" | "namesOf"> | null;
+  dir: string; board: () => Board; messages: () => Pick<Messages, "sendOne" | "meant" | "meantAway" | "seekAway" | "hostCalled" | "handleOf" | "directory" | "agentsNamed" | "waits" | "brought" | "namesOf"> | null;
   /** the scopes a conversation sees */
   scopesOf: (chat: string) => Set<string>;
   /** whether a conversation is still here, and whether it had a turn */
@@ -99,7 +99,7 @@ export function openTell(o: {
     const m = o.messages()!, [handle, host] = here(name).split("@");
     const c = host ? undefined : m.meant(chat, handle);
     if (c) return o.scopesOf(c).has(scope) ? { to: c, name: handle } : { why: `@${handle} isn't in the group this thread is for` };
-    const away = host ? name : m.meantAway(chat, handle, groupOf(scope));
+    const away = host ? `${handle}@${m.hostCalled(host) ?? host}` : m.meantAway(chat, handle, groupOf(scope));
     if (away) return { to: "", name: away };
     return m.agentsNamed(handle, "host").length ? { why: `@${handle} shares no tag with you, so you can't write to it: it finds this on the board if its scope has it` } : {};
   }
