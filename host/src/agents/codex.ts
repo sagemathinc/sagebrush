@@ -20,6 +20,7 @@ import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place 
 import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
+import { codexEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (what Codex says of a THREAD it doesn't have: only then is a new one started for the conversation; anything else not
@@ -422,7 +423,7 @@ export class CodexDriver {
     const before = this.last.get(chat);
     // (what the next turn waits for besides this one's end: Codex's answer to its interrupt)
     let hold: Promise<unknown> | null = null;
-    let mine: Proc | null = null, codexTurn: string | null = null, lastError: string | null = null, early: Msg[] = [], steering = 0, ended: { status: string; err?: string; limit?: boolean } | null = null;
+    let mine: Proc | null = null, codexTurn: string | null = null, lastError: string | null = null, early: Msg[] = [], steering = 0, fault: unknown = null, ended: { status: string; err?: string; limit?: boolean } | null = null;
     // (steers Codex refused, by the order they were sent, run next as one message)
     const followUps: { n: number; text: string; read?: () => void; peer: boolean }[] = [];
     // (a steer Codex took goes in with its next request: after a tool it ran, or as the person's message in its items)
@@ -437,7 +438,7 @@ export class CodexDriver {
       if (e) emit(e);
     };
 
-    const end = (outcome: string, message?: string, by?: Ended) => {
+    const end = (outcome: string, message?: string, by?: Ended, kind: EndKind = "program") => {
       if (st.ended) return;
       used(true);
       st.ended = true;
@@ -453,7 +454,7 @@ export class CodexDriver {
         if (bad) emit({ type: "turn_error", code: "persist", message: `Couldn't keep Codex's record of the conversation: ${bad}`.slice(0, 2000) });
       }
       if (outcome === "error" && st.out) emit(notSignedIn("codex", account.id));
-      else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000) });
+      else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000), kind });
       emit({ type: "turn_finished", outcome, ...(by ? { ended: by } : {}) });
       finishP(outcome);
     };
@@ -484,7 +485,7 @@ export class CodexDriver {
       if (me?.turn === hooks) { me.turn = null; me.asks.refuse(); }
       if (me?.stale && !me.turn && !me.claims) this.kill(me);
     };
-    const finish = (status: string, err?: string, limit = false, by?: Ended) => {
+    const finish = (status: string, err?: string, limit = false, by?: Ended, gone = false) => {
       if (st.ended) return;
       // (its process ends with it: the next one reads the sign-in anew)
       if (st.out && status === "failed" && mine && this.procs.get(chat) === mine) this.drop(chat);
@@ -494,7 +495,8 @@ export class CodexDriver {
       else {
         const words = err ?? lastError ?? "Codex's turn failed.";
         if (limit || sawFull || isLimitError({ message: words })) st.limited = true;
-        end("error", words, by);
+        const kind = gone ? "program" : codexEnd(fault);
+        end("error", words, by, kind === "unknown" && st.limited ? "limit" : kind);
       }
     };
     const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
@@ -502,7 +504,7 @@ export class CodexDriver {
     //  since: its process ends with this turn, and the next one reads the sign-in there is)
     const refused = () => { if (this.procs.get(chat) === mine) this.drop(chat); };
     const hooks: Hooks = {
-      end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by),
+      end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by, true),
       runsOn: () => {
         if (st.ended || !mine) return;
         const { model, effort } = runs(mine), e = { type: "turn_info", ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, s = JSON.stringify(e);
@@ -547,12 +549,12 @@ export class CodexDriver {
             toolFinished(it.id, ok, String(out ?? ""), it.exitCode === 137 || wasKilled(String(out ?? "")));
           }
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
-          lastError = String(pr.error.message);
+          lastError = String(pr.error.message); fault = pr.error;
           if (isLimitError(pr.error)) st.limited = true;
           if (pr.error.codexErrorInfo === "unauthorized") refused();
           st.out = isSignedOut(pr.error);
         } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
-          if (pr.turn.error) st.out = isSignedOut(pr.turn.error);
+          if (pr.turn.error) { st.out = isSignedOut(pr.turn.error); fault = pr.turn.error; }
           ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
           if (pr.turn.error?.codexErrorInfo === "unauthorized") refused();
           settle();
@@ -590,7 +592,7 @@ export class CodexDriver {
       hooks.runsOn();
       const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
       if (st.ended) return;
-      if (r.error) return finish("failed", String(r.error.message), isLimitError(r.error));
+      if (r.error) { fault = r.error; return finish("failed", String(r.error.message), isLimitError(r.error)); }
       codexTurn = r.result?.turn?.id ?? null;
       if (codexTurn) mine!.meter.turns.add(codexTurn);
       if (!codexTurn) return finish("failed", "Codex didn't start a turn");
