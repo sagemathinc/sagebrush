@@ -21,9 +21,14 @@ export type OpenModel = {
   open?: boolean;
   hf?: string;
   licence?: string | null;
-  /** settings: temperature, the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
+  /** settings: temperature (unset: the model's own while it thinks, else 0), the step cap (unset: DEFAULT_STEPS; 0: unlimited), tokens per step, its context (a model on
    *  this browser's GPU: unset is "auto", by the device) */
   temperature?: number;
+  /** how much it thinks before it answers (core-backends.ts levelsOf; unset: the browser's last choice, high at first) */
+  think?: string;
+  /** the chat's name for OpenRouter (random: it says nothing of the chat or the person), which keeps a named chat with one
+   *  provider, so what that has read already isn't paid for in full again */
+  chatName?: string;
   maxSteps?: number;
   maxTokens?: number;
   context?: number;
@@ -44,17 +49,22 @@ export type OpenModel = {
   /** whether the model takes native tool calls (OpenRouter's catalogue: supported_parameters "tools"); false: its turns
    *  get no server tools (web search) */
   tools?: boolean;
+  /** (an endpoint's) it takes pictures, as the person says */
+  sees?: boolean;
 };
 /** The chat's own model's transcript (Pi's: its tool calls and results), for its next turn: which model it is of, and
  *  how many "Context cleared" lines the chat had then (a clear since, or another model: not given, a handover instead).
  *  `turns`: the chat's answered turns it follows on from, and its own: one answered in another tab meanwhile isn't in it,
- *  so the chat's words are given instead. */
-export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[] };
+ *  so the chat's words are given instead. `saw`: the model could see pictures then: else it lacks the chat's recent ones, once it's said to. */
+export type OMSession = { model: string; clears: number; messages: AgentMessage[]; turns?: string[]; saw?: boolean };
 /** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
  *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
  *  folders before it; omBack, the files of those the person opened again since the line `at`. */
 export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] } };
 
+/** Whether it takes pictures: what OpenRouter's catalogue or, for their own endpoint, the person says; none on this browser's
+ *  GPU does. null: not known (chosen before that was kept, or by an id the catalogue doesn't have). */
+export const seesOf = (m: OpenModel): boolean | null => (m.provider === "webllm" ? false : m.provider === "endpoint" ? !!m.sees : m.caps?.sees ?? null);
 /** Where the model runs, in words: "OpenRouter", "this browser", an endpoint's host. */
 export function whereOf(m: OpenModel): string {
   if (m.provider === "openrouter") return "OpenRouter";
@@ -74,6 +84,14 @@ export const unbatch = (id: string) => id.replace(/:batch$/, "");
 export const batchOnly = (m: { id: string; endpoints?: unknown }) => isBatch(m.id) || (Array.isArray(m.endpoints) && m.endpoints.length > 0 && !m.endpoints.includes("/api/v1/chat/completions"));
 /** A chat's saved model as it can run: a ":batch" choice made its base model ("(batch)" out of its name). */
 export function normalizeSaved(m: OpenModel): boolean {
+  // (a choice kept from when no model was let think: `reasoning` said so. How it thinks isn't known: on or off, till the
+  //  catalogue says)
+  const old = m.caps as (Caps & { reasoning?: unknown; maxTokens?: number }) | undefined;
+  if (old && "reasoning" in old) {
+    m.caps = { json: old.json, stop: old.stop, think: { must: !!old.maxTokens, efforts: [] }, guess: true };
+    normalizeSaved(m);
+    return true;
+  }
   if (m.provider !== "openrouter" || !isBatch(m.model)) return false;
   m.model = unbatch(m.model); m.name = m.name.replace(/\s*\(batch\)\s*$/i, "");
   return true;

@@ -3514,6 +3514,7 @@ newBuiltinModule("os", (m) => {
   wrap("chdir", (p: any) => (chdir(pathStr(p)), null));
   wrap("listdir", (p: any = ".") => {
     const dir = at(pathStr(p === null ? "." : p));
+    fs.listed?.(dir);
     let names: string[] = fs.readdirSync(dir);
     // (a name that isn't UTF-8, which node gives as U+FFFD: its odd bytes as surrogates, os.fsdecode's, so that it names the file)
     if (!shimFs && names.some((n) => n.includes("\ufffd"))) {

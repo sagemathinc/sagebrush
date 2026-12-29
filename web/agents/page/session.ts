@@ -110,6 +110,7 @@ export const session = new ChatSession({
   demo: (prompt, emit, chat, opened, by, zone) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened, by, zone) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat, zone) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
   elsewhere: () => chatStore?.liveElsewhere() ?? new Set(),
+  cutOff: (turn) => !!chatStore?.cutOff.has(turn),
   opened: (chat) => (pageAgent?.has(chat) ? pageAgent.opened(chat) : undefined),
   sender: (chat) => (pageAgent?.has(chat) ? pageAgent.sender() : undefined),
   // (the /linux/ prototype: no scripted reply ever; a chat goes to Claude in browser or waits for it)
