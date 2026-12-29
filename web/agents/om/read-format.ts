@@ -37,6 +37,26 @@ export function reindent(json: string): string {
   return out;
 }
 
+/** JSON text without the space between its values, its own characters otherwise (reindent's other way round). */
+export function compact(json: string): string {
+  // (string by string: a pattern for a whole one gives up in Bun at some millions of characters)
+  let out = "", from = 0;
+  for (let i = 0; i < json.length; i++) {
+    if (json[i] === '"') { while (++i < json.length && json[i] !== '"') if (json[i] === "\\") i++; }
+    else if (/\s/.test(json[i])) { out += json.slice(from, i); from = i + 1; }
+  }
+  return out + json.slice(from);
+}
+/** A JSON file's text as formatRead shows it laid out, where it does (a line too long to read) and the file is compact,
+ *  so that a change to the view goes back to the file's own form (compact), its other characters as they were; else null. */
+export function laidOut(addr: string, text: string): string | null {
+  if (!/\.json$/i.test(addr) || !text.split("\n").some((l) => l.length > LINE_MAX)) return null;
+  // (a byte order mark is no part of it: read shows none)
+  const body = text.replace(/^\ufeff/, "").trimEnd();
+  try { JSON.parse(body); } catch { return null; }
+  return compact(body) === body ? reindent(body) : null;
+}
+
 /** A file's bytes as the agents' read tool answers (the host's fstools.ts read, the same text): its address with the
  *  lines given, then each line numbered; past what one answer holds, where to read on. `addr`: its canonical address,
  *  `a`: the tool's own arguments (offset, limit) or the address's lines; `cut`: the file is longer than `raw`. */

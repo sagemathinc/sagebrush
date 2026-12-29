@@ -39,9 +39,8 @@ import { locations, type ChangeBy, type FileLocation, type LocationEntry } from 
 import { authorOf, missedNotice, type Author } from "../../workspace/author";
 import { kindOf } from "../../workspace/paths";
 import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
-import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookPlots, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
-import { formatRead, PAGE_READ_MAX } from "./read-format";
+import { compact, formatRead, laidOut, PAGE_READ_MAX } from "./read-format";
 import { IMAGE_NAME, imageType } from "../../workspace/image-store";
 import { BLIND_READ, CALL_MAX, fileId, plotOf, plotPicture } from "./pictures";
 import { modelPicture, pictureSize, pictureType } from "../../workspace/model-picture";
@@ -300,6 +299,36 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       throw new EditError(`${r.shown}: that isn't a notebook (${said(e)}): write it as Markdown with {code-cell} fences`);
     }
   };
+  /** A whiteboard's text looked at before it's written: refused if the page couldn't open it (`form`: what's said
+   *  after that), else what the agent is told after the write ("": nothing wrong, or another file). */
+  const lookAt = async (r: Resolved, text: string, form = ""): Promise<string> => {
+    if (kindOf(r.path) !== "board") return "";
+    const tools = await d.whiteboards?.();
+    if (!tools) throw new EditError("This page couldn't load the whiteboard tools. Nothing was written.");
+    text = text.replace(/^\ufeff/, "");
+    let why: string | null = null;
+    try { tools.parseBoard(text); } catch (e) { why = said(e); }
+    const math = /\$[^$]+\$|\\u0024|\\\\[([]/.test(text), katex = math ? ((await d.katex?.().catch(() => null)) ?? null) : null;
+    // (a look that fails says nothing: it stops no write of a board that opens)
+    let look: ReturnType<typeof tools.lookAtBoard> = { refused: null, told: "" };
+    try { look = tools.lookAtBoard(text, katex); } catch (e) { console.warn("board: the look at an agent's whiteboard failed:", e); }
+    // (what opens is written, whatever the look says)
+    if (why) throw new EditError(`${r.shown}: ${look.refused ?? why}. Nothing was written.${form}`);
+    return look.told + (math && !katex ? " (Its formulas weren't typeset to check them: KaTeX couldn't be loaded.)" : "");
+  };
+  /** An edit made to the text as the file has it, or, where read shows a compact JSON file laid out, to what read showed,
+   *  the file kept compact. */
+  const editText = (r: Resolved, text: string, a: Record<string, unknown>) => {
+    try { return applyEdit(r.shown, text, a); } catch (e) {
+      const view = typeof a.old_string === "string" && a.old_string && !text.includes(a.old_string) ? laidOut(r.path, text) : null;
+      if (view === null || !view.includes(a.old_string as string)) throw e;
+      const got = applyEdit(r.shown, view, a);
+      try { JSON.parse(got.next); } catch (e2) { throw new EditError(`${r.shown}: that edit leaves it not JSON (${said(e2)}). Nothing was written.`); }
+      const next = (text[0] === "\ufeff" ? "\ufeff" : "") + compact(got.next) + text.slice(text.trimEnd().length);
+      if (next === text) throw new EditError(`${r.shown}: that edit changes only the spaces of the view read shows, which the file doesn't have: nothing to change.`);
+      return { ...got, next };
+    }
+  };
   /** A file's text as the agent reads and edits it (a notebook's Markdown form). */
   const asText = (r: Resolved, bytes: Uint8Array): string => {
     if (!isNotebook(r.path)) return asUtf8(bytes);
@@ -403,12 +432,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         else if (pictureOf(now.bytes)) throw new EditError(`${r.shown} is a picture, and write makes a text file: it isn't replaced with one. Nothing was written: give another name.`);
         mustHaveRead(r, now.rev);
       }
-      if (/\.board\.json$/i.test(r.path)) {
-        const tools = await d.whiteboards?.();
-        if (!tools) throw new EditError("This page couldn't load the whiteboard tools. Nothing was written.");
-        try { tools.parseBoard(a.content); } catch (e) { throw new EditError(`${r.shown}: ${said(e)}. Nothing was written. The form: ${BOARD_FORM}`); }
-      }
-      const bytes = toBytes(r, a.content, now?.bytes ?? null);
+      const bytes = toBytes(r, a.content, now?.bytes ?? null), look = await lookAt(r, a.content, ` The form: ${BOARD_FORM}`);
       live(signal, r);
       if (!now) {
         try { await r.loc.create(r.path, bytes, by); } catch (e) { throw new EditError(`${r.shown} wasn't made: ${said(e)} (if it's there now, read it and give its revision)`); }
@@ -417,7 +441,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         const back = await current(r).catch(() => null);
         const mine = !!back && back.bytes.length === bytes.length && back.bytes.every((x, i) => x === bytes[i]);
         if (back && mine) seen.add(seenKey(r, back.rev));
-        return `Made ${r.shown} (${MB(bytes.length)}${back && mine ? `; revision ${back.rev}` : ""}).${verifyHint(r.shown)}`;
+        return `Made ${r.shown} (${MB(bytes.length)}${back && mine ? `; revision ${back.rev}` : ""}).${verifyHint(r.shown)}${look}`;
       }
       const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
       if ("conflict" in w) throw new EditError(`${r.shown} changed while you wrote it. Nothing was written: read it again, then redo your change.`);
@@ -425,7 +449,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       seen.add(seenKey(r, shaRev(w.sha256)));
       d.wrote?.(r.shown, "wrote");
       if (w.late) d.missed?.(r.shown, w.late);
-      return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
+      return `Wrote ${r.shown} (${MB(bytes.length)}; revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}${look}`;
     },
     async edit(a, signal) {
       const r = await where(arg(a, "path"));
@@ -437,7 +461,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (!now) throw new EditError(`${r.shown} isn't there`);
       if (!isNotebook(r.path) && !isText(now.bytes)) throw new EditError(`${r.shown} is a binary file: it can't be edited as text`);
       const text = asText(r, now.bytes);
-      const { next, n, line } = applyEdit(r.shown, text, a);
+      const { next, n, line } = editText(r, text, a);
       if (isNotebook(r.path)) {
         // (the output comments are read only: an edit may remove one whole (with its cell), never change one or leave one
         //  open; and an edit that changes no cell (only read-only text) is said so, never reported done)
@@ -449,12 +473,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         if (same) throw new EditError(`${r.shown}: that edit changes no cell (only read-only text: the head line or an output comment). Nothing was written.`);
       }
       mustHaveRead(r, now.rev);
-      if (kindOf(r.path) === "board") {
-        const tools = await d.whiteboards?.();
-        if (!tools) throw new EditError("This page couldn't load the whiteboard tools. Nothing was written.");
-        try { tools.parseBoard(next); } catch (e) { throw new EditError(`${r.shown}: ${said(e)}. Nothing was written.`); }
-      }
-      const bytes = toBytes(r, next, now.bytes);
+      const bytes = toBytes(r, next, now.bytes), look = await lookAt(r, next);
       live(signal, r);
       const w = await r.loc.writeIfUnchanged(r.path, bytes, now.sha256, by);
       if ("conflict" in w) throw new EditError(`${r.shown} changed while you edited it. Nothing was written: read it again, then redo your change.`);
@@ -462,7 +481,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       seen.add(seenKey(r, shaRev(w.sha256)));
       d.wrote?.(r.shown, "edited");
       if (w.late) d.missed?.(r.shown, w.late);
-      return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}`;
+      return `Edited ${r.shown}: ${n} change${n === 1 ? "" : "s"}, from line ${line} (revision ${shaRev(w.sha256)}).${lateNote(w)}${verifyHint(r.shown)}${look}`;
     },
     async open(a, signal) {
       const r = await where(arg(a, "path"));
@@ -491,8 +510,10 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (!now) throw new EditError(`${r.shown} isn't there`);
       const nb = parseNotebook(ipynbOf(r, now.bytes)), cells: any[] = nb.cells ?? [], mode: string = modeOf(nb.metadata);
       const md = cells.map((c, index) => ({ index, c })).filter((x) => x.c?.cell_type === "markdown").map((x) => ({ index: x.index, code: Array.isArray(x.c.source) ? x.c.source.join("") : String(x.c.source ?? "") }));
-      const k = md.length ? ((await d.katex?.().catch(() => null)) ?? null) : null;
-      const { lines: mdLines, bad } = markdownLines(md, k);
+      // (the page's own reader of formulas is large: it comes with the whiteboard tools' file, not with every chat)
+      const look = md.length ? ((await d.whiteboards?.().catch(() => null)) ?? null) : null;
+      const k = look ? ((await d.katex?.().catch(() => null)) ?? null) : null;
+      const { lines: mdLines, bad } = look ? look.markdownLines(md, k) : { lines: [], bad: 0 };
       const codeCells = cells.filter((c) => c?.cell_type === "code").map((c) => (Array.isArray(c.source) ? c.source.join("") : String(c.source ?? "")));
       const code = codeCells.length;
       // (its code cells run in order on a copy, where the page can: the failures said, a line each; a notebook of a
@@ -512,7 +533,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         shown.push(l); size += l.length + 1;
       }
       if (shown.length < lines.length) shown.push(`(${lines.length - shown.length} more lines not shown: fix these, then check again)`);
-      return `${r.shown}: ${cells.length} cells (${md.length} Markdown, ${code} code${runWords}).\n${shown.join("\n") || "(no Markdown cells)"}\n${bad ? `${bad} Markdown cell${bad === 1 ? "" : "s"} with problems: fix them, then check again.` : "Markdown cells: no problems found."}${md.length && !k ? " (Math wasn't typeset here.)" : ""}${failed.length ? ` ${failed.length} code cell${failed.length === 1 ? "" : "s"} failed: fix ${failed.length === 1 ? "it" : "them"}, then check again.` : ""}`;
+      return `${r.shown}: ${cells.length} cells (${md.length} Markdown, ${code} code${runWords}).\n${shown.join("\n") || (md.length ? "" : "(no Markdown cells)")}\n${md.length && !look ? "The Markdown cells were NOT checked: the check couldn't be loaded." : bad ? `${bad} Markdown cell${bad === 1 ? "" : "s"} with problems: fix them, then check again.` : "Markdown cells: no problems found."}${look && !k ? " (Math wasn't typeset here.)" : ""}${failed.length ? ` ${failed.length} code cell${failed.length === 1 ? "" : "s"} failed: fix ${failed.length === 1 ? "it" : "them"}, then check again.` : ""}`;
     },
   };
 

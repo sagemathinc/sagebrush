@@ -16,7 +16,7 @@
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
 import { type ChildProcess, spawn } from "node:child_process";
 import { etagOf } from "../../files/place.ts";
-import { type HostWhiteboards, isBoardFile, notByWrite, WHITEBOARD_TOOLS } from "../../tools/whiteboard-tools.ts";
+import { type HostWhiteboards, isBoardFile, lookOf, notByWrite, WHITEBOARD_TOOLS } from "../../tools/whiteboard-tools.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
@@ -247,7 +247,7 @@ function write(p: string, a: Record<string, unknown>, boards?: HostWhiteboards):
     }
   }
   put(p, text, boards, original, tag);
-  return { text: `${old === null ? "Wrote" : "Replaced"} ${p} (revision ${revOf(text)})` };
+  return { text: `${old === null ? "Wrote" : "Replaced"} ${p} (revision ${revOf(text)})${lookOf(p, text)}` };
 }
 function edit(p: string, a: Record<string, unknown>, boards?: HostWhiteboards): ToolOut {
   if (typeof a.old_string !== "string" || !a.old_string || typeof a.new_string !== "string") return { text: "old_string and new_string: the text to change, and what it becomes", isError: true };
@@ -278,7 +278,7 @@ function edit(p: string, a: Record<string, unknown>, boards?: HostWhiteboards): 
   const problem = notByWrite(p, p, null, text);
   if (problem) return { text: problem, isError: true };
   put(p, text, boards, original, tag);
-  return { text: `Edited ${p} (revision ${revOf(text)})` };
+  return { text: `Edited ${p} (revision ${revOf(text)})${lookOf(p, text)}` };
 }
 
 /** run: bash in the working folder, as this host's user, its environment the agents' (no host secret, no key). */

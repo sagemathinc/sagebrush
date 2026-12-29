@@ -4,7 +4,7 @@
 // instead. Every answer gives canonical addresses. files/place.ts has the rule: the host's own folder is never reached.
 // write and edit are guarded by revisions (files/edit.ts): a change is made only over the version the agent read.
 import { AddressError, CLOUD_PLACE, format as formatAddress, link as linkAddress, parse, resolveHome, type Address } from "../address.ts";
-import { isBoardFile, keepBoard, notByWrite } from "./whiteboard-tools.ts";
+import { isBoardFile, keepBoard, lookOf, notByWrite } from "./whiteboard-tools.ts";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf } from "../files/edit.ts";
 import { fsError, FsError, type Place } from "../files/place.ts";
 import { createHash } from "node:crypto";
@@ -147,7 +147,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       // (over the version checked, atomically: its etag; a new file: only if there's still none)
       const w = cur ? P.write(r.abs, body, { etag: cur.etag }) : P.write(r.abs, body, { create: true, parents: true });
       if ("conflict" in w) throw new EditError(`${r.addr} changed meanwhile: read it again`);
-      return `Wrote ${r.addr} (${MB(body.length)}${w.created ? ", a new file" : ", replacing what was there"}). Its revision now: ${revisionOf(body)}.`;
+      return `Wrote ${r.addr} (${MB(body.length)}${w.created ? ", a new file" : ", replacing what was there"}). Its revision now: ${revisionOf(body)}.${lookOf(r.abs, String(a.content))}`;
     }),
   });
 
@@ -174,7 +174,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       if (isBoardFile(r.abs)) keepBoard(P, r.abs, rd.data);
       const w = P.write(r.abs, body, { etag: rd.etag });
       if ("conflict" in w) throw new EditError(`${r.addr} changed while it was being edited: read it again`);
-      return `Edited ${fmt({ place: r.place, path: r.path, lines: [line, line] })} (${plural(n, "replacement")}). Its revision now: ${revisionOf(body)}.`;
+      return `Edited ${fmt({ place: r.place, path: r.path, lines: [line, line] })} (${plural(n, "replacement")}). Its revision now: ${revisionOf(body)}.${lookOf(r.abs, next)}`;
     }),
   });
 

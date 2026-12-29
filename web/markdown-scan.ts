@@ -319,6 +319,15 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
   }
 }
 
+/** The parts of `s` that aren't code or raw HTML, a paragraph, a cell or the like each, from the start of its first line with
+ *  a character that matters to an equation to its last such character; null where `blocksOf` tells nothing (one block). */
+export function proseOf(s: string): { from: number; to: number }[] | null {
+  const b = blocksOf(s), out: { from: number; to: number }[] = [];
+  if (!b) return null;
+  for (let i = 0; i < b.n; i += 3) if (b.get(i) === BLOCK || b.get(i) === ROW || b.get(i) === HARD_CELL || b.get(i) === MAYBE_CELL) out.push({ from: b.get(i + 1), to: b.get(i + 2) });
+  return out;
+}
+
 // ---- a text's blocks, found by the characters in them that can matter to an equation
 const MATTERS = /[$`~\\{}<]/g;
 const BLOCK = 0, ROW = 1, HARD_CELL = 2, MAYBE_CELL = 3, FENCED = 4, AS_WRITTEN = 5, AN_ITEM = 6, A_TABLE = 7;
@@ -417,14 +426,11 @@ export interface Masked {
   /** Marked's HTML with its equations as the elements the page typesets. */
   page(html: string): string;
 }
-/** `src` with its equations out of Marked's way, or null if it has none. */
-export function masked(src: string, o: Reading): Masked | null {
-  if (!hasMath(src)) return null;
-  // (line ends as Marked reads them)
-  const s = src.replace(/\r\n|\r/g, "\n"), block = freeBlock(s), all = block ? equations(s, { ...o, blocks: blocksOf(s) }) : [];
-  if (!all.length) return null;
-  const ch = (k: number) => String.fromCharCode(block + k), D = ch(DISPLAY), I = ch(INLINE), E = ch(END), N = ch(NEXT);
-  const hide = (t: string) => t.replace(/[\0-\x7f]/g, (c) => ch(c.charCodeAt(0)));
+/** The equations the page typesets in `src`, in order, each with its TeX (the white space at its ends kept); `s`: the text
+ * they are places in, its line ends as Marked reads them. */
+export function mathIn(src: string, o: Reading): { s: string; math: (Equation & { tex: string })[] } {
+  if (!hasMath(src)) return { s: src, math: [] };
+  const s = src.replace(/\r\n|\r/g, "\n"), all = equations(s, { ...o, blocks: blocksOf(s) });
   // (in a quote, its lines' ">" are the quote's, as Marked drops them)
   const unquoted = (t: string, quotes: number) => (quotes ? t.replace(new RegExp(`\\n[ \\t]*>(?: {0,3}>){0,${Math.min(quotes, 1000) - 1}} ?`, "g"), "\n") : t);
   // (a line "```x`" is text, no fence, for its last backtick: an equation that would hide that one is left as it is)
@@ -437,12 +443,21 @@ export function masked(src: string, o: Reading): Masked | null {
     }
     return ticks <= at;
   };
+  const math: (Equation & { tex: string })[] = [];
+  for (const e of all) if (!(s.slice(e.at, e.end).includes("`") && ticked(e.at))) math.push({ ...e, tex: unquoted(s.slice(e.from, e.to), e.quotes) });
+  return { s, math };
+}
+/** `src` with its equations out of Marked's way, or null if it has none. */
+export function masked(src: string, o: Reading): Masked | null {
+  const { s, math } = mathIn(src, o), block = math.length ? freeBlock(s) : 0;
+  if (!block) return null;
+  const ch = (k: number) => String.fromCharCode(block + k), D = ch(DISPLAY), I = ch(INLINE), E = ch(END), N = ch(NEXT);
+  const hide = (t: string) => t.replace(/[\0-\x7f]/g, (c) => ch(c.charCodeAt(0)));
   // (each equation's start and end, in the text and in `s`)
   const runs = new List();
   let text = "", from = 0;
-  for (const e of all) {
-    if (s.slice(e.at, e.end).includes("`") && ticked(e.at)) continue;
-    const tex = unquoted(s.slice(e.from, e.to), e.quotes);
+  for (const e of math) {
+    const { tex } = e;
     // (its opening, its TeX and its closing, a mark between them)
     text += s.slice(from, e.at);
     runs.push(text.length); runs.push(e.at);

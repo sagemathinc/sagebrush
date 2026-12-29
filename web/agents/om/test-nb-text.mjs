@@ -67,8 +67,18 @@ const good = "Let $\\frac{N_p}{p} \\sim C_E \\log x$ and $\\mathrm{rank}(E) = r$
 ok(markdownProblems(good, katex).length === 0, "good LaTeX and plain words outside math: nothing found", markdownProblems(good, katex));
 const ke = markdownProblems("Bad $\\frac{1}{2$ math.", katex);
 ok(ke.length === 1 && /math error in "\\\\frac\{1\}\{2"/.test(ke[0]), "a span KaTeX can't typeset: a math error, with the span", ke);
+{
+  const n = (t) => markdownProblems(t, katex).filter((x) => /math error/.test(x)).length;
+  ok([String.raw`$$\frac{1}{2$$`, String.raw`\(\sqrt{x\)`, String.raw`| $10 | $\frac{1}{2$ |`, String.raw`$\sqrt{x$ and $y$`, "$x^{2$", "$x_{i+1$", String.raw`|x|y|`+"\n|-|-|\n"+String.raw`|$10|($\frac{1}{2$)|`].every((t) => n(t) === 1) && [String.raw`from $5 {or \alpha} to $6`, "`$\\frac{1}{2$`", String.raw`$x$ and \frac{1}{2 and $y$`, "a set {of $5 and $6", "| $5 x^{2 | $6 |"].every((t) => n(t) === 0), "a brace not closed, which the page shows as text: told, between any delimiters; not a price, code or words between formulas");
+}
 ok(markdownProblems("A tab:\theta lost.", katex).some((x) => /a tab before a letter/.test(x)) && markdownProblems("Code: `\\n` and \\nabla $\\nabla f$", katex).length === 0, "a tab before a letter is found; \\nabla, and code spans, are not", markdownProblems("Code: `\\n` and \\nabla $\\nabla f$", katex));
 ok(mathSpans("Price \\$5 and `$x$` and\n```\n$y$\n```\n$z$").map((s) => s.tex).join(",") === "z", "math spans: an escaped dollar and code (inline, fenced) are no math");
+// (a price's "$" and a formula in another item of a list, another row or cell of a table, another paragraph or heading; two prices)
+for (const [md, tex] of [["- Cost: $10\n- Tax ($\\frac{a}$)", "\\frac{a}"], ["| a | b |\n|---|---|\n| $10 | x |\n| y | ($\\frac{a}$) |", "\\frac{a}"], ["| a | b |\n|---|---|\n| $10 | ($\\frac{a}$) |", "\\frac{a}"], ["1. Costs $5\n2. So\n   $\\frac{a}$", "\\frac{a}"], ["# Costs $5\nand ($\\frac{a}$)", "\\frac{a}"], ["> pays $5\n\n($\\frac{a}$)", "\\frac{a}"]]) {
+  const p = markdownProblems(md, katex);
+  ok(mathSpans(md).map((s) => s.tex).join("|") === tex && p.length === 1 && /math error/.test(p[0]), `a price before a formula in another block: the formula is read (${JSON.stringify(md.slice(0, 40))})`, [mathSpans(md), p]);
+}
+ok(mathSpans("Pay $10 or $20 today").length === 0 && mathSpans("a $x +\ny$ b").length === 1 && mathSpans("a \\(x\\), \\\\(y\\\\) and \\[z\\]").map((s) => s.tex).join("") === "xyz", "two prices are none; a formula over a line break is one; \\(…\\) with one backslash or two", mathSpans("a \\(x\\), \\\\(y\\\\) and \\[z\\]"));
 const ml = markdownLines([{ index: 0, code: good }, { index: 3, code: broken }], katex);
 ok(ml.bad === 1 && ml.lines[0] === "cell 1 (Markdown): ok" && /^cell 4 \(Markdown\): .*form feed/.test(ml.lines[1]), "one line a Markdown cell: ok, or what was found", ml);
 

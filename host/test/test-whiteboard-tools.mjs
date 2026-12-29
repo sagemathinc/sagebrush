@@ -59,6 +59,21 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
     "deleting only a labelled arrow keeps the original whiteboard in the Trash", [r.text, t]);
   noTrash();
 }
+// ================= the look at what was written: only what the step brought, by the item's id
+{
+  put({ ...PLAN, nodes: [...PLAN.nodes, { id: "old", text: "$x^{2", colour: "red" }] });
+  await wb("read", {}, "look");
+  let r = await wb("add", { kind: "note", text: "so $$\nabla f$$" }, "look");
+  const id = get().nodes.at(-1).id;
+  ok(!r.isError && r.text.includes(`\nProblems now, to put right:\n- [${id}], text: `) && /a lost \\n/.test(r.text) && !/\[old\]/.test(r.text), "a formula that lost its backslash is told, by the note's id; what was wrong before isn't", r.text);
+  r = await wb("change", { id, text: "so $$\\nabla f$$" }, "look");
+  ok(!r.isError && !/right/.test(r.text), "…and put right: nothing said", r.text);
+  const NEW = "lab:~/work/looked.board.json";
+  r = await T.call("look", "write", { path: NEW, content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", text: "one", colour: "red" }] }) });
+  ok(!r.isError && /to put right:\n- nodes\[0\].*\(item "a"\).*colour/.test(r.text), "a new whiteboard written as text: its unknown field is told", r.text);
+  rmSync(join(home, "work", "looked.board.json"), { force: true });
+  noTrash();
+}
 // ================= read, add, change, delete
 {
   put(PLAN);
@@ -397,6 +412,13 @@ async function random(seed) {
   let opens = ""; try { for (let p = 0; p < (d.pages?.length || 1); p++) layout(pageView(cleanDoc(d), p), undefined, { deferRoutes: true }); } catch (e) { opens = String(e); }
   sure(!opens && d.keep?.me === seed && all(d).every(({ n }) => n.id !== "a" || n.mystery === 1), `it opens, with what this doesn't know`, opens || d.keep);
   return { copies: trash().length, fine };
+}
+// ================= notes of very many lines: every tool answers soon (nothing else of the host runs meanwhile)
+for (const [what, line] of [["a paragraph", "2026-12-29 12:00:01 cost $5 ok\n"], ["a quote", "> cost $5 ok\n"]]) {
+  put({ ...PLAN, nodes: [...PLAN.nodes, { id: "log", text: line.repeat(60_000) }, { id: "o", shape: "circle", text: "round", w: 90, h: 90 }] });
+  const took = [], call = async (name, a) => { const t = performance.now(), r = await wb(name, a, "long " + what); took.push(`${name} ${Math.round(performance.now() - t)} ms`); return r; };
+  const rs = [await call("read"), await call("read", { id: "log" }), await call("add", { kind: "note", text: "short $x$" }), await call("change", { id: "o", x: 900, y: 900 }), await call("add", { kind: "note", text: line.repeat(60_000) }), await call("delete", { ids: ["n2"] })];
+  ok(rs.every((r) => !r.isError) && /more than 10,000 lines, so its formulas weren't checked/.test(rs[4].text) && !/weren't checked/.test(rs[2].text) && took.every((t) => Number(/ (\d+) ms/.exec(t)[1]) < 8000), `${what} of 60,000 lines: ${took.join(", ")}`, rs.map((r) => r.text.slice(-200)));
 }
 const only = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: Number(process.env.SEEDS ?? 60) }, (_, i) => i + 1);
 let copies = 0, good = 0; for (const s of only) { const r = await random(s); copies += r.copies; good += r.fine; }

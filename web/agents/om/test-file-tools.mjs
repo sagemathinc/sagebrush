@@ -51,7 +51,7 @@ function stand(id, place, files = {}, o = {}) {
 }
 
 // (who the agent is, as the page gives it (S6): every write carries it; without one nothing is written (test-agent-history.mjs))
-const AS = { author: () => ({ kind: "agent", actor: "agent:test", label: "Test", place: "this browser", person: null }) };
+const AS = { author: () => ({ kind: "agent", actor: "agent:test", label: "Test", place: "this browser", person: null }), whiteboards: () => import("./whiteboard-tools.ts") };
 const B = stand("browser", { name: "browser" }, { "/notes.md": "alpha\nbeta\ngamma\n", "/dup.txt": "x x\n", "/bin.dat": "\u0000\u0001\u0002" }, { kind: "browser" });
 const C = stand(`${CLOUD_PLACE}:v1`, { name: CLOUD_PLACE, dir: "/My files" }, { "/r.md": "read only\n" }, { canWrite: false, kind: CLOUD_PLACE });
 const M = stand("lite", { name: "lite" }, {});
@@ -79,7 +79,7 @@ ok(r.isError && /bare path/.test(r.text), "a bare path: refused, saying what to 
   const path = "browser:/fermat.board.json", text = () => L.now("/fermat.board.json");
   const use = (name, args = {}) => tools.call(name, { path, ...args }, new AbortController().signal);
   const bad = await use("write", { content: '{"nodes":[{"text":"$a \\equiv b$"}]}' });
-  ok(bad.isError && /JSON doesn't parse.*Nothing was written.*sagebrush-board/.test(bad.text) && text() === null, "a whiteboard with invalid JSON is refused with an example", bad.text);
+  ok(bad.isError && /not JSON.*line 1.*Nothing was written.*sagebrush-board/.test(bad.text) && text() === null, "a whiteboard with invalid JSON is refused with an example", bad.text);
   const made = await use("write", { content: BOARD_FORM });
   const rev = /revision (sha256:[0-9a-f]{16})/.exec(made.text)?.[1];
   ok(rev && text() === BOARD_FORM, "write makes a whiteboard", made.text);
@@ -1092,6 +1092,17 @@ ok(r.isError, "a path that isn't text: an error result", r.text);
   ok(!host.ok && /not change them/.test(host.why) && H.now("/x.txt") === null, "N2 save: outside this browser, nothing without the person's leave", host);
   const anon = await fileTools({ locations: () => [L] }).save("browser:/Agents/c/anon.txt", enc.encode("x"), null);
   ok(!anon.ok && /who you are/.test(anon.why) && L.now("/Agents/c/anon.txt") === null, "N2 save: without who it's by, nothing", anon);
+}
+// notebook_check reads Markdown with the whiteboard tools' file: without it, it says that it didn't, never "no problems"
+{
+  const cells = (...l) => JSON.stringify({ cells: l.map(([cell_type, source]) => ({ cell_type, metadata: {}, source, ...(cell_type === "code" ? { outputs: [], execution_count: null } : {}) })), metadata: {}, nbformat: 4, nbformat_minor: 5 });
+  const L = stand("b", { name: "browser" }, { "/m.ipynb": cells(["markdown", "costs $x^{2$"], ["code", "1/0"]), "/c.ipynb": cells(["code", "x = 2"]) }, { kind: "browser" });
+  for (const [how, whiteboards] of [["not there", undefined], ["not loaded", () => Promise.reject(new Error("offline"))]]) {
+    const t = fileTools({ ...AS, locations: () => [L], whiteboards });
+    const m = await t.call("notebook_check", { path: "browser:/m.ipynb" }), c = await t.call("notebook_check", { path: "browser:/c.ipynb" });
+    ok(/Markdown cells were NOT checked/.test(m.text) && !/no problems found/.test(m.text) && !/: ok/.test(m.text), `notebook_check, the reader of Markdown ${how}: said`, m.text);
+    ok(!/NOT checked/.test(c.text) && /no Markdown cells/.test(c.text), `…and nothing of it where there is no Markdown (${how})`, c.text);
+  }
 }
 // N2: notebook_check runs the code cells where the page gives a runner (a copy: the notebook unchanged)
 {

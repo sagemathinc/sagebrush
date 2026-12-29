@@ -10,7 +10,18 @@ export class BoardToolError extends Error {}
 const no = (why: string): never => { throw new BoardToolError(why); };
 type Json = Record<string, any>;
 export type Args = Record<string, unknown>;
-export type Done = { said: string; wrote: Stamp[]; id?: string; page?: number; targetsArrow?: boolean };
+/** An item or arrow whose text a call gave (agent-check.ts lookAtStep's `own`), and which of its texts (none: all). */
+export type Own = { page: number; id: string; arrow?: boolean; fields?: string[] };
+export const ownText = (a: Args, done: Done): Own | undefined => {
+  if (done.id === undefined || ![a.text, a.title].some((x) => typeof x === "string")) return undefined;
+  return { page: done.page ?? 0, id: done.id, ...(done.arrow ? { arrow: true } : {}), ...(a.id !== undefined && !done.arrow ? { fields: [...(typeof a.title === "string" ? ["title"] : []), ...(typeof a.text === "string" ? ["text"] : [])] } : {}) };
+};
+/** Whether what a call gave has a formula, to be typeset. */
+export function ownMath(d: Json, own?: Own): boolean {
+  const p = own && pagesOf(d)[own.page], n = !p ? null : own.arrow ? arrows(p).find((x) => x.id === own.id)?.e : [...items(p, 0)].find((x) => String(x.n.id) === own.id)?.n;
+  return !!n && (own!.fields ?? ["title", "text", "label"]).some((k) => typeof n[k] === "string" && /\$|\\[([]/.test(n[k]));
+}
+export type Done = { said: string; wrote: Stamp[]; id?: string; page?: number; arrow?: boolean; targetsArrow?: boolean };
 
 const TEXTS = ["title", "text", "code", "detail", "label"], PREFIX: Json = { note: "n", formula: "n", code: "c", frame: "g" };
 /** How much of one item's text a whole page shows. */
@@ -298,7 +309,7 @@ export function addTo(d: Json, a: Args): Done {
     (p.edges ??= []).push({ from: f.at!.n.id, to: t.at!.n.id, ...(label ? { label } : {}) });
     check(d, f.page);
     const id = arrows(p).at(-1)!.id;
-    return { said: `Added arrow [${id}]${pageSaid(d, f.page)}.`, id, page: f.page, wrote: [snapshot(d, { arrow: p.edges.at(-1), id, page: f.page })] };
+    return { said: `Added arrow [${id}]${pageSaid(d, f.page)}.`, id, page: f.page, arrow: true, wrote: [snapshot(d, { arrow: p.edges.at(-1), id, page: f.page })] };
   }
   if (!Object.hasOwn(PREFIX, kind)) no("kind is note, formula, code, arrow or frame");
   const into = frameOf(d, a.in, a.page), page = into?.page ?? pageAt(d, a.page) ?? 0, x = num(a, "x"), y = num(a, "y"), w = num(a, "w"), h = num(a, "h"), color = colorOf(a), mode = kind === "code" ? modeOf(a) : undefined;
@@ -349,7 +360,7 @@ export function changeIn(d: Json, a: Args, seen: Seen, max: number): Done {
     const label = str(a, "text") ?? str(a, "title") ?? no("an arrow's text can be changed; to join other items, delete it and add another");
     requireRead(d, f, seen, max, "label");
     if (label) f.arrow.label = label; else delete f.arrow.label;
-    return { said: `Changed arrow [${f.id}].`, id: f.id, page: f.page, targetsArrow: true, wrote: [snapshot(d, f)] };
+    return { said: `Changed arrow [${f.id}].`, id: f.id, page: f.page, arrow: true, targetsArrow: true, wrote: [snapshot(d, f)] };
   }
   const { n, list, parent } = f.at!, kind = kindOf(n), did: string[] = [], code = typeof n.code === "string" || n.kind === "code";
   if ((given("text") || given("title") || given("code")) && (kind === "pen stroke" || kind === "sticker")) no(`a ${kind} has no text; its place${kind === "sticker" ? " and size" : ""} and color can be changed`);
@@ -458,15 +469,6 @@ export function runOf(d: Json, a: Args): { id: string; mode: BoardMode; cells: s
   if (i < 0) no(`[${f.id}] can't be run`);
   const cells = order.slice(0, i + 1).filter((c) => c.mode === order[i].mode);
   return { id: f.id, mode: order[i].mode, cells: cells.map((c) => c.code), keys: cells.map((c) => c.id), seed: doc.seed ?? "0".repeat(64) };
-}
-
-/** What is wrong with the math an agent wrote (`problems`: of a Markdown text), said as notebook_check says it of a
- *  notebook's; "" when nothing is. */
-export function mathSaid(d: Json, a: Args, done: Done, problems: (md: string) => string[]): string {
-  if (!done.id || typeof a.text !== "string" || !/[\\$]/.test(a.text)) return "";
-  const p = pagesOf(d)[done.page ?? 0], text = p && [...items(p, 0)].find((x) => x.n.id === done.id)?.n.text;
-  const bad = typeof text === "string" ? problems(text) : [];
-  return bad.length ? ` Its math has a problem, correct it with whiteboard_change: ${bad.slice(0, 3).join("; ")}.` : "";
 }
 
 /** What a person would miss of a board: each item including its parent, picture and preview, except for a move,

@@ -13,9 +13,9 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { addTo, BoardToolError, changeIn, contentsOf, deleteFrom, mathSaid, parseBoard, readBoard, remember, runOf, type Seen, type Args, type Done } from "../../../web/board/agent-ops.ts";
+import { addTo, BoardToolError, changeIn, contentsOf, deleteFrom, ownText, parseBoard, readBoard, remember, runOf, type Seen, type Args, type Done } from "../../../web/board/agent-ops.ts";
 import { boardText, formatError, isBoard, LANGUAGE_NAMES } from "../../../web/board/doc.ts";
-import { markdownProblems } from "../../../web/agents/om/nb-check.ts";
+import { lookAtBoard, lookAtStep } from "../../../web/board/agent-check.ts";
 import { BOARD_FORM, WHITEBOARD_TOOLS } from "../../../web/agents/om/whiteboard-specs.ts";
 import { EditError } from "../files/edit.ts";
 import { FsError, type Place } from "../files/place.ts";
@@ -44,6 +44,13 @@ export function notByWrite(abs: string, addr: string, now: Uint8Array | string |
     if (isBoard(d) && !formatError(d)) return `${addr} is a whiteboard, and it's there already: change it with whiteboard_read, whiteboard_add, whiteboard_change and whiteboard_delete, item by item. Nothing was written.`;
   }
   return next === null || opens(next.replace(/^\uFEFF/, "")) ? null : `${addr} wouldn't open as a whiteboard. Nothing was written. The smallest one: ${BOARD_FORM}`;
+}
+
+/** What an agent is told of a whiteboard it wrote as text, "" for another file and where nothing is
+ *  wrong: the page's own words for it (web/board/agent-check.ts), its formulas not typeset here. */
+export function lookOf(abs: string, text: string): string {
+  if (!isBoardFile(abs)) return "";
+  try { return lookAtBoard(text, null).told; } catch { return ""; }
 }
 
 /** Before a repair even the ids can be ambiguous. Preserve the file byte for byte. */
@@ -89,7 +96,7 @@ export class HostWhiteboards {
     if (rd.more) throw new FsError(`${addr} is too big for this`, "too_large");
     let text: string;
     try { text = new TextDecoder("utf-8", { fatal: true }).decode(rd.data); } catch { throw new BoardToolError("it isn't a whiteboard as it is now (it isn't UTF-8 text)"); }
-    return { board: parseBoard(text), etag: rd.etag, data: rd.data };
+    return { board: parseBoard(text), text, etag: rd.etag, data: rd.data };
   }
 
   /** One tool's call, on a file the caller found may be reached. `max`: the answer's characters. */
@@ -112,7 +119,7 @@ export class HostWhiteboards {
       if (!changes) throw new FsError(`there's no ${name}`);
       for (let i = 0; ; i++) {
         live();
-        const { board, etag, data } = this.read(abs, addr), before = contentsOf(board).map(short);
+        const { board, text, etag, data } = this.read(abs, addr), before = contentsOf(board).map(short);
         const done: Done = name === "whiteboard_add" ? addTo(board, a) : name === "whiteboard_change" ? changeIn(board, a, seen, room) : deleteFrom(board, a, seen, room);
         const bytes = Buffer.from(boardText(board), "utf8");
         if (bytes.length > FILE_MAX) throw new BoardToolError("that would make this whiteboard too big to read here");
@@ -159,7 +166,10 @@ export class HostWhiteboards {
         for (const x of lost) safe.delete(x);
         for (const k of done.wrote) remember(seen, k);
         const back = name === "whiteboard_delete" && backed ? " The person can recover their work because the Trash in Files has the whiteboard as it was before your edits." : "";
-        return `${done.said}${back}${mathSaid(board, a, done, (md) => markdownProblems(md, null))}`;
+        // (written already: a look that fails says nothing, and is no failure of the change)
+        let look = "";
+        try { look = lookAtStep(bytes.toString("utf8"), text, null, ownText(a, done)); } catch {}
+        return `${done.said}${back}${look}`;
       }
     } catch (e) {
       if (e instanceof BoardToolError) throw new EditError(`${addr}: ${e.message}.${changes ? " Nothing was changed." : ""}`);
