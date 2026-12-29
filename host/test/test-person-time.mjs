@@ -84,7 +84,7 @@ try {
   // (into a running turn, which can be hours old: the person's own, and another agent's)
   for (const agent of ["claude", "codex"]) for (const from of [undefined, "docs"]) {
     const x = H.chats.list().find((y) => y.agent === agent).id, words = `into ${agent} ${from ?? "by the person"}`;
-    await page("chat.send", { conversation: x, id: `m${++n}`, text: agent === "claude" ? "slow two" : "slower two", tz: LA }); await until(() => H.chats.isRunning(x)); await until(() => told().at(-1).startsWith("slow"));
+    await page("chat.send", { conversation: x, id: `m${++n}`, text: agent === "claude" ? "slow two" : "slower two", tz: LA }); await until(() => H.chats.isRunning(x)); await until(() => told().at(-1).startsWith("slow") && H.chats.running.get(x)?.canSteer());
     const r = from ? H.chats.send(x, { id: `m${++n}`, from, text: words }) : (await page("chat.send", { conversation: x, id: `m${++n}`, text: words, steer: true, tz: "Europe/Berlin" })).state;
     await until(() => !H.chats.isRunning(x), 20_000);
     const z = from ? LA : "Europe/Berlin", given = steered(words);

@@ -32,8 +32,8 @@ const pids = new Map();
 let heard = () => {};
 const open = (name) => new Chats({
   dir: join(home, name), onEvent: (e) => heard(e),
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: (pid, runs) => { if (runs) pids.set("claude", pid); } },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], onProcess: (pid, runs) => { if (runs) pids.set("codex", pid); } },
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")], onProcess: (pid, runs) => { if (runs) pids.set("claude", pid); } },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "accounts")], onProcess: (pid, runs) => { if (runs) pids.set("codex", pid); } },
   account: () => ({ id: "default", configDir: join(home, "accounts") }),
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

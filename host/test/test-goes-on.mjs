@@ -4,7 +4,7 @@
 //   bun host/test/test-goes-on.mjs
 // ci: checks.1 order=63 runner=bun
 import "../../web/own-home.mjs";
-import { mkdirSync, chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stoppedOf, wokenBy } from "../../web/workspace/hostlink/host-chats.ts";
 import { againAt, againShort, openEnd, hereEnd } from "../../web/workspace/agent-chat/turn-end.ts";
@@ -17,7 +17,7 @@ import { check, tempHome, until } from "./kit.mjs";
 const { ok, done, part } = check("goes-on", { atOnce: 4 });
 const home = tempHome(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), STUBS = new URL("./stubs/", import.meta.url).pathname;
 for (const x of ["claude", "codex"]) chmodSync(join(STUBS, x), 0o755);
-Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), STUB_DOWN: join(home, "down"), STUB_OUT: join(home, "out"), CODEX_HOME: join(home, "codex"), CLAUDE_CONFIG_DIR: join(home, "claude") });
+Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), STUB_DOWN: join(home, "down"), STUB_OUT: join(home, "out"), STUB_BEFORE_TAKE: join(home, "deaf"), CODEX_HOME: join(home, "codex"), CLAUDE_CONFIG_DIR: join(home, "claude") });
 const start = (dir, goesOn) => startHost({ dir: join(home, dir), name: "Studio", work: join(home, `${dir}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, watches: { every: { batch: 80, tick: 100 } }, goesOn: { blocked: 50, limit: 100, ...goesOn } });
 const down = () => writeFileSync(join(home, "down"), ""), up = () => rmSync(join(home, "down"), { force: true }), open = (g) => writeFileSync(join(home, `gate-${g}`), "");
 let n = 0;
@@ -248,12 +248,13 @@ await part("the first open-model request after a provider failure", async () => 
   process.env.SB_OPENMODEL_RETRY_MS = "10";
   const { createServer } = await import("node:http");
   const task = "Summarize the walrus report", follow = "and write it in French", requests = [];
-  let status, seconds;
+  let status, seconds, during;
   const server = createServer(async (req, res) => {
     if (!req.url.endsWith("/chat/completions")) return res.end('{"data":[]}');
     let body = "";
     for await (const chunk of req) body += chunk;
     requests.push(JSON.stringify(JSON.parse(body).messages));
+    during?.();
     if (status === 0) return res.destroy();
     if (status !== 200) {
       const message = status === 429 ? "Rate limit exceeded" : status === 402 ? "Insufficient credits" : status === 403 ? "blocked by content filter" : "busy";
@@ -365,6 +366,20 @@ await part("the first open-model request after a provider failure", async () => 
       } finally { Date.now = clock; }
       ok(sent && requests.length === 1 && !requests[0].includes(task), "HTTP wake leaves out a request that was " + how, { sent, input: requests[0]?.slice(-300) });
     }
+    // Another agent writes while the retry is asked, and that fails too: its message waits again, the retry was a turn all the same.
+    for (const code of [402, 429]) {
+      const c = H.chats.create("open", "beside").id; H.chats.set(c, { model: paid });
+      status = 503; seconds = 120;
+      person(H, c, task); await ended(H, c, 1);
+      const plan = H.chats.goesOnAt(c), clock = Date.now;
+      status = code; seconds = 0; requests.length = 0;
+      during = () => { during = null; H.chats.send(c, { id: "beside", text: "check the tide", from: "friend" }); };
+      try { Date.now = () => plan.at; H.chats.goesOnNow(c); } finally { Date.now = clock; }
+      await ended(H, c, 3);
+      const retry = ends(H, c)[1].turn, last = requests.at(-1) ?? "";
+      ok(log(H, c).some((e) => e.method === "turn.event" && e.params.continues === retry) && last.includes("check the tide") && last.split(task).length === 2,
+        "HTTP " + code + " on a retry that another agent's message came into: the next request has the first one once", requests.map((x) => x.slice(-600)));
+    }
     // Lose the last log write all the way through shutdown. The session is
     // now the only place the next turn can find the original request.
     const c = H.chats.create("open", "unwritten").id; H.chats.set(c, { model: paid });
@@ -379,8 +394,9 @@ await part("the first open-model request after a provider failure", async () => 
     H.stop();
     const saved = readFileSync(join(home, "first", "chats", c, "agent", "openmodel-session.json"), "utf8");
     H = boot(); status = 200; requests.length = 0;
-    person(H, c, follow); await ended(H, c, 2);
-    const input = requests[0] ?? "";
+    // (the host may give the first request again by itself before the follow-up: what counts is what the model has with that)
+    person(H, c, follow); await until(() => requests.some((x) => x.includes(follow)), 15_000);
+    const input = requests.find((x) => x.includes(follow)) ?? "";
     ok(failed && saved.includes(task) && input.split(task).length === 2 && input.includes(follow),
       "a failed write of the turn end leaves the first request in the session and the next HTTP request", input.slice(-350));
   } finally { H.stop(); server.close(); }
@@ -798,6 +814,23 @@ await part("over a restart", async () => {
   H = start("c", { waits: [1200], late: 300 }); await sleep(400);
   ok(!again(H, o).length && row(H, o).stopped && !row(H, o).stopped.again, "one long overdue, the computer was off: not taken up, still shown as stopped", row(H, o));
   H.stop();
+});
+await part("the host killed before the agent had what came next", async () => {
+  // (the host's folder as it was right after the note that the agent is being given it, and an agent that never took it)
+  for (const [k, next] of ["person", "retry"].entries()) {
+    const dir = `cut${k}`, task = `sort the ${next} beads`, more = `and then the ${next} shells`, deaf = join(home, "deaf"), slow = { waits: [next === "retry" ? 300 : 60_000] };
+    const R = start(dir, slow), c = agent(R, `cut-${next}`), l = R.chats.get(c), append = l.append;
+    down(); person(R, c, task); await ended(R, c, 1); up(); writeFileSync(deaf, "");
+    let copied = false;
+    l.append = (method, ...r) => { const x = append.call(l, method, ...r); if (method === "chat.given" && !copied) { copied = true; cpSync(join(home, dir), join(home, `${dir}-after`), { recursive: true }); } return x; };
+    if (next === "person") person(R, c, more);
+    await until(() => copied, 10_000); await sleep(100); R.stop(); rmSync(deaf);
+    const S = start(`${dir}-after`, { waits: [300] }), at = told().length;
+    await until(() => told().slice(at).some((x) => x.includes(`> ${task}`)), 5000); await sleep(500); await until(() => !S.chats.isRunning(c), 5000);
+    const got = told().slice(at);
+    ok(copied && got.filter((x) => x.includes(`> ${task}`)).length === 1 && (next !== "person" || got.filter((x) => x.includes(more)).length === 1), `${next}: what was cut short is still gone on with, once`, got.map((x) => x.slice(0, 400)));
+    S.stop();
+  }
 });
 for (const restart of [false, true]) await part(restart ? "messages during a limit across a restart" : "messages during a limit", async () => {
   const dir = restart ? "limit-restart" : "limit-live", limit = process.env.STUB_DOWN + ".limit";

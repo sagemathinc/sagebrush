@@ -219,6 +219,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   await until(() => !B.chats.busy());
   B.chats.send(tests, { id: "from-the-person-2", text: "ask touch approved.txt" });
   await until(() => B.chats.openApprovals(tests).length === 1, 20_000);
+  await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000);
   const s1 = await send("Never mind the docs."), id = came(B, tests).at(-1).id;
   B.chats.interrupt(tests);
   const s2 = await send("Never mind the docs.");
