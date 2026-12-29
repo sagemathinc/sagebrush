@@ -440,6 +440,9 @@ try {
     await quiet(a.until(`/another account/.test((${FILES}).says ?? "") && !!document.querySelector("#acctslot .sbacct-btn")`, 20000));
     const theirs = await quiet(a.ev(FILES));
     ok(theirs?.says === "The files in this browser are another account's." && !theirs.to && !theirs.bar, "a: …somebody else signed in: Files says whose the files are", theirs);
+    // (the page loads again by itself, with that account's chats: a link opened in that moment would be overtaken)
+    const settled = async () => { for (let n = -1, i = 0; n !== a.loads && i < 20; i++) { n = a.loads; await new Promise((r) => setTimeout(r, 1500)); } };
+    await settled();
     // (a link to one of them: said, nothing else shown, and it waits in the address)
     const LINK = `({ said: document.querySelector("#toast").textContent, code: new URLSearchParams(location.search).get("code"), none: document.body.classList.contains("home-empty") })`;
     const beside = await a.ev("location.href");
