@@ -1366,6 +1366,8 @@ async function first(d: Draft, text: string) {
     looked.add(made.id);
     await l.chats.open(made.id);
     if (drafts.get(was) !== d) return lost();
+    // (removed there meanwhile, from another page: the message is back in its box, and sent again it makes a new chat)
+    if (!l.chats.thread(made.id) || (l.chats.problem(made.id) !== undefined && !l.chats.chats.some((c) => c.id === made.id))) return undo(`the new chat couldn't be opened on ${l.record.name}`);
     const sent = l.chats.send(made.id, text, { id: d.sent.id, mark: at, context });
     // (what was typed for the next message while it was made is the chat's)
     const typed = unsentIn(was);
