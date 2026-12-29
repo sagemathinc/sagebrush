@@ -195,6 +195,15 @@ await rig("agents-agent-order", async (K) => {
   await sleep(1500); await press(Q, who[l[2]], "Move up");
   ok(await is(PJ, [l[0], l[2], l[1]].join(), Q) && await is(PJ, [l[0], "One", l[2], l[1]].join()), "…and the other browser sorts the rest: it stays where it was");
 
+  // ---- a new chat put elsewhere before anything was sent in it
+  await K.press("#new"); await K.item("On lite"); await P.until(`(document.querySelector("#threads .thread.on")?.dataset.thread ?? "").startsWith("host-")`);
+  const fresh = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`), names = () => part(K, LITE);
+  await P.ev(`(document.querySelector("#editor textarea, #editor .cm-content").focus(), true)`); await P.send("Input.insertText", { text: "Zebra crossing" });
+  await press(K, fresh, "Move down"); const put = (await names()).split(",").indexOf("New chat");
+  await K.press("#send-primary");
+  const sent = await until(() => H1.chats.list().find((x) => x.title === "Zebra crossing")?.id, 15_000);
+  ok(put === 1 && await seen(`!!document.querySelector('${K.row(sent)}')`) && await seen(`(${K.LIST}.find((s) => s[0] === ${js(LITE)}) ?? []).indexOf("Zebra crossing") === 2`), "AO-sent: a new chat moved down before its first message stays there once it's sent", [put, await names()]);
+
   // ---- two parts changed while the first is still being written
   const kept = (H, part) => JSON.stringify([...H.global.all()].find((k) => k.rec.kind === "order" && k.rec.of === `or-${part}`)?.rec.data ?? null), parts = [H1, H2].map((H) => K.idOf(H)), was = parts.map((x) => kept(H1, x));
   await P.ev(`new Promise((done) => { const r = indexedDB.open("sagebrush-global-v1"); r.onsuccess = () => { const db = r.result, t = db.transaction("records", "readwrite"), s = t.objectStore("records"), end = Date.now() + 15000; window.busy = true; t.oncomplete = () => db.close(); const read = () => { s.get("none").onsuccess = () => { if (window.busy && Date.now() < end) read(); }; }; read(); done(true); }; })`);

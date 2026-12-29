@@ -20,7 +20,7 @@ import { agoNode } from "./questions";
 import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
 import { arranged, byActivity, byHand, onAgentOrder, orderOf, type Place, place } from "./agent-order";
-import { listedIn, projectNames } from "../project-names";
+import { listedIn as inKnown, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
 import { openProjectPage } from "./project-page";
 import { activity, coordinatorOf, localActivity } from "./project-who";
@@ -207,6 +207,10 @@ function bringUp() {
 }
 type OnHost = NonNullable<ReturnType<NonNullable<typeof hostAgents>["hosts"]>[number]["chats"][number]>;
 const asThread = (c: OnHost) => ({ id: c.id, title: c.title, pinned: c.pinned, entries: [], artifacts: [], applied_seq: 0 }) as unknown as Thread;
+/** Whether the list has the projects' parts: not in the classic page, nor while whose this browser is isn't known yet (no
+ *  name of one is said then). Every chat is in its own computer's part otherwise. */
+const grouped = () => uiNext() && projectNames().length > 0 && !document.body.classList.contains("hosts-ask");
+const listedIn = (tags: readonly string[] | undefined) => (grouped() ? inKnown(tags) : undefined);
 /** The project one of this browser's own chats is listed in. */
 const listedHere = (t: Thread) => (t.project ? listedIn([t.project]) : undefined);
 /** When something was last said in it (nothing yet: later than any). */
@@ -214,8 +218,7 @@ const lastIn = (t: Thread) => t.entries.reduce((n, e) => Math.max(n, (e as { tim
 /** The person's projects with their chats, from every host and this browser: the pinned first, then the latest. (Taken out
  *  of the lists: only while a chat is still in it.) */
 function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
-  // (whose this browser is isn't known yet: no name of one is said)
-  if (!uiNext() || !projectNames().length || document.body.classList.contains("hosts-ask")) return [];
+  if (!grouped()) return [];
   const its = new Map<string, { t: Thread; on?: OnHost; at: string; last: number }[]>(), add = (id: string | undefined, x: { t: Thread; on?: OnHost; at: string; last: number }) => { if (id) its.set(id, [...(its.get(id) ?? []), x]); };
   for (const h of hosts) for (const c of h.chats) add(listedIn(c.tags), { t: asThread(c), on: c, at: h.name, last: c.updated });
   for (const t of state.threads) add(listedHere(t), { t, at: "this browser", last: lastIn(t) });
@@ -226,7 +229,7 @@ const madeHere = (t: Thread) => ({ id: t.id, pinned: t.pinned, created: t.entrie
 /** A computer's chats that are in no project. */
 const onlyOn = <C extends OnHost>(h: { id: string; chats: C[] }) => arranged(`host:${h.id}`, h.chats.filter((c) => !listedIn(c.tags)), (c) => c);
 /** This browser's own, in no project: the latest made first. */
-const ownNow = (chats: Thread[]) => arranged("browser", [...chats].reverse().filter((t) => !listedHere(t)), (t) => ({ id: t.id, pinned: t.pinned, created: state.threads.indexOf(t) }));
+const ownNow = (chats: Thread[]) => (uiNext() ? arranged : <T>(_: string, l: T[]) => l)("browser", [...chats].reverse().filter((t) => !listedHere(t)), (t) => ({ id: t.id, pinned: t.pinned, created: state.threads.indexOf(t) }));
 /** A chat with nothing in it: no message, nothing typed for it or attached, no file open beside it, and neither named nor
  *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
 const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);

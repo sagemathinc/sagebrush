@@ -194,6 +194,8 @@ export async function moveTo(chat: string, to: string, back?: () => void) {
   try { no = await hostAgents!.putIn(chat, { tags: now.tags, ...(now.handle !== before.handle ? { handle: now.handle } : {}) }); } catch (e) { no = String((e as Error)?.message ?? e); } finally { clearTimeout(slow); }
   const reached = hostAgents!.hosts().find((h) => h.chats.some((c) => c.id === chat))?.state === "on";
   if (no !== null) { back?.(); if (to && reached) projectWindow(chat, to, `Not moved yet: ${no}`); else toast(`Not moved: ${no}`, 6000); return; }
+  // (the name it has now: where its title gives none, its host's or the page's own choice)
+  now.handle = hostAgents?.agentIn(chat)?.handle ?? now.handle;
   const led = await coordinatorAfter(chat);
   const undo = async () => {
     const is = hostAgents?.agentIn(chat);
