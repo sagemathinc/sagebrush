@@ -40,17 +40,19 @@ void main(){
     const n = size.length, p = n ? compile(gl, VS, FS) : null;
     if (!p) return null;
     const at = ["M", "P", "res", "dpr", "ground", "full"].map((k) => gl.getUniformLocation(p, k)), vao = gl.createVertexArray();
+    const buffers = [];
     gl.bindVertexArray(vao);
     for (const [name, data, k] of [["a", a, 3], ["b", b, 3], ["ca", ca, 4], ["cb", cb, 4], ["size", size, 1]]) {
       const i = gl.getAttribLocation(p, name);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      buffers.push(gl.createBuffer());
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.at(-1));
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0);
       gl.vertexAttribDivisor(i, 1);
     }
     gl.bindVertexArray(null);
-    return ({ M, P, width, height, dpr, ground, full = 1 }) => {
+    const draw = ({ M, P, width, height, dpr, ground, full = 1 }) => {
       gl.useProgram(p);
       gl.uniformMatrix4fv(at[0], false, new Float32Array(M));
       gl.uniformMatrix4fv(at[1], false, new Float32Array(P));
@@ -68,6 +70,8 @@ void main(){
       gl.depthMask(true);
       gl.bindVertexArray(null);
     };
+    draw.free = () => { gl.deleteVertexArray(vao); buffers.forEach((b) => gl.deleteBuffer(b)); };
+    return draw;
   }
   /** A list of segments (six numbers each) for the light: pieces shorter than `least` joined with the next, as light is soft. */
   function joined(pos, least) {

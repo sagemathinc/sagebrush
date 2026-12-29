@@ -344,7 +344,7 @@ void main(){
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.BLEND);
     };
-    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass" || o.material === "crystal", sheet, film: o.material === "film" };
+    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass" || o.material === "crystal", sheet, film: o.material === "film", free: () => gl.deleteBuffer(b) };
   };
 })();
 // ---- the end of web/solid3d.js
@@ -385,17 +385,19 @@ void main(){
     const n = size.length, p = n ? compile(gl, VS, FS) : null;
     if (!p) return null;
     const at = ["M", "P", "res", "dpr", "ground", "full"].map((k) => gl.getUniformLocation(p, k)), vao = gl.createVertexArray();
+    const buffers = [];
     gl.bindVertexArray(vao);
     for (const [name, data, k] of [["a", a, 3], ["b", b, 3], ["ca", ca, 4], ["cb", cb, 4], ["size", size, 1]]) {
       const i = gl.getAttribLocation(p, name);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      buffers.push(gl.createBuffer());
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.at(-1));
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0);
       gl.vertexAttribDivisor(i, 1);
     }
     gl.bindVertexArray(null);
-    return ({ M, P, width, height, dpr, ground, full = 1 }) => {
+    const draw = ({ M, P, width, height, dpr, ground, full = 1 }) => {
       gl.useProgram(p);
       gl.uniformMatrix4fv(at[0], false, new Float32Array(M));
       gl.uniformMatrix4fv(at[1], false, new Float32Array(P));
@@ -413,6 +415,8 @@ void main(){
       gl.depthMask(true);
       gl.bindVertexArray(null);
     };
+    draw.free = () => { gl.deleteVertexArray(vao); buffers.forEach((b) => gl.deleteBuffer(b)); };
+    return draw;
   }
   /** A list of segments (six numbers each) for the light: pieces shorter than `least` joined with the next, as light is soft. */
   function joined(pos, least) {
@@ -1520,7 +1524,8 @@ void main(){
 
   // `last`: what canvas.sagebrush of the view it takes the place of was (an @interact's output drawn again): the new one
   // begins as that one was turned, zoomed and moved, and goes on spinning if it was.
-  function mount(container, scene, last = null) {
+  function mount(container, given, last = null) {
+    let scene = given;
     if (!container || !scene) return false;
     const fallback = container.querySelector("svg");
     // (no WebGL, or a scene refused: the static picture stays, saying why, not silently)
@@ -1558,94 +1563,112 @@ void main(){
     const deriv = gl2 || !!gl.getExtension("OES_standard_derivatives");
     const prog = program(gl, gl2, deriv);
     if (!prog) return explain("This is a still picture: the interactive 3D view could not start on this browser's graphics (its shaders did not compile).");
+    // What a scene puts on the graphics card, and what drawing reads of it: build() makes it, and again when this view
+    // is given another scene (become, below). The programs of the last scene are used again.
+    let made = [], programs = new Map();
+    const compiled = (gl_, vs, fs) => {
+      const key = vs + fs, p = programs.get(key)?.p ?? compile(gl, vs, fs);
+      if (p) programs.set(key, { p, used: true });
+      return p;
+    };
     const buf = (data, target = gl.ARRAY_BUFFER) => {
       const b = gl.createBuffer();
+      made.push(() => gl.deleteBuffer(b));
       gl.bindBuffer(target, b);
       gl.bufferData(target, data instanceof Float32Array || data instanceof Uint32Array || data instanceof Uint16Array ? data : new Float32Array(data), gl.STATIC_DRAW);
       return b;
     };
-    const draws = [];
-    for (const t of geo.tris) draws.push({ mode: gl.TRIANGLES, n: t.pos.length / 3, p: buf(t.pos), nn: buf(t.nor), c: buf(t.col), lit: t.lit ?? 1, alpha: t.alpha, offset: t.offset });
-    for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: 1 });
-    for (const q of geo.points) {
-      draws.push({ mode: gl.POINTS, n: q.pos.length / 3, p: buf(q.pos), nn: null, c: buf(q.col), lit: 0, alpha: q.alpha ?? 1,
-        size: q.size, world: q.worldSize, pt: q.shader === "pearl" ? 3 : q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
-    }
-    for (const m of geo.meshes) {
-      let idx = m.idx;
-      if (!uintIdx) {
-        if (m.pos.length / 3 > 65535) continue; // (WebGL1 without 32-bit indices)
-        idx = Uint16Array.from(idx);
-      }
-      const d = { mode: gl.TRIANGLES, n: idx.length, p: buf(m.pos), nn: m.nor ? buf(m.nor) : null, c: buf(m.col), lit: 1, alpha: m.alpha,
-        ib: buf(idx, gl.ELEMENT_ARRAY_BUFFER), itype: idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, flat: m.flat, side: m.side };
-      draws.push(d);
-      if (m.wire) {
-        const e = new (idx instanceof Uint32Array ? Uint32Array : Uint16Array)(idx.length * 2);
-        for (let t = 0; t + 2 < idx.length; t += 3) e.set([idx[t], idx[t + 1], idx[t + 1], idx[t + 2], idx[t + 2], idx[t]], 2 * t);
-        draws.push({ ...d, mode: gl.LINES, n: e.length, ib: buf(e, gl.ELEMENT_ARRAY_BUFFER), lit: 0, flat: false });
-      }
-    }
-    const vols = [];
-    if (gl2 && geo.volumes.length) {
-      const vp = volumeProgram(gl);
-      for (const v of geo.volumes) {
-        if (!vp) break;
-        const [nz, ny, nx] = v.shape;
-        const tex = gl.createTexture();
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_3D, tex);
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-        gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, nx, ny, nz, 0, gl.RED, gl.UNSIGNED_BYTE, v.data);
-        const filt = v.o.interpolation === false ? gl.NEAREST : gl.LINEAR;
-        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, filt);
-        gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, filt);
-        for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
-        const lut = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, lut);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutData(v.o.color_map, v.o.opacity_function));
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        // the box: 12 triangles
-        const [x0, y0, z0] = v.bmin, [x1, y1, z1] = v.bmax;
-        const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
-        const faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [0, 4, 7], [0, 7, 3]];
-        const box = [];
-        for (const f of faces) for (const i of f) box.push(...c[i]);
-        vols.push({ vp, tex, lut, box: buf(box), bmin: v.bmin, bmax: v.bmax, samples: v.o.samples || 512, alphaCoef: v.o.alpha_coef ?? 50 });
-      }
-    }
-    // solids and sheets given by a formula (web/solid3d.js; WebGL2)
-    const solids = [];
-    for (const s of geo.solids) {
-      const d = gl2 ? window.SagebrushSolid3d.make(gl, compile, s.o, s) : null;
-      // (never a part of the picture without a word)
-      if (!d) {
-        gl.getExtension("WEBGL_lose_context")?.loseContext();
-        return explain("This is a still picture: the interactive 3D view needs WebGL 2 for a solid given by a formula, and this browser's graphics " + (gl2 ? "did not take the formula." : "has only WebGL 1."));
-      }
-      solids.push(d);
-    }
-    const groundRGB = sceneColor(scene.background) ? hex(sceneColor(scene.background)) : null;
-    const glow = gl2 && glows ? window.SagebrushGlow3d.make(gl, compile, geo.glow) : null;
-    // the frame: the box's 12 edges
-    const hx = scene.hi.map((h, i) => (h - scene.lo[i]) * scene.scale[i] / 2);
+    let draws, vols, solids, groundRGB, glow, hx, framePos, frameBuf, frameCol, mbox, boxMid, boxBuf, boxColBuf, gridColor;
     const C = (i, j, k) => [(2 * i - 1) * hx[0], (2 * j - 1) * hx[1], (2 * k - 1) * hx[2]];
     const edges = [];
     for (const a of [0, 1]) for (const b of [0, 1]) { edges.push([[0, a, b], [1, a, b], 0], [[a, 0, b], [a, 1, b], 1], [[a, b, 0], [a, b, 1], 2]); }
-    const framePos = [];
-    for (const [s, t] of edges) framePos.push(...C(...s), ...C(...t));
-    const frameBuf = buf(framePos), frameCol = buf(new Array(framePos.length).fill(0.5));
-    // MATLAB's axes (scene.box): a grid on the three planes at the back,
-    // rebuilt as the view turns, and the three axis lines in the ink
-    const mbox = scene.box && Array.isArray(scene.box.ticks) ? scene.box : null;
-    const boxMid = [0, 1, 2].map((i) => (scene.lo[i] + scene.hi[i]) / 2);
     const toD = (i, v) => (v - boxMid[i]) * scene.scale[i];
     const inRange = (i, v) => typeof v === "number" && v >= scene.lo[i] - 1e-9 * (scene.hi[i] - scene.lo[i]) && v <= scene.hi[i] + 1e-9 * (scene.hi[i] - scene.lo[i]);
-    const boxBuf = mbox ? gl.createBuffer() : null, boxColBuf = mbox ? gl.createBuffer() : null;
-    const gridColor = hex(sceneColor(mbox?.grid) || "#dfdfdf");
+    function build() {
+      for (const q of programs.values()) q.used = false;
+      draws = [];
+      for (const t of geo.tris) draws.push({ mode: gl.TRIANGLES, n: t.pos.length / 3, p: buf(t.pos), nn: buf(t.nor), c: buf(t.col), lit: t.lit ?? 1, alpha: t.alpha, offset: t.offset });
+      for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: 1 });
+      for (const q of geo.points) {
+        draws.push({ mode: gl.POINTS, n: q.pos.length / 3, p: buf(q.pos), nn: null, c: buf(q.col), lit: 0, alpha: q.alpha ?? 1,
+          size: q.size, world: q.worldSize, pt: q.shader === "pearl" ? 3 : q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
+      }
+      for (const m of geo.meshes) {
+        let idx = m.idx;
+        if (!uintIdx) {
+          if (m.pos.length / 3 > 65535) continue; // (WebGL1 without 32-bit indices)
+          idx = Uint16Array.from(idx);
+        }
+        const d = { mode: gl.TRIANGLES, n: idx.length, p: buf(m.pos), nn: m.nor ? buf(m.nor) : null, c: buf(m.col), lit: 1, alpha: m.alpha,
+          ib: buf(idx, gl.ELEMENT_ARRAY_BUFFER), itype: idx instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, flat: m.flat, side: m.side };
+        draws.push(d);
+        if (m.wire) {
+          const e = new (idx instanceof Uint32Array ? Uint32Array : Uint16Array)(idx.length * 2);
+          for (let t = 0; t + 2 < idx.length; t += 3) e.set([idx[t], idx[t + 1], idx[t + 1], idx[t + 2], idx[t + 2], idx[t]], 2 * t);
+          draws.push({ ...d, mode: gl.LINES, n: e.length, ib: buf(e, gl.ELEMENT_ARRAY_BUFFER), lit: 0, flat: false });
+        }
+      }
+      vols = [];
+      if (gl2 && geo.volumes.length) {
+        const vp = volumeProgram(gl, compiled);
+        for (const v of geo.volumes) {
+          if (!vp) break;
+          const [nz, ny, nx] = v.shape;
+          const tex = gl.createTexture();
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_3D, tex);
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+          gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, nx, ny, nz, 0, gl.RED, gl.UNSIGNED_BYTE, v.data);
+          const filt = v.o.interpolation === false ? gl.NEAREST : gl.LINEAR;
+          gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, filt);
+          gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, filt);
+          for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
+          const lut = gl.createTexture();
+          made.push(() => { gl.deleteTexture(tex); gl.deleteTexture(lut); });
+          gl.bindTexture(gl.TEXTURE_2D, lut);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, lutData(v.o.color_map, v.o.opacity_function));
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          // the box: 12 triangles
+          const [x0, y0, z0] = v.bmin, [x1, y1, z1] = v.bmax;
+          const c = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+          const faces = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [0, 4, 7], [0, 7, 3]];
+          const box = [];
+          for (const f of faces) for (const i of f) box.push(...c[i]);
+          vols.push({ vp, tex, lut, box: buf(box), bmin: v.bmin, bmax: v.bmax, samples: v.o.samples || 512, alphaCoef: v.o.alpha_coef ?? 50 });
+        }
+      }
+      // solids and sheets given by a formula (web/solid3d.js; WebGL2)
+      solids = [];
+      for (const s of geo.solids) {
+        const d = gl2 ? window.SagebrushSolid3d.make(gl, compiled, s.o, s) : null;
+        if (!d) return false; // (never a part of the picture without a word)
+        made.push(d.free);
+        solids.push(d);
+      }
+      groundRGB = sceneColor(scene.background) ? hex(sceneColor(scene.background)) : null;
+      glow = gl2 && glows ? window.SagebrushGlow3d.make(gl, compiled, geo.glow) : null;
+      if (glow) made.push(glow.free);
+      // the frame: the box's 12 edges
+      hx = scene.hi.map((h, i) => (h - scene.lo[i]) * scene.scale[i] / 2);
+      framePos = [];
+      for (const [s, t] of edges) framePos.push(...C(...s), ...C(...t));
+      frameBuf = buf(framePos); frameCol = buf(new Array(framePos.length).fill(0.5));
+      // MATLAB's axes (scene.box): a grid on the three planes at the back,
+      // rebuilt as the view turns, and the three axis lines in the ink
+      mbox = scene.box && Array.isArray(scene.box.ticks) ? scene.box : null;
+      boxMid = [0, 1, 2].map((i) => (scene.lo[i] + scene.hi[i]) / 2);
+      boxBuf = mbox ? buf([]) : null; boxColBuf = mbox ? buf([]) : null;
+      gridColor = hex(sceneColor(mbox?.grid) || "#dfdfdf");
+      for (const [key, q] of programs) if (!q.used) { gl.deleteProgram(q.p); programs.delete(key); }
+      return true;
+    }
+    if (!build()) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      return explain("This is a still picture: the interactive 3D view needs WebGL 2 for a solid given by a formula, and this browser's graphics " + (gl2 ? "did not take the formula." : "has only WebGL 1."));
+    }
     function boxLines(d, axisEdges) {
       const back = [0, 1, 2].map((i) => (d[i] > 0 ? -hx[i] : hx[i]));
       const pos = [], col = [];
@@ -1673,8 +1696,6 @@ void main(){
     canvas.style.cssText = "display:block;width:100%;outline:none;cursor:grab";
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", (scene.description || "3D plot") +
-      ". Drag to rotate, right-drag to pan, scroll or pinch to zoom, double-click to focus on a point; W A S D move; F flies.");
     canvas.title = "Drag: rotate · right-drag: pan · click, then scroll: zoom · double-click: focus · WASD: move · F: fly";
     wrap.appendChild(canvas);
     // A picture of the current view, for printing (browsers print a WebGL
@@ -1683,7 +1704,6 @@ void main(){
     // it, instead of the canvas, with print CSS (img.print3d).
     const still = document.createElement("img");
     still.className = "print3d";
-    still.alt = scene.description || "3D plot";
     still.style.cssText = "display:none;max-width:100%;height:auto";
     wrap.appendChild(still);
     let stillTimer = 0, stillUrl = null;
@@ -1705,40 +1725,51 @@ void main(){
     wrap.appendChild(layer);
     const bgColor = sceneColor(scene.background), inkColor = sceneColor(scene.ink);
     if (inkColor) layer.style.color = inkColor;
-    // the title, and a subtitle on a line under it
-    for (const [text, weight, pad] of [[scene.title, scene.title_weight === "normal" ? "400" : "600", "4px 0"],
-      [scene.subtitle, scene.subtitle_weight === "bold" ? "600" : "400", "0 0 4px"]]) {
-      if (!text) continue;
-      const t = document.createElement("div");
-      setRich(t, text);
-      t.style.cssText = `text-align:center;font-weight:${weight};font-size:15px;margin:0;padding:${pad}`;
-      if (bgColor) t.style.background = bgColor;
-      if (inkColor) t.style.color = inkColor;
-      container.appendChild(t);
-    }
-    // a colorbar for the (first) color-mapped object
-    if (scene.colorbar && scene.colorbar.color_map) {
-      const cb = scene.colorbar, cm = cb.color_map, stops = [];
-      for (let i = 0; i < cm.length; i += 4) stops.push(`rgb(${Math.round(cm[i + 1] * 255)},${Math.round(cm[i + 2] * 255)},${Math.round(cm[i + 3] * 255)}) ${(cm[i] * 100).toFixed(1)}%`);
-      const bar = document.createElement("div");
-      bar.style.cssText = "position:absolute;right:10px;top:12px;bottom:40px;width:12px;border:1px solid rgba(128,128,128,.6);" +
-        `background:linear-gradient(to top,${stops.join(",")})`;
-      const hiL = document.createElement("span"), loL = document.createElement("span");
-      hiL.textContent = tickLabel(cb.range[1], Math.abs(cb.range[1] - cb.range[0]) / 10 || 1);
-      loL.textContent = tickLabel(cb.range[0], Math.abs(cb.range[1] - cb.range[0]) / 10 || 1);
-      hiL.style.cssText = "position:absolute;right:26px;top:6px";
-      loL.style.cssText = "position:absolute;right:26px;bottom:34px";
-      layer.append(bar, hiL, loL);
-    }
-    for (const t of geo.texts2d) {
-      const s = document.createElement("span");
-      s.textContent = t.text;
-      s.style.cssText = `position:absolute;left:${(+t.position[0] * 100).toFixed(2)}%;top:${(+t.position[1] * 100).toFixed(2)}%;font-size:${12 * (+t.size || 1)}px`;
-      // (a property, never spliced into cssText: a scene's strings are data)
-      s.style.color = typeof t.color === "string" ? t.color : "";
-      layer.appendChild(s);
-    }
     container.appendChild(wrap);
+    let written = [];
+    function write() {
+      for (const n of written.splice(0)) n.remove();
+      // the title, and a subtitle on a line under it
+      for (const [text, weight, pad] of [[scene.title, scene.title_weight === "normal" ? "400" : "600", "4px 0"],
+        [scene.subtitle, scene.subtitle_weight === "bold" ? "600" : "400", "0 0 4px"]]) {
+        if (!text) continue;
+        const t = document.createElement("div");
+        setRich(t, text);
+        t.style.cssText = `text-align:center;font-weight:${weight};font-size:15px;margin:0;padding:${pad}`;
+        if (bgColor) t.style.background = bgColor;
+        if (inkColor) t.style.color = inkColor;
+        wrap.before(t);
+        written.push(t);
+      }
+      // a colorbar for the (first) color-mapped object
+      if (scene.colorbar && scene.colorbar.color_map) {
+        const cb = scene.colorbar, cm = cb.color_map, stops = [];
+        for (let i = 0; i < cm.length; i += 4) stops.push(`rgb(${Math.round(cm[i + 1] * 255)},${Math.round(cm[i + 2] * 255)},${Math.round(cm[i + 3] * 255)}) ${(cm[i] * 100).toFixed(1)}%`);
+        const bar = document.createElement("div");
+        bar.style.cssText = "position:absolute;right:10px;top:12px;bottom:40px;width:12px;border:1px solid rgba(128,128,128,.6);" +
+          `background:linear-gradient(to top,${stops.join(",")})`;
+        const hiL = document.createElement("span"), loL = document.createElement("span");
+        hiL.textContent = tickLabel(cb.range[1], Math.abs(cb.range[1] - cb.range[0]) / 10 || 1);
+        loL.textContent = tickLabel(cb.range[0], Math.abs(cb.range[1] - cb.range[0]) / 10 || 1);
+        hiL.style.cssText = "position:absolute;right:26px;top:6px";
+        loL.style.cssText = "position:absolute;right:26px;bottom:34px";
+        layer.append(bar, hiL, loL);
+        written.push(bar, hiL, loL);
+      }
+      for (const t of geo.texts2d) {
+        const s = document.createElement("span");
+        s.textContent = t.text;
+        s.style.cssText = `position:absolute;left:${(+t.position[0] * 100).toFixed(2)}%;top:${(+t.position[1] * 100).toFixed(2)}%;font-size:${12 * (+t.size || 1)}px`;
+        // (a property, never spliced into cssText: a scene's strings are data)
+        s.style.color = typeof t.color === "string" ? t.color : "";
+        layer.appendChild(s);
+        written.push(s);
+      }
+      still.alt = scene.description || "3D plot";
+      canvas.setAttribute("aria-label", (scene.description || "3D plot") +
+        ". Drag to rotate, right-drag to pan, scroll or pinch to zoom, double-click to focus on a point; W A S D move; F flies.");
+    }
+    write();
     if (fallback) fallback.style.display = "none";
     // The browser may take the context back (Chrome keeps about 16, and
     // fewer when GPU memory is short): the static picture again, with a
@@ -1836,6 +1867,30 @@ void main(){
         move.set({ ...v, zoom: Math.min(zooms[1], Math.max(zooms[0], (v.zoom * view0.zoom) / start.zoom)) });
       }
       if (spinning) move.setTurntable(true);
+    }
+
+    // This view goes on with another scene, as after a move of a slider: the same canvas, where a finger may be holding
+    // it, the same camera and context. Only for a scene which asks for the same kind of view; false: a new view it is.
+    const kind = (s, g) => JSON.stringify([g.solids.length > 0, g.glow.size.length > 0, s.alive !== false, s.projection === "orthographic", !!s.fill,
+      sceneColor(s.background), sceneColor(s.ink), s.azimuth ?? -60, s.elevation ?? 25, s.fit !== false, s.version ?? 1, s.camera_fov ?? null, s.zoom ?? 1]);
+    function become(next) {
+      if (xr || starting || gl.isContextLost() || !canvas.isConnected) return false;
+      let g;
+      try { g = geometry(next); } catch { return false; }
+      if (kind(next, g) !== kind(scene, geo)) return false;
+      const box = (s) => JSON.stringify([s.lo, s.hi, s.scale]), other = box(next) !== box(scene);
+      for (const free of made.splice(0)) free();
+      scene = next; geo = g;
+      if (!build()) return false;
+      write();
+      if (other && scene.fit !== false) { // (fitted anew, and then as it was turned)
+        last = { start: { ...view0 }, view: move.view, spinning: move.turntable };
+        view0.zoom = 1;
+        move.set({ ...view0 });
+        fitted = false;
+      }
+      draw();
+      return true;
     }
 
     function draw() {
@@ -2231,7 +2286,7 @@ void main(){
       updateHud();
     }
     // for tests and embedding pages: the camera state and the modes
-    canvas.sagebrush = { get view() { return move.view; }, get start() { return move.start; }, get spinning() { return move.turntable; },
+    canvas.sagebrush = { become, get scene() { return scene; }, get view() { return move.view; }, get start() { return move.start; }, get spinning() { return move.turntable; },
       get fly() { return move.fly; }, setFly, home, focus, pick, get xr() { return xr; } };
     const watch = (o, ...what) => { o.observe(...what); offs.push(() => o.disconnect()); };
     if (typeof ResizeObserver !== "undefined") watch(new ResizeObserver(redraw), container);
@@ -2288,7 +2343,7 @@ void main(){
       M: u("M"), P: u("P"), ps: u("ps"), psScale: u("psScale"), lit: u("lit"), alpha: u("alpha"), pt: u("pt"), flatN: u("flatN") };
   }
 
-  function volumeProgram(gl) {
+  function volumeProgram(gl, compile) {
     const p = compile(gl, VOL_VS, VOL_FS);
     if (!p) return null;
     const u = (n) => gl.getUniformLocation(p, n);

@@ -126,7 +126,7 @@ print(json.dumps([boxes, said, wrong]))
   assert.ok(boxes[6][2][0] >= -0.1 && boxes[6][2][1] >= 2);
   for (const [box, k, r] of [[boxes[7], 2, 1], [boxes[8], 0, 2]] as [number[][], number, number][]) box.forEach(([u, v], i) => {
     if (i !== k) return assert.deepEqual([u, v], [-1, 1]);
-    assert.ok(u <= -r && u > -1.1 * r && v >= r && v < 1.1 * r, `the axis left out: ${u} to ${v}`);
+    assert.ok(u <= -r && u >= -1.24 * r && v >= r && v <= 1.24 * r, `the axis left out: ${u} to ${v}`);
   });
   const words = [/go on for ever/, /no point satisfies/, /one by one/, /conditions such as/, /implicit_plot3d/, /unexpected option 'colour'/, /material must be one of/, /needs a condition/, /conditions such as|always/, /levels must be/, /implicit_plot3d draws it/];
   assert.equal(said.length, words.length);

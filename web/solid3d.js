@@ -254,6 +254,6 @@ void main(){
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.BLEND);
     };
-    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass" || o.material === "crystal", sheet, film: o.material === "film" };
+    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass" || o.material === "crystal", sheet, film: o.material === "film", free: () => gl.deleteBuffer(b) };
   };
 })();
