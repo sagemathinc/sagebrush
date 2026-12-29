@@ -117,7 +117,7 @@ try {
   ok("HC-section", await seen(`/On lab box/.test(${side}) && !!document.querySelector("#threads .thost .conn.on")`, 15000), "paired: a section for the host, connected", await ev(side));
   ok("HC-here", await ev(`/In this browser/.test(${side})`), "…and one for this browser's own chats", await ev(side));
   ok("HC-new", await seen(`/Claude Code/.test(${who}) && /on lab box/.test(${who})`), "…and on to a new chat there", await ev(who));
-  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "+ Host"`), "…and + Host by the Files heading");
+  ok("HC-plus", await seen(`document.getElementById("sb-hosts-btn")?.textContent === "+ Computer"`), "…and + Computer by the Files heading");
 
   // ---- its first message
   await say("hello host");
@@ -155,12 +155,12 @@ try {
 
   // ---- ＋ New chat asks where; a chat in this browser, and back
   await click("#new");
-  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Add a host/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
+  ok("HC-menu", await seen(`/On lab box[^]*In this browser[^]*Connect a computer/.test(${text(".new-menu")})`), "＋ New chat asks where", await ev(text(".new-menu")));
   await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`);
   ok("HC-browser", await seen(`!/lab box/.test(${who}) && !/hello host/.test(${log})`), "a chat in this browser is its own", await ev(who));
   const whoHost = `[...document.querySelectorAll("#who-info .who-host")].map((b) => b.textContent).join()`;
   await click("#who");
-  ok("HC-choose", await ev(`${whoHost} === "New chat on lab box,Add a host…" && !/Add a host to use/.test(document.querySelector("#who-info").innerText)`), "…whose header offers a new chat on the host there is, before another host", await ev(text("#who-info")));
+  ok("HC-choose", await ev(`${whoHost} === "New chat on lab box,Connect a computer…" && !/Connect a computer to use/.test(document.querySelector("#who-info").innerText)`), "…whose header offers a new chat on the host there is, before another host", await ev(text("#who-info")));
   await ev(`(document.querySelector("#who-info .who-host").click(), true)`);
   ok("HC-choose-new", await seen(`/lab box/.test(${who}) && document.querySelector("#who-info").hidden`), "…and it's made there", await ev(who));
   await click(`#threads .thread[data-thread="${id}"]`);

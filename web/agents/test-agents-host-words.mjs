@@ -45,13 +45,13 @@ try {
   await P.until(`!!document.getElementById("sb-hosts-btn") && ${known}`);
   await P.ev(`(document.getElementById("who").click(), true)`);
   const pop = await P.ev(`document.getElementById("who-info").innerText`);
-  ok(/Nobody answers in this chat yet/.test(pop) && /Add a host…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
+  ok(/Nobody answers in this chat yet/.test(pop) && /Connect a computer…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`/Add a host/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`, 3000), "…and its button opens Add a host");
   const how = await P.ev(text(DLG));
   ok(/Already a host\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
   const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent + " " + b.title).join(" ")`);
-  ok(!/computer/i.test(how + names) && /\+ Host/.test(names), "a host is called a host, everywhere", { how, names });
+  ok(!/computer/i.test((how + names).replace("+ Computer", "").replace(/Connect a computer/g, "")) && /\+ Computer/.test(names), "a host is called a host, but on the buttons that connect one", { how, names });
   await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
 
   // ---- its pairing link in the box for an agent's
@@ -74,7 +74,7 @@ try {
 
   // ---- the menus, and a link of a host this browser knows
   await P.ev(`(document.getElementById("new").click(), true)`);
-  ok(await seen(`/Add a host…/.test(${text(`document.querySelector(".new-menu")`)}) && !/computer/i.test(${text(`document.querySelector(".new-menu")`)})`, 5000), "+ New chat: Add a host, too", await P.ev(text(`document.querySelector(".new-menu")`)));
+  ok(await seen(`/Connect a computer…/.test(${text(`document.querySelector(".new-menu")`)})`, 5000), "+ New chat: Connect a computer, too", await P.ev(text(`document.querySelector(".new-menu")`)));
   await P.key("Escape");
   await P.ev(`(location.hash = ${JSON.stringify(H.transport.pairing().query)}, true)`);
   ok(await seen(`/^Pair this browser with lab box\\?/.test(${text(DLG)})`, 5000), "a link of a host this browser knows: asked about by its name", await P.ev(text(DLG)));

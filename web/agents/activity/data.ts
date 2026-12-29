@@ -15,6 +15,8 @@ export type Item = {
   id: string; source: "watch" | "sensor" | "schedule"; kind: string; conversation: string; what: string; state: string;
   created: number; until: number | null; next: number | null; last: { at: number; what: string } | null; wakes24h: number;
   checked: { at: number; ok: boolean; error?: string } | null;
+  /** a script's or a schedule's: the approved version it is now, as the wakes of the last 24 hours name theirs (an older host doesn't say) */
+  version?: string;
 };
 export type Spec =
   | { kind: "script"; title: string; purpose: string; language: string; script: string; schedule: Schedule; timeout_seconds: number; fresh?: Fresh }
@@ -39,6 +41,8 @@ export type Host = {
   items: Item[]; proposals: Proposal[]; held: Kept[]; paused: boolean; budget: Budget | null;
   /** those that run now */
   jobs: Job[];
+  /** when each wake of the last 24 hours was, as the computer said it (wakes.ts reads it; an older host doesn't say) */
+  wakes?: unknown;
 };
 /** A watch that ended is listed for a day: it can wake no one. */
 export const ended = (i: Item) => i.state.startsWith("ended");
@@ -65,16 +69,16 @@ export function openActivity(o: Computers & { changed: () => void }) {
       if (!c) return;
       const [list, wait, jobs] = await Promise.all([c.call("sensor.list", {}), c.call("sensor.pending", {}), c.call("job.list", {})]);
       if (all.get(id) !== m) return;
-      if (list.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined, items: [], proposals: [], held: [], paused: false, budget: null, jobs: [] }); return; }
+      if (list.error?.code === NO_METHOD) { Object.assign(m.h, { has: false, failed: undefined, items: [], proposals: [], held: [], paused: false, budget: null, jobs: [], wakes: undefined }); return; }
       const why = [list, wait].map((x) => x.error?.message ?? (x.closed || x.timeout ? "no answer" : "")).find(Boolean);
       // (still connected, and it didn't answer: asked again, less and less often; what it last said stays)
       if (why) { m.h.failed = why; m.retry = setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** ++m.tries)); return; }
-      const l = list.result as { items: Item[]; paused: boolean; held: Kept[]; budget: Budget };
+      const l = list.result as { items: Item[]; paused: boolean; held: Kept[]; budget: Budget; wakes?: unknown };
       // (a computer too old for them has none; one that didn't say now: as it last said, and asked again)
       const js = (jobs.result as { jobs?: unknown } | undefined)?.jobs, old = jobs.error?.code === NO_METHOD, no = old ? "" : jobs.error?.message ?? (jobs.closed || jobs.timeout ? "no answer" : "");
       if (Array.isArray(js)) m.h.jobs = (js as Job[]).filter((j) => typeof j?.id === "string" && typeof j.conversation === "string" && typeof j.title === "string" && Number.isFinite(j.started)); else if (old) m.h.jobs = [];
       if (no) m.retry = setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** ++m.tries)); else m.tries = 0;
-      Object.assign(m.h, { has: true, failed: no || undefined, items: l.items, paused: l.paused, held: l.held, budget: l.budget, proposals: (wait.result as { proposals: Proposal[] }).proposals });
+      Object.assign(m.h, { has: true, failed: no || undefined, items: l.items, paused: l.paused, held: l.held, budget: l.budget, wakes: l.wakes, proposals: (wait.result as { proposals: Proposal[] }).proposals });
     })().finally(() => {
       m.asking = undefined;
       if (all.get(id) !== m) return;

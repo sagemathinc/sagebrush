@@ -23,12 +23,14 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string, res
   d.className = `conn ${dot}`;
   const s = document.createElement("small");
   s.textContent = small;
-  if (!rest || late) { who.replaceChildren(d, ...(name ? [name + " "] : []), s); return; }
+  // (the same words stay as they are: a press under way on them is a click still)
+  const to = (...parts: (Node | string)[]) => { const now = document.createElement("span"); now.append(...parts); if (now.innerHTML !== who.innerHTML) who.replaceChildren(...now.childNodes); };
+  if (!rest || late) { to(d, ...(name ? [name + " "] : []), s); return; }
   const all = document.createElement("span"), room = document.createElement("span");
   room.className = "who-rest";
   room.textContent = rest;
   all.append(name, room, " ");
-  who.replaceChildren(d, all, s);
+  to(d, all, s);
 }
 /** The header's line is as wide once its host has said the thinking level as while it hadn't, whichever it is, so the
  *  buttons beside it stay: as wide as with the longest. `whose`: the host and agent; `rest`: as above. */
@@ -78,7 +80,7 @@ export function renderHeader() {
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
   // (its host is offline: said above the message box as long as it is, not only as something is sent)
   { const p = $("#host-off"), words = on?.away ? `Not connected: ${on.away}.` : ""; if (p.textContent !== words) p.textContent = words; p.hidden = !words; }
-  if (on) who.title = `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
+  if (on) who.title = `${on.agent}${on.lacks ? ` · ${on.lacks}` : on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || otherTabLive || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
   if (!waits && !on) { who.title = ""; who.style.width = ""; held = null; heldFor = ""; }
@@ -86,8 +88,9 @@ export function renderHeader() {
     // (as it is)
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
-    whoText(who, on.state, [on.agent, on.model, on.effort].filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.rest, on.late);
-    holdWidth(who, `${on.host}\n${on.agent}`, on.model, on.rest);
+    // (one that can't answer yet has no green dot, though its host is there)
+    whoText(who, on.lacks && on.state === "on" ? "" : on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.lacks ? "" : on.rest, on.late);
+    holdWidth(who, `${on.host}\n${on.agent}`, on.lacks || on.model, on.lacks ? "" : on.rest);
   } else if (live()) {
     who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
   } else if (pairing && pairing.state === "paired") {
@@ -133,7 +136,7 @@ export function renderHeader() {
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
     : uiNext() && hostsOffered()
-    ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Add a host to use your own Claude Code or Codex."} ${keptWhere()}`
+    ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Connect a computer to use your own Claude Code or Codex."} ${keptWhere()}`
     : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
   // (an empty chat has these words itself, page/no-agent.ts)
   if (!waits && (goneHere(current()) || (noAgent(current()) && current().entries.length)) && linuxInvitation()) $("#who-info").append(linuxWords("p"));

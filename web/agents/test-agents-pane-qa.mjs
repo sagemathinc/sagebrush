@@ -239,6 +239,9 @@ try {
   made = await H.call("workspace.create", { path: "/qa.py", content: { text: "print(1)\n" } });
   ok(!made.error, "the agent wrote /qa.py", made.error);
   show("t-py", "/qa.py", "code");
+  // (the panel was closed by the person above: they press the file's card)
+  await P.until(`!!document.querySelector('#log [data-artifact="/qa.py"]')`, 10000);
+  await P.ev(`([...document.querySelectorAll('#log [data-artifact="/qa.py"]')].at(-1).click(), true)`);
   await P.until(`!!document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle:not([hidden])') && ${LINE} === 'Saved'`, 30000);
   await P.ev(`(document.querySelector('#artifacts .pane-host:not([hidden]) .mode-toggle').click(), true)`);
   await P.until(`!!document.querySelector('#artifacts .pane-host:not([hidden]) textarea.code-edit')`);
