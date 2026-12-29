@@ -1402,6 +1402,10 @@ class Session:
                     # call it is part of)
                     raise NotSupported("this replacement target")
                 f = self.builtins.get(lv.fn.name + "<-")
+                if self.searched:
+                    # (an attached package's own: units(x) <- "m" after library(units))
+                    own = self.attached_function(lv.fn.name + "<-")
+                    f = self.builtins.get(own.name) if isinstance(own, RBuiltin) else f
                 if f is None:
                     # (R's message, with the note for a replacement function R has and Rill doesn't yet)
                     raise RError('could not find function "%s<-"' % lv.fn.name + _later(lv.fn.name + "<-"), e)
