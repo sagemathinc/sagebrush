@@ -404,6 +404,15 @@ ok(r.error?.code === ERR.NOT_ALLOWED, "one that isn't there: said", r);
     ok(b > 89 && b < 90.01, "…its week used up too: as the week resets", b);
   }
   {
+    const A = accountChoice(await of("full-by-numbers", true), () => {}, { programs: H.programs }); await A.list();
+    A.account(m); used(A, "default", "seven_day", 1, 50); used(A, "b", "seven_day", 1, 80);
+    const a = inHours(A); ok(a > 49 && a < 50.01, "its own week all used, by the numbers alone, and the other's for longer: as its own resets", a);
+    used(A, "b", "seven_day", 1, 20); const b = inHours(A); ok(b > 19 && b < 20.01, "…the other's for less: as that resets", b);
+    const B = accountChoice(await of("full-by-numbers-one", false), () => {}, { programs: H.programs }); await B.list();
+    B.account(m); used(B, "default", "five_hour", 1, 2); const c = inHours(B); ok(c > 1.9 && c < 2.01, "…the only one, its 5 hours all used: as they reset", c);
+    used(B, "default", "five_hour", 0.4, 2); ok(B.freeAt(m) === null, "…refused with room in its windows: not known");
+  }
+  {
     const A = accountChoice(await of("nearly-none", true), () => {}, { programs: H.programs }); await A.list();
     const first = A.account(m).id; for (const id of ["default", "b"]) { used(A, id, "five_hour", 0.2, 3); used(A, id, "seven_day", 0.3, id === "b" ? 24 : 140); }
     const next = A.account(m), other = A.account({ id: "cccccccccccccccc", agent: "claude" });

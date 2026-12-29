@@ -425,9 +425,10 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       const pool = poolOf(k), mine = together(k, id), now = Date.now();
       const at = pool.members.filter((m) => { const s = spec(k, m.id); return !!s && !leaving.has(placeOf(s)) && folderOf(s) !== "replaced" && known.get(kid(s))?.signedIn !== false; })
         .map((m) => {
-          const at = limitedUntil(m, now) ?? now;
-          if (m.limited_until && m.limited_until > now) return Math.max(at, pool.resetAt(m) ?? Infinity);
-          return mine.includes(m.id) ? Infinity : at;
+          const at = limitedUntil(m, now);
+          if (m.limited_until && m.limited_until > now) return Math.max(at ?? now, pool.resetAt(m) ?? Infinity);
+          // (a window that's all used, by the numbers alone, holds it till its reset; its own, refused with none, till nobody knows when)
+          return at ?? (mine.includes(m.id) ? Infinity : now);
         });
       const first = Math.min(...at);
       return Number.isFinite(first) ? first : null;
