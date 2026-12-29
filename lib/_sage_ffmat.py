@@ -2622,6 +2622,12 @@ class FFVector(_ToNumPy):
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self.parent(), type(o)))
         return self * inv
 
+    def __rtruediv__(self, o):
+        if isinstance(o, int) and o == 0:
+            from _sage_matrix import _zero_over
+            return _zero_over(self)
+        return NotImplemented
+
     def dot_product(self, o):
         """The dot product, in the ring where the two base rings meet.
 

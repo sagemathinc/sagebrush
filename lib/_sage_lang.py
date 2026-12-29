@@ -2499,7 +2499,15 @@ def _integer_class(sa, methods):
                 # (a whole number of QQ or SR as exponent or modulus)
                 whole = all(isinstance(n, (int, sa.Rational)) or _is_expression(n) for n in (other, mod))
                 return sa._power_of_index(self, other, mod) if whole else NotImplemented
-            r = int.__pow__(self, other, mod)
+            if mod is not None:
+                # (a power itself modulo 0, and modulo -m what it is modulo m, as in Sage)
+                if mod == 0:
+                    return self ** other
+                try:
+                    return wrap(int.__pow__(self, other, abs(int(mod))))
+                except ValueError:
+                    raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (self, abs(int(mod)))) from None
+            r = int.__pow__(self, other)
             return wrap(r) if r is not NotImplemented else r
 
     for op in ("add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"):

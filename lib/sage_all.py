@@ -845,7 +845,10 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
         if not preparse:
             return compile(code, "<sage_eval>", mode)
         if hasattr(_b, "__pyjs_compile_sage__"):
-            return _b.__pyjs_compile_sage__(code, "<sage_eval>", mode)
+            import _sbengine
+            if not _sbengine.python_layer() or _sbengine.sage_cell():
+                return _b.__pyjs_compile_sage__(code, "<sage_eval>", mode)
+        # (in a program or a cell in Python: its own ints stay Python's, and the expression's numbers are Sage's)
         from _sagebrush_lib.preparse import preparse as _preparse
         return compile(_preparse(code).strip(), "<sage_eval>", mode)
 
@@ -858,7 +861,7 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
     g = dict(globals())
     # (the copy keeps Sage mode's names this module hasn't loaded yet: they load on first use there too)
     import _sage_lazy
-    _sage_lazy.session(g)
+    _sage_lazy.session(g, person=False)
     import sys as _s
     package = _s.modules.get("sagebrush._integers")
     if package is not None:  # (CPython: the expression is the user's, and so are the names in it)

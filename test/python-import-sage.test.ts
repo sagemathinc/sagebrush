@@ -43,6 +43,42 @@ True True True 0.5
 ` });
 }));
 
+test("Python's own numbers keep Python's functions, and get from Sage's what Sage gives them", () => inFolder((dir) => {
+  writeFileSync(join(dir, "p.py"), `from sage.all import *
+import math
+import numpy as np
+print(pow(2, -1), pow(2, 3, -5), pow(ZZ(2), -1), pow(ZZ(2), 3, -5), pow(ZZ(2), 3, 0), pow(ZZ(4), -1, 7), pow(3, ZZ(2), 7)/4)
+try: pow(2, 3, 0)
+except ValueError as e: print(e)
+print(sage_eval('2')/3, sage_eval('pow(2, -1)'), hasattr(3, 'factor'), sage_eval('n/4', {'n': 2}), sage_eval('2', preparse=False)/3)
+print(parent(1) is int, parent(ZZ(1)), sqrt(4).parent(), sqrt(ZZ(4)).parent(), sqrt(4)/3)
+print(ZZ['s,t'](12).factor()[0][1]/3, factor(ZZ['s,t'](12))[0][1]/3, ZZ['s,t'](12).factor())
+G = graphs.PathGraph(3)
+print(factorial(3)/4, factorial(ZZ(3))/4, ZZ(3).nbits()/3, G.order()/2, G.size()/4, G.degree(0)/2, G.degree(), G.average_degree())
+class N(int): pass
+print([(z/vector(R, [1, 2]), (z/vector(R, [1, 2])).parent()) for z in (0, ZZ(0), N(0)) for R in (GF(7), QQ)][:3], ZZ(0)/vector(RR, [1, 2]))
+try: ZZ(0)/vector(ZZ, [0, 0])
+except IndexError as e: print("IndexError")
+for i in (np.int64(1), np.uint8(1), np.bool_(True)):
+    try: print(math.ldexp(1.5, i))
+    except TypeError as e: print(e)
+print(math.ldexp(1.5, ZZ(1)), math.ldexp(1.5, N(1)), math.ldexp(1.5, True))
+`);
+  assert.deepEqual(run(["p.py"], dir), { status: 0, err: "", out: `0.5 -2 1/2 3 8 2 1/2
+pow() 3rd argument cannot be 0
+2/3 1/2 False 1/2 0.6666666666666666
+True Integer Ring Symbolic Ring Integer Ring 2/3
+2/3 2/3 2^2 * 3
+1.5 3/2 0.6666666666666666 1.5 0.5 0.5 [1, 2, 1] 4/3
+[(0, Finite Field of size 7), (0, Rational Field), (0, Finite Field of size 7)] 0.000000000000000
+IndexError
+Expected an int as second argument to ldexp.
+Expected an int as second argument to ldexp.
+Expected an int as second argument to ldexp.
+3.0 3.0 3.0
+` });
+}));
+
 test("each way to import it, and a module sage of the person's own", () => inFolder((dir) => {
   writeFileSync(join(dir, "b.py"), `import sage
 from sage import all as A
@@ -83,4 +119,27 @@ test("a notebook: Python's import first, then Sage cells; and a Sage cell first,
   const note = "Whole numbers in this session are Python's, also those that Sage's functions give: 1/2 is 0.5. Write QQ(a)/b, or use a Sage cell.";
   assert.deepEqual(session([["sage", "print(1/2)"], ["python", "from sage.all import *\nprint(QQ(3)/4)"], ["python", "import sage.all"], ["sage", "from sage.all import *\nprint(3/4)"]]),
     ["1/2", "3/4\n" + note, "", "3/4"]);
+  // (whichever way it is written)
+  assert.deepEqual(session([["sage", "print(1/2)"], ["python", "x = 'import sage'"], ["python", "import math, sage.all as a\nprint(a.gcd(3, 6)/2)"]]), ["1/2", "", "1.5\n" + note]);
+});
+
+test("a notebook: a Sage cell adds Sage's names and keeps the person's", () => {
+  const line = "print(gcd(3, 6)/2, lcm(4, 6)/5, xgcd(4, 6)[0]/4, divisors(6)[0]/4, euler_phi(5)/3, floor(5/2)/4)", exact = "3/2 12/5 1/2 1/4 4/3 1/2";
+  assert.deepEqual(session([["python", "from sage.all import *\nn = 6; e = 0.1\ndef area(k): return n*k\n" + line], ["sage", "print(1/2, e*2, parent(1), pow(2, -1), factorial(3)/4)"],
+    ["python", line + "\nprint(area(2), e*2)"], ["python", "from sage.all import *\n" + line]]),
+    [exact, "1/2 0.2 Integer Ring 1/2 3/2", exact + "\n12 0.2", exact]);
+  // (Python's own numbers in a Python cell, after a Sage cell too)
+  const own = "print(pow(2, -1), pow(2, 3, -5), parent(1) is int, factorial(3)/4, sage_eval('2')/3, sage_eval('pow(2, -1)'))", python = "0.5 -2 True 1.5 2/3 1/2";
+  assert.deepEqual(session([["python", "from sage.all import *\n" + own], ["sage", "print(1/2)"], ["python", own]]), [python, "1/2", python]);
+  // (what the person has bound, by hand or by an import, before the first Sage cell)
+  const names = "print(x, n, e*2)", math = "print(gcd(4, 6), floor(-2.5), e, gcd(3, 6)/2)";
+  for (const first of ["", "from sage.all import *\n"]) {
+    assert.deepEqual(session([["python", first + "x = 5; n = 6; e = 0.1\n" + names], ["sage", "plot(sin(1), (0, 1)); " + names], ["python", names]]), ["5 6 0.2", "5 6 0.2", "5 6 0.2"]);
+    assert.deepEqual(session([["python", first + "from math import *\n" + math], ["sage", "print(1/2, factor(12))"], ["python", math]]),
+      ["2 -3 2.718281828459045 1.5", "1/2 2^2 * 3", "2 -3 2.718281828459045 1.5"]);
+  }
+  assert.deepEqual(session([["python", "x = 5"], ["sage", "print(x, 1/2, gcd(4, 6), n(1/4))"], ["python", "print(x)"]]), ["", "5 1/2 2 0.250000000000000", "5"]);
+  // (a module's names only, and the person's functions of the same names)
+  assert.deepEqual(session([["python", "import sage.all as a\ndef gcd(a, b): return 'mine'"], ["sage", "print(gcd(4, 6), lcm(4, 6)/5)"], ["python", "print(gcd(4, 6), lcm(4, 6)/5, a.gcd(4, 6)/4)"]]),
+    ["", "mine 12/5", "mine 12/5 1/2"]);
 });

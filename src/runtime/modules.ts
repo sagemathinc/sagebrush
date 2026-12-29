@@ -1506,7 +1506,7 @@ newBuiltinModule("math", (m) => {
   // rounded half to even, an overflow is OverflowError
   fn(m, "ldexp", (x: any, i: any) => {
     const v = F(x);
-    if (i instanceof PrimBox && O.isPyInt(i.$v)) i = i.$v; // (an instance of a subclass of int)
+    if (i instanceof PrimBox && O.isPyInt(i.$v) && lookupType(typeOf(i), "_pyjs_numpy_scalar") !== true) i = i.$v; // (an instance of a subclass of int, not one of NumPy's)
     if (!O.isPyInt(i) && typeof i !== "boolean") raise(T.TypeError, "Expected an int as second argument to ldexp.");
     if (v === 0 || !Number.isFinite(v)) return O.mkfloat(v);
     const big = BigInt(typeof i === "boolean" ? +i : i);

@@ -29,7 +29,8 @@ of a list, tuple or iterator, a digit that element of a tuple, v the values
 and k the keys of a dictionary, and they go inward from left to right: *0 is
 the primes of a factorization, *1 its exponents; a comma separates two places. A
 q at the end makes a Rational and an s an element of SR, where the parent is QQ
-or SR and the library holds a whole value as an int.
+or SR and the library holds a whole value as an int; an i makes a plain int,
+where Sage has one and the library counts in Integers.
 """
 
 import functools as _functools
@@ -53,12 +54,19 @@ _SPACE = "degree dimension level weight"
 METHODS = {
     "_parents": {
         "FactorizationOrder": "expand prod unit value",
+        "ParentMethods": "characteristic",
     },
     "_sage_cf": {
         "Periodic": "period:* preperiod:*",
     },
     "_sage_coding": {
+        "AbstractLinearCode": "minimum_distance:i weight_distribution:*i",
+        "HammingCode": "minimum_distance:i",
         "LinearCodeInformationSetDecoder": "decoding_interval:*",
+    },
+    "_sage_combinat": {
+        "Partition": "cells:**i corners:*1i frobenius_coordinates:1*i length:i sign:i",
+        "Permutation": "descents:*i inversions:**i",
     },
     "_sage_crystals": {
         "Tableau": "shape:*",
@@ -92,7 +100,13 @@ METHODS = {
         "_ModuleVector": "__getitem__",
     },
     "_sage_graph": {
-        "Graph": "eccentricity:*,v",
+        "DiGraph": "in_degree:i,*i,vi out_degree:i,*i,vi",
+        "GenericGraph": "degree:i,*i,vi num_edges:i num_verts:i order:i size:i",
+        "Graph": "chromatic_number:i clique_number:i degree_sequence:*i eccentricity:*,v edge_connectivity:i girth:i"
+                 " vertex_connectivity:i wiener_index:i",
+    },
+    "_sage_groups": {
+        "AbelianGroup": "ngens:i",
     },
     "_sage_group_algebra": {
         "_Algebra": "dimension rank",
@@ -107,18 +121,20 @@ METHODS = {
         "CartanMatrixType": "det",
         "CartanType_": "rank",
         "Family": "cardinality",
+        "WeylGroupElement": "length:i",
     },
     "_sage_matrix": {
         "Matrix": "__getitem__ det determinant diagonal:* dict:v eigenvectors_left:*2 eigenvectors_right:*2 elementary_divisors:*"
                   " left_eigenvectors:*2 kernel_dimension list:* right_eigenvectors:*2 trace",
-        "Vector": "__getitem__ __iter__:* __mul__ __reversed__:* dict:v dot_product list:*",
+        "Vector": "__getitem__ __iter__:* __mul__ __reversed__:* degree:i dict:v dot_product list:*",
     },
     "_sage_modsym": {
         "_ModularSymbolsSubspace": "dimension level rank",
         "ModularSymbolsMethods": "sturm_bound",
     },
     "_sage_mpoly": {
-        "MPolynomial": "factor:*0",
+        "MPolynomial": "factor:*0 number_of_terms:i nvariables:i",
+        "MPolynomialRing_": "krull_dimension:i ngens:i",
     },
     "_sage_modular": {
         "EllipticCurveModularSymbol": "sign",
@@ -146,7 +162,7 @@ METHODS = {
     "_sage_nf_ideal": {
         "NumberFieldIdeal": "absolute_norm:q ideal_class_log:* integral_split:1 norm:q ramification_index relative_norm:q"
                              " residue_class_degree smallest_integer valuation",
-        "Order": "class_number degree discriminant index_in ngens",
+        "Order": "class_number degree discriminant index_in:q ngens",
         "PrimeIdeal": "absolute_norm:q integral_split:1 norm:q ramification_index relative_norm:q residue_class_degree smallest_integer valuation",
         "_ResidueField": "cardinality characteristic degree order",
     },
@@ -169,14 +185,17 @@ METHODS = {
     },
     "_sage_poly": {
         "IntegerRing_class": "coerce",
-        "Polynomial": "__call__ __getitem__ __iter__:* coefficients:* constant_coefficient content degree dict:v lc leading_coefficient list:* subs substitute",
+        "Polynomial": "__call__ __getitem__ __iter__:* coefficients:* constant_coefficient content degree dict:v factor:*0 lc leading_coefficient list:* subs substitute",
         "PolynomialRing_": "characteristic",
         "RationalField": "absolute_degree degree ngens",
         "_Ring": "characteristic",
     },
     "_sage_polyhedra": {
-        "Polyhedron_": "equations_list:** inequalities_list:**",
-        "PolyhedronFace": "ambient_H_indices:* ambient_V_indices:*",
+        "Polyhedron_": "ambient_dim:i dim:i dimension:i equations_list:** inequalities_list:** integral_points_count:i n_Hrepresentation:i"
+                       " n_Vrepresentation:i n_equations:i n_facets:i n_inequalities:i n_lines:i n_rays:i n_vertices:i",
+        "PolyhedronFace": "ambient_H_indices:* ambient_V_indices:* dim:i",
+        "_HRep": "index:i",
+        "_VRep": "index:i",
     },
     "_sage_rdf": {
         "ComplexDoubleField_": "characteristic",
@@ -184,6 +203,7 @@ METHODS = {
         "RealDoubleField_": "characteristic",
     },
     "_sage_real": {
+        "RealIntervalField_": "prec:i precision:i",
         "RealNumberMP": "__round__",
     },
     "_sage_rpoly": {
@@ -191,10 +211,11 @@ METHODS = {
         "PolynomialRingInexact": "characteristic",
     },
     "_sage_series": {
+        "Series": "valuation:i",
         "SeriesRing_": "characteristic",
     },
     "sage_all": {
-        "Integer": "__divmod__:0,1 __rdivmod__:0,1 __round__ __rpow__ as_integer_ratio:0,1 conjugate divisors:* factor:*0,*1 nth_root:,0"
+        "Integer": "__divmod__:0,1 __rdivmod__:0,1 __round__ __rpow__ as_integer_ratio:0,1 conjugate divisors:* factor:*0,*1 kronecker:i nbits:i nth_root:,0"
                    " quo_rem:0,1 xgcd:0,1,2",
         "Rational": "__mod__ __rmod__ __round__ as_integer_ratio:0,1 ceil factor:*0 floor",
         "_ContinuedFraction": "__getitem__ __iter__:* quotient",
@@ -224,6 +245,10 @@ WHERE = {
     ("Integer", "factor"): lambda n, *args, **kwds: _powers(n, kwds),
     ("Integer", "__rpow__"): lambda n, b, m=None: m is not None,
     ("RationalValueMethods", "factor"): lambda a: _primes(a),
+    ("Graph", "wiener_index"): lambda G, by_weight=False, *args, **kwds: not by_weight,
+    ("MPolynomial", "factor"): lambda f, *args, **kwds: _constant_powers(f),
+    ("MPolynomialRing_", "krull_dimension"): lambda R: "i" if R.base_ring().characteristic() == 0 else "",
+    ("Series", "valuation"): lambda f: "i" if f.parent()._laurent else "",
     ("Vector", "__iter__"): lambda v: _entries(v), ("Vector", "__reversed__"): lambda v: _entries(v),
     ("Polynomial", "__iter__"): lambda p: "*t" if p.base_ring() is _ZZ else True,
     ("Matrix", "list"): lambda M, *args: "*s" if str(M.base_ring()) == "Symbolic Ring" else True,
@@ -236,9 +261,9 @@ for _name in ("eigenvectors_left", "eigenvectors_right", "left_eigenvectors", "r
 # In place of a place: @ is that of the argument's own method of the same name (or of the one after it); + is a function
 # that reads an iterable, whose elements decide; # converts only for an integer as first argument; ! not for Python's own
 # numbers there; ? not if all arguments are Python ints; % is pow; ^ is factor; = and != convert into the ring of
-# the first argument
-FUNCTIONS = ("add:+ ceil ceiling conjugate:!= derivative:s diff:s dim:@dimension divisors:=* euler_phi factor:^ falling_factorial fibonacci floor"
-             " gcd imag:!= imag_part:!= isqrt lcm ln:? log:? moebius:# mul:+ norm:@ number_of_divisors pow:% prime_pi:! prod:+"
+# the first argument; ~ is an int for a Python int and an Integer for one of Sage's; & is parent
+FUNCTIONS = ("add:+ ceil ceiling conjugate:!= derivative:s diff:s dim:@dimension divisors:=* euler_phi factor:^ factorial:~ falling_factorial fibonacci floor"
+             " gcd imag:!= imag_part:!= isqrt lcm legendre_symbol:i ln:? log:? moebius:# mul:+ norm:@ number_of_divisors parent:& pow:% prime_pi:! prod:+"
              " rank:@ real:!= real_part:!= rising_factorial sigma sqrt:,* squarefree_part sum:+ valuation:@ xgcd:=*")
 
 Integer = Rational = _ZZ = _QQ = None  # sage_all's, once that module is loaded
@@ -307,6 +332,16 @@ def _rational(r):
     return Rational._from_coprime_ints(r, 1) if type(r) is int else r
 
 
+def _int(r):
+    """The Integer r as Python's int."""
+    return int(r) if type(r) is Integer else r
+
+
+def _plain(x):
+    """Whether x is an int of Python's, not one of Sage's.  (In a notebook's Sage cell a plain int is an Integer.)"""
+    return type(x) in (int, bool) and (_sbengine is None or not _sbengine.sage_cell())
+
+
 def _symbolic(r):
     """The int r as an element of SR."""
     return _sys.modules["sage_all"].SR(r) if type(r) is int else r
@@ -364,8 +399,8 @@ def _at(place, last=None):
     """The function that converts what is at one place: into an Integer, or into a Rational (q), an element of SR (s)."""
     if not place:
         return last or _integer
-    if place in "qs":
-        return _rational if place == "q" else _symbolic
+    if place in "qsi":
+        return _rational if place == "q" else _symbolic if place == "s" else _int
     if place == "*t":  # (an iterator over ints only)
         return lambda r: _Map(_SMALL.__getitem__, r)
     head, f = place[0], _at(place[1:], last)
@@ -411,6 +446,13 @@ def _every_vertex(G, v=None, by_weight=False, algorithm=None, weight_function=No
 def _powers(n, kwds):
     """The places in factor(n), n an integer: the exponents are Integers for n of one machine word."""
     return "*0,*1" if -1 << 63 < n < 1 << 63 and kwds.get("limit") is None else "*0"
+
+
+def _constant_powers(f):
+    """The places in f.factor(), f in several variables: of a constant over ZZ it is the factorization of the integer."""
+    if f.base_ring() is _ZZ and f.is_constant():
+        return _powers(int(f.constant_coefficient()), {})
+    return "*0"
 
 
 def _entries(v):
@@ -661,15 +703,27 @@ def _exported(f, name, places):
                         return _integer(r)
             return r
     elif places == "%":
-        # (beside a modulus one Integer among the arguments is enough; without one the base decides, as in Python)
-        @_functools.wraps(f)
+        # (Sage exports no pow, so it is Python's: pow(2, -1) is 0.5.  Beside a modulus one Integer is enough)
+        python = __import__("builtins").pow
+
+        @_functools.wraps(python)
         def w(base, exp, mod=None):
-            if mod is not None and isinstance(base, int) and not (isinstance(exp, int) and isinstance(mod, int)):
-                exp, mod = (n if isinstance(n, int) else _integer(_operator.index(n)) for n in (exp, mod))  # (of QQ or SR)
-            r = f(base, exp, mod)
-            if mod and isinstance(r, int):
-                return _integer(int(r)) if Integer in (type(base), type(exp), type(mod)) else int(r)
-            return r
+            if _sbengine is not None and type(base) is int and not _plain(base):
+                return f(base, exp, mod)  # (a Sage cell's)
+            r = python(base, exp, mod)
+            return _integer(r) if mod is not None and Integer in (type(base), type(exp), type(mod)) else r
+        w.__wrapped__ = f  # (_sage_shim finds the user's function by it)
+    elif places == "&":
+        @_functools.wraps(f)
+        def w(x):
+            return int if type(x) is int and _plain(x) else f(x)
+    elif places == "~":
+        first = _argument(f)
+
+        @_functools.wraps(f)
+        def w(*args, **kwds):
+            r = f(*args, **kwds)
+            return (int(r) if _plain(first(args, kwds)) else _integer(r)) if isinstance(r, int) else r
     elif places in ("#", "!", "!="):
         plain, first, own = places != "#", _argument(f), places == "!="
 
@@ -703,7 +757,9 @@ def _exported(f, name, places):
             r, n = f(*args, **kwds), first(args, kwds)
             if isinstance(n, int):
                 return _CONVERTERS[_powers(n, kwds)](r)
-            return _primes(n)(r)
+            where = getattr(getattr(type(n), "factor", None), "_sagebrush_where", None)
+            there = where(n) if where is not None else None
+            return _CONVERTERS[there](r) if type(there) is str else _primes(n)(r)
     elif places[:1] == "=":
         first = _argument(f)
 
@@ -712,9 +768,14 @@ def _exported(f, name, places):
             r, x = f(*args, **kwds), first(args, kwds)
             # (xgcd of one list or vector: of its elements)
             return _numbers(r) if isinstance(x, int) or name == "xgcd" and len(args) + len(kwds) < 2 else _each(_own(x), r)
-    elif places == ",*":  # (sqrt: one root, or the list of all)
+    elif places == ",*":  # (sqrt: one root, or the list of all; of an int the user typed in they are in SR)
+        first = _argument(f)
+
         @_functools.wraps(f)
         def w(*args, **kwds):
+            if _plain(first(args, kwds)):
+                r = f(*args, **{k: v for k, v in kwds.items() if k != "extend"})
+                return _symbolic(r) if type(r) is int else _each(_symbolic, r) if type(r) is list else r
             r = f(*args, **kwds)
             if type(r) is int:
                 return _SMALL[r] if r in _SMALL else _new(Integer, r)
@@ -745,7 +806,7 @@ def _exported(f, name, places):
     return w
 
 
-_CONVERTERS = {places: _converter(places) for places in ("", "q", "*0", "*0,*1", "*t", "*s")}
+_CONVERTERS = {places: _converter(places) for places in ("", "i", "q", "*0", "*0,*1", "*t", "*s")}
 _USER = {}  # the wrapped functions, by name
 
 
