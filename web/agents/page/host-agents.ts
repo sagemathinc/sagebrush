@@ -339,6 +339,7 @@ const arts = new Map<string, Set<string>>();
 const seenAs = (a: Artifact) => `${a.id} ${a.opened ?? 0}`;
 
 const hostOf = (id: string): Live | undefined => { for (const l of live.values()) if (l.chats.chats.some((c) => c.id === id) || l.chats.thread(id)) return l; return undefined; };
+const computer = (id: string) => drafts.get(id)?.host ?? hostOf(id)?.record.id;
 const summaryOf = (id: string): ChatSummary | undefined => hostOf(id)?.chats.chats.find((c) => c.id === id);
 
 function sync() {
@@ -1676,6 +1677,7 @@ const hostAgents: import("./state").HostAgents = {
     return t;
   },
   has: (id) => drafts.has(id) || !!hostOf(id),
+  computer,
   kept: async (id) => { const l = hostOf(id); return l ? (await cache.get(l.record.id, id))?.thread ?? null : null; },
   whole: (id) => drafts.has(id) || wholeHere(id),
   async read(id) {
@@ -1812,7 +1814,7 @@ const hostAgents: import("./state").HostAgents = {
   past,
   attach: attachTo,
   picture(id, path) {
-    const host = drafts.get(id)?.host ?? hostOf(id)?.record.id, c = host ? live.get(host)?.chats : undefined;
+    const host = computer(id), c = host ? live.get(host)?.chats : undefined;
     const name = /([^/]+)$/.exec(path)?.[1] ?? "";
     // (only what attachTo writes, by the very path it says)
     if (!host || !IMAGE_NAME.test(name) || path !== asRead(host, name, true) && path !== `Attachments/${name}`) return null;
@@ -1933,7 +1935,7 @@ const hostAgents: import("./state").HostAgents = {
 function asRead(host: string, n: string, held: boolean) { const c = live.get(host)?.chats; return c?.home && (c.work !== "/" || held) ? `${c.home.replace(/\/+$/, "")}/Attachments/${n}` : `Attachments/${n}`; }
 /** A file attached to a chat on a host: saved in the Attachments folder of its files, under a free name. */
 function attachTo(id: string) {
-  const host = drafts.get(id)?.host ?? hostOf(id)?.record.id;
+  const host = computer(id);
   if (!host) return null;
   return async (name: string, bytes: Uint8Array) => {
     const loc = locations().find((x) => x.id === `machine:${host}`);

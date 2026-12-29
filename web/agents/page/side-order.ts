@@ -18,9 +18,15 @@ const at = (key: string, order = sideOrder()) => { const i = order.indexOf(key);
 export const bySideOrder = (a: string, b: string) => at(a) - at(b);
 
 /** `from` put where `to` is: above it when it comes from below, else below it. `shown`: the list's sections, as drawn. */
-export function moveSection(from: string, to: string, shown: string[]) {
+export function moveSection(from: string, to: string, shown: string[], first?: string) {
   const order = [...sideOrder()], fresh = shown.filter((k) => !order.includes(k));
-  const all = [...fresh.filter((k) => at(k, order) < 0), ...order, ...fresh.filter((k) => at(k, order) > 0)], i = all.indexOf(from), j = all.indexOf(to);
+  const all = [...fresh.filter((k) => at(k, order) < 0), ...order, ...fresh.filter((k) => at(k, order) > 0)];
+  // Files can show the current chat's computer first. Drag from the order the person sees.
+  if (first && shown[0] === first) {
+    const at = all.indexOf(first), start = all.findIndex((k) => shown.includes(k));
+    if (at > start) all.splice(start, 0, ...all.splice(at, 1));
+  }
+  const i = all.indexOf(from), j = all.indexOf(to);
   if (i < 0 || j < 0 || i === j) return;
   all.splice(i, 1); all.splice(j, 0, from);
   // Keep the new order here even if the write fails. A later change to the stored value takes precedence.

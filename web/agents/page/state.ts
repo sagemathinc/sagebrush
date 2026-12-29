@@ -80,6 +80,8 @@ export type HostAgents = {
   keep(id: string): void;
   /** whether a chat is on a host (asks nothing of it) */
   has(id: string): boolean;
+  /** The id of its computer, including a new chat not yet sent. */
+  computer(id: string): string | undefined;
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
   away(): string[];
   /** those that haven't said yet what chats they have, by name: asked now, or not reached; null: which hosts there are isn't known */
