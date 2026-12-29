@@ -6,7 +6,7 @@
 // but a document's own paper. The classic page stays light.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-settings.mjs
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,7 +39,7 @@ const H = startHost({ ...hostOpts, port: 0 });
 
 
 // what on a dark page isn't: words that can't be read on what's behind them, and light areas
-const AUDIT = `((skip) => {
+const AUDIT = `((skip, min = 3, checkLight = false) => {
   const cv = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const rgba = (c) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = "#000"; cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
   const lum = (c) => { const f = (x) => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
@@ -51,9 +51,9 @@ const AUDIT = `((skip) => {
     const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) continue;
     const s = getComputedStyle(e), bg = rgba(s.backgroundColor), b = behind(e);
     if (!b) continue;
-    if (bg[3] > .5 && lum(b) > .45 && !e.matches("button, label, #toast") && r.width * r.height > 900) out.push("light " + name(e) + " " + s.backgroundColor);
-    const words = [...e.childNodes].some((t) => t.nodeType === 3 && t.data.trim()) || e.matches("input:not([type=checkbox], [type=radio]), textarea, select");
-    if (words && rgba(s.color)[3]) { const c = over(rgba(s.color), b), k = (Math.max(lum(c), lum(b)) + .05) / (Math.min(lum(c), lum(b)) + .05); if (k < 3 && !e.matches(":disabled, :disabled *")) out.push("words " + name(e) + " " + s.color + " on " + b.slice(0, 3).map(Math.round) + " " + k.toFixed(1) + " " + e.textContent.trim().slice(0, 30)); }
+    if (checkLight && bg[3] > .5 && lum(b) > .45 && !e.matches("button, label, #toast") && r.width * r.height > 900) out.push("light " + name(e) + " " + s.backgroundColor);
+    const words = [...e.childNodes].some((t) => t.nodeType === 3 && t.data.trim()) || e.matches("button, input:not([type=checkbox], [type=radio]), textarea, select");
+    if (words && rgba(s.color)[3]) { const c = over(rgba(s.color), b), k = (Math.max(lum(c), lum(b)) + .05) / (Math.min(lum(c), lum(b)) + .05); if (k < min && !e.matches(":disabled, :disabled *")) out.push("words " + name(e) + " " + s.color + " on " + b.slice(0, 3).map(Math.round) + " " + k.toFixed(1) + " " + e.textContent.trim().slice(0, 30)); }
   }
   return [...new Set(out)];
 })`;
@@ -67,13 +67,16 @@ try {
   await new Promise((r) => (cdp.onopen = r));
   let n = 0;
   const waiting = new Map(), exceptions = [];
-  let me = null;
+  let me = null, unavailable = false, held = null;
   cdp.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) (waiting.get(m.id)(m.result ?? m.error), waiting.delete(m.id));
     else if (m.method === "Runtime.exceptionThrown") exceptions.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
     // (the account's endpoint answers `me`; anything else asked to be held is held)
-    else if (m.method === "Fetch.requestPaused" && /share\/me/.test(m.params.request.url)) cdp.send(JSON.stringify({ id: ++n, method: "Fetch.fulfillRequest", params: { requestId: m.params.requestId, responseCode: me ? 200 : 401, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify(me ?? {})).toString("base64") } }));
+    else if (m.method === "Fetch.requestPaused" && /share\/me/.test(m.params.request.url)) {
+      const reply = () => send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: unavailable ? 503 : me ? 200 : 401, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify(me ?? {})).toString("base64") });
+      if (held) held.push(reply); else void reply();
+    }
     else if (m.method === "Page.javascriptDialogOpening") cdp.send(JSON.stringify({ id: ++n, method: "Page.handleJavaScriptDialog", params: { accept: true } }));
   };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); cdp.send(JSON.stringify({ id, method, params })); });
@@ -101,6 +104,17 @@ try {
   await press("#side-settings"); await seen(`!!document.querySelector("${SET}")`, 5000);
   const set = await ev(`(() => { const d = document.querySelector("${SET}"); return { modal: d?.matches(":modal"), title: d?.querySelector("h2").textContent, first: d?.querySelector("section h3").textContent, of: [...(d?.querySelector("section").querySelectorAll("label") ?? [])].map((l) => l.textContent + (l.querySelector("input").checked ? "*" : "")).join() }; })()`);
   ok("ST-modal", set.modal && set.title === "Settings" && set.first === "Appearance" && set.of === "Light,Dark,System*", "a modal, Appearance first: light, dark, or as the system is, which it is till said otherwise", set);
+
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
+  await choose("Appearance", "light");
+  const marked = await ev(`(() => {
+    const d = document.querySelector("${SET}");
+    d.querySelector(".om-set-x").focus();
+    return [...d.querySelectorAll('[aria-label="Appearance"] label')].filter((l) => getComputedStyle(l).textDecorationLine.includes("underline")).map((l) => l.textContent);
+  })()`);
+  ok("ST-forced", marked.join() === "Light", "in forced colors only the chosen appearance is underlined even after focus moves to Close", marked);
+  await system("light");
+  await choose("Appearance", "system");
 
   // A storage write can fail even while reads still work.
   const full = (key) => ev(`(() => {
@@ -144,7 +158,12 @@ try {
     const bg = await ev(`getComputedStyle(${img}).backgroundColor`);
     ok(`ST-paper-${file}`, await dark() && bg === "rgb(255, 255, 255)", `${file} on a dark page keeps the black line on white`, bg);
   }
-  const unread = async (id, what) => { await sleep(400); const l = await ev(AUDIT + `("iframe")`); ok(id, l.length === 0, `${what}: every word can be read, and nothing is light`, l); };
+  const unread = async (id, what) => { await sleep(400); const l = await ev(AUDIT + `("iframe", 3, true)`); ok(id, l.length === 0, `${what}: every word can be read, and nothing is light`, l); };
+  await press("#artifacts .hnb-kstate");
+  await until(`document.querySelector("#artifacts .hnb-kpop")?.checkVisibility()`);
+  const panel = await ev(AUDIT + `("iframe", 4.5)`);
+  ok("ST-read-kernel", panel.length === 0, "dark notebook beside chat, with the kernel panel open", panel);
+  await press("#artifacts .hnb-kstate");
   await open("a.py");
   await until(`/a comment/.test(document.querySelector("#artifacts").innerText)`);
   await unread("ST-read-code", "a dark page with a chat and code");
@@ -209,17 +228,39 @@ try {
   await shut();
   // ---- kept: dark from the first paint on, before the page's script is there; and in the notebook page
   await send("Network.enable");
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
   await send("Network.setBypassServiceWorker", { bypass: true });
   await send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }] });
   await send("Page.navigate", { url: `${origin}/agents/?ui=next&home` });
   await until(`!!document.querySelector("#side-settings")?.checkVisibility()`);
   ok("ST-first", (await ev(`document.body.classList.contains("first")`)) && (await dark()), "the next visit: dark from its first paint");
+  const queued = await ev(`(document.querySelector("#side-settings").click(), window.__sbFirst?.asked?.id === "side-settings")`);
   await send("Fetch.disable");
   await until(`!document.body.classList.contains("first")`);
+  ok("ST-first-click", queued && await seen(`!!document.querySelector("${SET}")`, 3000), "a press on Settings before the page script loads opens it once ready");
+  await shut();
   await ev(`(localStorage.setItem("sagebrush-files-sidebar", "0"), true)`);
   await send("Page.navigate", { url: `${origin}/?new` });
   await until(`location.pathname === "/" && document.readyState === "complete"`);
   ok("ST-one", (await ev(`document.documentElement.dataset.theme === "dark"`)) && (await dark()), "the notebook page has the same setting");
+
+  // Exercise the notebook's own styles for short-lived controls without starting a run or pairing a real agent.
+  const css = ["agent-ui", "run-holder"].map((file) => readFileSync(join(here, "../workspace", file + ".ts"), "utf8").split("const CSS = `")[1].split("`")[0]);
+  await ev(`(() => {
+    const style = document.createElement("style");
+    style.textContent = ${JSON.stringify(css.join("\n"))};
+    const sample = document.createElement("div");
+    sample.id = "controls";
+    sample.innerHTML = '<div class="sbag-run">Running<button>Stop</button></div><div class="sbag-bar"><span class="made"><button class="cta">Open</button></span></div>' +
+      '<div class="sbacct-dlg"><div class="sbacct-foot"><button class="sbacct-plain sbacct-danger">Delete</button></div></div>' +
+      '<div class="sbnb"><div class="cell active edited"><button class="runb">Run</button></div><div class="interact"><span class="valid bad">Invalid</span><span class="valid ok">Valid</span></div></div>' +
+      '<span class="badge st-works">Works</span><span class="badge st-partly">Partly</span><span class="badge st-not-yet">Not yet</span>';
+    document.head.append(style); document.body.append(sample);
+    return true;
+  })()`);
+  const issues = await ev(AUDIT + `("iframe", 4.5)`);
+  ok("ST-read-notebook", !issues.length && await ev(`[...document.querySelectorAll("#controls button, #controls .badge, #controls .valid")].filter((b) => b.checkVisibility({ visibilityProperty: true })).length === 9`), "dark notebook text, Stop, Open, account actions and status badges have readable contrast", issues);
+  await ev(`(document.querySelector("#controls").remove(), true)`);
 
   // Two choices before this page handles either event. The first must never be written back over the second.
   await ev(`(async () => {
@@ -253,6 +294,29 @@ try {
   await ev(`([...document.querySelectorAll("#acctslot [role=menuitem]")].find((b) => b.textContent === "Settings…")?.click(), true)`);
   ok("ST-account", alone && (await seen(`!!document.querySelector("${SET}")`, 3000)), "signed in: Settings… in the account's menu, and no row of its own", alone);
   await shut();
+
+  // The first paint remembers a sign-in. The sidebar must not grow a Settings row while the menu is on its way.
+  held = [];
+  const frameCheck = await send("Page.addScriptToEvaluateOnNewDocument", { source: `
+    requestAnimationFrame(function check() {
+      if (document.querySelector("#side-settings")?.checkVisibility()) window.hadSettingsRow = true;
+      if (!document.querySelector("#acctslot .sbacct-btn")) requestAnimationFrame(check);
+    });
+  ` });
+  await go("/agents/?ui=next&home");
+  const replies = held;
+  held = null;
+  await Promise.all(replies.map((reply) => reply()));
+  await until(`!!document.querySelector("#acctslot .sbacct-btn")`);
+  ok("ST-wait-account", replies.length > 0 && await ev(`!window.hadSettingsRow && document.querySelector("#side-settings").hidden`), "a remembered sign-in, the account slow to answer: no flash of a second Settings button");
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: frameCheck.identifier });
+
+  unavailable = true;
+  await go("/agents/?ui=next&home");
+  const fallback = await ev(`!!localStorage.getItem("sagebrush-signed-in") && !document.querySelector("#acctslot .sbacct-btn") && document.querySelector("#side-settings").checkVisibility()`);
+  if (fallback) await press("#side-settings");
+  ok("ST-unavailable", fallback && await seen(`!!document.querySelector("${SET}")`, 3000), "after a successful sign-in, Settings still opens if the account lookup returns 503");
+  unavailable = false;
 
   // ---- voice turned off while it listens
   await go("/agents/?ui=next&chat");

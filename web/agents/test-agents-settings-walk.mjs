@@ -2,8 +2,8 @@
 // Every entry of Settings' search, gone to by Enter, in headless Chromium against the assembled host with an account signed
 // in: what has the focus then is the thing named, and is in sight, on a wide window and on a phone (390 x 740). An entry
 // that isn't in WANT below is red: a new one says here where it leads. With a chat of a computer shown, all of them; in a
-// new chat there, in this browser's own chat and at Home, those of the chat. On a phone, with a file over the chat too, those
-// that open the chat list.
+// new chat there, in this browser's own chat, at Home and on Bookmarks, those of the chat. On a phone, with a file over the
+// chat too, those that open the chat list.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-settings-walk.mjs
 //   SHOTS=<folder>: a picture of each that is red; ONLY=<part of a name>: those alone
 import { spawn } from "node:child_process";
@@ -76,6 +76,7 @@ async function walk(W, HT) {
       await seen(`!!document.querySelector("#threads .thost .conn.on")`, 15000); await seen(`!!${its}`);
       if (where !== "browser") { await P.ev(`(${its}.click(), true)`); await seen(`${its}?.classList.contains("on")`); }
       if (where === "home") { await P.ev(`(document.querySelector("#brand").click(), true)`); await seen(`document.body.classList.contains("file-main")`); }
+      if (where === "bookmarks") { await P.ev(`(document.querySelector("#side-marks").click(), true)`); await seen(`document.querySelector("#side-marks").getAttribute("aria-current") === "page"`); }
       if (where === "new") { await P.ev(`(document.querySelector('#threads .thost [aria-label^="New"], #threads .thost [title^="New"]').click(), true)`); await seen(`!${its}?.classList.contains("on")`); await sleep(300); }
       await seen(`!!document.querySelector("#acctslot .sbacct-btn")`);
       // (a file its agent opens while Settings is: from the list of files here, which a phone doesn't show)
@@ -122,12 +123,12 @@ async function walk(W, HT) {
       ok(right(want, r), `${id}: “${n}” (${w}): Enter puts the keyboard on it, in sight`, r);
       if (process.env.SHOTS && !right(want, r)) writeFileSync(join(process.env.SHOTS, `${where}-${W}-${n.replace(/\W+/g, "-")}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
     }
-    const its4 = { chat: ["Agent and model", "What it may do", "Rename this chat", "Name and tags"], new: ["Agent and model"], browser: ["What it may use", "Rename this chat"], home: [] };
-    for (const where of ["chat", "new", "browser", "home"]) {
+    const its4 = { chat: ["Agent and model", "What it may do", "Rename this chat", "Name and tags"], new: ["Agent and model"], browser: ["What it may use", "Rename this chat"], home: [], bookmarks: [] };
+    for (const where of ["chat", "new", "browser", "home", "bookmarks"]) {
       await start(where); await open("");
       const all = await entries(), names = all.map(([n]) => n), of = names.filter((n) => OF_CHAT.includes(n));
       ok(names.every((n) => WANT[n]), `SW-${where}-${W}: the test knows where each of the ${all.length} entries leads`, names.filter((n) => !WANT[n]));
-      ok(where === "home" ? !of.length : its4[where].every((n) => of.includes(n)), `SW-${where}-${W}: ${where === "home" ? "no chat is shown, and nothing of one is offered" : "what the chat shown has"}`, of);
+      ok(!its4[where].length ? !of.length : its4[where].every((n) => of.includes(n)), `SW-${where}-${W}: ${!its4[where].length ? "no chat is shown, and nothing of one is offered" : "what the chat shown has"}`, of);
       if (where === "chat") {
         ok(all.length >= 18, `SW-${where}-${W}: all the entries there are`, names);
         ok(!names.includes("Browsers and recovery"), `SW-${where}-${W}: an account with no list of browsers: not offered`);

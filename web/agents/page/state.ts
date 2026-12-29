@@ -82,6 +82,8 @@ export type HostAgents = {
   has(id: string): boolean;
   /** the names of the hosts that can't be reached and haven't said what chats they have since the page opened */
   away(): string[];
+  /** those that haven't said yet what chats they have, by name: asked now, or not reached; null: which hosts there are isn't known */
+  unheard(): { asked: string[]; away: string[] } | null;
   /** it's the one the page opened at, and it isn't known yet whose the hosts are: blank till then, nothing sent from it */
   opening(id: string): boolean;
   /** a chat as this browser keeps it (asks nothing of its host) */

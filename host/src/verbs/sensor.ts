@@ -3,7 +3,7 @@
 //   sensor.list {}                          -> {items, paused, held, budget}   (one list: watches, sensors, schedules)
 //   sensor.end {id}                         -> {ended}                          (any watch on this host)
 //   sensor.pause {paused}                   -> {paused}                         (every wake held, or sent again)
-//   sensor.budget {daily?: n|null, raise?}  -> {budget}                         (the person's number, or +1,000 today)
+//   sensor.budget {daily?: n|null, paidDaily?: n, raise?}  -> {budget}          (the person's number, or +1,000 today)
 //   sensor.pending {}                       -> {proposals}   (each with its whole spec and sha: what the person approves;
 //                                                             invisible characters in it counted and marked)
 //   sensor.approve {id, sha, fresh?}        -> {approved}    (only the proposal with that sha: the one they saw; fresh:
@@ -51,11 +51,12 @@ export function registerSensorVerbs(t: VerbTable, ws: Watches, budget: WakeBudge
   t.register({
     name: "sensor.budget",
     params: (raw) => {
-      const o = obj(raw); only(o, ["daily", "raise"]);
+      const o = obj(raw); only(o, ["daily", "paidDaily", "raise"]);
+      if (o.paidDaily !== undefined && !Number.isSafeInteger(o.paidDaily)) refused("paidDaily is a whole number");
       if (o.daily !== undefined && o.daily !== null && !Number.isSafeInteger(o.daily)) refused("daily is a whole number, or null for the formula");
       if (o.raise !== undefined && typeof o.raise !== "boolean") refused("raise is true or false");
-      if (o.daily === undefined && !o.raise) refused("give daily, or raise: true");
-      return { daily: o.daily as number | null | undefined, raise: o.raise === true };
+      if (o.daily === undefined && o.paidDaily === undefined && !o.raise) refused("give daily, paidDaily or raise: true");
+      return { paidDaily: o.paidDaily as number | undefined, daily: o.daily as number | null | undefined, raise: o.raise === true };
     },
     handler: (p) => { try { budget.set(p); } catch (e) { refused((e as Error).message); } changed(); return { budget: budget.view() }; },
   });

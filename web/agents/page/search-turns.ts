@@ -5,7 +5,7 @@
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import { $, toast } from "./dom";
-import { boardPlace, fileMode, leaveFiles } from "./home";
+import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
 import { lastOpen, mayLeaveThread } from "./pane";
@@ -38,14 +38,14 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
   if (chat === state.current) {
     if (fileMode && !(await leaveFiles())) return false;
     // (the board gone from over it, once it's sure to be shown)
-    boardPlace.leave(same);
+    leavePlaces(same);
     at?.show();
     renderAll();
   } else {
     if (!(await mayLeaveThread())) return false;
     // (gone meanwhile: its host forgotten, or removed there)
     if (!(await there())) return false;
-    boardPlace.leave();
+    leavePlaces();
     at?.show();
     state.current = chat;
     setOpenArtifact(lastOpen(current()));
@@ -110,7 +110,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !boardPlace.on, save: keepReader, redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,

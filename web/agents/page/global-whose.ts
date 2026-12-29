@@ -4,8 +4,8 @@
 import { COPY_ASK, COPY_WHOSE, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
 import { cut, el, HIDDEN, plural } from "../window/window";
 
-/** What was written here: how many notes and posts, and the words of each. */
-export type Here = { notes: number; posts: number; words: string[] };
+/** What was written here: how many notes, posts and bookmarks, and the words of each note and post. */
+export type Here = { notes: number; posts: number; words: string[]; bookmarks?: number };
 /** A text's first line with something in it, and nothing that doesn't show. */
 const firstLine = (s: string) => cut(s.split(/[\n\r\u2028\u2029]/).map((l) => l.replace(HIDDEN, "").replace(/\p{C}/gu, " ").replace(/\s+/g, " ").trim()).find(Boolean) ?? "", 90);
 
@@ -15,7 +15,7 @@ export function askWhose(here: Here, shut = false): Promise<boolean | null | "el
   return new Promise((done) => {
     // (by the person's own press, not a script's: it makes what's there their word)
     const say = (label: string, yes: boolean, cls: string) => { const b = el("button", cls, { type: "button" }, label); b.onclick = (e: MouseEvent) => { if (e.isTrusted) over(yes); }; return b; };
-    const what = [here.notes && plural(here.notes, "note"), here.posts && plural(here.posts, "post")].filter(Boolean).join(" and ") || "something";
+    const what = [here.notes && plural(here.notes, "note"), here.posts && plural(here.posts, "post"), here.bookmarks && plural(here.bookmarks, "bookmark")].filter(Boolean).join(", ").replace(/, (?=[^,]*$)/, " and ") || "something";
     const lines = shut ? [] : here.words.map(firstLine).filter(Boolean).slice(0, 3), title = el("h3", "", { id: "sb-whose-t", tabIndex: -1 }, shut ? "Kept for who was signed in" : "Are these yours?");
     const d = el("dialog", "arts-dlg sb-hosts-dlg sb-whose", { "aria-labelledby": "sb-whose-t", "aria-describedby": "sb-whose-p" },
       title,
