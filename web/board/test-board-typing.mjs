@@ -155,15 +155,28 @@ await typing("what is typed on a board is kept as it is typed", async ({ A, B, i
   await press("Escape");
   check(await A.until(ran, 60000) && await inFile((d) => node(d, "k").code === "x = 40\nprint('ran', x + 2)"), "…left: run, and in the file", await A.ev("window.sagebrush.board.outputs()"));
   check(await near(async () => !(await kept()).length), "…and no copy is left over");
-  for (const theirs of [false, true]) {
+  // (a browser may let go of an ended page's lock a while after: until then it is as a page that is open. `slow`: held on to
+  //  here, by another page, until the board is open again; `typed`: and its code is typed in there meanwhile)
+  for (const [theirs, slow, typed] of [[false], [true], [false, true], [true, true], [false, true, true]]) {
     await start();
     await write("k");
     await type("\ny = 2");
     await sleep(KEEP_AT_MOST_MS);
+    if (slow) await B.ev(`(() => { const s = Object.keys(localStorage).find((k) => k.startsWith("sagebrush-board-typed:")).split(":").pop(); navigator.locks.request("sagebrush-board-page:" + s, () => { window.__has = true; return new Promise((go) => { window.__let = go; }); }); return 1; })()`);
     await A.replace("crash");
     if (theirs) await agent(`(d) => { d.nodes.find((n) => n.id === "k").code = "w = 1\\nx = 40"; }`);
-    const want = (theirs ? "w = 1\n" : "") + "x = 40\ny = 2", d = await again();
-    check(node(d, "k").code === want && await inFile((d) => node(d, "k").code === want) && await near(async () => !(await kept()).length), "the page's process ended with code open" + (theirs ? ", which another changed since: both" : ": it") + " is there at the next opening, in the file too", node(d, "k").code);
+    if (slow) check(await B.until("window.__has"), "(the ended page's lock held on to)");
+    const want = [...(theirs ? ["w = 1"] : []), "x = 40", "y = 2", ...(typed ? ["z = 3"] : [])], says = (d) => J(node(d, "k").code.split("\n").sort()) === J(want);
+    const what = `the page's process ended with code open${theirs ? ", which another changed since: both" : ": it"} ${theirs ? "are" : "is"} there at the next opening${slow ? `, its lock let go only then${typed ? ", with what was typed there meanwhile" : ""}` : ""}`;
+    await again();
+    if (slow) check(!/y = 2/.test(await A.ev(`${S}.doc.nodes.find((n) => n.id === "k").code`)) && (await kept()).length === 1, "(…its code left alone until then)");
+    if (typed) { await write("k"); await type("\nz = 3"); await sleep(700); }
+    if (slow) await B.ev("(window.__has = false, window.__let(), 1)");
+    if (typed) { await A.until(has("k", "/y = 2/.test(n.code)")); await press("Escape"); }
+    check(await near(async () => says(await A.ev(S + ".doc"))), what, await A.ev(`${S}.doc.nodes.find((n) => n.id === "k").code`));
+    check(await inFile(says, 15000), "…in the file too", node(await file(), "k").code);
+    check(await near(async () => !(await kept()).length), "…and no copy is left over", await kept());
+    check(says(await again()), "…once, as it is opened again");
   }
 
   // ---- at random

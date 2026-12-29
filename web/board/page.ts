@@ -1221,24 +1221,47 @@ function keepTypedCode(t: TypedCode | null) {
   onceKept(() => { if (typedCode === null) try { localStorage.removeItem(typedKey); typedKept = false; } catch {} });
 }
 /** What pages of this board left that ended: of those with a key that starts so, but one still open (its lock is held, unless
- * it `went`), each by its page's name. */
-async function leftKeys(prefix: string, went: (v: string) => boolean): Promise<[key: string, session: string, value: string][]> {
+ * it `went`), each by its page's name; `held` is told of those passed over. */
+async function leftKeys(prefix: string, went: (v: string) => boolean, held: (key: string, session: string) => void = () => {}): Promise<[key: string, session: string, value: string][]> {
   const out: [string, string, string][] = [];
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith(prefix) && !k.endsWith(SESSION)) out.push([k, k.slice(prefix.length), localStorage.getItem(k) ?? ""]); } } catch {}
   if (!out.length) return out;
   const open = new Set(((await navigator.locks?.query().catch(() => null))?.held ?? []).map((l) => l.name));
-  return out.filter(([, session, v]) => went(v) || !open.has(PAGE_LOCK + session));
+  return out.filter(([k, session, v]) => went(v) || !open.has(PAGE_LOCK + session) || held(k, session));
 }
 const NOBODY: BoardWrote = { saves: {}, last: [] };
 const wroteLately = async () => (local && ws ? await ws.boardWrote(source.slice(6)).catch(() => NOBODY) : NOBODY);
+/** Whether typed code is in the board by a save of its page, or of one that took it up. */
+const typedIn = (t: TypedCode, session: string, has: ReturnType<typeof hasSave>) => (t.saved !== undefined && has([session, t.saved])) || has(t.in);
+/** Code typed on a page whose lock was held as the board was opened here: a page that is open keeps it, but the browser may
+ * only be letting go of one that ended. Once it has, that code is put into the board as it is here then. */
+const awaited = new Set<string>();
+function typedLater(k: string, session: string) {
+  if (awaited.has(k)) return;
+  awaited.add(k);
+  navigator.locks.request(PAGE_LOCK + session, async () => {
+    awaited.delete(k);
+    await mounted.opened;
+    const t = readTypedCode(localStorage.getItem(k));
+    if (!t || wsBlocked || keepsNothing()) return;
+    let there = typedIn(t, session, hasSave((await wroteLately()).saves));
+    if (!there) {
+      const taken = await mounted.takeUp((d) => { const made = withTypedCode(d, t); there = !made; return made; });
+      if (taken) putIn(k, t); else if (!there) return;
+    }
+    onceKept(() => localStorage.removeItem(k));
+    // (another tab that waits for it too finds it gone, or said to be in this page's save)
+    await wsWriting;
+  }).catch((e) => console.warn("board: code typed on a page that ended, not put into it yet:", e));
+}
 async function typedLeft(doc: BoardDoc): Promise<BoardDoc> {
   if (fromParent || fromLocal || unsaved || wsBlocked || keepsNothing()) return doc;
-  const keys = await leftKeys(typedPrefix, () => false), has = keys.length ? hasSave((await wroteLately()).saves) : () => false;
+  const keys = await leftKeys(typedPrefix, () => false, typedLater), has = keys.length ? hasSave((await wroteLately()).saves) : () => false;
   for (const [k, session, v] of keys) {
     try {
       const t = readTypedCode(v);
       if (!t) continue;
-      const d = (t.saved !== undefined && has([session, t.saved])) || has(t.in) ? null : withTypedCode(doc, t);
+      const d = typedIn(t, session, has) ? null : withTypedCode(doc, t);
       if (d) { host.store!.save((doc = d)); putIn(k, t); }
       onceKept(() => localStorage.removeItem(k));
     } catch (e) { console.warn("board: code typed on a page that ended, not put into it yet:", e); }

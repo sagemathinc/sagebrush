@@ -1659,7 +1659,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // takes back their own steps and never writes an older document over it
   // (one after another: an older one never drawn over a newer; resolved once shown, for the store)
   let elsewhere: Promise<unknown> = opened ?? Promise.resolve();
-  const unsubscribe = host.store?.subscribe?.((given, note, from) => {
+  const fromElsewhere = (given: BoardDoc, note?: string, from?: FromElsewhere) => {
     let gen = -1, gone = false, without: ((d: BoardDoc) => BoardDoc) | null = null;
     const once = async (): Promise<boolean | "again"> => {
       // (a drag goes on, and an edit being drawn is kept first: both are in the board this is put into)
@@ -1669,7 +1669,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (from?.instead) closeTimeTravel(false);
       // (what is typed here so far: in the document it is put into)
       editor.keepDue();
-      const { keys } = editor.due;
+      const { typed } = editor.due;
       const before = pageOf(doc, pageIx), were = !!doc.pages?.length;
       // (the page shown, in another version of the board; gone from it: none of what it holds is this page's)
       const its = (d: BoardDoc): BoardPage => { const p = pageOf(d, d === doc ? pageIx : pageAfter(d).index); return were && d.pages?.length && p.id !== before.id ? { id: "", nodes: [] } : p; };
@@ -1700,7 +1700,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         $("runpaused").title = "This board was changed elsewhere: its new and changed code hasn't run yet";
       }
       // (typed in while its pictures or KaTeX came: what stands is asked again, with that kept)
-      const fence = () => editor.due.keys === keys && (!from?.with || (doc === prev && editor.isStill));
+      const fence = () => editor.due.typed === typed && (!from?.with || (doc === prev && editor.isStill));
       if (!(await show(d, false, fence, "elsewhere", from?.asRead ?? given))) {
         paused = wasPaused;
         $("runpaused").title = wasTitle;
@@ -1718,7 +1718,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     const shown = elsewhere.then(async () => { for (;;) { const r = await once(); if (r !== "again") return r; } });
     elsewhere = shown.catch(fail);
     return shown;
-  });
+  };
+  const unsubscribe = host.store?.subscribe?.(fromElsewhere);
   if (unsubscribe) offs.push(unsubscribe);
   // The board's title: in Edit, a click renames it where it is (Enter, or
   // leaving, keeps the name, as an edit; Esc does not)
@@ -2997,6 +2998,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),
+    /** What a page that ended had of this board, put into it as it is now (`f`; null: it has that) and saved, as a change made
+     * elsewhere: its code waits for the person's Run. Whether it was. */
+    takeUp: async (f: (d: BoardDoc) => BoardDoc | null) => {
+      await opened;
+      return !!doc && !!(await fromElsewhere(doc, undefined, { held: true, with: (base) => { const d = f(base); return d && { doc: d, own: true, base }; } }));
+    },
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */

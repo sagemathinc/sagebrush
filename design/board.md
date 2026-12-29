@@ -696,7 +696,8 @@ note) edits an item where it is (web/board/inplace.ts):
   goes to the board only when its item is left or run, or the page goes, as
   every tab that shows a board runs what it says: until then it is kept
   beside it in this browser (web/board/typed-code.ts), and is in the board at
-  the next opening if the page ended before that.
+  the next opening if the page ended before that: at once, or as soon as the
+  browser has let go of that page's lock (an open page's code is left alone).
 - **While others write the same text** (web/board/shared-text.ts), what is
   typed in one visit is one change, however often it was kept: at its end,
   both texts are there. Where what is typed is in the board's text is known
