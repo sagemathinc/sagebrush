@@ -77,6 +77,16 @@ export function openTell(o: {
       default: return { is: "sent" };
     }
   }
+  /** The ids a post from another host may have here as a message to a name: the same each time, so worked out once. */
+  const afar = new Map<string, string[]>();
+  function fromAfar(post: string, name: string): string[] {
+    const k = `${post}\0${name}\0${o.place}`, was = afar.get(k);
+    if (was) return was;
+    if (afar.size >= 5000) afar.clear();
+    const ids = [o.place, `${o.place}-${o.id.slice(0, 4)}`, o.id].map((h) => idFor(post, `${name}@${h}`));
+    afar.set(k, ids);
+    return ids;
+  }
   /** What became of telling a conversation here of a post; one from another host, by the id that host gives its message. */
   function toldOf(chat: string, p: Post): Telling["is"] | undefined {
     const x = st.posts[p.id]?.to.find((y) => y.to === chat);
@@ -84,7 +94,7 @@ export function openTell(o: {
     const m = o.messages();
     if (!m || isPerson(p.by) || p.by.place === undefined) return undefined;
     // (by each name this host may go by there: away.ts places)
-    const came = m.brought(chat, m.namesOf(chat).flatMap((n) => [o.place, `${o.place}-${o.id.slice(0, 4)}`, o.id].map((h) => idFor(p.id, `${n}@${h}`))));
+    const came = m.brought(chat, m.namesOf(chat).flatMap((n) => fromAfar(p.id, n)));
     return came === "had" ? "sent" : came && "going";
   }
   const hasRead = (chat: string, thread: string, n: number) => { const m = st.threads[thread]?.[chat]; return !!m && (n <= (m.read ?? 0) || !!m.also?.includes(n)); };

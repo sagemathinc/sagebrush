@@ -721,6 +721,8 @@ try {
   const l = [["@bob-b, look", 1], ["a\\\\ @bob-b", 1], ["\\@bob-b", 0], ["`@bob-b`", 0], ["\\`@bob-b\\`", 1], ["> @bob-b", 0], ["```\n@bob-b\n```", 0], ["Run:\n\n    ping @bob-b\n\n    @bob-b\n", 0], ["Run:\n\n\tping @bob-b", 0], ["words\n    go on @bob-b", 1], ["- one\n\n    @bob-b", 1], ["- one\n\n      @bob-b", 0], ["1. one\n   - two\n\n     @bob-b", 1], ["Run:\n\n    x\nthen @bob-b", 1], ["- one\n\nwords\n\n    @bob-b", 0], ["me@bob-b", 0]];
   const wrong = l.filter(([x, n]) => namesIn(x).length !== n);
   ok(!wrong.length, "a name counts in words, a list or a paragraph that goes on; not in code, set in or marked, a quote, or after a backslash", wrong);
+  const t0 = performance.now(), found = namesIn(`${"\n".repeat(16_000)}@bob-b`), ms = performance.now() - t0;
+  ok(found.length === 1 && ms < 100, "thousands of empty lines take no time", ms);
 }
 
 // ---- a post that names an agent reaches it; who has read what

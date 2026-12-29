@@ -48,7 +48,7 @@ export const askedSince = <P extends { id: string; kind: string }>(posts: readon
 export const answeredText = (s: string) => (SAYS_SO.test(s) ? s : ANSWERED + s);
 /** The agents a post's words name: "@relay-tests", "@relay-tests@studio". Not in code, nor in what it quotes, nor "\\@this". */
 export function namesIn(text: string): string[] {
-  const plain = noIndented(text.replace(/\r\n?/g, "\n").replace(/^(\s*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^\s*\2[^\n]*$|$(?![\s\S]))/gm, "\n").replace(/^\s*>.*$/gm, ""))
+  const plain = noIndented(text.replace(/\r\n?/g, "\n").replace(/^([ \t]*)(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\2[^\n]*$|$(?![\s\S]))/gm, "\n").replace(/^[ \t]*>.*$/gm, ""))
     .replace(/\\([!-/:-@[-`{-~])|(`+)(?!`)[\s\S]*?[^`]\2(?!`)/g, (_, c?: string) => (c && c !== "@" ? c : " "));
   return [...new Set([...plain.matchAll(/(?<![\p{L}\p{N}_@/.+-])@([a-z0-9][a-z0-9-]{1,38}[a-z0-9](?:@[a-z0-9][a-z0-9-]{0,69})?)(?![\p{L}\p{N}_@/-]|\.\p{L})/giu)].map((m) => m[1].toLowerCase()))];
 }
