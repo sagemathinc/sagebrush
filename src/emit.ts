@@ -1362,7 +1362,7 @@ export class Emitter {
           if (a.name === "*") {
             if (this.fn.scope.kind !== "module") this.fail("import * only allowed at module level");
             this.w(`importStar(${m}, $g);`);
-          } else this.w(this.storeName(a.asname ?? a.name, `importFrom(${m}, ${q(a.name)})`));
+          } else this.w(this.storeName(a.asname ?? a.name, a.sage ? `R.sageForm(importFrom(${m}, ${q(a.name)}))` : `importFrom(${m}, ${q(a.name)})`));
         }
         return;
       }
