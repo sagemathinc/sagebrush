@@ -9,12 +9,12 @@
 const N = +(process.argv[2] ?? 3000), SEED = +(process.argv[3] ?? 1), CHANCE = +(process.env.CHANCE ?? 0), DRAFTS_TS = process.env.DRAFTS_TS ?? new URL("page/drafts.ts", import.meta.url).pathname;
 const stub = (names) => `const T = globalThis.__tab; ${names}`;
 const STUBS = {
-  "./session": `export const chatStore = T.chatStore, state = T.state, current = () => ({ id: T.state.current });`,
+  "./session": `export const chatStore = T.chatStore, storeFailed = false, storeWaiting = false, state = T.state, current = () => ({ id: T.state.current });`,
   "./left": `export const over = false;`,
   "./composer-size": `export const fitComposer = () => {};`,
   "./state": `export const STORE = "s", dictation = { finish() {} }, editor = T.editor, hostAgents = null; export let draftOf = ""; export const setDraftOf = (v) => { draftOf = v; T.draftOf = v; };`,
   "../../workspace/agent-chat/thread-store": `export const INDEX_KEY = "i";`,
-  "../../workspace/hostlink/sign-out": `export const DRAFTS_KEY = "drafts", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", isHostChat = () => false, isNewHostChat = () => false, ownerNow = () => null;`,
+  "../../workspace/hostlink/sign-out": `export const DRAFTS_KEY = "drafts", HOST_CHAT_LISTS = "l", HOST_EARLY = "early", HOST_NEW = "n", HOSTS_FORGOTTEN = "forgotten", HOSTS_KEY = "hosts", isHostChat = () => false, isNewHostChat = () => false, ownerNow = () => null;`,
 };
 const out = await Bun.build({
   entrypoints: [DRAFTS_TS], format: "cjs", target: "browser",

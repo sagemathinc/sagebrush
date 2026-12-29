@@ -997,7 +997,7 @@ function submit(id: string, text: string, mode: UserEntry["mode"]): boolean {
   let mine = true;
   // (in the storage from this moment, if the browser dies instead; with no room for it, its box's draft has it still)
   known.add(mid); notStored(mid);
-  if (!keepGoing({ host: l.record.id, chat: id, id: mid, text, steer: mode === "steer", turn })) staysTill(id, text, () => ended.has(mid) || hasSent(mid, text));
+  if (mayKeep(l) && !keepGoing({ host: l.record.id, chat: id, id: mid, text, steer: mode === "steer", turn })) staysTill(id, text, () => ended.has(mid) || hasSent(mid, text));
   came.delete(id); // (what was in the box has gone with it)
   void (async () => {
     const not = () => { l.chats.notSent(place); if (mayKeep(l)) keepFailed({ host: l.record.id, chat: nowId(id), id: mid, text, sent, alone: true }); back(id, text, at, sent, mid); };
