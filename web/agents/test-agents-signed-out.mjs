@@ -699,13 +699,14 @@ try {
   who = null; await N.go("&board");
   const asks2 = await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000) && (await sleep(700), await N.ev(`document.body.classList.contains("board-on") && document.querySelector("#board-page").checkVisibility()`)), n7 = N.loads;
   who = "acct-2"; await P.go("&home");
+  // (the board may be there a moment before the page loads again)
+  const loaded = async (n) => { for (let i = 0; i < 100 && N.loads < n; i++) await sleep(100); await sleep(500); return N.loads === n; };
+  const again2 = await loaded(n7 + 1);
   const there2 = await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000);
   const side2 = await seen(N, `/Ben/.test(document.querySelector("#acctslot").innerText)`, 6000);
   await N.go("&board");
   ok(side2, "…and the side of that page names them then, not Sign in", { said, side: await N.ev(`document.querySelector("#acctslot").innerText`) });
-  // (the board may be there a moment before the page loads again)
-  const loaded = async (n) => { for (let i = 0; i < 100 && N.loads < n; i++) await sleep(100); await sleep(500); return N.loads === n; };
-  ok(asks2 && there2 && await loaded(n7 + 2) && await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000), "the board's own address, signed out: it asks to sign in, and is there once somebody has (the page loads once more, with that account's chats)", { said, asks2, there2, loads: N.loads - n7 });
+  ok(asks2 && again2 && there2 && await loaded(n7 + 2) && await seen(N, `document.body.classList.contains("board-on") && !!document.querySelector("#board-page .b-post")`, 10_000), "the board's own address, signed out: it asks to sign in, and is there once somebody has (the page loads once more, with that account's chats)", { said, asks2, again2, there2, loads: N.loads - n7 });
   // (…also when it's another account than the last)
   who = null; await N.go("&board"); await seen(N, `document.querySelector("#board-page").textContent === "Sign in to see the board."`, 8000); await sleep(700);
   const n8 = N.loads; who = "acct-1"; await P.go("&home");
