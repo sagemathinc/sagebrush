@@ -165,13 +165,15 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     feet(his, seen.length > 0);
     if (had) [...list.querySelectorAll<HTMLElement>(`[data-${had[0]}]`)].find((e) => e.dataset[had[0]] === had[1])?.focus({ preventScroll: true });
   }
-  /** Under the history: whether it's kept in this browser, and clearing it. */
+  const KEPT = "Your bookmarks, with their first lines, and your history are also kept on the computers you connected, where your agents can search them.";
+  /** Under either list: where both are kept. Under the history: whether it's kept in this browser, and clearing it. */
   function feet(his: boolean, some: boolean, sure = false) {
-    if (!his) return foot.replaceChildren();
+    const where = el("p", "k-where", {}, KEPT);
+    if (!his) return foot.replaceChildren(where);
     const keep = el("input", "", { type: "checkbox", checked: !o.history.off() }), button = (text: string, run: () => void) => { const b = el("button", "k-more", { type: "button" }, text); b.onclick = run; return b; };
     keep.onchange = () => { o.history.setOff(!keep.checked); draw(); };
     const clear = button("Clear all history", () => { feet(true, true, true); foot.querySelector<HTMLElement>(".k-more")?.focus(); });
-    foot.replaceChildren(el("label", "", {}, keep, " Keep history in this browser"), ...(o.history.trouble() ? [el("span", "k-trouble", { role: "status", dir: "auto" }, o.history.trouble())] : []), ...(sure ? [el("span", "", {}, "Clear it on all your devices?"), button("Clear", () => void o.history.remove(null).then(() => { changed(); feet(true, !!o.history.all()?.length); })), button("Cancel", () => feet(true, some))] : some ? [clear] : []));
+    foot.replaceChildren(el("label", "", {}, keep, " Keep history in this browser"), ...(o.history.trouble() ? [el("span", "k-trouble", { role: "status", dir: "auto" }, o.history.trouble())] : []), ...(sure ? [el("span", "", {}, "Clear it on all your devices?"), button("Clear", () => void o.history.remove(null).then(() => { changed(); feet(true, !!o.history.all()?.length); })), button("Cancel", () => feet(true, some))] : some ? [clear] : []), where);
   }
   /** Another tab. `same`: with what is typed and chosen as it is. */
   function to(t: string, same = false) {
