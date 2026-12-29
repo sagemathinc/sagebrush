@@ -50,6 +50,11 @@ function style() {
   .om-tabs button { border: 0; background: none; padding: 7px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted, #666); }
   .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent2, #4a6b49); font-weight: 600; }
   .om-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; overflow: auto; margin: 0 -3px; padding: 3px; }
+  /* (a low window, as a phone's with its keyboard up: no room for a list that scrolls by itself, so the whole box does, its buttons in sight) */
+  @media (max-height: 560px) {
+    .om-dlg .om-box { overflow: auto; padding-bottom: 0; } .om-dlg .om-pane { flex: none; overflow: visible; }
+    .om-dlg .om-foot { position: sticky; bottom: 0; padding-bottom: 12px; background: var(--card, #fff); }
+  }
   .om-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .om-row input[type=text], .om-row input[type=url] { flex: 1 1 220px; padding: 6px 8px; border: 1px solid var(--line, #ccc); border-radius: 8px; font: inherit; background: var(--bg, #fff); color: inherit; }
   .om-row label { display: inline-flex; gap: 5px; align-items: center; font-size: 13px; }
@@ -209,9 +214,10 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
       const sp = (f: (() => Picked | null) | null, w?: string) => { if (live()) setPick(f, w); };
       detBody.replaceChildren(para(about, "om-about"));
       const go = () => { if (live()) use.click(); };
-      if (!toHost) where.textContent = tab === "openrouter" ? "The model runs at OpenRouter. Your key stays in this browser." : tab === "webllm" ? "The model runs on this computer, in this browser." : "The model runs at your endpoint. Your key stays in this browser.";
+      if (!toHost) where.textContent = tab === "openrouter" ? "The model runs at OpenRouter. Your key is kept in this browser and sent only there." : tab === "webllm" ? "The model runs on this computer, in this browser." : "The model runs at your endpoint. Your key is kept in this browser and sent only there.";
       row = tab === "openrouter" ? drawOpenRouter(pane, now, sp, go, det, to) : tab === "endpoint" ? drawEndpoint(pane, now, sp, det, toHost) : null;
       if (tab === "webllm") drawWebLLM(pane, now, sp, det);
+      box.scrollTop = pane.scrollTop = 0; // (another tab begins at its top)
     };
     box.append(el("h2", { textContent: to?.other ? `Another key for ${now?.name || now?.model} on ${toHost}` : toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
       where,
@@ -515,6 +521,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
       free ? el("span", { className: "om-badge", textContent: "free (rate-limited)", title: "Free on OpenRouter: rate-limited. Sagebrush asks for providers that don't store or train on your prompts; if none of this model's do, the chat says so." }) : null,
       `${Math.round(m.context / 1000)}k context${free ? "" : " · "}`, free ? null : cost,
       m.caps.sees && !toHost ? el("span", { className: "om-badge", textContent: "sees pictures", title: `It is sent the pictures in your messages and the plots it makes${free ? "" : m.perPicture ? `: ${stepWords(m.perPicture)} each, beside their tokens` : ": paid as input tokens"}` }) : null,
+      m.caps.json === "json_schema" ? el("span", { className: "om-badge", textContent: "schema", title: "Its turns are held to the step schema (structured outputs)" }) : null,
       m.open ? el("span", { className: "om-badge open", textContent: "open weights", title: m.hf ? `Hugging Face: ${m.hf}` : "open weights" }) : null,
       l ? el("span", { className: `om-badge ${PERMISSIVE.test(l) ? "perm" : "lic"}`, textContent: l, title: PERMISSIVE.test(l) ? "A permissive licence" : "Check its terms before training on its outputs" }) : null);
     const d = el("div", { className: `om-item${older ? " om-older" : ""}`, role: "option" }, el("b", { textContent: shortName(m.name, m.id) }), el("span", { className: "om-id", textContent: m.id }), facts);

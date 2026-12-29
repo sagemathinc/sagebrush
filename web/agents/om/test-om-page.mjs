@@ -35,6 +35,7 @@ const seen = [], notes = [];
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
+  { id: "tiny/schema-1b", name: "Tiny: Schema 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop", "structured_outputs", "response_format"], is_open_weight: true, created: 1765999999 },
   { id: "tiny/agent-1b:batch", name: "Tiny: Agent 1B (batch)", context_length: 32768, pricing: { prompt: "0.00000001", completion: "0.00000002" }, supported_parameters: ["tools"], is_open_weight: true, created: 1766000001 },
   { id: "open/coder-7b", name: "Open: Coder 7B", context_length: 65536, pricing: { prompt: "0.0000001", completion: "0.0000002" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1760000000 },
   { id: "deep/think", name: "Deep: Think", context_length: 1048576, pricing: { prompt: "0.000001", completion: "0.000002" }, supported_parameters: ["tools", "reasoning"], reasoning: { mandatory: true, supported_efforts: ["max", "high", "low"] }, top_provider: { max_completion_tokens: 200000 }, is_open_weight: true, created: 1750000000 },
@@ -151,10 +152,24 @@ try {
   await ev(`(document.querySelector(".om-box summary").click(), true)`); await new Promise((r) => setTimeout(r, 300));
   const at = await ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), p = r(".om-pane"), b = r(".om-box"); return { pane: p.bottom, details: r(".om-box .om-details").top, foot: r(".om-foot").bottom, box: b.bottom, scrolls: getComputedStyle(document.querySelector(".om-pane")).overflowY, list: r(".om-list").bottom, wide: document.querySelector(".om-pane").scrollWidth - document.querySelector(".om-pane").clientWidth }; })()`);
   ok("OM-narrow", at.pane <= at.details && (at.list <= at.details || at.scrolls === "auto") && at.foot <= at.box && at.wide <= 0, "on a phone, with the details open, the list isn't drawn over them", at);
+  // (lower still, no key kept yet: its field can be scrolled to, whole, and pressed, with the buttons in sight)
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 410, deviceScaleFactor: 1, mobile: false });
+  await ev(`([...document.querySelectorAll(".om-pane button")].find((b) => b.textContent === "Replace")?.click(), true)`); await until(`!!document.querySelector(".om-pane .om-key")?.checkVisibility()`);
+  const low = await ev(`(() => { const k = document.querySelector(".om-pane .om-key"); k.scrollIntoView({ block: "center" }); const r = k.getBoundingClientRect(), x = r.x + r.width / 2, hit = (y) => document.elementFromPoint(x, y) === k, whole = hit(r.top + 2) && hit(r.bottom - 2), f = document.querySelector(".om-foot").getBoundingClientRect(), list = document.querySelector(".om-list"); list.scrollIntoView({ block: "center" }); const l = list.getBoundingClientRect(); return { field: [r.top, r.bottom], whole, foot: f.bottom <= innerHeight && f.height > 20, list: document.elementFromPoint(l.x + 40, Math.max(l.top + 10, 60))?.closest(".om-list") === list }; })()`);
+  ok("OM-low", low.whole && low.foot && low.list, "in a window as low as a phone's with its keyboard up: the key's field is reached whole, the list too, and the buttons stay", low);
+  // (another tab begins at its top, however far this one was scrolled)
+  for (const height of [410, 520, 640]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height, deviceScaleFactor: 1, mobile: false });
+    const far = await ev(`(() => { const s = [".om-box", ".om-pane"].map((q) => document.querySelector(q)); for (const e of s) e.scrollTop = 9999; const was = s.map((e) => e.scrollTop); document.querySelector('.om-tabs [data-tab="webllm"]').click(); return { was, now: s.map((e) => e.scrollTop) }; })()`);
+    ok(`OM-tab-top-${height}`, Math.max(...far.was) > 0 && far.now.every((v) => v === 0), `another tab begins at its top (390 by ${height})`, far);
+    await ev(`(document.querySelector('.om-tabs [data-tab="openrouter"]').click(), true)`); await until(`!!document.querySelector('.om-dlg .om-item')`);
+  }
+  const badge = await ev(`["schema", "agent"].map((k) => [...document.querySelectorAll('.om-dlg .om-item[data-id="tiny/' + k + '-1b"] .om-badge')].some((b) => b.textContent === "schema"))`);
+  ok("OM-schema", badge[0] && !badge[1], "a model that keeps to a schema says so, and no other", badge);
   await ev(`(document.querySelector(".om-box summary").click(), true)`);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const says = await ev(`({ where: document.querySelector(".om-dlg .om-sub").textContent, note: [...document.querySelectorAll(".om-dlg .om-note")].some((n) => n.checkVisibility() && /^A step is one thing the agent does/.test(n.textContent)), price: document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"] .om-step').textContent })`);
-  ok("OM-where", says.where === "The model runs at OpenRouter. Your key stays in this browser.", "the picker says where the model runs", says);
+  ok("OM-where", says.where === "The model runs at OpenRouter. Your key is kept in this browser and sent only there.", "the picker says where the model runs", says);
   ok("OM-step-words", says.note && / a step$/.test(says.price), "…and what a step is, beside the price of one", says);
   ok("OM-no-password", await ev(`!document.querySelector('.om-dlg input[type=password]')`), "the key is never in a password field");
   await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
