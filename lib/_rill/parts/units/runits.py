@@ -70,9 +70,21 @@ def _words(f):
 
 # ---------------------------------------------------------------- values
 
+# The units of a value are a pair of tuples.  Of degrees they say too whether they are a temperature on a scale, 10 °C that
+# are 283.15 K, or so many degrees, 10 °C that are 10 K; both are written °C.  A plain tuple is a temperature: what is given
+# as one; what is chosen, sorted, put together or averaged from temperatures; a number times one; one with degrees added.
+# Whatever comes out of a product, a quotient, a power or a root of values with units is none, whichever of these cancel.
+# What isn't known to be a temperature is never moved from one zero to another: that is refused.
+
 class Difference(tuple):
-    """The units of a difference of two temperatures: written °C as theirs are, but 10 °C of it are 10 K, where a
-    temperature of 10 °C is 283.15 K."""
+    """The units of a difference of temperatures, or of what was calculated from differences: 10 °C/m * 1 m, a heat over a
+    heat capacity."""
+
+
+class Unsettled(Difference):
+    """The units of what may have a temperature in it that isn't seen: a temperature times a value with units, or times a
+    negative number; temperatures beside differences; what a function gave (keep_units).  With it, a sum is unsettled too.
+    Also of other units than degrees: a temperature times 1 m, which is divided by 1 m again."""
 
 
 class Symbolic(RList):
@@ -178,15 +190,21 @@ def _far(v, q, s):
     def one(x):
         if x is None or not x or x != x or math.isinf(x):
             return float(s) if x == 0 and s else x if not x or x != x or q > 0 else -x
-        try:
-            y = float(fractions.Fraction(x) * q + s)
-        except OverflowError:
-            y = 0.0
-        if not y:
-            raise Refused("the value of %.15g converted is too %s for a number of R's" % (x, "large" if abs(q) > 1 else "small"))
-        return y
+        return _rounded(fractions.Fraction(x) * q + s, x)
     with reserve(len(v.data), "double"):
         return RVector("double", [one(x) for x in v.data], v.attrs)
+
+
+def _rounded(q, x=None):
+    """The number of R's next to a Fraction that isn't 0; refused where that is none, or 0.  x: what was converted to it."""
+    try:
+        y = float(q)
+    except OverflowError:
+        y = 0.0
+    if not y:
+        raise Refused("%s is too %s for a number of R's" % ("the result" if x is None else "the value of %.15g converted" % x,
+                                                            "large" if abs(q) > 1 else "small"))
+    return y
 
 
 def as_quantity(sess, v, what="this value"):
@@ -226,23 +244,56 @@ def in_units(sess, v, a, difference=False):
 def converted(names, b, a, difference=False):
     """(f, s): x in the units b are f*x + s in a; refused for a difference of two temperatures where s isn't 0."""
     f, s = names.conversion(b, a, difference)
-    if s and not difference and (isinstance(a, Difference) or isinstance(b, Difference)):
-        raise Refused("one of these values, in %s and %s, is a difference of two temperatures: read as a temperature it is another "
-                      "value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it "
-                      "is a temperature, make it one: set_units(drop_units(x), \"%s\")"
+    # (20 °C * 100 % in °F: of what may be a temperature the size alone isn't right either; in °C/m a degree is a difference)
+    apart = not s and not difference and names.temperature(a) and set(names.scales(a)) != set(names.scales(b)) and (
+        Unsettled in (type(a), type(b)) or _alone(a) != _alone(b))
+    if apart or s and not difference and (isinstance(a, Difference) or isinstance(b, Difference)):
+        raise Refused("one of these values, in %s and %s, is a difference of two temperatures, or came out of a product, a "
+                      "quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; "
+                      "calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), \"%s\")"
                       % (write(b), write(a), write(b if isinstance(b, Difference) else a)))
     return f, s
 
 
+def _alone(a):
+    """Whether units are one symbol: °C, not °C/rad."""
+    return len(a[0]) == 1 and not a[1] and a[0][0][1] == 1
+
+
 def still(sess, x, a):
-    """The units a for x converted to them: those of a difference of temperatures if x is one."""
-    return Difference(a) if has_units(x) and isinstance(units_of(x), Difference) and state(sess).names.temperature(a) else a
+    """The units a for x converted to them: degrees that were no temperature are none in a."""
+    return _of_kind(sess, a, [units_of(x)]) if has_units(x) else a
 
 
 def mixed(sess, a, values):
-    """The units a of temperatures and differences put together: differences, which nothing converts."""
-    some = any(has_units(v) and isinstance(units_of(v), Difference) for v in values)
-    return Difference(a) if some and state(sess).names.temperature(a) else a
+    """The units a of the values put together."""
+    return _of_kind(sess, a, [units_of(v) for v in values if has_units(v)])
+
+
+def _of_kind(sess, a, all_units):
+    """The units a, of the kind that all_units are; of temperatures beside differences, unsettled."""
+    if any(isinstance(b, Unsettled) for b in all_units):
+        return Unsettled(a)
+    some = {isinstance(b, Difference) for b in all_units}
+    if True not in some or not state(sess).names.temperature(a):
+        return tuple(a)
+    return Unsettled(a) if False in some else Difference(a)
+
+
+def calculated(sess, a, *sources):
+    """The units a of a product, a quotient, a power or a root of values in the units sources."""
+    names = state(sess).names
+    if names.dimension(net(*a)) and any(isinstance(b, Unsettled) or not isinstance(b, Difference) and names.temperature(b)
+                                        for b in sources):
+        return Unsettled(a)
+    return Difference(a) if names.temperature(a) else a
+
+
+def times(sess, a, y):
+    """The units of a value in a times (or over) the numbers y: less a temperature isn't a temperature."""
+    if isinstance(a, Difference) or not state(sess).names.temperature(a) or not any(k is not None and k < 0 for k in y.data):
+        return a
+    return Unsettled(a)
 
 
 def added(sess, v, a):
@@ -251,42 +302,66 @@ def added(sess, v, a):
         return v
     x, b = as_quantity(sess, v)
     names = state(sess).names
-    if isinstance(b, Difference):
+    if type(b) is Difference:
         # (a temperature and a difference are a temperature: 20 degC + (50 degF - 41 degF) is 25 degC)
         return scaled(x, *names.conversion(b, a, True))
     f, s = names.conversion(b, a)       # (what can't be converted is said first)
-    if a != b and not names.same_scale(b, a):
+    # (of a gradient in °C/m the size alone changes)
+    if a != b and names.temperature(a) and not names.same_scale(b, a):
         raise Refused("adding or subtracting temperatures on different scales, %s and %s, has no one meaning: convert them "
                       "to K first" % (write(a), write(b)))
     return scaled(x, f, s)
 
 
-def simplified(sess, up, down, point=False):
+def simplified(sess, up, down):
     """(units, f): the units up/down, simplified as units_options("simplify") says, and f, what a value is multiplied by
-    then.  point: the value is one in the units of another times a number; else what comes out in degrees of a scale,
-    10 degC/m * 1 m, is a difference."""
+    then."""
     st, f = state(sess), _units.ONE
     if len(up) + len(down) > 1:
         never_since((up, down))
     if st.on("simplify") is not False:
         up, down, f = st.names.simplified(up, down)
-    a = _sorted(up), _sorted(down)
-    return Difference(a) if not point and st.names.temperature(a) and st.names.zero(a) else a, f
+    return (_sorted(up), _sorted(down)), f
 
 
 def product(sess, v, a):
-    """The numbers v in the units a, simplified."""
-    a, f = simplified(sess, *a, point=True)
-    return with_units(scaled(v, f), a)
+    """The numbers v, given in the units a, simplified."""
+    to, f = simplified(sess, *a)
+    return with_units(scaled(v, f), _like(a, to))
 
 
-def multiplied(sess, op, x, y, up, down, point):
-    """x op y in the units up/down, op a multiplication or a division."""
-    a, f = simplified(sess, up, down, point)
-    if far(f):
+def multiplied(sess, op, x, a, y, b):
+    """x op y for x in the units a and y in b, op a multiplication or a division."""
+    up, down = b[::-1] if op == "/" else b
+    to, f = simplified(sess, joined(a[0], up), joined(a[1], down))
+    if b == NONE:
+        to = _like(times(sess, a, y), to)
+    elif a == NONE and op != "/":
+        to = _like(times(sess, b, x), to)
+    else:
+        to = calculated(sess, to, a, b)
+    out = yield _base(op, x, y)
+    if far(f) and op != "%*%":
         # (1e100 m^110 / (1e-300 km^110) is 1e70: its factor is 1e-330, and 1e400 is no number of R's either)
-        x, f = scaled(x, f), _units.ONE
-    return with_units(scaled((yield _base(op, x, y)), f), a)
+        return with_units(_far_product(op, x, y, out, f), to)
+    return with_units(scaled(out, f), to)
+
+
+def _like(a, to):
+    """The units `to` of the kind of a."""
+    return type(a)(to) if isinstance(a, Difference) else to
+
+
+def _far_product(op, x, y, out, f):
+    """out, x op y, times a factor that is no number of R's itself or close to it: each worked out exactly, and rounded once."""
+    q = f.approx() if f.rational is None else f.rational
+
+    def one(e, p, r):
+        if not p or not r or not math.isfinite(p) or not math.isfinite(r):
+            return e if e is None or q > 0 else -e
+        return _rounded(fractions.Fraction(p) * (fractions.Fraction(r) if op == "*" else 1 / fractions.Fraction(r)) * q)
+    with reserve(len(out.data), "double"):
+        return RVector("double", [one(e, x.data[i % len(x.data)], y.data[i % len(y.data)]) for i, e in enumerate(out.data)], out.attrs)
 
 
 def _sorted(symbols):
@@ -405,7 +480,7 @@ def give(sess, x, value):
     if type(value) is RVector and has_units(value) and number != 1:
         # (?units: under simplify = TRUE x is multiplied by the number of a unit, the 5 of 5 m)
         x = RVector("double", [None if e is None or number is None else e * number for e in x.data], x.attrs)
-    return with_units(x, a) if isinstance(a, Difference) else product(sess, x, a)
+    return product(sess, x, a)
 
 
 def made(sess, a):
@@ -415,8 +490,9 @@ def made(sess, a):
 
 
 def unitless(sess, x):
-    """?units: without a value, or with 1, the object becomes unitless: 50 % is 0.5, and 5 m are 5."""
-    if has_units(x) and not state(sess).names.convertible(units_of(x), NONE):
+    """?units: without a value, or with 1, the object becomes unitless: 50 % is 0.5, and 5 m are 5.  (9 °F/(5 °C) measures a
+    number too, so it isn't 1.8: it is converted, or refused as every conversion of it is.)"""
+    if has_units(x) and state(sess).names.dimension(net(*units_of(x))):
         return with_units(numbers(x), NONE)
     return give(sess, x, RVector("double", [1.0]))
 
@@ -634,7 +710,9 @@ def keep_units(sess, call, args):
     out = numbers(out)
     if not _is_number(out):
         raise Refused("keep_units(): the result of the function is not a number")
-    return with_units(out, from_value(sess, unit)[0])
+    # (keep_units(sd, x) of temperatures is no temperature, and what else a function gives isn't known)
+    a = from_value(sess, unit)[0]
+    return with_units(out, Unsettled(a) if has_units(x) and state(sess).names.temperature(a) else a)
 
 
 def _labelled(st, lab, a, sep=None, group=None):
@@ -823,7 +901,8 @@ def ops(op):
         if op in _WORDS:
             raise Refused("numbers with units are neither TRUE nor FALSE: %s is not defined for them" % op)
         if e2 is None:
-            return with_units((yield _base(op, numbers(e1))), units_of(e1))
+            a = units_of(e1)
+            return with_units((yield _base(op, numbers(e1))), times(sess, a, RVector("double", [-1.0])) if op == "-" else a)
         if op == "^":
             return (yield from power(sess, e1, e2))
         x, a = as_quantity(sess, e1, "the left side of %s" % op)
@@ -831,11 +910,7 @@ def ops(op):
         if op in ("*", "/", "%/%", "%%") and (since_of(a) or since_of(b)):
             never_since(a, b)
         if op in ("*", "/"):
-            up, down = b if op == "*" else b[::-1]
-            alone = a if b == NONE else b if op == "*" and a == NONE else None
-            if isinstance(alone, Difference):
-                return with_units((yield _base(op, x, y)), alone)       # (twice a difference is one)
-            return (yield from multiplied(sess, op, x, y, joined(a[0], up), joined(a[1], down), alone is not None))
+            return (yield from multiplied(sess, op, x, a, y, b))
         if op in ("%/%", "%%"):
             return (yield from divided(sess, op, x, a, y, b))
         if _blank(e1) and has_units(e2):
@@ -853,10 +928,14 @@ def ops(op):
 def sum_units(sess, op, a, b):
     """The units of a sum: two temperatures less one another are a difference, and so are two differences; in K too, which
     set_units(, degC) would else read as a temperature."""
+    if isinstance(a, Unsettled) or isinstance(b, Unsettled):
+        return Unsettled(a)
     if b == NONE or not state(sess).names.temperature(a):
         return a
-    both = isinstance(a, Difference), isinstance(b, Difference)
-    return Difference(a) if both == (True, True) or op == "-" and both != (False, True) else tuple(a)
+    first, second = isinstance(a, Difference), isinstance(b, Difference)
+    if op == "-" and first and not second:
+        return Unsettled(a)     # (it has a temperature less than none in it)
+    return Difference(a) if first == second and (first or op == "-") else tuple(a)
 
 
 def duration(sess, moment):
@@ -878,11 +957,19 @@ def clock(sess, op, x, a, y, b, since, until):
 def divided(sess, op, x, a, y, b):
     """x %/% y, the whole number of times y goes into x in the simplified units of x/y, and x %% y, what is left, in
     the units of x."""
-    up, down, f = state(sess).names.simplified(joined(a[0], b[1]), joined(a[1], b[0]))
-    whole = yield _base("%/%", scaled(x, f), y)
+    names = state(sess).names
+    up, down, f = names.simplified(joined(a[0], b[1]), joined(a[1], b[0]))
+    if names.scales((up, down)) and not names.dimension(net(up, down)):
+        # (degrees of two scales: 9 degF are 5 degC as differences; as temperatures neither goes into the other)
+        size, zero = names.conversion(b, a, all(type(u) is Difference or not names.zero(u) for u in (a, b)))
+        if zero:
+            raise Refused("dividing temperatures on different scales, %s and %s, has no one meaning: convert them to K first"
+                          % (write(a), write(b)))
+        up, down, f, y = (), (), _units.ONE, scaled(y, size)
+    out = yield _base(op, scaled(x, f), y)
     if op == "%/%":
-        return with_units(whole, (_sorted(up), _sorted(down)))
-    return with_units(scaled((yield _base("%%", scaled(x, f), y)), f ** -1), a)
+        return with_units(out, calculated(sess, (_sorted(up), _sorted(down)), a, b))
+    return with_units(scaled(out, f ** -1), calculated(sess, tuple(a), a, b))
 
 
 def _root(k):
@@ -914,9 +1001,7 @@ def power(sess, e1, e2):
             raise Refused("a value in %s can be raised to n or 1/n for a whole number n, not to %r" % (write(a), n))
         out = tuple(_part(symbols, abs(r), a) for symbols in a)
         out = out if r > 0 else out[::-1]
-    # (the root of a square of degrees is a difference)
-    names = state(sess).names
-    return with_units((yield _base("^", x, k)), Difference(out) if names.temperature(out) and names.zero(out) else out)
+    return with_units((yield _base("^", x, k)), calculated(sess, out, a))
 
 
 def _part(symbols, r, a):
@@ -930,10 +1015,7 @@ def _part(symbols, r, a):
 def matrix_product(sess, call, args):
     x, a = as_quantity(sess, args[0][1], "the left side of %*%")
     y, b = as_quantity(sess, args[1][1], "the right side of %*%")
-    alone = a if b == NONE else b if a == NONE else None
-    if isinstance(alone, Difference):
-        return with_units((yield _base("%*%", x, y)), alone)
-    return (yield from multiplied(sess, "%*%", x, y, joined(a[0], b[0]), joined(a[1], b[1]), alone is not None))
+    return (yield from multiplied(sess, "%*%", x, a, y, b))
 
 
 # ---------------------------------------------------------------- mathematical functions
@@ -949,7 +1031,7 @@ def same(name):
         a = units_of(x)
         if name == "diff":
             moment = since_of(a)
-            a = duration(sess, moment) if moment is not None else sum_units(sess, "-", tuple(a), tuple(a))
+            a = duration(sess, moment) if moment is not None else sum_units(sess, "-", a, a)
         return with_units(out, a)
     return run
 
@@ -963,8 +1045,10 @@ def together(name):
         a = as_quantity(sess, first)[1]
         if name != "sum":
             a = mixed(sess, a, values)
-        elif not all(_blank(v) or has_units(v) and isinstance(units_of(v), Difference) for v in values):
-            a = tuple(a)        # (a sum with a temperature in it is one)
+        else:
+            for v in values:
+                if not _blank(v):
+                    a = sum_units(sess, "+", a, as_quantity(sess, v)[1])
         if name == "sum" and since_of(a):
             raise Refused("times since a moment can't be added up")
         into = added if name == "sum" else in_units
@@ -1155,7 +1239,7 @@ def alike(sess, v, first):
     from ...adapt import view
     try:
         a, b = units_of(first), units_of(v)
-        if isinstance(a, Difference) != isinstance(b, Difference):
+        if isinstance(a, Difference) != isinstance(b, Difference) or isinstance(a, Unsettled) != isinstance(b, Unsettled):
             raise Refused("temperatures and differences of temperatures, in %s and %s, are put together" % (write(a), write(b)))
         return in_units(view(sess), v, a)
     except (Refused, _units.UnitError) as e:

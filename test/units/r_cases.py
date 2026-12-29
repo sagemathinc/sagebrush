@@ -93,7 +93,7 @@ with open(os.path.join(HERE, "r-names.txt"), encoding="utf-8") as f:
             texts, size = line.rstrip("\n").split(" | ")
             names += [(n, F(size) * (100 if texts.startswith("footcandle") else 1)) for n in texts.split()]
 program = "library(units)\n" + "".join(
-    'cat(format(as.numeric(convert_to_base(as_units(%s) / set_units(1, rad))), digits = 17), "\\n")\n' % json.dumps(n, ensure_ascii=False)
+    'cat(format(as.numeric(convert_to_base(as_units(%s))), digits = 17), "\\n")\n' % json.dumps(n + "/rad", ensure_ascii=False)
     for n, _ in names)
 result = _rill.run_cases([[0, program]])[0]
 got = result["stdout"].split("\n")[:-1]

@@ -152,7 +152,7 @@ Units: [°F]
 [1] 32 41 50
 30 [J]
 8 [J*K/°C]
-Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
 ===
 library(units)
 set_units(20, degC) + set_units(10, K)
@@ -163,7 +163,7 @@ library(units)
 heat <- set_units(20, degC) * set_units(3, J/K)
 set_units(heat, J)
 ---
-Error: cannot convert J*°C/K into J: it has degrees of a scale with a zero of its own (°C) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert temperatures to K before multiplying
+Error: cannot convert J*°C/K into J: it has degrees of a scale with a zero of its own (°C) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
 ===
 # the examples of the manual: arithmetic, cbind, rbind
 library(units)
@@ -768,7 +768,7 @@ Error: 1 [m^100000000] in [km^100000000] is a factor of about 1e-300000000, whic
 library(units)
 set_units(1, km^200) / set_units(1, m^200)
 ---
-Error: the value of 1 converted is too large for a number of R's
+Error: the result is too large for a number of R's
 ===
 library(units)
 set_units(as_units("1e400 m"), m)
@@ -1433,59 +1433,60 @@ Units: [°C]
 313.15 [K]
 Units: [°C]
 [1] 10 30
-Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
 ===
 library(units)
 d <- set_units(30, degC) - set_units(20, degC)
 set_units(set_units(d, degC), K)
 ---
-Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
 ===
 library(units)
 set_units(diff(set_units(c(290, 300), K)), degC)
 ---
-Error: one of these values, in K and °C, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
 ===
 library(units)
 set_units(set_units(300, K) - set_units(290, K), degF)
 ---
-Error: one of these values, in K and °F, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °F, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
 ===
 library(units)
 set_units(set_units(10, degC/m) * set_units(1, m), K)
 ---
-Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
 ===
 library(units)
 d <- set_units(30, degC) - set_units(20, degC)
 set_units(sqrt(d * d), K)
 ---
-Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
 ===
 library(units)
 set_units(c(set_units(1, degC), set_units(30, degC) - set_units(20, degC)), K)
 ---
-Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
 ===
 library(units)
 x <- set_units(1:2, degC)
 x[2] <- set_units(30, degC) - set_units(20, degC)
 set_units(x, K)
 ---
-Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
 ===
 library(units)
 x <- set_units(300, K)
 ud_convert(5, units(x - set_units(290, K)), "degC")
 ---
-Error: one of these values, in K and °C, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
 ===
 # temperatures in K that stay temperatures
 library(units)
 t <- set_units(c(293, 303), K)
 set_units(t[1] + (t[2] - t[1]) / 2, degC)
 set_units(c(mean(t), max(t), 1.01 * t[1], t[1] * set_units(1, 1)), degC)
-set_units(set_units(1000, Pa) * set_units(1, m^3) / (set_units(0.4, mol) * set_units(8.314, J/mol/K)), degC)
+gas <- set_units(set_units(1000, Pa) * set_units(1, m^3) / (set_units(0.4, mol) * set_units(8.314, J/mol/K)), K)
+set_units(set_units(drop_units(gas), K), degC)
 set_units(drop_units(t[1] - set_units(5, K)), K)
 set_units(2 * set_units(10, degC), K)
 exp((t[1] - t[2]) / set_units(10, K))
@@ -1504,7 +1505,7 @@ Units: [°C]
 [1] TRUE
 19.85 [°C]
 29.85 [°C]
-Error: one of these values, in K and °C, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
 ===
 # a scale by its definition, as valid_udunits() gives °C and °F, and a scale on a scale
 library(units)
@@ -1808,7 +1809,7 @@ Error: a value in m can be raised to n or 1/n for a whole number n, not to 1e-31
 library(units)
 (set_units(1, m)^1e300)^1e10
 ---
-Error: a unit to a power of more than 300 digits: the power is no number of R's
+Error: a unit to a power of more than 300 digits
 ===
 # a column's name is its expression, also of one that came through `...` or do.call(); cbind(NULL, d) is d
 d <- data.frame(a = 1:2)
@@ -1856,4 +1857,232 @@ library(units)
 rbind(set_units(1, m), sum)
 ---
 Error: this value is not a number, so it can't have units
+===
+# nothing that comes out of a product, a quotient, a power or a root is a temperature on a scale, whatever cancels
+library(units)
+said <- function(e) tryCatch(e, error = function(err) cat("Error: ", conditionMessage(err), "\n", sep = ""))
+t <- set_units(c(290, 300, 290), K)
+d <- diff(t)
+said(set_units(sqrt(mean(d^2)), degC))
+said(set_units(d * set_units(50, "%"), degC))
+said(set_units(d * 0.5, degC))
+gradient <- d / set_units(2, m)
+said(set_units(gradient * set_units(1, m), degC))
+gradient * set_units(1, m)
+x <- set_units(c(300, 310), K)
+y <- set_units(c(301, 312), K)
+said(set_units(sqrt(mean((x - y)^2)), degC))
+said(set_units(1 / (1 / t[1]), degC))
+set_units(t[1]^1, degC)
+said(set_units(sqrt(t[1] * t[1]), degC))
+said(set_units(t[1] %/% 7, degC))
+said(set_units(t[1] %% 7, degC))
+said(set_units(keep_units(sd, t), degC))
+said(set_units(set_units(1000, Pa) * set_units(1, m^3) / (set_units(0.4, mol) * set_units(8.314, J/mol/K)), degC))
+units_options(simplify = FALSE)
+said(set_units(d * set_units(1, m) / set_units(1, m), degC))
+set_units(t[1], degC)
+---
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in %*K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "%*K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Units: [K]
+[1]  5 -5
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+16.85 [°C]
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K*m^3*Pa/J and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K*m^3*Pa/J")
+Error: one of these values, in K*m/m and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K*m/m")
+16.85 [°C]
+===
+# a temperature less a temperature is none however it is written, and one beside a difference isn't taken for one
+library(units)
+said <- function(e) tryCatch(e, error = function(err) cat("Error: ", conditionMessage(err), "\n", sep = ""))
+t <- set_units(c(290, 300), K)
+said(set_units(t[2] + (-t[1]), degC))
+said(set_units(t[2] + -1 * t[1], degC))
+said(set_units(t[2] + t[1] / -1, degC))
+said(set_units(sum(c(-1, 1) * t), degC))
+said(set_units(t[2] - t[1] * set_units(100, "%"), degC))
+said(set_units(t[2] - t[1] * set_units(1, m) / set_units(1, m), degC))
+said(set_units(-set_units(5, degC), K))
+said(set_units(diff(cumsum(-t)), degC))
+d <- set_units(5, degC) - set_units(1, degC)
+x <- c(d, set_units(20, degC))
+said(set_units(50, degF) + x[2])
+x <- set_units(c(20, 30), degC)
+x[1] <- d
+said(set_units(50, degF) + x[2])
+said(set_units(50, degF) + (d - set_units(20, degC)))
+set_units(50, degF) + d
+units_options(simplify = TRUE)
+said(set_units(set_units(d, degC), K))
+said(set_units(set_units(-t[1], K), degC))
+---
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: adding or subtracting temperatures on different scales, °F and °C, has no one meaning: convert them to K first
+Error: adding or subtracting temperatures on different scales, °F and °C, has no one meaning: convert them to K first
+Error: adding or subtracting temperatures on different scales, °F and °C, has no one meaning: convert them to K first
+57.2 [°F]
+Error: one of these values, in °C and K, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+===
+library(units)
+suppressPackageStartupMessages(library(dplyr))
+x <- tibble(g = c(1, 1, 2), t = set_units(c(290, 300, 310), K))
+summarise(group_by(x, g), m = set_units(mean(t), degC), s = max(t) - min(t))
+summarise(group_by(x, g), m = if (g[1] == 1) max(t) - min(t) else -t[1])
+---
+# A tibble: 2 × 3
+      g    m   s
+  <dbl> [°C] [K]
+1     1 21.9  10
+2     2 36.9   0
+Error: temperatures and differences of temperatures, in K and K, are put together
+===
+# what stays a temperature: averaged with weights, and with degrees added that were calculated
+library(units)
+t <- set_units(c(290, 300), K)
+w <- c(1, 3)
+set_units(c(sum(w * t) / sum(w), (t[1] + t[2]) / 2, 0.5 * t[1] + 0.5 * t[2], sum(t) / length(t)), degC)
+set_units(c(range(t), quantile(t), rev(sort(t)), round(t[1])), degC)
+set_units(set_units(15, degC) - set_units(6.5, degC/km) * set_units(2, km), K)
+set_units(set_units(293, K) + set_units(36, J) / (set_units(2, g) * set_units(4.18, J/g/K)), degC)
+set_units(20 * as_units("degC"), K)
+set_units(1, degC/m) + set_units(9, degF/m)
+set_units(t[1] + (t[2] - t[1]) * set_units(set_units(3) / set_units(4), "%"), degC)
+set_units(t[1] + (t[2] - t[1]) * set_units(t[1] / t[2], "%"), degC)
+---
+Units: [°C]
+[1] 24.35 21.85 21.85 21.85
+Units: [°C]
+               0%   25%   50%   75%  100%                   
+16.85 26.85 16.85 19.35 21.85 24.35 26.85 26.85 16.85 16.85 
+275.15 [K]
+24.15622 [°C]
+293.15 [K]
+6 [°C/m]
+24.35 [°C]
+26.51667 [°C]
+===
+# a temperature times a pure number with a unit is of its own scale only; in °C*m a degree is a difference
+library(units)
+said <- function(e) tryCatch(e, error = function(err) cat("Error: ", conditionMessage(err), "\n", sep = ""))
+x <- set_units(20, degC) * set_units(50, "%")
+set_units(x, degC)
+said(set_units(x, degF))
+said(set_units(x, "%*degF"))
+said(c(x, set_units(300, K)))
+x <- set_units(20, degC) * set_units(1, m)
+x + set_units(1, degC*km)
+x + set_units(9, degF*m)
+set_units(set_units(10, K) / set_units(2, m), degC/m)
+set_units((set_units(20, degC) - set_units(10, degC)) * set_units(1, m), degF*m)
+---
+10 [°C]
+Error: one of these values, in %*°C and °F, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "%*°C")
+Error: one of these values, in %*°C and %*°F, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "%*°C")
+Error: one of these values, in K and %*°C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "%*°C")
+1020 [m*°C]
+25 [m*°C]
+5 [°C/m]
+18 [°F*m]
+===
+# degrees of two scales in a ratio, which is a number: converted or refused, never the number as it stands
+library(units)
+said <- function(e) tryCatch(e, error = function(err) cat("Error: ", conditionMessage(err), "\n", sep = ""))
+dF <- set_units(59, degF) - set_units(50, degF)
+dC <- set_units(15, degC) - set_units(10, degC)
+r <- dF / dC
+r
+said(set_units(r, 1))
+said(set_units(r))
+said(set_units(r, 1, mode = "standard"))
+said(set_units(r, "%"))
+said(units(r) <- 1)
+said(r + 1)
+cp <- set_units(1, BTU/(lb*degF))
+said(set_units(set_units(36, BTU) / (set_units(2, lb) * cp * (set_units(30, degC) - set_units(20, degC))), 1))
+dK <- set_units(300, K) - set_units(290, K)
+said(set_units(dK / (set_units(18, degF) - set_units(0, degF)), 1))
+set_units(dK / set_units(5, K), 1)
+set_units(set_units(5, degC/m), 1)
+set_units(set_units(5, "m/km"))
+set_units(set_units(5, "days since 1970-01-01"), 1)
+dF %% dC
+dF %/% dC
+2.5 * dC %% dF
+said(set_units(300, K) %% set_units(20, degC))
+said(set_units(300, K) %/% set_units(20, degC))
+set_units(300, K) %% (set_units(30, degC) - set_units(10, degC))
+set_units(25, degC) %% set_units(7, degC)
+set_units(7, degC/m) %% set_units(9, degF/m)
+---
+1.8 [°F/°C]
+Error: cannot convert °F/°C into 1: it has degrees of a scale with a zero of its own (°F) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
+Error: cannot convert °F/°C into 1: it has degrees of a scale with a zero of its own (°F) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
+Error: cannot convert °F/°C into 1: it has degrees of a scale with a zero of its own (°F) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
+Error: cannot convert °F/°C into %: it has degrees of a scale with a zero of its own (°F) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
+Error: cannot convert °F/°C into 1: it has degrees of a scale with a zero of its own (°F) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
+Error: cannot convert 1 into °F/°C: it has degrees of a scale with a zero of its own (°F) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
+Error: cannot convert °F/°C into 1: it has degrees of a scale with a zero of its own (°F) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
+Error: cannot convert K/°F into 1: it has degrees of a scale with a zero of its own (°F) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert the temperatures to K before you subtract or multiply them
+2 [1]
+5 [1]
+0.005 [1]
+5 [1]
+0 [°F]
+1 [1]
+0 [°C]
+Error: dividing temperatures on different scales, K and °C, has no one meaning: convert them to K first
+Error: dividing temperatures on different scales, K and °C, has no one meaning: convert them to K first
+0 [K]
+4 [°C]
+2 [°C/m]
+===
+# a power of 300 digits, a product of two numbers whose units differ by a factor no number of R's has
+library(units)
+said <- function(e) tryCatch(e, error = function(err) cat("Error: ", conditionMessage(err), "\n", sep = ""))
+said(set_units(1, m)^1e308)
+said(set_units(1, m)^1e301)
+nchar(deparse_unit(set_units(1, m)^1e299))
+set_units(c(1e-100, NA, 0, Inf, -2e-100), m^110) / set_units(1e-300, km^110)
+set_units(1e-100, km^110) * set_units(1e-200, m^-110)
+said(set_units(1e-300, m^110) / set_units(1e300, km^110))
+---
+Error: a unit to a power of more than 300 digits
+Error: a unit to a power of more than 300 digits
+[1] 301
+Units: [1]
+[1]  1e-130      NA   0e+00     Inf -2e-130
+1e+30 [1]
+Error: the result is too small for a number of R's
+===
+# the same of matrix products: averages of temperatures are temperatures, contrasts and what has cancelled are none
+library(units)
+said <- function(e) tryCatch(e, error = function(err) cat("Error: ", conditionMessage(err), "\n", sep = ""))
+t <- set_units(c(290, 300), K)
+set_units(t %*% c(0.25, 0.75), degC)
+said(set_units(t %*% c(-1, 1), degC))
+said(set_units(t %*% set_units(c(50, 50), "%"), degC))
+said(set_units(diff(t) %*% 0.5, degC))
+---
+Units: [°C]
+      [,1]
+[1,] 24.35
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+Error: one of these values, in %*K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "%*K")
+Error: one of these values, in K and °C, is a difference of two temperatures, or came out of a product, a quotient or a power: read as a temperature it is another value than as a difference, so it isn't converted; calculate in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
 ===

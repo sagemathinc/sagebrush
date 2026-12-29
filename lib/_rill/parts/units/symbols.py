@@ -296,7 +296,7 @@ class Names:
                     if self.scales(c) and self._mixes(c):
                         raise Refused("cannot convert %s into %s: it has degrees of a scale with a zero of its own (%s) beside "
                                       "another unit of temperature, so a temperature may have been multiplied that is not absolute; "
-                                      "convert temperatures to K before multiplying" % (write(a), write(b), self.scales(c)[0]))
+                                      "convert the temperatures to K before you subtract or multiply them" % (write(a), write(b), self.scales(c)[0]))
                 # (degC/m, J/degC: a difference of temperature is all that has a meaning there)
                 zeros = fractions.Fraction(0), fractions.Fraction(0)
         f = self.size(pairs, a, b)
@@ -798,9 +798,9 @@ def _whole(text):
 
 
 def powered(n):
-    """n, the power of a unit; refused where it is no number of R's."""
-    if abs(n) >> 1024:
-        raise Refused("a unit to a power of more than 300 digits: the power is no number of R's")
+    """n, the power of a unit; refused where it has more digits than the numbers of R's have, about."""
+    if abs(n) >= 10 ** 300:
+        raise Refused("a unit to a power of more than 300 digits")
     return n
 
 
