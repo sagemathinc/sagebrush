@@ -682,7 +682,7 @@ class OrderIdeal:
         EXAMPLES::
 
             sage: K.<i> = QuadraticField(-1); K.maximal_order().ideal(5).factor()
-            (Fractional ideal (-i - 2)) * (Fractional ideal (2*i + 1))
+            (Fractional ideal (2*i - 1)) * (Fractional ideal (-2*i - 1))
         """
         return self._in_field("factor()").factor()
 
