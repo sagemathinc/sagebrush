@@ -61,7 +61,7 @@
   "owner": "native engine N1 (#7)",
   "reason": "the native engine's total source: asks _capacity for the host's total and rows; refuses nothing itself"
  },
- "src/runtime/engine.ts :: only :: const taken = h?.heap_size_limit - h?.total_available_size; #0": {
+ "src/runtime/engine.ts :: only :: const gaps = h?.heap_size_limit - h?.total_available_size - h?.used_heap_size; #0": {
   "class": "none",
   "owner": "python"
  },

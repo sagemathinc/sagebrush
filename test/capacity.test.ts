@@ -546,8 +546,7 @@ let collections = 0;
 globalThis.gc = () => { collections++; };
 process.on("exit", () => console.log("collections", collections));
 v8.getHeapStatistics = () => ({ ...real(), heap_size_limit: 4000 * MB, used_heap_size: 1000 * MB, total_available_size: (collections ? ${after} : ${before}) * MB });`);
-      const src = "import sys; sys._sagebrush_heap_limit = 4000 << 20\n" +
-        "import _capacity, _memguard\nfrom _rill import mem\n" +
+      const src = "import _capacity, _memguard\nfrom _rill import mem\n" +
         "_capacity._src.runtime = lambda: [('js heap', 4000 << 20, 1000 << 20, ('js-heap',), ('js-heap',), 'shared')]\n" +
         "for n in (100 << 20, 100 << 20, 4000 << 20):\n" +
         "    try:\n        with mem.Reservation(n, n, 'x'): print('taken')\n" +
@@ -568,9 +567,9 @@ v8.getHeapStatistics = () => ({ ...real(), heap_size_limit: 4000 * MB, used_heap
 // (in one session, on a real heap of 2 GB: before the gaps counted, a list of n = 5000 at 4 GB ended the process; when they
 // counted without a collection, the 160 KB after the failed list were refused)
 for (const n of [5000, 5700]) test(`R: after a list that didn't fit, small vectors do (n = ${n})`, { timeout: 600000 }, () => {
-  const src = "import _rill\ns = _rill.session()\n" +
+  const src = "import _rill\n" +
     `for p in ['n <- ${n}', 'l <- lapply(1:400000, function(i) numeric(n))', 'print(n + 1)', 'print(length(numeric(20000)))', 'print(length(numeric(20000)))']:\n` +
-    "    RUN\n";
+    "    _rill.run_cell(p)\n";
   const r = spawnSync(process.execPath, ["--max-old-space-size=2048", CLI, "-c", src], { encoding: "utf8", timeout: 580000 });
   assert.equal(r.status, 0, r.stderr.slice(-2000));
   assert.match(r.stdout + r.stderr, /cannot allocate vector of size/);
