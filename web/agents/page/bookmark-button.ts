@@ -19,8 +19,9 @@ import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** What one icon is of: `key`, the thing's address (a message's without the part of its turn; null: it has none yet),
- *  what is kept of it, asked as it's pressed, and the chat it's in; `said`: the entry's id, if it's a message's. */
-type Of = { key: () => string | null; thing: () => Thing | null; chat?: () => Thread; said?: string };
+ *  what is kept of it, asked as it's pressed, and the chat it's in; `said`: the entry's id, if it's a message's. `last`:
+ *  what is kept, once something has been looked up that takes a moment. */
+type Of = { key: () => string | null; thing: () => Thing | null; last?: (t: Thing) => Promise<Thing>; chat?: () => Thread; said?: string };
 /** Presses that wait for their chat to be made on its host, by the chat. */
 const waiting = new Set<string>();
 const each = new WeakMap<HTMLButtonElement, Of>();
@@ -73,6 +74,7 @@ async function press(of: Of, thing: Thing | null) {
   let key = of.key();
   if ((!key || !thing) && of.chat) { thing = await made(of, of.chat()); key = thing && keyOf(thing.to); }
   if (!key || !thing) { if (!of.chat) toast("It can't be bookmarked yet. Try again in a moment.", 4000); return; }
+  if (of.last && !on.has(key)) thing = await of.last(thing);
   const p = await pressedPart(at);
   if (!p) { toast("Bookmarks can't be kept here now.", 4000); return; }
   read();

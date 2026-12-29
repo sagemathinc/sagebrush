@@ -1,7 +1,8 @@
 // The Agents page's next UI: what the person opens, noted for the History tab of the bookmarks (global/history.ts
 // keeps it): the chat shown and the file beside it, once each has been looked at for five seconds, in a
-// tab in sight. What an agent opened counts once the person does something in it. Written a minute after the last of it was
-// noted, every ten minutes at the least while there's something new, and as the tab is left: the person's other browsers have it then. It can be turned off in a browser: nothing is noted there then.
+// tab in sight. What an agent opened counts once the person does something in it. Written at once, so a page that is
+// loaded again or closed right after has it, and the person's other browsers have it then; what couldn't be is tried again
+// a minute later, every ten minutes, and as the tab is left. It can be turned off in a browser: nothing is noted there then.
 import type { Artifact } from "../../workspace/agent-chat/events";
 import { browserName } from "../../workspace/browser-name";
 import { isNewHostChat } from "../../workspace/hostlink/sign-out";
@@ -43,7 +44,7 @@ export async function forget(to: string | null): Promise<string | null> {
 /** the files the person opened, or did something in, by their tabs */
 const theirs = new Set<string>();
 type Looked = { key: string; since: number; noted: boolean };
-let chat: Looked = { key: "", since: 0, noted: true }, file: Looked = { ...chat }, wrote = 0, /** when the last was noted that isn't written yet; 0: none */ noted = 0;
+let chat: Looked = { key: "", since: 0, noted: true }, file: Looked = { ...chat }, wrote = 0, /** when the last was noted that couldn't be written; 0: none */ noted = 0;
 /** One of the two places looked at: noted once it has been the same for long enough; and again if it's looked at on another day. */
 function look(was: Looked, key: string, thing: () => Thing | null): Looked {
   const now = Date.now();
@@ -53,7 +54,7 @@ function look(was: Looked, key: string, thing: () => Thing | null): Looked {
   if (!t || !h) return was;
   const why = h.saw(t);
   unkept = why ? `“${t.title ?? "Something you opened"}” isn't listed here: ${why}.` : "";
-  noted = now;
+  write();
   tell();
   return { ...was, noted: true };
 }
@@ -74,7 +75,7 @@ function write() {
   wrote = Date.now(); noted = 0;
   if (!h.waits()) return;
   const now = whose;
-  void h.flush().then((why) => { if (now !== whose) return; const was = trouble; trouble = why ? `What you opened lately isn't kept yet: ${why}.` : ""; if (trouble !== was) tell(); }, () => {});
+  void h.flush().then((why) => { if (now !== whose) return; if (why) noted ||= Date.now(); const was = trouble; trouble = why ? `What you opened lately isn't kept yet: ${why}.` : ""; if (trouble !== was) tell(); }, () => {});
 }
 
 if (typeof window !== "undefined" && uiNext()) {

@@ -2,9 +2,9 @@
 // the pane that shows one, what is kept of it (its name, its first lines, where it is), whether it's still there, and
 // opening it. It's kept by its address (web/workspace/address.ts: `lite:~/notes.md`), so one bookmark is of one file
 // whichever chat it was opened beside; a file renamed or moved in Sagebrush takes its bookmark along.
-//   - A cell's is `cell:<its id>` and the notebook's address: it's found by its id, wherever it is in the notebook by then. In
-//     a notebook that keeps no ids (before nbformat 4.5) each opening makes new ones: then by its first words, and the
-//     nearest to where it was of those that have the same.
+//   - A cell's is `cell:<its id>` and the notebook's address: it's found by its id, wherever it is in the notebook by then, and
+//     by nothing else. In a notebook that keeps no ids (before nbformat 4.5) each opening makes new ones: only for one of
+//     those its place is kept (`nth`), and it's found by its first words, the nearest to that place of those that have them.
 //   - One whose address another file has now is `old:…` and that address: its words are kept, and it opens nothing.
 //   - This browser's own files are another's `browser:/…` too: unless they are the person's My files, the same in all of
 //     their browsers, the address has which browser it is before it.
@@ -98,7 +98,7 @@ const wordsOf = (cells: Cell[]) => { let l: string[] | undefined; return () => (
 /** Which of a notebook's cells a bookmark is of: the one with its id, else by its words and place. */
 function cellOf(m: Pick<Mark, "to" | "lines" | "nth">, cells: Cell[], words = wordsOf(cells)): Cell | undefined {
   const id = CELL.exec(m.to)?.[1], its = cells.find((c) => c.id === id);
-  if (its || !m.lines) return its;
+  if (its || !m.lines || m.nth === undefined) return its;
   const near = (is: (words: string) => boolean) => cells.map((c, i) => ({ c, i })).filter(({ i }) => is(words()[i])).sort((a, b) => Math.abs(a.i - (m.nth ?? 0)) - Math.abs(b.i - (m.nth ?? 0)))[0]?.c;
   // (changed since: by its first line, if that says enough)
   const first = m.lines.split("\n")[0];
@@ -114,10 +114,21 @@ function foundIn(cell: Cell, at: string): Map<Cell, string> {
   let m = nb && found.get(nb);
   if (m) return m;
   m = new Map();
-  const l = (globalNow()?.marks.all() ?? []).filter((x) => x.kind === "cell" && CELL.exec(x.to)?.[2] === at && x.lines);
+  const l = (globalNow()?.marks.all() ?? []).filter((x) => x.kind === "cell" && CELL.exec(x.to)?.[2] === at && x.lines && x.nth !== undefined);
   if (l.length) { const all = cellsOf(cell), words = wordsOf(all); for (const x of l) { const c = cellOf(x, all, words); if (c && !m.has(c)) m.set(c, x.to); } }
   if (nb) found.set(nb, m);
   return m;
+}
+/** Whether a notebook's file keeps its cells' ids (nbformat 4.5 and later); null: it can't be read now. */
+async function keepsIds(place: string | undefined, path: string): Promise<boolean | null> {
+  const loc = locOf(place);
+  try {
+    const r = loc && (await loc.read(path, { signal: AbortSignal.timeout(8000) }));
+    if (!r) return null;
+    // (its own two numbers: in a cell's text the quotes have a backslash. Not parsed: a notebook may be very large)
+    const s = new TextDecoder().decode(r.bytes), n = (k: string) => Number([...s.matchAll(new RegExp(`[^\\\\]"${k}"\\s*:\\s*(\\d+)`, "g"))].at(-1)?.[1] ?? 0), v = n("nbformat");
+    return v > 4 || (v === 4 && n("nbformat_minor") >= 5);
+  } catch { return null; }
 }
 /** The icon in a cell's toolbar. */
 export function cellMark(cell: Cell): HTMLButtonElement | null {
@@ -135,6 +146,7 @@ export function cellMark(cell: Cell): HTMLButtonElement | null {
       const f = notebookOf(cell), t = f && fileThing(f.place, f.path), at = to();
       return t && at ? { ...t, kind: "cell", to: at, lines: cell.ta.value, nth: Math.max(0, cellsOf(cell).indexOf(cell)), pic: picOf(cell) } : null;
     },
+    async last(t) { const f = notebookOf(cell); return f && (await keepsIds(f.place, f.path)) ? { ...t, nth: undefined } : t; },
   }, "mark-cell");
   // (made before the notebook is in the page: which file it's of is known then)
   if (!soon) soon = window.setTimeout(() => { soon = 0; marksChanged(); }, 50);

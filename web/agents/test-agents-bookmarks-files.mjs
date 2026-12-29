@@ -77,6 +77,17 @@ await rig("agents-bookmarks-files", async (K) => {
   writeFileSync(join(home, "fourier.ipynb"), nb(cells.slice(0, -1)));
   await K.press(ROW); await seen(`${LIST}.length === 3`); await K.press("#marks-page .k-e:nth-child(1) .k-go");
   ok(await seen(`/That cell isn't in the notebook any more/.test(document.querySelector("#toast").innerText)`, 20_000), "deleted from it: said");
+  // (another cell begins with the same line: it isn't that one, and its icon isn't of that bookmark)
+  writeFileSync(join(home, "twin.ipynb"), nb([["one", "value = 25\nplot(partial(N))"], ["last", "last = 1"]]));
+  await K.press("#threads .thread.on"); await open("/twin.ipynb"); await P.until(`!!${cell("one")}?.querySelector(".mark-cell")`, 20_000); await P.ev(`(${cell("one")}.querySelector(".mark-cell").click(), true)`);
+  await until(() => marks().some((m) => /twin/.test(m.to)), 15_000); await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
+  writeFileSync(join(home, "twin.ipynb"), nb([["two", "value = 25\nprint(N)"], ["last", "last = 1"]]));
+  await P.ev(`(document.querySelector("#toast").textContent = "", true)`); await K.press(ROW); await P.until(`[...document.querySelectorAll("#marks-page .k-e")].some((e) => /twin/.test(e.innerText))`, 15_000);
+  await P.ev(`([...document.querySelectorAll("#marks-page .k-e")].find((e) => /twin/.test(e.innerText)).querySelector(".k-go").click(), true)`);
+  const gone = await seen(`/That cell isn't in the notebook any more/.test(document.querySelector("#toast").innerText)`, 20_000), icon = () => P.ev(`${cell("two")}.querySelector(".mark-cell").getAttribute("aria-pressed")`), was = await icon();
+  await P.ev(`(${cell("two")}.querySelector(".mark-cell").click(), true)`); const both = await until(() => marks().filter((m) => /twin/.test(m.to)).length === 2, 10_000);
+  ok(gone && was === "false" && both, "deleted, and another cell begins with the same line: said too, and that cell's icon is its own", { gone, was, marks: marks().filter((m) => /twin/.test(m.to)) });
+  await P.ev(`(${cell("two")}.querySelector(".mark-cell").click(), true)`); await until(() => marks().filter((m) => /twin/.test(m.to)).length === 1, 10_000); await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
 
   // ---- a notebook whose cells have no ids (nbformat 4.4): found by its first words and its place, after a reload too
   const old = (l) => JSON.stringify({ cells: l.map((source) => ({ cell_type: "code", metadata: {}, source, outputs: [], execution_count: null })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 4 });

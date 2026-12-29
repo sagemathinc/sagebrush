@@ -648,7 +648,9 @@
   .tab { border: 0; background: none; padding: 5px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; font-size: 14px; }
   .tab.on { background: var(--card); box-shadow: 0 0 0 1px var(--line); font-weight: 550; }
   /* (#1792: a tab and its ×, which shows on the tab shown and on hover; the pane's All artifacts) */
-  .tab-wrap { display: inline-flex; align-items: center; border-radius: 7px; flex: none; }
+  .tab-wrap { display: inline-flex; align-items: center; border-radius: 7px; flex: none; max-width: 100%; }
+  /* (a tab wider than the bar: its name is cut short, not its icon or its ✕) */
+  .tab-wrap > .tab { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .tab-wrap > .tab-x { flex: none; }
   .tab-wrap.on { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
   .tab-wrap.on .tab.on { box-shadow: none; background: none; }
   .tab-x { border: 0; background: none; cursor: pointer; padding: 2px 6px; margin-left: -6px; border-radius: 5px; color: var(--muted); font-size: 15px; line-height: 1; visibility: hidden; }
