@@ -285,7 +285,10 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     // (its plots, for a model that sees: those it showed, then those it saved; one drawn the same as another only once, as
     //  the file it is)
     const images: string[] = [], kept: NonNullable<ToolOut["kept"]> = [], given: string[] = [], unseen: string[] = [];
-    if (py.sees && !signal?.aborted) {
+    // (asked again: the person may have said meanwhile that it doesn't see)
+    const sees = py.sees && !!folder.sees?.();
+    if (py.sees && !sees) r.text = r.text.replace(/^(\[figure \d+: )for you to see; the person doesn't, and it's /gm, "$1");
+    if (sees && !signal?.aborted) {
       const plots = [...(r.plots ?? []).map((p, i) => ({ name: `figure ${i + 1}`, p, bytes: null })), ...drawn.map((x) => ({ name: x.shown, p: x.p, bytes: x.bytes }))];
       let tried = 0;
       for (const { name, p, bytes } of plots) {

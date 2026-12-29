@@ -50,6 +50,7 @@ class PyWorker {
     if (m.startDir !== undefined) return void (this.cwd = m.startDir);
     if (m.id === undefined || typeof m.code !== "string") return;
     this.send({ id: m.id, start: true });
+    onPython?.();
     let x;
     for (const l of m.code.split("\n")) {
       if ((x = /^show\((\d+)\)$/.exec(l))) this.send({ id: m.id, display: { "image/png": b64(png(+x[1])) } });
@@ -80,7 +81,7 @@ function browserLoc(files = {}) {
 }
 
 // ---- the stand-in server: what it's asked, kept; it calls the tools a message names (CALL {…}), a step each, then answers
-const asked = []; let lists = 0, hung = 0, hold = null, status = 200, onStep = null;
+const asked = []; let lists = 0, hung = 0, hold = null, status = 200, onStep = null, onPython = null;
 const row = (id, inputs, more = {}) => ({ id, name: id, context_length: 1e6, supported_parameters: ["tools"], pricing: { prompt: "0.000001", completion: "0.000002", ...more }, architecture: { input_modalities: inputs, output_modalities: ["text"] } });
 const ROWS = [row("s/eye", ["text", "image"], { image: "0.002" }), row("s/blind", ["text"]), { ...row("s/none"), architecture: undefined }, row("s/swap:free", ["image", "text"]), row("s/swap", ["text"])];
 const srv = createServer((q, res) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", async () => {
@@ -432,6 +433,12 @@ for (const [what, second] of [["with a picture of its own", `SAY second ${shot(8
   const u = await during(e, `SAY look ${shot(877)}`, (h) => { e.t.openModel.sees = false; steer(e, h, `also ${shot(878)}`); });
   e.t.openModel.sees = true; const v = await e.ask("SAY on");
   ok(u.sent.every((j) => !picsOf(j).includes(878)) && [...picsOf(v.sent[0])].sort().join() === "877,878" && !/You can't see pictures/.test(wordsOf(v.sent[0])), "…a picture added after that: not sent; ticked again: both, each once", [u.sent.map(picsOf), picsOf(v.sent[0])]);
+}
+{
+  const c = chat({ provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true, sees: true }, browserLoc());
+  onPython = () => { onPython = null; c.t.openModel.sees = false; };
+  const r = await c.ask(`SAY ${calls(["run_python", { code: "show(881)" }])}`), w = wordsOf(r.sent[1]);
+  ok(picsOf(r.sent[1]).length === 0 && !/shown to you|for you to see/.test(w) && r.turn.outcome === "completed", "unticked while its Python runs: the plot isn't sent, nor said to be", [picsOf(r.sent[1]), w.slice(-300)]);
 }
 // ---- more plots than one answer shows
 {
