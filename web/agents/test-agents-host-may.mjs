@@ -321,7 +321,7 @@ try {
   ok("HM-codex-where", /touch q\s+in \/w\s/.test((await cards())[0]), "a command whose request says its folder: shown", await cards());
   await answer("Deny"); await idle(B);
   say(B, "usetool we\u034fird\ufe0f"); await until(`!!document.querySelector("#host-approvals .apq")`);
-  ok("HM-hidden-names", /asks to use we⟨U\+034F⟩ird⟨U\+FE0F⟩ \(sagebrush\)/.test((await cards())[0]) && /covers: we⟨U\+034F⟩ird⟨U\+FE0F⟩, whatever/.test((await cards())[0]), "a tool's name with what can't be seen in it: written out, in what it asks and in what allowing it covers", await cards());
+  ok("HM-hidden-names", /asks to use we⟨U\+034F⟩ird⟨U\+FE0F⟩ \(sagebrush_host\)/.test((await cards())[0]) && /covers: we⟨U\+034F⟩ird⟨U\+FE0F⟩, whatever/.test((await cards())[0]), "a tool's name with what can't be seen in it: written out, in what it asks and in what allowing it covers", await cards());
   await answer("Deny"); await idle(B);
   say(B, "patchlate late"); await until(`!!document.querySelector("#host-approvals .apq")`);
   ok("HM-late-changes", await seen(`!document.querySelector("#host-approvals")`, 5000) && await idle(B) && !made("late"), "its changes grew while the card was shown: the card goes, nothing done");
