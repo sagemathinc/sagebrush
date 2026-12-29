@@ -107,6 +107,25 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
     await until(() => ["One", "Two"].every((x) => B.board.list().some((t) => t.title === `${x} for all hosts`)) && !B.chats.busy(), 15_000);
     ok(came(B, tests).length === m + 1 && /Two for all hosts/.test(news()) && !/One for all hosts/.test(news()), "one for every host's agents that names one there: it gets the message, and isn't told of it as news", [it, news()]);
   }
+  // (an agent there that nobody here has listed or written to: its name alone finds it, in a text and as whom a post is for)
+  {
+    const reef = B.chats.create("claude", "reef").id;
+    const cfg = (c, handle, ...tags) => { const r = B.messages.setAgent(c, { handle, tags }); if (!r.ok) throw new Error(r.why); }, had = (c, w) => came(B, c).filter((m) => m.text.includes(w)).length;
+    cfg(reef, "corals", "landing"); const s1 = await tool(A, docs, "board_post", { title: "The reef moved", text: "@corals should know of the reef." });
+    ok(/ @corals@big-server got it as a message from you/.test(s1) && had(reef, "of the reef") === 1, "a post that names an agent there which nobody listed before: it goes to it", s1);
+    cfg(reef, "sponge", "landing"); const s2 = await tool(A, docs, "board_post", { title: "The sponge moved", text: "Mind the sponge.", to: ["sponge"] });
+    ok(/ @sponge@big-server got it as a message from you/.test(s2) && had(reef, "Mind the sponge") === 1, "…and one that is for it", s2);
+    const s3 = await tool(A, docs, "board_post", { title: "Not there", text: "x", to: ["starfish"] }), s4 = await tool(A, docs, "board_post", { title: "Hidden there", text: "x", to: ["secret"] });
+    ok(/^Not posted: there's no agent @starfish you can write to/.test(s3) && /^Not posted: there's no agent @secret you can write to/.test(s4), "one nobody has, or that shares no tag: refused as before", [s3, s4]);
+    // the same words within seconds, for another agent
+    const th = /t[0-9a-f]{10}/.exec(s2)[0], say = (to, text = "Please look at the kelp.") => tool(A, docs, "board_reply", { thread: th, text, ...(to ? { to } : {}) });
+    const r1 = await say(["tests"]), r2 = await say(["sponge"]), r3 = await say(["sponge"]), id = (r) => /p[0-9a-f]{10}/.exec(r)?.[0];
+    ok(/ @tests@big-server got it/.test(r1) && / @sponge@big-server got it/.test(r2) && !/tests/.test(r2) && had(tests, "at the kelp") === 1 && had(reef, "at the kelp") === 1, "the same reply again for another agent: each gets it once, and each call says who did", [r1, r2]);
+    ok(r3 === r2 && id(r1) === id(r2) && A.board.get(th).posts.filter((p) => p.text.includes("kelp")).length === 1, "…it's one post, and a call made again says the same", [r1, r2, r3]);
+    const q = "@tests: the urchins are back.", u = await Promise.all([say(undefined, q), say(["sponge"], q), say(["sponge"], q)]);
+    ok(had(tests, "the urchins") === 1 && had(reef, "the urchins") === 1 && u.every((x) => / @(sponge@big-server, @)?tests@big-server got it/.test(x)) && /sponge/.test(u[1]) && /sponge/.test(u[2]), "one that the text names isn't told twice by the next call, nor by three at once", u);
+    cfg(reef, "reef");
+  }
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });
   ok(/no agent @secret here/.test(e), "a handle with no host is one here", e);
 }
