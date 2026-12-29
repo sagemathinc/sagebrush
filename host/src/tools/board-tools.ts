@@ -21,7 +21,7 @@ const SHOW: Record<string, readonly State[]> = { open: ["open", "claimed"], uncl
 /** what the board says besides, to whoever posted */
 const also = (r: { warn?: string }) => (r.warn ? ` Note: ${r.warn}.` : "");
 
-export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: string) => string | undefined, scopesOf: (chat: string) => Set<string>, tell?: Tell) {
+export function registerBoardTools(t: Pick<ToolTable, "register">, board: Board, handleOf: (chat: string) => string | undefined, scopesOf: (chat: string) => Set<string>, tell?: Tell, /** a scope as it's told: a project by its name */ called: (scope: string) => string = (x) => x) {
   const me = (chat: string): Author => { const handle = handleOf(chat); return { conversation: chat, ...(handle ? { handle } : {}) }; };
   const thread = { type: "string", description: "the thread's id" };
   const kind = { type: "string", enum: [...POST_KINDS], description: "note (default); question: you'd like an answer from an agent: name who should know, or nobody is told (never for the person: ask_person); proposal: a rule you suggest, for the person to keep or drop" };
@@ -33,13 +33,13 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
     name: "board_post",
     uses: ["messages"],
     description: "Start a thread on the message board, which the person and their agents can read: what several of them should know now, a task someone could take, a question to agents. Not your progress, if nobody waits for it. To say something to one agent, use send_message, not the board. Search first (board_search) and reply where there's a thread already. For what stays true after today, write a memory note instead; for one agent, send_message; for a question only the person can answer, ask_person.",
-    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind, to }, required: ["title", "text"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { title: { type: "string", description: "one line that says it" }, text: { type: "string", description: "the post (Markdown): what others need to act on it" }, scope: { type: "string", description: "host (default: every agent on this host), project (the agents in your project on this computer; if you're in several, project:<name>), global (every agent on every host, and in the person's browser), or group:<tag> (agents with that tag, as you have)" }, kind, to }, required: ["title", "text"], additionalProperties: false },
     handler: async (chat, { to: whom, ...a }) => {
       const its = await tell?.addressed(chat, whom, typeof a.scope === "string" ? a.scope : "host") ?? { ok: true as const, names: [] };
       if (!its.ok) return err(`Not posted: ${its.why}.`);
       const r = board.post(a, me(chat), scopesOf(chat));
       if (!r.ok) return err(`Not posted: ${r.why}.`);
-      return `Posted as ${r.thread.id}.${await telling(r.thread, r.thread.posts[0], chat, its.names)}${unheard(r.thread, r.thread.posts[0], chat)} You're told of replies as your turns start.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map(board.head).join("; ")}.` : ""}${also(r)}`;
+      return `Posted as ${r.thread.id}${r.thread.scope.startsWith("group:") ? ` in ${called(r.thread.scope)}` : ""}.${await telling(r.thread, r.thread.posts[0], chat, its.names)}${unheard(r.thread, r.thread.posts[0], chat)} You're told of replies as your turns start.${r.like.length ? ` Much like (quoted): ${r.like.slice(0, 3).map(board.head).join("; ")}.` : ""}${also(r)}`;
     },
   });
   t.register({

@@ -171,6 +171,8 @@ export type MessagesOptions = { dir: string; chats: ChatsLike; others?: Others; 
   known?: () => readonly string[];
   /** an agent's name or tags changed */
   changed?: () => void;
+  /** a tag as it's told: a project's by its name (global/projects.ts told); any other as it is */
+  called?: (tag: string) => string;
   /** one that was held isn't given to its agent after all: its id, and why */
   never?: (id: string, why: string) => void };
 /** A post that names an agent (board/tell.ts): its own id, so that it's one message whatever stops in between, and the post's
@@ -187,6 +189,8 @@ export type Core = {
   guard(from: Who, to: Who, text: string, conversation: string): { no: string; again?: true } | { count: () => void };
   alertOnce(key: string, windowMs: number, conversation: string, text: string): boolean; alert(conversation: string, text: string, about: string, again: boolean): boolean;
   deliver(m: Held, away?: { host: string; until?: number }): { ok: true } | { ok: false; why: string }; chats: ChatsLike; log(s: string): void; now(): number; listMs?: number;
+  /** a tag as a sentence says it: project "Name", or group tag */
+  group(tag: string): string;
   /** one isn't given to its agent after all */
   never(id: string, why: string): void;
   /** another host is told an agent's name: a stand-in stays its name from then on */
@@ -394,6 +398,7 @@ export function openMessages(o: MessagesOptions) {
     const held = heldAs(st.held, conversation, handle);
     try { commit({ ...st, agents: { ...st.agents, [conversation]: agent }, retired, held }); } catch (e) { return { ok: false, why: `it couldn't be saved: ${(e as Error).message}` }; }
     if (cur?.handle !== handle) renamed();
+    if (tags.some((t) => !cur?.tags.includes(t))) away.tagged();
     try { o.changed?.(); } catch {}
     return { ok: true, agent };
   }
@@ -412,6 +417,7 @@ export function openMessages(o: MessagesOptions) {
   /** Those of them it may write to. */
   const reachable = (conversation: string) => around(conversation).filter((a): a is typeof a & { handle: string } => !!a.handle && !a.why);
 
+  const group = (tag: string) => { const s = o.called?.(tag) ?? tag; return s === tag ? `group ${tag}` : s; };
   /** Whether two conversations' agents may write to each other now: both have names, and share a tag (tag: that one). */
   const mayWrite = (from: string, to: string, tag?: string) => {
     const a = entry(from), b = entry(to);
@@ -484,10 +490,10 @@ export function openMessages(o: MessagesOptions) {
     if (here && to === me.handle) return "That's you.";
     if (!here || !named(to).length) return `There's no agent @${whole.slice(0, 110)} here (list_agents shows who you can write to).`;
     const toConv = meant(fromConversation, to);
-    if (!toConv) return `You and @${to} share no tag, so you can't write to each other. The person decides that (each conversation's tags).`;
-    if (twoOf(fromConversation, to)) return `Not sent: two agents you share a tag with are called @${to}, so it isn't known which you mean. The person can give one another name.`;
+    if (!toConv) return `You and @${to} share no project or tag, so you can't write to each other. The person decides that (each conversation's project and tags).`;
+    if (twoOf(fromConversation, to)) return `Not sent: two agents you share a project or tag with are called @${to}, so it isn't known which you mean. The person can give one another name.`;
     const them = entry(toConv) as Named;
-    if (as?.tag && !mayWrite(fromConversation, toConv, as.tag)) return `Not sent: you and @${to} aren't both in group ${as.tag}.`;
+    if (as?.tag && !mayWrite(fromConversation, toConv, as.tag)) return `Not sent: you and @${to} aren't both in ${group(as.tag)}.`;
     for (const x of word) { const w = o.word?.(x, fromConversation, toConv); if (!w || "no" in w) return `Not sent: ${x.slice(0, 200)} can't be shown as the person's word: ${w ? w.no : "this host can't do that"}. Say what you know in your own words, or ask the person where it matters.`; }
     const t = now();
     // (a retried send: the same text to the same agent, held, queued, or delivered within 20 s: sent once)
@@ -540,7 +546,7 @@ export function openMessages(o: MessagesOptions) {
       // (each message's deadline checked as it's reached: delivering the ones before takes time)
       const t = now();
       if (m.expires && m.expires < t) { discarded++; log(`[messages] discarded at its deadline: ${m.id} from @${m.from} to @${m.to}`); never(m.id, "its deadline passed"); continue; }
-      if (!mayWrite(m.fromConversation, m.toConversation, m.tag)) { discarded++; log(`[messages] discarded: @${m.from} may no longer write to @${m.to} (${m.id})`); never(m.id, m.tag ? `you two aren't both in group ${m.tag} any more` : "you two share no tag any more"); continue; }
+      if (!mayWrite(m.fromConversation, m.toConversation, m.tag)) { discarded++; log(`[messages] discarded: @${m.from} may no longer write to @${m.to} (${m.id})`); never(m.id, m.tag ? `you two aren't both in ${group(m.tag)} any more` : "you two share no project or tag any more"); continue; }
       // (none passes one before it)
       if (isPair1(m)) { keep.push(m); continue; }
       const r = deliver(m);
@@ -551,7 +557,7 @@ export function openMessages(o: MessagesOptions) {
     return { delivered, discarded, kept: keep.length };
   }
 
-  const away = openAway({ state: () => st, commit, entry, named, hadName, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs, never, known1: (conversation) => { unknown.delete(conversation); }, takenOver: (conversation, handle) => st.retired.some((r) => r.handle === handle && r.by !== conversation) || (!!st.was && Object.hasOwn(st.was, handle) && st.was[handle] !== conversation) }, o.others);
+  const away = openAway({ state: () => st, commit, entry, named, hadName, mask, keyOf, keysOf, countAs, hash, known: () => o.known?.() ?? [], sends, settleSends, sentAt, keepRates, guard, alertOnce, alert: (conv, text, about, again) => o.alert?.(conv, text, about, again) !== false, deliver, chats: o.chats, log, now, listMs: o.listMs, never, group, known1: (conversation) => { unknown.delete(conversation); }, takenOver: (conversation, handle) => st.retired.some((r) => r.handle === handle && r.by !== conversation) || (!!st.was && Object.hasOwn(st.was, handle) && st.was[handle] !== conversation) }, o.others);
 
   /** The person's pause: held while on; on resume, what's held is delivered (see flushHeld). */
   function setPaused(on: boolean): { ok: true; delivered: number; discarded: number } | { ok: false; why: string } {
@@ -566,7 +572,7 @@ export function openMessages(o: MessagesOptions) {
   (retry as any).unref?.();
 
   return {
-    setAgent, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged,
+    setAgent, twoOf, named: named1, around, reachable, reachableAway: away.reachable, unsure: away.unsure, send, sendOne, setPaused, sharing: away.sharing, receive: away.receive, became: away.became, works: away.works, met: away.met, hostsChanged: away.hostsChanged, askAgain: away.askAgain, awayNamed: away.awayNamed,
     isPaused: () => st.paused,
     /** where a message still waits: held here, or in a queue on the host it went to */
     waits: (id: string): "here" | "there" | undefined => { const m = st.held.find((x) => x.id === id && !x.over); return m && (m.there ? "there" : "here"); },

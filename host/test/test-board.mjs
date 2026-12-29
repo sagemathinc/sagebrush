@@ -805,7 +805,7 @@ try {
     const h1 = await tool(bob, "board_reply", { thread: th, text: "Later is fine. @cy-c" }), h2 = await tool(bob, "board_reply", { thread: th, text: "And you. @dee-d" }), of = async (r) => (await seen()).posts[/as (p[0-9a-z]+)/.exec(r)?.[1]]?.[0];
     const wait1 = await of(h1); await call("messages.set", { conversation: dee, tags: [] }); await call("messages.pause", { paused: false }); await idle(cy);
     const s2 = await seen(), all = Object.values(s2.posts).flat();
-    ok(/For @cy-c it's held: the person paused messages/.test(h1) && wait1?.is === "held" && had(cy, "Later is fine.") === 1 && had(dee, "And you.") === 0 && (await of(h1)).is === "sent" && all.some((x) => x.name === "dee-d" && x.is === "no" && /share no tag any more/.test(x.why)), "held as other messages are; then it goes, or it's said that it didn't", [h1, h2, wait1, s2.posts]);
+    ok(/For @cy-c it's held: the person paused messages/.test(h1) && wait1?.is === "held" && had(cy, "Later is fine.") === 1 && had(dee, "And you.") === 0 && (await of(h1)).is === "sent" && all.some((x) => x.name === "dee-d" && x.is === "no" && /share no project or tag any more/.test(x.why)), "held as other messages are; then it goes, or it's said that it didn't", [h1, h2, wait1, s2.posts]);
     await call("messages.set", { conversation: dee, tags: ["team"] });
     // (one that came to be in its agent's queue is looked at again as it's given: that agent may have left the group. Also after a start of the host)
     for (const again of [false, true]) {
