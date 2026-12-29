@@ -154,4 +154,10 @@ await rig("agents-bookmarks-files", async (K) => {
     const came = await seen(w < 900 ? `/\\d/.test(${files})` : `document.body.classList.contains("has-artifact")`, 10_000); await sleep(1500);
     ok(came && (await P.ev(over)) === false && (await P.ev(`document.body.classList.contains("has-artifact")`)) === w > 900 && await P.ev(`(() => { const e = [...document.querySelectorAll("#log .user")].find((x) => /hello/.test(x.innerText)), r = e?.getBoundingClientRect(); return !!r && !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("#log"); })()`), `${w} px, a search result in a chat that wasn't read yet: its message is in sight once the chat's files are here${w > 900 ? ", which are beside it" : ""}`, [came, await P.ev(files), await P.ev(`document.body.className`)]);
   }
+  // ---- a file in full screen, and Search chats by its keys: the list is in sight, the file beside the chat
+  await P.until(`!!document.querySelector("#full")`, 5000); await P.ev(`(document.querySelector("#full").click(), true)`);
+  const full = await seen(`!document.querySelector("main")?.checkVisibility() || document.querySelector("#artifacts").getBoundingClientRect().left < 20`, 5000);
+  for (const type of ["rawKeyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "F", code: "KeyF", windowsVirtualKeyCode: 70, modifiers: 10 });
+  const box = `document.querySelector('.sb-cs input[type=search]')`;
+  ok(full && await seen(`(() => { const r = ${box}?.getBoundingClientRect(); return !!r?.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === ${box}; })()`, 5000) && await P.ev(`document.body.classList.contains("has-artifact")`), "a file in full screen, Ctrl+Shift+F: the search is in sight, and the file is beside the chat", [full, await P.ev(`document.body.className`)]);
 });
