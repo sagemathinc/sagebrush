@@ -2365,6 +2365,33 @@ class NumberFieldElement(_RationalValue):
     def __iter__(self):
         return iter(self.list())
 
+    def __getitem__(self, i):
+        """The i-th coordinate on the power basis.
+
+        EXAMPLES::
+
+            sage: x = polygen(QQ, 'x'); K.<w> = NumberField(x^3 + x^2 - 2*x - 1); (w^2 + 1)[2], (w/2)[1], K(5)[1]
+            (1, 1/2, 0)
+            sage: w[3]
+            Traceback (most recent call last):
+            ...
+            IndexError: index must be between 0 and degree minus 1
+        """
+        import operator
+        n = self._K.degree()
+        if n == 2 and not self._K._f[1] and type(self) is NumberFieldElement:
+            # (Sage: in the field of a square root the pair of coordinates, with its negative indices and slices)
+            try:
+                if isinstance(i, slice):
+                    return tuple(map(_sa().QQ, self.list()[i]))
+                return self.list()[operator.index(i)]
+            except IndexError:
+                raise IndexError("index must be either 0 or 1") from None
+        i = operator.index(i)
+        if not 0 <= i < n:
+            raise IndexError("index must be between 0 and degree minus 1")
+        return self.list()[i]
+
     def vector(self):
         """Coordinates on the defining generator's power basis, over QQ."""
         return _sa().vector(_sa().QQ, self.list())
@@ -2420,7 +2447,7 @@ class NumberFieldElement(_RationalValue):
         if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal") or type(other).__name__ == "Series" and _is_tower_field(other.base_ring()):
             return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal; or in the series' ring)
         ideals = _sys.modules.get("_sage_nf_ideal")
-        if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
+        if ideals is not None and isinstance(other, (ideals.NumberFieldIdeal, ideals.OrderIdeal)):
             return NotImplemented
         if _is_container(other) or _is_nf_polynomial(other):
             return NotImplemented  # let the larger parent compare scalars

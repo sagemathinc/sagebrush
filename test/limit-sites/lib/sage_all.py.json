@@ -462,6 +462,26 @@
   "owner": "real/rational arithmetic",
   "row": "inv-15"
  },
+ "lib/sage_all.py :: _symbolic_product :: def _symbolic_product(f, k, a, b, algorithm=\"maxima\", hold=False): #0": {
+  "class": "none",
+  "owner": "symbolics",
+  "reason": "A word of the text, or an algorithm's name; no size is refused."
+ },
+ "lib/sage_all.py :: _symbolic_product :: if algorithm not in (\"maxima\", \"giac\", \"sympy\", \"mathematica\"): #0": {
+  "class": "none",
+  "owner": "symbolics",
+  "reason": "A word of the text, or an algorithm's name; no size is refused."
+ },
+ "lib/sage_all.py :: _symbolic_product :: raise NotImplementedError(\"a symbolic product with bounds that aren't integers is not available in Sagebrush yet\") from None #0": {
+  "class": "coverage",
+  "owner": "symbolics",
+  "reason": "A symbolic product that stays unevaluated, or with symbolic bounds, isn't implemented yet."
+ },
+ "lib/sage_all.py :: _symbolic_product :: raise NotImplementedError(\"product(hold=True), a product that stays unevaluated, is not available in Sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "symbolics",
+  "reason": "A symbolic product that stays unevaluated, or with symbolic bounds, isn't implemented yet."
+ },
  "lib/sage_all.py :: charpoly :: raise NotImplementedError(\"computation of charpoly of M (=%s) not implemented\" % (x,)) #0": {
   "class": "coverage",
   "owner": "Sage kernel"

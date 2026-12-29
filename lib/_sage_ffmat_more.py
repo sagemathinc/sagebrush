@@ -82,7 +82,7 @@ class FFMatrixMethods:
             ([1 4], [2.414213562373095?])
         """
         if not self._rows or not self._ncols:
-            return self if R is None else FFMatrix.change_ring(self, R)
+            return self  # (R isn't looked at, as in Sage)
         rows = [[phi(e) for e in r] for r in self._rows]
         return _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
 
@@ -400,7 +400,8 @@ class FFMatrixMethods:
             [1 2]
             [5 6]
         """
-        d = set(self._checked_indices(dsr, len(self._rows)))
+        from _sage_matrix import _without
+        d = set(range(len(self._rows))).difference(_without(len(self._rows), dsr, check))
         return FFMatrix(self._base, [r for i, r in enumerate(self._rows) if i not in d], self._ncols)
 
     def delete_columns(self, dcols, check=True):
@@ -412,9 +413,38 @@ class FFMatrixMethods:
             [2]
             [5]
         """
-        d = set(self._checked_indices(dcols, self._ncols))
+        from _sage_matrix import _without
+        d = set(range(self._ncols)).difference(_without(self._ncols, dcols, check))
         keep = [j for j in range(self._ncols) if j not in d]
         return FFMatrix(self._base, [[r[j] for j in keep] for r in self._rows], len(keep))
+
+    def submatrix(self, row=0, col=0, nrows=-1, ncols=-1):
+        """The nrows by ncols matrix whose upper left entry is at (row, col); without a size, all that is below and to
+        the right.
+
+        EXAMPLES::
+
+            sage: M = matrix(GF(7), 3, 3, range(9)); M.submatrix(1, 1), M.submatrix(0, 1, 2, 1)
+            (
+            [4 5]  [1]
+            [0 1], [4]
+            )
+        """
+        from _sage_matrix import _submatrix
+        return _submatrix(self, row, col, nrows, ncols)
+
+    def n(self, prec=None, digits=None, algorithm=None):
+        """The numerical values of the entries: over the real field, or the complex one if a value isn't real.
+
+        EXAMPLES::
+
+            sage: matrix(QQbar, 1, 2, [QQbar(2).sqrt(), 1]).n(digits=5), matrix(GF(7), 1, 1, [3]).n()
+            ([1.4142 1.0000], [3.00000000000000])
+        """
+        from _sage_matrix import _numerical
+        return _numerical(self, prec, digits)
+
+    numerical_approx = n
 
     def matrix_from_rows(self, rows):
         """The matrix of the given rows, in that order (repeats allowed).
@@ -1401,6 +1431,20 @@ class FFMatrixMethods:
 class FFVectorMethods:
     """FFVector's methods loaded on first use (copied onto FFVector)."""
 
+    def apply_map(self, phi, R=None):
+        """The vector of phi(e) for each entry e, over R or the ring where the images meet.
+
+        EXAMPLES::
+
+            sage: vector(GF(7), [1, 5]).apply_map(lambda e: e^2)
+            (1, 4)
+        """
+        from _sage_matrix import vector
+        if not len(self):
+            return self  # (R isn't looked at, as in Sage)
+        entries = [phi(e) for e in self]
+        return vector(entries) if R is None else vector(R, entries)
+
     def numerical_approx(self, prec=None, digits=None, algorithm=None):
         """The vector of the entries' numerical approximations (also n, N).
 
@@ -1448,12 +1492,12 @@ class FFVectorMethods:
 
         EXAMPLES::
 
-            sage: vector(GF(101), [1, 0, 3]).pairwise_product(vector(GF(101), [2, 5, 7]))
-            (2, 0, 21)
+            sage: vector(GF(101), [1, 0, 3]).pairwise_product(vector(GF(101), [2, 5, 7])), vector(GF(7), [3]).pairwise_product(vector([4]))
+            ((2, 0, 21), (5))
         """
-        o = _vec_base(other)
-        if o is not self._base or len(other) != len(self):
-            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+        if _vec_base(other) is not self._base or len(other) != len(self):
+            from _sage_matrix import _pairwise
+            return _pairwise(self, other)
         return FFVector(self._base, [a * b for a, b in zip(self._e, other)])
 
     def outer_product(self, other):

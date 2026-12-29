@@ -1021,6 +1021,10 @@ def _normal_form(f, A, args, kw):
     if name == "elementary_divisors":
         return [P(x) for x in C.elementary_divisors()[:min(A.dimensions())]]
     if name == "smith_form":
+        if args[1:] or set(kw) - {"transformation"}:
+            raise _not_available("smith_form(integral=...)", P)
+        if not (args[0] if args else kw.get("transformation", True)):
+            return A.smith_form()[0]
         if A.dimensions() == (1, 1):
             return A.__copy__(), over(P, sa.identity_matrix(K, 1)), over(P, sa.identity_matrix(K, 1))
         return tuple(over(P, M) for M in (C.smith_form() if K is sa.ZZ else _smith(C, K)))

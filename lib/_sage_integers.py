@@ -57,7 +57,7 @@ METHODS = {
         "ParentMethods": "characteristic",
     },
     "_sage_cf": {
-        "Periodic": "period:* preperiod:*",
+        "Periodic": "period:* period_length preperiod:* preperiod_length",
     },
     "_sage_coding": {
         "AbstractLinearCode": "minimum_distance:i weight_distribution:*i",
@@ -129,7 +129,7 @@ METHODS = {
         "Vector": "__getitem__ __iter__:* __mul__ __reversed__:* degree:i dict:v dot_product list:*",
     },
     "_sage_modsym": {
-        "_ModularSymbolsSubspace": "dimension level rank",
+        "_ModularSymbolsSubspace": "dimension level rank sturm_bound",
         "ModularSymbolsMethods": "sturm_bound",
     },
     "_sage_mpoly": {
@@ -150,7 +150,7 @@ METHODS = {
         "_Subspace": "dimension level weight",
     },
     "_sage_nf": {
-        "NumberFieldElement": "__iter__:*q absolute_norm list:*q norm relative_norm trace valuation",
+        "NumberFieldElement": "__getitem__:q __iter__:*q absolute_norm list:*q norm relative_norm trace valuation",
         "NumberField_absolute": "absolute_degree absolute_discriminant class_number degree disc discriminant number_of_roots_of_unity"
                                 " relative_degree relative_discriminant signature:0,1 unit_rank zeta_order",
     },
@@ -218,8 +218,8 @@ METHODS = {
         "Integer": "__divmod__:0,1 __rdivmod__:0,1 __round__ __rpow__ as_integer_ratio:0,1 conjugate divisors:* factor:*0,*1 kronecker:i nbits:i nth_root:,0"
                    " quo_rem:0,1 xgcd:0,1,2",
         "Rational": "__mod__ __rmod__ __round__ as_integer_ratio:0,1 ceil factor:*0 floor",
-        "_ContinuedFraction": "__getitem__ __iter__:* quotient",
-        "_ContinuedFractionReal": "__getitem__ __iter__:* quotient",
+        "_ContinuedFraction": "__getitem__ __iter__:* preperiod:* preperiod_length quotient",
+        "_ContinuedFractionReal": "__getitem__ __iter__:* period:* period_length preperiod:* preperiod_length quotient",
     },
     "sage_permgroup": {
         "AlternatingGroup": "cardinality order",
@@ -261,9 +261,10 @@ for _name in ("eigenvectors_left", "eigenvectors_right", "left_eigenvectors", "r
 # In place of a place: @ is that of the argument's own method of the same name (or of the one after it); + is a function
 # that reads an iterable, whose elements decide; # converts only for an integer as first argument; ! not for Python's own
 # numbers there; ? not if all arguments are Python ints; % is pow; ^ is factor; = and != convert into the ring of
-# the first argument; ~ is an int for a Python int and an Integer for one of Sage's; & is parent
-FUNCTIONS = ("add:+ ceil ceiling conjugate:!= derivative:s diff:s dim:@dimension divisors:=* euler_phi factor:^ factorial:~ falling_factorial fibonacci floor"
-             " gcd imag:!= imag_part:!= isqrt lcm legendre_symbol:i ln:? log:? moebius:# mul:+ norm:@ number_of_divisors parent:& pow:% prime_pi:! prod:+"
+# the first argument
+FUNCTIONS = ("add:+ ceil ceiling conjugate:!= derivative:s det:@ diff:s dim:@dimension divisors:=* euler_phi factor:^ factorial:~ falling_factorial"
+             " fibonacci floor fundamental_discriminant gcd imag:!= imag_part:!= isqrt lcm legendre_symbol:i ln:? log:? moebius:# mul:+ norm:@"
+             " number_of_divisors parent:& pow:% prime_pi:! prod:+ product:+"
              " rank:@ real:!= real_part:!= rising_factorial sigma sqrt:,* squarefree_part sum:+ valuation:@ xgcd:=*")
 
 Integer = Rational = _ZZ = _QQ = None  # sage_all's, once that module is loaded
@@ -671,7 +672,7 @@ def _reader(f, name):
     """sum and prod. The library adds up ints also where the user sees Integers: the result is an Integer if the elements
     are, whatever the start is; of no elements it is the start as it was given, and an empty product without one is an
     Integer 1."""
-    product, first = name in ("prod", "mul"), _argument(f)
+    product, first = name in ("prod", "mul", "product"), _argument(f)
 
     @_functools.wraps(f)
     def w(*args, **kwds):
@@ -684,7 +685,11 @@ def _reader(f, name):
             else:
                 kwds = {k: _read(x, seen) if v is x else v for k, v in kwds.items()}
         r = f(*args, **kwds)
-        if type(r) is not int or len(args) > 3:  # (sum(f, k, a, b) is symbolic)
+        if type(r) is not int:
+            return r
+        if name == "product" and (len(args) > 3 or "b" in kwds):
+            return _integer(r)
+        if len(args) > 3:  # (sum(f, k, a, b) is symbolic)
             return r
         kind = _first(x) if seen is None else seen[0] if seen else None
         if kind is None:

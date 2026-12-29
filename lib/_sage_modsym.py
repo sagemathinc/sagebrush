@@ -2455,6 +2455,16 @@ class _ModularSymbolsSubspace:
 
     ambient_module = ambient
 
+    def sturm_bound(self):
+        """The Sturm bound of the space, its ambient space's.
+
+        EXAMPLES::
+
+            sage: ModularSymbols(Gamma0(11), 2).cuspidal_subspace().sturm_bound()
+            2
+        """
+        return self.ambient().sturm_bound()
+
     def dimension(self):
         """The dimension."""
         if self._basis is None:

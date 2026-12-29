@@ -1,0 +1,188 @@
+M.submatrix() -> [ 0  1  2  3] / [ 4  5  6  7] / [ 8  9 10 11] Rational Field
+M.submatrix(1) -> [ 4  5  6  7] / [ 8  9 10 11] Rational Field
+M.submatrix(0,1) -> [ 1  2  3] / [ 5  6  7] / [ 9 10 11] Rational Field
+M.submatrix(1,1,1,1) -> [5] Rational Field
+M.delete_rows([0]) -> [ 4  5  6  7] / [ 8  9 10 11] Rational Field
+M.delete_columns([0]) -> [ 1  2  3] / [ 5  6  7] / [ 9 10 11] Rational Field
+M.matrix_from_rows([1,0]) -> [4 5 6 7] / [0 1 2 3] Rational Field
+M.matrix_from_columns([1,1]) -> [1 1] / [5 5] / [9 9] Rational Field
+M.n() -> [0.000000000000000  1.00000000000000  2.00000000000000  3.00000000000000] / [ 4.00000000000000  5.00000000000000  6.00000000000000  7.00000000000000] / [ 8.00000000000000  9.00000000000000  10.0000000000000  11.0000000000000] Real Field with 53 bits of precision
+M.n(digits=5) -> [0.00000  1.0000  2.0000  3.0000] / [ 4.0000  5.0000  6.0000  7.0000] / [ 8.0000  9.0000  10.000  11.000] Real Field with 20 bits of precision
+M.n(20) -> [0.00000  1.0000  2.0000  3.0000] / [ 4.0000  5.0000  6.0000  7.0000] / [ 8.0000  9.0000  10.000  11.000] Real Field with 20 bits of precision
+M.with_swapped_rows(0,1) -> [ 4  5  6  7] / [ 0  1  2  3] / [ 8  9 10 11] Rational Field
+M.with_swapped_columns(0,1) -> [ 1  0  2  3] / [ 5  4  6  7] / [ 9  8 10 11] Rational Field
+M.apply_map(lambda e: e + 1) -> [ 1  2  3  4] / [ 5  6  7  8] / [ 9 10 11 12] Rational Field
+M.nonpivots() -> (2, 3)
+Z.submatrix() -> [ 0  1  2  3] / [ 4  5  6  7] / [ 8  9 10 11] Integer Ring
+Z.submatrix(1) -> [ 4  5  6  7] / [ 8  9 10 11] Integer Ring
+Z.submatrix(0,1) -> [ 1  2  3] / [ 5  6  7] / [ 9 10 11] Integer Ring
+Z.submatrix(1,1,1,1) -> [5] Integer Ring
+Z.delete_rows([0]) -> [ 4  5  6  7] / [ 8  9 10 11] Integer Ring
+Z.delete_columns([0]) -> [ 1  2  3] / [ 5  6  7] / [ 9 10 11] Integer Ring
+Z.matrix_from_rows([1,0]) -> [4 5 6 7] / [0 1 2 3] Integer Ring
+Z.matrix_from_columns([1,1]) -> [1 1] / [5 5] / [9 9] Integer Ring
+Z.n() -> [0.000000000000000  1.00000000000000  2.00000000000000  3.00000000000000] / [ 4.00000000000000  5.00000000000000  6.00000000000000  7.00000000000000] / [ 8.00000000000000  9.00000000000000  10.0000000000000  11.0000000000000] Real Field with 53 bits of precision
+Z.n(digits=5) -> [0.00000  1.0000  2.0000  3.0000] / [ 4.0000  5.0000  6.0000  7.0000] / [ 8.0000  9.0000  10.000  11.000] Real Field with 20 bits of precision
+Z.n(20) -> [0.00000  1.0000  2.0000  3.0000] / [ 4.0000  5.0000  6.0000  7.0000] / [ 8.0000  9.0000  10.000  11.000] Real Field with 20 bits of precision
+Z.with_swapped_rows(0,1) -> [ 4  5  6  7] / [ 0  1  2  3] / [ 8  9 10 11] Integer Ring
+Z.with_swapped_columns(0,1) -> [ 1  0  2  3] / [ 5  4  6  7] / [ 9  8 10 11] Integer Ring
+Z.apply_map(lambda e: e + 1) -> [ 1  2  3  4] / [ 5  6  7  8] / [ 9 10 11 12] Integer Ring
+Z.nonpivots() -> (2, 3)
+F.submatrix() -> [0 1 2 3] / [4 5 6 0] / [1 2 3 4] Finite Field of size 7
+F.submatrix(1) -> [4 5 6 0] / [1 2 3 4] Finite Field of size 7
+F.submatrix(0,1) -> [1 2 3] / [5 6 0] / [2 3 4] Finite Field of size 7
+F.submatrix(1,1,1,1) -> [5] Finite Field of size 7
+F.delete_rows([0]) -> [4 5 6 0] / [1 2 3 4] Finite Field of size 7
+F.delete_columns([0]) -> [1 2 3] / [5 6 0] / [2 3 4] Finite Field of size 7
+F.matrix_from_rows([1,0]) -> [4 5 6 0] / [0 1 2 3] Finite Field of size 7
+F.matrix_from_columns([1,1]) -> [1 1] / [5 5] / [2 2] Finite Field of size 7
+F.n() -> [0.000000000000000  1.00000000000000  2.00000000000000  3.00000000000000] / [ 4.00000000000000  5.00000000000000  6.00000000000000 0.000000000000000] / [ 1.00000000000000  2.00000000000000  3.00000000000000  4.00000000000000] Real Field with 53 bits of precision
+F.n(digits=5) -> [0.00000  1.0000  2.0000  3.0000] / [ 4.0000  5.0000  6.0000 0.00000] / [ 1.0000  2.0000  3.0000  4.0000] Real Field with 20 bits of precision
+F.n(20) -> [0.00000  1.0000  2.0000  3.0000] / [ 4.0000  5.0000  6.0000 0.00000] / [ 1.0000  2.0000  3.0000  4.0000] Real Field with 20 bits of precision
+F.with_swapped_rows(0,1) -> [4 5 6 0] / [0 1 2 3] / [1 2 3 4] Finite Field of size 7
+F.with_swapped_columns(0,1) -> [1 0 2 3] / [5 4 6 0] / [2 1 3 4] Finite Field of size 7
+F.apply_map(lambda e: e + 1) -> [1 2 3 4] / [5 6 0 1] / [2 3 4 5] Finite Field of size 7
+F.nonpivots() -> (2, 3)
+Y.submatrix() -> [  u   1] / [  2 u^2] Symbolic Ring
+Y.submatrix(1) -> [  2 u^2] Symbolic Ring
+Y.submatrix(0,1) -> [  1] / [u^2] Symbolic Ring
+Y.submatrix(1,1,1,1) -> [u^2] Symbolic Ring
+Y.delete_rows([0]) -> [  2 u^2] Symbolic Ring
+Y.delete_columns([0]) -> [  1] / [u^2] Symbolic Ring
+Y.matrix_from_rows([1,0]) -> [  2 u^2] / [  u   1] Symbolic Ring
+Y.matrix_from_columns([1,1]) -> [  1   1] / [u^2 u^2] Symbolic Ring
+Y.n() -> TypeError
+Y.n(digits=5) -> TypeError
+Y.n(20) -> TypeError
+Y.with_swapped_rows(0,1) -> [  2 u^2] / [  u   1] Symbolic Ring
+Y.with_swapped_columns(0,1) -> [  1   u] / [u^2   2] Symbolic Ring
+Y.apply_map(lambda e: e + 1) -> [  u + 1       2] / [      3 u^2 + 1] Symbolic Ring
+Y.nonpivots() -> ()
+P.submatrix() -> [  x   1] / [  2 x^2] Univariate Polynomial Ring in x over Rational Field
+P.submatrix(1) -> [  2 x^2] Univariate Polynomial Ring in x over Rational Field
+P.submatrix(0,1) -> [  1] / [x^2] Univariate Polynomial Ring in x over Rational Field
+P.submatrix(1,1,1,1) -> [x^2] Univariate Polynomial Ring in x over Rational Field
+P.delete_rows([0]) -> [  2 x^2] Univariate Polynomial Ring in x over Rational Field
+P.delete_columns([0]) -> [  1] / [x^2] Univariate Polynomial Ring in x over Rational Field
+P.matrix_from_rows([1,0]) -> [  2 x^2] / [  x   1] Univariate Polynomial Ring in x over Rational Field
+P.matrix_from_columns([1,1]) -> [  1   1] / [x^2 x^2] Univariate Polynomial Ring in x over Rational Field
+P.n() -> TypeError
+P.n(digits=5) -> TypeError
+P.n(20) -> TypeError
+P.with_swapped_rows(0,1) -> [  2 x^2] / [  x   1] Univariate Polynomial Ring in x over Rational Field
+P.with_swapped_columns(0,1) -> [  1   x] / [x^2   2] Univariate Polynomial Ring in x over Rational Field
+P.apply_map(lambda e: e + 1) -> [  x + 1       2] / [      3 x^2 + 1] Univariate Polynomial Ring in x over Rational Field
+P.nonpivots() -> ()
+RR3.submatrix() -> [1.00000000000000 2.00000000000000] / [3.00000000000000 4.00000000000000] Real Field with 53 bits of precision
+RR3.submatrix(1) -> [3.00000000000000 4.00000000000000] Real Field with 53 bits of precision
+RR3.submatrix(0,1) -> [2.00000000000000] / [4.00000000000000] Real Field with 53 bits of precision
+RR3.submatrix(1,1,1,1) -> [4.00000000000000] Real Field with 53 bits of precision
+RR3.delete_rows([0]) -> [3.00000000000000 4.00000000000000] Real Field with 53 bits of precision
+RR3.delete_columns([0]) -> [2.00000000000000] / [4.00000000000000] Real Field with 53 bits of precision
+RR3.matrix_from_rows([1,0]) -> [3.00000000000000 4.00000000000000] / [1.00000000000000 2.00000000000000] Real Field with 53 bits of precision
+RR3.matrix_from_columns([1,1]) -> [2.00000000000000 2.00000000000000] / [4.00000000000000 4.00000000000000] Real Field with 53 bits of precision
+RR3.n() -> [1.00000000000000 2.00000000000000] / [3.00000000000000 4.00000000000000] Real Field with 53 bits of precision
+RR3.n(digits=5) -> [1.0000 2.0000] / [3.0000 4.0000] Real Field with 20 bits of precision
+RR3.n(20) -> [1.0000 2.0000] / [3.0000 4.0000] Real Field with 20 bits of precision
+RR3.with_swapped_rows(0,1) -> [3.00000000000000 4.00000000000000] / [1.00000000000000 2.00000000000000] Real Field with 53 bits of precision
+RR3.with_swapped_columns(0,1) -> [2.00000000000000 1.00000000000000] / [4.00000000000000 3.00000000000000] Real Field with 53 bits of precision
+RR3.apply_map(lambda e: e + 1) -> [2.00000000000000 3.00000000000000] / [4.00000000000000 5.00000000000000] Real Field with 53 bits of precision
+RR3.nonpivots() -> ()
+Q8.submatrix() -> [1 2] / [3 5] Ring of integers modulo 8
+Q8.submatrix(1) -> [3 5] Ring of integers modulo 8
+Q8.submatrix(0,1) -> [2] / [5] Ring of integers modulo 8
+Q8.submatrix(1,1,1,1) -> [5] Ring of integers modulo 8
+Q8.delete_rows([0]) -> [3 5] Ring of integers modulo 8
+Q8.delete_columns([0]) -> [2] / [5] Ring of integers modulo 8
+Q8.matrix_from_rows([1,0]) -> [3 5] / [1 2] Ring of integers modulo 8
+Q8.matrix_from_columns([1,1]) -> [2 2] / [5 5] Ring of integers modulo 8
+Q8.n() -> [1.00000000000000 2.00000000000000] / [3.00000000000000 5.00000000000000] Real Field with 53 bits of precision
+Q8.n(digits=5) -> [1.0000 2.0000] / [3.0000 5.0000] Real Field with 20 bits of precision
+Q8.n(20) -> [1.0000 2.0000] / [3.0000 5.0000] Real Field with 20 bits of precision
+Q8.with_swapped_rows(0,1) -> [3 5] / [1 2] Ring of integers modulo 8
+Q8.with_swapped_columns(0,1) -> [2 1] / [5 3] Ring of integers modulo 8
+Q8.apply_map(lambda e: e + 1) -> [2 3] / [4 6] Ring of integers modulo 8
+Q8.nonpivots() -> ()
+KM.submatrix() -> [a 1] / [2 a] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.submatrix(1) -> [2 a] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.submatrix(0,1) -> [1] / [a] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.submatrix(1,1,1,1) -> [a] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.delete_rows([0]) -> [2 a] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.delete_columns([0]) -> [1] / [a] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.matrix_from_rows([1,0]) -> [2 a] / [a 1] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.matrix_from_columns([1,1]) -> [1 1] / [a a] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.n() -> [2.64575131106459 1.00000000000000] / [2.00000000000000 2.64575131106459] Real Field with 53 bits of precision
+KM.n(digits=5) -> [2.6458 1.0000] / [2.0000 2.6458] Real Field with 20 bits of precision
+KM.n(20) -> [2.6458 1.0000] / [2.0000 2.6458] Real Field with 20 bits of precision
+KM.with_swapped_rows(0,1) -> [2 a] / [a 1] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.with_swapped_columns(0,1) -> [1 a] / [a 2] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.apply_map(lambda e: e + 1) -> [a + 1     2] / [    3 a + 1] Number Field in a with defining polynomial x^2 - 7 with a = 2.645751311064591?
+KM.nonpivots() -> ()
+X0.submatrix() -> [] Rational Field
+X0.submatrix(1) -> [] Rational Field
+X0.submatrix(0,1) -> [] Rational Field
+X0.submatrix(1,1,1,1) -> IndexError
+X0.delete_rows([0]) -> IndexError
+X0.delete_columns([0]) -> [] Rational Field
+X0.matrix_from_rows([1,0]) -> IndexError
+X0.matrix_from_columns([1,1]) -> [] Rational Field
+X0.n() -> [] Real Field with 53 bits of precision
+X0.n(digits=5) -> [] Real Field with 20 bits of precision
+X0.n(20) -> [] Real Field with 20 bits of precision
+X0.with_swapped_rows(0,1) -> IndexError
+X0.with_swapped_columns(0,1) -> [] Rational Field
+X0.apply_map(lambda e: e + 1) -> [] Rational Field
+X0.nonpivots() -> (0, 1, 2)
+M.submatrix(-1,-1) -> IndexError
+M.submatrix(5,5) -> [] Rational Field
+M.submatrix(0,0,9,9) -> IndexError
+M.submatrix(0,0,0,2) -> [] Rational Field
+M.submatrix(row=1,col=1,nrows=1,ncols=2) -> [5 6] Rational Field
+M.submatrix(0,0,-1,-1) -> [ 0  1  2  3] / [ 4  5  6  7] / [ 8  9 10 11] Rational Field
+M.submatrix(0,0,-2,2) -> [] Rational Field
+M.delete_rows([5]) -> IndexError
+M.delete_rows([-1]) -> IndexError
+M.delete_rows([0,0]) -> [ 4  5  6  7] / [ 8  9 10 11] Rational Field
+M.delete_rows([5], check=False) -> [ 0  1  2  3] / [ 4  5  6  7] / [ 8  9 10 11] Rational Field
+F.delete_rows([5], check=False) -> [0 1 2 3] / [4 5 6 0] / [1 2 3 4] Finite Field of size 7
+M.delete_rows(0) -> TypeError
+M.delete_rows([]) -> [ 0  1  2  3] / [ 4  5  6  7] / [ 8  9 10 11] Rational Field
+M.delete_rows(range(3)) -> [] Rational Field
+M.matrix_from_rows([3]) -> IndexError
+M.matrix_from_rows([-1]) -> IndexError
+M.matrix_from_columns([4]) -> IndexError
+M.matrix_from_rows([]) -> [] Rational Field
+M.with_swapped_rows(0,3) -> IndexError
+M.apply_map(lambda e: e, ZZ) -> [ 0  1  2  3] / [ 4  5  6  7] / [ 8  9 10 11] Integer Ring
+Z.apply_map(lambda e: e/2) -> [   0  1/2    1  3/2] / [   2  5/2    3  7/2] / [   4  9/2    5 11/2] Rational Field
+Z.apply_map(lambda e: 1.5) -> [1.50000000000000 1.50000000000000 1.50000000000000 1.50000000000000] / [1.50000000000000 1.50000000000000 1.50000000000000 1.50000000000000] / [1.50000000000000 1.50000000000000 1.50000000000000 1.50000000000000] Real Field with 53 bits of precision
+Z.apply_map(str) -> TypeError
+matrix([[I,1],[1,2]]).n() -> [1.00000000000000*I   1.00000000000000] / [  1.00000000000000   2.00000000000000] Complex Field with 53 bits of precision
+matrix(CC,1,1,[2]).n(20) -> [2.0000] Real Field with 20 bits of precision
+matrix(QQbar,1,1,[2]).n() -> [2.00000000000000] Real Field with 53 bits of precision
+matrix(QQ,1,1,[1/3]).numerical_approx(30) -> [0.33333333] Real Field with 30 bits of precision
+numerical_approx(matrix(QQ,1,1,[1/3])) -> [0.333333333333333] Real Field with 53 bits of precision
+det(M) -> ValueError
+det(Q8) -> 7
+det(M.submatrix(0,0,3,3)) -> 0
+det(P) -> x^3 - 2
+product([]) -> 1
+product([2,3],7) -> 42
+product(iter([2,3])) -> 6
+product([matrix([[1,1],[0,1]])]*3) -> [1 3] / [0 1] Integer Ring
+product(k,k,1,5) -> 120
+product(1+1/k,k,1,4) -> 5
+product(k,k,3,1) -> 1
+vector([1,2]).apply_map(lambda e:e/2) -> (1/2, 1)
+vector([1,2]).apply_map(lambda e:e, QQ) -> (1, 2)
+vector([1,2]).pairwise_product(vector(QQ,[1/2,4])) -> (1/2, 8)
+vector([1,2]).inner_product(vector([3,4])) -> 11
+continued_fraction(a).period() -> (1, 1, 1, 4)
+continued_fraction((1+a)/2).preperiod() -> ()
+continued_fraction((3+a)/5).period() -> (1, 2, 1, 8, 13, 8)
+continued_fraction(-a).preperiod_length() -> 2
+continued_fraction(a).period_length() -> 4
+continued_fraction(3/7).period() -> ()
+continued_fraction(3/7).preperiod() -> (0, 2, 3)
+True 0
+2 7 4

@@ -149,6 +149,11 @@
   "owner": "Sage kernel",
   "reason": "a case Sagebrush does not compute yet, or arguments Sage refuses too; not a cap"
  },
+ "lib/_sage_matrix.py :: Matrix.smith_form :: raise NotImplementedError(\"smith_form(integral=%r) is not available in Sagebrush yet\" % (integral,)) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "Not implemented yet for ideals of an order that isn't maximal, or for this ring."
+ },
  "lib/_sage_matrix.py :: MatrixSpace_.list :: raise NotImplementedError(\"cannot list an infinite set\") #0": {
   "class": "coverage",
   "owner": "Sage kernel",
