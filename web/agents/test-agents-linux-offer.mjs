@@ -588,7 +588,7 @@ try {
     await ev(`${FILES}.createByPerson("/kept.txt", new TextEncoder().encode("a first line\\n")).then(() => true)`);
     await until(`!!${ROW}`);
     await ev(`(${ROW}.click(), true)`);
-    const PEN = `[...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.textContent === "✎ Edit")`;
+    const PEN = `[...document.querySelectorAll("#artifacts .mode-toggle")].find((b) => b.textContent === "✎ Edit" && b.getClientRects().length)`;
     await until(`!!${PEN}`);
     await ev(`(${PEN}.click(), true)`);
     await until(`!!${EDIT}`);
