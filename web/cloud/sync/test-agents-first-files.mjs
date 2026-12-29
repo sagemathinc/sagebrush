@@ -161,9 +161,11 @@ async function sameNameOpened(name, latency, home = false, tries = 0) {
     await Promise.all([...new Set([a, t])].map(async (x) => { await go(x); await open(x, first); }));
     // (moved before both had it open: not what this is about. With a slower network, then)
     if (!md) await edit(t, "a draft").catch(() => {});
-    if (tries < 3 && ((await texts(a))[first] !== mine[first] || (!md && !(await t.ev(`(${CELL}?.value ?? "").includes("a draft")`))))) { console.log(`     (${at}: moved too soon, again)`); return await sameNameOpened(name, latency + 130, home, tries + 1); }
-    let all = await texts(a), words = "", dir = "", kept = true;
-    const early = all[first] === mine[first], here = (l) => Object.keys(l).find((p) => /^\/Files from before you signed in, [^/]*\/mine\./.test(p)) ?? "", there = Object.keys(theirs)[0];
+    // (one look for both: what is asked here is what the row says of it below)
+    const saw = await texts(a), early = saw[first] === mine[first];
+    if (tries < 3 && (!early || (!md && !(await t.ev(`(${CELL}?.value ?? "").includes("a draft")`))))) { console.log(`     (${at}: moved too soon, again)  ${J(saw)}`); return await sameNameOpened(name, latency + 130, home, tries + 1); }
+    let all = saw, words = "", dir = "", kept = true;
+    const here = (l) => Object.keys(l).find((p) => /^\/Files from before you signed in, [^/]*\/mine\./.test(p)) ?? "", there = Object.keys(theirs)[0];
     for (let t0 = Date.now(), n = 0, after = 0; Date.now() - t0 < 40000 && after < 10; n++) {
       if (!md) { await type(t, ` w${n}`); words += ` w${n}`; } else await sleep(60);
       all = await texts(a);
@@ -172,7 +174,7 @@ async function sameNameOpened(name, latency, home = false, tries = 0) {
     }
     const to = here(all);
     dir = to.slice(0, to.lastIndexOf("/"));
-    ok(early && !!to && all[there] === theirs[there], `${at}: open from before it was moved till the account's own is there too`, all);
+    ok(early && !!to && all[there] === theirs[there], `${at}: open from before it was moved till the account's own is there too`, { early, saw, all });
     if (!md) ok(kept, `${at}: it stays open, and the keyboard's place in it`);
     await sleep(2500);
     if (md) { await t.until(`!!document.querySelector("#artifacts a[href='notes.txt']")`, 10000); await t.ev(`(document.querySelector("#artifacts a[href='notes.txt']").click(), true)`); }
