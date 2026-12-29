@@ -55,7 +55,8 @@ export function openActivity(o: Computers & { changed: () => void }) {
   function load(id: string): Promise<void> {
     const m = all.get(id);
     if (!m) return Promise.resolve();
-    if (m.asking) { m.again = true; return m.asking; }
+    // (…and that's what is waited for: the answer on its way may be from before what the caller asks about)
+    if (m.asking) { m.again = true; return m.asking.then(() => all.get(id) === m ? m.asking : undefined); }
     clearTimeout(m.soon); clearTimeout(m.retry); m.soon = undefined;
     return (m.asking = (async () => {
       const r = o.hosts()?.find((x) => x.id === id), c = r && o.link(r).client;
@@ -67,11 +68,11 @@ export function openActivity(o: Computers & { changed: () => void }) {
       // (still connected, and it didn't answer: asked again, less and less often; what it last said stays)
       if (why) { m.h.failed = why; m.retry = setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** ++m.tries)); return; }
       const l = list.result as { items: Item[]; paused: boolean; held: Kept[]; budget: Budget };
-      // (a computer too old for them has none; one that didn't say now: as it last said)
-      const js = (jobs.result as { jobs?: unknown } | undefined)?.jobs;
-      if (Array.isArray(js)) m.h.jobs = (js as Job[]).filter((j) => typeof j?.id === "string" && typeof j.conversation === "string" && typeof j.title === "string" && Number.isFinite(j.started)); else if (jobs.error) m.h.jobs = [];
-      m.tries = 0;
-      Object.assign(m.h, { has: true, failed: undefined, items: l.items, paused: l.paused, held: l.held, budget: l.budget, proposals: (wait.result as { proposals: Proposal[] }).proposals });
+      // (a computer too old for them has none; one that didn't say now: as it last said, and asked again)
+      const js = (jobs.result as { jobs?: unknown } | undefined)?.jobs, old = jobs.error?.code === NO_METHOD, no = old ? "" : jobs.error?.message ?? (jobs.closed || jobs.timeout ? "no answer" : "");
+      if (Array.isArray(js)) m.h.jobs = (js as Job[]).filter((j) => typeof j?.id === "string" && typeof j.conversation === "string" && typeof j.title === "string" && Number.isFinite(j.started)); else if (old) m.h.jobs = [];
+      if (no) m.retry = setTimeout(() => void load(id), Math.min(60_000, 2500 * 2 ** ++m.tries)); else m.tries = 0;
+      Object.assign(m.h, { has: true, failed: no || undefined, items: l.items, paused: l.paused, held: l.held, budget: l.budget, proposals: (wait.result as { proposals: Proposal[] }).proposals });
     })().finally(() => {
       m.asking = undefined;
       if (all.get(id) !== m) return;

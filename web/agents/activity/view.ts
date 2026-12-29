@@ -337,7 +337,7 @@ export function mountActivity(o: ViewOptions): View {
     const key = `job ${h.id}/${j.id}`;
     return el("div", "act-run act-job", { "data-job": j.id }, el("span", "act-dot on", { "aria-hidden": "true" }), el("span", "act-t", { title: j.command.slice(0, 1000) }, j.title),
       el("span", "act-sub", {}, `${where ? "" : `of “${cut(titleOf(h.id, j.conversation), 40)}” on ${h.name}, `}${jobWords(j)}`),
-      button("End", key, () => ask<{ ended: boolean }>(h.id, key, "job.end", { id: j.id }, (r) => (r.ended ? "Ending it. Its agent is told." : "It had ended already.")), "btn", { disabled: !h.on || busy.has(key), "aria-label": `End ${j.title}`, title: "Ends it, with everything it started" }));
+      button("End", key, () => ask<{ ended: boolean }>(h.id, key, "job.end", { id: j.id }, (r) => (r.ended ? "Ending it. Its agent is told." : "It had ended already.")), "btn", { disabled: !h.on || busy.has(key), "aria-label": `End ${j.title}`, title: "Ends the command, with what it runs" }));
   }
   function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = read = was = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
