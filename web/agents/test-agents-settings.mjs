@@ -127,7 +127,23 @@ try {
   await press("dialog[open] .sb-yes");
   const row = (name) => `[...document.querySelectorAll("#side-files-body .ft-row:not(.ft-place)")].find((r) => (r.dataset.path ?? "").split("/").pop() === ${JSON.stringify(name)})`;
   const open = async (name) => { await until(`!!${row(name)}`); await ev(`(${row(name)}.click(), true)`); };
+  // A black line on a transparent background, as in a saved plot.
+  const png = await ev(`(() => { const c = document.createElement("canvas"); c.width = c.height = 32; c.getContext("2d").fillRect(2, 15, 28, 2); return c.toDataURL().split(",")[1]; })()`);
+  writeFileSync(at("line.png"), Buffer.from(png, "base64"));
+  writeFileSync(at("line.md"), "![line](line.png)\n");
+  writeFileSync(at("line.ipynb"), JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [
+    { id: "line", cell_type: "code", metadata: {}, execution_count: 1, source: ["draw()"], outputs: [
+      { output_type: "display_data", metadata: {}, data: { "image/png": png } },
+    ] },
+  ] }));
   await open("proj");
+  for (const [file, selector] of [["line.png", ".host-img"], ["line.md", ".doc img"], ["line.ipynb", "figure.plot > img"]]) {
+    await open(file);
+    const img = `[...document.querySelectorAll('#artifacts ${selector}')].find(i => i.checkVisibility() && i.naturalWidth === 32)`;
+    await until(`!!${img}`);
+    const bg = await ev(`getComputedStyle(${img}).backgroundColor`);
+    ok(`ST-paper-${file}`, await dark() && bg === "rgb(255, 255, 255)", `${file} on a dark page keeps the black line on white`, bg);
+  }
   const unread = async (id, what) => { await sleep(400); const l = await ev(AUDIT + `("iframe")`); ok(id, l.length === 0, `${what}: every word can be read, and nothing is light`, l); };
   await open("a.py");
   await until(`/a comment/.test(document.querySelector("#artifacts").innerText)`);
