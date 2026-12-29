@@ -260,7 +260,8 @@
     ta.addEventListener("input", () => { F.words.set(at, ta.value); F.send = null; fit(); $(".composer").classList.toggle("has-text", !!ta.value.trim()); unkept(); });
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !e.isComposing) { e.preventDefault(); send(); } });
     for (const t of ["compositionstart", "compositionend"]) ta.addEventListener(t, () => { F.composing = t === "compositionstart"; });
-    if (!home && !over() && document.activeElement === document.body) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
+    // (not on a phone: its line is at rest till it's touched, page/phone-bars.ts)
+    if (!home && !over() && document.activeElement === document.body && !matchMedia("(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 480px)").matches) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
   }
   // (a browser that stores nothing: said at the box as the page does, and asked before it's left; that too where the storage
   //  is full. The page's own from then on: page/drafts.ts)

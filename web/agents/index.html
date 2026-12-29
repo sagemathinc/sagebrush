@@ -1580,6 +1580,51 @@
     .pane-body .file-body:has(> .code-wrap, > .code-view), .pane-body .place-view:has(> .code-wrap, > .code-view) { overflow-x: auto; }
     #reader-list .rl-head { flex-wrap: wrap; row-gap: 6px; } #reader-list .rl-head > * { white-space: nowrap; }
   }
+  /* ==== a phone, upright or on its side: the chat has the screen (page/phone-bars.ts). One row of header, which slides away
+     while the person reads on; one line of message box, its options there while it's written in. The same words in
+     page/phone-bars.ts and first-paint.js */
+  #top-more { display: none; }
+  @media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 480px) {
+    /* (over the chat, whose own first room is what it covers: it comes and goes, and nothing in the chat moves) */
+    body.ui-next main > .top { box-sizing: border-box; flex-wrap: nowrap; gap: 0; min-height: 44px !important; height: max(44px, 2.5em); padding: 0 2px; margin-bottom: calc(-1 * max(44px, 2.5em)); z-index: 6; background: var(--bg); transition: transform .18s, visibility 0s; }
+    body.ui-next:is(.task-shown, .first, .first-head) main > .top, body.ui-next main:has(> .sb-find:not([hidden])) > .top { margin-bottom: 0; }
+    body.ui-next #log { padding-top: calc(max(44px, 2.5em) + 12px); }
+    body.ui-next:is(.first, .first-head) #log, body.ui-next main:has(> .sb-find:not([hidden])) > #log { padding-top: 12px; }
+    body.ui-next.top-away:not(.task-shown) main:not(:has(> .sb-find:not([hidden]))) > .top, body.ui-next.keyboard:not(.task-shown) main:not(:has(> .sb-find:not([hidden]))) > .top { transform: translateY(-100%); }
+    body.ui-next main > .top .top-actions, body.ui-next main > .top :is(#chat-close, #lp-term-btn, .ht-open, .spacer) { display: none !important; }
+    body.ui-next .top #menu, body.ui-next .top #top-more { display: inline-grid; place-items: center; flex: none; box-sizing: border-box; width: 44px; height: 44px; min-height: 44px; margin: 0; padding: 0; border: 0; background: none; color: inherit; position: relative; }
+    #top-more span { font-size: 22px; line-height: 1; }
+    body.ui-next .top button.new-top { margin: 0; } body.ui-next .top .new-top > span { border: 0; background: none; }
+    body.ui-next .top #who.agent { flex: 1 1 0; margin-left: 0; min-height: 44px; }
+    body.arts-new #top-more::after, body:has(#review:not([hidden])) #top-more::after, .top-menu .dot::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #b45309; }
+    #top-more::after { position: absolute; top: 9px; right: 8px; }
+    .top-menu { position: absolute; top: calc(100% + 2px); right: 4px; z-index: 40; min-width: 210px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 60px); overflow-y: auto; box-sizing: border-box; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 28px #0000002a; }
+    body.ui-next .top .top-menu button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; border: 0; background: none; border-radius: 8px; padding: 6px 14px; font-size: 16px; text-align: left; }
+    /* the message box */
+    body.ui-next .composer-wrap { padding: 4px 8px max(4px, env(safe-area-inset-bottom)); min-height: 0 !important; }
+    body.ui-next #composer-grip { display: none; }
+    body.ui-next:not(.box-open) .composer-wrap > .composer { display: flex; flex-wrap: wrap; align-items: center; padding: 0; border: 0; border-radius: 22px; box-shadow: inset 0 0 0 1px light-dark(#d5d1c4, #444744); min-height: 44px; }
+    body.ui-next:not(.box-open) .composer > .row { display: contents; }
+    body.ui-next:not(.box-open) .composer > .row > :not(#attach-add, #stop, #send, #queued, #send-hint) { display: none; }
+    body.ui-next:not(.box-open) #editor { order: 2; flex: 1 1 0; min-width: 0; box-sizing: border-box; min-height: 0 !important; height: 1.6em; max-height: 1.6em !important; font-size: 16px; line-height: 1.6; overflow: hidden; }
+    body.ui-next:not(.box-open) #attach-add { order: 1; }
+    body.ui-next:not(.box-open) #stop { order: 3; }
+    body.ui-next:not(.box-open) #send { order: 4; }
+    body.ui-next:not(.box-open) #agent-opts:not(main:has(#empty:not([hidden])) *) { display: none !important; }
+    body.ui-next .composer .row > :is(#queued:not(:empty), #send-hint) { order: -1; flex: 0 0 100%; box-sizing: border-box; padding: 4px 14px 0; text-align: left; }
+    body.ui-next .composer .row > :is(#attach-add, #mic, #stop, #send) { flex: none; box-sizing: border-box; width: 44px; height: 44px; min-height: 44px; padding: 5px; border: 0; background-clip: content-box; }
+    /* (Stop: a place of its own beside Send, a square; its word for a screen reader) */
+    body.ui-next .composer .row > #stop { position: relative; font-size: 0; background: none; }
+    body.ui-next .composer .row > #stop::before { content: ""; position: absolute; inset: 5px; border: 1.5px solid currentColor; border-radius: 50%; }
+    body.ui-next .composer .row > #stop::after { content: ""; position: absolute; inset: 16px; border-radius: 2px; background: currentColor; }
+    body.ui-next.box-open .composer-wrap > .composer { padding: 6px 4px 0; border-radius: 14px; }
+    body.ui-next.box-open #editor { padding: 0 8px; }
+    body.ui-next.box-open .composer .row { margin-top: 0; }
+    /* (the model, in the same row, between the box's own buttons) */
+    body.ui-next.box-open .composer:not(:has(#stop:not([hidden]))) + #agent-opts:not([hidden]) { position: relative; z-index: 1; box-sizing: border-box; height: 44px; margin: -45px 82px 0 100px; align-items: center; overflow: hidden; pointer-events: none; }
+    body.ui-next.box-open .composer + #agent-opts > * { pointer-events: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { body.ui-next main > .top { transition: none !important; } }
 </style>
 </head>
 <body class="agents-host first first-chat">
@@ -1645,6 +1690,8 @@
       <button class="new-top" id="new-top" type="button" title="New chat" aria-label="New chat"><span><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></button>
       <!-- (the next UI: the chat's own ✕, as the files pane has one: shown only while no pane is open beside the chat (the
            pane's ✕ is the one then); it leaves the chat as the brand does, for Home) -->
+      <!-- (a phone: what a wider header shows, page/phone-bars.ts) -->
+      <button id="top-more" type="button" title="More for this chat" aria-label="More for this chat" aria-haspopup="menu" aria-expanded="false"><span aria-hidden="true">⋯</span></button>
       <button class="icon" id="chat-close" type="button" title="Close this chat (back to Home)" aria-label="Close this chat">✕</button>
     </div>
     <div id="help" hidden>

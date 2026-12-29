@@ -78,6 +78,7 @@ import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
+import { mountPhoneBars, startsAtRest } from "./page/phone-bars";
 import { drawnAt, firstDone, firstDraw, noneTaken, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
@@ -370,6 +371,7 @@ if (hooks.start.length) {
   if (uiNext()) $("#arts-top").before(headerTools);
   for (const f of hooks.start) f({ headerTools });
 }
+if (uiNext()) mountPhoneBars();
 // (the next UI: a copy button over code blocks; page/chat-polish.ts)
 mountChatPolish();
 // (the next UI: the chat the address names is the one shown from the start, its draft in the box, before anything the
@@ -694,7 +696,8 @@ mountLayout();
 }
 // (the message box, unless the person is somewhere already: a terminal opened as the page started, whose next keys would
 //  come in the message box, and Enter send them; or a button or a link they have gone to with the keyboard meanwhile)
-if (!document.activeElement || document.activeElement === document.body) editor.focus();
+// (nor on a phone, where the box is one line till it's touched: page/phone-bars.ts)
+if ((!document.activeElement || document.activeElement === document.body) && !startsAtRest()) editor.focus();
 // (on a slow line this browser's agents come late: half a minute at most, for what's sent meanwhile waits too)
 void firstDone(uiNext() ? Promise.allSettled([Promise.race([offered, new Promise((r) => setTimeout(r, 30_000))]), known]) : offered, () => { renderHeader(); renderComposer(); }, tried);
 // (whether this account may use Claude and Codex in the browser, asked anew at each load: drawn already as the last answer
