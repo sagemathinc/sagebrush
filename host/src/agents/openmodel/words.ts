@@ -7,6 +7,11 @@ export const OPENROUTER = "https://openrouter.ai/api/v1";
 
 export const CREDIT_LIMIT = "This key's credit limit is used up: raise it on OpenRouter, or add a new key";
 export const NO_CREDITS = "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key";
+/** The credit left is set aside for requests that run, or just ran: a passing state (waited out, CREDIT_WAITS). */
+export const CREDIT_BUSY = "OpenRouter says your credit doesn't cover this request together with those still running. Try again when they're done, or add credits on OpenRouter";
+/** How long that's waited for, in units of retryMs (a second): one wait after the other, the first (and any) as long as
+ *  Retry-After says; and at most so long in all. */
+export const CREDIT_WAITS = [5, 10, 20, 30], CREDIT_WAIT_MAX = 75;
 export const NO_PROVIDER = "No provider for this model promises not to store your prompts. Allow it in this model's settings, or pick another";
 /** A ":free" model rate-limited past what a short wait gets through (Retry-After honoured, FREE_WAIT_MAX in all). */
 export const FREE_WAIT_MAX = 20_000;
@@ -17,7 +22,7 @@ export const isBatchId = (model: string) => /:batch$/i.test(model.trim());
 
 /** An error said in the chat's own words, with a code its callers tell apart. */
 export class WordsError extends Error {
-  constructor(readonly code: "credit_limit" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
+  constructor(readonly code: "credit_limit" | "credit_busy" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
 }
 
 /** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one

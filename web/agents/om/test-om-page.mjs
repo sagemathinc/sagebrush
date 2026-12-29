@@ -35,6 +35,7 @@ const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
   { id: "tiny/agent-1b:batch", name: "Tiny: Agent 1B (batch)", context_length: 32768, pricing: { prompt: "0.00000001", completion: "0.00000002" }, supported_parameters: ["tools"], is_open_weight: true, created: 1766000001 },
   { id: "open/coder-7b", name: "Open: Coder 7B", context_length: 65536, pricing: { prompt: "0.0000001", completion: "0.0000002" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1760000000 },
+  { id: "deep/think", name: "Deep: Think", context_length: 1048576, pricing: { prompt: "0.000001", completion: "0.000002" }, supported_parameters: ["tools", "reasoning"], reasoning: { mandatory: true, supported_efforts: ["max", "high", "low"] }, top_provider: { max_completion_tokens: 200000 }, is_open_weight: true, created: 1750000000 },
 ] };
 const chunk = (delta, extra = {}) => `data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", choices: [{ index: 0, delta, finish_reason: null }], ...extra })}\n\n`;
 const stub = createServer((req, res) => {
@@ -372,7 +373,8 @@ try {
   {
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.fetch.bind(window); window.fetch = (u, ...a) => { const id = String(u?.url ?? u).endsWith("/api/share/me") ? localStorage.getItem("test-me") : null; const say = (id) => (id ? new Response(JSON.stringify({ account_id: id, name: id, email: id + "@example.com" }), { headers: { "content-type": "application/json" } }) : new Response("", { status: 401 })); return id === null ? f(u, ...a) : id === "?" ? new Promise((r) => { (window.__asked ??= []).push((id) => r(say(id))); }) : Promise.resolve(say(id)); }; }` });
   const mark = async (id) => { await ev(`(localStorage.setItem('test-me', ${JSON.stringify(id)}), true)`); await open("&ui=next", null); await sleep(1500); };
-  const press = async (sel) => { const [x, y] = await ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
+  // (what is pressed may move until the list is there: pressed once it is still)
+  const press = async (sel) => { const at = () => ev(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); let [x, y] = await at(); for (let same = 0; same < 5;) { await sleep(50); const [x2, y2] = await at(); same = x2 === x && y2 === y ? same + 1 : 0; [x, y] = [x2, y2]; } for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   const ASKS = `!!document.querySelector('dialog.sb-mkeys[open]')`, paid = () => seen.filter((s) => s.method === "POST" && s.auth.includes(KEY)).length, paidBy = (id) => seen.filter((s) => s.method === "POST" && s.auth.includes(`sk-fake-${id}-`)).length;
   const row = async () => { await ev(`(window.p1 = import('/agents/open-models.js').then((c) => { c.pickOpenModel(null); }), true)`); await until(`!!document.querySelector('.om-dlg .om-key-block')`); const r = await ev(`(() => { const on = (s) => { const e = document.querySelector('.om-dlg ' + s); return !!e && e.getClientRects().length > 0; }; return [on('.om-key-saved'), on('.om-key-before'), on('.om-key')]; })()`); return r.join(); };
   await open("&ui=next", `localStorage.setItem('test-me', ''); ${SETUP}`);
@@ -448,6 +450,33 @@ try {
   await ev(`(document.querySelector('.om-dlg .om-use')?.click(), true)`); await sleep(200); room.push(await ev(`!document.querySelector('.om-dlg')`)); await full(false); await mark("ada"); const r3 = await row();
   ok("OM-key-forget", r3 === "false,false,true" && !(await ev(`Object.values(localStorage).some((v) => v.includes(${JSON.stringify(OLD)}))`)) && !/left/.test(await ev(`document.querySelector('#agent-opts').innerText`)), "forgotten with a full storage: it's gone for good, and what was left of it with it", r3);
   ok("OM-key-room", /^This browser's storage is full, so the key is kept until this tab closes\.$/.test(room[0]) && /^Key kept until this tab closes/.test(room[1]) && room[2] === true, "a key to be remembered, with no room for it: said, and then used", room);
+  }
+
+  // ---- a model that thinks: high at first, changed for the chat in its settings, and the last choice kept for the next chat
+  {
+    await open("", SETUP);
+    await ev(`(document.getElementById('who').click(), true)`); await until(`!!document.querySelector('#who-info .om-who-use')`);
+    await ev(`(document.querySelector('#who-info .om-who-use').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-item[data-id="deep/think"]')`);
+    const price = await ev(`document.querySelector('.om-dlg .om-item[data-id="deep/think"] .om-step').title`);
+    await ev(`(document.querySelector('.om-dlg .om-item[data-id="deep/think"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`);
+    await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`);
+    const line = `(document.querySelector('#agent-opts .om-line')?.title ?? "")`, sent = () => { const c = JSON.parse(seen.findLast((s) => s.method === "POST" && s.url === "/api/v1/chat/completions").body); return [c.reasoning?.effort, c.max_tokens, "temperature" in c].join(); };
+    await until(`/thinks: high/.test(${line})`);
+    ok("OM-think-price", /about 3k of thinking/.test(price), "its price counts what it's likely to think", price);
+    await say("think of it", `/hello: think of it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+    ok("OM-think", sent() === "high,65536,false", "a model that thinks is asked for high, and for a long reply", sent());
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-dlg .om-think')`);
+    const opts = await ev(`[...document.querySelectorAll('.om-set-dlg .om-think option')].map((o) => o.textContent).join()`);
+    await ev(`(() => { const s = document.querySelector('.om-set-dlg .om-think'); s.value = "max"; s.dispatchEvent(new Event("change")); document.querySelector('.om-set-dlg .om-set-x').click(); return true; })()`);
+    await until(`/thinks: highest/.test(${line})`);
+    await say("more of it", `/hello: more of it/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+    ok("OM-think-set", opts === "Low,High,Highest" && sent() === "max,65536,false" && (await ev(`localStorage.getItem("sb-open-model-think")`)) === "max", "its settings offer the levels it has; the one chosen counts from the next message, and for the next chat", [opts, sent()]);
+    // (the picker opened again, for this chat: the price at what it thinks, whatever another chat chose since)
+    await ev(`(localStorage.setItem("sb-open-model-think", "low"), document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-dlg .om-change')`); await ev(`(document.querySelector('.om-set-dlg .om-change').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-item[data-id="deep/think"] .om-step')`);
+    const again = await ev(`(() => { const e = document.querySelector('.om-dlg .om-item[data-id="deep/think"] .om-step'); return [e.textContent, e.title]; })()`);
+    ok("OM-think-price-own", again[0].includes("$0.028") && /about 8k of thinking/.test(again[1]), "the picker opened for a chat that thinks its highest: priced so", again);
   }
 
   // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
