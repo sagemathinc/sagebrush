@@ -78,7 +78,7 @@ type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Mode
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
  *  until it's written in */
-type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number };
+type Draft = { host: string; thread: Thread; choice: Choice; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number; /** its project and its name for messages, till its host has them */ tags?: string[]; handle?: string };
 
 const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
@@ -140,22 +140,24 @@ const attaching = new Map<string, number>();
 function keepDrafts(all = false) {
   if (!begun || over) return; // (not put back yet; or a later page has them)
   const at = Date.now(), was = readNew(), whose = new Map(was.map((x) => [x.id, x.page]));
-  const l = [...drafts.values()].filter((d) => !(claimed.has(d.thread.id) && (whose.get(d.thread.id) ?? page) !== page) && (all || (!d.making && !d.thread.entries.length))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, sent: d.sent, made: d.made, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
+  const l = [...drafts.values()].filter((d) => !(claimed.has(d.thread.id) && (whose.get(d.thread.id) ?? page) !== page) && (all || (!d.making && !d.thread.entries.length))).map((d) => ({ id: d.thread.id, host: d.host, key: d.key, choice: d.choice, sent: d.sent, made: d.made, tags: d.tags, handle: d.handle, artifacts: d.thread.artifacts, closed: d.thread.closed, ...(d.named ? { title: d.thread.title } : {}), page, at, typed: (d.typed = Math.max(d.typed ?? 0, typedAt(d.thread.id)) || begunAt(d.thread.id)) }));
   holdNew(l.length > 0);
   // (none of a host forgotten or paired anew in another tab, which this one may not have heard of yet)
   const paired = new Map(hostRecords().map((r) => [r.id, r.paired])), mine = l.filter((d) => paired.has(d.host) && paired.get(d.host) === live.get(d.host)?.record.paired), ids = new Set(l.map((d) => d.id));
   // (a long message not taken yet is in the box's own record; its id is only for asking again)
   const kept = writeNew([...mine.map((d) => ((d.sent?.text.length ?? 0) > 16384 ? { ...d, sent: undefined } : d)).reverse(), ...was.filter((x) => x.page !== page && !ids.has(x.id))]);
-  if (kept) for (const d of mine) claimed.add(d.id);
-  setUnlisted(kept ? [] : mine.filter((d) => !was.some((x) => x.id === d.id && x.page === page)).map((d) => d.id), keepDrafts);
+  // An empty chat can be left off even when the write succeeds. Retry as soon as it has words.
+  if (kept) for (const id of kept) claimed.add(id);
+  const listed = kept ?? new Set(was.filter((x) => x.page === page).map((x) => x.id));
+  setUnlisted(mine.filter((d) => !listed.has(d.id)).map((d) => d.id), keepDrafts);
   // (`alone`: only here, the shared storage being full; else one that isn't there any more was sent or deleted elsewhere)
   const own = [...l.map((d) => (kept ? d : { ...d, alone: true })), ...[...unsure.values()].filter((k) => live.has(k.host) && !drafts.has(k.id))];
   try { if (own.length) sessionStorage.setItem(DRAFT, JSON.stringify(own)); else sessionStorage.removeItem(DRAFT); } catch {}
 }
-/** The new chats every tab keeps: each the page's that wrote it, `at` a time it was open. In full those typed in last, 50
- *  and 256 KiB at most, as stored; of the others who has them and whose they are (`only`), as long as their words are
- *  here, so these go with their host, or once their page is closed (takeLeft). */
-type Kept = { id: string; host: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string } };
+/** Each new chat belongs to the page that wrote it. Keep the full setup for up to 50 chats within 256 KiB,
+ *  newest typing first. Even a compact record (only) keeps the choices and creation key. A chat with words
+ *  can reopen in another tab without changing the agent, its permissions or its working folder. */
+type Kept = { id: string; host: string; choice?: Choice; key?: string; made?: string; tags?: string[]; handle?: string; page: string; at: number; typed?: number; only?: true; alone?: true; sent?: { id: string; text: string } };
 const NEW_MAX = 50, NEW_BYTES = 256 * 1024, NEW_DAYS = 7, begunAt = (id: string) => parseInt(id.split("-")[1], 36) || 0;
 const readNew = (): Kept[] => { const v = readJson<Kept[]>(HOST_NEW, []); return Array.isArray(v) ? v.filter((x) => [x?.id, x?.host, x?.page].every((s) => typeof s === "string")) : []; };
 /** those this page wrote there as its own: with another's name since, they're that one's */
@@ -164,11 +166,15 @@ const claimed = new Set<string>();
  *  its tab. Kept until that is known, and then only what every tab keeps of it counts: the page may have changed, sent or
  *  deleted it since. */
 const unsure = new Map<string, Kept>();
-/** False: the storage took nothing. */
-function writeNew(l: Kept[]): boolean {
+/** The ids actually saved for this page, or null if the write failed. */
+function writeNew(l: Kept[]): Set<string> | null {
   const worded = wordsKept(), bytes = (s: string) => new TextEncoder().encode(s).length;
   const all = l.map((x) => ({ x, words: worded(x.id), typed: x.typed ?? (begunAt(x.id) || x.at) })).sort((a, b) => +b.words - +a.words || b.typed - a.typed)
-    .map(({ x, typed }) => { const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true }); return { x, s, n: bytes(s) + 1 }; });
+    .map(({ x, typed, words }) => {
+      const s = JSON.stringify({ id: x.id, host: x.host, page: x.page, at: x.at, typed, only: true,
+        choice: x.choice, key: x.key === x.id ? undefined : x.key, made: x.made, tags: x.tags, handle: x.handle });
+      return { x, s, words, n: bytes(s) + 1 };
+    });
   let room = NEW_BYTES - 2 - all.reduce((n, e) => n + e.n, 0), full = 0;
   for (const e of all) {
     if (e.x.only || full >= NEW_MAX) continue;
@@ -176,16 +182,17 @@ function writeNew(l: Kept[]): boolean {
     if (more > room) continue;
     room -= more; full++; e.s = s;
   }
-  // (thousands of them: the oldest go, their words too)
-  while (room < 0) { const e = all.pop()!; room += e.n; if (e.x.page !== page) dropDraft(e.x.id); }
-  try { if (all.length) localStorage.setItem(HOST_NEW, `[${all.map((e) => e.s).join()}]`); else localStorage.removeItem(HOST_NEW); return true; } catch { return false; }
+  // Even the minimal records can fill the budget. Only empty chats may go.
+  while (room < 0 && all.length && !all[all.length - 1].words) room += all.pop()!.n;
+  try { if (all.length) localStorage.setItem(HOST_NEW, `[${all.map((e) => e.s).join()}]`); else localStorage.removeItem(HOST_NEW); } catch { return null; }
+  return new Set(all.filter(({ x }) => x.page === page).map(({ x }) => x.id));
 }
 function restore(k: any): boolean {
   if (typeof k?.id !== "string" || !k.id.startsWith("host-") || typeof k.host !== "string" || !live.has(k.host) || typeof k.key !== "string" || !k.choice || !AGENT_NAMES[k.choice.agent as AgentKind] || !Array.isArray(k.artifacts) || drafts.has(k.id)) return false;
   // (first, so the list drawn as it's added doesn't take it for one left behind)
   restored.add(k.id);
   const named = typeof k.title === "string";
-  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
+  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(Array.isArray(k.tags) ? { tags: k.tags.filter((t: unknown) => typeof t === "string") } : {}), ...(typeof k.handle === "string" ? { handle: k.handle } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
   return true;
 }
 function restoreDrafts() {
@@ -236,8 +243,12 @@ async function takeLeft(again = 0) {
       if (x === k) { if (k.alone || worded(k.id)) mine.push(k); }
       // (in full there, as it was last; a long message on its way is in this tab's alone)
       else if (k?.page === x.page) mine.push(x.only ? k : !x.sent && (k.sent?.text.length ?? 0) > 16384 ? { ...x, sent: k.sent } : x);
-      else if (x.only || x.at < now - NEW_DAYS * 86_400_000) old.push(x.id);
-      else if (worded(x.id)) mine.push(x);
+      else if (worded(x.id)) {
+        // Older compact records had no choice. Ask before edits in that case. A saved choice goes through
+        // first() unchanged, so a host that refuses its mode or folder returns the words to the box.
+        const draft = x.only ? { ...x, key: x.key ?? x.id, choice: x.choice ?? { agent: "claude" as const, mode: "default" }, artifacts: [] } : x;
+        mine.push(draft);
+      } else if (x.only || x.at < now - NEW_DAYS * 86_400_000) old.push(x.id);
     }
     const typed = (x: Kept) => x.typed ?? begunAt(x.id), took = new Set(mine.sort((a, b) => typed(a) - typed(b)).filter(restore).map((x) => x.id));
     if (!took.size && !old.length) { if (unsure.size < n) keepDrafts(); return; }
@@ -912,14 +923,18 @@ async function create(host: string) {
   keepDrafts();
   if (state.current === id) editor.focus();
 }
+function choiceOn(host: string): Choice {
+  const last = lastChoice(host);
+  return { agent: "claude", ...(last && AGENT_NAMES[last.agent] && (last.agent !== "open" || live.get(host)?.open?.models.some((m) => m.id === last.model)) ? last : {}) };
+}
 /** A new chat for that host, not shown yet: its id. */
 function blankOn(host: string): string {
   // (one not written in yet, nor typed in, nor named or pinned by the person: that one)
   const pins = readJson<Record<string, true>>(PINS, {});
   let d = [...drafts.values()].find((x) => x.host === host && !x.making && !x.named && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
   if (!d) {
-    const last = lastChoice(host), id = newHostChat();
-    d = { host, key: id, thread: newThread(id, "New chat"), choice: { agent: "claude", ...(last && AGENT_NAMES[last.agent] && (last.agent !== "open" || live.get(host)?.open?.models.some((m) => m.id === last.model)) ? last : {}) }, making: false };
+    const id = newHostChat();
+    d = { host, key: id, thread: newThread(id, "New chat"), choice: choiceOn(host), making: false };
     drafts.set(id, d);
   }
   return d.thread.id;
@@ -1150,6 +1165,7 @@ async function first(d: Draft, text: string) {
     const no = await l.chats.unsettled(was);
     if (no !== null) return drafts.get(was) === d ? undo(no) : lost();
     if (!(await ensure(l))) { if (drafts.get(was) === d) undo(null); else lost(); return; }
+    if (d.choice.folder && l.chats.folder === undefined) return undo("this host does not support choosing a folder. Update it first.");
     // (one with a mode kept: made on the agent it's kept for, in that mode, and then given its own, so the host does as for
     //  any chat that changes its agent, though what it offers wasn't known here when that was chosen)
     // (a title only if the person gave one: else its host names it by the message, once it has taken it)
