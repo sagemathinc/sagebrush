@@ -4499,19 +4499,45 @@ class EllipticCurve_rational_field:
             [0.0511114082399688]
             sage: EllipticCurve('11a1').height_pairing_matrix()
             []
+            sage: EllipticCurve('37a1').height_pairing_matrix(precision=32), EllipticCurve('37a1').height_pairing_matrix(precision=100)
+            ([0.0511114082], [0.051111408239968840235886099757])
         """
-        if precision not in (None, 53):
-            raise NotImplementedError("height_pairing_matrix: only 53 bits of precision are available in Sagebrush yet")
+        import _sage_ec as _ec
+        from fractions import Fraction
+        from sage_all import RR, RealField, matrix
+        F = RR if precision is None else RealField(precision)
         if points is None:
             points = self.gens()
-        import _sage_ec as _ec
-        from sage_all import matrix, RR
-        m = self.minimal_model()
+        m, bad = self.minimal_model(), self._bad()
+        a, p = m._a, int(F.precision())
         ps = [m._to_min(P) for P in points]
-        bad = self._bad()
+        heights, taken = {}, (lambda x: F(float(x))) if p == 53 else F
+
+        def height(P, prec):
+            if (P, prec) not in heights:
+                heights[P, prec] = (0, 0) if _ec.point_order(a, P) else _ec.canonical_height_ball(a, P, bad, prec)
+            return heights[P, prec]
+
+        def pairing(P, Q):
+            # (h(P + Q) - h(P) - h(Q))/2 from enclosures, until both ends are one number of the field
+            if _ec.point_order(a, P) or _ec.point_order(a, Q):
+                return F(0)
+            for prec in (p + 75, 2 * p + 150, 4 * p + 300):
+                if P == Q:
+                    lo, hi = height(P, prec)
+                else:
+                    (sl, sh), (pl, ph), (ql, qh) = height(_ec.add(a, P, Q), prec), height(P, prec), height(Q, prec)
+                    lo, hi = Fraction(sl - ph - qh) / 2, Fraction(sh - pl - ql) / 2
+                x, y = taken(lo), taken(hi)
+                if x == y:
+                    return x
+            return F(0) if lo <= 0 <= hi else taken((lo + hi) / 2)
         r = len(ps)
-        M = [[_ec.canonical_height(m._a, ps[i], bad) if i == j else _ec.height_pairing(m._a, ps[i], ps[j], bad) for j in range(r)] for i in range(r)]
-        return _RealMatrix(M)
+        M = matrix(F, r, r)
+        for i in range(r):
+            for j in range(i, r):
+                M[i, j] = M[j, i] = pairing(ps[i], ps[j])
+        return M
 
     def regulator_of_points(self, points):
         """The determinant of the height pairing matrix of the points.

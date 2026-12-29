@@ -11,3 +11,12 @@ for K in [ZZ, QQ, GF(7)]:
             print(f())
         except ValueError:
             print("ValueError")
+# one scalar, fractions among them (they can be called, and are no function of the place), and dicts
+R.<x,y> = QQ[]; K = R.fraction_field(); S = QQ['x,y,z'].fraction_field()
+def t(s):
+    try:
+        r = sage_eval(s, locals=globals()); print(s, '->', r.dimensions(), r.list(), r.base_ring() == r[0,0].parent())
+    except Exception as e:
+        print(s, '->', type(e).__name__)
+for s in ["identity_matrix(K,2)", "matrix(K,2,2,x/y)", "matrix(K,2,x/y)", "matrix(K,2,3,1)", "matrix(K,2,3,0)", "matrix(K,2,3,x)", "zero_matrix(S,2,2)", "matrix(R,2,2,K(x))", "matrix(R,2,2,1/(y+1))", "matrix(2,2,x/y)", "matrix(2,x/y)", "matrix(QQ,2,2,x/y)", "matrix(QQ,2,K(1/2))", "matrix(K,2,2,lambda i,j: (x+i)/(y+j))", "matrix(R,2,2,{(1,1):1/y,(-1,-1):0},sparse=False)", "matrix(R,2,2,{(1,1):1/y,(-1,-1):0})", "matrix(R,2,2,{(-1,-1):0,(1,1):1/y},sparse=False)", "matrix(R,2,2,{(1,1):y,(-1,-1):0})", "matrix(R,2,2,{(1,1):y,(-1,-1):0},sparse=False)", "matrix(R,2,2,{(-3,1):y},sparse=False)"]:
+    t(s)

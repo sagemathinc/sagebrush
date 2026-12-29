@@ -6902,7 +6902,7 @@ def matrix(*args, **kwds):
                 raise TypeError("nonzero scalar matrix must be square")
             _shape(r, c)
             rows = [[ent if i == j else 0 for j in range(c)] for i in range(r)]
-        elif getattr(ent, "_sb_ring_element", False):
+        elif getattr(ent, "_sb_ring_element", False) or type(ent).__name__ == "MFraction":
             # (a polynomial or series is a scalar, not a list of entries: matrix(2, 2, p^3)
             # is p^3 times the identity, as Sage; its coefficients are never the entries)
             # (with an explicit ring, converted into it first: matrix(QQ, 2, 2, x) over GF(5) is
@@ -6938,7 +6938,7 @@ def matrix(*args, **kwds):
                 rows.append(row)
         else:
             rows = _matrix_data(ent, r, c, _shape)
-    elif len(args) == 2 and isinstance(args[0], int) and getattr(args[1], "_sb_ring_element", False):
+    elif len(args) == 2 and isinstance(args[0], int) and (getattr(args[1], "_sb_ring_element", False) or type(args[1]).__name__ == "MFraction"):
         # matrix(n, p) with a polynomial or series p: p times the n x n identity, as Sage
         r = _dim(args[0])
         _shape(r, r)

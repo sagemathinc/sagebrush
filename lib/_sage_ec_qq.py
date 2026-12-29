@@ -266,7 +266,7 @@ class _PeriodLattice:
         if v is None:
             if to_curve:
                 return C.zero()
-            inf = RealField(p)(float("inf"))
+            inf = ComplexField(p)(float("inf"))
             return inf, inf
         if to_curve:
             from _sage_ec_rr import EllipticCurvePoint_real_field
@@ -307,7 +307,8 @@ def _exponent_argument(z):
     if any(t != t or t - t != 0 for t in parts):
         raise ValueError("elliptic_exponential: %s is not a finite number" % (z,))
     parts = [_exact(t) for t in parts]
-    return (parts[0], parts[1] if len(parts) == 2 else 0), p, real
+    im = parts[1] if len(parts) == 2 else 0
+    return (parts[0], im), p, not im
 
 
 def _log2(q):
@@ -324,11 +325,16 @@ def _exponential(a, z, p, real, to_curve):
     A Course in Computational Algebraic Number Theory, 7.4). If M is at least
     |c_2|^(1/4) and |c_3|^(1/6), then |c_k| <= M^(2k) by induction, so the
     series is summed at z/2^n with |z/2^n| M <= 2^-6, and the duplication
-    formula is applied n times. An error in the argument only doubles with
-    it, so about log2(M |z|) bits are lost. The precision is raised until two
-    computations round to the same values."""
+    formula is applied n times.
+
+    Everything is an interval, the series' tail included, so a component is
+    given once both ends of its interval round to the same number; until then
+    the precision is doubled. A component that is exactly 0 never gets there,
+    and is known beforehand: for an imaginary z, wp is real and wp'
+    imaginary (wp(conj z) = conj wp(z), wp even and wp' odd); for g3 = 0 and
+    z = (1 +- i) t, conj z = -+i z and wp(iz) = -wp(z), so wp is imaginary."""
     from fractions import Fraction
-    from sage_all import QQ, RealField, ComplexField
+    from sage_all import QQ, RealField, ComplexField, RealIntervalField
     a1, a2, a3, a4, a6 = a
     b2 = a1*a1 + 4*a2
     b4 = 2*a4 + a1*a3
@@ -345,66 +351,126 @@ def _exponential(a, z, p, real, to_curve):
     small = n - top - m    # (|z/2^n| M < 2^-small)
 
     def values(wp):
-        K = RealField(wp) if real else ComplexField(wp)
+        """The intervals of (wp, x or wp, y or wp') at wp bits."""
+        K = RealIntervalField(wp)
+        N = _Intervals(K, real)
 
         def num(q):
             return K(QQ(q))
-        t = num(z[0] / 2**n) if real else K(QQ(z[0] / 2**n), QQ(z[1] / 2**n))
+        t = N.make(num(z[0] / 2**n), num(z[1] / 2**n))
         c = [None, None, num(g2 / 20), num(g3 / 28)]
         while 2 * small * (len(c) - 1) < wp + 8:
             k = len(c)
             c.append(3 * sum((c[i] * c[k-i] for i in range(3, k-1)), c[2] * c[k-2]) / ((2*k + 1) * (k - 3)))
-        s = t * t
-        u = d = K(0)
+        s = N.mul(t, t)
+        u = d = N.make(K(0), K(0))
         for k in range(len(c) - 1, 1, -1):
-            u = u * s + c[k]
-            d = d * s + (2*k - 2) * c[k]
-        u = u * s + 1 / s
-        d = d * t - 2 / (s * t)
+            u = N.shift(N.mul(u, s), c[k])
+            d = N.shift(N.mul(d, s), (2*k - 2) * c[k])
+        # The terms from k0 = len(c) on, q = (|t| M)^2 <= 4^-small and r = 1/|t|: the sums of |c_k| |t|^(2k-2) and of
+        # (2k-2) |c_k| |t|^(2k-3) are at most r^2 q^k0/(1-q) and 2 r^3 q^k0 (k0-1+q/(1-q))/(1-q), so with q <= 1/4096
+        # they are at most 2 r^2 q^k0 and 4 k0 r^3 q^k0
+        k0, e = len(c), 2 * small * len(c)
+        r = Fraction(2)**(n + 2 - _log2(size))  # (|t| >= size/2^n > 2^(_log2(size) - 1 - n))
+        u = N.widen(N.add(N.mul(u, s), N.div(N.one, s)), num(2 * r**2 / Fraction(2)**e))
+        d = N.add(N.mul(d, t), N.scale(N.div(N.one, N.mul(s, t)), -2))
+        d = N.widen(d, num(4 * k0 * r**3 / Fraction(2)**e))
         G = num(g2)
         for _ in range(n):
-            l = (12 * u * u - G) / (2 * d)
-            v = l * l / 4 - 2 * u
-            d = l * (u - v) - d
+            l = N.div(N.shift(N.scale(N.mul(u, u), 12), -G), N.scale(d, 2))
+            v = N.add(N.scale(N.mul(l, l), num(Fraction(1, 4))), N.scale(u, -2))
+            d = N.add(N.mul(l, N.add(u, N.scale(v, -1))), N.scale(d, -1))
             u = v
         if to_curve:
-            x = u - num(Fraction(b2) / 12)
-            return u, (x, (d - num(a1) * x - num(a3)) / 2)
+            x = N.shift(u, -num(Fraction(b2) / 12))
+            return u, (x, N.scale(N.shift(N.add(d, N.scale(x, -num(a1))), -num(a3)), num(Fraction(1, 2))))
         return u, (u, d)
 
-    def rounded(v, wp):
-        R = RealField(p)
-        if real:
-            return R(v)
-        e = abs(v)
-        # (a component that is 0 by a symmetry of the lattice, such as the
-        # real part of wp((1+i)t) on y^2 = x^3 - x)
-        cut = e * RealField(wp)(QQ(Fraction(1, 2**(p + 100))))
-        return tuple(R(0) if wp >= 2*p + 200 and abs(t) < cut else R(t) for t in (v.real(), v.imag()))
+    R = RealField(p)
+    if real:
+        exact = (False,), (False,)
+    else:
+        exact = (not g3 and abs(z[0]) == abs(z[1]), not z[0]), (not z[0], False)
 
-    guard = 40 + 2 * max(0, top + m)
-    wp, before = p + guard, None
-    while True:
-        try:
-            u, pair = values(wp)
-            now = [rounded(v, wp) for v in pair]
-        except ZeroDivisionError:
-            now = None
-        if now is not None and now == before:
-            break
-        before = now
-        wp = p + guard + 40 if wp == p + guard else 2 * wp
+    def rounded(v, zero):
+        """The interval v rounded, or None if its ends round to two numbers."""
+        if zero:
+            return R(0)
+        lo, hi = R(v.lower()), R(v.upper())
+        return lo if lo == hi and lo and lo - lo == 0 else None
+
     # The distance of z from the nearest lattice point is about |wp|^(-1/2)
     # if that is small; the point is at infinity if it is within 4 units in
     # the last place of z, and the lattice point isn't 0.
     ulp = _log2(size) - p + 1
-    near = abs(u)
-    if ulp + 2 + m < -6 and near * RealField(wp)(QQ(Fraction(4)**(ulp + 2))) >= 1 and top + m > 0:
-        return None
+    close = ulp + 2 + m < -6 and top + m > 0
+    wp = p + 40 + 2 * n
+    while True:
+        try:
+            u, pair = values(wp)
+        except ZeroDivisionError:  # (a divisor's interval has 0 in it)
+            wp *= 2
+            continue
+        if close and _far(u, Fraction(4)**-(ulp + 2)):
+            return None
+        now = [[rounded(t, zero) for t, zero in zip(v, zeros)] for v, zeros in zip(pair, exact)]
+        if all(t is not None for v in now for t in v):
+            break
+        wp *= 2
     if real:
-        return tuple(now)
+        return tuple(v[0] for v in now)
     C = ComplexField(p)
     return tuple(C(*t) for t in now)
+
+
+def _far(u, bound):
+    """Whether |u| >= bound for every u in the intervals of its parts."""
+    q = 0
+    for t in u:
+        lo, hi = t.lower(), t.upper()
+        if lo - lo != 0 or hi - hi != 0:
+            return False
+        if lo > 0 or hi < 0:
+            q += min(abs(lo.exact_rational()), abs(hi.exact_rational()))**2
+    return q >= bound**2
+
+
+class _Intervals:
+    """Arithmetic on real or complex numbers whose parts, one or two, are intervals of the field K."""
+
+    def __init__(self, K, real):
+        self.real, self.unit = real, K(-1, 1)
+        self.one = self.make(K(1), K(0))
+
+    def make(self, x, y):
+        return (x,) if self.real else (x, y)
+
+    def add(self, a, b):
+        return tuple(x + y for x, y in zip(a, b))
+
+    def shift(self, a, c):
+        """a + c, c real."""
+        return (a[0] + c, *a[1:])
+
+    def scale(self, a, c):
+        """a c, c real."""
+        return tuple(x * c for x in a)
+
+    def widen(self, a, r):
+        """a with the error r in each part."""
+        return tuple(x + self.unit * r for x in a)
+
+    def mul(self, a, b):
+        if self.real:
+            return (a[0] * b[0],)
+        return a[0]*b[0] - a[1]*b[1], a[0]*b[1] + a[1]*b[0]
+
+    def div(self, a, b):
+        if self.real:
+            return (a[0] / b[0],)
+        q = b[0]*b[0] + b[1]*b[1]
+        x, y = self.mul(a, (b[0], -b[1]))
+        return x / q, y / q
 
 
 def _refuse_number_field(coefficients):

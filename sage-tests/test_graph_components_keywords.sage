@@ -4,3 +4,4 @@ for G in [graphs.PathGraph(7), graphs.PetersenGraph(), graphs.CycleGraph(6) + gr
 G = graphs.PathGraph(7)
 for F in [[3], [0, 6], [1, 3, 5], (2,), {4}, [], None]:
     print(sorted(sorted(c) for c in G.connected_components(sort=True, forbidden_vertices=F)))
+    print(G.connected_components_number(forbidden_vertices=F), G.number_of_connected_components(forbidden_vertices=F), G.connected_components_sizes(forbidden_vertices=F))
