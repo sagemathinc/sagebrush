@@ -109,13 +109,16 @@ await rig("agents-project-drag", async (K) => {
   };
   await K.press(`${K.sec(C)} .tcaret`); await choose(); await undo();
   ok(await said(`/^Not undone: its project/`) && (await listed()) === `project:${C}`, "PD-own-since: Undo doesn't put it back over a newer choice", [await K.list(), await K.said()]);
-  // (it's still empty, so + takes it for the new one: as a chat in no project)
-  await choose();
-  const was = await listed();
-  await K.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(500);
-  const SHOWN = `(() => { let e = document.querySelector("#threads .thread.on")?.parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key ?? ""; })()`, shown = await P.ev(SHOWN);
-  ok(was === `project:${C}` && shown === "browser", "PD-own-new: + under In this browser: the new chat is in no project, though the empty one before it was", [was, shown]);
-
+  // (a browser's only chat, still empty, is taken by + for the new one: as a chat in no project)
+  const SHOWN = `(() => { let e = document.querySelector("#threads .thread.on")?.parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key ?? ""; })()`;
+  {
+    const A = await K.another();
+    await A.pair(H1); await A.P.until(`!!document.querySelector('${K.sec(S)} .tnew-host')`, 20_000);
+    await A.press(`${K.sec(S)} .tnew-host`); await A.item("In this browser");
+    const first = await A.seen(`${SHOWN} === "project:${S}"`), its = `document.querySelector("#threads .thread.on").dataset.thread`, id = await A.P.ev(its);
+    await A.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(500);
+    ok(first && (await A.P.ev(SHOWN)) === "browser" && (await A.P.ev(its)) === id, "PD-own-new: + under In this browser, after a project's own +: the new chat is in no project, though it's the same empty one", [first, id, await A.P.ev(`[${SHOWN}, ${its}]`)]);
+  }
   // (…and by the address of a new chat, from an empty one in a project: this browser's own, and a computer's)
   await choose(); await sleep(600);
   const newly = async () => { await P.navigate(`${K.origin}/agents/?new&speed=20&n=${Math.random()}`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2 && !!document.querySelector("#threads .thread.on")`, 20_000); await sleep(500); return P.ev(SHOWN); };
