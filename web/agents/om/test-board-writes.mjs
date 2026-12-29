@@ -59,7 +59,6 @@ const B = "lite:/s.board.json";
     ["no nodes", `"nodes"`, `"items"`, /needs nodes/],
     ["a later version", `"version":1`, `"version":99`, /version 99/],
     ["another format", `sagebrush-board`, `miro`, /its format is/],
-    ["a number JavaScript can't hold", `"x":400`, `"x":9007199254740993`, /can't be kept exactly/],
   ]) {
     const r = await call("write", { path: "lite:/new.board.json", content: was.replace(from, to) });
     ok(r.isError && why.test(r.text) && /Nothing was written/.test(r.text) && L.now("/new.board.json") === null, `${what}: refused, not made`, r.text);
@@ -110,6 +109,11 @@ const B = "lite:/s.board.json";
   await call("whiteboard_read", { path: B });
   const r = await call("whiteboard_change", { path: B, id: "q", page: 1, text: "$\\frac{b}$" });
   ok(/- \[q\] on page 1, text: math error/.test(r.text) && !/page 2, text/.test(r.text), "the same fault in an item of that id on another page: the step's own, with its page", r.text);
+}
+{
+  // (a step of several items: each one's own fault, by its id)
+  const { call } = rig({ "/s.board.json": board(two) }), r = await call("whiteboard_add", { path: B, items: [{ kind: "note", text: "$\\frac{a}$" }, { kind: "note", text: "fine" }, { kind: "arrow", from: "a", to: "b", text: "$x^{2$" }] });
+  ok(!r.isError && (r.text.match(/\n- \[/g) ?? []).length === 2 && /- \[a->b\], label: math error/.test(r.text), "several added in one call: each fault by its item", r.text);
 }
 {
   // (a byte that isn't UTF-8 would be written back as another)
@@ -208,7 +212,7 @@ const B = "lite:/s.board.json";
   let t0 = performance.now();
   const l = lookAtBoard(t, katexLib), ms = performance.now() - t0;
   t0 = performance.now();
-  const step = lookAtStep(t.replace("Note 7:", "Seven: $x^{2$"), t, katexLib, { page: 0, id: "n7" }), ms2 = performance.now() - t0;
+  const step = lookAtStep(t.replace("Note 7:", "Seven: $x^{2$"), t, katexLib, [{ page: 0, id: "n7" }]), ms2 = performance.now() - t0;
   console.log(`5,000 items with a formula each: whole ${Math.round(ms)} ms, a step ${Math.round(ms2)} ms`);
   // (on a slow or busy machine the time for formulas may end first: that is said, and nothing else)
   ok(!l.refused && /^(\nThe formulas of \d+ more texts? weren't checked: that took too long\.)?$/.test(l.told) && ms < 10000 && /^\nProblems now, to put right:\n- \[n7\], text: math error[^\n]*$/.test(step) && ms2 < 5000, "5,000 items looked at", { ...l, ms, step, ms2 });
@@ -224,7 +228,7 @@ const B = "lite:/s.board.json";
     let t0 = performance.now();
     const l = lookAtBoard(long, katexLib), ms = performance.now() - t0;
     t0 = performance.now();
-    const step = lookAtStep(long, small, katexLib, { page: 0, id: "log" }), ms2 = performance.now() - t0;
+    const step = lookAtStep(long, small, katexLib, [{ page: 0, id: "log" }]), ms2 = performance.now() - t0;
     ok(!l.refused && /\(item "f"\): math error/.test(l.told) && /\nnodes\[2\]\.text \(item "log"\) has more than 10,000 lines, so its formulas weren't checked\.$/.test(l.told) && ms < 5000, `${what} of 60,000 lines: said that its formulas weren't checked, the other items' were`, { ...l, ms });
     ok(step === "\n[log], text has more than 10,000 lines, so its formulas weren't checked." && ms2 < 5000, "…and at a step", { step, ms2 });
     t0 = performance.now();
@@ -234,7 +238,7 @@ const B = "lite:/s.board.json";
   // (few lines, but very many characters: too long as well, and one of 100,000 isn't)
   {
     const log = (n) => board([{ id: "f", text: "$\\frac{a}$" }, { id: "log", text: "word ".repeat(n) }]), long = log(20_001);
-    const l = lookAtBoard(long, katexLib), step = lookAtStep(long, log(1), katexLib, { page: 0, id: "log" }), nb = markdownLines([{ index: 0, code: "word ".repeat(20_001) }], katexLib);
+    const l = lookAtBoard(long, katexLib), step = lookAtStep(long, log(1), katexLib, [{ page: 0, id: "log" }]), nb = markdownLines([{ index: 0, code: "word ".repeat(20_001) }], katexLib);
     ok(!l.refused && /\(item "f"\): math error/.test(l.told) && /\(item "log"\) has more than 100,000 characters, so its formulas weren't checked\.$/.test(l.told), "a text of more than 100,000 characters: said that its formulas weren't checked, the other items' were", l);
     ok(step === "\n[log], text has more than 100,000 characters, so its formulas weren't checked." && nb.lines[0] === "cell 1 (Markdown): ok; its formulas NOT checked (more than 100,000 characters)", "…and at a step, and a notebook's cell", { step, nb });
     ok(!/weren't checked/.test(lookAtBoard(log(20_000), katexLib).told), "…one of 100,000 is checked");
@@ -245,7 +249,7 @@ const B = "lite:/s.board.json";
   const beside = (...l) => board([circle("o", cut), ...l.map((text, i) => ({ id: "l" + i, text, x: 300, y: i * 100 }))]);
   for (const [what, text, says] of [["one odd text of 60,000 characters beside it", beside(odd(10_000)), 1], ["ten of 9,900 beside it", beside(...Array(10).fill(odd(1650))), 1], ["an ordinary note of 120,000 characters beside it", beside("words ".repeat(20_000)), 1],
     ["in a group", board([{ id: "g", kind: "group", children: [circle("o", cut), { id: "l", text: odd(10_000) }] }]), 1], ["ten circles of 9,900", board(Array.from({ length: 10 }, (_, i) => circle("c" + i, odd(1650)))), 0], ["a circle of 9,900 before one", board([circle("c", odd(1650)), circle("o", cut)]), 1], ["one whose text is a list, before one", board([circle("c", [odd(4000)]), circle("o", cut)]), 1], ["two hundred ordinary circles", board(Array.from({ length: 200 }, (_, i) => circle("c" + i, cut))), 200]]) {
-    let t = performance.now(); const { told } = lookAtBoard(text, null), a = performance.now() - t; t = performance.now(); const step = lookAtStep(text.replace('"title":"Sums"', '"title":"Other"'), text, null, { page: 0, id: "zz" }), b = performance.now() - t;
+    let t = performance.now(); const { told } = lookAtBoard(text, null), a = performance.now() - t; t = performance.now(); const step = lookAtStep(text.replace('"title":"Sums"', '"title":"Other"'), text, null, [{ page: 0, id: "zz" }]), b = performance.now() - t;
     const n = (told.match(/circle's text doesn't fit/g) ?? []).length + Number(/and (\d+) more/.exec(told)?.[1] ?? 0);
     ok(n === says && step === "" && a < 1500 && b < 3000, `a circle of a given size: ${what}`, { n, step, a, b, told: told.slice(0, 200) });
   }
@@ -260,6 +264,15 @@ const B = "lite:/s.board.json";
   // (a problem of before isn't told as new because its nearest name is now said, or no longer)
   const some = (n) => JSON.stringify({ ...JSON.parse(board(nodes.slice(0, 40))), edges: edges.slice(25 - n, 25) });
   ok(lookAtStep(some(19), some(25), katexLib) === "", "fewer wrong arrows than before: nothing new", lookAtStep(some(19), some(25), katexLib));
+}
+// ---- …and on one made so that a counted mark for its numbers would be looked for again and again
+{
+  const { parseBoard, textOf } = await import("../../board/agent-ops.ts");
+  let text = ""; for (let i = 0; text.length < 2e6; i++) text += `#n${i}:`;
+  const was = board([{ id: "a", text, x: 10, y: 0 }]).replace(/"x":\s*10\b/, `"x":1.0`);
+  const t0 = performance.now(), back = textOf(parseBoard(was)), ms = performance.now() - t0;
+  console.log(`2 MB of "#n0:#n1:…" read and written: ${Math.round(ms)} ms`);
+  ok(/"x":\s*1\.0\b/.test(was) && /"x":\s*1\.0\b/.test(back) && back.includes(text) && ms < 1000, "a board full of marks: read and written in under a second", { ms, was: was.slice(0, 80) });
 }
 // ---- the look is advice, quick, and of the step alone
 {
@@ -295,14 +308,14 @@ const B = "lite:/s.board.json";
   ok(/decide\[0\]\.about \(item "a"\): math error/.test(lookAtBoard(board([{ id: "a", kind: "ask", input: "text", text: "Pick", decide: [{ name: "a-red-ball", about: "$\\frac{a}$" }, { name: "b", about: "b" }] }]), katexLib).told), "what a question's decision says of an answer is looked at");
   // what a step left as it was isn't told again
   const n = (o) => board([{ id: "a", title: "A", text: "$\\frac{a}$", ...o }]);
-  ok(lookAtStep(n({ title: "$x$" }), n({}), katexLib, { page: 0, id: "a", fields: ["title"] }) === "", "a title changed: its text's old error isn't told");
-  ok(/\[a\], text: math error/.test(lookAtStep(n({ title: "$x$" }), n({}), katexLib, { page: 0, id: "a", fields: ["title", "text"] })), "…but is when the text was given too");
+  ok(lookAtStep(n({ title: "$x$" }), n({}), katexLib, [{ page: 0, id: "a", fields: ["title"] }]) === "", "a title changed: its text's old error isn't told");
+  ok(/\[a\], text: math error/.test(lookAtStep(n({ title: "$x$" }), n({}), katexLib, [{ page: 0, id: "a", fields: ["title", "text"] }])), "…but is when the text was given too");
   const red = { id: "r", text: "r", colour: "red" };
   ok(lookAtStep(board([{ id: "g", kind: "group", children: [red] }]), board([red, { id: "g", kind: "group", children: [] }]), katexLib) === "", "moved into a frame: its old unknown field isn't told");
   const many = Array.from({ length: 201 }, (_, i) => ({ id: "n" + i, text: "t", colour: "red" }));
   ok(lookAtStep(board(many.slice(1)), board(many), katexLib) === "", "one of 201 wrong items deleted: nothing new");
   // arrows between the same two items
-  const arrows = (...l) => board([{ id: "a", text: "a" }, { id: "b", text: "b" }], { edges: l.map((label) => ({ from: "a", to: "b", label })) }), own = { page: 0, id: "a->b#2", arrow: true };
+  const arrows = (...l) => board([{ id: "a", text: "a" }, { id: "b", text: "b" }], { edges: l.map((label) => ({ from: "a", to: "b", label })) }), own = [{ page: 0, id: "a->b#2", arrow: true }];
   ok(/\n- \[a->b#2\], label: math error/.test(lookAtStep(arrows("ok", "$\\frac{a}$"), arrows("ok"), katexLib, own)), "a second arrow's error: by the name whiteboard_read gives it");
   ok(lookAtStep(arrows("$\\frac{a}$", "ok"), arrows("$\\frac{a}$"), katexLib, own) === "", "a good second arrow: the first one's old error isn't told");
   ok(lookAtStep(arrows("$\\frac{a}$"), arrows("ok", "$\\frac{a}$"), katexLib) === "", "the first arrow deleted: the second's old error isn't new");

@@ -154,11 +154,13 @@ export function lookAtBoard(text: string, katex: Katex | null): BoardLook {
 }
 
 /** What a whiteboard tool's step brought that's wrong, named as whiteboard_read names items ("": nothing). `text` and `was`:
- *  the board's JSON after the step and before it. `own`: the item or arrow whose text the agent just gave: what is
+ *  the board's JSON after the step and before it. `own`: the items and arrows whose text the agent just gave: what is
  *  wrong in those words is always said, also when it was there before. The formulas of the other items aren't typeset again. */
-export function lookAtStep(text: string, was: string, katex: Katex | null, own?: Own): string {
+export function lookAtStep(text: string, was: string, katex: Katex | null, own: Own[] = []): string {
   type W = ReturnType<typeof whereAt>;
-  const isOwn = (w: W) => own !== undefined && Math.max(w.page, 0) === own.page && (own.arrow ? w.edge : w.item) === own.id && (!own.fields || own.fields.includes(w.rest));
+  // (each by its page and its name, an arrow's or an item's: which of its texts, none named: all)
+  const mine = new Map(own.map((o) => [JSON.stringify([o.page, !!o.arrow, o.id]), o]));
+  const isOwn = (w: W) => { const o = mine.get(JSON.stringify([Math.max(w.page, 0), w.item === null, w.item ?? w.edge])); return !!o && (!o.fields || o.fields.includes(w.rest)); };
   const keyed = (d: any, t: { path: string; text: string }) => { const w = whereAt(d, t.path); return { w, k: JSON.stringify([w.page, w.item, w.ends, w.rest.replace(/\[\d+\]/g, "[]"), t.text]) }; };
   const list = (s: string) => { let d: any; try { d = JSON.parse(s); } catch { return new Set<string>(); } return new Set(texts(d).map((t) => keyed(d, t).k)); };
   const before = list(was), after = list(text), same = (d: any, t: { path: string; text: string }) => { const { w, k } = keyed(d, t); return !isOwn(w) && before.has(k) && after.has(k); };

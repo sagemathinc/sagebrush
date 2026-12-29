@@ -307,7 +307,11 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     if (!tools) throw new EditError("This page couldn't load the whiteboard tools. Nothing was written.");
     text = text.replace(/^\ufeff/, "");
     let why: string | null = null;
-    try { tools.parseBoard(text); } catch (e) { why = said(e); }
+    try {
+      tools.parseBoard(text);
+      const n = r.loc.kind === "browser" ? tools.roundedNumber(text) : null;
+      if (n !== null) why = `it has a number a whiteboard in this browser can't keep exactly (${n.slice(0, 40)}): write it as text`;
+    } catch (e) { why = said(e); }
     const math = /\$[^$]+\$|\\u0024|\\\\[([]/.test(text), katex = math ? ((await d.katex?.().catch(() => null)) ?? null) : null;
     // (a look that fails says nothing: it stops no write of a board that opens)
     let look: ReturnType<typeof tools.lookAtBoard> = { refused: null, told: "" };

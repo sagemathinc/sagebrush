@@ -80,6 +80,10 @@ ok(r.isError && /bare path/.test(r.text), "a bare path: refused, saying what to 
   const use = (name, args = {}) => tools.call(name, { path, ...args }, new AbortController().signal);
   const bad = await use("write", { content: '{"nodes":[{"text":"$a \\equiv b$"}]}' });
   ok(bad.isError && /not JSON.*line 1.*Nothing was written.*sagebrush-board/.test(bad.text) && text() === null, "a whiteboard with invalid JSON is refused with an example", bad.text);
+  for (const n of ["12345678901234567890", "1e400", "0.1234567890123456789"]) {
+    const r = await use("write", { content: `{"nodes":[{"id":"a","text":"1","extra":${n}}]}` });
+    ok(r.isError && r.text.includes(`can't keep exactly (${n})`) && text() === null, `a number this browser would round (${n}): not written`, r.text);
+  }
   const made = await use("write", { content: BOARD_FORM });
   const rev = /revision (sha256:[0-9a-f]{16})/.exec(made.text)?.[1];
   ok(rev && text() === BOARD_FORM, "write makes a whiteboard", made.text);

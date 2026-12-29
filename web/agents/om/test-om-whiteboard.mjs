@@ -6,7 +6,7 @@
 // and the board always opens.   bun web/agents/om/test-om-whiteboard.mjs   (SEEDS=n, SEED=one)
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, missedNotice } from "./file-tools.ts";
 import * as whiteboards from "./whiteboard-tools.ts";
-import { deleteFrom, parseBoard, readBoard } from "../../board/agent-ops.ts";
+import { deleteFrom, parseBoard, readBoard, textOf } from "../../board/agent-ops.ts";
 import { cleanDoc, layout, pageView } from "../../board/doc.ts";
 import { takeIn } from "../../board/take.ts";
 import { RESULT_MAX } from "./harness.ts";
@@ -153,10 +153,8 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
 // ---- large boards
 {
   const text = 'a "quote" ' + "9".repeat(10 * 1024 * 1024) + "\\", source = JSON.stringify({ nodes: [{ id: "n", text }] });
-  let kept = false, refused = false;
-  try { kept = parseBoard(source).nodes[0].text === text; } catch {}
-  try { parseBoard(source.slice(0, -1) + ',"extra":123456789012345678901}'); } catch (e) { refused = /exactly \(123456789012345678901\)/.test(e.message); }
-  ok(kept && refused, "a 10 MiB string stays intact and a number just after it is still checked", { kept, refused });
+  const d = parseBoard(source.slice(0, -1) + ',"extra":123456789012345678901}'), back = textOf(d);
+  ok(d.nodes[0].text === text && d.extra === 123456789012345680000 && JSON.parse(back).nodes[0].text === text && back.includes('"extra": 123456789012345678901'), "a 10 MiB string stays intact, and a number just after it is written back digit for digit");
 }
 {
   // Count visits, independent of the speed of the machine.
@@ -251,6 +249,71 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(!r.isError && node(d, "n1").text === node(PLAN, "n1").text + "xxxxxx" && d.nodes.filter((n) => n.text === "beside it").length === 1,
     "an addition during a burst of typing appears once alongside every keystroke", r.text);
 }
+// ---- numbers: digit for digit, all but the ones a step gives
+{
+  const T = agent(), raw = (t) => put(t), file = () => dec.decode(f.get(FILE));
+  const N = ["9007199254740993", "1e400", "-1.5E-3", "12.50", "0.1234567890123456789", "-0", "1.0"], nums = () => file().match(/(?<=[\s,:[])-?\d[\d.eE+-]*(?=[,\s\]}])/g).sort().join();
+  raw(`{"format":"sagebrush-board","version":1.0,"zoo":[${N.join()}],"nodes":[{"id":"a","text":"one 1.0, \\"2.50\\" #n0:7.0","x":12.50,"y":-0,"big":9007199254740993},{"id":"b","text":"two","x":300.0,"y":1e2},{"id":"c","text":"\\u0023n1:8.0"}],"edges":[{"from":"a","to":"b","curve":3.0}],"steps":[{"focus":["a","b"],"pause":2.50}]}`);
+  const first = nums();
+  let r = await T("read");
+  ok(!r.isError && /\[a\] note, at 13,0/.test(r.text) && /"2\.50" #n0:7\.0/.test(r.text), "a board with numbers JavaScript would write otherwise: read", r.text);
+  r = await T("add", { kind: "note", text: "new" });
+  ok(!r.isError && nums() === first && node(get(), "a").text === 'one 1.0, "2.50" #n0:7.0' && node(get(), "c").text === "#n1:8.0", "a note added: every number as it was, digit for digit, and texts that look like one", [first, nums()]);
+  r = await T("change", { id: "a", x: 7 });
+  ok(!r.isError && nums() === first.split(",").map((x, i, l) => (x === "12.50" && l.indexOf(x) === i ? "7" : x)).sort().join() && /"big": 9007199254740993/.test(file()), "an item moved: its place is the new one, all others as they were", [r.text, nums()]);
+  await T("read"); r = await T("delete", { ids: ["b"] });
+  ok(!r.isError && /"pause": 2\.50/.test(file()) && /"curve"/.test(file()) === false && /-1\.5E-3/.test(file()), "an item deleted: the tour's step it was in keeps its numbers", [r.text, file()]);
+  raw('{"nodes":[{"id":"a","x":1e400,"y":0,"text":"far"}]}'); r = await T("add", { kind: "note", text: "n" });
+  ok(r.isError ? file() === '{"nodes":[{"id":"a","x":1e400,"y":0,"text":"far"}]}' : /"x": 1e400/.test(file()), "a place past all numbers: kept, or the step refused", r.text);
+}
+// ---- find: the items and arrows with the words
+{
+  const T = agent();
+  put({ nodes: [{ id: "a", text: "The rank of E" }, { id: "g", kind: "group", title: "Sums", children: [{ id: "c", code: "E.RANK()" }] }, { id: "d", text: "no such" }], edges: [{ from: "a", to: "c", label: "rank" }, { from: "a", to: "d" }] });
+  let r = await T("read", { find: " Rank " });
+  ok(/ 3 of its 6 items and arrows have the words "Rank":/.test(r.text) && /\[a\]/.test(r.text) && /\[c\] code.*, in frame \[g\]\n/.test(r.text) && /Arrows:\n  \[a->c\] "rank"/.test(r.text) && !/\[d\]|\[a->d\]/.test(r.text), "items by their words, in any case, a frame's child with its frame, and an arrow by its label", r.text);
+  ok(!(await T("change", { id: "a", text: "x" })).isError && (await T("change", { id: "d", text: "x" })).isError, "what it showed may be changed, what it didn't may not");
+  r = await T("read", { find: "zebra" });
+  ok(/None of its 6 items and arrows have the words "zebra"\.$/.test(r.text), "nothing: said", r.text);
+  put({ pages: Array.from({ length: 3 }, (_, i) => ({ title: `P${i}`, nodes: Array.from({ length: 60 }, (_, k) => ({ id: `i${i}_${k}`, text: `${k % 2 ? "odd" : "even"} ${"w ".repeat(60)}` })) })) });
+  let got = "", more = {}, n = 0;
+  for (; n < 40; n++) { const t = (await T("read", { find: "odd", ...more })).text; got += t; const m = /read on with the same find, page (\d+)(?:, offset (\d+))?\)$/.exec(t); const at = more.page ?? 3; if (!m && at === 3) break; more = m ? { page: Number(m[1]), offset: Number(m[2] ?? 0) } : { page: at + 1 }; }
+  const ids = new Set(got.match(/\[i\d_\d+\]/g));
+  ok(n > 1 && [...ids].every((x) => Number(/_(\d+)/.exec(x)[1]) % 2) && ids.size === 90, "a long answer goes on with the same find", { n, size: ids.size });
+}
+// ---- several items in one call: all or none
+{
+  const T = agent();
+  put(PLAN); await T("read");
+  let r = await T("add", { items: [{ kind: "frame", title: "New", as: "f" }, { kind: "note", text: "in it", in: "f", as: "x" }, { kind: "code", text: "2+2", as: "y", x: 40, y: 60 }, { kind: "arrow", from: "x", to: "y", text: "so" }, { kind: "arrow", from: "n1", to: "x" }] });
+  let d = get(); const g = d.nodes.at(-2), y = d.nodes.at(-1);
+  ok(!r.isError && r.text.split("\n").length === 5 && /^f: Added frame/.test(r.text) && g.children[0].text === "in it" && y.code === "2+2" && d.edges.at(-2).from === g.children[0].id && d.edges.at(-2).to === y.id && d.edges.at(-1).from === "n1" && /It covers \[n1\]/.test(r.text) && !/"as"/.test(JSON.stringify(d)), "a frame, what's in it and arrows between them, by names of the call's own", [r.text, d]);
+  let was = dec.decode(f.get(FILE));
+  r = await T("add", { items: [{ kind: "note", text: "one" }, { kind: "arrow", from: "n1", to: "nowhere" }] });
+  ok(r.isError && /items\[1\]: there's no item \[nowhere\]/.test(r.text) && dec.decode(f.get(FILE)) === was, "one that can't be: none is added, and which it was is said", r.text);
+  ok(/The items there now: /.test(r.text) && [...r.text.split("The items there now: ")[1].matchAll(/\[([^\]]+)\]/g)].every((m) => JSON.stringify(get()).includes(`"id":"${m[1]}"`)), "…and names only items that are saved", r.text);
+  for (const [name, more] of [["add", { kind: "note", text: "OUTER" }], ["change", { id: "n1", text: "OUTER" }], ["add", { page: 1, x: 5, y: 5 }]]) {
+    const was = dec.decode(f.get(FILE)), q = await T(name, { ...more, items: [name === "add" ? { kind: "note", text: "inner" } : { id: "c1", x: 1, y: 1 }] });
+    ok(q.isError && / beside items: put them in the list/.test(q.text) && !/page/.test(q.text.split(" beside")[0].split(": ").at(-1)) && dec.decode(f.get(FILE)) === was, `fields beside items (${name}): refused, named, nothing changed`, q.text);
+  }
+  r = await T("add", { items: [{ kind: "note", text: "one", as: "n1" }] });
+  ok(r.isError && /"n1" is taken/.test(r.text), "a name that is an item's id: refused", r.text);
+  r = await T("change", { items: [{ id: "n1", x: 10, y: 700 }, { id: "c1", text: "E = 11" }, { id: "n1->f1", text: "next" }, { title: "Week 4" }] });
+  d = get();
+  ok(!r.isError && d.title === "Week 4" && node(d, "n1").x === 10 && node(d, "c1").code === "E = 11" && d.edges[0].label === "next", "several changed, an arrow and the title among them", [r.text, d.title]);
+  r = await T("change", { items: [{ id: "n1", color: "red" }, { id: "c1", text: "E = 12" }] });
+  ok(!r.isError && node(get(), "c1").code === "E = 12", "…and again without another read: the agent knows them", r.text);
+  d = get(); node(d, "c1").code = "theirs"; put(d); was = dec.decode(f.get(FILE));
+  r = await T("change", { items: [{ id: "n1", color: "blue" }, { id: "c1", text: "mine" }] });
+  ok(r.isError && /items\[1\]: .*It is:\ntheirs/.test(r.text) && dec.decode(f.get(FILE)) === was, "one the person changed since: none is changed", r.text);
+  r = await T("change", { items: [{ id: "n1", color: "blue" }, { id: "n1", x: 1, y: 1 }] });
+  ok(r.isError && /\[n1\] is there twice/.test(r.text) && dec.decode(f.get(FILE)) === was, "one item twice: refused", r.text);
+  for (const items of [[], "x", [3]]) { r = await T("add", { items }); ok(r.isError && dec.decode(f.get(FILE)) === was, `items ${JSON.stringify(items)}: refused`, r.text); }
+  put({ nodes: Array.from({ length: 3000 }, (_, i) => ({ id: "o" + i, text: "t" + i, x: (i % 50) * 300, y: Math.floor(i / 50) * 200 })) });
+  const t0 = performance.now(); r = await T("add", { items: Array.from({ length: 300 }, (_, i) => ({ kind: "note", text: "m" + i, x: i * 300, y: -300 })) }); const ms = performance.now() - t0;
+  console.log(`300 notes added to 3,000 in one call: ${Math.round(ms)} ms`);
+  ok(!r.isError && get().nodes.length === 3300 && /and \d+ more, done too/.test(r.text) && ms < 10000, "300 at once on a large board", { ms, text: r.text.slice(-200) });
+}
 // ---- leave, stop, files that aren't boards
 {
   put(PLAN); const was = dec.decode(f.get(FILE));
@@ -263,7 +326,7 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(r.isError && /stopped before it was changed/.test(r.text), "stopped: nothing changed", r.text);
   r = await agent({ author: () => null })("add", { kind: "note", text: "x" });
   ok(r.isError && dec.decode(f.get(FILE)) === was, "no change without who it's by", r.text);
-  for (const [text, why] of [["{nope", /JSON doesn't parse/], ['{"a":1}', /isn't a whiteboard as it is now/], ['{"nodes":[{"id":"a","x":0.12345678901234567890123}]}', /can't be kept exactly/]]) { put(text); r = await agent()("add", { kind: "note", text: "x" }); ok(r.isError && why.test(r.text) && dec.decode(f.get(FILE)) === text, `a file it can't give back: left as it is (${text.slice(0, 20)})`, r.text); }
+  for (const [text, why] of [["{nope", /JSON doesn't parse/], ['{"a":1}', /isn't a whiteboard as it is now/]]) { put(text); r = await agent()("add", { kind: "note", text: "x" }); ok(r.isError && why.test(r.text) && dec.decode(f.get(FILE)) === text, `a file it can't give back: left as it is (${text.slice(0, 20)})`, r.text); }
   f.set("/x.md", enc.encode("hi")); r = await agent()("read", { path: "browser:/x.md" }); ok(r.isError && /isn't a whiteboard/.test(r.text), "another file isn't a whiteboard");
   r = await agent()("read", { path: "browser:/none.board.json" }); ok(r.isError && /isn't there.*write/.test(r.text), "one that isn't there: said, with what makes it", r.text);
 }
@@ -277,6 +340,60 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(/It failed: \nTraceback\nNameError/.test(r.text) && /1 of the 1 before it failed; the first: SyntaxError: no/.test(r.text), "one that fails: its error, and that one before it did", r.text);
   const stop = new AbortController(); stop.abort(); await T("run", { id: "c1" }, stop.signal); ok(ran.at(-1).stopped, "the person's Stop reaches the run");
   r = await T("run", { id: "n1" }); ok(r.isError && /isn't code/.test(r.text), "a note isn't run", r.text);
+}
+
+// ---- numbers JavaScript can't hold, names two things share, a call named twice, a long find
+{
+  const T = agent(), raw = (nodes, more = "") => put(`{"format":"sagebrush-board","version":1,"title":"T","nodes":[${nodes}]${more}}`), text = () => dec.decode(f.get(FILE));
+  const q = (answer, words = "Count?") => `{"id":"q","kind":"ask","input":"number","text":"${words}","answer":${answer}}`;
+  // an answer saved after the agent's read, the same number to JavaScript
+  raw(q("9007199254740992")); await T("read", {});
+  let r = await T("change", { id: "q", text: "How many?" }); ok(!r.isError, "a question's words changed", r.text);
+  raw(q("9007199254740993", "How many?"));
+  r = await T("delete", { ids: ["q"] });
+  ok(r.isError && /9007199254740993/.test(r.text) && text().includes("9007199254740993"), "a newly saved answer, another number only by its digits: not deleted unread", r.text);
+  r = await T("read", { id: "q" }); ok(/9007199254740993/.test(r.text) && !/9007199254740992/.test(r.text), "read digit for digit", r.text);
+  r = await T("read", { find: "9007199254740993" }); ok(/\[q\]/.test(r.text) && / 1 of its/.test(r.text), "and found by its digits", r.text);
+  r = await T("read", { find: "9007199254740992" }); ok(/None of its/.test(r.text), "not by another number's", r.text);
+  // (another spelling of the same number is no change)
+  raw(q("1.50")); await T("read", {}); raw(q("1.5")); r = await T("change", { id: "q", text: "So?" }); ok(!r.isError, "1.50 saved as 1.5: the same", r.text);
+  raw(`{"id":"a","text":"A","x":1.0000000000000001,"y":3}`); await T("read", {});
+  r = await T("change", { id: "a", x: 1 }); ok(!r.isError && /"x":\s*1[,\s]/.test(text()), "a place given is the place written", text());
+
+  // a note named as an arrow is
+  const NAMED = `{"id":"a","text":"A"},{"id":"b","text":"B"},{"id":"a->b","text":"never read"}`;
+  for (const a of [{ kind: "arrow", from: "a", to: "b" }, { items: [{ kind: "arrow", from: "a", to: "b", text: "x" }] }]) {
+    const T = agent(); raw(NAMED); r = await T("add", a); ok(!r.isError && get().edges.length === 1, "an arrow added beside a note of its name", r.text);
+    r = await T("delete", { ids: ["a->b"] }); ok(r.isError && /never read/.test(r.text) && node(get(), "a->b"), "…that note isn't deleted unread", r.text);
+  }
+
+  // `items`: a field beside it, one item twice, one that isn't there
+  raw(`{"id":"g","kind":"group","children":[{"id":"a","text":"original"}]}`); await T("read", {}); let was = text();
+  r = await T("change", { in: "", items: [{ id: "a", text: "two" }] }); ok(r.isError && /in beside items/.test(r.text) && text() === was, "an empty field beside items: refused, not left out", r.text);
+  r = await T("change", { items: [{ id: "a", text: "first" }, { id: "a", page: 1, text: "second" }] }); ok(r.isError && /\[a\] is there twice/.test(r.text) && !/first/.test(r.text) && text() === was, "an item named twice, once with its page: refused", r.text);
+  r = await T("change", { id: "a", color: "red" }); ok(!r.isError, "…and what was read stays read", r.text);
+  r = await T("change", { items: [{ title: "One" }, { page: 1, title: "Two" }] }); ok(r.isError && /the title is there twice/.test(r.text), "the board's title twice, once by its only page", r.text);
+  put({ title: "T", nodes: Array.from({ length: 39 }, (_, i) => ({ id: "s" + i, text: "t" })) });
+  r = await T("add", { items: [{ text: "one" }, { text: "two" }, { kind: "arrow", from: "s0", to: "none" }] });
+  ok(r.isError && /\[s38\]\./.test(r.text) && !/more/.test(r.text) && get().nodes.length === 39, "a refused call names the 39 items there, none it would have added", r.text);
+
+  // a find whose first item has no room beside the long title
+  const L200 = "A".repeat(200), long = { title: L200, nodes: [{ id: "a", title: L200, text: "1\n".repeat(400), detail: "2\n".repeat(400), code: "3\n".repeat(10) }, { id: "b", title: L200, text: "b" }] };
+  for (const max of [5676, 5000, 2000]) {
+    let at = 0, n = 0, all = "";
+    for (; n < 10; n++) { const out = readBoard(parseBoard(JSON.stringify({ format: "sagebrush-board", version: 1, ...long })), { find: L200.slice(0, 100), offset: at }, new Map(), max); all += out; const m = /offset (\d+)\)$/.exec(out); if (!m) break; ok(Number(m[1]) > at, `max ${max}: each answer gets further`, out.slice(-200)); at = Number(m[1]); }
+    ok(n < 5 && /\[a\]/.test(all) && /\[b\]/.test(all), `max ${max}: a long find ends, with both items`, { n, all: all.slice(0, 300) });
+  }
+
+  // many at once: what's wrong is within the answer; names that differ by "#2" are two
+  const M = agent({ katex: async () => (await import("katex")).default });
+  put({ title: "T", nodes: [] });
+  r = await M("add", { items: Array.from({ length: 180 }, (_, i) => ({ text: i ? "fine" : "$x^{2$" })) });
+  ok(!r.isError && r.text.length <= RESULT_MAX && /text: math error in "x\^\{2"/.test(r.text) && get().nodes.length === 180, "180 notes in one call: the first one's error is told", { n: r.text.length, end: r.text.slice(-300) });
+  await M("read", {}); const ids = get().nodes.map((n) => n.id); for (let at = 0; ;) { const m = /offset (\d+)\)$/.exec((await M("read", { offset: at })).text); if (!m) break; at = Number(m[1]); }
+  r = await M("delete", { ids }); ok(!r.isError && r.text.length < 4000 && / and \d+ more\. /.test(r.text) && get().nodes.length === 0, "180 deleted: said in short", { n: r.text.length, t: r.text.slice(-200) });
+  put({ title: "T", nodes: [{ id: "p", text: "$x^{2$" }, { id: "p#2", text: "two" }] }); await M("read", {});
+  r = await M("change", { id: "p#2", text: "$x$" }); ok(!r.isError && !/math error/.test(r.text), "a note p's old error isn't told for p#2", r.text);
 }
 
 // ---- at random: a person with the board open (web/board/take.ts brings each other's changes in), an agent with all its tools
