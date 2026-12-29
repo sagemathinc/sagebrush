@@ -103,6 +103,8 @@ export interface FrameHostOptions {
   /** the site says to the frame that it can't be used now: another account is signed in, this one may not, nobody is
    *  (said before its turns end, so nothing that waits is sent there; `text`: in words) */
   off?(why: "other" | "off" | "out", text: string): void;
+  /** Linux is there, and what is made in it is kept in this browser; or (false) it goes with the page */
+  lasts?(on: boolean): void;
   /** the frame went away with turns running (they are ended) */
   lost?(): void;
   /** a message the frame refused (this page sent something it didn't take) */
@@ -249,6 +251,7 @@ const IN: Record<string, (v: any) => boolean> = {
   refused: (r) => keysAre(r, ["why"]) && str(r.why, 200),
   memory: (m) => keysAre(m, ["sizes", "asked", "runs"]) && Array.isArray(m.sizes) && m.sizes.length >= 1 && m.sizes.length <= 8 && (m.sizes as unknown[]).every(okMiB) && (m.asked === 0 || okMiB(m.asked)) && (m.runs === null || okMiB(m.runs)),
   dressed: (d) => keysAre(d, []),
+  lasts: (l) => keysAre(l, ["on"]) && typeof l.on === "boolean",
   left: (l) => keysAre(l, ["ok"]) && typeof l.ok === "boolean",
 };
 /** How long the frame may take to write its disk, twice, and end Linux. */
@@ -406,6 +409,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       case "catalog": return o.catalog?.(v.codex.map((x: CodexModel) => ({ slug: x.slug, name: x.name, efforts: [...x.efforts], isDefault: x.isDefault, defaultEffort: x.defaultEffort })));
       case "memory": return o.sized?.({ sizes: [...v.sizes], asked: v.asked, runs: v.runs });
       case "dressed": return o.dressed?.();
+      case "lasts": return o.lasts?.(v.on);
       case "left": return leaving?.(v.ok);
       case "refused": return o.refused?.(v.why);
       case "steerable": { const t = turns.get(v.turn); if (t) { t.steerable = v.on; if (v.on) took(t); } return; }

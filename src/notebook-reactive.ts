@@ -37,6 +37,9 @@
 //     after them (src/notebook-graph.ts).
 //   - Files: the files each run read and wrote give writer-to-reader edges;
 //     readers of a file just written, or changed outside (filesChanged), rerun.
+//     One that then writes that file again, itself or through the cells below
+//     it, goes stale instead: open twice (two tabs, two devices), each copy
+//     would rerun for what the other's rerun wrote, for ever.
 //   - Output names: a cell reading `_`, `__` or `___` follows the 1st, 2nd or
 //     3rd nearest cell above it that showed a value in its last run (the
 //     graph's setShown); when a cell starts or stops showing one, every
@@ -1026,16 +1029,37 @@ export class Reactive {
     return { run, why };
   }
 
-  /** External file changes rerun data readers within budget, unless the notebook is parked. */
+  // The cells that wait for the person since their own rerun would change, again, a file they or what reruns with them
+  // read (filesChanged): no change from elsewhere runs one, whatever adds it, till it has run.
+  private loops = new Set<string>();
+  private fromElsewhere = false;
+  /** Whether the automatic rerun of `id`, as execute() plans it (what is below it, mutation families with all of it, but
+   *  not a cell of `cut`, which doesn't run by itself, nor what is below that), would write `path`, by what each cell
+   *  wrote in its last run. */
+  private rewrites(id: string, path: string, cut: Set<string>): boolean {
+    const plan = this.withFamilies(new Set(), [...this.graph.closure([id])]), not = this.graph.closure(plan.filter((x) => cut.has(x)));
+    return plan.some((x) => !not.has(x) && !!this.files.get(x)?.writes.includes(path));
+  }
+
+  /** External file changes rerun data readers within budget, unless the notebook is parked. A reader whose rerun would
+   *  write that same file again, itself or through what reruns with it, waits for the person, with what is below it. */
   filesChanged(paths: string[], parked = false): Promise<RunReport> {
     return this.serial(async () => {
       const stale = this.modulesChanged(new Set(paths));
       const readers = new Set(paths.flatMap((p) => this.graph.readersOf(p)).filter((id) => !this.errors.has(id)));
-      const optional = [...this.graph.closure(readers)].filter((id) => !this.errors.has(id));
-      if (parked) for (const id of optional) this.staleFromElsewhere(id);
-      if (parked || !optional.length) return this.report([], [...new Set([...stale, ...optional])], [], []);
-      const r = await this.execute(new Set(), optional, this.budget, false);
-      return { ...r, stale: [...new Set([...stale, ...r.stale])] };
+      const all = [...this.graph.closure(readers)].filter((id) => !this.errors.has(id));
+      for (const id of this.loops) if (!this.stale.has(id)) this.loops.delete(id); // (it has run since)
+      const hand = this.byHand(), cut = new Set([...hand.keys(), ...this.moduleStale.keys(), ...this.loops, ...this.graph.ids.filter((id) => this.budget <= 0 || (this.times.get(id) ?? 0) > this.budget)]);
+      if (!parked) for (const p of paths) for (const id of this.graph.readersOf(p)) if (!this.errors.has(id) && this.rewrites(id, p, cut)) this.loops.add(id);
+      const waits = parked ? new Set(all) : this.graph.closure([...this.loops].filter((id) => all.includes(id)));
+      const optional = all.filter((id) => !waits.has(id));
+      for (const id of all) if (waits.has(id)) { if (parked) this.staleFromElsewhere(id); else this.markStale(id, hand.get(id) ?? "changed"); stale.push(id); }
+      if (!optional.length) return this.report([], [...new Set(stale)], [], []);
+      this.fromElsewhere = true;
+      try {
+        const r = await this.execute(new Set(), optional, this.budget, false);
+        return { ...r, stale: [...new Set([...stale, ...r.stale])] };
+      } finally { this.fromElsewhere = false; }
     });
   }
 
@@ -1676,6 +1700,7 @@ export class Reactive {
     this.leaveTheirs([...required, ...optional]);
     const byHand = this.byHand(this.goesOn?.opened);
     for (const id of this.leave.keys()) byHand.set(id, "changed");
+    if (this.fromElsewhere) for (const id of this.loops) if (!byHand.has(id)) byHand.set(id, "changed");
     // optional cells not run: manual ones, and everything downstream of them (a "changed" one not even where a cell
     // asked for reads it: runsWithout)
     const held = new Set<string>();

@@ -96,9 +96,12 @@ import { loadOlder } from "./page/locked";
 import { openLaunched } from "./page/launched";
 import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { mountSettings } from "./page/settings";
+import { followTheme } from "../workspace/theme";
 import { followFiles } from "../workspace/account";
 import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
+import { mountBookmarksPlace } from "./page/bookmarks";
 import "./page/activity";
 import "./page/usage";
 import "./page/memory";
@@ -112,6 +115,7 @@ import "./page/host-term";
 import "./page/message-links";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
+import { startsIn } from "./page/projects";
 import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
@@ -308,7 +312,8 @@ const attachments = mountAttach({
   composer: $(".composer"),
   area: $("main"),
   conversation: () => draftOf || current().id,
-  create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
+  // (a file brought in, as an upload: not one made here)
+  create: (path, bytes) => (workspace ? workspace.create(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
   append: addLine,
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
@@ -433,18 +438,20 @@ mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
-$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newInBrowser())) void newInBrowser(); };
-setNewHere(() => void newInBrowser());
-async function newInBrowser() {
-  if (!(await leaveFiles())) return;
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
+const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
+setNewHere(newHere);
+async function newInBrowser(): Promise<boolean> {
+  if (!(await leaveFiles())) return false;
   if (delegateUi.showing() !== null) delegateUi.close();
-  if (!(await mayLeaveThread())) return;
+  if (!(await mayLeaveThread())) return false;
   // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
   if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
   setOpenArtifact(null);
   renderAll();
   editor.focus();
   document.body.classList.remove("nav-open");
+  return true;
 }
 mountSideToggle();
 if (uiNext()) {
@@ -461,9 +468,12 @@ if (uiNext()) {
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild({ reload: reloadKept });
+// (light or dark, as chosen; and Settings, where it is: page/settings.ts)
+if (uiNext()) { followTheme(); mountSettings(); }
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
+mountBookmarksPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {
@@ -489,6 +499,8 @@ addEventListener("keydown", (e) => {
 // (a turn that was running when the page closed can't go on: it ends interrupted; the next UI: not one another tab of
 //  this browser is running now, which is left to it)
 { const elsewhere = chatStore?.liveElsewhere(); session.endInterrupted(elsewhere ? (id) => elsewhere.has(id) : undefined); }
+// (one of a tab that is gone, by its lock: at once, and again a little later, should the browser still be letting go of it)
+if (chatStore) for (const ms of [0, 1000, 5000]) setTimeout(() => void chatStore!.liveGone().then((some) => { if (some) session.lookNow(); }), ms);
 // (the next UI: leaving while changes can't be kept (a write failed and storage is full): the browser asks first)
 if (chatStore) addEventListener("beforeunload", (e) => { if (chatStore!.leaveAtRisk()) { e.preventDefault(); e.returnValue = ""; } });
 // (A14: a reload record of this page waiting for its restore says this page was connected: no demo, even before the

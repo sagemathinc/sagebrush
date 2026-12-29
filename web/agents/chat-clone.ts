@@ -65,10 +65,10 @@ function style() {
   .cl-box dd input { font: inherit; padding: 3px 6px; border: 1px solid var(--line, #ccc); border-radius: 6px; width: 16em; max-width: 100%; background: var(--bg, #fff); color: inherit; }
   .cl-box label.cl-opt { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; font-size: 13px; }
   .cl-box label.cl-opt input[type=number] { width: 3.5em; font: inherit; padding: 1px 4px; }
-  .cl-box .cl-err { color: #a33; font-size: 13px; min-height: 1em; margin: 6px 0 0; }
+  .cl-box .cl-err { color: light-dark(#a33, #f08780); font-size: 13px; min-height: 1em; margin: 6px 0 0; }
   .cl-foot { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
   .cl-foot button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; cursor: pointer; }
-  .cl-foot button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: #fff; }
+  .cl-foot button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: light-dark(#fff, #10140f); }
   ` }));
 }
 

@@ -24,6 +24,8 @@ import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
 import { plainBox } from "./plain-box.mjs";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -146,7 +148,8 @@ try {
   const grantMsg = first[0], turnMsg = first.find((m) => m.turn);
   ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && !!first[1].look && first.slice(2, first.indexOf(turnMsg)).every((m) => m.clear || m.hold) && first.slice(0, first.indexOf(turnMsg)).findLast((m) => m.hold)?.hold.on !== true, "the grant first, then the look; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed), and a hold that is over (till this tab has Linux)", first.map((m) => Object.keys(m)[0]));
   const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
-  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "find_message", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, find_message, the three run verbs and those of the memory and the board, and their instructions", names);
+  ok("LF-time-rule", /Give times in the person's time zone/.test(grantMsg?.grant?.instructions ?? ""), "the agents' instructions: times in the person's zone");
+  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "find_message", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done", "find_bookmark"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, find_message and find_bookmark, the three run verbs and those of the memory and the board, and their instructions", names);
   const T = turnMsg?.turn;
   ok("LF-turn", T && T.agent === "claude" && T.model === "claude-sonnet-5-6" && T.effort === "high" && T.prompt === "hello frame" && /^[\w.-]+$/.test(T.chat), "then the turn: Claude, the chat's model and thinking level, the message", T);
   const chat = T.chat, tid = T.id;
@@ -274,14 +277,20 @@ try {
   ok("LF-missed", refused > 0 && !r.isError && /Edited/.test(r.content[0].text) && told === 1, "a change whose result TimeTravel didn't keep: made, and the person is told in that turn, once", { refused, told, r });
 
   // ---- a message while the turn can't take a steer: queued, sent as the next turn; once it can, a steer
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
   await say("queued one");
   await sleep(500);
   ok("LF-queued", !(await fe(`__f.seen.some((m) => m.steer)`)), "before the frame says it takes steers: not steered (queued)");
+  await send("Emulation.setTimezoneOverride", { timezoneId: "America/New_York" }); // (it goes out from there)
   await fe(`(__f.send({ steerable: { turn: ${tid}, on: true } }), true)`);
   await sleep(200);
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
   await say("steer this");
-  await fUntil(`__f.seen.some((m) => m.steer?.turn === ${tid} && m.steer.text === "steer this")`);
-  const tagOf = (words) => ev(`[...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${JSON.stringify(words)}))?.querySelector(".tag")?.innerText ?? ""`), steered = (words, on) => fe(`(__f.send({ steered: { turn: ${tid}, n: __f.seen.find((m) => m.steer?.text === ${JSON.stringify(words)}).steer.n, ok: ${on} } }), true)`);
+  await fUntil(`__f.seen.some((m) => m.steer?.turn === ${tid} && m.steer.text.startsWith("steer this"))`);
+  const words1 = await fe(`__f.seen.find((m) => m.steer).steer.text`);
+  ok("LF-steer-time", /^steer this\n\n\[Sagebrush: The person's local time: \w+day, .* [AP]M \(Asia\/Tokyo\)\.\]$/.test(words1), "a message into a running turn brings the person's local time too", words1);
+  await send("Emulation.setTimezoneOverride", { timezoneId: "" });
+  const tagOf = (words) => ev(`[...document.querySelectorAll("#log .user")].find((u) => u.innerText.includes(${JSON.stringify(words)}))?.querySelector(".tag")?.innerText ?? ""`), steered = (words, on) => fe(`(__f.send({ steered: { turn: ${tid}, n: __f.seen.find((m) => m.steer?.text.startsWith(${JSON.stringify(words)})).steer.n, ok: ${on} } }), true)`);
   const onWay = await tagOf("steer this");
   await steered("steer this", true); await sleep(300);
   ok("LF-steer", /^Steering/.test(onWay) && (await tagOf("steer this")) === "Delivered to the running turn", "once steerable: the message steers the running turn, and is said to be delivered as the frame says so, not before", { onWay, now: await tagOf("steer this") });
@@ -289,6 +298,18 @@ try {
   await fUntil(`__f.seen.some((m) => m.steer?.text === "steer that")`);
   await steered("steer that", false); await sleep(300);
   ok("LF-steer-not", /^Not sent: the turn ended before the agent had it/.test(await tagOf("steer that")), "...one its agent wasn't given: said not to be sent", await tagOf("steer that"));
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
+  await say("/agenda.md lists tomorrow");
+  await fUntil(`__f.seen.some((m) => m.steer?.text.startsWith("/agenda.md"))`);
+  const path = await fe(`__f.seen.findLast((m) => m.steer).steer.text`);
+  ok("LF-path-time", /^\/agenda\.md lists tomorrow\n\n\[Sagebrush: The person's local time: /.test(path), "a message that begins with a file's path is no command: it has the time", path);
+  await steered("/agenda.md", true);
+  await say("/compact");
+  await fUntil(`__f.seen.some((m) => m.steer?.text.startsWith("/compact"))`);
+  const slash = await fe(`__f.seen.findLast((m) => m.steer).steer.text`);
+  ok("LF-command-no-time", slash === "/compact", "a /command goes as it is: the time would be part of its words", slash);
+  await steered("/compact", true);
+  await send("Emulation.setTimezoneOverride", { timezoneId: "" });
   // (a steer with a picture; the stand-in is an older frame till it says it takes them)
   await ev(`(async () => { for (const n of ["one", "two", "three"]) await ${REG}.create("/Attachments/c1/" + n + ".png", await __draw("image/png", 60, 30)); return true; })()`);
   await say('older <img src="/Attachments/c1/one.png">');
@@ -311,6 +332,7 @@ try {
   await fe(`(__f.send({ event: { turn: ${tid}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await fUntil(`__f.seen.filter((m) => m.turn).length >= 2`, 20000);
   const t2 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[1].turn)`));
+  ok("LF-queued-time", /queued one\n\n\[Sagebrush: The person's local time: [^\]]*\(Asia\/Tokyo\)\.\]$/.test(t2.prompt), "…with the person's local time by the zone they wrote it in, wherever they are as it goes", t2.prompt);
   ok("LF-queued-sent", /queued one/.test(t2.prompt) && t2.chat === chat, "the queued message: sent as the chat's next turn when the first ended", t2);
   await fe(`(__f.send({ event: { turn: ${t2.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
@@ -342,6 +364,12 @@ try {
   mm = await memNow();
   ok("LF-mem", mm.there && JSON.stringify(mm.offers) === JSON.stringify(["Right for this device", "512 MB", "1,024 MB", "2,048 MB"]) && mm.on === "0" && mm.says === "" && mm.left === mm.bar && mm.bar < 40, "one that does: the sizes, the device's own chosen, in a low line under the terminal", mm);
   await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 0, runs: 2048 } }), true)`); await sleep(200);
+  // (the select has a colour and a background of its own, in both looks: Safari draws a native one white, whatever is behind it)
+  const inLook = () => ev(`(() => { const c = getComputedStyle(document.querySelector('.lp-mem select')), lum = (x) => { const [r, g, b, a = 1] = x.match(/[\\d.]+/g).map(Number); const f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return [0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b), a]; }, [ink] = lum(c.color), [back, a] = lum(c.backgroundColor); return { a, ratio: (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05) }; })()`);
+  const wasLight = await ev(`(() => { const t = document.querySelector('#host-term'), l = t.classList.contains('light'); t.classList.add('light'); return l; })()`), light = await inLook();
+  await ev(`(document.querySelector('#host-term').classList.remove('light'), true)`); const dark = await inLook();
+  await ev(`(document.querySelector('#host-term').classList.toggle('light', ${wasLight}), true)`);
+  ok("LF-mem-looks", light.a === 1 && dark.a === 1 && light.ratio > 7 && dark.ratio > 7, "the size chosen can be read, light and dark", [light, dark]);
   const ran = (await memNow()).says;
   await pickMem("1024"); mm = await memNow();
   ok("LF-mem-chosen", ran === "Linux runs with 2,048 MB." && mm.says === "Linux runs with 2,048 MB. To use the new size, reload this page." && mm.kept === "1024" && (await memSent()) === "[1024]" && await ev(`document.activeElement === document.querySelector('.lp-mem select')`), "a size chosen: kept, told to the frame, and that it takes a reload; the keyboard stays there", [ran, mm, await memSent()]);
@@ -385,10 +413,12 @@ try {
   await until(`[...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`).catch(notYet);
   ok("LF-on-computer", await ev(`window.__same === 1 && !document.querySelector('.lp-dlg') && [...document.querySelectorAll('dialog[open] h3')].some((h) => h.textContent === 'Add a host')`), "Codex on your computer: the window that adds a host, on this page", await ev(`[location.href, [...document.querySelectorAll('dialog[open] h3')].map((h) => h.textContent)]`));
   await ev(`(localStorage.removeItem('sb-hosts-preview'), document.querySelector('dialog[open] .sb-close')?.click(), true)`);
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
   await say("carry on");
   await fUntil(`__f.seen.filter((m) => m.turn).length >= 5`);
   const t3 = JSON.parse(await fe(`JSON.stringify(__f.seen.filter((m) => m.turn)[4].turn)`));
-  ok("LF-handoff", t3.agent === "codex" && /continuing a conversation that another coding agent had/.test(t3.prompt) && /hello frame/.test(t3.prompt) && /The person's new message:\s+carry on$/.test(t3.prompt), "Codex's first turn: the conversation so far, then the new message", t3.prompt.slice(0, 200));
+  ok("LF-handoff", t3.agent === "codex" && /continuing a conversation that another coding agent had/.test(t3.prompt) && /hello frame/.test(t3.prompt) && /The person's new message:\s+carry on\n\n\[Sagebrush: The person's local time: \w+day, \w+ \d+, \d{4}, \d+:\d\d [AP]M \(Asia\/Tokyo\)\.\]$/.test(t3.prompt), "Codex's first turn: the conversation so far, then the new message, and the person's local time", t3.prompt.slice(0, 200));
+  await send("Emulation.setTimezoneOverride", { timezoneId: "" });
   await fe(`(__f.send({ event: { turn: ${t3.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
   await sleep(300);
   const turnsSent = () => fe(`JSON.stringify(__f.seen.filter((m) => m.turn).map((m) => m.turn))`).then(JSON.parse);

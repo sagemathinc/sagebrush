@@ -55,6 +55,26 @@ ok(weekOf(Date.UTC(2026, 11, 28)) === "2026w53" && weekOf(Date.UTC(2027, 0, 3)) 
   X.stop(); Y.stop(); A.copy.stop(); B.copy.stop(); await H.stop();
 }
 
+// ---- a browser that isn't the person's any more: a host may still have what it opened, till that's cleared
+{
+  const H = host(tempHome(), "one"), L = await pair(H), P = await browser(), Q = await browser(), Y = openHistory(Q.copy, { name: "Phone", now });
+  P.carry.met(L); await settle(P, L);
+  Y.saw(thing("first.md")); await Y.flush(); await Y.remove("lite:~/first.md"); Y.saw(thing("second.md")); await Y.flush();
+  await P.copy.vouch(Q.copy.key, true); await P.copy.add([...Q.copy.all()].map((k) => k.rec), "copyB"); await settle(P, L);
+  await P.copy.vouch(Q.copy.key, false); await settle(P, L);
+  const P2 = await browser({ db: P.db, key: P.key }), X = openHistory(P2.copy, { name: "Laptop", now }), there = async () => (await H.tools.call("aaaaaaaaaaaaaaaa", "find_bookmark", { in: "history" })).text;
+  const L2 = await pair(H); P2.carry.met(L2); X.saw(thing("third.md")); await X.flush(); await settle(P2, L2);
+  const had = await there(), no = await X.clear(); await settle(P2, L2);
+  ok(/third/.test(had) && no === null && !X.all().length && !/first|second|third/.test(await there()), "cleared after a browser was taken out: a host's agents find nothing of it either", [had, await there()]);
+  // (a stranger's record with the highest number there is: a clear still has one above all that counts)
+  const S = await browser(), sn = [...Q.copy.all()].find((k) => k.rec.kind === "seen").rec;
+  await S.copy.make("seen", sn.of.replace(/^sn-[^-]+/, `sn-${"0".repeat(16)}`), { device: { id: "0".repeat(16), name: "Nobody" }, items: [{ kind: "file", to: "lite:~/x.md", at: 1, r: Number.MAX_SAFE_INTEGER }] }, "person");
+  await P2.copy.add([...S.copy.all()].map((k) => k.rec), "copyB"); X.saw(thing("fourth.md")); await X.flush();
+  const strange = [...P2.copy.all()].some((k) => k.rec.kind === "seen" && !k.person && k.rec.data.device.name === "Nobody");
+  ok(strange && names(X) === "fourth.md" && (await X.clear()) === null && !X.all().length, "…and a stranger's record can't keep it from being cleared", [strange, names(X)]);
+  X.stop(); Y.stop(); P.copy.stop(); P2.copy.stop(); Q.copy.stop(); S.copy.stop(); await H.stop();
+}
+
 // ---- what goes is never decided by a clock
 const two = async (aheadB = 0) => {
   const H = host(tempHome(), "one"), L = await pair(H), P = await browser(), Q = await browser(), L2 = await pair(H);

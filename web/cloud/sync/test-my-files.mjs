@@ -141,6 +141,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { Workspace, registerJournalWriter } from ${J(join(here, "api.ts"))};`,
   `export { CloudClient, CloudError } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
+  `export { FIRST_FILES } from ${J(join(here, "my-files-first.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON, TAKE_OVER } from ${J(join(here, "my-files-bind.ts"))};`,
   `export * as other from ${J(join(here, "my-files-other.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
@@ -177,6 +178,7 @@ rmSync(dir, { recursive: true, force: true });
 const PAGE = `<!doctype html><title>my files</title><script type="module">
 import * as m from "/m.js";
 Object.assign(window, { m });
+m.FIRST_FILES.on = false; // (files from before are held here, as in a browser that had another account: test-my-files-first.mjs has the others)
 const core = m.coreModule.wasmCore ?? m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
 window.core = core;
 window.inflight = new Map();
@@ -289,7 +291,8 @@ try {
 
   // ---- 3. Move them to Cloud: the held files go up; the other browser gets them, a notebook as a notebook
   ok((await a.ev(`mf.moveHeld()`)) === 2, "3: Move them to Cloud: the two files from before");
-  await a.until(`settled() && view().held === 0`);
+  // (counted anew too: a count begun just before the move can say "nothing waits" for a moment, with neither sent)
+  await a.until(`settled() && view().held === 0 && mf.pendingNow().then((n) => n === 0)`);
   await b.ev(`mf.flush()`);
   ok((await b.ev(`get("/old.txt")`)) === "from before" && J(await b.ev(`get("/old.ipynb")`)) === J({ kind: "notebook", cells: ["x = 1"] }), "3: …the other browser gets them, the notebook as a notebook, its cells as they were");
   ok((await b.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === null && (await a.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === "a DEV drive's", "3: …never the DEV drive's folder (one sync on any file), which stays as it was");
