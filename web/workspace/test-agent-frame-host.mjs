@@ -291,6 +291,13 @@ function setup(over = {}) {
   ok(!t.seen.some((m) => /asked (after|last)/.test(m.turn?.prompt ?? "")) && ended.at(-1)?.type === "turn_finished" && ended.at(-1).outcome === "error", "...and the frame closed meanwhile: what waited never goes, its turn ends", ended.slice(-2));
 }
 {
+  const said = [], t = setup({ lasts: (on) => said.push(on) });
+  t.hello();
+  for (const m of [{ on: false }, { on: true }, { on: 0 }, {}, { on: false, x: 1 }]) t.fromFrame({ lasts: m });
+  await tick();
+  ok(said.join() === "false,true" && t.log.dropped.join() === "malformed lasts,malformed lasts,malformed lasts", "whether this browser keeps what is made in Linux: told as the frame says it; a malformed word of it refused", [said, t.log.dropped]);
+}
+{
   let may = true;
   const t = setup({ may: () => may });
   t.hello(); t.fromFrame({ tells: { steers: true } });

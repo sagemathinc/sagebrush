@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 import { browserCall, clearDatabases, notYet, socketOpen } from "../../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
 import { plainBox } from "../plain-box.mjs";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";
@@ -160,6 +162,12 @@ try {
   const calls = seen.slice(before).filter((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
   ok("OM-turn", calls.length === 1 && /hello: hello there \(1 msgs\)/.test(await logText()), "a message: its answer streamed into the chat", { calls: calls.length });
   ok("OM-note", notes.at(-1) === "[Sagebrush: no file open beside this chat.]", "N2: the message ends with the context note (no file open)", notes.at(-1));
+  // (their local time, with a zone known: a note of its own before that one, in no message of the chat)
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
+  await say("hello tokyo", `/hello: hello tokyo/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const said = JSON.parse(await store()).threads.flatMap((t) => t.entries);
+  ok("OM-time", /^\[Sagebrush: The person's local time: \w+day, \w+ \d+, \d{4}, \d+:\d\d [AP]M \(Asia\/Tokyo\)\.\]\n\n\[Sagebrush: no file open beside this chat\.\]$/.test(notes.at(-1)) && !JSON.stringify(said).includes("local time") && !/local time/.test(await logText()), "the person's local time goes with their turn, and is in no message of the chat", notes.at(-1));
+  await send("Emulation.setTimezoneOverride", { timezoneId: "" });
   ok("OM-key-header", calls.every((c) => c.auth === `Bearer ${KEY}` && !c.body.includes(KEY)), "the key goes in the Authorization header, never in a request's body");
   ok("OM-web-offered", calls.every((c) => /"openrouter:web_search"/.test(c.body)), "OpenRouter's web search is offered (on by default)");
   ok("OM-privacy", calls.every((c) => /"data_collection":"deny"/.test(c.body)), "providers that may store or train on prompts are refused unless allowed");

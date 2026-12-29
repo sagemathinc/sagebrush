@@ -187,7 +187,8 @@ class NotAdmitted extends Error {}
 class Unread extends Error { constructor(readonly path: string, readonly move = false, why = move ? "there is a file in it that this notebook can't read" : "a file is there already that this notebook can't read") { super(why); } }
 const CHANGED = "the file there isn't the one this notebook has", LATE = "its contents haven't come from Cloud yet";
 /** One change being kept: `begun`, once its first part is. */
-type Op = { admit(): void; collect: number[]; begun: boolean };
+/** (`code`: what is written is the code's: Entry.code) */
+type Op = { admit(): void; collect: number[]; begun: boolean; code: true };
 /** What a folder's rename gives its own interpreter: `had`, the files as that one has them; `dirs`, its folders; `other`, what
  *  of `had` it was given anew; `only`, what only its Python has, which nothing there takes the place of. */
 type By = { k: Interp; had: Map<string, Uint8Array | null>; dirs: Set<string>; other: string[]; only: Map<string, number>; crossed?: Map<string, Sent> };
@@ -442,7 +443,7 @@ class Shared {
         const collect: number[] = [];
         this.own.set(collect, q.from);
         // (asked again as it's kept, holding the workspace's lock, at its first change; from then on the rest of a rename follows)
-        const o: Op = { collect, begun: false, admit() { if (!o.begun && !q.may()) throw new NotAdmitted("not allowed"); o.begun = true; } };
+        const o: Op = { collect, code: true, begun: false, admit() { if (!o.begun && !q.may()) throw new NotAdmitted("not allowed"); o.begun = true; } };
         this.begin(this.now = q);
         try {
           if (!q.may()) throw new NotAdmitted("not allowed");

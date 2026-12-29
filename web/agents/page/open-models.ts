@@ -27,6 +27,7 @@ import { locations, type FileLocation, type LocationEntry } from "../../workspac
 import { addressOf, resolve } from "../../workspace/address";
 import { mayUse, pinPlaces, placesFor } from "./may-use";
 import { myFilesView } from "./my-files";
+import { zoneHere } from "../../workspace/person-time";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -90,18 +91,18 @@ function load() {
 /** A turn answered by the chunk's loop, started at once (the session needs its handle now): what the person does
  *  before the chunk is here (Stop; a steer, with the files open as they sent it) is kept and given to it. `opened`: the
  *  files open beside the chat as the person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads;
- *  `by`: who sent it. */
-function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat), by: Sender = sender()): LocalTurn {
+ *  `by`: who sent it; `zone`: the time zone they were in. */
+function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat), by: Sender = sender(), zone = zoneHere()): LocalTurn {
   pinPlaces(chat);
   let inner: ReturnType<ReturnType<Chunk["openModels"]>["turn"]> | null = null, stopped = false;
   const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
-  const steers: { text: string; opened: ReturnType<typeof openFiles> }[] = [];
+  const steers: { text: string; opened: ReturnType<typeof openFiles>; zone: string | null }[] = [];
   let doneR!: () => void;
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) return;
-    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened), by);
-    for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened));
+    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened), by, zone);
+    for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened), s.zone);
     void inner.done.then(doneR);
   }, (e) => {
     if (stopped) return;
@@ -114,7 +115,7 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
     interrupt() { if (inner) return inner.interrupt(); if (stopped) return; stopped = true; emit({ type: "turn_started" }); end("interrupted"); },
     answer(id, approve) { inner?.answer(id, approve); },
     done,
-    steer(text) { if (inner) return inner.steer(text, openFiles(chat)); if (stopped) return false; steers.push({ text, opened: openFiles(chat) }); return true; },
+    steer(text) { if (inner) return inner.steer(text, openFiles(chat)); if (stopped) return false; steers.push({ text, opened: openFiles(chat), zone: zoneHere() }); return true; },
   };
 }
 

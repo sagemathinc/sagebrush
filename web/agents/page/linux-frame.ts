@@ -10,7 +10,7 @@
 // Each chat's choice (agent, model, thinking level, a carried conversation, a clear the frame hasn't had yet) is kept in
 // this origin's localStorage, as before (lp-chat-<id>); its agent's own session or thread is the frame's, on the Linux
 // origin. A new chat starts with the agent last chosen, and keeps it as its own from its first turn.
-import { hostFrame, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type FrameMemory, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
+import { hostFrame, MAX_PROMPT, okArg, okChat, type AgentId, type CodexModel, type FrameCall, type FrameHost, type FrameHostOptions, type FrameLook, type FrameMemory, type ToolGrant, type ToolResult } from "../../workspace/agent-frame-host";
 import { rowOf, rows } from "./runs-on";
 import type { Draft as ChatDraft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
@@ -18,11 +18,12 @@ import type { MessagePictures } from "../../workspace/message-pictures";
 import { pinPlaces } from "./may-use";
 import { hostsOffered, openHostsDialog } from "./hosts";
 import { linuxProgress } from "./linux-progress";
+import { withTime, zoneHere } from "../../workspace/person-time";
 import type { OwnTab, OwnTerminal } from "./host-term";
 
 export type LinuxAgents = {
   agentOf(chat: string): { name: string; short: string } | null;
-  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string): LocalTurn;
+  turn(prompt: string, emit: (d: ChatDraft) => void, chat: string, zone?: string | null): LocalTurn;
   /** the page's own words to the person, in the chat's turn that runs now (false: none does) */
   tell(chat: string, text: string): boolean;
   choose(chat: string, opts?: { history?: boolean; carry?: (on: boolean) => void }): Promise<string | null>;
@@ -160,12 +161,15 @@ const PREAMBLE_MAX = 24000;
  *  frame's short status says when (web/cloud/linux/src/frame-client.js, "Claude Code: sign in"). Each
  *  word is to stay true: what an agent may read is page/may-use.ts's; the sign-in is kept on the Linux origin's disk in this
  *  browser, where the agent itself can read it, and leaves it only on the agent's own encrypted connections, which the
- *  relay passes on and can't read. */
-function signInWords(whose: string): string {
+ *  relay passes on and can't read. `lasts`: this browser keeps that disk. */
+function signInWords(whose: string, lasts: boolean): string {
   if (!whose) return "";
   const [account, to] = whose === "Codex" ? ["ChatGPT", "OpenAI"] : ["Claude", "Anthropic"];
-  return `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}. You're trusting this page and the agent with it.`;
+  return `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. ${lasts ? `Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}.` : `This browser gives Linux no room to keep its files, so your ${account} sign-in lasts only until this page is closed or loaded again. This page sends it only to ${to}.`} You're trusting this page and the agent with it.`;
 }
+
+/** Said once in each chat, in sight, while this browser keeps nothing of Linux's. */
+const NOT_KEPT = "This browser gives Linux no room to keep its files: its storage is full, or closed to this page. What the agent makes inside Linux, and your sign-in, are gone once this page is closed or loaded again.";
 
 /** Whose sign-in waits in the terminal after the frame's next short status ("": none's): it ends as that program is
  *  signed in, or isn't asked for any more, or all of it is turned off. What the frame says meanwhile of the other one
@@ -196,6 +200,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   let sized: FrameMemory | null = null;
   /** whose sign-in the terminal shows now ("": nobody's) */
   let asking = "";
+  /** this browser keeps what is made in the Linux that runs; and the chats that were told it doesn't */
+  let lasts = true;
+  const toldNot = new Set<string>();
   const sizes: HTMLSelectElement = el("select"), sizeSays = el("span", { role: "status" });
   const memory = el("div", { className: "lp-mem", hidden: true }, el("label", {}, "Linux's memory ", sizes), sizeSays);
   const mb = (n: number) => `${n.toLocaleString("en-US")} MB`;
@@ -245,7 +252,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     // (until it's drawn as the panel is, only the panel's own colour shows)
     const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame, memory);
     asking = "";
-    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose); trust.hidden = !whose; drawMemory(); own.placed(); };
+    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose, lasts); trust.hidden = !whose; drawMemory(); own.placed(); };
     const seen = () => {
       clearTimeout(late);
       if (!box.classList.contains("waits")) return;
@@ -272,6 +279,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       dressed: () => { dressed = true; seen(); },
       memory: memoryChosen,
       sized: (m) => { sized = m; drawMemory(); },
+      lasts: (on) => { lasts = on; toldNot.clear(); for (const id of telling.keys()) notKept(id); },
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
       status: (s) => { progress.status(s); ran ||= / · signed in$/.test(s.short); signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
@@ -322,7 +330,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   }
   function afresh() {
     clearTimeout(late);
-    dressed = unasked = ran = false; sized = null; asking = "";
+    dressed = unasked = ran = false; sized = null; asking = ""; lasts = true;
     progress.gone();
     termBtn.title = "Linux in this tab: show the terminal";
     termBtn.setAttribute("aria-pressed", "false");
@@ -474,12 +482,24 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const TOLD = ["storage", "focus", "visibilitychange"];
   for (const e of TOLD) addEventListener(e, changed);
 
+  // (a message with the person's local time after it, one into a running turn too, which may have run for hours, by the zone
+  //  they sent it in; never a /command of Claude's, whose words it would be, nor where it would make the message too long to go)
+  const timed = (text: string, agent: AgentId, zone: string | null, room = MAX_PROMPT) => withTime(text, zone, { command: agent === "claude", room });
   // (the turns that run, each by its chat, for tell)
   const telling = new Map<string, { emit: (d: ChatDraft) => void }>();
   let told = 0;
+  /** A word of the page's own in the chat's running turn. */
+  const tell = (id: string, text: string) => {
+    const t = telling.get(id), message = `page-${++told}`;
+    if (!t) return false;
+    t.emit({ type: "message_revised", message, revision: 1 });
+    t.emit({ type: "text_delta", message, revision: 1, text });
+    return true;
+  };
+  const notKept = (id: string) => { if (!lasts && !toldNot.has(id) && tell(id, NOT_KEPT)) toldNot.add(id); };
   return {
     agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },
-    turn(prompt, emit, id) {
+    turn(prompt, emit, id, zone = zoneHere()) {
       const c = chatOf(id);
       if (!c.agent || !okChat(id)) {
         let finish!: () => void; const done = new Promise<void>((r) => (finish = r));
@@ -490,7 +510,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       //  another chat's later choice never changes it)
       putChat(id, c);
       pinPlaces(id);
-      const h = ensure();
+      const h = ensure(), agent = c.agent;
       // (begun here, not once the frame says so: with the page closed before that, the message has a turn that says it was
       //  interrupted, and Retry)
       emit({ type: "turn_started" });
@@ -502,7 +522,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       // (the conversation so far, given to an agent switched to, before the person's message: kept until the frame has
       //  taken a turn's prompt, so a turn that failed before that (its agent didn't start) and its Retry give it again)
       const preamble = typeof c.preamble === "string" && c.preamble ? c.preamble : null;
-      if (preamble) prompt = `${preamble}\n\n---\n\nThe person's new message:\n\n${prompt}`;
+      const before = preamble ? `${preamble}\n\n---\n\nThe person's new message:\n\n` : "";
+      prompt = before + timed(prompt, c.agent, zone, MAX_PROMPT - before.length);
       const accepted = (sent: boolean) => {
         progress.had(id);
         if (forgot === undefined && !preamble && !more) return;
@@ -530,16 +551,11 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const t = h.turn({ chat: id, agent: c.agent, model, effort, prompt, pictures, ...(more ? { more, still: () => d.still?.(id) ?? true } : {}) }, told, accepted);
       const mine = { emit }, over = () => { if (telling.get(id) === mine) telling.delete(id); };
       telling.set(id, mine);
+      notKept(id);
       void t.done.then(over, over);
-      return { ...t, steer: (text) => t.steer(text, d.pictures?.(text) ?? null) } as LocalTurn;
+      return { ...t, steer: (text) => t.steer(timed(text, agent, zoneHere()), d.pictures?.(text) ?? null) } as LocalTurn;
     },
-    tell(id, text) {
-      const t = telling.get(id), message = `page-${++told}`;
-      if (!t) return false;
-      t.emit({ type: "message_revised", message, revision: 1 });
-      t.emit({ type: "text_delta", message, revision: 1, text });
-      return true;
-    },
+    tell,
     choose,
     chooserFor(id) { if (id !== choosing) unchoose?.(); },
     showChat(id) {
@@ -566,6 +582,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     regrant() { host?.regrant(); },
     openTerminal,
     async leave() {
+      // (its disk can't be written: Linux stays, as with any other that can't, and nothing of it is stopped)
+      if (host && !lasts) return false;
       if (host && !(await host.leave())) return false;
       away("Linux was opened in another tab of this browser, so this turn was stopped.");
       return true;

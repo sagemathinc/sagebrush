@@ -24,6 +24,15 @@ export function zoneSaid(v: unknown): string | null {
 /** A zone that says where the person is, or null. */
 export const zoneOf = (v: unknown): string | null => zoneSaid(v) || null;
 
+/** Whether a message to Claude Code is a command of its own ("/compact"), which takes all of the message as its words: nothing
+ *  is added to it. A path isn't one ("/agenda.md lists…", "/tmp is full"). */
+export const isCommand = (s: string): boolean => /^\s*\/(?!(?:bin|boot|dev|etc|home|lib|lib64|media|mnt|opt|proc|root|run|sbin|srv|sys|tmp|usr|var)(?:\s|$))[A-Za-z][\w:-]*(?:\s|$)/.test(s);
+/** A message to an agent with that note, unless it's a command of the agent's own (`command`: the agent has such) or the note
+ *  would make it longer than it may be (`room`, in characters): then the message as it is. */
+export function withTime(text: string, zone: unknown, o: { command?: boolean; room?: number; now?: Date } = {}): string {
+  const note = o.command && isCommand(text) ? "" : timeNote(zone, o.now);
+  return text.length + note.length > (o.room ?? Infinity) ? text : text + note;
+}
 /** "The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles)", or "" with no zone known. */
 export function personTime(zone: unknown, now: Date = new Date()): string {
   const name = zoneOf(zone);
