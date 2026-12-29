@@ -966,7 +966,8 @@ async function asFile(id: string, text: string) {
     if (!put) throw new Error("its host isn't in this browser any more.");
     const path = await put("message.md", new TextEncoder().encode(whole)), at = nowId(id), have = unsentIn(at);
     // (written on meanwhile: that stays, the line after it)
-    if (have === whole) changeUnsent(at, 0, have.length, `File: \`${path}\``); else addUnsent(at, `File: \`${path}\``);
+    if (have === whole) changeUnsent(at, 0, have.length);
+    addUnsent(at, `File: \`${path}\``);
     // (the button that was pressed is gone: the keyboard is in the box again, to say more or send)
     if (state.current === at && (!document.activeElement || document.activeElement === document.body)) editor.focus();
   } catch (e) { toast(`Not attached: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
