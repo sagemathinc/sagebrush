@@ -20,8 +20,9 @@ import { UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
 import { agoNode } from "./questions";
 import { hostRecords } from "../../workspace/hostlink/hosts";
-import { SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
+import { HOST_ANSWERED, SIDE_FOLDED_KEY } from "../../workspace/hostlink/sign-out";
 import { bySideOrder, moveSection, onSideOrder, sideOrder } from "./side-order";
+import { answered } from "./answered";
 import { arranged, byActivity, byHand, onAgentOrder, orderOf, type Place, place } from "./agent-order";
 import { listedIn as inKnown, projectNames } from "../project-names";
 import { newChatMenu } from "./host-agents";
@@ -282,7 +283,9 @@ export function renderSidebar() {
   // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
   $("#new-project").hidden = !uiNext() || hosts.length > 0 || hostRecords().length > 0;
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
+  // (those with an answer the person hasn't seen; a chat not made yet has none)
+  const news = answered([...hosts.filter((h) => h.state === "on" && h.listed).flatMap((h) => h.chats.filter((c) => c.updated !== Infinity)), ...state.threads.map((t) => ({ id: t.id, running: isRunning(t) }))], fileMode || document.hidden ? "" : state.current);
+  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -460,6 +463,8 @@ export function renderSidebar() {
     // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)
     const end = Object.assign(document.createElement("span"), { className: "tend" });
     if (on ? on.running : isRunning(t)) end.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
+    // (it asks, or its last turn didn't end well: that is said already)
+    else if (news.has(t.id) && !stop && !(on ? on.waiting : asksHere(t))) { const m = Object.assign(document.createElement("span"), { className: "tnew", title: "It has answered since you were last here" }); m.setAttribute("role", "img"); m.setAttribute("aria-label", "New answer"); end.append(m); }
     a.append(end);
     a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }
@@ -601,6 +606,7 @@ export function watchSidebarPress() {
   onAgentOrder(renderSidebar);
   addEventListener("storage", (e) => {
     if (e.key === SIDE_FOLDED_KEY || e.key === null) foldedHere = undefined;
+    if (e.key === HOST_ANSWERED) renderSidebar();
   });
   new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile
@@ -627,6 +633,6 @@ export function watchSidebarPress() {
   addEventListener("pointerup", up, true);
   addEventListener("pointercancel", up, true);
   addEventListener("blur", up);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) up(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) up(); else renderSidebar(); });
   for (const t of ["pointermove", "pointerleave"]) $("#threads").addEventListener(t, overList as EventListener);
 }

@@ -308,6 +308,25 @@ try {
   const silent = await heard();
   H = startHost({ ...hostOpts, port: hostPort });
   ok("HC-told-opened", silent === "[]" && (await seen(`${told} === "lab box: connected again."`, 40000)), "its host went while another chat was shown: opening it says nothing; that it's back is said", { silent, now: await heard(), who: await ev(who) });
+
+  // ---- an answer that comes while another chat is shown: its row is marked, also after a reload, till it's opened
+  const other = async () => { await click("#new"); await until(`!!document.querySelector(".new-menu")`, 5000); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /In this browser/.test(b.textContent)).click(), true)`); await until(`!/lab box/.test(${who})`, 5000); }, mark = `document.querySelector('#threads .thread[data-thread="${id}"] .tnew')`, dot = `!!document.querySelector('#threads .thread[data-thread="${id}"] .dot')`;
+  const shownTurns = await ev(`document.querySelectorAll("#log .turn").length`);
+  await say("quick words"); await until(turns(shownTurns + 1), 15000); await sleep(300); await other(); await sleep(300);
+  ok("HC-answer-seen", !(await ev(`!!${mark}`)), "an answer that was seen leaves no mark");
+  await click(`#threads .thread[data-thread="${id}"]`); await until(turns(shownTurns + 1), 5000);
+  await say("slow words"); await until(dot, 5000); await other();
+  ok("HC-answer-new", await seen(`!!${mark}`, 15000) && !(await ev(dot)) && await ev(`getComputedStyle(${mark}.closest(".thread").querySelector(".tname")).fontWeight >= 600`), "answered while another chat was shown: marked", await ev(side));
+  await go(`${origin}/agents/?speed=20&n=new1`); await other();
+  ok("HC-answer-kept", await seen(`!!${mark}`, 15000), "a reload keeps the mark", await ev(side));
+  await click(`#threads .thread[data-thread="${id}"]`);
+  ok("HC-answer-opened", await seen(`!${mark} && ${turns(shownTurns + 2)}`, 8000), "opened: gone", await ev(side));
+  // (the page gone while it works: the answer is news as the page is back)
+  await say("slow words again"); await until(dot, 5000); await send("Page.navigate", { url: "about:blank" }); await sleep(5000);
+  await go(`${origin}/agents/?speed=20&home&n=new2`);
+  ok("HC-answer-away", await seen(`!!${mark}`, 15000), "answered while the page was closed: marked as it's back", [await ev(side), await ev(`localStorage.getItem("sb-host-answered-v1")`)]);
+  await click(`#threads .thread[data-thread="${id}"]`); await until(turns(shownTurns + 3), 8000);
+  ok("HC-answer-gone", await seen(`!${mark}`, 3000), "…and gone once it's opened");
   }
 
   // ---- Claude and Codex offered in this tab too, Codex chosen last there: its version and menus stand under this
