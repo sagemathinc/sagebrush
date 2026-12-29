@@ -263,17 +263,20 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   // ---- a chat of which only a part is loaded
   type Far = { hits: FarHit[]; starts: number[]; total: number; more: boolean };
   /** what the whole chat's search found, for a query (`got` undefined: not yet; null: it couldn't be searched) */
-  let far: { key: string; got?: Far | null } | null = null, going = 0, lost = false;
+  let far: { key: string; got?: Far | null; at?: number } | null = null, going = 0, lost = false;
   const askFar = (go: boolean) => {
     const w = query ? o.whole?.() : null, key = JSON.stringify([o.thread()?.id, query, opts]);
     if (!w) { far = null; return; }
-    if (far?.key === key) return;
-    const mine: typeof far = (far = { key });
+    // (one that couldn't be is tried again a while later, as the chat is drawn again)
+    const no = far?.key === key && far.got === null;
+    if (far?.key === key && !(no && Date.now() - far.at! > 3000)) return;
+    const mine: typeof far = (far = no ? { key, got: null, at: Date.now() } : { key });
     // (a moment later: a person still typing asks once)
     setTimeout(async () => {
       const r = far === mine ? await w.find(query, { ...opts }).catch(() => null) : null;
       if (far !== mine || bar.hidden) return;
       let total = 0;
+      mine.at = Date.now();
       mine.got = r && { hits: r.hits, more: r.more, starts: r.hits.map((h) => (total += h.n) - h.n), total };
       label();
       // (none in the part shown: the first one below it, else the last above it, as in a chat that's all here)

@@ -157,6 +157,8 @@ export type KeptChat = { thread: Thread; last: number; turnSeq: number; /** its 
 type Conv = { /** as in KeptChat; from: 0 or none: it's here from its beginning */ from?: number; events?: LogEvent[]; lead?: LogEvent[]; /** its agent's files were asked for */ files?: true; /** more of it is on its way */ up?: Promise<string | null>; named?: boolean; naming?: boolean; resting?: boolean; thread: Thread; last: number; turnSeq: number; loading: Promise<void> | null; asking?: string; again?: boolean; problem?: string; sending?: Set<string> };
 
 const EVENTS_PAGE = 500;
+/** Why a chat couldn't all be read, without saying that it couldn't. */
+export const shortOf = (problem: string) => problem.replace(/^Not all of this chat could be read: /, "");
 /** A chat that isn't here opens at its end: so many events of it at most, and about so many bytes. More of it, before
  *  that, comes a piece at a time (earlier); each about so many bytes, more where it goes fast (nextPiece). */
 const TAIL = 1000, TAIL_BYTES = 150_000;
@@ -579,6 +581,12 @@ export class HostChats {
     const c = this.convs.get(conversation);
     if (!c?.from) return Promise.resolve(null);
     return (c.up ??= (async () => {
+      // (what this host can isn't known yet, on a page just loaded: its answer to what came since says it)
+      if (!this.can.has("end") && !this.listGot) {
+        await this.catchUp(conversation);
+        if (c.problem) return shortOf(c.problem);
+        if (this.convs.get(conversation) !== c || !c.from) return null;
+      }
       const to = c.from!, r = await this.before(c, to, bytes);
       if (typeof r === "string") return r;
       // (begun anew meanwhile, or here: not these)
@@ -586,6 +594,8 @@ export class HostChats {
       return null;
     })().finally(() => { c.up = undefined; }));
   }
+  /** Its host is from before a chat's end could be asked for: it said so (one that hasn't answered yet: not known). */
+  get older(): boolean { return this.listGot > 0 && !this.can.has("end"); }
   /** Only the end of it is here. */
   isPart(conversation: string): boolean { return !!this.convs.get(conversation)?.from; }
   /** All of one: what's before is read, a piece after the other, and put there at once. Null: it's here; else why not (what

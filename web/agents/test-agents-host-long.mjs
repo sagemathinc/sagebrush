@@ -156,5 +156,24 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   go1(); delete at["chat.events"];
   const whole = await seen(`!!document.querySelector("#log") && [...document.querySelectorAll("#log .msg")].filter((m) => /^Answer \\d+:/.test(m.textContent)).length === ${TURNS}`, 30000);
   ok("LO-older-all", whole && gapless(await answers()) && stayed(x3, await places()), "…then all the rest, by itself, and nothing on the screen moves", { n: (await answers()).length, x3, y: await places() });
+
+  // ---- its host off, the page loaded again with only the chat's end kept
+  older = false;
+  await go(`${origin}/agents/?speed=64&chat=${LONG}`);
+  await until(`/Answer ${TURNS}:/.test(${log}.textContent) && !!document.querySelector("#threads .thost .conn.on")`, 15000);
+  await sleep(2000);
+  H.stop();
+  await until(`!document.querySelector("#threads .thost .conn.on")`, 10000);
+  await go(`${origin}/agents/?speed=65&chat=${LONG}`);
+  await until(`/Answer ${TURNS}:/.test(${log}.textContent)`, 12000);
+  const found = `document.querySelector(".sb-find-count").textContent`, said = {};
+  for (const [q, want] of [["aardvark", "None here"], ["capybara", "None here"], [`Answer ${TURNS}`, "1 of 1 here"]]) { await find(q); await seen(`${found} === "${want}"`, 8000); said[q] = [await ev(found), want]; }
+  ok("LO-off-find", (await answers())[0] > 100 && Object.values(said).every(([a, b]) => a === b), "its host off, find says that it looked only in what's here", said);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop = 0, true)`);
+  const line = `document.querySelector("#past-above")?.textContent`, cannot = `${line} === "Couldn't load earlier messages: lab box can't be reached now"`;
+  const told = await seen(cannot, 15000), lines = new Set();
+  for (let i = 0; i < 40; i++) { lines.add(await ev(line)); await sleep(100); }
+  ok("LO-off-up", told && lines.size === 1, "…and at the top, why what's before doesn't come", [...lines]);
   VerbTable.prototype.call = call0;
 });

@@ -54,8 +54,10 @@ export interface PastGlue {
   part(chat: string): { from: number; events: readonly LogEvent[] } | null;
   /** more of it before that, about so many bytes: null once it's here, else why not */
   earlier(chat: string, bytes: number): Promise<string | null>;
-  /** whether its host can be asked for a part of it (an older one's is read whole by itself) */
-  ends(chat: string): boolean;
+  /** whether its host is one that can't be asked for a part of it: it's read whole then, by itself */
+  older(chat: string): boolean;
+  /** …and why that doesn't go on now */
+  lacks(chat: string): string | undefined;
   /** …and as it is here */
   thread(chat: string): Thread | null;
   /** what was left out of an event, put there: null, or why not */
@@ -271,7 +273,7 @@ export function hostPast(g: PastGlue) {
     const chat = state.current, box = log(), t = drawnThread();
     if (piece.chat !== chat) piece = { chat, bytes: PIECE, row: 0 };
     // (an older host's comes by itself, all of it)
-    if (rising || t.id !== chat || !g.part(chat) || !g.ends(chat) || (stuck?.chat === chat && Date.now() - stuck.at < AGAIN)) return;
+    if (rising || t.id !== chat || !g.part(chat) || g.older(chat) || (stuck?.chat === chat && Date.now() - stuck.at < AGAIN)) return;
     if (box.scrollTop >= 2 * Math.max(1000, box.clientHeight)) { piece.row = 0; return; }
     // (what's here is still being drawn; or is shown a turn at a time, and not its first)
     if (elsewhere() || (t.entries.length && isAbove(idOf(t.entries[0])))) return;
@@ -367,7 +369,8 @@ export function hostPast(g: PastGlue) {
     if (!above) return;
     const v = shown(), box = log(), at = box.scrollTop < 40 && (v ? v.from > 0 : !elsewhere() && drawnThread().id === state.current && !!g.part(state.current));
     if (above.hidden === at) above.hidden = !at;
-    const no = v ? (v.busy.up ? undefined : v.failed?.why) : rising || stuck?.chat !== state.current ? undefined : stuck.why;
+    // (said till it has come, also while it's asked again)
+    const no = v ? (v.busy.up ? undefined : v.failed?.why) : g.older(state.current) ? g.lacks(state.current) : stuck?.chat === state.current ? stuck.why : undefined;
     const t = !at ? "" : no ? `Couldn't load earlier messages: ${no}` : "Loading earlier messages…";
     if (above.firstChild!.textContent !== t) above.firstChild!.textContent = t;
   }
@@ -389,7 +392,7 @@ export function hostPast(g: PastGlue) {
   /** For find in this chat: the whole chat, searched by its host, where not all of its words are here. */
   const whole = (): WholeChat | null => {
     const chat = state.current, left = () => !!g.thread(chat)?.entries.some((x) => x.kind === "turn" && Object.values(x.tools).some((t) => t.left));
-    const v = shown() ?? (g.ends(chat) && (g.part(chat) || left()) ? { chat } : null);
+    const v = shown() ?? (g.part(chat) || left() ? { chat } : null);
     if (!v) return null;
     return {
       at: () => (shown() ?? g.part(v.chat))?.from ?? 0,
@@ -397,6 +400,8 @@ export function hostPast(g: PastGlue) {
         const r = await g.call(v.chat, "chat.search", { conversation: v.chat, query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }), a = r.result as { hits?: unknown; more?: unknown; reading?: unknown; unread?: unknown } | undefined;
         if (!Array.isArray(a?.hits)) return null;
         const hits = a.hits.slice(0, 2000).filter((h) => typeof h?.entry === "string" && Number.isSafeInteger(h.seq) && Number.isSafeInteger(h.n) && h.n > 0 && ["text", "summary", "body"].includes(h.field));
+        // (an older host doesn't say where they are)
+        if (hits.length < Math.min(a.hits.length, 2000)) return null;
         const l = hits.map((h): FarHit => ({ seq: h.seq, entry: h.entry, field: h.field, key: typeof h.key === "string" ? h.key : "", piece: Number.isSafeInteger(h.piece) ? h.piece : 0, n: h.n }));
         found = { chat: v.chat, rows: new Map(l.map((h) => [h.seq, h])) };
         return { hits: l, more: a.more === true || !!a.reading || !!a.unread || hits.some((h) => h.more === true) };

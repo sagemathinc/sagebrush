@@ -17,7 +17,7 @@ import type { Thread, Turn } from "../../workspace/agent-chat/events";
 import { type Artifact, installOf, newThread, runningTurn, type UserEntry } from "../../workspace/agent-chat/events";
 import type { RemoteChat } from "../../workspace/agent-chat/session";
 import { chatTexts, DEFINES } from "../chat-macros";
-import { AGENT_NAMES, approvalsOf, foldEvents, HostChats, isEvent, inShort, keptList, questionsOf, stoppedOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
+import { AGENT_NAMES, approvalsOf, foldEvents, HostChats, isEvent, inShort, keptList, questionsOf, shortOf, stoppedOf, toldWords, why, type AgentKind, type ChatSummary, type Models } from "../../workspace/hostlink/host-chats";
 import { chatCache, keepOnlyHosts } from "../../workspace/hostlink/chat-cache";
 import { hostRecords, HOSTS_CHANGED, type HostRecord } from "../../workspace/hostlink/hosts";
 import { IMAGE_NAME } from "../../workspace/image-store";
@@ -129,7 +129,8 @@ const past = hostPast({
   },
   whole: (id) => endHere(id),
   part: (id) => hostOf(id)?.chats.part(id) ?? null,
-  ends: (id) => hostOf(id)?.chats.can.has("end") === true,
+  older: (id) => hostOf(id)?.chats.older === true,
+  lacks(id) { const l = hostOf(id), p = l?.chats.problem(id); return !l ? undefined : !l.link.client ? `${l.record.name} can't be reached now` : p && shortOf(p); },
   thread: (id) => hostOf(id)?.chats.thread(id) ?? null,
   async earlier(id, bytes) {
     const l = hostOf(id), no = l ? await reached(l) : "that chat is no longer here";

@@ -72,6 +72,8 @@ async function run(seed) {
     // (the browser's copy came after the chat was shown, empty)
     else if (kept) { P.seed(id, { thread: newThread(id, ""), last: 0, turnSeq: 0 }); P.adopt(id, kept); }
     // (as a page just loaded does: the chat is asked for before the list has come)
+    // (…or one goes up in what was kept before anything was asked)
+    if (kept && R.p(0.3)) await Promise.all([P.earlier(id), P.refresh()]);
     if (R.p(0.5)) await Promise.all([P.open(id), P.refresh()]); else { await P.refresh(); await P.open(id); }
     if (!kept && !old && l.last > 1100 && !P.isPart(id)) wrong.push(["read whole, to be opened"]); };
   const still = async () => { for (let i = 0; i < 5000; i++) { await P.catchUp(id); if (P.lastOf(id) === l.last && !(old && P.isPart(id))) break; await sleep(1); } for (let i = 0; i < 100 && !listed(); i++) await sleep(1); await sleep(3); };
