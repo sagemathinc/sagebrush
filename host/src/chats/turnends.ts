@@ -6,7 +6,7 @@ import { type Again, againOf } from "./goes-on.ts";
 import { type Step, stepOf, STEPS } from "./given-again.ts";
 
 /** `kind` null: it ended well. again: it was to go on by itself. */
-export type TurnEnd = { turn: string; agent?: string; at: number; kind: EndKind | null; says?: string; waits?: true; again?: Again };
+export type TurnEnd = { turn: string; agent?: string; at: number; kind: EndKind | null; says?: string; retryAt?: number; unanswered?: true; waits?: true; again?: Again };
 /** A turn's work. given: the messages its agent had, or was to have, from others: not the host's own words to go on, and
  *  not what comes to it another way (`lost`: there was such a one); steps: the last few, and how many in all; of: the
  *  turns whose work it went on with. */
@@ -19,11 +19,14 @@ const MESSAGES = 2000, TRIES = 3;
 const trim = (m: Map<string, unknown>, max: number) => { while (m.size > max) m.delete(m.keys().next().value!); };
 type Ev = { t: number; method: string; params: Record<string, unknown> };
 
+/** These can be continued explicitly even if the last try failed for a different reason. */
+export const manualKind = (kind: EndKind | null) => kind === "network" || kind === "overloaded" || kind === "limit" || kind === "credit" || kind === "unknown" || kind === "program";
+
 export class TurnEnds {
   private kinds = new Map<string, Kind>();
   /** of the turn that runs, the last one, and those whose work isn't done */
   private work = new Map<string, Work>();
-  private now: { guided?: boolean; turn: string; error?: { kind: EndKind; says: string }; waits?: true; steps: number; notices: boolean; aside: boolean; goes: boolean } | null = null;
+  private now: { progress?: boolean; guided?: boolean; turn: string; error?: { kind: EndKind; says: string; retryAt?: number }; waits?: true; steps: number; notices: boolean; aside: boolean; goes: boolean } | null = null;
   /** the turn that goes on by itself, till it does or another begins */
   private plan: TurnEnd | null = null;
   /** …as it was before the turn that runs, or ran last, took it over */
@@ -54,6 +57,11 @@ export class TurnEnds {
       // (a wake its agent isn't known to have had: its watch gives it again. An answer that wasn't read is given again here)
       if (p.state === "dropped" || p.state === "queued" || p.state === "unread" && this.kinds.get(id)?.host) { for (const w of this.work.values()) if (w.given.delete(id)) w.lost = true; }
       else if ((p.state === "started" || p.state === "delivered" || p.state === "read") && !this.kinds.get(id)?.goes) this.work.get(p.turn_id as string)?.given.add(id);
+      // The host's retry itself expired while waiting for sign-in. A newer
+      // message can still be in the queue, so there need not be a prep failure.
+      if (p.state === "dropped" && p.reason === "late" && this.kinds.get(id)?.goes) return this.lapse();
+    } else if (method === "chat.notice" && typeof p.lapsed === "string") {
+      if (p.lapsed === (this.plan ?? this.manual)?.turn) return this.lapse();
     } else if (method === "chat.stop") {
       // (for one that was to go on just now: that one has it)
       if (this.now?.goes && this.now.turn === p.turn_id) this.begins(this.now.turn);
@@ -82,7 +90,7 @@ export class TurnEnds {
       const l = Array.isArray(given) ? (given as string[]) : [];
       const all = (is: (k: Kind) => boolean) => l.length > 0 && l.every((id) => { const k = this.kinds.get(id); return !!k && is(k); });
       const aside = all((k) => k.aside), goes = !!this.plan && all((k) => k.goes);
-      // The last scheduled try failed. Only an explicit Go on takes that work up again.
+      // A new turn may take up work even after the timer has ended.
       if (!aside && this.manual && continues === this.manual.turn) this.cutShort = [this.manual];
       this.now = { turn, steps: 0, notices: all((k) => k.notices), aside, goes };
       this.work.set(turn, { given: new Set(l.filter((id) => !this.kinds.get(id)?.goes)), lost: false, steps: new Map(), n: 0, of: aside ? [] : this.cutShort.map((x) => x.turn) });
@@ -91,15 +99,25 @@ export class TurnEnds {
       if (!this.plan) this.last = null;
     } else if (ev?.type === "model_prep" && ev.step === "back") {
       // (what waited for it doesn't any more)
-      if (this.last?.turn === turn && this.last.waits) this.last = null;
+      if (this.last?.turn === turn && this.last.waits) { this.last = null; return this.lapse(); }
     } else if (this.now?.turn !== turn) return false;
-    else if (ev?.type === "tool_call_started") {
+    else if ((ev?.type === "text_delta" && ev.text) || ev?.type === "tool_call_finished") {
+      this.refused = 0; this.now.progress = true;
+      if (ev.type === "tool_call_finished") {
+        this.now.steps++;
+        const s = this.work.get(turn)!.steps.get(String(ev.call));
+        if (s) s.done = ev.status === "ok" ? "ok" : "error";
+      }
+    } else if (ev?.type === "tool_call_started") {
       const w = this.work.get(turn)!;
       w.steps.set(String(ev.call), stepOf(ev)); w.n++; trim(w.steps, STEPS);
       if (this.now.goes) this.begins(turn);
-    } else if (ev?.type === "tool_call_finished") { this.now.steps++; const s = this.work.get(turn)!.steps.get(String(ev.call)); if (s) s.done = ev.status === "ok" ? "ok" : "error"; }
-    else if (ev?.type === "model_prep" && ev.state === "failed") { this.now.waits = true; this.now.error = { kind: "program", says: String(ev.text ?? "") }; }
-    else if (ev?.type === "turn_error" && isEndKind(ev.kind)) { this.now.error = { kind: ev.kind, says: String(ev.message ?? "") }; if (ev.waits === true) this.now.waits = true; }
+    } else if (ev?.type === "model_prep" && ev.state === "failed") { this.now.waits = true; this.now.error = { kind: "program", says: String(ev.text ?? "") }; }
+    else if (ev?.type === "turn_error" && isEndKind(ev.kind)) {
+      this.now.error = { kind: ev.kind, says: String(ev.message ?? "") };
+      if (typeof ev.retryAt === "number") this.now.error.retryAt = ev.retryAt;
+      if (ev.waits === true) this.now.waits = true;
+    }
     else if (ev?.type === "turn_finished") {
       const n = this.now, kind = ev.outcome === "completed" ? null : isEndKind(ev.kind) ? ev.kind : "unknown";
       // (the host stopped, or couldn't write, before its agent had it: it's as if it never began. But not for ever)
@@ -111,6 +129,8 @@ export class TurnEnds {
       const end: TurnEnd = { turn, agent: this.program, at: t, kind, ...(says ? { says } : {}), ...(kind && kind !== "stopped" && n.waits ? { waits: true as const } : {}) };
       const again = kind ? againOf(ev.again) : undefined;
       if (again) end.again = again;
+      else if (ev.unanswered === true) end.unanswered = true;
+      if (n.error?.retryAt) end.retryAt = n.error.retryAt;
       if (!n.aside) {
         this.plan = again ? end : null;
         // A retry waiting for sign-in still depends on the earlier messages. Its own
@@ -118,8 +138,7 @@ export class TurnEnds {
         if (again) this.cutShort = [...this.cutShort, end];
         else if (!end.waits) this.cutShort = [];
         this.tries = 0;
-        const recoverable = kind === "network" || kind === "overloaded" || kind === "limit";
-        const keep = again || recoverable || end.waits || kind === "host" && this.took?.turn === turn ? this.chain(turn) : new Set();
+        const keep = again || manualKind(kind) || end.waits || kind === "host" && this.took?.turn === turn ? this.chain(turn) : new Set();
         for (const x of [...this.work.keys()]) if (!keep.has(x)) this.work.delete(x);
       } else this.work.delete(turn);
       this.now = null;
@@ -130,7 +149,7 @@ export class TurnEnds {
       if (kind === "filter") this.refused = /\bcompact/i.test(says) ? 2 : n.steps ? 1 : this.refused + 1;
       // (a turn that ended before its provider answered says nothing of that; what an unknown end says isn't known)
       else if (!kind || kind === "unknown" || n.steps) this.refused = 0;
-      if (kind === "filter") this.inRow++; else if (!kind || kind === "unknown") this.inRow = 0;
+      if (kind === "filter") this.inRow++; else if (!kind || kind === "unknown" || n.progress) this.inRow = 0;
       return true;
     }
     return false;
@@ -163,7 +182,10 @@ export class TurnEnds {
    *  something of it comes to the agent another way. */
   workOf(turn: string): { given: Set<string>; steps: Step[]; n: number; lost: boolean } {
     const all = [...this.chain(turn)].flatMap((x) => this.work.get(x) ?? []);
-    return { given: new Set(all.flatMap((w) => [...w.given])), steps: all.flatMap((w) => [...w.steps.values()]).slice(-STEPS), n: all.reduce((n, w) => n + w.n, 0), lost: all.some((w) => w.lost) };
+    // An answer to a question still open can be sent again under the same id. Its last place counts.
+    const given = new Set<string>();
+    for (const w of all) for (const id of w.given) { given.delete(id); given.add(id); }
+    return { given, steps: all.flatMap((w) => [...w.steps.values()]).slice(-STEPS), n: all.reduce((n, w) => n + w.n, 0), lost: all.some((w) => w.lost) };
   }
   /** Keep the open file of each message while its turn may still need it. */
   needed(id: string): boolean { for (const w of this.work.values()) if (w.given.has(id)) return true; return false; }
@@ -174,7 +196,7 @@ export class TurnEnds {
   /** Exhaustion ends the timer. Keep that work available to the button until another turn begins. */
   get manual(): TurnEnd | null {
     const e = this.last;
-    return e && !this.plan && (e.kind === "overloaded" || e.kind === "network" || e.kind === "limit") && this.work.has(e.turn) ? e : null;
+    return e && !e.waits && !this.plan && manualKind(e.kind) && this.work.has(e.turn) ? e : null;
   }
   get guided() { return !!this.now?.guided; }
   /** The turns cut short that nothing has gone on with yet. */

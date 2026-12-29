@@ -30,7 +30,7 @@ export function planOf(kind: EndKind, n: number, free: number | null, T = GOES_O
   if (n > T.waits.length) return null;
   if (kind === "overloaded" || kind === "network") {
     const retryAt = free ?? 0;
-    if (!Number.isFinite(retryAt) || retryAt >= 8e15) return null;
+    if (!Number.isFinite(retryAt) || retryAt > now + WEEK) return null;
     return { at: Math.max(retryAt, Math.round(now + T.waits[n - 1] * (0.8 + 0.4 * random()))), n };
   }
   if (kind !== "limit" || free === null || !Number.isFinite(free) || free > now + WEEK) return null;

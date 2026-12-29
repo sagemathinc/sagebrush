@@ -15,13 +15,13 @@ const quoted = (s: string) => s.replace(/^/gm, "> ");
  *  agent's program takes at once (Codex: 1,048,576 characters). */
 export const HAND_MAX = 600_000;
 /** A message to give again: who it's from, in words. */
-export type Given = { from: string; text: string; person: boolean };
+export type Given = { from: string; text: string; person: boolean; answer?: string };
 /** Messages given again, each whole and quoted. What's more than `max` is left out, whole messages (`out`), the oldest
  *  first and the person's last, and the text says so. */
-export function givenAgain(given: readonly Given[], max = HAND_MAX): { text: string; out: number } {
-  let l = given.map((m) => ({ person: m.person, text: `\n\n${m.from}:\n${quoted(m.text)}` })), size = l.reduce((n, m) => n + m.text.length, 0);
+export function givenAgain(given: readonly Given[], max = HAND_MAX): { text: string; out: number; answers: string[] } {
+  let l = given.map((m) => ({ person: m.person, answer: m.answer, text: `\n\n${m.from}:\n${quoted(m.text)}` })), size = l.reduce((n, m) => n + m.text.length, 0);
   const all = l.length;
   while (size > max && l.length > 1) { const x = l.find((m) => !m.person) ?? l[0]; size -= x.text.length; l = l.filter((m) => m !== x); }
   const out = all - l.length;
-  return { out, text: `${out ? `\n\n[${out} earlier message${out > 1 ? "s" : ""} of those you had been given ${out > 1 ? "aren't" : "isn't"} here, as all of them together are too long. If you don't have ${out > 1 ? "them" : "it"}, say so to the person before you do what may depend on ${out > 1 ? "them" : "it"}.]` : ""}${l.map((m) => m.text).join("")}` };
+  return { out, answers: l.flatMap((m) => m.answer ?? []), text: `${out ? `\n\n[${out} earlier message${out > 1 ? "s" : ""} of those you had been given ${out > 1 ? "aren't" : "isn't"} here, as all of them together are too long. If you don't have ${out > 1 ? "them" : "it"}, say so to the person before you do what may depend on ${out > 1 ? "them" : "it"}.]` : ""}${l.map((m) => m.text).join("")}` };
 }

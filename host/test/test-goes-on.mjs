@@ -14,13 +14,14 @@ import { writeState } from "../src/state-file.ts";
 import { startHost } from "../src/main.ts";
 import { check, tempHome, until } from "./kit.mjs";
 
-const { ok, done, part } = check("goes-on");
+const { ok, done, part } = check("goes-on", { atOnce: 4 });
 const home = tempHome(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), STUBS = new URL("./stubs/", import.meta.url).pathname;
 for (const x of ["claude", "codex"]) chmodSync(join(STUBS, x), 0o755);
 Object.assign(process.env, { STUB_LOG: join(home, "stub.log"), STUB_DOWN: join(home, "down"), STUB_OUT: join(home, "out"), CODEX_HOME: join(home, "codex"), CLAUDE_CONFIG_DIR: join(home, "claude") });
 const start = (dir, goesOn) => startHost({ dir: join(home, dir), name: "Studio", work: join(home, `${dir}-w`), port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, watches: { every: { batch: 80, tick: 100 } }, goesOn: { blocked: 50, limit: 100, ...goesOn } });
 const down = () => writeFileSync(join(home, "down"), ""), up = () => rmSync(join(home, "down"), { force: true }), open = (g) => writeFileSync(join(home, `gate-${g}`), "");
 let n = 0;
+const go = "Go on. Your last turn was cut short.";
 const agent = (H, handle, kind = "claude") => { const { id } = H.chats.create(kind, `the ${handle} chat`), r = H.messages.setAgent(id, { handle, tags: ["work"] }); if (!r.ok) throw new Error(r.why); return id; };
 const send = async (H, from, to, text, more = {}) => (await H.tools.call(from, "send_message", { to, text, ...more })).text;
 const person = (H, chat, text) => H.chats.send(chat, { id: `p${++n}`, text });
@@ -44,29 +45,425 @@ const cut = async (H, handle, text, kind) => { const c = agent(H, handle, kind);
   ok(p("limit", 1) === null && p("limit", 1, now + 3_600_000).at > now + 3_600_000 && p("limit", 1, now - 5).at > now && p("limit", 1, now + 30 * 86_400_000) === null, "a limit: once it's over, if it's known when");
   ok(againOf({ at: "x", n: 1 }) === undefined && againOf({ at: 5, n: 0 }) === undefined && againOf(null) === undefined && againOf({ at: 5, n: 1, x: 1 }).at === 5, "a plan in a log that isn't one is none");
 }
+await part("an automatic retry that needs a sign-in", async () => {
+  for (const how of ["stop", "stop-live", "replace", "restart", "update"]) {
+    const boot = () => start("out-" + how, { waits: [250] });
+    let H = boot();
+    const c = await cut(H, "verse", "write a poem");
+    writeFileSync(process.env.STUB_OUT, "");
+    await ended(H, c, 2);
+    const retry = ends(H, c)[1], before = told().length;
+    const stopped = how.startsWith("stop") && H.chats.interrupt(c, retry.turn);
+    rmSync(process.env.STUB_OUT);
+    if (how === "update") { H.chats.paused = "upgrading"; person(H, c, "instead write a limerick"); }
+    if (how !== "replace" && how !== "stop-live") { H.stop(); H = boot(); }
+    if (how.startsWith("stop")) {
+      H.chats.signedIn("claude");
+      await sleep(350);
+      ok(stopped && retry.kind === "signin" && !H.chats.isRunning(c) && ends(H, c).length === 2 && told().length === before,
+        "Stop ends the retry waiting for sign-in, " + how, ends(H, c));
+    } else {
+      if (how !== "update") person(H, c, "instead write a limerick");
+      await ended(H, c, 3);
+      const input = told()[before] ?? "";
+      ok(retry.kind === "signin" && input.includes("instead write a limerick") && !input.includes("the person hasn't written since"),
+        "the new instruction reaches the first turn after sign-in, " + how, input.slice(-450));
+    }
+    H.stop();
+  }
+});
+await part("wake-ups paused before sign-in", async () => {
+  for (const restart of [false, true]) {
+    const boot = () => start("pause-" + restart, { waits: [500] });
+    let H = boot();
+    const c = await cut(H, "garden", "count red tulips");
+    writeFileSync(process.env.STUB_OUT, ""); await ended(H, c, 2); rmSync(process.env.STUB_OUT);
+    H.watches.setPaused(true); H.chats.signedIn("claude"); await sleep(350);
+    const held = ends(H, c).length === 2 && !H.chats.isRunning(c);
+    if (restart) { H.stop(); H = boot(); await sleep(200); }
+    const still = ends(H, c).length === 2 && !H.chats.isRunning(c);
+    H.watches.setPaused(false); await until(() => ends(H, c).length === 3 && !H.chats.isRunning(c), 4000);
+    ok(held && still && ends(H, c)[2]?.outcome === "completed" && told().at(-1).includes("count red tulips"),
+      "sign-in respects paused wake-ups until resumed, restart " + restart, [held, still, ends(H, c)]);
+    H.stop();
+  }
+});
+await part("a sign-in after a day", async () => {
+  const boot = () => start("day", { waits: [500] });
+  let H = boot();
+  const c = await cut(H, "lake", "count the swans");
+  writeFileSync(process.env.STUB_OUT, ""); await ended(H, c, 2); rmSync(process.env.STUB_OUT);
+  const clock = Date.now;
+  try {
+    Date.now = () => clock() + 86_500_000;
+    H.chats.signedIn("claude");
+    const late = log(H, c).some((x) => x.method === "chat.receipt" && x.params.reason === "late");
+    H.stop(); H = boot();
+    person(H, c, "count the frogs"); await ended(H, c, 3);
+    const input = told().at(-1);
+    ok(late && input.includes("count the frogs") && !input.includes("count the swans"), "a sign-in too late leaves no earlier task to quote", input.slice(-400));
+  } finally { Date.now = clock; H.stop(); }
+});
+await part("an expired timer on the next restart", async () => {
+  const boot = () => start("twice", { waits: [500], late: 100 });
+  let H = boot();
+  const c = await cut(H, "tree", "count the maples");
+  H.stop(); await sleep(800); H = boot();
+  const expired = await until(() => !H.chats.goesOnAt(c));
+  H.stop(); H = boot();
+  person(H, c, "count the pines"); await ended(H, c, 2);
+  const input = told().at(-1);
+  ok(expired && log(H, c).filter((e) => e.params.lapsed === ends(H, c)[0].turn).length === 1 && !input.includes("count the maples") && input.includes("count the pines"), "a second restart cannot revive an expired retry", input.slice(-400));
+  H.stop();
+});
+await part("a fresh message queued while the sign-in wait expires", async () => {
+  const boot = () => start("overnight", { waits: [500] });
+  let H = boot();
+  const c = await cut(H, "overnight", "count the swans");
+  writeFileSync(process.env.STUB_OUT, ""); await ended(H, c, 2); rmSync(process.env.STUB_OUT);
+  const clock = Date.now;
+  try {
+    Date.now = () => clock() + 86_200_000;
+    H.chats.paused = "upgrading"; person(H, c, "count the frogs"); H.stop();
+    Date.now = () => clock() + 86_500_000;
+    H = boot(); await ended(H, c, 3);
+    const input = told().at(-1);
+    ok(input.includes("count the frogs") && !input.includes("count the swans"), "only the fresh message runs after an overnight update", input.slice(-400));
+  } finally { Date.now = clock; H.stop(); }
+});
+await part("nothing waiting after a failed turn that did work", async () => {
+  const H = start("worked"), c = agent(H, "garden"), clock = Date.now;
+  try {
+    person(H, c, "do:step,credit sort the seeds"); await ended(H, c, 1);
+    const first = ends(H, c)[0], worked = log(H, c).some((e) => e.params.event?.type === "tool_call_finished");
+    Date.now = () => clock() + 2 * 86_400_000;
+    person(H, c, "thanks, bye"); await ended(H, c, 2);
+    const notices = log(H, c).filter((e) => e.method === "chat.notice" && e.params.lapsed);
+    ok(worked && first.kind === "credit" && !first.again && !first.unanswered && ends(H, c)[1].outcome === "completed" && !notices.length,
+      "a new message two days after a failed turn with work has no expiry notice", { worked, first, notices });
+  } finally { Date.now = clock; H.stop(); }
+});
+await part("unanswered after all tries", async () => {
+  const boot = (dir) => start(dir, { waits: [250] });
+  let stopped;
+  for (const how of ["stop", "fresh", "agent", "late"]) {
+    let H = boot(how);
+    const c = agent(H, "chairs", "codex");
+    down(); person(H, c, "count orange chairs"); await ended(H, c, 2); up();
+    const last = ends(H, c)[1];
+    if (how === "stop") H.chats.interrupt(c, last.turn);
+    H.stop();
+    const clock = Date.now;
+    try {
+      if (how === "late") Date.now = () => clock() + GOES_ON.late + 1000;
+      H = boot(how);
+      if (how === "agent") H.chats.send(c, { id: "books", text: "sort the books", from: "friend" });
+      else person(H, c, how === "late" ? go : "sort the books");
+      await ended(H, c, 3);
+      const input = told().at(-1), completed = !last.again && ends(H, c)[2]?.outcome === "completed";
+      if (how === "stop") stopped = completed && input.includes("sort the books") && !input.includes("count orange chairs");
+      else if (how === "late") ok(completed && !input.includes("count orange chairs") && log(H, c).some((e) => e.params.lapsed === last.turn),
+        "a day after the last attempt, even Go on leaves the old request out", input.slice(-450));
+      else ok(completed && stopped && /sort the books[\s\S]*still unanswered[\s\S]*> count orange chairs/.test(input) && input.split("count orange chairs").length === 2,
+        "after the last attempt the new message comes first and the task follows once unless stopped, " + how, input.slice(-450));
+    } finally { Date.now = clock; H.stop(); }
+  }
+});
+await part("a replacement answer can itself fail", async () => {
+  const H = start("answers", { waits: [4000] }), c = agent(H, "answer", "codex");
+  H.chats.ask(c, [{ text: "Which color?" }]);
+  for (const [k, color] of ["purple", "teal"].entries()) {
+    H.chats.answer(c, "q1", { id: color, text: "reject before start " + color });
+    await ended(H, c, k + 1);
+  }
+  person(H, c, go); await ended(H, c, 3);
+  const input = told().at(-1);
+  ok(!input.includes("purple") && input.split("teal").length === 2 && !H.chats.openQuestions(c).length,
+    "only the latest answer is given after both failed", input.slice(-400));
+  H.stop();
+});
+await part("two answers sent again", async () => {
+  const H = start("resent", { waits: [60000] }), c = agent(H, "resent", "codex");
+  H.chats.ask(c, [{ text: "Which color?" }, { text: "Which shape?" }]);
+  const answer = (q, id) => H.chats.answer(c, q, { id, text: "reject before start " + id });
+  H.chats.paused = "update";
+  const sent = [answer("q1", "indigo"), answer("q2", "hexagon")];
+  H.chats.paused = null; await ended(H, c, 1);
+  sent.push(answer("q2", "hexagon")); await ended(H, c, 2);
+  sent.push(answer("q1", "indigo")); await ended(H, c, 3);
+  person(H, c, go); await ended(H, c, 4);
+  const input = told().at(-1);
+  ok(sent.join() === "queued,queued,started,started" && ends(H, c).map(e => e.outcome).join() === "error,error,error,completed"
+    && input.match(/indigo|hexagon/g)?.join() === "hexagon,indigo", "each answer once in the order last sent", [sent, ends(H, c).map(e => e.outcome), input.match(/indigo|hexagon/g)]);
+  H.stop();
+});
+await part("an omitted answer is still open", async () => {
+  const H = start("omitted", { waits: [30000] }), c = agent(H, "long", "codex");
+  H.chats.ask(c, [{ text: "Which color?" }]);
+  H.chats.answer(c, "q1", { id: "color", text: "reject before start lavender" }); await ended(H, c, 1);
+  for (let i = 0; i < 10; i++) { person(H, c, "reject before start " + i + "x".repeat(61500)); await ended(H, c, i + 2); }
+  person(H, c, go); await ended(H, c, 12);
+  ok(ends(H, c).at(-1)?.outcome === "completed" && !told().at(-1).includes("lavender") && H.chats.openQuestions(c).length === 1,
+    "a continuation that omits the answer leaves its question open", [told().at(-1)?.length, H.chats.openQuestions(c)]);
+  H.stop();
+});
+await part("an overdue retry and a message sent during an update", async () => {
+  const boot = () => start("old", { waits: [300], late: 100 });
+  let H = boot();
+  const c = await cut(H, "old", "catalogue the shells");
+  H.chats.paused = "upgrading"; person(H, c, "count the birds"); H.stop();
+  await sleep(650);
+  H = boot(); await ended(H, c, 2);
+  const input = told().at(-1);
+  ok(input.includes("count the birds") && !input.includes("catalogue the shells") && !input.includes("go on with that work"),
+    "the update queue cannot revive an overdue plan", input.slice(-500));
+  H.stop();
+});
+await part("when the final retry fails for another reason", async () => {
+  const boot = () => start("reason", { waits: [150, 150, 150, 150, 800] });
+  let H = boot();
+  const c = agent(H, "reason", "codex");
+  // Fail before accepting any work. On restart a real stand-in takes the next request.
+  let attempts = 0;
+  H.chats.driver("codex").turn = (_chat, id, _prompt, emit, _account, _make, hands) => {
+    emit({ type: "turn_started" }); hands(_prompt);
+    emit({ type: "turn_error", kind: ++attempts === 6 ? "credit" : "overloaded", message: "refused" });
+    emit({ type: "turn_finished", outcome: "error" });
+    return { id, done: Promise.resolve("error"), ended: true };
+  };
+  person(H, c, "count blue chairs"); await ended(H, c, 6);
+  H.stop(); H = boot(); person(H, c, go); await ended(H, c, 7);
+  ok(ends(H, c)[5]?.kind === "credit" && ends(H, c)[6]?.outcome === "completed" && told().at(-1).split("count blue chairs").length === 2,
+    "Go on carries the task after the fifth failure changes to credit", [ends(H, c)[5], told().at(-1).slice(-250)]);
+  H.stop();
+});
+await part("a file beside a turn with no known reset", async () => {
+  const H = start("file"), c = agent(H, "file", "codex");
+  H.chats.send(c, { id: "file", text: "do:step,limit outline this", context: { open: [{ address: "studio:~/outline.md", shown: true }] } });
+  await ended(H, c, 1); person(H, c, go); await ended(H, c, 2);
+  ok(!ends(H, c)[0]?.again && told().at(-1).split("outline.md").length === 2, "manual continuation keeps the file shown with the task", told().at(-1).slice(-350));
+  H.stop();
+});
+await part("the first open-model request after a provider failure", async () => {
+  process.env.SB_OPENMODEL_RETRY_MS = "10";
+  const { createServer } = await import("node:http");
+  const task = "Summarize the walrus report", follow = "and write it in French", requests = [];
+  let status, seconds;
+  const server = createServer(async (req, res) => {
+    if (!req.url.endsWith("/chat/completions")) return res.end('{"data":[]}');
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push(JSON.stringify(JSON.parse(body).messages));
+    if (status === 0) return res.destroy();
+    if (status !== 200) {
+      const message = status === 429 ? "Rate limit exceeded" : status === 402 ? "Insufficient credits" : status === 403 ? "blocked by content filter" : "busy";
+      if (seconds) res.setHeader("Retry-After", String(seconds));
+      return res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify({ error: { message } }));
+    }
+    const data = (delta, finish_reason) => "data: " + JSON.stringify({ id: "c1", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta, finish_reason }] }) + "\n\n";
+    res.writeHead(200, { "Content-Type": "text/event-stream" }).end(data({ role: "assistant", content: "Bien." }, null) + data({}, "stop") + "data: [DONE]\n\n");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const boot = () => startHost({ dir: join(home, "first"), name: "Studio", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: "http://127.0.0.1:" + server.address().port + "/api/v1" }, goesOn: { waits: [600_000] }, log: () => {} });
+  let H = boot();
+  try {
+    const add = (model) => H.models.add({ provider: "openrouter", model, name: model, key: "sk-or-v1-0123456789abcdef0123456789abcdef" }).id;
+    const paid = add("x/first"), free = add("x/first:free");
+    for (const [code, delay, kind, model = paid] of [
+      [429, 0, "limit"], [429, 120, "limit"], [503, 9 * 86_400, "overloaded"],
+      [503, 120, "overloaded"], [500, 0, "overloaded"], [529, 0, "overloaded"],
+      [429, 120, "overloaded", free], [402, 0, "credit"], [400, 0, "unknown"], [0, 0, "network"],
+    ]) for (const restart of [false, true]) for (const stop of [false, true]) {
+      const noPlan = kind === "limit" || delay > 7 * 86_400;
+      if (stop && !noPlan) continue;
+      const label = [code || "network", delay, model === free ? "free" : "paid", restart ? "restart" : "live", stop ? "Stop" : "follow-up"].join(" ");
+      const c = H.chats.create("open", label).id; H.chats.set(c, { model });
+      status = code; seconds = delay; requests.length = 0;
+      person(H, c, task); await ended(H, c, 1);
+      const first = ends(H, c)[0], sent = requests[0]?.includes(task);
+      const cancelled = stop && H.chats.interrupt(c, first.turn);
+      if (restart) { H.stop(); H = boot(); }
+      status = 200; requests.length = 0;
+      person(H, c, follow); await ended(H, c, 2);
+      const input = requests[0] ?? "";
+      ok(sent && first.kind === kind && (!noPlan || !first.again && first.unanswered === true) && (!stop || cancelled) && ends(H, c)[1].outcome === "completed" &&
+        requests.length === 1 && input.split(follow).length === 2 && input.split(task).length === (stop ? 1 : 2),
+        "HTTP first request " + label, { first, sent, cancelled, calls: requests.length, input: input.slice(-360) });
+    }
+    for (const restart of [false, true]) for (const stop of [false, true]) for (const wakes of [1, 2]) {
+      const c = H.chats.create("open", "watch").id; H.chats.set(c, { model: paid });
+      status = 429; seconds = 0;
+      person(H, c, task); await ended(H, c, 1);
+      const first = ends(H, c)[0], cancelled = stop && H.chats.interrupt(c, first.turn);
+      if (restart) { H.stop(); H = boot(); }
+      status = 200; requests.length = 0;
+      for (let i = 1; i <= wakes; i++) {
+        if (H.chats.wake(c, { id: "watch" + i, text: "[watch] tide " + i }) !== true) break;
+        await ended(H, c, i + 1);
+      }
+      if (restart) { H.stop(); H = boot(); }
+      person(H, c, follow); await ended(H, c, wakes + 2);
+      ok(first.kind === "limit" && !first.again && (!stop || cancelled) && requests.length === wakes + 1 &&
+        requests.every((input, i) => input.split(task).length === (stop ? 1 : 2) && input.includes(i < wakes ? "[watch] tide " + (i + 1) : follow)),
+        "HTTP 429 then " + wakes + " wake(s), restart " + restart + ", Stop " + stop, requests.map((s) => s.slice(-300)));
+    }
+    // Only Claude treats /compact as a command. Check what an open model
+    // actually receives, including when the wake itself is refused.
+    for (const between of ["refused wake", "/compact", "agent"]) {
+      const c = H.chats.create("open", between).id; H.chats.set(c, { model: paid });
+      status = 429; seconds = 0;
+      person(H, c, task); await ended(H, c, 1);
+      requests.length = 0;
+      if (between === "refused wake") H.chats.wake(c, { id: "watch", text: "[watch] tide" });
+      else {
+        status = 200;
+        if (between === "agent") H.chats.send(c, { id: "other", text: "check the tide", from: "friend" });
+        else person(H, c, between);
+      }
+      await ended(H, c, 2);
+      const middle = ends(H, c)[1], attempts = requests.length;
+      status = 200; person(H, c, follow); await ended(H, c, 3);
+      ok((between === "refused wake" ? middle.kind === "limit" : middle.outcome === "completed") &&
+        attempts > 0 && requests.length === attempts + 1 && requests.every((input) => input.split(task).length === 2) && requests.at(-1).includes(follow),
+        "HTTP 429 then " + between + " then follow-up", requests.map((s) => s.slice(-300)));
+    }
+    for (const code of [400, 402, 503]) {
+      const c = H.chats.create("open", "retry").id; H.chats.set(c, { model: paid });
+      status = code; seconds = 0;
+      person(H, c, task); await ended(H, c, 1);
+      const plan = H.chats.goesOnAt(c);
+      status = code === 503 ? 403 : 200; requests.length = 0;
+      if (plan) {
+        const clock = Date.now;
+        try { Date.now = () => plan.at; H.chats.goesOnNow(c); } finally { Date.now = clock; }
+      } else person(H, c, go);
+      await ended(H, c, 2);
+      const retry = ends(H, c)[1];
+      H.stop(); H = boot(); status = 200;
+      person(H, c, follow); await ended(H, c, 3);
+      ok((code === 503 ? plan && retry.kind === "filter" : !plan && retry.outcome === "completed") &&
+        requests.length === 2 && requests.every((input) => input.split(task).length === 2) && requests[1].includes(follow),
+        code === 503 ? "HTTP request after the filter refused an automatic retry" : "HTTP request after Go on for " + code,
+        { retry, inputs: requests.map((s) => s.slice(-300)) });
+    }
+    H.chats.o.works = () => true; // The synthetic peer stays linked through the deadline.
+    for (const how of ["dismissed", "expired"]) {
+      const c = H.chats.create("open", how).id; H.chats.set(c, { model: paid });
+      status = 429; seconds = 0; requests.length = 0;
+      const clock = Date.now;
+      if (how === "dismissed") {
+        H.chats.ask(c, [{ text: "Which report?" }]);
+        H.chats.answer(c, "q1", { id: "report", text: task });
+      } else H.chats.send(c, { id: "ap-report", text: task, from: "friend@elsewhere", away: { host: "elsewhere", until: clock() + 60_000 } });
+      await ended(H, c, 1);
+      if (how === "dismissed") H.chats.dismiss(c, "q1");
+      const sent = requests[0]?.includes(task);
+      status = 200; requests.length = 0;
+      try {
+        Date.now = () => clock() + 120_000;
+        H.chats.wake(c, { id: "watch", text: "[watch] tide" }); await ended(H, c, 2);
+      } finally { Date.now = clock; }
+      ok(sent && requests.length === 1 && !requests[0].includes(task), "HTTP wake leaves out a request that was " + how, { sent, input: requests[0]?.slice(-300) });
+    }
+    // Lose the last log write all the way through shutdown. The session is
+    // now the only place the next turn can find the original request.
+    const c = H.chats.create("open", "unwritten").id; H.chats.set(c, { model: paid });
+    const l = H.chats.get(c), append = l.append;
+    let failed = false;
+    l.append = (m, p, ...rest) => {
+      if (p.event?.type === "turn_finished") { failed = true; throw new Error("disk full"); }
+      return append.call(l, m, p, ...rest);
+    };
+    status = 429; seconds = 120;
+    person(H, c, task); await until(() => failed && !H.chats.isRunning(c), 15_000);
+    H.stop();
+    const saved = readFileSync(join(home, "first", "chats", c, "agent", "openmodel-session.json"), "utf8");
+    H = boot(); status = 200; requests.length = 0;
+    person(H, c, follow); await ended(H, c, 2);
+    const input = requests[0] ?? "";
+    ok(failed && saved.includes(task) && input.split(task).length === 2 && input.includes(follow),
+      "a failed write of the turn end leaves the first request in the session and the next HTTP request", input.slice(-350));
+  } finally { H.stop(); server.close(); }
+});
+await part("the provider's copy of an unanswered request", async () => {
+  const { Chats } = await import("../src/chats/chats.ts"), resume = Chats.prototype.resume;
+  Chats.prototype.resume = function () { this.o.works = () => true; return resume.call(this); };
+  const requests = [];
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(req) {
+    if (!req.url.endsWith("/chat/completions")) return Response.json({ data: [] });
+    requests.push(JSON.stringify((await req.json()).messages));
+    return Response.json({ error: { message: "busy" } }, { status: 503, headers: { "Retry-After": "120" } });
+  } });
+  const boot = () => startHost({ dir: join(home, "history"), name: "Studio", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: "http://127.0.0.1:" + server.port + "/api/v1" }, log: () => {} });
+  let H = boot();
+  try {
+    const model = H.models.add({ provider: "openrouter", model: "x/busy", name: "Busy", key: "sk-or-v1-0123456789abcdef0123456789abcdef" });
+    for (const how of ["automatic", "overdue"]) {
+      const c = H.chats.create("open", how).id; H.chats.set(c, { model: model.id });
+      person(H, c, "orange"); await ended(H, c, 1);
+      if (how === "automatic") {
+        H.chats.ask(c, [{ text: "Which fruit?" }]);
+        H.chats.answer(c, "q1", { id: "fruit", text: "watermelon" }); await ended(H, c, 2);
+        H.chats.dismiss(c, "q1");
+      }
+      const clock = Date.now, at = H.chats.goesOnAt(c).at;
+      try {
+        Date.now = () => at + (how === "overdue" ? GOES_ON.late + 1 : 0);
+        if (how === "automatic") H.chats.goesOnNow(c);
+        else person(H, c, "peach");
+      } finally { Date.now = clock; }
+      await ended(H, c, how === "automatic" ? 3 : 2);
+      const input = requests.at(-1) ?? "";
+      ok(how === "automatic" ? !input.includes("watermelon") && input.split("orange").length === 2 : !input.includes("orange") && input.includes("peach"),
+        "only current instructions reach the HTTP request, " + how, input.slice(-450));
+    }
+    for (const how of ["expired", "dismissed", "replaced"]) {
+      const c = H.chats.create("open", how).id; H.chats.set(c, { model: model.id });
+      if (how === "expired") H.chats.send(c, { id: "ap-fruit", text: "watermelon", from: "friend@elsewhere", away: { host: "elsewhere", until: Date.now() + 1000 } });
+      else {
+        H.chats.ask(c, [{ text: "Which fruit?" }]);
+        H.chats.answer(c, "q1", { id: "fruit", text: "watermelon" });
+      }
+      await ended(H, c, 1);
+      const first = requests.at(-1)?.includes("watermelon");
+      if (how === "expired") { H.stop(); await sleep(1100); H = boot(); }
+      if (how === "dismissed") H.chats.dismiss(c, "q1");
+      if (how === "replaced") H.chats.answer(c, "q1", { id: "other", text: "orange" });
+      else person(H, c, "orange");
+      await ended(H, c, 2);
+      const input = requests.at(-1) ?? "";
+      ok(first && input.includes("orange") && !input.includes("watermelon"), "the HTTP history leaves out work that was " + how, input.slice(-500));
+    }
+  } finally { H.stop(); server.stop(true); }
+});
+await part("limits on provider waits", async () => {
+  ok(["overloaded", "network"].every((k) => !planOf(k, 1, Date.now() + 8 * 86_400_000)), "an excessive provider wait leaves the decision to the person");
+});
 await part("the credit codes", async () => {
   for (const code of ["credit", "credit_busy"]) {
     const words = "OpenRouter says: This request requires more credits, or fewer max_tokens.";
     ok(openEnd(code, words) === "credit" && hereEnd(code, words) === "credit", "credit reason kept for " + code);
   }
 });
-const go = "Go on. Your last turn was cut short.";
 await part("a forwarded message expires before its retry", async () => {
   // Keep the peer linked from the instant each host starts, including queue recovery.
   const { Chats } = await import("../src/chats/chats.ts"), resume = Chats.prototype.resume;
   Chats.prototype.resume = function () { this.o.works = () => true; return resume.call(this); };
-  const boot = () => start("away", { waits: [2500] });
+  // Even with the 20% variation the retry waits at least seven seconds.
+  const boot = () => start("away", { waits: [7000 / 0.8] });
   let H = boot();
   const c = agent(H, "away"), id = "ap-timed";
   H.chats.paused = "upgrading";
-  H.chats.send(c, { id, text: "read the blue envelope", from: "friend@elsewhere", away: { host: "elsewhere", until: Date.now() + 1800 } });
+  H.chats.send(c, { id, text: "read the blue envelope", from: "friend@elsewhere", away: { host: "elsewhere", until: Date.now() + 6000 } });
   H.stop(); down(); H = boot(); await ended(H, c, 1); H.stop(); up();
   if (!ends(H, c).length) throw new Error(JSON.stringify(log(H, c).map(e => e.params)));
   const before = told().length;
   H = boot();
-  await until(() => !H.chats.goesOnAt(c) && !H.chats.isRunning(c), 5000);
+  await until(() => !H.chats.goesOnAt(c) && !H.chats.isRunning(c), 16000);
   const receipt = log(H, c).filter((e) => e.method === "chat.receipt" && e.params.id === id).at(-1)?.params;
   ok(ends(H, c)[0]?.again && receipt?.reason === "late" && told().length === before, "a retry after two restarts drops expired work before dispatch", [ends(H, c), receipt]);
+  H.stop(); H = boot();
+  ok(!H.chats.goesOnAt(c), "a start after the last message expired finds no retry", H.chats.goesOnAt(c));
   H.stop();
 });
 await part("a new message carries a task", async () => {
@@ -133,6 +530,11 @@ await part("recoverable after progress", async () => {
   const H = start("stuck", { waits: [5000] }), c = agent(H, "steps", "codex"), d = agent(H, "shorten", "codex");
   for (const [i, action] of ["filter", "filter", "step,overloaded"].entries()) { person(H, c, "do:" + action); await ended(H, c, i + 1); }
   ok(ends(H, c)[2]?.again?.n === 1, "a completed step clears the earlier refusals before planning", ends(H, c));
+  ok(!row(H, c).stopped?.twice, "a completed step clears the repeated refusal mark");
+  const stream = agent(H, "stream");
+  for (const [i, action] of ["filter", "filter", "say-20,overloaded"].entries()) { person(H, stream, "do:" + action); await ended(H, stream, i + 1); }
+  const progressed = row(H, stream).stopped;
+  ok(progressed?.again && !progressed.stuck && !progressed.twice, "a streamed answer clears both refusal marks before planning", progressed);
   const switched = agent(H, "switched", "codex");
   for (const k of [1, 2]) { person(H, switched, "do:filter"); await ended(H, switched, k); }
   H.chats.set(switched, { agent: "claude" });
@@ -171,11 +573,12 @@ await part("guidance read during retry", async () => {
   H.stop();
 });
 await part("Retry-After on a turn that will continue", async () => {
-  let status = 503, at = 0;
+  process.env.SB_OPENMODEL_RETRY_MS = "10"; // Short in-turn waits for a response without Retry-After.
+  let status = 503, at = 0, seconds = 120;
   const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch(req) {
     if (!req.url.endsWith("/chat/completions")) return Response.json({ data: [] });
     at = Date.now();
-    return Response.json({ error: { message: status === 503 ? "busy" : "Rate limit exceeded" } }, { status, headers: { "Retry-After": "120" } });
+    return Response.json({ error: { message: status === 503 ? "busy" : "Rate limit exceeded" } }, { status, headers: seconds ? { "Retry-After": String(seconds) } : {} });
   } });
   const H = startHost({ dir: join(home, "http"), name: "Studio", home, work: join(home, "work"), port: 0, origins: [], site: "https://sagebrush.space/", given: {}, openModels: { openRouterBase: "http://127.0.0.1:" + server.port + "/api/v1" }, log: () => {} });
   try {
@@ -185,6 +588,17 @@ await part("Retry-After on a turn that will continue", async () => {
       const c = H.chats.create("open", "busy").id; H.chats.set(c, { model: model.id });
       person(H, c, "hello"); await ended(H, c, 1);
       ok(at && H.chats.goesOnAt(c)?.at >= at + 120000, "HTTP " + status + " keeps the requested delay across turns", [at, ends(H, c)]);
+    }
+    status = 503;
+    for (const later of [120, 0]) {
+      seconds = 600;
+      const model = H.models.add({ provider: "openrouter", model: "x/again" + later, name: "Again " + later, key: "sk-or-v1-0123456789abcdef0123456789abcdef" });
+      const c = H.chats.create("open", "later").id; H.chats.set(c, { model: model.id });
+      person(H, c, "first"); await ended(H, c, 1);
+      const deadline = H.chats.goesOnAt(c)?.at;
+      seconds = later;
+      person(H, c, "second"); await ended(H, c, 2);
+      ok(ends(H, c).length === 2 && deadline && H.chats.goesOnAt(c)?.at >= deadline, "a later 503 cannot shorten Retry-After, second wait " + later, ends(H, c));
     }
   } finally { H.stop(); server.stop(true); }
 });

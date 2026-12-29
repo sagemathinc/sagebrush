@@ -1040,7 +1040,11 @@ export class HostChats {
           if (u.mode === "queued" || (u.mode === "steer" && u.receipt === "queued")) { u.mode = "sent"; delete u.receipt; delete u.receipt_reason; }
           // (tried again, after a turn that failed: both are its)
           if (typeof p.turn_id === "string") { if (u.ran && u.ran !== p.turn_id) (u.tried ??= []).push(u.ran); u.ran = p.turn_id; }
-        } else if (p.state === "dropped") dropped(t, u); // (Stop dropped it before it ran: the host says which, each one)
+        } else if (p.state === "dropped") {
+          dropped(t, u);
+          // The program refused this turn before sign-in. Stop took its message back.
+          if (u.mode === "note" && u.ran && t.entries.some((x) => x.kind === "turn" && x.turn_id === u.ran && x.cut?.by === "person" && x.error?.waits)) u.receipt_reason = "stopped";
+        }
         break;
       }
       // (its agent knows nothing of what's above)

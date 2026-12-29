@@ -459,6 +459,7 @@ export function startHost(o: HostOptions) {
       transport?.notify("sensor.changed", {});
       if (watches && pausedWakes !== watches.isPaused()) {
         pausedWakes = watches.isPaused();
+        if (!pausedWakes) ch.goSigned();
         transport?.notify("chat.list", { chats: ch.list() });
       }
     } });
