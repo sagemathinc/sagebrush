@@ -732,7 +732,7 @@ def _converted(a, b):
     if not _tower(a) or a._num.parent()._symbolic or type(b).__name__ not in _MEET and type(b).__name__ != "PolynomialInexact":
         return None
     from _sage_frac_more import _merge_names
-    from _sage_mpoly import _is_fraction, _name_order, _own_names, _ring_kind, _univariate_ring
+    from _sage_mpoly import _is_fraction, _kind, _name_order, _own_names, _ring_kind, _univariate_ring
     from _sage_tower import ring as ring_over
     T = a._num.parent()
     A, names = T._inner, (*T._inner.variable_names(), T._name)
@@ -741,6 +741,9 @@ def _converted(a, b):
     if b.parent().characteristic() != T.characteristic() or len(place) < len(names):
         return None
     q = getattr(b, "_num", b)
+    kinds = [_kind(k) for k in (B, _numbers_of(b))]
+    if any(k in ("RIF", "CIF") for k in kinds) and any(k in ("real", "complex") for k in kinds):
+        return None  # (an interval is no number of RR, nor the other way round; by the rings, a 0 too)
     own = _name_order(q)
     if (not set(own) <= place.keys() and [n for n in own if n in place] == [n for n in names if n in own] and _merge_names(names, own) is None
             and not _sys.modules["_parents"]._over_symbols(b.parent())):

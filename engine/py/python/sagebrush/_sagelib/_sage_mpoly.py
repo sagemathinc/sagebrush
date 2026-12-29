@@ -1164,6 +1164,8 @@ def _base_coerces(S, B):
         return False
     if ks in ("real", "complex", "float") and kb in ("QQ", "nf"):
         return False
+    if ks in ("real", "complex") and _kind(B) == "RIF" or kb in ("real", "complex") and _kind(S) == "RIF":
+        return False  # (an interval is no number, nor the other way round)
     if _nested(B):
         return _nested_base(B, S) == B
     # (AA and QQbar know their maps, and the other fields theirs from them; real and complex fields each other's)
@@ -1213,7 +1215,7 @@ def _coerces_into(S, R):
         # (itself perhaps polynomial) takes S
         if _nested(B):
             return _base_coerces(S, B)
-        if _ring_kind(B) is None and type(B).__name__ not in _ALGEBRAIC:
+        if _kind(B) in (None, "adic"):
             raise NotImplementedError("whether %s coerces into %s is not known in sagebrush yet" % (S, R))
         return False
     return _base_coerces(S.base_ring(), B)

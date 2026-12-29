@@ -110,3 +110,18 @@ for A in RR, CC, R100:
     x, y = A['z']['x'].gen(), QQ['x,z']['y'].gen()
     for g in (lambda: 1/x + 0/y), (lambda: 0/y - 1/x), (lambda: 1/x - 0/y): show(lambda: field(g()))
 print('.')
+# an interval is no real number: a fraction or polynomial over RIF and one over a real or complex field have no common ring, and neither has an interval beside the latter
+def refused(g):
+    try: return str(g())
+    except TypeError: return '-'
+for l, J in ('RIF', RIF), ('RI20', RealIntervalField(20)):
+    v = J['x','y']['z'].gen(); c = v.parent()(J(1, 2))*v
+    for k, A in ('R20', R20), *K:
+        if k == 'QQ' or l == 'RI20' and k not in ('R20', 'CC'): continue
+        for two in 'x,y', 'x', 'y,x':
+            a = A[two]['z'].gen(); print(l, k, two, end=' : ')
+            for i in 1/c, 0/v, c, J(1, 2):
+                for r in 1/a, 0/a, a, A(1/3)*a/(a + 1):
+                    if i is c and r is a or i.parent() is J and r is a: continue
+                    print(*[refused(g) for g in (lambda: i + r, lambda: r + i, lambda: i - r, lambda: r - i, lambda: i*r, lambda: r*i, lambda: i/(r + 1), lambda: r/i, lambda: i == r, lambda: r == i)], end=' | ')
+            print('.')

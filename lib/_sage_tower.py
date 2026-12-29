@@ -691,6 +691,8 @@ class _TowerPolynomial:
             if getattr(other, "_ring", None) is A and not R._field and R._name not in A.variable_names():
                 return self, _TowerPolynomial(R, [other])
             P = None if type(other) is int else _multi._number_parent(other)
+            if type(other).__name__ == "RealIntervalElement" and op != "//" and _multi._ring_kind(A.base_ring()) in ("real", "complex"):
+                raise TypeError("no arithmetic of %r with %r" % (R, other.parent()))  # (R(other) is the middle of the interval)
             if _multi._ring_kind(P) in ("real", "complex") and op == "//" and P is not None:
                 pass  # (the quotient is in this ring, as in Sage: x//0.1 is 10*x)
             elif _multi._ring_kind(P) in ("real", "complex", "mod", "ff") and op != "==":
