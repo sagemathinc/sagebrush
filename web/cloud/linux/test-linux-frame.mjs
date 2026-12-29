@@ -231,6 +231,8 @@ export async function createKernel(opts) {
       if (s.includes("-print -quit")) { F.looks = (F.looks ?? 0) + 1; if (globalThis.__noLook) throw new Error("no answer"); return { exitCode: 0, stdout: globalThis.__onDisk ?? "", stderr: "" }; }
       if (s.includes("nr_dirty")) { (F.savers ??= []).push(o.user ?? "user"); return new Promise(() => {}); }
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
+      // (Claude Code not there yet)
+      if (globalThis.__newClaude && s.includes("test -x ~/.local/share/claude")) return { exitCode: 1, stdout: "", stderr: "" };
       if (/claude --version|\.local\/bin\/claude --version/.test(s)) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
       if (s.includes("its()")) {
         if (globalThis.__forgetFails) return { exitCode: 3, stdout: "", stderr: "still there" };
@@ -264,6 +266,18 @@ export async function createKernel(opts) {
       if (o?.pty === false && cmd === "bash" && String(args[1]).includes("app-server")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeCodex(o.env.SB_CHAT); }
       const rec = { cmd: String(args[1] ?? ""), killed: false };
       F.ptys.push(rec);
+      // (Claude Code's own sign-in: a link for this login alone, and a code that fits it only)
+      if (rec.cmd === "claude auth login --claudeai") {
+        const { s: output, c } = stream(), state = rec.state = "login-" + F.ptys.length + "-0123456789", say = (t) => c.enqueue(enc.encode(t));
+        const u = globalThis.__link ?? "https://claude.ai/oauth/authorize?code=true&state=" + state;
+        say("Opening browser to sign in…\n"); setTimeout(() => say("If the browser didn't open, visit:\n\x1b]8;;" + u + "\x07" + u + "\x1b]8;;\x07\nPaste code here if prompted > "), 50);
+        return held("pty", { output, async write(b) {
+          rec.got = (rec.got ?? "") + (typeof b === "string" ? b : dec.decode(b)); say(rec.got);
+          if (!rec.got.endsWith("\r")) return;
+          if (rec.got === "code-0123456789#" + state + "\r") globalThis.__signedOut = globalThis.__signedOut.filter((x) => x !== "claude"); else say("Couldn't log in: That code wasn't accepted.");
+          c.close();
+        }, resize() {}, kill() { rec.killed = true; } });
+      }
       return held("pty", { output: new ReadableStream(), async write() {}, resize() {}, kill() { rec.killed = true; } });
     },
     async addCommand(name, h) { if (globalThis.__noCommand) throw new Error("no room for a command"); commands.set(name, h); },
@@ -784,6 +798,89 @@ try {
     ok(await until(async () => (await ptysOf(first)).length === 2, 5000), `  ...a retry in the stopped ${first} chat: its sign-in in the terminal again`);
     await evalIn(X, "globalThis.__signedOut = []; true");
     ok(await until(() => finished(82, "completed"), 10000), `  ...${first} signed in: the retry runs`);
+  }
+
+  // ---- on a touch screen: Claude Code's sign-in is a card, its link and a field for the code
+  {
+    /** A page with the frame ready, on a touch screen; `fresh`: Claude Code isn't installed yet. */
+    const phone = async (before = "") => {
+      contexts.clear();
+      await send("Page.navigate", { url: APP + "/agents/" });
+      await until(() => ev("__h.hello.length > 0"));
+      const X = await frameOf("/linux/frame");
+      await evalIn(X, `(() => { const mm = matchMedia.bind(globalThis); globalThis.matchMedia = (q) => (q === "(pointer: coarse)" ? { matches: true } : mm(q)); globalThis.__signedOut = ["claude", "codex"]; ${before}; return true; })()`);
+      await ev("__h.connect()");
+      await until(() => ev("__h.log.some((m) => m.ready)"));
+      const C = "document.querySelector('#signin')";
+      return {
+        X, C, js: (e) => evalIn(X, e), words: () => evalIn(X, `${C}?.querySelector("p").textContent ?? null`),
+        live: () => until(() => evalIn(X, `!!${C}?.querySelector("a").href && !${C}.querySelector("textarea").disabled`), 10000),
+        logins: () => evalIn(X, `JSON.stringify((globalThis.__fake?.ptys ?? []).filter((p) => p.cmd.startsWith("claude auth login")))`).then(JSON.parse),
+        paste: (t) => evalIn(X, `(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(t)}); ${C}.querySelector("textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`),
+      };
+    };
+    const code = (l) => `code-0123456789#${l.state}`;
+    let p = await phone("sessionStorage.removeItem('lf-signing-in')");
+    await turn(850, "s1", "", "hello");
+    ok(await p.live() && await p.js(`(() => { const a = ${p.C}.querySelector("a"); return a.href.startsWith("https://claude.ai/oauth/authorize?") && a.target === "_blank" && a.relList.contains("noopener") && !(globalThis.__fake.ptys.some((x) => x.cmd.startsWith("claude;"))); })()`), "a touch screen, Claude Code not signed in: a card with its link, in a tab of its own, and no terminal to sign in at");
+    ok(await p.js("__fake.stops ?? 0") === 0, "  ...it was installed before: Linux runs on");
+    await p.paste("hello there");
+    ok(/doesn't look like claude\.ai's code/.test(await p.words()) && !(await p.logins())[0].got, "  ...something else pasted: said, and not given to it");
+    await p.paste("code-0123456789#not-of-this-login");
+    ok(await until(async () => (await p.logins()).length === 2) && await p.live() && /^That code didn't fit/.test(await p.words()), "  ...a code that isn't this login's: said, with a new link at once", await p.words());
+    await p.paste(` ${code((await p.logins())[0])}\r\n`);
+    ok(await until(async () => (await p.logins()).length === 3) && await p.live() && /^That code didn't fit/.test(await p.words()), "  ...nor does one from an earlier link fit", await p.words());
+    const l3 = (await p.logins())[2];
+    await p.paste(` ${code(l3)}\r\n`);
+    ok(await until(() => finished(850, "completed")) && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`), "  ...its own, with a space and a new line around it: signed in, the card gone, and the turn runs");
+    ok((await p.logins())[2].got === `${code(l3)}\r` && !(await p.js(`(globalThis.__wrote ?? "") + JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage })`)).includes("code-0123456789") && !(await ev("JSON.stringify(__h.log)")).includes("code-0123456789"), "  ...the code went to that login alone: not in the terminal, not kept, not told to the page");
+
+    // (the page dropped while claude.ai is in front: loaded again, and Linux's window asked for, as the page does then)
+    p = await phone();
+    await turn(851, "s1", "", "hello");
+    await p.live();
+    const old = await p.js(`${p.C}.querySelector("a").href`);
+    p = await phone();
+    await ev("(__h.port.postMessage({ terminal: {} }), true)");
+    ok(await p.live() && /loaded again/.test(await p.words()) && !!old, "the page loaded again in the middle of it: the card opens again by itself, says so, and has a link of its own", await p.words());
+    await sleep(2500);
+    ok(await p.js(`!!${p.C}`), "  ...and stays, though no turn waits for it");
+    await p.paste(code((await p.logins())[0]));
+    ok(await until(() => ev(`__h.log.some((m) => / · signed in$/.test(m.status?.short ?? ""))`)) && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`), "  ...signed in there: said to the page, the card gone");
+    p = await phone();
+    await ev("(__h.port.postMessage({ terminal: {} }), true)");
+    await until(() => p.js("(globalThis.__fake?.ptys ?? []).length > 0")); await sleep(300);
+    ok(await p.js(`!${p.C}`) && (await p.logins()).length === 0, "  ...and after that a page loaded again opens the terminal, and no sign-in");
+
+    // (another agent asked for meanwhile, the terminal instead, and a link that isn't Claude's)
+    await p.js(`(sessionStorage.setItem("lf-signing-in", "claude"), true)`);
+    p = await phone();
+    await ev("(__h.port.postMessage({ terminal: {} }), true)");
+    await p.live();
+    await turn(852, "s2", "", "hello", "codex");
+    ok(await until(() => p.js(`!${p.C} && globalThis.__fake.ptys.some((x) => x.cmd.startsWith("codex login") && !x.killed)`)), "a card that opened by itself, and Codex asked for in a chat: Codex's sign-in takes its place");
+    p = await phone("sessionStorage.removeItem('lf-signing-in')");
+    await turn(853, "s1", "", "hello"); await p.live();
+    await p.js(`([...${p.C}.querySelectorAll("button")].find((b) => b.textContent === "Use the terminal instead").click(), true)`);
+    ok(await until(() => p.js(`!${p.C} && globalThis.__fake.ptys.some((x) => x.cmd.startsWith("claude;") && !x.killed)`)) && (await p.logins())[0].killed, "Use the terminal instead: Claude Code itself, there");
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__link = "https://claude.ai.example.com/oauth/authorize"`);
+    await turn(854, "s1", "", "hello");
+    ok(await until(() => p.js(`!${p.C} && globalThis.__fake.ptys.some((x) => x.cmd.startsWith("claude;") && !x.killed)`)), "a link to anywhere but Claude's own sites is never on the card: the terminal instead");
+
+    // (just installed: the page made light before the person leaves it for claude.ai)
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true`);
+    await turn(855, "s1", "", "hello");
+    ok(await p.live() && await p.js("__fake.stops === 1 && __fake.syncs > 0"), "Claude Code just installed: Linux is written to its disk and started anew before the card, for its memory", await p.js("[__fake.stops, __fake.syncs]"));
+    await p.paste(code((await p.logins()).at(-1)));
+    ok(await until(() => finished(855, "completed")) && await p.js("__fake.stops === 1"), "  ...signed in: the turn that waited runs, in the new one");
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true; globalThis.__signedOut = ["claude"]`);
+    await turn(856, "s2", "", "wait", "codex"); await until(() => p.js("!!__fake.codex.s2 && __fake.codexPrompts.includes('wait')"));
+    await turn(857, "s1", "", "hello");
+    ok(await p.live() && await p.js("(__fake.stops ?? 0) === 0") && !(await finished(856)), "  ...not while Codex is at work there");
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true; globalThis.__noSync = 1`);
+    await turn(858, "s1", "", "hello");
+    ok(await p.live() && await p.js("(__fake.stops ?? 0) === 0"), "  ...nor where its disk couldn't be written");
+    await p.js(`(sessionStorage.removeItem("lf-signing-in"), true)`);
   }
 
   // ---- the guest's network: every connection its own token, as a subprotocol
