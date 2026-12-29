@@ -50,6 +50,9 @@ const SCRIPTS = {
   BOARDNONE: [{ open: { path: "browser:/b.board.json" } }, { whiteboard_run: { path: "browser:/b.board.json", ids: ["n"] } }],
   BOARDLOOP: [{ write: { path: "browser:/loop.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "w", code: "while True: pass", x: 0, y: 0 }] }) } }, { open: { path: "browser:/loop.board.json" } }, { whiteboard_run: { path: "browser:/loop.board.json" } }],
   RUNLOOP: [{ whiteboard_run: { path: "browser:/loop.board.json" } }],
+  BOARDSLOW: [{ write: { path: "browser:/slow.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "x = 0", x: 0, y: 0 }, { id: "b", code: "import time\ntime.sleep(3)\n1 / x", x: 0, y: 300 }] }) } }, { open: { path: "browser:/slow.board.json" } }],
+  RUNSLOW: [{ whiteboard_run: { path: "browser:/slow.board.json", ids: ["a"] } }],
+  SLOWALL: [{ whiteboard_run: { path: "browser:/slow.board.json" } }],
   BOARDDEP: [{ write: { path: "browser:/dep.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "x = 0", x: 0, y: 0 }, { id: "b", code: "1 / x", x: 0, y: 300 }] }) } }, { open: { path: "browser:/dep.board.json" } }, { whiteboard_run: { path: "browser:/dep.board.json", ids: ["a"] } }],
   BOARDBEHIND: [{ open: { path: "browser:/notes.md" } }, { whiteboard_run: { path: "browser:/dep.board.json" } }],
   BOARDPAUSED: [{ open: { path: "browser:/dep.board.json" } }, { whiteboard_run: { path: "browser:/dep.board.json" } }],
@@ -310,6 +313,46 @@ try {
     const quiet = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false), again = [];
     for (let i = 0; i < 30; i++) { again.push(await ev(`${frame}.kernel()`)); await sleep(100); }
     ok("F-board-stop-waiting", quiet && !again.includes("running"), "Stop while the run waits for one the person began: that one stops, and the agent's isn't run after it", { quiet, again: again.join() });
+    // (the same, stopped in Activity: its Stop is the board's own)
+    const loops = `[...document.querySelectorAll('iframe.board-frame')].at(-1).contentWindow.sagebrush.board`;
+    await ev(`(void ${loops}.run(), true)`);
+    await until(`${frame}.kernel() === 'running'`, 30000);
+    await say("again RUNLOOP", `!document.querySelector('#stop').hidden && [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.includes('loop.board.json')`, 60000);
+    await sleep(1500);
+    await ev(`(${frame}.stop(), true)`);
+    const ended = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false), after = [];
+    for (let i = 0; i < 20; i++) { after.push(await ev(`${frame}.kernel()`)); await sleep(100); }
+    ok("F-board-stop-activity", ended && !after.includes("running") && /the board's code was stopped: it wasn't run/.test(results.at(-1) ?? ""), "Activity's Stop while the run waits: the board's code stops, and the agent's isn't run after it, and it's told", { ended, after: after.join(), r: results.at(-1) });
+    if (!ended) await ev(`(document.querySelector('#stop').click(), true)`);
+    // (Stop before the open board has what the file has: what runs in it stops too)
+    await ev(`(void ${loops}.run(), true)`);
+    await until(`${frame}.kernel() === 'running'`, 30000);
+    await ev(`(() => { const b = ${loops}, was = b.snapshot; b.snapshot = () => { const s = was(); return { ...s, doc: { ...s.doc, nodes: [] } }; }; globalThis.__shown = () => { b.snapshot = was; }; return true; })()`);
+    await say("third RUNLOOP", `!document.querySelector('#stop').hidden && [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.includes('loop.board.json')`, 60000);
+    await sleep(1500);
+    await ev(`(document.querySelector('#stop').click(), true)`);
+    const early = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false);
+    await ev(`(globalThis.__shown(), true)`);
+    ok("F-board-stop-behind", early, "Stop while the open board hasn't the file's code yet: what runs in it stops");
+    // (what depends on the item run is taken off the board as it runs: its error isn't lost in "ran")
+    await say("BOARDSLOW", did("BOARDSLOW", 2), 60000);
+    await until(`!!${frame}?.runFor && !!${loops}.snapshot().doc`, 60000);
+    await until(`${loops}.outputs().then((o) => o.length === 2 && o[1].state === "failed")`, 90000);
+    await say("RUNSLOW", `${frame}.kernel() === 'running'`, 30000);
+    await sleep(1000);
+    await ev(`(${loops}.edit((d) => { d.nodes = d.nodes.filter((n) => n.id !== "b"); }), true)`);
+    await until(did("RUNSLOW", 1), 30000);
+    ok("F-board-gone", /"a": ran, no text output\n"b": ran, its result not known\n\(it was changed or taken off the board meanwhile\)$/.test(results.at(-1) ?? ""), "an item taken off the board as it ran: said, never that it ran well", results.at(-1));
+    // (a run the person begins just after Stop is theirs)
+    await ev(`(${loops}.edit((d) => { d.nodes = [{ id: "a", code: "import time\\ntime.sleep(2)\\nprint(42)", x: 0, y: 0 }]; }), true)`);
+    await until(`${loops}.outputs().then((o) => /42/.test(o[0]?.output))`, 60000);
+    await sleep(2500);
+    await say("SLOWALL", `${frame}.kernel() === 'running'`, 30000);
+    await sleep(300);
+    await ev(`(document.querySelector('#stop').click(), true)`);
+    await sleep(700);
+    const own = await ev(`${loops}.run().then((o) => o[0])`);
+    ok("F-board-stop-once", own?.state === "" && /42/.test(own.output), "a run of the person's just after Stop: not stopped", own);
     await say("BOARDDEP", did("BOARDDEP", 3), 90000);
     ok("F-board-dependents", /^Ran in the open board browser:\/dep\.board\.json:\n"a": ran, no text output\n"b": \w+\n[\s\S]*ZeroDivisionError/.test(results.at(-1) ?? ""), "one item run: what depends on it, with its error, too", results.at(-1));
     await say("BOARDBEHIND", did("BOARDBEHIND", 2), 60000);

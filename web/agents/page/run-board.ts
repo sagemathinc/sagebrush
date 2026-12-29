@@ -45,30 +45,34 @@ export async function runOpenBoard(chat: string, loc: FileLocation, path: string
   const want = ids ? cells.filter((c) => ids.includes(c.item)) : cells, none = ids?.filter((id) => !cells.some((c) => c.item === id)) ?? [];
   if (none.length) return { why: `no code in ${none.slice(0, 5).map((x) => JSON.stringify(x)).join(", ")}` };
   const not = () => (signal?.aborted ? STOPPED : open() !== h ? AWAY : may());
-  // (what was just written reaches the open board in a moment; what never does is the person's own, not saved yet)
-  for (const t0 = Date.now(); !sameCode(api.doc(), doc); await wait(100)) {
-    const why = not();
-    if (why) return { why };
-    if (Date.now() - t0 > FOLLOWS_MS) return { why: "the open board's code isn't what the file has (the person may be changing it): its code wasn't run. Read it again" };
-  }
-  let ended!: (r: RanBoard) => void, given = false;
+  let ended!: (r: RanBoard) => void, given = false, settled = false;
   const over = new Promise<RanBoard>((r) => (ended = r));
   const stop = () => {
     h.code?.()?.stop();
-    // (code on its way to the interpreter as Stop was pressed: stopped as it begins)
-    if (given) for (const ms of [500, 1500]) setTimeout(() => { if (h.code?.()?.state === "running") h.code()?.stop(); }, ms);
+    // (this run's code on its way to the interpreter as Stop was pressed: stopped as it begins; never a run after it)
+    if (given) for (const ms of [500, 1500]) setTimeout(() => { if (!settled && h.code?.()?.state === "running") h.code()?.stop(); }, ms);
     ended({ why: given ? "stopped while its code ran" : STOPPED });
   };
   signal?.addEventListener("abort", stop, { once: true });
   // (closed meanwhile: its frame is gone, and its answer with it)
   const watch = setInterval(() => { if (![...hosts.values()].includes(h)) ended({ why: given ? "it was closed while its code ran" : "it was closed: its code wasn't run" }); }, 500);
   try {
+    // (what was just written reaches the open board in a moment; what never does is the person's own, not saved yet)
+    for (const t0 = Date.now(); !sameCode(api.doc(), doc); await wait(100)) {
+      const why = not();
+      if (why) return { why };
+      if (Date.now() - t0 > FOLLOWS_MS) return { why: "the open board's code isn't what the file has (the person may be changing it): its code wasn't run. Read it again" };
+    }
     if (signal?.aborted) return { why: STOPPED };
-    return await Promise.race([over, api.runFor(cells.map(({ id, mode, code }) => ({ id, mode, code })), ids ? want.map((c) => c.id) : null, () => { const why = not(); given = !why; return why; }).then((out): RanBoard => {
+    return await Promise.race([over, api.runFor(cells.map(({ id, mode, code }) => ({ id, mode, code })), ids ? want.map((c) => c.id) : null, () => { const why = not(); given = !why; return why; }).finally(() => { settled = true; }).then((out): RanBoard => {
       if ("why" in out) return out;
       // (those asked for, and what ran with them)
       const by = new Map(out.items.map((o) => [o.id, o])), ran = new Set(out.ran), asked = new Set(want);
-      return { items: cells.filter((c) => asked.has(c) || ran.has(c.id)).map((c) => { const o = by.get(c.id); return { id: c.item, page: c.page + 1, state: ran.has(c.id) ? String(o?.state ?? "") : o?.state || "not run", output: String(o?.output ?? "") }; }) };
+      return { items: cells.filter((c) => asked.has(c) || ran.has(c.id)).map((c) => {
+        const o = by.get(c.id), of = { id: c.item, page: c.page + 1 };
+        if (!o) return { ...of, state: ran.has(c.id) ? "ran, its result not known" : "not run", output: "(it was changed or taken off the board meanwhile)" };
+        return { ...of, state: ran.has(c.id) ? String(o.state) : o.state || "not run", output: String(o.output) };
+      }) };
     })]);
   } finally { clearInterval(watch); signal?.removeEventListener("abort", stop); }
 }

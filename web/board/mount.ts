@@ -537,6 +537,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // from an await, then does nothing more; nor does any once the board is
   // destroyed, CORR-C08-1)
   let loadGen = 0, destroyed = false;
+  // (how often the board's code was stopped by the page it is in: runFor)
+  let stops = 0;
   /** Lay out and draw a document, the camera where it is (`view`: a version
    * being looked at in TimeTravel, which is not the document and does not
    * run).  False if it was overtaken (another document loaded, the board
@@ -2925,15 +2927,18 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     writing: () => editor.writing,
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
-    stop: () => code?.interrupt(),
+    stop: () => { stops++; code?.interrupt(); },
     /** An agent's run (web/agents/page/run-board.ts) of `ids` (null: all) and what depends on them, if the board's code is
      * `want`: what ran, with its state and output, or why nothing was. `may`: why the agent may not, asked with all the
-     * rest once the board has nothing to run or to decide, and right before the code is given: nothing is awaited between. */
+     * rest once the board has nothing to run or to decide, and right before the code is given: nothing is awaited between.
+     * A Stop meanwhile, the person's in Activity too, is for this run as well. */
     runFor: async (want: { id: string; mode: BoardMode; code: string }[], ids: string[] | null, may: () => string | null): Promise<{ why: string } | { ran: string[]; items: ReturnType<typeof outputs> }> => {
       let decision = gating, given = false, why: string | null = null;
+      const stopped = stops;
       const key = (cs: { id: string; mode: BoardMode; code: string }[]) => JSON.stringify(cs.map((c) => [c.id, c.mode, c.code]));
       const not = () => (destroyed || !doc ? "it was closed: its code wasn't run"
         : viewing || !$("tt").hidden ? "the person is looking at its earlier versions (TimeTravel): its code wasn't run"
+        : stops !== stopped ? "the board's code was stopped: it wasn't run"
         : editor.codeTyped ? "the person is writing code in it: its code wasn't run"
         : paused ? "its code waits for the person's approval, and wasn't run: they give it with “Run this board's code”, in the board"
         : decision !== gating || !code?.holds(want) || key(codeOrder(doc)) !== key(want) ? "the open board's code isn't what the file has (the person may be changing it): its code wasn't run. Read it again"
@@ -2943,8 +2948,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (!code) return { why: not() ?? "its code can't be run here" };
       const ask = () => { why ??= not(); given ||= !why; return !why; };
       const report = await (ids ? code.run(ids, ask) : code.runAll(ask));
-      // (nothing asked: a language refused, which its items say)
-      return given || !why ? { ran: Array.isArray(report?.ran) ? report.ran : [], items: outputs() } : { why };
+      // (nothing given, nor asked: the code held for approval meanwhile, or a language refused, which its items say)
+      if (!given) why ??= not();
+      if (!given && why) return { why };
+      // (an item changed or taken away as it ran: what the board shows now isn't this code's result)
+      const was = new Map(want.map((c) => [c.id, key([c])])), now = new Map((doc ? codeOrder(doc) : []).map((c) => [c.id, key([c])]));
+      return { ran: Array.isArray(report?.ran) ? report.ran : [], items: outputs().filter((o) => was.get(o.id) === now.get(o.id)) };
     },
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,

@@ -507,6 +507,20 @@ try {
   await C.ev(`window.sagebrush.board.edit((d) => { d.nodes.push({ id: "next2", text: "NEXT EDIT" }); }).then(() => 1)`);
   check(await until3(want3("next2")), "the next edit is saved over it", got3);
   check(!(await B.ev(`${W}.list("/").then((l) => l.some((e) => /changed elsewhere/.test(e.path)))`)), "…with no second board");
+  // (an agent's run (mount.ts runFor), all the approved code replaced elsewhere by other code: that waits, and why is said)
+  {
+    await A.send("Page.navigate", { url: `${unconfined}&embed=1` });
+    check(await A.until("!!window.sagebrushBoard?.runFor && !!window.sagebrush?.board?.snapshot?.()?.doc", 60000), "the board as the Agents page embeds it");
+    await write2({ title: "Replaced", nodes: [{ id: "a", code: "print(41)" }], edges: [] });
+    await A.until(`window.sagebrush.board.snapshot().doc.nodes[0].id === "a" && !${runBtn}.hidden`, 20000);
+    const run = (code) => A.ev(`window.sagebrushBoard.runFor([{ id: window.sagebrush.board.snapshot().doc.nodes[0].id, mode: "python", code: ${JSON.stringify(code)} }], null, () => null).then((r) => JSON.stringify(r))`);
+    await runIt();
+    check(await A.until(`${outOf("a")}.then((o) => /41/.test(o))`, 60000) && /"output":"41/.test(await run("print(41)")), "approved code: run for an agent", await run("print(41)"));
+    await write2({ title: "Replaced", nodes: [{ id: "new", code: "print(43)" }], edges: [] });
+    check(await A.until(`window.sagebrush.board.snapshot().doc.nodes[0].id === "new"`, 20000), "all of it replaced elsewhere");
+    const r = await run("print(43)");
+    check(/waits for the person's approval, and wasn't run/.test(r) && !/43/.test(await A.ev(outOf("new"))), "…an agent's run of it: not run, and that it waits for approval is said", r);
+  }
   // (a board from an address of the site's, not one of its own examples)
   {
     const label = "Undo, Redo and Revert after a change from elsewhere (6)", api = "window.sagebrush.board";
