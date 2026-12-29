@@ -1415,7 +1415,7 @@ class MSet:
     one after the other doesn't go through them all each time: _dead counts those places, no element is before _head, and
     _at has the place of each key, once a second element is taken out (None before the first, False before the second)."""
 
-    __slots__ = ("_items", "_at", "_dead", "_head", "_plain", "keys", "kind", "universe", "range", "_inf", "_null", "_wit", "_mine")
+    __slots__ = ("_items", "_at", "_dead", "_head", "_plain", "keys", "kind", "universe", "range", "_inf", "_null", "_wit", "_mine", "_held")
 
     @property
     def items(self):
@@ -3176,18 +3176,24 @@ def _read(v):
     return v
 
 
-# A sequence that is the universe of a collection or the domain or codomain of a map is kept there as it is, not copied: it is
-# marked, and the next write into it, or into a part of it, copies it first (_cow).
+# What is the universe of a collection, the domain or codomain of a map or in the pairs of its graph is kept there as it is, not
+# copied: it and every sequence, list, record and set in it are marked, and the next write into one of them copies that one
+# first (_cow).
 _HELD = [0]  # (whether any was marked yet)
 
 
 def _hold(v):
-    """v, about to be kept as a universe, a domain or a codomain."""
-    if isinstance(v, MSeq):
-        v._held = _HELD[0] = 1
-        v._mine = 0
-    elif isinstance(v, MSet):
-        v._mine = 0  # (the next Include(~S, x) copies it)
+    """v, about to be kept so."""
+    if _is_copied(v) and not getattr(v, "_held", 0) and not _never_written(v):
+        parts = _copied_parts(v)
+        if not _SCALARS.issuperset(map(type, parts)):
+            for x in parts:
+                if type(x) not in _SCALARS:
+                    _hold(x)
+        if not isinstance(v, MTuple):
+            v._held = _HELD[0] = 1  # (never written into again, so nor are its parts: they are looked through once)
+            if isinstance(v, _GROWN):
+                v._mine = 0
     return v
 
 
@@ -3634,8 +3640,8 @@ def _cow(obj):
     valid: the collection, never written into itself, keeps every container in it alive.)"""
     if not isinstance(obj, _WRITABLE):
         return obj
-    if _HELD[0] and isinstance(obj, MSeq) and getattr(obj, "_held", 0):
-        return _fresh(_own(obj))
+    if _HELD[0] and getattr(obj, "_held", 0):
+        return _fresh(_apart(obj))
     if not _ACTIVE:
         _listed_write(obj)
         return obj
@@ -5337,6 +5343,8 @@ def _map(kind, dom, cod, rule=None, inv=None, pairs=None, pos=None):
         if pairs is not None:
             graph, at = _normalize_map_graph(pairs, where)
             _validate_map_graph(graph, at, kind, dom, cod, where)
+            for x, y in graph:
+                _hold(x), _hold(y)
         return MMap(dom, cod, rule, inv, graph, kind == "pmap")
     except MagmaError as e:
         e.pos = e.pos or pos
