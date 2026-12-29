@@ -17,7 +17,7 @@ const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname;
 process.env.STUB_REQUESTS = join(home, "requests.log");
 process.env.STUB_LOG = join(home, "stub.log");
 mkdirSync(join(home, "work"), { recursive: true });
-const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** whether an agent was given the person's late Stop */
 const heardLate = (agent) => (agent === "claude" ? lines(process.env.STUB_REQUESTS).at(-1)?.text === LATE_STOP : lines(process.env.STUB_LOG).filter((x) => x.method === "turn/start" || x.method === "turn/steer").at(-1)?.params.input[0].text === LATE_STOP);
 /** every text an agent was given, in order */
