@@ -73,6 +73,8 @@ export function giveFirst(): void {
     localStorage.setItem(OF_KEY, `${who} ${at}`);
   } catch {}
 }
+/** The store that is shown when nobody is signed in, somebody having been in here. */
+export const outSpace = (): string => (first().of === "" ? "" : "@out");
 /** Whether a sign-out shuts the chats here (not where it can't be told whose they are: "*"). */
 export const shutsHere = (): boolean => first().of !== "*";
 const BACK = "sagebrush-agents-chats-back";

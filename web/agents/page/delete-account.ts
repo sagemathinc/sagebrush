@@ -23,6 +23,7 @@ export const GOES = [
 export const STAYS = [
   "Your own computers: the files and chats on them aren't touched.",
   "The files in a browser's Files stay in that browser (notes and board posts don't). If they belong to My files, they open only while you're signed in to this account, so not after this. Download what you want to keep first.",
+  "Chats with agents that work in a browser stay in that browser. In this one they are shown from then on to whoever uses it, so delete those that nobody should read. In another browser they open only while you're signed in to this account, so not after this.",
   "Classes you teach here go on for their students, without your name.",
   "A record that an account was deleted, by a code that doesn't show who you are, and backups of the database until they expire.",
 ];
@@ -44,6 +45,10 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
   return e;
 };
 const typed = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase() === PHRASE;
+
+/** What this browser does with the account's own chats once the account is gone, before anybody is signed out: nobody could open
+ *  them any more (chats-first.ts). */
+export const afterwards = { chats: async (): Promise<void> => {} };
 
 type Answer = "done" | "sign_in" | "signed_out" | "other" | "refused" | "unknown";
 /** What the site answered. Only its own words count, {ok: true, request_id} or {error}: a page of something in between (a
@@ -102,6 +107,7 @@ export function openDeleteAccount(host: DeleteHost): HTMLDialogElement {
         a = await ask(host.account);
         if (a !== "done") return false;
         gone = true;
+        await afterwards.chats().catch((e) => console.warn("chats:", e));
         await host.forget().catch(() => {});
         return true;
       });

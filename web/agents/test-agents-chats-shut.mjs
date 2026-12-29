@@ -21,7 +21,8 @@ const serve = () => Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60,
   const u = new URL(r.url);
   if (u.pathname === "/api/share/me") await held;
   if (u.pathname === "/auth/logout") { out.asked = true; const ok = await out.answer; out.answered = !r.signal.aborted; if (ok) who = null; return Response.json({}, { status: ok ? 200 : 503 }); }
-  if (u.pathname === "/api/share/me") return who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "?" ? new Response("later", { status: 503 }) : Response.json({ account_id: who, email: `${who}@example.org`, name: who });
+  if (u.pathname === "/api/share/me") return who === null ? Response.json({ error: "sign in first" }, { status: 401 }) : who === "?" ? new Response("later", { status: 503 }) : Response.json({ account_id: who, email: `${who}@example.org`, name: who, delete_account: true });
+  if (u.pathname === "/api/share/delete-account") { who = null; return Response.json({ ok: true, request_id: "r-1" }); }
   const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
   for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
   return new Response(a.body, { status: a.status, headers });
@@ -166,6 +167,16 @@ try {
   ok(await P.ev(`(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("oscar not sent")`), "…with what was typed and not sent", await P.ev(`localStorage.getItem("sagebrush-agents-drafts-v1")`));
   await signIn("acct-1"); await sleep(800);
   ok(!(await P.ev(has("november first"))) && await P.ev(`["mike first", "quebec signed in"].every((w) => ${LIST}.split(w).length === 2)`), "…and not the account's by itself any more", await P.ev(LIST));
+  // ---- the account is deleted: nobody can sign in to it again, so its chats are shown to whoever uses this browser
+  await P.anew(); await P.type("tango half written"); await sleep(600);
+  await P.ev(`(document.querySelector("#acctslot .sbacct-btn").click(), [...document.querySelectorAll("#acctslot [role=menuitem]")].find((b) => b.textContent === "Delete account…").click(), true)`);
+  await P.until(`!!document.querySelector("dialog.sbacct-delete[open] input")`);
+  ok(/In this one they are shown from then on to whoever uses it/.test(await P.ev(`document.querySelector("dialog.sbacct-delete").innerText`)), "Delete account says what becomes of the chats here");
+  await P.ev(`(() => { const i = document.querySelector("dialog.sbacct-delete input"); i.value = "delete my account"; i.dispatchEvent(new Event("input", { bubbles: true })); document.querySelector("dialog.sbacct-delete .sbacct-danger").click(); return true; })()`);
+  const closed = await seen(P, `/Your account is closed/.test(document.querySelector("dialog.sbacct-delete")?.innerText ?? "")`), at = await P.ev("performance.timeOrigin");
+  await P.ev(`([...document.querySelectorAll("dialog.sbacct-delete button")].find((b) => b.textContent === "Done").click(), true)`);
+  ok(closed && await seen(P, `performance.timeOrigin !== ${at} && !!document.querySelector("#editor .mb") && ["mike first", "november first", "quebec signed in"].every((w) => ${LIST}.split(w).length === 2)`) && !/Sign in to see your chats/.test(await P.ev(MORE)), "…deleted: they are there signed out, each once, and nothing says to sign in for them", [closed, await P.ev(LIST), await P.ev(MORE), await kept(P)]);
+  ok(await P.ev(`(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("tango half written")`), "…with what was typed and not sent", await P.ev(`localStorage.getItem("sagebrush-agents-drafts-v1")`));
   ok(!P.errors.length && !Q.errors.length, "no page exceptions", [...P.errors, ...Q.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
 finally { await B.close(); site.stop(true); site2.stop(true); dist.kill(); }

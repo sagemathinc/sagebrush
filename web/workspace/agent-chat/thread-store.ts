@@ -1439,7 +1439,7 @@ export async function putIn(at: string, recs: Rec[]): Promise<boolean> {
   return recs.every((r) => now.get(r.id)?.json === r.json);
 }
 /** The chats with words in their box that aren't sent (page/drafts.ts), by their ids. */
-function typedIn(): Set<string> {
+export function typedIn(): Set<string> {
   const { local } = storages(), d = parse(local?.getItem(DRAFTS_KEY)), l = parse(local?.getItem(HOST_EARLY)), some = (t: unknown) => typeof t === "string" && !!t.trim();
   return new Set([...(d && typeof d === "object" && !Array.isArray(d) ? Object.entries(d).filter(([, t]) => some(t)).map(([id]) => id) : []), ...(Array.isArray(l) ? l.filter((e) => some(e?.text)).map((e) => String(e.chat)) : [])]);
 }
