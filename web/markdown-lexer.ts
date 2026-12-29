@@ -1,10 +1,11 @@
-// Marked's lexer, with three changes.
+// Marked's lexer, with four changes.
 // One: its rules for headings as CommonMark has them, where Marked's differ (`rulesOf`).
 // Two: the rule for a heading underlined with = or - is kept from being tried again on the same text. It reads on, line
 // after line, to the underline or to a line that ends the paragraph. Where text is read line by line (in a list item),
 // Marked tries it at each line, so a long item took time by the square of its lines. Here each run of lines is looked
 // through once: with no underline in it, none of its lines begins such a heading.
 // Three: a "~" before a "/" is a home folder's, and strikes nothing through ("~/a to ~/b", "from lab:~/a").
+// Four: a "*" or "_" that nothing after it can end is not looked for an end: Marked reads the rest of the text at each.
 // (Nothing here is on the stack while Marked reads what is nested in a quote or an item, so text can be nested as deep as
 // with Marked alone.)
 import { Lexer, Tokenizer, type MarkedOptions } from "marked";
@@ -65,7 +66,7 @@ function rulesOf(rules: Rules): Rules {
   }
   return { ...rules, ...r };
 }
-const at = (re: RegExp, s: string, i: number) => ((re.lastIndex = i), re.test(s));
+const hits = (re: RegExp, s: string, i: number) => ((re.lastIndex = i), re.test(s));
 const readingOf = (t: Tokenizer) => readings.get(t.rules.block.lheading)?.[t.lexer.state.top ? "other" : "item"];
 
 /** The rule for an underlined heading where `t` reads now. */
@@ -77,17 +78,17 @@ export function lheading(this: Tokenizer, src: string): ReturnType<Tokenizer["lh
   const read = () => Tokenizer.prototype.lheading.call(by?.rule === this.rules.block.lheading || !by ? this : Object.create(this, { rules: { value: { ...this.rules, block: { ...this.rules.block, lheading: by.rule } } } }), src);
   if (by && lexer instanceof RunLexer) {
     const { line, underline, end } = by, left = src.length - lexer.rest;
-    if (lexer.by === by && left > 0 && left <= lexer.run.length && src[left] === lexer.stop && lexer.run.endsWith(src.slice(0, left)) && (lexer.stop !== "\n" || at(end, src, left + 1)) && !at(underline, src, left)) return undefined;
+    if (lexer.by === by && left > 0 && left <= lexer.run.length && src[left] === lexer.stop && lexer.run.endsWith(src.slice(0, left)) && (lexer.stop !== "\n" || hits(end, src, left + 1)) && !hits(underline, src, left)) return undefined;
     // (a line ends where the rule's does: at a line feed, or in an item at another of JavaScript's line ends too, which it
     // doesn't pass)
     let i = 0;
     for (;; i++) {
       line.lastIndex = i;
       i += line.exec(src)![0].length;
-      if (src[i] !== "\n" || at(end, src, i + 1)) break;
-      if (at(underline, src, i)) return read();
+      if (src[i] !== "\n" || hits(end, src, i + 1)) break;
+      if (hits(underline, src, i)) return read();
     }
-    if (!at(underline, src, i)) {
+    if (!hits(underline, src, i)) {
       lexer.by = by;
       lexer.run = src.slice(0, i);
       lexer.stop = src[i];
@@ -129,36 +130,101 @@ function endsOf(masked: string): Ends {
     return { at, end };
   });
 }
-/** What was read last, by the lexer: of a text, of the one nested in it that is being read, and so on (each is shorter
- * than the one it's in). */
-const read = new WeakMap<Lexer, { masked: string; ends: Ends }[]>();
-function endsIn(lexer: Lexer, masked: string): Ends {
+const firstFrom = (at: number[], from: number): number => {
+  let lo = 0, hi = at.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (at[mid]! < from) lo = mid + 1; else hi = mid; }
+  return lo;
+};
+
+/** The runs of "*" (or of "_") in a text: where each begins, how many are begun and not ended before it (`open`: it adds
+ * its length, or takes it away where it can end one), and the fewest there are after it or after any later one. */
+interface Runs { at: number[]; open: number[]; least: number[] }
+const STARS = /([^*])(\*+)(?=([^*])?)/gu, LOWS = /([^_])(_+)(?=([^_])?)/gu;
+function runsOf(masked: string, c: "*" | "_"): Runs {
+  const at: number[] = [], open: number[] = [], least: number[] = [];
+  // (beside a "*", Marked has "~" as a letter)
+  const isSign = (s: string) => SIGN.test(s) && !(c === "*" && s === "~");
+  let n = 0;
+  for (const m of masked.matchAll(c === "*" ? STARS : LOWS)) {
+    const before = m[1]!, after = m[3] ?? "", space = SPACE.test(before), out = !after || SPACE.test(after);
+    const word = !space && !isSign(before), inWord = !out && !isSign(after);
+    // (between two spaces it's text, and so is a "_" within a word)
+    if ((space && out) || (c === "_" && word && inWord)) continue;
+    at.push(m.index + before.length);
+    open.push(n);
+    n += space || (!word && inWord) ? m[2]!.length : -m[2]!.length;
+    least.push(n);
+  }
+  for (let i = least.length - 2; i >= 0; i--) least[i] = Math.min(least[i]!, least[i + 1]!);
+  return { at, open, least };
+}
+// (where a text begins so, Marked passes over its first "*", or "_": it's alone in strong text of the other sign)
+const PASSED = { "*": /[^_*]*__[^_*]*\*[^_*]*__/y, _: /[^_*]*\*\*[^_*]*_[^_*]*\*\*/y };
+/** Whether enough runs after the one `src` begins with can end it. (Marked counts as here, but for runs that can both begin
+ * and end one, which may not end this one: so it finds no end where there is none here.) */
+function canEnd(reading: Reading, src: string, masked: string, c: "*" | "_"): boolean {
+  const left = src.length;
+  // (a long run is counted once: it's looked at from each of its signs on, where it's text)
+  let run = reading.run;
+  if (!run || left > run.from || left <= run.after) {
+    let n = 1;
+    while (src[n] === c) n++;
+    reading.run = run = { from: left, after: left - n };
+  }
+  const n = left - run.after, { at, open, least } = (reading[c] ??= runsOf(masked, c)), from = masked.length - run.after, i = firstFrom(at, from);
+  return i < at.length && n + least[i]! - open[i]! <= (hits(PASSED[c], masked, from) ? 1 : 0);
+}
+/** The emphasis `src` begins with, as Marked's own method finds it, what's nested in it not read yet. */
+function emphasisAt(t: Tokenizer, src: string, masked: string, before: string) {
+  const c = src[0] as "*" | "_", reading = t.options.gfm && !t.options.pedantic ? readingIn(t.lexer, masked) : undefined;
+  // (looked for only once Marked has found no end for one: where each has its end, that takes no time of its own)
+  if (reading?.missed?.[c] && !canEnd(reading, src, masked, c)) return undefined;
+  const token = Tokenizer.prototype.emStrong.call(Object.create(t, { lexer: { value: UNREAD } }), src, masked, before);
+  if (!token && reading) (reading.missed ??= {})[c] = true;
+  return token;
+}
+const UNREAD = { inlineTokens: () => [] };
+/** Marked's own method for emphasis, tried only where something after it can end it. */
+export function emStrong(this: Tokenizer, src: string, masked: string, before = ""): ReturnType<Tokenizer["emStrong"]> {
+  if (src[0] !== "*" && src[0] !== "_") return undefined;
+  const t = emphasisAt(this, src, masked, before);
+  // (read here, with nothing of the above on the stack)
+  if (t) t.tokens = this.lexer.inlineTokens(t.text);
+  return t;
+}
+
+/** What was read last, by the lexer: of a text, of the one nested in it that is being read, and so on (each is at most half
+ * as long as the one it's in, so together they're no more than twice the first). run: the last run of a sign that was
+ * looked at, by how much of the text there is from it on, and after it. missed: a sign that begins something had no end. */
+interface Reading { masked: string; ends?: Ends; "*"?: Runs; _?: Runs; run?: { from: number; after: number }; missed?: { "*"?: true; _?: true } }
+const read = new WeakMap<Lexer, Reading[]>();
+function readingIn(lexer: Lexer, masked: string): Reading {
   let l = read.get(lexer);
   if (!l) read.set(lexer, (l = []));
   while (l.length && l.at(-1)!.masked.length < masked.length) l.pop();
   const last = l.at(-1);
-  if (last?.masked === masked) { last.masked = masked; return last.ends; } // (the same string from here on: compared at once)
-  if (last?.masked.length === masked.length) l.pop();
-  const ends = endsOf(masked);
-  l.push({ masked, ends });
-  return ends;
+  if (last?.masked === masked) { last.masked = masked; return last; } // (the same string from here on: compared at once)
+  // (a text most of which is nested in it isn't kept meanwhile: reading it once more after that takes no longer than what
+  //  was read in between)
+  if (last && last.masked.length < 2 * masked.length) l.pop();
+  const now: Reading = { masked };
+  l.push(now);
+  return now;
 }
 /** Struck through text, as Marked's own method has it, but a home folder's "~" is text. */
 export function del(this: Tokenizer, src: string, masked: string, before = ""): ReturnType<Tokenizer["del"]> {
   if (src[0] !== "~" || src.startsWith("~/")) return undefined;
   const { delLDelim, punctuation } = this.rules.inline, begin = delLDelim.exec(src);
   if (!begin || (begin[1] && before && !punctuation.exec(before))) return undefined;
-  const n = src[1] === "~" ? 2 : 1, from = masked.length - src.length, { at, end } = endsIn(this.lexer, masked)[n - 1]!;
-  let lo = 0, hi = at.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (at[mid]! < from + n) lo = mid + 1; else hi = mid; }
+  const n = src[1] === "~" ? 2 : 1, from = masked.length - src.length, reading = readingIn(this.lexer, masked), { at, end } = (reading.ends ??= endsOf(masked))[n - 1]!, lo = firstFrom(at, from + n);
   if (!(end[lo]! > 0)) return undefined;
   const raw = src.slice(0, end[lo]! - from), text = raw.slice(n, -n);
   return { type: "del", raw, text, tokens: this.lexer.inlineTokens(text) };
 }
 
 /** Marked's lexer (`new Lexer(options)`), with the changes above. Options with a tokenizer of their own (a Marked
- * instance's defaults) must have the `lheading` and `del` above in it. */
-export const newLexer = (options: MarkedOptions): Lexer => new RunLexer({ ...options, tokenizer: options.tokenizer ?? Object.assign(new Tokenizer(), { lheading, del }) });
+ * instance's defaults) must have the `lheading`, `del` and `emStrong` above in it. */
+export const newLexer = (options: MarkedOptions): Lexer => new RunLexer({ ...options, tokenizer: options.tokenizer ?? Object.assign(new Tokenizer(), { lheading, del, emStrong }) });
 
 /** A text for Marked with a mark after the white space of JavaScript's that ends a line and is text in CommonMark (a
  * no-break space, say): Marked trims a list's text with trimEnd(), which takes it, and it was then a paragraph of its own

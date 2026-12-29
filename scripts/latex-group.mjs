@@ -88,7 +88,7 @@ export const LATEX_LAZY_CAPS = {
   FIGURES: kib("the LaTeX figures chunk", 99, 39),
   // (the editor's own page, /tex-frame/, frame.ts with boot-place.ts: loaded only by the Agents page, for a .tex of a
   //  host or of My files)
-  FRAME: kib("the LaTeX editor's own page's chunk", 119, 50),
+  FRAME: kib("the LaTeX editor's own page's chunk", 122, 51),
   // (journal classes' front matter, engine/frontmatter.mjs: revtex, aastex and elsarticle; an article never pays for it)
   FRONTMATTER: kib("the LaTeX front matter chunk", 17, 7),
   // (geometry's options read into the page, engine/geometry.mjs: fetched when a document loads geometry)
