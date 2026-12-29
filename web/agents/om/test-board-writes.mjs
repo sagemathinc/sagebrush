@@ -217,7 +217,7 @@ const B = "lite:/s.board.json";
   const { lookAtBoard, lookAtStep } = await import("../../board/agent-check.ts"), { markdownLines } = await import("./nb-check.ts");
   for (const [what, line] of [["a paragraph", "2026-12-29 12:00:01 cost $5 ok\n"], ["a quote", "> cost $5 ok\n"]]) {
     // (a circle of a given size with it: whether its text is cut is found by laying out the page, the note too)
-    const small = board([{ id: "o", kind: "shape", shape: "circle", text: "round", x: 0, y: 0, w: 90, h: 90 }, { id: "f", text: "$\\frac{a}$", x: 0, y: 200 }]), was = JSON.parse(small);
+    const small = board([{ id: "o", shape: "circle", text: "round", x: 0, y: 0, w: 90, h: 90 }, { id: "f", text: "$\\frac{a}$", x: 0, y: 200 }]), was = JSON.parse(small);
     was.nodes.push({ id: "log", text: line.repeat(60_000), x: 300, y: 0 });
     const long = JSON.stringify(was);
     let t0 = performance.now();
@@ -229,6 +229,16 @@ const B = "lite:/s.board.json";
     t0 = performance.now();
     const nb = markdownLines([{ index: 0, code: line.repeat(60_000) }, { index: 1, code: "$x$" }], katexLib), ms3 = performance.now() - t0;
     ok(nb.lines.join("|") === "cell 1 (Markdown): ok; its formulas NOT checked (more than 10,000 lines)|cell 2 (Markdown): ok" && ms3 < 5000, "…and a notebook's cell", { nb, ms3 });
+  }
+  // (texts that Marked reads in the square of their length: beside a circle of a given size, whose own words alone say
+  // whether they're cut; and in circles, one or many)
+  const circle = (id, text, w = 40) => ({ id, shape: "circle", text, x: 0, y: 0, w, h: w }), cut = "many words that do not fit in here at all", odd = (n) => "*a _b ".repeat(n);
+  const beside = (...l) => board([circle("o", cut), ...l.map((text, i) => ({ id: "l" + i, text, x: 300, y: i * 100 }))]);
+  for (const [what, text, says] of [["one odd text of 60,000 characters beside it", beside(odd(10_000)), 1], ["ten of 9,900 beside it", beside(...Array(10).fill(odd(1650))), 1], ["an ordinary note of 120,000 characters beside it", beside("words ".repeat(20_000)), 1],
+    ["in a group", board([{ id: "g", kind: "group", children: [circle("o", cut), { id: "l", text: odd(10_000) }] }]), 1], ["ten circles of 9,900", board(Array.from({ length: 10 }, (_, i) => circle("c" + i, odd(1650)))), 0], ["a circle of 9,900 before one", board([circle("c", odd(1650)), circle("o", cut)]), 1], ["two hundred ordinary circles", board(Array.from({ length: 200 }, (_, i) => circle("c" + i, cut))), 200]]) {
+    let t = performance.now(); const { told } = lookAtBoard(text, null), a = performance.now() - t; t = performance.now(); const step = lookAtStep(text.replace('"title":"Sums"', '"title":"Other"'), text, null, { page: 0, id: "zz" }), b = performance.now() - t;
+    const n = (told.match(/circle's text doesn't fit/g) ?? []).length + Number(/and (\d+) more/.exec(told)?.[1] ?? 0);
+    ok(n === says && step === "" && a < 1500 && b < 3000, `a circle of a given size: ${what}`, { n, step, a, b, told: told.slice(0, 200) });
   }
   ok(/math error/.test(lookAtBoard(board([{ id: "l", text: "a $5\n".repeat(9990) + "\n$\\frac{a}$" }]), katexLib).told), "a note of nearly 10,000 lines is looked at whole");
 }

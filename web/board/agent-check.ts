@@ -74,13 +74,23 @@ const lostN = (text: string): string | null => {
 
 /** `text`: what's wrong is in a text's own words (a formula's), not in the board's form. */
 type Found = { path: string; message: string; line: string; warning: boolean; text?: true };
+/** How much of round items' texts is read to say whether they are cut: the sum of their lengths' squares, one of 5,000
+ *  characters or 250 of 300. */
+const CUTS_MAX = 5000 ** 2;
 const UNREAD = `than ${LINES_MAX.toLocaleString("en-US")} lines, so its formulas weren't checked.`;
 /** `skip`: whether a text's formulas aren't looked at (one the change left as it was). */
 function found(text: string, katex: Katex | null, skip?: (d: any, t: { path: string; text: string }) => boolean): { doc: any; refused: string | null; list: Found[]; unread: string[] } {
   // (a round item with a formula: its size isn't known here, so whether its text is cut isn't said)
-  // (nor of any with a text too long to be read as Markdown on the board: the page is laid out for it)
-  let long: boolean | undefined;
-  const { problems, doc } = checkText(text, { cuts: (n, d) => !(long ??= texts(d).some((t) => tooLong(t.text))) && ![n.title, n.text].some((t) => typeof t === "string" && mathSpans(t).length > 0) });
+  // (nor of long ones: some texts, "*a _b *a _b …", take Marked the square of their length, so what is looked at is counted so)
+  let left = CUTS_MAX;
+  const cuts = (n: any) => {
+    const own = [n.title, n.text].filter((t): t is string => typeof t === "string");
+    const size = own.join("\n").length ** 2;
+    if (size > left) return false; // (it alone: the others are looked at as far as this goes)
+    left -= size;
+    return !own.some((t) => mathSpans(t).length > 0);
+  };
+  const { problems, doc } = checkText(text, { cuts });
   // (no document: not JSON, or not an object)
   if (doc === null) return { doc, refused: problems[0]?.message ?? "not a board", list: [], unread: [] };
   const refused = formatError(doc) ?? (isBoard(doc) ? null : "not a board: a document needs nodes (or pages of them)");

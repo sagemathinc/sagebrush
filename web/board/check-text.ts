@@ -3,7 +3,7 @@
 // naming items of their page, templates, pictures, stickers, questions, previews). For `sagebrush board check`
 // (src/board-check.ts), which runs its code items too, and for the agents' file tools in the page (a file of its own
 // there), which tell an agent what's wrong with the board it wrote. No Node here.
-import { cleanDoc, formatError, isBoard, isRound, oneEmoji, VERSION, type BoardDoc, type DocAsk } from "./doc";
+import { cleanDoc, formatError, isBoard, isRound, oneEmoji, pageView, VERSION, type BoardDoc, type DocAsk, type DocNode } from "./doc";
 import { cutNotes, type MathRenderer } from "./svg";
 import { cleanPreview } from "./preview";
 import { askProblems } from "./ask";
@@ -30,6 +30,9 @@ export interface Problem {
 export const show = (v: unknown) => { const s = JSON.stringify(typeof v === "string" && v.length > 60 ? v.slice(0, 57) : v); return s === undefined ? String(v) : s.length > 60 ? s.slice(0, 57) + "..." : s; };
 export const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
 
+/** The items of a page, those in groups too, without the groups. */
+const itemsOf = (ns: readonly DocNode[] | undefined): DocNode[] => (ns ?? []).flatMap((n) => (n.kind === "group" ? itemsOf(n.children) : [n]));
+
 /** Whether objects and lists nest in v more than `max` deep (counted
  * without recursion). */
 export function tooDeep(v: unknown, max: number): boolean {
@@ -44,7 +47,7 @@ export function tooDeep(v: unknown, max: number): boolean {
 
 /** The problems of a board's text, without running it. `cuts`: of which round items it is said that their text is
  *  cut (all by default; a formula's size is known only with `math`). */
-export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any, d: any) => boolean } & Reader = {}): { problems: Problem[]; doc: any } {
+export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any) => boolean } & Reader = {}): { problems: Problem[]; doc: any } {
   const problems: Problem[] = [];
   let missing = 0;
   const err = (path: string, message: string) => problems.push({ level: "error", path, message });
@@ -107,7 +110,7 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
         if (n.id != null) {
           const id = String(n.id);
           // (a stadium or circle of a given size: one the board sizes fits its text)
-          if (n.kind !== "group" && isRound(n.shape) && (n.w != null || n.h != null) && (!o.cuts || o.cuts(n, d))) rounds.set(id, p);
+          if (n.kind !== "group" && isRound(n.shape) && (n.w != null || n.h != null) && (!o.cuts || o.cuts(n))) rounds.set(id, p);
           if (ids.has(id)) err(step(p, "id"), `the id ${show(id)} is on this page twice (also ${ids.get(id)}): an edge or a step names one item`);
           else ids.set(id, p);
         }
@@ -132,10 +135,11 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
     const rounds = new Map<string, string>();
     walk(page.nodes, step(path, "nodes"));
     // (a stadium or circle whose text is cut, its round ends included, at the size it is given: the board sizes one
-    //  of no given size to fit; as `board render` finds it (svg.ts cutNotes), the board cleaned once for all pages)
+    //  of no given size to fit; as `board render` finds it (svg.ts cutNotes), the board cleaned once for all pages. An item's
+    //  size and its cut lines are its own words' alone, so only these are laid out, never a long note beside them)
     if (rounds.size) {
       let cut: ReturnType<typeof cutNotes> = [];
-      try { cut = cutNotes((clean ??= cleanDoc(d)), index, { math: o.math }); } catch { /* the problems above say why */ }
+      try { cut = cutNotes({ ...pageView((clean ??= cleanDoc(d)), index), nodes: itemsOf(pageView(clean, index).nodes).filter((n) => rounds.has(n.id)), edges: [] }, 0, { math: o.math }); } catch { /* the problems above say why */ }
       for (const it of cut) {
         const p = rounds.get(it.id);
         if (p && isRound(it.shape))
