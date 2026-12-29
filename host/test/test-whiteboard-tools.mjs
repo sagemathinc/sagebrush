@@ -74,6 +74,20 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   rmSync(join(home, "work", "looked.board.json"), { force: true });
   noTrash();
 }
+// ================= numbers digit for digit, find, several in one call
+{
+  put('{"format":"sagebrush-board","version":1,"nodes":[{"id":"a","text":"The rank","x":12.50,"y":0,"big":9007199254740993},{"id":"b","text":"two","x":300,"y":1e2}]}');
+  let r = await wb("read", { find: "RANK" }, "many");
+  ok(!r.isError && /\[a\]/.test(r.text) && !/\[b\]/.test(r.text), "find: the item with the words", r.text);
+  r = await wb("add", { items: [{ kind: "note", text: "three", as: "t" }, { kind: "arrow", from: "b", to: "t" }] }, "many");
+  const text = readFileSync(FILE, "utf8"), d = JSON.parse(text);
+  ok(!r.isError && d.edges[0].to === d.nodes[2].id && /"x": 12\.50/.test(text) && /"big": 9007199254740993/.test(text) && /"y": 1e2/.test(text) && !trash().length, "two added in one call, every number in the file as it was", [r.text, text]);
+  r = await wb("change", { items: [{ id: "a", text: "The rank is 1" }, { id: "b", text: "2" }] }, "many");
+  ok(r.isError && readFileSync(FILE, "utf8") === text, "one of two not read: neither changed", r.text);
+  await wb("read", {}, "many"); r = await wb("change", { items: [{ id: "a", text: "The rank is 1" }, { id: "b", text: "2" }] }, "many");
+  ok(!r.isError && trash().length === 1 && trash()[0].text === text, "both changed: the whiteboard as it was, byte for byte, is in the Trash", r.text);
+  noTrash();
+}
 // ================= read, add, change, delete
 {
   put(PLAN);

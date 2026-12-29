@@ -4,9 +4,9 @@
 // A change is a small step ("this item, these fields"), made in the board as it is right then: if the person or another
 // agent saved it in between, the step is made again in what is there now, never a whole board written over theirs. Its
 // TimeTravel has the version before and the result, with the agent's name (workspace/api.ts authored).
-import { addTo, BoardToolError, changeIn, deleteFrom, ownText, parseBoard, readBoard, remember, runOf, type Done, type Seen } from "../../board/agent-ops";
+import { addTo, BoardToolError, changeIn, deleteFrom, parseBoard, readBoard, remember, roundedNumber, runOf, textOf, type Done, type Seen } from "../../board/agent-ops";
 import { lookAtBoard, lookAtStep } from "../../board/agent-check";
-import { boardText, formatError, isBoard, LANGUAGE_NAMES } from "../../board/doc";
+import { formatError, isBoard, LANGUAGE_NAMES } from "../../board/doc";
 import type { Resolved } from "../../workspace/address";
 import type { ChangeBy } from "../../workspace/locations";
 import type { FileToolsDeps } from "./file-tools";
@@ -14,7 +14,7 @@ import { PAGE_READ_MAX } from "./read-format";
 import { RESULT_MAX } from "./harness";
 import type { EditError } from "../../workspace/file-edit";
 
-export { lookAtBoard, parseBoard };
+export { lookAtBoard, parseBoard, roundedNumber };
 // (for file-tools.ts notebook_check, which reads formulas by the same reader)
 export { markdownLines } from "./nb-check";
 export function opensAsBoard(text: string) {
@@ -73,7 +73,7 @@ export async function whiteboardTool(name: string, a: Record<string, unknown>, f
       const { sha256, text, board } = await now();
       const done: Done = name === "whiteboard_add" ? addTo(board, a) : name === "whiteboard_change" ? changeIn(board, a, seen, max) : deleteFrom(board, a, seen, max);
       f.live(signal, r);
-      const bytes = enc.encode(boardText(board));
+      const bytes = enc.encode(textOf(board));
       if (bytes.length > PAGE_READ_MAX) throw new BoardToolError("that would make this whiteboard too big to read here");
       const w = await r.loc.writeIfUnchanged(r.path, bytes, sha256, by!);
       if ("missing" in w) throw new EditError(`${r.shown} was removed meanwhile. Nothing was written.`);
@@ -91,10 +91,10 @@ export async function whiteboardTool(name: string, a: Record<string, unknown>, f
       f.d.wrote?.(r.shown, "edited");
       if (w.late) f.d.missed?.(r.shown, w.late);
       const gone = name === "whiteboard_delete" ? " The person can bring it back: TimeTravel has the version before." : "";
-      const katex = [a.text, a.title, a.code].some((x) => typeof x === "string" && /[\\$]/.test(x)) ? (await f.d.katex?.().catch(() => null)) ?? null : null;
+      const katex = /\$|\\\\/.test(JSON.stringify(a)) ? (await f.d.katex?.().catch(() => null)) ?? null : null;
       // (written already: a look that fails says nothing, and is no failure of the change)
       let look = "";
-      try { look = lookAtStep(dec.decode(bytes), text, katex, ownText(a, done)); } catch (e) { console.warn("board: the look at an agent's change failed:", e); }
+      try { look = lookAtStep(dec.decode(bytes), text, katex, done.own); } catch (e) { console.warn("board: the look at an agent's change failed:", e); }
       return `${done.said}${w.late ? ` Note: ${w.late}.` : ""}${gone}${look}`;
     }
   } catch (e) {

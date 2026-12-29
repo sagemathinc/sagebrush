@@ -6,7 +6,7 @@
 // and the board always opens.   bun web/agents/om/test-om-whiteboard.mjs   (SEEDS=n, SEED=one)
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, missedNotice } from "./file-tools.ts";
 import * as whiteboards from "./whiteboard-tools.ts";
-import { deleteFrom, parseBoard, readBoard } from "../../board/agent-ops.ts";
+import { deleteFrom, parseBoard, readBoard, textOf } from "../../board/agent-ops.ts";
 import { cleanDoc, layout, pageView } from "../../board/doc.ts";
 import { takeIn } from "../../board/take.ts";
 import { RESULT_MAX } from "./harness.ts";
@@ -153,10 +153,8 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
 // ---- large boards
 {
   const text = 'a "quote" ' + "9".repeat(10 * 1024 * 1024) + "\\", source = JSON.stringify({ nodes: [{ id: "n", text }] });
-  let kept = false, refused = false;
-  try { kept = parseBoard(source).nodes[0].text === text; } catch {}
-  try { parseBoard(source.slice(0, -1) + ',"extra":123456789012345678901}'); } catch (e) { refused = /exactly \(123456789012345678901\)/.test(e.message); }
-  ok(kept && refused, "a 10 MiB string stays intact and a number just after it is still checked", { kept, refused });
+  const d = parseBoard(source.slice(0, -1) + ',"extra":123456789012345678901}'), back = textOf(d);
+  ok(d.nodes[0].text === text && d.extra === 123456789012345680000 && JSON.parse(back).nodes[0].text === text && back.includes('"extra": 123456789012345678901'), "a 10 MiB string stays intact, and a number just after it is written back digit for digit");
 }
 {
   // Count visits, independent of the speed of the machine.
@@ -251,6 +249,66 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(!r.isError && node(d, "n1").text === node(PLAN, "n1").text + "xxxxxx" && d.nodes.filter((n) => n.text === "beside it").length === 1,
     "an addition during a burst of typing appears once alongside every keystroke", r.text);
 }
+// ---- numbers: digit for digit, all but the ones a step gives
+{
+  const T = agent(), raw = (t) => put(t), file = () => dec.decode(f.get(FILE));
+  const N = ["9007199254740993", "1e400", "-1.5E-3", "12.50", "0.1234567890123456789", "-0", "1.0"], nums = () => file().match(/(?<=[\s,:[])-?\d[\d.eE+-]*(?=[,\s\]}])/g).sort().join();
+  raw(`{"format":"sagebrush-board","version":1.0,"zoo":[${N.join()}],"nodes":[{"id":"a","text":"one 1.0, \\"2.50\\" #n0:7.0","x":12.50,"y":-0,"big":9007199254740993},{"id":"b","text":"two","x":300.0,"y":1e2},{"id":"c","text":"\\u0023n1:8.0"}],"edges":[{"from":"a","to":"b","curve":3.0}],"steps":[{"focus":["a","b"],"pause":2.50}]}`);
+  const first = nums();
+  let r = await T("read");
+  ok(!r.isError && /\[a\] note, at 13,0/.test(r.text) && /"2\.50" #n0:7\.0/.test(r.text), "a board with numbers JavaScript would write otherwise: read", r.text);
+  r = await T("add", { kind: "note", text: "new" });
+  ok(!r.isError && nums() === first && node(get(), "a").text === 'one 1.0, "2.50" #n0:7.0' && node(get(), "c").text === "#n1:8.0", "a note added: every number as it was, digit for digit, and texts that look like one", [first, nums()]);
+  r = await T("change", { id: "a", x: 7 });
+  ok(!r.isError && nums() === first.split(",").map((x, i, l) => (x === "12.50" && l.indexOf(x) === i ? "7" : x)).sort().join() && /"big": 9007199254740993/.test(file()), "an item moved: its place is the new one, all others as they were", [r.text, nums()]);
+  await T("read"); r = await T("delete", { ids: ["b"] });
+  ok(!r.isError && /"pause": 2\.50/.test(file()) && /"curve"/.test(file()) === false && /-1\.5E-3/.test(file()), "an item deleted: the tour's step it was in keeps its numbers", [r.text, file()]);
+  raw('{"nodes":[{"id":"a","x":1e400,"y":0,"text":"far"}]}'); r = await T("add", { kind: "note", text: "n" });
+  ok(r.isError ? file() === '{"nodes":[{"id":"a","x":1e400,"y":0,"text":"far"}]}' : /"x": 1e400/.test(file()), "a place past all numbers: kept, or the step refused", r.text);
+}
+// ---- find: the items and arrows with the words
+{
+  const T = agent();
+  put({ nodes: [{ id: "a", text: "The rank of E" }, { id: "g", kind: "group", title: "Sums", children: [{ id: "c", code: "E.RANK()" }] }, { id: "d", text: "no such" }], edges: [{ from: "a", to: "c", label: "rank" }, { from: "a", to: "d" }] });
+  let r = await T("read", { find: " Rank " });
+  ok(/ 3 of its 6 items and arrows have the words "Rank":/.test(r.text) && /\[a\]/.test(r.text) && /\[c\] code.*, in frame \[g\]\n/.test(r.text) && /Arrows:\n  \[a->c\] "rank"/.test(r.text) && !/\[d\]|\[a->d\]/.test(r.text), "items by their words, in any case, a frame's child with its frame, and an arrow by its label", r.text);
+  ok(!(await T("change", { id: "a", text: "x" })).isError && (await T("change", { id: "d", text: "x" })).isError, "what it showed may be changed, what it didn't may not");
+  r = await T("read", { find: "zebra" });
+  ok(/None of its 6 items and arrows have the words "zebra"\.$/.test(r.text), "nothing: said", r.text);
+  put({ pages: Array.from({ length: 3 }, (_, i) => ({ title: `P${i}`, nodes: Array.from({ length: 60 }, (_, k) => ({ id: `i${i}_${k}`, text: `${k % 2 ? "odd" : "even"} ${"w ".repeat(60)}` })) })) });
+  let got = "", more = {}, n = 0;
+  for (; n < 40; n++) { const t = (await T("read", { find: "odd", ...more })).text; got += t; const m = /read on with the same find, page (\d+)(?:, offset (\d+))?\)$/.exec(t); const at = more.page ?? 3; if (!m && at === 3) break; more = m ? { page: Number(m[1]), offset: Number(m[2] ?? 0) } : { page: at + 1 }; }
+  const ids = new Set(got.match(/\[i\d_\d+\]/g));
+  ok(n > 1 && [...ids].every((x) => Number(/_(\d+)/.exec(x)[1]) % 2) && ids.size === 90, "a long answer goes on with the same find", { n, size: ids.size });
+}
+// ---- several items in one call: all or none
+{
+  const T = agent();
+  put(PLAN); await T("read");
+  let r = await T("add", { items: [{ kind: "frame", title: "New", as: "f" }, { kind: "note", text: "in it", in: "f", as: "x" }, { kind: "code", text: "2+2", as: "y", x: 40, y: 60 }, { kind: "arrow", from: "x", to: "y", text: "so" }, { kind: "arrow", from: "n1", to: "x" }] });
+  let d = get(); const g = d.nodes.at(-2), y = d.nodes.at(-1);
+  ok(!r.isError && r.text.split("\n").length === 5 && /^f: Added frame/.test(r.text) && g.children[0].text === "in it" && y.code === "2+2" && d.edges.at(-2).from === g.children[0].id && d.edges.at(-2).to === y.id && d.edges.at(-1).from === "n1" && /It covers \[n1\]/.test(r.text) && !/"as"/.test(JSON.stringify(d)), "a frame, what's in it and arrows between them, by names of the call's own", [r.text, d]);
+  let was = dec.decode(f.get(FILE));
+  r = await T("add", { items: [{ kind: "note", text: "one" }, { kind: "arrow", from: "n1", to: "nowhere" }] });
+  ok(r.isError && /items\[1\]: there's no item \[nowhere\]/.test(r.text) && dec.decode(f.get(FILE)) === was, "one that can't be: none is added, and which it was is said", r.text);
+  r = await T("add", { items: [{ kind: "note", text: "one", as: "n1" }] });
+  ok(r.isError && /"n1" is taken/.test(r.text), "a name that is an item's id: refused", r.text);
+  r = await T("change", { items: [{ id: "n1", x: 10, y: 700 }, { id: "c1", text: "E = 11" }, { id: "n1->f1", text: "next" }, { title: "Week 4" }] });
+  d = get();
+  ok(!r.isError && d.title === "Week 4" && node(d, "n1").x === 10 && node(d, "c1").code === "E = 11" && d.edges[0].label === "next", "several changed, an arrow and the title among them", [r.text, d.title]);
+  r = await T("change", { items: [{ id: "n1", color: "red" }, { id: "c1", text: "E = 12" }] });
+  ok(!r.isError && node(get(), "c1").code === "E = 12", "…and again without another read: the agent knows them", r.text);
+  d = get(); node(d, "c1").code = "theirs"; put(d); was = dec.decode(f.get(FILE));
+  r = await T("change", { items: [{ id: "n1", color: "blue" }, { id: "c1", text: "mine" }] });
+  ok(r.isError && /items\[1\]: .*It is:\ntheirs/.test(r.text) && dec.decode(f.get(FILE)) === was, "one the person changed since: none is changed", r.text);
+  r = await T("change", { items: [{ id: "n1", color: "blue" }, { id: "n1", x: 1, y: 1 }] });
+  ok(r.isError && /\[n1\] is there twice/.test(r.text) && dec.decode(f.get(FILE)) === was, "one item twice: refused", r.text);
+  for (const items of [[], "x", [3]]) { r = await T("add", { items }); ok(r.isError && dec.decode(f.get(FILE)) === was, `items ${JSON.stringify(items)}: refused`, r.text); }
+  put({ nodes: Array.from({ length: 3000 }, (_, i) => ({ id: "o" + i, text: "t" + i, x: (i % 50) * 300, y: Math.floor(i / 50) * 200 })) });
+  const t0 = performance.now(); r = await T("add", { items: Array.from({ length: 300 }, (_, i) => ({ kind: "note", text: "m" + i, x: i * 300, y: -300 })) }); const ms = performance.now() - t0;
+  console.log(`300 notes added to 3,000 in one call: ${Math.round(ms)} ms`);
+  ok(!r.isError && get().nodes.length === 3300 && /and \d+ more, done too/.test(r.text) && ms < 10000, "300 at once on a large board", { ms, text: r.text.slice(-200) });
+}
 // ---- leave, stop, files that aren't boards
 {
   put(PLAN); const was = dec.decode(f.get(FILE));
@@ -263,7 +321,7 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(r.isError && /stopped before it was changed/.test(r.text), "stopped: nothing changed", r.text);
   r = await agent({ author: () => null })("add", { kind: "note", text: "x" });
   ok(r.isError && dec.decode(f.get(FILE)) === was, "no change without who it's by", r.text);
-  for (const [text, why] of [["{nope", /JSON doesn't parse/], ['{"a":1}', /isn't a whiteboard as it is now/], ['{"nodes":[{"id":"a","x":0.12345678901234567890123}]}', /can't be kept exactly/]]) { put(text); r = await agent()("add", { kind: "note", text: "x" }); ok(r.isError && why.test(r.text) && dec.decode(f.get(FILE)) === text, `a file it can't give back: left as it is (${text.slice(0, 20)})`, r.text); }
+  for (const [text, why] of [["{nope", /JSON doesn't parse/], ['{"a":1}', /isn't a whiteboard as it is now/]]) { put(text); r = await agent()("add", { kind: "note", text: "x" }); ok(r.isError && why.test(r.text) && dec.decode(f.get(FILE)) === text, `a file it can't give back: left as it is (${text.slice(0, 20)})`, r.text); }
   f.set("/x.md", enc.encode("hi")); r = await agent()("read", { path: "browser:/x.md" }); ok(r.isError && /isn't a whiteboard/.test(r.text), "another file isn't a whiteboard");
   r = await agent()("read", { path: "browser:/none.board.json" }); ok(r.isError && /isn't there.*write/.test(r.text), "one that isn't there: said, with what makes it", r.text);
 }

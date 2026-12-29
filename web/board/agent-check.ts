@@ -126,12 +126,13 @@ export function lookAtBoard(text: string, katex: Katex | null): BoardLook {
 }
 
 /** What a whiteboard tool's step brought that's wrong, named as whiteboard_read names items ("": nothing). `text` and `was`:
- *  the board's JSON after the step and before it. `own`: the item or arrow whose text the agent just gave, by id: what is
- *  wrong in its words is always said, also when it was there before. The formulas of the other items aren't typeset again. */
-export function lookAtStep(text: string, was: string, katex: Katex | null, own?: { page: number; id: string }): string {
+ *  the board's JSON after the step and before it. `own`: the items and arrows whose text the agent just gave: what is
+ *  wrong in their words is always said, also when it was there before. The formulas of the other items aren't typeset again. */
+export function lookAtStep(text: string, was: string, katex: Katex | null, own: { page: number; id: string }[] = []): string {
   type W = ReturnType<typeof whereAt>;
-  const ends = (w: W) => (w.edge ? (JSON.parse(w.edge) as unknown[]).join("->") : ""), id = own?.id.replace(/#\d+$/, "");
-  const isOwn = (w: W) => own !== undefined && Math.max(w.page, 0) === own.page && (w.item !== null ? w.item === own.id : ends(w) === id);
+  const ends = (w: W) => (w.edge ? (JSON.parse(w.edge) as unknown[]).join("->") : "");
+  const mine = new Set(own.flatMap(({ page, id }) => [JSON.stringify([page, id]), JSON.stringify([page, id.replace(/#\d+$/, "")])]));
+  const isOwn = (w: W) => mine.has(JSON.stringify([Math.max(w.page, 0), w.item ?? ends(w)]));
   const keyed = (d: any, t: { path: string; text: string }) => { const w = whereAt(d, t.path); return { w, k: JSON.stringify([w.page, w.item, w.edge, t.path.replace(/\d+/g, ""), t.text]) }; };
   const list = (s: string) => { let d: any; try { d = JSON.parse(s); } catch { return new Set<string>(); } return new Set(texts(d).map((t) => keyed(d, t).k)); };
   const before = list(was), after = list(text), same = (d: any, t: { path: string; text: string }) => { const { w, k } = keyed(d, t); return !isOwn(w) && before.has(k) && after.has(k); };

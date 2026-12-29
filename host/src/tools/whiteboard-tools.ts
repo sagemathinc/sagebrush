@@ -13,7 +13,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { addTo, BoardToolError, changeIn, contentsOf, deleteFrom, ownText, parseBoard, readBoard, remember, runOf, type Seen, type Args, type Done } from "../../../web/board/agent-ops.ts";
+import { addTo, BoardToolError, changeIn, contentsOf, deleteFrom, parseBoard, readBoard, remember, runOf, textOf, type Seen, type Args, type Done } from "../../../web/board/agent-ops.ts";
 import { boardText, formatError, isBoard, LANGUAGE_NAMES } from "../../../web/board/doc.ts";
 import { lookAtBoard, lookAtStep } from "../../../web/board/agent-check.ts";
 import { BOARD_FORM, WHITEBOARD_TOOLS } from "../../../web/agents/om/whiteboard-specs.ts";
@@ -37,7 +37,6 @@ const short = (s: string) => createHash("sha256").update(s).digest("base64").sli
 export function notByWrite(abs: string, addr: string, now: Uint8Array | string | null, next: string | null): string | null {
   if (!isBoardFile(abs)) return null;
   const opens = (t: string) => { try { return !!parseBoard(t); } catch { return false; } };
-  // A valid board with an unrepresentable number is still a board, not a damaged file.
   if (now !== null) {
     let d: any;
     try { d = JSON.parse((typeof now === "string" ? now : Buffer.from(now).toString("utf8")).replace(/^\uFEFF/, "")); } catch {}
@@ -121,7 +120,7 @@ export class HostWhiteboards {
         live();
         const { board, text, etag, data } = this.read(abs, addr), before = contentsOf(board).map(short);
         const done: Done = name === "whiteboard_add" ? addTo(board, a) : name === "whiteboard_change" ? changeIn(board, a, seen, room) : deleteFrom(board, a, seen, room);
-        const bytes = Buffer.from(boardText(board), "utf8");
+        const bytes = Buffer.from(textOf(board), "utf8");
         if (bytes.length > FILE_MAX) throw new BoardToolError("that would make this whiteboard too big to read here");
         const after = new Set(contentsOf(board).map(short)), was = new Set(before);
         const lost = before.filter((x) => !after.has(x));
@@ -168,7 +167,7 @@ export class HostWhiteboards {
         const back = name === "whiteboard_delete" && backed ? " The person can recover their work because the Trash in Files has the whiteboard as it was before your edits." : "";
         // (written already: a look that fails says nothing, and is no failure of the change)
         let look = "";
-        try { look = lookAtStep(bytes.toString("utf8"), text, null, ownText(a, done)); } catch {}
+        try { look = lookAtStep(bytes.toString("utf8"), text, null, done.own); } catch {}
         return `${done.said}${back}${look}`;
       }
     } catch (e) {

@@ -59,7 +59,6 @@ const B = "lite:/s.board.json";
     ["no nodes", `"nodes"`, `"items"`, /needs nodes/],
     ["a later version", `"version":1`, `"version":99`, /version 99/],
     ["another format", `sagebrush-board`, `miro`, /its format is/],
-    ["a number JavaScript can't hold", `"x":400`, `"x":9007199254740993`, /can't be kept exactly/],
   ]) {
     const r = await call("write", { path: "lite:/new.board.json", content: was.replace(from, to) });
     ok(r.isError && why.test(r.text) && /Nothing was written/.test(r.text) && L.now("/new.board.json") === null, `${what}: refused, not made`, r.text);
@@ -110,6 +109,11 @@ const B = "lite:/s.board.json";
   await call("whiteboard_read", { path: B });
   const r = await call("whiteboard_change", { path: B, id: "q", page: 1, text: "$\\frac{b}$" });
   ok(/- \[q\] on page 1, text: math error/.test(r.text) && !/page 2, text/.test(r.text), "the same fault in an item of that id on another page: the step's own, with its page", r.text);
+}
+{
+  // (a step of several items: each one's own fault, by its id)
+  const { call } = rig({ "/s.board.json": board(two) }), r = await call("whiteboard_add", { path: B, items: [{ kind: "note", text: "$\\frac{a}$" }, { kind: "note", text: "fine" }, { kind: "arrow", from: "a", to: "b", text: "$x^{2$" }] });
+  ok(!r.isError && (r.text.match(/\n- \[/g) ?? []).length === 2 && /- \[a->b\], label: math error/.test(r.text), "several added in one call: each fault by its item", r.text);
 }
 {
   // (a byte that isn't UTF-8 would be written back as another)
@@ -208,7 +212,7 @@ const B = "lite:/s.board.json";
   let t0 = performance.now();
   const l = lookAtBoard(t, katexLib), ms = performance.now() - t0;
   t0 = performance.now();
-  const step = lookAtStep(t.replace("Note 7:", "Seven: $x^{2$"), t, katexLib, { page: 0, id: "n7" }), ms2 = performance.now() - t0;
+  const step = lookAtStep(t.replace("Note 7:", "Seven: $x^{2$"), t, katexLib, [{ page: 0, id: "n7" }]), ms2 = performance.now() - t0;
   console.log(`5,000 items with a formula each: whole ${Math.round(ms)} ms, a step ${Math.round(ms2)} ms`);
   ok(!l.refused && l.told === "" && ms < 10000 && /^\nProblems now, to put right:\n- \[n7\], text: math error[^\n]*$/.test(step) && ms2 < 5000, "5,000 items looked at", { ...l, ms, step, ms2 });
 }
