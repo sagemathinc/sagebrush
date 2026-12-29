@@ -95,6 +95,8 @@ the days and the conversations of a stretch of time, `usage.rows` every row of i
 price is known of.
 
 `turn_info` says the model and thinking level a turn runs on, as the program itself says, and again when it moves.
+An open model's also says which of the host's models it is (`of`, its id there): two endpoints may serve one of the same
+name, and another key is offered only for the one that refused.
 
 **Streaming (Claude Code):** its partial messages are sent in batches as revision 1 of a text block. The whole
 message replaces them as revision 2 of the same id, so nothing is shown twice.

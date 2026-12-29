@@ -50,7 +50,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   //  credit that other requests hold; ms: since that phase began)
   | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool" | "credit"; ms?: number; tokens?: number; tps?: number }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
-  | { type: "turn_info"; model?: string; effort?: string }
+  | { type: "turn_info"; model?: string; effort?: string; of?: string }
   // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
   //  priority, high (it needs the person), normal or low (for the record); the last call wins, "" clears the subject)
   | { type: "turn_meta"; subject?: string; priority?: string }
@@ -221,7 +221,7 @@ export interface Turn {
   live?: { phase: "waiting" | "generating" | "streaming" | "tool" | "credit"; ms?: number; tokens?: number; tps?: number };
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
-  info?: { model?: string; effort?: string };
+  info?: { model?: string; effort?: string; /** (an open model's) which one of all that have that id: a mark (om/label.ts modelMark), or its id on its host */ of?: string };
   // (what the agent said of this turn with turn_meta (the Turns view's subject and priority); only ever on a turn, the
   //  agent's own, never on a person's message; absent until it says so)
   meta?: TurnMeta;
@@ -603,7 +603,8 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       // (only well-formed fields, as the agent bounds them: a model id as given, never mapped to a name)
       const model = typeof e.model === "string" && /^[A-Za-z0-9._:\/@[\]-]{1,128}$/.test(e.model) ? e.model : undefined;
       const effort = typeof e.effort === "string" && /^[a-z0-9]{1,16}$/.test(e.effort) ? e.effort : undefined;
-      if (model !== undefined || effort !== undefined) turn.info = { ...turn.info, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}) };
+      const of = typeof e.of === "string" && /^[A-Za-z0-9]{1,32}$/.test(e.of) ? e.of : undefined;
+      if (model !== undefined || effort !== undefined || of !== undefined) turn.info = { ...turn.info, ...(model !== undefined ? { model } : {}), ...(effort !== undefined ? { effort } : {}), ...(of !== undefined ? { of } : {}) };
       break;
     }
     case "turn_error":

@@ -16,6 +16,7 @@ import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
 import { offerLinuxClaude } from "./linux";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
+export { otherKey, refusedNow } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
 import { agentName, current, isRunning, save, session, state } from "./session";
@@ -80,6 +81,8 @@ export function retryableOf(t: Thread, turn: Turn, again = false): ReturnType<No
   if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || (asksIt(e) && !(again && e.mode === "queued")))) return null;
+  // (its open model was taken off its host: tried again, it would only say so again)
+  if (onHost && hostAgents!.modelGone(t.id, turn)) return { other: false, words: "Choose another model…" };
   // A stopped host turn can also continue in its existing conversation. Leave the draft alone, as Retry does.
   if (onHost && turn.cut?.by === "person") return { other: false, goOn: () => {
     if (!turn.retried && retryableOf(t, turn)?.goOn) void hostAgents?.resend(t.id, GO_ON);
@@ -92,7 +95,7 @@ export async function retryTurn(t: Thread, turn: Turn, other: boolean, again = f
   if (hostAgents?.has(t.id) && kept(turn)) return other ? hostAgents.settings(t.id) : hostAgents.retry(t.id, turn);
   const had = messageOf(t, turn);
   if (!had || !retryableOf(t, turn, again)) return;
-  if (hostAgents?.has(t.id)) return hostAgents.resend(t.id, had.text);
+  if (hostAgents?.has(t.id)) return hostAgents.modelGone(t.id) ? hostAgents.settings(t.id) : hostAgents.resend(t.id, had.text);
   if (other && !(await chooseOpenModel(t))) return;
   // (the turn and its message as the chat has them now: another tab may have written in it, or deleted it, meanwhile)
   const now = t.entries.find((x): x is Turn => x.kind === "turn" && x.turn_id === turn.turn_id), e = now && messageOf(t, now);
