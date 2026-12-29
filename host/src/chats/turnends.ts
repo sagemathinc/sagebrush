@@ -102,6 +102,8 @@ export class TurnEnds {
       if (this.aside && (this.aside.turn === p.turn_id || this.along?.over.turn === this.aside.turn && this.along.turns.has(p.turn_id as string))) { this.aside = null; if (!this.now) return this.lapse(); }
       // (pressed as the turn was ending: it's the person's)
       if (this.last?.turn === p.turn_id && this.last?.kind) { this.last.kind = "stopped"; delete this.last.says; }
+      // (what that turn wasn't given isn't stopped with it)
+      if (this.last?.turn === p.turn_id && !this.now && !this.plan && this.aside && this.aside !== this.last) return false;
       if (this.plan?.turn === p.turn_id || this.last?.turn === p.turn_id && !this.now) return this.lapse();
     } else if (method === "chat.cleared") { this.refused = this.inRow = this.tried = 0; this.last = null; this.took = null; return this.lapse(); }
     else if (method === "turn.event") {
@@ -172,7 +174,6 @@ export class TurnEnds {
       if (n.error?.retryAt) { end.retryAt = n.error.retryAt; this.untils.set(this.program ?? "", Math.max(this.until(this.program), n.error.retryAt)); }
       else if (!kind && !n.aside) this.untils.delete(this.program ?? "");
       if (!kind && !n.aside) this.tried = 0;
-      if (kind === "stopped") this.aside = null;
       // (it failed as well: from here on that's one work)
       if (!n.aside && this.aside && !end.waits && (again || end.unanswered || manualKind(kind))) {
         this.work.get(turn)!.of.push(this.aside.turn); this.tells.moved(this.aside.turn, turn);

@@ -84,6 +84,7 @@ const goInto = (all: Held[], may: (h: Held) => boolean): Held[] => {
   const waits = new Set<string>(), of = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor|job) (\w+)/.exec(h.line)?.[1] ?? h.key;
   return all.filter((h) => { if (!waits.has(of(h)) && joins(h) && may(h)) return true; waits.add(of(h)); return false; });
 };
+const MORE = "\n(More of it waits here: it comes to you next, or when you call watches again.)";
 const isObj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x);
 const isWatch = (w: any) => isObj(w) && /^w[0-9a-f]{8}$/.test(w.id) && typeof w.chat === "string" && (KINDS as readonly string[]).includes(w.kind) && Number.isFinite(w.created) && (w.until === null || Number.isFinite(w.until)) && (w.state === "armed" || w.state === "ended") && isObj(w.spec) && specOk(w.kind, w.spec);
 // (what each kind's spec must hold for the watch to be read at all: a record without it is refused at load)
@@ -436,19 +437,21 @@ export function openWatches(o: WatchesOptions) {
     st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held, taken: [...(st.taken ?? []), ...mine.filter((h) => h.once).map((h) => ({ key: h.key, at: now() }))].slice(-MAX_TAKEN) };
   }
   /** What a conversation's watches saw and its agent hasn't been told yet, for the agent that asks: whole, and then not told
-   *  again. Reminders wait for their turn; nothing goes while the person pauses wake-ups. */
-  function news(chat: string): string {
+   *  again. Reminders wait for their turn; nothing goes while the person pauses wake-ups. room: so many characters at most; what
+   *  doesn't fit stays, for the next time. */
+  function news(chat: string, room = MESSAGE_CHARS): string {
     if (stopped || st.paused) return "";
     // (what became of the last message first: nothing is shown ahead of an earlier line of its watch that comes again, or
     //  that is on its way into the turn that runs)
     if (st.sent?.[chat] || st.sending[chat]) settle();
     checkReach(chat);
     const { held, taken, asked } = st, n = st.sending[chat] ?? 0, mine: Held[] = [];
-    let size = 0;
+    let size = 0, more = false;
+    room = Math.min(MESSAGE_CHARS, room - MORE.length);
     const all = held[chat] ?? [], way = new Set([...all.slice(0, n), ...(st.sent?.[chat]?.lines ?? [])].map((h) => h.from?.watch));
-    for (const h of goInto(all.slice(n), (h) => !!h.from && h.from.kind !== "time" && !way.has(h.from.watch))) { if (mine.length && (size += h.line.length + 1) > MESSAGE_CHARS) break; if (mine.length === 0) size = h.line.length; mine.push(h); }
-    if (!mine.length) return "";
-    const text = mine.map(stateNow).join("\n");
+    for (const h of goInto(all.slice(n), (h) => !!h.from && h.from.kind !== "time" && !way.has(h.from.watch))) { if ((size += stateNow(h).length + 1) > room + 1) { more = true; break; } mine.push(h); }
+    if (!mine.length) return more ? MORE.trim() : "";
+    const text = mine.map(stateNow).join("\n") + (more ? MORE : "");
     const turn = o.turnNow?.(chat);
     letGo(chat, mine);
     st = { ...st, asked: { ...asked, [chat]: [...(asked?.[chat] ?? []), ...mine.map((h) => ({ ...h, ...(turn ? { turn } : {}) }))] } };

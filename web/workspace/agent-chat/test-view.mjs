@@ -61,6 +61,9 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const delivered = { kind: "user", id: "s", mode: "steer", text: "go", receipt: "delivered", context: "[<updates>]" };
     const inline = turnNode({ ...t, entries: [delivered] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
     check(inline.includes("inline-steer") && inline.includes("<pre>[&lt;updates&gt;]</pre>"), "delivered steer keeps its disclosure inside the turn", inline);
+    const wake = { kind: "user", id: "w", mode: "note", marker: "woken", text: "Came in while it worked: <disk>" };
+    const mark = turnNode({ ...t, entries: [wake] }, { ...turn, parts: [{ kind: "steer", id: "w" }] }, hooks).innerHTML;
+    check(mark.includes('class="marker" role="separator"') && mark.includes("<span>Came in while it worked: &lt;disk&gt;</span>") && !mark.includes("inline-steer"), "a wake inside a turn is a separator with plain text", mark);
     const other = { ...delivered, theirs: true };
     const steered = turnNode({ ...t, entries: [other] }, { ...turn, parts: [{ kind: "steer", id: "s" }] }, hooks).innerHTML;
     check(userNode({ ...other, mode: "sent" }, hooks.md).innerHTML.includes("Someone else") && steered.includes("Someone else") && !inline.includes("Someone else"), "someone else's words are marked in ordinary messages and inside turns", steered);

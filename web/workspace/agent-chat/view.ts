@@ -226,7 +226,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     } else if (p.kind === "steer") {
       // (the person's steer, where it went into the turn)
       const u = thread.entries.find((x): x is UserEntry => x.kind === "user" && x.id === p.id);
-      if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${messageTags(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
+      if (u?.marker === "woken") parts.push(`<div class="marker" role="separator"><span>${esc(u.text)}</span></div>`);
+      else if (u) parts.push(`<div class="user steer inline-steer" data-steer="${esc(u.id)}" data-part="${pi}"><div class="bubble board-text">${(h.said ?? h.md)(u.text)}</div>${messageTags(u)}<div class="tag">${steerTag(u)}</div>${disclosure(u)}</div>`);
     } else if (p.kind === "artifact") {
       const a = thread.artifacts.find((x) => x.id === p.id);
       if (a) steps[parts.length] = "card";

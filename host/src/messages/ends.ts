@@ -31,14 +31,15 @@ export const MAX_WAIT_MIN = 7 * 24 * 60;
 /** A message an agent of this host sent: from which conversation (`chat`), to which one here (`to`) or on which host (`host`; `is`:
  *  which agent, as that host names it); `name`: that agent's, then; `after`: when its sender is told if nothing has begun; `told`: that
  *  it waits, and for what; `off`: its host couldn't be reached, which was said; `old`: its host can't tell how a turn ends. */
-type Asked = { id: string; chat: string; to?: string; host?: string; is?: string; name: string; at: number; about: string; expects?: true; after?: number; answered?: true; told?: EndKind; off?: true; old?: true };
+type Asked = { id: string; chat: string; to?: string; host?: string; is?: string; name: string; at: number; about: string; expects?: true; after?: number; answered?: true; going?: string[]; told?: EndKind; off?: true; old?: true };
+/** (going: the answers that are held on their way: if none of them goes, it has no answer) */
 /** One from another host, given to `chat` as `id` (`orig`: that host's own id for it; `by`: which agent there sent it). */
-type Due = { id: string; host: string; orig: string; from: string; by?: string; chat: string; at: number; answered?: true; told?: EndKind };
+type Due = { id: string; host: string; orig: string; from: string; by?: string; chat: string; at: number; answered?: true; going?: string[]; told?: EndKind };
 /** What another host is told of its agents' messages: those a turn had, or (never) that weren't given to their agent. */
 export type EndReport = { turn: string; at: number; kind: EndKind | null; never?: true; says?: string; waits?: true; steps?: number; asks?: true; /** refused before too */ stuck?: true; /** nobody can say whether its agent got them */ unsure?: true; /** when it goes on by itself */ again?: number; ids: string[]; answered?: string[] };
 type Out = { host: string; at: number; end: EndReport };
 type Debt = { chat: string; at: number };
-type State = { asked: Asked[]; due: Due[]; out: Out[]; /** the messages from here that an agent's turn had and it didn't answer, by its conversation here, or is@host */ owed: Record<string, Debt[]>; /** those of which it was said that nobody knows whether they came: the latest */ unsure: string[] };
+type State = { asked: Asked[]; due: Due[]; out: Out[]; /** the messages from here that an agent's turn had and it didn't answer, by its conversation here, or is@host */ owed: Record<string, Debt[]>; /** those of which it was said that nobody knows whether they came: the latest */ unsure: string[]; /** those whose turn on another host failed (or may never have had them): the latest */ lost?: string[] };
 const MAX = 5000, KEEP_MS = 30 * 86_400_000, OUT_MS = 7 * 86_400_000, AT_ONCE = 20, OWES = 20, UNSURE = 500, TOGETHER = 100;
 const obj = (x: any) => !!x && typeof x === "object" && !Array.isArray(x), S = (x: unknown): x is string => typeof x === "string", N = (x: unknown) => Number.isFinite(x);
 export const ENDS_STATE: StateFormat<State> = {
@@ -47,7 +48,7 @@ export const ENDS_STATE: StateFormat<State> = {
     if (!obj(d) || !["asked", "due", "out", "unsure"].every((k) => Array.isArray(d[k])) || !obj(d.owed)) throw new Error("not {asked, due, out, owed, unsure}");
     if (!d.asked.every((x: any) => obj(x) && S(x.id) && S(x.chat) && S(x.name) && S(x.about) && N(x.at) && (S(x.to) || S(x.host)))) throw new Error("a bad message sent");
     if (!d.due.every((x: any) => obj(x) && S(x.id) && S(x.host) && S(x.orig) && S(x.from) && S(x.chat) && N(x.at))) throw new Error("a bad message received");
-    if (!d.out.every((x: any) => obj(x) && S(x.host) && N(x.at) && obj(x.end) && Array.isArray(x.end.ids)) || !d.unsure.every(S)) throw new Error("bad news");
+    if (!d.out.every((x: any) => obj(x) && S(x.host) && N(x.at) && obj(x.end) && Array.isArray(x.end.ids)) || !d.unsure.every(S) || d.lost !== undefined && !(Array.isArray(d.lost) && d.lost.every(S))) throw new Error("bad news");
     if (!Object.values(d.owed).every((l: any) => Array.isArray(l) && l.every((x: any) => obj(x) && S(x.chat) && N(x.at)))) throw new Error("bad messages without an answer");
     return d as State;
   },
@@ -132,7 +133,7 @@ export function openEnds(o: EndsOptions) {
   openFolder(o.dir, log);
   // (a file this host can't read is left as it is: this host tells what it sees from now on, and writes nothing over it)
   try { st = readState(path, ENDS_STATE); } catch (e) { writable = false; log(`[messages] who waits for whom can't be read (${(e as Error).message}): begun afresh, the file left as it is`); }
-  const commit = (s: Partial<State>) => { if (stopped) throw new Error("this host is stopping"); const next = { ...st, ...s }; if (writable) writeState(path, ENDS_STATE, next); st = next; };
+  const commit = (s: Partial<State>) => { if (stopped) throw new Error("this host is stopping"); const next = { ...st, ...s }; if (writable) writeState(path, ENDS_STATE, next); st = next; arm(); };
   const clean = (s: string) => scrubCredentials(s, o.known?.() ?? []), place = (h: string) => o.place?.(h) ?? "another host";
   /** What is said beside something that's done already must not undo it: tried now, and said in the log. */
   const beside = (f: () => void) => { try { f(); } catch (e) { log(`[messages] what became of agents' messages wasn't written down (${(e as Error).message})`); } };
@@ -185,6 +186,8 @@ export function openEnds(o: EndsOptions) {
     let owed = st.owed;
     for (const e of [...mine, ...theirs]) {
       const f = o.chats.fateOf(chat, e.id), here = "about" in e;
+      // (it ended well, and an answer is still held on its way: it's one once that has gone)
+      if (f?.is === "ended" && !f.end.kind && e.answered && e.going?.some((x) => o.held(x) !== undefined)) continue;
       if (f?.is === "ended") {
         const key = `${f.end.turn}${f.unsure ? ":unsure" : ""}`, t = turns.get(key) ?? { end: f.end, ...(f.unsure ? { unsure: true as const } : {}), mine: [], theirs: [] };
         if (here) t.mine.push(e); else t.theirs.push(e);
@@ -222,12 +225,10 @@ export function openEnds(o: EndsOptions) {
     for (const host of new Set(out.map((x) => x.host))) void send(host);
   }
 
-  /** another host's word: those whose turn there failed (or may have never had them), the latest */
-  const lost = new Set<string>();
   /** Whether the turn that had this message (`to`: given to a conversation here) failed, and nothing goes on with it by itself:
    *  then the same words again are a new message. Not after the person's Stop. */
   function failed(id: string, to?: string): boolean {
-    if (to === undefined) return lost.has(id);
+    if (to === undefined) return !!st.lost?.includes(id);
     const f = o.chats.fateOf(to, id);
     return f?.is === "ended" && !!f.end.kind && f.end.kind !== "stopped" && !f.end.waits && !f.end.again;
   }
@@ -260,8 +261,8 @@ export function openEnds(o: EndsOptions) {
       if (!l.length) continue;
       const { ids: _, answered: _a, turn: _t, ...x } = r, says = r.says ? clean(sentence(r.says)) : "";
       if (!tell(l, { ...x, at: r.at > 0 && r.at < t ? r.at : t, says }, `${host}:${r.turn}${wait ? `:${r.waits ? "waits" : "again"}` : ""}`)) throw new Error("it couldn't be kept");
-      if (!wait && (r.unsure || r.kind && r.kind !== "stopped")) for (const id of ids) { lost.delete(id); lost.add(id); if (lost.size > UNSURE) lost.delete(lost.values().next().value!); }
-      commit(wait ? { asked: st.asked.map((e) => (ids.has(e.id) ? { ...e, told: r.kind! } : e)) } : { asked: st.asked.filter((e) => !ids.has(e.id)), ...(r.never || r.unsure ? {} : { owed: owing(l, r.kind, st.owed) }) });
+      const lost = !wait && (r.unsure || r.kind && r.kind !== "stopped") ? { lost: [...(st.lost ?? []).filter((x) => !ids.has(x)), ...ids].slice(-UNSURE) } : {};
+      commit(wait ? { asked: st.asked.map((e) => (ids.has(e.id) ? { ...e, told: r.kind! } : e)) } : { ...lost, asked: st.asked.filter((e) => !ids.has(e.id)), ...(r.never || r.unsure ? {} : { owed: owing(l, r.kind, st.owed) }) });
     }
   }
 
@@ -276,8 +277,8 @@ export function openEnds(o: EndsOptions) {
       const there = "the turn that runs there hasn't come to it";
       if (e.host === undefined) { const f = o.chats.fateOf(e.to!, e.id); why = f?.is === "queued" && !f.soon ? there : ""; }
       else {
-        const l = (await o.others?.call(e.host, "peer.became", { messages: [{ id: e.id, to: (e.is && o.nameAway?.(e.host, e.is)) || e.name }] }, 30_000))?.result?.states, is = Array.isArray(l) ? l[0]?.state : undefined;
-        why = Array.isArray(l) ? (is === "queued" ? there : "") : `it's on ${place(e.host)}, which can't be asked now whether it has begun`;
+        const l = (await o.others?.call(e.host, "peer.became", { messages: [{ id: e.id, to: (e.is && o.nameAway?.(e.host, e.is)) || e.name }] }, 30_000))?.result?.states, is = Array.isArray(l) ? (l[0]?.unread === true ? "queued" : l[0]?.state) : undefined;
+        why = Array.isArray(l) ? (is === "queued" || is === "starting" ? there : "") : `it's on ${place(e.host)}, which can't be asked now whether it has begun`;
       }
     }
     if (stopped || !st.asked.some((x) => x.id === e.id)) return;
@@ -305,13 +306,27 @@ export function openEnds(o: EndsOptions) {
       if (said.length) commit({ asked: st.asked.map((e) => (said.some((x) => x.id === e.id) ? { ...e, off: true as const } : e)) });
     }
   }
+  /** Each time a sender gave, as it comes: one that begins just after it began too late all the same. */
+  let next: ReturnType<typeof setTimeout> | undefined;
+  function arm() {
+    clearTimeout(next);
+    const at = Math.min(...st.asked.flatMap((e) => (e.after !== undefined && e.after > now() ? e.after : [])));
+    if (stopped || at === Infinity) return;
+    next = setTimeout(() => { lates(); arm(); }, at - now() + 1);
+    (next as any).unref?.();
+  }
+  function lates() {
+    if (stopped) return;
+    const t = now();
+    for (const e of st.asked) if (e.after !== undefined && e.after <= t && !asking.has(e.id)) { asking.add(e.id); void late(e).catch((x) => log(`[messages] a sender couldn't be told that its message waits (${(x as Error).message}): tried again`)).finally(() => asking.delete(e.id)); }
+  }
   function tick() {
     if (stopped) return;
     const t = now(), old = (x: { at: number }) => t - x.at > KEEP_MS;
     try {
       // (all that wait, not only those that couldn't be told: one that was to go on by itself, and doesn't, ends no turn)
       for (const chat of new Set([...again, ...st.asked.flatMap((e) => e.to ?? []), ...st.due.map((e) => e.chat)])) look(chat);
-      for (const e of st.asked) if (e.after !== undefined && e.after <= t && !asking.has(e.id)) { asking.add(e.id); void late(e).catch((x) => log(`[messages] a sender couldn't be told that its message waits (${(x as Error).message}): tried again`)).finally(() => asking.delete(e.id)); }
+      lates();
       unreached();
       for (const host of new Set(st.out.map((x) => x.host))) { const h = o.others?.list().find((x) => x.id === host); if (!h || h.connected) void send(host); }
       if (st.asked.some(old) || st.due.some(old)) commit({ asked: st.asked.filter((x) => !old(x)), due: st.due.filter((x) => !old(x)) });
@@ -319,6 +334,7 @@ export function openEnds(o: EndsOptions) {
   }
   const timer = setInterval(tick, T.tick);
   (timer as any).unref?.();
+  arm();
 
   const runs = (chat: string, id: string) => o.chats.fateOf(chat, id)?.is === "runs", cap = <E>(l: E[]) => l.slice(-MAX);
   /** An agent (a conversation here, or is@host) has written to one here: what it owed that one is answered. */
@@ -329,7 +345,15 @@ export function openEnds(o: EndsOptions) {
     beside(() => commit({ owed: rest.length ? { ...owed, [by]: rest } : owed }));
   }
   const debts = (by: string) => (st.owed[by] ?? []).filter((x) => now() - x.at < OUT_MS).flatMap((x) => { const name = o.handleOf(x.chat); return name ? [{ name, at: x.at, tags: [...o.tagsOf(x.chat)] }] : []; });
-  const gone = (id: string) => beside(() => { if (st.asked.some((e) => e.id === id)) commit({ asked: st.asked.filter((e) => e.id !== id) }); });
+  const gone = (id: string) => { beside(() => { if (st.asked.some((e) => e.id === id)) commit({ asked: st.asked.filter((e) => e.id !== id) }); }); unanswer(id); };
+  /** An answer that was held never goes: what it answered has none by it. */
+  function unanswer(id: string) {
+    const is = (e: Asked | Due) => !!e.going?.includes(id), chats = new Set([...st.asked.filter(is).flatMap((e) => e.to ?? []), ...st.due.filter(is).map((e) => e.chat)]);
+    if (!chats.size) return;
+    const mark = <E extends Asked | Due>(l: E[]) => l.map((e) => { if (!is(e)) return e; const { going, answered: _, ...rest } = e, left = going!.filter((x) => x !== id); return (left.length ? { ...e, going: left } : rest) as E; });
+    beside(() => commit({ asked: mark(st.asked), due: mark(st.due) }));
+    for (const chat of chats) look(chat);
+  }
   const find = (id: string) => st.asked.find((e) => e.id === id);
   return {
     /** The host is up: what ended as it stopped, or before anyone was told. */
@@ -354,6 +378,8 @@ export function openEnds(o: EndsOptions) {
       gone(id);
       return true;
     },
+    /** Its host says that its agent has it: it has begun, whether that host can be asked again or not. */
+    begun(id: string) { if (find(id)?.after !== undefined) beside(() => commit({ asked: st.asked.map((x) => { if (x.id !== id) return x; const { after: _, ...rest } = x; return rest; }) })); },
     /** Its host has it, and can't tell how a turn ends (an older version). say: its sender's call isn't open any more. */
     old(id: string, say: boolean) {
       const e = find(id);
@@ -368,10 +394,11 @@ export function openEnds(o: EndsOptions) {
     /** One from another host, about to be given to a conversation here; and that it wasn't. */
     took(e: { id: string; host: string; orig: string; from: string; by?: string; chat: string }) { if (!st.due.some((x) => x.id === e.id)) commit({ due: cap([...st.due, { ...e, at: now() }]) }); },
     untook(id: string) { beside(() => { if (st.due.some((e) => e.id === id)) commit({ due: st.due.filter((e) => e.id !== id) }); }); },
-    /** An agent wrote to one here (`to`), or on another host: that's an answer to what this one sent it, if the turn it's in had that. */
-    answered(chat: string, to: { chat: string } | { host: string; name: string; is?: string }) {
+    /** An agent wrote to one here (`to`), or on another host: that's an answer to what this one sent it, if the turn it's in had that.
+     *  held: its id, while it only waits to go. */
+    answered(chat: string, to: { chat: string } | { host: string; name: string; is?: string }, held?: string) {
       const is = (e: Asked) => "chat" in to && e.to === chat && e.chat === to.chat, isDue = (e: Due) => "host" in to && e.chat === chat && e.host === to.host && (e.by && to.is ? e.by === to.is : e.from === to.name);
-      const mark = <E extends { id: string; answered?: true }>(l: E[], its: (e: E) => boolean) => l.map((e) => (!e.answered && its(e) && runs(chat, e.id) ? { ...e, answered: true as const } : e)), asked = mark(st.asked, is), due = mark(st.due, isDue);
+      const mark = <E extends { id: string; answered?: true; going?: string[] }>(l: E[], its: (e: E) => boolean) => l.map((e) => { if (e.answered && !e.going || !its(e) || !runs(chat, e.id)) return e; const { going, ...rest } = e; return { ...rest, answered: true as const, ...(held ? { going: [...(going ?? []), held] } : {}) } as E; }), asked = mark(st.asked, is), due = mark(st.due, isDue);
       if (asked.some((e, i) => e !== st.asked[i]) || due.some((e, i) => e !== st.due[i])) beside(() => commit({ asked, due }));
       if ("chat" in to) paid(chat, to.chat);
     },
@@ -397,6 +424,6 @@ export function openEnds(o: EndsOptions) {
       beside(() => commit({ asked: st.asked.filter((e) => e.chat !== chat && e.to !== chat), due: st.due.filter((e) => e.chat !== chat), out: [...st.out, ...out], owed }));
       for (const e of out) void send(e.host);
     },
-    stop() { stopped = true; clearInterval(timer); },
+    stop() { stopped = true; clearInterval(timer); clearTimeout(next); },
   };
 }

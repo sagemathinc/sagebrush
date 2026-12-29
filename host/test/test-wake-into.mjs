@@ -287,6 +287,7 @@ for (const agent of ["claude", "codex"]) {
     ok(h.states(id, first?.id) === "dispatching,delivered,unread" && w.length === 2 && w[1].turn_id && /"late news"/.test(w[1].text) && MAYBE.test(w[1].text), "the person's Stop, before it was read: it starts the next turn, which says it may have come already", w.map((x) => x.text));
     await nap(100); h.W.tick(); await nap(100);
     ok(h.wakes(id).length === 2 && !h.C.isRunning(id) && !h.W.held().length, "…and only that one", h.wakes(id).length);
+    ok(h.C.had(id, first.id) === "unread" && h.C.remove(id) && !h.C.missed.size, "removing the chat releases the unread wake's id");
     h.stop();
   });
 }

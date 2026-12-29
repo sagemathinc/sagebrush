@@ -52,6 +52,8 @@ await part("why a turn was cut short", async () => {
   for (const [to, y] of Object.entries(by)) { y.sent = await send(H, boss, to, `do:step,${y.x} the parser`); }
   const l = await settled(H, boss, 16, 30_000), of = (to) => l.filter((s) => s.includes(`@${to}'s turn`));
   for (const [to, { why }] of Object.entries(by)) ok(of(to).length === 1 && of(to)[0].includes(`was cut short: ${why}.`) && /with your message of 20[^"]*\("do:step/.test(of(to)[0]) && /It had done 1 step by then/.test(of(to)[0]), `${to}: its sender is told once, why, and how far it was`, of(to));
+  const credit = (await tool(H, boss, "list_agents")).split("\n").find((s) => s.startsWith("- @claude-credit "));
+  ok(credit?.includes("out of credit") && !credit.includes("wrote last"), "list_agents gives the reason a first turn ended, with no words of the agent's", credit);
   ok(/The provider said: "This content was flagged for possible cybersecurity risk\..*doesn't send it to another provider\. Describe the work more clearly, and truthfully.*Never try to get round the filter\.$/.test(of("codex-filter")[0]), "the filter: the provider's words, quoted, and nothing goes round it", of("codex-filter"));
   ok(/The error says: "Something nobody has seen"\./.test(of("claude-odd")[0]), "one that isn't known is said as it came", of("claude-odd"));
   const msgs = log(H, boss).filter((e) => e.method === "chat.message" && e.params.author === "host");
@@ -76,8 +78,12 @@ await part("on one host", async () => {
   ok(!l.length, "…sent while that turn ran: nothing is said", l);
   await send(H, boss, "worker", "do:gate-e reply", { expect_reply: true }); await works(H, w); await send(H, w, "aide", "to somebody else"); open("e"); l = await next(boss);
   ok(l.length === 1 && /without an answer to you/.test(l[0]), "…sent to another: that's none", l);
+  // (the stub echoes its input: give it a last reply without the sender's name for the list_agents check below)
+  person(H, w, "progress"); await idle(H, w);
+  const last = H.chats.wroteLast(w);
   await send(H, boss, "worker", "do:gate-f,filter work", { expect_reply: true }); await works(H, w); await send(H, w, "boss", "on it"); open("f"); l = await next(boss);
   ok(l.length === 1 && /cut short: flagged by the provider/.test(l[0]), "…answered, and then cut short: that's said all the same", l);
+  ok(last.includes("progress") && H.chats.wroteLast(w) === last, "what it wrote last stays its own through a program notice", H.chats.wroteLast(w));
   // ---- the person's Stop, and one that waited behind it; its name changes meanwhile
   await send(H, boss, "coder", "do:gate-never work"); await works(H, x); H.chats.takesMore = () => false; await send(H, aide, "coder", "behind"); H.messages.setAgent(x, { handle: "builder" }); H.chats.interrupt(x); delete H.chats.takesMore;
   l = await next(boss); let m = await next(aide);
@@ -128,8 +134,8 @@ await part("on one host", async () => {
 await part("goes on by itself, or waits", async () => {
   const H = start("g", "Studio", { goesOn: { waits: [700], look: 50, limit: 100 } }), boss = agent(H, "boss"), w = agent(H, "worker"), v = agent(H, "signer");
   const down = (on) => (on ? writeFileSync(join(home, "down"), "") : rmSync(join(home, "down"), { force: true }));
-  down(true); await send(H, boss, "worker", "do:step hello", { expect_reply: true }); await until(() => ends(H, w).length === 1); await sleep(300);
-  ok(H.chats.goesOnAt(w) && !lines(H, boss).length, "cut short, and it goes on in a moment: nothing is said", lines(H, boss));
+  down(true); await send(H, boss, "worker", "do:step hello", { expect_reply: true }); const planned = await until(() => H.chats.goesOnAt(w)); await sleep(300);
+  ok(planned && !lines(H, boss).length, "cut short, and it goes on in a moment: nothing is said", lines(H, boss));
   down(false); let l = await settled(H, boss, 1);
   ok(ends(H, w).length === 2 && l.length === 1 && /finished its turn without an answer to you/.test(l[0]), "…what's said is how the turn ended that went on with it", [ends(H, w), l]);
   down(true); await send(H, boss, "worker", "do:step again"); await until(() => ends(H, w).length === 3); H.chats.interrupt(w); await sleep(100); down(false); l = await settled(H, boss, 2);
@@ -261,6 +267,28 @@ await part("two that wait for each other", async () => {
     D.E.stop();
   }
   {
+    const hosts = [{ id: X, connected: true }], D = desk("s4", hosts);
+    D.ask("m1", {}, { host: X }); D.E.receive(X, [{ turn: "t1", at, kind: "credit", ids: ["m1"] }]); D.ask("m2", {}, { host: X }); D.E.receive(X, [{ turn: "t2", at, kind: "stopped", ids: ["m2"] }]); D.E.stop(); D.open();
+    ok(D.E.failed("m1") && !D.E.failed("m2"), "it failed on another host: known after a restart too, so the same words go again");
+    // (an answer held on its way)
+    const answer = (id, held) => { D.ask(id, { expects: true }); D.fate.set(id, { is: "runs", turn: `t${id}` }); D.E.answered(B, { chat: A }, held); }, well = (id) => { D.fate.set(id, turn(`t${id}`, null)); D.E.ended(B); }, n = () => D.said().filter((x) => /without an answer to you/.test(x)).length;
+    D.held.add("r1"); answer("a1", "r1"); D.E.never("r1", "its deadline passed."); D.held.delete("r1"); well("a1"); const before = n();
+    D.held.add("r2"); answer("a2", "r2"); well("a2"); const waits = n(); D.E.never("r2", "its deadline passed."); D.held.delete("r2"); const after = n();
+    D.held.add("r3"); answer("a3", "r3"); well("a3"); D.held.delete("r3"); D.E.start(); const went = n();
+    D.held.add("r4"); answer("a4", "r4"); D.E.answered(B, { chat: A }); D.E.never("r4", "its deadline passed."); D.held.delete("r4"); well("a4");
+    ok(before === 1 && waits === 1 && after === 2 && went === 2 && n() === 2 && !D.left().asked.length, "an answer that waits to go and never does is none: its sender hears that the turn ended without one; one that goes is one", [before, waits, after, went, n(), D.left().asked]);
+    // (a time its sender gave, between two looks: the host looks every 15 s)
+    D.held.add("l1"); D.ask("l1", { after: 0.005 }); D.fate.set("l2", { is: "runs", turn: "t9" }); D.ask("l2", { after: 0.005 }); await sleep(500); D.held.delete("l1"); D.fate.set("l1", { is: "runs", turn: "t9" }); D.E.start();
+    const late = D.said().filter((x) => /^\[not begun\]/.test(x)); ok(late.length === 1 && /about l1/.test(late[0]), "nothing had begun by the time its sender gave, and it began just after: that's said", late);
+    // (into a turn there that hasn't read it)
+    D.says = (h, m) => ({ result: { states: [{ state: "started", ends: true, unread: true }] } }); D.ask("u1", { after: 0.003 }, { host: X }); await sleep(400);
+    ok(/^\[not begun\] .*about u1.*hasn't come to it/.test(D.said().at(-1)), "one that a turn on another host hasn't read yet: the same", D.said().at(-1));
+    // (its host said that it had begun, and can't be asked since)
+    D.says = () => null; D.ask("u2", { after: 0.003 }, { host: X }); D.E.begun?.("u2"); D.ask("u3", { after: 0.003 }, { host: X }); await sleep(400);
+    const unasked = D.said().filter((x) => /about u[23]/.test(x)); ok(unasked.length === 1 && /about u3.*can't be asked now whether it has begun/.test(unasked[0]), "one that had begun on another host, which can't be asked since: nothing is said; of one that isn't known to have, it is", unasked);
+    D.E.stop();
+  }
+  {
     // (which turn a message went into while one ran, and which goes on with which: chats/fates.ts)
     const F = new Fates(1), ev = (method, params, t = 2) => F.apply({ t, method, params }), msg = (id) => ev("chat.message", { id, author: "agent" }), begin = (turn, ids) => ev("turn.event", { turn_id: turn, messages: ids, event: { type: "turn_started" } }), end = (turn, kind) => ev("turn.event", { turn_id: turn, event: { type: "turn_finished", outcome: kind ? "failed" : "completed", ...(kind ? { kind } : {}) } });
     msg("a"); begin("t1", ["a"]); msg("b"); ev("chat.receipt", { id: "b", state: "delivered", turn_id: "t1" }); const into = F.fate("b").is; msg("c"); ev("chat.receipt", { id: "c", state: "delivered", turn_id: "t1" }); ev("chat.receipt", { id: "c", state: "read", turn_id: "t1" }); const read = F.fate("c").is; const news = end("t1", "limit");
@@ -277,10 +305,10 @@ await part("on two hosts", async () => {
   const relay = spawnTracked(process.execPath, [new URL("../src/relay/main.ts", import.meta.url).pathname, "--port", String(port), "--origin", url, "--tokens", tokens], { stdio: ["ignore", "pipe", "pipe"] });
   await new Promise((r) => relay.stdout.on("data", (b) => /listening/.test(String(b)) && r()));
   // (…a test's own hand: B's answer to peer.ended gets lost; or B is from before any of this)
-  const register = VerbTable.prototype.register; let lose = 0, times = 0, older = false;
+  const register = VerbTable.prototype.register; let lose = 0, times = 0, older = false, refuses = false;
   VerbTable.prototype.register = function (v) {
     register.call(this, v.name === "peer.ended" ? { ...v, handler: async (p, c) => { times++; const r = await v.handler(p, c); if (lose-- > 0) throw new Error("lost"); return r; } }
-      : v.name === "peer.message" ? { ...v, handler: async (p, c) => { const r = await v.handler(p, c), { ends: _, ...x } = r; return older ? x : r; } } : v);
+      : v.name === "peer.message" ? { ...v, handler: async (p, c) => { if (refuses) return { no: "repeat" }; const r = await v.handler(p, c), { ends: _, ...x } = r; return older ? x : r; } } : v);
   };
   const go = (dir, name) => start(dir, name, { relay: { url, token: TOKEN } }), id = (H) => H.transport.keys.id, on = (H) => H.peers.list().hosts.some((x) => x.connected);
   let A = go("a", "Studio"), B = go("b", "Big server"); await until(() => A.transport.link.up && B.transport.link.up, 15_000);
@@ -309,6 +337,16 @@ await part("on two hosts", async () => {
   { const say = () => tool(A, boss, "send_message", { to, text: "do:gate-same,step,credit the harbour" }), k = ends(B, w).length, first = await say(); await works(B, w); const runs = await say(); open("same"); await next(); const after = await say(); await until(() => ends(B, w).length === k + 2); await next();
     const well = () => tool(A, boss, "send_message", { to, text: "do:step the lighthouse" }); await well(); await until(() => ends(B, w).length === k + 3); await idle(B, w); const twice = await well(); await sleep(300);
     ok(/^Delivered to /.test(first) && /isn't sent twice|already waits/.test(runs) && /^Delivered to /.test(after) && !/twice/.test(after) && /isn't sent twice/.test(twice) && ends(B, w).length === k + 3, "the same words again: once while that turn runs, or when it ended well; a new message once it has failed", [first, runs, after, twice, ends(B, w).length - k]); }
+  // ---- …after this host started again; and one that a turn there hasn't read
+  { const say = () => tool(A, boss, "send_message", { to, text: "do:step,credit the orchard" }), k = ends(B, w).length; await say(); await next(); A.stop(); A = go("a", "Studio"); await until(() => on(A) && on(B), 15_000); const again = await say(); await until(() => ends(B, w).length === k + 2, 5000); await next();
+    ok(/^Delivered to @[^ ]+\.$/.test(again) && ends(B, w).length === k + 2, "…also over a restart of the sender's host", again);
+    await send(A, near, to, "do:gate-unread reply"); await works(B, w); const at0 = lines(A, boss).length; await send(A, boss, to, "and this", { tell_after_minutes: 0.01 }); l = await next(1, 5000); const queued = B.chats.became(w, log(B, w).filter((e) => e.method === "chat.message").at(-1).params.id); open("unread"); await idle(B, w); await until(() => !B.chats.isRunning(w), 5000);
+    ok(l.length === 1 && lines(A, boss).length === at0 + 1 && /^\[not begun\] @worker@big-server hasn't begun on your message/.test(l[0]), "one that a turn there hasn't come to by the time its sender gave: said, once", [l, queued]); }
+  // ---- an answer that this host doesn't take; and a time given for one that begins at once
+  { await send(A, boss, to, "do:gate-no reply", { expect_reply: true, tell_after_minutes: 5 }); await works(B, w); await until(() => file("a").asked.at(-1)?.after === undefined, 3000); const began = file("a").asked.at(-1);
+    refuses = true; const said = await send(B, w, "boss@studio", "here is the answer"); refuses = false; open("no"); await idle(B, w); l = await next();
+    ok(/^Not delivered/.test(said) && l.length === 1 && /finished its turn without an answer to you/.test(l[0]), "an answer that was refused at its asker's host is none", [said, l]);
+    ok(began?.expects && began.after === undefined, "one whose host says that it has begun: no time runs for it any more", began); }
   // ---- what one there does now
   await send(A, near, to, "do:step,network private"); await settled(A, near, 1);
   // (another host is asked who's there every ten seconds at most, and may have been just before)

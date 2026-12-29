@@ -33,7 +33,7 @@ const NO = { message: "it isn't one it reads", agent: "no agent of that name the
 const LATER = { paused: "the person paused messages between agents", many: "this host's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
 /** What became of a message at its recipient's host. starting: its turn has begun, and its agent isn't given it yet. ago: how long since its turn began, in ms, if that's known. */
-export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true };
+export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true; /** it went into a turn, whose agent hasn't read it yet */ unread?: true };
 /** ends: that host says how the turn that had it ends (ends.ts); an older one doesn't */
 export type Told = Became & { ends?: true };
 export type Received = Told & { /** it keeps the group that this is for */ group?: true } | { no: keyof typeof NO } | { later: keyof typeof LATER };
@@ -224,6 +224,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const st = x?.state;
     if ((st === "started" || st === "queued" || st === "starting") && x.ends !== true && !x.unsure) c.ends?.old(m.id, !ends.has(m.id));
     if (st === "started" && x.unsure === true) { const r = { no: `its host stopped as it was being given to @${m.to}, and it isn't given again by itself. Send it again if it still matters.`, unsure: true as const }; over(m, r); return r; }
+    if (st === "started" && x.unread !== true) c.ends?.begun(m.id);
     if (st === "started") { const r = { ok: true as const, ...(Number.isFinite(x.ago) && x.ago >= 0 ? { ago: x.ago as number } : {}) }; over(m, r); return r; }
     if (st === "stopped") { const r = { no: x.late === true ? late(m) ? "its deadline passed." : `it waited there for more than a day before @${m.to} got to it.` : `the person stopped @${m.to} before it got to it.` }; cut.set(m.id, r); discard(m); return r; }
     if (st !== "queued" && st !== "starting") return null;
@@ -411,7 +412,7 @@ export function openAway(c: Core, others: Others | undefined) {
         ends.set(m.id, (x) => { clearTimeout(t); done(x); });
       });
       try { c.noted(m, wants); c.commit({ ...st, held: [...st.held, m] }); } catch (e) { c.ends?.gone(m.id); back.delete(m.id); tell(m.id, { later: "" }); return `Not sent: it couldn't be held (${(e as Error).message}).`; }
-      g.count(); c.ends?.answered(fromConversation, { host: id, name: handle, ...(is ? { is } : {}) });
+      g.count(); c.ends?.answered(fromConversation, { host: id, name: handle, ...(is ? { is } : {}) }, m.id);
       return m;
     });
     if (typeof m === "string") return m;
@@ -477,7 +478,8 @@ export function openAway(c: Core, others: Others | undefined) {
     if (x === "late") return { state: "stopped", late: true };
     if (x !== "had") return { state: x };
     const t = at && chats.messageState(at, idHere(host, m.id))?.at;
-    return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}) };
+    const f = at ? chats.fateOf?.(at, idHere(host, m.id)) : null;
+    return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}), ...(f?.is === "queued" && !f.soon ? { unread: true as const } : {}) };
   }
   /** (group: as it's kept here, not as it came: it may have been here before, brought without its group) */
   function receive(host: string, p: Parameters<typeof take>[1]): Received {

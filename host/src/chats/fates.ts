@@ -77,6 +77,7 @@ export class Fates {
       this.now = { turn, steps: 0 }; this.since = t; this.line = "";
       return false;
     }
+    if (ev?.notice === true && (ev.type === "message_revised" || ev.type === "text_delta")) return false;
     if (ev?.type === "message_revised") { this.message = ev.message; this.line = ""; return false; }
     if (ev?.type === "text_delta" && typeof ev.text === "string") {
       if (this.message !== ev.message) { this.message = ev.message; this.line = ""; }

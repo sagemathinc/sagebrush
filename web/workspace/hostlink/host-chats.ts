@@ -1068,12 +1068,14 @@ export class HostChats {
           break;
         }
         const u = user(p.id);
-        if (!u || u.marker) break;
+        if (!u || (u.marker && (u.marker !== "woken" || p.state !== "delivered"))) break;
         if (p.state === "delivered") {
-          u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
-          if (typeof p.turn_id === "string") u.in_turn = p.turn_id;
-          // (it went into the running turn: shown there, where it went in, before what the agent says after it)
-          const turn = runningTurn(t);
+          // (a wake goes in at the same place as guidance, but stays a line across the chat)
+          if (!u.marker) {
+            u.mode = "steer"; u.receipt = "delivered"; delete u.settled;
+            if (typeof p.turn_id === "string") u.in_turn = p.turn_id;
+          }
+          const turn = runningTurn(t, "agent");
           if (turn && !turn.parts.some((x) => x.kind === "steer" && x.id === u.id)) turn.parts.push({ kind: "steer", id: u.id });
         } else if (p.state === "queued") {
           delete u.in_turn;
@@ -1163,7 +1165,7 @@ export function wokenBy(text: string, fresh = false, into = false): string {
   if (text.startsWith("[after the host's update]")) return "Went on after the host's update";
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], news: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
-    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l), j = /^\[job j[0-9a-f]{8} ("(?:[^"\\]|\\.)*")[^\]]*\] (.*?)(?:: exit 0)?(?:\. Its output: .*)?$/.exec(l);
+    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")(?:; this may have reached you already)?\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l), j = /^\[job j[0-9a-f]{8} ("(?:[^"\\]|\\.)*")[^\]]*\] (.*?)(?:: exit 0)?(?:\. Its output: .*)?$/.exec(l);
     if (s) {
       let title = "a sensor";
       try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}

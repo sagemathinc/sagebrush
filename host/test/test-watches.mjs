@@ -829,6 +829,21 @@ await part("review round 1", async () => {
   }
 });
 
+// ---- more than an answer of the tool holds
+await part("more than one answer holds", async () => {
+  const hw = join(home, "many-w"); mkdirSync(hw, { recursive: true });
+  const H = startHost({ dir: join(home, "many"), name: "lite", work: hw, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {}, watches: { every: { batch: 600_000, tick: 100 } } });
+  try {
+    const id = H.chats.create("claude", "w").id, f = (i) => join(hw, `log-with-a-rather-long-name-${i}.txt`);
+    for (let i = 0; i < 120; i++) { writeFileSync(f(i), ""); const r = (await H.tools.call(id, "watch", { kind: "file", path: f(i) })).text; if (!/^Watching/.test(r)) throw new Error(r); }
+    await sleepMs(400); for (let i = 0; i < 8; i++) for (let k = 0; k < 20; k++) appendFileSync(f(i), `row-${i}-${k}-${"x".repeat(290)}\n`);
+    await until(() => H.watches.held().find((x) => x.chat === id)?.n >= 8, 10_000);
+    const got = []; for (let k = 0; k < 4; k++) got.push((await H.tools.call(id, "watches", {})).text);
+    const rows = got.flatMap((t) => t.match(/row-\d-\d+-x{290}(?!x)/g) ?? []);
+    ok(new Set(rows).size === 160 && rows.length === 160 && got.every((t) => !/cut: the result/.test(t)) && /More of it waits here/.test(got[0]) && !/hadn't been told yet/.test(got.at(-1)), "many watches that saw much: every line once, over as many answers as it takes", [rows.length, got.map((t) => t.length), got[0].slice(-120)]);
+  } finally { H.stop(); }
+});
+
 // ---- the assembled host: the tools and the sensor.* verbs
 await part("the assembled host", async () => {
   mkdirSync(join(home, "bad"), { recursive: true });

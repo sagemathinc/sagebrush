@@ -197,6 +197,34 @@ await part("the turn that goes on after an update fails too", async () => {
   });
   delete process.env.STUB_TAKE_MS;
 });
+await part("a Stop for what the turn that runs took along", async () => {
+  for (const kind of ["claude", "codex"]) for (const how of ["credit", "overloaded"]) for (const when of ["as it runs", "before its agent has it"]) await withAgent(kind, "late-" + kind + how + when.length, async ({ H }) => {
+    const c = agent(H, "reader", kind), early = when !== "as it runs", steers = [], gate = `late-${kind}${how}${when.length}`;
+    fail(how); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail(); const n = told().length;
+    if (early) H.chats.o.prepare = () => async () => { await sleep(400); };
+    say(H, c, "b", `do:gate-${gate} count roses`); if (early) await sleep(150); else await until(() => told().length > n); await sleep(50);
+    const t = H.chats.running.get(c), steer = t.steer; t.steer = function (x, ...more) { steers.push(x); return steer.call(this, x, ...more); };
+    const stopped = H.chats.interrupt(c, ends(H, c)[0].turn); await sleep(300); writeFileSync(join(home, `gate-${gate}`), ""); await ended(H, c, 2); delete H.chats.o.prepare; const x = told()[n].text;
+    ok(stopped && x.includes("count roses") && (early ? !x.includes("tulips") && !steers.length && /person stopped/.test(x) : x.includes("tulips") && steers.length === 1 && /pressed Stop for the turn before/.test(steers[0])), `${kind}, ${how}, Stop on the first ${when}: ${early ? "it's given the second only" : "it's told"}`, { stopped, steers, x });
+  });
+});
+await part("wake-ups paused, and an update", async () => {
+  for (const kind of ["claude", "codex"]) for (const how of ["given up", "made"]) await withAgent(kind, "held-wake-" + kind + how.length, async ({ H, restart }) => {
+    const out = process.env.STUB_OUT, c = agent(H, "reader", kind); writeFileSync(out, ""); wake(H, c, 1); await ended(H, c, 1);
+    H.chats.paused = "restarting"; say(H, c, "a", "count tulips"); H.watches.setPaused(true); rmSync(out); const n = told().length;
+    if (how === "given up") H.chats.paused = null; else H = restart();
+    await until(() => told().length > n && !H.chats.isRunning(c), 10_000); await sleep(300); const l = told().slice(n).map((x) => x.text), later = H.chats.had(c, "w1");
+    ok(l.length === 1 && l[0].includes("count tulips") && !l[0].includes("heron") && later === "paused", `${kind}, an update ${how}: a wake that waited for a sign-in goes on waiting, the message goes`, [l, later]);
+  });
+});
+await part("a Stop for a wake that hasn't got the request before it", async () => {
+  for (const [kind, how] of [["codex", "before start"], ["codex", "credit"], ["claude", "credit"]]) for (const when of ["as it runs", "just after"]) await both(`${kind} (${how}), ${when}`, (again, name) => withAgent(kind, "spare-" + kind + how.length + when.at(-1) + again, async ({ H, restart }) => {
+    const c = agent(H, "reader", kind), runs = when === "as it runs"; fail(how); say(H, c, "a", "count tulips"); await ended(H, c, 1); let k = 1; while (H.chats.goesOnAt(c)) { due(H, c); await ended(H, c, ++k); } fail();
+    H.chats.wake(c, { id: "w1", text: `[watch] heron${runs ? `\ndo:gate-spare-${kind}${how.length}${again}` : ""}` }); if (runs) { await until(() => last().includes("heron"), 5000); await sleep(50); } else await ended(H, c, k + 1);
+    const w = last(), stopped = H.chats.interrupt(c, H.chats.running.get(c)?.id ?? ends(H, c).at(-1).turn); await ended(H, c, k + 1); if (again) H = restart();
+    say(H, c, "b", "count lilies"); await ended(H, c, k + 2); const x = last(); ok(w.includes("heron") && !w.includes("tulips") && (stopped || !runs) && count(x, "count tulips") === 1 && count(x, "count lilies") === 1, `${name}: the next message has both, once`, { w, stopped, x });
+  }));
+});
 await part("the next request never gets there", async () => {
   for (const kind of ["claude", "codex"]) {
     for (const how of ["taken back", "past its deadline"]) await withAgent(kind, "out-" + kind + how.length, async ({ H }) => {
