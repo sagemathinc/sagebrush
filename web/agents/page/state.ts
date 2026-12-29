@@ -90,7 +90,7 @@ export type HostAgents = {
   kept(id: string): Promise<import("../../workspace/agent-chat/events").Thread | null>;
   /** whether all its host has of a chat is here; and the rest read: null once it is, else why it isn't */
   whole(id: string): boolean;
-  /** …or, its host away, all it had when it was last heard */
+  /** …or all it had when that was last heard: its host may be away, or what it said since still on its way */
   wholeThen(id: string): boolean;
   read(id: string): Promise<string | null>;
   /** the event of its host's log that a message began with (workspace/message-link.ts); null: its host doesn't say */

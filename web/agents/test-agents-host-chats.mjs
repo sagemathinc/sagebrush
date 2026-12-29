@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { browserCall, notYet, socketOpen } from "../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../test-port.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
 import { startHost } from "../../host/src/main.ts";
 import { plainBox } from "./plain-box.mjs";
 import { AccountError } from "../../host/src/agents/accounts.ts";
@@ -357,13 +358,26 @@ try {
   H = startHost({ ...hostOpts, port: hostPort }); await until(`!!document.querySelector("#threads .thost .conn.on")`, 40000); await sleep(300);
   await click(`#threads .thread[data-thread="${never}"]`); ok("HC-answer-blank-gone", await seen(`!${its(" .tnew")} && ${turns(1)}`, 8000), "…and gone once it's shown");
   // (its older messages are here and its newest answer isn't, its host away: opening it shows no news)
+  // (the mark from before gone first: only this answer brings it, and its host goes once it's done)
+  await click(there); const clear = await seen(`!${mark}`, 8000);
   await other(); await go(`${origin}/agents/?speed=20&home&n=new4`); await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
-  H.chats.send(id, { id: "n2", text: "slow and not here" }); await until(`!!${mark}`, 15000); const newest = onHost()?.last;
+  H.chats.send(id, { id: "n2", text: "slow and not here" }); await ran(); await until(`!!${mark}`, 15000); const newest = onHost()?.last;
   H.stop(); await until(`!document.querySelector("#threads .thost .conn.on")`, 15000); await click(there); await until(`document.querySelectorAll("#log .turn").length > 0`, 8000); await sleep(500);
   const older = !(await ev(`/slow and not here/.test(${log})`)), stays = await ev(`!!${mark}`); await other(); await sleep(300);
-  ok("HC-answer-older", older && stays && await ev(`!!${mark}`), "opened with its host offline, its older messages here and its new answer not: still marked", { older, stays, newest, side: await ev(side) });
+  ok("HC-answer-older", clear && older && stays && await ev(`!!${mark}`), "opened with its host offline, its older messages here and its new answer not: still marked", { clear, older, stays, newest, side: await ev(side) });
   H = startHost({ ...hostOpts, port: hostPort }); await until(`!!document.querySelector("#threads .thost .conn.on")`, 40000); shownTurns++;
   await click(there); ok("HC-answer-older-gone", await seen(`!${mark} && /slow and not here/.test(${log})`, 10000), "…and gone once the answer is shown");
+  // (connected again, its new answer still on its way as the person goes elsewhere: it hasn't been seen)
+  { await say("slow and late"); shownTurns++; await until(dot, 5000); await send("Page.navigate", { url: "about:blank" }); await ran();
+    const call0 = VerbTable.prototype.call; let asked = false, free; const held = new Promise((r) => (free = r));
+    VerbTable.prototype.call = async function (name, raw, ctx) { if (name === "chat.events" && raw?.conversation === id) { asked = true; await held; } return call0.call(this, name, raw, ctx); };
+    try {
+      await go(`${origin}/agents/?speed=20&chat=${id}&n=new5`); await until(`!!document.querySelector("#threads .thost .conn.on") && document.querySelectorAll("#log .turn").length > 0`, 15000);
+      for (let i = 0; i < 100 && !asked; i++) await sleep(50); await sleep(400);
+      const drawn = await ev(`document.querySelectorAll("#log .turn .msg-text, #log .turn").length > 0 && document.querySelector("#log").innerText.includes("one is renamed")`); await other(); await sleep(300);
+      ok("HC-answer-late", asked && drawn && await ev(`!!${mark}`), "its older messages shown, connected, its new answer still on its way as another chat is opened: marked", { asked, drawn, side: await ev(side) });
+      free(); await sleep(500); await click(there); ok("HC-answer-late-gone", await seen(`!${mark}`, 8000), "…and gone once that is shown", await ev(side));
+    } finally { free(); VerbTable.prototype.call = call0; } }
   H.chats.remove(never); await until(`!${its("")}`, 5000); await until(`!${mark} && ${turns(shownTurns + 6)}`, 8000);
   await say("slower and stopped"); await until(dot, 5000); await other(); H.chats.interrupt(id); await ran();
   ok("HC-answer-stopped", !(await ev(`!!${mark}`)) && !(await ev(dot)), "stopped by the person: no answer to see", await ev(side));
