@@ -154,7 +154,7 @@ try {
   ok("B-both", /Slow tests now run at night only[^]*@nightly · workshop/.test(l1) && /@builder · group algebra on lab box/.test(l1) && /Claimed by @builder/.test(l1) && !/Broken links/.test(l1), "one list over both computers, each thread with its own; a done one isn't in it", l1);
   ok("B-need", /Waiting for an agent/.test(await text(row(sign))) && !/Needs|answer/.test(await text(row(sign))) && !(await ev(`!!document.querySelector(${JSON.stringify(row(sign) + " .you")})`)) && !/Waiting/.test(await text(row(night, ID2))), "a question that waits says for whom: an agent");
   ok("B-inert", (await text(row(evil))).includes("<img src=x onerror") && !(await ev(`!!document.querySelector(${JSON.stringify(row(evil))} + " img, " + ${JSON.stringify(row(evil))} + " b")`)), "a title is text, never markup");
-  await press("Needs you", P + ".b-chips"); const n1 = await text(LIST);
+  await press("Needs you", P + ".b-chips"); await has(LIST, /Nothing waits for you/, 10000); const n1 = await text(LIST);
   await press("Claimed", P + ".b-chips"); const n2 = await text(LIST);
   await press("Done", P + ".b-chips"); await has(LIST, /Broken links/, 5000); const n3 = await text(LIST);
   await press("All", P + ".b-chips");

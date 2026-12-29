@@ -303,8 +303,8 @@ async function open(L: HostLink, quiet: boolean, both = false): Promise<void> {
     if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; if (h.removed) letGo(L); admitted(h.failed); again(L); return; }
     // (closed as it was opened)
     if (!take(h.client, "port" in h.way ? "near" : "relay", h.hello)) over(L, h.client.ended!);
-  })().finally(() => { L.opening = null; each(L.tried); });
-  if (begins) each(L.tried);
+  })().finally(() => { L.opening = null; tellTried(L); });
+  if (begins) tellTried(L);
   await L.opening;
 }
 /** The first of them that will do, or the first of all when none does; the others are let go as they come. */
@@ -389,6 +389,9 @@ async function eitherWay(L: HostLink, c: HostClient, soon: number, say: () => vo
 }
 /** Told when a host that's connected stops answering, or answers again; and which are so. */
 export const onQuiet = new Set<() => void>();
+/** Told as any host is tried, and as that ends, for what lists them all. */
+export const onTried = new Set<() => void>();
+const tellTried = (L: HostLink) => { each(L.tried); each(onTried); };
 export const isQuiet = (id: string) => !!links.get(id)?.quiet;
 /** Opened again in a while, each time a longer one, and at a moment of its own: several hosts, or tabs, that lost theirs
  *  together don't come back all at once. */

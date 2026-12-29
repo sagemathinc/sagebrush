@@ -23,7 +23,8 @@ import { movedHistories } from "../notebook-chrome";
 import { movedKept, placeArtifact } from "./location-file";
 import { save, state } from "./session";
 import { setHeadKey, setOpenArtifact } from "./state";
-import { isQuiet, onQuiet } from "./host-live";
+import { isQuiet, linkOf, onQuiet, onTried } from "./host-live";
+import { comingWords } from "./host-state";
 import { openShellIn } from "./host-term";
 import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
 import { hooks } from "./hooks";
@@ -588,9 +589,12 @@ export const filesTree = () => tree;
 const placeIcon = (loc: FileLocation) => (loc.kind === "browser" ? "laptop" : loc.kind === CLOUD_PLACE ? "mine" : "computer");
 /** a host that's connected, but hasn't answered just now (page/host-live.ts) */
 const silentHost = (loc: FileLocation) => loc.kind === "machine" && isQuiet(loc.id.slice("machine:".length));
+/** what a host that isn't connected is doing: "connecting…", "restarting…"; "": nothing, it's offline (page/host-state.ts) */
+const comes = (loc: FileLocation) => { const r = loc.kind === "machine" && loc.status() === "offline" && !loc.copied?.() && hostRecords().find((x) => `machine:${x.id}` === loc.id); return r ? comingWords(linkOf(r)) : ""; };
 // (a place's line: whether it's live, and whether the person changes files there from here)
 function placeLine(loc: FileLocation): string {
   const st = loc.status(), c = loc.copied?.();
+  if (comes(loc)) return comes(loc);
   if (st === "offline") return c ? `offline · read only copy, ${agoWords(c.time)}` : "offline";
   if (st === "locked") return "locked: sign in to read it";
   if (silentHost(loc)) return "not answering…";
@@ -791,7 +795,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   const WAITS = new Set(["starting", "locked", "offline", "error", "missing", "compaction", "other-account"]);
   const places = (): TreePlace[] => inOrder().map((loc) => {
     const mine = loc.id === "browser" ? myFilesView() : null;
-    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeText(mine.used)} used`, title: `My files takes ${sizeText(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
+    return { place: loc.id, label: mine ? "My files" : loc.label, io: ioOf(loc), state: mine || loc.status() === "online" || loc.copied?.() ? "connected" : comes(loc) ? "connecting" : "offline", ...(loc.copied?.() ? { copied: true } : {}), slow: silentHost(loc) || (!!mine && WAITS.has(mine.state)), ...(mine && WAITS.has(mine.state) && mine.state !== "error" ? { none: "(none here yet)" } : {}), line: mine ? mine.line : placeLine(loc), quiet: mine ? mine.line === "saved" : QUIET.has(placeLine(loc)), icon: mine ? "mine" : placeIcon(loc), writable: loc.writable(), kind: loc.kind, ...(mine?.used === undefined ? {} : { used: { text: `${sizeText(mine.used)} used`, title: `My files takes ${sizeText(mine.used)} in Cloud, encrypted, with the earlier versions of its files` } }) };
   });
   // (an artifact's file as the tree names it: a place's own, or this browser's)
   const fileOf = (a: Artifact | null | undefined): TreeAddr | null => (a?.path ? { place: a.location ?? "browser", path: a.path } : null);
@@ -887,6 +891,11 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
   // (a place registered or gone: drawn again; each place's own changes, its state's too, the tree follows itself)
   onLocations(() => tree?.refresh());
   onQuiet.add(() => tree?.redraw());
+  // (…and as one is tried, or that ends: its line says so. Drawn only where a line is another then: one that's off is
+  //  tried again and again)
+  const lines = () => locations().map(comes).join();
+  let said = lines();
+  onTried.add(() => { if (said !== (said = lines())) tree?.redraw(); });
   onSideOrder(() => { first = ""; tree?.redraw(); });
   onDrive.add(() => tree?.redraw());
   // (My files: its line, and its notice at the top of Files)
