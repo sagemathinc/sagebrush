@@ -402,19 +402,20 @@ await part("steers after failure", async () => {
     }
     // The host stopped before the model got the first message. An ordinary
     // message queued before two corrections must still come after them.
-    {
+    for (const [who, pre, from, name, given] of [["a linked host's agent", "ap-", "docs@studio", "handover"], ["an agent of this host", "", "docs", "handover-here"], ["a linked host's agent, whose message was on its way already", "ap-", "docs@studio", "handover-given", true]]) {
       H.stop();
-      const dir = join(home, "handover");
+      const dir = join(home, name);
       H = startHost({ ...opts, dir: dir + "-before" });
       const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
       const { id } = H.chats.create("open", "handover");
       H.chats.set(id, { model });
       const l = H.chats.get(id), turn_id = "first";
-      const message = (key) => l.append("chat.message", { id: "ap-" + key, author: "agent", from: "docs@studio", text: "Change-" + key });
-      const receipt = (key, state) => l.append("chat.receipt", { id: "ap-" + key, turn_id, state });
+      const message = (key) => l.append("chat.message", { id: pre + key, author: "agent", from, text: "Change-" + key });
+      const receipt = (key, state) => l.append("chat.receipt", { id: pre + key, turn_id, state });
       message("F");
-      l.append("turn.event", { turn_id, agent: "open", event: { type: "turn_started" }, messages: ["ap-" + "F"], marks: true });
+      l.append("turn.event", { turn_id, agent: "open", event: { type: "turn_started" }, messages: [pre + "F"], marks: true });
       receipt("F", "started");
+      if (given) receipt("F", "dispatching");
       message("Q"); receipt("Q", "queued");
       for (const key of ["A", "B"]) { message(key); receipt(key, "delivered"); }
       cpSync(dir + "-before", dir, { recursive: true });
@@ -425,7 +426,7 @@ await part("steers after failure", async () => {
       };
       // (docs' host still works with this one: no link is made for it here)
       const { Chats } = await import("../src/chats/chats.ts"), unfit = Chats.prototype.unfit;
-      Chats.prototype.unfit = () => null;
+      if (pre) Chats.prototype.unfit = () => null;
       try {
         const back = startHost({ ...opts, dir });
         await until(() => !back.chats.busy(), 15_000);
@@ -433,13 +434,16 @@ await part("steers after failure", async () => {
         await until(() => !back.chats.busy(), 15_000);
         back.stop();
       } finally { Chats.prototype.unfit = unfit; }
-      ok(orders.length === 2 && orders.every((order) => order === "Change-F,Change-A,Change-B,Change-Q"), "the interrupted turn's message precedes its corrections, then the queue", orders);
+      // (that turn begins again, and the corrections go into it)
+      const all = given ? orders.slice(1) : orders;
+      ok(all.length === 2 && all.every((order) => order === "Change-F,Change-A,Change-B,Change-Q") && (!given || orders[0] === "Change-F,Change-A,Change-B"), `${who}: the interrupted turn's message precedes its corrections, then the queue`, orders);
     }
-    // A correction was left unread. Copy the log while it starts its own turn,
-    // including the interval before the model's session knows that turn.
-    {
+    // Copy the log while an ordinary message or a recovered correction starts
+    // a turn, including the interval before the model's session knows that turn.
+    for (const kind of ["recovered", "queued", "mixed"]) {
+      const ordinary = kind === "queued", mixed = kind === "mixed";
       H.stop();
-      const dir = join(home, "recovered-start");
+      const dir = join(home, kind + "-start");
       H = startHost({ ...opts, dir });
       const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
       const other = H.chats.create("claude", "other").id;
@@ -455,7 +459,7 @@ await part("steers after failure", async () => {
         if (args[1].event?.type === "turn_finished" && finished(l).length === 1) save("session");
         const e = append.apply(this, args);
         const at = e.params.state ?? e.params.event?.type;
-        if (finished(l).length === 1 && (at === "started" && e.params.id === "A" || at === "turn_started" || at === "turn_info")) save(at);
+        if (finished(l).length === 1 && (at === "started" && e.params.id === (mixed ? "Q" : "A") || at === "turn_started" || at === "turn_info")) save(at);
         return e;
       };
       reply = async (messages, res) => {
@@ -463,6 +467,12 @@ await part("steers after failure", async () => {
         if (!finished(l).length) {
           if (orders.length) return stream({});
           orders.push("first");
+          if (mixed) H.chats.send(id, { id: "Q", text: "Change-Q" });
+          if (ordinary) {
+            H.chats.send(id, { id: "A", text: "Change-A" });
+            H.chats.send(id, { id: "B", text: "Change-B" });
+            return stream({ text: "First done." });
+          }
           H.chats.send(id, { id: "A", text: "Change-A", steer: true });
           H.chats.send(id, { id: "B", text: "Change-B", from: "docs", fromConversation: other });
           return stream({ call: { name: "ls", args: { path: "." } } });
@@ -473,43 +483,44 @@ await part("steers after failure", async () => {
       H.chats.send(id, { id: "first", text: "List files." });
       await until(() => !H.chats.busy(), 15_000);
       const unread = events(l).filter((e) => e.state === "unread").map((e) => e.id);
-      ok(unread.join() === "A,B", "the person's and the other agent's corrections return in send order", unread);
+      if (!ordinary) ok(unread.join() === "A,B", "the person's and the other agent's corrections return in send order", unread);
       save("completed");
       reply = async (messages, res) => {
         orders.push(messages.map((m) => textOf(m.content)).join("\n").match(/Change-\w/g)?.join() ?? "");
         res.writeHead(200, { "Content-Type": "text/event-stream" }).end(await sse({ text: "Done." }).text());
       };
+      const expected = mixed ? "Change-A,Change-B,Change-Q" : "Change-A,Change-B";
       // A later answer moves the session on. Reopening must not write new
-      // started receipts for the corrections, or act on old hosts' late ones.
+      // started receipts for those messages, or act on old hosts' late ones.
       orders.length = 0;
       H.chats.send(id, { id: "next", text: "Change-N" });
       await until(() => !H.chats.busy(), 15_000);
-      const starts = () => events(H.chats.get(id)).filter((e) => e.state === "started" && ["A", "B"].includes(e.id));
-      const receipts = starts();
+      const starts = () => events(H.chats.get(id)).filter((e) => e.state === "started" && ["A", "B", "Q"].includes(e.id));
+      const receipts = starts(), size = mixed ? 3 : 2;
       H.stop();
       H = startHost({ ...opts, dir });
       await until(() => !H.chats.busy(), 15_000);
-      ok(receipts.length === 2 && starts().length === 2, "reopening keeps the two original started receipts", starts());
+      ok(receipts.length === size && starts().length === size, kind + " messages keep their original started receipts on reopening", starts());
       for (const r of receipts) H.chats.get(id).append("chat.receipt", r);
       H.stop();
       H = startHost({ ...opts, dir });
       await until(() => !H.chats.busy(), 15_000);
       H.chats.send(id, { id: "later", text: "Change-L" });
       await until(() => !H.chats.busy(), 15_000);
-      ok(orders.join("|") === "Change-A,Change-B,Change-N|Change-A,Change-B,Change-N,Change-L",
-        "two restarts after a later answer leave the recovered corrections in their original turn", orders);
+      ok(orders.join("|") === expected + ",Change-N|" + expected + ",Change-N,Change-L",
+        kind + " messages stay in their original turn across two restarts after a later answer", orders);
       H.stop();
-      for (const at of ["started", "turn_started", "turn_info", "request", "session", "completed"]) {
+      for (const at of mixed ? ["started", "request"] : ["started", "turn_started", "turn_info", "request", "session", "completed"]) {
         if (!copies.has(at)) { ok(false, "copied after " + at); continue; }
         orders.length = 0;
         H = startHost({ ...opts, dir: copies.get(at) });
         await until(() => !H.chats.busy(), 15_000);
-        const duplicate = H.chats.send(id, { id: "A", text: "Change-A", steer: true });
+        const duplicate = H.chats.send(id, mixed ? { id: "Q", text: "Change-Q" } : { id: "A", text: "Change-A", steer: !ordinary });
         H.chats.send(id, { id: "next", text: "Change-N" });
         await until(() => !H.chats.busy(), 15_000);
-        const count = at === "completed" || at === "session" ? 1 : 2;
-        ok(duplicate === "duplicate" && orders.length === count && (count === 1 || orders[0] === "Change-A,Change-B") &&
-          orders.at(-1) === "Change-A,Change-B,Change-N", "restart at " + at + " keeps both corrections once and in order", { orders, duplicate });
+        const count = at === "completed" || at === "session" || ordinary && (at === "turn_info" || at === "request") ? 1 : 2;
+        ok(duplicate === "duplicate" && orders.length === count && (count === 1 || orders[0] === expected) &&
+          orders.at(-1) === expected + ",Change-N", kind + " messages once and in order on restart at " + at, { orders, duplicate });
         H.stop();
       }
     }
