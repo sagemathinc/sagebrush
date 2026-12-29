@@ -324,7 +324,7 @@ try {
   await ev('(localStorage.removeItem("sb-host-chat-choice-v1"), true)');
   extra = { installed: false, accounts: [] };
   await open();
-  ok("HA-not-installed", await seen(`/not installed: its first chat installs it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
+  ok("HA-not-installed", await seen(`/not installed: a chat with it offers to install it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
   await close(); await click("#new");
   ok("HA-new-one", await seen(`${programs} === "codex"`, 2500), "with only Codex installed the computer offers just Codex in New chat");
   await click("#new"); extra = {};
