@@ -151,6 +151,8 @@
   dialog.project-dlg.host-chat-dlg .hcs-row { grid-template-columns: 145px 1fr; } dialog.project-dlg .pj-also { display: grid; grid-template-columns: 145px 1fr; gap: 10px; margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-also[hidden] { display: none; } dialog.project-dlg .muted { color: var(--muted); font-size: 13px; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.project-dlg.host-chat-dlg :is(.hcs-row, .pj-also) { grid-template-columns: 1fr; gap: 4px; } } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
   dialog.project-dlg .pj-others { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; font-size: 14px; } dialog.project-dlg .pj-others label { display: flex; gap: 8px; align-items: center; } dialog.project-dlg summary { cursor: pointer; font-size: 14px; }
   .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
+  /* (…on a host that is offline: nothing can be done about it now) */
+  #threads .asks-h.off { color: var(--muted); } #threads .asks-h.off .asks-n, .thread .twait.off, #threads .twait.off { background: light-dark(#6b6a62, #747c75); } #threads .asks-row.off { border-left-color: var(--line); }
   /* (the agents waiting for the person, over the chats) */
   #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: light-dark(#b45309, #dc8655); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }
   #threads .asks-h .tcaret { color: inherit; }
@@ -432,6 +434,8 @@
   body.ui-classic #empty .tries, body.ui-classic #empty .try-lead { visibility: visible; }
   body.ui-next #empty .tries, body.ui-next #empty .try-lead { display: none; }
   /* (a chat nobody answers yet: how to start, in the place of "Ask anything", page/no-agent.ts) */
+  /* (a chat whose messages aren't here yet: that, not what a new one says; "Loading…" only once it takes a moment) */
+  #empty-why { display: none; margin: 0; overflow-wrap: anywhere; } #empty.unread > * { display: none !important; } #empty.unread > #empty-why { display: block !important; } #empty.unread > #empty-why.soon { animation: empty-late 1ms .4s both; } @keyframes empty-late { from { visibility: hidden; } to { visibility: visible; } }
   #empty-start { display: none; margin: 0; } body.no-agent #empty-start { display: block; } body.no-agent #empty > div { display: none; }
   #empty-start button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; cursor: pointer; }
   #empty-start .linux-invitation { display: block; margin-top: 14px; font-size: 13.5px; overflow-wrap: anywhere; } #who-info .linux-invitation { margin: 8px 0 0; overflow-wrap: anywhere; }
@@ -1597,6 +1601,7 @@
         <h1>What should we work on?</h1>
         <div>Ask anything<span class="try-lead">, or try one of these:</span><span class="try-end">.</span></div>
         <p id="empty-start"></p>
+        <p id="empty-why" role="status"></p>
         <div class="tries">
           <button data-try="Please fix the failing tests in src/stats.py">Fix the failing tests</button>
           <button data-try="Plot the first partial sums of a Fourier series">Plot a Fourier series</button>

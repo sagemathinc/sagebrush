@@ -25,12 +25,14 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string, res
   s.textContent = small;
   const choose = name === "Choose an agent"; // (it stands beside the chat's name: index.html)
   who.toggleAttribute("data-choose", choose);
-  if (!rest || late) { who.replaceChildren(d, ...(choose ? [Object.assign(document.createElement("span"), { className: "who-choose", textContent: name })] : name ? [name + " "] : []), s); return; }
+  // (the same words stay as they are: a press under way on them is a click still)
+  const to = (...parts: (Node | string)[]) => { const now = document.createElement("span"); now.append(...parts); if (now.innerHTML !== who.innerHTML) who.replaceChildren(...now.childNodes); };
+  if (!rest || late) { to(d, ...(choose ? [Object.assign(document.createElement("span"), { className: "who-choose", textContent: name })] : name ? [name + " "] : []), s); return; }
   const all = document.createElement("span"), room = document.createElement("span");
   room.className = "who-rest";
   room.textContent = rest;
   all.append(name, room, " ");
-  who.replaceChildren(d, all, s);
+  to(d, all, s);
 }
 /** The header's line is as wide once its host has said the thinking level as while it hadn't, whichever it is, so the
  *  buttons beside it stay: as wide as with the longest. `whose`: the host and agent; `rest`: as above. */
@@ -78,7 +80,7 @@ export function renderHeader() {
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
-  if (on) who.title = `${on.agent}${on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
+  if (on) who.title = `${on.agent}${on.lacks ? ` · ${on.lacks}` : on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || otherTabLive || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
   if (!waits && !on) { who.title = ""; who.style.width = ""; held = null; heldFor = ""; }
@@ -86,8 +88,8 @@ export function renderHeader() {
     // (as it is)
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
-    whoText(who, on.state, [on.agent, on.model, on.effort].filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.rest, on.late);
-    holdWidth(who, `${on.host}\n${on.agent}`, on.model, on.rest);
+    whoText(who, on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), on.state === "on" || on.words === "connecting…" ? `on ${on.host}` : `on ${on.host}: ${on.words}`, on.lacks ? "" : on.rest, on.late);
+    holdWidth(who, `${on.host}\n${on.agent}`, on.lacks || on.model, on.lacks ? "" : on.rest);
   } else if (live()) {
     who.innerHTML = `<span class="conn on"></span>${esc(agentName())} <small>on your computer</small>`;
   } else if (pairing && pairing.state === "paired") {

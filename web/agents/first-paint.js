@@ -26,6 +26,24 @@
   const raw = get(KEY), next = window.__sbNext === true;
   const F = (window.__sbFirst = { next, list: false, log: false, head: false, hosts: [], asks: null, words: new Map(), from: new Map(), chat: "", asked: null, news: false, send: null, over: false, done: false, draw() {}, rows: () => [] });
 
+  // The new notebook's temporary field, whether made here or in page/early-words.ts. Plain Enter and Tab
+  // indent as in a code cell. Don't replace a selection with spaces or let Tab move the next words elsewhere.
+  F.notebookKeys = (box) => {
+    for (const t of ["compositionstart", "compositionend"]) box.addEventListener(t, () => { box.dataset.composing = t === "compositionstart" ? "1" : ""; });
+    box.onkeydown = (e) => {
+      if (box.dataset.composing || e.isComposing || e.ctrlKey || e.altKey || e.metaKey || !(e.key === "Tab" || (e.key === "Enter" && !e.shiftKey))) return;
+      e.preventDefault();
+      const v = box.value, p = box.selectionStart;
+      if (e.key === "Tab" && (e.shiftKey || p !== box.selectionEnd)) return;
+      const line = v.slice(v.lastIndexOf("\n", p - 1) + 1, p);
+      let indent = /^[ \t]*/.exec(line)[0];
+      if (/:\s*(#.*)?$/.test(line)) indent += "    ";
+      else if (/^\s*(return|pass|break|continue|raise)\b/.test(line) && !v.slice(box.selectionEnd).split("\n", 1)[0]) indent = indent.slice(0, -4);
+      const insert = e.key === "Tab" ? "    " : "\n" + indent;
+      if (!document.execCommand?.("insertText", false, insert)) box.setRangeText(insert, p, box.selectionEnd, "end");
+    };
+  };
+
   // ---- a script that didn't come, or broke before it took over: said, with a way on (gone again if the page starts all
   //      the same)
   const ours = (s) => /\/agents(-[0-9a-f]+)?\.js(\?|:|$)/m.test(String(s || "").split("\n").slice(0, 5).join("\n"));
@@ -63,7 +81,7 @@
   if (home) {
     const h = json("sb-home-tabs-v1"), f = q.get("file"), tabs = Array.isArray(h?.tabs) ? h.tabs.map((t) => t?.id) : [];
     cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length && !q.has("tex") && !q.has("code")) ? "has-artifact" : "home-empty");
-  } else if (here && S.pane === true) cl.add("has-artifact");
+  } else if (here && S.pane === true && (innerWidth > 900 || q.has("file")) && !Object.hasOwn(json("sb-pane-shut-v1") ?? {}, F.chat)) cl.add("has-artifact");
   if (here && S.full === true && S.pane === true) cl.add("fullscreen");
   if (q.has("board")) cl.add("board-on"); else if (q.has("bookmarks")) cl.add("marks-on");
   /** (the board or the bookmarks lie over the chat) */
@@ -246,7 +264,7 @@
   }
   // (a browser that stores nothing: said at the box as the page does, and asked before it's left; that too where the storage
   //  is full. The page's own from then on: page/drafts.ts)
-  const asks = (e) => { if (!F.over && !keep()) { e.preventDefault(); e.returnValue = ""; } };
+  const asks = (e) => { if (!F.over && (!keep() || F.notebook?.value)) { e.preventDefault(); e.returnValue = ""; } };
   function unkept() {
     addEventListener("beforeunload", asks);
     let n = $("#draft-unkept");
@@ -266,6 +284,11 @@
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
     const b = row ? null : e.target.closest("#new, #new-top, #home-new, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
+    if (b?.dataset.home === "notebook") {
+      const n = F.notebook ??= Object.assign(document.createElement("textarea"), { className: "vh", inputMode: "none", tabIndex: -1, ariaLabel: "New notebook", autocapitalize: "off", spellcheck: false });
+      if (!n.isConnected) { F.notebookKeys(n); root.append(n); }
+      n.focus({ preventScroll: true }); addEventListener("beforeunload", asks);
+    }
     if (b?.id === "send") return send();
     if (b?.id === "side-settings" && b.onclick) { F.asked = null; return; } // already handled by the page
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
