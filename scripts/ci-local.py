@@ -248,6 +248,17 @@ def matrix_of(job):
     return [dict(zip(keys, combo)) for combo in itertools.product(*(values_of(m[k]) for k in keys))]
 
 
+def long_choice(v):
+    """The value of `${{ ... }}` with the long tier's choice known (needs.changes.outputs.long is 'true' with --long, else
+    'false'), and whether that was enough to work it out: any other context isn't modelled."""
+    t = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", str(v).strip())
+    try:
+        val, touched = evaluate(t.group(1), context_lookup({}, {"needs.changes.outputs.long": "true" if LONG else "false"})) if t else (None, ["?"])
+    except ExprError:
+        val, touched = None, ["?"]
+    return val, not touched
+
+
 def job_timeout(job):
     """A job's timeout-minutes (GitHub's default 360): a positive number, or an expression that evaluates to one with
     the long tier's choice known (needs.changes.outputs.long is 'true' with --long, else 'false'), as
@@ -257,12 +268,8 @@ def job_timeout(job):
     if isinstance(v, bool):
         raise Unsupported(f"a timeout-minutes that isn't a number: {v}")
     if not isinstance(v, (int, float)):
-        t = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", str(v).strip())
-        try:
-            val, touched = evaluate(t.group(1), context_lookup({}, {"needs.changes.outputs.long": "true" if LONG else "false"})) if t else (None, ["?"])
-        except ExprError:
-            val, touched = None, ["?"]
-        if touched or isinstance(val, bool):
+        val, known = long_choice(v)
+        if not known or isinstance(val, bool):
             raise Unsupported(f"a timeout-minutes that isn't a number or the long tier's choice: {v}")
         try:
             v = float(val)
@@ -275,11 +282,15 @@ def job_timeout(job):
 
 def values_of(v):
     """A matrix key's values: a list, or `${{ fromJSON(needs.changes.outputs.NAME) }}`, the changes job's selection,
-    which here is the full tier's (scripts/ci-paths.mjs as a dispatch: every value)."""
+    which here is the full tier's (scripts/ci-paths.mjs as a dispatch: every value), or a list by the long tier's choice,
+    `${{ fromJSON(needs.changes.outputs.long == 'true' && '[1, 2]' || '[1]') }}`."""
     if isinstance(v, list):
         return v
     t = re.fullmatch(r"\$\{\{\s*fromJSON\(needs\.changes\.outputs\.([A-Za-z0-9_]+)\)\s*\}\}", str(v).strip())
     if not t:
+        val, known = long_choice(v)
+        if known and isinstance(val, list) and val:
+            return val
         raise Unsupported(f"a matrix value that isn't a list or the changes job's output: {v}")
     env = {**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch", "CI_LONG": "true" if LONG else ""}
     out = subprocess.run(["node", os.path.join(ROOT, "scripts", "ci-paths.mjs")], env=env, cwd=ROOT,
