@@ -1135,7 +1135,7 @@ def _fill_in(names, name, v, pos=None):
 class MSeq(list):
     """A Magma sequence: 1-based, printed [ 1, 2, 3 ]."""
 
-    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig", "_mine", "_kinds")
+    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig", "_mine", "_held", "_kinds")
 
     def __init__(self, it=(), universe=None, sample=None):
         list.__init__(self, it)
@@ -1415,7 +1415,7 @@ class MSet:
     one after the other doesn't go through them all each time: _dead counts those places, no element is before _head, and
     _at has the place of each key, once a second element is taken out (None before the first, False before the second)."""
 
-    __slots__ = ("_items", "_at", "_dead", "_head", "_plain", "keys", "kind", "universe", "range", "_inf", "_null", "_wit", "_mine")
+    __slots__ = ("_items", "_at", "_dead", "_head", "_plain", "keys", "kind", "universe", "range", "_inf", "_null", "_wit", "_mine", "_held")
 
     @property
     def items(self):
@@ -2644,6 +2644,8 @@ def _perm_items(items, kind, made, pos=None):
 
 def _seq(items, universe=None, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None and _MSeries:
         # Fix the parent before a scalar can survive as an integer in
         # positive characteristic, including when the scalar comes first.
@@ -2756,6 +2758,8 @@ def _set_universe(items, pos=None):
 
 def _set(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "set", pos)
         if items and _is_struct(items[0]):
@@ -2781,6 +2785,8 @@ def _set(items, universe=None, derived=False, pos=None):
 
 def _iset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "indexed set", pos)
         items = _collection_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
@@ -2800,6 +2806,8 @@ def _iset(items, universe=None, derived=False, pos=None):
 
 def _mset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "multiset", pos)
         items = _collection_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
@@ -3151,6 +3159,7 @@ _INPUT = [0]
 # no new input has begun and no value with parts was read where it may be kept (_read): a universe or the domain of a map
 # keeps the very part, [S[1] | ], map<S -> ...>.  Its _mine is -_GIVEN[0], which both change.
 _GIVEN = [1]
+_PARTED = [0]  # (whether _part has marked a part since _GIVEN last changed: _read looks through a value only then)
 
 
 def _read(v):
@@ -3158,9 +3167,33 @@ def _read(v):
     t = type(v)
     if t in _GROWN and getattr(v, "_mine", None):
         v._mine = 0
+    if not _PARTED[0]:
+        return v
     if t is MRec or isinstance(v, _AssocBase) or t is MSeq and len(v) and (v[0] is _UNDEF or type(v[0]) not in _SCALARS) \
             or (t is MList or t is MTuple) and not _SCALARS.issuperset(map(type, v)):
         _GIVEN[0] += 1
+        _PARTED[0] = 0
+    return v
+
+
+# What is the universe of a collection, the domain or codomain of a map or in the pairs of its graph is kept there as it is, not
+# copied: it and every sequence, list, record and set in it are marked, and the next write into one of them copies that one
+# first (_cow).
+_HELD = [0]  # (whether any was marked yet)
+
+
+def _hold(v):
+    """v, about to be kept so."""
+    if _is_copied(v) and not getattr(v, "_held", 0) and not _never_written(v):
+        parts = _copied_parts(v)
+        if not _SCALARS.issuperset(map(type, parts)):
+            for x in parts:
+                if type(x) not in _SCALARS:
+                    _hold(x)
+        if not isinstance(v, MTuple):
+            v._held = _HELD[0] = 1  # (never written into again, so nor are its parts: they are looked through once)
+            if isinstance(v, _GROWN):
+                v._mine = 0
     return v
 
 
@@ -3173,7 +3206,7 @@ def _elt(v):
 def _mine(s):
     """The sequence, list or set s of a variable to write into: s itself when only the variable holds it, or a copy."""
     if getattr(s, "_mine", 0) != _INPUT[0]:
-        s = _own(s)
+        s = _fresh(_own(s))
         s._mine = _INPUT[0]
     return s
 
@@ -3185,6 +3218,7 @@ def _part(s):
     if t is s and getattr(s, "_mine", 0) != -_GIVEN[0]:
         t = _fresh(_apart(s))
     t._mine = -_GIVEN[0]
+    _PARTED[0] = 1
     return t
 
 
@@ -3606,6 +3640,8 @@ def _cow(obj):
     valid: the collection, never written into itself, keeps every container in it alive.)"""
     if not isinstance(obj, _WRITABLE):
         return obj
+    if _HELD[0] and getattr(obj, "_held", 0):
+        return _fresh(_apart(obj))
     if not _ACTIVE:
         _listed_write(obj)
         return obj
@@ -3630,7 +3666,7 @@ def _fresh(t):
 
 
 def _apart(obj):
-    """_cow's copy of obj."""
+    """_cow's copy of obj, its parts shared."""
     if isinstance(obj, MList):
         return MList(list(obj))
     if isinstance(obj, MSeq):
@@ -4517,6 +4553,7 @@ def _session(g):
     first, so one the session assigned (GrpPC := 9) is given its value back here."""
     _INPUT[0] += 1
     _GIVEN[0] += 1
+    _PARTED[0] = 0
     s = g.get("_magma_session")
     if not isinstance(s, dict):
         s = g["_magma_session"] = {}
@@ -5056,8 +5093,9 @@ class MMap:
     by its graph (pairs <x, y> or x -> y); also inverses and compositions."""
 
     def __init__(self, dom, cod, rule=None, inv=None, graph=None, partial=False, parts=None, inverse_of=None):
-        self.dom, self.cod = dom, cod
+        self.dom, self.cod = _hold(dom), _hold(cod)
         self.rule, self.inv, self.graph, self.partial = rule, inv, graph, partial
+        self._index = None            # the graph's images by the keys of its elements, when first applied (_image)
         self.parts = parts            # (f, g): the composition, f first
         self.inverse_of = inverse_of  # the map this is the inverse of
 
@@ -5107,6 +5145,14 @@ class MMap:
                 raise MagmaError("Element is not in the domain of the map", "map application", True, e.pos)
             raise
 
+    def _looked_up(self, x):
+        """The graph's image of x by its key, or _NOCOERCE: x isn't there, or its key doesn't tell (graph_keys)."""
+        if self._index is None:
+            keys = _more().graph_keys(source for source, _ in self.graph)
+            self._index = {} if keys is None else {k: target for k, (_, target) in zip(keys, self.graph)}
+        keys = _more().graph_keys((self.graph[0][0], x)) if self._index else None
+        return _NOCOERCE if keys is None else self._index.get(keys[1], _NOCOERCE)
+
     def _image(self, x, structure=False):
         """The image of the one element x of the domain (never of a sequence's or set's elements: f([[1, 2]]) is an
         error, as Magma's)."""
@@ -5114,6 +5160,9 @@ class MMap:
             # A structure incompatible with a graph key is a miss, not a domain error.
             equal = _cmpeq if structure else _eq
             if not structure:
+                target = self._looked_up(x)
+                if target is not _NOCOERCE:
+                    return target
                 # (as the pairs' first elements were, _validate_map_graph: 1/1 and 6 are the 1 of Integers(5))
                 try:
                     x = _matrix_coerce(self.dom, x) if isinstance(self.dom, _MATRIX_SPACES) else _map_takes(x, self.dom)
@@ -5123,6 +5172,9 @@ class MMap:
                     x = _NOCOERCE
                 if x is _NOCOERCE:
                     raise MagmaError("Application of map failed", "map application", True, _CALLPOS[-1][0] if _CALLPOS else None)
+                target = self._looked_up(x)
+                if target is not _NOCOERCE:
+                    return target
             for source, target in self.graph:
                 if equal(source, x):
                     return target
@@ -5258,19 +5310,27 @@ def _validate_map_graph(graph, at, kind, domain, codomain, where):
     Use the existing equality and traversal order for each check.
     """
     def distinct():
+        keys = _more().graph_keys(source for source, _ in graph)
+        if keys is not None:
+            if len(set(keys)) < len(keys):
+                raise MagmaError("More than one image is given for a single element of the domain", where)
+            return
         for index, (source, _) in enumerate(graph):
             if any(_eq(source, earlier) for earlier, _ in graph[:index]):
                 raise MagmaError("More than one image is given for a single element of the domain", where)
 
     distinct()
     coerced = False
+    # (membership walks a set of a finite field's elements: those the sets hold as they are need no search)
+    in_domain = _more().held_as_is(domain)
+    in_codomain = in_domain if codomain is domain else _more().held_as_is(codomain)
     for index, (source, target) in enumerate(graph):
-        given, source = source, _map_takes(source, domain)
+        given, source = source, source if in_domain(source) else _map_takes(source, domain)
         if source is _NOCOERCE:
             raise _bad_map_pair(at[index], where)
         coerced = coerced or source is not given
         try:
-            target = _map_graph_target(target, codomain, where)
+            target = target if in_codomain(target) else _map_graph_target(target, codomain, where)
         except (MemoryError, NotImplementedError):
             raise
         except Exception as e:
@@ -5291,7 +5351,7 @@ def _validate_map_graph(graph, at, kind, domain, codomain, where):
             raise MagmaError("Domain of map has no cardinality algorithm", where)
         if not isinstance(domain, (MSet, MSeq, MRange)):
             raise MagmaError("a map given by a graph on this domain is not supported yet", where)
-        if not all(any(_eq(source, element) for source, _ in graph) for element in _iter(domain)):
+        if not _more().graph_covers([source for source, _ in graph], _iter(domain)):
             raise MagmaError("Not enough images given to constructor", where)
 
 
@@ -5306,6 +5366,8 @@ def _map(kind, dom, cod, rule=None, inv=None, pairs=None, pos=None):
         if pairs is not None:
             graph, at = _normalize_map_graph(pairs, where)
             _validate_map_graph(graph, at, kind, dom, cod, where)
+            for x, y in graph:
+                _hold(x), _hold(y)
         return MMap(dom, cod, rule, inv, graph, kind == "pmap")
     except MagmaError as e:
         e.pos = e.pos or pos
