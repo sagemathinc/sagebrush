@@ -202,7 +202,10 @@ conversation's `waiting.json` (readable by the host's user only) for as long as 
 fails, the messages wait: `chat.retry` tries the turn again (an answer too, while its question is still open), and the
 person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held. Once the
 person has chosen another agent, that one gets them only by one of these two: another chat's message waits behind them,
-and signing in starts nothing, nor does an update, one given up, or a restart, whoever wrote meanwhile.
+and signing in starts nothing, nor does an update, one given up, or a restart, whoever wrote meanwhile. What the person said so goes to that agent and to no other, and of the
+open models, each of which is one of its own, to that model: where a command among it has a turn of its own and another is
+chosen before the rest has begun, the rest's turn ends with `model_prep {state: "failed"}`, its agent given nothing, and
+waits like the others. Whose each is stands in `waiting.json` (`to`).
 **Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but
 a host that starts again before then would go on with it.
 
@@ -261,7 +264,8 @@ chat.questions {conversation}                               -> {questions}   (it
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation, turn?}                        -> {interrupted}   (turn: the one the person saw; a later one goes on)
-chat.retry {conversation, turn, install?}                   -> {retried}         the last turn, whose agent's program couldn't be installed
+chat.retry {conversation, turn, install?, agent?, model?}   -> {retried}         the last turn, whose agent's program couldn't be installed (agent, and an open one's
+                                                                               model, "" for none: whose the button said; refused if the chat has another by now)
 chat.folder {folder}                                         -> {folder}
 chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}
 chat.clear {conversation, stop?}                            -> {cleared}

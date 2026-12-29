@@ -160,6 +160,38 @@ try {
     await press(`#log .turn:last-of-type [data-retry="same"]`);
     ok(await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("tea").includes("maker/small"), "HO-answer-goes: …and there it goes", [await P.ev(log), toModels("tea")]); await fresh(); }
 
+  // (what waits is counted as it goes: an answer that waits behind goes with a next message, one whose own turn failed before
+  //  another did goes with none)
+  { const its = H.chats.create("claude").id, idle = async (id = its) => { await sleep(100); for (let i = 0; i < 100 && H.chats.isRunning(id); i++) await sleep(50); }; H.chats.ask(its, [{ text: "Red or blue?" }]);
+    H.chats.send(its, { id: "w1", text: "paint the door" }); await idle(); H.chats.set(its, { agent: "open", model: A.id });
+    H.chats.paused = "the host is restarting"; H.chats.answer(its, "q1", { id: "w2", text: "blue" }); H.chats.paused = null; await open(its);
+    ok(await seen(`/“paint the door” and 1 more wait here\\. Small One gets them once you say so, or with your next message\\./.test(${log})`), "HO-answer-behind: an answer that waits behind the message: the next message takes both, and it says so", await P.ev(log));
+    await say("and the window"); ok(await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && ["paint the door", "blue", "and the window"].every((w) => toModels(w).includes("maker/small")), "…and it does", asked.at(-1)?.text.slice(-600));
+    const two = H.chats.create("claude").id; H.chats.ask(two, [{ text: "Oak or pine?" }]); H.chats.answer(two, "q1", { id: "o1", text: "oak, please" }); await idle(two);
+    H.chats.send(two, { id: "o2", text: "sand the table" }); await idle(two); H.chats.set(two, { agent: "open", model: A.id }); await open(two);
+    ok(await seen(`/“sand the table” waits here\\. Small One gets it once you say so, or with your next message\\./.test(${log})`), "HO-count: an answer whose turn failed before the last one isn't promised: its question is open again", await P.ev(log));
+    await press(`#log .turn:last-of-type [data-retry="same"]`); ok(await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("sand the table") === "maker/small" && toModels("oak, please") === "", "…and what is promised goes", [toModels("sand the table"), toModels("oak, please")]); }
+  // (two models of one name: the chat gets the other between the press and its release)
+  { const [T1, T2] = ["one", "two"].map((m) => H.models.add({ provider: "openrouter", model: `twin/${m}`, name: "Twin", key: KEY })), its = H.chats.create("claude").id;
+    H.chats.send(its, { id: "t1", text: "for one of the twins" }); await sleep(300); H.chats.set(its, { agent: "open", model: T1.id }); await open(its); await seen(`${buttons} === "Send it to Twin|Another model…"`); await settings(); await button("Cancel"); await seen(`!document.querySelector("${D}")`);
+    const [x, y] = await P.ev(`(() => { const r = document.querySelector('#log .turn:last-of-type [data-retry="same"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`), mouse = (type) => P.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await mouse("mousePressed"); H.chats.set(its, { model: T2.id }); await sleep(500); await mouse("mouseReleased"); await sleep(700);
+    ok(toModels("for one of the twins") === "" && !H.chats.isRunning(its) && await P.ev(buttons) === "Send it to Twin|Another model…", "HO-twins: another model of the same name chosen while the button is pressed: neither has it, and it's asked again", [toModels("for one of the twins"), await P.ev(buttons)]);
+    await press(`#log .turn:last-of-type [data-retry="same"]`); ok(await seen(`/twin\\/two answers/.test(${log})`, 30_000) && toModels("for one of the twins") === "twin/two", "…pressed again, that one has it", toModels("for one of the twins"));
+    // (a command has a turn of its own: another model chosen in that one, and what was to follow it waits)
+    // (what is queued stands below the turn: the buttons are looked for in the whole log)
+    const all = `[...document.querySelectorAll("#log .retry")].map((b) => b.textContent).join("|")`, last = H.chats.create("claude").id; H.chats.send(last, { id: "c1", text: "/compact" }); H.chats.send(last, { id: "c2", text: "then this one" }); await sleep(300); H.chats.set(last, { agent: "open", model: T1.id }); await open(last);
+    await seen(`/“\\/compact” and 1 more wait here/.test(${log})`); const was = H.chats.retry; H.chats.retry = function (...a) { H.chats.retry = was; const r = was.apply(this, a); H.chats.set(last, { model: A.id }); return r; };
+    await press(`#log [data-retry="same"]`);
+    ok(await seen(`/“then this one” waits here\\. Small One gets it once you say so, or with your next message\\./.test(${log}) && ${all} === "Send it to Small One|Another model…"`) && toModels("then this one") === "", "HO-rest: both were to go to one model, and another is chosen as the first runs: the second waits, and it's asked whose it is", [await P.ev(log), await P.ev(all), toModels("then this one")]);
+    await shot(P, "offer-wide-9-rest");
+    await press(`#log [data-retry="same"]`); ok(await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("then this one") === "maker/small", "…and it goes there once pressed", toModels("then this one"));
+    // (an open model, and none chosen)
+    const none = H.chats.create("claude").id; H.chats.send(none, { id: "n1", text: "to whom" }); await sleep(300); H.chats.set(none, { agent: "open", model: "" }); await open(none);
+    ok(await seen(`${buttons} === "Choose a model…" && /“to whom” waits here\\. No model is chosen yet\\./.test(${log})`), "HO-no-model: no model chosen: it says so, and offers to choose one, not to send", [await P.ev(buttons), await P.ev(log)]); await shot(P, "offer-wide-9-none");
+    await press(`#log .turn:last-of-type [data-retry="same"]`); ok(await seen(`!!document.querySelector("${D}select")`) && toModels("to whom") === "", "…which it does"); await button("Cancel");
+    H.models.remove(T1.id); H.models.remove(T2.id); await fresh(); }
+
   // ---- one chosen that isn't there: that's the yes, with its size in view
   await settings(); await row("Agent", "codex"); await P.until(`/a download of/.test(${text(D)})`); await button("Save");
   ok(await seen(`${who} === "Codex · not installed here on lite"`) && R.asked.length === 0, "HO-chosen: chosen by the person: it stays, and nothing is downloaded yet", [await P.ev(who), R.asked]);

@@ -1799,7 +1799,7 @@ const hostAgents: import("./state").HostAgents = {
   ids: () => [...drafts.keys(), ...[...live.values()].flatMap((l) => l.chats.chats).sort((a, b) => b.updated - a.updated).map((c) => c.id)],
   running: () => [...live.values()].flatMap((l) => (l.link.client ? l.chats.chats.filter((c) => c.running).map((c) => ({ id: c.id, title: titleOf(c), agent: AGENT_NAMES[c.agent] ?? "The agent", host: l.record.name, ...(c.turn ? { turn: c.turn } : {}) })) : [])),
   signIn(id, which) { const l = hostOf(id); if (l) hooks.hostSignIn?.(l.record, which, () => {}); },
-  whose(id) { const s = summaryOf(id); return s ? { agent: s.agent, ...(s.agent === "open" && s.model ? { model: s.model } : {}) } : undefined; },
+  whose(id) { const s = summaryOf(id); return s ? { agent: s.agent, ...(s.agent === "open" ? { model: s.model ?? "" } : {}) } : undefined; },
   async retry(id, turn, install, to) {
     const l = hostOf(id);
     if (!l) return;
