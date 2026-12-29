@@ -670,7 +670,7 @@ async function lists() {
   ok(r?.checked === false, "a list that holds, from a browser that isn't on it: it isn't gone by", r);
   ok((await here()) === all, "(nothing has changed so far)");
   const file = () => JSON.parse(readFileSync(join(dir, "account-lists.json"), "utf8")), sess = () => JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data;
-  ok(!ownEntries(dir).other.includes("account-lists.json"), "…which is one of the host's own, as uninstalling tells them", ownEntries(dir).other);
+  ok(ownEntries(dir).own.includes(join(dir, "account-lists.json")), "…which is one of the host's own, as uninstalling tells them", ownEntries(dir));
   ok(file().v === 1 && file().data.lists.length === 1 && file().data.lists[0].seq === full.length - 1 && (statSync(join(dir, "account-lists.json")).mode & 0o777) === 0o600, "the last list taken is kept in a file of its own, with its version");
   const ask = await refuse(a, [B.id], now, { ask: true });
   ok(ask.checked && names(ask.gone) === "B" && names(ask.also) === "made up,says nothing" && names(ask.stay) === "C" && (await here()) === all && !m.closeInfo && kept() === full.length - 1, "asked with the list as it is now: what would go is named, and all are still here", ask);
