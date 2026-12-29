@@ -33,7 +33,7 @@ class _Hom(_NumberFieldMap):
         if self._K is _sa().QQ:
             return self.codomain()(self._K(x))
         y = self.codomain()(0)
-        for c in reversed(self._K(x).list()):
+        for c in reversed(self._argument(x).list()):
             y = y * self._image + c
         return y
 
@@ -540,7 +540,8 @@ def _fixed_generator(K, H):
 
 
 def subfields(K, degree, name):
-    from _sage_nf import NumberField, _sa
+    from _sage_nf import _sa
+    from _sage_nf_embed import _transport
     if int(degree) != degree:
         return _Maps()
     degree = int(degree)
@@ -551,10 +552,21 @@ def subfields(K, degree, name):
     out = []
     if n > 1 and degree in (0, 1):
         a = K.gen().trace() if hasattr(K, "_cyclotomic_order") else 0
-        L = NumberField(x-a, _new_name(K, 0, name))
+        L = _transport(K, x-a, _new_name(K, 0, name), K(a))
         out.append((L, _Hom(L, K(a)), None))
     for d in range(2, n):
         if n % d or degree not in (0, d):
+            continue
+        # rewritten from public sources: Lang, Algebra VI §§1–3, Sage 10.10 printed answers
+        # For positive pure quartics and sextics a real copy is disjoint
+        # from the imaginary quadratic field of n-th roots of unity.
+        # Rotation therefore acts as an n-cycle on the roots. Its only
+        # blocks through the generator are the subgroups of Z/nZ.
+        if n in (4, 6) and K._f[0] < 0 and not any(K._f[1:-1]):
+            k = n // d
+            image = (-1)**(k-1) * (K._d*K.gen())**k
+            L = _transport(K, image.minpoly(K._var), _new_name(K, len(out), name), image)
+            out.append((L, _Hom(L, image), None))
             continue
         G = K.galois_group()
         if G.is_cyclic():
@@ -565,9 +577,9 @@ def subfields(K, degree, name):
             raise NotImplementedError("intermediate fields require a cyclic or biquadratic field")
         items = [_fixed_generator(K, G.subgroup([g])) for g in gens]
         for _, f, image in sorted(items, key=lambda item: item[0]):
-            L = NumberField(f, _new_name(K, len(out), name))
+            L = _transport(K, f, _new_name(K, len(out), name), image)
             out.append((L, _Hom(L, image), None))
     if degree in (0, n):
-        L = NumberField(x.parent()(K._f), _new_name(K, len(out), name))
+        L = _transport(K, x.parent()(K._f), _new_name(K, len(out), name), K._d*K.gen())
         out.append((L, _Hom(L, K._d*K.gen()), _Hom(K, L.gen()/K._d)))
     return _Maps(out)

@@ -12,6 +12,8 @@ import type { Version } from "../workspace/cloud-history";
 /** One version: as history.js versions() gives them, `cloud` for one of My files'. */
 export type PastVersion = { time: string; ms: number; index: number; cloud?: Version };
 export type Past = {
+  /** history.js NotebookHistory: the versions made here, alone */
+  own: any;
   /** the oldest first; `at`: the one that is looked at now, which is never left out */
   versions(at?: string): PastVersion[];
   /** the notebook as it was then; Cloud's is read as it's asked for (`made`: the cells' ids its file hasn't) */
@@ -101,6 +103,7 @@ export async function openPast(o: { ref: string; name: string; main: IDBDatabase
   const keyAt = (v: PastVersion) => { let k = keys.get(v.time); if (k === undefined && !v.cloud) keys.set(v.time, (k = says(h.docAt(v.time)))); return k; };
   if (o.cloud) void look();
   return {
+    own: h,
     versions(at) {
       const own = dated(h);
       if (!found.size) return own;
@@ -111,7 +114,7 @@ export async function openPast(o: { ref: string; name: string; main: IDBDatabase
         if (!v.cloud) {
           // (Cloud's just before gives way to the same one made here, which was so by then)
           let ms = v.ms;
-          for (; i >= 0 && out[i].cloud && out[i].time !== at && same(out[i], v); i--) ms = out.pop()!.ms;
+          for (; i >= 0 && out[i].cloud && out[i].time !== at && same(out[i], v); i--) { ms = out.pop()!.ms; sent.add(v.time); }
           out.push({ ...v, ms });
           continue;
         }

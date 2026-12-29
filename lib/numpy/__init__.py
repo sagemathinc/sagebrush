@@ -771,6 +771,7 @@ def _int_new(cls, value=0):
         base = next(t for t in cls.__mro__ if t in _INT_TYPES)
         v = base(value)
         return v if isinstance(v, ndarray) else int.__new__(cls, int(v))
+    value = _whole(value)
     if type(value) is int:
         if value < -2**63 or value > (2**64 - 1 if cls.__name__ in ("uint64", "ulonglong") else 2**63 - 1):
             if cls in (longlong, ulonglong):
@@ -11369,6 +11370,12 @@ def _errstate_raises():
     return _builtins.any(type(v) is not str or str.__eq__(v, "raise") or str.__eq__(v, "call") for v in geterr().values())
 
 
+def _whole(v):
+    """v, but the int of a Sage Integer: a class of the library's own, whose methods run no code of a user's"""
+    t = type(v)
+    return _builtins.int(v) if t.__name__ == "Integer" and t.__module__ == "sage.rings.integer" else v
+
+
 def _plain_arg(v):
     """Whether a scalar method's axis, keepdims, ddof or decimals argument is of a builtin or NumPy scalar type by
     exact type (or a tuple of such ints): no user hook (__index__, __ge__, ...) can run while the method computes, so
@@ -11435,6 +11442,8 @@ def _scalar_via_0d(name, npos, kws):
                 args = (args[0].item(),) + args[1:]
             if type(kwargs.get("axis")) is ndarray and kwargs["axis"].ndim == 0 and kwargs["axis"].dtype.kind in "iu":
                 kwargs["axis"] = kwargs["axis"].item()
+        args = tuple([_whole(v) for v in args])
+        kwargs = {k: _whole(v) for k, v in kwargs.items()}
         pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
         # (the messages name no argument's type: its __name__ could run user code)
         for i, v in enumerate(args):
