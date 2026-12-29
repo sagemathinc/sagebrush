@@ -521,7 +521,7 @@ export function startHost(o: HostOptions) {
     const ss = (sensors = openSensors({ dir: join(o.dir, "sensors"), watches, cwd: work, macKey: loadKeys(o.dir, log).derive("sensor approvals"), log, onProcess: running.onProcess, changed: () => transport?.notify("sensor.changed", {}) }));
     registerSensorTools(tools, ss, heldBack, {
       run: (chat) => ch.freshRun(chat),
-      wake: (chat, text) => { if (!watches!.wakeSaved(chat, text)) watches!.wake(chat, text); },
+      wake: (chat, text, cause) => { if (!watches!.wakeSaved(chat, text, undefined, undefined, cause)) watches!.wake(chat, text, undefined, undefined, undefined, cause); },
       note: (chat, text) => ch.leaveNote(chat, text),
     });
     registerSensorVerbs(verbs, watches, budget, [(id) => ss.end(null, id)], () => transport?.notify("sensor.changed", {}));

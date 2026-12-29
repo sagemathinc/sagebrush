@@ -1025,8 +1025,9 @@ function suggested(): string {
   const had = new Set([...[...live.values()].flatMap((l) => l.chats.chats.map((c) => c.handle)), ...[...drafts.values()].map((d) => d.handle)]);
   return freeName("", (n) => !had.has(n));
 }
-async function create(host: string, project?: string, name?: string) {
-  if (!live.has(host)) return;
+/** A new chat there, shown: its id. Null if it isn't: the person stayed where they were, or that computer is gone. */
+async function create(host: string, project?: string, name?: string): Promise<string | null> {
+  if (!live.has(host)) return null;
   if (delegateUi.showing() !== null) delegateUi.close();
   const id = blankOn(host, project);
   restored.add(id);
@@ -1035,7 +1036,10 @@ async function create(host: string, project?: string, name?: string) {
   restored.delete(id);
   keepDrafts();
   // (one that was shown already may be offered another by now)
-  if (state.current === id) { redraw(); editor.focus(); }
+  if (state.current === id) redraw();
+  if (state.current !== id || fileMode) return null;
+  editor.focus();
+  return id;
 }
 /** A new chat for that host, not shown yet: its id. */
 function blankOn(host: string, project?: string): string {
@@ -1942,7 +1946,7 @@ const hostAgents: import("./state").HostAgents = {
     redraw();
     return e;
   },
-  create: (host, project) => void create(host, project),
+  create: (host, project) => create(host, project),
   ours: () => [...live.values()].map((l) => ({ id: l.record.id, name: l.record.name })).sort((a, b) => a.name.localeCompare(b.name)),
   rename(chat, title) {
     const id = nowId(chat), d = drafts.get(id), l = hostOf(id);
