@@ -21,7 +21,8 @@ const { capsOf } = await import("./core-backends.ts");
 const { normalizeSaved } = await import("./label.ts");
 const { setPythonWorker, runPython } = await import("./py-tools.ts");
 const { fileTools } = await import("./file-tools.ts");
-const { forgetHeld, newestPictures, REQUEST_MAX, CALL_MAX } = await import("./pictures.ts");
+const { forgetHeld, newestPictures, withoutPictures, REQUEST_MAX, CALL_MAX } = await import("./pictures.ts");
+const { piOpenAI, runAgentPi, startsExchange, trimSession } = await import("./pi-harness.ts");
 const { apply } = await import("../../workspace/agent-chat/events.ts");
 const reader = await import("../../workspace/message-pictures.ts");
 const { pictureSize } = await import("../../workspace/model-picture.ts");
@@ -81,7 +82,7 @@ function browserLoc(files = {}) {
 }
 
 // ---- the stand-in server: what it's asked, kept; it calls the tools a message names (CALL {…}), a step each, then answers
-const asked = []; let lists = 0, hung = 0, hold = null, status = 200, onStep = null, onPython = null;
+const asked = []; let lists = 0, hung = 0, hold = null, status = 200, mute = false, onStep = null, onPython = null;
 const row = (id, inputs, more = {}) => ({ id, name: id, context_length: 1e6, supported_parameters: ["tools"], pricing: { prompt: "0.000001", completion: "0.000002", ...more }, architecture: { input_modalities: inputs, output_modalities: ["text"] } });
 const ROWS = [row("s/eye", ["text", "image"], { image: "0.002" }), row("s/blind", ["text"]), { ...row("s/none"), architecture: undefined }, row("s/swap:free", ["image", "text"]), row("s/swap", ["text"])];
 const srv = createServer((q, res) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", async () => {
@@ -91,13 +92,15 @@ const srv = createServer((q, res) => { let b = ""; q.on("data", (c) => (b += c))
   const j = JSON.parse(b); asked.push(j);
   if (hold) await hold;
   if (status !== 200) { res.writeHead(status, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: { message: "no such luck" } })); }
-  const at = j.messages.findLastIndex((m) => m.role === "user" && /CALLS|SAY/.test(JSON.stringify(m.content))), done = j.messages.slice(at).filter((m) => m.role === "tool").length;
+  const at = j.messages.findLastIndex((m) => m.role === "user" && /CALLS|SAY/.test(JSON.stringify(m.content))), done = j.messages.slice(at).filter((m) => m.tool_calls).length;
   const calls = JSON.parse(/CALLS (\[.*?\])END/s.exec(typeof j.messages[at].content === "string" ? j.messages[at].content : j.messages[at].content[0].text)?.[1] ?? "[]"), c = calls[done];
   onStep?.(done);
   res.writeHead(200, { "content-type": "text/event-stream" });
   const send = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "x", choices: [{ index: 0, delta, finish_reason }], ...(finish_reason ? { usage: { prompt_tokens: 1500, completion_tokens: 5, cost: 0.0123 } } : {}) })}\n\n`);
-  if (c) send({ role: "assistant", content: null, tool_calls: [{ index: 0, id: `c${asked.length}`, type: "function", function: { name: c[0], arguments: JSON.stringify(c[1]) } }] }), send({}, "tool_calls");
-  else send({ role: "assistant", content: `answer ${asked.length}` }), send({}, "stop");
+  // (a step of several calls: a list of them; ASTEXT {…}: that call, written as text)
+  const many = c && (Array.isArray(c[0]) ? c : [c]), text = /ASTEXT (\{.*?\})TXEND/s.exec(j.messages.slice(at).map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((x) => x.text ?? "").join("\n"))).join("\n"));
+  if (c && !mute) send({ role: "assistant", content: null, tool_calls: many.map((x, i) => ({ index: i, id: `c${asked.length}_${i}`, type: "function", function: { name: x[0], arguments: JSON.stringify(x[1]) } })) }), send({}, "tool_calls");
+  else send({ role: "assistant", content: mute ? "" : text && at === j.messages.length - 1 ? text[1] : `answer ${asked.length}` }), send({}, "stop");
   res.end("data: [DONE]\n\n");
 }); });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
@@ -177,7 +180,7 @@ for (const id of ["s/blind", "s/none"]) {
   const all = JSON.stringify(r.sent);
   ok(r.sent.length === 4 && r.sent.every((j) => picsOf(j).length === 0) && !/image_url|iVBOR/.test(all), `${id}: no picture in any request: not the message's, not one it reads, not its plots, not a notebook's`, r.sent.map(picsOf));
   ok(/can't see pictures/.test(r.said) && /`p131\.png`/.test(r.said) && /change to a model that sees pictures/.test(r.said) && /answer/.test(r.said), "…the turn says so to the person, once, and still answers", r.said);
-  ok(/shows a picture \(p131\.png\)\. You can't see pictures/.test(wordsHere(r.sent[0])) && !/come back to you as pictures/.test(all) && /figure 1: a display, not a file/.test(all) && !/for you to see/.test(all), "…the model is told one is there, and never that it is shown its plots", wordsHere(r.sent[0]));
+  ok(/shows a picture \(p131\.png\)\. You can't see pictures/.test(wordsHere(r.sent[0])) && !/come back to you as pictures/.test(all) && /figure 1: a display, not a file/.test(all) && !/person doesn't see it/.test(all), "…the model is told one is there, and never that it is shown its plots", wordsHere(r.sent[0]));
   const r2 = await c.ask("SAY no picture here");
   ok(!/can't see/.test(r2.said), "…a message without one: nothing said", r2.said);
 }
@@ -225,6 +228,92 @@ for (const id of ["s/blind", "s/none"]) {
 }
 
 {
+  // (has the model seen it, once? `k` new ones of `size` in one step, `old` before them: which go, and what's said in the place of the others)
+  const pics = (name, k, size) => Array.from({ length: k }, (_, i) => ({ type: "image", id: `${name}${i}`, at: `browser:/${name}${i}.png`, data: "x".repeat(size), mimeType: "image/png" }));
+  const reply = () => ({ role: "assistant", content: [{ type: "toolCall", id: "c", name: "read", arguments: {} }] }), tool = (l) => ({ role: "toolResult", toolCallId: "c", content: l });
+  const kinds = (s) => s.flatMap((m) => m.content).filter((b) => b.type !== "toolCall").map((b) => (b.type === "image" ? b.id : /was not shown to you/.test(b.text) ? "not" : /were shown here/.test(b.text) ? "was" : b.text));
+  const run = (old, k, size) => { const fit = newestPictures(), s = [{ role: "user", content: pics("old", old, size) }]; fit(s); s.push(reply(), tool(pics("a", k, size))); const one = kinds(fit(s)); s.push(reply(), tool(pics("b", 1, size))); return [one, kinds(fit(s)), s]; };
+  const all = (name, a, b) => Array.from({ length: b - a }, (_, i) => `${name}${a + i}`).join();
+  const [a] = run(1, 16, 1), [b, b2, s] = run(1, 20, 1), [c] = run(1, 5, 3 << 20), [d] = run(1, 7, 3 << 20);
+  ok(a.join() === `was,${all("a", 0, 16)}`, "sixteen new pictures in one step, one before: the old one goes, every new one is shown", a);
+  ok(b.join() === `was,not,not,not,not,${all("a", 4, 20)}`, "…twenty: the four that don't fit are said not to have been shown", b);
+  ok(b2.slice(0, 5).join() === "was,not,not,not,not" && b2.at(-1) === "b0" && b2.slice(5, -1).every((x) => x === "was" || /^a/.test(x)) && b2.includes("was", 5), "…and the next step says the same of each, and of those that go then, that they were", b2);
+  ok(c.join() === `was,${all("a", 0, 5)}` && d.join() === `was,not,not,${all("a", 2, 7)}`, "…the same by what they weigh: five of 3 MB go, two of seven are said not to have been shown", [c, d]);
+  const held = JSON.parse(JSON.stringify(withoutPictures(s))).flatMap((m) => m.content).filter((p) => p.unseen).map((p) => p.id);
+  ok(held.join() === `${all("a", 0, 4)},b0`, "…and it's kept with the chat which were never shown (the last: no answer came yet)", held);
+}
+
+// ---- in the place of a picture that isn't sent: whether the model has seen it, and nothing beside it that says otherwise
+const NOT = "was not shown to you", WAS = "a picture you were shown here", many = (s, w) => s.split(w).length - 1;
+/** Nothing says of a picture that it was shown, but what stands in the place of one that was. */
+const says = (j) => { const w = wordsOf(j); return { pics: picsOf(j).join(), not: many(w, NOT), was: many(w, WAS), other: /[Ss]hown to you(?!:|,? as)|for you to see/.test(w.replaceAll(NOT, "")) }; };
+{
+  const w = (from, k) => Array.from({ length: k }, (_, i) => from + i), pics = Object.fromEntries(w(801, 17).map((x) => [`/r${x}.png`, png(x)]));
+  const books = Object.fromEntries(w(0, 5).map((b) => [`/b${b}.ipynb`, enc.encode(JSON.stringify({ cells: w(0, 4).map((i) => ({ cell_type: "code", id: `c${i}`, metadata: {}, source: "plot()", execution_count: 1, outputs: [{ output_type: "display_data", metadata: {}, data: { "image/png": b64(png(801 + 4 * b + i)) } }] })), metadata: {}, nbformat: 4, nbformat_minor: 5 }))]));
+  // (17 pictures read in one step; five notebooks of four plots; five runs of four displays; five of four saved files)
+  for (const [what, step, k] of [["seventeen pictures read", w(801, 17).map((x) => ["read", { path: `browser:/r${x}.png` }]), 17], ["five notebooks of four plots", w(0, 5).map((b) => ["read", { path: `browser:/b${b}.ipynb` }]), 20],
+    ["five runs of four plots", w(0, 5).map((b) => ["run_python", { code: w(801 + 4 * b, 4).map((x) => `show(${x})`).join("\n") }]), 20], ["five runs that save four", w(0, 5).map((b) => ["run_python", { code: w(801 + 4 * b, 4).map((x) => `savefig("s${x}.png", ${x})`).join("\n") }]), 20]]) {
+    const c = chat(or("s/eye"), browserLoc({ ...pics, ...books })), r = await c.ask(`SAY ${calls(step)}`), one = says(r.sent[1]), next = says((await c.ask("SAY and?")).sent[0]); c.reload();
+    const again = says((await c.ask("SAY and now?")).sent[0]), fit = (x) => x.pics === w(801 + k - 16, 16).join() && x.not === k - 16 && !x.was && !x.other;
+    // (a display is in no file: after a reload there's none to send, but it's known which were seen)
+    ok(r.sent.length === 2 && fit(one) && fit(next) && (/runs of/.test(what) ? !again.pics && again.not === k - 16 && again.was === 16 && !again.other : fit(again)), `${what} in one step: the newest sixteen go, the others are said not to have been shown and nothing says that they were, also in the next turn and after a reload`, [one, next, again]);
+  }
+  // (its place in the list isn't seen by a request without pictures: a model with its pictures off for a turn)
+  const c = chat(or("s/eye"), browserLoc({ ...pics, ...attached(841) }));
+  await c.ask(`SAY ${calls(w(801, 17).map((x) => ["read", { path: `browser:/r${x}.png` }]))}`); c.reload(); c.L.files.delete("/r817.png");
+  const caps = structuredClone(c.t.openModel.caps); c.t.openModel.caps = { ...caps, ...structuredClone(or("s/blind").caps) }; const off = await c.ask("SAY without"); c.t.openModel.caps = caps;
+  const on = says((await c.ask(`SAY ${shot(841)}`)).sent[0]);
+  ok(picsOf(off.sent[0]).length === 0 && on.pics === [...w(802, 15), 841].join() && on.not === 1 && on.was === 1, "a turn with its pictures off shows it none: what it hadn't seen before, it still hasn't", [picsOf(off.sent[0]), on]);
+}
+{
+  // (a picture out for want of room, then shown after all: from then on it's one it has seen)
+  const c = chat(or("s/eye"), browserLoc(Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`/r${801 + i}.png`, png(801 + i)]))));
+  await c.ask(`SAY ${calls(Array.from({ length: 17 }, (_, i) => ["read", { path: `browser:/r${801 + i}.png` }]))}`); for (let i = 805; i < 818; i++) c.L.files.delete(`/r${i}.png`); c.reload();
+  const shown = says((await c.ask("SAY again")).sent[0]); c.reload(); c.L.files.clear(); const gone = says((await c.ask("SAY and now?")).sent[0]);
+  ok(shown.pics === "801,802,803,804" && !shown.not && !gone.pics && !gone.not && gone.was === 17, "one that didn't fit, sent in a later turn: said to have been shown from then on", [shown, gone]);
+}
+{
+  // (read by the turn's last step: no request had it)
+  const c = chat({ ...or("s/eye"), maxSteps: 6 }, browserLoc({ "/last.png": png(851) }));
+  const r = await c.ask(`SAY ${calls(...Array.from({ length: 5 }, () => ["ls", { path: "browser:/" }]), ["read", { path: "browser:/last.png" }])}`); c.reload(); c.L.files.delete("/last.png");
+  const x = says((await c.ask("SAY what is in it?")).sent[0]);
+  ok(r.sent.length === 6 && r.sent.every((j) => !picsOf(j).length) && !x.pics && x.not === 1 && !x.was && !x.other, "a picture read by a turn's last step, its file gone since: said not to have been shown", [r.sent.length, x]);
+}
+{
+  // (sent with a request that failed, or came back empty: no reply has seen them; a real reply has)
+  const im = (id) => ({ role: "user", content: [{ type: "image", id, at: `browser:/${id}.png`, data: "x", mimeType: "image/png" }] }), reply = (text, stopReason = "stop") => ({ role: "assistant", content: text ? [{ type: "text", text }] : [], stopReason });
+  const thought = (stopReason, ...more) => ({ role: "assistant", content: [{ type: "thinking", thinking: "a cat, I think" }, ...more], stopReason });
+  const said = (r) => { const m = newestPictures()([im("first"), r, ...Array.from({ length: 16 }, (_, i) => im(`n${i}`))])[0].content[0]; return m.text.includes(NOT) ? "not" : m.text.includes(WAS) ? "was" : m.type; };
+  const each = [reply("a cat"), reply("", "error"), reply("a c", "error"), reply("", "aborted"), reply(""), reply(" \n"), thought("length"), thought("stop"), thought("stop", { type: "text", text: " " }), thought("stop", { type: "text", text: "a cat" }), thought("toolUse", { type: "toolCall", id: "c1", name: "ls", arguments: {} })].map(said);
+  ok(each.join() === "was,not,not,not,not,not,not,not,not,was,was", "a picture counts as shown only once a real reply came after it, words or a call: none that failed, was stopped, is empty or only thinking", each);
+  // (one it hadn't seen in an earlier turn, sent again: an empty reply is no sign of it, words are)
+  const later = (r) => { const old = { ...im("old"), content: [{ ...im("old").content[0], unseen: true }] }, fit = newestPictures(), s = [old, reply("no picture came"), im("new")]; fit(s); s.push(r); fit.over(s); return [old, s[2]].map((m) => !!m.content[0].unseen).join(); };
+  ok(later(reply("")) === "true,true" && later(reply("", "error")) === "true,true" && later(thought("length")) === "true,true" && later(reply("two cats")) === "false,false", "…the same of one from an earlier turn, sent again", [later(reply("")), later(reply("", "error")), later(reply("two cats"))]);
+  for (const reload of [false, true]) {
+    const w = (from) => Array.from({ length: 8 }, (_, i) => from + i), c = chat(or("s/eye"), browserLoc(attached(...w(421), ...w(431), ...w(441))));
+    mute = true; const a = await c.ask(`SAY ${w(421).map(shot).join(" ")}`); await c.ask(`SAY ${w(431).map(shot).join(" ")}`); mute = false; if (reload) c.reload();
+    const r = says((await c.ask(`SAY ${w(441).map(shot).join(" ")}`)).sent[0]);
+    ok(picsOf(a.sent[0]).length === 8 && r.pics === [...w(431), ...w(441)].join() && r.not === 8 && !r.was, `two turns that got only empty replies, then a third${reload ? ", after a reload" : ""}: the pictures that go are said not to have been shown`, [picsOf(a.sent[0]), r]);
+  }
+}
+// ---- a call the model wrote as text: its result, an error said to be one, its picture for a model that sees them
+for (const [id, sees] of [["s/eye", true], ["s/blind", false]]) {
+  const as = (name, args) => `ASTEXT ${JSON.stringify({ name, arguments: args })}TXEND`, c = chat(or(id), browserLoc({ "/pic.png": png(861) }));
+  const bad = await c.ask(`SAY ${as("read", { path: "browser:/none.png" })}`), r = await c.ask(`SAY ${as("read", { path: "browser:/pic.png" })}`), last = r.sent.at(-1);
+  ok(/Its result \(an error\):\n[^\n]*none\.png/.test(wordsHere(bad.sent.at(-1))) && /Its result:\nbrowser:\/pic\.png/.test(wordsHere(last)), `a call written as text (${id}): its result, and an error is said to be one`, [wordsHere(bad.sent.at(-1)).slice(-300), wordsHere(last).slice(-300)]);
+  ok(r.sent.length === 2 && picsOf(last).join() === (sees ? "861" : "") && /can't see pictures/.test(wordsHere(last)) === !sees, sees ? "…its picture is sent with it" : "…a model that sees none gets none, and is told", [picsOf(last), wordsHere(last).slice(-300)]);
+  // (a tool that gives a picture all the same, as when its pictures are turned off meanwhile)
+  const run = await runAgentPi(piOpenAI({ base: BASE, key: () => "sk-or-test-0123456789", model: id, sees }), { call: async () => ({ text: "drawn", images: [`data:image/png;base64,${b64(png(862))}`] }) }, `SAY ${as("read", { path: "x.png" })}`, { maxSteps: 3, maxTokens: 100, temperature: 0, signal: new AbortController().signal, specs: [{ name: "read", args: { path: { type: "string" } }, required: ["path"], doc: "reads" }], system: "s" });
+  ok(run.answer?.startsWith("answer") && run.session.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "image").length === (sees ? 1 : 0), `…a picture that comes with it is ${sees ? "" : "not "}put in its transcript`, [run.answer, run.errors, run.session.map((m) => m.content)]);
+  if (!sees) continue;
+  // (what we say after such a call is in the middle of that turn: three turns are three, and no transcript is cut there)
+  const two = await c.ask("SAY 2"), three = await c.ask("SAY 3"), four = await c.ask("SAY 4"), five = await c.ask("SAY 5"), kept = c.t.omSession.messages, k = kept.findIndex((m) => /written as text/.test(JSON.stringify(m.content)) && m.role === "user" && /pic\.png/.test(JSON.stringify(m.content)));
+  ok([two, three, four, five].map((x) => picsOf(x.sent[0]).join()).join("|") === "861|861|861|" && k > 0 && !startsExchange(kept[k]) && kept.filter(startsExchange).length === 6, "…and it begins no turn: the picture goes for as many turns as another", [[two, three, four, five].map((x) => picsOf(x.sent[0])), k, kept.filter(startsExchange).length]);
+  const from = trimSession(kept, JSON.stringify(kept.slice(k)).length + 5);
+  ok(from.length < kept.length - k && startsExchange(from[0]), "…nor is a transcript cut to begin there", [from.length, kept.length - k]);
+}
+
+{
   // (the same files again: an older one that goes doesn't take the one just attached with it)
   const first = Array.from({ length: 8 }, (_, i) => 401 + i), other = first.map((w) => w + 20), c = chat(or("s/eye"), browserLoc(attached(...first, ...other)));
   await c.ask(`SAY ${first.map(shot).join(" ")}`); await c.ask(`SAY ${other.map(shot).join(" ")}`);
@@ -241,7 +330,7 @@ for (const id of ["s/blind", "s/none"]) {
   const many = Array.from({ length: 18 }, (_, i) => 601 + i), m = await chat(or("s/eye"), browserLoc(attached(...many))).ask(`SAY ${many.map(shot).join(" ")}`);
   ok((m.said.match(/at most 8/g) ?? []).length === 1 && /and 2 more/.test(m.said), "eighteen in a message: why ten aren't sent, said once", m.said);
   const k = await chat(or("s/eye")).ask(`SAY ${calls(["run_python", { code: 'show(1)\nsavefig("a.png", 2)' }])}`);
-  ok(/figure 1: for you to see; the person doesn't, and it's a display, not a file\]/.test(wordsOf(k.sent[1])) && !/To keep one/.test(wordsOf(k.sent[1])) && /saved: /.test(wordsOf(k.sent[1])), "a plot shown and saved: not told that it isn't kept", wordsOf(k.sent[1]).slice(-400));
+  ok(/figure 1: the person doesn't see it, and it's a display, not a file\]/.test(wordsOf(k.sent[1])) && !/To keep one/.test(wordsOf(k.sent[1])) && /saved: /.test(wordsOf(k.sent[1])), "a plot shown and saved: not told that it isn't kept", wordsOf(k.sent[1]).slice(-400));
 }
 
 // ---- added while it runs, stopped, failed, tried again
@@ -438,7 +527,7 @@ for (const [what, second] of [["with a picture of its own", `SAY second ${shot(8
   const c = chat({ provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true, sees: true }, browserLoc());
   onPython = () => { onPython = null; c.t.openModel.sees = false; };
   const r = await c.ask(`SAY ${calls(["run_python", { code: "show(881)" }])}`), w = wordsOf(r.sent[1]);
-  ok(picsOf(r.sent[1]).length === 0 && !/shown to you|for you to see/.test(w) && r.turn.outcome === "completed", "unticked while its Python runs: the plot isn't sent, nor said to be", [picsOf(r.sent[1]), w.slice(-300)]);
+  ok(picsOf(r.sent[1]).length === 0 && !/shown to you|after this|person doesn't see it/.test(w) && r.turn.outcome === "completed", "unticked while its Python runs: the plot isn't sent, nor said to be", [picsOf(r.sent[1]), w.slice(-300)]);
 }
 // ---- more plots than one answer shows
 {
@@ -472,7 +561,7 @@ for (const [what, second] of [["with a picture of its own", `SAY second ${shot(8
   const c = chat(or("s/eye"));
   const r = await c.ask(`SAY ${calls(["run_python", { code: 'svgfile("blue.svg", 385)' }], ["run_python", { code: 'show(772)\nsavefig("same.png", 772)\nsavefig("other.png", 773)' }], ["run_python", { code: 'savefig("c.pdf", 1)' }], ["run_python", { code: [1, 2, 3, 4, 5].map((i) => `savefig("m${i}.png", 78${i})`).join("\n") }])}`);
   const step = (i) => picsOf(r.sent[i]).slice(picsOf(r.sent[i - 1]).length).join();
-  ok(step(1) === "770" && /shown to you, in this order: browser:\S+blue\.svg/.test(wordsOf(r.sent[1]).replaceAll(/Agents\/[^\]]*?\//g, "")), "an SVG its Python saves: drawn, and sent", [step(1), wordsOf(r.sent[1]).slice(-300)]);
+  ok(step(1) === "770" && /pictures after this, in this order: browser:\S+blue\.svg/.test(wordsOf(r.sent[1]).replaceAll(/Agents\/[^\]]*?\//g, "")), "an SVG its Python saves: drawn, and sent", [step(1), wordsOf(r.sent[1]).slice(-300)]);
   ok(step(2) === "772,773", "a plot shown and saved: once; another saved beside it: too", step(2));
   ok(step(4) === "781,782,783,784" && /m5\.png \(at most 4 a run\)/.test(wordsOf(r.sent[4])), "five saved: four sent, the fifth said", [step(4), wordsOf(r.sent[4]).slice(-400)]);
 }
