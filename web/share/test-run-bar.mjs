@@ -227,7 +227,7 @@ try {
   // (the folder it will write to, before its notebook's interpreter starts: an interpreter gets the files at its start)
   await S.ev(`${W}.create("/sub/keep.txt", { content: new TextEncoder().encode("k") }).then(() => 1)`);
   await S.ev(`${W}.create("/sub2/keep.txt", { content: new TextEncoder().encode("k") }).then(() => 1)`);
-  for (const f of ["/once/k.txt", "/stopped/k.txt", "/rn1/keep.txt", "/rn2/k.txt", "/chg/k.txt", "/sw/k.txt", "/rr/k.txt", "/rv/k.txt"]) await S.ev(`${W}.create(${JSON.stringify(f)}, { content: new TextEncoder().encode("k") }).then(() => 1)`);
+  for (const f of ["/once/k.txt", "/stopped/k.txt", "/rn1/keep.txt", "/rn2/k.txt", "/chg/k.txt", "/sw/k.txt", "/rr/k.txt", "/rv/k.txt", "/tapno/k.txt", "/tapyes/k.txt", "/tapkeep/k.txt"]) await S.ev(`${W}.create(${JSON.stringify(f)}, { content: new TextEncoder().encode("k") }).then(() => 1)`);
   await twoCells(S);
   const ran = await ranAll(S, ["42", "two"]);
   const s1 = await state(S);
@@ -278,6 +278,31 @@ try {
   const onceSaved = await S.until(`${W}.stat("/once/a.txt").then((e) => !!e, () => false)`, 30000).then(() => true, () => false);
   const g4b = await S.ev("JSON.stringify(window.sagebrush.permissions().grants.write)");
   ok(onceSaved && !/"stored":\[[^\]]*\/once/.test(g4b), "4b. Allow once: the same run saves /once/a.txt, and nothing is kept for /once: " + g4b);
+
+  // ---- 4b2. a finger's tap answers as well: it leaves the button as it's lifted, before the click comes
+  const tap = async (sel, to = 0) => {
+    const r = await S.ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    await S.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [r] });
+    await sleep(60);
+    // (moved off the button and lifted there)
+    if (to) { await S.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: r.x, y: r.y + to }] }); await sleep(60); }
+    await S.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const answered = () => S.until("document.querySelector('#filesbar').hidden && /refused|wrote/.test(document.querySelector('.cell .out')?.textContent ?? '')", 10000).then(() => true, () => false);
+  const tapped = [];
+  for (const [sel, file] of [["#fbdeny", "/tapno/a.txt"], ["#fbonce", "/tapyes/a.txt"], ["#fballow", "/tapkeep/a.txt"]]) {
+    await setCode(S, `try:\n    open('${file}', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)`);
+    await S.press("#runall");
+    await promptOpen(S);
+    await sleep(700);
+    await tap(sel, 90);
+    await sleep(200);
+    const still = (await state(S)).prompt;
+    await tap(sel);
+    tapped.push([still, await answered(), (await state(S)).outs[0].trim(), await S.ev(`${W}.stat(${JSON.stringify(file)}).then((e) => !!e, () => false)`)]);
+    if ((await state(S)).prompt) await key(S, "Escape");
+  }
+  ok(J(tapped) === J([[true, true, "refused PermissionError", false], [true, true, "wrote", true], [true, true, "wrote", true]]), "4b2. a finger's tap on Don't allow, on Allow once and on Allow in its folder answers; one that moves off the button doesn't: " + J(tapped));
 
   // ---- 4c. Stop while the prompt waits: the run ends, nothing written; the prompt closes
   await setCode(S, "try:\n    open('/stopped/a.txt', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__, e)");
