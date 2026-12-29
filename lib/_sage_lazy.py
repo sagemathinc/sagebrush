@@ -255,8 +255,10 @@ def session(ns, person=True):
     if layer is not None:  # (the functions that give the person Sage's Integers, as `from sage.all import *` does)
         layer.session(loaded)
     for name in names:
-        if person and name in ns and ns[name] is not getattr(magma, name, ns):
-            continue
+        if person and name in ns:
+            if ns[name] is not getattr(magma, name, ns):
+                continue
+            del ns[name]  # (one that isn't loaded yet is found at its first use)
         if hook is None:
             ns[name] = getattr(sage_all, name)
         elif name in loaded:

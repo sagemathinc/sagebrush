@@ -140,8 +140,8 @@ test("a notebook: a Sage cell adds Sage's names and keeps the person's", () => {
   }
   assert.deepEqual(session([["python", "x = 5"], ["sage", "print(x, 1/2, gcd(4, 6), n(1/4))"], ["python", "print(x)"]]), ["", "5 1/2 2 0.250000000000000", "5"]);
   // (Magma's names aren't the person's)
-  assert.deepEqual(session([["magma", "print 1+1;"], ["python", "n = 6"], ["sage", "print(PolynomialRing(QQ,'t').gen() + 1, ComplexField(100)(1, 2).real(), RealField(100)(1)/3, n)"]]),
-    ["2", "", "t + 1 1.0000000000000000000000000000 0.33333333333333333333333333333 6"]);
+  assert.deepEqual(session([["magma", "print 1+1;"], ["python", "n = 6"], ["sage", "print(PolynomialRing(QQ,'t').gen() + 1, ComplexField(100)(1, 2).real(), RealField(100)(1)/3, n, GF(5)(3)/2, EllipticCurve([0, 1]).torsion_order())"]]),
+    ["2", "", "t + 1 1.0000000000000000000000000000 0.33333333333333333333333333333 6 4 6"]);
   // (a module's names only, and the person's functions of the same names)
   assert.deepEqual(session([["python", "import sage.all as a\ndef gcd(a, b): return 'mine'"], ["sage", "print(gcd(4, 6), lcm(4, 6)/5)"], ["python", "print(gcd(4, 6), lcm(4, 6)/5, a.gcd(4, 6)/4)"]]),
     ["", "mine 12/5", "mine 12/5 1/2"]);
