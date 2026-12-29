@@ -222,7 +222,7 @@ try {
   // (the box is drawn anew for the agent just chosen: written in once it holds what's typed)
   const typed = `/Hello again/.test(document.querySelector("#editor").innerText + [...document.querySelectorAll("#editor textarea")].map((t) => t.value).join())`;
   let wrote = false;
-  for (let i = 0; i < 5 && !wrote; i++) { await sleep(300); await press(`document.querySelector("#editor .mb")`); await sleep(100); await send("Input.insertText", { text: "Hello again" }); wrote = await seen(typed, 1500); }
+  for (let i = 0; i < 5 && !wrote; i++) { await sleep(300); await press(`document.querySelector("#editor .me-c, #editor .mb")`); await sleep(100); await send("Input.insertText", { text: "Hello again" }); wrote = await seen(typed, 1500); }
   if (!wrote) throw new Error(`nothing typed: ${await ev(`JSON.stringify([document.activeElement?.outerHTML?.slice(0, 200), document.querySelector("#editor").outerHTML.slice(0, 500), document.querySelector("dialog[open]")?.className, document.querySelector("#threads .on")?.innerText, document.elementFromPoint(...(() => { const r = document.querySelector("#editor").getBoundingClientRect(); return [r.x + 60, r.y + r.height / 2]; })())?.outerHTML?.slice(0, 200)])`)}`);
   await sleep(200); await lag(1500);
   await press(`document.querySelector("#send")`); await until(`/Hello again/.test(document.querySelector("#log").innerText)`, 5000);
@@ -237,7 +237,8 @@ try {
 
   // ---- open models that can be told how much to think
   const deepA = add("tiny/deep-a", "Deep A"), deepB = add("tiny/deep-b", "Deep B"), deepC = add("tiny/deep-c", "Deep C"), deep = make("open", "deep", { model: deepA });
-  await settled(() => H.models.list().filter((m) => m.levels?.length).length === 3);
+  // (a host asks the catalogue of a new model when a page asks for its models: so that this page has the levels from the start)
+  await H.models.refreshFacts(); await settled(() => H.models.list().filter((m) => m.levels?.length).length === 3);
   await go(`${origin}/agents/?speed=20&n=deep&chat=${deep}`); await lineIs("/^Deep A/", 15000); await sleep(500); await openMenu(); const m4 = await menu();
   ok("ML-levels", ["none", "low", "* high (default)", "max"].every((x) => m4?.rows.includes(x)) && await lineIs("/ · high$/"), "an open model's thinking levels are offered, the one that runs marked", [m4, await line()]);
   await item("low"); await settled(() => meta(deep).effort === "low"); await openMenu(); await item("Deep B"); await settled(() => meta(deep).model === deepB);
@@ -257,6 +258,7 @@ try {
     await ev(`document.querySelector('.om-dlg .om-item[data-id="${id}"]').click()`); await press(`document.querySelector(".om-dlg .om-use:not([disabled])")`);
   };
   answerMe = { data: ["d", "e"].map((x) => ({ ...answerMe.data[0], id: `tiny/deep-${x}`, name: `Tiny: Deep ${x.toUpperCase()}`, supported_parameters: ["tools", "stop", "reasoning"] })) };
+  if (await menu()) await key("Escape");
   H.chats.set(deep, { model: deepA, effort: "low" }); await lineIs("/^Deep A.* low$/", 10000); slowList = 1000;
   await openMenu(); await item("Add another model…"); await pickIt("tiny/deep-d");
   await settled(() => H.models.get(meta(deep).model)?.model === "tiny/deep-d"); const r8 = await turn(deep, "And one more");
