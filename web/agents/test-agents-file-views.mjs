@@ -639,7 +639,9 @@ try {
   const reads = `!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view img')?.naturalWidth`, edits = `!!${shown}.querySelector('.me-c .katex-display') && !!${shown}.querySelector('.me-c img')?.naturalWidth`;
   const off = [];
   for (const scale of [1.25, 2, 1.1, 1]) {
-    await send("Emulation.setDeviceMetricsOverride", { width: Math.round(1440 / (scale === 1.1 ? 1.1 : 1)), height: Math.round(900 / (scale === 1.1 ? 1.1 : 1)), deviceScaleFactor: scale, mobile: false }); await sleep(200);
+    await send("Emulation.setDeviceMetricsOverride", { width: Math.round(1440 / (scale === 1.1 ? 1.1 : 1)), height: Math.round(900 / (scale === 1.1 ? 1.1 : 1)), deviceScaleFactor: scale, mobile: false });
+    // (the page hears of its new size, and fits the pane to it, with the next frame drawn, which can be a second away)
+    await ev(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))`); await sleep(200);
     const read = await where(); await press(toggle); await until(edits, 5000); await sleep(200);
     const edit = await where(); off.push(...moved(read, edit).map((x) => [scale, "Edit", ...x]));
     if (scale === 1) break;
