@@ -16,7 +16,7 @@ const list = [
 ok(list.length >= 20, "the list is read", list.map((s) => s.name));
 const first = (q) => find(list, q)[0]?.name, has = (q, name) => find(list, q).some((s) => s.name === name);
 for (const [q, name] of [
-  ["wakes", "Wakes a day"], ["how often can my agents start", "Wakes a day"], ["wake limit", "Wakes a day"], ["budget", "Wakes a day"], ["pause wakes", "Pause all wake-ups"], ["maximum wakeups lab box", "Wakes a day"],
+  ["wakes", "Wakes a day"], ["how often can my agents start", "Wakes a day"], ["how often may my agents wake", "Wakes a day"], ["project", "Name and project"], ["tags", "Name and tags"], ["wake limit", "Wakes a day"], ["budget", "Wakes a day"], ["pause wakes", "Pause all wake-ups"], ["maximum wakeups lab box", "Wakes a day"],
   ["model", "Agent, model and thinking"], ["thinking", "Agent, model and thinking"], ["update", "Version and updates"], ["log in to Claude", "Sign-ins"], ["recovery code", "Browsers and recovery"],
   ["permissions", "What this chat's agent may use"], ["usage", "Usage and cost"], ["Délete account", "Delete account"], ["rename", "Name and tags"], ["log out", "Sign out"], ["add computer", "Add a host"],
 ]) ok(first(q) === name || has(q, name) && find(list, q).length <= 6, `“${q}” finds ${name}`, find(list, q).map((s) => s.name));
