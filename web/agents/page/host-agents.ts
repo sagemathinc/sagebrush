@@ -1657,6 +1657,7 @@ const hostAgents: import("./state").HostAgents = {
     const handle = d ? d.handle : calledOf(s!);
     return { title: d ? d.thread.title : titleOf(s!), host: l.record.name, ...(handle ? { handle } : {}), tags: (d ? d.tags : tagsOf(s!)) ?? [] };
   },
+  tellsLead: (chat) => { const d = drafts.get(nowId(chat)); return !!(d ? live.get(d.host) : hostOf(nowId(chat)))?.chats.saysNames; },
   async putIn(chat, a) {
     const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return "That chat is no longer here.";

@@ -237,7 +237,8 @@ export class HostChats {
 
   /** The agents' names and what they're in, where the host's list doesn't say (one from before it did): asked for beside it. */
   private agents = new Map<string, In>();
-  private saysNames = false;
+  /** …and one whose list does say also tells a project's agents who coordinates it (host/src/global/coordinator.ts). */
+  saysNames = false;
   private named(l: ChatSummary[]): ChatSummary[] {
     if (l.some((c) => c.handle || c.tags)) this.saysNames = true;
     return this.saysNames ? l : l.map((c) => ({ ...c, ...this.agents.get(c.id) }));

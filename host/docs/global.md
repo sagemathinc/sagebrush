@@ -67,6 +67,13 @@ Three more kinds that only a browser of the person's signs. A copy from before t
 - `outside`: an agent on another computer, whether it's let in, and the projects it belongs to (`of`: the key of its channel). It counts by the same rule as the person's word on a host (`src/global/hostword.ts`).
 - `order`: how the person sorted the agents of a project or of a host (`of`: `or-` and its id; `ids`, from the top). With no `ids` they go by the latest activity, and `was` is the order they had before. Of its versions one counts, as of a bookmark's: the highest number, then the highest id. The others go.
 
+**Projects in the page.** The chat list has a part for each project, above the hosts, with its agents from every host and this browser's own chats that are listed there.
+- A chat is dragged to a project, or put there under `⋯`, "Name and project…". Its host keeps what it's in, as tags. A chat of this browser's own is only listed there: no agent can write to it.
+- A press on a project's name shows its agents, what a project gives them and what it doesn't.
+- Dragging within a part sorts it by hand. Until then it goes by the latest activity.
+- A host whose list of chats doesn't say what an agent is in is asked beside it (`messages.list`). One that gives an agent no name by itself is told one, from the chat's title, as the agent is put in a project.
+- Who coordinates a project can be chosen only among agents whose hosts tell the others.
+
 ## Agents in the page
 
 They have the host agents' tools, by the same names: `memory_index`, `memory_search`, `memory_read`, `memory_brief`, `memory_write`, `memory_archive`; `board_post`, `board_reply`, `board_read`, `board_search`, `board_claim`, `board_done`. The page answers from its copy.

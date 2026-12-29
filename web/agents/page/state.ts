@@ -161,6 +161,8 @@ export type HostAgents = {
   panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
   agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
+  /** its host tells a project's agents who coordinates it (one from before that doesn't) */
+  tellsLead(id: string): boolean;
   /** its name for messages, or what it's in, said to its host: only what's given here changes. null once it's so, or why not */
   putIn(id: string, a: { handle?: string; tags?: string[] }): Promise<string | null>;
   create(host: string, project?: string): void;

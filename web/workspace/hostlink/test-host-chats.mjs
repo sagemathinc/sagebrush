@@ -615,6 +615,27 @@ try {
   ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
   const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
   ok(took < 4000, "…a very long one without a wait that grows with its square", took);
+
+  // ---- the agents' names, and what they're in: said by the list, or (a host whose list doesn't) asked for beside it
+  {
+    const asked = [], chats = [{ id: "a", title: "A" }, { id: "b", title: "B" }], its = { a: { conversation: "a", handle: "relay", tags: ["pj-x"] } };
+    const old = { call: async (m) => { asked.push(m); return { result: m === "messages.list" ? { agents: Object.values(its) } : { chats } }; } }, L = new HostChats(old, {}), of = (l) => JSON.stringify(l.chats.map((c) => [c.handle ?? "", c.tags ?? []]));
+    await L.refresh();
+    ok(of(L) === '[["relay",["pj-x"]],["",[]]]', "a list without names: they're there all the same", of(L));
+    L.notify("chat.list", { chats });
+    ok(of(L) === '[["relay",["pj-x"]],["",[]]]', "…and stay as the host says its list anew", of(L));
+    L.nowIn("b", { handle: "docs", tags: ["pj-x"] });
+    L.notify("chat.list", { chats });
+    ok(of(L) === '[["relay",["pj-x"]],["docs",["pj-x"]]]' && !L.saysNames, "…so does what an agent was just put in", of(L));
+    delete its.a; await L.refresh();
+    ok(of(L) === '[["",[]],["",[]]]', "asked again: an agent that is in nothing any more", of(L));
+    asked.length = 0;
+    const now = new HostChats({ call: async (m) => { asked.push(m); return { result: m === "messages.list" ? { agents: [{ conversation: "b", handle: "wrong", tags: [] }] } : { chats: [{ ...chats[0], handle: "relay", tags: [] }, chats[1]] } }; } }, {});
+    await now.refresh(); await now.refresh();
+    ok(of(now) === '[["relay",[]],["",[]]]' && now.saysNames && asked.filter((m) => m === "messages.list").length === 1, "a list with names is taken at its word, and nothing more is asked", [of(now), asked]);
+    const none = new HostChats({ call: async (m) => (m === "messages.list" ? { error: { code: 1, message: "no such call" } } : { result: { chats } }) }, {});
+    ok((await none.refresh()) === null && none.chats.length === 2, "a host that can't say: its list as before");
+  }
 } finally {
   clearInterval(pump);
   client.close?.();

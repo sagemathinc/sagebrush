@@ -85,11 +85,11 @@ export function openProjectPage(id: string) {
   pick.setAttribute("aria-label", "Coordinator"); leads.setAttribute("role", "status");
   let busy = false, no = "", offered = "";
   function drawLead(l: Agent[]) {
-    const c = coordinatorOf(id), may = l.filter((a) => a.host.id && a.handle && a.updated !== Infinity && (!openModel(a.chat) || a.chat === c?.chat)), v = c && !c.gone ? c.chat : "";
+    const c = coordinatorOf(id), may = l.filter((a) => a.host.id && a.handle && a.updated !== Infinity && !!hostAgents?.tellsLead(a.chat) && (!openModel(a.chat) || a.chat === c?.chat)), v = c && !c.gone ? c.chat : "";
     const options = [["", "None"], ...may.map((a) => [a.chat, `@${a.handle} on ${a.host.name}`]), ...(v && !may.some((a) => a.chat === v) ? [[v, `@${c!.name} on a host that is offline`]] : [])], sig = JSON.stringify([options, v]);
     if (sig !== offered && !busy) { offered = sig; pick.replaceChildren(...options.map(([value, textContent]) => el("option", { value, textContent }))); pick.value = v; }
     pick.disabled = busy || options.length < 2;
-    // (there is none to choose till one of its agents has a name)
+    // (there is none to choose till one of its agents has a name, on a host that tells the others)
     lead.hidden = leads.hidden = options.length < 2 && !c && !no;
     const t = no || (busy ? "Saving…" : c?.gone ? `@${c.name} was its coordinator and is out of the project now, so there's none.` : "Hands out the work and keeps the overview: the others report to it, and ask it before they ask you. It gets no right over them.");
     if (leads.textContent !== t) leads.textContent = t;
