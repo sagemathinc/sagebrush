@@ -1850,6 +1850,10 @@ const hostAgents: import("./state").HostAgents = {
     if (drafts.has(id) || !l) return null;
     return (await ensure(l)) ? l.chats.refresh() : `${l.record.name} can't be reached now.`;
   },
+  async freshAll() {
+    const no = await Promise.all([...live.values()].filter((l) => hostState(l.link).dot === "on").map(async (l) => { const e = await l.chats.refresh(); return e && `${l.record.name} didn't say which agents are in it: ${e}`; }));
+    return no.find(Boolean) ?? null;
+  },
   async putIn(chat, a) {
     const id = nowId(chat), d = drafts.get(id), l = d ? live.get(d.host) : hostOf(id);
     if (!l) return "That chat is no longer here.";

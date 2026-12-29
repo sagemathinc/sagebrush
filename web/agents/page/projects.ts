@@ -291,7 +291,9 @@ export function projectMenu(id: string, at: HTMLElement) {
     if (emptyProject(id)) item("Remove", async () => {
       const p = await globalPart(true);
       if (!p) return toast(LOST, 5000);
-      // Another tab or computer may have added an agent while the menu was open.
+      // Another tab or computer may have added an agent while the menu was open. Not every host tells of that by itself.
+      const unread = still() ? null : await hostAgents?.freshAll();
+      if (unread) return toast(`Not removed: ${unread}`, 6000);
       if (still()) return toast(still(), 6000);
       const r = await p.projects.remove(id);
       if ("why" in r) toast(r.why, 5000);
@@ -324,11 +326,10 @@ function listIn(chat: string, project?: string) {
   if (project) t.project = project; else delete t.project;
   save(); renderSidebar(); drawPlace(current());
 }
-/** The new chat of this browser's own that is shown now, begun from a project's +: it's listed there. Begun from elsewhere:
- *  in none, also where it's an empty one used again. */
-export function startsIn(project?: string) {
+/** The new chat of this browser's own that is shown now, begun from a project's +: it's listed there. */
+export function startsIn(project: string) {
   const t = session.chat(state.current) as Thread | undefined;
-  if (t && !t.entries.length && t.project !== project) listIn(t.id, project);
+  if (t && !t.entries.length) listIn(t.id, project);
 }
 
 if (typeof window !== "undefined" && uiNext()) {

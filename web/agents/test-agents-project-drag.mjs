@@ -109,7 +109,7 @@ await rig("agents-project-drag", async (K) => {
   };
   await K.press(`${K.sec(C)} .tcaret`); await choose(); await undo();
   ok(await said(`/^Not undone: its project/`) && (await listed()) === `project:${C}`, "PD-own-since: Undo doesn't put it back over a newer choice", [await K.list(), await K.said()]);
-  // (a browser's only chat, still empty, is taken by + for the new one: as a chat in no project)
+  // (a browser's only chat, still empty, but begun in a project: it isn't taken by + for the new one)
   const SHOWN = `(() => { let e = document.querySelector("#threads .thread.on")?.parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key ?? ""; })()`;
   {
     const A = await K.another();
@@ -122,7 +122,7 @@ await rig("agents-project-drag", async (K) => {
     if (await A.seen(`!!document.querySelector(".new-menu")`, 1000)) await A.item("In this browser");
     const first = await A.seen(`${SHOWN} === ${FRESH}?.dataset.key`), its = `document.querySelector("#threads .thread.on").dataset.thread`, id = await A.P.ev(its);
     await A.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(500);
-    ok(first && (await A.P.ev(SHOWN)) === "browser" && (await A.P.ev(its)) === id, "PD-own-new: + under In this browser, after a project's own +: the new chat is in no project, though it's the same empty one", [first, id, await A.P.ev(`[${SHOWN}, ${its}]`)]);
+    ok(first && (await A.P.ev(SHOWN)) === "browser" && (await A.P.ev(its)) !== id, "PD-own-new: + under In this browser, after a project's own +: another chat, in no project", [first, id, await A.P.ev(`[${SHOWN}, ${its}]`)]);
   }
   // (…and by the address of a new chat, from an empty one in a project: this browser's own, and a computer's)
   await choose(); await sleep(600);
@@ -132,6 +132,17 @@ await rig("agents-project-drag", async (K) => {
   await seen(`${SHOWN} === "project:${C}"`); await sleep(600);
   const was2 = await P.ev(SHOWN), own2 = await newly();
   ok(was1 === `project:${C}` && own1 === "browser" && was2 === was1 && own2 === "browser", "PD-own-address: ?new: a chat in no project, whichever empty one was shown", [was1, own1, was2, own2]);
+
+  // (one that the person gave a name, and a project, is kept as it is, though nothing was said in it yet)
+  await K.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(300);
+  await K.press("#threads .trow:has(.thread.on) .thread-more"); await K.item("Rename"); await P.until(`!!document.querySelector("#threads input")`);
+  await P.ev(`(() => { const i = document.querySelector("#threads input"); i.value = "Notes"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await P.until(`document.querySelector("#threads .thread.on .tname")?.textContent === "Notes"`);
+  await P.ev(`(document.querySelector("#threads .trow:has(.thread.on) .thread-more").click(), true)`); await K.item("Project…"); await P.until(`!!document.querySelector("dialog.project-dlg[open]")`);
+  await P.ev(`(() => { const d = document.querySelector("dialog.project-dlg[open]"), s = d.querySelector("select"); s.value = ${JSON.stringify(C)}; s.dispatchEvent(new Event("change")); d.querySelector(".primary").click(); return true; })()`);
+  await seen(`${SHOWN} === "project:${C}"`); await sleep(600);
+  const own3 = await newly(), LISTED = `${K.LIST}.find((s) => s[0] === "CoCalc")?.includes("Notes")`;
+  ok(own3 === "browser" && await seen(LISTED), "PD-own-named: ?new beside an empty chat with a name and a project: another chat, and that one stays in its project", [own3, await K.list()]);
 
   // ---- a long list
   for (let i = 0; i < 40; i++) K.chat(H1, `Chat ${i}`);
