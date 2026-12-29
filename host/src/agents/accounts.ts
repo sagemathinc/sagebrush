@@ -295,9 +295,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       const k = meta.agent as AgentKind, id = current.get(key(meta));
       if (!id || !AGENT_KINDS.includes(k)) return;
       const pool = poolOf(k), member = pool.members.find((m) => m.id === id);
-      if (!member) return;
-      const full = [member.five_hour, member.seven_day].flatMap((w) => (w && w.utilization >= 1 && w.resets_at * 1000 > Date.now() ? [w.resets_at * 1000] : []));
-      return Math.max(pool.resetAt(member) ?? 0, ...full) || undefined;
+      return member && pool.reportedReset(member);
     },
     /** Its turn ended limited by that subscription: marked limited, unless the program already said until when. */
     limited(meta: ChatMeta) {

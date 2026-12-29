@@ -174,7 +174,9 @@ await hostPage("still", { ms: 5 }, async (K) => {
   // ---- a host that never says the level
   tells = false; said = undefined; at["chat.models"] = (go) => { void go(); return new Promise(() => {}); };
   const old = host("old box"), WHO_OLD = `/on old box$/.test(document.querySelector("#who").innerText)`;
-  await K.pair(old); await until(`/Opus/.test(document.querySelector("#who").innerText) && ${WHO_OLD}`, 15000); await sleep(300);
+  await K.pair(old); await until(`/Opus/.test(document.querySelector("#who").innerText) && ${WHO_OLD}`, 15000);
+  // (its files come into the tree by themselves, above this browser's, which go down as they do)
+  await until(`!!document.querySelector('#side-files-body .ft-row:not(.ft-place, .ft-note, .ft-status)[data-place="machine:${old.transport.keys.id}"]')`, 15000); await sleep(300);
   await still("ST-who-none", "a host that doesn't say the level: its model is there alone after a moment, and nothing else moves", async () => { await sleep(4500); }, [/^small/]);
   { const l = (await ev("window.__who")).filter((x) => /old box/.test(x[0])), xs = [...new Set(l.map((x) => x[1]))]; ok("ST-who-alone", /^Claude Code · Opus 5\.6 on old box$/.test(l.at(-1)[0]) && xs.length === 1 && l.every((x) => x[2] === l[0][2]), "…the header names the chat, so even the position of its hidden status stays the same", l); }
   // (and its chat's settings, open before it says anything of Codex: each row is there, and only what's in it comes)
