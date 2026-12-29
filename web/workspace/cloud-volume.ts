@@ -761,7 +761,8 @@ class Journal {
     this.start(base);
   }
   private start(base: Base, did = this.did, made = this.made) {
-    for (const p of this.leftOut) if (did.has(p)) {
+    // (nor of one that waits for such a one: it may have made way here already, and isn't the person's to have deleted)
+    for (const p of new Set([...this.leftOut, ...Object.keys(base.unread ?? {}).filter((p) => isLater(base.unread![p]))])) if (did.has(p)) {
       // (just as it was: what was sure of one stays so. And what another tab may have put there meanwhile)
       this.did.set(p, [...new Set([...did.get(p)!, ...(this.made.get(p) ?? [])])]);
       this.made.set(p, [...new Set([...(made.get(p) ?? []), ...(this.made.get(p) ?? [])])]);

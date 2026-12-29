@@ -1175,7 +1175,7 @@ const CASES = {
     await d.make("f/x", "mine");
     const { write } = d.files;
     let n = 0;
-    d.files.write = async (...args) => { const is = await write(...args); if (args[0] === "f/x") { n++; throw new Error("closed"); } return is; };
+    d.files.write = async (...args) => { const is = await write(...args); if (args[0] === "f/x") { n++; throw new DOMException("closed", "AbortError"); } return is; };
     await d.vs.sync();
     d.files.write = write;
     if (n !== 1) return `written ${n} times`;
@@ -1512,6 +1512,36 @@ CASES["while a file only listed here can't be moved aside, what is deleted here 
   }
   return null;
 };
+for (const listOnly of [false, true]) CASES[`a file made way for one that couldn't be written, and is there again since: here too, and nothing says that it was deleted here${listOnly ? " (this browser lists what it hasn't got)" : ""}`] = async ({ b, browser }) => {
+  const a = await browser("l", { listOnly });
+  await b.make("d/y", "y"), await b.sync(), await a.sync();
+  await b.ws.remove("/d"), await b.make("d", "a file now"), await b.sync();
+  const { write, place } = a.files, no = async () => { throw new Error("boom"); };
+  a.files.write = no, a.files.place = no;
+  if (!(await a.vs.sync()).trouble?.d) return "d isn't left out";
+  Object.assign(a.files, { write, place });
+  await b.ws.remove("/d"), await b.make("d/y", "y"), await b.sync();
+  a.again();
+  for (let i = 0; i < 2; i++) await a.sync(), await b.sync();
+  for (const w of [a, b]) { const l = w.ws.files().map((e) => e.path).join(); if (l !== "/d/y") return `${w.ws.name}: ${l || "nothing"}`; }
+  return null;
+};
+for (const when of ["before", "after"]) CASES[`one listed only, deleted here ${when} a file that takes its folder's name couldn't be written, and put back: it stays out of Trash`] = async ({ b, browser }) => {
+  const a = await browser("l", { listOnly: true });
+  await b.make("d/y", "y"), await b.sync(), await a.sync();
+  if (when === "before") await a.ws.remove("/d/y"), await a.sync(), await b.sync(), await b.make("d", "a file now"), await b.sync();
+  const { write, place } = a.files, no = async () => { throw new Error("boom"); };
+  a.files.write = no, a.files.place = no;
+  const t = await (when === "before" ? null : a.ws.remove("/d/y"));
+  if (t) await b.ws.remove("/d"), await b.make("d", "a file now"), await b.sync();
+  await a.vs.sync();
+  for (const e of [...a.ws.trash()]) await a.ws.restore(e.path);
+  await a.vs.sync();
+  Object.assign(a.files, { write, place });
+  for (let i = 0; i < 3; i++) await a.vs.sync(), await b.sync();
+  const l = [...a.ws.entries.keys()].filter((p) => /y$/.test(p)).join();
+  return /Trash/.test(l) || !l ? `y is at ${l || "no place"}` : null;
+};
 CASES["a file left out waits longer after each error in a row"] = async ({ a, browser }) => {
   let n = 0; const waits = [], c = await browser("w", { pause: (k) => (waits.push(k), k < 3 ? 0 : 1e9) });
   await a.make("m", "new"), await a.sync();
@@ -1651,7 +1681,7 @@ const tell = (st, i, j, to, { back = false, closed = false, bare = false, own = 
     const k = n++; on = false;
     if (k === i && (await mv(a, x, to ?? w))) moves++;
     if (k === j && moves === 1) {
-      if (closed) { moves++; throw new Error("closed"); }
+      if (closed) { moves++; throw new DOMException("closed", "AbortError"); }
       if (await mv(a, to ?? w, x)) moves++;
     }
     on = true;

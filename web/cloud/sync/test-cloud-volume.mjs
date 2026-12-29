@@ -32,6 +32,9 @@ function ok(cond, what, got) {
     console.log("FAIL", what, got === undefined ? "" : JSON.stringify(got));
   }
 }
+// (an error of the folder: of one file, which the sync goes on without; or of all, which ends it there)
+let whole = false;
+const oops = (why) => (whole ? new DOMException(why, "AbortError") : new Error(why)), stopped = (s) => s.state === "error" || (!whole && s.state === "idle" && Object.keys(s.trouble ?? {}).length > 0);
 const enc = new TextEncoder(), dec = new TextDecoder();
 const refused = async (p) => {
   try {
@@ -2539,7 +2542,7 @@ try {
 
   // ---- a file that becomes a folder of its name, or a folder a file: the other device follows, and what was edited there
   // is kept beside it
-  for (const folder of Object.keys(FOLDERS)) {
+  for (const folder of Object.keys(FOLDERS)) for (whole of [false, true]) {
     // (`from` agreed on both; a makes it `to`; b's story, then its sync, and both devices to rest)
     const turned = async (from, to, story = () => {}) => {
       const d = await pair(folder);
@@ -2606,14 +2609,14 @@ try {
       e.a.put("m", "from a");
       await e.sa.sync();
       e.b.put("m", "ours");
-      e.b.before.write = () => { throw new Error("the disk is full"); };
+      e.b.before.write = () => { throw oops("the disk is full"); };
       const s1 = await e.sb.sync();
       e.a.del("m");
       e.a.put("x", "from a");
       await e.sa.sync();
       e.b.before.write = () => { e.b.put("x/late", "typed"); e.b.put("m", "made since"); };
       const s = await e.sb.sync();
-      ok(s1.state === "error" && s.state === "idle" && e.b.text("m") === "made since" && !e.b.trashed("m").length && e.b.text("m (conflict, dev-b)") === "ours" && e.b.text("x") === "from a", folder + ": a file made during a pull at a name an earlier one had cleared: kept, not in Trash: " + JSON.stringify({ s1, s, b: e.b.names(), trash: e.b.trashed("m") }));
+      ok(stopped(s1) && s.state === "idle" && e.b.text("m") === "made since" && !e.b.trashed("m").length && e.b.text("m (conflict, dev-b)") === "ours" && e.b.text("x") === "from a", folder + ": a file made during a pull at a name an earlier one had cleared: kept, not in Trash: " + JSON.stringify({ s1, s, b: e.b.names(), trash: e.b.trashed("m") }));
     }
     // (a failed pull had already moved x out of the way; there, x is back since: here too)
     {
@@ -2625,7 +2628,7 @@ try {
       e.a.put("x/y", "new");
       e.a.put("x/z", "new");
       await e.sa.sync();
-      e.b.before.write = () => { e.b.before.write = () => { throw new Error("the disk is full"); }; };
+      e.b.before.write = () => { e.b.before.write = () => { throw oops("the disk is full"); }; };
       const s1 = await e.sb.sync(), partly = e.b.names();
       delete e.b.before.write;
       e.a.del("x/y");
@@ -2633,7 +2636,7 @@ try {
       e.a.put("x", "one");
       await e.sa.sync();
       const s = await e.sb.sync();
-      ok(s1.state === "error" && partly === "x/y" && s.state === "idle" && s.generation === 3 && e.b.names() === "x" && e.b.text("x") === "one", folder + ": x made way in a pull that failed, and is back there since: back here, its deletion never pushed: " + JSON.stringify({ s1, partly, s, b: e.b.names() }));
+      ok(stopped(s1) && partly === "x/y" && s.state === "idle" && s.generation === 3 && e.b.names() === "x" && e.b.text("x") === "one", folder + ": x made way in a pull that failed, and is back there since: back here, its deletion never pushed: " + JSON.stringify({ s1, partly, s, b: e.b.names() }));
     }
 
     // (the volume's own bytes can't be read: x stays where it is, and nothing is agreed)
@@ -2768,8 +2771,8 @@ try {
   }
 
   // ---- the same after a change that failed, and through a reload
-  for (const folder of Object.keys(FOLDERS)) {
-    const lost = () => { throw new Error("the disk is full"); };
+  for (const folder of Object.keys(FOLDERS)) for (whole of [false, true]) {
+    const lost = () => { throw oops("the disk is full"); };
     for (const beside of folder === "workspace" ? ["nothing", "a notebook"] : ["nothing"]) {
       // (a folder made way for a file, and the file couldn't be written)
       const d = await pair(folder);
@@ -2787,7 +2790,7 @@ try {
       d.a.put("d/y", "y");
       await d.sa.sync();
       const s = await rest(d.open(), d.sa);
-      ok(s.state === "idle" && all(d.a) === "d/y=y" && all(d.b) === "d/y=y" && (beside === "nothing" ? first.state === "error" : first.name_taken?.join() === "d" && d.b.kind("d/n.ipynb") === "notebook"),
+      ok(s.state === "idle" && all(d.a) === "d/y=y" && all(d.b) === "d/y=y" && (beside === "nothing" ? stopped(first) : first.name_taken?.join() === "d" && d.b.kind("d/n.ipynb") === "notebook"),
         `${folder}: a folder's file made way for a file that wasn't written, ${beside} beside it, put back there, a reload: back here, never deleted there: ` + JSON.stringify({ first, s, a: all(d.a), b: all(d.b) }));
     }
     // (a folder removed or renamed there: here it goes to Trash whole; not one with anything else in it, and never what was
@@ -2885,13 +2888,13 @@ try {
       d.a.put("x", "two");
       await d.sa.sync();
       const write = d.b.sync.write;
-      d.b.sync.write = async (...args) => { d.b.sync.write = write; await write(...args); throw new Error("the disk failed"); };
+      d.b.sync.write = async (...args) => { d.b.sync.write = write; await write(...args); throw oops("the disk failed"); };
       const first = await d.sb.sync();
       if (mine === null) d.b.del("x"); else d.b.put("x", mine);
       d.a.put("x", "one");
       await d.sa.sync();
       const s = await rest(d.open(), d.sa), want = mine === null ? "" : "x=edited";
-      ok(first.state === "error" && s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want, `${folder}: a change that failed, undone there, x ${mine ?? "deleted"} here since: that stands: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
+      ok(stopped(first) && s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want, `${folder}: a change that failed, undone there, x ${mine ?? "deleted"} here since: that stands: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
     }
     // (a store that takes none of a pull's lines, for good: the same tab still knows what it wrote)
     {
@@ -2959,7 +2962,7 @@ try {
       await e.sb.sync();
       e.a.del("p");
       await e.sa.sync();
-      e.b.sync.remove = async () => { e.b.sync.remove = remove; throw new Error("the disk failed"); };
+      e.b.sync.remove = async () => { e.b.sync.remove = remove; throw oops("the disk failed"); };
       const first = await e.sb.sync(), second = await e.sb.sync(), went = e.b.text("p") === undefined;
       e.b.put("p", "v2");
       client2.commit = async (...args) => { delete client2.commit; await client2.commit(...args); throw new CloudError(503, "unavailable", "the reply was lost"); };
@@ -2971,7 +2974,7 @@ try {
         await e.sa.sync();
       }
       const t = await rest(e.open(), e.sa), want = since === "changed there" ? "k=k p=v3" : "k=k";
-      ok(first.state === "error" && second.state === "idle" && went && t.state === "idle" && t.conflicts.length === 0 && all(e.a) === want && all(e.b) === want, `${folder}: a removal made at the second try, the file made again and its push's reply lost, ${since}: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
+      ok(stopped(first) && second.state === "idle" && went && t.state === "idle" && t.conflicts.length === 0 && all(e.a) === want && all(e.b) === want, `${folder}: a removal made at the second try, the file made again and its push's reply lost, ${since}: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
     }
     // (a pull's second removal failed; the first file put back by the person, the same: theirs)
     {
@@ -2982,11 +2985,11 @@ try {
       for (const p of ["p", "q"]) e.a.del(p);
       await e.sa.sync();
       let n = 0;
-      e.b.sync.remove = async (...args) => { if (++n === 2) { e.b.sync.remove = remove; throw new Error("the disk failed"); } return remove(...args); };
+      e.b.sync.remove = async (...args) => { if (++n === 2) { e.b.sync.remove = remove; throw oops("the disk failed"); } return remove(...args); };
       const first = await e.sb.sync(), gone = ["p", "q"].find((p) => e.b.text(p) === undefined);
       e.b.put(gone, gone);
       const t = await rest(e.sb, e.sa), want = `k=k ${gone}=${gone}`;
-      ok(first.state === "error" && gone && t.state === "idle" && all(e.a) === want && all(e.b) === want, `${folder}: a file removed there, put back here before the rest of that pull: pushed: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
+      ok(stopped(first) && gone && t.state === "idle" && all(e.a) === want && all(e.b) === want, `${folder}: a file removed there, put back here before the rest of that pull: pushed: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
     }
     // (a pull that failed after it wrote p, p removed there since, and that removal failing once: p is still known for the
     // sync's own)
@@ -3003,12 +3006,12 @@ try {
       e.repo.read = read;
       e.a.del("p");
       await e.sa.sync();
-      e.b.sync.remove = async () => { e.b.sync.remove = remove; throw new Error("the disk failed"); };
+      e.b.sync.remove = async () => { e.b.sync.remove = remove; throw oops("the disk failed"); };
       const second = await e.sb.sync();
       e.a.put("p", "v3");
       await e.sa.sync();
       const t = await rest(e.sb, e.sa);
-      ok(first.state === "error" && brought === "v2" && second.state === "error" && t.state === "idle" && t.conflicts.length === 0 && all(e.a) === "p=v3 q=q" && all(e.b) === "p=v3 q=q", `${folder}: an unfinished pull's file, its removal failing, then there again: no conflict copy: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
+      ok(stopped(first) && brought === "v2" && stopped(second) && t.state === "idle" && t.conflicts.length === 0 && all(e.a) === "p=v3 q=q" && all(e.b) === "p=v3 q=q", `${folder}: an unfinished pull's file, its removal failing, then there again: no conflict copy: ` + JSON.stringify({ t, a: all(e.a), b: all(e.b) }));
     }
     // (a page closed among a pull's removals: the rest are made when it is back, and none is taken for the person's)
     {
@@ -3557,7 +3560,7 @@ try {
     ok(brought === "one" && s.state === "idle" && s.conflicts.length === 0 && want.includes(all(d.a)) && all(d.b) === all(d.a), `${folder}: a ${was} file brought by a second tab and deleted, the first still at its ${at}: gone on both: ` + JSON.stringify({ brought, s, a: all(d.a), b: all(d.b) }));
   }
   // (…but a file the other tab took away itself, its write then failing, isn't missing for the person)
-  for (const folder of Object.keys(FOLDERS)) {
+  for (const folder of Object.keys(FOLDERS)) for (whole of [false, true]) {
     const d = await pair(folder);
     d.a.put("x", "zero");
     d.a.put("k", "k");
@@ -3566,10 +3569,10 @@ try {
     d.a.put("x", "one");
     await d.sa.sync();
     d.b.put("x", "edited");
-    d.b.before.write = () => { throw new Error("the disk is full"); };
+    d.b.before.write = () => { throw oops("the disk is full"); };
     const first = await d.sb.sync(), aside = d.b.text(COPY) === "edited" && d.b.text("x") === undefined;
     const s = await rest(d.open(), d.sa, d.sb);
-    ok(first.state === "error" && aside && s.state === "idle" && d.a.text("x") === "one" && d.a.text(COPY) === "edited" && all(d.b) === all(d.a), folder + ": moved aside by one tab, whose write failed: brought by the next: " + JSON.stringify({ first, s, a: all(d.a), b: all(d.b) }));
+    ok(stopped(first) && aside && s.state === "idle" && d.a.text("x") === "one" && d.a.text(COPY) === "edited" && all(d.b) === all(d.a), folder + ": moved aside by one tab, whose write failed: brought by the next: " + JSON.stringify({ first, s, a: all(d.a), b: all(d.b) }));
   }
 
   // ---- a notebook made while the deletions are gathered takes the name of any of them, not only of the first; and what was
