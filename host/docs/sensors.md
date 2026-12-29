@@ -24,7 +24,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - only whole lines are read; a line still being written waits (a single line longer than one 64 KB read is taken as it is, so a file without newlines can't stall the watch);
   - another file at the path (rotated: a different device or inode), or the file cut shorter, is read from its start;
   - a regex is matched against the whole line; only what's quoted is cut;
-  - past 12 wakes an hour, new lines wait for the next wake, each cut to 300 characters.
+  - past 12 wakes an hour, new lines wait for the next wake, each cut to 300 characters. They go when the hour has room, also when the file is gone by then, and when the watch ends (with how many there were).
 - **Regexes:** an agent's regex is matched in linear time (`safe-regex.ts`), never by JavaScript's backtracking RegExp. One with a line break, a control or an invisible character is refused, and a wake quotes the regex it names.
 - **A watch's life:** 7 days by default, at most 30; `until_hours` counts from when it's set. Without it, a repeating reminder lives 7 days from its first time, and a single one until it's fired. Reaching its end wakes it once with "expired", and only that, even if it was due too; a file watch's lines still waiting go with it.
 - **A failed read** is said on that watch only ("last checked … failed"); other watches of the same repo go on.
@@ -38,6 +38,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - It's held first, on disk, and taken out only once it's in the conversation (written at once), so a host that stops, restarts or is killed sends it later, and never twice: wakes on their way are marked so before they go, and after a crash go again alone, as the same message, which the conversation takes once.
   - If a turn is running or messages wait, it stays held, and is sent within a few seconds of the conversation being free.
   - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
+  - If that a message is on its way can't be saved (a full disk), it isn't sent: it stays held and is tried again every 10 s, and the watch and the overview say "couldn't save the delivery record, trying again".
   - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
   - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
 - **Batching:** a conversation's wakes within a few seconds are one message, of at most 56,000 characters: more go in the next message, never cut off. Its id comes from the wakes in it, so sending it again is the same message.
@@ -116,4 +117,4 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 
   The three state files are versioned; one that isn't one is refused at start and left as it is.
 - **Adding, ending and the pause** are written before they apply. A sensor's next run is written before a run starts, so a host stopped mid-run doesn't run it again.
-- **What a watch has seen** (a PR's head, the comments and labels known, a file's offset) is saved shortly after. A failure to save it is logged, and a restart may then see that change again.
+- **What a watch has seen** (a PR's head, the comments and labels known, a file's offset) is saved shortly after. A failure to save it is logged, and a restart may then see that change again. Where a file ends as its watch is set is saved with the watch itself, and how far a file was read is saved before the message with its lines goes.

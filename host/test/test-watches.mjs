@@ -4,8 +4,8 @@
 //   bun host/test/test-watches.mjs
 // ci: checks.1 order=73 runner=bun
 import "../../web/own-home.mjs";
-import { execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
@@ -14,6 +14,22 @@ import { BACKSTOP, PER_CONVERSATION, openWatches, sameFile, validateSpec } from 
 import { watchReach } from "../src/watches/reach.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
+
+// These children leave only what was on disk at the instant the host was killed.
+if (process.argv[2] === "--kill-watch") {
+  const [, , , dir, work, kind] = process.argv;
+  const H = startHost({ dir, name: "lite", work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: null, codex: null }, log: () => {}, watches: { every: { batch: 0 } } });
+  const id = H.chats.create("claude", "kill").id;
+  if (kind === "time") {
+    H.chats.wake = () => { writeFileSync(join(dir, "handed"), "yes"); return true; };
+    if (!H.watches.add(id, { kind, in_minutes: 0, note: "once" }).ok) throw new Error("reminder refused");
+    renameSync(join(dir, "watches"), join(dir, "away"));
+    H.watches.tick();
+    await until(() => existsSync(join(dir, "handed")) || /sav.*try/i.test(H.watches.held()[0]?.why ?? ""), 5000);
+  }
+  if (kind === "file" && !H.watches.add(id, { kind, path: "baseline.log" }).ok) throw new Error("file watch refused");
+  process.kill(process.pid, "SIGKILL");
+}
 
 const { ok, done, part } = check("watches");
 const home = tempHome();
@@ -40,6 +56,10 @@ function harness(name, extra = {}) {
   const budget = extra.budget ?? null;
   const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
+}
+function killHost(name, kind) {
+  const r = spawnSync(process.execPath, [process.argv[1], "--kill-watch", join(home, name), work, kind], { timeout: 15_000 });
+  if (r.signal !== "SIGKILL" || r.error) throw new Error(String(r.error ?? r.stderr));
 }
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 const settle = () => new Promise((r) => setTimeout(r, 80));
@@ -136,6 +156,75 @@ await part("validation, PRs, repos, files", async () => {
     ws.stop();
   }
 
+  // ---- saved with the watch, and before a wake goes
+  {
+    const { ws, dir, delivered } = harness("write-outage");
+    const start = t;
+    ws.add("c", { kind: "time", in_minutes: 0, note: "one reminder" });
+    renameSync(dir, dir + "-away");
+    ws.tick(); await settle();
+    const during = delivered.length, held = ws.held()[0];
+    ok(held?.n === 1 && /sav.*try/i.test(held.why) && /sav.*try/i.test(ws.describe(ws.list("c")[0])), "the watch and the held list say why delivery waits and that it will retry", held);
+    t += 10_000;
+    ws.tick();
+    const retry = ws.held()[0];
+    ok(retry?.n === 1 && retry.oldest === start && /sav.*try/i.test(retry.why) && !delivered.length, "tried again while it still can't be saved: held as it was, and still said", retry);
+    renameSync(dir + "-away", dir);
+    t += 60_000;
+    ws.tick(); await settle();
+    ok(during === 0 && delivered.length === 1, "a reminder waits until its delivery id can be saved", { during, total: delivered.length });
+    t = start;
+    ws.stop();
+  }
+  {
+    killHost("kill-save", "time");
+    const dir = join(home, "kill-save");
+    renameSync(join(dir, "away"), join(dir, "watches"));
+    const again = harness("kill-save/watches", { now: Date.now });
+    again.ws.tick(); await settle(); again.ws.tick(); await settle();
+    ok(!existsSync(join(dir, "handed")) && again.delivered.length === 1 && /a reminder: "once"/.test(again.delivered[0].text), "killed after a failed save: the reminder goes only after restart", again.delivered);
+    again.ws.stop();
+  }
+  {
+    const path = join(work, "baseline.log");
+    writeFileSync(path, "old\n");
+    killHost("kill-baseline", "file");
+    appendFileSync(path, "after restart\n");
+    const again = harness("kill-baseline/watches", { now: Date.now });
+    again.ws.tick(); await settle();
+    ok(again.delivered.length === 1 && /after restart/.test(again.delivered[0].text) && !/\bold\b/.test(again.delivered[0].text), "killed immediately after arming: the first append is still noticed", again.delivered);
+    again.ws.stop();
+  }
+  {
+    const path = join(work, "rotated.log");
+    const start = t;
+    writeFileSync(path, "");
+    const { ws, delivered } = harness("rotated-away");
+    ws.add("c", { kind: "file", path: "/rotated.log" });
+    for (let i = 0; i < 13; i++) { appendFileSync(path, "event-" + i + "\n"); ws.tick(); }
+    await settle();
+    renameSync(path, path + ".1");
+    t += 3_600_000;
+    ws.tick(); await settle();
+    ok(delivered.length === 2 && /event-12/.test(delivered[1].text), "a line already waiting goes when the hour rolls even if the log has rotated away");
+    t = start;
+    ws.stop();
+  }
+  {
+    const path = join(work, "expires.log");
+    const start = t;
+    writeFileSync(path, "");
+    const { ws, delivered } = harness("expires-count");
+    ws.add("c", { kind: "file", path: "/expires.log", until_hours: 1 });
+    for (let i = 0; i < 12; i++) { appendFileSync(path, "event\n"); ws.tick(); await settle(); }
+    appendFileSync(path, Array.from({ length: 250 }, (_, i) => `extra-${i}\n`).join("")); ws.tick();
+    await settle();
+    t += 3_600_000;
+    ws.tick(); await settle();
+    ok(delivered.length === 13 && /250 lines.*last 20/.test(delivered[12].text) && !/extra-229/.test(delivered[12].text) && /extra-230[\s\S]*extra-249/.test(delivered[12].text), "an expiring file watch counts every held match, including lines no longer retained");
+    t = start;
+    ws.stop();
+  }
   // ---- reminders, files
   {
     const { ws, delivered } = harness("time");
