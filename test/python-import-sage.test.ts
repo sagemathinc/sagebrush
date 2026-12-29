@@ -78,8 +78,8 @@ process.stdout.write(JSON.stringify(out)); process.exit(0); })();`;
 };
 
 test("a notebook: Python's import first, then Sage cells; and a Sage cell first, where the import says whose numbers they are", () => {
-  assert.deepEqual(session([["python", "from sage.all import *\nd = matrix(ZZ, 2, 2, [2, 4, 6, 9]).det()\nprint(d/4, 1/2)"], ["sage", "print(d/4, 1/2, 2^3, (12).factor())"], ["python", "print(d/4, 1/2)"]]),
-    ["-3/2 0.5", "-3/2 1/2 8 2^2 * 3", "-3/2 0.5"]);
+  assert.deepEqual(session([["python", "from sage.all import *\nd = matrix(ZZ, 2, 2, [2, 4, 6, 9]).det()\nprint(d/4, 1/2)"], ["sage", "print(d/4, 1/2, 2^3, (12).factor(), (48/175).prime_to_S_part([2, 5]), discrete_log(1, GF(7)(3)))"], ["python", "print(d/4, 1/2)"]]),
+    ["-3/2 0.5", "-3/2 1/2 8 2^2 * 3 3/7 0", "-3/2 0.5"]);
   const note = "Whole numbers in this session are Python's, also those that Sage's functions give: 1/2 is 0.5. Write QQ(a)/b, or use a Sage cell.";
   assert.deepEqual(session([["sage", "print(1/2)"], ["python", "from sage.all import *\nprint(QQ(3)/4)"], ["python", "import sage.all"], ["sage", "from sage.all import *\nprint(3/4)"]]),
     ["1/2", "3/4\n" + note, "", "3/4"]);
