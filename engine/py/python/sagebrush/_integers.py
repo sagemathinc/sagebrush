@@ -853,8 +853,9 @@ def functions(names):
                 w._sagebrush_integers = table[name]
                 if _sbengine is not None and table[name] in ("%", "&", "~", ",*"):
                     s = f if name in ("parent", "pow") else _in_sage(f)  # (a power is as i**2 is there: called most)
-                    for own in (w, __import__("builtins").pow) if name == "pow" else (w,):  # (Python's own: after `del pow`)
-                        _sbengine.set_sage(own, s)
+                    _sbengine.set_sage(w, s)
+                    if name == "pow":
+                        _sbengine.set_sage(__import__("builtins").pow, s)  # (Python's own: after `del pow`)
             if name == "moebius":
                 own, each = f.range, _converter("*")
                 w.range = _functools.wraps(own)(lambda *args, **kwds: each(own(*args, **kwds)))
