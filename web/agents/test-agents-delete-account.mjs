@@ -147,6 +147,11 @@ try {
 
   await records([mark("on-host", { there: true }), mark("from-host", { from: "h" })]); await answers(false);
   ok(await P.ev("signOutGuard()") && !(await P.ev("T.asked.length")), "bookmarks a host has need no confirmation");
+  const seen = (id, items) => ({ id, rec: { kind: "seen", of: id, data: { items } } });
+  await records([seen("s1", [{ kind: "chat", to: "c1", at: 1 }])]); await answers(false);
+  ok(await P.ev("signOutGuard()") && !(await P.ev("T.asked.length")), "what was only opened here brings up no question");
+  await records([seen("s1", [{ kind: "gone", to: "c1", at: 1 }])]); await answers(false);
+  ok(!(await P.ev("signOutGuard()")) && (await P.ev("T.asked.length")) === 1, "…that something of it was removed, and no host has heard it, does");
 
   // ---- notes and board posts that are in this browser only
   answer = null; asked = []; await note(false); await answers(false); await press();
