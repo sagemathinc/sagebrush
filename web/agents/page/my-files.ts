@@ -5,13 +5,18 @@
 // Also here: what the account control flushes before a sign-in or a sign-out (workspace/account.ts): the open files'
 // edits, then My files' changes; and what it counts as not in Cloud yet.
 import type { Leaving, MyFiles, MyFilesView } from "../../workspace/my-files";
+import type { Chats } from "../../workspace/my-files-first";
 import type { KeysUI, Notice } from "../../workspace/my-files-keys-ui";
 import type { TrashItem } from "../../workspace/files-tree";
 import type { CloudPast } from "../notebook-past";
 import { confirmedIndex } from "../../workspace/sync-confirmed";
 import type { HistoryUI } from "../../workspace/files-history";
 import { SyncOwner } from "../../workspace/sync-owner";
+import { goingAlong } from "./files";
+import { FILES } from "./home";
 import { letFilesGo, openFiles } from "./pane";
+import { foldersOf, folderMoved } from "../om/folder";
+import { save, state } from "./session";
 import { hosts, workspace } from "./state";
 import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
@@ -41,7 +46,16 @@ export const myFilesView = (): MyFilesView | null => view;
 /** The account's sync waits for the code that carries notebooks (workspace/page-sync.ts), or no longer: said in My files' line. */
 let late = false;
 export function notebooksLate(on: boolean) { if (late === on) return; late = on; seen(); for (const f of [...subs]) f(); }
-const seen = () => { view = told && late ? { ...told, line: `${told.line} · notebooks aren't syncing yet: trying again` } : told; };
+const seen = () => {
+  let line = told?.line ?? "";
+  // (in Cloud, but nobody could open it once this browser is cleared: "saved" would be taken for safe)
+  const unsafe = told?.state === "saved" && ui?.unsafe();
+  if (unsafe) line = line.replace(/^saved/, `not safe yet: ${unsafe} your recovery code`);
+  if (late) line += " · notebooks aren't syncing yet: trying again";
+  view = told && { ...told, line };
+};
+/** The signed-in account's address, as Files says whose My files these are. */
+export const accountEmail = () => email;
 /** What Files calls this browser's files now. */
 export const hereName = () => (view ? "My files" : "This browser");
 /** Why this browser's file `name` can't be shown while its files are closed here. */
@@ -133,16 +147,25 @@ function copied(paths: string[]) {
     : `${all.length} files were changed here and on another device. Both versions of each are kept: the ones from here are now ${all.slice(0, 2).map(name).join(", ")}${all.length > 2 ? ` and ${all.length - 2} more` : ""}.`, 12_000);
 }
 
+// (the folders this browser's chats work in: they go on in them, wherever My files puts them)
+const chats: Chats = {
+  folders: () => state.threads.flatMap((t) => foldersOf(t)),
+  moved(from, to) { if (state.threads.map((t) => folderMoved(t, from, to)).some(Boolean)) save(); },
+  // (…and what is open beside them goes along)
+  tabs: () => [FILES, ...state.threads].flatMap((t) => t.artifacts.flatMap((a) => (a.path && (a.location ?? "browser") === "browser" ? [a.path] : []))),
+  moving: goingAlong,
+};
+
 function maybeStart() {
   if (mf || starting || !account || !workspace || !uiNext()) return;
   const ws = workspace, who = account;
   const at = accountHash(who).then((h) => (h === signedInAtLoad && signedInHere() === h ? loadedAt : Date.now()), () => Date.now());
-  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; leave?: (over: Promise<void>) => Leaving; open?: () => string[] }): { mf: MyFiles; ui: KeysUI } }, number]) => {
+  starting = Promise.all([import(/* @vite-ignore */ new URL("../sagebrush-cloud.js", import.meta.url).href), at]).then(([m, since]: [NonNullable<typeof chunk> & { bootMyFiles(ws: unknown, o: { account: string; email: string; since?: number; nudgeWorkspaceSync?: () => void; finishRead?: ReturnType<typeof confirmedIndex>; chats?: Chats; leave?: (over: Promise<void>) => Leaving; open?: () => string[] }): { mf: MyFiles; ui: KeysUI } }, number]) => {
     chunk = m;
-    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), leave: letFilesGo, open: openFiles }));
+    ({ mf, ui } = m.bootMyFiles(ws, { account: who, email, since, nudgeWorkspaceSync: () => SyncOwner.of(ws).nudge("off"), finishRead: confirmedIndex(ws), chats, leave: letFilesGo, open: openFiles }));
     mf.onCopied = copied;
     const tell = () => { for (const f of [...subs]) try { f(); } catch (e) { console.warn("my files:", e); } };
     mf.onChange((v) => { told = v.state === "unavailable" ? null : v; seen(); tell(); });
-    ui.onChange(tell);
+    ui.onChange(() => { seen(); tell(); });
   }).catch((e) => { failed = !mf; console.warn("my files:", e); }).finally(() => { starting = null; });
 }
