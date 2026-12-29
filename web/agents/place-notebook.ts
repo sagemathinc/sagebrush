@@ -12,6 +12,7 @@ import { addressOf } from "../workspace/address";
 import type { FileLocation } from "../workspace/locations";
 import { readOnlyWords } from "../workspace/copied";
 import { LocationDoc, type Sent } from "../workspace/location-doc";
+import { cellMark } from "./page/bookmark-files";
 import { emptyNotebook } from "../workspace/files-tree";
 import { historyOf, notebookChrome, notebookModule } from "./notebook-chrome";
 import { type DownloadFile, wholeNotebook } from "./notebook-whole";
@@ -581,7 +582,7 @@ export function mountPlaceNotebook(o: {
     // (what the person runs before the kernel taken back has answered: it runs in another one if that one is gone.
     //  Null: it has answered)
     let early: Press[] | null = null;
-    made = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, staleOnLoad: true, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { const p = pressedNow(ids, seen as Seen | undefined); early?.push(p); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
+    made = mod.createNotebook(nbRoot, { kernel: k, cellButton: cellMark, assetBase: SITE.href, staleOnLoad: true, reactive: reactiveHere(), analyzer, remotePictures: "click", timesOfCode: true, holdRemote: () => onHost, refuseRun, onExplicitRun: (ids?: string[], seen?: Map<string, unknown>) => { const p = pressedNow(ids, seen as Seen | undefined); early?.push(p); }, cantRun: (m: string) => !!cantRun(m), ...((locked = !doc.writable()) ? { readOnly: true } : {}) });
     if (!alive) { made.destroy?.(); return; }
     // (a kernel this browser had for it, from before a reload or a closed tab, is taken back now, with its variables; none
     //  is started by opening a notebook. What it ran already isn't run again for a cell that uses it, if it would run the

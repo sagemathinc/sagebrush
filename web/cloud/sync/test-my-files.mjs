@@ -141,6 +141,7 @@ writeFileSync(join(dir, "entry.ts"), [
   `export { Workspace, registerJournalWriter } from ${J(join(here, "api.ts"))};`,
   `export { CloudClient, CloudError } from ${J(join(here, "cloud-client.ts"))};`,
   `export { MyFiles, MY_FILES, NeedsKeys, lineOf } from ${J(join(here, "my-files.ts"))};`,
+  `export { FIRST_FILES } from ${J(join(here, "my-files-first.ts"))};`,
   `export { readMyFiles, MY_FILES_REASON, TAKE_OVER } from ${J(join(here, "my-files-bind.ts"))};`,
   `export * as other from ${J(join(here, "my-files-other.ts"))};`,
   `export { DriveKeys } from ${J(join(here, "my-files-keys.ts"))};`,
@@ -177,6 +178,7 @@ rmSync(dir, { recursive: true, force: true });
 const PAGE = `<!doctype html><title>my files</title><script type="module">
 import * as m from "/m.js";
 Object.assign(window, { m });
+m.FIRST_FILES.on = false; // (files from before are held here, as in a browser that had another account: test-my-files-first.mjs has the others)
 const core = m.coreModule.wasmCore ?? m.coreModule.mockCore ?? m.coreModule.core ?? m.coreModule.default;
 window.core = core;
 window.inflight = new Map();
@@ -289,7 +291,8 @@ try {
 
   // ---- 3. Move them to Cloud: the held files go up; the other browser gets them, a notebook as a notebook
   ok((await a.ev(`mf.moveHeld()`)) === 2, "3: Move them to Cloud: the two files from before");
-  await a.until(`settled() && view().held === 0`);
+  // (counted anew too: a count begun just before the move can say "nothing waits" for a moment, with neither sent)
+  await a.until(`settled() && view().held === 0 && mf.pendingNow().then((n) => n === 0)`);
   await b.ev(`mf.flush()`);
   ok((await b.ev(`get("/old.txt")`)) === "from before" && J(await b.ev(`get("/old.ipynb")`)) === J({ kind: "notebook", cells: ["x = 1"] }), "3: …the other browser gets them, the notebook as a notebook, its cells as they were");
   ok((await b.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === null && (await a.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === "a DEV drive's", "3: …never the DEV drive's folder (one sync on any file), which stays as it was");
@@ -2572,15 +2575,18 @@ try {
     await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`);
     for (const P of [u, v]) { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); }
     const others = (P) => P.ev(`m.accountHash(${J(A)}).then((me) => m.signedIn.othersSince(seen0, me))`);
-    await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
+    // (what one tab writes in localStorage is there for another a few ms later: asked once it is, and red if it never is)
+    const COUNT = `localStorage.getItem("sagebrush-signed-in-count")`, missing = [];
+    const seen = async (n, ...tabs) => { for (const P of tabs) await P.until(`${COUNT} === ${J(n)}`, 5000).catch(async () => { missing.push([n, await P.ev(COUNT)]); }); };
+    await seen(await u.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => ${COUNT})`), v, p); const early = await others(v); await v.ev(`m.signedIn.setSignedInHere(${J(A)}).then(() => true)`);
     const first = [await others(u), await others(v)];
-    await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true)`);
+    await seen(await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => ${COUNT})`), u, v);
     const then = [await others(u), await others(v)];
     // (one that was B's, signed out, then A's)
     await p.ev(`m.signedIn.setSignedInHere(${J(B)}).then(() => true)`); await open(u, origins[1].origin + "/");
     await u.ev(`(window.seen0 = m.signedIn.accountsSeen(), m.signedIn.setSignedInHere(${J(B)}).then(() => m.signedIn.setSignedInHere(null)).then(() => m.signedIn.setSignedInHere(${J(A)})).then(() => true))`);
     then.push(await others(u));
-    ok(early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then });
+    ok(!missing.length && early && !first[0] && !first[1] && then.every((x) => x), "45: …a page's own account, read after it opened the files, is no other one; one that comes later is", { early, first, then, missing });
     // (its first answer is another account: what it has open of this one's isn't its to write, nor what it keeps for later)
     const as = (P, who, at = "") => P.ev(`m.signedIn.setSignedInHere(${J(who)}${at && ", " + at}).then(() => sleep(5))`);
     const fresh = async (P) => { await open(P, origins[1].origin + "/"); await P.ev(`(window.seen0 = m.signedIn.accountsSeen(), true)`); };

@@ -44,7 +44,7 @@ export function gardener(o: { mem: Memory; checker?: Checker; log?: (s: string) 
     // (exact duplicates: the oldest kept)
     const groups = new Map<string, Note[]>();
     for (const n of o.mem.all().filter((n) => current(n) && !n.untrusted)) {
-      const k = JSON.stringify([n.kind, n.scope, n.description.toLowerCase(), n.body, n.name ?? "", n.to ?? "", n.pr ?? null, n.checks ?? [], n.triggers ?? []]);
+      const k = JSON.stringify([n.kind, n.scope, n.description.toLowerCase(), n.body, n.name ?? "", n.to ?? "", n.for ?? "", n.pr ?? null, n.checks ?? [], n.triggers ?? []]);
       groups.set(k, [...(groups.get(k) ?? []), n]);
     }
     for (const g of groups.values()) {

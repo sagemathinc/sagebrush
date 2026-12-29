@@ -44,7 +44,7 @@ if (a[0] === "latex") {
 } else console.log(JSON.stringify({ mode: "sage", cells: [{ n: 1, status: "ok" }, ...(/bad/.test(text) ? [{ n: 2, status: "failed", error: "Traceback\\nZeroDivisionError: division by zero" }, { n: 3, status: "not run" }] : [])] }));
 if (child) setTimeout(() => process.exit(0), 50);
 `);
-const ran = () => (existsSync(RAN) ? readFileSync(RAN, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const ran = () => (existsSync(RAN) ? readFileSync(RAN, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const alive = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8")); } catch { return true; } };
 const file = (p, text) => { const f = p.startsWith("/") ? p : join(home, p); writeFileSync(f, text); return f; };
 const command = [process.execPath, join(home, "sb.mjs")];
@@ -163,7 +163,7 @@ const end = async (chat = A) => { writeFileSync(HOLD, "-none-"); await until(() 
   const T = new ToolTable(), place = new Place({ home, dir: join(home, ".sagebrush-host") }), files = registerFileTools(T, { place, placeName: () => "lab" });
   let program = command;
   const seen = [];
-  const K = registerCheckTools(T, { place, files, placeName: () => "lab", work: join(home, "work"), command: () => program, held: () => false, show: () => true, onProcess: (pid, runs) => seen.push([pid, runs]), limits: { checkMs: 1500, buildMs: 1500, out: 1 << 20, atOnce: 2 } });
+  const K = registerCheckTools(T, { place, files, placeName: () => "lab", work: join(home, "work"), command: () => ({ cmd: program, refused: null }), held: () => false, show: () => true, onProcess: (pid, runs) => seen.push([pid, runs]), limits: { checkMs: 1500, buildMs: 1500, out: 1 << 20, atOnce: 2 } });
   const late = await T.call("a", "notebook_check", { path: "lab:~/work/hang.ipynb" }), p = ran().at(-1);
   ok(late.isError && /didn't finish in time/.test(late.text) && await until(() => !alive(p.pid) && !alive(p.child), 5000).then(() => true, () => false), "past its time: ended, with what it started", late);
   ok(seen.length === 2 && seen[0][0] === p.pid && seen[0][1] === true && seen[1][0] === p.pid && seen[1][1] === false, "the host knows of it while it runs", seen);

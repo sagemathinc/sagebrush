@@ -158,6 +158,7 @@ const { updatesOf } = await import("./page/host-update.ts");
       if (m === "chat.events") return { events: log.slice(p.after), last: log.length };
       if (p.turn && p.turn !== runs) throw new Error("the turn it was for has ended");
       if (m === "chat.cancel") return { state: log.some((e) => e.params.id === p.id) ? "started" : "withdrawn" };
+      if (m === "messages.list") return { agents: [] };
       came.push(p.text ?? p.data ?? p.to ?? p.m ?? m);
       if (m === "chat.set") { const { conversation: _, from: __, ...to } = p; Object.assign(set, to); return { conversation: { id: chat, agent: "claude", title: "x", updated: 0, ...set } }; }
       if (m === "chat.send") { under[p.text] ??= { ...set }; if (log.some((e) => e.params.id === p.id)) return { state: "duplicate" }; log.push({ seq: log.length + 1, t: 1, method: "chat.message", params: { conversation: chat, id: p.id, text: p.text, author: "person" } }); return { state: "queued" }; }

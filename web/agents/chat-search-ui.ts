@@ -30,21 +30,21 @@ function style() {
   if (styled) return;
   styled = true;
   document.head.append(el("style", { id: "chat-search-styles", textContent: `
-  ::highlight(sb-find) { background: #fde68a; color: inherit; }
+  ::highlight(sb-find) { background: light-dark(#fde68a, #372e05); color: inherit; }
   ::highlight(sb-find-cur) { background: #f59e0b; color: #000; }
-  .sb-find-flash { outline: 2px solid #f59e0b; outline-offset: 2px; border-radius: 4px; }
+  .sb-find-flash { outline: 2px solid light-dark(#f59e0b, #8c4e00); outline-offset: 2px; border-radius: 4px; }
   .sb-find { display: flex; align-items: center; gap: 6px; padding: 5px 16px; border-bottom: 1px solid var(--line); background: var(--card, #fff); flex: none; flex-wrap: wrap; }
   .sb-find[hidden] { display: none; }
   .sb-find input { flex: 1 1 160px; min-width: 120px; max-width: 360px; font: inherit; font-size: 14px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg, #fff); }
   .sb-find input:focus { outline: 2px solid var(--accent2); outline-offset: -1px; }
   .sb-find .sb-find-count { font-size: 12.5px; color: var(--muted); min-width: 64px; font-variant-numeric: tabular-nums; }
   .sb-find button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 8px; cursor: pointer; min-width: 28px; }
-  .sb-find button[aria-pressed="true"] { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+  .sb-find button[aria-pressed="true"] { background: var(--accent2); color: light-dark(#fff, #10140f); border-color: var(--accent2); }
   .sb-find button:disabled { opacity: .5; cursor: default; }
   .top button.sb-find-btn { border: 0; background: none; padding: 4px 6px; color: var(--muted); display: inline-flex; align-items: center; }
-  .top button.sb-find-btn:hover { background: rgba(0,0,0,.06); color: var(--ink); }
+  .top button.sb-find-btn:hover { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink); }
   .sb-cs-btn { border: 0; background: transparent; color: var(--muted); padding: 3px 6px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; }
-  .sb-cs-btn:hover, .sb-cs-btn[aria-expanded="true"] { background: rgba(0,0,0,.06); color: var(--ink); }
+  .sb-cs-btn:hover, .sb-cs-btn[aria-expanded="true"] { background: light-dark(rgba(0,0,0,.06), rgba(255,255,255,.081)); color: var(--ink); }
   .sb-cs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; min-height: 0; flex: 1 1 auto; }
   #threads[hidden] { display: none !important; }
   .sb-cs[hidden] { display: none; }
@@ -52,12 +52,12 @@ function style() {
   .sb-cs-row input[type=search] { flex: 1; min-width: 0; font: inherit; font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
   .sb-cs-row select { font: inherit; font-size: 12.5px; max-width: 100%; flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 4px; }
   .sb-cs-row button { font: inherit; font-size: 12.5px; border: 1px solid var(--line); background: var(--card); border-radius: 7px; padding: 2px 7px; cursor: pointer; }
-  .sb-cs-row button[aria-pressed="true"] { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+  .sb-cs-row button[aria-pressed="true"] { background: var(--accent2); color: light-dark(#fff, #10140f); border-color: var(--accent2); }
   .sb-cs-status { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 1px; flex: none; max-height: 78px; overflow: auto; }
   .sb-cs-results { display: flex; flex-direction: column; gap: 8px; overflow: auto; scrollbar-gutter: stable; flex: 1 1 auto; min-height: 0; }
   .sb-cs-group { flex: none; border: 1px solid var(--line); border-radius: 9px; background: var(--card); overflow: hidden; }
   .sb-cs-status div { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sb-cs-ghead { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 20px; font-weight: 600; padding: 5px 8px; background: rgba(0,0,0,.03); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .sb-cs-ghead { display: flex; align-items: center; gap: 5px; font-size: 13px; line-height: 20px; font-weight: 600; padding: 5px 8px; background: light-dark(rgba(0,0,0,.03), rgba(255,255,255,.0405)); border-bottom: 1px solid var(--line); white-space: nowrap; }
   .sb-cs-ghead > span { flex: 0 1 auto; min-width: 40px; overflow: hidden; text-overflow: ellipsis; }
   .sb-cs-ghead small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--muted); }
   .sb-cs-ghead button { all: unset; flex: none; margin-left: auto; font-size: 12px; font-weight: 400; color: var(--accent2); cursor: pointer; padding: 0 3px; border-radius: 4px; }
@@ -67,7 +67,7 @@ function style() {
   .sb-cs-hit:hover, .sb-cs-hit:focus-visible { background: rgba(74,107,73,.08); }
   .sb-cs-hit:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
   .sb-cs-hit[aria-busy] { cursor: progress; opacity: .6; }
-  .sb-cs-hit mark { background: #fde68a; color: inherit; border-radius: 2px; }
+  .sb-cs-hit mark { background: light-dark(#fde68a, #372e05); color: inherit; border-radius: 2px; }
   .sb-cs-hit .sb-cs-meta { display: block; color: var(--muted); font-size: 11.5px; }
   ` }));
 }
@@ -557,7 +557,7 @@ export interface SearchPlace {
   /** its own search, over every chat there but their names (`reading`: how much of them it has read into its index so far, 0 to 1, if
    *  not all; `unread`: how many of them it can't read to the end), once it's connected; else why not: it can't be reached, it's too old to be asked, it didn't answer, the
    *  words are too long for it, it couldn't */
-  ask(query: string, o: SearchOptions): Promise<(Found & { reading?: number; unread?: number }) | { none: "off" | "old" | "slow" | "long" | "failed"; why?: string }>;
+  ask(query: string, o: SearchOptions, current?: () => boolean): Promise<(Found & { reading?: number; unread?: number }) | { none: "off" | "old" | "slow" | "long" | "failed"; why?: string }>;
 }
 
 export interface ChatsSearchOptions {
@@ -575,7 +575,8 @@ export interface ChatsSearchOptions {
   show?(): void;
   /** the box closed: what was read for it may go */
   closed?(): void;
-  open(h: OpenHit): void | Promise<void>;
+  /** Close this search once its hit opens, if the person hasn't started another search meanwhile. */
+  open(h: OpenHit, closeSearch: () => void): void | Promise<void>;
 }
 
 const PER_CHAT = 50, PER_FIELD = 1000;
@@ -613,7 +614,7 @@ export const searchLocal = (threads: Thread[], query: string, o: SearchOptions =
   searchFields((function* () { for (const t of threads) yield { id: t.id, title: t.title, fields: localFields(t) }; })(), query, o, max);
 
 /** Where a search looked (this browser, or a host) and what it found there. */
-type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement; /** its line said again, by what's listed of it now */ tell?: () => void; /** the chats known to have been there since the search began */ known: Set<string> };
+type Source = { id: string; name: string; hits: ChatHit[]; cut: Set<string>; more: boolean; status: string; line: HTMLElement; away?: boolean; /** its line said again, by what's listed of it now */ tell?: () => void; /** the chats known to have been there since the search began */ known: Set<string> };
 /** A chat's results as listed; `later`: those that came after it was. */
 type Group = { src: Source; chat: string; title: string; box: HTMLElement; hits: ChatHit[]; later: ChatHit[] };
 
@@ -621,8 +622,8 @@ export interface ChatsSearch {
   /** scope: "all", "browser" or a host's id */
   open(scope?: string, query?: string): void;
   close(): void;
-  /** the hosts there are, or their chats' names, have changed: what's listed of a host that's gone (forgotten, signed out)
-   *  goes at once, one that's new is searched too, and a chat is listed by the name it has now */
+  /** What's listed of a host that's gone (forgotten, signed out) goes at once, one that's new or back is searched too,
+   *  and a chat is listed by the name it has now. */
   placesChanged(): void;
   state(): { open: boolean; scope: string; query: string; sources: { id: string; name: string; status: string; hits: number }[]; groups: { chat: string; source: string; hits: number; later: number }[] };
 }
@@ -681,7 +682,9 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
     b.onclick = async () => {
       // (its place may have to be read from its host first)
       b.setAttribute("aria-busy", "true");
-      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, seq: h.seq, query, ...opts }); } finally { b.removeAttribute("aria-busy"); }
+      // Closing or running another search changes asked. The input can change before its search runs.
+      const mine = asked, closeSearch = () => { if (mine === asked && input.value === query) api.close(); };
+      try { await o.open({ source: src.id, chat: h.chat, entry: h.entry, part: h.part, piece: h.piece, field: h.field, key: h.key, seq: h.seq, query, ...opts }, closeSearch); } finally { b.removeAttribute("aria-busy"); }
     };
     return b;
   };
@@ -759,19 +762,21 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
   const newSource = (id: string, name: string): Source => { const s: Source = { id, name, hits: [], cut: new Set(), more: false, status: "", line: el("div"), known: new Set() }; sources.push(s); return s; };
   /** A host's own search; its line says how it's going, and one that can't be asked says so there. */
   const askHost = (p: SearchPlace, src: Source) => {
-    const mine = asked, now = () => mine === asked && sources.includes(src), q = query, how = { ...opts };
+    // A new search of this host alone also retires its earlier answer and any pending index check.
+    const mine = asked, now = () => mine === asked && sources.includes(src) && src.tell === tell, q = query, how = { ...opts };
+    src.away = p.away();
     for (const id of p.titles().keys()) src.known.add(id);
     // (never "0 results" of chats that weren't searched)
     const not = (none: keyof typeof NONE, why?: string) => (n: string) => `${NONE[none]}${why ? ` (${why})` : ""}, ${src.hits.length ? `${n} kept here` : "not searched"}`;
-    let words = p.away() ? not("off") : (n: string) => (src.hits.length ? `${n}, searching…` : "searching…");
+    let words = src.away ? not("off") : (n: string) => (src.hits.length ? `${n}, searching…` : "searching…");
     const tell = src.tell = () => say(src, words(count(src)));
     tell();
     // (some of what's kept still being read: searched again once it is)
     void p.ready()?.then(() => { if (!now()) return; joinNamed(p, src, p.here(q, how)); tell(); });
     const ask = async (): Promise<void> => {
-      const r = await p.ask(q, how);
+      const r = await p.ask(q, how, now);
       if (!now()) return;
-      if ("none" in r) { joinNamed(p, src); words = not(r.none, r.why); }
+      if ("none" in r) { if (r.none === "off") src.away = true; joinNamed(p, src); words = not(r.none, r.why); }
       else {
         joinNamed(p, src, r);
         const { reading, unread = 0 } = r;
@@ -881,8 +886,13 @@ export function mountChatsSearch(o: ChatsSearchOptions): ChatsSearch {
       if (box.hidden || !query.trim()) return;
       for (const p of places()) {
         const its = sources.find((s) => s.id === p.id);
-        if (its) { joinNamed(p, its); its.tell?.(); }
-        if (its || (scope.value !== "all" && scope.value !== p.id)) continue;
+        if (its) {
+          joinNamed(p, its);
+          if (its.away && !p.away()) askHost(p, its);
+          else { its.away = p.away(); its.tell?.(); }
+          continue;
+        }
+        if (scope.value !== "all" && scope.value !== p.id) continue;
         const src = newSource(p.id, p.name);
         status.append(src.line);
         join([{ src, r: p.here(query, opts) }]);

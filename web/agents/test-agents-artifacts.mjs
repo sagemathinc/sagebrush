@@ -11,7 +11,7 @@ import { runA14 } from "./a14-cases.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  agentLog, answerResumes, artifactTurn, barText, call, cdpPort, cellJs, converse, daemon, dialogNote, docFor,
+  agentLog, answerResumes, artifactTurn, shownOf, barText, call, cdpPort, cellJs, converse, daemon, dialogNote, docFor,
   downloadCopy, editHere, ev, event, failedConnect, FENCE, freshPage, HEAD, heldHello, here, hold, holdStore, HOOKS,
   key, LATEX, live, loaded, loads, lockWorkspace, LOG_INSTANCE, logOnly, logs, notes, ok, openNotebook, outs, pair,
   PANE, poke, putRecord, readableKept, readCells, record, refOf, requested, resume, resumes, S, savedText, send,
@@ -1594,6 +1594,7 @@ await suite(async () => {
     const bt = `t${++S.turnN}`;
     event(bt, { type: "turn_started" });
     event(bt, { type: "artifact", id: "/notes/primes.board.json", kind: "board", title: "primes.board.json", path: "/notes/primes.board.json", body: "" });
+    await shownOf("/notes/primes.board.json");
     event(bt, { type: "turn_finished", outcome: "completed" });
     const card = `${PANE} .board-made`;
     ok(await until(`/ made primes\\.board\\.json$/.test(document.querySelector('${card} .who')?.textContent ?? '')`, 15000), "a board the agent wrote shows as a card: \"<agent> made primes.board.json\"", await ev(`document.querySelector('${card}')?.textContent ?? null`));
@@ -1632,6 +1633,7 @@ await suite(async () => {
     const gt = `t${++S.turnN}`;
     event(gt, { type: "turn_started" });
     event(gt, { type: "artifact", id: "/notes/gone.board.json", kind: "board", title: "gone.board.json", path: "/notes/gone.board.json", body: "" });
+    await shownOf("/notes/gone.board.json");
     event(gt, { type: "turn_finished", outcome: "completed" });
     ok(await until(`/made gone\\.board\\.json/.test(document.querySelector('${card} .who')?.textContent ?? '') && /Couldn't find this board in your files\\./.test(document.querySelector('${card}').textContent) && !document.querySelector('${card} .open-board')`, 15000), "a board removed since: said, with no Open", await ev(`document.querySelector('${card}')?.textContent ?? null`));
   }

@@ -32,6 +32,7 @@ import { loadLti } from "./lti";
 import { readmePath } from "./readme-path";
 import { GhError, ghPath, listGh, parseGh, type GhAddress, type GhListing } from "../gh/source";
 import { gitBlobSha1 } from "../../src/runtime/sha1";
+import { codeMark } from "../../src/code-mark";
 import { render as renderMarkdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { PixelBudget } from "../image-size";
@@ -96,6 +97,51 @@ const el = (tag: string, text = "", attrs: Record<string, string> = {}) => {
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
   return e;
 };
+const narrow = () => matchMedia("(max-width: 640px)").matches;
+/** A file's path as the bar's name: its folder apart, left out on a narrow screen (view.html) */
+const named = (at: HTMLElement, path: string) => { const i = path.lastIndexOf("/") + 1; at.replaceChildren(...(i ? [el("span", path.slice(0, i), { class: "dir" })] : []), path.slice(i)); at.title = path; };
+/** A bar's "…" (shown on a narrow screen only): its other buttons as a menu, closed by a choice, a press elsewhere or Escape */
+function moreMenu(button: HTMLElement, menu: HTMLElement) {
+  const set = (open: boolean) => { menu.classList.toggle("open", open); button.setAttribute("aria-expanded", String(open)); };
+  const isOpen = () => menu.classList.contains("open");
+  button.onclick = () => { set(!isOpen()); if (isOpen()) menu.querySelector<HTMLElement>("button:not([hidden])")?.focus(); };
+  menu.addEventListener("click", () => set(false));
+  document.addEventListener("pointerdown", (e) => { if (isOpen() && !menu.contains(e.target as Node) && !button.contains(e.target as Node)) set(false); });
+  menu.parentElement!.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { set(false); button.focus(); } });
+}
+/** On a narrow screen what edits cells (view.html) shows from here on, till the same button hides it: a reader has none of
+ * it over the page */
+function editCells(at: HTMLElement, button: HTMLElement) {
+  button.onclick = () => {
+    const on = at.classList.toggle("editing");
+    button.textContent = on ? "Done editing cells" : "Edit cells";
+    button.setAttribute("aria-pressed", String(on));
+  };
+}
+/** Code longer than this many lines is one line on a narrow screen till it is opened */
+const LONG_CODE = 8;
+/** The cursor is on its way into a cell's code (Enter, an arrow key from the cell beside it): shown first */
+const unfold = (cell: HTMLElement) => { if (cell.matches(".longcode:not(.codeshown)")) cell.querySelector<HTMLElement>(".codefold")?.click(); };
+/** Each code cell's long code, on a narrow screen (view.html): "Show the code (24 lines)" under its result.  Only what
+ * is shown changes: the notebook, its copy and its download are as they were. */
+function foldCode(at: HTMLElement) {
+  for (const cell of at.querySelectorAll<HTMLElement>(".cell:not(.markdown):not(.raw)")) {
+    const ta = cell.querySelector("textarea"), ed = cell.querySelector(".ed");
+    const lines = (ta?.value ?? "").trimEnd().split("\n").length;
+    if (!ed || lines <= LONG_CODE || cell.querySelector(".codefold")) continue;
+    const b = el("button", "", { type: "button", class: "codefold" });
+    const set = (open: boolean) => {
+      const n = (ta!.value.trimEnd().split("\n")).length;
+      cell.classList.toggle("codeshown", open);
+      b.textContent = open ? "Hide the code" : `Show the code (${n} line${n === 1 ? "" : "s"})`;
+      b.setAttribute("aria-expanded", String(open));
+    };
+    b.onclick = () => set(!cell.classList.contains("codeshown"));
+    cell.classList.add("longcode");
+    set(false);
+    ed.before(b);
+  }
+}
 const size = (n: number) => (n < 1e3 ? `${n} B` : n < 1e6 ? `${(n / 1e3).toFixed(1)} kB` : n < 1e9 ? `${(n / 1e6).toFixed(1)} MB` : `${(n / 1e9).toFixed(2)} GB`);
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 // (a talk's \input or \include file as listed, past the LaTeX editor's own limit (EDIT_MAX, web/latex/save.ts): refused
@@ -114,6 +160,12 @@ const remember = (key: string, at: string | null) => { const all = copies(); if 
 const GH_COPIES = "sagebrush-gh-copies";
 const ghCopies = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(GH_COPIES) ?? "{}") ?? {}; } catch { return {}; } };
 const rememberGh = (key: string, ref: string | null) => { const all = ghCopies(); if (ref) all[key] = ref; else delete all[key]; try { localStorage.setItem(GH_COPIES, JSON.stringify(all)); } catch {} };
+// (and of a copy, by the same key: the cells whose code was changed after their result, each with the marks of the code that
+// result is from and of the result (src/code-mark.ts), so the copy opened again says so. Beside the copy, not in it)
+const OLD_RESULTS = "sagebrush-share-old-results";
+type Old = Record<string, [code: string, result: string]>;
+const oldResults = (): Record<string, Old> => { try { return JSON.parse(localStorage.getItem(OLD_RESULTS) ?? "{}") ?? {}; } catch { return {}; } };
+const rememberOld = (key: string, old: Old) => { const all = oldResults(); if (Object.keys(old).length) all[key] = old; else if (key in all) delete all[key]; else return; try { localStorage.setItem(OLD_RESULTS, JSON.stringify(all)); } catch {} };
 // Where a collection comes from: one loader per kind of path.  A loader gives the collection (its id, which keys the
 // reader's copies, so one source's ids must never be another's: a share's is 12 base32 letters), its manifest, and
 // where each file is read from; or, as a string, why it can't.  Everything after it is the same for every source: each
@@ -223,16 +275,29 @@ async function main() {
   }
 
   // (a GitHub file's page: the folder's list folded into one line, "<folder> · N files ▸", so the notebook comes first;
-  // a folder's page shows it open)
-  if (gh && gh.at.kind === "blob") {
-    const t = $("#filestoggle") as HTMLButtonElement, n = ghFilesIn(gh, c.manifest.files).length;
-    const label = `${ghDir(gh).replace(/\/$/, "") || gh.listing.repo} · ${n} file${n === 1 ? "" : "s"}`;
-    const set = (open: boolean) => { list.hidden = !open; t.textContent = `${label} ${open ? "▾" : "▸"}`; t.setAttribute("aria-expanded", String(open)); };
+  // a folder's page shows it open. On a narrow screen "<owner>/<repo> · N files ▸" is all there is above the notebook: the
+  // branch, the commit and the badge open with it. A shared collection's list is folded there too, if it has more than a few)
+  // (as the screen is now, also once it's turned)
+  const ghFile = gh?.at.kind === "blob";
+  if (ghFile || (!gh && c.manifest.files.length > 3)) {
+    const t = $("#filestoggle") as HTMLButtonElement, n = gh ? ghFilesIn(gh, c.manifest.files).length : c.manifest.files.length;
+    let label = "";
+    const set = (open: boolean) => { list.hidden = !open; document.body.classList.toggle("source", open); t.textContent = `${label} ${open ? "▾" : "▸"}`; t.setAttribute("aria-expanded", String(open)); };
+    const shape = () => {
+      const few = narrow();
+      label = `${!gh ? "" : `${few ? c.manifest.title : ghDir(gh).replace(/\/$/, "") || gh.listing.repo} · `}${n} file${n === 1 ? "" : "s"}`;
+      if (ghFile) { document.body.classList.toggle("ghfile", few); if (few) t.after(meta); else t.before(meta); }
+      t.hidden = !ghFile && !few;
+      set(ghFile ? !list.hidden : !few);
+    };
     t.onclick = () => set(list.hidden);
-    set(false);
-    t.hidden = false;
+    list.hidden = true;
+    shape();
+    matchMedia("(max-width: 640px)").addEventListener("change", shape);
   }
   const NOT_RUN = /^Nothing has run yet/;
+  // (on a narrow screen, one short line, as true once it has run)
+  const SHORT = "Run all runs this in your browser.";
   // one interpreter, with every file of the collection mounted
   const mount: Mount = c.manifest.files.map((f) => [(gh ? gh.root : "") + f.path, { url: fileUrl(f), ...(f.gitSha1 ? { gitSha1: f.gitSha1 } : { sha256: f.sha256 }), size: f.size }]);
   // (a GitHub notebook's own folder, under the repository's root: the interpreter's working folder and sys.path[0], as
@@ -378,6 +443,7 @@ async function main() {
     return JSON.stringify(canon({ ...rest, cells: rest.cells ?? [], mode: rest.mode ?? "python" }));
   };
   const sameDoc = (a: any, b: any) => asWritten(a) === asWritten(b);
+  const resultMark = (cell: any) => codeMark(JSON.stringify(canon(cell.outputs ?? [])));
   // (a store that keeps the notebook in memory for the page and, once there is a copy, saves every change to it with
   // its revision: a change made elsewhere (another tab) is a conflict, said, never written over)
   class CopyStore extends MemoryStore {
@@ -391,12 +457,34 @@ async function main() {
     dropped: string | null = null;
     // (the book's text of every cell: a copy is made by an edit to it, not by a run, which only changes outputs)
     private text: string;
-    constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
+    constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc);
+      const old = copy ? oldResults()[keyOf(f)] : undefined;
+      if (old) for (const x of doc.cells) if (Object.hasOwn(old, x.id) && old[x.id][1] === resultMark(x)) this.ranMarks.set(x.id, old[x.id][0]);
+      this.old = old ?? {};
+    }
+    /** the cells whose result is of other code than theirs, with that code's mark: the notebook shows those as stale */
+    readonly ranMarks = new Map<string, string>();
+    private old: Old;
+    /** what of `doc`, as the notebook here has it now, is so (a cell whose run has only been asked for has the result from before) */
+    private noteOld(doc: any) {
+      const live = new Map<string, any>((nb?.cells() ?? []).map((x: any) => [x.id, x]));
+      this.old = {};
+      for (const x of doc.cells ?? []) {
+        const cell = live.get(x.id), code = x.code ?? "", from = cell?.wasOf || cell?.ranMark || (typeof cell?.ranText === "string" ? codeMark(cell.ranText) : null);
+        if (cell?.type === "code" && x.outputs?.length && from && from !== codeMark(code)) this.old[x.id] = [from, resultMark(x)];
+      }
+    }
+    /** …kept before the copy is written, beside what was kept: a page left just then has the new code there, and its result known
+     *  as older. Kept too early it does no harm: it counts only with that result and other code. After it, only what holds now. */
+    private keepOldFirst() { const key = keyOf(this.f); rememberOld(key, { ...oldResults()[key], ...this.old }); }
     /** the reader's copy, made once; tried again at the next change where their files weren't open */
     make(doc: any): Promise<unknown> {
-      return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
+      this.noteOld(doc);
+      if (!this.making) this.keepOldFirst();
+      return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; rememberOld(keyOf(this.f), this.old); yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
     }
     async save(doc: any) {
+      this.noteOld(doc);
       const out = await super.save(doc);
       if (!this.keep || (out as any).conflict) return out;
       // (the book's own text again, also typed back by hand: nothing to save, unless a copy was being made of what it was)
@@ -418,7 +506,9 @@ async function main() {
           if (was && was !== c.at && (await c.ws.stat(was))) $("#status").textContent = this.apart = `What you typed is saved in a copy of its own, ${c.at}. Your copy from before is still at ${was}.`;
         } else {
           const { rev: _r, id: _i, ...rest } = doc;
+          this.keepOldFirst();
           this.copy.rev = (await this.copy.ws.write(this.copy.at, rest, { base: this.copy.rev })).rev;
+          rememberOld(keyOf(this.f), this.old);
           if (this.unsaved && store === this) yours(this.f, this.copy.at);
         }
         this.allSaved();
@@ -560,10 +650,22 @@ async function main() {
         if (why) $("#status").textContent = why;
         return !!why;
       };
-      nb ??= createNotebook($("#nb"), { kernel, staleOnLoad: true, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
+      if (!nb) {
+        nb = createNotebook($("#nb"), { kernel, staleOnLoad: true, staleWhenChanged: true, editing: unfold, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
+        // (cells queued or running: a narrow screen's one main button is Stop meanwhile, the focus with it)
+        let runs = 0;
+        nb.on("running", (on: boolean) => {
+          runs = Math.max(0, runs + (on ? 1 : -1));
+          const was = document.activeElement;
+          $("#nbbar").classList.toggle("running", runs > 0);
+          const [from, to] = runs > 0 ? [$("#runall"), $("#stop")] : [$("#stop"), $("#runall")];
+          if (was === from && !from.offsetParent) to.focus({ preventScroll: true });
+        });
+      }
       // (the book's version, when the reader has a copy, keeps nothing: their copy is one, and it isn't written over)
       store = new CopyStore(doc, f, copy, !(at && which === "original" && copies()[keyOf(f)]));
       await nb.attach(store);
+      foldCode($("#nb"));
       // (attached after the reader went elsewhere: let go of it, show nothing of it)
       if (me !== view) { nb.detach(); return; }
     } finally {
@@ -575,10 +677,10 @@ async function main() {
     setMine();
     $("#nb").hidden = false;
     $("#nbbar").hidden = false;
-    $("#nbname").textContent = f.path;
+    named($("#nbname"), f.path);
     if (copy) yours(f, copy.at); else original(f, which === "original" ? copies()[keyOf(f)] ?? null : null);
     firstMakes = !copy && !hidden && !(which === "original" && copies()[keyOf(f)]);
-    $("#status").textContent = hidden ? `You have a copy of this notebook, which can't be shown now: ${hidden}.` : copy ? "Your copy, as you left it. Run all runs it in your browser." : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
+    $("#status").textContent = hidden ? `You have a copy of this notebook, which can't be shown now: ${hidden}.` : copy ? "Your copy, as you left it. Run all runs it in your browser." : narrow() ? `${SHORT}${firstMakes ? " Your changes stay in your own copy." : ""}` : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
     mark(f);
     if (reveal) bringIn("#nbbar", "#nbname");
   }
@@ -642,7 +744,7 @@ async function main() {
     const root = el("div");
     $("#talk").replaceChildren(root);
     $("#talk").hidden = $("#talkbar").hidden = false;
-    $("#talkname").textContent = f.path;
+    named($("#talkname"), f.path);
     setTalkMine(f);
     say("These are the author's results. Press Run to run this talk's code in your browser.");
     let shaped = false;
@@ -841,6 +943,9 @@ async function main() {
     }
   };
 
+  moreMenu($("#nbmoreb"), $("#nbmore"));
+  editCells($("#nb"), $("#editcells"));
+  moreMenu($("#talkmoreb"), $("#talkmore"));
   $("#runall").onclick = () => nb?.runAll();
   $("#stop").onclick = () => nb?.interrupt();
   $("#download").onclick = () => {

@@ -75,7 +75,7 @@ import { installMagmaCompile } from "./magma-builtin";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, pyName } from "./matlab";
 import { mangleLocals, localPrefix } from "./dataflow";
 import { restoreDefNames, RENAME_HELPER, takeInitLines } from "./rename";
-import { unbox } from "./runtime/object";
+import { unbox, sageLayer } from "./runtime/object";
 import { bundleMetadata } from "./runtime/index";
 import { checkParams, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
 import { consumeCtrlC, INTR_GRADING, rearmCtrlC } from "./runtime/interrupt";
@@ -217,6 +217,14 @@ export function statusText(code: any): string {
     if (R.typeOf(code).$mro.includes(R.T.int)) return BigInt(unbox(code)).toString();
   } catch {}
   return "(an exit status that could not be written as text)";
+}
+
+/** Whether a program's tree (lists of statements, in functions and branches too) imports sage or one of its modules. */
+function importsSage(t: any): boolean {
+  if (Array.isArray(t)) return t.some(importsSage);
+  if (t?._type === "Import") return t.names.some((a: any) => /^sage(\.|$)/.test(a.name));
+  if (t?._type === "ImportFrom") return !t.level && /^sage(\.|$)/.test(t.module ?? "");
+  return ["body", "orelse", "handlers", "finalbody", "cases"].some((k) => Array.isArray(t?.[k]) && importsSage(t[k]));
 }
 
 /** How a SystemExit's status ends a cell, by Python's rule (its type, not
@@ -533,6 +541,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   // request in that language.
   const loaded = new Set<string>();
   let loads = 0;
+  let toldSage = false; // (whether a Python cell that imports sage after a Sage cell has had its note)
   const LOAD: Record<string, [string, "main" | "host"]> = {
     sage: ["import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", "main"],
     magma: ["import _magma\n", "host"],
@@ -943,13 +952,19 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         };
         // (the code of %time and %timeit in the cell's tree first, so the rest applies to it too)
         const magics = magicTransform(!!m.sage, cellSrc);
-        const transform = (t: any) => { magics(t); if (inits.length) initialize(t); if (mangle) mangleLocals(t, mangle, { sage: !!m.sage }); if (scopedNames.length) restoreDefNames(t, scoped); };
+        let importing = false;
+        const transform = (t: any) => { magics(t); importing = importsSage(t); if (inits.length) initialize(t); if (mangle) mangleLocals(t, mangle, { sage: !!m.sage }); if (scopedNames.length) restoreDefNames(t, scoped); };
         prepare(host, MAGIC_PRE, "<autoreload>");
         if (m.repl && !quitters) quitters = prepare(host, QUITTERS, "<site>");
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) prepare(host, `try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, "<outputs>");
         ok = run(ipythonSyntax(cellSrc, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform, cellMagicBody: cellMagicBodyStart(cellSrc) ?? undefined }, m.repl ? null : cellCount(m), !m.repl && Array.isArray(m.above));
+        // (after a Sage cell the library is loaded in its form for Sage mode, whose integers are Python's: said once)
+        if (ok && !m.sage && !toldSage && loaded.has("sage") && !sageLayer.python && importing) {
+          toldSage = true;
+          R.stderr.write("Whole numbers in this session are Python's, also those that Sage's functions give: 1/2 is 0.5. Write QQ(a)/b, or use a Sage cell.\n");
+        }
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");

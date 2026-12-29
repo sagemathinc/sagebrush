@@ -8,7 +8,7 @@
 //   3. code open: the same, and the selection stays on its words;
 //   4. the same line changed on both: what was typed is a copy beside the file, said, and typing on goes into the copy;
 //   5. the file deleted on the other browser while it's typed in: the same;
-//   6. a reload the moment after a word was typed: the browser asks first, and the word is saved; then it doesn't ask;
+//   6. a reload the moment after a word was typed: nothing is asked, and the word is in the file and shown after it;
 //      typed on while the sync keeps both versions of a file: the words go on in the one from here, under its new name;
 //      an open notebook says its new name, and opens there with one press;
 //   7. changed on both while one was offline: in other lines, one file has both changes, on both; in the same line, both
@@ -167,15 +167,13 @@ try {
   await keys(a, " and gone");
   await sleep(50);
   const loads = a.loads;
-  void a.send("Page.reload");
-  for (let i = 0; i < 50 && !asked.length; i++) await sleep(100);
-  const there = await has(a, "/quick.md", "quick and gone\n", 3000);
-  ok(J(asked) === J(["beforeunload"]) && there && a.loads === loads, "a reload the moment after a word was typed: the browser asks first, and the word is in the file", { asked, text: await get(a, "/quick.md") });
-  await sleep(300);
+  // (what isn't in the file yet is kept in this browser, and put in it by the next page: page/test-typed-back.mjs)
   await a.send("Page.reload");
   for (let i = 0; i < 200 && a.loads === loads; i++) await sleep(100);
   await a.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
-  ok(a.loads > loads && asked.length === 1 && (await get(a, "/quick.md")) === "quick and gone\n", "…with it saved, nothing is asked", { asked, loads: [loads, a.loads] });
+  if (!(await a.ev(`!!${block("quick")}`))) await openFile(a, "quick.md");
+  const there = await has(a, "/quick.md", "quick and gone\n", 10000);
+  ok(a.loads > loads && !asked.length && there, "a reload the moment after a word was typed: nothing is asked, and the word is in the file", { asked, text: await get(a, "/quick.md"), loads: [loads, a.loads] });
 
   // ---- 6b. the same line changed on both, faster than either is synced: the sync keeps both; what is open here goes on
   //           under its new name
@@ -206,18 +204,17 @@ try {
   await a.until(`${CELLS}.map((t) => t.value).join() === "a = 1,b = 2"`, 20000);
   // (open a while, its bar at rest: what opening it says of itself isn't a change)
   await new Promise((r) => setTimeout(r, 1500));
-  // (the notebook put under another name, as the sync does with both of two versions of one)
+  // (the notebook put under another name, as the sync does with both of two versions of one: it goes along as it is, no press)
+  await a.ev(`(window.cell0 = ${CELLS}[0], true)`);
   await a.ev(`${W}.rename("/calc.ipynb", "/calc (conflict, elsewhere).ipynb").then(() => true)`);
   const BAR = `[...document.querySelectorAll("#artifacts .pane-bar")].find((x) => !x.hidden && x.checkVisibility())`;
-  await a.until(`/is now calc \\(conflict, elsewhere\\)\\.ipynb\\. Open it to go on\\./.test(${BAR}?.textContent ?? "")`, 10000).catch(() => {});
-  const bar = await a.ev(`${BAR}?.textContent ?? ""`);
-  await a.ev(`([...(${BAR})?.querySelectorAll("button") ?? []].find((x) => x.textContent === "Open it")?.click(), true)`);
-  await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2`, 20000).catch(() => {});
+  const titled = await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2`, 20000).then(() => true, () => false);
   await clickAt(a, `${CELLS}[0]`);
   await end(a);
   await keys(a, "0");
   const went = await a.until(`${W}.read("/calc (conflict, elsewhere).ipynb").then((r) => r.content.cells[0].code === "a = 10")`, 10000).then(() => true, () => false);
-  ok(/is now calc/.test(bar) && went, "an open notebook the sync put under another name says so, and is opened there with one press", { bar, went });
+  const same = await a.ev(`window.cell0.isConnected && !window.cell0.readOnly && ${CELLS}[0] === window.cell0`), old = await a.ev(`${W}.stat("/calc.ipynb").then((e) => !!e)`);
+  ok(titled && same && went && !old, "an open notebook the sync put under another name goes along: its tab says the new name, and what is typed goes on there", { titled, same, went, old });
 
   // (a notebook given another name on the other browser: the one with its cells that came is offered, no more than that)
   await a.ev(`${W}.create("/sheet.ipynb", { content: { mode: "python", cells: [{ code: "s = 1" }, { code: "t = 2" }] } }).then(() => true)`);

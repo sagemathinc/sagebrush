@@ -2500,6 +2500,8 @@ export const R: any = {
   originalBuiltins,
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
+  sageForm: Obj.sageForm,
+  sageOwner: Obj.sageOwner,
   nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,
@@ -2564,6 +2566,11 @@ export const R: any = {
   formatException,
   scripts,
 };
+
+/** The library's Sage layer's runtime object in a process that isn't in Sage mode (object.ts sageLayer). */
+export const plainRuntime: any = { ...R };
+Object.assign(plainRuntime, { siteGet: Obj.siteGetPlain, siteCall: Obj.siteCallPlain, getitem: O.getitemPlain, iter: O.iterPlain, mul: O.mulPlain, invert: O.invertPlain });
+R.plainRuntime = plainRuntime;
 
 // A small traceback module over the runtime's own traceback formatting.
 M.newBuiltinModule("traceback", (m) => {

@@ -229,7 +229,7 @@ try {
   // (the folder it will write to, before its notebook's interpreter starts: an interpreter gets the files at its start)
   await S.ev(`${W}.create("/sub/keep.txt", { content: new TextEncoder().encode("k") }).then(() => 1)`);
   await S.ev(`${W}.create("/sub2/keep.txt", { content: new TextEncoder().encode("k") }).then(() => 1)`);
-  for (const f of ["/once/k.txt", "/stopped/k.txt", "/rn1/keep.txt", "/rn2/k.txt", "/chg/k.txt", "/sw/k.txt", "/rr/k.txt", "/rv/k.txt"]) await S.ev(`${W}.create(${JSON.stringify(f)}, { content: new TextEncoder().encode("k") }).then(() => 1)`);
+  for (const f of ["/once/k.txt", "/stopped/k.txt", "/rn1/keep.txt", "/rn2/k.txt", "/chg/k.txt", "/sw/k.txt", "/rr/k.txt", "/rv/k.txt", "/tapno/k.txt", "/tapyes/k.txt", "/tapkeep/k.txt", "/tapedge/k.txt"]) await S.ev(`${W}.create(${JSON.stringify(f)}, { content: new TextEncoder().encode("k") }).then(() => 1)`);
   await twoCells(S);
   const ran = await ranAll(S, ["42", "two"]);
   const s1 = await state(S);
@@ -280,6 +280,78 @@ try {
   const onceSaved = await S.until(`${W}.stat("/once/a.txt").then((e) => !!e, () => false)`, 30000).then(() => true, () => false);
   const g4b = await S.ev("JSON.stringify(window.sagebrush.permissions().grants.write)");
   ok(onceSaved && !/"stored":\[[^\]]*\/once/.test(g4b), "4b. Allow once: the same run saves /once/a.txt, and nothing is kept for /once: " + g4b);
+
+  // ---- 4b2. a finger's tap answers as well: it leaves the button as it's lifted, before the click comes
+  const tap = async (sel, to = 0) => {
+    const r = await S.ev(`(() => { const b = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; })()`);
+    await S.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [r] });
+    await sleep(60);
+    // (moved off the button and lifted there)
+    if (to) { await S.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: r.x, y: r.y + to }] }); await sleep(60); }
+    await S.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+  const answered = () => S.until("document.querySelector('#filesbar').hidden && /refused|wrote/.test(document.querySelector('.cell .out')?.textContent ?? '')", 10000).then(() => true, () => false);
+  const tapped = [];
+  for (const [sel, file] of [["#fbdeny", "/tapno/a.txt"], ["#fbonce", "/tapyes/a.txt"], ["#fballow", "/tapkeep/a.txt"]]) {
+    await setCode(S, `try:\n    open('${file}', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)`);
+    await S.press("#runall");
+    await promptOpen(S);
+    await sleep(700);
+    await tap(sel, 90);
+    await sleep(200);
+    const still = (await state(S)).prompt;
+    await tap(sel);
+    const said = await answered(), out = (await state(S)).outs[0].trim(), there = `${W}.stat(${JSON.stringify(file)}).then((e) => !!e, () => false)`;
+    // (the cell's line can be on the page a moment before the workspace has the file, as in 4. and 4b.)
+    if (out === "wrote") await S.until(there, 30000).catch(() => {});
+    tapped.push([still, said, out, await S.ev(there)]);
+    if ((await state(S)).prompt) await key(S, "Escape");
+  }
+  ok(J(tapped) === J([[true, true, "refused PermissionError", false], [true, true, "wrote", true], [true, true, "wrote", true]]), "4b2. a finger's tap on Don't allow, on Allow once and on Allow in its folder answers; one that moves off the button doesn't: " + J(tapped));
+
+  // ---- 4b3. at the button's very edge the browser says what is on it, not its box: a mouse click on the edge pixel
+  //      answers; a finger lifted a few pixels off the button, or beyond its round corner, doesn't
+  const asks = async (file) => {
+    await setCode(S, `try:\n    open('${file}', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__)`);
+    await S.press("#runall");
+    await promptOpen(S);
+    await sleep(700);
+  };
+  await asks("/tapedge/a.txt");
+  // (a pixel that is the button's though its box begins or ends within it: the dialog is moved by parts of a pixel to have one)
+  const edge = await S.ev(`(() => { const d = document.querySelector("#filesbar"), b = document.querySelector("#fbdeny");
+    for (const by of [0, .16, .3, .45, .6, .75, .9]) {
+      d.style.translate = by + "px";
+      const r = b.getBoundingClientRect(), y = Math.round(r.y + r.height / 2);
+      for (const x of [Math.floor(r.left), Math.ceil(r.right)]) if ((x < r.left || x > r.right) && document.elementFromPoint(x, y) === b) return { x, y };
+    }
+    return null; })()`);
+  const corner = await S.ev(`(() => { const b = document.querySelector("#fbdeny"), r = b.getBoundingClientRect();
+    for (let d = 0; d < 8; d += .5) { const x = r.right - d, y = r.bottom - d; if (document.elementFromPoint(x, y) === b) return d < 1 ? null : { from: { x: x - 2, y: y - 2 }, to: { x: r.right - .5, y: r.bottom - .5 } }; }
+    return null; })()`);
+  const low = await S.ev(`(() => { const r = document.querySelector("#fbdeny").getBoundingClientRect(), x = r.x + r.width / 2; return { from: { x, y: r.bottom - 2 }, to: { x, y: r.bottom + 4 } }; })()`);
+  const off = [];
+  for (const m of [corner, low]) {
+    if (!m) { off.push("no such point"); continue; }
+    await S.ev("(window.__ups = [], document.querySelector('#filesbar').addEventListener('pointerup', (e) => window.__ups.push(e.pointerType), { capture: true, once: true }), 1)");
+    await S.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [m.from] });
+    await sleep(60);
+    await S.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [m.to] });
+    await sleep(60);
+    await S.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(250);
+    off.push([await S.ev("window.__ups.length"), (await state(S)).prompt]);
+  }
+  ok(J(off) === J([[1, true], [1, true]]), "4b3. a finger lifted just beyond the button's round corner, or just below it, answers nothing: " + J(off));
+  // (asked anew, and the dialog where it was: its own question, whatever became of the one before)
+  await key(S, "Escape");
+  await S.until("document.querySelector('#filesbar').hidden", 5000).catch(() => {});
+  await asks("/tapedge/a.txt");
+  const before = (await state(S)).prompt;
+  if (edge) for (const type of ["mousePressed", "mouseReleased"]) await S.send("Input.dispatchMouseEvent", { type, ...edge, button: "left", clickCount: 1 });
+  ok(!!edge && before && (await answered()) && (await state(S)).outs[0].trim() === "refused PermissionError", "4b3. ...and a mouse click on the pixel its box begins in answers: " + J({ edge, out: (await state(S)).outs[0] }));
+  if ((await state(S)).prompt) await key(S, "Escape");
+  await S.ev("(document.querySelector('#filesbar').style.translate = '', 1)");
 
   // ---- 4c. Stop while the prompt waits: the run ends, nothing written; the prompt closes
   await setCode(S, "try:\n    open('/stopped/a.txt', 'w').write('hi')\n    print('wrote')\nexcept PermissionError as e:\n    print('refused', type(e).__name__, e)");

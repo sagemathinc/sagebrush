@@ -6,7 +6,7 @@
 //   bun host/test/test-drivers.mjs
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { ClaudeDriver, findTranscript, placeTranscript, privateMode, transcriptPath } from "../src/agents/claude.ts";
 import { CodexDriver, findRollout } from "../src/agents/codex.ts";
@@ -17,9 +17,11 @@ const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const STUB_LOG = join(home, "stub.log");
 process.env.STUB_LOG = STUB_LOG;
+// (the stand-ins keep their transcripts in folders of this run's own)
+Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "claude"), CODEX_HOME: join(home, "codex") });
 // (the host's own secrets in its environment: never passed on to an agent; its other settings are)
 process.env.SB_RELAY_TOKEN = "relay-secret"; process.env.SAGEBRUSH_API_KEY = "api-secret"; process.env.SB_HOST_NAME = "test host";
-const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (p, ms = 15_000) => Promise.race([p, sleep(ms).then(() => "timeout")]);
 const collect = () => { const ev = []; return { ev, emit: (e) => ev.push(e), types: () => ev.map((e) => e.type) }; };
@@ -155,7 +157,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   writeFileSync(join(cwd, "notes", "denied.md"), "already there\n");
   await within(D.turn("c9b", "t11b", "toolfail notes/denied.md", w3.emit).done);
   ok(w3.ev.find((e) => e.type === "tool_call_finished")?.status === "error" && /permission denied/.test(w3.ev.find((e) => e.type === "tool_call_finished")?.summary ?? "") && !w3.ev.some((e) => e.type === "artifact"), "a Write that failed: an error row in words, and no file shown beside the chat", w3.ev.filter((e) => e.type.startsWith("tool")));
-  ok(transcripts.length === 0 || transcripts.every(([, f]) => f.startsWith(join(home))), "(transcripts are only read where Claude Code keeps them)");
+  ok(transcripts.length === 0 || transcripts.every(([, f]) => f.startsWith(join(home)) ), "(transcripts are only read where Claude Code keeps them)");
 
   // (a private folder that isn't this user's own real folder: refused, nothing written there)
   const elsewhere = join(home, "elsewhere"); mkdirSync(elsewhere);
@@ -204,9 +206,21 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const u = a.ev.find((e) => e.type === "turn_usage")?.usage;
   ok(u?.input_tokens === 5 && u.cache_read_tokens === 4 && u.cache_write_tokens === 1 && u.output_tokens === 3, "token use: cached input counted once, as cache reads or writes", u);
   ok(limits.some(([acc, i]) => acc === "cx" && i.rateLimitType === "five_hour" && i.utilization === 0.42 && i.status === "allowed") && limits.some(([, i]) => i.rateLimitType === "seven_day"), "rate limits: the 5-hour window and the week, as the pool reads Claude's", limits);
+  {
+    const had = limits.length;
+    D.rateLimits("cx", { primary: { usedPercent: 30, windowDurationMins: 10080, resetsAt: 1800500000 }, secondary: { usedPercent: 5, windowDurationMins: 43200, resetsAt: 1801000000 } });
+    D.rateLimits("cx", { primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: 1800000000 }, secondary: { usedPercent: 5, windowDurationMins: 10080, resetsAt: 1800500000 } });
+    const got = JSON.stringify(limits.splice(had).map(([, i]) => i.rateLimitType ?? null));
+    ok(got === '["seven_day","minutes_43200","five_hour","seven_day"]', "a plan with only a week, said first: the week, not the 5 hours; a month by its length; a plan with both, as said", got);
+  }
   const th = threads.get("k1");
   ok(typeof th === "string" && th.length > 0, "Codex's thread for the conversation: kept by the host");
   ok(rollouts.length === 1 && rollouts[0][2].startsWith("sessions/") && findRollout(codexHome, th) === rollouts[0][1], "the thread's rollout: reported after the turn, by its path under CODEX_HOME", rollouts);
+  // (its folder isn't gone through again for one that's known: here it can't be. Once the known one is gone, it's looked for)
+  { const all = join(codexHome, "sessions"), one = rollouts[0][1], other = join(all, `rollout-other-${th}.jsonl`), aside = join(home, "aside.jsonl"); let known = null;
+    chmodSync(all, 0o300); try { known = findRollout(codexHome, th); } catch (e) { known = String(e); } finally { chmodSync(all, 0o700); }
+    renameSync(one, aside); writeFileSync(other, ""); const moved = findRollout(codexHome, th); rmSync(other); renameSync(aside, one);
+    ok(known === one && moved === other && findRollout(codexHome, th) === one, "where it is is remembered while it's there, and looked for again once it isn't", [known, moved]); }
   const started = logLines().filter((l) => l.argv && l.argv.at(-1) === "app-server");
   ok(started.length === 1 && started[0].argv.slice(0, 2).join(" ") === "-c model_instructions_file=/dev/null" && started[0].env.CODEX_HOME === codexHome && started[0].env.SB_CHAT === "k1", "started as `codex <overrides> app-server`, with the account's CODEX_HOME", started[0]);
   ok(logLines().some((l) => l.method === "thread/start"), "a new conversation: thread/start");
@@ -234,14 +248,14 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   // (a new process for the conversation resumes its thread)
   D.stopAll();
   const D2 = mk();
-  await within(D2.turn("k1", "t6", "after restart", collect().emit, acct).done);
-  const resumes = logLines().filter((l) => l.method === "thread/resume");
-  ok(resumes.length === 1 && resumes[0].params.threadId === th && threads.get("k1") === th, "a new process: thread/resume of the conversation's own thread");
+  const c6 = collect(), end6 = await within(D2.turn("k1", "t6", "after restart", c6.emit, acct).done);
+  const resumes = logLines().filter((l) => l.method === "thread/resume"), asked = () => logLines().map((l) => l.method).filter(Boolean).slice(-12);
+  ok(resumes.length === 1 && resumes[0].params.threadId === th && threads.get("k1") === th, "a new process: thread/resume of the conversation's own thread", [end6, c6.ev.filter((e) => e.type === "turn_error"), asked()]);
   process.env.STUB_NO_RESUME = "1";
   D2.stopAll();
   const D3 = mk();
-  await within(D3.turn("k1", "t7", "thread gone", collect().emit, acct).done);
-  ok(threads.get("k1") !== th && logLines().filter((l) => l.method === "thread/start").length === 2, "a thread Codex no longer has: a new thread started, and kept");
+  const c7 = collect(), end7 = await within(D3.turn("k1", "t7", "thread gone", c7.emit, acct).done);
+  ok(threads.get("k1") !== th && logLines().filter((l) => l.method === "thread/start").length === 2, "a thread Codex no longer has: a new thread started, and kept", [end7, c7.ev.filter((e) => e.type === "turn_error"), asked()]);
   delete process.env.STUB_NO_RESUME;
   D3.stopAll();
 }
