@@ -315,6 +315,8 @@ __all__ = [
     "ellipsis_iter",
     "RealNumber",
     "symbolic_expression",
+    # units of measurement (lib/_sage_units.py)
+    "units",
     # symbolic expressions (the Rust engine, engine/sym)
     "var",
     "x",
