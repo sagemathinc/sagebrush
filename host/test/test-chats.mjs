@@ -1151,6 +1151,12 @@ await part("chats without a title", async () => {
   C.send(r.id, { id: "r2", text: "Accepted idea" });
   ok(title(r) === "Accepted idea", "…the first one taken does", title(r));
 
+  // (the list says of one that was written in that nothing is in it now)
+  const e = C.create("claude"), hollow = (x) => C.list().find((y) => y.id === x.id).empty, was0 = hollow(e);
+  C.paused = "upgrading"; C.send(e.id, { id: "e1", text: "Never mind" }); const e1 = hollow(e); C.withdraw(e.id, "e1"); const e2 = hollow(e);
+  C.send(e.id, { id: "e3", text: "This one stays" }); const e3 = hollow(e); C.withdraw(e.id, "e3"); const e4 = hollow(e); C.paused = null;
+  ok(was0 === undefined && e1 === undefined && e2 === true && e3 === undefined && e4 === true && hollow(r) === undefined, "each message of a conversation taken back: the list says that nothing is in it, till the next one", [was0, e1, e2, e3, e4, hollow(r)]);
+
   // (a conversation from a host before this one, its messages in its log and its title never given)
   delete process.env.STUB_HOLD; C.interrupt(w.id); for (const c of [u, t, w, r]) await idle(c); C.stopAll();
   const o = { ...C.get(w.id).meta, id: "oldchatoldchatol", title: "", session: randomUUID(), started: false }, l = new ConversationLog(join(dir, o.id), o);
@@ -1204,6 +1210,15 @@ for (const agent of ["claude", "codex"]) await part(`${agent} not signed in on t
   C3.withdraw(b.id, "b1");
   C3.signedIn(agent === "claude" ? "codex" : "claude");
   ok(!C3.isRunning(a.id), "the other program signed in: nothing runs");
+  {
+    // (another agent chosen since: its sign-in isn't a yes to giving it the message. Back on the first: that one's is)
+    const c = C3.create(agent), other = agent === "claude" ? "codex" : "claude";
+    C3.send(c.id, { id: "c1", text: `${agent} alone` }); await ends(c.id, 1);
+    C3.set(c.id, { agent: other }); C3.signedIn(other); await sleep(200);
+    const none = !C3.isRunning(c.id) && evs(c.id).filter((e) => e.type === "turn_started").length === 1;
+    ok(none, "the other program chosen, then signed in: the message waits for the person", evs(c.id));
+    C3.set(c.id, { agent }); C3.withdraw(c.id, "c1");
+  }
   // (signed in after the host started again: what waited is in the log)
   C3.stopAll(); await sleep(100); C3 = open();
   ok(!C3.isRunning(a.id), "the host started again: it goes on waiting");

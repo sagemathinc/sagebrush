@@ -46,7 +46,7 @@ import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dia
 import { Workspace } from "../workspace/api";
 import { showLossNotice } from "../workspace/notice";
 import { installAgentHistory } from "../workspace/agent-history";
-import { IdbPatchStore, IdbStore, openBoardHistoryDb, openHistoryDb } from "../notebook/stores.js";
+import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
@@ -94,7 +94,7 @@ import { startPageSync } from "../workspace/page-sync";
 import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { loadOlder } from "./page/locked";
 import { openLaunched } from "./page/launched";
-import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, placeMoves, shownFile, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountSettings } from "./page/settings";
 import { followTheme } from "../workspace/theme";
@@ -116,7 +116,7 @@ import "./page/message-links";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
 import { startsIn } from "./page/projects";
-import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
+import { lastIn, renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
@@ -387,7 +387,7 @@ const delegateUi = mountDelegate({
   agent: agentName,
   mayRun: () => pairing?.grant?.run === true,
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
-  openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
+  openPath: () => { const a = current().artifacts.find((x) => x.id === shownFile()); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
   onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
@@ -441,6 +441,19 @@ $("#files-big").onclick = () => void toFiles();
 $("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
 const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
 setNewHere(newHere);
+// (the + in a phone's header, on Home and over a file: where the person last worked, at once; asked where there are several
+//  computers, or it isn't known yet whose they are)
+document.addEventListener("click", (e) => {
+  const b = (e.target as Element | null)?.closest?.<HTMLElement>(".new-top");
+  if (!b) return;
+  const all = hostAgents?.hosts() ?? [];
+  if (all.length !== 1 && newChatMenu(b, () => newHere())) return;
+  const its = all[0]?.chats ?? [], used = state.threads.filter((t) => t.entries.length), last = (l: number[]) => Math.max(0, ...l);
+  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.updated)) >= last(used.map(lastIn))));
+  // (under the finger, before anything is waited for: a phone brings its keyboard up only then)
+  if (!fileMode) editor.focus();
+  if (there) hostAgents!.create(all[0].id); else newHere();
+});
 async function newInBrowser(): Promise<boolean> {
   if (!(await leaveFiles())) return false;
   if (delegateUi.showing() !== null) delegateUi.close();
@@ -525,15 +538,8 @@ firstDraw();
 // (an agent's write of a notebook here keeps the version before it and its result in the notebook's TimeTravel, with
 // who made it (S6): this page shows no notebook, so the history is one opened for the write, from TimeTravel's own
 // bundle beside this page's)
-let historyDb: Promise<IDBDatabase | null> | null = null, boardDb: typeof historyDb = null;
+let historyDb: Promise<IDBDatabase | null> | null = null;
 installAgentHistory({
-  boards: {
-    db: () => (boardDb ??= openBoardHistoryDb({ onVersionChange: () => { boardDb = null; } }).catch(() => null)),
-    open: async (mod, store) => {
-      const b = await import(new URL("./whiteboard-history.js", import.meta.url).href) as typeof import("./om/whiteboard-history");
-      return b.boardHistory(mod, store);
-    },
-  },
   load: () => import(/* @vite-ignore */ new URL("../sagebrush-history.js", import.meta.url).href),
   db: () => (historyDb ??= openHistoryDb({ onVersionChange: () => { historyDb = null; } }).catch(() => null)),
   IdbPatchStore: IdbPatchStore as any,
@@ -631,12 +637,11 @@ $("#ws-retry").onclick = async () => {
   b.setAttribute("aria-busy", "true");
   b.setAttribute("aria-disabled", "true");
   setText(b, "Retrying…");
+  let there = false;
   try {
     if ((await openWorkspace(true)) && workspace && !over) {
+      there = true;
       mountPairing(workspace);
-      // (the focused [Retry] was inside the message that just hid: focus goes to the next step, Connect Claude, unless
-      // a dialog (the pairing link's) has taken it)
-      if (document.activeElement === b || document.activeElement === document.body) $("#connect").focus();
     }
   } finally {
     retrying = false;
@@ -644,6 +649,10 @@ $("#ws-retry").onclick = async () => {
     b.removeAttribute("aria-disabled");
     setText(b, "Retry");
     renderHeader();
+    // (the focused [Retry] was inside the message that just hid: focus goes to the next step that is on the screen, once the
+    // header is as it stays: Connect Claude, the choice of an agent, New chat, or Home's own (a phone's list is closed, the
+    // section may be folded), unless a dialog (the pairing link's) has taken it)
+    if (there && (document.activeElement === b || document.activeElement === document.body)) ["#connect", "#who", "#new", '[data-home="chat"]'].map((q) => document.querySelector<HTMLElement>(q)).find((e) => e?.checkVisibility({ visibilityProperty: true }))?.focus();
   }
 };
 $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);

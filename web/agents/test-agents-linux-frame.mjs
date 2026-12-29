@@ -149,13 +149,7 @@ try {
   ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && !!first[1].look && first.slice(2, first.indexOf(turnMsg)).every((m) => m.clear || m.hold) && first.slice(0, first.indexOf(turnMsg)).findLast((m) => m.hold)?.hold.on !== true, "the grant first, then the look; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed), and a hold that is over (till this tab has Linux)", first.map((m) => Object.keys(m)[0]));
   const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
   ok("LF-time-rule", /Give times in the person's time zone/.test(grantMsg?.grant?.instructions ?? ""), "the agents' instructions: times in the person's zone");
-  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "whiteboard_read", "whiteboard_add", "whiteboard_change", "whiteboard_delete", "whiteboard_run", "find_message", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done", "find_bookmark"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file and whiteboard tools, find_message and find_bookmark, the three run verbs and those of the memory and the board, and their instructions", names);
-  // The frame refuses the whole grant if even one tool is too large (frame-client.js, IN.grant).
-  const { tools, instructions } = grantMsg.grant;
-  const description = Math.max(...tools.map((t) => t.description.length));
-  const schema = Math.max(...tools.map((t) => JSON.stringify(t.inputSchema).length));
-  ok("LF-grant-size", tools.length <= 64 && description <= 8192 && instructions.length <= 16384 && schema <= 65536,
-    `the full grant fits the frame: ${tools.length}/64 tools, longest description ${description}/8192, instructions ${instructions.length}/16384, largest schema ${schema}/65536 characters`);
+  ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "find_message", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done", "find_bookmark"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, find_message and find_bookmark, the three run verbs and those of the memory and the board, and their instructions", names);
   const T = turnMsg?.turn;
   ok("LF-turn", T && T.agent === "claude" && T.model === "claude-sonnet-5-6" && T.effort === "high" && T.prompt === "hello frame" && /^[\w.-]+$/.test(T.chat), "then the turn: Claude, the chat's model and thinking level, the message", T);
   const chat = T.chat, tid = T.id;
@@ -165,24 +159,9 @@ try {
   await sleep(800);
   ok("LF-evil-hello", await fe(`__f.connects`) === 1 && (await evalIn(await frameSession("/evil"), "window.__got ?? 0")) === 0, "a hello from another window, even at the Linux origin: no port for it, and the frame keeps its own");
   // events: drawn in the chat
-  // The previous frame names a tool by its words alone. The next sends the path too.
-  // The first line of a result can itself start with an address.
-  const board = "browser:/My plan.board.json", output = board + ": [c] (Python) was run on a copy.";
-  const calls = [
-    { call: "old", tool: "whiteboard run", summary: "" },
-    { call: "new", tool: "Added to whiteboard", summary: board },
-  ];
-  const steps = [
-    ...calls.map((c) => ({ ...c, type: "tool_call_started", name: c.tool })),
-    ...calls.map((c, i) => ({ type: "tool_call_finished", call: c.call, status: "ok", duration_ms: 10, summary: i ? board + " → Added note [a]." : output, body: i ? "Added note [a]." : output })),
-  ];
-  await fe(`(() => { for (const d of [{ type: "turn_started" }, { type: "turn_info", model: "claude-sonnet-5-6", effort: "high" }, ...${JSON.stringify(steps)}, { type: "message_revised", message: "m1", revision: 1 }, { type: "text_delta", message: "m1", revision: 1, text: "Hello from the frame" }]) __f.send({ event: { turn: ${tid}, draft: d } }); return true; })()`);
+  await fe(`(() => { for (const d of [{ type: "turn_started" }, { type: "turn_info", model: "claude-sonnet-5-6", effort: "high" }, { type: "message_revised", message: "m1", revision: 1 }, { type: "text_delta", message: "m1", revision: 1, text: "Hello from the frame" }]) __f.send({ event: { turn: ${tid}, draft: d } }); return true; })()`);
   await until(`document.body.innerText.includes('Hello from the frame')`);
   ok("LF-text", true, "the turn's text drawn in the chat");
-
-  const lines = await ev(`[...document.querySelectorAll('#log details.tool')].map(t => [t.className, t.querySelector('.sb-chip')?.dataset.addr, t.querySelector('.out')?.textContent])`);
-  ok("LF-old-board", lines[0]?.[0] === "tool ok" && !lines[0][1] && lines[0][2] === output, "the earlier frame's run: a plain line with the full result inside", lines);
-  ok("LF-board-link", lines[1]?.[0] === "tool ok" && lines[1][1] === board && lines[1][2] === "Added note [a].", "a link to the board keeps its exact path, with the result inside the step", lines);
 
   // ---- tool calls through the grant
   const call = async (c, ms = 20000) => {
@@ -242,7 +221,7 @@ try {
   r = await mine("run_notebook", { path: "/run.ipynb" }, 90000);
   ok("LF-use-read-run", !r.isError && /42/.test(r.content[0].text) && (await there("/run.ipynb")) === nb0, "  ...a notebook run on a copy, itself unchanged", { r, now: await there("/run.ipynb") });
   await use({ all: "off" });
-  for (const [name, args] of [["read", { path: "browser:/notes.md" }], ["ls", { path: "browser:/" }], ["open", { path: "browser:/notes.md" }], ["notebook_check", { path: "browser:/run.ipynb" }], ["whiteboard_read", { path: "browser:/plan.board.json" }], ["whiteboard_add", { path: "browser:/plan.board.json", kind: "note", text: "x" }], ["write", { path: "browser:/no.md", content: "x" }], ["run_file", { path: "/look.py" }], ["run_notebook", { path: "/run.ipynb" }], ["latex_build", { path: "/x.tex" }]]) {
+  for (const [name, args] of [["read", { path: "browser:/notes.md" }], ["ls", { path: "browser:/" }], ["open", { path: "browser:/notes.md" }], ["notebook_check", { path: "browser:/run.ipynb" }], ["write", { path: "browser:/no.md", content: "x" }], ["run_file", { path: "/look.py" }], ["run_notebook", { path: "/run.ipynb" }], ["latex_build", { path: "/x.tex" }]]) {
     r = await mine(name, args);
     ok(`LF-use-off-${name}`, r.isError && ASKS.test(r.content[0].text) && !/hi notes|look\.py  /.test(r.content[0].text), `My files off: ${name} refused, the person to be asked`, r);
   }

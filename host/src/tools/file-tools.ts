@@ -4,7 +4,6 @@
 // instead. Every answer gives canonical addresses. files/place.ts has the rule: the host's own folder is never reached.
 // write and edit are guarded by revisions (files/edit.ts): a change is made only over the version the agent read.
 import { AddressError, CLOUD_PLACE, format as formatAddress, link as linkAddress, parse, resolveHome, type Address } from "../address.ts";
-import { isBoardFile, keepBoard, notByWrite } from "./whiteboard-tools.ts";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf } from "../files/edit.ts";
 import { fsError, FsError, type Place } from "../files/place.ts";
 import { createHash } from "node:crypto";
@@ -141,9 +140,6 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       try { const st = P.stat(r.abs); if (st.kind === "file" || st.target === "file") { const rd = P.read(r.abs, 0, EDIT_MAX); if (!rd.more) cur = rd; else throw new FsError(`${r.addr} is too big to replace this way`, "too_large"); } }
       catch (e) { if (!(e instanceof FsError && e.reason === "not_found")) throw e; }
       checkRevision(r.addr, cur ? revisionOf(cur.data) : null, a.expected_revision, { mayOverwrite: false });
-      const why = notByWrite(r.abs, r.addr, cur?.data ?? null, String(a.content));
-      if (why) throw new EditError(why);
-      if (cur && isBoardFile(r.abs)) keepBoard(P, r.abs, cur.data);
       // (over the version checked, atomically: its etag; a new file: only if there's still none)
       const w = cur ? P.write(r.abs, body, { etag: cur.etag }) : P.write(r.abs, body, { create: true, parents: true });
       if ("conflict" in w) throw new EditError(`${r.addr} changed meanwhile: read it again`);
@@ -165,13 +161,8 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(rd.data); } catch { throw new EditError(`${r.addr} isn't UTF-8 text: edit changes text files only (write replaces a whole file)`); }
       if (text.includes("\u0000")) throw new EditError(`${r.addr} is a binary file: edit changes text files only`);
       checkRevision(r.addr, revisionOf(rd.data), a.expected_revision, { mayOverwrite: true, required: true });
-      const why = notByWrite(r.abs, r.addr, text, null);
-      if (why) throw new EditError(why);
       const { next, n, line } = applyEdit(r.addr, text, a);
-      const problem = notByWrite(r.abs, r.addr, null, next);
-      if (problem) throw new EditError(problem);
       const body = Buffer.from(next, "utf8");
-      if (isBoardFile(r.abs)) keepBoard(P, r.abs, rd.data);
       const w = P.write(r.abs, body, { etag: rd.etag });
       if ("conflict" in w) throw new EditError(`${r.addr} changed while it was being edited: read it again`);
       return `Edited ${fmt({ place: r.place, path: r.path, lines: [line, line] })} (${plural(n, "replacement")}). Its revision now: ${revisionOf(body)}.`;

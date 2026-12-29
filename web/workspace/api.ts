@@ -532,8 +532,6 @@ export type AuthoredHistory = { keep(doc: unknown, meta: { author: Author; step:
  * shows that notebook; null where there is none (no storage for it).  Unset: an agent's write of a notebook kept by
  * this browser is refused, nothing written. */
 export const NB_HISTORY_HOOK: { open?: (ref: string, main: IDBDatabase) => Promise<AuthoredHistory | null> } = {};
-/** A board has its own history database. Open it for the duration of an agent's write. */
-export const BOARD_HISTORY_HOOK: { open?: (ref: string) => Promise<AuthoredHistory | null> } = {};
 /** A notebook's journal store as an agent's write with no tab holding the notebook makes it (S6c): the page's (its
  * classes are in its history bundle), a fresh one for each write, over the workspace's notebooks database `main` (the
  * journal's JournalStore: acquire, load, loadRecord, recordingHolds, authorNext, save, release, history, patches).
@@ -1868,10 +1866,10 @@ export class Workspace {
     // the lock before anything is written.  Refused, when NB_WRITES_MAX are already under way, before it is read as a
     // notebook or anything is made or sent for it (its copy above, taken at the call, is let go with it))
     const out = await this.brought({}, async (): Promise<{ entry: Entry; rev: number; late?: string }> => { try {
-      // (an agent's write of a notebook or board kept by this browser's TimeTravel: the version before it and its result, each
-      // with its author, around the write (authored); a data file's are kept in the write's own transaction)
-      const nb = opts.author ? await this.authored(p, c, opts.author, opts) : null;
-      return nb ? await nb.around((expect) => this.writeLocked(p, c, { ...opts, expect }, undefined, true)) : await this.writeLocked(p, c, opts);
+      // (an agent's write of a notebook kept by this browser's TimeTravel: the version before it and its result, each
+      // with its author, around the write (authoredNotebook); a data file's are kept in the write's own transaction)
+      const nb = opts.author ? await this.authoredNotebook(p, c, opts.author, opts) : null;
+      return nb ? await nb.around((expect) => this.writeLocked(p, c, { ...opts, expect })) : await this.writeLocked(p, c, opts);
     } catch (e) {
       if (!(e instanceof ToJournal)) throw e;
       this.nbWriteRoom();
@@ -1913,7 +1911,7 @@ export class Workspace {
     entry.run = this.writeJournaledOnce(p, want, key, withMode, opts, ref).finally(() => { if (this.nbWrites.get(one) === entry) this.nbWrites.delete(one); });
     return entry.run;
   }
-  /** An agent's write of the notebook or whiteboard at `p` (S6), when this browser's TimeTravel keeps it (not under sync's journal,
+  /** An agent's write of the notebook at `p` (S6), when this browser's TimeTravel keeps it (not under sync's journal,
    * whose saves keep its versions: writeJournaled): `around(write)` keeps the notebook as it is now as a version (the
    * state before the change, unless TimeTravel's latest version already holds it), makes the write, then keeps what it
    * wrote (its result), each with the author.  Refused before anything is written when TimeTravel can't keep the first
@@ -1922,23 +1920,15 @@ export class Workspace {
    * The result kept after the write: two databases, so not one transaction with it; if it isn't kept, the write
    * stands and `late` says so (the notebook's next open records it, as its catch-up does, without the author).  Null
    * for anything else (a data file: writeFile keeps its versions in the write's own transaction). */
-  private async authored(p: string, content: unknown, author: Author, opts: { base?: number; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Admitted): Promise<{ around(write: (expect: Pick<Entry, "kind" | "fid" | "created" | "ref">) => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> } | null> {
+  private async authoredNotebook(p: string, content: unknown, author: Author, opts: { base?: number; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Admitted): Promise<{ around(write: (expect: Pick<Entry, "kind" | "fid" | "created" | "ref">) => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> } | null> {
     const base = opts.base, admit = admitOf(opts.admit);
     // (the host's admission first, as the write's own: a write it refuses keeps nothing, and says nothing of the path)
     const e = await this.lockedFor(p, async () => { await this.admitAt(admit, "write", "target", path(p)); return this.stat(p); });
-    const board = e?.kind === "board";
-    if (!e || (!board && e.kind !== "notebook") || !e.ref || !this.main || e.remote || e.trashed) return null;
-    if (board ? await this.journalActive() : (await this.mainTx("notebooks", "readonly", (st) => st.get(FENCE)))?.phase === "journal") return null;
+    if (!e || e.kind !== "notebook" || !e.ref || !this.main || e.remote || e.trashed) return null;
+    if ((await this.mainTx("notebooks", "readonly", (st) => st.get(FENCE)))?.phase === "journal") return null;
     // (the record as the page shows it: each cell with its id (one stored without, as a notebook from before cell ids
     // is, given the one the page gives it on every load: nbformat.js cellIdFor), so TimeTravel keeps every cell)
-    const ref = e.ref, record = async () => {
-      if (board) return inTx(this.ws, "boards", "readonly", (tx) => req(tx.objectStore("boards").get(ref)));
-      const r = (await this.mainTx("notebooks", "readonly", (st) => st.get(ref))) as any;
-      return r && Array.isArray(r.cells) ? { ...r, cells: withCellIds(ref, r.cells) } : r;
-    };
-    const kept = (r: any) => board ? r.doc : r;
-    const open = () => board ? BOARD_HISTORY_HOOK.open?.(ref) : NB_HISTORY_HOOK.open?.(ref, this.main!);
-    const what = board ? "whiteboard" : "notebook";
+    const ref = e.ref, record = async () => { const r = (await this.mainTx("notebooks", "readonly", (st) => st.get(ref))) as any; return r && Array.isArray(r.cells) ? { ...r, cells: withCellIds(ref, r.cells) } : r; };
     const why = (x: unknown) => String((x as Error)?.message ?? x).slice(0, 300);
     // (what the write would be refused for, asked before anything is kept: the file it is of, and what it writes)
     const { kind, fid, created } = e, expect = opts.expect ?? { kind, fid, created, ref };
@@ -1948,11 +1938,10 @@ export class Workspace {
       if (n.trashed || within(n.path, TRASH)) throw new WorkspaceError("invalid", "restore it from Trash first");
       if (n.kind !== expect.kind || n.fid !== expect.fid || n.created !== expect.created || (n.ref ?? null) !== (expect.ref ?? null) || n.ref !== ref) throw new WorkspaceError("conflict", `${n.path} is another file now`);
     });
-    const doc = board ? content : nbDoc(content) as any;
-    if (board) this.checkBoard(content);
-    else if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells)) throw new WorkspaceError("invalid", "a notebook is {cells: [...]}");
+    const doc = nbDoc(content) as any;
+    if (!doc || typeof doc !== "object" || !Array.isArray(doc.cells)) throw new WorkspaceError("invalid", "a notebook is {cells: [...]}");
     const once = async (write: (at: typeof expect) => Promise<{ entry: Entry; rev: number }>): Promise<{ entry: Entry; rev: number; late?: string }> => {
-        const h = await open()?.catch(() => null);
+        const h = NB_HISTORY_HOOK.open ? await NB_HISTORY_HOOK.open(ref, this.main!).catch(() => null) : null;
         if (!h) throw new WorkspaceError("storage", `${e.path}: TimeTravel isn't available in this page, so an agent's change to it can't be kept in its history: nothing was written`);
         try {
           // (the state before: refused here, nothing written, if it can't be kept, or if the write would be refused
@@ -1961,19 +1950,19 @@ export class Workspace {
           const before = await record();
           if (base !== undefined && (before?.rev ?? 0) !== base) throw new WorkspaceError("conflict", `${e.path} was changed elsewhere`, before ?? null);
           // (nothing a version holds would change: none is kept, of before or after)
-          const same = !board && !!before && !!h.same?.(before, { ...doc, mode: doc.mode ?? before.mode ?? e.mode, cells: withCellIds(ref, doc.cells) });
+          const same = !!before && !!h.same?.(before, { ...doc, mode: doc.mode ?? before.mode ?? e.mode, cells: withCellIds(ref, doc.cells) });
           if (before && !same) {
-            try { await h.keep(kept(before), { author, step: "before" }); } catch (x) { throw new WorkspaceError("storage", `${e.path}: TimeTravel couldn't keep the ${what} as it is before this change (${why(x)}): nothing was written`); }
+            try { await h.keep(before, { author, step: "before" }); } catch (x) { throw new WorkspaceError("storage", `${e.path}: TimeTravel couldn't keep the notebook as it is before this change (${why(x)}): nothing was written`); }
           }
           const out = await write(expect);
           if (same && out.rev === before.rev + 1) return out;
           // (its result: the record as this write left it (the same notebook, at this write's revision))
           const after = await record();
-          if (!after || after.rev !== out.rev || out.entry.ref !== ref) return { ...out, late: `TimeTravel didn't keep this change as its own version: the ${what} changed again at once` };
-          try { await h.keep(kept(after), { author, step: "after" }); } catch (x) {
+          if (!after || after.rev !== out.rev || out.entry.ref !== ref) return { ...out, late: "TimeTravel didn't keep this change as its own version: the notebook changed again at once" };
+          try { await h.keep(after, { author, step: "after" }); } catch (x) {
             // (noted, so the notebook's next open, recording it, says whose change it was: agent-history.ts)
             try { h.missed?.(after, author); } catch {}
-            return { ...out, late: `TimeTravel didn't keep this change as its own version (${why(x)}); it is kept with the ${what}'s next version` };
+            return { ...out, late: `TimeTravel didn't keep this change as its own version (${why(x)}); it is kept with the notebook's next version` };
           }
           return out;
         } finally { h.close(); }
@@ -2161,7 +2150,7 @@ export class Workspace {
     // (not confirmed: a commit already sent may still be made, so what happened isn't said, only what to do)
     throw new WorkspaceError("busy", `couldn't confirm the write of ${path(p)}: a tab of this browser has it open and didn't confirm it (read it again before trying again)`);
   }
-  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; code?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard, versions = false): Promise<{ entry: Entry; rev: number }> {
+  private async writeLocked(p: string, content: unknown, opts: { base?: number; tag?: string; keepEmpty?: boolean; fid?: string; over?: boolean; code?: boolean; expect?: Pick<Entry, "kind" | "fid" | "created" | "ref"> } & Collect & Admitted & Authored, guard?: SaveGuard): Promise<{ entry: Entry; rev: number }> {
     const collect = sinkOf(opts.collect), admit = admitOf(opts.admit);
     return this.lockedFor(p, async () => {
       await this.admitAt(admit, "write", "target", path(p));
@@ -2170,8 +2159,8 @@ export class Workspace {
       if (opts.fid !== undefined && (e.kind !== "file" || e.fid !== opts.fid)) throw new WorkspaceError("conflict", `${e.path} is another file now`);
       if (opts.expect && (e.kind !== opts.expect.kind || e.fid !== opts.expect.fid || e.created !== opts.expect.created || (e.kind !== "file" && (e.ref ?? null) !== (opts.expect.ref ?? null)))) throw new WorkspaceError("conflict", `${e.path} is another file now`);
       // (an agent's write with its author: only where its versions are kept, a data file's (writeFile) or a notebook's
-      // (TimeTravel: authored, writeJournaled), or a board with its history open for this write)
-      if (opts.author && e.kind !== "file" && e.kind !== "notebook" && !(e.kind === "board" && versions)) throw new WorkspaceError("invalid", `${e.path}: a ${e.kind} doesn't keep an agent's versions yet, so agents don't change it: nothing was written`);
+      // (TimeTravel: authoredNotebook, writeJournaled); any other kind (a board) refused, nothing written)
+      if (opts.author && e.kind !== "file" && e.kind !== "notebook") throw new WorkspaceError("invalid", `${e.path}: a ${e.kind} doesn't keep an agent's versions yet, so agents don't change it: nothing was written`);
       if (e.kind === "file") return this.writeFile(await this.migrateOne(e), content, opts, guard);
       if (guard) throw new WorkspaceError("invalid", "a guarded save is of a data file");
       // (a document listed from the server: its content comes in slice 2, read-only until then)

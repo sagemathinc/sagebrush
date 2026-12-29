@@ -79,22 +79,6 @@ const texts = (h) => { const v = h.versions(); return v.length ? J(h.docAt(v[v.l
 }
 
 // 5. (the fuzz) two tabs' pages on one board history, each lagging its head until it takes it (the page's merge):
-// A damaged file may be repaired with edit or write. An id is not a
-// unique record key in its version before the repair.
-{
-  const { boardKind } = await import("./journal.ts");
-  const kind = boardKind(mod);
-  const original = { nodes: [{ id: "g", kind: "group", children: [{ id: "a", text: "inside" }] }, { id: "a", text: "outside" }] };
-  const h = await new BoardHistory(mod, new MemoryPatchStore()).init();
-  h.record(original, { noVersions: true });
-  await tick();
-  h.record(board(["a", "outside"]), original);
-  await tick();
-  const vs = h.versions();
-  check(vs.length === 2 && J(h.docAt(vs[0].time).nodes) === J(original.nodes), "the version before repair keeps the repeated id and the nested note");
-  check(J(kind.fromRecords(kind.toRecords(original)).nodes) === J(original.nodes), "the journal keeps the same damaged board before a repair");
-  h.close();
-}
 // seeded random typing, taking the head, and recording from the page's base; after every version, it changed only
 // items that tab typed since its base.  FUZZ_SEEDS seeds, each printed on a failure
 {
@@ -134,14 +118,5 @@ const texts = (h) => { const v = h.versions(); return v.length ? J(h.docAt(v[v.l
   check(!bad, `5. the fuzz: no board version changes an item its tab didn't type (${seeds} seeds from ${first}, ${steps} steps)` + (bad ? ": " + J(bad) : ""));
 }
 
-{
-  const store = new MemoryPatchStore(), h = await new BoardHistory(mod, store).init();
-  const original = { nodes: [{ id: "a", type: "note", text: "hello", parent: "memo", pos: "extra", page: "outside", more: null, __boardFields: "private", children: ["extra"] }] };
-  h.record(original, { noVersions: true });
-  await tick();
-  const n = h.docAt(h.versions()[0].time).nodes[0];
-  check(n?.text === "hello" && n.type === "note" && n.parent === "memo" && n.pos === "extra" && n.page === "outside" && n.more === null && n.__boardFields === "private" && n.children?.[0] === "extra", "item extensions do not replace TimeTravel fields");
-  h.close();
-}
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  ") : `ok: ${checks} checks`);
 process.exit(fails.length ? 1 : 0);

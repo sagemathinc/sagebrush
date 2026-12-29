@@ -879,11 +879,6 @@ export function formatError(d: any, o: { reader?: string; remedy?: string } = {}
   const findR = (ns: unknown) => { if (Array.isArray(ns)) for (const n of ns) { if (!n || typeof n !== "object" || rItem !== null) continue; if (isR(n.mode)) rItem = String(n.id ?? ""); findR(n.children); } };
   for (const p of pages) findR(p?.nodes);
   if (isR(d?.mode) || rItem !== null) return `not a board this page can show: ${isR(d?.mode) ? "its language (mode) is R" : `its item "${String(rItem).slice(0, 40)}" is in R`}, and boards don't run R yet: an R notebook does`;
-  return repeatedIdError(d);
-}
-
-export function repeatedIdError(d: BoardDoc): string | null {
-  const pages = Array.isArray(d?.pages) ? d.pages : [d];
   // (on a page, an id is one item's: an edge names it)
   for (let i = 0; i < pages.length; i++) {
     const seen = new Set<string>();
@@ -903,42 +898,6 @@ export function repeatedIdError(d: BoardDoc): string | null {
     }
   }
   return null;
-}
-
-/** A version from before a repair can contain two notes with the same id.
- * Keep the version intact. For display and Revert, give later occurrences
- * fresh ids. Existing links keep pointing to the first occurrence. */
-export function forRevert(d: BoardDoc): BoardDoc {
-  if (!repeatedIdError(d)) return d;
-  const copy: BoardDoc = JSON.parse(JSON.stringify(d));
-  const distinct = (rows: { id?: string }[]) => {
-    const taken = new Set(rows.map(r => String(r.id))), seen = new Set<string>();
-    let n = 1;
-    for (const row of rows) {
-      if (row.id == null) continue;
-      const id = String(row.id);
-      if (seen.has(id)) {
-        let next: string;
-        do { next = `restored-${n++}`; } while (taken.has(next));
-        row.id = next;
-      }
-      seen.add(id);
-    }
-  };
-  if (copy.pages) distinct(copy.pages);
-  for (const page of copy.pages ?? [copy]) {
-    const rows: DocNode[] = [];
-    const walk = (nodes?: DocNode[]) => {
-      if (Array.isArray(nodes)) for (const node of nodes) {
-        if (!node || typeof node !== "object") continue;
-        rows.push(node);
-        if (node.kind === "group") walk(node.children);
-      }
-    };
-    walk(page.nodes);
-    distinct(rows);
-  }
-  return copy;
 }
 
 export const isBoard = (d: any) => !!d && (Array.isArray(d.nodes) || (Array.isArray(d.pages) && d.pages.every((p: any) => Array.isArray(p?.nodes))));

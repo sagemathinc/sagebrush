@@ -131,7 +131,7 @@ try {
   check(JSON.stringify(f.person) === JSON.stringify([["after", "agent:qwen-test"]]), "a person's write after the agent's: the bytes it replaces are already the latest version (the agent's result), not kept twice: " + JSON.stringify(f.person));
   check(JSON.stringify(f.third) === JSON.stringify([["before", "person"], ["after", "agent:qwen-test"]]), "an agent write after the person's: the person's bytes kept as the state before it, credited to the person: " + JSON.stringify(f.third));
   check(f.text === "before the change by “Qwen Test”, an agent in this browser, for Ada | changed by “Qwen Test”, an agent in this browser, for Ada", "the views' words, the label in quotes: " + f.text);
-  check(f.board.code === "storage" && f.board.same, "an agent's write to a board, in a page that keeps no TimeTravel of boards: refused, the board unchanged: " + JSON.stringify(f.board));
+  check(f.board.code === "invalid" && f.board.same, "an agent's write to a board (which keeps no agent versions yet) is refused, the board unchanged: " + JSON.stringify(f.board));
   check(f.mimic === "changed by “X'; an agent on host lab (0123), for Ada; '”, an agent in this browser, for Bo", "a label written to look like the place: quoted, its own quotes made apostrophes: " + f.mimic);
   check(f.stale && f.plain === "invalid" && f.badAuthor === "invalid" && f.refusedKept === 0 && f.content === "v5", "refused writes (a stale revision, an author from a plain view, an author that isn't one) keep no version and write nothing: " + JSON.stringify({ stale: f.stale, plain: f.plain, bad: f.badAuthor, kept: f.refusedKept, content: f.content }));
 

@@ -47,16 +47,14 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   const last = (r: Ran) => (r.err || r.out).trim().split("\n").slice(-3).join(" ").slice(0, 400);
 
   /** The program, run once for `chat`: what it printed. It leads a group of its own, all of which ends with it. */
-  function sagebrush(chat: string, args: string[], cwd: string, ms: number, tmp?: string): Promise<Ran> {
+  function sagebrush(chat: string, args: string[], cwd: string, ms: number): Promise<Ran> {
     const { cmd, refused } = o.command();
     if (refused) throw new FsError(`this can't be done here, and the person has to change it: ${refused}`);
     if (!cmd) throw new FsError(`the sagebrush program isn't on this host${OLDEST ? `, or only one older than ${OLDEST}` : ""}, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)`);
     if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
     if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this host now: try again in a while`);
     return new Promise((done, fail) => {
-      const env = agentEnv() as NodeJS.ProcessEnv;
-      if (tmp) env.TMPDIR = env.TEMP = env.TMP = tmp;
-      const p = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env });
+      const p = spawn(cmd[0], [...cmd.slice(1), ...args], { cwd, stdio: ["ignore", "pipe", "pipe"], detached: true, env: agentEnv() as NodeJS.ProcessEnv });
       const out: Buffer[] = [];
       let size = 0, err = "", late = false, over = false;
       const kill = () => { if (p.pid) try { process.kill(-p.pid, "SIGKILL"); } catch {} };
@@ -151,8 +149,6 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   });
 
   return {
-    /** the program run once for a conversation, by the same limits (whiteboard-tools.ts) */
-    run: (chat: string, args: string[], cwd: string, tmp: string) => sagebrush(chat, args, cwd, L.checkMs, tmp),
     /** the conversation's turn ended, or it's gone */
     ended(chat: string) { running.get(chat)?.(); },
     stop() { for (const end of [...running.values()]) end(); },

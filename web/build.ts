@@ -892,7 +892,6 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   rmSync(nosyncDir, { recursive: true, force: true });
   writeFileSync(join(DIST, "frame", "board", "index.html"), frameHtml(readFileSync(join(here, "board", "index.html"), "utf8"), nosync, readFileSync(join(DIST, "sagebrush-math.js"), "utf8"), css));
 }
-let whiteboardFiles: string[] = [];
 // The next UI's open models (web/agents/om): Pi's agent loop, the OpenAI SDK, the model picker, a chunk of their own
 // (/agents/open-models.js), fetched by the Agents page (page/open-models.ts) only when a chat in this browser needs it.
 // Built here, so that its packages are in the notices below; copied into /agents/ with the page.
@@ -900,12 +899,6 @@ let whiteboardFiles: string[] = [];
   const r = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "om", "chunk.ts")], outdir: join(DIST, ".agents-om"), naming: "open-models.js", target: "browser", format: "esm", minify: true });
   if (!r.success) { for (const l of r.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's open models (agents/open-models.js)", r]);
-  // Read and run need the item tools. Only a change in this browser needs history. Share the document code.
-  const wb = await Bun.build(<any>{ metafile: true, entrypoints: ["whiteboard-tools", "whiteboard-history"].map((name) => join(here, "agents", "om", name + ".ts")),
-    outdir: join(DIST, ".agents-om"), naming: { entry: "[name].js", chunk: "whiteboard-[hash].js" }, splitting: true, target: "browser", format: "esm", minify: true });
-  if (!wb.success) { for (const l of wb.logs) console.error(l); process.exit(1); }
-  builds.push(["the Agents page's whiteboard tools", wb]);
-  whiteboardFiles = wb.outputs.map((f) => relative(join(DIST, ".agents-om"), f.path));
   // (the new Markdown editor as the message box, fetched when the person starts to write: agents/page/md-composer.ts)
   const e = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "md-editor.ts")], outdir: join(DIST, ".agents-om"), naming: "md-editor.js", target: "browser", format: "esm", minify: true });
   if (!e.success) { for (const l of e.logs) console.error(l); process.exit(1); }
@@ -1203,7 +1196,6 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     writeFileSync(join(DIST, "agents", "build.json"), JSON.stringify({ build: pageBuild }) + "\n");
   }
   // (the next UI's open models' chunk, built above with the bundles whose packages the notices list: /agents/open-models.js)
-  for (const f of whiteboardFiles) copyFileSync(join(DIST, ".agents-om", f), join(DIST, "agents", f));
   copyFileSync(join(DIST, ".agents-om", "open-models.js"), join(DIST, "agents", "open-models.js"));
   copyFileSync(join(DIST, ".agents-om", "md-editor.js"), join(DIST, "agents", "md-editor.js"));
   copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
@@ -1263,7 +1255,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
     // (the Agents page itself is the site's first page: SITE_MOVED)
     rmSync(join(siteDir, "public", "agents", "index.html"), { force: true });
-    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", ...whiteboardFiles, "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The site's own pages at other addresses than here in web/dist, whose first page is the notebook page (the CLI, the apps and

@@ -856,7 +856,7 @@ def _at(x, B, a):
     v, a = B(0), B(a)
     decimal = _ffmat()._ring_class(B) == "num"
     for c in reversed(x.list()):
-        v = v * a + B(c.n(B.precision()) if decimal and _ffmat()._nf_base(c.parent()) else c)
+        v = v * a + B(c.n(B.precision()) if decimal and _ffmat()._nf_base(_ffmat()._sa().parent(c)) else c)
     return v
 
 

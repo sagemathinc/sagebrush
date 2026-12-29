@@ -8,7 +8,7 @@ own process on Pi's agent loop (`@earendil-works/pi-agent-core`), so there is no
 ## Keys
 
 The person makes a key for the host, scoped and low-value: on OpenRouter, a key with a credit limit and an expiry.
-A paired device sends it once, over the host's encrypted channel (`models.add`).
+A paired device sends it once, over the host's encrypted channel (`models.add`; another OpenRouter model can take the key of one that is there, `keyOf`).
 
 | | |
 |---|---|
@@ -38,7 +38,7 @@ A paired device sends it once, over the host's encrypted channel (`models.add`).
   When the account's credit is held by other requests that run (OpenRouter's 402 "in flight"), the turn waits as long as
   Retry-After says, then 10, 20 and 30 s (without it, 5 s first), about a minute in all, and the chat says so; then it ends
   with that reason, its work kept.
-  A key's credit limit, an account out of credits, no provider under the data policy and a refused key are said in
+  A key's credit limit (`credit_limit`), an account low on credits (`no_credits`), one of the two when OpenRouter doesn't say which (`credit`, in its own words), no provider under the data policy and a refused key are said in
   words and never retried. `:batch` model ids (OpenRouter's Batch API only) are refused.
 - Guards: the step cap (50 by default); an empty reply is asked again once; a tool call written as text (gpt-oss) is
   run for it, at most twice, with a nudge; the same failing call a third time, or the same call 5 times in a row, ends
@@ -62,8 +62,7 @@ person turns run on for a model.
 - **Strict (the default for every open model):** the file tools work inside the working folder only (no `..`, no
   link out of it, nothing whose name starts with "."), never in the host's own folder, and there is no `run`. A host
   working in the home folder gives its strict models `~/sagebrush-open-models` instead (the home folder's dotfiles are
-  what other programs run and trust). A model stored before this choice existed loads strict. The whiteboard tools
-  ([tools.md](tools.md)) follow the same rule, without `whiteboard_run`.
+  what other programs run and trust). A model stored before this choice existed loads strict.
 - **Run on (the person's choice, per model: `models.set {id, run: true}`):** the model also gets `run` (bash in the
   host's working folder) and the file tools act as the host's user, as Claude Code's and Codex's do. Its view then
   carries a plain warning: on a shared host (profile 1), its commands run as you and **can read this host's keys and

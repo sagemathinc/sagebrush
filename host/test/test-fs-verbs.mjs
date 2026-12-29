@@ -59,6 +59,12 @@ ok((await r(A, "fs.write", { path: join(home, "x"), data: "not base64!" })).erro
 const mk = await r(A, "fs.mkdir", { path: join(home, "new") });
 const mv = await r(A, "fs.rename", { from: join(home, "docs", "a.txt"), to: join(home, "new", "a.txt") });
 ok(mk.result?.existed === false && mv.result?.to === join(home, "new", "a.txt"), "fs.mkdir and fs.rename", [mk, mv]);
+for (const [i, expect] of [null, {}, {files:-1,sum:"0".repeat(64)}, {files:1,sum:"short"}].entries()) {
+  const path = join(home, "bad-expect-" + i);
+  mkdirSync(path);
+  const bad = await r(A, "fs.trash", {path, expect});
+  ok(bad.error?.code === ERR.BAD_PARAMS && existsSync(path), "malformed folder expectation refused before moving " + i, bad);
+}
 const tr = await r(A, "fs.trash", { path: join(home, "new", "a.txt") });
 const tl = await r(A, "fs.trashList", {});
 const rs = await r(A, "fs.restore", { id: tr.result?.id });

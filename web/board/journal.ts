@@ -12,7 +12,7 @@
 // board, whatever document it shows): its versions and journal rows are where a board's deletion drops them
 // (api.ts).  Loaded with sagebrush-history.js, never in the board page's own bundle: only types are imported here
 // but for history.ts's codec-free functions and merge.ts.
-import { versionRecords, fromRecords, keptRecord, recordInto, mergedInto, docOfHeadIn, SCHEMA, type BoardBase, type HistoryModule, type Records } from "./history";
+import { toRecords, fromRecords, keptRecord, recordInto, mergedInto, docOfHeadIn, SCHEMA, type BoardBase, type HistoryModule, type Records } from "./history";
 import { boardMerge3, keyOf, canon, type Rec } from "./merge";
 import type { BoardDoc } from "./doc";
 import { stripBoard, type Workspace, type BoardJournalWord } from "../workspace/api";
@@ -46,7 +46,7 @@ export class BoardRecordStore {
 }
 
 /** The board's records as a version keeps them, in one order: what the record's hash is of. */
-const versioned = (doc: BoardDoc) => versionRecords(stripBoard(doc)).map(keptRecord).sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
+const versioned = (doc: BoardDoc) => toRecords(stripBoard(doc)).map(keptRecord).sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0));
 /** Top-level fields of a board that its records don't keep (history.ts toRecords): kept from the record. */
 const UNVERSIONED = ["format", "version", "tools"] as const;
 /** A merge's work ledger and deadline (2c-3's: as the hub's). */
@@ -95,7 +95,7 @@ export function boardKind(mod: HistoryModule) {
     versionedOf: versioned,
     history: (patchStore: unknown) => new History(patchStore, codec),
     // (the record/document boundary: the store's own fields dropped before the records, wherever the store asks for them)
-    toRecords: (doc: BoardDoc): Records => asDoc(versionRecords(stripBoard(doc)).map(keptRecord)),
+    toRecords: (doc: BoardDoc): Records => asDoc(toRecords(stripBoard(doc)).map(keptRecord)),
     fromRecords: (records: Records): BoardDoc => fromRecords(records),
     // (the record's versioned part replaced by `value`; what its records don't keep, the record's own: the law,
     // withValue(rec, toRecords(rec)) is rec but for the store's own fields)

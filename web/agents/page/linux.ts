@@ -12,7 +12,7 @@ import { linuxOrigin } from "../../workspace/linux-origin";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { messagePictures, type MessagePictures } from "../../workspace/message-pictures";
 import { modelPicture } from "../../workspace/model-picture";
-import { fileTools, FILE_TOOLS, missedNotice, whiteboardsHere, type FileToolsDeps } from "../om/file-tools";
+import { fileTools, FILE_TOOLS, missedNotice, type FileToolsDeps } from "../om/file-tools";
 import { PAGE_READ_MAX } from "../om/read-format";
 import { linuxCloudSide } from "./linux-cloud";
 import { frameRunSide, linuxGrant, RUN_NAMES, runArgs } from "./linux-grant";
@@ -49,8 +49,6 @@ import type { Thread } from "../../workspace/agent-chat/events";
 //     notebook_check, write and edit, in each place only as the person has it for the chat (may-use.ts: this browser's
 //     files unless they chose otherwise), never changed in /Cloud/ (Cloud's), only where the place keeps history, each
 //     change credited to the agent (S6) and made only on a revision it read;
-//   - whiteboard_read, whiteboard_add, whiteboard_change and whiteboard_delete under the same file permissions,
-//     with whiteboard_run on a copy;
 //   - the run verbs run_notebook, run_file and latex_build, on this browser's files, where those are open to the chat (a
 //     notebook run in the chat's pane, its outputs saved there; a script in the page's sandbox; a LaTeX build, nothing
 //     written); where they are only read, the notebook is run on a copy, and code changes no file;
@@ -88,7 +86,6 @@ function filesFor(c: FrameCall): FileToolsDeps {
     sees: true,
     // (notebook_check's code cells, run on a copy in a fresh interpreter, as an open model's are)
     runCells: runCellsHere,
-    whiteboards: whiteboardsHere,
   };
 }
 // (make: asked for at the call: this module may be run before open-models.ts, which comes to it by the sidebar)
