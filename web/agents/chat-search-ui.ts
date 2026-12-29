@@ -91,6 +91,8 @@ export interface FarHit { seq: number; entry: string; field: Field; key: string;
 export interface WholeChat {
   /** every field with a match, in the chat's order (`more`: there are more); null: it couldn't be searched */
   find(query: string, o: SearchOptions): Promise<{ hits: FarHit[]; more: boolean } | null>;
+  /** whether its host can be asked now */
+  there(): boolean;
   /** the last event before the part shown */
   at(): number;
   /** the part around an event, loaded and drawn if it isn't; false: it couldn't be (and that was said) */
@@ -262,27 +264,39 @@ export function mountFindBar(o: FindBarOptions): FindBar {
 
   // ---- a chat of which only a part is loaded
   type Far = { hits: FarHit[]; starts: number[]; total: number; more: boolean };
-  /** what the whole chat's search found, for a query (`got` undefined: not yet; null: it couldn't be searched) */
-  let far: { key: string; got?: Far | null; at?: number } | null = null, going = 0, lost = false;
+  /** what the whole chat's search found, for a query (`got` undefined: not yet; null: it couldn't be searched; then `up`:
+   *  whether its host was there, `tries`: how often it was asked again all the same) */
+  type Asked = { key: string; got?: Far | null; asking?: boolean; up?: boolean; tries: number };
+  let far: Asked | null = null, going = 0, lost = false;
   const askFar = (go: boolean) => {
     const w = query ? o.whole?.() : null, key = JSON.stringify([o.thread()?.id, query, opts]);
     if (!w) { far = null; return; }
-    // (one that couldn't be is tried again a while later, as the chat is drawn again)
-    const no = far?.key === key && far.got === null;
-    if (far?.key === key && !(no && Date.now() - far.at! > 3000)) return;
-    const mine: typeof far = (far = no ? { key, got: null, at: Date.now() } : { key });
+    if (far?.key === key) { if (go && far.got === null) ask(far, true); return; }
+    ask((far = { key, tries: 0 }), go);
+  };
+  const ask = (mine: Asked, go: boolean) => {
+    if (mine.asking) return;
+    mine.asking = true;
     // (a moment later: a person still typing asks once)
     setTimeout(async () => {
-      const r = far === mine ? await w.find(query, { ...opts }).catch(() => null) : null;
+      const r = far === mine ? await o.whole?.()?.find(query, { ...opts }).catch(() => null) : null;
+      mine.asking = false;
       if (far !== mine || bar.hidden) return;
       let total = 0;
-      mine.at = Date.now();
-      mine.got = r && { hits: r.hits, more: r.more, starts: r.hits.map((h) => (total += h.n) - h.n), total };
+      mine.got = r ? { hits: r.hits, more: r.more, starts: r.hits.map((h) => (total += h.n) - h.n), total } : null;
+      if (!r) { mine.up = !!o.whole?.()?.there(); later(mine); }
       label();
       // (none in the part shown: the first one below it, else the last above it, as in a chat that's all here)
       if (go && !hits.length && mine.got?.hits.length) { const at = o.whole?.()?.at() ?? 0, k = mine.got.hits.findIndex((h) => h.seq > at); void goFar(mine.got.hits.at(k)!, k < 0 ? -1 : 1); }
     }, 120);
   };
+  /** One that couldn't be: again once its host is back, or a few times if it's there. */
+  const later = (mine: Asked) => void setTimeout(() => {
+    if (far !== mine || bar.hidden || mine.got || mine.asking) return;
+    const was = mine.up;
+    mine.up = !!o.whole?.()?.there();
+    if (mine.up && (!was || mine.tries++ < 3)) ask(mine, false); else later(mine);
+  }, 1000);
   /** Which part of its message a hit is in, as a steer split it. */
   const pieceOf = (h: Hit): number => {
     const e = h.kind === "turn" && h.field === "text" ? o.thread()?.entries.find((x) => x.kind === "turn" && x.turn_id === h.entry) : undefined;
@@ -314,7 +328,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
       const { got } = far, k = got && idx >= 0 ? got.hits.findIndex((f) => isAt(f, hits[idx])) : -1;
       count.textContent = got === undefined ? "…" : !got ? (hits.length ? `${idx + 1} of ${hits.length} here` : "None here")
         : !got.total && !hits.length ? "No results" : `${k >= 0 ? `${got.starts[k] + hits[idx].nth + 1} of ` : ""}${Math.max(got.total, hits.length)}${got.more ? "+" : ""}${k >= 0 ? "" : " found"}`;
-      prevB.disabled = nextB.disabled = Math.max(hits.length, got?.total ?? 0) < 2;
+      // (the only one can be gone to while it isn't the one shown)
+      prevB.disabled = nextB.disabled = Math.max(hits.length, got?.total ?? 0) < (idx < 0 && got?.total ? 1 : 2);
       return;
     }
     count.textContent = !query ? "" : target?.exact ? "…" : !hits.length ? "No results" : idx < 0 ? `${total}${capped ? "+" : ""} found` : `${hits[idx].ord + 1} of ${total}${capped ? "+" : ""}`;
@@ -435,6 +450,8 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   };
   const step = (d: number) => {
     target = null; lost = false;
+    // (the whole chat couldn't be searched: once more, as the person asks)
+    if (far?.got === null) ask(far, true);
     const next = !hits.length ? far?.got?.hits.at(d > 0 ? 0 : -1) : idx + d < 0 || idx + d >= hits.length ? beyond(d) : null;
     going++;
     if (next) { void goFar(next, d); return; }

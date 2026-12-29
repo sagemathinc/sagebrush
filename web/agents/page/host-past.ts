@@ -58,6 +58,8 @@ export interface PastGlue {
   older(chat: string): boolean;
   /** …and why that doesn't go on now */
   lacks(chat: string): string | undefined;
+  /** whether its host is connected */
+  there(chat: string): boolean;
   /** …and as it is here */
   thread(chat: string): Thread | null;
   /** what was left out of an event, put there: null, or why not */
@@ -395,6 +397,7 @@ export function hostPast(g: PastGlue) {
     const v = shown() ?? (g.part(chat) || left() ? { chat } : null);
     if (!v) return null;
     return {
+      there: () => g.there(v.chat),
       at: () => (shown() ?? g.part(v.chat))?.from ?? 0,
       async find(query: string, o: SearchOptions) {
         const r = await g.call(v.chat, "chat.search", { conversation: v.chat, query, matchCase: !!o.matchCase, wholeWord: !!o.wholeWord }), a = r.result as { hits?: unknown; more?: unknown; reading?: unknown; unread?: unknown } | undefined;

@@ -175,5 +175,22 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   const told = await seen(cannot, 15000), lines = new Set();
   for (let i = 0; i < 40; i++) { lines.add(await ev(line)); await sleep(100); }
   ok("LO-off-up", told && lines.size === 1, "…and at the top, why what's before doesn't come", [...lines]);
+
+  // ---- its host back: both go on by themselves, in the same page
+  const first9 = (await answers())[0], again = () => K.host("lab box", { origins: [], port: H.transport.loopbackPort }), H2 = again();
+  let now = first9;
+  for (let i = 0; i < 90 && !(now < first9); i++) { await sleep(500); now = (await answers())[0]; }
+  ok("LO-back-up", now < first9 && now > 100 && !/Couldn't/.test((await ev(line)) ?? ""), "its host back, what's before comes by itself", { first9, now, line: await ev(line) });
+  H2.stop();
+  await until(`!document.querySelector("#threads .thost .conn.on")`, 10000);
+  await find("aardvark");
+  const off = await seen(`${found} === "None here"`, 8000);
+  again();
+  const counted = off && await seen(`${found} === "1 found"`, 45000), n10 = calls.filter(([m]) => m === "chat.search").length;
+  // (the arrow: the one there is isn't shown yet)
+  const arrow = await ev(`(() => { const b = document.querySelector('button[title="Next match (Enter)"]'), on = !b.disabled; b.click(); return [b.textContent, on]; })()`);
+  ok("LO-back-find", counted && arrow[1] && await seen(`${found} === "1 of 1" && ${marked} === "aardvark"`, 15000), "…and find, still open, looks in the whole chat, however soon that is", { off, counted, arrow, found: await ev(found) });
+  await sleep(2500);
+  ok("LO-back-once", calls.filter(([m]) => m === "chat.search").length === n10, "…and isn't asked again after that", calls.filter(([m]) => m === "chat.search").length - n10);
   VerbTable.prototype.call = call0;
 });

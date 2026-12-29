@@ -130,6 +130,7 @@ const past = hostPast({
   whole: (id) => endHere(id),
   part: (id) => hostOf(id)?.chats.part(id) ?? null,
   older: (id) => hostOf(id)?.chats.older === true,
+  there: (id) => !!hostOf(id)?.link.client,
   lacks(id) { const l = hostOf(id), p = l?.chats.problem(id); return !l ? undefined : !l.link.client ? `${l.record.name} can't be reached now` : p && shortOf(p); },
   thread: (id) => hostOf(id)?.chats.thread(id) ?? null,
   async earlier(id, bytes) {
