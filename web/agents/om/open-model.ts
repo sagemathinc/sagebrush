@@ -17,7 +17,7 @@
 //     not to remember it) and for their account alone (kept-for.ts), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
-import { capsOf, CREDIT_BUSY, CREDIT_LIMIT, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
+import { capsOf, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, userTextOf } from "./pi-harness";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
@@ -725,16 +725,18 @@ export function openModels(d: OMDeps) {
           }
         }
         if (r.stop === "error") {
-          const m0 = r.errors.at(-1)?.replace(/^turn \d+: /, "") ?? "the model didn't answer", credit = [CREDIT_LIMIT, NO_CREDITS].find((w) => m0.includes(w));
+          const m0 = r.errors.at(-1)?.replace(/^turn \d+: /, "") ?? "the model didn't answer";
+          // (told by the request itself, for OpenRouter's alone: no other provider's error is one of its credit)
+          const or = m.provider === "openrouter", said = or ? m0.indexOf(CREDIT_SAID) : -1, credit = !or ? undefined : m0.includes(CREDIT_LIMIT) ? { code: "credit_limit", message: CREDIT_LIMIT } : m0.includes(NO_CREDITS) ? { code: "no_credits", message: NO_CREDITS } : said >= 0 ? { code: "credit", message: m0.slice(said) } : undefined, busy = or && m0.includes(CREDIT_BUSY);
           // (what was known of the key's credit is past: asked again)
-          if (credit || m0.includes(CREDIT_BUSY)) forgetCredit(keyFor("openrouter"));
-          if (m0.includes(CREDIT_BUSY)) {
+          if (credit || busy) forgetCredit(keyFor("openrouter"));
+          if (busy) {
             const did = r.session.slice(0, r.session.findLastIndex((x) => (x as { stopReason?: string }).stopReason !== "error") + 1);
             if ((did.at(-1) as { role?: string } | undefined)?.role === "toolResult") keep({ ...r, session: did }, true);
             return finish("error", { code: "credit_busy", message: `${CREDIT_BUSY}. Retry in a moment, or add credits on OpenRouter` });
           }
           // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
-          return finish("error", credit ? { code: "credit_limit", message: credit } : m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: "model", message: m0 });
+          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: "model", message: m0 }));
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";

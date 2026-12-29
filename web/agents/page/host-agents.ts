@@ -1374,7 +1374,8 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
     if (l.forgotten.signal.aborted) return;
     const added = got && "id" in got ? got.id : undefined;
     if (added) await openOn(l);
-    settings(id, added ? { ...c, model: added } : c, got && "no" in got ? got.no : "", added ? {} : may);
+    // (another key: what was ticked or cleared of that model and isn't saved is as it was)
+    settings(id, added ? { ...c, model: added } : c, got && "no" in got ? got.no : "", added && added !== other?.id ? {} : may);
   };
   draw();
   // (what the host says of it by itself, too)

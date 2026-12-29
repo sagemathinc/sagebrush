@@ -179,7 +179,7 @@ try {
   // ---- a key out of credit: said plainly
   await say("CREDIT check", `document.querySelector('#stop').hidden && /credit/i.test(document.getElementById('log').innerText.split('CREDIT check').at(-1))`);
   ok("OM-credit", /This key.s credit limit is used up on OpenRouter\. This isn.t your account.s balance/.test((await logText()).split("CREDIT check").at(-1)), "a key whose credit is used up: said in plain words", (await logText()).slice(-300));
-  ok("OM-credit-link", await ev(`(() => { const a = [...document.querySelectorAll('#log .turn')].at(-1).querySelectorAll('a.credit-link'); return a.length > 0 && [...a].every((x) => /^https:\\/\\/openrouter\\.ai\\/settings\\/(credits|keys)$/.test(x.href) && x.target === "_blank" && x.rel.includes("noopener") && x.getClientRects().length > 0); })()`), "…and the page of OpenRouter's that helps is a click away", await ev(`[...document.querySelectorAll('#log .turn')].at(-1).innerHTML.slice(-600)`));
+  ok("OM-credit-link", await ev(`(() => { const a = [...document.querySelectorAll('#log .turn')].at(-1).querySelectorAll('a.credit-link'); return a.length === 1 && [...a].every((x) => x.href === "https://openrouter.ai/settings/keys" && x.target === "_blank" && x.rel.includes("noopener") && x.getClientRects().length > 0); })()`), "…and the page of OpenRouter's that helps is a click away", await ev(`[...document.querySelectorAll('#log .turn')].at(-1).innerHTML.slice(-600)`));
 
   // ---- a reload: the chat's model kept; its next turn given the conversation
   await open("", null);

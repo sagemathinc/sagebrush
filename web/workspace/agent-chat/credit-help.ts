@@ -4,23 +4,21 @@
 /** The account's balance, and its keys with their limits. Always these two, never an address out of a message. */
 export const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits", OPENROUTER_KEYS = "https://openrouter.ai/settings/keys";
 
-/** Which of the two helps with this error, if any: by its code, by our own words for it, and (a host from before those) by
- *  OpenRouter's. It can't be told which: both. */
-export function creditHelp(e: { code?: string; message?: string } | undefined, agent = ""): ("credits" | "keys")[] {
-  if (!e || /^(Claude|Codex)/.test(agent)) return [];
-  const m = String(e.message ?? "");
-  if (e.code === "no_credits" || e.code === "credit_busy") return ["credits"];
-  const keys = /openrouter\.ai\/settings\/keys|key's (own )?credit limit is used up/i.test(m), credits = /openrouter\.ai\/settings\/credits|OpenRouter account is out of credits|exceed your available credits/i.test(m);
-  if (keys !== credits) return [keys ? "keys" : "credits"];
-  return keys || e.code === "credit_limit" || /but can only afford \d/i.test(m) ? ["credits", "keys"] : [];
+/** Which of the two helps with this error, if any. By its code alone, which whoever made the request gives it, and only for one
+ *  that went to OpenRouter: another provider's error may say the very same words. "credit": OpenRouter didn't say which, so both.
+ *  (A host from before "no_credits" has one code for the key and the account, and its own words for each: they may be a guess.) */
+export function creditHelp(e: { code?: string; message?: string } | undefined): ("credits" | "keys")[] {
+  if (e?.code === "no_credits" || e?.code === "credit_busy") return ["credits"];
+  if (e?.code === "credit") return ["credits", "keys"];
+  return e?.code !== "credit_limit" ? [] : /^This key's (own )?credit limit is used up/.test(e.message ?? "") ? ["keys"] : ["credits", "keys"];
 }
 /** Such an error in words that say which of the two it is, and that it isn't the other (William, Dec 28: OpenRouter's own
- *  were read as the key's limit). It can't be told, or it's another error: "". */
-export function creditWords(e: { code?: string; message?: string } | undefined, agent = ""): string {
-  const [one, other] = creditHelp(e, agent);
+ *  were read as the key's limit). It can't be told, or it's another error: "" (its own words are shown). */
+export function creditWords(e: { code?: string; message?: string } | undefined): string {
+  const [one, other] = creditHelp(e);
   if (!one || other) return "";
   if (one === "keys") return "This key's credit limit is used up on OpenRouter. This isn't your account's balance.";
-  return e!.code === "credit_busy" || /in.?flight/i.test(e!.message ?? "") ? "Your OpenRouter account is low on credits: they don't cover this request together with those still running. This isn't the key's limit." : "Your OpenRouter account is low on credits. This isn't the key's limit.";
+  return e!.code === "credit_busy" ? "Your OpenRouter account is low on credits: they don't cover this request together with those still running." : "Your OpenRouter account is low on credits. This isn't the key's limit.";
 }
 const link = (href: string, words: string) => `<a class="credit-link" href="${href}" target="_blank" rel="noopener noreferrer">${words}</a>`;
 export const creditLinks = (which: ("credits" | "keys")[]): string => which.map((w) => (w === "credits" ? link(OPENROUTER_CREDITS, "Add credits") : link(OPENROUTER_KEYS, "Raise the key's limit"))).join(" ");

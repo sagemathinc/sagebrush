@@ -20,7 +20,7 @@ import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamF
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
-import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CreditError, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
+import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
  *  request's failure in our words (the fetch below says it; Pi's own message would be the SDK's "Connection error."). */
@@ -149,8 +149,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(all)?.[1])) : 0;
       const thinks = /"reasoning":\{[^}]*(?:"effort":"(?!none")|"enabled":true)/.test(body ?? "");
       if (afford >= (thinks ? 500 : 100) && afford < room() && credits++ < 4) { setRoom(afford); continue; }
-      if (isOR && (r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit|openrouter\.ai\/settings\/keys/i.test(msg)))) fail(new CreditError(CREDIT_LIMIT));
-      if (isOR && r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new CreditError(NO_CREDITS));
+      const spent = isOR ? creditOf(r.status, src, msg, (raw ?? null) !== null || !!j?.error?.metadata?.provider_name) : null;
+      if (spent) fail(new CreditError(spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : CREDIT_SAID + msg));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // (a longer reply than it can give, by itself or with what it was sent: asked for less, and less again)
       const next = ROOMS.find((n) => n < room());

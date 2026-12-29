@@ -613,18 +613,23 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const was = t.error, agent = t.agent, C = "https://openrouter.ai/settings/credits", K = "https://openrouter.ai/settings/keys";
     const hrefs = (code, message, over, who = agent) => { t.error = { code, message }; t.agent = who; const h = next(over); return [...h.matchAll(/<a class="credit-link" href="([^"]*)" target="_blank" rel="noopener noreferrer">/g)].map((m) => m[1]).join(" "); };
     const rows = [
-      ["credit_limit", "This key's credit limit is used up: raise it on OpenRouter, or add a new key", K], ["credit_limit", "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key", C],
-      ["no_credits", "x", C], ["credit_busy", "x", C], ["credit_limit", "Your OpenRouter key is out of credit.", `${C} ${K}`],
-      ["model", "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 1144. To increase, visit https://openrouter.ai/settings/credits and add more credits", C],
-      ["model", "…but can only afford 1144. To increase, visit https://openrouter.ai/settings/keys/abc?x=\"> and raise the limit", K], ["model", "You requested up to 32000 tokens, but can only afford 1144.", `${C} ${K}`],
-      ["model", "Kimi K3.1 Pro's provider failed: This request would exceed your available credits given your current in-flight requests. HTTP 402.", C], ["model", "The model is overloaded", ""], ["model", "Insufficient credits", ""],
+      ["credit_limit", "This key's credit limit is used up: raise it on OpenRouter, or add a new key", K], ["no_credits", "x", C], ["credit_busy", "x", C],
+      ["credit", "OpenRouter says: This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12.", `${C} ${K}`],
+      // (a host's program from before those codes: its words for the key's limit; for the account's credits they may be a guess)
       ["credit_limit", "This key's own credit limit is used up. Your OpenRouter account may still have credit: raise the key's limit there, or use another key", K],
-    ], got = rows.map(([c, m]) => hrefs(c, m, {}, "Open model"));
-    check(got.every((x, i) => x === rows[i][2]), "a credit error links to the page of OpenRouter's that helps: the balance, the key's limit, or both; no other error does", got.map((x, i) => [rows[i][1].slice(0, 60), x, rows[i][2]]).filter(([, a, b]) => a !== b));
-    check(hrefs("credit_busy", "x", { retryable: () => null }) === C && !hrefs("model", "exceed your available credits", {}, "Claude") && !hrefs("model", "exceed your available credits", {}, "Codex"), "…without Retry too; never for Claude or Codex");
-    const words = (code, message) => { hrefs(code, message, {}, "Open model"); return next().match(/<div class="turn-error">([^<]*)/)[1].replace(/&#39;|&#x27;/g, "'"); }, balance = "Your OpenRouter account is low on credits. This isn't the key's limit.";
+      ["credit_limit", "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key", `${C} ${K}`], ["credit_limit", "Your OpenRouter key is out of credit.", `${C} ${K}`],
+      // (another provider's error, whatever it says)
+      ["model", "This request would exceed your available credits.", ""], ["open_model", "Insufficient credits on your plan", ""], ["model", "You can only afford 1144. To increase, visit https://openrouter.ai/settings/credits", ""],
+      ["model", "This key's credit limit is used up: raise it on OpenRouter, or add a new key", ""], ["model", "The model is overloaded", ""],
+    ];
+    for (const who of ["Open model", "Claude Opus 5.6 · OpenRouter in browser", "Codex Mini · OpenRouter in browser"]) {
+      const got = rows.map(([c, m]) => hrefs(c, m, {}, who));
+      check(got.every((x, i) => x === rows[i][2]), `a credit error links to the page of OpenRouter's that helps, by its code: the balance, the key's limit, or both; no other error does, whatever it says (${who})`, got.map((x, i) => [rows[i][1].slice(0, 60), x, rows[i][2]]).filter(([, a, b]) => a !== b));
+    }
+    check(hrefs("credit_busy", "x", { retryable: () => null }) === C, "…without Retry too");
+    const words = (code, message) => { hrefs(code, message, {}, "Open model"); return next().match(/<div class="turn-error">([^<]*)/)[1].replace(/&#39;|&#x27;/g, "'"); };
     const told = rows.map(([c, m]) => words(c, m));
-    check([1, 2, 5].every((i) => told[i] === balance) && [0, 6, 11].every((i) => told[i] === "This key's credit limit is used up on OpenRouter. This isn't your account's balance.") && [3, 8].every((i) => /^Your OpenRouter account is low on credits: .*still running\. This isn't the key's limit\.$/.test(told[i])) && told[4] === rows[4][1] && told[7].endsWith(rows[7][1]) && told[10] === "Error: Insufficient credits", "…and says which it is, and that it isn't the other, for an older host's words too; its own words where that can't be told", told);
+    check(told[1] === "Your OpenRouter account is low on credits. This isn't the key's limit." && [0, 4].every((i) => told[i] === "This key's credit limit is used up on OpenRouter. This isn't your account's balance.") && /^Your OpenRouter account is low on credits: .*still running\.$/.test(told[2]) && [3, 5, 6].every((i) => told[i] === rows[i][1]) && [7, 8, 9, 10, 11].every((i) => told[i] === `Error: ${rows[i][1]}`), "…and says which it is, and that it isn't the other; its own words where that can't be told, and every other error's", told);
     t.retried = true; check(hrefs("no_credits", "x") === C, "…nor lost once tried again"); delete t.retried;
     t.error = was; t.agent = agent; check(!/credit-link/.test(turnNode(th, t, hooks).innerHTML), "classic: no such link");
   }

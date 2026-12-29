@@ -59,7 +59,7 @@ function style() {
   .om-key-saved, .om-key-confirm { font-size: 13px; color: var(--muted, #666); gap: 6px 8px; }
   .om-key-saved .om-key-state { margin-right: auto; }
   .om-row.om-key-before { flex-wrap: nowrap; margin-bottom: 8px; font-size: 13px; } .om-key-before > button { flex: none; }
-  .om-host-keys { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .om-host-keys { display: flex; flex-direction: column; gap: 6px; font-size: 13px; } .om-host-lines { display: flex; flex-direction: column; gap: 6px; max-height: 25vh; overflow-y: auto; }
   .om-host-key { display: flex; gap: 6px; align-items: baseline; } .om-host-key small { color: var(--muted, #666); }
   .om-host-acts { gap: 6px 12px; } .om-dlg a.om-manage { color: inherit; font-size: 13px; }
   .om-key-confirm > span { margin-right: auto; color: var(--ink, #111); }
@@ -178,7 +178,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     const close = (v: OpenModel | null) => { off(); left?.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
     left?.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = to?.other ? [["openrouter", "OpenRouter"]] : [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -213,7 +213,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     };
     box.append(el("h2", { textContent: to?.other ? `Another key for ${now?.name || now?.model} on ${toHost}` : toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
       el("p", { className: "om-sub", textContent: toHost ? `${toHost} runs it. Your key goes there and stays there.` : "Runs in this tab. Your key stays in this browser." }),
-      tabBar, pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
+      ...(tabs.length > 1 ? [tabBar] : []), pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);
     dlg.onpointerdown = (e) => { if (e.target === dlg) close(null); };
     dlg.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } });
@@ -238,12 +238,12 @@ const manage = () => el("a", { href: OPENROUTER_KEYS, target: "_blank", rel: "no
 /** The keys a host has for OpenRouter, in place of the empty field: each in one line, with what's left on it asked for now.
  *  The field comes for another one; a host whose keys a new model can't use needs it again, which is said. */
 function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
-  let use = to.other || !to.lends ? null : keys[0].id;
+  let use = to.other || !to.lends ? null : keys[0].id, last = keys[0].id;
   const many = keys.length > 1, group = `om-host-key-${Math.random().toString(36).slice(2)}`;
   const lines = keys.map((k) => {
     const words = el("span"), radio = many && to.lends && !to.other ? el("input", { type: "radio", name: group, checked: k.id === use }) : null;
     const say = (i: KeyFacts | null | undefined, asked?: Asked) => { words.textContent = keyLine(k.key, to.host, i, asked); };
-    if (radio) radio.onchange = () => { use = k.id; };
+    if (radio) radio.onchange = () => { use = last = k.id; };
     if (to.ask) { say(k.info, { is: "asking" }); void to.ask(k.id).then((i) => say(i ?? k.info, askedNow(k.info, i)), () => say(k.info, { is: "failed" })); } else say(k.info);
     return el("label", { className: "om-host-key" }, radio, el("span", {}, words, many ? el("small", { textContent: ` for ${k.models.join(", ")}` }) : null));
   });
@@ -253,8 +253,8 @@ function hostKeys(to: ToHost, keys: HostKey[], key: Key) {
     other.textContent = use === null ? "Use the one that's there" : "Use another key";
     for (const r of row.querySelectorAll<HTMLInputElement>("input")) { r.disabled = use === null; r.checked = !r.disabled && lines.indexOf(r.closest("label")!) === keys.findIndex((k) => k.id === use); }
   };
-  other.onclick = () => { use = use === null ? keys[0].id : null; key.input.value = ""; draw(); if (use === null) key.input.focus(); };
-  const row = el("div", { className: "om-host-keys" }, ...lines, el("div", { className: "om-row om-host-acts" }, manage(), other),
+  other.onclick = () => { use = use === null ? last : null; key.input.value = ""; draw(); if (use === null) key.input.focus(); };
+  const row = el("div", { className: "om-host-keys" }, el("div", { className: "om-host-lines" }, ...lines), el("div", { className: "om-row om-host-acts" }, manage(), other),
     to.lends || to.other ? null : el("p", { className: "om-note om-key-again", textContent: `To add another model, ${to.host} needs the key again, or a new one.` }));
   draw();
   return { row, /** the model whose key there is used; null: the one typed */ using: () => use };
@@ -485,7 +485,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     const pickWith = (allow: "chat" | "model" | null) => setPick(() => {
       if (!key.ok()) return null;
       // (one that host has already keeps its key; a new one uses one that's there, or the one typed)
-      const lent = there?.using() ?? null, keeps = !!to && !to.lends && !to.other && !!to.has?.includes(m.id);
+      const lent = there?.using() ?? null, keeps = !!to && !to.lends && !!to.has?.includes(m.id);
       if (!key.value() && !lent && !keeps) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
       // (Free only: a model that isn't priced at nothing is never given (its prices unknown, or not free))
       if (freeOnly.checked && !zeroPriced(m)) return null;
@@ -564,6 +564,13 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     }
     fill();
   };
+  // (another key for a model that host has: the field and no list, for it's that model and no other)
+  if (to?.other && now) {
+    pane.replaceChildren(...(there ? [there.row] : []), key.row);
+    setPick(() => { if (!key.ok()) return null; if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter the other key first"; return null; } return { ...now, _key: key.value() }; }, "");
+    setTimeout(() => key.input.focus(), 0);
+    return key;
+  }
   const base = openRouterBase();
   (cat && catFor === base ? Promise.resolve(cat) : catalogue(base).then((c) => { cat = c; catFor = base; return cat; }))
     .then(() => {

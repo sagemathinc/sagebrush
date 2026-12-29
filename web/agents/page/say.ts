@@ -60,7 +60,7 @@ function drawn(thread: Thread) {
       if (!quiet && !asked.has(k)) say(stop(`${agent} asks: ${a.title}`));
     }
     if (quiet || runs || e.left || !now) return;
-    say(e.error ? stop(creditWords(e.error, agent) || errorLine(e.error.code, e.error.message, true)) : e.outcome === "error" ? `${agent}: this turn ended with an error.` : e.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
+    say(e.error ? stop(creditWords(e.error) || errorLine(e.error.code, e.error.message, true)) : e.outcome === "error" ? `${agent}: this turn ended with an error.` : e.outcome === "interrupted" ? `${agent} stopped.` : `${agent} answered.`);
   });
 }
 // (all of the chat, not what is drawn: a part far back is given to this one turn by turn, as it is read)

@@ -12,7 +12,7 @@ import { type Asked, type KeyFacts, keyLine, OPENROUTER_KEYS } from "../../works
 export type HostModel = {
   id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; key: string | null;
   web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[]; allowCollection?: boolean;
-  keyInfo?: KeyFacts | null;
+  keyInfo?: KeyFacts | null; keyAs?: string;
 };
 /** `keyOf`: a new model there can use the key of one it has. */
 export type OpenModels = { models: HostModel[]; strict: boolean; keyOf?: boolean };
@@ -26,25 +26,29 @@ export async function readModels(call: Call, fresh?: string): Promise<OpenModels
   const r = await call("models.list", fresh ? { fresh } : {}), v = r.result as Partial<OpenModels> | undefined;
   return r.error?.code === -32601 ? null : v && Array.isArray(v.models) ? { models: v.models, strict: v.strict === true, ...(v.keyOf === true ? { keyOf: true } : {}) } : undefined;
 }
-/** The keys a host has for OpenRouter's models, each with those that use it: told apart as they're shown. */
+/** Which key a model has: as its host says (`keyAs`); one from before that, by all it shows of it, so that none is left out. */
+const keyIs = (m: HostModel) => m.keyAs ?? JSON.stringify([m.key, m.keyInfo?.label, m.keyInfo?.limit, m.keyInfo?.remaining, m.keyInfo?.expires]);
+/** The keys a host has for OpenRouter's models, each with those that use it. */
 function keysOf(open: OpenModels | null | undefined) {
-  const by = new Map<string, { id: string; key: string; models: string[]; info?: KeyFacts | null }>();
+  const by = new Map<string, { id: string; key: string; models: string[]; ids: string[]; info?: KeyFacts | null }>();
   for (const m of open?.models ?? []) {
     if (m.provider !== "openrouter" || !m.key) continue;
-    const k = by.get(m.key), i = m.keyInfo;
-    if (!k) by.set(m.key, { id: m.id, key: m.key, models: [m.name], info: i });
-    else { k.models.push(m.name); if (i && (i.at ?? 0) > (k.info?.at ?? 0)) k.id = m.id, k.info = i; }
+    const is = keyIs(m), k = by.get(is), i = m.keyInfo;
+    if (!k) by.set(is, { id: m.id, key: m.key, models: [m.name], ids: [m.id], info: i });
+    else { k.models.push(m.name); k.ids.push(m.id); if (i && (i.at ?? 0) > (k.info?.at ?? 0)) k.id = m.id, k.info = i; }
   }
   return [...by.values()];
 }
 /** Another one, chosen by the person: its id there, or why not (`no`); null: none was chosen. `gone`: the host was
  *  forgotten meanwhile. `open`: those it has, whose keys are shown. `other`: another key for that one instead. */
 export async function addModel(call: Call, host: string, gone: AbortSignal, open?: OpenModels | null, other?: HostModel): Promise<{ id: string } | { no: string } | null> {
-  const keys = keysOf(open).filter((k) => !other || k.key === other.key), has = (open?.models ?? []).filter((m) => m.provider === "openrouter").map((m) => m.model);
+  const keys = keysOf(open).filter((k) => !other || k.ids.includes(other.id)), has = (open?.models ?? []).filter((m) => m.provider === "openrouter").map((m) => m.model);
   const ask = async (id: string) => { const l = await readModels(call, id), m = l?.models.find((x) => x.id === id); return m ? m.keyInfo ?? null : undefined; };
   const m = await pickForHost({ host, gone, has, keys, ask, lends: open?.keyOf === true, ...(other ? { other: true } : {}) }, other ? { provider: "openrouter", model: other.model, name: other.name } : null);
   if (!m || gone.aborted) return null;
-  const r = await call("models.add", { provider: m.provider, model: m.model, name: m.name, ...(m.base ? { base: m.base } : {}), ...(m._key ? { key: m._key } : m._keyOf ? { keyOf: m._keyOf } : {}), ...(m.allowCollection ? { allowCollection: true } : {}) });
+  // (another key: for that model, and nothing else of it is another)
+  if (other && !m._key) return null;
+  const r = await call("models.add", other ? { provider: "openrouter", model: other.model, name: other.name, key: m._key } : { provider: m.provider, model: m.model, name: m.name, ...(m.base ? { base: m.base } : {}), ...(m._key ? { key: m._key } : m._keyOf ? { keyOf: m._keyOf } : {}), ...(m.allowCollection ? { allowCollection: true } : {}) });
   const id = (r.result as { model?: { id?: string } } | undefined)?.model?.id;
   return id ? { id } : { no: r.error ? `Not added: ${why(r, host)}` : why(r, host) };
 }
