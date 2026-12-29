@@ -52,7 +52,7 @@ addEventListener("message", (e) => { const p = e.ports[0]; if (!p) return; p.pos
   const says = (text, short, on) => { p.postMessage({ show: { on } }); p.postMessage({ status: { text, frac: null, short } }); };
   p.onmessage = ({ data: { turn: t, steer: s, leave, terminal } }) => {
     // (its terminal asked for: a sign-in that was open as the page was loaded again is open there again, if the test says so)
-    if (terminal) return void fetch("/reopen").then((r) => r.json()).then((to) => { if (to) { const [whose, then = whose] = [].concat(to), done = () => says(then + " is signed in", then + " 1.0 · signed in", false); if (!whose) return done(); says("Sign in to " + whose, whose + ": sign in", true); fetch("/signed").then(done); } });
+    if (terminal) return void fetch("/reopen").then((r) => r.json()).then((to) => { if (to === "none") return void p.postMessage({ show: { on: false } }); if (to) { const [whose, then = whose] = [].concat(to), done = () => says(then + " is signed in", then + " 1.0 · signed in", false); if (!whose) return done(); says("Sign in to " + whose, whose + ": sign in", true); fetch("/signed").then(done); } });
     // (asked to leave: once the test lets it, with the test's answer)
     if (leave) return void fetch("/leave").then((r) => r.json()).then((ok) => p.postMessage({ left: { ok } }), () => {});
     // (what it was given is told to this test first: the page takes the frame away as it hears "off", its requests too)
@@ -786,6 +786,8 @@ try {
     const mark = () => ev(`sessionStorage.getItem("lp-sign-in-open")`), back = async (reopen) => { site.reopen = reopen; await ev(`(sessionStorage.setItem("lp-sign-in-open", "1"), true)`); await open(PROD); };
     await back(["", "Claude Code"]);
     ok("LO-phone-already", await until(`/Signed in to Claude Code\\. Press Retry/.test(document.body.innerText)`, 8000) && await mark() === null, "the page loaded again with the sign-in done already: said once, and nothing is left that opens it another time", await mark());
+    await back("none");
+    ok("LO-phone-none", await until(`sessionStorage.getItem("lp-sign-in-open") === null && document.getElementById("host-term").hidden`, 8000), "...no sign-in there to go on with: nothing is left that opens it another time, and the terminal goes", await mark());
     await back(["Claude Code", "Codex"]);
     await until(`/Codex 1\\.0/.test(document.getElementById("lp-term-btn")?.title ?? "")`, 8000); await sleep(300);
     ok("LO-phone-other", await ev(`/Codex 1\\.0/.test(document.getElementById("lp-term-btn").title) && !/Signed in to Claude Code/.test(document.body.innerText)`), "...Codex signed in instead: Claude Code isn't said to be", await ev(`document.getElementById("lp-term-btn").title`));

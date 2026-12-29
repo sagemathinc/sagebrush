@@ -247,6 +247,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   (document.getElementById("who") ?? document.body).after(termBtn);
   /** The frame shows its terminal (a sign-in), or is done with it: what the person opened stays open. */
   const show = (on: boolean) => {
+    // (no sign-in is open there then, nor one to go on with)
+    if (!on) signInOpen("");
     if (!tab) return;
     if (on) { if (!tab.shown) unasked = true; tab.show(false); } else if (!dressed || unasked || !tab.shown) { unasked = false; tab.hide(); }
     drawMemory();
