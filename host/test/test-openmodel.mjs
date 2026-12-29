@@ -767,6 +767,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(st?.name === "Searched the web" && /2 searches/.test(st.summary) && /python\.org/.test(fin?.body ?? "") && fin?.cost_usd === 0.001, "web search: a 'Searched the web' step with its pages and cost", { st, fin });
   const used = events(L).findLast((e) => e.type === "turn_usage");
   ok(used?.models?.[0]?.cost_usd === 0.001, "the turn's own cost: what OpenRouter says it charged, though it doesn't say whose key it was", used);
+  ok(used?.models?.[0]?.searches === 2 && used.models[0].est_usd === undefined, "the meter counts the two searches once, both covered by the reported charge", used);
   H.models.set(m.id, { web: false });
   H.chats.send(id, { id: "w2", text: "again" });
   ok(await until(() => finished(L).length === 2), "(a turn with web search off)");
@@ -1010,6 +1011,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(c.L).length === 1), "(4b)");
   const after4 = seen.at(-1).body;
   ok(st4 === "delivered" && textOf(after4.messages.at(-1)?.content).includes("Use centimeters.") && !after4.tools.some((t) => t.type === "openrouter:web_search"), "(3)(4) a steer delivered as the turn ends reaches the model, and the turn's 5 searches aren't offered again", { st4, tools: after4.tools?.map((t) => t.type) });
+  const steeredUse = events(c.L).findLast((e) => e.type === "turn_usage");
+  ok(steeredUse?.models?.[0]?.searches === 5, "a continuation without the search tool never counts the first request's searches again", steeredUse);
   // (an answer sent while the model is mid-reply: the rest of that reply isn't the model reading it. Stopped then, the
   //  question is open again and the dismissal still to tell; left to go on, the model has both)
   for (const stop of [true, false]) {

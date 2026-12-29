@@ -9,7 +9,9 @@
 //                                     extra or key; "": not known. chats: the most used, at most 200, `gone` if it was
 //                                     removed, with spent, the part of its usd that was charged by the token (an open
 //                                     model's, a key's, extra usage), and guess, the part of that which is an estimate
-//                                     (split: they're said); more: how many others. first: when the first turn of all was. reading:
+//                                     (split: they're said). byPayment adds apart (payment unknown), paidNone and
+//                                     apartNone (unpriced tokens), and unpriced OpenRouter counts by model, so a page
+//                                     with the public list can estimate them. missingSearches have no known rate. more: how many others. first: when the first turn of all was. reading:
 //                                     {done, total}, while the logs are still being read. unread: conversations whose
 //                                     log couldn't be read, so not all they used is in this)
 //   usage.rows {from, to, tz, at?} -> {rows: [{day, chat, agent, model, src, paid, ...}], next}   (the same whole, 2,000

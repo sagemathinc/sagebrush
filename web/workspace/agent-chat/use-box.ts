@@ -2,7 +2,7 @@
 // its time, and what it cost: what was paid, and what a subscription's part would cost through the provider's API. From the turn's own record (usage.ts); what isn't known isn't
 // in it. HTML from fixed words, numbers, and the record's checked names, escaped.
 import type { Turn } from "./events";
-import { costOf, isCharged, openPriceOf, turnCost } from "./prices";
+import { costOf, isCharged, missingSearchPrice, openPriceOf, turnCost } from "./prices";
 import { modelsOf, paidOf, tokensOf, type ModelUse } from "./usage";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -28,6 +28,10 @@ export function costOfTurn(turn: Turn): { rows: [string, string][]; words: strin
   const say = (label: string, c: { usd?: number; unknown: string[] }, sure = false) => { if (c.usd !== undefined) rows.push([label, `${sure ? "" : c.unknown.length ? "at least " : "about "}${usdWords(c.usd)}`]); };
   if (open.length) {
     const c = turnCost(open), said = open.every((m) => m.cost_usd !== undefined), who = open.every((m) => m.from === "openrouter") ? "OpenRouter" : "its provider";
+    if (open.some(missingSearchPrice)) {
+      c.unknown.push("search");
+      words.push("No price known for web searches");
+    }
     say("Paid", c, said);
     const day = open.map((m) => (m.cost_usd === undefined ? m.prices ?? openPriceOf(m.model)?.at : undefined)).find(Boolean);
     if (c.usd !== undefined) words.push(said ? `What ${who} charged` : `An estimate: ${who} didn't say what it charged, so it's by its prices${day ? ` of ${dayWords(day)}` : ""}`);

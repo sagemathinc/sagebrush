@@ -44,7 +44,7 @@ import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "
 import { messageKey } from "../../workspace/agent-chat/preface";
 import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
-import { atOpenPrice, keepOpenPrices, openPriceOf, type OpenPrice } from "../../workspace/agent-chat/prices";
+import { estimatedOpen, keepOpenPrices, openPriceOf, type OpenPrice } from "../../workspace/agent-chat/prices";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { allowTraining, everyKey, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
@@ -747,7 +747,12 @@ export function openModels(d: OMDeps) {
       used = () => {
         tidyStreamed();
         // (what OpenRouter didn't say the cost of: an estimate by its prices, kept with the turn as they are now)
-        const est = (x: ModelUse): ModelUse => { const p = x.cost_usd !== undefined || x.from !== "openrouter" ? undefined : x.model === m.model && m.price ? m.price : openPriceOf(x.model); return p ? { ...x, est_usd: atOpenPrice(x, p), prices: p.at } : x; };
+        const est = (x: ModelUse): ModelUse => {
+          if (x.cost_usd !== undefined || x.from !== "openrouter") return x;
+          const today = new Date().toISOString().slice(0, 10);
+          const p = x.model === m.model && m.price?.at === today ? m.price : openPriceOf(x.model);
+          return p?.at === today ? estimatedOpen(x, p) : { ...x, prices: today };
+        };
         const e = usageEvent(sum.list().map(est), { duration_ms: Date.now() - began }), cost = sum.list().reduce((n: number, x: ModelUse) => n + (x.cost_usd ?? 0), 0);
         if (e) emit({ ...e, type: "turn_usage", usage: { ...e.usage, ...(cost ? { cost_usd: cost } : {}), ...speeds() } });
       };
@@ -765,7 +770,14 @@ export function openModels(d: OMDeps) {
           const id = m.model;
           void knownCatalogue().then((list) => {
             const price = list.find((x) => x.id === id)?.price;
-            if (price && m.model === id) m.price = price;
+            if (!price || d.thread(chat) !== t || whoseNow() !== by()) return;
+            if (m.model === id) m.price = price;
+            // The answer can finish before the public list arrives. Update only that turn, without replaying it.
+            const turn = ended && me ? t.entries.find((e): e is Turn => e.kind === "turn" && e.turn_id === me) : undefined;
+            if (turn?.models) {
+              turn.models = turn.models.map((x) => x.from === "openrouter" && x.model === id && x.cost_usd === undefined && x.est_usd === undefined ? estimatedOpen(x, price) : x);
+              d.save();
+            }
           }, () => {});
         }
         let r = await run(text, own, mine.pictures);
@@ -980,15 +992,15 @@ export async function catalogue(base = openRouterBase(), signal?: AbortSignal): 
 /** A catalogue row's prices, a million tokens (-1 there: none that's fixed). */
 const priceIn = (m: any, at: string): { price?: OpenPrice; perPicture?: number } => {
   const of = (x: unknown) => { const n = Number(x); return x === undefined || x === null || x === "" || !Number.isFinite(n) || n < 0 ? undefined : Math.round(n * 1e12) / 1e6; };
-  const p = m.pricing ?? {}, i = of(p.prompt), o = of(p.completion), read = of(p.input_cache_read), write = of(p.input_cache_write);
+  const p = m.pricing ?? {}, i = of(p.prompt), o = of(p.completion), read = of(p.input_cache_read), write = of(p.input_cache_write), search = of(p.web_search);
   const image = Number(p.image), picture = Number.isFinite(image) && image > 0 ? { perPicture: image } : {};
-  return i === undefined || o === undefined ? picture : { ...picture, price: { in: i, out: o, ...picture, ...(read !== undefined ? { read } : {}), ...(write !== undefined ? { write } : {}), at } };
+  return i === undefined || o === undefined ? picture : { ...picture, price: { in: i, out: o, ...picture, ...(read !== undefined ? { read } : {}), ...(write !== undefined ? { write } : {}), ...(search !== undefined ? { search: search / 1e6 } : {}), at } };
 };
 /** The catalogue as last read in this page (an hour at most), its base with it. */
 let known: { base: string; at: number; list: Promise<CatModel[]> } | null = null;
 const HOUR = 3_600_000;
 export function knownCatalogue(base = openRouterBase()): Promise<CatModel[]> {
-  if (!known || known.base !== base || Date.now() - known.at > HOUR) { const k = { base, at: Date.now(), list: catalogue(base) }; known = k; k.list.catch(() => { if (known === k) known = null; }); }
+  if (!known || known.base !== base || Date.now() - known.at > HOUR || new Date(known.at).getUTCDate() !== new Date().getUTCDate()) { const k = { base, at: Date.now(), list: catalogue(base) }; known = k; k.list.catch(() => { if (known === k) known = null; }); }
   return known.list;
 }
 export type { UserEntry };

@@ -22,7 +22,7 @@ import { MODEL_RE } from "../../../web/workspace/agent-chat/usage.ts";
 import { type Kind, SUMS, type Sums, type Use, usesOf, zero } from "../../../web/workspace/agent-chat/use-sums.ts";
 import { CHAT_ID_RE, ConversationLog, type LogEvent } from "./log.ts";
 
-export const BOOK_VERSION = 2;
+export const BOOK_VERSION = 3;
 export const QUARTER_HOUR = 900_000;
 /** the conversations given with an answer, the most used first; and the rows in a page of usage.rows */
 export const MAX_CHATS = 200, PAGE_ROWS = 2000;
@@ -31,7 +31,7 @@ const REST_MS = 2, KEEP_MS = 30_000;
 export type DayUse = { day: string } & Kind & Partial<Sums>;
 /** `spent`: the part of its usd that was charged by the token (prices.ts isCharged), the rest being what a subscription's part
  *  would have cost; `guess`: the part of that which is an estimate */
-export type ChatUse = { chat: string; gone?: true; spent?: number; guess?: number } & Partial<Sums>;
+export type ChatUse = { chat: string; gone?: true; spent?: number; apart?: number; paidNone?: number; apartNone?: number; unpriced?: ({ model: string } & Partial<Sums>)[] } & Partial<Sums>;
 export type UsageAsk = { from: number; to: number; tz: string };
 export type UsageAnswer = {
   days: DayUse[]; chats: ChatUse[];
@@ -44,10 +44,10 @@ export type UsageAnswer = {
   /** conversations whose log couldn't be read: what they used isn't all in here */
   unread?: string[];
   /** each conversation's `spent` is said (none: an older host's) */
-  split?: true;
+  split?: true; byPayment?: true;
 };
 /** `half`: which quarter hour, counted from 1970 (once they were half hours) */
-type Row = { half: number } & Kind & Sums;
+type Row = { half: number; pending: number } & Kind & Sums;
 
 const WORDS = ['"type":"turn_usage"', '"type":"turn_info"'];
 const damaged = (e: unknown) => /^SQLITE_(CORRUPT|NOTADB|FORMAT|SCHEMA|MISMATCH|CONSTRAINT)/.test(String((e as { code?: unknown })?.code)) || /malformed|not a database|no such (table|column)/.test(String((e as Error)?.message));
@@ -56,7 +56,9 @@ const own = (e: unknown) => damaged(e) || /^SQLITE_/.test(String((e as { code?: 
 const cents = (x: number) => Math.round(x * 1e6) / 1e6;
 /** (isCharged, as SQL) */
 const KEYED = "u.src = '' AND u.paid IN ('key', 'extra')", CHARGED = `(u.src IN ('openrouter', 'own') OR ${KEYED})`;
-const slim = (s: Sums): Partial<Sums> => Object.fromEntries(SUMS.filter((k) => s[k]).map((k) => [k, k === "usd" ? cents(s[k]) : s[k]]));
+const unknown = "(u.src = '' AND u.paid = '')";
+const dollars = (k: string) => k === "usd" || k === "guess";
+const slim = (s: Sums): Partial<Sums> => Object.fromEntries(SUMS.filter((k) => s[k]).map((k) => [k, dollars(k) ? cents(s[k]) : s[k]]));
 /** The day a time is in, where the person is ("2026-12-24"). Throws for a time zone there isn't. */
 export function dayIn(tz: string): (half: number) => string {
   const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }), had = new Map<number, string>();
@@ -103,7 +105,7 @@ export class UsageBook {
         if (v !== 0) throw Object.assign(new Error(`version ${v}`), { code: "SQLITE_SCHEMA" });
         db.transaction(() => {
           db!.run("CREATE TABLE chats (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, upto INTEGER NOT NULL, turn TEXT NOT NULL, last TEXT NOT NULL, gone INTEGER NOT NULL, prices TEXT NOT NULL)");
-          db!.run(`CREATE TABLE used (half INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL, src TEXT NOT NULL, paid TEXT NOT NULL, ${SUMS.map((k) => `"${k}" ${k === "usd" ? "REAL" : "INTEGER"} NOT NULL`).join(", ")}, PRIMARY KEY (half, chat, agent, model, src, paid)) WITHOUT ROWID`);
+          db!.run(`CREATE TABLE used (half INTEGER NOT NULL, chat INTEGER NOT NULL, agent TEXT NOT NULL, model TEXT NOT NULL, src TEXT NOT NULL, paid TEXT NOT NULL, pending INTEGER NOT NULL, ${SUMS.map((k) => `"${k}" ${dollars(k) ? "REAL" : "INTEGER"} NOT NULL`).join(", ")}, PRIMARY KEY (half, chat, agent, model, src, paid, pending)) WITHOUT ROWID`);
           db!.run("CREATE INDEX by_chat ON used (chat)");
           db!.run(`PRAGMA user_version = ${BOOK_VERSION}`);
         })();
@@ -148,7 +150,10 @@ export class UsageBook {
       // (what the turn said before is in the sums already, where it was counted: taken out there)
       for (const [list, by] of [[next, 1], [c.last, -1]] as const) for (const { half, agent, model, src, paid, ...x } of list) {
         if (half !== now) moved = true;
-        const key = JSON.stringify([half, agent, model, src, paid]), r = add.get(key) ?? { half, agent, model, src, paid, ...zero() };
+        // Keep only the unpriced OpenRouter counts separate. A browser with the public list can estimate
+        // them without charging again for another turn on the same model that already has a cost.
+        const pending = Number(src === "openrouter" && !x.usd && !!(x.none || x.missingSearches));
+        const key = JSON.stringify([half, agent, model, src, paid, pending]), r = add.get(key) ?? { half, agent, model, src, paid, pending, ...zero() };
         for (const k of SUMS) r[k] += by * x[k];
         add.set(key, r);
       }
@@ -158,7 +163,7 @@ export class UsageBook {
     db.transaction(() => {
       if (c.n) this.stmt("UPDATE chats SET upto = ?, turn = ?, last = ?, gone = MAX(gone, ?) WHERE n = ?").run(c.upto, c.turn, JSON.stringify(c.last), gone ? 1 : 0, c.n);
       else c.n = (this.stmt("INSERT INTO chats (id, upto, turn, last, gone, prices) VALUES (?, ?, ?, ?, ?, ?) RETURNING n").get(id, c.upto, c.turn, JSON.stringify(c.last), gone ? 1 : 0, PRICES_VERSION) as { n: number }).n;
-      for (const r of add.values()) this.stmt(`INSERT INTO used VALUES (?, ?, ?, ?, ?, ?, ${SUMS.map(() => "?").join(", ")}) ON CONFLICT DO UPDATE SET ${SUMS.map((k) => `"${k}" = "${k}" + excluded."${k}"`).join(", ")}`).run(r.half, c.n, r.agent, r.model, r.src, r.paid, ...SUMS.map((k) => r[k]));
+      for (const r of add.values()) this.stmt(`INSERT INTO used VALUES (?, ?, ?, ?, ?, ?, ?, ${SUMS.map(() => "?").join(", ")}) ON CONFLICT DO UPDATE SET ${SUMS.map((k) => `"${k}" = "${k}" + excluded."${k}"`).join(", ")}`).run(r.half, c.n, r.agent, r.model, r.src, r.paid, r.pending, ...SUMS.map((k) => r[k]));
       // (nothing is left where a turn was counted before)
       if (moved) this.stmt(`DELETE FROM used WHERE chat = ? AND ${SUMS.map((k) => `ABS("${k}") < 1e-9`).join(" AND ")}`).run(c.n);
     })();
@@ -271,18 +276,35 @@ export class UsageBook {
   get(a: UsageAsk): UsageAnswer {
     this.ready();
     const day = dayIn(a.tz), [from, to] = this.range(a), sum = SUMS.map((k) => `SUM(u."${k}") AS "${k}"`).join(", "), days = new Map<string, { day: string } & Kind & Sums>();
-    for (const r of this.stmt(`SELECT half, agent, model, src, paid, ${sum} FROM used u WHERE half >= ? AND half < ? GROUP BY half, agent, model, src, paid`).all(from, to) as Row[]) {
-      const { half, agent, model, src, paid } = r, d = day(half), key = JSON.stringify([d, agent, model, src, paid]), x = days.get(key) ?? { day: d, agent, model, src, paid, ...zero() };
+    for (const r of this.stmt(`SELECT half, agent, model, src, paid, pending, ${sum} FROM used u WHERE half >= ? AND half < ? GROUP BY half, agent, model, src, paid, pending`).all(from, to) as Row[]) {
+      const { half, agent, model, src, paid } = r, d = day(half), key = JSON.stringify([d, agent, model, src, paid, r.pending]), x = days.get(key) ?? { day: d, agent, model, src, paid, ...zero() };
       for (const k of SUMS) x[k] += r[k];
       days.set(key, x);
     }
-    const chats = this.stmt(`SELECT c.id AS chat, c.gone AS gone, ${sum}, SUM(CASE WHEN ${CHARGED} THEN u.usd ELSE 0 END) AS spent, SUM(CASE WHEN ${KEYED} THEN u.usd ELSE 0 END) AS guess FROM used u JOIN chats c ON c.n = u.chat WHERE half >= ? AND half < ? GROUP BY c.n ORDER BY SUM(u.usd) DESC, SUM(u.input + u.read + u.write + u.output) DESC, c.id`).all(from, to) as ({ chat: string; gone: number; spent: number; guess: number } & Sums)[];
+    const chats = this.stmt(`SELECT c.id AS chat, c.gone AS gone, ${sum},
+      SUM(CASE WHEN ${CHARGED} THEN u.usd ELSE 0 END) AS spent, SUM(CASE WHEN ${unknown} THEN u.usd ELSE 0 END) AS apart,
+      SUM(CASE WHEN ${CHARGED} THEN u.none ELSE 0 END) AS paidNone, SUM(CASE WHEN ${unknown} THEN u.none ELSE 0 END) AS apartNone
+      FROM used u JOIN chats c ON c.n = u.chat WHERE half >= ? AND half < ? GROUP BY c.n
+      ORDER BY SUM(u.usd) DESC, SUM(u.input + u.read + u.write + u.output) DESC, c.id`).all(from, to) as
+      ({ chat: string; gone: number; spent: number; apart: number; paidNone: number; apartNone: number } & Sums)[];
+    const top = new Map(chats.slice(0, MAX_CHATS).map(({ chat, gone, spent, apart, paidNone, apartNone, ...s }) => {
+      const row: ChatUse = { chat, ...(gone ? { gone: true } : {}), ...slim(s), ...(spent ? { spent: cents(spent) } : {}),
+        ...(apart ? { apart: cents(apart) } : {}), ...(paidNone ? { paidNone } : {}), ...(apartNone ? { apartNone } : {}) };
+      return [chat, row];
+    }));
+    if ([...days.values()].some((d) => d.src === "openrouter" && (d.none || d.missingSearches))) {
+      for (const r of this.stmt(`SELECT c.id AS chat, model, ${sum} FROM used u JOIN chats c ON c.n = u.chat
+        WHERE half >= ? AND half < ? AND pending = 1 GROUP BY u.chat, model`).all(from, to) as ({ chat: string; model: string } & Sums)[]) {
+        const row = top.get(r.chat);
+        if (row && (r.none || r.missingSearches)) (row.unpriced ??= []).push({ model: r.model, ...slim(r) });
+      }
+    }
     const first = (this.stmt("SELECT MIN(half) AS h FROM used").get() as { h: number | null }).h;
     return {
       days: [...days.values()].map(({ day, agent, model, src, paid, ...s }) => ({ day, agent, model, src, paid, ...slim(s) })).sort((x, y) => (x.day < y.day ? -1 : x.day > y.day ? 1 : 0)),
-      chats: chats.slice(0, MAX_CHATS).map(({ chat, gone, spent, guess, ...s }) => ({ chat, ...(gone ? { gone: true as const } : {}), ...slim(s), ...(spent ? { spent: cents(spent) } : {}), ...(guess ? { guess: cents(guess) } : {}) })),
+      chats: [...top.values()],
       more: Math.max(0, chats.length - MAX_CHATS), first: first === null ? null : first * QUARTER_HOUR, ...(this.progress ? { reading: { ...this.progress } } : {}),
-      split: true, ...(this.unread.size ? { unread: [...this.unread].slice(0, MAX_CHATS) } : {}),
+      split: true, byPayment: true, ...(this.unread.size ? { unread: [...this.unread].slice(0, MAX_CHATS) } : {}),
     };
   }
   /** The same, whole: per day, conversation, agent and model, a page at a time from row `at` (for a file of it). */
@@ -293,7 +315,7 @@ export class UsageBook {
     if (at === 0 || this.page?.key !== key || now - this.page.at > KEEP_MS) {
       const day = dayIn(a.tz), [from, to] = this.range(a), all = new Map<string, { day: string; chat: string } & Kind & Sums>();
       for (const r of this.stmt("SELECT c.id AS id, u.* FROM used u JOIN chats c ON c.n = u.chat WHERE half >= ? AND half < ?").all(from, to) as (Row & { id: string })[]) {
-        const { half, id: chat, agent, model, src, paid } = r, d = day(half), k = JSON.stringify([d, chat, agent, model, src, paid]), x = all.get(k) ?? { day: d, chat, agent, model, src, paid, ...zero() };
+        const { half, id: chat, agent, model, src, paid } = r, d = day(half), k = JSON.stringify([d, chat, agent, model, src, paid, r.pending]), x = all.get(k) ?? { day: d, chat, agent, model, src, paid, ...zero() };
         for (const s of SUMS) x[s] += r[s];
         all.set(k, x);
       }

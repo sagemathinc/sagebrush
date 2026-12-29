@@ -11,13 +11,14 @@ const { apply } = await import("../../workspace/agent-chat/events.ts");
 let fails = 0, n = 0;
 const ok = (cond, msg, detail) => { n++; if (!cond) { fails++; console.log(`FAIL ${msg}  ${JSON.stringify(detail)?.slice(0, 1500)}`); } else console.log(`ok   ${msg}`); };
 
-const CATALOGUE = { data: [{ id: "maker/thinks", pricing: { prompt: "0.0000001", completion: "0.0000004" } }] };
+let release;
+const CATALOGUE = { data: [{ id: "maker/thinks", pricing: { prompt: "0.0000001", completion: "0.0000004", web_search: "0.007" } }] };
 const sse = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
 let calls = 0, script = [], bodies = [];
 const srv = createServer((req, res) => {
   let b = ""; req.on("data", (c) => (b += c));
   req.on("end", () => {
-    if (req.url.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
+    if (req.url.endsWith("/models")) { if (req.url.includes("/slow/")) { release = () => res.end(JSON.stringify(CATALOGUE)); return; } res.writeHead(200, { "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
     bodies.push(JSON.parse(b));
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.end(script.shift() + "data: [DONE]\n\n");
@@ -27,8 +28,8 @@ await new Promise((r) => srv.listen(0, "127.0.0.1", r));
 kept.set("sb-open-model-openrouter", `http://127.0.0.1:${srv.address().port}/api/v1`);
 setKey("openrouter", "sk-or-v1-" + "0123456789abcdef".repeat(4), false);
 
-function chat() {
-  const t = { id: "c1", title: "A chat", applied_seq: 0, entries: [], artifacts: [], omFolder: "/Agents/A chat c1", openModel: { provider: "openrouter", model: "maker/thinks", name: "Thinks", tools: true, web: false } };
+function chat(web = false) {
+  const t = { id: "c1", title: "A chat", applied_seq: 0, entries: [], artifacts: [], omFolder: "/Agents/A chat c1", openModel: { provider: "openrouter", model: "maker/thinks", name: "Thinks", tools: true, web } };
   const L = { id: "browser", kind: "browser", label: "This browser", list: async () => [] };
   const om = openModels({ thread: () => t, save() {}, files: { locations: () => [L], person: () => "Pat" }, context: () => [] });
   return { t, async say(text, ...answers) {
@@ -58,6 +59,18 @@ function chat() {
   ok(c.t.openModel.price?.in === 0.1 && c.t.openModel.price.out === 0.4, "…by the list its picker shows, read for a model chosen before it was kept", c.t.openModel.price);
   const saved = kept.get("sb-open-model-prices-v1");
   ok(saved && !/sk-or|Look/.test(JSON.stringify([none.turn.models, saved])) && JSON.parse(saved).of["maker/thinks"][0] === 0.1, "no key and no words in what's kept of it");
+  const web = await chat(true).say("Look", word(undefined, { server_tool_use_details: { web_search_requests: 2 } }));
+  ok(web.turn.models[0].searches === 2 && web.turn.models[0].est_usd === 0.01414, "the estimate includes both searches at the listed rate", web.turn.models);
+  kept.delete("sb-open-model-prices-v1");
+  kept.set("sb-open-model-openrouter", `http://127.0.0.1:${srv.address().port}/slow/v1`);
+  const slow = await chat().say("Look", word());
+  for (let i = 0; !release && i < 100; i++) await new Promise((r) => setTimeout(r, 10));
+  release?.();
+  for (let i = 0; !kept.get("sb-open-model-prices-v1") && i < 100; i++) await new Promise((r) => setTimeout(r, 10));
+  const { keepOpenPrices, costOf } = await import("../../workspace/agent-chat/prices.ts");
+  keepOpenPrices([["maker/thinks", { in: 10, out: 40, at: today }]], today);
+  const late = slow.turn.models[0];
+  ok(!!release && late.est_usd === 0.00014 && late.prices === today && costOf(late) === 0.00014, "a list that arrives after the answer fixes its estimate before the next list", late);
 }
 srv.close();
 console.log(fails ? `${fails} of ${n} failed` : `ok: open model turn prices, ${n} checks`);

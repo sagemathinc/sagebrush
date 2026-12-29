@@ -553,6 +553,8 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/\|Paid\|\$0\|What OpenRouter charged\.\|/.test(free), "…a free one: $0", free);
   const nil = words(box({ usage, models: [GLM] })());
   check(/\|No price known for z-ai\/glm\.\|/.test(nil) && !/Paid/.test(nil), "…one with no price kept: said", nil);
+  const bound = words(box({ usage, models: [{ ...GLM, searches: 2, est_usd: 0.01, prices: "2026-12-20", missingSearchPrice: true }] })());
+  check(bound.includes("at least $0.01") && bound.includes("No price known for web searches"), "unpriced searches leave the token estimate as a lower bound", bound);
   const both = words(box({ usage, models: [OPUS, { ...GLM, cost_usd: 0.01 }], paid: "plan" })());
   check(/\|Paid\|\$0\.01\|Paid\|in your subscription\|API price\|about \$0\.40\|/.test(both) && !/0\.41/.test(both), "…both kinds in one turn: two numbers, never added", both);
   const cut = box({ usage, models: [OPUS] })("interrupted");
