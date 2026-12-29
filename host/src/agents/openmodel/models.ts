@@ -51,7 +51,8 @@ export const MODEL_ID_RE = /^[A-Za-z0-9._:\/@-]{1,128}$/;
 export const OPEN_MODEL_ID_RE = /^om[0-9a-f]{8}$/;
 const MAX_MODELS = 50, DAY = 86_400_000;
 const where = (m: Pick<ModelEntry, "provider" | "base">) => (m.provider === "openrouter" ? "OpenRouter" : (() => { try { return new URL(m.base).host; } catch { return "an endpoint"; } })());
-export const isFree = (m: Pick<ModelEntry, "model">) => /:free$/.test(m.model);
+/** (openrouter/free: OpenRouter's own router, which picks among the free ones) */
+export const isFree = (m: Pick<ModelEntry, "model">) => /:free$/.test(m.model) || m.model === "openrouter/free";
 export const modelLabel = (m: Pick<ModelEntry, "provider" | "base" | "name" | "model">) => `${m.name} · ${where(m)}${isFree(m) ? ", free" : ""}`;
 
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
