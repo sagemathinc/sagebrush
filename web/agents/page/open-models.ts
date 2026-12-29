@@ -10,7 +10,8 @@ import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
 import { sender, type Sender } from "../om/kept-for";
-import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
+import { labelOf, normalizeSaved, seesOf, type OMThread, type OpenModel } from "../om/label";
+import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { watchModelKeys } from "./model-keys";
@@ -18,7 +19,8 @@ import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
-import { linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
+import { editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
+import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -27,6 +29,7 @@ import { locations, type FileLocation, type LocationEntry } from "../../workspac
 import { addressOf, resolve } from "../../workspace/address";
 import { mayUse, pinPlaces, placesFor } from "./may-use";
 import { myFilesView } from "./my-files";
+import { zoneHere } from "../../workspace/person-time";
 
 type Chunk = typeof import("../om/chunk");
 const thread = (id: string) => state.threads.find((t) => t.id === id) as OMThread | undefined;
@@ -73,6 +76,8 @@ const stillOpen = (chat: string, files: { address: string; shown?: boolean }[]) 
  *  in the notebook's language (`mode`), as an open model's are (the chunk fetched if it isn't here yet; null if it can't be: they aren't run). */
 export const runCellsHere = (cells: string[], signal?: AbortSignal, mode?: string) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.runCells(cells, signal, mode), () => null);
+/** OpenRouter's public list read (no key), its prices kept in this browser (agent-chat/prices.ts). */
+export const openPricesSoon = () => (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => c.knownCatalogue()).then(() => {});
 /** My files as Claude's or Codex's Linux has them (page/linux.ts), in the same chunk. */
 export const linuxCloudHere = (...a: ConstructorParameters<Chunk["LinuxCloud"]>) =>
   (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then((c) => new c.LinuxCloud(...a));
@@ -82,7 +87,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -91,18 +96,18 @@ function load() {
 /** A turn answered by the chunk's loop, started at once (the session needs its handle now): what the person does
  *  before the chunk is here (Stop; a steer, with the files open as they sent it) is kept and given to it. `opened`: the
  *  files open beside the chat as the person sent the message (openFiles, taken by the session then), whatever they open while it waits or loads;
- *  `by`: who sent it. */
-function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat), by: Sender = sender()): LocalTurn {
+ *  `by`: who sent it; `zone`: the time zone they were in. */
+function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = openFiles(chat), by: Sender = sender(), zone = zoneHere()): LocalTurn {
   pinPlaces(chat);
   let inner: ReturnType<ReturnType<Chunk["openModels"]>["turn"]> | null = null, stopped = false;
   const end = (outcome: "interrupted" | "error") => { emit({ type: "turn_finished", outcome }); doneR(); };
-  const steers: { text: string; opened: ReturnType<typeof openFiles> }[] = [];
+  const steers: { text: string; opened: ReturnType<typeof openFiles>; zone: string | null }[] = [];
   let doneR!: () => void;
   const done = new Promise<void>((r) => (doneR = r));
   load().then(({ om }) => {
     if (stopped) return;
-    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened), by);
-    for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened));
+    inner = om.turn(prompt, emit, chat, stillOpen(chat, opened), by, zone);
+    for (const s of steers.splice(0)) inner.steer(s.text, stillOpen(chat, s.opened), s.zone);
     void inner.done.then(doneR);
   }, (e) => {
     if (stopped) return;
@@ -115,7 +120,7 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
     interrupt() { if (inner) return inner.interrupt(); if (stopped) return; stopped = true; emit({ type: "turn_started" }); end("interrupted"); },
     answer(id, approve) { inner?.answer(id, approve); },
     done,
-    steer(text) { if (inner) return inner.steer(text, openFiles(chat)); if (stopped) return false; steers.push({ text, opened: openFiles(chat) }); return true; },
+    steer(text) { if (inner) return inner.steer(text, openFiles(chat)); if (stopped) return false; steers.push({ text, opened: openFiles(chat), zone: zoneHere() }); return true; },
   };
 }
 
@@ -162,10 +167,10 @@ export async function changeOpenModel(t = current()): Promise<boolean> {
 
 /** An open model for one of the person's hosts: chosen in the same picker, with its key (`_key`: given to the host
  *  once, kept nowhere here). `gone`: the host was forgotten, so the picker closes. */
-export async function pickForHost(host: string, gone: AbortSignal): Promise<(OpenModel & { _key?: string }) | null> {
+export async function pickForHost(to: ToHost, now: OpenModel | null = null): Promise<(OpenModel & { _key?: string; _keyOf?: string }) | null> {
   let got: Awaited<ReturnType<typeof load>>;
   try { got = await load(); } catch (e) { toast(`Couldn't load the open models: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 8000); return null; }
-  return gone.aborted ? null : got.c.pickOpenModel(null, { host, gone });
+  return to.gone.aborted ? null : got.c.pickOpenModel(now, to);
 }
 
 /** The chat back to the page's usual agent: its open model forgotten (its key stays in this browser). */
@@ -193,7 +198,8 @@ function drawForChat(t: { id: string }) {
     small.textContent = "in your browser";
     who.replaceChildren(dot, document.createTextNode(labelOf(m) + " "), small);
     void load().then(({ om }) => { if (current().id === t.id && modelOf(t.id) === m) { opts.hidden = false; om.drawOptions(opts, t.id, () => void changeOpenModel()); } }, () => {});
-  } else if (opts.querySelector(":scope > .om-line")) {
+  // (a chat on a host draws its own: page/host-agents.ts)
+  } else if (opts.querySelector(":scope > .om-line") && !hostAgents?.has(t.id)) {
     opts.replaceChildren();
     opts.hidden = true;
   }
@@ -211,7 +217,45 @@ function drawForChat(t: { id: string }) {
   info.append(box);
 }
 
+const lookedUp = new Set<string>();
+let blindSoon: ReturnType<typeof setTimeout> | undefined;
+let blindAt = "";
+/** …as it's typed: at once when a file comes into it or goes, else a moment after the last key (a long message takes a while
+ *  to read). */
+function blindTyped() {
+  const at = editor?.value.match(/\/Attachments\/[^\n`">)]*/g)?.join("\n") ?? "";
+  if (at !== blindAt) { blindAt = at; return drawBlind(); }
+  if (!at) return;
+  clearTimeout(blindSoon);
+  blindSoon = setTimeout(drawBlind, 200);
+}
+/** Above the model's settings line, while the message being written shows a picture its model can't see: said before it's sent. */
+function drawBlind() {
+  clearTimeout(blindSoon);
+  const m = modelOf(current().id), sees = m && seesOf(m), text = m && sees !== true ? editor?.value ?? "" : "";
+  const shows = !!text && attachmentsNamed(text).some((x) => x.sure), blind = shows && sees === false;
+  // (one chosen before it was kept whether it does: asked of the catalogue once a chat, and drawn then (its save))
+  if (shows && sees === null && !lookedUp.has(`${current().id} ${m!.model}`)) {
+    const chat = current().id;
+    lookedUp.add(`${chat} ${m!.model}`);
+    void load().then(({ om }) => om.looksUp(chat)).catch(() => {});
+  }
+  let p = document.getElementById("om-blind");
+  if (!blind) return void p?.remove();
+  if (!p) {
+    p = document.createElement("p"); p.id = "om-blind"; p.setAttribute("role", "status");
+    p.style.cssText = "max-width:760px;margin:6px auto 0;font-size:13px;color:var(--muted)";
+    $("#agent-opts").before(p);
+  }
+  // (an endpoint's: as the person said, in its settings)
+  const own = m!.provider === "endpoint", words = `${m!.name} ${own ? "isn't set to see" : "can't see"} pictures: it will be told only that one is there. `;
+  if (p.firstChild?.textContent === words) return;
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "linkish", textContent: own ? "If it sees them, say so in its settings…" : "Change the model…", onclick: () => { if (own) document.querySelector<HTMLElement>("#agent-opts .om-line")?.click(); else void changeOpenModel(); } });
+  b.style.cssText = "all:unset;cursor:pointer;text-decoration:underline";
+  p.replaceChildren(words, b);
+}
 if (uiNext()) {
+  hooks.draftChange.push(blindTyped); hooks.headerRender.push(drawBlind); hooks.sent.push(() => queueMicrotask(drawBlind));
   setPageAgent({
     has: (chat) => !!modelOf(chat),
     name: (chat) => { const m = modelOf(chat); return m ? `${labelOf(m)} in browser` : null; },

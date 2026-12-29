@@ -6,7 +6,7 @@ import { dropDraft } from "./drafts";
 import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
 import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
-import { boardPlace, fileMode, showChat } from "./home";
+import { fileMode, overPlace, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { forgetPlacesOf } from "./may-use";
@@ -166,10 +166,13 @@ const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBounding
 /** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
  *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
 const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
-/** The browser tab's name: the chat shown, so several tabs of the page can be told apart. */
+const titleLater = () => { setTimeout(sayTitle); };
+/** The browser tab's name: the chat shown, so several tabs of the page can be told apart. While a notebook prints it's
+ *  the notebook's, which names the PDF (notebook/print-alone.ts): the chat's is said once that is over. */
 export function sayTitle() {
+  if (document.documentElement.classList.contains("sb-printing")) { addEventListener("afterprint", titleLater, { once: true }); return; }
   const was = document.documentElement.dataset.title ??= document.title;
-  const name = boardPlace.on ? "Board" : fileMode ? "" : current().title;
+  const name = overPlace()?.title ?? (fileMode ? "" : current().title);
   const title = name ? `${name} · Sagebrush` : was;
   if (document.title !== title) document.title = title;
 }

@@ -29,12 +29,20 @@ export const MY_FILES_REASON = "My files keeps these files in Cloud, while it's 
 
 export type MyFilesBinding = { account: string; vid: string; at: number; held: string[]; owners?: Record<string, string[]>;
   /** those held that a first visit made (Welcome, or Sage) and nobody has changed: nobody's file yet (my-files.ts) */
-  first?: string[] };
+  first?: string[];
+  /** those made here before the first sign-in (my-files-first.ts): held until they are in the folder `into`, but for what is in one
+   *  of `stay`, which stays there; then the account's. `was`: the names that folder had before, for another device took them */
+  bring?: { ids: string[]; into: string; stay?: string[]; was?: string[] };
+  /** …the account's now, till the person has said that they stay in Cloud, or took them back */
+  brought?: { ids: string[]; into?: string };
+  /** …taken back: held, and still to go from Cloud (cloud-volume.ts Files.list) */
+  back?: string[] };
 
 const strings = (x: unknown): x is string[] => Array.isArray(x) && x.every((y) => typeof y === "string");
 const valid = (v: unknown): v is MyFilesBinding => {
   const b = v as MyFilesBinding | null;
   return !!b && typeof b === "object" && typeof b.account === "string" && typeof b.vid === "string" && typeof b.at === "number" && strings(b.held) && (b.first === undefined || strings(b.first)) &&
+    (b.bring === undefined || (strings(b.bring?.ids) && typeof b.bring.into === "string" && (b.bring.stay === undefined || strings(b.bring.stay)) && (b.bring.was === undefined || strings(b.bring.was)))) && (b.brought === undefined || strings(b.brought?.ids)) && (b.back === undefined || strings(b.back)) &&
     (b.owners === undefined || (!!b.owners && typeof b.owners === "object" && Object.values(b.owners).every(strings)));
 };
 
