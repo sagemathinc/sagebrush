@@ -63,7 +63,7 @@
   if (home) {
     const h = json("sb-home-tabs-v1"), f = q.get("file"), tabs = Array.isArray(h?.tabs) ? h.tabs.map((t) => t?.id) : [];
     cl.add("file-main", (f && tabs.includes(f)) || (h && h.open !== null && tabs.length && !q.has("tex") && !q.has("code")) ? "has-artifact" : "home-empty");
-  } else if (here && S.pane === true) cl.add("has-artifact");
+  } else if (here && S.pane === true && (innerWidth > 900 || q.has("file")) && !Object.hasOwn(json("sb-pane-shut-v1") ?? {}, F.chat)) cl.add("has-artifact");
   if (here && S.full === true && S.pane === true) cl.add("fullscreen");
   if (q.has("board")) cl.add("board-on"); else if (q.has("bookmarks")) cl.add("marks-on");
   /** (the board or the bookmarks lie over the chat) */
@@ -261,14 +261,14 @@
     if (F.over || !(e.target instanceof Element)) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
-    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
+    const b = row ? null : e.target.closest("#new, #new-top, #home-new, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
     if (b?.id === "send") return send();
     if (b?.id === "side-settings" && b.onclick) { F.asked = null; return; } // already handled by the page
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
     else if (b) F.asked = { id: b.id };
     else if (e.target.id === "new-project" && !e.target.onclick) F.asked = { id: e.target.id };
-    if (!row && b?.id !== "new") return;
+    if (!row && !["new", "new-top", "home-new"].includes(b?.id)) return;
     // (a new chat asked for is made whatever is clicked after it, for the words typed in it)
     if (!row) F.news = true;
     F.asked = row ? { chat: row.dataset.was } : F.asked;

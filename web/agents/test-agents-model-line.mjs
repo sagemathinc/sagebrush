@@ -166,9 +166,15 @@ try {
   await openMenu(); await press(`document.querySelector("${LINE}")`); await sleep(200); ok("ML-again", !(await menu()), "and one on the line again");
 
   // ---- a third, added from the menu
+  // (a host that has a key offers it, and the field only for another one)
+  const typeKey = async () => {
+    const other = `document.querySelector(".om-dlg .om-other-key:not([hidden])")`, field = `document.querySelector(".om-dlg .om-key")`;
+    if (await ev(`!!${other} && !${field}.getClientRects().length`)) await press(other);
+    await ev(`${field}.focus()`); await send("Input.insertText", { text: KEY });
+  };
   await openMenu(); await item("Add another model…");
   await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
-  await ev(`document.querySelector(".om-dlg .om-key").focus()`); await send("Input.insertText", { text: KEY });
+  await typeKey();
   await ev(`document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click()`); await press(`document.querySelector(".om-dlg .om-use:not([disabled])")`);
   ok("ML-added", await lineIs("/Agent 1B/", 15000) && H.models.get(meta().model)?.model === "tiny/agent-1b" && H.models.list().length === 3 && !(await ev(`!!document.querySelector("dialog[open]")`)), "one more, added on that host straight from the menu, and the chat is on it", [await line(), H.models.list().length, meta().model]);
 
@@ -187,7 +193,8 @@ try {
   await show(claude); await openMenu(); await item("high"); for (let i = 0; i < 60 && meta(claude).effort !== "high"; i++) await sleep(50);
   ok("ML-level", meta(claude).effort === "high" && await lineIs("/ · high$/"), "a thinking level chosen there", [meta(claude).effort, await line()]);
   await openMenu(); await item("Agent and model…"); ok("ML-claude-rows", await seen(`!!document.querySelector('${D} [data-k="Thinking"]')`, 5000), "its last row opens the same window"); await button("Cancel"); await closed();
-  await ev(`(document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn")`, 5000); await sleep(300);
+  // (offered what was used last there: here Claude Code)
+  await ev(`(localStorage.setItem("sb-host-chat-choice-v1", '{"${H.transport.keys.id}":{"agent":"claude"}}'), document.querySelector('#threads .tnew-host[title="New chat on lab box"]').click(), true)`); await until(`!document.querySelector("#log .turn")`, 5000); await sleep(300);
   await openMenu(); await item("Agent and model…"); await until(`!!document.querySelector('${D} [data-k="Agent"]')`, 5000); await row("Agent", "open"); await row("Model", small); await button("Save"); await closed();
   await openMenu(); await item("Big 9B"); await lineIs("/^Big 9B/");
   ok("ML-new", (await line()) === "Big 9B", "a new chat, before its first message: chosen for it", await line());
@@ -254,7 +261,7 @@ try {
   // (one added, that its host learns of a second later: the level stays, for it has it; from the menu, and from the window)
   const pickIt = async (id) => {
     await until(`document.querySelectorAll(".om-dlg .om-item").length > 0`, 15000);
-    await ev(`document.querySelector(".om-dlg .om-key").focus()`); await send("Input.insertText", { text: KEY });
+    await typeKey();
     await ev(`document.querySelector('.om-dlg .om-item[data-id="${id}"]').click()`); await press(`document.querySelector(".om-dlg .om-use:not([disabled])")`);
   };
   answerMe = { data: ["d", "e", "f", "g", "h", "i"].map((x) => ({ ...answerMe.data[0], id: `tiny/deep-${x}`, name: `Tiny: Deep ${x.toUpperCase()}`, supported_parameters: ["tools", "stop", "reasoning"] })) };

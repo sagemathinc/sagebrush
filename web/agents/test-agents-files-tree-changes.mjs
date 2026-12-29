@@ -135,12 +135,14 @@ try {
     const carry = (a, b) => { for (const m of [...files.keys()]) if (m === a || m.startsWith(a + "/")) { files.set(b + m.slice(a.length), files.get(m)); files.delete(m); } for (const d of [...dirs]) if (d === a || d.startsWith(a + "/")) { dirs.add(b + d.slice(a.length)); dirs.delete(d); } };
     const loc = {
       id: ${JSON.stringify(id)}, label: "Test machine", kind: "machine", caps: { restore: true, trashRead: true }, place: { name: "testbox" }, trashDir: "/Trash",
+      // (\`saved\`: gone, and each file is what its saved copy says)
+      copied: () => (S.saved ? { time: 1 } : null),
       writable: () => S.rw, status: () => (S.on ? "online" : "offline"), onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
       async list(d) { const now = () => (S.cut && d !== "/" ? kids(d).slice(0, S.cut) : kids(d)).map(ent); if (S.listHook) return S.listHook(d, now); return now(); },
       // (\`cut\`: at most so many are in a folder's list, which says it's cut short; \`part\`: the folders that can't be had whole)
       async listing(d) { const entries = await loc.list(d); return { entries, ...(S.cut && d !== "/" && kids(d).length > S.cut ? { truncated: true } : {}) }; },
-      async listWhole(d) { S.wholes = (S.wholes ?? 0) + 1; if (S.part === d) fail("too_large", "it holds more than the host lists"); const now = () => kids(d).map(ent); return { entries: await (!S.cut && S.listHook ? S.listHook(d, now) : now()), left: S.links?.[d] ?? 0 }; },
-      async read(p) { if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
+      async listWhole(d, x) { S.wholes = (S.wholes ?? 0) + 1; if (S.part === d) fail("too_large", "it holds more than the host lists"); if (S.saved && x?.live) fail("offline", "Test machine isn't connected"); const now = () => kids(d).map(ent); return { entries: await (!S.cut && S.listHook ? S.listHook(d, now) : now()), left: S.links?.[d] ?? 0 }; },
+      async read(p, x) { if (S.saved) { if (x?.live) fail("offline", "Test machine isn't connected"); const b = enc.encode(S.saved); return { bytes: b, version: "saved", sha256: await sha(b), copied: true }; } if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
       async versions(ps) { if (S.slowAsk) await new Promise((r) => setTimeout(r, S.slowAsk)); return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { calls.push(["create", p]); S.creating?.(p); if (files.has(p) || dirs.has(p)) fail("exists", p + " exists"); put(p, b); S.tell(); return ent(p); },
@@ -516,7 +518,7 @@ try {
   {
     const inHere = (dir) => ev(`${REG}.list(${JSON.stringify(dir)}).then((es) => es.length, () => 0)`);
     const gone = (dir) => ev(`(async () => { const l = ${REG}; if (!("missing" in (await l.versions([${JSON.stringify(dir)}]))[0])) await l.trash(${JSON.stringify(dir)}); return true; })()`);
-    const over = `/^(Moved|Copied|Not moved|Not copied)/`;
+    const over = `/^(Moved|Copied|Not moved|Not copied|Cancelled)/`;
     /** `n` files in a folder of the machine, whose lists are cut at `cut`; copied or moved to This browser. */
     const goes = async (dir, n, cut, keys, ms, more = "") => {
       await ev(`(() => { ${m}.quiet = true; for (let i = 0; i < ${n}; i++) ${m}.put(${JSON.stringify(dir)} + "/f" + String(i).padStart(5, "0") + ".txt", "file " + i); ${more} ${m}.cut = ${cut}; ${m}.calls.length = 0; ${m}.quiet = false; ${m}.tell(); document.querySelector("#toast").hidden = true; return true; })()`);
@@ -527,8 +529,145 @@ try {
     };
     const left = (dir) => ev(`[...${m}.files.keys()].filter((p) => p.startsWith(${JSON.stringify(dir + "/")})).length`);
     const asked = () => ev(`${m}.calls.filter(([w]) => w === "trash").length`);
-    const clear = (dir) => ev(`(() => { Object.assign(${m}, { cut: 0, part: null, hook: null, links: null }); for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith(${JSON.stringify(dir)}) || p.startsWith(${JSON.stringify("/Trash" + dir)})) s.delete(p); ${m}.tell(); return true; })()`);
+    const clear = (dir) => ev(`(() => { Object.assign(${m}, { cut: 0, part: null, hook: null, links: null, saved: null }); for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith(${JSON.stringify(dir)}) || p.startsWith(${JSON.stringify("/Trash" + dir)})) s.delete(p); ${m}.tell(); return true; })()`);
     const each = (id, dir, f) => part(id, async () => { try { await f(dir); } finally { await clear(dir); await gone(dir); } });
+    // (a moved folder is compared, by the machine that gives it, with what the page copied; and Cancel counts until then)
+    for (const action of ["add", "edit", "cancel"]) await each("SF-last-" + action, "/last-" + action, async (dir) => {
+      const more = `{
+        const s = ${m}, dir = "${dir}", action = "${action}", trash = s.loc.trash;
+        s.put(dir + "/a/f", "original"); s.dirs.add(dir + "/z"); s.last = "";
+        s.loc.trash = async (p,x) => {
+          if (p === dir && x?.folder) {
+            const rows = [...s.files].filter(([k]) => k.startsWith(dir + "/")).map(([k,f]) => [k.slice(dir.length+1), f.b.length, String(f.v)]);
+            rows.push(["a",-1,""], ["z",-1,""]);
+            rows.sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0);
+            const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(rows)));
+            if (x.folder.sum !== [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2,"0")).join("")) throw new Error("changed during move");
+          }
+          return trash(p,x);
+        };
+        s.oldTrash = trash;
+        // (its file is read for the copy, then once more after the first of the last lists: the next list of the empty folder
+        //  is the last one before the Trash)
+        let reads = 0, done = false;
+        s.hook = (p) => { if (p === dir + "/a/f") reads++; };
+        s.listHook = async (d, now) => {
+          if (d === dir + "/z" && reads === 2 && !done) {
+            done = true;
+            if (action === "cancel") {
+              await new Promise(r => setTimeout(r, 950));
+              const b = document.querySelector(".ft-transfer-cancel:not(:disabled)");
+              if (b) { b.click(); s.last = action; }
+            } else { s.put(dir + (action === "edit" ? "/a/f" : "/a/new"), "latest"); s.last = action; }
+          }
+          return now();
+        };
+      }`;
+      try {
+        const t = await goes(dir, 1, 0, CUT, 6000, more);
+        const stayed = await mText(dir + (action === "add" ? "/a/new" : "/a/f"));
+        ok("SF-last-" + action, await ev(`${m}.last`) === action && !(await asked()) &&
+          (action === "cancel" ? /^Cancelled/.test(t) && stayed === "original" : /Not moved: .*changed during move/.test(t) && stayed === "latest"),
+          `the last list of a move, and ${action} meanwhile: the original stays as it is now`, [t, stayed]);
+      } finally { await ev(`(${m}.listHook = null, ${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
+    // (a stopped move takes back only what it wrote: another tab's edit stays, and a link that can't be followed)
+    for (const action of ["edit", "link"]) await each("SF-back-" + action, "/back-" + action, async (dir) => {
+      await ev(`(async () => {
+        const s = ${m}, d = "${dir}", l = s.loc;
+        await ${REG}.mkdir(d); await ${REG}.mkdir(d + "/z");
+        s.calls.length = 0; s.oldVersions = l.versions;
+        l.versions = async ps => ps.map(p => s.files.has(p) ? {path:p, version:String(s.files.get(p).v)} : {path:p, missing:true});
+        s.creating = p => {
+          if (p !== d + "/z/last") return;
+          s.listHook = (where, now) => {
+            if (where === d) {
+              s.listHook = null;
+              if ("${action}" === "edit") s.put(d + "/first","later edit");
+              else s.links = { [d]:1 };
+            }
+            return now();
+          };
+          throw new Error("no more room");
+        };
+        return true;
+      })()`);
+      try {
+        await make(dir + "/first", "mine"); await make(dir + "/z/last", "last");
+        await rowSoon(dir); await focused(row(dir)); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+        const told = await said("/Not moved: .*no more room/");
+        const stayed = await ev(`${m}.dirs.has("${dir}") && !${m}.calls.some(([what,p]) => what === "trash" && p === "${dir}")`);
+        ok("SF-back-" + action, told && stayed && (await mText(dir + "/first")) === (action === "edit" ? "later edit" : null),
+          "taking back a partial move keeps a later " + action, [await toastText(), await ev(`${m}.calls`)]);
+      } finally { await ev(`(${m}.loc.versions = ${m}.oldVersions, ${m}.creating = ${m}.listHook = null, true)`); }
+    });
+    // (this browser's folder to the machine: compared here with what was counted, its folders too; a folder there that
+    //  isn't the move's stays, and only what the move wrote in it goes)
+    const out = async (dir, more) => {
+      await ev(`(async () => { const s = ${m}, d = "${dir}", l = s.loc; await ${REG}.mkdir(d); await ${REG}.mkdir(d + "/z"); s.oldVersions = l.versions; l.versions = async ps => ps.map(p => s.files.has(p) ? {path:p, version:String(s.files.get(p).v)} : {path:p, missing:true}); s.oldMkdir = l.mkdir; s.oldCreate = l.create; ${more} return true; })()`);
+      await make(dir + "/one", "mine"); await make(dir + "/z/two", "too");
+      await rowSoon(dir); await focused(row(dir)); await press(...CUT); await focused(placeRow(M)); await press(...PASTE);
+      await said(over);
+      return toastText();
+    };
+    const outOver = () => ev(`(${m}.loc.versions = ${m}.oldVersions, ${m}.loc.mkdir = ${m}.oldMkdir, ${m}.loc.create = ${m}.oldCreate, ${m}.creating = null, true)`);
+    for (const action of ["add", "delete"]) await each("SF-empty-" + action, "/empty-" + action, async (dir) => {
+      try {
+        const t = await out(dir, `${action === "delete" ? `await ${REG}.mkdir(d + "/later");` : ""} l.create = async (p, b) => { if (p === d + "/z/two") await ${REG}.${action === "add" ? "mkdir" : "trash"}(d + "/later"); return s.oldCreate(p, b); };`);
+        const there = await settled(["mine", "too", action === "add" ? "folder" : null], dir + "/one", dir + "/z/two", dir + "/later");
+        ok("SF-empty-" + action, /^Not moved: later was (added to it|moved or deleted) meanwhile/.test(t) && there && !(await ev(`${m}.dirs.has("${dir}")`)), `an empty folder ${action === "add" ? "added to" : "deleted from"} a folder on its way: the original stays as it is now`, t);
+      } finally { await outOver(); }
+    });
+    await each("SF-mkdir-theirs", "/theirs", async (dir) => {
+      try {
+        const t = await out(dir, `l.mkdir = async p => { if (p !== d) return s.oldMkdir(p); s.dirs.add(d); return { ...(await s.oldMkdir(p)), existed: true }; }; s.creating = p => { if (p === d + "/z/two") throw new Error("no more room"); };`);
+        const now = await ev(`({ dir: ${m}.dirs.has("${dir}"), one: ${m}.text("${dir}/one"), z: ${m}.dirs.has("${dir}/z") })`);
+        ok("SF-mkdir-theirs", /^Not moved: no more room/.test(t) && now.dir && now.one === null && !now.z && (await settled(["mine", "too"], dir + "/one", dir + "/z/two")), "a folder somebody else made there at that moment: it stays as the move stops, and what the move wrote goes", [t, now]);
+      } finally { await outOver(); }
+    });
+    // (the copy looked at once more before the original goes)
+    await each("SF-copy-gone", "/copy-gone", async (dir) => {
+      const t = await goes(dir, 2, 0, CUT, 6000, `{ let n = 0; ${m}.hook = (p) => { if (p === "${dir}/f00000.txt" && ++n === 2) ${m}.did = ${REG}.trash(p); }; ${m}.listHook = async (d, now) => { await ${m}.did; return now(); }; }`);
+      await ev(`(${m}.listHook = ${m}.did = null, true)`);
+      ok("SF-copy-gone", /^Not moved: f00000\.txt isn't in the copy/.test(t) && (await left(dir)) === 2 && !(await asked()), "a file deleted from the copy before the move is done: the original stays, whole", t);
+    });
+    await each("SF-link-added", "/link-added", async (dir) => {
+      const t = await goes(dir, 2, 0, CUT, 6000, `${m}.hook = (p) => { if (p === "${dir}/f00000.txt") ${m}.links = { "${dir}": 1 }; };`);
+      ok("SF-link-added", /^Not moved: a link in link-added was added, changed or deleted meanwhile/.test(t) && (await left(dir)) === 2 && !(await asked()), "a link added to a folder on its way: the original stays, whole", t);
+    });
+    await each("SF-cancel-late", "/cancel-late", async (dir) => {
+      try {
+        const t = await goes(dir, 2, 0, CUT, 6000, `{ const s = ${m}, trash = s.loc.trash; s.oldTrash = trash; s.loc.trash = async (p, x) => { await new Promise((r) => setTimeout(r, 950)); const b = document.querySelector(".ft-transfer-cancel:not(:disabled)"); s.last = b ? "pressed" : ""; b?.click(); return trash(p, x); }; }`);
+        ok("SF-cancel-late", await ev(`${m}.last`) === "pressed" && /^Cancelled too late: cancel-late was moved to /.test(t) && (await left(dir)) === 0 && (await inHere(dir)) === 2, "Cancel once the original is on its way to the Trash: it's moved, and that's said", [t, await left(dir)]);
+      } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
+    // (begun with the place connected: read from it to the end)
+    for (const [w, keys, no] of [["copy", COPY, /^Not copied: .*isn't connected/], ["move", CUT, /^Not moved: .*isn't connected/]]) await each(`SF-${w}-live`, `/live-${w}`, async (dir) => {
+      const t = await goes(dir, 30, 0, keys, 6000, `${m}.hook = (p) => { if (p.endsWith("/f00003.txt")) ${m}.saved = "an older one"; };`);
+      const old = await ev(`(async () => { const l = ${REG}, es = await l.list("${dir}").catch(() => []); for (const e of es) if (new TextDecoder().decode((await l.read(e.path)).bytes) === "an older one") return e.path; return null; })()`);
+      ok(`SF-${w}-live`, no.test(t) && old === null && !(await asked()) && (await left(dir)) === 30, `a ${w} whose place disconnects stops, said, and takes nothing from its saved copy`, [t, old]);
+    });
+    await each("SF-copy-saved", "/saved-copied", async (dir) => {
+      const t = await goes(dir, 5, 0, COPY, 6000, `${m}.saved = "an older one";`);
+      ok("SF-copy-saved", /^Copied/.test(t) && (await inHere(dir)) === 5, "a copy begun from the saved copy, the place away: whole", t);
+    });
+    // (a folder is copied by the lists it was counted by)
+    await each("SF-copy-counted", "/counted", async (dir) => {
+      const t = await goes(dir, 3, 0, COPY, 6000, `${m}.put("${dir}/z/in", "in"); ${m}.hook = (p) => { if (p.startsWith("${dir}/f")) { ${m}.part = "${dir}/z"; ${m}.put("${dir}/z/later", "later"); } };`);
+      ok("SF-copy-counted", /^Copied/.test(t) && (await inHere(dir)) === 4 && (await inHere(dir + "/z")) === 1, "a folder in it that can't be listed again once the copy writes: copied as it was counted", [t, await inHere(dir), await inHere(dir + "/z")]);
+    });
+    await each("SF-move-unsaid-back", "/unsaid-back", async (dir) => {
+      try {
+        const t = await goes(dir, 2, 0, CUT, 9000, `{ const s = ${m}, l = s.loc; s.oldTrash = l.trash; l.trash = async (p, x) => { const at = (await s.oldTrash(p, x)).path; setTimeout(() => void l.restore(at), 1500); throw Object.assign(new Error("the host's connection closed"), { code: "offline" }); }; }`);
+        ok("SF-move-unsaid-back", /^Not moved: .*is still in Test machine/.test(t) && !/Trash/.test(t) && (await left(dir)) === 2, "no answer to the last step of a move, and the original is in its place: it says so", t);
+      } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
+    await each("SF-move-unsaid", "/unsaid", async (dir) => {
+      try {
+        const t = await goes(dir, 2, 0, CUT, 12_000, `{ const s = ${m}, trash = s.loc.trash; s.oldTrash = trash; s.loc.trash = async (p, x) => { await trash(p, x); throw Object.assign(new Error("the host didn't answer in time"), { code: "offline" }); }; }`);
+        ok("SF-move-unsaid", /^Not moved: .*may be in the Trash/.test(t) && !/still in/.test(t) && (await inHere(dir)) === 2, "no answer to the last step of a move: it says where the original may be", t);
+      } finally { await ev(`(${m}.loc.trash = ${m}.oldTrash, true)`); }
+    });
     await each("SF-list-cut", "/cut-list", async (dir) => {
       await ev(`(() => { for (let i = 0; i < 12; i++) ${m}.put(${JSON.stringify(dir)} + "/f" + i, "x"); ${m}.cut = 10; ${m}.tell(); return true; })()`);
       await until(`!!${row(dir, M)}`, 15000); await mouse(row(dir, M));
