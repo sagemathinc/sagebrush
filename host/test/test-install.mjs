@@ -18,6 +18,9 @@ import { registry } from "./registry.mjs";
 const { ok, done } = check("install");
 const home = tempHome("sbhost-install-"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 process.env.STUB_REQUESTS = join(home, "requests.log");
+process.env.STUB_LOG = join(home, "stub.log");
+/** what either agent was given, in order */
+const told = () => (existsSync(`${process.env.STUB_LOG}.told`) ? readFileSync(`${process.env.STUB_LOG}.told`, "utf8").trim().split("\n").map((l) => JSON.parse(l).text) : []);
 const given = () => (existsSync(process.env.STUB_REQUESTS) ? readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l).text) : []);
 /** how many times an agent was given these words */
 const times = (words) => given().filter((x) => x.includes(words)).length;
@@ -648,19 +651,19 @@ for (const how of ["given up", "made, with a restart"]) {
 for (const how of ["given up", "an update now, given up", "made, with a restart"]) for (const first of ["the person's, said again", "another chat's"]) for (const [was, now] of [["codex", "claude"], ["claude", "codex"]]) {
   // (…nor when what's left of the person's own is only what they wrote behind it, or once more while the update waited)
   fresh(); const again = first !== "another chat's", dir = `i8e-${how.length}-${first.length}-${was}`, tag = `(${how}, ${first} first, from ${was})`, mine = `mine to say ${tag}`, theirs = [`one from a chat ${tag}`, `another from a chat ${tag}`];
-  let H = start(dir); const a = H.chats.create(was), n = given().length;
+  let H = start(dir); const a = H.chats.create(was), n = told().length, got = () => told().slice(n);
   if (again) { R.status = 404; H.chats.send(a.id, { id: "m1", text: mine }); }
   else { R.limit = 1_000_000; H.chats.send(a.id, { id: "x0", text: theirs[0], from: "tests" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m1", text: mine }); R.limit = Infinity; R.status = 404; R.breakAt = 1_000_001; }
   const turn = await failedTurn(H, a.id); fresh();
   H.chats.set(a.id, { agent: now }); H.chats.paused = "the host is restarting"; if (how.startsWith("an update now")) H.chats.interruptAll();
   H.chats.send(a.id, { id: "x1", text: theirs[1], from: "tests" }); if (again) H.chats.send(a.id, { id: "m2", text: mine });
   if (how.endsWith("given up")) H.chats.paused = null; else { H.stop(); H = start(dir); }
-  await sleep(300); const kept = () => !H.chats.isRunning(a.id) && R.asked.length === 0 && since(n).length === 0;
-  ok(kept(), `an update ${how}, ${first} first, ${was} changed to ${now}: all goes on waiting for the person to say to whom`, [R.asked, since(n)]);
+  await sleep(300); const kept = () => !H.chats.isRunning(a.id) && R.asked.length === 0 && got().length === 0;
+  ok(kept(), `an update ${how}, ${first} first, ${was} changed to ${now}: all goes on waiting for the person to say to whom`, [R.asked, got()]);
   H.stop(); H = start(dir); await sleep(300);
-  ok(kept(), "…over the next restart too", [R.asked, since(n)]);
+  ok(kept(), "…over the next restart too", [R.asked, got()]);
   const last = prep(H, a.id).at(-1).turn, words = again ? [theirs[1], mine] : [theirs[0], mine, theirs[1]];
-  ok(last === turn && H.chats.retry(a.id, turn, { press: true }) && await until(() => words.every((w) => times(w) === 1)), "…and goes, once, as they say so", since(n));
+  ok(last === turn && H.chats.retry(a.id, turn, { press: true }) && await until(() => words.every((w) => got().filter((x) => x.includes(w)).length === 1)), "…and goes, once, as they say so", got());
   await quiet(H, a.id); H.stop();
 }
 {
