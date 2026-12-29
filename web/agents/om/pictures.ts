@@ -25,7 +25,7 @@ import { modelPicture, PICTURE_DATA_MAX, PICTURE_SIDE } from "../../workspace/mo
 /** A picture in Pi's transcript (its image block), which it is (`id`), and its file's address, if it has one (`plot`: which of
  *  a notebook's saved plots). `old`: the turns there were since it was shown, when this message was sent (a takeover's);
  *  `now`: an earlier message's whose file may have changed since. */
-export type Pic = { type: "image"; mimeType: string; data: string; id?: string; at?: string; plot?: number; old?: number; now?: true; /** the model was never sent it: more came at once than fitted */ unseen?: true };
+export type Pic = { type: "image"; mimeType: string; data: string; id?: string; at?: string; plot?: number; old?: number; now?: true; /** no request that had it was answered: the model hasn't seen it (newestPictures) */ unseen?: true };
 /** The turns before this one whose pictures are sent again. */
 export const RECENT = 3;
 /** The most pictures in one request, and their base64 characters together; over either, the oldest go
@@ -164,7 +164,7 @@ const blocks = (m: AgentMessage): Block[] => { const c = (m as { content?: unkno
 const isPic = (b: Block): b is Pic => b?.type === "image";
 const swap = (m: AgentMessage, f: (p: Pic) => unknown): AgentMessage => (blocks(m).some(isPic) ? { ...m, content: blocks(m).map((b) => (isPic(b) ? f(b) : b)) } as AgentMessage : m);
 /** What stands for a picture that isn't sent again. */
-const words = (p: Pic) => ({ type: "text", text: p.unseen ? `[Sagebrush: a picture that was not shown to you: more came at once than one request may have. Never guess what it shows.${p.at ? ` It is ${p.at}${p.plot ? `, its saved plot ${p.plot}` : ""}: read it${p.plot ? ` with plot: ${p.plot}` : ""} again, a few at a time, to see it.` : ""}]` : `[Sagebrush: a picture you were shown here isn't sent again.${p.at ? ` It was ${p.at}${p.plot ? `, its saved plot ${p.plot}` : ""}: read it${p.plot ? ` with plot: ${p.plot}` : ""}, if you can reach it, to see it again.` : ""}]` });
+const words = (p: Pic) => ({ type: "text", text: p.unseen ? `[Sagebrush: a picture that was not shown to you: no room for it in the request, or no answer came. Never guess what it shows.${p.at ? ` It is ${p.at}${p.plot ? `, its saved plot ${p.plot}` : ""}: read it${p.plot ? ` with plot: ${p.plot}` : ""} again, a few at a time, to see it.` : ""}]` : `[Sagebrush: a picture you were shown here isn't sent again.${p.at ? ` It was ${p.at}${p.plot ? `, its saved plot ${p.plot}` : ""}: read it${p.plot ? ` with plot: ${p.plot}` : ""}, if you can reach it, to see it again.` : ""}]` });
 /** The transcript as it's kept with the chat: which picture each was, none of their bytes. */
 export const withoutPictures = (s: AgentMessage[]): AgentMessage[] => s.map((m0) => {
   const m = swap(m0, (p) => ({ ...p, data: "" })), d = (m as { details?: { images?: unknown[] } }).details;
@@ -210,22 +210,38 @@ export async function recalled(s: AgentMessage[], starts: (m: AgentMessage) => b
   }
   return s.map((m, i) => swap(m, (p) => { const h = recent(i, p) && p.id ? held.get(p.id) : null; return h ? { ...p, ...h } : words(p); }));
 }
-/** What each request of a run is given of its transcript: its newest pictures, REQUEST_MAX at most. As it begins,
- *  no more are left out than must be; later in it a few go at once, and stay out (one it hasn't seen
- *  only where it doesn't fit, and then that is said): what's before them is the same from one
- *  request to the next, as a provider's cache needs it. */
-export function newestPictures(): (s: AgentMessage[]) => AgentMessage[] {
+/** Whether this is something the model said or called: a reply that failed, or came back empty, is no sign that it has seen
+ *  what its request had. */
+function replied(m: AgentMessage): boolean {
+  const x = m as { role?: string; stopReason?: string };
+  return x.role === "assistant" && x.stopReason !== "error" && x.stopReason !== "aborted" && (blocks(m) as { type?: string; text?: string }[]).some((b) => b.type !== "text" || !!b.text?.trim());
+}
+/** What each request of a run is given of its transcript: its newest pictures without a gap, REQUEST_MAX at most (one too
+ *  heavy ends it: a smaller one before it stays out too). As it begins, no more are left out than must be; later in it a few
+ *  go at once, and stay out (one it hasn't seen only where it doesn't fit): what's before them is the same from one request to
+ *  the next, as a provider's cache needs it. In the place of each it's said whether the model has seen it: only once a request
+ *  that had it was answered. `sees`: whether the requests have pictures at all. `over`: the run has ended, with this. */
+export function newestPictures(sees = true): ((s: AgentMessage[]) => AgentMessage[]) & { over(s: AgentMessage[]): void } {
   // (which are out: one file may be in it more than once)
   const out = new WeakSet<Pic>(); let begun = false;
-  return (s) => {
-    const all = s.flatMap(blocks).filter(isPic);
-    // (what came after the model's last reply, it hasn't seen)
-    const left = all.filter((p) => !out.has(p)), fresh = new Set(s.slice(s.findLastIndex((m) => (m as { role?: string }).role === "assistant") + 1).flatMap(blocks).filter(isPic));
+  // (the pictures of the request before, and the last reply there was then)
+  let had: Pic[] = [], was: AgentMessage | undefined;
+  const lastOf = (s: AgentMessage[]) => s.findLast((m) => (m as { role?: string }).role === "assistant");
+  /** What's known since the request before: its pictures are seen if it was answered; what came after the model's last real reply isn't. */
+  const over = (s: AgentMessage[]): Set<Pic> => {
+    const last = lastOf(s), fresh = new Set(s.slice(s.findLastIndex(replied) + 1).flatMap(blocks).filter(isPic));
+    if (last && last !== was && replied(last)) for (const p of had) delete p.unseen;
+    for (const p of fresh) p.unseen = true;
+    had = []; was = last;
+    return fresh;
+  };
+  return Object.assign((s: AgentMessage[]) => {
+    const all = s.flatMap(blocks).filter(isPic), fresh = over(s), left = all.filter((p) => !out.has(p));
     let n = left.length, data = left.reduce((a, p) => a + p.data.length, 0), i = 0;
     const most = begun ? REQUEST_MAX - CALL_MAX : REQUEST_MAX, weight = begun ? REQUEST_DATA * 0.75 : REQUEST_DATA;
     begun = true;
-    if (n > REQUEST_MAX || data > REQUEST_DATA) while (n > 1 && (n > REQUEST_MAX || data > REQUEST_DATA || ((n > most || data > weight) && !fresh.has(left[i])))) { const p = left[i++]; out.add(p); if (fresh.has(p)) p.unseen = true; data -= p.data.length; n--; }
-    for (const p of left.slice(i)) delete p.unseen;
+    if (n > REQUEST_MAX || data > REQUEST_DATA) while (n > 1 && (n > REQUEST_MAX || data > REQUEST_DATA || ((n > most || data > weight) && !fresh.has(left[i])))) { const p = left[i++]; out.add(p); data -= p.data.length; n--; }
+    if (sees) had = left.slice(i);
     return left.length < all.length || i ? s.map((m) => swap(m, (p) => (out.has(p) ? words(p) : p))) : s;
-  };
+  }, { over: (s: AgentMessage[]) => void over(s) });
 }

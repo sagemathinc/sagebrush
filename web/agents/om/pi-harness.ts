@@ -327,12 +327,13 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (our history's final answers are JSON steps: their answers' text)
   const history = (o.history ?? []).map((m: Msg) => msgOf(m.role === "user" ? "user" : "assistant", m.role === "user" ? m.content : (() => { try { const v = JSON.parse(m.content); return String(v?.args?.answer ?? m.content); } catch { return m.content; } })()));
   const system = o.identity ? `${o.identity}\n${o.system}` : o.system;
+  const fit = newestPictures(spec.model.input.includes("image"));
   const agent = new Agent({
     initialState: { systemPrompt: system, model: spec.model, thinkingLevel: spec.thinking, tools: agentTools, messages: o.session ? o.session.filter((m) => (m as { role?: string }).role !== "system") : history },
     streamFn: spec.stream({ maxTokens: o.maxTokens, temperature: o.temperature }),
     toolExecution: "sequential",
     identity: null as any,
-    transformContext: ((fit) => async (m: AgentMessage[]) => fit(m))(newestPictures()),
+    transformContext: async (m: AgentMessage[]) => fit(m),
     finishTurn: async ({ message, toolResults }) => {
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       // (an empty reply: asked again once, with a nudge; a second one ends the run without an answer)
@@ -446,6 +447,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (the calls it wrote as text: their rows done before the turn is; one that still hasn't answered says so, and holds up
   //  neither the turn nor what waits for its end)
   for (const got of textRuns) got({ text: "It didn't answer.", isError: true });
+  fit.over(agent.state.messages);
   if (o.signal.aborted || repeatStopped) stop = "aborted";
   else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }
   if (stop === "cap") errors.push(answer === null && calls < o.maxSteps ? "ended without an answer" : `no final answer in ${o.maxSteps} turns`);

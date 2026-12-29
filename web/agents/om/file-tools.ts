@@ -342,7 +342,8 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         const p = await modelPicture(now.bytes, { signal });
         if ("why" in p) throw new EditError(`${line(pictureSize(now.bytes))} that can't be shown to you: ${p.why}.`);
         const as = p.w === p.from.w && p.h === p.from.h ? "" : `, at ${p.w} × ${p.h}`;
-        return { text: `${line(p.from)}, shown to you${as}${kind === "GIF" ? " (its first frame)" : ""}.`, images: [`data:${p.mimeType};base64,${p.data}`], ...(d.seesPlots ? { kept: [{ at: format({ place: r.a.place, path: r.a.path }), id: fileId(now.sha256) }] } : {}) };
+        // (for the page's own loop, which may have to leave the picture out: whether it was shown is said in its place, pictures.ts)
+        return { text: `${line(p.from)}${d.seesPlots ? "; it comes after this" : ", shown to you"}${as}${kind === "GIF" ? " (its first frame)" : ""}.`, images: [`data:${p.mimeType};base64,${p.data}`], ...(d.seesPlots ? { kept: [{ at: format({ place: r.a.place, path: r.a.path }), id: fileId(now.sha256) }] } : {}) };
       }
       if (!isNotebook(r.path) && !isText(now.bytes)) return `${r.shown}: a binary file, ${MB(now.bytes.length)}: not read as text.`;
       const plots = d.sees && d.seesPlots && isNotebook(r.path) ? plotsOf(r, now.bytes) : [], addr = format({ place: r.a.place, path: r.a.path });
@@ -351,7 +352,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
         const images: string[] = [], kept: ToolOut["kept"] = [], cells: string[] = [], bad: string[] = [], more = list.slice(CALL_MAX);
         for (const x of list.slice(0, CALL_MAX)) { const p = await plotPicture(x.p, signal); if (typeof p === "string") { images.push(p); kept.push({ at: addr, id: fileId(now.sha256, x.n), plot: x.n }); cells.push(x.cell.slice(0, 64)); } else bad.push(`${x.n} (cell ${x.cell.slice(0, 64)}: ${p.why})`); }
         return { images, kept, note: [
-          images.length ? `Shown to you, the saved plot${images.length === 1 ? "" : "s"} of cell ${cells.join(", ")}, in this order.` : "",
+          images.length ? `After this: the saved plot${images.length === 1 ? "" : "s"} of cell ${cells.join(", ")}, in this order.` : "",
           bad.length ? `Couldn't be shown to you: saved plot ${bad.join(", ")}.` : "",
           more.length ? `${more.length} more saved plot${more.length === 1 ? "" : "s"} ${where}: read this notebook with plot: ${more[0].n} to see ${more.length === 1 ? "it" : "them"}.` : ""].filter(Boolean).join(" ") };
       };
