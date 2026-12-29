@@ -19,17 +19,19 @@ export function otherNumbers(text: string): [number, number][] {
   }
   return other;
 }
+/** The value of a number's text: its digits without zeros at either end, and where the point is. */
+const valueOf = (x: string) => {
+  const [base, exp] = x.toLowerCase().split("e"), [whole, fraction = ""] = base.replace("-", "").split("."), digits = (whole + fraction).replace(/^0+/, "");
+  let end = digits.length;
+  while (end && digits[end - 1] === "0") end--;
+  return end ? `${base[0] === "-" ? "-" : ""}${digits.slice(0, end)}@${Number(exp ?? 0) - fraction.length + digits.length}` : "0";
+};
+/** Whether a number's text is another number once it is JavaScript's (9007199254740993, 1e400; not 1.50). */
+export const isRounded = (t: string) => { const n = Number(t); return !Number.isFinite(n) || valueOf(t) !== valueOf(String(n)); };
 /** A number of a board's text that is another once it is a JavaScript number (12345678901234567890, not 1.50), or null: a
  *  whiteboard kept in the browser is kept as those. */
 export function roundedNumber(text: string): string | null {
-  // (the value: its digits without zeros at either end, and where the point is)
-  const value = (x: string) => {
-    const [base, exp] = x.toLowerCase().split("e"), [whole, fraction = ""] = base.replace("-", "").split("."), digits = (whole + fraction).replace(/^0+/, "");
-    let end = digits.length;
-    while (end && digits[end - 1] === "0") end--;
-    return end ? `${digits.slice(0, end)}@${Number(exp ?? 0) - fraction.length + digits.length}` : "0";
-  };
-  for (const [from, to] of otherNumbers(text)) { const t = text.slice(from, to), n = Number(t); if (!Number.isFinite(n) || value(t) !== value(String(n))) return t; }
+  for (const [from, to] of otherNumbers(text)) { const t = text.slice(from, to); if (isRounded(t)) return t; }
   return null;
 }
 /** What to say of a board's text as it's brought into this browser: the first number that is another one here; "" if none is. */

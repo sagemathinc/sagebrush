@@ -270,5 +270,81 @@ const B = "lite:/s.board.json";
   console.log(`2 MB of "#n0:#n1:…" read and written: ${Math.round(ms)} ms`);
   ok(/"x":\s*1\.0\b/.test(was) && /"x":\s*1\.0\b/.test(back) && back.includes(text) && ms < 1000, "a board full of marks: read and written in under a second", { ms, was: was.slice(0, 80) });
 }
+// ---- the look is advice, quick, and of the step alone
+{
+  // a board with a byte order mark is a board that's there: changed item by item, never by edit or write
+  const was = "\ufeff" + board([{ id: "a", text: "one" }]);
+  for (const o of [{}, { whiteboardLean: "none" }]) {
+    const { L, call, edit } = rig({ "/s.board.json": was }, o);
+    const r = await edit("/s.board.json", `"text":"one"`, `"text":"X"`);
+    ok(r.isError && /is a whiteboard, and it's there already/.test(r.text) && L.writes === 0, "a board with a byte order mark: not changed by edit", r.text);
+    if (o.whiteboardLean) continue;
+    await call("whiteboard_read", { path: B });
+    const c = await call("whiteboard_change", { path: B, id: "a", text: "X" });
+    ok(!c.isError && JSON.parse(L.now("/s.board.json")).nodes[0].text === "X", "…but by whiteboard_change", c.text);
+  }
+}
+{
+  // the look is advice: a board that opens is written, however deep its frames
+  let deep = { id: "n", text: "in" };
+  for (let i = 0; i < 100; i++) deep = { id: "g" + i, kind: "group", children: [deep] };
+  const { L, call } = rig({}), r = await call("write", { path: "lite:/deep.board.json", content: board([deep]) });
+  ok(!r.isError && L.now("/deep.board.json") !== null && /It wasn't checked: its frames nest/.test(r.text), "100 frames in one another: written, said that it wasn't checked", r.text);
+  const { lookAtStep } = await import("../../board/agent-check.ts"), t = board([deep]);
+  ok(lookAtStep(t.replace("Sums", "S"), t, katexLib) === "", "…and a step on it says nothing of it again");
+}
+{
+  const { lookAtBoard, lookAtStep } = await import("../../board/agent-check.ts");
+  const quick = (what, text, max, test) => { const t0 = performance.now(), l = lookAtBoard(text, katexLib), ms = performance.now() - t0; ok(ms < max && test(l), `${what}: quick`, { ms, ...l, told: l.told.slice(0, 300) }); };
+  quick("a circle's long detail", board([{ id: "o", shape: "circle", text: "t", w: 100, h: 100, detail: "*a _b ".repeat(10_000) }]), 1500, (l) => !l.refused);
+  quick("5,000 pictures that aren't there", board(Array.from({ length: 5000 }, (_, i) => ({ id: "n" + i, text: "t", image: "itm" + i })), { images: Object.fromEntries(Array.from({ length: 5000 }, (_, i) => ["item" + i, { src: "https://x.test/a.png", w: 1, h: 1 }])) }), 2500, (l) => /no picture named "itm0"/.test(l.told));
+  quick("5,000 questions that lead to no item", board(Array.from({ length: 5000 }, (_, i) => ({ id: "answer" + i, kind: "ask", input: "text", text: "Q", check: { accept: ["a"] }, next: { right: "answe" + i } }))), 4000, (l) => !l.refused);
+  // (a formula in the detail: its size isn't known, so nothing is said of its lines)
+  ok(!/cut/.test(lookAtBoard(board([{ id: "o", shape: "circle", w: 60, h: 60, detail: "$\\frac{1}{2}$" }]), katexLib).told), "a circle's detail with a formula: not said to be cut");
+  ok(/decide\[0\]\.about \(item "a"\): math error/.test(lookAtBoard(board([{ id: "a", kind: "ask", input: "text", text: "Pick", decide: [{ name: "a-red-ball", about: "$\\frac{a}$" }, { name: "b", about: "b" }] }]), katexLib).told), "what a question's decision says of an answer is looked at");
+  // what a step left as it was isn't told again
+  const n = (o) => board([{ id: "a", title: "A", text: "$\\frac{a}$", ...o }]);
+  ok(lookAtStep(n({ title: "$x$" }), n({}), katexLib, [{ page: 0, id: "a", fields: ["title"] }]) === "", "a title changed: its text's old error isn't told");
+  ok(/\[a\], text: math error/.test(lookAtStep(n({ title: "$x$" }), n({}), katexLib, [{ page: 0, id: "a", fields: ["title", "text"] }])), "…but is when the text was given too");
+  const red = { id: "r", text: "r", colour: "red" };
+  ok(lookAtStep(board([{ id: "g", kind: "group", children: [red] }]), board([red, { id: "g", kind: "group", children: [] }]), katexLib) === "", "moved into a frame: its old unknown field isn't told");
+  const many = Array.from({ length: 201 }, (_, i) => ({ id: "n" + i, text: "t", colour: "red" }));
+  ok(lookAtStep(board(many.slice(1)), board(many), katexLib) === "", "one of 201 wrong items deleted: nothing new");
+  // arrows between the same two items
+  const arrows = (...l) => board([{ id: "a", text: "a" }, { id: "b", text: "b" }], { edges: l.map((label) => ({ from: "a", to: "b", label })) }), own = [{ page: 0, id: "a->b#2", arrow: true }];
+  ok(/\n- \[a->b#2\], label: math error/.test(lookAtStep(arrows("ok", "$\\frac{a}$"), arrows("ok"), katexLib, own)), "a second arrow's error: by the name whiteboard_read gives it");
+  ok(lookAtStep(arrows("$\\frac{a}$", "ok"), arrows("$\\frac{a}$"), katexLib, own) === "", "a good second arrow: the first one's old error isn't told");
+  ok(lookAtStep(arrows("$\\frac{a}$"), arrows("ok", "$\\frac{a}$"), katexLib) === "", "the first arrow deleted: the second's old error isn't new");
+}
+{
+  // a formula given bare is typeset as the board shows it
+  const { call } = rig({ "/s.board.json": board([{ id: "f", text: "$$x$$" }]) });
+  let r = await call("whiteboard_add", { path: B, kind: "formula", text: "x^" });
+  ok(!r.isError && /text: math error in "x\^"/.test(r.text), "a formula added without dollars: its error is told", r.text);
+  await call("whiteboard_read", { path: B });
+  r = await call("whiteboard_change", { path: B, id: "f", text: "y^" });
+  ok(!r.isError && /\[f\], text: math error in "y\^"/.test(r.text), "…and one changed", r.text);
+  const none = rig({ "/s.board.json": board(two) }, { katex: async () => { throw new Error("no"); } });
+  r = await none.call("whiteboard_add", { path: B, kind: "note", text: "$x^$" });
+  ok(!r.isError && /weren't typeset to check them/.test(r.text), "KaTeX not to be had: said", r.text);
+}
+{
+  const { markdownProblems, markdownLines } = await import("./nb-check.ts"), { lookAtBoard } = await import("../../board/agent-check.ts");
+  for (const [what, md, bad] of [
+    ["a brace not closed, no command", "$x+{y$", true], ["…after ^", "so $x^{2$ is", true],
+    ["…in a table without outer bars, after a price", "A | B\n---|---\n$10 | ($x^{2$)", true], ["…with them", "| A | B |\n|---|---|\n| $10 | ($x^{2$) |", true],
+    ["…over two lines", "$x+\ny^{2$", true], ["…in a list's item after a price", "- $10\n- ($x^{2$)", true], ["…in $$", "$$\\frac{1}{2$$", true],
+    ["…in an indented block of code", "Text\n\n    $x^{2$\n", false], ["…in a fence", "```\n$x^{2$\n```", false], ["…in a span of code", "see `$x^{2$` here", false],
+    ["prices and closed braces", "$5 {a} and $6 {b}, $7", false], ["a shell's names", "use ${HOME} or $PATH", false], ["good ones", "$x^{2}$ and $\\{a$", false],
+  ]) { const p = markdownProblems(md, katexLib); ok(p.some((x) => /math error/.test(x)) === bad, `a formula's brace: ${what}`, p); }
+  ok(markdownLines([{ index: 0, code: "$x+{y$" }], katexLib).bad === 1, "…told by notebook_check");
+  ok(lookAtBoard(board([{ id: "a", text: "Code:\n\n```\n$\nabla f$\n```" }]), katexLib).told === "", "a line break after a $ in a fence isn't a lost backslash");
+  ok(/a lost \\n/.test(lookAtBoard(board([{ id: "a", text: "So $\nabla f$ is" }]), katexLib).told), "…in the text it is");
+}
+{
+  // a long string in a compact file: only the digit changes
+  const was = JSON.stringify({ a: 1, b: "a".repeat(2_000_000), c: "x".repeat(3000) });
+  ok(compact(reindent(was)) === was, "a string of two million characters: laid out and back, the same");
+}
 console.log(`${checks - fails}/${checks} checks`);
 process.exit(fails ? 1 : 0);

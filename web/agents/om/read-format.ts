@@ -38,7 +38,15 @@ export function reindent(json: string): string {
 }
 
 /** JSON text without the space between its values, its own characters otherwise (reindent's other way round). */
-export const compact = (json: string): string => json.replace(/"(?:[^"\\]|\\[\s\S])*"|\s+/g, (m) => (m[0] === '"' ? m : ""));
+export function compact(json: string): string {
+  // (string by string: a pattern for a whole one gives up in Bun at some millions of characters)
+  let out = "", from = 0;
+  for (let i = 0; i < json.length; i++) {
+    if (json[i] === '"') { while (++i < json.length && json[i] !== '"') if (json[i] === "\\") i++; }
+    else if (/\s/.test(json[i])) { out += json.slice(from, i); from = i + 1; }
+  }
+  return out + json.slice(from);
+}
 /** A JSON file's text as formatRead shows it laid out, where it does (a line too long to read) and the file is compact,
  *  so that a change to the view goes back to the file's own form (compact), its other characters as they were; else null. */
 export function laidOut(addr: string, text: string): string | null {
