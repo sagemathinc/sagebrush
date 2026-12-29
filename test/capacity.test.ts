@@ -530,3 +530,51 @@ test("oldSpaceFlag: the percentage of the process's memory constraint where ther
   assert.equal(oldSpaceFlag(proc("--max-old-space-size=100", ["--max-old-space-size=+"], null)), 100 * 2 ** 20);
   assert.equal(oldSpaceFlag(proc("", [], 16 * GiB)), null);
 });
+
+// The heap's free figure is what V8 can still hand out: used_heap_size leaves out the gaps in its pages (350 MB of a
+// 4 GB heap full of 45 KB arrays).
+// R's guard counts the gaps in V8's pages as used (engine.ts: heap_gaps), and has V8 collect before it refuses for them
+// alone: they may be the pages of values that are gone.
+test("R's guard: the gaps in V8's heap refuse only what is still in the way after a collection", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-heap-"));
+  try {
+    // (V8's figures, made up: 4000 MB, 1000 of them in use, and what it can still hand out before and after a collection)
+    const stub = join(dir, "stub.js");
+    const run = (before: number, after: number, used = "1000 << 20") => {
+      writeFileSync(stub, `const v8 = require("node:v8"), real = v8.getHeapStatistics, MB = 2 ** 20;
+let collections = 0;
+globalThis.gc = () => { collections++; };
+process.on("exit", () => console.log("collections", collections));
+v8.getHeapStatistics = () => ({ ...real(), heap_size_limit: 4000 * MB, used_heap_size: 1000 * MB, total_available_size: (collections ? ${after} : ${before}) * MB });`);
+      const src = "import _capacity, _memguard\nfrom _rill import mem\n" +
+        `_capacity._src.runtime = lambda: [('js heap', 4000 << 20, ${used}, ('js-heap',), ('js-heap',), 'shared')]\n` +
+        (used === "None" ? "real = _capacity.capacity\n_capacity.capacity = lambda: dict(real(), bytes=None)\n" : "") +
+        "for n in (100 << 20, 100 << 20, 4000 << 20):\n" +
+        "    try:\n        with mem.Reservation(n, n, 'x'): print('taken')\n" +
+        "    except _memguard.SagebrushMemoryError: print('refused')\n";
+      const r = spawnSync(process.execPath, ["-r", stub, CLI, "-c", src], { encoding: "utf8", timeout: 120000 });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim().split("\n").join(" ");
+    };
+    // (gaps that go with the collection; that stay; none in the way.  4000 MB fit in no case: nothing is collected for them)
+    assert.equal(run(300, 2900), "taken taken refused collections 1");
+    assert.equal(run(300, 300), "refused refused refused collections 2");
+    assert.equal(run(2900, 2900), "taken taken refused collections 0");
+    // (a host with no figure: the fixed limit for one operation, 256 MB, as without gaps; nothing is collected)
+    assert.equal(run(300, 300, "None"), "taken taken refused collections 0");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// (in one session, on a real heap of 2 GB: before the gaps counted, a list of n = 5000 at 4 GB ended the process; when they
+// counted without a collection, the 160 KB after the failed list were refused)
+for (const n of [5000, 5700]) test(`R: after a list that didn't fit, small vectors do (n = ${n})`, { timeout: 600000 }, () => {
+  const src = "import _rill\n" +
+    `for p in ['n <- ${n}', 'l <- lapply(1:400000, function(i) numeric(n))', 'print(n + 1)', 'print(length(numeric(20000)))', 'print(length(numeric(20000)))']:\n` +
+    "    _rill.run_cell(p)\n";
+  const r = spawnSync(process.execPath, ["--max-old-space-size=2048", CLI, "-c", src], { encoding: "utf8", timeout: 580000 });
+  assert.equal(r.status, 0, r.stderr.slice(-2000));
+  assert.match(r.stdout + r.stderr, /cannot allocate vector of size/);
+  assert.deepEqual(r.stdout.trim().split("\n").filter((l) => l.startsWith("[1]")), [`[1] ${n + 1}`, "[1] 20000", "[1] 20000"]);
+});
