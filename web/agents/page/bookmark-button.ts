@@ -12,7 +12,7 @@ import { messageLink } from "../../workspace/message-link";
 import type { Thing } from "../global/marks";
 import { saysAt } from "../find-message";
 import { toast } from "./dom";
-import { keepersNow, notKept } from "./keeps";
+import { keepersNow, notKept, saidLater } from "./keeps";
 import { askedAt, globalNow, onMarks, onProjects, onShut, pressedPart } from "./global";
 import { hooks } from "./hooks";
 import "./message-links"; // (its button beside each message is there first)
@@ -85,12 +85,14 @@ async function press(of: Of, thing: Thing | null) {
   else if (!was) void saidKept();
   marksChanged();
 }
-let told = false;
+let told = false, later = false;
 /** A bookmark was made: said, once in this page, where it isn't kept as the person may think. */
 export async function saidKept() {
   if (told) return;
   const no = notKept(await keepersNow("mark"), "bookmarks");
-  if (!no || told) return;
+  if (told || later && !no) return;
+  if (!later) { later = true; saidLater("mark", "bookmarks", (words) => { told = true; toast(words, 12_000); }); }
+  if (!no) return;
   told = true;
   toast(`Bookmarked. ${no}`, 12_000);
 }

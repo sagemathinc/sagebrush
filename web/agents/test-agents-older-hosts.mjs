@@ -10,9 +10,12 @@ import { rig, sleep, until } from "./projects-kit.mjs";
 /** the hosts that answer as an older one, by id; whose each table is, as its hello says */
 const old = new Set(), whose = new Map(), asked = [];
 const NOT_THEN = new Set(["project", "mark", "seen", "order", "outside", "host"]), LACKS = /^(chat\.clear|agentfile\..*)$/;
+/** a host asked what it can keep answers once this is over, by id; the rest goes on */
+const slow = new Map(); let slowAll = false; // (slowAll: so do the records it's given)
 const call0 = VerbTable.prototype.call;
 VerbTable.prototype.call = async function (name, raw, ctx) {
   const is = old.has(whose.get(this));
+  if (name === "global.give" && (slowAll || raw?.records?.some((r) => r?.by?.name === "asks"))) await slow.get(whose.get(this));
   if (LACKS.test(name)) asked.push([name, raw]);
   if (is && LACKS.test(name)) return { error: { code: -32601, message: `no method "${name}"` } };
   if (is && name === "global.give" && Array.isArray(raw?.records)) {
@@ -74,6 +77,54 @@ await rig("agents-older-hosts", async (K) => {
   ok(await seen(`!!document.querySelector(".cl-clear-go")`), "a chat on the one that can: Clear context… asks as ever"); await P.ev(`(document.querySelector(".cl-foot button").click(), true)`);
   await menu(relay, "Export…");
   ok(await seen(`[...(${DLG}?.querySelectorAll("button") ?? [])].some((b) => b.textContent === "Export")`), "…and Export… too"); await shut();
+
+  // ---- one that keeps them, slow to say so: it's never said that they're in this browser only, and the words change as it answers
+  const gate = (...ids) => { let open; const p = new Promise((r) => { open = r; }); for (const id of ids) slow.set(id, p); return () => { slow.clear(); open(); }; };
+  const KEPT = `(${DLG}?.querySelector(".prj-kept:not([hidden])")?.innerText ?? "")`, NOT_YET = "Whether big-server keeps them isn't known yet.";
+  let answer = gate(h2);
+  await K.open(); await marksPage();
+  const open1 = await where(/^Your bookmarks and your history are kept in this browser\. Whether big-server keeps them isn't known yet\. lite runs an older host program, which can't keep them\. Update it there\.$/), words1 = await P.ev(WHERE);
+  await go(sums); await hush(); await P.ev(`(document.querySelector("#log .user > .mark-msg").click(), true)`);
+  const toast1 = await said(/can't keep bookmarks\. Update it there\. Until then bookmarks are kept in this browser\. Whether big-server keeps them isn't known yet\./), words2 = await K.said();
+  await P.ev(`(document.querySelector("#log .user > .mark-msg").click(), true)`);
+  await K.press("#new"); await K.item("New project…");
+  const line1 = await seen(`${KEPT}.endsWith("Until then projects are kept in this browser. ${NOT_YET}")`), words3 = await P.ev(KEPT);
+  await K.shot("older-waiting");
+  answer();
+  ok(open1 && toast1 && line1 && ![words1, words2, words3].some((x) => / only\b/.test(x)), "one that hasn't answered yet: it's said so, never that they're in this browser only (Bookmarks, a bookmark made, New project)", [words1, words2, words3]);
+  ok(await seen(`${KEPT}.endsWith("Until then projects are kept on big-server, and in this browser.")`), "…and New project's words change as it answers", await P.ev(KEPT));
+  await shut(); await marksPage();
+  ok(await where(/^Your bookmarks, with their first lines, and your history are also kept on big-server, /), "…and those of Bookmarks", await P.ev(WHERE));
+
+  // ---- New project pressed before they have answered
+  const made = (name) => P.ev(`JSON.stringify({ ...localStorage }).includes(${js(name)})`), NO = `(${DLG}?.querySelector(".pj-no")?.innerText ?? "")`;
+  const soon = (name) => seen(`JSON.stringify({ ...localStorage }).includes(${js(name)})`, 5000);
+  const make = async (name) => { await K.press("#new"); await K.item("New project…"); await seen(`!!${DLG}?.querySelector("input")`); await P.send("Input.insertText", { text: name }); await go2(); }, go2 = () => P.ev(`([...${DLG}.querySelectorAll("button")].find((b) => b.textContent === "Make it").click(), true)`);
+  old.add(h2); answer = gate(h2); await K.open(); await go(sums); await sleep(1500);
+  await K.press("#new"); await K.item("New project…");
+  ok(await seen(`${KEPT}.endsWith("Until then projects are kept in this browser. ${NOT_YET}")`), "a bookmark refused before it has answered: nothing is said to be kept there for that", await P.ev(KEPT));
+  await shut(); answer(); answer = gate(h1, h2); await K.open(); await go(sums);
+  await make("Early bird"); await sleep(600);
+  const waits = [await P.ev(`!!${DLG}`), await P.ev(KEPT), await made("Early bird")];
+  answer();
+  const told = await seen(`/^Not made yet: .*press Make it again/.test(${NO}) && /can't keep projects\\. .* in this browser only\\./.test(${KEPT})`), not = !(await made("Early bird"));
+  await K.shot("older-pressed");
+  ok(waits[0] && !waits[1] && !waits[2] && told && not, "Make it before they have answered: it waits, and what they can't keep is said before it's made", [waits, told, not, await P.ev(NO), await P.ev(KEPT)]);
+  await go2();
+  ok(await seen(`!${DLG}`) && await soon("Early bird"), "…and the next press makes it");
+  slowAll = true; answer = gate(h1, h2); await K.open(); await go(sums); await hush();
+  await make("Night owl"); const t0 = Date.now(), done = await seen(`!${DLG}`, 8000), took = Date.now() - t0, quiet = await P.ev(`document.querySelector("#toast").hidden || !/older/.test(document.querySelector("#toast").innerText)`);
+  answer();
+  ok(done && took > 1500 && took < 6000 && quiet && await soon("Night owl") && await said(/run older host programs, which can't keep projects\. Update them there\. Until then projects are kept in this browser only\./), "no answer within three seconds: it's made, and the words come by themselves with the answer", [done, took, quiet, await K.said()]);
+  await hush(); old.delete(h2); slowAll = false;
+
+  // ---- two computers of one name
+  await P.ev(`(() => { const k = "sb-hosts-v1", l = JSON.parse(localStorage.getItem(k)); l.forEach((r, i) => { r.name = "desk"; r.paired = Date.UTC(2026, 10, 3 + i, 12); }); localStorage.setItem(k, JSON.stringify(l)); return true; })()`);
+  await K.open(); await marksPage();
+  const at = (id) => P.ev(`(() => { const r = JSON.parse(localStorage.getItem("sb-hosts-v1")).find((x) => x.id === ${js(id)}); return r.name + " (added " + new Date(r.paired).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric" }) + ")"; })()`);
+  const [n1, n2] = [await at(h1), await at(h2)];
+  ok(n1 !== n2 && await seen(`(${WHERE}).includes(${js(`also kept on ${n2}, `)}) && (${WHERE}).includes(${js(`${n1} runs an older host program`)})`), "two computers of one name: when each was added is beside it", [n1, n2, await P.ev(WHERE)]);
+  await P.ev(`(() => { const k = "sb-hosts-v1", l = JSON.parse(localStorage.getItem(k)); for (const r of l) r.name = r.id === ${js(h1)} ? "lite" : "big-server"; localStorage.setItem(k, JSON.stringify(l)); return true; })()`);
 
   // ---- both as new as the page: as ever
   old.clear(); await K.open(); await marksPage();
