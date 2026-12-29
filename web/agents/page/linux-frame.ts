@@ -247,8 +247,6 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   (document.getElementById("who") ?? document.body).after(termBtn);
   /** The frame shows its terminal (a sign-in), or is done with it: what the person opened stays open. */
   const show = (on: boolean) => {
-    // (no sign-in is open there then, nor one to go on with)
-    if (!on) signInOpen("");
     if (!tab) return;
     if (on) { if (!tab.shown) unasked = true; tab.show(false); } else if (!dressed || unasked || !tab.shown) { unasked = false; tab.hide(); }
     drawMemory();
@@ -296,7 +294,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       lasts: (on) => { lasts = on; toldNot.clear(); for (const id of telling.keys()) notKept(id); },
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
       status: (s) => { progress.status(s); if (/ · signed in$/.test(s.short)) { ran = true; signedIn(s.short); } signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
-      show,
+      // (off: no sign-in is open there any more, nor one to go on with; asked for again, it's a new one)
+      show: (on) => { if (!on) { signsIn(""); signInOpen(""); reopened = false; } show(on); },
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
       may: () => has && (d.may?.() ?? true),

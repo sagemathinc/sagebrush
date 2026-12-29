@@ -949,6 +949,27 @@ try {
     const out = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8730)?.forgot.ok")); await sleep(500);
     ok(out === true && await p.js("__fake.kernels === 1") && await p.js(`(async () => { try { let n = 0; for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) n++; return n; } catch { return 0; } })()`) === 0, "all of Linux taken out while it ends for the restart: none is started after it, and no new disk is made", [out, await p.js("__fake.kernels")]);
 
+    const noDisk = () => p.js(`(async () => { try { let n = 0; for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) n++; return n; } catch { return 0; } })()`).then((n) => n === 0);
+    p = await held("globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })");
+    await turn(880, "s1", "", "hello"); await until(() => p.js("__fake?.stops === 1"));
+    await turn(881, "s2", "", "hello", "codex"); await ev("(__h.port.postMessage({ terminal: {} }), true)"); await sleep(200);
+    await ev("(__h.port.postMessage({ forget: { id: 8810, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
+    ok(await until(() => ev("__h.log.find((m) => m.forgot?.id === 8810)?.forgot.ok")) && (await sleep(500), true) && await p.js("__fake.kernels === 1") && await noDisk() && await finished(881, "error"), "  ...nor for another chat's turn or the terminal that waited for the new one", await p.js("__fake.kernels"));
+    p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__newClaude = true; globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })`);
+    await ev("(__h.port.postMessage({ terminal: {} }), true)"); await until(() => p.js("__fake?.stops === 1"));
+    await ev("(__h.port.postMessage({ forget: { id: 8820, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
+    const went = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8820)?.forgot.ok")) && await p.js(`sessionStorage.getItem("lf-signing-in") === null`);
+    await ev("(__h.port.postMessage({ terminal: {} }), true)"); await until(() => p.js("__fake.kernels === 2")); await sleep(500);
+    ok(went && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`) && !(await p.logins()).length, "  ...with a sign-in that had opened by itself: its mark goes too, and the terminal opened after that has no sign-in", await p.js(`sessionStorage.getItem("lf-signing-in")`));
+    // (another agent that can't be installed says so, and brings no stopped sign-in back)
+    p = await held(`${HOLD}; globalThis.__fresh = true; { const f0 = fetch; globalThis.fetch = (u, ...r) => (/codex/i.test(String(u?.url ?? u)) ? Promise.resolve(new Response("", { status: 404 })) : f0(u, ...r)); }`);
+    await turn(883, "s1", "", "hello"); await syncing();
+    await ev("(__h.port.postMessage({ interrupt: { turn: 883 } }), true)"); await until(() => finished(883, "interrupted"));
+    const since = await ev("__h.log.length");
+    await turn(884, "s2", "", "hello", "codex");
+    ok(await until(() => finished(884, "error")) && (await sleep(200), true) && await p.js(`sessionStorage.getItem("lf-signing-in") === null`) && !(await ev(`__h.log.slice(${since}).some((m) => m.status?.short === "Claude Code: sign in" || m.show?.on)`)), "a sign-in stopped while the disk is written, and Codex can't be installed: the sign-in isn't asked for again", await ev(`JSON.stringify(__h.log.slice(${since}).filter((m) => m.status || m.show))`));
+    await p.js("(__synced(), true)");
+
     // (its code typed by hand; and what the field's tap finds in the clipboard)
     p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__clip = "my secret note"; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => __clip } })`);
     await turn(869, "s1", "", "hello"); await p.live();
