@@ -128,7 +128,9 @@ The host never schedules this for a refusal, lack of credit, a missing sign-in, 
 a fresh run, or a turn the person stopped. A browser acting alone doesn't schedule it either.
 
 A planned try has `again: {at, n}` in `turn_finished`, with the time in milliseconds since the epoch and the try
-number. It survives a restart. The summary shows `again` as the time, or `paused: true` while wake-ups are paused.
+number. It survives a restart. Only an automatic retry uses up a try. A message from the person starts the count
+over. Messages from other agents keep the current count and go with the unfinished work on the next try.
+The summary shows `again` as the time, or `paused: true` while wake-ups are paused.
 A plan more than a day overdue expires. **Don't go on** sends `chat.interrupt` for that turn. Clearing the chat
 also cancels the plan. A new conversation message takes precedence and its agent hears where work stopped.
 

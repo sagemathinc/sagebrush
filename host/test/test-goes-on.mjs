@@ -117,8 +117,9 @@ await part("what ends it", async () => {
   ok(/^\[From this host, not the person's words: your last turn was cut short at .* UTC: the provider was overloaded\. The message below came before you could go on with it\. Its commands may have run.*unless the person's message here says otherwise\.\][\s\S]*> sort the shelf[\s\S]*\n\ngood morning/.test(t), "the person writes first: their message goes at once, and says before it what was cut short", t);
   all.other = await cut(H, "other", "sort the desk"); await send(H, boss, "other", "and mine"); await ended(H, all.other, 2); t = told().at(-1);
   ok(/your last turn was cut short/.test(t) && /Then go on with that work too\.\]/.test(t), "…another agent's too, which changes nothing of it", t);
-  const k = agent(H, "counts"); down(); person(H, k, "one"); await ended(H, k, 1); await send(H, boss, "counts", "two"); await ended(H, k, 2); person(H, k, "three"); await ended(H, k, 3); up();
-  ok(ends(H, k).map((e) => e.again?.n).join() === "1,2,1", "cut short again: one try more, but from one when the person has written", ends(H, k)); H.chats.interrupt(k);
+  const k = agent(H, "counts"); down(); person(H, k, "one"); await ended(H, k, 2); // the host tried once
+  await send(H, boss, "counts", "two"); await ended(H, k, 3); person(H, k, "three"); await ended(H, k, 4); up();
+  ok(ends(H, k).map((e) => e.again?.n).join() === "1,2,2,1", "only the host's try advances the count, and the person starts it over", ends(H, k)); H.chats.interrupt(k);
   all.stop = agent(H, "stop"); down(); await send(H, boss, "stop", "sort the attic"); await ended(H, all.stop, 1); up();
   ok(H.chats.interrupt(all.stop, ends(H, all.stop)[0].turn) && !row(H, all.stop).stopped, "the person's Don't go on");
   all.any = await cut(H, "any", "sort the yard"); ok(H.chats.interrupt(all.any) && !H.chats.goesOnAt(all.any), "…a Stop that names no turn, the same");
@@ -169,6 +170,30 @@ await part("the host killed before the agent had what came next", async () => {
     ok(copied && got.filter((x) => x.includes(`> ${task}`)).length === 1 && (next !== "person" || got.filter((x) => x.includes(more)).length === 1), `${next}: what was cut short is still gone on with, once`, got.map((x) => x.slice(0, 400)));
     S.stop();
   }
+});
+for (const restart of [false, true]) await part(restart ? "messages during a limit across a restart" : "messages during a limit", async () => {
+  const dir = restart ? "limit-restart" : "limit-live", limit = process.env.STUB_DOWN + ".limit";
+  let free = Date.now() + 3_600_000;
+  const boot = () => { const h = start(dir); h.chats.o.freeAt = () => free; return h; };
+  let H = boot();
+  const c = agent(H, "garden"), boss = agent(H, "boss"), task = "Draw the garden plan", notes = ["Plant tulips", "Move the bench", "Leave the gate", "Trim the hedge", "Keep the pond", "Add a path"];
+  try {
+    writeFileSync(limit, "");
+    person(H, c, task); await ended(H, c, 1);
+    for (const [i, text] of notes.entries()) {
+      if (restart && i === 3) { H.stop(); H = boot(); }
+      if (i === notes.length - 1) free = Date.now() + 1000;
+      const reply = await send(H, boss, "garden", text);
+      if (!await ended(H, c, i + 2)) throw new Error(`missing turn for ${text}: ${reply}`);
+    }
+    rmSync(limit);
+    const e = ends(H, c);
+    ok(e.length === 7 && e.every((x) => x.kind === "limit" && x.again?.n === 1), "six other messages leave the first try available", e);
+    await ended(H, c, 8);
+    const given = told().at(-1);
+    ok(again(H, c).length === 1 && ends(H, c)[7]?.outcome === "completed" && /try 1 of 5/.test(given)
+      && [task, ...notes].every((m) => given.split(m).length === 2), "when the limit lifts, the agent gets the person's task and all six messages once", given);
+  } finally { rmSync(limit, { force: true }); H.stop(); }
 });
 await part("a usage limit", async () => {
   const H = start("d", { waits: [300, 300, 300] }), c = agent(H, "real"); person(H, c, "limit known"); await ended(H, c, 1);

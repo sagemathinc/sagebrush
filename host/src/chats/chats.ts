@@ -1556,13 +1556,16 @@ export class Chats {
   }
 
   // ---- a turn cut short by a passing fault goes on by itself (goes-on.ts)
-  /** The plan for a turn that ends so now, if it goes on. `person`: it had a message of the person's, so it counts anew. */
-  private planFor(l: ConversationLog, kind: EndKind, person: boolean): Again | null {
+  /** Only a scheduled retry uses a try. A message from the person starts the count over.
+   *  Another agent's message may meet the same limit before the host has tried even once. */
+  private planFor(l: ConversationLog, kind: EndKind, person: boolean, retry: boolean): Again | null {
     const t = this.turnEnds.get(l.meta.id)!;
     if (this.stopping || !t.works || t.stuck || kind !== "limit" && kind !== "overloaded" && kind !== "network") return null;
     let free: number | null = null;
     if (kind === "limit") try { free = this.o.freeAt?.(l.meta) ?? null; } catch {}
-    return planOf(kind, (person ? 0 : t.left.at(-1)?.again?.n ?? 0) + 1, free, this.times);
+    const previous = t.left.at(-1)?.again;
+    const n = person || !previous ? 1 : retry ? previous.n + 1 : previous.n;
+    return planOf(kind, n, free, this.times);
   }
   /** Its timer, as the log has it now. */
   private setTimer(chat: string, blocked = false) {
@@ -1691,7 +1694,7 @@ export class Chats {
         stopped = by?.by === "person";
         if (event.outcome !== "completed") {
           const kind = endKind((event.ended as Ended | undefined) ?? by, said);
-          let next = live() && !lost && !ungiven ? this.planFor(l, kind, person) : null;
+          let next = live() && !lost && !ungiven ? this.planFor(l, kind, person, this.goesOnWith.has(turnId)) : null;
           // A message that started immediately can have file context only in memory.
           // Save it before the plan so a restart cannot retry with a different file.
           if (next && msgs.some((m) => m.context !== undefined)) {
