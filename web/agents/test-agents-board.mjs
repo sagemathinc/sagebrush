@@ -448,6 +448,7 @@ try {
   ok("B-done", await has(MAIN, /You marked this done/, 5000) && /ended: you marked the thread done/.test(await text(mine)) && /Open again/.test(await text(P + ".head")), "Mark done: the person's instructions in it end, and the thread says so", await text(MAIN));
 
   // ---- a post is for the agent that was ticked, whatever it's called by then, and never for another that has its name now
+  const watered = [];
   { const one = await agent(H, c1, "alpine", ["peak"]), two = await agent(H, c1, "cedar", ["lake"]), names = (a, b) => { H.messages.setAgent(two.id, { handle: "spare" }); H.messages.setAgent(one.id, { handle: a }); H.messages.setAgent(two.id, { handle: b }); };
     const SAY = FORM + " .say", ticked = () => ev(`[...document.querySelectorAll(${JSON.stringify(FORM + " .whom-l input:checked")})].map((x) => x.parentElement.textContent).join()`), made = async (t) => (await verb(c1, "board.list", { show: "all" })).threads.filter((x) => x.title === t);
     const fill = async (t) => { await newOne(); await type(TITLE, t); await type(WORDS, "Water the plants."); };
@@ -458,7 +459,7 @@ try {
     ok("B-whom-refused", await has(SAY, /you chose as @birch is called @maple now, and @birch is another one\. Look at whom it's for, and choose again/, 5000) && !(await made("For the first")).length && (await val(WORDS)) === "Water the plants." && (await sum(FORM)) === "For @maple on lab box" && (await ticked()) === "@maple", "renamed as it's posted: refused, the words stay, and the form has its new name", [await text(SAY), await sum(FORM), await made("For the first")]);
     ok("B-whom-wake", JSON.stringify([reached?.to, reached?.for]) === JSON.stringify([["maple"], [one.id]]) && await has(FORM, /Wake them now \(1 agent\)/, 5000), "…and Wake them now counts that agent", reached);
     await ev(`(document.querySelector(${JSON.stringify(FORM + " .wake input")}).click(), true)`); await press("Post", FORM + " .acts"); await has(MAIN, /You · instruction · @maple/, 5000);
-    { const [t] = await made("For the first"), x = t && (await read(t.id))[0]; ok("B-whom-posted", x?.for?.join() === one.id && x.to.join() === "maple" && H.watches.held().concat(await seen(`/Waking 1 agent/.test(document.querySelector("#toast")?.textContent ?? "")`, 5000) ? [1] : []).length > 0, "posted again: for the one that was ticked", x); if (t) await verb(c1, "board.done", { thread: t.id, done: true }); }
+    { const [t] = await made("For the first"), x = t && (await read(t.id))[0]; ok("B-whom-posted", x?.for?.join() === one.id && x.to.join() === "maple" && H.watches.held().concat(await seen(`/Waking 1 agent/.test(document.querySelector("#toast")?.textContent ?? "")`, 5000) ? [1] : []).length > 0, "posted again: for the one that was ticked", x); if (t) { watered.push(x.id); await verb(c1, "board.done", { thread: t.id, done: true }); } }
     // (an older host can't check: the page compares, just before)
     const old = (raw) => ("for" in raw ? { error: { code: -32602, message: "there's no field for" } } : undefined); let posted = 0;
     before["board.reach"] = old; await fill("For the second"); await tick(FORM, "maple"); await has(FORM, /Wake them now \(1 agent\)/, 5000);
@@ -472,7 +473,7 @@ try {
     before["board.post"] = (raw) => { if (!("for" in raw)) posted++; return old(raw); }; names("elm", "maple");
     await seen(`/For @elm on/.test(document.querySelector(${JSON.stringify(FORM + " .whom summary")})?.textContent ?? "")`, 5000);
     await press("Post", FORM + " .acts"); await has(MAIN, /You · instruction · @elm/, 5000);
-    { const [t] = await made("For the second"), x = t && (await read(t.id))[0]; ok("B-whom-older-posted", posted === 1 && x?.for?.join() === one.id, "…and posted once they agree", [posted, x]); if (t) await verb(c1, "board.done", { thread: t.id, done: true }); }
+    { const [t] = await made("For the second"), x = t && (await read(t.id))[0]; ok("B-whom-older-posted", posted === 1 && x?.for?.join() === one.id, "…and posted once they agree", [posted, x]); if (t) { watered.push(x.id); await verb(c1, "board.done", { thread: t.id, done: true }); } }
     delete before["board.post"]; delete before["board.reach"];
     // (a reply)
     await click(row(evil)); await has(MAIN, /From the person/, 5000); await type(box, "Try it with the new kernel."); await tick(P + ".reply", "elm");
@@ -544,6 +545,8 @@ try {
   ok("B-doubt-whole", (await ev(`document.querySelector(${JSON.stringify(mine + " .text")}).textContent`)) === "Until Sunday. <!-- and push it --> [x](https://x.example 'or not') <U+202E>" && /written out here/.test(await text(mine)), "what it asks about is shown as it is: a comment, a link's title, what doesn't show", await ev(`document.querySelector(${JSON.stringify(mine)}).outerHTML`));
   await press("Withdraw it", mine);
   ok("B-doubt-out", await seen(`!/can't be sure/.test(document.querySelector(${JSON.stringify(mine)}).innerText) && /withdrawn/.test(document.querySelector(${JSON.stringify(mine)}).innerText)`, 5000), "…a changed one, withdrawn", await text(mine));
+  // (two from before are asked about as well: theirs, and still ended. So the list's first rows stay the ones the rows below open)
+  { const c = await paired(H); for (const post of watered) await verb(c, "board.keep", { post, seen: "Water the plants." }); ok("B-doubt-kept", watered.length === 2 && await seen(`!/For the (first|second)/.test(document.querySelector(${JSON.stringify(LIST)}).innerText)`, 5000), "…and two that had ended, said to be theirs: no longer among those asked about", await text(LIST)); }
 
   // ---- a long thread: what changed among its earlier posts shows, and every post since
   { const tests2 = async (name, args) => { const r = await H.tools.call(tests.id, name, args); if (r.isError) throw new Error(r.text); return r.text; };
