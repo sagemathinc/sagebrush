@@ -68,6 +68,9 @@ try {
   await a.until(`${W}.list("/", { recursive: true }).then((l) => l.length >= 5)`);
   await saved(a);
 
+  // (a's line may still be from before those files: b isn't asked by itself till something is in Cloud)
+  await a.until(`fetch("/api/cloud/v1/token?empty", { cache: "no-store" }).then((r) => r.json()).then((x) => x.empty !== true)`, 30000);
+
   // ---- b: a new browser, let in from a
   const b = await tab(1);
   await asks(b, "Approve this browser");
