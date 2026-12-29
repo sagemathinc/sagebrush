@@ -271,9 +271,11 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
 export const STAYS = "sbacct-stays";
 const staying = () => document.querySelector(`dialog.${STAYS}[open]`);
 let waits: Element | null = null;
-/** The page loaded again: at once, or as such a dialog closes (once, whoever asks for it meanwhile). Whether at once. */
+/** The page loaded again: at once, or as such a dialog closes (once, whoever asks for it meanwhile, or a moment after: the
+ *  person who chose to stay at the browser's question isn't asked again). Whether at once. */
 export function loadAgain(): boolean {
   const dlg = staying();
+  if (!dlg && waits) return false;
   if (!dlg) location.reload();
   else if (waits !== dlg) (waits = dlg).addEventListener("close", () => location.reload(), { once: true });
   return !dlg;
