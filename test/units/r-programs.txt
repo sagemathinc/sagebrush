@@ -769,3 +769,14 @@ install_unit("big", "km^100000000")
 ---
 Error: the size of [km^100000000] in base units is a factor of about 1e300000000, which is no number of R's
 ===
+# merge: the units of a key are kept, and a key in another unit is refused
+library(units)
+d <- data.frame(x = set_units(c(3, 1), m), z = 1:2)
+merge(d, d, by = "x")
+merge(d, data.frame(x = set_units(100, cm), w = 5))
+---
+      x z.x z.y
+1 1 [m]   2   2
+2 3 [m]   1   1
+Error: Sagebrush's R doesn't support merge() by a key in different units, [m] and [cm], yet
+===

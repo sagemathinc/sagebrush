@@ -33,7 +33,7 @@ import itertools
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, plain, sym
+from .values import MISSING, NULL, Lang, RVector, kept, plain, shown, sym
 
 _RANK = {"logical": 0, "integer": 1, "double": 2}
 # a name's bytes per character (UCS-4, the widest storage of a string)
@@ -140,6 +140,18 @@ def _key_kind(v):
     raise NotSupported("merge() by a key of this kind")
 
 
+def _same_units(sess, cx, cy):
+    """Refuse keys of a loaded package's class (values.KEPT) whose numbers don't stand for the same: metres and feet."""
+    if kept(cx) or kept(cy):
+        a, b = (shown(sess, RVector(c.type, [], c.attrs))[0] if kept(c) else "none" for c in (cx, cy))
+        if a != b:
+            raise NotSupported("merge() by a key in different units, %s and %s," % (a, b))
+
+
+def _kept_attrs(col):
+    return {a: v for a, v in col.attrs.items() if a != "names"} if kept(col) else None
+
+
 def _hashable(e, kind):
     """A key value as matching compares it: NA and NaN apart, numbers by value."""
     if e is None:
@@ -161,6 +173,8 @@ def merge(sess, call, args):
     held = (len(x.data) + len(y.data)) * PLAN_COL_BYTES + NAME_CHAR_BYTES * _name_chars(x, y, _arg(args, "suffixes"))
     with mem.reserve(0, "list", extra_bytes=held):
         x_, y_, bx, by_, kinds, names, flags = _plan(call, args, x, y)
+        for i, j in zip(bx, by_):
+            _same_units(sess, x.data[i], y.data[j])
     all_x, all_y, order = flags
     if bx:
         pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)
@@ -434,7 +448,7 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
             if any(a is None for a, _ in rows) and _RANK.get(cy.type, 0) > _RANK.get(t, 0):
                 t = cy.type
             keycols.append(RVector(t, [coerce_elt(cx.data[a], cx.type, t) if a is not None
-                                       else coerce_elt(cy.data[b], cy.type, t) for a, b in rows]))
+                                       else coerce_elt(cy.data[b], cy.type, t) for a, b in rows], _kept_attrs(cx)))
         if order and k > 1 and _by_text(pairs):
             # (several keys sort by their values joined as text, collated: 10 before 2 before 9; when all.x or all.y
             # keeps an unmatched row R sorts by the keys' values, the first key first, as for one key, R 4.5.3)
@@ -457,7 +471,7 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
             perm = sorted(range(len(rows)), key=sk.__getitem__)
             sk = None
             rows = [rows[r] for r in perm]
-            keycols = [RVector(c.type, [c.data[r] for r in perm]) for c in keycols]
+            keycols = [RVector(c.type, [c.data[r] for r in perm], c.attrs) for c in keycols]
         out = keycols
         for i in xr:
             out.append(_take(x.data[i], [a for a, _ in rows]))
@@ -468,9 +482,8 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
 
 def _take(col, at):
     """The column's cells at these rows, NA where there is none; a factor stays one."""
-    from .values import kept
     attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else \
-        {a: v for a, v in col.attrs.items() if a != "names"} if kept(col) else None
+        _kept_attrs(col)
     return RVector(col.type, [None if r is None else col.data[r] for r in at], attrs)
 
 
