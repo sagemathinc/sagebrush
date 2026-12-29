@@ -59,6 +59,10 @@ export const DEFAULT_CAPS: Caps = { json: "json_schema", stop: true };
  *  and for an account out of credits (openrouter_credits): said in the chat instead of the raw error. */
 export const CREDIT_LIMIT = "This key's credit limit is used up: raise it on OpenRouter, or add a new key";
 export const NO_CREDITS = "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key";
+/** …enough of it, but for what other requests on it that still run may take (HTTP 402 too): it passes as they end. */
+export const CREDIT_BUSY = "OpenRouter says your credit doesn't cover this request together with those still running";
+/** How long that is waited for, before each new try (seconds), if OpenRouter doesn't say longer; about a minute in all. */
+export const BUSY_WAITS = [5, 10, 20, 30], BUSY_MOST = 70_000;
 /** An error the chat says in its own words, with a code (credit_limit) its callers can tell apart. */
 export class CreditError extends Error { code = "credit_limit"; constructor(m: string) { super(m); this.name = "CreditError"; } }
 /** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one
