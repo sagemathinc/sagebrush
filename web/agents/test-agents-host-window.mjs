@@ -85,7 +85,7 @@ try {
   await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
   await on();
 
-  const CASES = [["no sign-in", [], /not installed: its first chat installs it/], ["one", [signIn("default", `${EMAIL}, max`)], /ada\.lovelace/], ["one, signed out", [signIn("default", "")], /Claude Code not signed in/], ["five", [signIn("default", `${EMAIL}, max`), signIn("work", "w@example.com, team"), signIn("lab", ""), signIn("a", "a@example.com, pro"), signIn("b", "b@example.com, pro")], /5 sign-ins, 4 signed in/]];
+  const CASES = [["no sign-in", [], /not installed: a chat with it offers to install it/], ["one", [signIn("default", `${EMAIL}, max`)], /ada\.lovelace/], ["one, signed out", [signIn("default", "")], /Claude Code not signed in/], ["five", [signIn("default", `${EMAIL}, max`), signIn("work", "w@example.com, team"), signIn("lab", ""), signIn("a", "a@example.com, pro"), signIn("b", "b@example.com, pro")], /5 sign-ins, 4 signed in/]];
   for (const [w, h, where] of [[1280, 900, "wide"], [390, 844, "phone"]]) {
     await size(w, h, where === "phone");
     for (const kind of ["slow", "old"]) for (const [what, list, re] of CASES) {
