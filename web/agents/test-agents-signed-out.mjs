@@ -549,6 +549,8 @@ try {
   const mouse = async (T, q) => { await seen(T, `!!document.querySelector(${JSON.stringify(q)}) && !document.querySelector(${JSON.stringify(q)}).disabled`); const [x, y] = await T.ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await T.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   // (deleted since it was listed: not made anew by this)
   const count = (T) => T.ev(`(async () => { if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return 0; return await new Promise((r) => { let none = false; const q = indexedDB.open("sagebrush-global-v1"); q.onupgradeneeded = () => { none = true; q.transaction.abort(); }; q.onsuccess = () => { const d = q.result, c = d.transaction("records").objectStore("records").count(); c.onsuccess = () => { d.close(); r(c.result); }; }; q.onerror = () => r(none ? 0 : -1); }); })()`);
+  // (the notes among them: what was opened is written too, once it has been in view for 5 s)
+  const notes = (T) => T.ev(`new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const d = q.result, c = d.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { d.close(); r(c.result.filter((x) => x.rec?.kind === "note").length); }; }; q.onerror = () => r(-1); })`);
   const shutMem = async (T) => { await T.ev(`(${MEM}?.close(), true)`); await seen(T, `!${MEM}`, 3000); };
   const memory = async (T, ms = 5000) => { await shutMem(T); await T.ev(`(document.querySelector("#side-memory").click(), true)`); return await seen(T, `!!${MEM}`, ms); };
   const N = await tab("N");
@@ -569,7 +571,7 @@ try {
   };
   await note();
   ok(await seen(N, `/^Kept for every agent/.test(document.querySelector("dialog.win .win-said")?.innerText ?? "")`) && await count(N) > 0 && (await kept(N)).hosts === 0, "(no computer paired, and a note kept for every agent)", said);
-  const n3 = N.loads, held = await count(N);
+  const n3 = N.loads, held = await notes(N);
   who = null;
   await N.look();
   for (let i = 0; i < 80 && N.loads === n3; i++) await sleep(100);
@@ -577,7 +579,7 @@ try {
   const TOLD = `/You are signed out\\. Your bookmarks, notes and board posts are still in this browser, hidden until you sign in again\\./.test(${NOTICE}?.innerText.replace(/\\s+/g, " "))`;
   ok(await seen(N, TOLD, 5000) && await N.ev(`[...${NOTICE}.querySelectorAll("button")].map((b) => b.textContent).join("|") === "Sign in|Remove them from this browser"`), "…it says that they're still kept here, with a button to remove them", await N.ev(`${NOTICE}?.innerText`));
   await memory(N); await sleep(2000);
-  ok(!(await N.ev(WORDS)) && await count(N) === held, "…the notes are shown nowhere, not in a Memory window opened then, and nothing is deleted", [await count(N), held, await N.ev(`${MEM}?.innerText`)]);
+  ok(!(await N.ev(WORDS)) && held > 0 && await notes(N) === held, "…the notes are shown nowhere, not in a Memory window opened then, and nothing is deleted", [await notes(N), held, await N.ev(`${MEM}?.innerText`)]);
   who = "acct-1";
   // (its row is there once the page has read who it is)
   await N.go("&home"); await seen(N, `!document.querySelector("#side-memory").hidden`, 8000); await memory(N);
