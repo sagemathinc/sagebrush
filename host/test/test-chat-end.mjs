@@ -2,7 +2,7 @@
 // chat.body, chat.files): over made-up logs in random orders, each answer against what the whole log says. Pages from the
 // end put together are the log; an event in short, with chat.body's, is the event; and the page's own thread, made from a
 // page and its lead, has what the thread of the whole log has. A page that asks as before is answered as before.
-//   bun host/test/test-chat-end.mjs   (SEED=n: that one log; RUNS=n: so many)
+//   bun host/test/test-chat-end.mjs   (SEED=n: that one log; RUNS=n, FROM=m: so many, from that one)
 // ci: checks.1 order=66 runner=bun
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -22,6 +22,8 @@ process.env.STUB_LOG = join(home, "stub.log");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
 const J = JSON.stringify;
+/** the same for the same fields, in whatever order they came */
+const same = (o) => JSON.stringify(o, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((x) => [x, v[x]])) : v));
 /** the same numbers for the same seed */
 const dice = (seed) => { let s = seed >>> 0; const next = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; }; return { n: (a, b) => a + Math.floor(next() * (b - a + 1)), p: (x) => next() < x, of: (l) => l[Math.floor(next() * l.length)] }; };
 let made = 0;
@@ -29,42 +31,60 @@ const newLog = () => { const id = "abcdefghijklmnopqrstuvwxyz234567"[(made >> 5)
 
 /** A conversation as a host logs one: turns with tools (several at once, some with much output), words in pieces, guidance,
  *  messages that wait and are given later, questions with ids and their answers, some taken back, a turn stopped or cut
- *  off. What's open at its end: the messages that wait, and the questions. */
+ *  off; one taken back as its turn begins; a turn that couldn't begin (its program isn't there), whose message is tried
+ *  again later; guidance in the middle of a message; and, with `old`, questions from before they had ids. What's open at its
+ *  end: the messages that wait, and the questions. */
 function live(l, R, turns) {
-  let k = 0, waiting = []; const open = new Set(), id = (x) => `${x}${++k}`, add = (m, p) => l.append(m, p);
+  let k = 0, waiting = [], oldQ = null; const old1 = R.p(0.25), open = new Map(), id = (x) => `${x}${++k}`, add = (m, p) => l.append(m, p);
   for (let i = 0; i < turns; i++) {
     const turn = id("t"), agent = "claude", ev = (event, more = {}) => add("turn.event", { turn_id: turn, agent, event, ...more }), old = R.p(0.2);
     let mine = [];
     if (waiting.length && R.p(0.9)) { mine = waiting; waiting = []; for (const m of mine) add("chat.receipt", { id: m, state: "started", turn_id: turn }); }
-    else { const m = id("p"), q = open.size && R.p(0.6) ? R.of([...open]) : null; if (q) open.delete(q); add("chat.message", { id: m, author: "person", text: `say ${m} ${'"quoted" '.repeat(R.n(0, 3))}`, turn_id: turn, ...(q ? { answers: q } : {}) }); mine = [m]; }
-    ev({ type: "turn_started" }, old ? {} : { messages: mine });
-    const steers = [];
+    else { const m = id("p"), q = open.size && R.p(0.6) ? R.of([...open.keys()]) : null; if (!q) oldQ = null; if (q) open.delete(q); add("chat.message", { id: m, author: "person", text: `say ${m} ${'"quoted" '.repeat(R.n(0, 3))}`, turn_id: turn, ...(q ? { answers: q } : {}) }); mine = [m]; }
+    ev({ type: "turn_started" }, old && !waiting.length ? {} : { messages: mine }); // (a host that didn't name them gave it all that waited)
+    // (its program isn't there: nothing of it ran, and its message waits to be tried again)
+    if (R.p(0.12)) {
+      ev({ type: "model_prep", state: "load", text: "Installing", program: "claude" });
+      if (R.p(0.3)) { add("chat.receipt", { id: mine.at(-1), state: "dropped", reason: "withdrawn" }); mine.pop(); }
+      ev({ type: "model_prep", state: "failed", text: "no network", program: "claude" }); if (R.p(0.5)) ev({ type: "turn_error", code: "install", message: "no network" });
+      ev({ type: "turn_finished", outcome: "error" }); waiting.push(...mine);
+      if (R.p(0.3)) ev({ type: "model_prep", step: "back", model: "m" });
+      if (R.p(0.5)) l.close();
+      continue;
+    }
+    if (R.p(0.1)) { add("chat.receipt", { id: mine[0], state: "dropped", reason: "withdrawn" }); ev({ type: "turn_finished", outcome: "interrupted" }); continue; }
+    if (R.p(0.3)) ev({ type: "model_prep", state: "load", text: "Starting", program: "claude" }), ev({ type: "model_prep", state: "ready", text: "Ready", program: "claude", ms: R.n(1, 99) });
+    ev({ type: "turn_info", model: "m1", effort: "high" });
+    const steers = [], guide = () => { const m = id("s"); add("chat.message", { id: m, author: "person", text: `guide ${m}`, steer: true }); const x = R.n(0, 9); if (x < 8) add("chat.receipt", { id: m, state: "delivered", turn_id: turn }); else if (x === 8) { add("chat.receipt", { id: m, state: "queued" }); waiting.push(m); } steers.push(m); };
     for (let s = R.n(0, R.p(0.1) ? 150 : 12), calls = []; s > 0; s--) {
       const what = R.n(0, 9);
-      if (what < 3) { const c = id("c"); calls.push(c); ev({ type: "tool_call_started", call: c, tool: "terminal", name: "Bash", summary: `run ${c}`, input: "i".repeat(R.of([0, 10, 200, 201, 3000])) }); }
+      if (what < 3) { const c = id("c"); calls.push(c); ev({ type: "tool_call_started", call: c, tool: "terminal", name: "Bash", summary: R.of([`run ${c}`, "tool_call_finished", "turn_started", `"event":{"type":"tool_call_finished","call":"${c}"`]), input: "i".repeat(R.of([0, 10, 200, 201, 3000])) }); }
       else if (what < 6 && calls.length) { const c = calls.splice(R.n(0, calls.length - 1), 1)[0]; ev({ type: "tool_call_finished", call: c, status: "ok", duration_ms: 5, ...(R.p(0.9) ? { body: `"${c}"\n`.repeat(R.of([0, 3, 40, 900])) } : {}), ...(R.p(0.2) ? { diff: { path: "a.ts", lines: Array.from({ length: R.of([1, 200]) }, (_, n) => `+ ${n}`) } } : {}) }); }
-      else if (what === 6) { const m = id("m"); ev({ type: "message_revised", message: m, revision: 1 }); for (let n = R.of([1, 2, 30]); n > 0; n--) ev({ type: "text_delta", message: m, revision: 1, text: `${m}.${n} ` }); if (R.p(0.1)) { ev({ type: "message_revised", message: m, revision: 2 }); ev({ type: "text_delta", message: m, revision: 2, text: `again ${m}` }); } }
-      else if (what === 7) { const m = id("s"); add("chat.message", { id: m, author: "person", text: `guide ${m}`, steer: true }); if (R.p(0.8)) add("chat.receipt", { id: m, state: "delivered", turn_id: turn }); else { add("chat.receipt", { id: m, state: "queued" }); waiting.push(m); } steers.push(m); }
+      else if (what === 6) { const m = id("m"); ev({ type: "message_revised", message: m, revision: 1 }); for (let n = R.of([1, 2, 30]); n > 0; n--) ev({ type: "text_delta", message: m, revision: 1, text: `${m}.${n} ` }), R.p(0.08) && guide(); if (R.p(0.1)) ev({ type: "message_truncated", message: m, revision: 1 }); if (R.p(0.1)) { ev({ type: "message_revised", message: m, revision: 2 }); ev({ type: "text_delta", message: m, revision: 2, text: `again ${m}` }); } }
+      else if (what === 7) guide();
       else if (what === 8) { const m = id("w"); add("chat.message", { id: m, author: "person", text: `later ${m}` }); add("chat.receipt", { id: m, state: "queued" }); if (R.p(0.2)) add("chat.receipt", { id: m, state: "dropped", reason: "withdrawn" }); else waiting.push(m); }
-      else { const q = id("q"); open.add(q); add("chat.ask", { id: q, text: `which ${q}?`, turn_id: turn }); if (R.p(0.2)) { open.delete(q); add("chat.dismiss", { id: q }); } }
+      else if (old1) { if (oldQ) open.delete(oldQ); oldQ = id("q"); const e = add("chat.ask", { text: `which ${oldQ}?`, turn_id: turn }); open.set(oldQ, { at: e.t, text: e.params.text }); }
+      else { const q = id("q"); open.set(q, {}); add("chat.ask", { id: q, text: `which ${q}?`, turn_id: turn }); if (R.p(0.2)) { open.delete(q); add("chat.dismiss", { id: q }); } }
+      if (R.p(0.1)) ev(R.of([{ type: "turn_usage", usage: { input_tokens: s, output_tokens: s } }, { type: "turn_usage" }, { type: "turn_info", model: `m${s}` }, { type: "turn_info", effort: "low" }, { type: "turn_meta", subject: `about ${s}` }, { type: "turn_meta", priority: "low" }, { type: "turn_speed", phase: "streaming", tokens: s }, { type: "turn_state", state: "running" }, { type: "attention", id: `a${s % 3}`, kind: "approval", state: R.of(["pending", "allowed"]), title: "may it?" }]));
       if (R.p(0.02)) ev({ type: "artifact", id: `f${R.n(1, 5)}`, kind: "code", title: "f", body: "text ".repeat(R.n(0, 1500)), ...(R.p(0.7) ? { path: "a/b.ts" } : {}) });
     }
-    if (i < turns - 1 || R.p(0.5)) ev({ type: "turn_finished", outcome: R.of(["completed", "completed", "interrupted"]) });
+    if (R.p(0.1)) add("chat.stop", { turn_id: turn });
+    if (i < turns - 1 && R.p(0.95) || R.p(0.5)) ev({ type: "turn_finished", outcome: R.of(["completed", "completed", "interrupted"]) });
     // (a model's step back is written after its turn's end; and what's taken back then has receipts only)
     if (R.p(0.3)) { ev({ type: "model_prep", step: "back", model: "m" }); for (let n = R.n(0, 3); n > 0; n--) { const m = id("x"); add("chat.message", { id: m, author: "person", text: `not now ${m}` }); add("chat.receipt", { id: m, state: "dropped", reason: "withdrawn" }); } }
     if (R.p(0.4)) l.close();
   }
-  return { waits: waiting, open: [...open] };
+  return { waits: waiting, open: [...open].map(([id, q]) => ({ id, ...q })), old: old1 };
 }
 const eventsOf = (l) => l.after(0, 1e9);
 /** the page's thread of these events */
 const fold = (events) => new HostChats({ call: async () => ({}) }).fold(newThread("x", ""), structuredClone(events));
 
 await part("random logs", async () => {
-  const seeds = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: Number(process.env.RUNS ?? 100) }, (_, i) => i + 1);
+  const seeds = process.env.SEED ? [Number(process.env.SEED)] : Array.from({ length: Number(process.env.RUNS ?? 100) }, (_, i) => i + Number(process.env.FROM ?? 1));
   const bad = { end: [], pages: [], brief: [], lead: [], thread: [], files: [], reach: 0, leads: 0, cutWords: 0, running: 0, quiet: 0 };
   for (const seed of seeds) {
-    const R = dice(seed), l = newLog(), { waits, open } = live(l, R, R.n(2, 40)), all = eventsOf(l), size = (e) => Buffer.byteLength(J(e));
+    const R = dice(seed), l = newLog(), { waits, open, old } = live(l, R, R.n(2, 40)), all = eventsOf(l), size = (e) => Buffer.byteLength(J(e));
     for (let n = 0; n < 12; n++) {
       // ---- the last page, against the whole log looked through
       const after = R.p(0.6) ? 0 : R.n(0, l.last), before = R.p(0.5) ? undefined : R.n(1, l.last + 2), max = R.of([1, 2, 7, 50, 500, 5000]), bytes = R.of([1, 300, 5000, 60_000, 4e6]), short = R.p(0.5);
@@ -92,7 +112,9 @@ await part("random logs", async () => {
         was = i;
         // (guidance whose turn is all above the page: this fold takes it for a message that waits; its event says `steer`)
         if (e.kind === "user" && w.mode === "steer" && e.mode === "queued" && all.some((x) => x.params.id === id && x.params.steer)) continue;
-        if (e.kind === "user" ? J(e) !== J(w) : here.has(id) && J(e) !== J(w)) why.push(["differs", id, ...((a, b) => { let i = 0; while (a[i] === b[i]) i++; return [a.slice(Math.max(0, i - 60), i + 120), b.slice(Math.max(0, i - 60), i + 120)]; })(J(e), J(w))]);
+        // (sent into turns that couldn't begin, and has run since: which of those named it is said by them, and they're above)
+        if (e.kind === "user" && w.ran && w.in_turn !== w.ran && !e.in_turn && w.in_turn && !have.has(w.in_turn)) delete w.in_turn;
+        if (e.kind === "user" ? same(e) !== same(w) : here.has(id) && J(e) !== J(w)) why.push(["differs", id, ...((a, b) => { let i = 0; while (a[i] === b[i]) i++; return [a.slice(Math.max(0, i - 60), i + 120), b.slice(Math.max(0, i - 60), i + 120)]; })(J(e), J(w))]);
         // (the turn it begins in: when it began, all its words that are here from their beginning, its tools that run)
         if (e.kind === "turn" && !here.has(id)) {
           if (e.started !== w.started) why.push(["began", id]);
@@ -112,7 +134,15 @@ await part("random logs", async () => {
       for (const e of page) if (e.method === "turn.event" && !have.has(e.params.turn_id)) why.push(["no turn", e.params.turn_id]);
       for (const e of got.entries) if (e.kind === "turn") for (const w of whole.entries) if (w.kind === "user" && w.ran === e.turn_id && !have.has(w.id)) why.push(["no message of", e.turn_id, w.id]);
       for (const m of waits) if (!have.has(m)) why.push(["waits", m]);
-      for (const q of open) if (J(got.asked?.[q]) !== J(whole.asked?.[q])) why.push(["asked", q]);
+      for (const { id: q, text } of open) if (text === undefined ? J(got.asked?.[q]) !== J(whole.asked?.[q]) || !got.asked?.[q] : ![...lead.events, ...page].some((e) => e.method === "chat.ask" && e.params.text === text)) why.push(["asked", q]);
+      // (what's true of a turn itself, however much of what it did is above; and the guidance it was given, where it went in)
+      for (const e of got.entries) if (e.kind === "turn") {
+        const w = at.get(e.turn_id)?.[0]; if (!w) continue;
+        const own = ({ parts, tools, seq: _s, ...t }) => J([same(t), parts.find((p) => p.kind === "prep")]);
+        if (own(e) !== own(w)) why.push(["the turn itself", e.turn_id, own(e).slice(0, 400), own(w).slice(0, 400)]);
+        const line = (t, of) => t.parts.filter((p) => p.kind === "steer" || (p.kind === "message" && of.has(p.id))).map((p) => (p.kind === "steer" ? `steer ${p.id}` : `${p.id}: ${p.text}`)), its = new Set(e.parts.map((p) => p.id));
+        if (!waits.some((m) => at.get(m)?.[0].ran === e.turn_id) && J(line(e, its)) !== J(line(w, its))) why.push(["guidance", e.turn_id, line(e, its), line(w, its)]);
+      }
       if (why.length) bad.thread.push([seed, first, after, max, bytes, why.slice(0, 3)]);
     }
     // ---- all of it, from the end
@@ -157,6 +187,13 @@ await part("a turn far longer than a page", async () => {
   ok(took < 2000, `…found in ${took.toFixed(0)} ms`);
   let ran = 0; const tick = setInterval(() => ran++, 1); const n = await leadOf(l, page, page[0].seq, ["never there"], []); clearInterval(tick);
   ok(n.events.length === 3 && ran >= 5, "one looked for that isn't in the log: all of it is read, the host's other work going on", [n.events.length, ran]);
+  // (hours of a turn: what it says of itself, again and again)
+  const h = newLog(), hev = (event, more = {}) => h.append("turn.event", { turn_id: "h", agent: "claude", event, ...more });
+  h.append("chat.message", { id: "ask", author: "person", text: "Do all of it", turn_id: "h" }); hev({ type: "turn_started" }, { messages: ["ask"] });
+  for (let i = 0; i < 4000; i++) { hev({ type: "tool_call_started", call: `c${i}`, tool: "terminal", name: "Bash", summary: "s" }); hev({ type: "tool_call_finished", call: `c${i}`, status: "ok" }); hev({ type: "turn_usage", usage: { input_tokens: i, output_tokens: i } }); hev({ type: "turn_info", model: "m", effort: "high" }); }
+  for (let i = 0; i < 20; i++) hev({ type: "thinking_delta", text: "hm " });
+  const hp = h.end(0, 10, 4e6), hl = await leadOf(h, hp, hp[0].seq, [], []);
+  ok(J(hl.events.map((e) => e.params.event?.type ?? e.method)) === J(["chat.message", "turn_started", "turn_usage", "turn_info"]) && hl.events[2].params.event.usage.input_tokens === 3999, "16,000 events into a turn that says 8,000 times what it has used and with what: the latest of each", hl.events.length);
   // (words that go on for longer than a lead holds)
   const w = newLog(), say = (event) => w.append("turn.event", { turn_id: "t", agent: "claude", event });
   say({ type: "turn_started" }); say({ type: "message_revised", message: "m", revision: 1 });
@@ -209,6 +246,12 @@ await part("the verbs", async () => {
   ok(J(s1.had) === J(["far", "back"]) && has(s1, "chat.message", "far") && has(s1, "chat.receipt", "back") && !J(s1.lead).includes('"never"'), "messages a page asks about: which it has or were taken back, with what the log says of them, and by that which never came", [s1.had, s1.lead?.length]);
   const s2 = await sure({ after: l.last, about: ["far", "never"] }), s3 = await sure({ after: l.last, about: ["never"] });
   ok(J([s2.had, s2.events]) === J([["far"], []]) && has(s2, "chat.message", "far") && s2.lead.every((e) => e.params.id === "far") && J(s3) === J({ events: [], last: l.last, brief: true, had: [] }), "…also with nothing new", [s2.had, s2.lead?.length, Object.keys(s3)]);
+  // ---- a conversation made elsewhere, moved here whole: its log isn't read through as it comes
+  const from = join(home, "taken"), at = Date.now(), meta = { id: "taken".padEnd(16, "a"), title: "taken over", agent: "claude", created: at, updated: at, log: 1, session: randomUUID(), started: true }, t = new ConversationLog(from, meta);
+  t.append("chat.message", { id: "m1", author: "person", text: "there", turn_id: "o1" }); t.append("turn.event", { turn_id: "o1", agent: "claude", event: { type: "turn_started" }, messages: ["m1"] }); t.append("turn.event", { turn_id: "o1", agent: "claude", event: { type: "turn_finished", outcome: "completed" } }); t.close();
+  C.adopt(from, meta, 0);
+  const took = await ask("chat.events", { conversation: meta.id, end: true, max: 1, about: ["m1", "never"] }), all3 = await ask("chat.events", { conversation: meta.id, end: true, max: 9, about: ["m1", "never"] });
+  ok(J(took.had) === J(["m1"]) && has(took, "chat.message", "m1") && J(all3.had) === J(["m1"]) && !has(all3, "chat.message", "m1"), "…in a conversation made elsewhere, as it has just been taken over", [took, all3]);
   // ---- a message that waits, far above the end; and still after a restart
   C.send(id, { id: "run", text: "slower one" });
   await until(() => C.isRunning(id));

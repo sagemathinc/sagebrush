@@ -92,7 +92,7 @@
 // asked for now, chat.models). A client that missed some (it was offline) asks chat.events after its last seq.
 import type { Chats } from "../chats/chats.ts";
 import { brief, leadOf } from "../chats/chat-end.ts";
-import { CHAT_ID_RE } from "../chats/log.ts";
+import { CHAT_ID_RE, type LogEvent } from "../chats/log.ts";
 import { QUESTION_ID_RE } from "../chats/questions.ts";
 import { claudeModelList } from "../agents/claude-models.ts";
 import { MODES } from "../agents/modes.ts";
@@ -235,11 +235,14 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       const l = known(p.conversation), as = p.brief ? brief : undefined, last = l.last, said = p.brief ? { brief: true } : {};
       if (!p.end) return { events: l.after(p.after, p.max, p.bytes, as), last, ...said };
       const events = l.end(p.after, p.max, p.bytes, p.before, as), first = events[0]?.seq ?? Math.min(p.before ?? Infinity, last + 1);
-      const all = first <= p.after + 1, had = p.about?.filter((id) => chats.knows(p.conversation, id)), more = had ? { ...said, had } : said, here = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : "")));
-      const far = had?.filter((id) => !here.has(id)) ?? [];
-      if (all && !far.length) return { events, last, ...more };
-      return leadOf(l, all ? [] : events, first, all ? far : [...far, ...chats.waitingIds(p.conversation)], all ? [] : chats.openQuestions(p.conversation).map((q) => q.id))
-        .then((lead) => ({ events, last, ...more, lead: lead.events, ...(lead.cut ? { cut: true } : {}) }));
+      const all = first <= p.after + 1, its = (l: readonly LogEvent[], id: string) => l.some((e) => (e.method === "chat.message" || e.method === "chat.receipt") && e.params.id === id);
+      const on = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : ""))), knows = (id: string) => chats.knows(p.conversation, id);
+      // (one made elsewhere wasn't read as it came: its log says which messages it has)
+      const far = (p.about ?? []).filter((id) => !on.has(id) && (chats.unread(p.conversation) || knows(id)));
+      const more = (lead: readonly LogEvent[]) => (p.about ? { ...said, had: p.about.filter((id) => knows(id) || its(events, id) || its(lead, id)) } : said);
+      if (all && !far.length) return { events, last, ...more([]) };
+      return leadOf(l, all ? [] : events, first, all ? [] : chats.waitingIds(p.conversation), all ? [] : chats.openQuestions(p.conversation), far)
+        .then((lead) => ({ events, last, ...more(lead.events), lead: lead.events, ...(lead.cut ? { cut: true } : {}) }));
     },
   });
   t.register({
