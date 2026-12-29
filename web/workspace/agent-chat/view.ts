@@ -143,6 +143,22 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
 
 const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image") };
 
+/** A turn that doesn't stand under the message it answers (one tried again, a later message waiting above it): which one, in
+ *  short. Turns of the same message may stand between them. */
+function answersWhich(thread: Thread, turn: Turn): string {
+  const of = turn.answers === undefined ? undefined : messageKey(turn.answers);
+  if (of === undefined) return "";
+  for (let i = thread.entries.lastIndexOf(turn) - 1; i >= 0; i--) {
+    const e = thread.entries[i];
+    if (e.kind === "turn" ? e.answers === undefined || messageKey(e.answers) === of : !!e.marker || e.mode === "note") continue;
+    if (e.kind === "user" && messageKey(e.id) === of) return "";
+    // (one that went into the turn above as it ran has no answer of its own)
+    if (e.kind === "user" && e.mode === "steer" && e.receipt === "delivered") continue;
+    const asked = thread.entries.find((x): x is UserEntry => x.kind === "user" && messageKey(x.id) === of), words = asked?.text.trim().replace(/\s+/g, " ") ?? "";
+    return !words ? "" : `<div class="tag answers">Answers: ${esc(words.length > 100 ? `${words.slice(0, 99)}…` : words)}</div>`;
+  }
+  return "";
+}
 export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement {
   const div = document.createElement("div");
   div.className = "turn";
@@ -260,6 +276,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const beside = h.next && info ? ` <span class="who-info"${model ? ` title="${esc(model)}"` : ""}>${esc(info)}</span>` : "", under = info && !h.next ? `<div class="who-info">${esc(info)}</div>` : "";
   // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
   const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
+  if (h.next) parts.unshift(answersWhich(thread, turn));
   div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
   if (h.lost && !turn.outcome) div.classList.add("lost");
   if (h.next) keepDetails(div, scope);
