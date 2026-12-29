@@ -968,7 +968,7 @@ for (const [what, plan] of [["not JSON", "{not json"], ["a file allowance above 
     await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?3)").bind(sha(token), account, t, t + 3600, t + 30 * 86400).run();
     return `__Host-sb_session=${token}`;
   };
-  const { mf, db, socket, post, hello, fetchAt } = await setup({ AUTH_PROVIDER: "workos" });
+  const { mf, db, socket, post, hello, fetchAt } = await setup({ AUTH_PROVIDER: "workos", SYNC_LAPSED_DELETES: "1" });
   const K = crypto.randomUUID(), CLS = "k".repeat(26), t = nowS();
   const k1 = await wsession(db, K);
   await db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at, email_obs) VALUES ('ident-k', 'https://auth.example.test', 'user_k', ?1, ?2, 'kid@uni.test', ?2, 1)").bind(K, t).run();
