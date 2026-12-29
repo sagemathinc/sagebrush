@@ -1065,6 +1065,34 @@ try {
   await until(`document.readyState === 'complete' && !!document.querySelector('#editor .mb')`);
   ok("HF-rename-reload", await seen(`/second third fourth/.test(${artText}) && /plan\\.txt/.test(${tabs})`, 20000), "…a reload: open still, by its new name", await ev(artText));
 
+  // ---- this browser's own file open beside this host chat, moved as My files moves it at a sign-in, while it's typed in
+  {
+    const W = `window.__pageFiles.w`, read = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.content), (e) => "ERR " + e.message)`), seenOne = (sel) => `[...document.querySelectorAll('#artifacts ${sel}')].find((x) => x.offsetParent)`, field = seenOne("textarea.lf-edit");
+    const holds = async (p, t) => { let s = ""; for (const t0 = Date.now(); Date.now() - t0 < 6000; await sleep(100)) if ((s = await read(p)) === t) return true; return s; };
+    await ev(`${W}.mkdir("/kept").then(() => ${W}.putFile("/own.txt", new TextEncoder().encode("one"))).then(() => true)`);
+    if (!(await seen(`!!${row("own.txt", "browser")}`, 5000))) await press(`[...document.querySelectorAll(${JSON.stringify(ROWS)})].find((r) => r.dataset.place === "browser" && r.dataset.path === "/")`);
+    await press(row("own.txt", "browser"));
+    await until(`/own\\.txt/.test(${seenOne(".place-name")}?.textContent ?? "") && (!!${field} || !!${toggle})`, 10000);
+    if (await ev(`!${field}`)) await press(toggle);
+    await until(`!!${field}`, 5000);
+    await ev(`(() => { const ta = window.own = ${field}; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+    await send("Input.insertText", { text: " two" });
+    // (a move that didn't come about: written where it is)
+    await ev(`(window.back = window.__pageFiles.moving("/own.txt"), true)`);
+    await send("Input.insertText", { text: " three" });
+    await ev(`(window.back(null), true)`);
+    const there = await holds("/own.txt", "one two three");
+    ok("HF-own-stays", there === true, "this browser's file beside a host chat, about to be moved and then not: what is typed is saved where it is", there);
+    await ev(`(window.back = window.__pageFiles.moving("/own.txt"), true)`);
+    await send("Input.insertText", { text: " four" });
+    await ev(`${W}.rename("/own.txt", "/kept/own.txt").then(() => (window.back("/kept/own.txt"), true))`);
+    await send("Input.insertText", { text: " five" });
+    const went = await holds("/kept/own.txt", "one two three four five"), same = await ev(`window.own.isConnected && document.activeElement === window.own`), where = await ev(`${seenOne(".place-where")}?.textContent ?? ""`);
+    ok("HF-own-moved", went === true && same && /\/kept/.test(where) && /^ERR/.test(await read("/own.txt")), "…and moved: the keyboard stays in it, all that is typed is in the file where it is now, its tab says so", { went, same, where, said: await ev(`${seenOne(".saved")}?.textContent`) });
+    await press(row("plan.txt"));
+    await until(`/plan\\.txt/.test(${seenOne(".place-name")}?.textContent ?? "")`, 10000);
+  }
+
   // (renamed once more, and the page loaded again at once, before its host is reached: what it shows first)
   await until(`!!${row("plan.txt")}`, 15000);
   await ev(`(${row("plan.txt")}.focus(), true)`);

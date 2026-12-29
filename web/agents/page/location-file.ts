@@ -118,7 +118,13 @@ function tabOf(t: Thread, path: string): string | Promise<string> {
 /** Whether `a` is a text file of this browser's (Markdown, code, plain text), known by its path: shown and written by the view
  *  for every place's files (mountOwnText), in the next UI. */
 export const ownText = (a: Artifact): boolean => uiNext() && !a.location && !!a.path && kindOf(a.path) === "file" && !ownEditor(a.path) && !SHOWN.test(extOf(a.path)) && locations().some((l) => l.id === "browser");
-export const mountOwnText = (threadId: string, a: Artifact, h: Host) => mount(threadId, { ...a, location: "browser" }, h);
+/** `renamed`: called where its file was found at another path: its tab is to go along (h.moved is called then). */
+export const mountOwnText = (threadId: string, a: Artifact, h: Host, renamed: (from: string, to: string) => void) => {
+  // (its tab's id changes as its file is moved: the host's key has it)
+  mount(threadId, { ...a, location: "browser", get id() { return h.key.slice(h.key.indexOf("\u0000") + 1); } }, h);
+  goAlong.set(h, renamed);
+};
+const goAlong = new WeakMap<Host, (from: string, to: string) => void>();
 
 /** The tab of a file at `path` of the place `place` (a location's id), however it's opened, or moved there. */
 export function placeArtifact(place: string, path: string): Artifact {
@@ -543,6 +549,18 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   const put = (v: Kept | null) => { if (takes || !handed.has(key)) writeKept(key, v); };
   // (text of a view that ends before the person answered for it: the file's next view has it)
   const waitHere = (v: Kept | null) => { if (v && (takes || !handed.has(key))) waitWith(key, v); };
+  // (its file is at `to` now, and this view goes on: what's kept for after the page is closed is kept under its new name)
+  const renamed = (to: string) => {
+    put(null);
+    a.path = path = to;
+    a.title = name = to.split("/").pop() || to;
+    key = keptKey(a.location!, to);
+    own = null;
+    drops.get(h)!.key = key;
+    head.moved(to, placeAddress(loc!, to));
+    look();
+    return key;
+  };
   // (this tab drawn again for the place as it's registered now)
   const again = (c: Carry | null) => { h.el.replaceChildren(); mount(threadId, a, h, c); };
   drops.set(h, { key, end: () => {}, drop() { this.end(); setBar(null); again({ kept: null, edit: false, sel: null, focus: false }); }, look });
@@ -705,15 +723,15 @@ function mount(threadId: string, a: Artifact, h: Host, carry: Carry | null = nul
   // (a board: the board's own frame, edited there and saved here as any text; its place followed, so one that's back is
   //  no new frame, and what's being written in it stays)
   const board = other && /\.board\.json$/i.test(path);
-  mountText(threadId, a, h, board ? following(loc) : loc, head, box, setBar, before, carry, again, put, waitHere, board);
+  mountText(threadId, a, h, board ? following(loc) : loc, head, box, setBar, before, carry, again, put, waitHere, renamed, board);
 }
 
 /** The places whose whiteboards this page has said run their code here. */
 const toldRuns = new Set<string>();
 /** Markdown and code (any text): drawn (Markdown) or in colour (code), with ✎ Edit where the place is writable (the
  *  block editor, or the code editor with its colours behind the text); what isn't text is shown as it is. */
-function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, put: (v: Kept | null) => void, waitHere: (v: Kept | null) => void, isBoard = false) {
-  const path = a.path!, name = path.split("/").pop() || path, ext = extOf(path);
+function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, head: ReturnType<typeof placeHead>, box: HTMLElement, setBar: (b: Host["bar"]) => void, before: Kept | null, carry: Carry | null, again: (c: Carry | null) => void, put: (v: Kept | null) => void, waitHere: (v: Kept | null) => void, renamed: (to: string) => string, isBoard = false) {
+  let path = a.path!, name = path.split("/").pop() || path, ext = extOf(path); // (this browser's own: another once it's moved, h.moved)
   const isMd = a.kind === "markdown" || TEXT_KINDS.has(ext);
   const toggle = head.toggle, saved = head.status;
   let mode: "view" | "edit" = "view";
@@ -750,8 +768,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     else { view.className = "place-view"; const pre = document.createElement("pre"); pre.className = "code code-view"; paint(pre, t); view.replaceChildren(pre); }
   };
   // (a line of it asked for with its address: in code and plain text)
-  const lines = lineView(threadId, loc.id, path, () => (isMd || shownAsIs || large || !doc.holds() ? null : mode === "edit" ? ta : view.querySelector<HTMLElement>("pre.code-view")));
-  const key = keptKey(loc.id, path);
+  const linesOf = () => lineView(threadId, loc.id, path, () => (isMd || shownAsIs || large || !doc.holds() ? null : mode === "edit" ? ta : view.querySelector<HTMLElement>("pre.code-view")));
+  let lines = linesOf();
+  let key = keptKey(loc.id, path);
   let since = before; // (what was put back, till the file has it)
   const keptNow = (): Kept => ({ text: doc.text(), base: doc.baseSha(), sent: doc.unanswered(), place: loc.label, old: earlier(since, doc.text()), ...((own?.file() ?? fid) ? { fid: own?.file() ?? fid } : {}) });
   let restored = !before; // (what was kept is in the doc)
@@ -790,6 +809,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   void known?.then(() => { if (!gone && doc.unsaved()) keep(); }); // (what was typed before that was known: said of this file)
   // (…and what isn't saved yet goes to that file, renamed elsewhere meanwhile, say, never to another that has its name now)
   const own = here ? followed(loc, () => doc.unsaved(), () => { if (!gone) paintState(); }) : null;
+  let going = "", went = ""; // (where it was found under another name, and its tab is to go; and what's said of that from then on)
   let whyBeside = ""; // (what was typed is in a copy beside it from then on: why)
   const doc: LocationDoc = new LocationDoc(own ?? loc, path, {
     // (this browser's own: never asked, and never waiting for an answer)
@@ -895,6 +915,9 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   const dl = loc.readInParts ? Object.assign(document.createElement("button"), { type: "button", className: "host-dl", textContent: "Download", hidden: true }) : null;
   if (dl) { dl.onclick = () => saveBlob({ name, data: new Blob([doc.fileText()], { type: "application/octet-stream" }) }); head.head.append(" ", dl); }
   ta.oninput = () => { paint(hl, ta.value + "\n"); fit(); edited(ta.value); };
+  // (where it's found, if that isn't where its tab says; a look begun before its tab went may still answer with that)
+  const found = () => { const at = own?.at(); return at && at !== path ? at : null; };
+  const savedIn = () => (whyBeside ? `Saved in ${parentOf(own!.at()!) === parentOf(path) ? own!.at()!.split("/").pop() : own!.at()!.slice(1)}: ${whyBeside}` : `Saved in ${own!.at()!.slice(1)}: ${name} was ${own!.replaced() ? "changed elsewhere too" : "moved"}`);
   function paintState() {
     const st = doc.state();
     // (not text after all (a data file): shown as it is, read only)
@@ -916,8 +939,11 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (bd) note.textContent = bd.hasCode() ? "Runs in this browser" : "";
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "clean" && bd?.noteChanged() ? SAY.conflict : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && own?.at() ? (whyBeside ? `Saved in ${parentOf(own.at()!) === parentOf(path) ? own.at()!.split("/").pop() : own.at()!.slice(1)}: ${whyBeside}` : `Saved in ${own.at()!.slice(1)}: ${name} was ${own.replaced() ? "changed elsewhere too" : "moved"}`) : SAY[st.kind];
+    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "clean" && bd?.noteChanged() ? SAY.conflict : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : st.kind === "clean" && found() ? savedIn() : st.kind === "clean" && went ? went : SAY[st.kind];
     if (st.kind === "clean") since = null;
+    // (all that was typed is in its file, which is elsewhere now: its tab goes along; where it can't now, asked again the next time)
+    const at = found();
+    if (st.kind === "clean" && at && !whyBeside && at !== going && !doc.unsaved()) { going = at; queueMicrotask(() => { if (!gone && found() === at) goAlong.get(h)?.(path, at); going = ""; }); }
     docBar(doc, name, setBar, g, { ask: () => askFor(a), unkept: fileUnkept(key), old: earlier(since, doc.text()) });
   }
   // (text kept from before a reload of the page, or from the place as it was: put back, and in the editor and the view at
@@ -1000,6 +1026,31 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     waitHere(v && { ...v, as: "text" });
     await shownAsIs?.dispose();
   };
+  // (this browser's own, moved while the person may be typing in it: into the account's folder as they sign in, or in another
+  //  tab. It goes on as it is, its text, the caret and what isn't saved; nothing of it is read or written during the move.
+  //  Moved in Files here (inert), it's opened anew)
+  if (own) {
+    let held = false;
+    const goes = () => !h.el.inert && !gone && !closing && !shownAsIs && !large && doc.holds();
+    h.along = () => { if (!held && goes()) { held = true; void doc.hold(); } };
+    h.stay = () => { if (held) { held = false; doc.stay(); } };
+    h.goesAlong = goes;
+    h.moved = (to) => {
+      if (!goes()) { h.stay!(); return false; }
+      held = false;
+      went = going === to && own.at() === to ? savedIn() : "";
+      key = renamed(to);
+      path = to; name = to.split("/").pop() || to; ext = extOf(to);
+      unsavedDocs.set(isUnsaved, key);
+      lines.off(); lines = linesOf();
+      ta.setAttribute("aria-label", to);
+      if (!isMd && !doc.unsaved()) paint(hl, ta.value + "\n");
+      void doc.moved(to);
+      keep();
+      paintState();
+      return true;
+    };
+  }
   h.handOver = async (place, to) => {
     const v = !shownAsIs && isUnsaved() ? keptNow() : null, out = doc.fileText();
     letGo(); put(null); doc.dispose();

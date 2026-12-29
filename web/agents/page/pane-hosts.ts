@@ -79,7 +79,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   // (drawn while this browser's files are still being opened, as the page starts: once they are)
   if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
   if (workspace && ownText(a)) {
-    mountOwnText(threadId, a, h);
+    mountOwnText(threadId, a, h, (from, to) => renamedElsewhere(h, from, to));
     keepFocus();
     return;
   }

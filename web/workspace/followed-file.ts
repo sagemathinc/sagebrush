@@ -1,6 +1,7 @@
 // A file of this browser's while the person types in it: a FileLocation that has that very file, wherever it is by now, so
 // what isn't saved yet goes to it, and never to another that has its name since. Renamed or moved elsewhere (another tab,
-// an agent) with nothing typed that it hasn't: what is at the path is the file to show, as ever. Once it has been followed
+// an agent, the sync), it's followed too, with nothing typed that it hasn't as well: the next key would go to another file.
+// Gone, with nothing typed: what is at the path is the file to show. Once it has been followed
 // to another path, or what is typed went on in a copy, the path it was opened at is never its own again: if it's gone then,
 // it is missing, whatever has that path by now (another's file), and what is typed next is a copy again.
 import type { FileLocation, LocationEntry } from "./locations";
@@ -22,12 +23,12 @@ export function followed(loc: FileLocation, unsaved: () => boolean, moved: () =>
   const where = async (path: string): Promise<string | null> => {
     if (!file || !loc.where) return path;
     if (to === null) {
-      if (!unsaved()) return path;
       const v = (await loc.versions([path]))[0];
       if (v && !("missing" in v) && loc.fileOf!(v.version) === file) return path;
     }
     const now = await loc.where(file);
     if (now === null && to !== null) return null;
+    if (now === null && !unsaved()) return path;
     const was = to, had = other;
     to = now === path ? null : now;
     other = to !== null && !("missing" in ((await loc.versions([path]))[0] ?? { missing: true }));
@@ -56,9 +57,15 @@ export function followed(loc: FileLocation, unsaved: () => boolean, moved: () =>
       return made;
     },
     async writeIfUnchanged(path: string, bytes: Uint8Array, sha: string, by?: Parameters<FileLocation["writeIfUnchanged"]>[3]) {
-      const p = await where(path);
+      let p = await where(path);
       if (p === null) return { missing: true as const };
-      const r = await loc.writeIfUnchanged(p, bytes, sha, by, file);
+      let r = await loc.writeIfUnchanged(p, bytes, sha, by, file);
+      // (moved as this was on its way: written where it is by now)
+      for (let i = 0; i < 3 && file && !("ok" in r); i++) {
+        const now: string | null = await where(path);
+        if (now === null || now === p) break;
+        r = await loc.writeIfUnchanged((p = now), bytes, sha, by, file);
+      }
       // (it's gone, and another has its path: the one the person is asked about from here on)
       if ("conflict" in r && file && p === path && (await loc.where?.(file)) === null) file = loc.fileOf?.(r.current.version);
       return r;
