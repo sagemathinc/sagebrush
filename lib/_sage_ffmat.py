@@ -904,7 +904,7 @@ def _entries_equal(rows, others):
     """Whether two vectors agree entry by entry in the entries' own comparison, a fraction with denominator 1 as
     its numerator.  A Laurent series takes the other side's entry, whichever side it is on."""
     flat = lambda x: x.numerator() if type(x).__name__ == "FractionFieldElement" and x.denominator() == 1 else x
-    return all(bool(flat(v) == flat(u) if getattr(v.parent(), "_laurent", False) else flat(u) == flat(v))
+    return all(bool(flat(v) == flat(u) if getattr(_sa().parent(v), "_laurent", False) else flat(u) == flat(v))
                for u, v in zip(_entries(rows), _entries(others)))
 
 
@@ -2621,6 +2621,12 @@ class FFVector(_ToNumPy):
                 # or not o's class has its own __rtruediv__: Sage 10.10 never calls it)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self.parent(), type(o)))
         return self * inv
+
+    def __rtruediv__(self, o):
+        if isinstance(o, int) and o == 0:
+            from _sage_matrix import _zero_over
+            return _zero_over(self)
+        return NotImplemented
 
     def dot_product(self, o):
         """The dot product, in the ring where the two base rings meet.

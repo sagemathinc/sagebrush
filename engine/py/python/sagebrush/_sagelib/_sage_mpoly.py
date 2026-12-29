@@ -2007,6 +2007,8 @@ def _operands(f, o, strict=False):
     reduces 1/2 modulo 7, lifts 3 in GF(7) to 3 in QQ and parses strings.
     strict (for ==): in the ring that Sage finds only."""
     R = f._ring
+    if isinstance(o, int) and type(o) is not int:
+        o = int(o)  # (Sage's Integer beside Python's int)
     if type(o) is not int and not (isinstance(o, MPolynomial) and o._ring is R) and _nested(R._base) and callable(getattr(o, "parent", None)):
         t = _over_base(f, o)
         if t is not None:

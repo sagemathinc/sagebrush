@@ -295,3 +295,4 @@ import numpy as np
 M, d = matrix(ZZ, [[1, 2], [3, 4]]), np.array([1., 2.])
 print(np.array([M.det()/3]).dtype, np.array([gcd(4, 6)/2]).dtype, np.array([[1/2, 3], [2, 2.5]]).tolist(), np.exp(M.det()/3).round(12), np.sin(d*(gcd(4, 6)/4)).round(12).tolist())
 print(np.linalg.inv(np.array([[x/2 for x in r] for r in M])).round(12).tolist(), np.histogram([d/2 for d in divisors(12)], 3)[0].tolist(), np.mean([euler_phi(n)/n for n in range(1, 6)]).round(12))
+are("Z", [ZZ.coerce(int(5)), ZZ['s,t'](6).factor()[0][0], ZZ['s,t'](-6).factor()[1][0]])
