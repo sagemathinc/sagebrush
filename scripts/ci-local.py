@@ -250,12 +250,17 @@ def matrix_of(job):
 
 def long_choice(v):
     """The value of `${{ ... }}` with the long tier's choice known (needs.changes.outputs.long is 'true' with --long, else
-    'false'), and whether that was enough to work it out: any other context isn't modelled."""
+    'false'), and whether that was enough to work it out. Only that context, fromJSON() and literals are read: a job's
+    matrix and timeout are GitHub's to choose, so any other name (github.event_name, github.sha, format(), ...) is left
+    unread wherever it stands, never answered with this run's own value."""
     t = re.fullmatch(r"\$\{\{\s*(.*?)\s*\}\}", str(v).strip())
+    names = re.findall(r"[A-Za-z_][A-Za-z0-9_.*-]*", re.sub(r"'(?:[^']|'')*'", " ", t.group(1))) if t else []
+    if not t or any(n not in ("needs.changes.outputs.long", "true", "false", "null") and n.lower() != "fromjson" for n in names):
+        return None, False
     try:
-        val, touched = evaluate(t.group(1), context_lookup({}, {"needs.changes.outputs.long": "true" if LONG else "false"})) if t else (None, ["?"])
+        val, touched = evaluate(t.group(1), lambda n: (n == "needs.changes.outputs.long", "true" if LONG else "false"))
     except ExprError:
-        val, touched = None, ["?"]
+        return None, False
     return val, not touched
 
 
@@ -291,7 +296,7 @@ def values_of(v):
         val, known = long_choice(v)
         if known and isinstance(val, list) and val:
             return val
-        raise Unsupported(f"a matrix value that isn't a list or the changes job's output: {v}")
+        raise Unsupported(f"a matrix value that isn't a list, the changes job's output or the long tier's choice: {v}")
     env = {**os.environ, "GITHUB_EVENT_NAME": "workflow_dispatch", "CI_LONG": "true" if LONG else ""}
     out = subprocess.run(["node", os.path.join(ROOT, "scripts", "ci-paths.mjs")], env=env, cwd=ROOT,
                          capture_output=True, text=True, check=True).stdout
