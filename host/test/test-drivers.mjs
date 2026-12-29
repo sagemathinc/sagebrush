@@ -147,13 +147,19 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
     ok(waiting === 0 && of === 1, "…not while a person's answer is awaited, and at most once a minute for a sign-in, whichever chats use it", [waiting, of]);
     ok(asked.join() === "get_usage,get_usage", "…another sign-in by itself, and never of a key", asked);
     // (a session that goes on is asked what it had used: with a key, nothing of the answer is a subscription's)
-    const mkResumed = () => new ClaudeDriver({ cwd, bin: () => join(STUBS, "claude"), privateDir: priv, mcp: () => "{}", system: "stub", session: (chat) => ({ id: `00000000-0000-4000-b000-${String(chat.length + chat.charCodeAt(5)).padStart(12, "0")}`, started: true }), started() {}, onRateLimit: (account, info) => limits.push([account, info]) });
-    const RATE = JSON.stringify({ five_hour: { utilization: 12, resets_at: "2027-01-15T08:00:00+00:00" }, seven_day: null }), resumed = async (chat, key) => {
-      const K = mkResumed(); limits.length = 0; process.env.STUB_RATE_LIMITS = RATE; if (key) process.env.ANTHROPIC_API_KEY = "x";
-      try { await within(K.turn(chat, `t-${chat}`, "hello", collect().emit).done); await sleep(400); return limits.length; } finally { delete process.env.STUB_RATE_LIMITS; delete process.env.ANTHROPIC_API_KEY; K.stopAll(); }
+    const RATE = JSON.stringify({ five_hour: { utilization: 12, resets_at: "2027-01-15T08:00:00+00:00" }, seven_day: null }), resumed = async (n, key) => {
+      const its = { id: `00000000-0000-4000-b000-${String(n).padStart(12, "0")}`, started: false }, at = { id: "x", configDir: join(home, `resumed-${n}`) };
+      const mk = () => new ClaudeDriver({ cwd, bin: () => join(STUBS, "claude"), privateDir: priv, mcp: () => "{}", system: "stub", session: () => its, started() { its.started = true; }, onRateLimit: (account, info) => limits.push([account, info]) });
+      process.env.STUB_RATE_LIMITS = RATE; if (key) process.env.ANTHROPIC_API_KEY = "x";
+      const first = mk(); let second;
+      try {
+        await within(first.turn("c", "t1", "hello", collect().emit, at).done); first.stopAll(); await sleep(300); limits.length = 0; second = mk();
+        const how = await within(second.turn("c", "t2", "hello", collect().emit, at).done); await sleep(400);
+        return [how, logLines().filter((x) => x.argv).at(-1).argv.includes("--resume"), limits.length].join();
+      } finally { delete process.env.STUB_RATE_LIMITS; delete process.env.ANTHROPIC_API_KEY; first.stopAll(); second?.stopAll(); }
     };
-    const [plan, key] = [await resumed("c-go-1", false), await resumed("c-go-2", true)];
-    ok(plan === 1 && key === 0, "a chat that goes on, just asked: its turn's end asks no more; with a key nothing is taken from the answer", [plan, key]);
+    const [plan, key] = [await resumed(1, false), await resumed(2, true)];
+    ok(plan === "completed,true,1" && key === "completed,true,0", "a chat that goes on in a new process: asked once, not again as its turn ends; with a key nothing is taken from the answer", [plan, key]);
     limits.length = 0; D.limits(b, undefined); D.limits(b, { rate_limits: { five_hour: { utilization: "x", resets_at: "never" } } });
     ok(!limits.length, "…and an answer with nothing usable in it says nothing", limits);
   }

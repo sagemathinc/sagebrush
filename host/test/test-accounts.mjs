@@ -114,7 +114,7 @@ ok(!existsSync(join(dir, "accounts.json")), "…listing writes nothing");
   {
     const last = client.notes.filter((x) => x.method === "accounts.used").at(-1)?.params.accounts ?? [], own = (await listed("claude")).accounts[0];
     ok(last.length === 1 && last[0].agent === "claude" && last[0].id === "default" && last[0].key === own.key && last[0].usage.five.used === 0.42 && last[0].usage.week.used === 0.07 && Object.keys(last[0]).length === 4, "…with the numbers in what they're told, and whose they are", last);
-    { const at100 = told(); say("five_hour", 0.996); await until(() => told() > at100, 1500); const a = client.notes.filter((x) => x.method === "accounts.used").at(-1).params.accounts[0].usage.five.used, n = told(); say("five_hour", 1); await until(() => told() > n, 1500);
+    { const at100 = told(); say("five_hour", 0.996); await until(() => told() > at100, 1500); const a = client.notes.filter((x) => x.method === "accounts.used").at(-1)?.params.accounts[0].usage.five.used, n = told(); say("five_hour", 1); await until(() => told() > n, 1500);
       ok(a === 0.996 && told() === n + 1 && client.notes.at(-1).params.accounts?.[0].usage.five.used === 1, "from 99.6% to all of it is a change (99% and 100%): told", [a, told() - n]); say("five_hour", 0.421); await until(() => told() > n + 1, 1500); }
     const starts = () => readFileSync(join(home, "asked"), "utf8").split("\n").length - 1, changed = () => client.notes.filter((x) => x.method === "accounts.changed").length;
     await new Promise((r) => setTimeout(r, 5200));
