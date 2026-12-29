@@ -828,9 +828,21 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
   };
 
   // ---- the question at a change that isn't allowed
+  /** A change that nobody could be asked about, as this notebook wasn't in view: said under its cell, for when it is again. */
+  function unasked(path: string) {
+    const name = short(fileOf(path)), line = `The change to ${name} wasn't made: ${inView() ? "another question was open" : "this notebook wasn't shown"}, so you couldn't be asked`;
+    if (wrote && o.unsaved) wrote.note = line; else o.say(line);
+    return { why: `not run: the change to ${name} wasn't made, as you couldn't be asked` };
+  }
   function askChange(w: object, path: string, changed: boolean, what: unknown, wait: { key: string; live(): boolean; reply(p: object | null, declined?: string): void } | null) {
     const no = () => wait?.reply(null);
-    if (!P || !inView() || asked) return no();
+    if (!P || disposed) return no();
+    // (nobody can be asked: refused, and nothing after this run is run. Not one refused only as it was to be kept, later)
+    if (!inView() || asked) {
+      if (P.deniedWrite(ref, path) || (wait ? !wait.live() : what === undefined)) return no();
+      const { why } = unasked(path);
+      return wait ? wait.reply(null, why) : k.endRuns(why);
+    }
     const [doing, done] = typeof what === "string" && Object.hasOwn(DOING, what) ? DOING[what] : ["change", "make the change"];
     const now = P.writeTrees(ref), folder = folderOf(path), g = gens.get(w), name = short(fileOf(path));
     // (the person's own no, and what they are told to run again for: nothing after this run is run)
@@ -959,7 +971,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     touched: (path) => { for (const p of [...mine.made.keys()]) if (within(p, path)) { mine.made.delete(p); if (!interp.sees(p)) k.post({ fsStale: p }); } },
     post: (m) => k.post(m), has: () => mine, sees: (p) => !!k.worker && sees(p), changed: (paths) => { if (!disposed) o.changed?.(paths); },
   };
-  type Wrote = { cell: string; /** why each isn't saved, and whose Python has it */ files: Map<string, { why: string; has: Has; w: object }>; going: boolean; said: string };
+  type Wrote = { cell: string; /** why each isn't saved, and whose Python has it */ files: Map<string, { why: string; has: Has; w: object }>; going: boolean; said: string; /** a change it couldn't ask about */ note?: string };
   /** The run that what an interpreter writes now is of; and the last one of each cell. */
   let wrote: Wrote | null = null;
   const unsavedOf = new Map<string, Wrote>();
@@ -976,6 +988,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
       return all.slice(0, more ? 3 : 4).join(", ") + (more ? ` and ${more.toLocaleString("en-US")} more` : "") + `${n === 1 ? " isn't" : " aren't"} saved in this browser: ${there ? key.slice(0, -1) : key}` +
         (there ? ` ${n === 1 ? "It's" : "They're"} only in Python's memory: gone when Python stops or the page is loaded again.` : "");
     });
+    if (r.note) lines.unshift(r.note);
     if (lines.join("\n") === r.said) return;
     r.said = lines.join("\n");
     o.unsaved!(r.cell, lines);
@@ -1058,7 +1071,8 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
           else void hub.settled().then(() => files!.ws.stat(a.path)).then((e) => {
             const free = !e && liveAsk() && k.sharesEpoch && epoch < EPOCH_MAX;
             // (refused, and the person asked about it: it ends there, before the cells after it)
-            reply(free ? { epoch: ++epoch, state: stateOf(sent), trees: sent } : null, e && asksRead() ? `not run: ${short(fileOf(a.path))} is there already, and this notebook can't read it` : undefined);
+            const ends = e && !own && P && !readDenied() && liveAsk();
+            reply(free ? { epoch: ++epoch, state: stateOf(sent), trees: sent } : null, !ends ? undefined : asksRead() ? `not run: ${short(fileOf(a.path))} is there already, and this notebook can't read it` : unasked(a.path).why);
             if (e) void askRead(w, [a.path], "write");
           }).catch(() => reply(null));
         }

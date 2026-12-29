@@ -1462,4 +1462,44 @@ await suite(async () => {
       event(turn, { type: "turn_finished", outcome: "completed" });
     }
   }
+
+  // ======================================================================== a file change the person doesn't allow
+  // (in a run of the agent's, as in the person's own: nothing after the cell that asked is run, its saved output stays,
+  //  though the program catches the error; and the agent is told which cells weren't run, and why. NO1 its new notebook's
+  //  own first run, NO2 and NO3 its run_notebook, closed unanswered and not allowed)
+  if (want("refused")) {
+    await freshPage();
+    const P = "/notes/refused.ipynb", dlg = `document.querySelector("dialog[open]")`, t = `t${++S.turnN}`;
+    const content = docFor(P, ["print('FIRST')", "print('TRIED')\ntry: open('prompt.csv', 'w').close()\nexcept PermissionError: print('DENIED')", "", "print('LAST')"].map((code) => ({ code })));
+    for (const [i, c] of content.json.cells.entries()) c.outputs = [{ output_type: "stream", name: "stdout", text: "PREV-" + i }];
+    const kept = async () => (await call("workspace.read", { path: P })).content.json.cells.map((c) => (c.outputs ?? []).map((o) => [o.text].flat().join("")).join(""));
+    const press = async (label) => {
+      await sleep(700);
+      const r = await ev(`(() => { const r = [...${dlg}.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(label)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r[0], y: r[1], button: "left", clickCount: 1 });
+    };
+    const answer = async (how) => {
+      await until(`${dlg}?.textContent.includes("prompt.csv")`, 30000);
+      if (how === "Escape") { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); } else await press(how);
+      await until(`!${dlg}`);
+    };
+    const want4 = JSON.stringify(["FIRST\n", "TRIED\nDENIED\n", "PREV-2", "PREV-3"]);
+    event(t, { type: "turn_started" });
+    await sleep(300);
+    await call("workspace.create", { path: P, content, mode: "python" });
+    await answer("Escape");
+    await until(`!document.querySelector('${PANE} .nb-root :is(.running, .queued)')`, 20000);
+    let no1;
+    for (const end = Date.now() + 10000; JSON.stringify((no1 = await kept())) !== want4 && Date.now() < end; ) await sleep(200);
+    await sleep(1000);
+    ok(JSON.stringify((no1 = await kept())) === want4, "NO1: an agent's new notebook, its file change not allowed: the cells after it aren't run and keep their output, in the file too", no1);
+    for (const [name, how] of [["NO2", "Escape"], ["NO3", "Don't allow"]]) {
+      const run = runIn(P, t);
+      await answer(how);
+      const r = await run, now = await kept();
+      ok(r?.ok === false && r.saved === "saved" && JSON.stringify(r.cells?.map((c) => [c.n, c.status])) === JSON.stringify([[1, "ok"], [2, "ok"], [3, "skipped"], [4, "skipped"]]) && /DENIED/.test(r.cells[1].out) && r.reason === "code cells 3, 4 not run: the change to prompt.csv wasn't allowed" && JSON.stringify(now) === want4,
+        `${name}: run_notebook, ${how}: the same, and its result says which cells weren't run, and why`, { r, now });
+    }
+    event(t, { type: "turn_finished", outcome: "completed" });
+  }
 });

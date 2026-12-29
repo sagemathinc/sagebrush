@@ -89,7 +89,35 @@ async function reads(tag, { reactive, how }) {
   await until("window.__over", 30000);
   await sleep(1500);
   const now = await shown(), kept = await file(path), why = await ev(`${cellJs(3)}.querySelector(".time").title`), said = await ev(`document.body.innerText.split("Not allowed: no more cells are run").length - 1`);
-  ok([now, kept].every((x) => J(x) === J(["one", "False", "three", "old four"])) && why === "not run: this notebook wasn't allowed to read seen.csv in This browser" && said === 1, `${tag}: a file it may not read, ${how}: the cell under way ends, the one after it isn't run and keeps its output`, [now, kept, why, said]);
+  ok([now, kept].every((x) => J(x) === J(["one", "False", "three", "old four"])) && why === "not run: this notebook wasn't allowed to read seen.csv in this browser's files" && said === 1, `${tag}: a file it may not read, ${how}: the cell under way ends, the one after it isn't run and keeps its output`, [now, kept, why, said]);
+}
+// (another notebook opened while the cell before the change still runs: nobody can be asked, or only once back)
+async function leaves(tag, { reactive, back }) {
+  await ev(`(localStorage.setItem("sagebrush-reactive", ${J(reactive ? "1" : "0")}), true)`);
+  await visit();
+  const name = tag.toLowerCase() + ".ipynb", path = "/" + name, beta = tag.toLowerCase() + "-beta.ipynb";
+  await put(path, book(tag, ["print('one')", "import time\nprint('WAIT')\nfor _ in range(50): time.sleep(0.1)\nopen('late.csv', 'w').close()", back ? "" : "print('three')", "print('four')  # " + name]));
+  await put("/" + beta, book(tag + "b", ["1", "2", "3", "print('four')  # " + beta]));
+  await open(beta);
+  await open(name);
+  await ev(`(void window.__sbTestPaneRunAll(), true)`);
+  await until(`${cellJs(1)}.classList.contains("running")`, 30000);
+  await open(beta);
+  if (back) {
+    await open(name);
+    await until(`${DLG}?.textContent.includes("late.csv")`, 30000);
+    await sleep(300);
+    await key("Escape");
+  } else {
+    await sleep(7000);
+    ok(J(await shown()) === J(OLD) && !(await ev(`!!${DLG}`)), `${tag}: in the other notebook, nothing is asked, and it is as it was`, await shown());
+    await open(name);
+  }
+  await until(`!document.querySelector('${PANE} .nb-root :is(.running, .queued)')`, 20000);
+  await sleep(1500);
+  const now = await shown(), kept = await file(path), at = await ev(`[${cellJs(3)}.querySelector(".time").title, ${cellJs(1)}.querySelector(":scope > .nb-written")?.innerText.trim() ?? ""]`);
+  ok([now, kept].every((x) => x[0] === "one" && x[1].startsWith("WAIT") && x[1].includes("PermissionError") && J(x.slice(2)) === J(OLD.slice(2))), `${tag}: ${back ? "back before it asks, closed unanswered" : "left while it runs"}: the later cells aren't run and keep their output, in the file too`, [now, kept]);
+  ok(J(at) === J(back ? ["not run: the change to late.csv wasn't allowed", ""] : ["not run: the change to late.csv wasn't made, as you couldn't be asked", "The change to late.csv wasn't made: this notebook wasn't shown, so you couldn't be asked"]), `${tag}: and why is there when the person is back`, at);
 }
 await suite(async () => {
   await visit();
@@ -106,5 +134,6 @@ await suite(async () => {
       ["STOP", { how: "Stop" }],
     ]) if (want(m + "-" + tag)) await check(m + "-" + tag, { reactive, ...o });
     for (const [tag, how] of [["READ", "Don't allow"], ["READESC", "Escape"]]) if (want(m + "-" + tag)) await reads(m + "-" + tag, { reactive, how });
+    for (const [tag, back] of [["LEFT", false], ["BACK", true]]) if (want(m + "-" + tag)) await leaves(m + "-" + tag, { reactive, back });
   }
 });

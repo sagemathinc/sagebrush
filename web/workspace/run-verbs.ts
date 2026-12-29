@@ -135,7 +135,7 @@ export type PageRun = {
   inputs(): Promise<{ mode: string; cells: { id: string; type: string; code: string }[] } | null | "fallback">;
   /** still this generation: the same notebook shown, not switched or reloaded since */
   current(): boolean;
-  cell(id: string, out: Kept): Promise<{ status: "ok" | "error" | "stopped"; images: { count: number; bytes: number } }>;
+  cell(id: string, out: Kept): Promise<{ status: "ok" | "error" | "stopped"; images: { count: number; bytes: number }; /** why nothing after it is to run, though it may have ended well */ ends?: string }>;
   /** the outputs saved as after the person's Run all: true once saved, this generation still shown */
   save(): Promise<boolean>;
   /** interrupts the cell running, if any */
@@ -1033,6 +1033,12 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
         const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
         if (r.status !== "ok") failed = true;
+        // (ended after this cell, as by a file change the person didn't allow: said, with the cells that weren't run)
+        if (r.ends) {
+          const left = cellsOut.slice(cellsOut.indexOf(co) + (co.status === "skipped" ? 0 : 1)).map((x) => x.n);
+          failed = true;
+          reason = `${left.length ? `${left.length === 1 ? "code cell" : "code cells"} ${left.join(", ").slice(0, 200)} ` : ""}${left.length ? r.ends : r.ends.replace(/^not run: /, "")}`;
+        }
       }
       // (saved as the person's Run all is: by the notebook, under its own saves; said "saved" only for this generation)
       let saved = "conflict";
@@ -1047,7 +1053,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
       clearTimeout(deadline);
       holder.hide();
       if (cause === "revoked") return { ok: false, ended: "revoked", reason };
-      const base: Record<string, unknown> = { ok: cause === "done", ended: cause, ms: Math.round(performance.now() - t0), inputHash: hash, refused: { paths: [] } };
+      const base: Record<string, unknown> = { ok: cause === "done", ended: cause, ms: Math.round(performance.now() - t0), inputHash: hash, ...(reason ? { reason } : {}), refused: { paths: [] } };
       // (an end by Stop, the deadline, the page hidden or another notebook shown: its cause, nothing of what ran)
       if (stopped) return base;
       const cells = cellsOut.map(({ id: _id, ...x }) => x);
