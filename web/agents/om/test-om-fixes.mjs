@@ -121,6 +121,16 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     ok(Date.now() - t2 < 500 && evs.at(-1).outcome === "interrupted" && chats.length - from === 1, "Stop ends the wait at once", [Date.now() - t2, evs.at(-1)]);
     from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "Insufficient credits. Add more using https://openrouter.ai/settings/credits" } } });
     ev = await turn("again"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && /out of credits/.test(ev.find((x) => x.type === "turn_error").message), "no credit at all: said at once", ev.find((x) => x.type === "turn_error"));
+    // (said by its limit alone, whatever the status; and an endpoint of one's own that says as much isn't OpenRouter)
+    process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined;
+    for (const status of [402, 403, 429]) {
+      from = chats.length; answer = (n) => (n - from === 1 ? { status, body: { error: { code: status, message: "Provider budget", metadata: { limit_source: "openrouter_in_flight_budget" } } } } : sse({ role: "assistant", content: "It is 7." }, { end: "stop" }));
+      ev = await turn("again"); ok(chats.length - from === 2 && ev.some((x) => x.phase === "credit") && words(ev, "text_delta") === "It is 7.", `credit held, said by HTTP ${status} and its limit: waited for`, [chats.length - from, ev.at(-1), ev.find((x) => x.type === "turn_error")]);
+    }
+    { const or = t.openModel; t.openModel = { provider: "endpoint", base: s.base, model: "m", name: "m", tools: false }; t.omSession = undefined;
+      from = chats.length; answer = () => ({ status: 402, body: { error: { message: "Too many in-flight requests on your plan" } } });
+      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && e?.code !== "credit_busy" && /Too many in-flight requests on your plan/.test(e?.message) && !/OpenRouter/.test(e.message), "an endpoint of one's own: asked once, its own words, nothing of OpenRouter's credit", [chats.length - from, e]);
+      t.openModel = or; t.omSession = undefined; }
     // (told "in a moment" each time: the first time as it says, then no sooner than these)
     process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined; from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "0.02" } });
     const t3 = Date.now(); ev = await turn("again"); ok(chats.length - from === 5 && Date.now() - t3 >= 600 && ev.some((x) => x.code === "credit_busy"), "told each time to try in a moment: the waits grow all the same", [chats.length - from, Date.now() - t3]);

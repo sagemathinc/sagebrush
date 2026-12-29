@@ -135,8 +135,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const src = String(j?.error?.metadata?.limit_source ?? "");
       const fail = (e: Error) => { said(e.message); throw e; };
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
-      // (the credit is there, held by requests that still run: waited for, and said meanwhile)
-      if (r.status === 402 && (src === "openrouter_in_flight_budget" || /in.?flight/i.test(msg))) {
+      // (OpenRouter's credit is there, held by requests that still run: waited for, and said meanwhile. Another endpoint's 402 is
+      //  its own error, in its own words)
+      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && /in.?flight/i.test(msg)))) {
         const ra = Number(r.headers.get("retry-after")), asked = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, least = (BUSY_WAITS[busy] ?? Infinity) * retryMs();
         // (as long as OpenRouter says; after the first, never less than these: "in a moment" each time would use them all up at once)
         const wait = busy ? Math.max(asked, least) : asked || least;
