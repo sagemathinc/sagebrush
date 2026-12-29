@@ -4,6 +4,7 @@
 // in Memory. The fold is the arrow's alone.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-window.mjs
 import { MOUSE, rig, sleep, until } from "./projects-kit.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
 
 await rig("agents-project-window", async (K) => {
   const { ok, P, H1, H2, seen } = K;
@@ -178,11 +179,28 @@ await rig("agents-project-window", async (K) => {
 
   // ---- a name for messages: changed in the window; beside a title that says otherwise in the list, whose row stays as high
   {
-    const it = `${D}.querySelector('.pp-item:has([data-agent="${relay}"])')`;
+    const it = `${D}.querySelector('.pp-item:has([data-agent="${relay}"])')`, high = (sel) => P.ev(`document.querySelector('${sel}').getBoundingClientRect().height`), nameIn = (v) => P.ev(`(() => { const i = ${it}.querySelector(".pp-naming input"); i.value = ${JSON.stringify(v)}; ${it}.querySelector(".pp-naming .primary").click(); return true; })()`);
     H1.chats.set(relay, { title: "Relay tests" }); await seen(`!document.querySelector('${K.row(relay)} .tas') && document.querySelector('${K.row(relay)}').textContent.includes("Relay tests")`);
+    const plain = await high(K.row(relay));
     await name(S); await are(["x"], 300);
-    ok(await P.ev(`!${it}.querySelector(".pp-edit")`), "PW-name: a host that gives a name once: no other one is offered in the row");
+    const rowHigh = await P.ev(`${it}.getBoundingClientRect().height`);
+    await P.ev(`(${it}.querySelector(".pp-edit").click(), true)`);
+    ok(await P.ev(`${it}.querySelector(".pp-naming input").value === "relay-tests" && ${it}.getBoundingClientRect().height === ${rowHigh}`), "PW-name: an agent's name can be changed in its row, which stays as high");
+    await nameIn("tries");
+    ok(await seen(`/@tries already there/.test(${it}.querySelector(".pp-naming small")?.textContent ?? "")`), "PW-name-taken: one another there has: said in the row, and it stays open", await P.ev(`${it}.innerText`));
+    // (why a name can't be is longest for one another agent had: on a phone too, all of it is in sight)
+    {
+      const old = K.chat(H1, "An older one"); H1.messages.setAgent(old, { handle: "alpine-notes-and-tests", tags: [S] }); H1.messages.setAgent(old, { handle: "old-one" });
+      await K.size(390, 800, true); await nameIn("alpine-notes-and-tests"); await seen(`/use a new one/.test(${it}.querySelector(".pp-naming small")?.textContent ?? "")`);
+      const x = await P.ev(`(() => { const s = ${it}.querySelector(".pp-naming small"), i = ${it}, n = i.nextElementSibling, r = document.createRange(); r.selectNodeContents(s); const w = r.getBoundingClientRect(), b = i.getBoundingClientRect(); return { says: s.textContent, whole: s.scrollWidth <= s.clientWidth && s.scrollHeight <= s.clientHeight && w.right <= b.right && w.bottom <= b.bottom, apart: !n || n.getBoundingClientRect().top >= b.bottom - 1 }; })()`);
+      ok(/another agent's there[^]*use a new one$/.test(x.says) && x.whole && x.apart, "PW-name-why: why a name is refused can be read to its end at 390 px, over no other row", x);
+      await K.shot("a13-name-why"); await K.size(1400, 900); H1.messages.setAgent(old, { tags: [] });
+    }
+    await nameIn("relay");
+    ok(await seen(`!${it}.querySelector(".pp-naming") && / @relay/.test(${it}.querySelector(".pp-as").textContent)`) && H1.messages.directory().find((a) => a.conversation === relay).handle === "relay", "PW-name-saved: it's so on its computer, and in the row", await rows());
     await P.ev(`(${D}.close(), true)`);
+    ok(await seen(`document.querySelector('${K.row(relay)} .tas')?.textContent === "@relay"`) && (await high(K.row(relay))) === plain, "PW-beside: the list says @relay beside the title Relay tests, in a row as high as before", [plain, await high(K.row(relay))]);
+    H1.messages.setAgent(relay, { handle: "relay-tests" });
     ok(await seen(`!document.querySelector('${K.row(relay)} .tas')`), "PW-one: a name that is the title isn't said twice");
     await K.press(`.trow:has([data-thread="${relay}"]) .thread-more`); await K.item("Rename");
     await seen(`!!document.querySelector("#threads .trow input")`);
@@ -238,8 +256,19 @@ await rig("agents-project-window", async (K) => {
     const open = async () => { await P.ev(`(document.querySelector('${K.row(one)}').parentElement.querySelector(".thread-more").click(), true)`); await K.item("Name and project…"); await P.until(`!!${W}`); };
     const field = (label) => `[...${W}.querySelectorAll("label.hcs-row")].find((l) => l.firstChild.textContent === ${JSON.stringify(label)}).lastElementChild`, put = (label, v, type) => P.ev(`(() => { const i = ${field(label)}; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event("${type}", { bubbles: true })); return true; })()`);
     const save = async () => { await P.ev(`(${W}.querySelector(".row .primary").click(), true)`); return seen(`!${W}`); };
+    // (a host from before names could change doesn't say that one can: the page hears so as it opens the window, so twice)
+    {
+      const call = VerbTable.prototype.call, cancel = async () => { await P.ev(`([...${W}.querySelectorAll(".row button")].find((b) => b.textContent === "Cancel").click(), true)`); await seen(`!${W}`); };
+      VerbTable.prototype.call = async function (name, ...a) { const r = await call.call(this, name, ...a); if (name === "chat.list" && r.result) delete r.result.can; return r; };
+      await open(); await sleep(600); await cancel(); await open();
+      ok(await P.ev(`${field("Name for messages")}.disabled && ${field("Name for messages")}.value === "agent-one"`), "PW-name-once: a host that gives a name once: it's shown, and can't be changed");
+      await cancel(); await name(S);
+      ok(await seen(`!!${D}?.querySelector('.pp-item:has([data-agent="${one}"])')`) && await P.ev(`!${D}.querySelector('.pp-item:has([data-agent="${one}"]) .pp-edit')`), "PW-name-row-once: …and in the project's window no other one is offered in its row");
+      await P.ev(`(${D}.close(), true)`);
+      VerbTable.prototype.call = call; await open(); await sleep(600); await cancel();
+    }
     await open();
-    ok(await P.ev(`${field("Name for messages")}.disabled && ${field("Name for messages")}.value === "agent-one"`), "PW-name-once: a host that gives a name once: it's shown, and can't be changed");
+    ok(await P.ev(`!${field("Name for messages")}.disabled && ${field("Name for messages")}.value === "agent-one"`), "PW-name-changes: on a host where it can change, it can be typed over");
     H1.messages.setAgent(one, { tags: [C, "night"] }); await sleep(600);
     await put("Tags", "day", "input");
     ok(await save() && of().handle === "agent-one" && [...of().tags].sort().join() === [C, "day", "night"].sort().join(), "PW-save-project: moved while its window was open: a Save of another tag leaves it where it is", of());

@@ -29,7 +29,7 @@ const WANT = {
   "Open model and its API key": { in: /^Open model/ },
   "Rename this chat": { is: /^Chat name/ }, "Name and project": { in: /^Name and project/ }, "Project": { in: /^Project/ }, "Import an agent": { in: /^Import an agent/ },
   "Account": { is: /^Account…$/ }, "Sync and storage": { is: /^Sync and storage…$/ }, "Browsers and recovery": { is: /^Browsers and recovery…$/ }, "Sign out everywhere": { is: /^Sign out everywhere…$/ }, "Sign out": { is: /^Sign out$/ }, "Delete account": { is: /^Delete account…$/ },
-  "Add a host": { in: /host/i }, "Usage and cost": { in: /Usage/ }, "Activity": { in: /Activity/ },
+  "Help": { is: /^Help$/ }, "Add a host": { in: /host/i }, "Usage and cost": { in: /Usage/ }, "Activity": { in: /Activity/ },
 };
 const KEYS = "Open model and its API key";
 const OF_CHAT = ["Agent and model", "Model settings", "What it may do", "What it may use", "Rename this chat", "Name and project", "Project"];
@@ -140,6 +140,7 @@ async function walk(W, HT) {
         ok(got.includes(want), `SW-${where}-${W}: “${q}” finds ${want}`, got);
       }
       if (where === "chat") {
+        ok(names.includes("Help"), `SW-help-${W}: Help in Settings search`);
         ok(all.length >= 18, `SW-${where}-${W}: all the entries there are`, names);
         ok(!names.includes("Browsers and recovery"), `SW-${where}-${W}: an account with no list of browsers: not offered`);
       }

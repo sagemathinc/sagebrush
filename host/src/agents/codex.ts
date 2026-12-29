@@ -13,12 +13,14 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
+import { type Line, linesAfter, type Mark, markOf, settled, short } from "./given.ts";
 import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
 import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { CodexMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
+import { codexEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 
 export const THREAD_RE = /^[0-9A-Za-z][0-9A-Za-z_-]{0,127}$/;
 // (what Codex says of a THREAD it doesn't have: only then is a new one started for the conversation; anything else not
@@ -87,9 +89,19 @@ type Proc = {
 
 export const codexHome = (a: Account) => a.configDir ?? process.env.CODEX_HOME ?? join(homedir(), ".codex");
 
+/** Where each was found: it's asked for each time an agent is given something, and there may be thousands. */
+const found = new Map<string, string>(), FOUND = 1000;
 /** The thread's rollout (Codex's own record of the conversation) under a CODEX_HOME, if it has one. */
 export function findRollout(home: string, thread: string): string | null {
   if (!THREAD_RE.test(thread)) return null;
+  const key = join(home, thread), was = found.get(key);
+  if (was && existsSync(was)) return was;
+  found.delete(key);
+  const now = lookFor(home, thread);
+  if (now) { if (found.size >= FOUND) found.delete(found.keys().next().value!); found.set(key, now); }
+  return now;
+}
+function lookFor(home: string, thread: string): string | null {
   const root = join(home, "sessions");
   if (!existsSync(root)) return null;
   const walk = (d: string): string | null => {
@@ -101,6 +113,21 @@ export function findRollout(home: string, thread: string): string | null {
     return null;
   };
   return walk(root);
+}
+
+/** What Codex itself puts before a model as the user's words: where it runs, its folder's instructions. */
+export const CODEX_OWN = /^\s*(?:<(?:environment_context|user_instructions|skills_instructions|permissions instructions|collaboration_mode|apps_instructions|INSTRUCTIONS)\b|# AGENTS\.md instructions)/;
+/** …as it writes them, from the first word to the last. A person's own message may begin the same. */
+const OWN_WHOLE = /^\s*(?:# AGENTS\.md instructions[^\n]*\n\s*<INSTRUCTIONS>[^]*<\/INSTRUCTIONS>|<([a-z_]+)( instructions)?>[^]*<\/\1\2>)\s*$/;
+/** What a line of a rollout says for given.ts. A prompt is the user's message in it; what Codex itself tells a model of where
+ *  it runs is marked as such, or as what may be that. */
+export function lineOf(l: any): Line | Line[] | null {
+  const p = l?.payload, at = Date.parse(l?.timestamp), did: Line = { did: true, ...(Number.isFinite(at) ? { at } : {}) };
+  if (l?.type === "compacted") return { anew: true };
+  if (l?.type !== "response_item") return null;
+  if (p?.type !== "message" || p.role === "assistant") return did;
+  const texts: string[] = (Array.isArray(p.content) ? p.content : []).flatMap((c: any) => (p.role === "user" && typeof c?.text === "string" ? c.text : [])), said = texts.filter((t) => !CODEX_OWN.test(t)).join("\n");
+  return [...texts.flatMap((t) => { const own = CODEX_OWN.exec(t)?.[0]; return own ? [{ said: t, own: OWN_WHOLE.test(t) ? "" : own.trim() }] : []; }), ...(said.trim() ? [{ said }] : [])];
 }
 
 export type CodexOptions = {
@@ -126,6 +153,8 @@ export type CodexOptions = {
   onCompact?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number, runs: boolean) => void;
+  /** every sign-in's own CODEX_HOME (undefined: the program's default) */
+  homes?: () => (string | undefined)[];
   /** the conversation's chosen model and thinking level (turn/start's model and effort), and its sandbox and approval
    *  policy (modes.ts; none: full access, never asking) */
   opts?: (chat: string) => { model?: string; effort?: string; mode?: string };
@@ -139,6 +168,8 @@ export class CodexDriver {
   private procs = new Map<string, Proc>();
   /** every process still running, the conversation's current one or one dropped mid-turn */
   private all = new Set<Proc>();
+  /** those whose program hasn't ended yet, also once they're told to */
+  private living = new Set<Proc>();
   /** each conversation's place in line: resolved when the last turn asked for is done with its process (an interrupted
    *  one once Codex has answered the interrupt; one that ended while still waiting passes on its own wait) */
   private last = new Map<string, Promise<void>>();
@@ -147,6 +178,31 @@ export class CodexDriver {
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
+  /** Where the thread's rollout ends now, noted before the agent is given anything (given.ts); null: that can't be told. */
+  mark(chat: string): Mark | null {
+    const p = this.procs.get(chat);
+    if (!p?.thread) return null;
+    try { const home = codexHome(p.account); return markOf({ id: p.thread, in: home, file: findRollout(home, p.thread) }); } catch { return null; }
+  }
+  /** What that rollout says after a mark; null while its program runs (`live`: also then, for what's there already), or where it can't be told. */
+  after(m: Mark, live = false): Line[] | null | "none" {
+    if (!live && !this.ended(m)) return null;
+    const f = this.record(m);
+    return f === null ? null : f === "" ? "none" : linesAfter(f, m.f === undefined ? 0 : m.size, lineOf, live);
+  }
+  /** What it says after a mark as far as it's written now, its program running or not: what's there the agent has. */
+  seen(m: Mark): Line[] | null { const l = this.after(m, true); return Array.isArray(l) ? l : null; }
+  /** The host is stopping (stopAll): whether that rollout is on the disk as it stays (given.ts, settled). */
+  settled(m: Mark, until: number): boolean { const f = this.record(m); return f !== null && settled(this.of(m).map((x) => x.p.pid), f || null, until); }
+  /** (one that was told to end does, in a moment) */
+  private ended(m: Mark) { const l = this.of(m); return l.every((x) => x.dead) && settled(l.map((x) => x.p.pid), null, Date.now() + 500); }
+  private of(m: Mark) { return [...this.living].filter((x) => x.thread === m.id); }
+  /** A mark's rollout; "": there's none, nor was there one then; null: that can't be told. */
+  private record(m: Mark): string | null {
+    const home = [...new Set((this.o.homes?.() ?? [undefined]).map((configDir) => codexHome({ id: "", configDir })))].find((d) => short(d) === m.in);
+    if (home === undefined || !m.id) return null;
+    try { const f = findRollout(home, m.id); return m.f === undefined ? f ?? "" : f && short(f) === m.f ? f : null; } catch { return null; }
+  }
   /** The process ends, with the commands of a turn being stopped; a turn still on it ends too (never one left waiting on a process that's gone). */
   private kill(me: Proc) {
     me.dead = true; this.all.delete(me); me.asks.end();
@@ -239,9 +295,9 @@ export class CodexDriver {
       note: (method, params) => { try { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); } catch {} },
     };
     this.o.onProcess?.(p.pid, true);
-    void p.exited.then(() => this.o.onProcess?.(p.pid, false));
+    void p.exited.then(() => { this.living.delete(me); this.o.onProcess?.(p.pid, false); });
     this.procs.set(chat, me);
-    this.all.add(me);
+    this.all.add(me); this.living.add(me);
     const errDone = (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
       const dec = new TextDecoder();
@@ -355,13 +411,16 @@ export class CodexDriver {
     if (s && s.changes !== me.changes.get(item)) { me.shown.delete(item); me.asks.stale(s.ask); }
   }
 
-  /** Codex's rate limits (primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
+  /** Codex's rate limits (as a rule primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
   private rateLimits(account: string, rl: any) {
     if (!rl || typeof rl !== "object") return;
-    for (const [w, type] of [[rl.primary, "five_hour"], [rl.secondary, "seven_day"]] as const) {
+    for (const [w, nth] of [[rl.primary, "five_hour"], [rl.secondary, "seven_day"]] as const) {
       if (!w || typeof w.usedPercent !== "number") continue;
+      // (some plans have only a week, said first: it goes by its length, where that's said. One of another length is neither,
+      //  and goes by that. An update may leave a window out, so each also says its place)
+      const mins = w.windowDurationMins, type = typeof mins !== "number" ? nth : mins === 300 ? "five_hour" : mins === 10_080 ? "seven_day" : `minutes_${mins}`;
       const used = w.usedPercent / 100;
-      this.o.onRateLimit?.(account, { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type, utilization: Math.min(1, Math.max(0, used)), resetsAt: w.resetsAt });
+      this.o.onRateLimit?.(account, { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type, utilization: Math.min(1, Math.max(0, used)), resetsAt: w.resetsAt, place: nth, ...(typeof mins === "number" ? {} : { unsaid: true }) });
     }
   }
 
@@ -379,7 +438,7 @@ export class CodexDriver {
     const before = this.last.get(chat);
     // (what the next turn waits for besides this one's end: Codex's answer to its interrupt)
     let hold: Promise<unknown> | null = null;
-    let mine: Proc | null = null, codexTurn: string | null = null, lastError: string | null = null, early: Msg[] = [], steering = 0, ended: { status: string; err?: string; limit?: boolean } | null = null;
+    let mine: Proc | null = null, codexTurn: string | null = null, lastError: string | null = null, early: Msg[] = [], steering = 0, fault: unknown = null, ended: { status: string; err?: string; limit?: boolean } | null = null;
     // (steers Codex refused, by the order they were sent, run next as one message)
     const followUps: { n: number; text: string; read?: () => void; peer: boolean }[] = [];
     // (a steer Codex took goes in with its next request: after a tool it ran, or as the person's message in its items)
@@ -394,7 +453,7 @@ export class CodexDriver {
       if (e) emit(e);
     };
 
-    const end = (outcome: string, message?: string, by?: Ended) => {
+    const end = (outcome: string, message?: string, by?: Ended, kind: EndKind = "program") => {
       if (st.ended) return;
       used(true);
       st.ended = true;
@@ -410,7 +469,7 @@ export class CodexDriver {
         if (bad) emit({ type: "turn_error", code: "persist", message: `Couldn't keep Codex's record of the conversation: ${bad}`.slice(0, 2000) });
       }
       if (outcome === "error" && st.out) emit(notSignedIn("codex", account.id));
-      else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000) });
+      else if (outcome === "error") emit({ type: "turn_error", code: "codex", message: String(message ?? "Codex's turn failed.").slice(0, 2000), kind });
       emit({ type: "turn_finished", outcome, ...(by ? { ended: by } : {}) });
       finishP(outcome);
     };
@@ -441,7 +500,7 @@ export class CodexDriver {
       if (me?.turn === hooks) { me.turn = null; me.asks.refuse(); }
       if (me?.stale && !me.turn && !me.claims) this.kill(me);
     };
-    const finish = (status: string, err?: string, limit = false, by?: Ended) => {
+    const finish = (status: string, err?: string, limit = false, by?: Ended, gone = false) => {
       if (st.ended) return;
       // (its process ends with it: the next one reads the sign-in anew)
       if (st.out && status === "failed" && mine && this.procs.get(chat) === mine) this.drop(chat);
@@ -451,7 +510,8 @@ export class CodexDriver {
       else {
         const words = err ?? lastError ?? "Codex's turn failed.";
         if (limit || sawFull || isLimitError({ message: words })) st.limited = true;
-        end("error", words, by);
+        const kind = gone ? "program" : codexEnd(fault);
+        end("error", words, by, kind === "unknown" && st.limited ? "limit" : kind);
       }
     };
     const compacted = () => { try { this.o.onCompact?.(chat); } catch {} };
@@ -459,7 +519,7 @@ export class CodexDriver {
     //  since: its process ends with this turn, and the next one reads the sign-in there is)
     const refused = () => { if (this.procs.get(chat) === mine) this.drop(chat); };
     const hooks: Hooks = {
-      end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by),
+      end: (outcome, message, by) => finish(outcome === "error" ? "failed" : outcome, message, false, by, true),
       runsOn: () => {
         if (st.ended || !mine) return;
         const { model, effort } = runs(mine), e = { type: "turn_info", ...(model ? { model } : {}), ...(effort ? { effort } : {}) }, s = JSON.stringify(e);
@@ -504,12 +564,12 @@ export class CodexDriver {
             toolFinished(it.id, ok, String(out ?? ""), it.exitCode === 137 || wasKilled(String(out ?? "")));
           }
         } else if (m.method === "error" && pr.error?.message && !pr.willRetry) {
-          lastError = String(pr.error.message);
+          lastError = String(pr.error.message); fault = pr.error;
           if (isLimitError(pr.error)) st.limited = true;
           if (pr.error.codexErrorInfo === "unauthorized") refused();
           st.out = isSignedOut(pr.error);
         } else if (m.method === "turn/completed" && pr.turn && pr.turn.id === codexTurn) {
-          if (pr.turn.error) st.out = isSignedOut(pr.turn.error);
+          if (pr.turn.error) { st.out = isSignedOut(pr.turn.error); fault = pr.turn.error; }
           ended = { status: pr.turn.status, err: pr.turn.error?.message, limit: isLimitError(pr.turn.error) };
           if (pr.turn.error?.codexErrorInfo === "unauthorized") refused();
           settle();
@@ -547,7 +607,7 @@ export class CodexDriver {
       hooks.runsOn();
       const r = await mine!.req("turn/start", { threadId: mine!.thread, input: [{ type: "text", text: t }], ...(o.model ? { model: o.model } : {}), ...(o.effort ? { effort: o.effort } : {}) });
       if (st.ended) return;
-      if (r.error) return finish("failed", String(r.error.message), isLimitError(r.error));
+      if (r.error) { fault = r.error; return finish("failed", String(r.error.message), isLimitError(r.error)); }
       codexTurn = r.result?.turn?.id ?? null;
       if (codexTurn) mine!.meter.turns.add(codexTurn);
       if (!codexTurn) return finish("failed", "Codex didn't start a turn");

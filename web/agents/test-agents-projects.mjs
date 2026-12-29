@@ -52,6 +52,8 @@ try {
   /** The list: each section's name, closed or not, and its chats. */
   const LIST = `(() => { const out = []; for (const e of document.querySelectorAll("#threads > *")) { if (e.matches(".thost")) out.push([e.querySelector(".thost-name").textContent + (e.querySelector(".tcaret").textContent === "▸" ? " (closed)" : "")]); else if (e.matches(".trow")) (out.at(-1) ?? (out.push(["-"]), out.at(-1))).push(e.querySelector(".tname").textContent + (e.querySelector(".tplace") ? " @" + e.querySelector(".tplace").textContent : "")); } return out; })()`;
   const list = () => P.ev(LIST), is = async (want, ms) => seen(`JSON.stringify(${LIST}) === ${JSON.stringify(JSON.stringify(want))}`, ms);
+  /** how many turns of a chat on the first host have ended */
+  const answered = (id) => (id && !H1.chats.isRunning(id) ? H1.chats.get(id).after(0, 1000).filter((e) => e.params.event?.type === "turn_finished").length : 0);
   const press = (sel) => P.ev(`(document.querySelector(${JSON.stringify(sel)}).click(), true)`), row = (id) => `#threads .thread[data-thread="${id}"]`;
   const item = async (label) => { await P.until(`[...document.querySelectorAll(".tmenu button, .new-menu button")].some((b) => b.textContent.startsWith(${JSON.stringify(label)}))`); await P.ev(`([...document.querySelectorAll(".tmenu button, .new-menu button")].find((b) => b.textContent.startsWith(${JSON.stringify(label)})).click(), true)`); };
   const windowOf = async (id) => { await P.ev(`(document.querySelector('${row(id)}').parentElement.querySelector(".thread-more").click(), true)`); await item([H1, H2].some((h) => h.chats.list().some((c) => c.id === id)) ? "Name and project…" : "Project…"); await P.until(`!!${D}`); };
@@ -77,9 +79,9 @@ try {
 
   // ---- a chat put in a new project
   await windowOf(relay);
-  ok((await has("Project")) === "" && (await has("Name for messages")) === "" && (await says()) === "In no project: no other agent can write to it, nor it to them.", "PJ-window: a chat in no project, that has no name yet: what being in none means");
+  ok((await has("Project")) === "" && (await has("Name for messages")) === "relay-tests" && (await says()) === "In no project: no other agent can write to it, nor it to them.", "PJ-window: a chat in no project: its name, and what being in none means");
   await fill("Project", "New project…"); await fill("New project", "Sagebrush");
-  ok((await has("Name for messages")) === "" && (await says()) === "In project Sagebrush: no other agent is there yet.", "PJ-says: what it may do there then, in one line", [await has("Name for messages"), await says()]);
+  ok((await has("Name for messages")) === "relay-tests" && (await says()) === "In project Sagebrush: no other agent is there yet.", "PJ-says: what it may do there then, in one line", [await has("Name for messages"), await says()]);
   ok(await P.ev(`${D}.querySelector("h3").textContent === "Name and project Relay tests on lite" && ${D}.querySelector("h3").title === "Relay tests on lite"`), "PJ-whose: the window says whose it is", await P.ev(`${D}.querySelector("h3").textContent`));
   await fill("Name for messages", "tests"); await go();
   ok(await shut() && await is([["Sagebrush", "Relay tests @lite"], first[0], first[1].filter((x) => x !== "Relay tests"), first[2]]), "PJ-made: the project above the others, the chat in it, everything else where it was", await list());
@@ -94,7 +96,7 @@ try {
   await fill("Name for messages", "docs"); await go();
   ok(await shut() && (await list())[0].slice(1).sort().join() === "Docs @big-server,Relay tests @lite", "PJ-spans: one project over two hosts, each chat with its host's name", await list());
   await windowOf(loose); await fill("Project", "Sagebrush"); await fill("Name for messages", "tests"); await go();
-  ok(await seen(`/@tests is taken on this host/.test(${D}?.querySelector(".pj-no").textContent)`) && !H1.messages.tagsOf(loose).length, "PJ-same-name: a name another agent there has: refused, in the window", await no());
+  ok(await seen(`/@tests already there/.test(${D}?.querySelector(".pj-no").textContent)`) && !H1.messages.tagsOf(loose).length, "PJ-same-name: a name another agent there has: refused, in the window", await no());
   await go("Cancel"); await shut();
 
   // ---- a second one, of the same name, and of another
@@ -225,7 +227,42 @@ try {
     await P.send("Input.insertText", { text: "Look at the proof of the lemma" }); await sleep(200); await press("#send-primary");
     const its = () => H1.messages.directory().find((a) => !was.has(a.conversation));
     ok(await until(() => its()?.handle === "proofs", 10_000) && await seen(`[...document.querySelectorAll("#threads .tas")].some((e) => e.textContent === "@proofs")`), "PJ-new-named: the one typed there is its name from the start, and the list says it", [its(), await list()]);
-    const id = its()?.conversation; await until(() => !H1.chats.isRunning(id), 10_000); H1.chats.remove(id);
+    // (named before its message reaches it: removed only once that has been answered)
+    const id = its()?.conversation;
+    ok(await until(() => answered(id) === 1, 15_000), "…and its message reaches it"); H1.chats.remove(id);
+    await seen(`!document.querySelector('${row(id)}')`);
+  }
+
+  // ---- a new chat removed on its host while this page still makes it: what was written is back in the box, once, and
+  //      what was typed for the next message with it; so it is after a reload
+  for (const [when, verb] of [["as its messages are read", "chat.events"], ["before they are", "chat.list"]]) {
+    const words = `Compare both proofs ${verb}`, next = "and then the third", was = new Set(H1.chats.list().map((c) => c.id)), call = VerbTable.prototype.call;
+    const made = () => H1.chats.list().filter((c) => !was.has(c.id)), errors = P.errors.length;
+    // (the box shows a text's paragraphs one by one, the one being written in a field)
+    const box = `[...document.querySelectorAll("#editor .mb-block, #editor textarea")].map((e) => e.value ?? e.innerText).join(" ").replace(/\\s+/g, " ").trim()`;
+    const caret = async () => { await P.until(`!!document.querySelector("#editor textarea, #editor .cm-content")`); await P.ev(`(document.querySelector("#editor textarea, #editor .cm-content").focus(), true)`); };
+    let gone = null, go2 = null;
+    VerbTable.prototype.call = async function (name, raw, ctx) {
+      if (!gone && name === verb && made().length) { gone = made()[0].id; await new Promise((f) => { go2 = f; }); }
+      return call.call(this, name, raw, ctx);
+    };
+    try {
+      await press("#new"); await P.until(`!!document.querySelector(".new-menu .new-name input")`); await item("On lite"); await caret();
+      await P.send("Input.insertText", { text: words }); await sleep(200); await press("#send-primary");
+      ok(await until(() => go2, 10_000), "a new chat is being made", gone);
+      await caret(); await P.send("Input.insertText", { text: next }); await sleep(200);
+      H1.chats.remove(gone); await sleep(300); go2();
+      const both = `((b) => b.split(${JSON.stringify(words)}).length === 2 && b.split(${JSON.stringify(next)}).length === 2)(${box})`;
+      ok(await seen(both) && P.errors.length === errors, `PJ-new-removed: a new chat removed on its host ${when}: its message is back in the box, with what was typed since`, [await P.ev(box), await P.ev(`document.querySelector("dialog[open] textarea")?.value`), P.errors.slice(errors)]);
+      const its = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+      await sleep(600); await P.navigate(`${origin}/agents/?ui=next&speed=20&n=${verb}`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
+      ok(await seen(`!!document.querySelector('${row(its)}')`), "…in the list after a reload", await list()); await press(row(its));
+      ok(await seen(both), "…with both in its box", [await P.ev(box), await list()]);
+      await press("#send-primary");
+      ok(await until(() => made().length === 1 && answered(made()[0].id) === 1, 15_000) && H1.chats.get(made()[0].id).after(0, 1000).filter((e) => e.params.event?.type === "turn_started").length === 1
+        && await seen(`${box} === "" && document.querySelectorAll("#log .user").length === 1 && ((t) => t.includes(${JSON.stringify(words)}) && t.includes(${JSON.stringify(next)}))(document.querySelector("#log .user").innerText)`), "…and sent again it makes one chat, with one message in it", [made(), await P.ev(box), await P.ev(`document.querySelector("#log")?.innerText.slice(0, 300)`)]);
+    } finally { VerbTable.prototype.call = call; }
+    for (const c of made()) { H1.chats.remove(c.id); await seen(`!document.querySelector('${row(c.id)}')`); }
   }
 
   // (one named and not written in yet: it's there still as another is shown)

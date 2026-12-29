@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the conversation.
+import { paneShut } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { ChatSession } from "../../workspace/agent-chat/session";
 import { startFakeTurn } from "../fake-agent";
@@ -121,7 +122,8 @@ export const session = new ChatSession({
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
       // (shown: its tab back if the person had closed it, #1792, as renderArtifacts does for any artifact shown)
       // (the next UI: never while Home is shown, whose tab it would take: the chat shows it when it is shown again)
-      if (!replayed && !fileMode) setOpenArtifact((d as { id: string }).id);
+      // (nor a panel the person closed: the header's count has it)
+      if (!replayed && !fileMode && !paneShut(thread.id)) setOpenArtifact((d as { id: string }).id);
       // (a notebook the agent wrote: which cells, as it wrote them, for the written-by label)
       const art = d as { kind?: string; path?: string };
       if (art.kind === "notebook" && art.path && workspace) {

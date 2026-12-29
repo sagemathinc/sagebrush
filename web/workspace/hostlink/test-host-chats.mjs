@@ -25,6 +25,8 @@ process.env.TZ = "UTC";
 // ---- what a browser keeps of a host's answers: only so much
 {
   const row = (i, title = "A chat") => ({ id: `c${i}`, title, agent: "claude", created: i, updated: i });
+  const ended = { ...row(1), stopped: { turn: "t", kind: "network", says: "Provider error", at: 20, again: 100 } };
+  ok(!("stopped" in keptList([ended])[0]) && ended.stopped.again === 100, "the kept list omits the live error and retry time without changing the live list");
   const all = Array.from({ length: 600 }, (_, i) => row(i)), big = keptList([...all, row(1000, "x".repeat(3e6)), ...Array.from({ length: 50 }, (_, i) => row(700 + i, "y".repeat(20_000)))]);
   ok(keptList(all).length === 500 && keptList(all)[0].id === "c599" && all[0].id === "c0", "a host's list: its latest 500 chats are kept");
   ok(JSON.stringify(big).length <= LIST_KEPT + 2 && big.length > 15 && !big.some((c) => c.id === "c1000"), "…and no more than so many characters, however long their titles: one too long alone takes no other's place", { rows: big.length, chars: JSON.stringify(big).length });
@@ -278,6 +280,25 @@ try {
     ok(users(kt).length === 1 && !users(kt)[0].doubt && !landed.length, "a message whose answer was lost, its event read later: it's in the chat, no longer in doubt (it never was in the box)", landed);
     const two = await K.send(kc.id, "yes");
     ok(two.state !== "duplicate" && two.id !== one.id && await until(() => H.chats.get(kc.id).after(0, 1000).filter((e) => e.method === "chat.message").length === 2, 5000), "…the same words sent again are a message of their own", two);
+  }
+  // (one kept over a reload, sent again while a setting is still on its way to the host)
+  for (const back of [false, true]) {
+    let set, changes = 0; const sent = [], given = [], page = new HostChats({ call: async (m) => (m === "chat.set" ? new Promise((r) => { set = r; }) : m === "chat.send" ? new Promise((r) => sent.push(r)) : m === "chat.cancel" ? { result: { state: "withdrawn" } } : { result: m === "chat.list" ? { chats: [{ id: "c", agent: "claude", title: "", created: 1, updated: 1, last: 0 }] } : { events: [], last: 0 } }) }, { change: () => changes++, back: (_c, words) => given.push(words) });
+    page.unanswered("c", "are you there", "m-1", Date.now()); await page.refresh(); await page.open("c");
+    const chosen = page.choose("c", () => page.set("c", { effort: "high" })); await until(() => !!set, 2000); changes = 0;
+    const one = page.sendAgain("c", "m-1"), says = page.goesAgain("m-1") && changes > 0, two = await Promise.race([page.sendAgain("c", "m-1"), new Promise((r) => setTimeout(r, 300, "goes too"))]);
+    if (!back) {
+      ok(says && two === null && !sent.length, "sent again while a setting is on its way: it says so from the press on, and a second press sends nothing", [says, two, sent.length]);
+      set({ result: { conversation: {} } }); await until(() => sent.length > 0, 2000); const still = page.goesAgain("m-1");
+      sent[0]({ error: { code: -32000, message: "not now" } }); await new Promise((r) => setTimeout(r, 100));
+      ok(still && sent.length === 1 && !page.goesAgain("m-1"), "…till that one try is answered", [still, sent.length]);
+      for (const f of sent) f({ timeout: true });
+    } else {
+      const took = await page.takeBack("c", "m-1"); set({ result: { conversation: {} } }); await new Promise((r) => setTimeout(r, 200));
+      ok(!!took && given.join() === "are you there" && !sent.length, "…taken back while it waits for that: its words are the person's, and it never goes", [took, given, sent.length]);
+      for (const f of sent) f({ timeout: true });
+    }
+    await Promise.race([Promise.all([one, chosen]), new Promise((r) => setTimeout(r, 1000))]);
   }
   // (two on their way as the line drops, both taken: each is known by its own id; one kept over a reload too)
   {

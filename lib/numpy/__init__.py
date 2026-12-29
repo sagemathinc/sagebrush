@@ -771,6 +771,7 @@ def _int_new(cls, value=0):
         base = next(t for t in cls.__mro__ if t in _INT_TYPES)
         v = base(value)
         return v if isinstance(v, ndarray) else int.__new__(cls, int(v))
+    value = _whole(value)
     if type(value) is int:
         if value < -2**63 or value > (2**64 - 1 if cls.__name__ in ("uint64", "ulonglong") else 2**63 - 1):
             if cls in (longlong, ulonglong):
@@ -1460,10 +1461,14 @@ def asmatrix(data, dtype=None):
 
 
 def shares_memory(a, b, /, max_work=None):
-    """Whether two numeric arrays share bytes of storage."""
+    """Whether two arrays share bytes of storage."""
+    a, b = asarray(a), asarray(b)
     if max_work is not None:
-        raise NotImplementedError("shares_memory(max_work=) is not supported")
-    return _np.shares_memory(asarray(a), asarray(b))
+        from numpy._more import _max_work
+        if _max_work(max_work) == 0 and _np._fp_overlaps(a, b, True):
+            from numpy.exceptions import TooHardError
+            raise TooHardError("Exceeded max_work")
+    return _np.shares_memory(a, b)
 
 
 def _asfarray(a, dtype="float64"):
@@ -2639,7 +2644,7 @@ _CASTINGS = ("no", "equiv", "safe", "same_kind", "unsafe")
 # (ufuncs whose only output type is bool, a float, or an int or bool)
 _BOOL_OUT = frozenset(["equal", "not_equal", "less", "less_equal", "greater", "greater_equal", "logical_and",
                        "logical_or", "logical_xor", "isnan", "isinf", "isfinite", "signbit", "logical_not"])
-_FLOAT_OUT = frozenset(["true_divide", "arctan2", "hypot", "copysign", "logaddexp", "sqrt", "cbrt", "exp", "exp2",
+_FLOAT_OUT = frozenset(["true_divide", "arctan2", "hypot", "copysign", "logaddexp", "logaddexp2", "sqrt", "cbrt", "exp", "exp2",
                         "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan", "arcsin", "arccos", "arctan",
                         "sinh", "cosh", "tanh", "arcsinh", "arccosh", "arctanh", "deg2rad", "rad2deg", "rint", "fabs"])
 _BITWISE = frozenset(["bitwise_and", "bitwise_or", "bitwise_xor", "invert", "left_shift", "right_shift", "gcd", "lcm"])
@@ -3745,6 +3750,9 @@ class ufunc:
                 raise
         else:
             r = self._reduce(asarray(a), axis, dtype, None if out is Ellipsis else out, keepdims, initial, where)
+        if out is Ellipsis and (self._op.__class__ is not str or (asarray(a).dtype if dtype is None else _dtype_of(dtype)).kind == "O"):
+            if not isinstance(r, ndarray) or not keepdims and len(_reduce_axes(asarray(a), axis)) == asarray(a).ndim:
+                r = _object0(r)  # (an object, whatever it is, an array too, is the array's one element)
         return _reduction_result(a, r, out)
 
     def _no_str_fold(self, a, out, method):
@@ -4255,16 +4263,19 @@ class ufunc:
         A, B = asarray(A), asarray(B)
         return self(A.reshape(A.shape + (1,) * B.ndim), B, **kw)
 
-    def at(self, a, indices, b=None, /):
+    def at(self, a, indices, b=_omitted, /):
         """Unbuffered in place operation on a at indices: a repeated index
         is operated on as many times, in order (np.add.at(a, [0, 0], 1) adds
         2). The result is cast to a's dtype, as NumPy's."""
         if not isinstance(a, ndarray):
             raise TypeError("first operand must be array")
-        if self.nin == 1 and b is not None:
+        if self.nin not in (1, 2):
+            raise ValueError("Only unary and binary ufuncs supported at this time")
+        if self.nin == 1 and b is not _omitted:
             raise ValueError("second operand provided when ufunc is unary")
-        if self.nin == 2 and b is None:
+        if self.nin == 2 and b is _omitted:
             raise ValueError("second operand needed for ufunc")
+        b = None if b is _omitted else _object0(None) if b is None else b
         # (the flat positions that a[indices] selects, in its order and shape;
         # an empty list selects none)
         if isinstance(indices, list) and not indices:
@@ -4316,7 +4327,7 @@ class ufunc:
 
 
 _BINARY = ["add", "subtract", "multiply", "true_divide", "floor_divide", "remainder", "fmod", "power",
-           "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp",
+           "maximum", "minimum", "fmax", "fmin", "arctan2", "hypot", "copysign", "logaddexp", "logaddexp2",
            "equal", "not_equal", "less", "less_equal", "greater", "greater_equal",
            "logical_and", "logical_or", "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor",
            "left_shift", "right_shift", "gcd", "lcm"]
@@ -4326,11 +4337,12 @@ _UNARY = ["negative", "positive", "absolute", "sign", "square", "sqrt", "cbrt", 
           "trunc", "rint", "reciprocal", "isnan", "isinf", "isfinite", "signbit", "logical_not", "invert"]
 # (the reductions whose order NumPy may change: several axes at once; any other's, one axis at most)
 _REORDERABLE = frozenset(["add", "multiply", "maximum", "minimum", "fmax", "fmin", "logical_and", "logical_or",
-                          "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp", "gcd"])
+                          "logical_xor", "bitwise_and", "bitwise_or", "bitwise_xor", "hypot", "logaddexp",
+                          "logaddexp2", "gcd"])
 # (NumPy's identities: a reduction starts from its identity, in the loop's dtype, where no initial is given (hypot's
 # of [-3.] is 3.0), and an empty one gives it)
 _IDENTITY = {"add": 0, "multiply": 1, "logical_or": False, "logical_and": True, "logical_xor": False, "bitwise_or": 0,
-             "bitwise_and": -1, "bitwise_xor": 0, "hypot": 0, "logaddexp": -inf, "gcd": 0}
+             "bitwise_and": -1, "bitwise_xor": 0, "hypot": 0, "logaddexp": -inf, "logaddexp2": -inf, "gcd": 0}
 # NumPy's __array_ufunc__ override protocol (NEP 13), for ufunc calls and their methods: an operand or output whose type
 # defines __array_ufunc__ takes the operation, (ufunc, method, *inputs, **kwargs), the inputs positional and every other
 # argument given as a keyword (out= always a tuple). Overriding types are asked in order of appearance, inputs then
@@ -4479,12 +4491,13 @@ def _outer(self, A, B, **kw):
     return _ufunc_outer(self, A, B, **kw)
 
 
-def _at(self, a, indices, b=None, /):
-    if not _np._no_override(a, indices, b):
-        r = _method_override(self, "at", (a, indices) if b is None else (a, indices, b), ())
+def _at(self, a, indices, b=_omitted, /):
+    b = () if b is _omitted else (b,)
+    if not _np._no_override(a, indices, *b):
+        r = _method_override(self, "at", (a, indices) + b, ())
         if r is not _NOOVR:
             return r
-    return _ufunc_at(self, a, indices, b)
+    return _ufunc_at(self, a, indices, *b)
 
 
 _with_override(_ufunc_outer, _outer)
@@ -4936,11 +4949,22 @@ def sinc(x):
 
 # ------------------------------------------------------------------ reductions
 
+def _axis_number(ndim):
+    # (the number of axes, an int as NumPy's C code reads it: of a float its TypeError, a NumPy integer's own type,
+    # which may hold no negative number, left behind)
+    if type(ndim) is _builtins.int:
+        return ndim
+    if isinstance(ndim, float) and (not isinstance(ndim, generic) or isinstance(ndim, float64)):
+        raise TypeError("integer argument expected, got float")
+    return _operator.index(ndim)
+
+
 def _normalize_axis_index(axis, ndim, msg_prefix=None):
     # (as NumPy's normalize_axis_index: an integer in [-ndim, ndim), else AxisError; a float (a float64 too, a float
     # subclass) refused in its C conversion's words, any other non-index (a float32) by operator.index's)
     if isinstance(axis, float) and (not isinstance(axis, generic) or isinstance(axis, float64)):
         raise TypeError("integer argument expected, got float")
+    ndim = _axis_number(ndim)
     try:
         axis = _operator.index(axis)
     except TypeError:
@@ -10982,6 +11006,11 @@ def _m_put(self, indices, values, mode="raise"):
     return _put(self, indices, values, mode)
 
 
+def _m_compress(self, condition, axis=None, out=None):
+    from numpy._more import compress
+    return compress(condition, self, axis, out)
+
+
 def _m_choose(self, *choices, out=None, mode="raise"):
     from numpy._manip import choose
     choices = choices[0] if len(choices) == 1 else choices
@@ -11341,6 +11370,12 @@ def _errstate_raises():
     return _builtins.any(type(v) is not str or str.__eq__(v, "raise") or str.__eq__(v, "call") for v in geterr().values())
 
 
+def _whole(v):
+    """v, but the int of a Sage Integer: a class of the library's own, whose methods run no code of a user's"""
+    t = type(v)
+    return _builtins.int(v) if t.__name__ == "Integer" and t.__module__ == "sage.rings.integer" else v
+
+
 def _plain_arg(v):
     """Whether a scalar method's axis, keepdims, ddof or decimals argument is of a builtin or NumPy scalar type by
     exact type (or a tuple of such ints): no user hook (__index__, __ge__, ...) can run while the method computes, so
@@ -11407,6 +11442,8 @@ def _scalar_via_0d(name, npos, kws):
                 args = (args[0].item(),) + args[1:]
             if type(kwargs.get("axis")) is ndarray and kwargs["axis"].ndim == 0 and kwargs["axis"].dtype.kind in "iu":
                 kwargs["axis"] = kwargs["axis"].item()
+        args = tuple([_whole(v) for v in args])
+        kwargs = {k: _whole(v) for k, v in kwargs.items()}
         pos = len(args) > 1 and name in ("mean", "prod", "std", "sum", "var")
         # (the messages name no argument's type: its __name__ could run user code)
         for i, v in enumerate(args):
@@ -12095,6 +12132,14 @@ _ON_DEMAND = {
     "_einsum": ("einsum", "einsum_path"),
     "_manip": ("argpartition", "array_split", "choose", "dsplit", "hsplit", "partition", "put", "put_along_axis", "split",
                "unique_all", "unique_counts", "unique_inverse", "unique_values", "vsplit"),
+    "_more": ("apply_over_axes", "asarray_chkfinite", "astype", "bartlett", "base_repr", "binary_repr",
+              "bitwise_left_shift", "bitwise_right_shift", "blackman", "compress", "diagflat", "extract", "hamming",
+              "hanning", "histogram2d", "histogramdd", "i0", "iscomplex", "isfortran", "isreal", "kaiser",
+              "mask_indices", "matrix_transpose", "may_share_memory", "min_scalar_type", "packbits", "permute_dims",
+              "place", "putmask", "require", "rollaxis", "setxor1d", "trim_zeros", "typename", "unpackbits",
+              "unstack", "unwrap"),
+    "_more_ufuncs": ("bitwise_count", "frexp", "ldexp", "matvec", "modf", "vecdot", "vecmat"),
+    "_pyfunc": ("broadcast", "frompyfunc"),
     "_npyio": ("fromfile", "fromstring", "load", "loadtxt", "save", "savetxt", "savez", "savez_compressed"),
     "_nanfunctions": ("nan_to_num", "nanargmax", "nanargmin", "nancumprod", "nancumsum", "nanmax", "nanmean", "nanmedian",
                       "nanmin", "nanpercentile", "nanprod", "nanquantile", "nanstd", "nansum", "nanvar"),
@@ -12111,8 +12156,14 @@ def __getattr__(name):
     if name == "dtypes":
         import numpy.dtypes
         return numpy.dtypes
-    if name == "matrix":
-        return _load_matrix().matrix
+    if name in ("matrix", "bmat"):
+        return getattr(_load_matrix(), name)
+    if name == "lib":
+        import numpy.lib
+        return numpy.lib
+    if name == "emath":
+        import numpy.lib.scimath
+        return numpy.lib.scimath
     where = _unbound.get(name)
     if where:
         from importlib import import_module
@@ -12127,7 +12178,7 @@ def __getattr__(name):
 
 
 def __dir__():
-    return list(set(globals()) | {"polynomial", "dtypes", "matrix", *_unbound})
+    return list(set(globals()) | {"polynomial", "dtypes", "matrix", "bmat", "lib", "emath", *_unbound})
 
 
 # (the functions that keep NumPy's matrix subclass; the ufuncs and the reductions ask the matrix itself)
@@ -12188,9 +12239,9 @@ def _vectorize_keeps(call):
 vectorize.__call__ = _vectorize_keeps(vectorize.__call__)
 del _n
 
-# (so that `from numpy import *` gives polynomial, dtypes and matrix too, as NumPy's does: the public names, and the
+# (so that `from numpy import *` gives polynomial, dtypes, matrix, bmat, lib and emath too, as NumPy's does: the public names, and the
 # lazy ones)
-__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", *_unbound]
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes", "matrix", "bmat", "lib", "emath", *_unbound]
 
 
 # (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),
