@@ -1200,25 +1200,51 @@ const hold = () => (holding ??= new Promise((is) => {
   if (!navigator.locks) return is();
   navigator.locks.request(PAGE_LOCK + SESSION, () => { is(); return new Promise(() => {}); }).catch(() => is());
 }));
-/** `drop` once what this page has given to be saved is kept: in the workspace, or in the pending copy. */
+/** `drop` once all this page has given to be saved is written; not if some of it was refused. */
 function onceKept(drop: () => void) {
-  if (!local || !ws || localStorage.getItem(PENDING + source.slice(6))?.startsWith(SESSION + ":")) return drop();
-  void wsWriting.then(() => { if (!wsRefused) drop(); });
+  if (!local || !ws) return drop();
+  const writing = wsWriting;
+  // (more to write by then, as what others wrote meanwhile is put into it: that too)
+  void writing.then(() => { if (wsWriting !== writing) onceKept(drop); else if (!wsRefused) drop(); });
 }
+/** Code kept beside the board, by its key, that is in the board as it is shown here: a board shown isn't one kept, so it stays
+ * there until a save of the board from then on is written. `mark`: which save that is, said there once it is on its way, if
+ * the page ends before it is known to be written; `gone`: told as it is dropped. */
+const inShown = new Map<string, { mark?: () => void; gone?: () => void }>();
+/** Whether the last save was refused at once: none of it is on its way. */
+let refusedSave = false;
+function codeShown(k: string, mark?: () => void, gone?: () => void) { inShown.set(k, { mark, gone }); }
+/** A save is on its way, or everything shown is kept already. */
+function codeSaved() {
+  for (const [k, x] of inShown) {
+    x.mark?.();
+    x.mark = undefined;
+    onceKept(() => {
+      if (inShown.get(k) !== x) return;
+      inShown.delete(k);
+      if (k === typedKey) typedKept = false;
+      try { localStorage.removeItem(k); } catch {}
+      x.gone?.();
+    });
+  }
+}
+/** Whether nothing typed here can be kept, in the board or beside it. */
+const cantKeep = () => fromParent || fromLocal || !!unsaved || !!wsBlocked || keepsNothing() || !!(ws && (ws.quarantined || ws.closed));
 function keepTypedCode(t: TypedCode | null) {
   if (t === null && !typedKept) { typedCode = null; return; }
-  if (fromParent || fromLocal || unsaved || wsBlocked || keepsNothing() || (ws && (ws.quarantined || ws.closed))) return;
+  if (cantKeep()) return;
   const last = typedCode;
   typedCode = t && JSON.stringify(t);
   if (typedCode !== null) {
     typedKept = true;
+    inShown.delete(typedKey);
     void hold().then(() => { if (typedCode !== null) try { localStorage.setItem(typedKey, typedCode); } catch {} });
     return;
   }
-  // (in the board from this save on, if the page ends before that is known here)
-  if (local && ws && last) try { localStorage.setItem(typedKey, JSON.stringify({ ...JSON.parse(last), saved: wsSeq })); } catch {}
+  if (last || !inShown.has(typedKey)) codeShown(typedKey, () => { if (local && ws && last) try { localStorage.setItem(typedKey, JSON.stringify({ ...JSON.parse(last), saved: wsSeq })); } catch {} });
+  if (refusedSave) return;
+  codeSaved();
   if (local && ws) keepAtOnce();
-  onceKept(() => { if (typedCode === null) try { localStorage.removeItem(typedKey); typedKept = false; } catch {} });
 }
 /** What pages of this board left that ended: of those with a key that starts so, but one still open (its lock is held, unless
  * it `went`), each by its page's name; `held` is told of those passed over. */
@@ -1243,27 +1269,28 @@ function typedLater(k: string, session: string) {
     awaited.delete(k);
     await mounted.opened;
     const t = readTypedCode(localStorage.getItem(k));
-    if (!t || wsBlocked || keepsNothing()) return;
-    let there = typedIn(t, session, hasSave((await wroteLately()).saves));
-    if (!there) {
-      const taken = await mounted.takeUp((d) => { const made = withTypedCode(d, t); there = !made; return made; });
-      if (taken) putIn(k, t); else if (!there) return;
+    if (!t || cantKeep()) return;
+    let there = typedIn(t, session, hasSave((await wroteLately()).saves)), dropped = () => {};
+    const gone = new Promise<void>((is) => { dropped = is; });
+    if (!there && !(await mounted.takeUp((d) => { const made = withTypedCode(d, t); there = !made; return made; }, () => codeShown(k, () => putIn(k, t), dropped))) && !there) return;
+    if (there) {
+      codeShown(k, undefined, dropped);
+      if (!refusedSave) codeSaved();
     }
-    onceKept(() => localStorage.removeItem(k));
-    // (another tab that waits for it too finds it gone, or said to be in this page's save)
-    await wsWriting;
+    // (this page's until it is written: another tab that waits for it finds it as this page ends before that, or gone)
+    await gone;
   }).catch((e) => console.warn("board: code typed on a page that ended, not put into it yet:", e));
 }
 async function typedLeft(doc: BoardDoc): Promise<BoardDoc> {
-  if (fromParent || fromLocal || unsaved || wsBlocked || keepsNothing()) return doc;
+  if (cantKeep()) return doc;
   const keys = await leftKeys(typedPrefix, () => false, typedLater), has = keys.length ? hasSave((await wroteLately()).saves) : () => false;
   for (const [k, session, v] of keys) {
     try {
       const t = readTypedCode(v);
       if (!t) continue;
       const d = typedIn(t, session, has) ? null : withTypedCode(doc, t);
-      if (d) { host.store!.save((doc = d)); putIn(k, t); }
-      onceKept(() => localStorage.removeItem(k));
+      codeShown(k, d ? () => putIn(k, t) : undefined);
+      if (d) host.store!.save((doc = d)); else if (!refusedSave) codeSaved();
     } catch (e) { console.warn("board: code typed on a page that ended, not put into it yet:", e); }
   }
   return doc;
@@ -2015,7 +2042,13 @@ if (openAsFailed && host.store) {
 }
 // (what pages of this board left that ended, and code typed on one before its item was left: in it from now on)
 if (host.store) {
-  const load0 = host.store.load.bind(host.store);
+  const load0 = host.store.load.bind(host.store), save0 = host.store.save.bind(host.store);
+  // (one that throws may be on its way all the same: wsSave, which numbers it then)
+  host.store.save = (d) => {
+    const n = wsSeq;
+    refusedSave = true;
+    try { save0(d); refusedSave = false; } finally { if (wsSeq !== n) refusedSave = false; if (!refusedSave) codeSaved(); }
+  };
   host.store.load = async () => {
     const r = await load0();
     if (!r) return r;

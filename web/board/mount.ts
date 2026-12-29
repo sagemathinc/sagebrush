@@ -2998,11 +2998,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),
-    /** What a page that ended had of this board, put into it as it is now (`f`; null: it has that) and saved, as a change made
-     * elsewhere: its code waits for the person's Run. Whether it was. */
-    takeUp: async (f: (d: BoardDoc) => BoardDoc | null) => {
+    /** What a page that ended had of this board, put into it as it is now (`f`; null: it has that), as a change made elsewhere: its
+     * code runs as such a change's does, or waits for Run where code isn't confined. `shown`: told once it is shown, before the
+     * board is given to be saved. Whether it was shown: the save may be refused. */
+    takeUp: async (f: (d: BoardDoc) => BoardDoc | null, shown: () => void) => {
       await opened;
-      return !!doc && !!(await fromElsewhere(doc, undefined, { held: true, with: (base) => { const d = f(base); return d && { doc: d, own: true, base }; } }));
+      return !!doc && !!(await fromElsewhere(doc, undefined, { held: true, with: (base) => { const d = f(base); return d && { doc: d, own: true, base }; }, shown }));
     },
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,

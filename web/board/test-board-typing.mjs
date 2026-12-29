@@ -9,7 +9,7 @@
 import { typing, sleep, near, J, W, S, KEEP_AT_MOST_MS, SAVED_MS } from "./test-board-typing-lib.mjs";
 import { activateExpr } from "./test-board-journal-lib.mjs";
 
-await typing("what is typed on a board is kept as it is typed", async ({ A, B, id, origin, tab, errors, check, agent, file, boards, node, has, inFile, press, type, saved, opened, start, again, write, FIELD, mark, same, label, title, where }) => {
+async function kept({ A, B, id, origin, tab, errors, check, agent, file, boards, node, has, inFile, press, type, saved, opened, start, again, write, FIELD, mark, same, label, title, where }) {
   // ---- each kind of text, and each way a page ends with it still open
   const field = {
     "a note": { open: () => write("b"), of: (d) => node(d, "b").text, was: "a second note" },
@@ -166,7 +166,7 @@ await typing("what is typed on a board is kept as it is typed", async ({ A, B, i
     await A.replace("crash");
     if (theirs) await agent(`(d) => { d.nodes.find((n) => n.id === "k").code = "w = 1\\nx = 40"; }`);
     if (slow) check(await B.until("window.__has"), "(the ended page's lock held on to)");
-    const want = [...(theirs ? ["w = 1"] : []), "x = 40", "y = 2", ...(typed ? ["z = 3"] : [])], says = (d) => J(node(d, "k").code.split("\n").sort()) === J(want);
+    const want = [...(theirs ? ["w = 1"] : []), "x = 40", ...(typed ? ["z = 3"] : []), "y = 2"], says = (d) => node(d, "k").code === want.join("\n");
     const what = `the page's process ended with code open${theirs ? ", which another changed since: both" : ": it"} ${theirs ? "are" : "is"} there at the next opening${slow ? `, its lock let go only then${typed ? ", with what was typed there meanwhile" : ""}` : ""}`;
     await again();
     if (slow) check(!/y = 2/.test(await A.ev(`${S}.doc.nodes.find((n) => n.id === "k").code`)) && (await kept()).length === 1, "(…its code left alone until then)");
@@ -252,4 +252,150 @@ await typing("what is typed on a board is kept as it is typed", async ({ A, B, i
     check(node(await file(), "b").text === "a second note MINE LAST", "…and in the file");
     check(await A.ev(`Object.keys(localStorage).filter((k) => k.startsWith("sagebrush-workspace-pending")).length`) === 0, "…and no copy is left over");
   }
-});
+}
+// ==== code typed on a page that ended, and a browser that refuses to keep the board it is put into (its storage is full, say):
+// it stays beside the board until that is written. A board of the files, and one of the site (kept in localStorage)
+async function refused(x) {
+  const { A, B, tab, errors, origin, check, file, node, has, press, type, start, again, write, opened, saved } = x;
+  const TYPED = "sagebrush-board-typed:", SITE = "examples/sagebrush.board.json", KEPT = "sagebrush-board:examples/sagebrush.json", both = "x = 40\ny = 2";
+  const copies = () => B.ev(`Object.entries(localStorage).filter(([k]) => k.startsWith(${J(TYPED)})).map(([, v]) => JSON.parse(v).item.code)`);
+  // (nothing as large as a board is taken from here on, until `free`)
+  const FULL = `(() => {
+    window.__full = true;
+    const set = Storage.prototype.setItem, put = IDBObjectStore.prototype.put, no = (what) => { window.__refused = (window.__refused ?? 0) + 1; throw new DOMException(what + " is full", "QuotaExceededError"); };
+    Storage.prototype.setItem = function (k, v) { return window.__full && !k.startsWith(${J(TYPED)}) && String(v).includes('"nodes"') ? no("localStorage") : set.call(this, k, v); };
+    IDBObjectStore.prototype.put = function (...a) { return window.__full && this.name === "boards" ? no("IndexedDB") : put.apply(this, a); };
+    return 1; })()`, full = (t) => t.ev(FULL);
+  const free = (t) => t.ev("(window.__full = false, 1)");
+  const kinds = {
+    "a board of the files": { begin: start, open: again, code: async () => node(await file(), "k").code },
+    "a board of the site": {
+      begin: async () => {
+        await A.go(origin + "/");
+        await A.until("!location.pathname.startsWith('/board')");
+        await B.ev(`(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("sagebrush-board-left:") || k.startsWith(${J(TYPED)})) localStorage.removeItem(k); localStorage.setItem(${J(KEPT)}, ${J(J({ format: "sagebrush-board", version: 1, title: "Site", mode: "python", nodes: [{ id: "b", text: "a second note", x: 340, y: 0 }, { id: "k", code: "x = 40", x: 0, y: 220 }] }))}); return 1; })()`);
+        await A.front();
+        await A.go(`${origin}/board/?doc=${SITE}`);
+        await opened(A);
+      },
+      open: async () => { await A.front(); await A.go(`${origin}/board/?doc=${SITE}`); await opened(A); },
+      code: () => B.ev(`JSON.parse(localStorage.getItem(${J(KEPT)})).nodes.find((n) => n.id === "k").code`),
+    },
+  };
+  const shows = (t, want = both) => t.until(has("k", `n.code === ${J(want)}`));
+  const seen = (t) => t.ev(`window.sagebrush.board.snapshot().doc.nodes.find((n) => n.id === "k").code`);
+  // (typed, the page's process ended, and its lock held on to by another until `letGo`)
+  const ended = async (kind) => {
+    await kind.begin();
+    await write("k");
+    await type("\ny = 2");
+    check(await near(async () => (await copies()).join() === both), "(typed, and kept beside the board)", await copies());
+    await B.ev(`(() => { window.__has = false; const s = Object.keys(localStorage).find((k) => k.startsWith(${J(TYPED)})).split(":").pop(); navigator.locks.request("sagebrush-board-page:" + s, () => { window.__has = true; return new Promise((go) => { window.__let = go; }); }); return 1; })()`);
+    await A.replace("crash");
+    check(await B.until("window.__has"), "(the ended page's lock held on to)");
+  };
+  const letGo = () => B.ev("(window.__let(), 1)");
+  for (const [name, kind] of Object.entries(kinds)) {
+    const there = async (what) => {
+      check(await shows(A), `${what}: it is there at the next opening`, await seen(A));
+      check(await near(async () => (await kind.code()) === both) && await near(async () => !(await copies()).length), "…and in the board, with no copy left over", [await kind.code(), await copies()]);
+      await kind.open();
+      check(await seen(A) === both, "…once, as it is opened again", await seen(A));
+    };
+    // ---- the page ends before the board is kept
+    for (const late of [true, false]) {
+      await ended(kind);
+      if (late) { await kind.open(); await full(A); await letGo(); }
+      else { await letGo(); await A.send("Page.addScriptToEvaluateOnNewDocument", { source: FULL }); await kind.open(); }
+      check(await shows(A) && await A.until("window.__refused > 0"), `${name}, code typed on a page that ended, put into it ${late ? "once its lock is let go" : "as it is opened"}, and refused`, await seen(A));
+      await sleep(700);
+      check((await copies()).join() === both, "…it is still beside the board", await copies());
+      await A.replace("crash");
+      await kind.open();
+      await there(`${name}, that page ended too`);
+    }
+    // ---- there is room again, with the page still open
+    await ended(kind);
+    await kind.open();
+    await full(A);
+    await letGo();
+    check(await shows(A) && await A.until("window.__refused > 0"), `${name}, the same, refused at first`, await seen(A));
+    await sleep(700);
+    check((await copies()).join() === both, "…kept beside it", await copies());
+    await free(A);
+    await write("b");
+    await type(" MORE");
+    await press("Escape");
+    await there(`${name}, then room for it, and the board written with the next change`);
+    // ---- two pages wait for it, and the first ends without having kept it
+    await ended(kind);
+    await kind.open();
+    const C = await tab();
+    errors.push(C.errors);
+    await C.go(await A.ev("location.href"));
+    await opened(C);
+    await A.front();
+    for (const t of [A, C]) await full(t);
+    await letGo();
+    check(await near(async () => (await Promise.all([A, C].map(seen))).includes(both)), `${name}, two pages waiting: one has it`, await Promise.all([A, C].map(seen)));
+    await sleep(700);
+    const first = await seen(A) === both ? A : C, second = first === A ? C : A;
+    check(await seen(second) !== both && (await copies()).join() === both, "…the other leaves it alone meanwhile, and the copy is there", [await seen(second), await copies()]);
+    await free(second);
+    if (first === A) await A.replace("crash"); else { C.send("Page.crash").catch(() => {}); await sleep(200); await C.close(); }
+    const rest = first === A ? C : A;
+    await rest.front();
+    check(await shows(rest), "…the first ended: the other has it", await seen(rest));
+    check(await near(async () => (await kind.code()) === both) && await near(async () => !(await copies()).length), "…and it is in the board, with no copy left over", [await kind.code(), await copies()]);
+    await C.close();
+    // ---- the save takes its time (another tab writes to the files), and the page ends before it is written
+    if (name === "a board of the files") {
+      await ended(kind);
+      await kind.open();
+      await B.ev(`new Promise((is) => navigator.locks.request("sagebrush-workspace", () => { is(1); return new Promise((go) => { window.__write = go; }); }))`);
+      await letGo();
+      check(await shows(A), `${name}, the save waiting for its turn: the code is shown`, await seen(A));
+      await sleep(700);
+      check((await copies()).join() === both, "…not written yet: it is still beside the board", await copies());
+      await A.replace("crash");
+      await B.ev("(window.__write(), 1)");
+      await kind.open();
+      await there(`${name}, the page ended before it was written`);
+    }
+    // ---- a page that has saved before, its files closed under it (reset, or upgraded by a newer page): it can't keep the code, and
+    // leaves it as it is
+    if (name === "a board of the files") {
+      await ended(kind);
+      await kind.open();
+      await write("b");
+      await type(" MORE");
+      await press("Escape");
+      await saved();
+      const was = await B.ev(`Object.entries(localStorage).find(([k]) => k.startsWith(${J(TYPED)})).join()`);
+      await B.ev(`(new BroadcastChannel("sagebrush-workspace").postMessage({ from: "x", reset: { workspace: "x", generation: 0 } }), 1)`);
+      check(await A.until(`window.sagebrush.workspace.list("/").then(() => false, () => true)`), "(the files closed under the page)");
+      await letGo();
+      await sleep(1500);
+      check(await B.ev(`Object.entries(localStorage).find(([k]) => k.startsWith(${J(TYPED)}))?.join()`) === was, `${name}, closed under a page that waits for the code: it is as it was, beside the board`, await copies());
+      await A.replace("crash");
+      await B.go(origin + "/");
+      await B.until("!!window.sagebrush?.workspace", 60000);
+      await kind.open();
+      await there(`${name}, then the page ended`);
+    }
+    // ---- the item left, the board refused
+    await kind.begin();
+    await write("k");
+    await full(A);
+    await type("\ny = 2");
+    await near(async () => (await copies()).length > 0);
+    await press("Escape");
+    check(await A.until("window.__refused > 0") && await A.until("!document.querySelector('.board-editing')"), `${name}, code typed and left, the board refused`);
+    await sleep(700);
+    check((await copies()).join() === both, "…the code still is, beside it", await copies());
+    await A.replace("crash");
+    await kind.open();
+    await there(`${name}, that page ended`);
+  }
+}
+await typing("what is typed on a board is kept as it is typed", kept, refused);
