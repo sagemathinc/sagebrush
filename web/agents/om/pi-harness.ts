@@ -288,7 +288,7 @@ export type PiRunResult = RunResult & { session: AgentMessage[];
   cut?: "text" | "thinking" };
 
 /** Runs `prompt` on Pi's Agent with our tools (specs: the toolset's, without "final": the answer is the model's text). */
-/** How long a call the model wrote as text may still take once the model has answered (ms). */
+/** How long the model waits for a call it wrote as text (ms). */
 const TEXT_RUN_MS = 3000;
 export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: PiRunOpts & { specs: ToolSpec[]; system: string }): Promise<PiRunResult> {
   const t0 = performance.now();
@@ -297,7 +297,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (the tools a call written as text is run for: only those that change nothing (read, ls…); a write or an edit written
   //  as text is the model's words (a JSON example the person asked for, say), shown as its answer, never run)
   const toolNames = new Set(o.specs.filter((t) => t.name !== "final" && !t.changes).map((t) => t.name));
-  const byId = new Map<string, Step>(), textRuns: { got: (r: ToolOut) => void; done: Promise<void> }[] = [];
+  const byId = new Map<string, Step>(), textRuns: ((r: ToolOut) => void)[] = [];
   // (the same call failing again and again (the same tool and arguments): after the third time, the run ends ("stuck",
   //  as our harness's guard ends it), rather than spending the rest of the step cap on it)
   const failing = new Map<string, number>();
@@ -351,8 +351,14 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         const s: Step = { turn: calls, raw: "", ms: 0, tool: tc.name, args: tc.args, note: "written as text: run for it" };
         steps.push(s); o.onCall?.(s);
         const got = (r: ToolOut) => { if (s.result) return; s.result = r; o.onStep?.(s); };
-        textRuns.push({ got, done: tools.call(tc.name, tc.args, o.signal).then(got, (e) => got({ text: errText(e), isError: true })) });
-        agent.steer({ role: "user", content: TEXT_CALL_NUDGE, timestamp: Date.now() });
+        const done = tools.call(tc.name, tc.args, o.signal).then(got, (e) => got({ text: errText(e), isError: true }));
+        textRuns.push(got);
+        // (what it gave goes to the model with the nudge; one that takes long: that it hasn't)
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([done, new Promise<void>((r) => { timer = setTimeout(r, TEXT_RUN_MS); })]).finally(() => clearTimeout(timer));
+        const r = s.result, seen = r?.images?.length && spec.model.input.includes("image") ? toolPictures(r.images, typeof tc.args.path === "string" ? tc.args.path : undefined, r.kept) : [];
+        const words = `${TEXT_CALL_NUDGE}\n${r ? `Its result${r.isError ? " (an error)" : ""}:\n${clip(r.text) || "(no output)"}` : "It hasn't answered yet, so you don't have its result: never guess it. Call the tool the proper way if you need it."}`;
+        agent.steer({ role: "user", content: seen.length ? withPictures(words, seen) : words, timestamp: Date.now() } as AgentMessage);
         return { action: "continue" };
       }
       if (stuck) return { action: "end" };
@@ -437,13 +443,9 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   // (stopped before it began, while its folder was looked at or its model loaded: nothing sent)
   if (!o.signal.aborted) try { await (o.pictures?.length ? agent.prompt({ role: "user", content: withPictures(prompt, o.pictures), timestamp: Date.now() } as AgentMessage) : agent.prompt(prompt)); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
-  // (the calls it wrote as text: their rows done before the turn is; one that hasn't answered TEXT_RUN_MS after the model
-  //  has says so, and holds up neither the turn nor what waits for its end)
-  if (textRuns.length) {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([Promise.all(textRuns.map((x) => x.done)), new Promise<void>((r) => { timer = setTimeout(r, TEXT_RUN_MS); })]).finally(() => clearTimeout(timer));
-    for (const x of textRuns) x.got({ text: "It didn't answer.", isError: true });
-  }
+  // (the calls it wrote as text: their rows done before the turn is; one that still hasn't answered says so, and holds up
+  //  neither the turn nor what waits for its end)
+  for (const got of textRuns) got({ text: "It didn't answer.", isError: true });
   if (o.signal.aborted || repeatStopped) stop = "aborted";
   else if (stuck && stop === "cap") { stop = "stuck"; errors.push("stopped after the same failing call three times"); }
   if (stop === "cap") errors.push(answer === null && calls < o.maxSteps ? "ended without an answer" : `no final answer in ${o.maxSteps} turns`);
@@ -465,7 +467,7 @@ export const withoutThought = (s: AgentMessage[]): AgentMessage[] => s.map((m) =
   const x = m as { role?: string; content?: unknown };
   return x.role === "assistant" && Array.isArray(x.content) && x.content.some((c) => c?.type === "thinking") ? { ...m, content: x.content.filter((c) => c?.type !== "thinking") } as AgentMessage : m;
 });
-const NOT_A_START = new Set([EMPTY_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
+const NOT_A_START = { has: (t: string) => t === EMPTY_NUDGE || t === ONE_LEFT || t.startsWith(TEXT_CALL_NUDGE) };
 /** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
 const STEER = "The person adds, while you work: ";
 /** Whether a message is where an exchange starts: the person's, no steer and no nudge of ours. */

@@ -21,7 +21,7 @@ const { capsOf } = await import("./core-backends.ts");
 const { normalizeSaved } = await import("./label.ts");
 const { setPythonWorker, runPython } = await import("./py-tools.ts");
 const { fileTools } = await import("./file-tools.ts");
-const { forgetHeld, newestPictures, REQUEST_MAX, CALL_MAX } = await import("./pictures.ts");
+const { forgetHeld, newestPictures, withoutPictures, REQUEST_MAX, CALL_MAX } = await import("./pictures.ts");
 const { apply } = await import("../../workspace/agent-chat/events.ts");
 const reader = await import("../../workspace/message-pictures.ts");
 const { pictureSize } = await import("../../workspace/model-picture.ts");
@@ -222,6 +222,22 @@ for (const id of ["s/blind", "s/none"]) {
   ok(left([im("a", 12 << 20), im("b", 5 << 20)]) === 1 && left([im("a", 12 << 20), im("b", 5 << 20), im("c", 1)]) === 2 && newestPictures()([im("z", 17 << 20)]).flatMap((m) => m.content)[0].type === "image", "…nor more than they may weigh together; one alone always goes");
   const heavy = (k) => Array.from({ length: 8 }, (_, i) => im(`${k}${i}`, 1 << 20)), sent = newestPictures()([...heavy("old"), im("mid", 1 << 20), ...heavy("new")]).flatMap((m) => m.content);
   ok(sent.filter((b) => b.type === "image").map((b) => b.id).slice(-9).join() === ["mid", ...heavy("new").map((m) => m.content[0].id)].join() && sent.filter((b) => b.type === "image").length === 16, "…a message of eight as heavy as they may be: all eight go");
+}
+
+{
+  // (has the model seen it, once? `k` new ones of `size` in one step, `old` before them: which go, and what's said in the place of the others)
+  const pics = (name, k, size) => Array.from({ length: k }, (_, i) => ({ type: "image", id: `${name}${i}`, at: `browser:/${name}${i}.png`, data: "x".repeat(size), mimeType: "image/png" }));
+  const reply = () => ({ role: "assistant", content: [] }), tool = (l) => ({ role: "toolResult", toolCallId: "c", content: l });
+  const kinds = (s) => s.flatMap((m) => m.content).map((b) => (b.type === "image" ? b.id : /was not shown to you/.test(b.text) ? "not" : /were shown here/.test(b.text) ? "was" : b.text));
+  const run = (old, k, size) => { const fit = newestPictures(), s = [{ role: "user", content: pics("old", old, size) }]; fit(s); s.push(reply(), tool(pics("a", k, size))); const one = kinds(fit(s)); s.push(reply(), tool(pics("b", 1, size))); return [one, kinds(fit(s)), s]; };
+  const all = (name, a, b) => Array.from({ length: b - a }, (_, i) => `${name}${a + i}`).join();
+  const [a] = run(1, 16, 1), [b, b2, s] = run(1, 20, 1), [c] = run(1, 5, 3 << 20), [d] = run(1, 7, 3 << 20);
+  ok(a.join() === `was,${all("a", 0, 16)}`, "sixteen new pictures in one step, one before: the old one goes, every new one is shown", a);
+  ok(b.join() === `was,not,not,not,not,${all("a", 4, 20)}`, "…twenty: the four that don't fit are said not to have been shown", b);
+  ok(b2.slice(0, 5).join() === "was,not,not,not,not" && b2.at(-1) === "b0" && b2.slice(5, -1).every((x) => x === "was" || /^a/.test(x)) && b2.includes("was", 5), "…and the next step says the same of each, and of those that go then, that they were", b2);
+  ok(c.join() === `was,${all("a", 0, 5)}` && d.join() === `was,not,not,${all("a", 2, 7)}`, "…the same by what they weigh: five of 3 MB go, two of seven are said not to have been shown", [c, d]);
+  const held = JSON.parse(JSON.stringify(withoutPictures(s))).flatMap((m) => m.content).filter((p) => p.unseen).map((p) => p.id);
+  ok(held.join() === all("a", 0, 4), "…and it's kept with the chat which were never shown", held);
 }
 
 {

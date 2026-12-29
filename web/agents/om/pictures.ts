@@ -25,7 +25,7 @@ import { modelPicture, PICTURE_DATA_MAX, PICTURE_SIDE } from "../../workspace/mo
 /** A picture in Pi's transcript (its image block), which it is (`id`), and its file's address, if it has one (`plot`: which of
  *  a notebook's saved plots). `old`: the turns there were since it was shown, when this message was sent (a takeover's);
  *  `now`: an earlier message's whose file may have changed since. */
-export type Pic = { type: "image"; mimeType: string; data: string; id?: string; at?: string; plot?: number; old?: number; now?: true };
+export type Pic = { type: "image"; mimeType: string; data: string; id?: string; at?: string; plot?: number; old?: number; now?: true; /** the model was never sent it: more came at once than fitted */ unseen?: true };
 /** The turns before this one whose pictures are sent again. */
 export const RECENT = 3;
 /** The most pictures in one request, and their base64 characters together; over either, the oldest go
@@ -164,7 +164,7 @@ const blocks = (m: AgentMessage): Block[] => { const c = (m as { content?: unkno
 const isPic = (b: Block): b is Pic => b?.type === "image";
 const swap = (m: AgentMessage, f: (p: Pic) => unknown): AgentMessage => (blocks(m).some(isPic) ? { ...m, content: blocks(m).map((b) => (isPic(b) ? f(b) : b)) } as AgentMessage : m);
 /** What stands for a picture that isn't sent again. */
-const words = (p: Pic) => ({ type: "text", text: `[Sagebrush: a picture you were shown here isn't sent again.${p.at ? ` It was ${p.at}${p.plot ? `, its saved plot ${p.plot}` : ""}: read it${p.plot ? ` with plot: ${p.plot}` : ""}, if you can reach it, to see it again.` : ""}]` });
+const words = (p: Pic) => ({ type: "text", text: p.unseen ? `[Sagebrush: a picture that was not shown to you: more came at once than one request may have. Never guess what it shows.${p.at ? ` It is ${p.at}${p.plot ? `, its saved plot ${p.plot}` : ""}: read it${p.plot ? ` with plot: ${p.plot}` : ""} again, a few at a time, to see it.` : ""}]` : `[Sagebrush: a picture you were shown here isn't sent again.${p.at ? ` It was ${p.at}${p.plot ? `, its saved plot ${p.plot}` : ""}: read it${p.plot ? ` with plot: ${p.plot}` : ""}, if you can reach it, to see it again.` : ""}]` });
 /** The transcript as it's kept with the chat: which picture each was, none of their bytes. */
 export const withoutPictures = (s: AgentMessage[]): AgentMessage[] => s.map((m0) => {
   const m = swap(m0, (p) => ({ ...p, data: "" })), d = (m as { details?: { images?: unknown[] } }).details;
@@ -211,18 +211,21 @@ export async function recalled(s: AgentMessage[], starts: (m: AgentMessage) => b
   return s.map((m, i) => swap(m, (p) => { const h = recent(i, p) && p.id ? held.get(p.id) : null; return h ? { ...p, ...h } : words(p); }));
 }
 /** What each request of a run is given of its transcript: its newest pictures, REQUEST_MAX at most. As it begins,
- *  no more are left out than must be; later in it a few go at once, and stay out: what's before them is the same from one
+ *  no more are left out than must be; later in it a few go at once, and stay out (one it hasn't seen
+ *  only where it doesn't fit, and then that is said): what's before them is the same from one
  *  request to the next, as a provider's cache needs it. */
 export function newestPictures(): (s: AgentMessage[]) => AgentMessage[] {
-  // (how many are out, counted from the start: a run's transcript only grows, and one file may be in it more than once)
-  let out = 0, begun = false;
+  // (which are out: one file may be in it more than once)
+  const out = new WeakSet<Pic>(); let begun = false;
   return (s) => {
     const all = s.flatMap(blocks).filter(isPic);
-    let n = all.length - out, data = all.slice(out).reduce((a, p) => a + p.data.length, 0);
+    // (what came after the model's last reply, it hasn't seen)
+    const left = all.filter((p) => !out.has(p)), fresh = new Set(s.slice(s.findLastIndex((m) => (m as { role?: string }).role === "assistant") + 1).flatMap(blocks).filter(isPic));
+    let n = left.length, data = left.reduce((a, p) => a + p.data.length, 0), i = 0;
     const most = begun ? REQUEST_MAX - CALL_MAX : REQUEST_MAX, weight = begun ? REQUEST_DATA * 0.75 : REQUEST_DATA;
     begun = true;
-    if (n > REQUEST_MAX || data > REQUEST_DATA) while (n > 1 && (n > most || data > weight)) { data -= all[out++].data.length; n--; }
-    let i = 0;
-    return out ? s.map((m) => swap(m, (p) => (i++ < out ? words(p) : p))) : s;
+    if (n > REQUEST_MAX || data > REQUEST_DATA) while (n > 1 && (n > REQUEST_MAX || data > REQUEST_DATA || ((n > most || data > weight) && !fresh.has(left[i])))) { const p = left[i++]; out.add(p); if (fresh.has(p)) p.unseen = true; data -= p.data.length; n--; }
+    for (const p of left.slice(i)) delete p.unseen;
+    return left.length < all.length || i ? s.map((m) => swap(m, (p) => (out.has(p) ? words(p) : p))) : s;
   };
 }
