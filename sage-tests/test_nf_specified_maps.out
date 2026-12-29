@@ -1,0 +1,87 @@
+1.414213562373095?
+None
+1.414213562373095?
+0.309016994374947 + 0.951056516295154*I
+True
+1.414213562373095?
+True
+True
+True
+2.414213562373095?
+None
+[Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Real Field with 106 bits of precision
+  Defn: a |--> -1.414213562373095048801688724210, Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Real Field with 106 bits of precision
+  Defn: a |--> 1.414213562373095048801688724210]
+[
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Real Field with 53 bits of precision
+  Defn: a |--> -1.41421356237310,
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Real Field with 53 bits of precision
+  Defn: a |--> 1.41421356237310
+]
+[
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Algebraic Real Field
+  Defn: a |--> -1.414213562373095?,
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Algebraic Real Field
+  Defn: a |--> 1.414213562373095?
+]
+[
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Real Field with 53 bits of precision
+  Defn: a |--> -1.41421356237310,
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+  To:   Real Field with 53 bits of precision
+  Defn: a |--> 1.41421356237310
+]
+Real Field with 80 bits of precision
+[Real Double Field, Real Double Field]
+[Complex Field with 53 bits of precision, Complex Field with 53 bits of precision]
+[Algebraic Real Field, Algebraic Real Field]
+[True, True]
+[True, True]
+[Complex Field with 120 bits of precision, Complex Field with 120 bits of precision]
+True
+True
+True
+True
+(True, True, False, True)
+(2, 2, 2)
+[Algebraic Real Field, Algebraic Real Field]
+(True, True, False, True)
+(0, 1, 0)
+[Algebraic Field]
+(True, True, False, True)
+(1, 2, 1)
+[Algebraic Real Field, Algebraic Field]
+(True, True, False, True)
+(1, 2, 1)
+[Algebraic Real Field, Algebraic Field]
+(True, True, False, True)
+(2, 3, 2)
+[Algebraic Real Field, Algebraic Real Field, Algebraic Field]
+(True, True, False, True)
+(2, 2, 2)
+[Algebraic Real Field, Algebraic Real Field]
+(None, None, None)
+[(-1.73205080756888, 1.41421356237310), (-1.73205080756888, -1.41421356237310), (1.73205080756888, 1.41421356237310), (1.73205080756888, -1.41421356237310)]
+[Real Field with 106 bits of precision, Real Field with 106 bits of precision, Real Field with 106 bits of precision, Real Field with 106 bits of precision]
+(1, Rational Field, True, True)
+1.00000000000000*I
+TypeError
+ValueError
+Number Field in v with defining polynomial x^2 - 3 over its base field
+(AlgebraicExtensionFunctor, Rational Field)
+None

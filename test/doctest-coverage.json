@@ -1,7 +1,7 @@
 {
   "sage_all": 72,
   "_sage_nt_more": 26,
-  "_sage_modular": 199,
+  "_sage_modular": 200,
   "_sage_dirichlet": 18,
   "_sage_modsym": 29,
   "_sage_hmf": 115,
@@ -69,6 +69,7 @@
   "_sage_manifolds": 120,
   "_sage_milp": 37,
   "_sage_table": 3,
+  "_sage_units": 11,
   "_sage_cached": 3,
   "_sage_cf": 4,
   "_sage_numfun": 2,
@@ -85,7 +86,8 @@
   "sagebrush._engine": 1,
   "_sage_combinat": 13,
   "_sage_lazy": 2,
-  "_sage_ec_ff": 18,
+  "_sage_ec_ff": 21,
+  "_sage_ec_iso": 16,
   "_sage_ec_plot": 1,
   "_sage_ec_ring": 10,
   "_sage_ec_rr": 6,
@@ -108,6 +110,7 @@
   "_sage_matrix_poly": 0,
   "_sage_member": 7,
   "_sage_modsym_split": 0,
+  "_sage_order": 0,
   "_sage_parts": 3,
   "_sage_series_coerce": 19
 }

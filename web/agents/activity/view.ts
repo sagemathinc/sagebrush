@@ -29,6 +29,8 @@ export type Thing = {
   stop?: { label: string; title: string; sure?: string };
 };
 const KINDS: Thing["kind"][] = ["Notebooks", "Terminals", "Whiteboards"];
+/** of the agents that stopped, this many are shown at first */
+const FEW = 5;
 export type ViewOptions = {
   activity: Activity;
   /** the notebooks, terminals and whiteboards there are */
@@ -40,6 +42,8 @@ export type ViewOptions = {
   look: () => void;
   /** the turns running now, on every computer and in this browser */
   running: () => Running[];
+  /** the agents whose last turn didn't end well, the latest first: why in a few words, and what the provider said */
+  stopped: () => { id: string; title: string; where: string; words: string; says: string; at: number; /** that it goes on by itself, and when */ then?: string }[];
   /** stops one: what went wrong, if anything did */
   stop: (r: Running) => Promise<string | null>;
   openChat: (id: string) => void;
@@ -70,7 +74,7 @@ export function mountActivity(o: ViewOptions): View {
   /** when the first of the runs shown with the proposal being read is past; the computers last drawn */
   let due = Infinity, drawnHosts: string[] = [];
   /** what's under way, and what was last said */
-  const busy = new Set<string>(), shownAll = new Set<Thing["kind"] | "jobs">();
+  const busy = new Set<string>(), shownAll = new Set<Thing["kind"] | "jobs" | "Stopped">();
   /** what was pressed whose answer never came, a proposal's with the version it was: it may have been done */
   const unsure = new Set<string>();
   let said = "";
@@ -316,6 +320,14 @@ export function mountActivity(o: ViewOptions): View {
     return l.length > 0 && el("section", `act-things act-${kind.toLowerCase()}`, {}, el("h4", "", {}, kind), ...l.filter((t) => !rest.includes(t)).map(thing),
       rest.length > 0 && button(`${rest.length} more`, `more ${kind}`, () => { shownAll.add(kind); draw(); }, "act-more-of"));
   }
+  /** What stopped an agent, till it's set going again. */
+  function stops(): Kid {
+    const l = o.stopped(), few = l.length > FEW + 1 && !shownAll.has("Stopped") ? l.slice(0, FEW) : l;
+    return l.length > 0 && el("section", "act-things act-stops", {}, el("h4", "", {}, "Stopped"), ...few.map((s) => el("div", "act-run", { "data-stopped": s.id },
+      el("span", s.then ? "act-dot" : "act-dot bad", { "aria-hidden": "true" }), el("span", "act-t", { title: s.title }, s.title), el("span", "act-sub", { title: s.says }, `${s.words}, ${ago(s.at)}, ${s.where}${s.then ? `. ${s.then}` : ""}`),
+      button("Open", `stopped ${s.id}`, () => { win.close(); o.openChat(s.id); }, "btn", { "aria-label": `Open ${s.title}` }))),
+      few.length < l.length && button(`${l.length - few.length} more`, "more Stopped", () => { shownAll.add("Stopped"); draw(); }, "act-more-of"));
+  }
   /** The commands agents left running: those with a name a person can read, then one line for the others and for those that
    *  have printed nothing for hours. */
   function jobs(l: { h: Host; j: Job }[]): Kid {
@@ -357,7 +369,7 @@ export function mountActivity(o: ViewOptions): View {
       const shown = (x: Read | null) => x && [x.key, x.what, x.runs, x.approved, x.no];
       const names = hosts.flatMap((h) => [...h.items, ...h.proposals, ...h.jobs].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
-      return JSON.stringify([where, filter, reading, opened, sure, menu, said, [...busy], hosts, o.running(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
+      return JSON.stringify([where, filter, reading, opened, sure, menu, said, [...busy], hosts, o.running(), o.stopped(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
     title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
     body() {
@@ -366,6 +378,7 @@ export function mountActivity(o: ViewOptions): View {
       return [
         asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks),
         running.length > 0 && el("section", "", {}, el("h4", "", {}, "Running now"), ...running.map((r) => el("div", "act-run", {}, el("span", "act-t", {}, r.title), el("span", "act-sub", {}, r.host ? `${r.agent} on ${r.host}` : `${r.agent} in this browser`), button("Open", `open ${r.id}`, () => { win.close(); o.openChat(r.id); }), button("Stop", `stop ${r.id}`, async () => { say("Stopping it…"); say((await o.stop(r)) ?? ""); })))),
+        !where && stops(),
         jobs(hosts.flatMap((h) => h.jobs.filter((j) => !where || (h.id === where.host && j.conversation === where.conversation)).map((j) => ({ h, j })))),
         ...KINDS.map((k) => group(k, things)),
         ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; win.close(); o.openChat(c); }))] : hosts.map(computer)),

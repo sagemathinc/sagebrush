@@ -3326,10 +3326,11 @@ class Matrix(_ToNumPy):
         if _is_sr(self._base) and _inexact_parent(other) is not None and (F := _scalar_field(other)) is not None:
             # (matrix([[a, 1]]) for a in a number field: over the field)
             M = _ffmat()._nf()._nf_view(self)
-            if M is self or not _sys.modules["_sage_nf"]._nf_embedded(M.base_ring()):
-                return (None if M is self else M), other
-            real = _sys.modules["_sage_nf"]._more()._nf_real(M.base_ring())
-            return M.change_ring(F if real else _ffmat()._complexified(F)), other
+            if M is self:
+                return None, other
+            from _sage_nf_numeric import meeting_field
+            P = meeting_field(M.base_ring(), F)
+            return (M if P is None else M.change_ring(P)), other
         if self._base not in (_sa().ZZ, _sa().QQ):
             return None, other
         F = _scalar_field(other)
@@ -6125,7 +6126,7 @@ def _inferred_field(rows, extra=(), adapt=True):
 
     if not any(isinstance(x, (_sage_ff.IntegerMod, _sage_ff.FiniteFieldElement, float, complex))
                or (not isinstance(x, (int, _F)) and _inexact_parent(x) is not None)
-               or _algebraic_element(x)
+               or _algebraic_element(x) or type(x).__name__ == "_TowerElement"
                for x in chain.from_iterable(rows)):
         return None
 
@@ -6366,7 +6367,7 @@ def _entries_number_field(entries):
         return L if all(rel._below(L, F) or not isinstance(B, rel.NumberField_relative) and nf._cyclo_maps(F, B) for F in fields) else None
     if len(fields) < 2:
         return fields[0] if fields else None
-    if not all(nf._cyclo_order(F) for F in fields):
+    if not all(nf._cyclo_order(F) and nf._nf_embedded(F) for F in fields):
         return None
     K = fields[0]
     for F in fields[1:]:
@@ -7059,7 +7060,7 @@ def matrix(*args, **kwds):
         return _sage_padic.padic_matrix(pb, rows)
     if base is None:
         base = _inferred_field(rows, _row_rings(args[-1]) if args else ())
-        if base is None and _beside_polynomials(rows):
+        if base is None and _beside_polynomials(rows) or type(base).__name__ == "SeriesRing_":
             return _loose_matrix(rows, ncols)
         if _is_ff(base):
             return _ffmat().FFMatrix(base, _inferred_rows(base, rows), ncols)
@@ -8446,6 +8447,9 @@ class ComplexField_(_ParentMethods):
         one = im is None
         if one:
             im = 0
+        if one and type(re).__name__ in ("NumberFieldElement", "_TowerElement") and not _parents._has_embedding(getattr(re, "_K", None)):
+            import _sage_real as _sr
+            return _sr._cc_from_mp(_sr._cc_mp()(re))
         for x in (re, im):
             if isinstance(x, str) and "_" in x:
                 # (Python's complex() accepts digit separators, Sage does
@@ -8467,6 +8471,11 @@ class ComplexField_(_ParentMethods):
         else:
             z = complex(a.real - b.imag if b.imag else a.real, a.imag + b.real if a.imag else b.real)
         return ComplexNumber(z)
+
+    def zeta(self, n=2):
+        """Principal primitive n-th root of unity in CC."""
+        from _sage_real import ComplexField_
+        return ComplexField_.zeta(self, n)
 
     def gen(self, i=0):
         """The imaginary unit I.
@@ -8504,6 +8513,16 @@ def _beyond_doubles(x):
         return False
     if type(x).__name__.startswith("Complex") and callable(getattr(x, "real", None)):
         return _beyond_doubles(x.real()) or _beyond_doubles(x.imag())
+    if type(x).__name__ in ("AlgebraicNumber", "NumberFieldElement"):
+        if x._is_rational():
+            return _beyond_doubles(x._rational_())
+        from _sage_qqbar import _convert, _double
+        try:
+            z = _convert(x)._rounded(_double, 53)
+        except (TypeError, ValueError):
+            return False  # (no embedding)
+        # (each part a rational near it, 0 for a part that is exactly 0 only)
+        return any(t and not _MIN_NORMAL <= abs(t) < 1.79e308 for t in z)
     try:
         f = float(x)
     except OverflowError:
