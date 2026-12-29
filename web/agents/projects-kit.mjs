@@ -1,6 +1,7 @@
 // ci: none (imported by the suites of projects in the chat list, not one itself)
-// The Agents page in headless Chrome with two assembled hosts paired, lite and big-server, for the suites about projects
-// and about where an agent runs: the list as text, its menus, a project made, agents put in it, and a real drag with the mouse.
+// The Agents page in headless Chrome with two assembled hosts paired, lite and big-server, for the suites about projects,
+// the bookmarks, the history and where an agent runs:
+// the list as text, its menus, a project made, agents put in it, and a real drag with the mouse.
 //   SHOTS=<a folder that is there>: pictures
 import { spawn } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
@@ -16,8 +17,10 @@ const here = dirname(fileURLToPath(import.meta.url)), STUBS = new URL("../../hos
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export { until };
 
+/** For a headless Chrome on a machine without a mouse, which says "(hover: none)": the page is beside a mouse, till a suite says touch. */
+export const MOUSE = ["--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2"];
 /** `run(K)`, then everything is stopped. */
-export async function rig(suite, run) {
+export async function rig(suite, run, chromeArgs = []) {
   const { ok, done } = check(suite);
   let dist, who = "acct-1";
   const port = await startServe(() => (dist = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -32,7 +35,7 @@ export async function rig(suite, run) {
   chmodSync(join(STUBS, "claude"), 0o755);
   process.env.STUB_LOG = join(home, "stub.log");
   const start = (name, port = 0) => startHost({ dir: join(home, name), name, home, work: join(home, `${name}-w`), port, origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
-  const H1 = start("lite"), H2 = start("big-server"), stopped = new Set(), B = await browser();
+  const H1 = start("lite"), H2 = start("big-server"), stopped = new Set(), B = await browser({ args: chromeArgs });
   try {
     /** Everything done in one browser: this one's page is P. */
     const kitOf = async (P) => {
@@ -64,6 +67,7 @@ export async function rig(suite, run) {
       press: (sel) => P.ev(`(document.querySelector(${js(sel)}).click(), true)`),
       row: (id) => `#threads .thread[data-thread="${id}"]`,
       sec: (key) => `#threads .thost[data-key="${/^pj-/.test(key) ? "project:" : ""}${key}"]`,
+      /** a row of an open menu, by how it begins, pressed */
       menu: ".tmenu button, .new-menu button",
       async item(label) { await P.until(`[...document.querySelectorAll("${K.menu}")].some((b) => b.textContent.startsWith(${js(label)}))`); await P.ev(`([...document.querySelectorAll("${K.menu}")].find((b) => b.textContent.startsWith(${js(label)})).click(), true)`); },
       /** The list: each section's name, and its chats. */
@@ -85,6 +89,7 @@ export async function rig(suite, run) {
       mouse: (type, p, more = {}) => P.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...more }),
       /** A real drag from `sel` with the mouse: pressed and moved. */
       async drag(sel) {
+        await P.until(`!!document.querySelector(${js(sel)})`);
         const from = await K.at(sel);
         await K.mouse("mousePressed", from); await K.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }); await K.mouse("mouseMoved", { x: from.x + 12, y: from.y + 8 });
         if (!(await P.ev(`!!document.querySelector("#threads .trow.dragging")`))) { await K.mouse("mouseReleased", from); throw new Error(`no drag began at ${sel}`); }
@@ -103,6 +108,7 @@ export async function rig(suite, run) {
       /** …and of what the browser drags itself (a file's row, a place's, a section's): its own drag begins, and its events are given on. */
       async dragged(sel) {
         await P.send("Input.setInterceptDrags", { enabled: true });
+        await P.until(`!!document.querySelector(${js(sel)})`);
         const from = await K.at(sel), begun = new Promise((r) => { const f = (m) => { if (m.sessionId === P.sessionId && m.method === "Input.dragIntercepted") { B.handlers.delete(f); r(m.params.data); } }; B.handlers.add(f); setTimeout(() => { B.handlers.delete(f); r(null); }, 5000); });
         await K.mouse("mousePressed", from); await K.mouse("mouseMoved", { x: from.x + 4, y: from.y + 4 }); await K.mouse("mouseMoved", { x: from.x + 12, y: from.y + 8 });
         const data = await begun;

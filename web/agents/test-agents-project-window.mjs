@@ -3,14 +3,15 @@
 // it, on which computer, and how each is, drawn in place as that changes; what it gives them and what it doesn't; its notes
 // in Memory. The fold is the arrow's alone.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-project-window.mjs
-import { rig, sleep, until } from "./projects-kit.mjs";
+import { MOUSE, rig, sleep, until } from "./projects-kit.mjs";
+import { VerbTable } from "../../host/src/verbs.ts";
 
 await rig("agents-project-window", async (K) => {
   const { ok, P, H1, H2, seen } = K;
   const relay = K.chat(H1, "Relay tests"), up = K.chat(H2, "Upgrade the kernels"), loose = K.chat(H1, "Try something");
   await K.pair(H1); await K.pair(H2);
   const S = await K.project("Sagebrush"), C = await K.project("CoCalc");
-  H1.messages.setAgent(relay, { handle: "relay-tests", tags: [S] }); H2.messages.setAgent(up, { tags: [S] });
+  H1.messages.setAgent(relay, { handle: "relay-tests", tags: [S] }); H2.messages.setAgent(up, { handle: "upgrade-the-kernels", tags: [S] });
   await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]);
   const D = `document.querySelector("dialog.project-page[open]")`, shut = () => seen(`!${D}`), name = (id) => P.ev(`(document.querySelector('${K.sec(id)} .thost-name').click(), true)`);
   /** each agent's line, as it's read out */
@@ -98,6 +99,19 @@ await rig("agents-project-window", async (K) => {
   ok(await seen(`/has agents/.test(document.querySelector("#toast").innerText)`, 2000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-arrived: Remove explains why the newly occupied project stays");
   H2.messages.setAgent(up, { tags: [S] });
   await K.has("CoCalc", []);
+  // (…and where this page hasn't heard of it: a host from before it told of that)
+  await sleep(1500);
+  { const tell = H2.transport.notify; H2.transport.notify = () => {}; H2.messages.setAgent(up, { tags: [C] }); H2.transport.notify = tell; }
+  await P.ev(`(document.querySelector("#toast").hidden = true, true)`);
+  await K.press(`${K.sec(C)} .thread-more`); await K.item("Remove");
+  ok(await seen(`!document.querySelector("#toast").hidden && /has agents/.test(document.querySelector("#toast").innerText)`, 4000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-unheard: Remove asks the hosts first: an agent added elsewhere, which this page hasn't heard of, keeps the project", await K.said());
+  H2.messages.setAgent(up, { tags: [S] }); await K.has("CoCalc", []);
+  // (one never written in isn't in the list, and is in the project all the same)
+  const unseen = K.chat(H2, "");
+  H2.messages.setAgent(unseen, { handle: "quiet", tags: [C] }); await sleep(2500);
+  await K.press(`${K.sec(C)} .thread-more`); await K.item("Remove");
+  ok(await seen(`/still has an agent whose chat is empty/.test(document.querySelector("#toast").innerText)`, 2000) && !K.names(H2).find(p => p.id === C)?.gone, "PW-hidden: Remove says that an agent the list leaves out is still there", await K.said());
+  H2.chats.remove(unseen);
   await K.press(`${K.sec(S)} .tcaret`);
   ok(await K.has("Sagebrush", []) && !(await P.ev(`!!${D}`)), "PW-fold: the arrow folds it, and opens nothing");
 
@@ -105,7 +119,7 @@ await rig("agents-project-window", async (K) => {
   // long name, in a wide panel and a narrow one, with the page larger and smaller; and so do the headings' counts
   await K.press(`${K.sec(S)} .tcaret`);
   const alone = K.chat(H1, "In no project"), idle = K.chat(H2, "Notes");
-  H2.messages.setAgent(idle, { tags: [S] });
+  H2.messages.setAgent(idle, { handle: "notes", tags: [S] });
   H1.chats.set(relay, { title: "Relay suites with a name longer than the panel is wide" });
   H2.chats.send(up, { id: "goes-on", text: "cutoff" });
   await seen(`!!document.querySelector('${K.row(up)} .dot') && !!document.querySelector('${K.row(idle)} .tplace') && !!document.querySelector('${K.row(alone)}') && /longer/.test(document.querySelector('${K.row(relay)}').textContent)`, 15_000);
@@ -134,7 +148,7 @@ await rig("agents-project-window", async (K) => {
   // ---- a heading stays as it is, whatever its agents do: a long name, eleven of them, a wide panel and a narrow one, open
   // and closed; how many there are is in sight always
   const L = await K.project("A project with a name that is longer than the panel"), many = Array.from({ length: 11 }, (_, i) => K.chat(H1, `Agent number ${i + 1}`));
-  for (const x of many) H1.messages.setAgent(x, { tags: [L] });
+  many.forEach((x, i) => H1.messages.setAgent(x, { handle: `agent-number-${i + 1}`, tags: [L] }));
   await seen(`document.querySelector('${K.sec(L)} .tcount')?.textContent === "11"`, 15_000);
   const head = () => P.ev(`(() => { const h = document.querySelector('${K.sec(L)}'), box = (q) => { const r = h.querySelector(q).getBoundingClientRect(); return [r.left, r.right].map((x) => Math.round(x * 10) / 10); }, list = document.querySelector("#threads"), t = h.querySelector(".tcount"), r = t.getBoundingClientRect();
     return { at: { name: box(".thost-name"), count: box(".tcount"), add: box(".tnew-host") }, name: box(".thost-name")[1] - box(".thost-name")[0], says: [h.querySelector(".truns").textContent, t.textContent].join(" "), marks: h.querySelector(".tmarks")?.textContent ?? "", seen: r.right <= list.getBoundingClientRect().right && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === t && list.scrollWidth <= list.clientWidth }; })()`);
@@ -234,14 +248,49 @@ await rig("agents-project-window", async (K) => {
     const open = async () => { await P.ev(`(document.querySelector('${K.row(one)}').parentElement.querySelector(".thread-more").click(), true)`); await K.item("Name and project…"); await P.until(`!!${W}`); };
     const field = (label) => `[...${W}.querySelectorAll("label.hcs-row")].find((l) => l.firstChild.textContent === ${JSON.stringify(label)}).lastElementChild`, put = (label, v, type) => P.ev(`(() => { const i = ${field(label)}; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event("${type}", { bubbles: true })); return true; })()`);
     const save = async () => { await P.ev(`(${W}.querySelector(".row .primary").click(), true)`); return seen(`!${W}`); };
+    // (a host from before names could change doesn't say that one can: the page hears so as it opens the window, so twice)
+    {
+      const call = VerbTable.prototype.call, cancel = async () => { await P.ev(`([...${W}.querySelectorAll(".row button")].find((b) => b.textContent === "Cancel").click(), true)`); await seen(`!${W}`); };
+      VerbTable.prototype.call = async function (name, ...a) { const r = await call.call(this, name, ...a); if (name === "chat.list" && r.result) delete r.result.can; return r; };
+      await open(); await sleep(600); await cancel(); await open();
+      ok(await P.ev(`${field("Name for messages")}.disabled && ${field("Name for messages")}.value === "agent-one"`), "PW-name-once: a host that gives a name once: it's shown, and can't be changed");
+      await cancel(); await name(S);
+      ok(await seen(`!!${D}?.querySelector('.pp-item:has([data-agent="${one}"])')`) && await P.ev(`!${D}.querySelector('.pp-item:has([data-agent="${one}"]) .pp-edit')`), "PW-name-row-once: …and in the project's window no other one is offered in its row");
+      await P.ev(`(${D}.close(), true)`);
+      VerbTable.prototype.call = call; await open(); await sleep(600); await cancel();
+    }
     await open();
-    H1.messages.setAgent(one, { handle: "lemma-three" }); await sleep(600);
-    await put("Project", C, "change");
-    ok(await save() && of().handle === "lemma-three" && of().tags.join() === C, "PW-save-name: named while its window was open: a Save of another project leaves that name", of());
-    H1.messages.setAgent(one, { tags: [S] }); await seen(`${K.LIST}.some((l) => l[0] === "Sagebrush" && l.includes("Lemma three"))`);
+    ok(await P.ev(`!${field("Name for messages")}.disabled && ${field("Name for messages")}.value === "agent-one"`), "PW-name-changes: on a host where it can change, it can be typed over");
+    H1.messages.setAgent(one, { tags: [C, "night"] }); await sleep(600);
+    await put("Tags", "day", "input");
+    ok(await save() && of().handle === "agent-one" && [...of().tags].sort().join() === [C, "day", "night"].sort().join(), "PW-save-project: moved while its window was open: a Save of another tag leaves it where it is", of());
+    // (typed, then its link to the host's own window; moved elsewhere before it's opened again)
+    await open(); await put("Tags", "day, night, late", "input");
+    await P.ev(`(${W}.querySelector(".pj-all button").click(), true)`); await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`); await P.ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`);
+    H1.messages.setAgent(one, { tags: [S, "day", "night"] }); await seen(`${K.LIST}.some((l) => l[0] === "Sagebrush" && l.includes("Lemma three"))`);
     await open();
-    H1.messages.setAgent(one, { tags: [C] }); await sleep(600);
-    await put("Name for messages", "lemma-3", "input");
-    ok(await save() && of().handle === "lemma-3" && of().tags.join() === C, "PW-save-project: moved while its window was open: a Save of another name leaves it where it is", of());
+    const shows = `[${field("Project")}.selectedOptions[0].textContent, ${field("Tags")}.value, ${W}.querySelector(".pj-says").textContent.split(":")[0]]`, want = JSON.stringify(["Sagebrush", "day, night, late", "In project Sagebrush"]);
+    ok(await seen(`JSON.stringify(${shows}) === ${JSON.stringify(want)}`, 4000), "PW-moved-typed: moved while what was typed in its window waited: opened again, it shows the project it's in now, and what was typed", await P.ev(shows));
+    ok(await save() && [...of().tags].sort().join() === [S, "day", "late", "night"].sort().join(), "PW-moved-typed-save: …and a Save adds the tag and leaves it there", of());
   }
-});
+
+  // ---- on a phone: nothing there needs a mouse
+  {
+    const made = await K.project("Phone"), N = made || await P.ev(`[...document.querySelectorAll("#threads .thost")].find((x) => x.querySelector(".thost-name").textContent === "Phone")?.dataset.key.slice(8)`), mores = `[...document.querySelectorAll("#threads .thost .thread-more")]`, seenAt = {};
+    const mouse = await P.ev(`({ is: matchMedia("(hover: hover) and (pointer: fine)").matches, shown: ${mores}.filter((b) => !b.closest(".thost").matches(":hover, :focus-within") && getComputedStyle(b).opacity !== "0").length })`);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    for (const w of [360, 390]) {
+      await K.size(w, 800, true); await P.ev(`(document.body.classList.add("nav-open"), document.activeElement?.blur(), true)`); await sleep(400);
+      await K.shot(`phone-${w}-list`);
+      const list = await P.ev(`({ touch: matchMedia("(pointer: coarse)").matches, n: ${mores}.length, dim: ${mores}.filter((b) => getComputedStyle(b).opacity !== "1").length, names: Math.min(...[...document.querySelectorAll("#threads .thost-name")].map((e) => e.getBoundingClientRect().width)), wide: document.querySelector("#threads").scrollWidth <= document.querySelector("#threads").clientWidth })`);
+      await K.press(`${K.sec(N)} .thread-more`); await K.item("About"); await seen(`/^No agents yet/.test(${D}?.querySelector(".muted").innerText ?? "")`);
+      await K.shot(`phone-${w}-empty`);
+      seenAt[w] = { ...list, says: await P.ev(`${D}.querySelector(".muted").innerText`), fits: await P.ev(`${D}.scrollWidth <= ${D}.clientWidth + 1`) };
+      await P.ev(`(${D}.close(), true)`);
+    }
+    const all = Object.values(seenAt);
+    ok(mouse.is && !mouse.shown && all.every((x) => x.touch && x.n >= 4 && !x.dim && x.names > 40 && x.wide), "PW-phone-more: on a touch screen the \u22ef of each project and computer is in sight; beside a mouse it comes with the pointer, as before", { mouse, seenAt });
+    ok(all.every((x) => x.fits && x.says === "No agents yet. Put one here from its \u22ef menu in the chat list, or start a new chat."), "PW-phone-empty: \u2026and an empty project says a way that works there", seenAt);
+    await P.send("Emulation.setTouchEmulationEnabled", { enabled: false }); await P.send("Emulation.clearDeviceMetricsOverride");
+  }
+}, MOUSE);

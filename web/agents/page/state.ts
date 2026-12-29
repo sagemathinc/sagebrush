@@ -121,6 +121,8 @@ export type HostAgents = {
   retry(id: string, turn: string): Promise<void>;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
+  /** what the person can do under a chat's last turn, which didn't end well (view.ts `ended`); null: it isn't that one */
+  ended(id: string, turn: import("../../workspace/agent-chat/events").Turn): ReturnType<NonNullable<import("../../workspace/agent-chat/view").TurnHooks["ended"]>>;
   /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
   mayResend(id: string): boolean;
   resend(id: string, text: string): Promise<void>;
@@ -154,17 +156,21 @@ export type HostAgents = {
   /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and
    *  how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; pinned?: boolean; running: boolean; /** how its last turn ended, if not well */ stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
   answer(id: string, question?: string): void;
-  /** the host's own window, at its sign-ins or its updates if that's what was pressed */
-  panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
+  /** the host's own window, at what was pressed */
+  panel(host: string, view?: import("./host-page").HostAt): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
   agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
   /** whether its host can do that for it (HostChats.can) */
   can(id: string, what: "rename" | "lead"): boolean;
+  /** that asked of its host again. null once it's known, or why not */
+  fresh(id: string): Promise<string | null>;
+  /** …and of every host that's connected, for all its chats */
+  freshAll(): Promise<string | null>;
   /** its name for messages, or what it's in, said to its host: only what's given here changes. null once it's so, or why not */
   putIn(id: string, a: { handle?: string; tags?: string[] }): Promise<string | null>;
   create(host: string, project?: string): void;

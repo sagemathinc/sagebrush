@@ -9,8 +9,9 @@ import type { Messages } from "../messages/messages.ts";
 import { WORDS_MAX } from "../xchat/word.ts";
 import type { ToolTable } from "./table.ts";
 
-/** `also`: lines about the projects an agent is in (who coordinates one: global/coordinator.ts). */
-export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messages, also: (chat: string) => string[] = () => []) {
+/** `also`: lines about the projects an agent is in (who coordinates one: global/coordinator.ts); `called`: a tag as it's told, a
+ *  project by its name. */
+export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messages, also: (chat: string) => string[] = () => [], called: (tag: string) => string = (t) => t) {
   t.register({
     name: "list_agents",
     uses: ["messages"],
@@ -21,8 +22,8 @@ export function registerMessageTools(t: Pick<ToolTable, "register">, msgs: Messa
       const you = me ? `You are @${me}.` : "You have no name yet, as this host couldn't write it down, so you can't send or receive messages now: tell the person.";
       if (!here.length && !away.length) return `${you} No other agent shares a project or a tag with you, so there's no one to write to: the person puts agents in a project together, in the page.${more}`;
       const paused = msgs.isPaused() ? " The person has paused messages between agents on this host: what you send is held until they resume them." : "";
-      const line = (a: (typeof here)[number]) => `- ${a.handle ? `@${a.handle}` : "(no name)"} (tags: ${a.tags.join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}${a.why ? `: you can't write to it now, ${a.why}` : ""}`;
-      return `${you}${paused} ${me ? "You may write to" : "The others are"} (quoted, their titles are the person's):\n${here.map(line).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.join(", ")}) on another host${a.connected ? "" : ", not connected now: a message is held until it is"}`)).join("\n")}${more}`;
+      const line = (a: (typeof here)[number]) => `- ${a.handle ? `@${a.handle}` : "(no name)"} (tags: ${a.tags.map(called).join(", ")}) ${JSON.stringify(a.title.slice(0, 80))}${a.why ? `: you can't write to it now, ${a.why}` : ""}`;
+      return `${you}${paused} ${me ? "You may write to" : "The others are"} (quoted, their titles are the person's):\n${here.map(line).concat(away.map((a) => `- @${a.to} (tags: ${a.tags.map(called).join(", ")}) on another host${a.connected ? "" : ", not connected now: a message is held until it is"}`)).join("\n")}${more}`;
     },
   });
   t.register({

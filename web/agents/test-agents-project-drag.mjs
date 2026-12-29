@@ -9,7 +9,7 @@ import { rig, sleep, until } from "./projects-kit.mjs";
 
 await rig("agents-project-drag", async (K) => {
   const { ok, P, H1, H2, seen } = K;
-  const relay = K.chat(H1, "Relay tests"), docs = K.chat(H1, "Docs"), kernel = K.chat(H1, "Kernel"), twin = K.chat(H1, "Try something"), up = K.chat(H2, "Upgrade");
+  const relay = K.chat(H1, "Relay tests"), docs = K.chat(H1, "Docs"), kernel = K.chat(H1, "Kernel"), twin = K.chat(H1, "Docs"), up = K.chat(H2, "Upgrade");
   await K.pair(H1); await K.pair(H2);
   const S = await K.project("Sagebrush"), C = await K.project("CoCalc");
   H1.messages.setAgent(docs, { handle: "docs", tags: [S] }); H1.messages.setAgent(kernel, { handle: "kernel", tags: [S] }); H1.messages.setAgent(twin, { handle: "docs", tags: [] });
@@ -18,7 +18,8 @@ await rig("agents-project-drag", async (K) => {
   const MARK = `(() => { const m = document.querySelector(".drop-here"); if (!m) return ""; const r = m.getBoundingClientRect(); return m.dataset.says + ": " + [...document.querySelectorAll("#threads .thost, #threads .trow, #threads .tnone")].filter((e) => { const q = e.getBoundingClientRect(); return q.top >= r.top - 2 && q.bottom <= r.bottom + 2; }).map((e) => (e.querySelector(".thost-name, .tname") ?? e).textContent).join(", "); })()`;
   const mark = () => P.ev(MARK), of = (id, H = H1) => JSON.stringify([H.messages.handleOf(id) ?? "", H.messages.tagsOf(id)]), said = (re) => seen(`(() => { const t = document.querySelector("#toast"); return !!t && !t.hidden && ${re}.test(t.textContent); })()`), dlg = () => P.ev(`!!document.querySelector("dialog.project-dlg[open]")`);
   const undo = () => P.ev(`(document.querySelector("#toast:not([hidden]) .toast-act").click(), true)`);
-  const free = of(relay);
+  // (its host named it by its title as it was made)
+  const free = JSON.stringify(["relay-tests", []]);
 
   // ---- among its chats
   let d = await K.drag(K.row(relay));
@@ -62,19 +63,28 @@ await rig("agents-project-drag", async (K) => {
   await undo();
   ok(await until(() => of(docs) === JSON.stringify(["docs", [S]])), "…and in again", of(docs));
 
+  // ---- a tag another browser gave it, which this page hasn't heard of
+  const tell = H1.transport.notify;
+  H1.transport.notify = () => {}; H1.messages.setAgent(docs, { tags: [S, "external"] }); H1.transport.notify = tell;
+  d = await K.drag(K.row(docs)); await d.over(K.sec(C)); await d.drop();
+  ok(await until(() => of(docs) === JSON.stringify(["docs", [C, "external"]])), "PD-tags: moved, it keeps a tag another browser gave it meanwhile", of(docs));
+  await said(`/^Docs of the relay is in CoCalc now/`); await undo();
+  ok(await until(() => of(docs) === JSON.stringify(["docs", [S, "external"]])), "…and so with Undo", of(docs));
+  H1.messages.setAgent(docs, { tags: [S] });
+
   // ---- another there has its name
   d = await K.drag(K.row(twin)); await d.over(K.row(kernel)); await d.drop();
   ok(await seen(`/@docs already there/.test(document.querySelector("dialog.project-dlg[open] .pj-no")?.textContent ?? "") && document.querySelector("dialog.project-dlg[open] select").value === ${JSON.stringify(S)}`) && of(twin) === JSON.stringify(["docs", []]), "PD-taken: another agent there has its name: the window, with why, and nothing done", of(twin));
   await K.shot("a5-taken");
   await P.ev(`(document.querySelector("dialog.project-dlg[open]").close(), true)`);
 
-  // ---- one whose title gives no name: Undo knows the one it got
+  // ---- one whose title gives no name: it has one of its host's making, before and after
   const none = K.chat(H1, "作業"); await seen(`!!document.querySelector('${K.row(none)}')`);
   d = await K.drag(K.row(none)); await d.over(K.sec(S)); await d.drop();
   const its = await until(() => H1.messages.tagsOf(none).join() === S && H1.messages.handleOf(none));
-  ok(/^agent-\d+$/.test(its) && await said(`/is in Sagebrush now\\./`), "PD-unnamed: a title no name can be made of: it has one all the same", [its, await K.said()]);
+  ok(/^agent-\d+$/.test(its) && await said(`/is in Sagebrush now\\. It can now write to/`), "PD-unnamed: a title no name can be made of: it goes in under the name its host gave it", [its, await K.said()]);
   await undo();
-  ok(await until(() => !H1.messages.tagsOf(none).length) && await said(`/is in no project again/`), "…and Undo takes it out", [of(none), await K.said()]);
+  ok(await until(() => !H1.messages.tagsOf(none).length) && H1.messages.handleOf(none) === its && await said(`/is in no project again/`), "…and Undo takes it out", [of(none), await K.said()]);
 
   // ---- on two computers that don't work together
   d = await K.drag(K.row(up)); await d.over(K.sec(S)); await d.drop();
@@ -88,6 +98,51 @@ await rig("agents-project-drag", async (K) => {
   ok(await said(`/is listed in Sagebrush now\\. A chat in this browser gets no messages/`) && (await listed()) === `project:${S}`, "PD-own: a chat of this browser's is listed there, and no more is promised", [await listed(), await K.said()]);
   await undo();
   ok(await seen(`(() => { let e = document.querySelector('${K.row(mine)}').parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key === "browser"; })()`), "…and back", await listed());
+
+  // (in another project by its window since: Undo of the drag leaves it there)
+  d = await K.drag(K.row(mine)); await d.over(K.sec(S)); await d.drop();
+  await said(`/is listed in Sagebrush now/`);
+  const choose = async () => {
+    await K.press(`.trow:has([data-thread="${mine}"]) .thread-more`); await K.item("Project…"); await P.until(`!!document.querySelector("dialog.project-dlg[open]")`);
+    await P.ev(`(() => { const d = document.querySelector("dialog.project-dlg[open]"), s = d.querySelector("select"); s.value = ${JSON.stringify(C)}; s.dispatchEvent(new Event("change")); d.querySelector(".primary").click(); return true; })()`);
+    await seen(`!document.querySelector("dialog.project-dlg[open]")`);
+  };
+  await K.press(`${K.sec(C)} .tcaret`); await choose(); await undo();
+  ok(await said(`/^Not undone: its project/`) && (await listed()) === `project:${C}`, "PD-own-since: Undo doesn't put it back over a newer choice", [await K.list(), await K.said()]);
+  // (a browser's only chat, still empty, but begun in a project: it isn't taken by + for the new one)
+  const SHOWN = `(() => { let e = document.querySelector("#threads .thread.on")?.parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key ?? ""; })()`;
+  {
+    const A = await K.another();
+    // (without a computer: with one, the page's own first chat isn't the one shown, and + makes another)
+    await A.P.navigate(`${A.origin}/agents/?ui=next&speed=20&chat`); await A.P.until(`!!document.querySelector("#threads .thread.on") && document.querySelector("#new-project")?.checkVisibility()`);
+    await A.press("#new-project"); await A.P.until(`!!document.querySelector("dialog.project-dlg[open] input")`);
+    await A.P.send("Input.insertText", { text: "Fresh" }); await A.press("dialog.project-dlg[open] .row .primary");
+    const FRESH = `[...document.querySelectorAll("#threads .thost")].find((x) => x.querySelector(".thost-name").textContent === "Fresh")`;
+    await A.P.until(`!!${FRESH}`); await A.P.ev(`(${FRESH}.querySelector(".tnew-host").click(), true)`);
+    if (await A.seen(`!!document.querySelector(".new-menu")`, 1000)) await A.item("In this browser");
+    const first = await A.seen(`${SHOWN} === ${FRESH}?.dataset.key`), its = `document.querySelector("#threads .thread.on").dataset.thread`, id = await A.P.ev(its);
+    await A.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(500);
+    ok(first && (await A.P.ev(SHOWN)) === "browser" && (await A.P.ev(its)) !== id, "PD-own-new: + under In this browser, after a project's own +: another chat, in no project", [first, id, await A.P.ev(`[${SHOWN}, ${its}]`)]);
+  }
+  // (…and by the address of a new chat, from an empty one in a project: this browser's own, and a computer's)
+  await choose(); await sleep(600);
+  const newly = async () => { await P.navigate(`${K.origin}/agents/?new&speed=20&n=${Math.random()}`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2 && !!document.querySelector("#threads .thread.on")`, 20_000); await sleep(500); return P.ev(SHOWN); };
+  const was1 = await P.ev(SHOWN), own1 = await newly();
+  await K.press(`${K.sec(C)} .tnew-host`); await P.until(`!!document.querySelector("dialog.new-where[open]")`); await K.item("On lite");
+  await seen(`${SHOWN} === "project:${C}"`); await sleep(600);
+  const was2 = await P.ev(SHOWN), own2 = await newly();
+  ok(was1 === `project:${C}` && own1 === "browser" && was2 === was1 && own2 === "browser", "PD-own-address: ?new: a chat in no project, whichever empty one was shown", [was1, own1, was2, own2]);
+
+  // (one that the person gave a name, and a project, is kept as it is, though nothing was said in it yet)
+  await K.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(300);
+  await K.press("#threads .trow:has(.thread.on) .thread-more"); await K.item("Rename"); await P.until(`!!document.querySelector("#threads input")`);
+  await P.ev(`(() => { const i = document.querySelector("#threads input"); i.value = "Notes"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await P.until(`document.querySelector("#threads .thread.on .tname")?.textContent === "Notes"`);
+  await P.ev(`(document.querySelector("#threads .trow:has(.thread.on) .thread-more").click(), true)`); await K.item("Project…"); await P.until(`!!document.querySelector("dialog.project-dlg[open]")`);
+  await P.ev(`(() => { const d = document.querySelector("dialog.project-dlg[open]"), s = d.querySelector("select"); s.value = ${JSON.stringify(C)}; s.dispatchEvent(new Event("change")); d.querySelector(".primary").click(); return true; })()`);
+  await seen(`${SHOWN} === "project:${C}"`); await sleep(600);
+  const own3 = await newly(), LISTED = `${K.LIST}.find((s) => s[0] === "CoCalc")?.includes("Notes")`;
+  ok(own3 === "browser" && await seen(LISTED), "PD-own-named: ?new beside an empty chat with a name and a project: another chat, and that one stays in its project", [own3, await K.list()]);
 
   // ---- a long list
   for (let i = 0; i < 40; i++) K.chat(H1, `Chat ${i}`);

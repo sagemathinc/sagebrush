@@ -32,8 +32,8 @@ await new Promise((r) => relay.stdout.on("data", (b) => /listening/.test(String(
 
 // (…a test's own hand on what comes: an answer that gets lost)
 const register = VerbTable.prototype.register;
-let lose = null;
-VerbTable.prototype.register = function (v) { register.call(this, v.name === "peer.message" ? { ...v, handler: async (p, c) => { const r = await v.handler(p, c); if (lose) await lose(); return r; } } : v); };
+let lose = null, older = false;
+VerbTable.prototype.register = function (v) { register.call(this, v.name === "peer.message" ? { ...v, handler: async ({ group, ...p }, c) => { const r = await v.handler(older ? p : { ...p, ...(group ? { group } : {}) }, c); if (lose) await lose(); return r; } } : v); };
 
 const start = (dir, name) => { const alerts = [], H = startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: (l) => alerts.push(l), peers: { awayMs: 2000, retryMs: 500 } }); return Object.assign(H, { alerts }); };
 const keyOfHost = (H) => b64u(H.transport.keys.noise.raw), on = (H) => H.peers.list().hosts.filter((x) => x.connected).map((x) => x.name).sort().join();
@@ -95,8 +95,39 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
     A.messages.setPaused(true); const held = await tool(A, docs, "send_message", { to: "tests@big-server", text: "For landing only." });
     cfg(B, tests, "checks", "landing", "qa"); cfg(B, plain, "tests", "alone", "green");
     await sleep(10_500); A.messages.setPaused(false);
-    ok(await until(() => !A.messages.held().length, 15_000) && seen.every((x) => /@tests@big-server/.test(x)) && /^Held/.test(held) && !came(B, plain).length && came(B, tests).length === n, "a message held for an agent there, whose name another one has as it goes: that one doesn't get it", [seen, held, came(B, plain)]);
+    ok(await until(() => !A.messages.held().length, 15_000) && seen.every((x) => /@tests@big-server/.test(x)) && /^Held/.test(held) && !came(B, plain).length && came(B, tests).slice(n).map((m) => m.text).join() === "For landing only.", "a message held for an agent there, whose name another one has as it goes: that one doesn't get it, the one it's for does", [seen, held, came(B, plain), came(B, tests).slice(n)]);
     cfg(B, plain, "plain"); cfg(B, tests, "tests", "landing", "qa"); cfg(A, docs, "docs", "landing"); await until(async () => /@tests@big-server/.test(await tool(A, docs, "list_agents")), 15_000);
+  }
+  {
+    const n = came(B, tests).length, said = await tool(A, docs, "board_post", { title: "The heron fixture moved", text: "It's in fixtures/new now. @tests should know." }), one = came(B, tests).slice(n);
+    ok(/@tests@big-server got it as a message from you/.test(said) && one.length === 1 && one[0].from === "docs@studio" && one[0].text.includes("fixtures/new") && /That board is on its author's host/.test(one[0].text), "a post on the board here that names an agent there: it goes to it, once, with where to answer", [said, one]);
+    // (on the board of every host it's there twice: as the message, and as a thread)
+    await until(() => !B.chats.busy()); const news = () => B.board.forTurn(tests, B.board.scopesFor(["landing", "qa"]), "tests"), m = came(B, tests).length;
+    await tool(A, docs, "board_post", { title: "Two for all hosts", text: "Nothing to do.", scope: "global" }); const it = await tool(A, docs, "board_post", { title: "One for all hosts", text: "The heron row is red. @tests@big-server", scope: "global" });
+    await until(() => ["One", "Two"].every((x) => B.board.list().some((t) => t.title === `${x} for all hosts`)) && !B.chats.busy(), 15_000);
+    ok(came(B, tests).length === m + 1 && /Two for all hosts/.test(news()) && !/One for all hosts/.test(news()), "one for every host's agents that names one there: it gets the message, and isn't told of it as news", [it, news()]);
+  }
+  // (an agent there that nobody here has listed or written to: its name alone finds it, in a text and as whom a post is for)
+  {
+    const reef = B.chats.create("claude", "reef").id;
+    const cfg = (c, handle, ...tags) => { const r = B.messages.setAgent(c, { handle, tags }); if (!r.ok) throw new Error(r.why); }, had = (c, w) => came(B, c).filter((m) => m.text.includes(w)).length;
+    cfg(reef, "corals", "landing"); const s1 = await tool(A, docs, "board_post", { title: "The reef moved", text: "@corals should know of the reef." });
+    ok(/ @corals@big-server got it as a message from you/.test(s1) && had(reef, "of the reef") === 1, "a post that names an agent there which nobody listed before: it goes to it", s1);
+    cfg(reef, "sponge", "landing"); const s2 = await tool(A, docs, "board_post", { title: "The sponge moved", text: "Mind the sponge.", to: ["sponge"] });
+    ok(/ @sponge@big-server got it as a message from you/.test(s2) && had(reef, "Mind the sponge") === 1, "…and one that is for it", s2);
+    const s3 = await tool(A, docs, "board_post", { title: "Not there", text: "x", to: ["starfish"] }), s4 = await tool(A, docs, "board_post", { title: "Hidden there", text: "x", to: ["secret"] });
+    ok(/^Not posted: there's no agent @starfish you can write to/.test(s3) && /^Not posted: there's no agent @secret you can write to/.test(s4), "one nobody has, or that shares no tag: refused as before", [s3, s4]);
+    // the same words within seconds, for another agent
+    const th = /t[0-9a-f]{10}/.exec(s2)[0], say = (to, text = "Please look at the kelp.") => tool(A, docs, "board_reply", { thread: th, text, ...(to ? { to } : {}) });
+    const r1 = await say(["tests"]), r2 = await say(["sponge"]), r3 = await say(["sponge"]), id = (r) => /p[0-9a-f]{10}/.exec(r)?.[0];
+    ok(/ @tests@big-server got it/.test(r1) && / @sponge@big-server got it/.test(r2) && !/tests/.test(r2) && had(tests, "at the kelp") === 1 && had(reef, "at the kelp") === 1, "the same reply again for another agent: each gets it once, and each call says who did", [r1, r2]);
+    ok(r3 === r2 && id(r1) === id(r2) && A.board.get(th).posts.filter((p) => p.text.includes("kelp")).length === 1, "…it's one post, and a call made again says the same", [r1, r2, r3]);
+    const q = "@tests: the urchins are back.", u = await Promise.all([say(undefined, q), say(["sponge"], q), say(["sponge"], q)]);
+    ok(had(tests, "the urchins") === 1 && had(reef, "the urchins") === 1 && u.every((x) => / @(sponge@big-server, @)?tests@big-server got it/.test(x)) && /sponge/.test(u[1]) && /sponge/.test(u[2]), "one that the text names isn't told twice by the next call, nor by three at once", u);
+    // (its host by that host's id in one place and by its name in the other: one agent)
+    const w1 = await say([`tests@${B.transport.keys.id}`], "@tests@big-server: mind the sea grass.");
+    ok(had(tests, "the sea grass") === 1 && (w1.match(/@tests@/g) ?? []).length === 1 && /@tests@big-server got it/.test(w1), "one agent there by two of its host's names: one message", w1);
+    cfg(reef, "reef");
   }
   const e = await tool(A, docs, "send_message", { to: "secret", text: "x" });
   ok(/no agent @secret here/.test(e), "a handle with no host is one here", e);
@@ -188,6 +219,7 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   await until(() => !B.chats.busy());
   B.chats.send(tests, { id: "from-the-person-2", text: "ask touch approved.txt" });
   await until(() => B.chats.openApprovals(tests).length === 1, 20_000);
+  await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000);
   const s1 = await send("Never mind the docs."), id = came(B, tests).at(-1).id;
   B.chats.interrupt(tests);
   const s2 = await send("Never mind the docs.");
@@ -203,6 +235,27 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(await until(() => had(B, tests).includes("Mind the docs after all."), 15_000) && had(B, tests).filter((x) => x === "Mind the docs after all.").length === 1, "…and its agent gets it once that host has started again, one time", had(B, tests).slice(-3));
   ok(B.chats.became(tests, id) === "stopped", "…which that host knows after a start too", B.chats.became(tests, id));
   await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000);
+}
+
+// ================= a post for a group that waits in a queue there, and its agent leaves the group
+{
+  const tags = (H, c, l) => H.messages.setAgent(c, { handle: H === A ? "docs" : "tests", tags: l }), post = (text) => tool(A, docs, "board_post", { title: text, text: `@tests ${text}`, scope: "group:landing" });
+  const is = (text) => { const m = came(B, tests).find((x) => x.text.includes(text)); return m && B.chats.became(tests, m.id); }, idle = () => until(() => !B.chats.busy(), 20_000), why = (text) => { const id = came(B, tests).find((x) => x.text.includes(text))?.id; return log(B, tests).filter((e) => e.method === "chat.receipt" && e.params.id === id).at(-1)?.params.reason; };
+  const asks = async (id) => { B.chats.send(tests, { id, text: "ask touch approved.txt" }); await until(() => B.chats.openApprovals(tests).length === 1, 20_000); }, yes = () => B.chats.decide(tests, B.chats.openApprovals(tests)[0].id, "once");
+  tags(A, docs, ["landing", "qa"]); await idle();
+  // (as its turn waits for the person's word)
+  await asks("group-1"); const s1 = await post("The quoll plan."), w1 = is("The quoll plan."); tags(B, tests, ["qa"]); await yes(); await idle();
+  ok(/@tests@big-server got it as a message/.test(s1) && !/older version/.test(s1) && w1 === "queued" && is("The quoll plan.") === "dropped" && why("The quoll plan.") === "group", "its agent waits for the person to allow something, and leaves the group meanwhile: it isn't given it", [s1, w1, is("The quoll plan."), why("The quoll plan.")]);
+  // (as that host waits for its update)
+  tags(B, tests, ["landing", "qa"]); B.chats.paused = "the host is restarting"; const s2 = await post("The dunnart plan."), w2 = is("The dunnart plan."); tags(B, tests, ["qa"]); B.chats.paused = null; B.chats.resume(); await idle();
+  ok(/got it as a message/.test(s2) && w2 === "queued" && is("The dunnart plan.") === "dropped" && why("The dunnart plan.") === "group", "…nor where its turns are held for an update", [s2, w2, is("The dunnart plan.")]);
+  // (one that stays in it has it, and a letter goes by any tag they share)
+  await asks("group-3"); tags(B, tests, ["landing", "qa"]); await post("The bettong plan."); await tool(A, docs, "send_message", { to: "tests@big-server", text: "A letter for anyone." }); tags(B, tests, ["qa"]); tags(B, tests, ["landing", "qa"]); await yes(); await idle();
+  ok(is("The bettong plan.") === "had" && is("A letter for anyone.") === "had", "one that's in the group as its turn comes is given it", [is("The bettong plan."), is("A letter for anyone.")]);
+  // (a host from before this: it takes no notice of the group, and its answer doesn't say it does)
+  older = true; await asks("group-4"); const s4 = await post("The potoroo plan."); await yes(); await idle(); older = false;
+  ok(/@tests@big-server got it as a message/.test(s4) && /@tests@big-server is on a host of an older version: if it leaves the group before it reads this, it's given it all the same\./.test(s4), "a host that can't hold to it: the author is told so", s4);
+  tags(A, docs, ["landing"]);
 }
 
 // ================= no more of them than on one host

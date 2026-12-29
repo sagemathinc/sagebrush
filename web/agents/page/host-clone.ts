@@ -17,12 +17,13 @@ import { aboutChat } from "./chat-about";
 import { toast } from "./dom";
 import { hooks } from "./hooks";
 import type { HostLink } from "./host-live";
+import { stateMark } from "./host-state";
 import { state } from "./session";
 
 /** What this needs of the page's hosts (host-agents.ts). */
 export interface Cloner {
   /** a chat's host, and its name there (null: not a chat on a host, or not made there yet) */
-  of(chat: string): { record: HostRecord; link: HostLink; title: string } | null;
+  of(chat: string): { record: HostRecord; link: HostLink; title: string; agent: AgentKind } | null;
   /** what a chat with these choices runs on there, by name ("": not known) */
   runs(host: string, agent: AgentKind, model?: string, effort?: string): { model: string; effort: string };
   /** a mode's name there, as its program has it ("": not known) */
@@ -290,7 +291,7 @@ async function clone(chat: string) {
   note.setAttribute("role", "status");
   let tags: { t: string; box: HTMLInputElement; row: HTMLElement }[] = [];
   body.append(field("Title", name), sum.row, sens.row);
-  d.append(el("p", { className: "muted", textContent: `A new chat on ${host} with the same agent, model and folder, and none of the messages.` }), body, note, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), go));
+  d.append(el("p", { className: "muted" }, `A new chat on ${host} (`, stateMark(h.link), ") with the same agent, model and folder, and none of the messages."), body, note, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }), go));
   d.showModal();
   name.focus();
   const said = (r: Reply) => (r.error?.code === UNKNOWN_METHOD ? `update the host on ${host} to clone agents there` : r.timeout ? `${host} didn't answer in time, so it may be there: look at its chats` : text(why(r), 300));

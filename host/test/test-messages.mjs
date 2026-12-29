@@ -291,6 +291,17 @@ try {
   MM.startedTurn(g, true);
   ok(!MM.forTurn(g, "x", lab, { handle: "gamma" }).includes(h4.id), "…once a turn started with it: not again");
 
+  // a post for those in a project, to one that isn't in it, or leaves it while that's held: both are told the project's name
+  { const cp = mkChats(), never = [], P = pair("part-project", cp, { called: (x) => (x === "pj-one" ? 'project "Sagebrush"' : x), never: (id, why) => never.push([id, why]) }), as = (id, tag) => ({ id, words: "please look", tag });
+    P.setAgent(A1, { tags: ["t", "pj-one", "qa"] });
+    const no = await P.sendOne(A1, "beta", "please look", as("bp-p1", "pj-one")), group = await P.sendOne(A1, "beta", "please look", as("bp-p2", "qa"));
+    ok(no.is === "no" && /you and @beta aren't both in project "Sagebrush"/.test(no.say) && /aren't both in group qa/.test(group.say) && !cp.sent.length, "a post for a project, to an agent that isn't in it: refused with the project's name; one for a tag, with that", [no, group]);
+    P.setAgent(B1, { tags: ["t", "pj-one"] }); P.setPaused(true);
+    const held = await P.sendOne(A1, "beta", "please look", as("bp-p3", "pj-one"));
+    P.setAgent(B1, { tags: ["t"] }); P.setPaused(false);
+    ok(held.is === "held" && !cp.sent.length && JSON.stringify(never) === JSON.stringify([["bp-p3", 'you two aren\'t both in project "Sagebrush" any more']]), "…and one that left it while the post was held isn't given it: said with the project's name", [held, never]);
+    P.stop(); }
+
   // 5, 8: held duplicates
   const c5 = mkChats();
   let M5 = pair("part5", c5);

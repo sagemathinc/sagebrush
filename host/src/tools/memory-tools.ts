@@ -19,7 +19,7 @@ import type { ToolTable } from "./table.ts";
 const HITS = 20;
 const err = (text: string) => ({ text, isError: true });
 
-export function registerMemoryTools(t: Pick<ToolTable, "register">, mem: Memory, checker?: Checker, handleOf: (chat: string) => string | undefined = () => undefined, scopesOf: (chat: string) => Set<string> = () => mem.scopesFor(), pathsOf: (chat: string) => AgentPaths | undefined = () => undefined, open: (chat: string) => boolean = () => false) {
+export function registerMemoryTools(t: Pick<ToolTable, "register">, mem: Memory, checker?: Checker, handleOf: (chat: string) => string | undefined = () => undefined, scopesOf: (chat: string) => Set<string> = () => mem.scopesFor(), pathsOf: (chat: string) => AgentPaths | undefined = () => undefined, open: (chat: string) => boolean = () => false, called: (scope: string) => string = (s) => s) {
   /** the calling conversation, as a note's viewer */
   const seer = (chat: string) => ({ conversation: chat, handle: handleOf(chat), open: open(chat) });
   t.register({
@@ -102,7 +102,7 @@ export function registerMemoryTools(t: Pick<ToolTable, "register">, mem: Memory,
       const r = mem.write(a, { by: "agent", conversation: chat, handle: handleOf(chat) });
       if (!r.ok) return err(`memory_write: ${r.why}`);
       const kept = r.note.kind === "handoff" && r.note.private ? " It's private: an agent on an open model isn't given it." : "";
-      return `Kept as ${r.note.id} (${r.note.kind}, ${mem.shown(r.note).scope}${r.note.provenance === "relayed" ? ", relayed: the person confirms it" : ""}).${r.warn ? ` Note: ${r.warn}.` : ""}${kept}${absent.length ? ` There's no file now at ${absent.join(", ")}.` : ""}`;
+      return `Kept as ${r.note.id} (${r.note.kind}, ${called(mem.shown(r.note).scope)}${r.note.provenance === "relayed" ? ", relayed: the person confirms it" : ""}).${r.warn ? ` Note: ${r.warn}.` : ""}${kept}${absent.length ? ` There's no file now at ${absent.join(", ")}.` : ""}`;
     },
   });
   t.register({

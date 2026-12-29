@@ -49,8 +49,8 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
 // ================= what agents read and write of it
 {
   const names = new Map([[SB, { id: SB, name: "Sagebrush" }], [CC, { id: CC, name: 'Co "Calc"' }]]), N = openNaming({ names: () => names, tags: (c) => (c === "both" ? [CC, "old", SB] : c === "one" ? [SB] : ["old"]) }), sc = (chat, x) => { const r = N.scope(chat, x); return r.scope ?? r.why; };
-  ok(N.told(`(group ${SB}, open) group:${CC} tags: ${SB}, old`) === '(project "Sagebrush", open) project "Co \\"Calc\\"" tags: project "Sagebrush", old', "ids are told as names, quoted", N.told(`(group ${SB}, open) group:${CC} tags: ${SB}, old`));
-  ok(N.told(`pj-${"q".repeat(16)} x${SB} ${SB}2`) === `pj-${"q".repeat(16)} x${SB} ${SB}2`, "…an id that names none here stays as it is, and so does a word that only has one in it");
+  ok(N.told(`group:${SB}`) === 'project "Sagebrush"' && N.told(CC) === 'project "Co \\"Calc\\""' && ["old", "group:old", "host", "global"].every((x) => N.told(x) === x), "a scope or a tag is told as its project's name, quoted; any other as it is", [N.told(`group:${SB}`), N.told(CC)]);
+  ok([`pj-${"q".repeat(16)}`, `x${SB}`, `${SB}2`, `check --id ${SB}`].every((x) => N.told(x) === x), "…an id that names none here stays as it is, and so does a text that has one in it");
   ok(sc("one", "project") === `group:${SB}` && sc("both", "project") === `group:${CC}` && homeOf(["old", CC, SB]) === CC, "project: the one it's in is the first of its tags that's a project");
   ok(sc("both", "project:sagebrush") === `group:${SB}` && sc("both", 'project: "Co "Calc""') === `group:${CC}` && sc("both", `project:${SB}`) === `group:${SB}`, "project:<name>, of its own");
   ok(/in no project "Co/.test(sc("one", 'project:Co "Calc"')) && !sc("one", "project:CoCalc").includes(CC) && /in no project/.test(sc("none", "project")), "…never one it isn't in, and it's told only its own", sc("one", "project:CoCalc"));
@@ -88,9 +88,9 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
 }
 // ================= its coordinator, as its agents are told of it
 {
-  const ME = "h".repeat(26), FAR = "f".repeat(26); let coordinator, away, gone;
+  const ME = "h".repeat(26), FAR = "f".repeat(26); let coordinator, away, gone, twice = false, again = false;
   const names = { a: "tests", b: "docs", c: "relay" }, tags = { a: [SB], b: [SB], c: [CC] };
-  const C = openCoordination({ host: ME, projects: () => new Map([[SB, { id: SB, name: "Heron", coordinator, ...(gone ? { gone } : {}) }], [CC, { id: CC, name: "Relay" }]]), called: () => '"Heron"', tagsOf: (c) => tags[c], handleOf: (c) => names[c], awayNamed: () => away, begun: () => false });
+  const C = openCoordination({ host: ME, projects: () => new Map([[SB, { id: SB, name: "Heron", coordinator, ...(gone ? { gone } : {}) }], [CC, { id: CC, name: "Relay" }]]), called: () => '"Heron"', tagsOf: (c) => tags[c], handleOf: (c) => names[c], awayNamed: () => away, twoNamed: () => twice, begun: () => again });
   const turn = (c) => { const s = C.note(c); C.started(c, true); return s; };
   ok(!turn("a") && !turn("b") && !C.lines("a").length, "a project that never had one: nothing is said");
   coordinator = { host: ME, chat: "a", name: "tests" };
@@ -107,6 +107,19 @@ const SB = "pj-" + "a".repeat(16), CC = "pj-" + "c".repeat(16), KEY = "B" + "A".
   ok(!turn("b") && /doesn't hear from now/.test(C.lines("b")[0]), "one on a host that isn't heard from: nothing is told as new");
   away = "far@studio";
   ok(/is @far@studio/.test(turn("b")), "\u2026and once it is, who it is");
+  away = { two: "far@studio" };
+  { const s = turn("b"); ok(/is called @far@studio, but so is another agent/.test(s) && !/Write to it/.test(s) && /can write to neither/.test(C.lines("b").join()) && !turn("b"), "two agents there with its name: it's said that neither can be written to, and not to report to it", s); }
+  coordinator = { host: ME, chat: "a", name: "tests" }; twice = true;
+  ok(/is called @checks, but so is another agent/.test(turn("b")) && /chose you/.test(turn("a")), "\u2026and so here"); twice = false;
+  // (replaced by one on a host that isn't heard from)
+  turn("b"); away = undefined; coordinator = { host: FAR, chat: "z", name: "far" };
+  { const s = turn("a"); ok(/no longer the coordinator of project "Heron"/.test(s) && /chose @far as the coordinator .* doesn't hear from now/.test(s) && !turn("a") && !turn("b"), "replaced by one on a host that isn't heard from: the one before is told that it's the coordinator no more, once", s); }
+  away = "far@studio"; ok(/is @far@studio/.test(turn("a")), "\u2026and who it reports to, once that host is heard from"); away = undefined;
+  C.forget("a"); again = true;
+  { const s = turn("a"); ok(/chose @far as the coordinator/.test(s) && !turn("a"), "\u2026also where this host started again between the two", s); } again = false;
+  tags.a = [CC, SB]; coordinator = { host: ME, chat: "a", name: "tests" };
+  ok(C.leads("a").join() === SB && !C.leads("b").length && /with scope project:"Heron" are read/.test(turn("a")), "in two projects: it's told which one's notes and threads", C.lines("a"));
+  tags.a = [SB];
   coordinator = null;
   ok(/has no coordinator now/.test(turn("b")) && !turn("b"), "taken away by the person: said once");
   coordinator = { host: ME, chat: "a", name: "tests" }; turn("a"); turn("b"); gone = true;
@@ -198,12 +211,16 @@ try {
   const post = await tool(a, "board_post", { title: "The heron suite is red", text: "Since noon.", scope: "project" }), t = /t[0-9a-f]{10}/.exec(post)?.[0];
   ok(H.board.get(t)?.scope === `group:${SB}` && /\(project "Sagebrush", open/.test(await tool(b, "board_read")) && !(await tool(c, "board_read", { thread: t })).includes("noon"), "a thread in the project: its agents read it under the project's name, another project's don't", [post, await tool(b, "board_read")]);
   ok(/^NO .*no project "CoCalc"/.test(await tool(a, "board_post", { title: "x", text: "y", scope: "project:CoCalc" })) && (await tool(a, "board_post", { title: "x", text: "y", scope: `group:${CC}` })).startsWith("NO"), "never one it isn't in, by its name or its id");
+  // (a project's name is only in what this host says itself: what somebody wrote is as they wrote it)
+  { const cmd = `check --id ${SB} group:${SB}`, th = /t[0-9a-f]{10}/.exec(await tool(a, "board_post", { title: `Run ${cmd}`, text: `First: ${cmd}`, scope: "project" }))?.[0], n = /\bm[a-z0-9]+-[0-9a-f]{8}\b/.exec(await tool(a, "memory_write", { kind: "fact", description: `Walnut: ${cmd}`, body: `Then: ${cmd}`, scope: "project" }))?.[0];
+    const read = await tool(b, "board_read", { thread: th }), list = await tool(b, "board_read"), one = await tool(b, "memory_read", { id: n }), found = await tool(b, "memory_search", { query: "walnut" }), given = H.chats.o.augment({ id: b, agent: "claude" }, "walnut check, please", "x");
+    ok(read.includes(`Run ${cmd}`) && read.includes(`First: ${cmd}`) && /\(project "Sagebrush", open/.test(read) && list.includes(`Run ${cmd}`) && one.includes(`Walnut: ${cmd}`) && one.includes(`Then: ${cmd}`) && /\nscope: project "Sagebrush"/.test(one) && found.includes(cmd) && given.includes(cmd) && /\(project "Sagebrush", open/.test(given), "a post's and a note's own words are told as written, an id in them too; their project by its name", { read, one, found, given: given.slice(-900) }); }
   const note = await tool(a, "memory_write", { kind: "lesson", description: "Heron needs the relay", scope: "project:Sagebrush" });
   ok(/project "Sagebrush"/.test(note) && /heron/i.test(await tool(b, "memory_search", { query: "heron" })) && !/Heron/.test(await tool(c, "memory_search", { query: "heron" })), "a note in the project: found by its agents only", note);
   await give(await signed(SB, { name: "Sagebrush 2" }, [sb]));
   ok(/project "Sagebrush 2"/.test(await tool(a, "list_agents")) && /project "Sagebrush 2", open/.test(await tool(b, "board_read")) && H.board.get(t).scope === `group:${SB}`, "renamed by one record: the same threads and notes, under its new name");
   const turn = H.chats.o.augment({ id: b, agent: "claude" }, "the heron suite", "x");
-  ok(turn.includes('project "Sagebrush 2"') && !turn.includes(SB), "what a turn is given says it too, and no id", turn.slice(-600));
+  ok(turn.includes('project "Sagebrush 2"') && !turn.replace(/check --id \S+ [^"]*/g, "").includes(SB), "what a turn is given says it too, and no id", turn.slice(-600));
   ok(H.tools.names().every((n) => !/project|handle|rename|tag/.test(n)) && (await tool(a, "messages.set", { conversation: a, handle: "x" })).startsWith("NO"), "no tool puts an agent in a project, or names it");
 
   // ---- a handoff, and an instruction of the person's, are kept for the agent they were for
@@ -233,6 +250,16 @@ try {
   ok(/^\[The coordinator of project "Sagebrush 2" is @tests: the person chose it\./.test(them) && /ask it before you ask the person/.test(them) && /can't approve or decide anything for them/.test(them), "the project's others are told who it is, and what its word is worth", them);
   ok(!about(turnOf(a)) && !about(turnOf(b)) && !about(turnOf(c)) && !about(H.chats.o.augment({ id: b, agent: "open", model: "x" }, "go on", "x")), "…once; another project's agents, and an open model, aren't");
   ok(/You are the coordinator of project "Sagebrush 2"/.test(await tool(a, "list_agents")) && /The coordinator of project "Sagebrush 2" is @tests: report to it/.test(await tool(b, "list_agents")) && !about(await tool(c, "list_agents")), "list_agents says it too", await tool(b, "list_agents"));
+  // (in another project first, and the coordinator of its second)
+  const DD = "pj-" + "d".repeat(16); await give(await signed(DD, { name: "Relay" })); const into = await set(a, { tags: [DD, SB] });
+  const led = await tool(a, "board_post", { title: "Who takes the heron relay", text: "Say so here.", scope: "project" }), lt = /t[0-9a-f]{10}/.exec(led)?.[0], told2 = await tool(a, "list_agents");
+  ok(!into.error && H.board.get(lt)?.scope === `group:${SB}` && /in project "Sagebrush 2"/.test(led), "a coordinator that is in another project too: its thread is in the one it coordinates, and it's told where", [led, into]);
+  ok(/You're in project "Relay" and project "Sagebrush 2"\. .*scope project:"Relay" or project:"Sagebrush 2"/.test(told2), "…it's told how to say which", told2);
+  const cc2 = /t[0-9a-f]{10}/.exec(await tool(a, "board_post", { title: "For the other one", text: "y", scope: 'project:"Relay"' }))?.[0];
+  ok(H.board.get(cc2)?.scope === `group:${DD}`, "…and as it was told, so it's taken");
+  await set(a, { tags: [SB] }); turnOf(a);
+  const e = await mk("five"); await set(e, { handle: "alone", tags: [DD] });
+  ok(/You're in project "Relay"\./.test(await tool(e, "list_agents")), "one alone in its project is told which it's in", await tool(e, "list_agents"));
   H.chats.o.onClear(b);
   ok(about(turnOf(b)) === them, "…and it's told again once its context is new", about(turnOf(b)));
   ok(JSON.stringify([H.messages.reachable(a), H.messages.reachable(b)]) === reach && JSON.stringify(H.tools.withUses()) === tools, "it may write to nobody it couldn't before, and has no other tools");
@@ -272,6 +299,9 @@ try {
   await set(b, { handle: "" });
   const plain = await client.call("clone.make", { from: b });
   ok(/^[a-z0-9-]+-\d+$/.test(plain.result?.handle) && plain.result.handle === H.messages.handleOf(plain.result.conversation) && H.messages.tagsOf(plain.result.conversation).join() === SB, "…and one of an agent whose name the host made has a name too", plain);
+  const inTwo = H.chats.create("claude", "Works in two").id; H.messages.setAgent(inTwo, { tags: [CC, SB] });
+  const twice = await client.call("clone.make", { from: inTwo });
+  ok(twice.result?.tags.join() === [CC, SB].join() && H.messages.tagsOf(twice.result.conversation).join() === [CC, SB].join(), "a clone of one in two projects: its answer has them in their order, the first the one it's in", twice);
   await client.close();
 } finally { await H.stop(); }
 done();

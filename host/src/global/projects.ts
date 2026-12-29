@@ -63,22 +63,22 @@ function unquoted(s: string): string {
   return s.replace(/^"(.*)"$/s, "$1");
 }
 /** For what agents read and write: ids as names, and names as ids. `names`: the projects there are; `tags`: a chat's. */
-export function openNaming(o: { names: () => ReadonlyMap<string, Project>; tags: (chat: string) => readonly string[]; /** what's said of a name (the host's secrets masked) */ said?: (s: string) => string }) {
+export function openNaming(o: { names: () => ReadonlyMap<string, Project>; tags: (chat: string) => readonly string[]; /** those a chat coordinates */ leads?: (chat: string) => readonly string[]; /** what's said of a name (the host's secrets masked) */ said?: (s: string) => string }) {
   const called = (id: string, names = o.names()) => { const n = names.get(id)?.name; return n === undefined ? undefined : JSON.stringify(o.said ? o.said(n) : n); };
-  /** Text for an agent: each project in it by its name. (One without a name here stays its id.) */
-  function told(text: string): string {
-    if (!text.includes("pj-")) return text;
-    const names = o.names();
-    return text.replace(/(?:\bgroup[: ])?(?<![\w-])(pj-[a-z2-7]{16})(?![\w-])/g, (all, id) => { const n = called(id, names); return n ? `project ${n}` : all; });
-  }
-  /** The scope an agent means: "project" is its own chat's, "project:<name>" one of the chat's by its name. */
+  /** A scope or a tag as an agent is told it: a project by its name. (One without a name here stays its id.) Only what this
+   *  host itself says of a note, a thread or an agent goes through this, never text that somebody wrote. */
+  function told(x: string): string { const id = x.replace(/^group:/, ""), n = PROJECT_ID.test(id) ? called(id) : undefined; return n ? `project ${n}` : x; }
+  /** The scope an agent means: "project" is its own chat's (of several, the one it coordinates), "project:<name>" one of the chat's by its name. */
   function scope(chat: string, x: unknown): { scope: unknown } | { why: string } {
     if (typeof x !== "string") return { scope: x };
     const m = /^project(?::\s*(.*))?$/su.exec(x.trim());
     if (!m) return { scope: x };
     const its = o.tags(chat).filter((t) => PROJECT_ID.test(t)), want = m[1] && unquoted(m[1].trim());
     if (!its.length) return { why: "you're in no project: the person puts a chat in one" };
-    if (!want) return { scope: `group:${its[0]}` };
+    if (!want) {
+      const led = its.length > 1 ? (o.leads?.(chat) ?? []).filter((t) => its.includes(t)) : [];
+      return led.length > 1 ? { why: `you coordinate more than one project, so say which: ${led.map((t) => `project:${called(t) ?? t}`).join(", ")}` } : { scope: `group:${led[0] ?? its[0]}` };
+    }
     if (PROJECT_ID.test(want) && its.includes(want)) return { scope: `group:${want}` };
     const l = its.filter((t) => { const n = o.names().get(t)?.name; return n !== undefined && sameName(n, want); });
     if (l.length === 1) return { scope: `group:${l[0]}` };
@@ -88,7 +88,7 @@ export function openNaming(o: { names: () => ReadonlyMap<string, Project>; tags:
 }
 export type Naming = ReturnType<typeof openNaming>;
 type Registers = Pick<ToolTable, "register">;
-/** The tools registered through this read a project's name in what they're given, and say it in what they answer. */
+/** The tools registered through this read a project's name in what they're given. */
 export const inProjects = (t: Registers, n: Naming): Registers => ({
   register: (s) => t.register({
     ...s,
@@ -100,8 +100,7 @@ export const inProjects = (t: Registers, n: Naming): Registers => ({
         for (const x of args.authority) { const r = n.scope(chat, x); if ("why" in r) return { text: `${s.name}: ${r.why}.`, isError: true }; l.push(typeof r.scope === "string" ? r.scope.replace(/^group:(?=pj-)/, "") : r.scope); }
         args.authority = l;
       }
-      const r = await s.handler(chat, args);
-      return typeof r === "string" ? n.told(r) : { ...r, text: n.told(r.text) };
+      return s.handler(chat, args);
     },
   }),
 });

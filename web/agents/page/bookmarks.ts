@@ -17,6 +17,7 @@ import { hooks } from "./hooks";
 import { onOurs, ourHosts } from "./host-live";
 import { over } from "./left";
 import { goTo, whyNot } from "./message-links";
+import { renderArtifacts, uncoverChat } from "./pane";
 import { missing } from "./missing";
 import { keepPlace } from "./read-place";
 import { state } from "./session";
@@ -64,7 +65,7 @@ function go(m: Mark) {
   leavePlaces(same);
   // (the one behind the bookmarks has its step in the history by then)
   if (m.kind === "message") void goTo(m.to, same);
-  else if (same) return;
+  else if (same) { if (uncoverChat()) renderArtifacts(); }
   else if (hostAgents?.about(id)) void hostAgents.open(id);
   else void showChat(id);
 }
@@ -138,7 +139,7 @@ marksPlace.moved = () => { if (openArtifact !== under) hide(false); };
 
 export function mountBookmarksPlace() {
   if (!uiNext()) return;
-  row().onclick = () => { if (marksPlace.on) document.body.classList.remove("nav-open"); else void show(); };
+  row().onclick = () => { if (marksPlace.on && !view) void show(false, at); else if (marksPlace.on) document.body.classList.remove("nav-open"); else void show(); };
   $("nav.side").addEventListener("click", (e) => {
     if (!marksPlace.on) return;
     const t = (e.target as Element).closest?.<HTMLElement>("#threads .thread");

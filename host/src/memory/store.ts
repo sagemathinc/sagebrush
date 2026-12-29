@@ -188,6 +188,8 @@ export type MemoryOptions = {
   shared?: (id: string) => boolean;
   /** where a note for every host stands among them (global/store.ts, place) */
   place?: Places;
+  /** a scope as it's told: a project by its name (global/projects.ts) */
+  called?: (scope: string) => string;
   /** the conversations with a handle that a scope reaches (a handoff's `to`; messages.ts) */
   agentsNamed?: (handle: string, scope: string) => readonly string[];
   /** whose a handle was before handles could change */
@@ -347,9 +349,9 @@ export function openMemory(o: MemoryOptions) {
       if (there && !there.length) return { ok: false, why: `no agent @${to} here (list_agents shows them)` };
       // (in a group: its recipient must be in it, and an agent writing it too, or one of them could never read it)
       if (scope.startsWith("group:")) {
-        const g = scope.slice(6);
-        if (here && !here.length) return { ok: false, why: `@${to} isn't in group ${g} (its tags), so it could never read a handoff there; use scope host, or a group it's in` };
-        if (who.by === "agent" && o.tagsOf && !o.tagsOf(who.conversation).includes(g)) return { ok: false, why: `you aren't in group ${g} (your tags), so you could never read that handoff; use scope host, or a group you're in` };
+        const g = scope.slice(6), called = o.called?.(g) ?? g, G = called === g ? `group ${g}` : called;
+        if (here && !here.length) return { ok: false, why: `@${to} isn't in ${G} (its tags), so it could never read a handoff there; use scope host, or a group it's in` };
+        if (who.by === "agent" && o.tagsOf && !o.tagsOf(who.conversation).includes(g)) return { ok: false, why: `you aren't in ${G} (your tags), so you could never read that handoff; use scope host, or a group you're in` };
       }
       if (who.by === "person" && here && here.length > 1) return { ok: false, why: `there are ${here.length} agents called @${to} here: write it in the group of the one you mean` };
       // (kept for the conversation: another agent may have that name later, or in another group)
@@ -358,7 +360,7 @@ export function openMemory(o: MemoryOptions) {
     } else if (input.to !== undefined) return { ok: false, why: "to is for a handoff (kind handoff)" };
     if (replaces !== undefined && (!ID_RE.test(replaces) || !notes.has(replaces))) return { ok: false, why: `no note ${String(replaces).slice(0, 40)} to replace` };
     const old = replaces ? notes.get(replaces)! : undefined;
-    if (old && (old.kind !== kind || old.scope !== scope)) return { ok: false, why: `a new version keeps its note's kind and scope (${old.kind}, ${old.scope})` };
+    if (old && (old.kind !== kind || old.scope !== scope)) return { ok: false, why: `a new version keeps its note's kind and scope (${old.kind}, ${o.called?.(old.scope) ?? old.scope})` };
     const priv = input.private === true || !!old?.private;
     // (what other hosts wrote for every host never uses up this host's own room)
     const held = heldIn(scope);
@@ -383,7 +385,7 @@ export function openMemory(o: MemoryOptions) {
     }
     if (body.length + description.length > NOTE_SOFT) warns.push(`it's ${(body.length + description.length).toLocaleString("en")} characters; a note over ${NOTE_SOFT.toLocaleString("en")} is hard to use: keep the essentials and put the rest in a file`);
     const inScope = [...notes.values()].filter((x) => x.scope === scope && !x.archived && !x.superseded_by).length;
-    if (inScope + 1 > SCOPE_SOFT) warns.push(`${scope} holds ${inScope + 1} current notes (more than ${SCOPE_SOFT}); archive the ones that are done`);
+    if (inScope + 1 > SCOPE_SOFT) warns.push(`${o.called?.(scope) ?? scope} holds ${inScope + 1} current notes (more than ${SCOPE_SOFT}); archive the ones that are done`);
     const t = now();
     const n: Note = {
       id: newId(), kind, scope, description, body, created: t, updated: t, version: 1,
@@ -678,7 +680,7 @@ export function openMemory(o: MemoryOptions) {
   }
 
   const reader = openReader({
-    all: () => [...notes.values()], now, fingerprint, place: o.place, whoseWas: o.whoseWas,
+    all: () => [...notes.values()], now, fingerprint, place: o.place, whoseWas: o.whoseWas, called: o.called,
     checks: { line: (c, results) => scrubCredentials(renderCheck(c, results?.get(checkKey(c)) ?? o.checker?.last(c), "  ", o.showPath), low), refresh: (cs) => o.checker?.refresh(cs) },
     shown,
   });

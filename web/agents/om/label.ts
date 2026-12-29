@@ -3,6 +3,7 @@
 // the model loop here: the page's bundle carries only this.
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { Thread } from "../../workspace/agent-chat/events";
+import type { OpenPrice } from "../../workspace/agent-chat/prices";
 import type { Caps } from "./core-backends";
 
 export type Provider = "openrouter" | "endpoint" | "webllm";
@@ -32,6 +33,8 @@ export type OpenModel = {
   maxSteps?: number;
   maxTokens?: number;
   context?: number;
+  /** OpenRouter's prices of it, as its list last had them: what a turn is estimated by when OpenRouter doesn't say its cost */
+  price?: OpenPrice;
   /** a free model (OpenRouter's catalogue prices it at nothing): its label says "free" */
   free?: boolean;
   /** OpenRouter's privacy routing: allow providers that may store or train on the prompts (off: data_collection deny);

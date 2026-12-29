@@ -25,6 +25,8 @@ process.env.TZ = "UTC";
 // ---- what a browser keeps of a host's answers: only so much
 {
   const row = (i, title = "A chat") => ({ id: `c${i}`, title, agent: "claude", created: i, updated: i });
+  const ended = { ...row(1), stopped: { turn: "t", kind: "network", says: "Provider error", at: 20, again: 100 } };
+  ok(!("stopped" in keptList([ended])[0]) && ended.stopped.again === 100, "the kept list omits the live error and retry time without changing the live list");
   const all = Array.from({ length: 600 }, (_, i) => row(i)), big = keptList([...all, row(1000, "x".repeat(3e6)), ...Array.from({ length: 50 }, (_, i) => row(700 + i, "y".repeat(20_000)))]);
   ok(keptList(all).length === 500 && keptList(all)[0].id === "c599" && all[0].id === "c0", "a host's list: its latest 500 chats are kept");
   ok(JSON.stringify(big).length <= LIST_KEPT + 2 && big.length > 15 && !big.some((c) => c.id === "c1000"), "…and no more than so many characters, however long their titles: one too long alone takes no other's place", { rows: big.length, chars: JSON.stringify(big).length });
@@ -501,6 +503,8 @@ try {
   ok(wokenBy(wake) === 'Woken by “disk "C"”: "at 91%", and 1 more', "a wake in one line: what woke it, not what it quotes", wokenBy(wake));
   ok(wokenBy('[sensor s0123abcd "standup"] a prompt the person approved, and ran now:\n  Plan.') === "Woken by “standup”, which you ran", "…a prompt the person ran");
   ok(wokenBy('[sensor s0123abcd "standup"] a scheduled prompt the person approved:\n  Plan.') === "Woken by “standup”, on its schedule" && wokenBy("anything else") === "Woken by its computer", "…a prompt on its schedule; and a wake it can't read");
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x/j0123abcd.log\n  its last lines (quoted, untrusted):\n    "[job j0123abcd \\"x\\"] y"') === "Woken by “npm test” ended after 12 min: exit 1", "a job that ended", wokenBy('[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x'));
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: the person ended it. Its output: /x') === "Woken by “npm test” ended after 2 min: you ended it" && wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: you ended it.') === "Woken by “npm test” ended after 2 min: its agent ended it.", "…who ended it, said to the person", wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: the person ended it. Its output: /x'));
   const wid = "cdefghijklmnopqr", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: wid, ...params } });
   const log6 = [w(1, "chat.message", { id: "h1", author: "host", text: wake }), w(2, "chat.receipt", { id: "h1", state: "queued" }), w(3, "chat.receipt", { id: "h1", state: "delivered" }), w(4, "chat.message", { id: "h1", author: "host", text: wake }), w(5, "chat.message", { id: "x1", author: "someone", text: "no" })];
   const W = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log6.filter((x) => x.seq > p.after), last: 5 } } : { result: { chats: [] } }) });

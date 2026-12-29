@@ -2,7 +2,7 @@
 // The history of what the person opened (page/history.ts, bookmarks/view.ts), in real Chrome with two
 // hosts: a chat and a file looked at for five seconds are listed, one passed by isn't, nor one an agent opened; by day,
 // with what another of their browsers had; this device alone; searched from the bookmarks' tab too; a line's bookmark; one
-// removed, all of it cleared, and turned off; and written a minute after, once.
+// removed, all of it cleared, and turned off; and written at once, so that a reload loses none.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-history.mjs   (SHOTS=<folder>: pictures)
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,18 +25,23 @@ await rig("agents-history", async (K) => {
   // ---- looked at, and passed by
   await go(sums); await P.until(`!!${row("/notes.md")}`, 15_000); await P.ev(`(${row("/notes.md")}.click(), true)`); await sleep(7000);
   await go(passed); await sleep(1000); await go(relay); await sleep(6800);
+  // (its file couldn't be fetched: said, and the next press tries again)
+  await P.send("Network.enable"); await P.send("Network.setBlockedURLs", { urls: ["*/bookmarks.js*"] }); await K.press("#side-marks");
+  const failed = await seen(`/couldn't be loaded/.test(document.querySelector("#marks-page").innerText)`); await P.send("Network.setBlockedURLs", { urls: [] }); await K.press("#side-marks");
+  ok(failed && await seen(`!!document.querySelector('#marks-page [data-tab="history"]')`), "it couldn't be loaded: a second press loads it", await P.ev(`document.querySelector("#marks-page").innerText`));
   await K.press("#side-marks"); await tab("history");
   // (the chat and the file beside it are both at five seconds within one: either may be first)
   ok(await all(/^Relay tests/) && /^Relay tests big-server /.test((await list())[0]) && (await list()).slice(1).sort().join("\n").replace(/ \d.*/g, "") === "Partial sums lite\nnotes.md lite:~" && !(await list()).some((x) => /Passed by/.test(x)), "a chat and a file looked at for five seconds, the last first; one passed by isn't there", await list());
   ok((await P.ev(`[...document.querySelectorAll("#marks-page .k-day")].map((x) => x.textContent).join()`)) === "Today" && /bookmarks=history/.test(await P.ev("location.search")), "under its day, at an address of its own", await P.ev("location.search"));
 
-  // ---- written while the tab stays in sight: a minute after, and once
-  const later = () => P.ev(`(() => { const f = Date.now; Date.now = () => f() + 61_000; return true; })()`), kept = () => JSON.stringify(recs().map((r) => r.rec.data));
-  await sleep(1500); const early = kept();
-  await later();
-  ok(!/Relay tests/.test(early) && await until(() => /Relay tests/.test(kept()), 8000), "a minute after the last one was noted, it's on the hosts, for the other browsers", [early, kept()]);
-  const n = H1.global.all().length; await later(); await sleep(2500);
+  // ---- written at once, and once: a page loaded again right after has it
+  const kept = () => JSON.stringify(recs().map((r) => r.rec.data));
+  ok(await until(() => /Relay tests/.test(kept()), 8000), "it's on the hosts at once, for the other browsers", kept());
+  const n = H1.global.all().length; await P.ev(`(() => { const f = Date.now; Date.now = () => f() + 61_000; return true; })()`); await sleep(2500);
   ok(H1.global.all().length === n, "…and nothing is written again while nothing new was opened", [n, H1.global.all().length]);
+  await go(passed); await sleep(6500); await K.open(); await K.press("#side-marks"); await tab("history");
+  ok(await all(/^Passed by/m, 8000) && await all(/Partial sums/), "one opened just before the page is loaded again is there after", await list());
+  await K.press("#marks-page .k-e .k-del"); await seen(`!${LIST}.some((x) => /Passed by/.test(x))`);
 
   // ---- another browser of theirs
   const O = await browser(), L = await pair(H1), Y = openHistory(O.copy, { name: "Firefox on macOS", now: () => Date.now() + clock.ahead });
@@ -62,6 +67,9 @@ await rig("agents-history", async (K) => {
   ok(await pick("Device", "This device") && await seen(`!${LIST}.some((x) => /midterm/.test(x)) && ${LIST}.some((x) => /Partial sums/.test(x))`), "this device only", await list());
   await tab(""); await tab("history");
   ok(!(await list()).some((x) => /midterm/.test(x)), "…and that choice is kept", await list());
+  const find = (w) => P.ev(`(() => { const i = document.querySelector("#marks-page input"); i.value = ${js(w)}; i.dispatchEvent(new Event("input")); return true; })()`);
+  await tab(""); await find("midterm"); await sleep(400);
+  ok(!(await P.ev(`[...document.querySelectorAll("#marks-page .k-more")].some((b) => /in History/.test(b.textContent))`)), "…and what it leaves out isn't offered among the bookmarks"); await find(""); await tab("history");
   await pick("Device", "All devices");
 
   // ---- the two tabs
@@ -70,6 +78,13 @@ await rig("agents-history", async (K) => {
   ok(icons.every((x, i) => x.startsWith(["true,false,false", "true,true,false", "true,false,false"][i])), "a line's icon says its own, whichever is pressed", icons);
   await tab("");
   ok(await all(/^Relay tests/) && (await list()).length === 1, "a line's icon bookmarks it", await list());
+  // (what was opened first is bookmarked last: by when it was bookmarked, and nothing is kept of the visit)
+  const mark = () => [...H1.global.all()].filter((r) => r.rec.kind === "mark" && !r.rec.data.gone).map((r) => r.rec.data), t0 = Date.now();
+  await tab("history"); await P.ev(`([...document.querySelectorAll("#marks-page .k-e")].find((e) => /midterm/.test(e.innerText)).querySelector(".mark-b").click(), true)`);
+  await until(() => mark().some((m) => /midterm/.test(m.to)), 8000); await tab("");
+  const mid = mark().find((m) => /midterm/.test(m.to));
+  ok(await all(/^midterm/) && mid?.at >= t0 && !["device", "r", "h", "here"].some((k) => k in mid), "one opened 40 days ago and bookmarked now: the newest bookmark, with nothing of that visit", [await list(), mid]);
+  await K.press("#marks-page .k-e .mark-b"); await tab("history"); await tab("");
   await P.ev(`(() => { const i = document.querySelector("#marks-page input"); i.value = "midterm"; i.dispatchEvent(new Event("input")); return true; })()`);
   ok(await seen(`[...document.querySelectorAll("#marks-page .k-more")].some((b) => b.textContent === "1 in History")`), "searched among the bookmarks, what is in the history is said");
   await P.ev(`([...document.querySelectorAll("#marks-page .k-more")].find((b) => /History/.test(b.textContent)).click(), true)`);

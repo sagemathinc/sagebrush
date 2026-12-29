@@ -13,7 +13,7 @@ import { globalPart, onProjects } from "./global";
 import { hooks } from "./hooks";
 import { current, save, session, state } from "./session";
 import { openProjectPage } from "./project-page";
-import { agentsIn, nowIn } from "./project-who";
+import { agentsIn, nowIn, worksWith } from "./project-who";
 import { listPlace, menuKeys, renderSidebar, sidebarKey, sortItem } from "./sidebar";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
@@ -55,22 +55,31 @@ const where = (tags: readonly string[], hosts = hostAgents?.hosts() ?? []) => ho
 
 /** What was typed as tags: by commas or spaces, each once. */
 export const tagsOf = (t: string) => [...new Set(t.toLowerCase().split(/[\s,]+/).map((x) => x.replace(/^[#@]+/, "")).filter(Boolean))];
+/** What was typed in a chat's window as its link to the host's own was followed, and what it had then: there when it's
+ *  opened again. */
+const typedIn = new Map<string, { its: string[]; called: string; name: string; tags: string; pick: string; fresh: string; also: string[] }>();
 /** A chat's window: its name for messages, the project it's in and with whom it can write there; under More, whom else it may
  *  write to (other projects, tags). `to`: another project than its own chosen already (dropped on it), and `why` that
  *  wasn't done at once. */
 export function projectWindow(chat: string, to?: string, why?: string) {
   const on = hostAgents?.agentIn(chat), own = on ? undefined : session.chat(chat) as Thread | undefined;
   if (!on && !own) return;
-  const its = on?.tags ?? [], was = on ? its.find((t) => PROJECT_TAG.test(t)) : own!.project, plain = its.filter((t) => !PROJECT_TAG.test(t));
+  const kept = on ? typedIn.get(chat) : undefined, first = (tags: readonly string[]) => tags.find((t) => PROJECT_TAG.test(t));
+  typedIn.delete(chat);
+  // (what it had as it was shown here: what the person changes is told from that)
+  let its = kept?.its ?? on?.tags ?? [], was = on ? first(its) : own!.project, called = kept?.called ?? on?.handle ?? "";
+  const plain = () => its.filter((t) => !PROJECT_TAG.test(t)).join(", "), besides = () => its.filter((t) => t !== was && PROJECT_TAG.test(t));
   const pick = el("select"), fresh = el("input", { type: "text", maxLength: 60, placeholder: "Its name" }), says = el("p", { className: "pj-says" });
   // (none: a new chat its host hasn't made yet, or a host from before every agent had one)
-  const name = el("input", { type: "text", maxLength: 41, spellcheck: false, autocapitalize: "off", value: on?.handle ?? "", placeholder: "from its first message" });
+  const name = el("input", { type: "text", maxLength: 41, spellcheck: false, autocapitalize: "off", value: kept?.name ?? called, placeholder: "from its first message" });
   // (a host that gives a name once: others may have written it down)
-  if (on?.handle && !hostAgents?.can(chat, "rename")) { name.disabled = true; name.title = "This name never changes"; name.style.opacity = ".55"; }
-  const tags = el("input", { type: "text", maxLength: 450, spellcheck: false, autocapitalize: "off", value: plain.join(", "), placeholder: "none" });
-  const others = el("div", { className: "pj-others" }), othersRow = el("div", { className: "pj-also" }, el("span", { textContent: "Also writes to" }), others), also = new Set(its.filter((t) => t !== was && PROJECT_TAG.test(t))), freshRow = row("New project", fresh);
-  const all = el("p", { className: "muted pj-all" }, `What all agents on ${on?.host ?? ""} may do (read each other's chats, write to each other) is set in `, el("button", { type: "button", className: "linkish", textContent: `${on?.host ?? ""}'s own window`, onclick: () => { d.close(); const h = hostAgents?.hosts().find((x) => x.name === on?.host); if (h) hostAgents!.panel(h.id, "agents"); } }), ".");
+  const forGood = (handle?: string) => { if (handle && !hostAgents?.can(chat, "rename")) { name.value = called = handle; name.disabled = true; name.title = "This name never changes"; name.style.opacity = ".55"; } };
+  forGood(on?.handle);
+  const tags = el("input", { type: "text", maxLength: 450, spellcheck: false, autocapitalize: "off", value: kept?.tags ?? plain(), placeholder: "none" });
+  const others = el("div", { className: "pj-others" }), othersRow = el("div", { className: "pj-also" }, el("span", { textContent: "Also writes to" }), others), also = new Set(kept?.also ?? besides()), freshRow = row("New project", fresh);
+  const all = el("p", { className: "muted pj-all" }, `What all agents on ${on?.host ?? ""} may do (read each other's chats, write to each other) is set in `, el("button", { type: "button", className: "linkish", textContent: `${on?.host ?? ""}'s own window`, onclick: () => { if (changed()) typedIn.set(chat, { its, called, name: name.value, tags: tags.value, pick: pick.value, fresh: fresh.value, also: [...also] }); d.close(); const h = hostAgents?.hosts().find((x) => x.name === on?.host); if (h) hostAgents!.panel(h.id, "agents"); } }), ".");
   const more = el("details", {}, el("summary", { textContent: "More" }), othersRow, row("Tags", tags), el("p", { className: "muted", textContent: "Agents that have a tag in common can write to each other too, without a project." }), all);
+  const changed = () => name.value !== called || tags.value !== plain() || pick.value !== (was ?? "") || !!fresh.value || [...also].sort().join() !== besides().sort().join();
   const options = (v: string) => {
     const there = projectNames().filter((p) => !p.gone || p.id === v);
     pick.replaceChildren(el("option", { value: "", textContent: "None" }), ...there.map((p) => el("option", { value: p.id, textContent: p.name })), ...(v && v !== "new" && !there.some((p) => p.id === v) ? [el("option", { value: v, textContent: "A project not known here yet" })] : []), el("option", { value: "new", textContent: "New project…" }));
@@ -85,20 +94,26 @@ export function projectWindow(chat: string, to?: string, why?: string) {
     others.replaceChildren(...l.map((t) => { const c = el("input", { type: "checkbox", checked: also.has(t) }); c.onchange = () => { if (c.checked) also.add(t); else also.delete(t); say(); }; return el("label", {}, c, calledTag(t)); }));
     say();
   }
+  let works: Set<string> | null = null;
   function say() {
     const p = pick.value, called = p === "new" ? fresh.value.trim() || "the new project" : p && calledTag(p), with_ = (tag: string) => agentsIn(tag).filter((a) => a.chat !== chat);
     if (!on) { says.textContent = p ? "A chat in this browser is only listed there: it has no name for messages, and gets none." : ""; return; }
-    const more = inside().filter((t) => t !== p), its = p && p !== "new" ? with_(p) : [], n = its.length, hosts = [...new Set(its.map((a) => a.host.name))].filter((h) => h !== on.host).sort();
+    const more = inside().filter((t) => t !== p), all = p && p !== "new" ? with_(p) : [], n = all.length, names = (l: typeof all) => list([...new Set(l.map((a) => a.host.name))].sort());
+    // (across two computers only where they work together: until that's known, nothing is said of those)
+    const far = all.filter((a) => a.host.name !== on.host), can = all.filter((a) => a.handle && (a.host.name === on.host || works?.has(a.host.id))), apart = works ? far.filter((a) => !works!.has(a.host.id)) : [], there = far.filter((a) => can.includes(a));
     const also1 = more.length ? ` ${p ? "Also with" : "It and"} those in ${list(more.map((t) => (PROJECT_TAG.test(t) ? calledTag(t) : `tag ${t}`)))}${p ? "" : " can write to each other"}.` : "";
     says.textContent = (!p ? (more.length ? "In no project." : "In no project: no other agent can write to it, nor it to them.")
       : !n ? `In project ${called}: no other agent is there yet.`
-      : `In project ${called}: it and ${n > 1 ? `the other ${n}` : its[0].handle ? `@${its[0].handle}` : "the other one"} can write to each other${hosts.length ? `, also on ${list(hosts)}` : ""}.`) + also1;
+      : !can.length ? `In project ${called}, with ${n > 1 ? `${n} other agents` : all[0].handle ? `@${all[0].handle}` : "one other agent"}.`
+      : `In project ${called}: it and ${can.length < n ? `${can.length} of the other ${n}` : n > 1 ? `the other ${n}` : `@${all[0].handle}`} can write to each other${there.length ? `, also on ${names(there)}` : ""}.`)
+      + (apart.length ? ` ${on.host} doesn't work with ${names(apart)} now, so it and the agents there can't write to each other yet.` : "") + also1;
   }
   // (what the person changed here, and only that, put into what it is now: its name may have come from its first message
   //  meanwhile, and another browser may have moved it)
-  const called = on?.handle ?? "", typed = () => name.value.trim().replace(/^@/, "").toLowerCase();
+  const typed = () => name.value.trim().replace(/^@/, "").toLowerCase();
   async function save(): Promise<string | null> {
-    const now = hostAgents?.agentIn(chat);
+    const unread = await hostAgents?.fresh(chat), now = hostAgents?.agentIn(chat);
+    if (unread) return unread;
     if (!now) return "That chat is no longer here.";
     const is = now.tags.find((t) => PROJECT_TAG.test(t)), home = pick.value !== (was ?? "") ? pick.value : is ?? "";
     const had = its.filter((t) => t !== was), want = inside().filter((t) => t !== pick.value), gone = had.filter((t) => !want.includes(t));
@@ -106,8 +121,19 @@ export function projectWindow(chat: string, to?: string, why?: string) {
     const next = [...new Set([...(home ? [home] : []), ...rest])], a = { ...(typed() !== called ? { handle: typed() } : {}), ...(next.join() !== now.tags.join() ? { tags: next } : {}) };
     return Object.keys(a).length ? hostAgents!.putIn(chat, a) : null;
   }
-  options(to ?? was ?? "");
-  more.open = also.size + plain.length > 0;
+  fresh.value = kept?.fresh ?? "";
+  options(to ?? kept?.pick ?? was ?? "");
+  /** Moved elsewhere meanwhile, and the person chose no other project here: the window shows the one it's in, and what else
+   *  was typed stays. */
+  const follow = (now: readonly string[]) => {
+    const is = first(now);
+    if (pick.value !== (was ?? "") || is === was) return;
+    its = [...(is ? [is] : []), ...its.filter((t) => t !== was && t !== is)]; was = is;
+    if (is) also.delete(is);
+    options(is ?? ""); draw();
+  };
+  if (kept && on) follow(on.tags);
+  more.open = also.size + tags.value.length > 0;
   pick.onchange = () => { draw(); if (pick.value === "new") fresh.focus(); };
   fresh.oninput = tags.oninput = say;
   const d = dialog("", el("div", { className: "hcs" }, ...(on ? [row("Name for messages", name)] : []), row("Project", pick), freshRow), says, ...(on ? [more] : []));
@@ -127,8 +153,23 @@ export function projectWindow(chat: string, to?: string, why?: string) {
     const no = await save();
     if (no === null) void coordinatorAfter(chat).then((x) => { if (x.said) toast(x.said, 6000); });
     return no;
-  }, why);
+  }, why ?? (kept ? "What you typed here before isn't saved yet." : ""));
   if (why && on) { name.focus(); name.select(); }
+  const host = on && hostAgents!.hosts().find((h) => h.name === on.host);
+  if (!host || host.state !== "on") return;
+  void worksWith(host.id).then((w) => { works = w; if (d.isConnected) say(); });
+  // (what another browser put there meanwhile, which not every host tells of by itself: shown, unless the person was quicker)
+  void hostAgents!.fresh(chat).then(() => {
+    const now = hostAgents!.agentIn(chat);
+    if (!d.isConnected || !now) return;
+    if (changed()) return follow(now.tags);
+    if (now.tags.join() === its.join() && (now.handle ?? "") === called) return;
+    its = now.tags; was = first(its); name.value = called = now.handle ?? ""; tags.value = plain();
+    forGood(now.handle);
+    also.clear(); for (const t of besides()) also.add(t);
+    if (also.size + tags.value.length) more.open = true;
+    options(was ?? ""); draw();
+  });
 }
 /** An agent's name for messages changed, and nothing else of it. null once it's so, or why not. */
 export async function nameAgent(chat: string, name: string): Promise<string | null> {
@@ -177,36 +218,53 @@ export async function coordinatorAfter(chat: string, now: { handle?: string; tag
  *  say, as in the window, which is opened only where that host says no: then there's something for the person to decide.
  *  `back`: takes back the place it was given there, where it isn't moved after all. */
 export async function moveTo(chat: string, to: string, back?: () => void) {
-  const on = hostAgents?.agentIn(chat), own = on ? undefined : session.chat(chat) as Thread | undefined;
+  let on = hostAgents?.agentIn(chat);
+  const own = on ? undefined : session.chat(chat) as Thread | undefined;
   if (!on && !own) return;
-  const title = on?.title ?? own!.title, was = on ? on.tags.find((t) => PROJECT_TAG.test(t)) : own!.project, SAY = 9000;
+  const title = on?.title ?? own!.title, project = () => (on ? on.tags.find((t) => PROJECT_TAG.test(t)) : own!.project), SAY = 9000;
+  let was = project();
   if ((was ?? "") === to) return;
-  const out = `${title} is out of ${was ? calledTag(was) : "its project"} now.`;
+  const out = () => `${title} is out of ${was ? calledTag(was) : "its project"} now.`, since = () => toast("Not undone: its project or its name was changed since.", 5000);
   if (!on) {
     const put = (id?: string) => listIn(chat, id);
     put(to || undefined);
-    toast(to ? `${title} is listed in ${calledTag(to)} now. A chat in this browser gets no messages from agents.` : out, SAY, { label: "Undo", run: () => { put(was); back?.(); } });
+    toast(to ? `${title} is listed in ${calledTag(to)} now. A chat in this browser gets no messages from agents.` : out(), SAY, { label: "Undo", run: () => {
+      // (put elsewhere since: that stays)
+      const is = session.chat(chat) as Thread | undefined;
+      if (!is || (is.project ?? "") !== to) return since();
+      put(was); back?.();
+    } });
     return;
   }
-  const before = { handle: on.handle ?? "", tags: on.tags }, now = { handle: on.handle ?? (to ? nameFrom(title) : ""), tags: to ? [to, ...on.tags.filter((t) => t !== to && t !== was)] : on.tags.filter((t) => !PROJECT_TAG.test(t)) };
-  const slow = setTimeout(() => toast(`Moving ${title}…`, 30_000), 700);
+  const slow = setTimeout(() => toast(`Moving ${title}…`, 30_000), 700), before = { handle: "", tags: [] as string[] }, now = { handle: "", tags: [] as string[] };
   let no: string | null;
-  try { no = await hostAgents!.putIn(chat, { tags: now.tags, ...(now.handle !== before.handle ? { handle: now.handle } : {}) }); } catch (e) { no = String((e as Error)?.message ?? e); } finally { clearTimeout(slow); }
+  try {
+    // (its tags as its host has them now: another browser may have added one)
+    no = await hostAgents!.fresh(chat);
+    if (no === null && !(on = hostAgents!.agentIn(chat))) no = "that chat is no longer here.";
+    if (no === null && on) {
+      was = project();
+      Object.assign(before, { handle: on.handle ?? "", tags: on.tags });
+      Object.assign(now, { handle: on.handle ?? (to ? nameFrom(title) : ""), tags: to ? [to, ...on.tags.filter((t) => t !== to && t !== was)] : on.tags.filter((t) => !PROJECT_TAG.test(t)) });
+      no = await hostAgents!.putIn(chat, { tags: now.tags, ...(now.handle !== before.handle ? { handle: now.handle } : {}) });
+    }
+  } catch (e) { no = String((e as Error)?.message ?? e); } finally { clearTimeout(slow); }
   const reached = hostAgents!.hosts().find((h) => h.chats.some((c) => c.id === chat))?.state === "on";
   if (no !== null) { back?.(); if (to && reached) projectWindow(chat, to, `Not moved yet: ${no}`); else toast(`Not moved: ${no}`, 6000); return; }
   // (the name it has now: where its title gives none, its host's or the page's own choice)
   now.handle = hostAgents?.agentIn(chat)?.handle ?? now.handle;
   const led = await coordinatorAfter(chat);
   const undo = async () => {
-    const is = hostAgents?.agentIn(chat);
+    const unread = await hostAgents?.fresh(chat), is = hostAgents?.agentIn(chat);
+    if (unread) return toast(`Not undone: ${unread}`, 5000);
     // (changed again since, here or in another tab: that stays)
-    if (!is || (is.handle ?? "") !== now.handle || is.tags.join() !== now.tags.join()) return toast("Not undone: its project or its name was changed since.", 5000);
+    if (!is || (is.handle ?? "") !== now.handle || is.tags.join() !== now.tags.join()) return since();
     // (a name it was given there stays, on a host that gives one once)
     const e = await hostAgents!.putIn(chat, { tags: before.tags, ...(now.handle !== before.handle && hostAgents!.can(chat, "rename") ? { handle: before.handle } : {}) }).catch((x) => String((x as Error)?.message ?? x));
     if (e === null) { back?.(); await led.undo(); }
     toast(e === null ? `${title} is ${was ? `in ${calledTag(was)}` : "in no project"} again.` : `Not undone: ${e}`, 5000);
   };
-  const text = to ? `${title} is in ${calledTag(to)} now${now.handle && !before.handle ? `, as @${now.handle}` : ""}. ${await nowIn(chat, to)}` : out;
+  const text = to ? `${title} is in ${calledTag(to)} now${now.handle && !before.handle ? `, as @${now.handle}` : ""}. ${await nowIn(chat, to)}` : out();
   toast(led.said ? `${text} ${led.said}` : text, SAY, { label: "Undo", run: undo });
 }
 /** A project's name, for a new one or another one. */
@@ -228,11 +286,15 @@ export function projectMenu(id: string, at: HTMLElement) {
     item("About…", () => openProjectPage(id));
     item("Rename", () => rename(id));
     sortItem(`project:${id}`, item);
+    // (an agent whose chat is empty isn't listed, and is in it all the same: its page shows it)
+    const still = () => !emptyProject(id) ? "This project now has agents. Move them before removing it." : agentsIn(id).length ? "This project still has an agent whose chat is empty: About… shows it. Move or remove it first." : "";
     if (emptyProject(id)) item("Remove", async () => {
       const p = await globalPart(true);
       if (!p) return toast(LOST, 5000);
-      // Another tab or computer may have added an agent while the menu was open.
-      if (!emptyProject(id)) return toast("This project now has agents. Move them before removing it.", 5000);
+      // Another tab or computer may have added an agent while the menu was open. Not every host tells of that by itself.
+      const unread = still() ? null : await hostAgents?.freshAll();
+      if (unread) return toast(`Not removed: ${unread}`, 6000);
+      if (still()) return toast(still(), 6000);
       const r = await p.projects.remove(id);
       if ("why" in r) toast(r.why, 5000);
     }, true);

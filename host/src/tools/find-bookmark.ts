@@ -23,10 +23,11 @@ const lower = (s: string) => s.normalize("NFKC").toLowerCase(), flat = (s: strin
 /** Whether all the words are somewhere in it. */
 export const fits = (words: string, of: (string | undefined)[]): boolean => { const all = lower(of.filter(Boolean).join("\n")); return lower(words).split(/\s+/).every((w) => all.includes(w)); };
 /** An address as an agent's tools take it, or as near as it gets. */
+const asIs = (s: string) => s.replace(/[\p{C}\p{Zl}\p{Zp}]+/gu, " ");
 function address(t: Thing): string {
   if (t.kind === "chat") return `chat ${flat(t.to)}`;
-  const was = /^old:\S+ ([^]*)$/.exec(t.to), to = was ? was[1] : t.to, c = /^cell:(\S+) ([^]*)$/.exec(to), a = c ? c[2] : to, b = /^in-[^/]+\/([^]*)$/.exec(a);
-  return `${flat(b ? b[1] : a)}${c ? `, cell ${flat(c[1])}` : ""}${b ? " (in the browser it was opened in)" : ""}${was ? " (not there any more: another file has that address now)" : ""}`;
+  const was = /^old:\S+ ([^]*)$/.exec(t.to), to = was ? was[1] : t.to, c = /^cell:(\S+) ([^]*)$/.exec(to), a = c ? c[2] : to, b = /^in-[A-Za-z0-9_-]{4,64}\/(browser:[^]*)$/.exec(a);
+  return `${asIs(b ? b[1] : a)}${c ? `, cell ${flat(c[1])}` : ""}${b ? " (in the browser it was opened in)" : ""}${was ? " (not there any more: another file has that address now)" : ""}`;
 }
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 const cut = (s: string) => (s.length > LINES ? `${s.slice(0, LINES - 1).replace(/[\ud800-\udbff]$/, "")}…` : s);

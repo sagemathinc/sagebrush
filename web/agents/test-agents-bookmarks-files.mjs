@@ -4,7 +4,7 @@
 // renamed in Files, its bookmark goes along; deleted, it says so; this browser's own file is said to be another browser's
 // where it is.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-bookmarks-files.mjs   (SHOTS=<folder>: pictures)
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { rig, sleep, until } from "./projects-kit.mjs";
 
@@ -77,6 +77,17 @@ await rig("agents-bookmarks-files", async (K) => {
   writeFileSync(join(home, "fourier.ipynb"), nb(cells.slice(0, -1)));
   await K.press(ROW); await seen(`${LIST}.length === 3`); await K.press("#marks-page .k-e:nth-child(1) .k-go");
   ok(await seen(`/That cell isn't in the notebook any more/.test(document.querySelector("#toast").innerText)`, 20_000), "deleted from it: said");
+  // (another cell begins with the same line: it isn't that one, and its icon isn't of that bookmark)
+  writeFileSync(join(home, "twin.ipynb"), nb([["one", "value = 25\nplot(partial(N))"], ["last", "last = 1"]]));
+  await K.press("#threads .thread.on"); await open("/twin.ipynb"); await P.until(`!!${cell("one")}?.querySelector(".mark-cell")`, 20_000); await P.ev(`(${cell("one")}.querySelector(".mark-cell").click(), true)`);
+  await until(() => marks().some((m) => /twin/.test(m.to)), 15_000); await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
+  writeFileSync(join(home, "twin.ipynb"), nb([["two", "value = 25\nprint(N)"], ["last", "last = 1"]]));
+  await P.ev(`(document.querySelector("#toast").textContent = "", true)`); await K.press(ROW); await P.until(`[...document.querySelectorAll("#marks-page .k-e")].some((e) => /twin/.test(e.innerText))`, 15_000);
+  await P.ev(`([...document.querySelectorAll("#marks-page .k-e")].find((e) => /twin/.test(e.innerText)).querySelector(".k-go").click(), true)`);
+  const gone = await seen(`/That cell isn't in the notebook any more/.test(document.querySelector("#toast").innerText)`, 20_000), icon = () => P.ev(`${cell("two")}.querySelector(".mark-cell").getAttribute("aria-pressed")`), was = await icon();
+  await P.ev(`(${cell("two")}.querySelector(".mark-cell").click(), true)`); const both = await until(() => marks().filter((m) => /twin/.test(m.to)).length === 2, 10_000);
+  ok(gone && was === "false" && both, "deleted, and another cell begins with the same line: said too, and that cell's icon is its own", { gone, was, marks: marks().filter((m) => /twin/.test(m.to)) });
+  await P.ev(`(${cell("two")}.querySelector(".mark-cell").click(), true)`); await until(() => marks().filter((m) => /twin/.test(m.to)).length === 1, 10_000); await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
 
   // ---- a notebook whose cells have no ids (nbformat 4.4): found by its first words and its place, after a reload too
   const old = (l) => JSON.stringify({ cells: l.map((source) => ({ cell_type: "code", metadata: {}, source, outputs: [], execution_count: null })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 4 });
@@ -93,4 +104,33 @@ await rig("agents-bookmarks-files", async (K) => {
   ok(await here(5), "…moved up since: there", await P.ev(`document.querySelector("#toast")?.innerText`));
   await P.ev(`(${CELLS}[5].querySelector(".mark-cell").click(), true)`);
   ok(await until(() => !marks().some((m) => /old\.ipynb/.test(m.to)), 15_000), "…and its icon takes that bookmark off", marks().map((m) => m.to));
+
+  // ---- on a phone a file lies over the whole chat: the bookmark of a message in that chat shows the message all the same
+  writeFileSync(join(home, "over.txt"), "Lies over the chat.\n".repeat(40));
+  await K.size(390, 844, true); await K.open(); await P.ev(`(document.querySelector(${js(K.row(sums))}).click(), true)`); await P.until(`!!document.querySelector("#log .turn .mark-msg")`, 20_000);
+  await P.ev(`(document.querySelector("#log .turn .mark-msg").click(), document.querySelector(".top .mark-chat").click(), true)`);
+  await until(() => ["message", "chat"].every((k) => marks().some((m) => m.kind === k)), 15_000);
+  const over = `!!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("#artifacts")`, its = `[...document.querySelectorAll("#marks-page .k-e")].filter((e) => e.innerText.includes("Partial sums"))`;
+  for (const [w, h] of [[390, 844], [360, 740]]) {
+    await K.size(w, h, true); await sleep(200); const got = [];
+    for (const i of [0, 1]) {
+      await open("/over.txt"); await P.until(over, 10_000);
+      await P.ev(`(document.querySelector(${js(ROW)}).click(), true)`); await P.until(`${its}.length === 2`, 15_000); await P.ev(`(${its}[${i}].querySelector(".k-go").click(), true)`);
+      const chat = await seen(`!document.body.classList.contains("marks-on") && !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("main") && !(${over})`, 5000);
+      got.push({ chat, marked: await seen(`!!document.querySelector("#log .msg-here")?.checkVisibility()`, 1000) });
+      await seen(`!document.querySelector("#log .msg-here")`, 5000);
+    }
+    ok(got.every((x) => x.chat) && got.filter((x) => x.marked).length === 1, `${w} px, a file over the chat: the bookmarks of its message and of the chat itself show the chat, the message marked`, got);
+    await K.shot(`phone-over-${w}`);
+  }
+  // (typed in the file and the bookmark pressed at once: written there, and in the file as it's opened again)
+  const words = "Typed just before.", ED = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) textarea")].find((t) => /Lies over/.test(t.value))`;
+  await open("/over.txt"); await P.until(over, 10_000);
+  if (!(await seen(`!!${ED}`, 1500))) await P.ev(`([...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .mode-toggle")].find((b) => !b.hidden && /Edit/.test(b.textContent)).click(), true)`);
+  await P.until(`!!${ED}`, 10_000); await P.ev(`(${ED}.focus(), ${ED}.setSelectionRange(0, 0), true)`);
+  await P.send("Input.insertText", { text: words });
+  await P.ev(`(document.querySelector(${js(ROW)}).click(), true)`); await P.until(`${its}.length === 2`, 15_000); await P.ev(`(${its}[0].querySelector(".k-go").click(), true)`);
+  const onDisk = await until(() => readFileSync(join(home, "over.txt"), "utf8").startsWith(words), 10_000);
+  await open("/over.txt"); await P.until(over, 10_000);
+  ok(onDisk && await seen(`(document.querySelector("#artifacts").innerText + [...document.querySelectorAll("#artifacts textarea")].map((t) => t.value).join()).includes(${js(words)})`, 5000), "typed in the file and gone to the message at once: the words are in the file, and there as it's opened again", [onDisk, readFileSync(join(home, "over.txt"), "utf8").slice(0, 60)]);
 });
