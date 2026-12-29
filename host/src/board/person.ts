@@ -27,6 +27,8 @@ export type PersonPost = {
   to: string[];
   /** …and their conversations: it's theirs under any name, and nobody else's who has that name later */
   for?: string[];
+  /** …and what each was called before, since it was made: only for a page that still shows that */
+  once?: Record<string, string[]>;
   n: number; at: number; device: string; text: string;
   /** it holds until then */
   until?: number;
@@ -42,9 +44,11 @@ type File = { host: string; place: string; /** how many times in a row only the 
 export type R<T> = ({ ok: true } & T) | { ok: false; why: string };
 
 export const PERSON_MAX = 5000;
+/** earlier names kept of each agent that a post is for */
+const ONCE = 20;
 const ID = /^p[0-9a-f]{10}$/, THREAD = /^t[0-9a-f]{10}$/;
 const mark = (x: any) => !!x && Number.isFinite(x.at) && typeof x.device === "string" && !!x.device;
-const isPost = (p: any): p is PersonPost => !!p && ID.test(p.id) && THREAD.test(p.thread) && typeof p.title === "string" && typeof p.scope === "string" && Array.isArray(p.to) && p.to.every((h: unknown) => typeof h === "string") && (p.for === undefined || (Array.isArray(p.for) && p.for.every((c: unknown) => typeof c === "string"))) && (p.forMac === undefined || typeof p.forMac === "string")
+const isPost = (p: any): p is PersonPost => !!p && ID.test(p.id) && THREAD.test(p.thread) && typeof p.title === "string" && typeof p.scope === "string" && Array.isArray(p.to) && p.to.every((h: unknown) => typeof h === "string") && (p.for === undefined || (Array.isArray(p.for) && p.for.every((c: unknown) => typeof c === "string"))) && (p.once === undefined || (!!p.once && typeof p.once === "object" && Object.values(p.once).every((l) => Array.isArray(l) && l.every((h) => typeof h === "string")))) && (p.forMac === undefined || typeof p.forMac === "string")
   && Number.isSafeInteger(p.n) && p.n > 0 && mark(p) && typeof p.text === "string" && (p.until === undefined || Number.isFinite(p.until)) && Number.isSafeInteger(p.version) && p.version > 0
   && (p.changed === undefined || mark(p.changed)) && (p.ended === undefined || (mark(p.ended) && ["withdrawn", "done"].includes(p.ended.how))) && (p.doubt === undefined || p.doubt === true);
 const FILE_STATE: StateFormat<File | null> = {
@@ -172,7 +176,9 @@ export function openPerson(o: PersonOptions) {
     /** Those that still hold say whom they're for by the names those agents have now: it's the same post, for the same
      *  ones. (An earlier host knows them by nothing else.) nameOf: a conversation's name now. The threads it changed. */
     follow(nameOf: (conversation: string) => string | undefined): PersonPost[] {
-      const l = [...posts.values()].flatMap((p) => { const to = !p.ended && !p.doubt && p.for?.length === p.to.length ? p.for.map((c, i) => nameOf(c) ?? p.to[i]) : p.to; return to.some((h, i) => h !== p.to[i]) ? [{ ...p, to }] : []; });
+      const l = [...posts.values()].flatMap((p) => { const to = !p.ended && !p.doubt && p.for?.length === p.to.length ? p.for.map((c, i) => nameOf(c) ?? p.to[i]) : p.to; const once = { ...p.once };
+        to.forEach((h, i) => { const c = p.for?.[i]; if (c && h !== p.to[i]) once[c] = [...(once[c] ?? []).filter((x) => x !== p.to[i]), p.to[i]].slice(-ONCE); });
+        return to.some((h, i) => h !== p.to[i]) ? [{ ...p, to, once }] : []; });
       if (!l.length || stuck) return [];
       const next = new Map(posts);
       for (const p of l) next.set(p.id, p);

@@ -179,4 +179,25 @@ for (const held of [false, true]) {
   ok(f.mac === mac && f.posts[0].to.join() === "checks,docs-2,relay", "a host from before that comes next finds each by the name it has now", f.posts[0]);
   b = up(); ok(b.person.holds(now1()) && now1().to.join() === "checks,docs-2,relay" && !b.person.trouble(), "…and after another start it stands", b.person.trouble());
 }
+// (…and another has that name: after a restart, where its agent is gone, and for a post in doubt that the person keeps)
+{
+  const D = { device: "phone" }, macKey = new Uint8Array(32).fill(3); let k = 0;
+  const run = (f, old = false) => {
+    const root = join(home, `took-post-${++k}`), dir = join(root, "b"), seqFile = join(root, "s.json"), names = new Map([[id("a"), "tests"], [id("b"), "docs"]]); mkdirSync(dir, { recursive: true });
+    let b; const up = (host = "h1") => { const person = openPerson({ dir, seqFile, macKey, host, place: "here", now }); b = openBoard({ dir, macKey, person, now, agentsNamed: (h) => [...names].flatMap(([c, x]) => (x === h ? [c] : [])), whoseWas: (h) => (old && h === "tests" ? id("a") : undefined), nameOf: (c) => names.get(c) }); b.follow(); }; up();
+    const p = old ? b.person.add({ thread: "t0000000001", title: "T", scope: "host", to: ["tests"], n: 1, text: "Mind the reef." }, D).post : b.personPost({ title: "T", text: "Mind the reef.", to: ["tests"] }, D).post;
+    const r = f({ names, up, follow: () => b.follow(), edit: (...to) => b.personChange(p.id, { to, text: "Mind it." }, D), keep: () => b.personKeep(p.id, D) }), q = b.person.get(p.id);
+    return { r, to: q.to.join(), its: q.for?.join(), text: q.text, doubt: !!q.doubt };
+  };
+  const re = run((w) => { w.names.set(id("a"), "checks"); w.follow(); w.names.set(id("b"), "tests"); w.up(); return w.edit("tests"); });
+  ok(!re.r.ok && /is called @checks/.test(re.r.why) && re.to === "checks" && re.its === id("a") && re.text === "Mind the reef.", "a page from before the rename, and the host has started again since: refused all the same", re);
+  const re2 = run((w) => { w.names.set(id("a"), "checks"); w.follow(); w.up(); return w.edit("tests", "docs"); });
+  ok(re2.r.ok && re2.to === "checks,docs" && re2.its === `${id("a")},${id("b")}`, "…and where no other has the name, it's still its agent's, after that start too", re2);
+  const gone = run((w) => { w.names.delete(id("a")); w.follow(); w.names.set(id("b"), "tests"); return w.edit("tests"); });
+  ok(!gone.r.ok && /is gone\. Withdraw this post/.test(gone.r.why) && gone.its === id("a") && gone.text === "Mind the reef.", "its agent was removed, and another has the name: refused in words, and it isn't that one's", gone);
+  // (the host's folder was copied from elsewhere: it can't vouch for the post)
+  const doubt = (took) => run((w) => { w.names.set(id("a"), "checks"); if (took) w.names.set(id("b"), "tests"); w.up("h2"); return w.keep(); }, true), d1 = doubt(true), d2 = doubt(false);
+  ok(!d1.r.ok && /is called @checks\. Withdraw this post/.test(d1.r.why) && d1.doubt && !d1.its, "a post in doubt from before the update, whose agent's name another has: it can't be kept for that one", d1);
+  ok(d2.r.ok && !d2.doubt && d2.its === id("a") && d2.to === "checks" && d2.r.post.to.join() === "checks", "…and where nobody else has it, it's kept for its own agent, by its new name", d2);
+}
 done();

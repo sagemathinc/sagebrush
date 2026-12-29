@@ -602,17 +602,20 @@ export function openBoard(o: BoardOptions) {
   }
   const none = "this host keeps no posts of the person's";
   /** The conversations a post to these handles is for, whatever they're called later; or why it can't be. */
-  function whose(to: string[], scope: string, had?: PersonPost): R<{ to: string[]; for?: string[] }> {
+  function whose(to: string[], scope: string, had?: PersonPost, keeps = false): R<{ to: string[]; for?: string[] }> {
     if (!o.agentsNamed) return { ok: true, to };
     const l: string[] = [], names: string[] = [];
     for (const h of to) {
-      // (a name that one of those it's for had as the person began to change it is still that one's)
       let c = o.agentsNamed(h, scope);
-      // (…and in a post from before those were written down, the name is still the one's that had it then)
-      const its = had?.for ? had.for.filter((x) => earlier.get(x)?.has(h)) : had?.to.includes(h) ? [o.whoseWas?.(h)].filter((x) => x !== undefined) : [], same = c.length ? [] : its;
-      // (…and where another has that name by now, a list that hasn't the first by its new name may mean either)
-      const first = c.length === 1 && !had?.for?.includes(c[0]) && !its.includes(c[0]) ? its.map((x) => o.nameOf?.(x) ?? h).find((n) => !to.includes(n)) : undefined;
-      if (first) return no(`@${h} is another agent's name now, and the one this post is for is called @${first}. Look at the names again: with @${first} in the list too, the other one can be added`);
+      // (whose that name is in the post, or was since it was made: a page may show it as it was before. In a post from before
+      //  that was written down, it's the one's that had it then)
+      const its = had?.for ? had.for.filter((x, i) => had.to[i] === h || had.once?.[x]?.includes(h)) : had?.to.includes(h) ? [o.whoseWas?.(h)].filter((x) => x !== undefined) : [];
+      const same = c.length ? [] : its.filter((x) => (o.nameOf?.(x) ?? h) !== h);
+      // (…and where another has it by now, it may be either that's meant, but for a list that has the first by its new name)
+      if (its.length && c.length === 1 && !its.includes(c[0]) && !had!.for?.includes(c[0]) && !its.some((x) => { const n = o.nameOf?.(x); return n && n !== h && to.includes(n); })) {
+        const now1 = o.nameOf?.(its[0]);
+        return no(`@${h} is another agent's name now, and the one this post is for ${now1 && now1 !== h ? `is called @${now1}` : now1 ? "is another one of that name" : "is gone"}. ${keeps || !now1 || now1 === h ? "Withdraw this post, and write a new one for the one you mean" : `Look at the names again: with @${now1} in the list too, the other one can be added`}`);
+      }
       if (same.length === 1) c = same;
       if (c.length === 1 && l.includes(c[0])) continue;
       if (c.length !== 1) return no(c.length ? `there are ${c.length} agents called @${h} on this host: post in the group of the one you mean` : `there's no agent @${h}${scope === "host" ? "" : ` in ${called(scope)}`}`);
@@ -655,15 +658,11 @@ export function openBoard(o: BoardOptions) {
     return { ok: true, thread: threads.get(id)!, post: r.post, ...warn };
   }
   const told1 = (id: string) => { for (const f of listeners) { try { f(id); } catch {} } };
-  /** what those that posts are for were called before, since this host started */
-  const earlier = new Map<string, Set<string>>();
   /** Agents may have other names now: the person's posts say the new ones. */
   function follow() {
     if (!o.person || !o.nameOf) return;
-    const was = new Map(o.person.all().map((x) => [x.id, x.to] as const));
     let l: PersonPost[] = [];
     try { l = o.person.follow(o.nameOf); } catch (e) { log(`[board] whom the person's posts are for couldn't be written by their new names: ${(e as Error).message}`); }
-    for (const x of l) x.for!.forEach((c, i) => { const h = was.get(x.id)?.[i]; if (h && h !== x.to[i]) earlier.set(c, (earlier.get(c) ?? new Set()).add(h)); });
     for (const t of new Set(l.map((x) => x.thread))) told1(t);
   }
   function personChange(id: string, what: { text?: string; to?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost; warn?: string }> {
@@ -678,7 +677,7 @@ export function openBoard(o: BoardOptions) {
     return { ...r, ...said(text !== what.text) };
   }
   /** `again`: one marked as ended holds again (else its end stays, and is vouched for). */
-  function personKeep(id: string, by: Device, again = false): R<{ post: PersonPost }> { if (o.person?.get(id)?.scope === "global") return no(PAGE_ONLY); const x = o.person?.get(id), them = x?.doubt && x.to.length && !x.for ? whose(x.to, x.scope) : undefined; if (them && !them.ok) return them; const r = o.person ? o.person.keep(id, by, again, them?.for) : no(none); if (r.ok) told1(r.post.thread); return r; }
+  function personKeep(id: string, by: Device, again = false): R<{ post: PersonPost }> { if (o.person?.get(id)?.scope === "global") return no(PAGE_ONLY); const x = o.person?.get(id), them = x?.doubt && x.to.length && !x.for ? whose(x.to, x.scope, x, true) : undefined; if (them && !them.ok) return them; const r = o.person ? o.person.keep(id, by, again, them?.for) : no(none); if (!r.ok) return r; follow(); told1(r.post.thread); return { ...r, post: o.person!.get(id) ?? r.post }; }
   function personWithdraw(id: string, by: Device): R<{ post: PersonPost }> {
     const x = o.person?.get(id);
     if (!x) return no("there's no such post of yours");
