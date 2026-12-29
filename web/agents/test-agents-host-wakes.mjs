@@ -92,7 +92,7 @@ try {
   ok(await seen(`${box}.value === "700"`), "HK-other: what another browser set is shown", await P.ev(`${box}.value`));
   await type("1234"); await verb("sensor.budget", { daily: 800 }); await verb("sensor.pause", { paused: true }); await reopen();
   ok(await seen(`${W}.querySelector("input[type=checkbox]").checked`) && (await P.ev(`${box}.value`)) === "1234", "HK-typing: but never over a number being typed", await P.ev(`${box}.value`));
-  await enter("Escape", 27); await seen(`${box}.value === "800"`);
+  await P.ev(`(${box}.focus(), true)`); await enter("Escape", 27); await seen(`${box}.value === "800"`);
   await P.ev(`(${W}.querySelector("input[type=checkbox]").click(), true)`);
   ok(await seen(`!${W}.querySelector("input[type=checkbox]").checked && !${W}.querySelector("input[type=checkbox]").disabled`) && (await verb("sensor.list")).paused === false, "HK-pause: all wake-ups paused, and on again");
 
@@ -125,6 +125,12 @@ try {
   ok(await P.ev(`!!${S} && ${find}.value === "" && !${S}.classList.contains("finding")`), "HK-find-escape: the first Escape leaves the search, not the window");
   for (const [w, h, where] of [[390, 844, "phone"]]) { await size(w, h, true); await P.send("Input.insertText", { text: "wakes" }); ok(await P.ev(`${S}.scrollWidth <= ${S}.clientWidth && ${S}.getBoundingClientRect().bottom <= innerHeight`), `HK-find-fits: ${where}`); await shot(`${where}-find`); await size(1280, 900); }
   await P.ev(`(${S}.close(), true)`);
+  await open(); await seen(`${box}?.value === "800"`);
+  // (signed out while Settings names the computer)
+  await P.ev(`(${D}.close(), true)`); await settings("");
+  const named = await P.ev(`/lab box/.test(${S}.innerText)`);
+  await P.ev(`(dispatchEvent(new CustomEvent("sb-hosts-forgotten", { detail: "signed out" })), true)`);
+  ok(named && await seen(`!${S}`), "HK-signed-out: a sign-out closes Settings that names a computer", named);
   await open(); await seen(`${box}?.value === "800"`);
 
   // ---- an answer from before a change

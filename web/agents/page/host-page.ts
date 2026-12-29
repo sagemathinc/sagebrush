@@ -70,7 +70,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   let unwatch: (() => void) | undefined;
   const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
-    el("dl", {}, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el, el("dt", { textContent: "Its agents" }), may.el, el("dt", { textContent: "Wakes a day" }), wakes.el), paired.note,
+    el("dl", {}, el("dt", { textContent: "Wakes a day" }), wakes.el, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el, el("dt", { textContent: "Its agents" }), may.el), paired.note,
     el("div", { className: "row" }, button("Forget this host", () => h.forget(d))), down);
 
   // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)

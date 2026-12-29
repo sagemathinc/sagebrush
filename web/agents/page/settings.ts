@@ -19,12 +19,15 @@ const load = () => (loading ??= (import(new URL("./settings.js", import.meta.url
 const hasHosts = () => { try { return (JSON.parse(localStorage.getItem(HOSTS_KEY) ?? "[]") as unknown[]).length > 0; } catch { return false; } };
 
 let asked = 0;
+/** whether the window that is open names any of them */
+let named = false;
 export async function openSettings(returnTo: () => HTMLElement | null) {
   document.body.classList.remove("nav-open");
   const mine = ++asked, m = mod ?? (await load());
   // (pressed again while it was on its way: opened once)
   if (mine !== asked || open?.open) return;
   if (!m) { toast("Settings couldn't be loaded. Check your connection, then try again.", 5000); return; }
+  named = !hostsHidden() && hostRecords().length > 0;
   open = m.openSettings({
     theme: { now: theme, set: setTheme, on: onTheme },
     terminal: hasHosts() ? { now: termLook, set: setTermLook, on: (f) => { onTermLook.add(f); return () => void onTermLook.delete(f); } } : null,
@@ -40,7 +43,7 @@ export function mountSettings() {
   if (!b || !uiNext()) return;
   b.onclick = () => void openSettings(() => b);
   // (signed out, here or in another tab: the names of an account's computers go)
-  addEventListener(HOSTS_FORGOTTEN, () => { asked++; open?.close(); });
+  addEventListener(HOSTS_FORGOTTEN, () => { asked++; if (named) open?.close(); });
   const draw = () => { b.hidden = !!signedInHere(); };
   draw();
   addEventListener(SIGNED_IN_EVENT, draw);
