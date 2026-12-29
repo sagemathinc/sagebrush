@@ -156,13 +156,11 @@ ok(written("// a\u2028b\u2029").filter((x) => x.hidden).length === 2 && written(
 }
 
 { // what is behind "more"
-  const DAY = 86_400_000, now = 100 * DAY, t = (key, on, at) => ({ key, on, at }), keys = (l, but) => { const f = foldOf(l, but, now); return `${f.rest.map((x) => x.key).join()} ${f.idle}`; };
-  const idle = [t("a", false, now - 2 * DAY), t("b", false, now - 3 * DAY), t("c", true, now - 9 * DAY), t("d", false, now - 1000), t("e", false, undefined)];
-  ok(keys(idle) === "a,b true", "idle since they were opened more than a day ago: folded; what runs, what is newer or of no known age isn't", keys(idle));
-  ok(keys(idle, "a") === " false" && keys(idle.slice(1)) === " false", "not the one the person is asked about, nor a single one", [keys(idle, "a"), keys(idle.slice(1))]);
-  const open = Array.from({ length: 7 }, (_, i) => t(`o${i}`)); ok(keys(open) === "o5,o6 false" && keys(open.slice(1)) === " false" && keys([...open, ...idle]) === "o5,o6,a,b false", "only open: all but five, once there are more than six", keys(open));
+  const t = (key, on) => ({ key, on }), keys = (l) => foldOf(l).map((x) => x.key).join(), used = [t("a", false), t("b", true), t("c", false)];
+  const open = Array.from({ length: 7 }, (_, i) => t(`o${i}`)); ok(keys(open) === "o5,o6" && keys(open.slice(1)) === "" && keys([...open, ...used]) === "o5,o6", "only open: all but five, once there are more than six; never what runs, or has", keys(open));
   const job = (title, command) => says({ title, command });
   ok(job("dev server", "node serve.js") && !job("cd . && sleep 300", "cd . &&  sleep 300") && !job("make -j8 all the thi…", "make -j8 all the things\nmake check") && job("make", "echo make"), "a job's name says something if it isn't the start of its command");
+  ok(!job("echo '⚙  running'; sleep 30", "echo '⚙️ running'; sleep 30") && !job("echo '⚠  runni…", "echo '⚠️ running'; sleep 30") && job("⚙  server", "echo '⚙️ running'"), "…also where the command has characters that don't show, a space each in the name its computer gives it");
 }
 
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);

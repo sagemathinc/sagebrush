@@ -571,7 +571,7 @@ try {
     const lines = document.createRange(); lines.selectNodeContents(b); return { grew: b.getBoundingClientRect().height - one, lines: lines.getClientRects().length, cut: [t, s].filter((x) => x.scrollWidth > x.clientWidth + 1).length, under: s.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 1 }; })()`);
   ok("A-jobs-long", longRow.grew < 1 && longRow.lines === 1 && !longRow.cut && longRow.under, "a long name and what it last said show whole, and End stays one word beside them", longRow);
   // (two whose agent gave no name: one line, which opens; those with a name stay as they are)
-  const nameless = []; for (const n of [1, 2]) nameless.push(/j[0-9a-f]{8}/.exec((await H.tools.call(idle.id, "job", { command: `cd . &&  sleep 30${n}` })).text)[0]);
+  const nameless = []; for (const c of ["cd . &&  sleep 301", "echo '⚙️ running'; sleep 302"]) nameless.push(/j[0-9a-f]{8}/.exec((await H.tools.call(idle.id, "job", { command: c })).text)[0]);
   const rows = () => ev(`document.querySelectorAll("dialog.win [data-job]").length`);
   ok("A-jobs-fold", await has(D, /2 more, without a name or quiet for hours/) && (await rows()) === 2, "those whose name says nothing are one line", await body());
   await shot("jobs-fold"); await press("more jobs");

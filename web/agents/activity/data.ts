@@ -5,6 +5,7 @@
 // browser. A computer says only that something changed (sensor.changed): its lists are then asked for again.
 import type { HostLink } from "../page/host-live";
 import { asker, type Computers, NO_METHOD } from "../window/computers";
+import { HIDDEN } from "../window/window";
 import type { Schedule } from "../../../host/src/sensors/schedule";
 import type { HeldWakes as Held } from "../../../host/src/watches/held";
 
@@ -134,19 +135,15 @@ export function wakeWords(i: Item, on: string): string {
   if (i.kind === "pr" || i.kind === "repo") return `When something happens on ${i.what}`;
   return cap(whatOf(i));
 }
-/** how many that are only open are shown of one kind; opened longer ago than this, and idle, isn't */
-const FEW = 5, LONG = 86_400_000;
-/** Which of one kind of open things are behind "more": of many that are only open all but a few, and those idle since they
- *  were opened more than a day ago, if there are two or more (`but`: not the one the person is being asked about). `idle`:
- *  they are only such ones. */
-export function foldOf<T extends { key: string; on?: boolean; at?: number }>(l: T[], but = "", now = Date.now()): { rest: T[]; idle: boolean } {
-  const open = l.filter((t) => t.on === undefined), more = open.length > FEW + 1 ? open.slice(FEW) : [];
-  const old = l.filter((t) => t.on === false && !!t.at && now - t.at > LONG && t.key !== but), idle = old.length > 1 ? old : [];
-  return { rest: [...more, ...idle], idle: !more.length && idle.length > 0 };
-}
+/** how many that are only open are shown of one kind */
+const FEW = 5;
+/** Which of one kind of open things are behind "more": of many that are only open, all but a few. */
+export function foldOf<T extends { on?: boolean }>(l: T[]): T[] { const open = l.filter((t) => t.on === undefined); return open.length > FEW + 1 ? open.slice(FEW) : []; }
 /** Whether a job's name says something to a person: one its agent gave it, not the start of its command (which is what a job
  *  without a name is called by its computer). */
-export const says = (j: Job) => !j.command.replace(/\s+/g, " ").trim().startsWith(j.title.replace(/…$/, "").replace(/\s+/g, " ").trim());
+export const says = (j: Job) => !bare(j.command).startsWith(bare(j.title.replace(/…$/, "")));
+// (its computer's name for it has a space for each character that doesn't show, as in ⚙️: compared without any of those)
+const bare = (s: string) => s.replace(HIDDEN, "").replace(/\s+/g, "");
 /** How long a job has run, and the last line it printed; that it's been quiet for hours, said. */
 export function jobWords(j: Job, now = Date.now()): string {
   const for_ = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); return m < 1 ? "less than a minute" : m < 120 ? `${m} min` : `${Math.round(m / 60)} hours`; };
