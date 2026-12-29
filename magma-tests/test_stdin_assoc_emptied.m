@@ -1,0 +1,43 @@
+// An array whose indexes were all removed keeps its universe,
+// whatever they were.
+F := GF(5); k := <F!0,F!0>;
+A := AssociativeArray(); A[k] := 1; Remove(~A,k);
+A[<1,2>] := 8; A[<6,2>] := 9; A[<1,2>], #Keys(A);
+A := AssociativeArray(); A[{F!1}] := 1; Remove(~A,{F!1});
+A[{1}] := 8; A[{6}] := 9; A[{1}], #Keys(A);
+A := AssociativeArray(); A[<1,2>] := 5; Remove(~A,<1,2>);
+A;
+Universe(A);
+A["x"] := 1;
+A[<1,2,3>] := 1;
+IsDefined(A,<1,2>);
+A[<1/2,3>] := 1; Universe(A);
+A[<1,2>] := 3; A[<1,2>];
+V := VectorSpace(Rationals(),2);
+A := AssociativeArray(); A[V![0,0]] := 1;
+Remove(~A,V![0,0]); A[[1,2]] := 8;
+[Type(x) : x in Keys(A)];
+A["x"] := 1;
+A := AssociativeArray(); A[true] := 1; Remove(~A,true);
+A["x"] := 2;
+A[1] := 2;
+A[false] := 3; A[false], #Keys(A);
+A := AssociativeArray(); A[{1,2}] := 1; Remove(~A,{1,2});
+A["x"] := 2;
+A[{3}] := 4; A[{1/2}] := 5; A[{3}];
+A := AssociativeArray(); A[[1,2]] := 1; Remove(~A,[1,2]);
+A["x"] := 2;
+A[[3]] := 4; A[[1/2]] := 5; A[[3]];
+E := EllipticCurve([0,1]); D := EllipticCurve([0,2]);
+A := AssociativeArray(); A[E] := 1; A[1] := 1;
+Remove(~A,E); A["x"] := 1;
+A[1] := 1;
+A[D] := 4; A[D]; IsDefined(A,E);
+// The value of a curve can be replaced, also a part of it.
+A := AssociativeArray(); A[E] := [1]; B := A;
+A[E][1] := 2; A[E][1], B[E][1], A cmpeq B;
+A[E] := 5; A[E], #A;
+A := AssociativeArray(); A[1] := 2; A[E] := 3;
+A := AssociativeArray(); A[<1,2>] := 5; B := A;
+Remove(~A,<1,2>); C := A; C[<3,4>] := 1;
+B[<1,2>], C[<3,4>], #Keys(A);

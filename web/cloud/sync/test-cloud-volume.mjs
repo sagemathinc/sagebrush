@@ -1393,19 +1393,20 @@ try {
       // (each read of a snapshot counted, and none answered past \`stop\`)
       let n = 0, stop = Infinity;
       const counted = new Proxy(base, { get: (t, k) => (k === "read" ? (vid, kind, ...x) => { if (kind === "snapshots" && ++n > stop) throw new Error("closed (test)"); return t.read(vid, kind, ...x); } : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
-      const kept = new Map(), past = { get: async (id) => kept.get(id) ?? null, put: (id, b) => void kept.set(id, b), only() {} }, store = memStore(), gone = [];
+      const kept = new Map(), past = { get: async (id) => kept.get(id) ?? null, put: (id, b) => void kept.set(id, b), only: (ids) => { for (const id of [...kept.keys()]) if (!ids.includes(id)) kept.delete(id); } }, store = memStore(), gone = [];
       store.m = new Map(); store.get = (k) => store.m.get(k) ?? null; store.set = (k, v) => void store.m.set(k, v);
       EARLIER.ms = 0;
       fb.put("x.txt", "version 103"); fb.put("other.txt", "b's");
       stop = 20;
       const s1 = await (await open(fb, counted, "dev-b", { past, store, hooks: { beforeCommit: async () => void gone.push(fb.text("x.txt")) } })).sync(), first = n;
       ok(gone.length === 1 && gone[0] === "version 103" && s1.state === "error" && (await a.sync()).state === "idle" && fa.text("other.txt") === "b's" && fb.text("x.txt") === "version 103" && fb.files.size === 2, "looking for an earlier version, a while at a time: the other files go up meanwhile, and closed in the middle nothing has changed", { gone, s1, first });
-      const before = looked; looked = []; n = 0; stop = Infinity;
+      const before = looked, held = kept.size; looked = []; n = 0; stop = Infinity;
       const b2 = await open(fb, counted, "dev-b", { past, store }), s2 = await b2.sync();
       ok(s2.state === "idle" && fb.text("x.txt") === "version 139" && [...fb.files.keys()].sort().join() === "other.txt,x.txt" && !s2.name_taken?.length && n <= 40 - 20 + 6, "…opened again, it goes on from there: the volume's, and no copy", { s2, n, files: [...fb.files.keys()] });
       const twice = looked.filter((x) => before.includes(x));
       ok(before.length >= 15 && looked.length >= 15 && twice.length === 0, "…and looks into no version again that it had looked into before", { before: before.length, since: looked.length, twice });
       ok(![...store.m.keys()].some((k) => k.endsWith(":sought") && store.m.get(k)), "…and nothing is kept of the look back once it is known", [...store.m.keys()]);
+      ok(held >= 15 && kept.size === 0, "…nor of the snapshots read for it, which were kept while it went on", { held, now: kept.size });
       // (no such version: both are kept)
       const fc = memFiles(); fc.put("x.txt", "never there"); fc.put("other.txt", "b's");
       const s3 = await (await open(fc, base, "dev-c")).sync(), copy = [...fc.files.keys()].find((p) => p.startsWith("x (conflict"));
