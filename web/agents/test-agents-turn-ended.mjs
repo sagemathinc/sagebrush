@@ -166,6 +166,19 @@ await rig("agents-turn-ended", async (K) => {
   }
   await P.ev('(document.getElementById("te-size")?.remove(), true)');
 
+  // ---- the reset is the program's time, even if it's too far off to schedule another try
+  const capped = K.chat(H1, "Next allowance");
+  H1.chats.times.waits = [3600000];
+  await say(H1, capped, "limit weeks");
+  await P.until(`!!${row(capped)}`); await shown(capped);
+  const reset = H1.chats.o.freeAt(H1.chats.get(capped).meta);
+  const date = await P.ev(`new Date(${reset}).toLocaleDateString("en-US", { month: "short", day: "numeric" })`);
+  ok(reset > Date.now() + 20 * 86400000 && await seen(`${turn}.includes("The limit resets on " + ${js(date)} + " at ") && !${turn}.includes("goes on by itself")`, 3000),
+    "TE-limit-far: a reset three weeks away, with its date and time but no promised retry", await P.ev(turn));
+  await say(H1, capped, "limit unknown");
+  ok(await seen(`${turn}.includes("The reset time is unknown.")`, 3000), "TE-limit-unknown: no time reported for this turn", await P.ev(turn));
+  ok(await P.ev(`document.querySelector("#log").innerText.includes("The limit resets on " + ${js(date)})`), "the earlier turn keeps its own reset time");
+
   // ---- its host offline: nothing can be done about it now, so its mark asks for nothing
   H2.chats.times.waits = []; await say(H2, far, "do:odd The last"); await seen(`${mark(far)} === "Stopped: an error"`); const colour = `getComputedStyle(${row(far)}.querySelector(".tstop")).backgroundColor`, was = await P.ev(colour);
   const group = `document.querySelector('#threads .thost[data-key="host:${H2.transport.keys.id}"]')`;

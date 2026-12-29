@@ -193,7 +193,9 @@ async function handle(x) {
   if (/^\[A message from @[^\]]*\]\n> slow/.test(text)) await sleep(1500);
   const rest = text.replace(/^slow(er)?\s*/, "");
   if (rest.startsWith("limit")) {
-    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt: rest.startsWith("limit known") ? Math.floor(Date.now() / 1000) + 3600 : rest.startsWith("limit unknown") ? undefined : 1800000000 } });
+    const now = Math.floor(Date.now() / 1000);
+    const resetsAt = rest.startsWith("limit weeks") ? now + 21 * 86400 : rest.startsWith("limit known") ? now + 3600 : rest.startsWith("limit unknown") ? undefined : 1800000000;
+    out({ type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "five_hour", resetsAt } });
     result({ type: "result", subtype: "error", is_error: true, result: "usage limit reached" });
     return;
   }

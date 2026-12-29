@@ -276,7 +276,13 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
   const why = end && end.kind !== "unknown" ? `Stopped: ${END_ROW[end.kind]}.` : "";
   const when = later && end?.paused ? "The next try is paused with wake-ups." : later ? `It goes on by itself ${againAt(end!.again!)}.` : "";
-  const goesOnLine = why || when ? `<div class="status">${esc([why, when].filter(Boolean).join(" "))}</div>` : "";
+  // The reset is when this subscription has room again, even if the host won't retry or will use another.
+  const at = turn.limitReset;
+  const reset = typeof at === "number" && at > 0 && at < 8e15 ? new Date(at) : null;
+  const limit = at === undefined && end?.kind !== "limit" ? "" : reset
+    ? `The limit resets on ${reset.toLocaleDateString("en-US", { month: "short", day: "numeric" })} at ${reset.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`
+    : "The reset time is unknown.";
+  const goesOnLine = why || limit || when ? `<div class="status">${esc([why, limit, when].filter(Boolean).join(" "))}</div>` : "";
   // (its credit is used up: the page of OpenRouter's that helps, whether or not this turn can be tried again)
   const help = h.next && turn.error ? creditLinks(creditHelp(turn.error)) : "";
   const resume = rt?.goOn ?? goOn;

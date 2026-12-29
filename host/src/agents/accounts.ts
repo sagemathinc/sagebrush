@@ -285,6 +285,13 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     report(agent: AgentKind, id: string, info: unknown) {
       for (const x of together(agent, id)) saving(`${agent}/${x}`, () => poolOf(agent).report(x, info));
     },
+    /** The program's reset for the subscription this turn used. A different subscription may have room sooner. */
+    limitReset(meta: ChatMeta): number | undefined {
+      const k = meta.agent as AgentKind, id = current.get(key(meta));
+      if (!id || !AGENT_KINDS.includes(k)) return;
+      const pool = poolOf(k), member = pool.members.find((m) => m.id === id);
+      return member && pool.resetAt(member);
+    },
     /** Its turn ended limited by that subscription: marked limited, unless the program already said until when. */
     limited(meta: ChatMeta) {
       const id = current.get(key(meta));
