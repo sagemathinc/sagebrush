@@ -607,6 +607,35 @@ try {
       ok([s.outs, file].every((x) => J(x) === J(OLD)), `${what}, where Python can't start: each keeps its output, in the file too: ${J([s, file])}`);
     }));
   }
+  // (a change of a file that the person says no to, by the button or by closing the question, the error caught or not, the
+  // next cell without code or with: nothing after the cell that asked is run, and each keeps its output, in the file too)
+  for (const reactive of [true, false]) for (const [how, caught, third] of [["Don't allow", false, ""], ["Escape", true, "print(33)"], ["Escape", false, ""], ["Don't allow", true, "print(33)"]]) {
+    const what = `Run all, ${reactive ? "reactive" : "not reactive"}, a file question answered by ${how}${caught ? ", the error caught" : ""}${third ? "" : ", a blank cell next"}`;
+    rows.push(row(what, [], async (p, ctx) => {
+      const write = "open('out.csv', 'w').close()";
+      await several(p, ctx, reactive, ["print(11)", `print('began')\n${caught ? `try: ${write}\nexcept PermissionError: print('caught')` : write}`, third, "print(44)"]);
+      await until(p, (s) => s.ready, 60000);
+      await p.evaluate(() => { window.__said = new Set(); new MutationObserver(() => window.__said.add(document.querySelector("#status").textContent)).observe(document.querySelector("#status"), { childList: true, characterData: true, subtree: true }); void window.sagebrush.notebook.runAll(); });
+      await p.waitForSelector("#filesbar[open]", { timeout: 60000 });
+      await wait(1000);
+      const mid = await all(p);
+      if (how === "Escape") await p.keyboard.press("Escape"); else await p.click("#fbdeny");
+      await wait(300);
+      await allDone(p);
+      await wait(1000);
+      const s = await all(p), can = await shares(p), said = await p.evaluate(() => [[...document.querySelectorAll(".cell .time")].at(-1).title, [...window.__said].some((t) => /^Not allowed: .*out\.csv.* stays as it is, and nothing after this cell is run$/.test(t)), !!document.querySelector("#filesbar[open]")]);
+      const kept = (x) => J(x.slice(2)) === J(["OLD-2", "OLD-3"]), file = await reopened(p, 4);
+      ok(mid.outs[0] === "11" && kept(mid.outs) && s.outs[0] === "11" && /^began/.test(s.outs[1]) && (caught ? /caught$/ : /PermissionError/).test(s.outs[1]) && kept(s.outs) && kept(file) && file[1].startsWith("began"), `${what}: the later cells keep their output, in the file too: ${J([mid.outs, s.outs, file])}`);
+      ok(s.times[3] === "not run" && /the change to .*out\.csv.* wasn't allowed/.test(said[0]) && (said[1] || !can) && !said[2], "...and it is said, once and beside the cell: " + J([s.times, said]));
+      await until(p, (s) => s.ready, 60000);
+      await press(p);
+      await p.waitForSelector("#filesbar[open]", { timeout: 20000 }).then(async () => { await wait(1000); await p.click("#fbdeny"); }, () => {});
+      await wait(300);
+      const n = await p.evaluate(() => { const n = window.sagebrush.notebook; return n.run(n.cells()[3]).then(() => 1); });
+      const again = await allDone(p, 60000);
+      ok(n === 1 && again.outs[3] === "44", "...and the last one pressed by itself runs: " + J(again.outs));
+    }));
+  }
   rows.push(row("a stop before the start", [], async (p, ctx) => {
     await several(p, ctx, true);
     await ctx.route(RUNNER, async (route) => { await wait(20000); await route.abort().catch(() => {}); });

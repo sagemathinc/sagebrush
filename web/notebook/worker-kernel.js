@@ -866,12 +866,14 @@ export class WorkerKernel {
   /** The answer to a worker's {fsAsk, buffer} (web/worker.ts: a change it waits on): `policy` ({epoch, state, trees})
    * allows it, null doesn't. A plain worker's buffer is here: the epoch stored in this page's word FIRST, then the
    * answer written, and only for the current worker; a runner's or the engine's buffer is with its holder, which does
-   * the same on {runnerAsk} (web/runner/index.html, app/engine/serve.mjs). Answered once per request. */
-  answerAsk(m, w, policy) {
+   * the same on {runnerAsk} (web/runner/index.html, app/engine/serve.mjs). Answered once per request. `declined`, where it
+   * is the person who said no: why nothing after this run is run (endRuns), before its code goes on, caught or not. */
+  answerAsk(m, w, policy, declined = null) {
     const key = m?.fsAsk?.key, e = typeof key === "string" ? this.asks.get(key) : undefined;
     if (!e || e.m !== m || e.w !== w) return;
     const live = this.askLive(m);
     this.asks.delete(key);
+    if (live && !policy && declined !== null) this.endRuns(declined);
     this.answerRaw(m, w, live ? policy : null);
   }
   /** Whether `m`, an {fsAsk} this kernel admitted, is still a request of the run in flight in the current worker: not
