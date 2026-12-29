@@ -7,9 +7,8 @@ import { answerPresence, endPresence, gatherPresence, type KernelEnd, type Proc 
 import { locations } from "../../workspace/locations";
 import type { Thing } from "../activity/view";
 import type { Answer } from "../window/computers";
-import { leaveBoard } from "./board";
 import { toast } from "./dom";
-import { FILES, fileMode, goHome, showChat } from "./home";
+import { fileMode, FILES, goHome, leavePlaces, showChat } from "./home";
 import { openHostShell, openHostTerminal } from "./host-term";
 import { hooks } from "./hooks";
 import { ourHosts } from "./host-live";
@@ -62,7 +61,7 @@ export function openThings(o: { call: Call; changed: () => void }) {
   /** A tab beside a chat, or in Files: shown. */
   async function showTab(thread: string, id: string) {
     // (the board gone from over it, as for a chat)
-    leaveBoard(thread === FILES.id ? fileMode : thread === state.current && !fileMode);
+    leavePlaces(thread === FILES.id ? fileMode : thread === state.current && !fileMode);
     if (thread === FILES.id) return void goHome(true, id);
     if (hostAgents?.about(thread)) hostAgents.open(thread); else await showChat(thread);
     // (shown once its chat is: one that was left asks first)

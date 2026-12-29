@@ -60,6 +60,10 @@ export type FrameTurn = { interrupt(): void; answer(): void; /** false: it can't
  *  head or colours of its own; an older one refuses it, and looks as it always has. */
 export type FrameLook = { light: boolean; /** xterm's names for them, each #rrggbb */ colors: Record<string, string> };
 
+/** Linux's memory there, in MiB: the sizes offered; what the Linux that runs was asked for (0: a size for the device) and
+ *  has (null: none runs yet). */
+export type FrameMemory = { sizes: number[]; asked: number; runs: number | null };
+
 type PortLike = { postMessage(m: unknown): void; onmessage: ((e: { data: unknown; ports?: readonly unknown[] }) => void) | null; close?(): void };
 type ChannelLike = { port1: PortLike; port2: unknown };
 type WindowLike = { postMessage(m: unknown, targetOrigin: string, transfer?: unknown[]): void };
@@ -79,6 +83,10 @@ export interface FrameHostOptions {
   grant(): ToolGrant;
   /** the look for its terminal, if the page has one for it */
   look?(): FrameLook | null;
+  /** the memory the person chose for Linux, in MiB (0: a size for the device); an older frame refuses it */
+  memory?(): number;
+  /** what the frame says of it (an older one never does) */
+  sized?(m: FrameMemory): void;
   /** it draws itself so now */
   dressed?(): void;
   /** a checked call's answer (never throws for a refusal: an isError result) */
@@ -95,6 +103,8 @@ export interface FrameHostOptions {
   /** the site says to the frame that it can't be used now: another account is signed in, this one may not, nobody is
    *  (said before its turns end, so nothing that waits is sent there; `text`: in words) */
   off?(why: "other" | "off" | "out", text: string): void;
+  /** Linux is there, and what is made in it is kept in this browser; or (false) it goes with the page */
+  lasts?(on: boolean): void;
   /** the frame went away with turns running (they are ended) */
   lost?(): void;
   /** a message the frame refused (this page sent something it didn't take) */
@@ -125,6 +135,15 @@ export interface FrameHost {
   regrant(): void;
   /** send the look again (it changed) */
   relook(): void;
+  /** send the memory chosen again (it changed): it's for the next start */
+  resize(): void;
+  /** Linux there written to its disk and ended, for another tab to have it: true once the frame says so. False: it couldn't
+   *  be written, or the frame didn't say (an older one doesn't know this), and nothing was given up. */
+  leave(): Promise<boolean>;
+  /** closed, as `close`: at once nothing goes there and nothing it says or asks is heard. But its Linux may write its disk
+   *  and end first: the answer comes then, or after END_MS, and only then is the frame to be taken away (that ends its Linux
+   *  whatever it does). False: it hasn't said that its disk is written */
+  end(why?: string): Promise<boolean>;
   /** whether the frame took the port */
   connected(): boolean;
   /** the chats with a turn running in the frame now */
@@ -195,6 +214,7 @@ const refusal = (text: string): ToolResult => ({ content: [{ type: "text", text 
 export const MAX_FILE_PART = 4 << 20;
 /** Operations asked and not yet answered, at most (Linux itself asks far fewer at once). */
 export const MAX_FILE_OPS = 512;
+const okMiB = (n: unknown): n is number => int(n) && n >= 1 && n <= 65536;
 const okPath = (p: unknown): p is string => str(p, 4096) && !p.includes("\0") && (p === CLOUD_ROOT || (p.startsWith(`${CLOUD_ROOT}/`) && p.slice(1).split("/").every((x) => x !== "" && x !== "." && x !== "..")));
 const okHandle = (h: unknown): h is number => int(h) && h > 0;
 const okPos = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
@@ -229,8 +249,15 @@ const IN: Record<string, (v: any) => boolean> = {
   mount: (c) => keysAre(c, ["can"]) && c.can === true,
   file: okFile,
   refused: (r) => keysAre(r, ["why"]) && str(r.why, 200),
+  memory: (m) => keysAre(m, ["sizes", "asked", "runs"]) && Array.isArray(m.sizes) && m.sizes.length >= 1 && m.sizes.length <= 8 && (m.sizes as unknown[]).every(okMiB) && (m.asked === 0 || okMiB(m.asked)) && (m.runs === null || okMiB(m.runs)),
   dressed: (d) => keysAre(d, []),
+  lasts: (l) => keysAre(l, ["on"]) && typeof l.on === "boolean",
+  left: (l) => keysAre(l, ["ok"]) && typeof l.ok === "boolean",
 };
+/** How long the frame may take to write its disk, twice, and end Linux. */
+const LEAVE_MS = 45_000;
+/** How long the page keeps a frame it has closed, out of sight, for its Linux to write its disk and end. */
+export const END_MS = 10_000;
 
 /** Host the frame: wait for its hello, hand it a port, and serve it under the grant. */
 export function hostFrame(o: FrameHostOptions): FrameHost {
@@ -253,6 +280,10 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   const atReady = new Set<() => void>();
   // (whether the frame on this port can mount /cloud, whether it was told to, and its operations not yet answered)
   let canCloud = false, cloudOn = false, asked = 0;
+  /** the file operations asked on this port and not answered yet */
+  const onWay = new Set<number>();
+  /** those who asked it to leave, till it says */
+  let leaving: ((ok: boolean) => void) | null = null;
   let portGen = 0;
   const turns = new Map<number, Running>();
   /** a turn with the page's own text after its prompt: takes that away, if it may no longer go */
@@ -267,6 +298,7 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
   }
   const stop = (id: number) => { port?.postMessage({ interrupt: { turn: id } }); };
   const relook = () => { const l = o.look?.(); if (port && l) port.postMessage({ look: { light: l.light, colors: { ...l.colors } } }); };
+  const resize = () => { const mib = o.memory?.(); if (port && mib !== undefined) port.postMessage({ memory: { mib } }); };
   const drop = (why: string) => { o.dropped?.(why); if (port) port.postMessage({ refused: { why } }); };
   /** The frame took this turn's prompt: said once. */
   const took = (t: Running) => { const f = t.accepted; t.accepted = undefined; f?.(t.more === true); };
@@ -318,12 +350,13 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     port = ch.port1;
     portGen++;
     takes = readied = tells = held = canCloud = false;
-    asked = 0;
+    asked = 0; onWay.clear();
     // (turns asked for before any port: sent now, on this one; one waiting for its pictures, when it is sent)
     for (const t of turns.values()) if (!t.gen && !t.held) t.gen = portGen;
     tellGrant(port);
     // (before what was asked for: it's drawn so from the start)
     relook();
+    if (o.memory?.()) resize();
     release();
   };
   o.win.addEventListener("message", onHello);
@@ -352,12 +385,12 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     const who = atWork();
     if (!who.length) return answer(over);
     if (asked >= MAX_FILE_OPS) return answer(no("EBUSY", "too many operations at once"));
-    asked++;
+    asked++; onWay.add(f.id);
     let r: FileAnswer;
     try { r = await o.cloud.op({ op: f.op, args: f.args, ...(f.body ? { body: f.body } : {}) }, who); }
     catch (e) { r = no("EIO", String((e as Error)?.message ?? e)); }
     if (port !== from) return;
-    asked--;
+    asked--; onWay.delete(f.id);
     answer(atWork().length ? r : over);
   }
   function onPort(e: { data: unknown; ports?: readonly unknown[] }, from: PortLike) {
@@ -374,7 +407,10 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
       case "status": return o.status?.({ text: v.text, frac: v.frac, short: v.short });
       case "show": return o.show?.(v.on);
       case "catalog": return o.catalog?.(v.codex.map((x: CodexModel) => ({ slug: x.slug, name: x.name, efforts: [...x.efforts], isDefault: x.isDefault, defaultEffort: x.defaultEffort })));
+      case "memory": return o.sized?.({ sizes: [...v.sizes], asked: v.asked, runs: v.runs });
       case "dressed": return o.dressed?.();
+      case "lasts": return o.lasts?.(v.on);
+      case "left": return leaving?.(v.ok);
       case "refused": return o.refused?.(v.why);
       case "steerable": { const t = turns.get(v.turn); if (t) { t.steerable = v.on; if (v.on) took(t); } return; }
       case "call": return void onCall(v, from);
@@ -463,9 +499,44 @@ export function hostFrame(o: FrameHostOptions): FrameHost {
     terminal() { send({ terminal: {} }); },
     release,
     relook,
+    resize,
+    leave() {
+      // (nothing of its has begun)
+      if (!port || leaving) return Promise.resolve(!leaving);
+      const from = port;
+      return new Promise<boolean>((r) => {
+        const end = (ok: boolean) => { clearTimeout(t); leaving = null; r(ok && port === from); };
+        const t = setTimeout(() => end(false), LEAVE_MS);
+        leaving = end;
+        from.postMessage({ leave: {} });
+      });
+    },
     regrant() { if (port) tellGrant(port); },
     connected: () => !!port,
     running: () => [...turns.values()].filter((t) => !t.stopping).map((t) => t.chat),
-    close(why = "Linux in this tab was closed.") { o.win.removeEventListener("message", onHello); endAll(why); try { port?.close?.(); } catch {} port = null; },
+    end(why) {
+      const from = port;
+      // (its agents stop now, not as Linux ends)
+      if (from) for (const [id, t] of turns) if (t.gen === portGen) stop(id);
+      port = null;
+      this.close(why);
+      if (!from) return Promise.resolve(true);
+      return new Promise<boolean>((r) => {
+        const done = (ok: boolean) => { clearTimeout(t); from.onmessage = null; try { from.close?.(); } catch {} r(ok); };
+        const t = setTimeout(() => done(false), END_MS);
+        const shut = (id: number) => from.postMessage({ filed: { id, code: "EACCES", message: "Linux in this tab was closed." } });
+        from.onmessage = ({ data }) => {
+          const k = oneKey(data), v = k && (data as Record<string, any>)[k];
+          if (k === "left" && IN.left(v)) done(v.ok);
+          // (a program there that still asks for the person's files isn't left waiting: its disk's writing would wait too)
+          else if (k === "file" && IN.file(v)) shut(v.id);
+        };
+        // (nor is it for those it asked before)
+        for (const id of onWay) shut(id);
+        onWay.clear();
+        from.postMessage({ leave: {} });
+      });
+    },
+    close(why = "Linux in this tab was closed.") { o.win.removeEventListener("message", onHello); leaving?.(false); endAll(why); try { port?.close?.(); } catch {} port = null; },
   };
 }

@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 import { browserCall, clearDatabases, notYet, socketOpen } from "../../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
 import { plainBox } from "../plain-box.mjs";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";
@@ -33,6 +35,7 @@ const seen = [], notes = [];
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, http-referer, x-title, x-stainless-arch, x-stainless-lang, x-stainless-os, x-stainless-package-version, x-stainless-retry-count, x-stainless-runtime, x-stainless-runtime-version, x-stainless-timeout", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const CATALOGUE = { data: [
   { id: "tiny/agent-1b", name: "Tiny: Agent 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1766000000 },
+  { id: "tiny/schema-1b", name: "Tiny: Schema 1B", context_length: 32768, pricing: { prompt: "0.00000002", completion: "0.00000004" }, supported_parameters: ["tools", "stop", "structured_outputs", "response_format"], is_open_weight: true, created: 1765999999 },
   { id: "tiny/agent-1b:batch", name: "Tiny: Agent 1B (batch)", context_length: 32768, pricing: { prompt: "0.00000001", completion: "0.00000002" }, supported_parameters: ["tools"], is_open_weight: true, created: 1766000001 },
   { id: "open/coder-7b", name: "Open: Coder 7B", context_length: 65536, pricing: { prompt: "0.0000001", completion: "0.0000002" }, supported_parameters: ["tools", "stop"], is_open_weight: true, created: 1760000000 },
   { id: "deep/think", name: "Deep: Think", context_length: 1048576, pricing: { prompt: "0.000001", completion: "0.000002" }, supported_parameters: ["tools", "reasoning"], reasoning: { mandatory: true, supported_efforts: ["max", "high", "low"] }, top_provider: { max_completion_tokens: 200000 }, is_open_weight: true, created: 1750000000 },
@@ -144,6 +147,30 @@ try {
   await until(`!!document.querySelector('.om-dlg .om-item')`);
   const ids = await ev(`[...document.querySelectorAll('.om-dlg .om-item')].map((d) => d.dataset.id)`);
   ok("OM-picker", ids.includes("tiny/agent-1b") && !ids.some((x) => /:batch$/.test(x)), "the picker lists OpenRouter's catalogue, no Batch-API-only entry", ids);
+  // (a phone with its keyboard up, the details open: what is above the list scrolls with it, and nothing is drawn over the details)
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 520, deviceScaleFactor: 1, mobile: false });
+  await ev(`(document.querySelector(".om-box summary").click(), true)`); await new Promise((r) => setTimeout(r, 300));
+  const at = await ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), p = r(".om-pane"), b = r(".om-box"); return { pane: p.bottom, details: r(".om-box .om-details").top, foot: r(".om-foot").bottom, box: b.bottom, scrolls: getComputedStyle(document.querySelector(".om-pane")).overflowY, list: r(".om-list").bottom, wide: document.querySelector(".om-pane").scrollWidth - document.querySelector(".om-pane").clientWidth }; })()`);
+  ok("OM-narrow", at.pane <= at.details && (at.list <= at.details || at.scrolls === "auto") && at.foot <= at.box && at.wide <= 0, "on a phone, with the details open, the list isn't drawn over them", at);
+  // (lower still, no key kept yet: its field can be scrolled to, whole, and pressed, with the buttons in sight)
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 410, deviceScaleFactor: 1, mobile: false });
+  await ev(`([...document.querySelectorAll(".om-pane button")].find((b) => b.textContent === "Replace")?.click(), true)`); await until(`!!document.querySelector(".om-pane .om-key")?.checkVisibility()`);
+  const low = await ev(`(() => { const k = document.querySelector(".om-pane .om-key"); k.scrollIntoView({ block: "center" }); const r = k.getBoundingClientRect(), x = r.x + r.width / 2, hit = (y) => document.elementFromPoint(x, y) === k, whole = hit(r.top + 2) && hit(r.bottom - 2), f = document.querySelector(".om-foot").getBoundingClientRect(), list = document.querySelector(".om-list"); list.scrollIntoView({ block: "center" }); const l = list.getBoundingClientRect(); return { field: [r.top, r.bottom], whole, foot: f.bottom <= innerHeight && f.height > 20, list: document.elementFromPoint(l.x + 40, Math.max(l.top + 10, 60))?.closest(".om-list") === list }; })()`);
+  ok("OM-low", low.whole && low.foot && low.list, "in a window as low as a phone's with its keyboard up: the key's field is reached whole, the list too, and the buttons stay", low);
+  // (another tab begins at its top, however far this one was scrolled)
+  for (const height of [410, 520, 640]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height, deviceScaleFactor: 1, mobile: false });
+    const far = await ev(`(() => { const s = [".om-box", ".om-pane"].map((q) => document.querySelector(q)); for (const e of s) e.scrollTop = 9999; const was = s.map((e) => e.scrollTop); document.querySelector('.om-tabs [data-tab="webllm"]').click(); return { was, now: s.map((e) => e.scrollTop) }; })()`);
+    ok(`OM-tab-top-${height}`, Math.max(...far.was) > 0 && far.now.every((v) => v === 0), `another tab begins at its top (390 by ${height})`, far);
+    await ev(`(document.querySelector('.om-tabs [data-tab="openrouter"]').click(), true)`); await until(`!!document.querySelector('.om-dlg .om-item')`);
+  }
+  const badge = await ev(`["schema", "agent"].map((k) => [...document.querySelectorAll('.om-dlg .om-item[data-id="tiny/' + k + '-1b"] .om-badge')].some((b) => b.textContent === "schema"))`);
+  ok("OM-schema", badge[0] && !badge[1], "a model that keeps to a schema says so, and no other", badge);
+  await ev(`(document.querySelector(".om-box summary").click(), true)`);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  const says = await ev(`({ where: document.querySelector(".om-dlg .om-sub").textContent, note: [...document.querySelectorAll(".om-dlg .om-note")].some((n) => n.checkVisibility() && /^A step is one thing the agent does/.test(n.textContent)), price: document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"] .om-step').textContent })`);
+  ok("OM-where", says.where === "The model runs at OpenRouter. Your key is kept in this browser and sent only there.", "the picker says where the model runs", says);
+  ok("OM-step-words", says.note && / a step$/.test(says.price), "…and what a step is, beside the price of one", says);
   ok("OM-no-password", await ev(`!document.querySelector('.om-dlg input[type=password]')`), "the key is never in a password field");
   await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
   await until(`!document.querySelector('.om-dlg .om-use').disabled`);
@@ -160,6 +187,12 @@ try {
   const calls = seen.slice(before).filter((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
   ok("OM-turn", calls.length === 1 && /hello: hello there \(1 msgs\)/.test(await logText()), "a message: its answer streamed into the chat", { calls: calls.length });
   ok("OM-note", notes.at(-1) === "[Sagebrush: no file open beside this chat.]", "N2: the message ends with the context note (no file open)", notes.at(-1));
+  // (their local time, with a zone known: a note of its own before that one, in no message of the chat)
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
+  await say("hello tokyo", `/hello: hello tokyo/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const said = JSON.parse(await store()).threads.flatMap((t) => t.entries);
+  ok("OM-time", /^\[Sagebrush: The person's local time: \w+day, \w+ \d+, \d{4}, \d+:\d\d [AP]M \(Asia\/Tokyo\)\.\]\n\n\[Sagebrush: no file open beside this chat\.\]$/.test(notes.at(-1)) && !JSON.stringify(said).includes("local time") && !/local time/.test(await logText()), "the person's local time goes with their turn, and is in no message of the chat", notes.at(-1));
+  await send("Emulation.setTimezoneOverride", { timezoneId: "" });
   ok("OM-key-header", calls.every((c) => c.auth === `Bearer ${KEY}` && !c.body.includes(KEY)), "the key goes in the Authorization header, never in a request's body");
   ok("OM-web-offered", calls.every((c) => /"openrouter:web_search"/.test(c.body)), "OpenRouter's web search is offered (on by default)");
   ok("OM-privacy", calls.every((c) => /"data_collection":"deny"/.test(c.body)), "providers that may store or train on prompts are refused unless allowed");
@@ -179,7 +212,7 @@ try {
   // ---- a key out of credit: said plainly
   await say("CREDIT check", `document.querySelector('#stop').hidden && /credit/i.test(document.getElementById('log').innerText.split('CREDIT check').at(-1))`);
   ok("OM-credit", /This key.s credit limit is used up on OpenRouter\. This isn.t your account.s balance/.test((await logText()).split("CREDIT check").at(-1)), "a key whose credit is used up: said in plain words", (await logText()).slice(-300));
-  ok("OM-credit-link", await ev(`(() => { const a = [...document.querySelectorAll('#log .turn')].at(-1).querySelectorAll('a.credit-link'); return a.length > 0 && [...a].every((x) => /^https:\\/\\/openrouter\\.ai\\/settings\\/(credits|keys)$/.test(x.href) && x.target === "_blank" && x.rel.includes("noopener") && x.getClientRects().length > 0); })()`), "…and the page of OpenRouter's that helps is a click away", await ev(`[...document.querySelectorAll('#log .turn')].at(-1).innerHTML.slice(-600)`));
+  ok("OM-credit-link", await ev(`(() => { const a = [...document.querySelectorAll('#log .turn')].at(-1).querySelectorAll('a.credit-link'); return a.length === 1 && [...a].every((x) => x.href === "https://openrouter.ai/settings/keys" && x.target === "_blank" && x.rel.includes("noopener") && x.getClientRects().length > 0); })()`), "…and the page of OpenRouter's that helps is a click away", await ev(`[...document.querySelectorAll('#log .turn')].at(-1).innerHTML.slice(-600)`));
 
   // ---- a reload: the chat's model kept; its next turn given the conversation
   await open("", null);

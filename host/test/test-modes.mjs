@@ -26,7 +26,7 @@ let lists = 0, C, verbs;
 const wire = (more = {}, o = {}) => {
   C = new Chats({
     dir: join(home, "chats"), folders: agentFolders({ work, home, hidden: () => [join(home, "chats")] }), open: { models: { get: () => undefined, list: () => [] } },
-    claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", quiet: ["mcp__sagebrush__ask_person", "mcp__sagebrush__watches"], ...more },
+    claude: { cwd: work, bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "x", quiet: ["mcp__sagebrush_host__ask_person", "mcp__sagebrush_host__watches"], ...more },
     codex: { cwd: work, bin: () => join(STUBS, "codex"), overrides: [], quiet: ["-c", "quiet=1"] },
     account: () => ({ id: "default", configDir: join(home, "agent-home") }),
     onList: () => { lists++; }, ...o,
@@ -71,7 +71,7 @@ const c = C.create("claude", "a").id;
   const before = lists;
   await send(c, "ask touch m1");
   const [q] = await asked(c), b = argv("claude");
-  ok(flag(b, "--permission-mode") === "default" && flag(b, "--permission-prompt-tool") === "stdio" && !b.includes("--dangerously-skip-permissions") && flag(b, "--disallowedTools") === "AskUserQuestion" && flag(b, "--allowedTools") === "mcp__sagebrush__ask_person,mcp__sagebrush__watches" && b.includes("--resume"),
+  ok(flag(b, "--permission-mode") === "default" && flag(b, "--permission-prompt-tool") === "stdio" && !b.includes("--dangerously-skip-permissions") && flag(b, "--disallowedTools") === "AskUserQuestion" && flag(b, "--allowedTools") === "mcp__sagebrush_host__ask_person,mcp__sagebrush_host__watches" && b.includes("--resume"),
     "from the next message: a new process on the same session, in that mode, the host's quiet tools allowed", b);
   ok(q && q.what === "run a command" && q.text === "touch m1" && q.cwd === undefined && q.why === "a stub's reason" && q.chat === "Bash(touch m1)" && /^[0-9a-f]{24}$/.test(q.id), "it asks: what, whole, its reason (no folder: its shell may be in another by now), and what \"for this chat\" would allow", q);
   const row = (await verb("chat.list", {})).chats.find((x) => x.id === c);
@@ -195,7 +195,7 @@ const c = C.create("claude", "a").id;
   ok(late.text === "add /w/p2\nmade\nwhole\n" && !made("p2") && log().filter((l) => l.answered).at(-1).answered.result.decision === "decline" && !(await waits(x)).length, "its changes grew while it waited: refused, for the person was shown others");
   await answer(x, late, "once"); await sleep(100); ok(!made("p2"), "…and a yes to those counts for nothing");
   await send(x, "usetool write"); const [t] = await asked(x);
-  ok(t.what === "use write (sagebrush)" && t.text === "path: a/b" && t.chat === "write, whatever it's given", "a tool, with what it's given", t);
+  ok(t.what === "use write (sagebrush_host)" && t.text === "path: a/b" && t.chat === "write, whatever it's given", "a tool, with what it's given", t);
   await answer(x, t, "no"); await idle(x); ok(log().filter((l) => l.answered).at(-1).answered.result.action === "decline", "…denied");
   await send(x, "perms"); await idle(x);
   ok(log().filter((l) => l.answered).at(-1).answered.error && !(await waits(x)).length, "a request this host doesn't carry: refused, nothing waits");
@@ -291,7 +291,7 @@ const c = C.create("claude", "a").id;
   ok(a.text === "rm -rf x\n\ndangerouslyDisableSandbox: true" && a.chat === undefined && claudeRules(base) === null, "whatever goes with a command is shown; a wider mode or folder is never offered", a);
   const rules = (rs, more = {}) => claudeRules({ ...base, permission_suggestions: [{ type: "addRules", behavior: "allow", destination: "userSettings", rules: rs }], ...more });
   ok(rules([{ toolName: "Bash" }]) === null && rules([{ toolName: "Write", ruleContent: "/x" }]) === null && rules([{ toolName: "Bash", ruleContent: "ls *" }], { suppress_always_allow_rule: true }) === null && rules([{ toolName: "Bash", ruleContent: "ls *" }])?.destination === "session", "a rule for every command, another tool's, or one Claude Code says not to offer: none");
-  ok(claudeApproval({ tool_name: "Write", input: { file_path: "/a", content: "x\ny" } }).text === "file_path: /a\ncontent:\nx\ny" && claudeApproval({ tool_name: "mcp__sagebrush__send_message", input: { to: "@a" } }).what === "use send_message (sagebrush)" && claudeApproval({ tool_name: "Bash", input: null }) === null, "a file's content whole; a server's tool by its name; one with nothing to show: refused");
+  ok(claudeApproval({ tool_name: "Write", input: { file_path: "/a", content: "x\ny" } }).text === "file_path: /a\ncontent:\nx\ny" && claudeApproval({ tool_name: "mcp__sagebrush_host__send_message", input: { to: "@a" } }).what === "use send_message (sagebrush_host)" && claudeApproval({ tool_name: "Bash", input: null }) === null, "a file's content whole; a server's tool by its name; one with nothing to show: refused");
   ok(codexApproval("item/fileChange/requestApproval", { grantRoot: "/" }, "add /a\n").a === null && codexApproval("item/fileChange/requestApproval", {}, null).a === null && codexApproval("item/commandExecution/requestApproval", {}, null).a === null && codexApproval("item/permissions/requestApproval", {}, null) === null, "Codex: a wider grant, changes it never named, a command it doesn't say: refused");
   const cmd = (more) => codexApproval("item/commandExecution/requestApproval", { command: "ls", cwd: "/w", ...more }, null), wider = { additionalPermissions: { network: null, fileSystem: { write: ["/"] } } };
   ok(cmd({ additionalPermissions: null }).a.text === "ls" && cmd(wider).a === null && cmd({ ...wider, networkApprovalContext: { host: "x.org", protocol: "https" } }).a === null && cmd(wider).reply("no").decision === "decline", "…and a command that asks for a wider reach with it: refused");

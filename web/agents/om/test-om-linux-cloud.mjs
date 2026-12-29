@@ -30,6 +30,9 @@ try {
     ok((await cat("/notes.md")) === "# Notes\n" && (await cat("/Cloud/v1/m.txt")) === "mounted\n", "a file read; one of a mounted volume too");
     const nb = await op("stat", { path: M + "/n.ipynb" }), text = await cat("/n.ipynb");
     ok(nb.ro && text === `{"ipynb of":"/n.ipynb"}` && nb.size === text.length && (await op("open", { path: M + "/n.ipynb", write: true, trunc: true })) === "EACCES", "a notebook is its .ipynb, with that size, and only read", [nb, text]);
+    const ro = async (over, p = "") => (await open(files(START), over).op("stat", { path: M + p })).ro;
+    ok(!(await ro()) && (await op("stat", { path: CLOUD_ROOT })).ro && !(await ro({ may: (_, q) => (q === "/shut" ? "read" : "write") })) && (await ro({ may: (_, q) => (q === "/shut" ? "read" : "write") }, "/shut")) && (await ro({ may: () => "read" })) && (await ro({ location: () => Object.assign(files(START), { writable: () => false }) })),
+      "the top of My files is a folder to make files in, unless the chat may only read there; /cloud isn't");
     B.theirs("/notes.md", "# Later\n");
     c.fresh();
     ok((await cat("/notes.md")) === "# Later\n" && (await op("stat", { path: M + "/notes.md" })).mtime !== s.mtime, "read again once My files changed");
