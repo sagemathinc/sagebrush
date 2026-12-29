@@ -32,10 +32,7 @@
     const colors = (obj, n) => {
       if (obj.colors != null) indicesBelow(read(obj, "colors", I, n), 0x1000000, "colors");
     };
-    if (
-      (o.material != null && typeof o.material !== "string") ||
-      !Object.hasOwn(window.SagebrushMaterial3d.NAMES, o.material ?? "plain")
-    ) no("has an unknown material");
+    if (!["plain", "porcelain", "metal", "glass", "film"].includes(o.material ?? "plain")) no("has an unknown material");
     if (o.type === "copies") {
       const body = o.of;
       if (body?.type !== "mesh2" || body.wireframe || body.attribute != null || body.color_map != null) {

@@ -31,6 +31,405 @@
 // what would be drawn, counted after expansion) and otherwise keeps the
 // static picture, saying why.
 
+// ---- web/material3d.js, what surfaces are made of: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushMaterial3d) return;
+
+  // ------------------------------------------------------------------ materials
+  // The room a shiny thing mirrors is a formula too: a few lights on a dark wall, the same for every material.
+  // (dir: in the view's coordinates, x to the right, y up, z to the eye; m: the material's number)
+  const NAMES = { plain: 0, porcelain: 1, metal: 2, glass: 3, film: 4, crystal: 5 };
+  const GLSL = `
+float glow(float x,float w){x/=w;return 1./(1.+x*x);}
+vec3 bands(float t){return .5+.5*cos(6.28318*(t+vec3(.32,.12,-.12)));}
+vec3 room(vec3 r){
+  float a=.66*r.y+.49*r.x-.32*r.z+.43*r.x*r.x,b=.61*r.x-.31*r.y+.5*r.z-.21*r.y*r.y;
+  vec3 v=mix(vec3(.10,.11,.15),vec3(.42,.47,.58),smoothstep(-.6,1.,r.y));
+  v+=vec3(1.,.98,.94)*(glow(a-.52,.05)*1.5+glow(a-.5,.2)*.5);
+  v+=vec3(.55,.72,1.)*(glow(b+.45,.07)*.7+glow(b+.4,.25)*.3);
+  return v;
+}
+vec3 studio(vec3 r,float ph){
+  float x=r.x,y=r.y,z=r.z,h=.66*y+.49*x-.32*z+.43*x*x,j=.61*x-.31*y+.5*z-.21*y*y,q=.74*y-.45*x+.42*z-.5*z*z;
+  vec3 v=vec3(.03,.05,.14)+vec3(.09,.32,.88)*glow(h+.52,.32);
+  v+=vec3(.21,.86,.99)*glow(h+.55,.075)*smoothstep(-.45,.25,z-x)+vec3(.73,.99,1.)*glow(h+.62,.012)*smoothstep(-.34,.47,z-x);
+  v+=vec3(.36,.18,.93)*glow(j+.31,.17)+vec3(.96,.49,.28)*glow(h-.54,.13)*(.7+.5*x)+vec3(1.,.87,.64)*glow(h-.51,.025)*(.6+.6*x);
+  v+=vec3(.92,.73,.98)*glow(j-.6,.11)+vec3(1.,.99,.98)*glow(j-.68,.013);
+  v+=bands(q*.6+ph)*glow(q+.77,.24)+vec3(1.,.92,.9)*glow(q+.7,.045)*smoothstep(-.4,.12,-x);
+  return v;
+}
+// colour and opacity of a point with the normal N, seen from the direction V (both unit, towards the eye)
+vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
+  if(dot(N,V)<0.)N=-N;
+  vec3 L=normalize(vec3(-.4,.6,1.)),H=normalize(L+V),r=reflect(-V,N);
+  float d=dot(N,L),e=1.-clamp(dot(N,V),0.,1.),fr=.04+.62*e*e*e*e*e,s=max(dot(N,H),0.);
+  if(m==1){ // porcelain: soft, a clear glaze over it
+    vec3 v=c*(.22+.66*pow(.5+.5*d,1.6))+c*c*.06*(1.-e);
+    v+=room(r)*fr*.55+vec3(.5)*pow(s,300.)+vec3(.05)*pow(s,24.);
+    return vec4(v,alpha);
+  }
+  if(m==2){ // metal: its colour is in what it mirrors
+    vec3 v=room(r)*mix(c,vec3(1.),fr)*1.1+c*.14*max(d,0.)+mix(c,vec3(1.),.5)*pow(s,120.)*.6;
+    return vec4(v/(.75+.32*v),alpha);
+  }
+  if(m==3){ // glass: clear in the middle, bright at its edge
+    vec3 v=c*(.30+.30*e)+room(r)*(.10+.6*fr)+vec3(1.)*pow(s,300.)*1.3;
+    return vec4(v,clamp(alpha*(.06+.72*pow(e,2.2))+pow(s,300.),0.,1.));
+  }
+  if(m==4){ // a film as of soap, its colours by the thickness that is seen, in a room of its own
+    vec3 m=vec3(N.x,-N.y,max(N.z,0.)),q=vec3(r.x,-r.y,r.z);
+    float ph=.11+.11*N.z-.15*m.x+.10*m.y;
+    vec3 v=vec3(.005,.008,.042)+bands(ph+.21*e)*.075;
+    v+=vec3(.32,.09,.68)*glow(m.y+.7*m.x+.9,.29)+vec3(.01,.57,.74)*glow(m.y+.7*m.x-.73,.28);
+    v+=studio(q,ph)*(.13+1.06*e*e)+vec3(.6,.94,1.)*2.*pow(max(0.,dot(q,vec3(-.5623,-.5823,.5823))),55.);
+    v+=vec3(.94,.99,1.)*glow(e-.82,.049)+vec3(.54,.88,1.)*glow(e-.94,.15);
+    return vec4(v/(.9+.42*v),alpha);
+  }
+  if(m==5){ // crystal: like glass, clearer, its lights harder (its edges are the solid's: web/solid3d.js)
+    vec3 v=c*(.22+.35*e)+room(r)*(.16+.6*fr)+vec3(1.)*pow(s,500.)*1.6;
+    return vec4(v,clamp(alpha*(.08+.5*pow(e,2.4)+.35*glow(r.y-.35,.12))+pow(s,500.),0.,1.));
+  }
+  float sp=pow(s,48.);
+  return vec4(c*(.3+.62*abs(d))+vec3(.16*sp)+.06*(vec3(1.)-c),alpha);
+}
+`;
+
+  window.SagebrushMaterial3d = { NAMES, GLSL };
+})();
+// ---- the end of web/material3d.js
+// ---- web/solid3d.js, solids and sheets given by a formula: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushSolid3d) return;
+
+  const LIMITS = { tokens: 400, numbers: 200, stack: 24, params: 32, steps: 400, levels: 16 };
+  // how many values an operation takes
+  const OPS = { "+": 2, "-": 2, "*": 2, "/": 2, min: 2, max: 2, neg: 1, sqrt: 1, sin: 1, cos: 1, exp: 1, log: 1, abs: 1, dist: 3 };
+  const POWER = /^\^([2-9]|1[0-9]|2[0-4])$/, NAME = /^\$[A-Za-z][A-Za-z0-9_]{0,31}$/;
+
+  /** Why a formula can't be drawn, or null. `known`: the names of the scene's values. */
+  function check(f, known) {
+    if (!Array.isArray(f) || !f.length || f.length > LIMITS.tokens) return "has a malformed or too long formula";
+    let numbers = 0;
+    const st = []; // (for each value: whether it depends on the place)
+    for (const t of f) {
+      if (typeof t === "number") {
+        if (!Number.isFinite(t) || Math.abs(t) > 1e30) return "has a formula with a number that is not finite";
+        if (++numbers > LIMITS.numbers) return "has a formula with too many numbers";
+        st.push(false);
+      } else if (t === "x" || t === "y" || t === "z") st.push(true);
+      else if (typeof t !== "string") return "has a malformed formula";
+      else if (NAME.test(t)) {
+        if (!known || !known.has(t.slice(1))) return "has a formula with an unknown value";
+        st.push(false);
+      } else {
+        const n = POWER.test(t) ? 1 : Object.prototype.hasOwnProperty.call(OPS, t) ? OPS[t] : 0;
+        if (!n || st.length < n) return "has a malformed formula";
+        const a = st.splice(st.length - n);
+        // (the distance to a point: the point doesn't move with the place)
+        if (t === "dist" && a.some((v) => v)) return "has a malformed formula";
+        st.push(t === "dist" || a.some((v) => v));
+      }
+      if (st.length > LIMITS.stack) return "has a formula that is too deep";
+    }
+    return st.length === 1 ? null : "has a malformed formula";
+  }
+
+  // Intervals (vec2: from, to), and values with their gradient (vec4: the gradient, the value). `off`: not defined there.
+  const LIB = `
+const float BIG=1e30;
+bool off;
+vec2 iv(float a){return vec2(a);}
+vec2 iadd(vec2 a,vec2 b){return a+b;}
+vec2 isub(vec2 a,vec2 b){return a-b.yx;}
+vec2 ineg(vec2 a){return -a.yx;}
+vec2 imul(vec2 a,vec2 b){vec4 p=vec4(a.x*b.x,a.x*b.y,a.y*b.x,a.y*b.y);return vec2(min(min(p.x,p.y),min(p.z,p.w)),max(max(p.x,p.y),max(p.z,p.w)));}
+vec2 idiv(vec2 a,vec2 b){if(b.x<=0.&&b.y>=0.){if(a.x>=0.&&b.x>=0.)return vec2(a.x/max(b.y,1e-30),BIG);return vec2(-BIG,BIG);}return imul(a,1./b.yx);}
+vec2 imin(vec2 a,vec2 b){return min(a,b);}
+vec2 imax(vec2 a,vec2 b){return max(a,b);}
+vec2 iabs(vec2 a){return a.x>=0.?a:a.y<=0.?-a.yx:vec2(0.,max(-a.x,a.y));}
+float up(float a,int n){float r=1.;for(int i=0;i<n;i++)r*=a;return r;}
+vec2 ipow(vec2 a,int n){if((n&1)==0)a=iabs(a);return vec2(up(a.x,n),up(a.y,n));}
+vec2 isqrt(vec2 a){if(a.y<0.)off=true;return sqrt(max(a,0.));}
+vec2 iexp(vec2 a){return exp(clamp(a,-69.,69.));}
+vec2 ilog(vec2 a){if(a.y<=0.)off=true;return log(max(a,1e-30));}
+vec2 icos(vec2 a){
+  if(a.y-a.x>=6.2831853)return vec2(-1.,1.);
+  vec2 c=cos(a);vec2 r=vec2(min(c.x,c.y),max(c.x,c.y));
+  float k=ceil(a.x/6.2831853)*6.2831853;if(k<=a.y)r.y=1.;
+  k=ceil((a.x-3.1415927)/6.2831853)*6.2831853+3.1415927;if(k<=a.y)r.x=-1.;
+  return r;
+}
+vec2 isin(vec2 a){return icos(a-1.5707963);}
+vec4 gv(float a){return vec4(0.,0.,0.,a);}
+vec4 gadd(vec4 a,vec4 b){return a+b;}
+vec4 gsub(vec4 a,vec4 b){return a-b;}
+vec4 gneg(vec4 a){return -a;}
+vec4 gmul(vec4 a,vec4 b){return vec4(a.xyz*b.w+b.xyz*a.w,a.w*b.w);}
+vec4 gdiv(vec4 a,vec4 b){float d=abs(b.w)<1e-30?1e-30:b.w;return vec4((a.xyz-b.xyz*(a.w/d))/d,a.w/d);}
+vec4 gmin(vec4 a,vec4 b){return a.w<b.w?a:b;}
+vec4 gmax(vec4 a,vec4 b){return a.w>b.w?a:b;}
+vec4 gabs(vec4 a){return a.w<0.?-a:a;}
+vec4 gpow(vec4 a,int n){float p=up(a.w,n-1);return vec4(a.xyz*(float(n)*p),p*a.w);}
+vec4 gsqrt(vec4 a){if(a.w<0.)off=true;float s=sqrt(max(a.w,0.));return vec4(a.xyz*(.5/max(s,1e-9)),s);}
+vec4 gexp(vec4 a){float e=exp(clamp(a.w,-69.,69.));return vec4(a.xyz*e,e);}
+vec4 glog(vec4 a){if(a.w<=0.)off=true;float v=max(a.w,1e-30);return vec4(a.xyz/v,log(v));}
+vec4 gsin(vec4 a){return vec4(a.xyz*cos(a.w),sin(a.w));}
+vec4 gcos(vec4 a){return vec4(-a.xyz*sin(a.w),cos(a.w));}
+`;
+  /** The formula as two shader functions, `vec2 bound(o, d, t, h)`: bounds of f on the stretch from t to t + h of the ray
+   *  o + t d, and `vec4 value(X)`: f with its gradient; `numbers`: what its uniforms hold (a number, or a value's name). */
+  function glsl(f, suffix = "") {
+    const numbers = [], st = [], I = [], G = [];
+    let n = 0;
+    const k = (v) => { numbers.push(v); const i = numbers.length - 1; return `K${suffix}[${i >> 2}].${"xyzw"[i & 3]}`; };
+    const put = (i, g) => { const v = "v" + n++; I.push(`vec2 ${v}=${i};`); G.push(`vec4 ${v}=${g};`); st.push(v); };
+    for (const t of f) {
+      if (typeof t === "number") { const c = k(t); put(`iv(${c})`, `gv(${c})`); }
+      else if (NAME.test(t)) { const c = k(t.slice(1)); put(`iv(${c})`, `gv(${c})`); }
+      else if (t === "x" || t === "y" || t === "z") {
+        const j = "xyz".indexOf(t);
+        put(`vec2(min(A.${t},B.${t}),max(A.${t},B.${t}))`, `vec4(${[0, 1, 2].map((i) => (i === j ? "1." : "0.")).join(",")},X.${t})`);
+      } else if (t === "dist") {
+        const [a, b, c] = st.splice(st.length - 3);
+        put(`max(length(.5*(A+B)-vec3(${a}.x,${b}.x,${c}.x))+vec2(-R,R),0.)`, `far(X-vec3(${a}.w,${b}.w,${c}.w))`);
+      } else if (t[0] === "^") { const [a] = st.splice(st.length - 1), e = Number(t.slice(1)); put(`ipow(${a},${e})`, `gpow(${a},${e})`); }
+      else {
+        const name = { "+": "add", "-": "sub", "*": "mul", "/": "div" }[t] || t, a = st.splice(st.length - OPS[t]).join(",");
+        put(`i${name}(${a})`, `g${name}(${a})`);
+      }
+    }
+    const v = st[0], rows = Math.max(1, Math.ceil(numbers.length / 4));
+    return { numbers, text: `uniform vec4 K${suffix}[${rows}];\n` +
+      `vec2 bound${suffix}(vec3 A,vec3 B,float R){off=false;${I.join("")}return ${v};}\n` +
+      `vec4 value${suffix}(vec3 X){off=false;${G.join("")}return ${v};}\n` };
+  }
+  const FAR = "vec4 far(vec3 v){float d=max(length(v),1e-6);return vec4(v/d,d);}\n";
+
+  const { NAMES: MATERIALS, GLSL: SHADE } = window.SagebrushMaterial3d;
+
+  window.SagebrushSolid3d = { check, glsl, LIB: LIB + FAR, SHADE, MATERIALS, LIMITS, make: null };
+
+  // ------------------------------------------------------------------ drawing (WebGL2)
+  const VS = "#version 300 es\nin vec3 p;uniform mat4 M;uniform mat4 P;out vec3 wp;void main(){wp=p;gl_Position=P*M*vec4(p,1.0);}";
+  const HEAD = "#version 300 es\nprecision highp float;precision highp int;in vec3 wp;out vec4 o_;uniform mat4 M;uniform mat4 P;" +
+    "uniform vec3 eye,ahead,mid,sc,lo,hi,color;uniform float alpha,px,ortho;uniform int mat,steps;\n";
+  // display coordinates D = (X - mid) * sc; a pixel at distance t is t * px wide (px alone, orthographic)
+  const SOLID = `
+vec4 look(vec3 D,vec3 dir,vec3 wall){
+  vec4 v=value(D/sc+mid);vec3 n=v.xyz/sc;
+  // (at the wall of its box the solid is cut: that face is flat)
+  if(v.w<0.&&dot(wall,wall)>0.)n=-wall*sign(dir);
+  return shade(mat,color,alpha,normalize(mat3(M)*n+vec3(0.,0.,1e-9)),normalize(-mat3(M)*dir));
+}
+// glass: the more of it a ray goes through, the more of its colour
+vec4 through(vec4 c,vec3 O,vec3 dir,float t,float end){
+  float g=(end-t)/32.,s=0.;
+  for(int i=0;i<32;i++){vec4 v=value((O+dir*(t+(float(i)+.5)*g))/sc+mid);if(!off)s+=clamp(.5-v.w/max(abs(dot(v.xyz/sc,dir))*g,1e-9),0.,1.)*g;}
+  float k=1.-exp(-1.5*s),a=1.-(1.-c.a)*(1.-k*alpha);
+  return vec4(mix(color*color*.9,c.rgb,c.a/max(c.a+k*alpha*(1.-c.a),1e-6)),a);
+}
+// crystal: its edges are bright, where the normal turns within a few pixels of the point; the edges behind too
+float edgeAt(vec3 D,float w){
+  vec4 v=value(D/sc+mid);vec3 n=normalize(v.xyz/sc+vec3(0.,0.,1e-20)),a=normalize(cross(n,abs(n.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)))*w*1.6,b=cross(n,a);float e=0.;
+  for(int i=0;i<8;i++){float s=float(i)*.7853982;vec4 q=value((D+a*cos(s)+b*sin(s))/sc+mid);e=max(e,1.-dot(n,normalize(q.xyz/sc+vec3(0.,0.,1e-20))));}
+  return smoothstep(.03,.12,e);
+}
+vec4 crystal(vec4 c,vec3 O,vec3 dir,float t,float end,float w){
+  float g=(end-t)/40.,out_=t;
+  for(int i=0;i<40;i++){float s=t+(float(i)+.5)*g;if(value((O+dir*s)/sc+mid).w<0.)out_=s;}
+  float a=out_,b=min(out_+g,end);
+  for(int i=0;i<12;i++){float m=.5*(a+b);if(value((O+dir*m)/sc+mid).w<0.)a=m;else b=m;}
+  float deep=1.-exp(-.55*(out_-t)),front=edgeAt(O+dir*t,w),back=edgeAt(O+dir*a,w)*.45;
+  vec4 v=vec4(mix(color*color*.6,c.rgb,c.a/max(c.a+deep*(1.-c.a),1e-6)),1.-(1.-c.a)*(1.-deep*.55*alpha));
+  vec3 r=normalize(mat3(M)*(value((O+dir*a)/sc+mid).xyz/sc)+vec3(0.,0.,1e-9));
+  v.rgb+=room(reflect(normalize(mat3(M)*dir),r))*.16*color;
+  float e=max(front,back);
+  return vec4(mix(v.rgb,mix(color,vec3(1.),.72),e),max(v.a,e*.95*alpha));
+}
+void main(){
+  vec3 dir=ortho>.5?ahead:normalize(wp-eye),O=ortho>.5?wp-dir*50.:eye;
+  vec3 inv=1./(dir+vec3(equal(dir,vec3(0.)))*1e-9),a=(lo-O)*inv,b=(hi-O)*inv,mn=min(a,b),mx=max(a,b);
+  float t=max(max(mn.x,mn.y),max(mn.z,0.)),end=min(mx.x,min(mx.y,mx.z));
+  if(end<=t)discard;
+  float h=(end-t)/6.,start=t,near=1.,nt=0.;bool hit=false;
+  for(int i=0;i<steps;i++){
+    float g=min(h,end-t);
+    vec3 p=(O+dir*t)/sc+mid,q=(O+dir*(t+g))/sc+mid;
+    vec2 f=bound(p,q,.5*length(q-p));
+    float w=ortho>.5?px:px*t;
+    if(off||f.x>0.){
+      // (passed close by: how far, in pixels, for a smooth outline)
+      if(!off&&g<w*16.){vec4 v=value((O+dir*(t+.5*g))/sc+mid);float m=v.w/max(length(v.xyz/sc)*w,1e-20);if(!off&&m>=0.&&m<near){near=m;nt=t+.5*g;}}
+      t+=g;if(t>=end-1e-6)break;h=g*2.;
+    }
+    else if(g<w*.25){hit=true;break;}
+    else h=g*.5;
+  }
+  // (the steps used up near an edge: what is left of the way is too short to be seen there)
+  if(!hit&&near>=1.)discard;
+  float wall=max(max(mn.x,mn.y),mn.z);
+  vec4 c=vec4(0.);
+  if(hit){
+    c=look(O+dir*t,dir,t<=wall+px*t?vec3(greaterThanEqual(mn,vec3(wall-1e-5))):vec3(0.));
+    if(mat==3)c=through(c,O,dir,t,end);
+    if(mat==5)c=crystal(c,O,dir,t,end,ortho>.5?px:px*t);
+  }
+  if(near<1.){
+    vec4 e=look(O+dir*nt,dir,vec3(0.));e.a*=1.-near;
+    float a=e.a+c.a*(1.-e.a);c=vec4((e.rgb*e.a+c.rgb*c.a*(1.-e.a))/max(a,1e-6),a);
+    if(!hit)t=nt;
+  }
+  vec4 q=P*M*vec4(O+dir*t,1.);// (glass a hair nearer: where a face of it lies on another thing's, the two would show in turn)
+  gl_FragDepth=clamp(.5*q.z/q.w+.5-(mat==3||mat==5?2e-5:0.),0.,1.);
+  o_=c;
+}`;
+  // a sheet: the plane's lines f = level, as wide as asked in pixels, and the part f <= 0 tinted
+  const SHEET = `
+uniform float levels[${LIMITS.levels}],width,grid;uniform int count;uniform vec3 e1,e2,at,inside,net_;
+void main(){
+  vec3 X=wp/sc+mid;vec4 v=value(X);if(off)discard;
+  float g=max(fwidth(v.w),1e-12),line=0.;
+  for(int i=0;i<count;i++)line=max(line,1.-smoothstep(width*.5-.5,width*.5+.7,abs(v.w-levels[i])/g));
+  vec2 uv=vec2(dot(X-at,e1)/dot(e1,e1),dot(X-at,e2)/dot(e2,e2));
+  float edge=grid>0.?1.:0.,net=0.;
+  if(grid>0.){vec2 s=uv/grid,w=max(fwidth(s),vec2(1e-6));vec2 n=abs(fract(s+.5)-.5)/w;net=max(1.-n.x,1.-n.y);net=max(net,0.)*.22*(1.-smoothstep(.2,.6,max(w.x,w.y)));}
+  float fade=grid>0.?smoothstep(1.,.62,length(uv)):1.;
+  float fill=smoothstep(g,-g,v.w)*.45,n=max(net,0.)*fade;
+  vec4 c=vec4(inside,fill);
+  c=vec4(mix(c.rgb,net_,n/max(n+c.a*(1.-n),1e-6)),n+c.a*(1.-n));
+  c=vec4(mix(c.rgb,color,line),max(line,c.a));
+  if(c.a<.004)discard;
+  o_=vec4(c.rgb,c.a*alpha);
+}`;
+  /** Its program and buffers in the context `gl`, for the object `o` (as the scene has it): draw(view, value of a name). */
+  window.SagebrushSolid3d.make = function (gl, compile, o, geometry) {
+    const g = glsl(o.f), sheet = o.type === "sheet";
+    const p = compile(gl, VS, HEAD + LIB + FAR + g.text + (sheet ? SHEET : SHADE + SOLID));
+    if (!p) return null;
+    const u = (n) => gl.getUniformLocation(p, n), at = {}, ap = gl.getAttribLocation(p, "p");
+    for (const n of ["M", "P", "K", "eye", "ahead", "mid", "sc", "lo", "hi", "color", "alpha", "px", "ortho", "mat", "steps", "levels", "width", "grid", "count", "e1", "e2", "at", "inside", "net_"]) at[n] = u(n);
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.pos), gl.STATIC_DRAW);
+    const K = new Float32Array(4 * Math.max(1, Math.ceil(g.numbers.length / 4)));
+    const draw = ({ M, P, eye, ahead, ortho, px, valueOf }, faint = 1) => {
+      g.numbers.forEach((v, i) => { K[i] = typeof v === "number" ? v : valueOf(v); });
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(at.M, false, new Float32Array(M));
+      gl.uniformMatrix4fv(at.P, false, new Float32Array(P));
+      gl.uniform4fv(at.K, K);
+      gl.uniform3fv(at.eye, eye); gl.uniform3fv(at.ahead, ahead);
+      gl.uniform3fv(at.mid, geometry.mid); gl.uniform3fv(at.sc, geometry.sc);
+      gl.uniform3fv(at.lo, geometry.lo); gl.uniform3fv(at.hi, geometry.hi);
+      gl.uniform3fv(at.color, geometry.color);
+      gl.uniform1f(at.alpha, (o.opacity ?? 1) * faint); gl.uniform1f(at.px, px); gl.uniform1f(at.ortho, ortho ? 1 : 0);
+      gl.uniform1i(at.mat, MATERIALS[o.material] ?? 0); gl.uniform1i(at.steps, o.steps ?? 160);
+      if (sheet) {
+        const l = o.levels ?? [0];
+        gl.uniform1fv(at.levels, Float32Array.from({ length: LIMITS.levels }, (_, i) => l[i] ?? 0)); gl.uniform1i(at.count, l.length);
+        gl.uniform1f(at.width, (o.width ?? 2) * (window.devicePixelRatio || 1)); gl.uniform1f(at.grid, o.grid ?? 0);
+        gl.uniform3fv(at.e1, o.u); gl.uniform3fv(at.e2, o.v); gl.uniform3fv(at.at, o.at);
+        gl.uniform3fv(at.inside, geometry.inside); gl.uniform3fv(at.net_, geometry.net);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(ap);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (sheet) gl.disable(gl.CULL_FACE);
+      else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
+      gl.drawArrays(gl.TRIANGLES, 0, geometry.pos.length / 3);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+    };
+    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass" || o.material === "crystal", sheet, film: o.material === "film" };
+  };
+})();
+// ---- the end of web/solid3d.js
+// ---- web/glow3d.js, the light around points and lines: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushGlow3d) return;
+
+  // (depth: a little nearer than the segment, so that the surface a curve lies on doesn't cut its light)
+  const VS = `#version 300 es
+in vec3 a,b;in vec4 ca,cb;in float size;uniform mat4 M,P;uniform vec2 res;uniform float dpr;
+flat out vec2 sa,sb;flat out vec4 fa,fb;flat out float s,pt;out vec2 at;
+void main(){
+  vec4 u=M*vec4(a,1.),v=M*vec4(b,1.);float w=P[3][3]>.5?1.:-u.z,x=P[3][3]>.5?1.:-v.z;
+  if(w<.02&&x<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
+  if(w<.02)u=mix(u,v,(.02-w)/(x-w));if(x<.02)v=mix(u,v,(w-.02)/(w-x));
+  vec4 p=P*u,q=P*v;sa=p.xy/p.w*.5*res;sb=q.xy/q.w*.5*res;
+  vec2 d=sb-sa;float l=length(d);pt=a==b?1.:0.;d=l<1e-3?vec2(1.,0.):d/l;
+  s=size*dpr;float R=(pt>.5?3.4:32./7.)*s;
+  bool end=(gl_VertexID&1)==1;float side=(gl_VertexID&2)==2?1.:-1.;
+  at=(end?sb+d*R:sa-d*R)+vec2(-d.y,d.x)*side*R;fa=ca;fb=cb;
+  vec4 z=end?v:u,t=P*z;z.z+=(P[3][3]>.5?1.:-z.z)*R*.6*2./(res.y*P[1][1]);vec4 y=P*z;
+  gl_Position=vec4(at/(.5*res),max(y.z/y.w,-1.),1.);
+}`;
+  const FS = `#version 300 es
+precision highp float;flat in vec2 sa,sb;flat in vec4 fa,fb;flat in float s,pt;in vec2 at;uniform vec3 ground;uniform float full;out vec4 o;
+void main(){
+  vec2 d=sb-sa;float k=clamp(dot(at-sa,d)/max(dot(d,d),1e-9),0.,1.),r=length(at-sa-d*k)/s;vec4 c=mix(fa,fb,k);
+  float l=pt>.5?.62*pow(max(1.-r/3.4,0.),1.7):(.32*exp(-r*r*.214)+.36*exp(-r*r*2.4))*smoothstep(4.57,3.,r);
+  l=min(l*c.a*full,1.);if(l<.004)discard;
+  // (into the ground's colour, so that it keeps its hue as it fades)
+  vec3 v=c.rgb*l;o=vec4(v+ground*(1.-l),max(max(ground.r,max(ground.g,ground.b)),max(v.r,max(v.g,v.b))));
+}`;
+  /** pieces: { a, b (display coordinates), ca, cb (red, green, blue, strength), size (7: as large as a pearl's), each a
+   *  list for all }. Returns draw({ M, P, width, height, dpr, ground, full: 1, or how much of its light })
+   *  or null. */
+  function make(gl, compile, { a, b, ca, cb, size }) {
+    const n = size.length, p = n ? compile(gl, VS, FS) : null;
+    if (!p) return null;
+    const at = ["M", "P", "res", "dpr", "ground", "full"].map((k) => gl.getUniformLocation(p, k)), vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    for (const [name, data, k] of [["a", a, 3], ["b", b, 3], ["ca", ca, 4], ["cb", cb, 4], ["size", size, 1]]) {
+      const i = gl.getAttribLocation(p, name);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    gl.bindVertexArray(null);
+    return ({ M, P, width, height, dpr, ground, full = 1 }) => {
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(at[0], false, new Float32Array(M));
+      gl.uniformMatrix4fv(at[1], false, new Float32Array(P));
+      gl.uniform2f(at[2], width, height);
+      gl.uniform1f(at[3], dpr);
+      gl.uniform3fv(at[4], ground ?? [0, 0, 0]);
+      gl.uniform1f(at[5], full);
+      gl.bindVertexArray(vao);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MAX);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.depthMask(true);
+      gl.bindVertexArray(null);
+    };
+  }
+  /** A list of segments (six numbers each) for the light: pieces shorter than `least` joined with the next, as light is soft. */
+  function joined(pos, least) {
+    const out = [];
+    let from = null;
+    for (let i = 0; i + 5 < pos.length; i += 6) {
+      const p = from ?? [pos[i], pos[i + 1], pos[i + 2], i], q = [pos[i + 3], pos[i + 4], pos[i + 5]];
+      const more = i + 11 < pos.length && [0, 1, 2].every((k) => pos[i + 3 + k] === pos[i + 6 + k]);
+      if (more && Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < least) { from = p; continue; }
+      out.push([p[0], p[1], p[2], ...q, p[3] / 6, i / 6]);
+      from = null;
+    }
+    return out;
+  }
+  window.SagebrushGlow3d = { make, joined };
+})();
+// ---- the end of web/glow3d.js
 // ---- web/move3d.js, moving around a 3D drawing: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
 (function () {
   "use strict";
@@ -238,9 +637,10 @@
       if (document.activeElement !== el && !e.ctrlKey && !(typeof wheel === "function" ? wheel() : wheel)) return; // let the page scroll
       e.preventDefault();
       if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); mode("speed"); return; }
-      // zoom about the point under the cursor (on the plane through the target)
+      // zoom about the point under the cursor (on the plane through the
+      // target; a parallel ray starts 20 further back, ray() above)
       const b = el.getBoundingClientRect(), { o, dir } = ray(e.clientX - b.left, e.clientY - b.top), c = camera();
-      const q = o.map((x, i) => x + dir[i] * (c.dist / Math.max(1e-6, dot(dir, c.f))));
+      const q = o.map((x, i) => x + dir[i] * ((c.dist + (ortho ? 20 * U : 0)) / Math.max(1e-6, dot(dir, c.f))));
       const z = zoomed(view.zoom * Math.exp(-e.deltaY * 0.0015)), s = view.zoom / z;
       view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
       view.zoom = z;
@@ -285,73 +685,14 @@
       [el.style.cursor, el.style.touchAction] = before;
       if (before[2] === null) el.removeAttribute("tabindex");
     }
-    return { get view() { return { ...view, t: [...view.t] }; }, set, glide, focus, home, camera, ray, redraw, release,
+    const copy = (v) => ({ ...v, t: [...v.t] });
+    return { get view() { return copy(view); }, get start() { return copy(homeView()); }, set, glide, focus, home, camera, ray, redraw, release,
       get fly() { return fly; }, setFly, get turntable() { return auto; }, setTurntable, get speed() { return speed; }, get locked() { return locked(); } };
   }
 
   window.SagebrushMove3d = { attach };
 })();
 // ---- the end of web/move3d.js
-
-// ---- web/material3d.js, shader shared with solid3d
-(function () {
-  "use strict";
-  if (typeof window === "undefined" || window.SagebrushMaterial3d) return;
-  const NAMES = { plain: 0, porcelain: 1, metal: 2, glass: 3, film: 4 };
-  const GLSL = `
-float glow(float x,float w){x/=w;return 1./(1.+x*x);}
-vec3 bands(float t){return .5+.5*cos(6.28318*(t+vec3(.32,.12,-.12)));}
-vec3 room(vec3 r){
-  float a=.66*r.y+.49*r.x-.32*r.z+.43*r.x*r.x,b=.61*r.x-.31*r.y+.5*r.z-.21*r.y*r.y;
-  vec3 v=mix(vec3(.10,.11,.15),vec3(.42,.47,.58),smoothstep(-.6,1.,r.y));
-  v+=vec3(1.,.98,.94)*(glow(a-.52,.05)*1.5+glow(a-.5,.2)*.5);
-  v+=vec3(.55,.72,1.)*(glow(b+.45,.07)*.7+glow(b+.4,.25)*.3);
-  return v;
-}
-vec3 studio(vec3 r,float ph){
-  float x=r.x,y=r.y,z=r.z,h=.66*y+.49*x-.32*z+.43*x*x,j=.61*x-.31*y+.5*z-.21*y*y,q=.74*y-.45*x+.42*z-.5*z*z;
-  vec3 v=vec3(.03,.05,.14)+vec3(.09,.32,.88)*glow(h+.52,.32);
-  v+=vec3(.21,.86,.99)*glow(h+.55,.075)*smoothstep(-.45,.25,z-x)+vec3(.73,.99,1.)*glow(h+.62,.012)*smoothstep(-.34,.47,z-x);
-  v+=vec3(.36,.18,.93)*glow(j+.31,.17)+vec3(.96,.49,.28)*glow(h-.54,.13)*(.7+.5*x)+vec3(1.,.87,.64)*glow(h-.51,.025)*(.6+.6*x);
-  v+=vec3(.92,.73,.98)*glow(j-.6,.11)+vec3(1.,.99,.98)*glow(j-.68,.013);
-  v+=bands(q*.6+ph)*glow(q+.77,.24)+vec3(1.,.92,.9)*glow(q+.7,.045)*smoothstep(-.4,.12,-x);
-  return v;
-}
-// colour and opacity of a point with the normal N, seen from the direction V (both unit, towards the eye)
-vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
-  if(dot(N,V)<0.)N=-N;
-  vec3 L=normalize(vec3(-.4,.6,1.)),H=normalize(L+V),r=reflect(-V,N);
-  float d=dot(N,L),e=1.-clamp(dot(N,V),0.,1.),fr=.04+.62*e*e*e*e*e,s=max(dot(N,H),0.);
-  if(m==1){ // porcelain: soft, a clear glaze over it
-    vec3 v=c*(.22+.66*pow(.5+.5*d,1.6))+c*c*.06*(1.-e);
-    v+=room(r)*fr*.55+vec3(.5)*pow(s,300.)+vec3(.05)*pow(s,24.);
-    return vec4(v,alpha);
-  }
-  if(m==2){ // metal: its colour is in what it mirrors
-    vec3 v=room(r)*mix(c,vec3(1.),fr)*1.1+c*.14*max(d,0.)+mix(c,vec3(1.),.5)*pow(s,120.)*.6;
-    return vec4(v/(.75+.32*v),alpha);
-  }
-  if(m==3){ // glass: clear in the middle, bright at its edge
-    vec3 v=c*(.30+.30*e)+room(r)*(.10+.6*fr)+vec3(1.)*pow(s,300.)*1.3;
-    return vec4(v,clamp(alpha*(.06+.72*pow(e,2.2))+pow(s,300.),0.,1.));
-  }
-  if(m==4){ // a film as of soap, its colours by the thickness that is seen, in a room of its own
-    vec3 m=vec3(N.x,-N.y,max(N.z,0.)),q=vec3(r.x,-r.y,r.z);
-    float ph=.11+.11*N.z-.15*m.x+.10*m.y;
-    vec3 v=vec3(.005,.008,.042)+bands(ph+.21*e)*.075;
-    v+=vec3(.32,.09,.68)*glow(m.y+.7*m.x+.9,.29)+vec3(.01,.57,.74)*glow(m.y+.7*m.x-.73,.28);
-    v+=studio(q,ph)*(.13+1.06*e*e)+vec3(.6,.94,1.)*2.*pow(max(0.,dot(q,vec3(-.5623,-.5823,.5823))),55.);
-    v+=vec3(.94,.99,1.)*glow(e-.82,.049)+vec3(.54,.88,1.)*glow(e-.94,.15);
-    return vec4(v/(.9+.42*v),alpha);
-  }
-  float sp=pow(s,48.);
-  return vec4(c*(.3+.62*abs(d))+vec3(.16*sp)+.06*(vec3(1.)-c),alpha);
-}
-`;
-
-  window.SagebrushMaterial3d = { NAMES, GLSL };
-})();
-// ---- the end of web/material3d.js
 
 // ---- web/copies3d.js, change it there and run scripts/gen-viewer3d.mjs
 (function () {
@@ -385,10 +726,7 @@ vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
     const colors = (obj, n) => {
       if (obj.colors != null) indicesBelow(read(obj, "colors", I, n), 0x1000000, "colors");
     };
-    if (
-      (o.material != null && typeof o.material !== "string") ||
-      !Object.hasOwn(window.SagebrushMaterial3d.NAMES, o.material ?? "plain")
-    ) no("has an unknown material");
+    if (!["plain", "porcelain", "metal", "glass", "film"].includes(o.material ?? "plain")) no("has an unknown material");
     if (o.type === "copies") {
       const body = o.of;
       if (body?.type !== "mesh2" || body.wireframe || body.attribute != null || body.color_map != null) {
@@ -744,6 +1082,7 @@ void main(){
   const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;" +
     "void main(){vec3 col=vc;" +
     "if(pt>0.5){vec2 d=gl_PointCoord-0.5;float r2=dot(d,d);if(r2>0.25)discard;" +
+    "if(pt>2.5){float k=length(d-vec2(-0.17,-0.2))*2.0;col=mix(mix(vec3(1.0),vc,smoothstep(0.08,0.55,k)),vc*0.45,smoothstep(0.6,1.45,k));}else " +
     "if(pt>1.5){float z=sqrt(max(0.25-r2,0.0))*2.0;col=vc*(0.35+0.65*z)+vec3(0.25*pow(z,24.0));}}" +
     "if(lit>0.5){vec3 N=normalize(vn);\n#if FLATOK\nif(flatN>0.5)N=normalize(cross(dFdx(vp),dFdy(vp)));\n#endif\n" +
     "vec3 V=normalize(-vp);if(dot(N,V)<0.0)N=-N;" +
@@ -870,7 +1209,13 @@ void main(){
       }
       return out;
     };
-    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [], batches = [];
+    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [], solids = [], batches = [];
+    // the light of points and lines (web/glow3d.js): segments and their colours, and the points themselves, which answer a pointer
+    const glow = { a: [], b: [], ca: [], cb: [], size: [], points: [] };
+    const shine = (a, b, ca, cb, strength, size) => { glow.a.push(...a); glow.b.push(...b); glow.ca.push(...ca, strength); glow.cb.push(...cb, strength); glow.size.push(size); };
+    const shineLine = (pos, colour, strength) => { for (const q of window.SagebrushGlow3d.joined(pos, 0.025)) shine(q.slice(0, 3), q.slice(3, 6), colour(q[6]), colour(q[7]), strength, 7); };
+    // (a line that glows is brighter than its light)
+    const core = (c) => c.map((v) => v + (1 - v) * 0.45);
     for (const o of scene.objects) {
       if (o.type === "mesh") {
         const nv = o.pos.length / 3, P = [], N = new Array(nv).fill(0).map(() => [0, 0, 0]);
@@ -892,16 +1237,21 @@ void main(){
         tris.push({ pos, nor, col, alpha: o.opacity ?? 1, lit: o.lit === false ? 0 : 1, offset: !!o.offset });
       } else if (o.type === "lines") {
         const c = hex(o.color);
-        if ((o.width ?? 1) >= 1.4) tris.push(tubes(o.pos, D, () => c, 0.0035 * o.width));
+        const c1 = o.glow ? core(c) : c;
+        if (o.glow) { const q = []; for (let i = 0; i < o.pos.length; i += 3) q.push(...D(o.pos, i)); shineLine(q, () => c, o.glow); }
+        if ((o.width ?? 1) >= 1.4) { const t = tubes(o.pos, D, () => c1, 0.0035 * o.width); if (o.glow) t.lit = 0; tris.push(t); }
         else {
           const pos = [], col = [];
-          for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
+          for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c1); }
           lines.push({ pos, col });
         }
       } else if (o.type === "points") {
         const pos = [], col = [], c = hex(o.color);
         for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
-        points.push({ pos, col, size: Math.max(2, Math.sqrt(o.size || 6) * 2.4) });
+        const size = Math.max(2, Math.sqrt(o.size || 6) * 2.4);
+        if (o.glow) for (let i = 0; i < pos.length; i += 3) { const q = pos.slice(i, i + 3); shine(q, q, c, c, o.glow, size / 2 + 1); glow.points.push({ at: q, color: o.color, size }); }
+        // (one that glows is a pearl)
+        points.push({ pos, col, size, ...(o.glow ? { shader: "pearl" } : {}) });
       } else if (o.type === "text") texts.push({ at: D(o.pos, 0), text: o.text, color: o.color });
       // ---- version 2 (k3d): binary arrays
       else if (o.type === "mesh2") {
@@ -951,9 +1301,19 @@ void main(){
       } else if (o.type === "text2") {
         if (o.mode === "2d") texts2d.push(o);
         else texts.push({ at: D(o.position, 0), text: o.text, color: o.color, size: 12 * (o.size || 1) });
+      } else if (o.type === "solid" || o.type === "sheet") {
+        const lo = [0, 0, 0], hi = [0, 0, 0], pos = [];
+        if (o.type === "solid") {
+          // (the box it is looked for in: its faces are what the graphics card is given)
+          const b = o.bounds;
+          lo.splice(0, 3, ...D([b[0], b[2], b[4]], 0)); hi.splice(0, 3, ...D([b[1], b[3], b[5]], 0));
+          const c = (i) => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
+          for (const q of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) for (const i of [0, 1, 2, 0, 2, 3]) pos.push(...c(q[i]));
+        } else for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) pos.push(...D([0, 1, 2].map((i) => o.at[i] + a * o.u[i] + b * o.v[i]), 0));
+        solids.push({ o, pos, lo, hi, mid, sc, color: hex(o.color), inside: hex(o.inside ?? o.color), net: hex(o.net ?? o.color) });
       }
     }
-    return { tris, lines, points, texts, meshes, volumes, texts2d, batches };
+    return { tris, lines, points, texts, meshes, volumes, texts2d, solids, glow, batches };
   }
 
   // The isosurface field == level of a field on a grid (z, y, x) over
@@ -1202,6 +1562,9 @@ void main(){
     colorMap: 1024, // color map stops (t, r, g, b)
     opacityFunction: 1024, // opacity function points (t, a)
     samples: 4096, // a volume's samples per ray (the shader's loop)
+    glows: 1e5, // points and pieces of lines with a light around them
+    values: 32, // named values for formulas
+    solidWork: 4e4, // steps along a ray times a formula's length, all solids
   };
   const decoded = new WeakMap(); // object -> its base64 arrays, decoded by the check
   const budgets = new WeakMap(); // scene -> what is left for its isosurfaces
@@ -1291,7 +1654,7 @@ void main(){
       positions([b[0], b[2], b[4], b[1], b[3], b[5]], what + " bounds");
       for (let i = 0; i < 6; i += 2) if (open ? !(b[i + 1] > b[i]) : !(b[i + 1] >= b[i])) no("has malformed " + what + " bounds");
     };
-    for (const k of ["frame", "axes", "fill", "fit"]) bool(scene[k], k);
+    for (const k of ["frame", "axes", "fill", "fit", "alive"]) bool(scene[k], k);
     optRich(scene.title, LIMITS.text, "title");
     optRich(scene.subtitle, LIMITS.text, "subtitle");
     oneOf(scene.title_weight, ["bold", "normal"], "title_weight");
@@ -1328,7 +1691,19 @@ void main(){
     }
     if (!Array.isArray(scene.objects) || scene.objects.length > LIMITS.objects) no("has malformed or too many objects");
 
-    let bytes = 0, verts = 0, plain = 0, idxs = 0, texts = 0, vols = 0;
+    let bytes = 0, verts = 0, plain = 0, idxs = 0, texts = 0, vols = 0, work = 0, glows = 0;
+    // the values that formulas name ("$t")
+    if (given(scene.values)) {
+      if (!isObj(scene.values)) no("has malformed values");
+      const all = Object.entries(scene.values);
+      if (all.length > LIMITS.values) no("has more than " + LIMITS.values + " values");
+      for (const [k, v] of all) if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(k) || !num(v)) no("has a malformed value");
+    }
+    const names = new Set(Object.keys(scene.values ?? {}));
+    const light = (o, n) => {
+      within(o.glow, 0, 2, "glow");
+      if (o.glow && (glows += n) > LIMITS.glows) no("has more than " + LIMITS.glows + " glowing points and pieces of lines");
+    };
     const spend = (n, inPlainArrays) => {
       verts += n;
       if (inPlainArrays) plain += n;
@@ -1399,6 +1774,7 @@ void main(){
         color(o.color, "line");
         within(o.width, 0, 1000, "line width");
         const segs = o.pos.length / 6;
+        light(o, segs);
         // (as build: 1.4 and wider are tubes, 36 vertices a segment)
         spend((o.width ?? 1) >= 1.4 ? 36 * segs : 2 * segs, true);
       } else if (o.type === "points") {
@@ -1406,6 +1782,7 @@ void main(){
         spend(positions(o.pos, "points"), true);
         color(o.color, "points");
         within(o.size, 0, 1e4, "point size");
+        light(o, o.pos.length / 3);
       } else if (o.type === "text") {
         nums(o.pos, "text", 3);
         positions(o.pos, "text");
@@ -1495,13 +1872,34 @@ void main(){
       } else if (copies.types.includes(o.type)) {
         copies.check(o, { no, bin, color, positions, finiteArray, indicesBelow, spend, spendIdx, charge, mid, sc,
           span: Math.max(...hi.map((x,i) => x - lo[i])) });
+      } else if (o.type === "solid" || o.type === "sheet") {
+        const S = window.SagebrushSolid3d, why = S ? S.check(o.f, names) : "has an object of an unknown type";
+        if (why) no(why);
+        if ((work += o.f.length * (o.type === "solid" ? o.steps ?? 160 : 1)) > LIMITS.solidWork) no("has solids that take too much work to draw");
+        color(o.color, o.type);
+        oneOf(o.material, Object.keys(S.MATERIALS), "material");
+        if (o.type === "solid") {
+          bounds(o.bounds, "solid", true);
+          if (given(o.steps) && !(Number.isInteger(o.steps) && o.steps >= 16 && o.steps <= S.LIMITS.steps)) no("has a malformed steps");
+        } else {
+          for (const k of ["at", "u", "v"]) nums(o[k], "sheet", 3);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) positions([0, 1, 2].map((i) => o.at[i] + a * o.u[i] + b * o.v[i]), "sheet");
+          if (Math.hypot(...o.u) < 1e-12 || Math.hypot(...o.v) < 1e-12) no("has a malformed sheet");
+          if (given(o.levels) && nums(o.levels, "levels").length > S.LIMITS.levels) no("has too many levels");
+          within(o.width, 0, 20, "line width");
+          within(o.grid, 0, 1, "grid");
+          optColor(o.inside, "sheet"); optColor(o.net, "sheet");
+        }
+        spend(36, true);
       } else no("has an object of an unknown type");
     }
     // isosurfaces: what is left of the budgets, spent as they are built
     budgets.set(scene, { verts: LIMITS.vertices - verts, plain: LIMITS.plainVertices - plain, idx: LIMITS.indices - idxs });
   }
 
-  function mount(container, scene) {
+  // `last`: what canvas.sagebrush of the view it takes the place of was (an @interact's output drawn again): the new one
+  // begins as that one was turned, zoomed and moved, and goes on spinning if it was.
+  function mount(container, scene, last = null) {
     if (!container || !scene) return false;
     const fallback = container.querySelector("svg");
     // (no WebGL, or a scene refused: the static picture stays, saying why, not silently)
@@ -1524,8 +1922,10 @@ void main(){
       return refused(e instanceof Refused ? e.message : "is malformed");
     }
     const canvas = document.createElement("canvas");
-    const stencil = geo.batches.some(b => b.alpha < 1 || b.material === "glass");
-    const opts = { antialias: true, alpha: true, stencil, premultipliedAlpha: false, preserveDrawingBuffer: true };
+    // (soft edges and glass on an empty ground are right only with premultiplied colours, blend() below)
+    const glows = geo.glow.size.length > 0;
+    const soft = geo.solids.length > 0 || glows || geo.batches.some(b => b.alpha < 1 || b.material === "glass");
+    const opts = { antialias: true, alpha: true, premultipliedAlpha: soft, stencil: soft, preserveDrawingBuffer: true };
     // (made ready for a headset from the start once entering VR has cost a view its context: a browser may move it
     //  to another GPU then, web/xr-input.js startSession)
     if (window.SagebrushViewer3d && window.SagebrushViewer3d.xrCompatible) opts.xrCompatible = true;
@@ -1550,7 +1950,7 @@ void main(){
     for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: 1 });
     for (const q of geo.points) {
       draws.push({ mode: gl.POINTS, n: q.pos.length / 3, p: buf(q.pos), nn: null, c: buf(q.col), lit: 0, alpha: q.alpha ?? 1,
-        size: q.size, world: q.worldSize, pt: q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
+        size: q.size, world: q.worldSize, pt: q.shader === "pearl" ? 3 : q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
     }
     for (const m of geo.meshes) {
       let idx = m.idx;
@@ -1598,6 +1998,11 @@ void main(){
         vols.push({ vp, tex, lut, box: buf(box), bmin: v.bmin, bmax: v.bmax, samples: v.o.samples || 512, alphaCoef: v.o.alpha_coef ?? 50 });
       }
     }
+    // solids and sheets given by a formula (web/solid3d.js; WebGL2)
+    const solids = [];
+    if (gl2) for (const s of geo.solids) { const d = window.SagebrushSolid3d.make(gl, compile, s.o, s); if (d) solids.push(d); }
+    const groundRGB = sceneColor(scene.background) ? hex(sceneColor(scene.background)) : null;
+    const glow = gl2 && glows ? window.SagebrushGlow3d.make(gl, compile, geo.glow) : null;
     // the frame: the box's 12 edges
     const hx = scene.hi.map((h, i) => (h - scene.lo[i]) * scene.scale[i] / 2);
     const C = (i, j, k) => [(2 * i - 1) * hx[0], (2 * j - 1) * hx[1], (2 * k - 1) * hx[2]];
@@ -1660,7 +2065,7 @@ void main(){
       stillTimer = setTimeout(() => {
         stillTimer = 0;
         if (!canvas.isConnected) return;
-        canvas.toBlob((b) => {
+        (breath?.shown() ? breath.picture() : canvas).toBlob((b) => {
           if (!b) return;
           if (stillUrl) URL.revokeObjectURL(stillUrl);
           still.src = stillUrl = URL.createObjectURL(b);
@@ -1729,7 +2134,7 @@ void main(){
       again.textContent = "Show it in 3D again";
       again.title = "The browser released this 3D view's graphics context (it limits how many a page keeps).";
       again.style.cssText = "display:block;margin:6px 0;font:inherit;font-size:13px;padding:4px 10px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer";
-      again.onclick = () => { again.remove(); mount(container, scene); };
+      again.onclick = () => { again.remove(); mount(container, scene, canvas.sagebrush); };
       container.appendChild(again);
     };
     canvas.addEventListener("webglcontextlost", restore);
@@ -1795,6 +2200,17 @@ void main(){
       view0.zoom = move.view.zoom;
     }
 
+    // the view `last` was left in, its zoom as many times the scene's own as it was there. Where the person hadn't
+    // turned it, or the new scene asks for another direction, the scene's own stays.
+    function take({ start, view: v, spinning }) {
+      last = null;
+      if (start.az !== view0.az || start.el !== view0.el) return;
+      if (["az", "el", "zoom"].some((k) => v[k] !== start[k]) || v.t.some((x) => x)) {
+        move.set({ ...v, zoom: Math.min(zooms[1], Math.max(zooms[0], (v.zoom * view0.zoom) / start.zoom)) });
+      }
+      if (spinning) move.setTurntable(true);
+    }
+
     function draw() {
       const dpr = window.devicePixelRatio || 1;
       const full = document.fullscreenElement === wrap;
@@ -1812,14 +2228,71 @@ void main(){
         canvas.style.height = h + "px";
       }
       if (!fitted && scene.fit !== false) fit();
+      if (last) take(last);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      breath?.moved();
+      ground();
       const { eye, M, d } = camera(), P = projection();
       drawWith({ M, P, eye, height: canvas.height, dir: d });
       placeLabels(M, P);
       snapshot();
+    }
+
+    // (a glowing scene's ground in the canvas too: light is joined with what is behind it)
+    function ground() {
+      const c = glow ? groundRGB : null;
+      if (c) gl.clearColor(c[0], c[1], c[2], 1); else gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    }
+    // The light breathes, a few per cent in a few seconds, while the picture rests, and nothing is drawn for it: a layer
+    // over the canvas takes the picture as it is, the canvas the same with a little less light, and the browser fades the
+    // layer out and in. As soon as the view moves, all is one canvas again. Not with reduced motion, nor in a scene that
+    // says alive: false.
+    const breath = glow && scene.alive !== false ? breathing() : null;
+    function breathing() {
+      const over = document.createElement("canvas"), c2 = over.getContext("2d");
+      const still_ = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+      over.className = "sb3d-light";
+      over.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;display:none";
+      canvas.after(over);
+      const pulse = over.animate?.([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 4600, iterations: Infinity, easing: "ease-in-out" });
+      pulse?.pause();
+      // the point near the pointer answers with more light
+      const near = document.createElement("div");
+      near.style.cssText = "position:absolute;width:0;height:0;pointer-events:none;mix-blend-mode:lighten;opacity:0;transition:opacity .25s";
+      over.after(near);
+      let timer = 0, shown = false;
+      const rest = () => {
+        timer = 0;
+        if (!canvas.isConnected || still_?.matches || xr || gl.isContextLost()) return;
+        const { eye, M, d } = camera(), P = projection(), v = { M, P, eye, height: canvas.height, dir: d };
+        if (over.width !== canvas.width || over.height !== canvas.height) { over.width = canvas.width; over.height = canvas.height; }
+        over.style.width = canvas.style.width; over.style.height = canvas.style.height;
+        c2.clearRect(0, 0, over.width, over.height);
+        c2.drawImage(canvas, 0, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        ground(); drawWith(v, 0.84);
+        over.style.display = ""; shown = true;
+        if (pulse) { pulse.currentTime = 0; pulse.play(); }
+      };
+      const answer = (x, y) => {
+        const { M } = camera(), P = projection();
+        let best = 26, hit = null;
+        for (const p of geo.glow.points) { const [u, v, z] = screen(M, P, p.at), r = Math.hypot(u - x, v - y); if (z < 1 && r < best) { best = r; hit = [u, v, p]; } }
+        if (!hit) { near.style.opacity = "0"; return; }
+        const R = 24 + 2 * hit[2].size;
+        near.style.cssText += `;left:${hit[0] - R}px;top:${hit[1] - R}px;width:${2 * R}px;height:${2 * R}px;opacity:1`;
+        near.style.background = `radial-gradient(closest-side,${hit[2].color}cc,${hit[2].color}44 40%,transparent)`;
+      };
+      if (geo.glow.points.length <= 2000) canvas.addEventListener("pointermove", (e) => { if (!e.buttons && !still_?.matches) { const b = canvas.getBoundingClientRect(); answer(e.clientX - b.left, e.clientY - b.top); } });
+      canvas.addEventListener("pointerleave", () => { near.style.opacity = "0"; });
+      return {
+        moved() { if (shown) { shown = false; over.style.display = "none"; pulse?.pause(); } near.style.opacity = "0"; clearTimeout(timer); timer = setTimeout(rest, 400); },
+        shown: () => shown,
+        picture: () => over,
+      };
     }
 
     // The scene's draws for one view: M (display coordinates to the view's), P (its projection), eye (the eye, in
@@ -1828,7 +2301,11 @@ void main(){
     // pixel for fixed-size points) and ink (the frame's colour, [r, g, b], instead of the page's), into whatever
     // framebuffer and viewport are bound. The page's view (draw, above) and a headset's two eyes (web/viewer3d-xr.js)
     // both come here.
-    function drawWith({ M, P, eye, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null }) {
+    const blend = () => {
+      if (soft) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    };
+    function drawWith({ M, P, eye, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null, width = canvas.width }, light = 1) {
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.M, false, new Float32Array(M));
@@ -1870,8 +2347,18 @@ void main(){
       gl.disable(gl.BLEND);
       gl.depthMask(true);
       for (const d of draws) if (d.alpha >= 1) run(d);
+      const each = { M, P, eye, ahead: [-dir[0], -dir[1], -dir[2]], ortho, px: 2 / (height * P[5]), valueOf: (n) => scene.values?.[n] ?? 0 };
+      for (const s of solids) if (!s.clear && !s.film) s.draw(each);
+      // Resolve coincident copies before film takes the stencil for the rest of this view.
       if (drawCopies) {
         drawCopies(M, P);
+        gl.useProgram(prog.p);
+      }
+      if (solids.length) {
+        // (a film last, marked in the stencil: what is behind it still shows through it, faintly)
+        gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.STENCIL_TEST); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); gl.stencilFunc(gl.ALWAYS, 1, 1);
+        for (const s of solids) if (!s.clear && s.film) s.draw(each);
+        gl.disable(gl.STENCIL_TEST);
         gl.useProgram(prog.p);
       }
       if (mbox) {
@@ -1887,13 +2374,26 @@ void main(){
         gl.bindBuffer(gl.ARRAY_BUFFER, frameCol);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(col), gl.DYNAMIC_DRAW);
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        blend();
         run({ mode: gl.LINES, n: framePos.length / 3, p: frameBuf, nn: null, c: frameCol, lit: 0, alpha: 0.45 });
       }
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      blend();
       gl.depthMask(false);
       for (const d of draws) if (d.alpha < 1) run(d);
+      if (solids.length) {
+        // (sheets before glass, which tints what is inside it)
+        for (const s of solids) if (s.sheet) s.draw(each);
+        for (const s of solids) if (s.clear && !s.sheet) s.draw(each);
+        gl.enable(gl.STENCIL_TEST); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); gl.stencilFunc(gl.EQUAL, 1, 1); gl.depthFunc(gl.GREATER);
+        for (const s of solids) if (s.sheet) s.draw(each, 0.35);
+        // (a glowing point shines through film and, below, through glass)
+        gl.useProgram(prog.p); blend();
+        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.6 });
+        gl.depthFunc(gl.LESS); gl.disable(gl.STENCIL_TEST);
+        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.8 });
+      }
+      if (glow) { glow({ M, P, width, height, dpr, ground: groundRGB, full: light }); gl.useProgram(prog.p); gl.enable(gl.BLEND); gl.depthMask(false); }
       // volumes last, over the rest (premultiplied colors)
       for (const v of vols) {
         gl.useProgram(v.vp.p);
@@ -2110,7 +2610,8 @@ void main(){
       updateHud();
     }
     // for tests and embedding pages: the camera state and the modes
-    canvas.sagebrush = { get view() { return move.view; }, get fly() { return move.fly; }, setFly, home, focus, pick, get xr() { return xr; } };
+    canvas.sagebrush = { get view() { return move.view; }, get start() { return move.start; }, get spinning() { return move.turntable; },
+      get fly() { return move.fly; }, setFly, home, focus, pick, get xr() { return xr; } };
     const watch = (o, ...what) => { o.observe(...what); offs.push(() => o.disconnect()); };
     if (typeof ResizeObserver !== "undefined") watch(new ResizeObserver(redraw), container);
     if (scene.fill) on(window, "resize", redraw);

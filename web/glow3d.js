@@ -1,0 +1,86 @@
+// The light around points and lines on a dark ground (web/viewer3d.js draws the points and lines themselves, exact and thin).
+// Every piece is a segment on the screen (a point: one without length) with a soft light that falls off with the
+// distance in pixels. Lights are joined by their maximum, never added: a curve's joints and crossings are no brighter than the
+// curve, and no light can cover what is brighter than itself.
+//
+// One plain script: window.SagebrushGlow3d = { make(gl, compile, pieces) } (WebGL2).
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushGlow3d) return;
+
+  // (depth: a little nearer than the segment, so that the surface a curve lies on doesn't cut its light)
+  const VS = `#version 300 es
+in vec3 a,b;in vec4 ca,cb;in float size;uniform mat4 M,P;uniform vec2 res;uniform float dpr;
+flat out vec2 sa,sb;flat out vec4 fa,fb;flat out float s,pt;out vec2 at;
+void main(){
+  vec4 u=M*vec4(a,1.),v=M*vec4(b,1.);float w=P[3][3]>.5?1.:-u.z,x=P[3][3]>.5?1.:-v.z;
+  if(w<.02&&x<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
+  if(w<.02)u=mix(u,v,(.02-w)/(x-w));if(x<.02)v=mix(u,v,(w-.02)/(w-x));
+  vec4 p=P*u,q=P*v;sa=p.xy/p.w*.5*res;sb=q.xy/q.w*.5*res;
+  vec2 d=sb-sa;float l=length(d);pt=a==b?1.:0.;d=l<1e-3?vec2(1.,0.):d/l;
+  s=size*dpr;float R=(pt>.5?3.4:32./7.)*s;
+  bool end=(gl_VertexID&1)==1;float side=(gl_VertexID&2)==2?1.:-1.;
+  at=(end?sb+d*R:sa-d*R)+vec2(-d.y,d.x)*side*R;fa=ca;fb=cb;
+  vec4 z=end?v:u,t=P*z;z.z+=(P[3][3]>.5?1.:-z.z)*R*.6*2./(res.y*P[1][1]);vec4 y=P*z;
+  gl_Position=vec4(at/(.5*res),max(y.z/y.w,-1.),1.);
+}`;
+  const FS = `#version 300 es
+precision highp float;flat in vec2 sa,sb;flat in vec4 fa,fb;flat in float s,pt;in vec2 at;uniform vec3 ground;uniform float full;out vec4 o;
+void main(){
+  vec2 d=sb-sa;float k=clamp(dot(at-sa,d)/max(dot(d,d),1e-9),0.,1.),r=length(at-sa-d*k)/s;vec4 c=mix(fa,fb,k);
+  float l=pt>.5?.62*pow(max(1.-r/3.4,0.),1.7):(.32*exp(-r*r*.214)+.36*exp(-r*r*2.4))*smoothstep(4.57,3.,r);
+  l=min(l*c.a*full,1.);if(l<.004)discard;
+  // (into the ground's colour, so that it keeps its hue as it fades)
+  vec3 v=c.rgb*l;o=vec4(v+ground*(1.-l),max(max(ground.r,max(ground.g,ground.b)),max(v.r,max(v.g,v.b))));
+}`;
+  /** pieces: { a, b (display coordinates), ca, cb (red, green, blue, strength), size (7: as large as a pearl's), each a
+   *  list for all }. Returns draw({ M, P, width, height, dpr, ground, full: 1, or how much of its light })
+   *  or null. */
+  function make(gl, compile, { a, b, ca, cb, size }) {
+    const n = size.length, p = n ? compile(gl, VS, FS) : null;
+    if (!p) return null;
+    const at = ["M", "P", "res", "dpr", "ground", "full"].map((k) => gl.getUniformLocation(p, k)), vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    for (const [name, data, k] of [["a", a, 3], ["b", b, 3], ["ca", ca, 4], ["cb", cb, 4], ["size", size, 1]]) {
+      const i = gl.getAttribLocation(p, name);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    gl.bindVertexArray(null);
+    return ({ M, P, width, height, dpr, ground, full = 1 }) => {
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(at[0], false, new Float32Array(M));
+      gl.uniformMatrix4fv(at[1], false, new Float32Array(P));
+      gl.uniform2f(at[2], width, height);
+      gl.uniform1f(at[3], dpr);
+      gl.uniform3fv(at[4], ground ?? [0, 0, 0]);
+      gl.uniform1f(at[5], full);
+      gl.bindVertexArray(vao);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MAX);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.depthMask(true);
+      gl.bindVertexArray(null);
+    };
+  }
+  /** A list of segments (six numbers each) for the light: pieces shorter than `least` joined with the next, as light is soft. */
+  function joined(pos, least) {
+    const out = [];
+    let from = null;
+    for (let i = 0; i + 5 < pos.length; i += 6) {
+      const p = from ?? [pos[i], pos[i + 1], pos[i + 2], i], q = [pos[i + 3], pos[i + 4], pos[i + 5]];
+      const more = i + 11 < pos.length && [0, 1, 2].every((k) => pos[i + 3 + k] === pos[i + 6 + k]);
+      if (more && Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < least) { from = p; continue; }
+      out.push([p[0], p[1], p[2], ...q, p[3] / 6, i / 6]);
+      from = null;
+    }
+    return out;
+  }
+  window.SagebrushGlow3d = { make, joined };
+})();

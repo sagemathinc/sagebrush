@@ -1,4 +1,4 @@
-// ci: web-runner order=620 chrome
+// ci: web-runner order=621 chrome
 // node web/test-copies3d.mjs (CHROME=google-chrome). No build or server needed.
 import { readFileSync } from "node:fs";
 import { CHROME_START_MS, devtoolsPort, launchChrome } from "./test-port.mjs";

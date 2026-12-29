@@ -26,7 +26,7 @@
 //   mode(what)    told that "fly", "turntable", "speed" or "lock" (the mouse held or let go) changed
 //
 // What it returns:
-//   view          { az, el, zoom, t } now, a copy
+//   view, start   { az, el, zoom, t } now, and at home: copies, there after release() too
 //   set(view)     be there at once (any of the four); doesn't draw
 //   glide(view, ms)  go there smoothly; focus(point) goes to look at a point, home() home
 //   camera()      { eye, dist, d, f, r, u }: the eye, its distance to t, and unit vectors: d from t to the eye, f
@@ -251,9 +251,10 @@
       if (document.activeElement !== el && !e.ctrlKey && !(typeof wheel === "function" ? wheel() : wheel)) return; // let the page scroll
       e.preventDefault();
       if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); mode("speed"); return; }
-      // zoom about the point under the cursor (on the plane through the target)
+      // zoom about the point under the cursor (on the plane through the
+      // target; a parallel ray starts 20 further back, ray() above)
       const b = el.getBoundingClientRect(), { o, dir } = ray(e.clientX - b.left, e.clientY - b.top), c = camera();
-      const q = o.map((x, i) => x + dir[i] * (c.dist / Math.max(1e-6, dot(dir, c.f))));
+      const q = o.map((x, i) => x + dir[i] * ((c.dist + (ortho ? 20 * U : 0)) / Math.max(1e-6, dot(dir, c.f))));
       const z = zoomed(view.zoom * Math.exp(-e.deltaY * 0.0015)), s = view.zoom / z;
       view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
       view.zoom = z;
@@ -298,7 +299,8 @@
       [el.style.cursor, el.style.touchAction] = before;
       if (before[2] === null) el.removeAttribute("tabindex");
     }
-    return { get view() { return { ...view, t: [...view.t] }; }, set, glide, focus, home, camera, ray, redraw, release,
+    const copy = (v) => ({ ...v, t: [...v.t] });
+    return { get view() { return copy(view); }, get start() { return copy(homeView()); }, set, glide, focus, home, camera, ray, redraw, release,
       get fly() { return fly; }, setFly, get turntable() { return auto; }, setTurntable, get speed() { return speed; }, get locked() { return locked(); } };
   }
 

@@ -1,7 +1,8 @@
 // lib/_viewer3d.py from web/viewer3d.js: the 3D viewer's source as a Python
 // string, embedded in the HTML that Jupyter shows for Graphics3d. Before that,
-// the viewer modules (without their head comments) into its place in web/viewer3d.js,
-// which stays one plain script for all that use it.
+// its parts (web/material3d.js, solid3d.js, glow3d.js, move3d.js, copies3d.js, each without
+// its head comment) into their places in web/viewer3d.js, which stays one
+// plain script for all that use it.
 //   node scripts/gen-viewer3d.mjs           write it
 //   node scripts/gen-viewer3d.mjs --check   fail if it is out of date (CI)
 import { createHash } from "node:crypto";
@@ -13,23 +14,22 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // (its lines end in LF however it is checked out: a page is read so, and the hash is of what is read)
 const lf = (file) => readFileSync(file, "utf8").replace(/\r\n?/g, "\n");
 const check = process.argv.includes("--check");
-const viewer = join(root, "web", "viewer3d.js"), modules = ["move3d.js", "material3d.js", "copies3d.js"];
+const viewer = join(root, "web", "viewer3d.js");
 let js = lf(viewer);
-// A tree with just the viewer, as this script's test makes, has the modules embedded already.
-for (const file of modules) {
-  const source = join(root, "web", file);
-  if (!existsSync(source)) continue;
-  const code = /^\(function[^]*/m.exec(lf(source))[0];
-  const start = js.indexOf("// ---- web/" + file + ",");
-  const end = js.indexOf("// ---- the end of web/" + file);
-  if (start < 0 || end < start) throw new Error("web/viewer3d.js has no place for web/" + file);
-  const joined = js.slice(0, js.indexOf("\n", start) + 1) + code + js.slice(end);
+// (a tree with the viewer alone, as this script's test makes, has them in it already)
+for (const name of ["material3d.js", "solid3d.js", "glow3d.js", "move3d.js", "copies3d.js"]) {
+  const file = join(root, "web", name);
+  if (!existsSync(file)) continue;
+  const code = /^\(function[^]*/m.exec(lf(file))[0], at = name.replace(".", "\\.");
+  const joined = js.replace(new RegExp(`^(// ---- web/${at}.*\\n)[^]*?^(?=// ---- the end of web/${at}$)`, "m"), (_, head) => head + code);
+  if (!joined.includes(code)) throw new Error(`web/viewer3d.js has no place for web/${name} (the two lines "// ---- ")`);
   if (joined !== js && check) {
-    console.error("web/viewer3d.js doesn't hold web/" + file + " as it is (run node scripts/gen-viewer3d.mjs)");
+    console.error(`web/viewer3d.js doesn't hold web/${name} as it is (change that file, then run node scripts/gen-viewer3d.mjs)`);
     process.exit(1);
   }
-  if (joined !== js) writeFileSync(viewer, js = joined);
+  js = joined;
 }
+if (js !== lf(viewer)) writeFileSync(viewer, js);
 if (js.includes("</")) throw new Error("web/viewer3d.js must not contain '</' (it is embedded in a <script>)");
 // What a standalone page's script does after the viewer's source: each scene in the page (a block of JSON after its
 // picture) is shown, once. (Python writes NaN and Infinity, which JSON doesn't have: 1e999 is as little finite, so the

@@ -409,9 +409,19 @@ def _label3(p):
 
 # ------------------------------------------------------------------ the scene
 
-GRAPHICS3D_OPTIONS = {"frame", "axes", "aspect_ratio", "figsize", "axes_labels", "title",
+GRAPHICS3D_OPTIONS = {"alive", "background", "frame", "axes", "aspect_ratio", "figsize", "axes_labels", "title",
                       "azimuth", "elevation", "viewer", "zoom", "frame_aspect_ratio", "online",
                       "xmin", "xmax", "ymin", "ymax", "zmin", "zmax"}
+
+
+def _ground(color):
+    """What stands behind the scene and the colour of its words, both "#rrggbb", or (None, None): the page's own."""
+    if color is None:
+        return None, None
+    if isinstance(color, str) and color == "night":
+        return "#070813", "#f6f4ff"
+    r, g, b = _rgb(color)
+    return _hex((r, g, b)), "#1d1c24" if 0.299 * r + 0.587 * g + 0.114 * b > 0.5 else "#f6f4ff"
 
 
 def _split(options):
@@ -627,6 +637,10 @@ class Graphics3d:
         """The scene for the WebGL viewer (JSON-ready)."""
         lo, hi, scale = self._layout()
         objs = []
+        ground, ink = _ground(self._options.get("background"))
+        # (on a dark ground points and lines glow: glow=0 to 2 says how much)
+        light = {"glow": 1} if ink == "#f6f4ff" else {}
+        glow = lambda p: light if p.options.get("glow") is None else {"glow": float(p.options["glow"])}
         for p in self._primitives:
             if isinstance(p, Mesh):
                 idx, pos, col, remap = [], [], [], {}
@@ -653,10 +667,10 @@ class Graphics3d:
                 if pos is None:
                     pos = _segments_py(p.pts, _r)
                 objs.append({"type": "lines", "pos": pos, "color": _hex(p.color()),
-                             "width": float(p.options.get("thickness", 1.5))})
+                             "width": float(p.options.get("thickness", 1.5)), **glow(p)})
             elif isinstance(p, Points3):
                 objs.append({"type": "points", "pos": _significant([v for q in p.pts for v in q], 5, _r),
-                             "color": _hex(p.color()), "size": float(p.options.get("size", 6))})
+                             "color": _hex(p.color()), "size": float(p.options.get("size", 6)), **glow(p)})
             elif isinstance(p, Text3):
                 objs.append({"type": "text", "pos": [_r(v) for v in p.pos], "text": p.string,
                              "color": _hex(p.color()) if p.options.get("color") else None})
@@ -665,6 +679,7 @@ class Graphics3d:
         o = self._options
         labels = o.get("axes_labels") or ["x", "y", "z"]
         return {"version": 1, "lo": list(lo), "hi": list(hi), "scale": scale, "objects": objs,
+                **({"background": ground, "ink": ink} if ground else {}), **({} if o.get("alive", True) else {"alive": False}),
                 "frame": bool(o.get("frame", True)), "axes": bool(o.get("axes", False)),
                 "labels": [str(s) for s in labels], "title": o.get("title"),
                 "azimuth": float(o.get("azimuth", -60)), "elevation": float(o.get("elevation", 25)),
@@ -1314,6 +1329,10 @@ def _render_svg(g, edges=None):
            'class="sb-plot sb-plot3d"><title>%s</title>' % (_fmt(W), _fmt(H), _fmt(W), _fmt(H), _esc(desc), _esc(desc))]
     if title:
         out.append('<text x="%s" y="20" text-anchor="middle" font-size="15" font-weight="600">%s</text>' % (_fmt(W / 2), _esc(title)))
+    ground, ink = _ground(o.get("background"))
+    if ground:
+        out[0] = out[0].replace('fill="currentColor"', 'fill="%s"' % ink, 1)
+        out.insert(1, '<rect width="%s" height="%s" fill="%s"/>' % (_fmt(W), _fmt(H), ground))
     out.append('<g fill="none" stroke-width="0.6" stroke-linejoin="round">')
     out.extend(s for _, s in items)
     out.append("</g>")
@@ -1840,7 +1859,7 @@ def point3d(v, size=5, **options):
     if pts and not isinstance(pts[0], (list, tuple)):
         pts = [pts]
     pts = [q for q in (_finite3(q) for q in pts) if q is not None]
-    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "size": float(size) * 1.5}
+    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "size": float(size) * 1.5, "glow": p.pop("glow", None)}
     return Graphics3d([Points3(pts, **o)], **gopts)
 
 
@@ -1854,7 +1873,7 @@ def line3d(points, thickness=1, **options):
     """
     gopts, p = _split(options)
     pts = [_finite3(q) for q in points]
-    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "thickness": float(thickness) * 1.5}
+    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "thickness": float(thickness) * 1.5, "glow": p.pop("glow", None)}
     return Graphics3d([Lines(pts, **o)], **gopts)
 
 
