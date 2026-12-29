@@ -306,6 +306,13 @@ function withMarks(base: Base | null, marks: Iterable<Marked>, moves: Moves, her
   return { files, by, agree, early, sum };
 }
 
+/** Whether a sync took the file at `p` off here itself, just as its contents were fetched, and was cut off: it is in Trash, with
+ *  the mark it had, as one that the person deleted would be. Its journal says that it was about to. */
+const tookOff = (p: string, by: ReadonlyMap<string, Marked>, moves: Moves): boolean => {
+  const m = moves.get(p), x = by.get(p);
+  return !!m && !m.sent && m.now.at(-1) === null && !!x?.trashed && x.mark.sha !== undefined;
+};
+
 const size = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`);
 /** Why nothing more goes up, for the status line. */
 function fullWords({ what, max, again_ms }: Full, deletions: boolean): string {
@@ -1315,7 +1322,7 @@ export class VolumeSync {
     const known = (p: string): States => (back.has(p) ? [null] : said(p));
     // (a list and a record that don't belong together say of nothing that it was removed: see attempt)
     const missing = !agree ? [] : Object.keys(baseFiles).filter((p) => {
-      if (local.has(p) || skipped.has(p) || apart.has(p) || known(p).includes(null) || p in (base?.unread ?? {})) return false;
+      if (local.has(p) || skipped.has(p) || apart.has(p) || known(p).includes(null) || p in (base?.unread ?? {}) || tookOff(p, by, this.moves)) return false;
       return !this.files.unsynced?.(p) && ![...others].some((q) => q === p || inWay(q, p, this.files.lookalikes === true) !== null);
     });
     return { base, baseFiles, by, marks, agree, local, skipped, known, missing, back };
@@ -1745,6 +1752,8 @@ export class VolumeSync {
       } else if (twins.has(p)) redo.set(p, null);
       // (nor was one that the volume has and no file here stands for, its own being under another name by now: listed anew)
       else if (agree && headSnap && this.moves.get(p)?.sent && !by.has(p)) { missed.add(p); early.push(p); }
+      // (nor one that a sync took off here, for the volume hadn't got it then: put back there since, it is here again)
+      else if (agree && headSnap && tookOff(p, by, this.moves)) { missed.add(p); early.push(p); }
       else if (agree || !headSnap) ours.set(p, null);
       else missed.add(p);
     }
