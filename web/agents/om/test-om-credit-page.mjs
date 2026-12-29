@@ -141,7 +141,7 @@ try {
   await ev(`(document.getElementById('who').click(), true)`); await until(`!!document.querySelector('#who-info .om-who-use')`); await ev(`(document.querySelector('#who-info .om-who-use').click(), true)`);
   await until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`); await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
   await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg') && !!document.querySelector('#agent-opts .om-line')`);
-  const line = () => ev(`document.querySelector('#agent-opts .om-line')?.textContent ?? ""`), soon = (expr, ms = 8000) => until(expr, ms).then(() => true, () => false);
+  const line = () => ev(`document.querySelector('#agent-opts .om-line')?.textContent ?? ""`), soon = (expr, ms = 8000) => until(expr, ms).then(() => true, notYet);
   const last = `[...document.querySelectorAll('#log .turn')].at(-1)`, turn = () => ev(`${last}?.innerText ?? ""`), over = `!!${last} && document.querySelector('#stop').hidden`;
   const press = async (q) => { const [x, y] = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}) ?? ${last}.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   ok("CP-left", await soon(`/\\$1\\.50 left/.test(document.querySelector('#agent-opts .om-line').textContent)`), "what's left on the key, under the composer", await line());

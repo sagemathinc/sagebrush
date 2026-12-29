@@ -1135,7 +1135,7 @@ def _fill_in(names, name, v, pos=None):
 class MSeq(list):
     """A Magma sequence: 1-based, printed [ 1, 2, 3 ]."""
 
-    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig", "_mine", "_kinds")
+    __slots__ = ("universe", "sample", "_inf", "_wit", "_null", "_usig", "_mine", "_held", "_kinds")
 
     def __init__(self, it=(), universe=None, sample=None):
         list.__init__(self, it)
@@ -1415,7 +1415,7 @@ class MSet:
     one after the other doesn't go through them all each time: _dead counts those places, no element is before _head, and
     _at has the place of each key, once a second element is taken out (None before the first, False before the second)."""
 
-    __slots__ = ("_items", "_at", "_dead", "_head", "_plain", "keys", "kind", "universe", "range", "_inf", "_null", "_wit", "_mine")
+    __slots__ = ("_items", "_at", "_dead", "_head", "_plain", "keys", "kind", "universe", "range", "_inf", "_null", "_wit", "_mine", "_held")
 
     @property
     def items(self):
@@ -2644,6 +2644,8 @@ def _perm_items(items, kind, made, pos=None):
 
 def _seq(items, universe=None, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None and _MSeries:
         # Fix the parent before a scalar can survive as an integer in
         # positive characteristic, including when the scalar comes first.
@@ -2756,6 +2758,8 @@ def _set_universe(items, pos=None):
 
 def _set(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "set", pos)
         if items and _is_struct(items[0]):
@@ -2781,6 +2785,8 @@ def _set(items, universe=None, derived=False, pos=None):
 
 def _iset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "indexed set", pos)
         items = _collection_items(_cyc_items(items, "{@ ... @}"), "{@ ... @}")
@@ -2800,6 +2806,8 @@ def _iset(items, universe=None, derived=False, pos=None):
 
 def _mset(items, universe=None, derived=False, pos=None):
     made, items = items, list(items)
+    if universe is not None:
+        _hold(universe)
     if universe is None:
         _no_common_universe(items, "multiset", pos)
         items = _collection_items(_cyc_items(items, "{* ... *}"), "{* ... *}")
@@ -3151,6 +3159,7 @@ _INPUT = [0]
 # no new input has begun and no value with parts was read where it may be kept (_read): a universe or the domain of a map
 # keeps the very part, [S[1] | ], map<S -> ...>.  Its _mine is -_GIVEN[0], which both change.
 _GIVEN = [1]
+_PARTED = [0]  # (whether _part has marked a part since _GIVEN last changed: _read looks through a value only then)
 
 
 def _read(v):
@@ -3158,9 +3167,33 @@ def _read(v):
     t = type(v)
     if t in _GROWN and getattr(v, "_mine", None):
         v._mine = 0
+    if not _PARTED[0]:
+        return v
     if t is MRec or isinstance(v, _AssocBase) or t is MSeq and len(v) and (v[0] is _UNDEF or type(v[0]) not in _SCALARS) \
             or (t is MList or t is MTuple) and not _SCALARS.issuperset(map(type, v)):
         _GIVEN[0] += 1
+        _PARTED[0] = 0
+    return v
+
+
+# What is the universe of a collection, the domain or codomain of a map or in the pairs of its graph is kept there as it is, not
+# copied: it and every sequence, list, record and set in it are marked, and the next write into one of them copies that one
+# first (_cow).
+_HELD = [0]  # (whether any was marked yet)
+
+
+def _hold(v):
+    """v, about to be kept so."""
+    if _is_copied(v) and not getattr(v, "_held", 0) and not _never_written(v):
+        parts = _copied_parts(v)
+        if not _SCALARS.issuperset(map(type, parts)):
+            for x in parts:
+                if type(x) not in _SCALARS:
+                    _hold(x)
+        if not isinstance(v, MTuple):
+            v._held = _HELD[0] = 1  # (never written into again, so nor are its parts: they are looked through once)
+            if isinstance(v, _GROWN):
+                v._mine = 0
     return v
 
 
@@ -3173,7 +3206,7 @@ def _elt(v):
 def _mine(s):
     """The sequence, list or set s of a variable to write into: s itself when only the variable holds it, or a copy."""
     if getattr(s, "_mine", 0) != _INPUT[0]:
-        s = _own(s)
+        s = _fresh(_own(s))
         s._mine = _INPUT[0]
     return s
 
@@ -3185,6 +3218,7 @@ def _part(s):
     if t is s and getattr(s, "_mine", 0) != -_GIVEN[0]:
         t = _fresh(_apart(s))
     t._mine = -_GIVEN[0]
+    _PARTED[0] = 1
     return t
 
 
@@ -3606,6 +3640,8 @@ def _cow(obj):
     valid: the collection, never written into itself, keeps every container in it alive.)"""
     if not isinstance(obj, _WRITABLE):
         return obj
+    if _HELD[0] and getattr(obj, "_held", 0):
+        return _fresh(_apart(obj))
     if not _ACTIVE:
         _listed_write(obj)
         return obj
@@ -3630,7 +3666,7 @@ def _fresh(t):
 
 
 def _apart(obj):
-    """_cow's copy of obj."""
+    """_cow's copy of obj, its parts shared."""
     if isinstance(obj, MList):
         return MList(list(obj))
     if isinstance(obj, MSeq):
@@ -4517,6 +4553,7 @@ def _session(g):
     first, so one the session assigned (GrpPC := 9) is given its value back here."""
     _INPUT[0] += 1
     _GIVEN[0] += 1
+    _PARTED[0] = 0
     s = g.get("_magma_session")
     if not isinstance(s, dict):
         s = g["_magma_session"] = {}
@@ -5056,7 +5093,7 @@ class MMap:
     by its graph (pairs <x, y> or x -> y); also inverses and compositions."""
 
     def __init__(self, dom, cod, rule=None, inv=None, graph=None, partial=False, parts=None, inverse_of=None):
-        self.dom, self.cod = dom, cod
+        self.dom, self.cod = _hold(dom), _hold(cod)
         self.rule, self.inv, self.graph, self.partial = rule, inv, graph, partial
         self.parts = parts            # (f, g): the composition, f first
         self.inverse_of = inverse_of  # the map this is the inverse of
@@ -5306,6 +5343,8 @@ def _map(kind, dom, cod, rule=None, inv=None, pairs=None, pos=None):
         if pairs is not None:
             graph, at = _normalize_map_graph(pairs, where)
             _validate_map_graph(graph, at, kind, dom, cod, where)
+            for x, y in graph:
+                _hold(x), _hold(y)
         return MMap(dom, cod, rule, inv, graph, kind == "pmap")
     except MagmaError as e:
         e.pos = e.pos or pos
@@ -7396,8 +7435,16 @@ def _in(x, s, pos=None, op="in"):
     if _MCoeffPoly and isinstance(x, _MCoeffPoly) and isinstance(x.R.base, _NFField) and isinstance(s, MRange):
         c = _rational(x.cs[0]) if len(x.cs) == 1 else None if x.cs else 0
         return _int(c) and _in_range(c, s)
+    if isinstance(x, (MReal, _MComplex, MTuple, MSeq, MSet)) and isinstance(s, (MSeq, MRange, MSet)):
+        x = _more().number_place(x, s)
+        if x is _NOCOERCE:
+            return False
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
+        if type(x) is int and x == 0 and _matalg().not_square(U, _witness_elt(s)):
+            # (0 is the zero matrix among matrices of any ring that aren't square)
+            return any(z is not _UNDEF and all(_cmpeq(v, 0) for r in (z.M._rows if isinstance(z, _MFFMat) else z._rows) for v in r)
+                       for z in (s.items if isinstance(s, MSet) else s))
         if U is None and not _is_ff(x):
             U = _matalg().space_of(x, s)  # (matrices that aren't square)
         if U is None:
@@ -20271,13 +20318,13 @@ def _ffmat_check(op, a, b, pos):
         if _is_ff(y) or isinstance(y, MReal):
             raise _incompatible("C", o, a, b, pos)
         if isinstance(y, _Fraction) or isinstance(y, (bool, str)):
-            raise _bad_types(op, (a, b), pos)
+            raise _incompatible("C" if o == "/" and left and x.is_algebra() and isinstance(y, _Fraction) else None, op, a, b, pos)
         raise unsupported("arithmetic of a matrix over a finite field and a %s" % _type_of(y))
     if o == "*":
         return
     if o == "/" and left:
         if not c:
-            raise MagmaError("Division by zero", "'/'", True, pos)
+            raise _matalg().no_unit(op, x.is_algebra(), pos)
         return
     if o in ("+", "-") and x.is_algebra():
         return  # (the scalar times the identity, as Magma's)

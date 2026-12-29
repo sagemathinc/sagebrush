@@ -77,9 +77,9 @@ try {
 
   // ---- a chat put in a new project
   await windowOf(relay);
-  ok((await has("Project")) === "" && (await has("Name for messages")) === "" && (await says()) === "In no project: no other agent can write to it, nor it to them.", "PJ-window: a chat in no project, that has no name yet: what being in none means");
+  ok((await has("Project")) === "" && (await has("Name for messages")) === "relay-tests" && (await says()) === "In no project: no other agent can write to it, nor it to them.", "PJ-window: a chat in no project: its name, and what being in none means");
   await fill("Project", "New project…"); await fill("New project", "Sagebrush");
-  ok((await has("Name for messages")) === "" && (await says()) === "In project Sagebrush: no other agent is there yet.", "PJ-says: what it may do there then, in one line", [await has("Name for messages"), await says()]);
+  ok((await has("Name for messages")) === "relay-tests" && (await says()) === "In project Sagebrush: no other agent is there yet.", "PJ-says: what it may do there then, in one line", [await has("Name for messages"), await says()]);
   ok(await P.ev(`${D}.querySelector("h3").textContent === "Name and project Relay tests on lite" && ${D}.querySelector("h3").title === "Relay tests on lite"`), "PJ-whose: the window says whose it is", await P.ev(`${D}.querySelector("h3").textContent`));
   await fill("Name for messages", "tests"); await go();
   ok(await shut() && await is([["Sagebrush", "Relay tests @lite"], first[0], first[1].filter((x) => x !== "Relay tests"), first[2]]), "PJ-made: the project above the others, the chat in it, everything else where it was", await list());
@@ -94,7 +94,7 @@ try {
   await fill("Name for messages", "docs"); await go();
   ok(await shut() && (await list())[0].slice(1).sort().join() === "Docs @big-server,Relay tests @lite", "PJ-spans: one project over two hosts, each chat with its host's name", await list());
   await windowOf(loose); await fill("Project", "Sagebrush"); await fill("Name for messages", "tests"); await go();
-  ok(await seen(`/@tests is taken on this host/.test(${D}?.querySelector(".pj-no").textContent)`) && !H1.messages.tagsOf(loose).length, "PJ-same-name: a name another agent there has: refused, in the window", await no());
+  ok(await seen(`/@tests already there/.test(${D}?.querySelector(".pj-no").textContent)`) && !H1.messages.tagsOf(loose).length, "PJ-same-name: a name another agent there has: refused, in the window", await no());
   await go("Cancel"); await shut();
 
   // ---- a second one, of the same name, and of another

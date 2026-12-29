@@ -1,0 +1,7 @@
+{
+ "lib/_sage_ec_iso.py :: FiniteCurveMethods.plot :: raise NotImplementedError(\"plot: the points over %s have no place in the plane\" % (R,)) #0": {
+  "class": "none",
+  "owner": "elliptic curves/finite fields",
+  "reason": "Sage's own refusal: points over an extension field have no picture in the plane"
+ }
+}

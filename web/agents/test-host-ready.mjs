@@ -34,5 +34,7 @@ eq("HR-asking: nor one its host still asks", offerOf(there({ asking: true, insta
   eq("HR-gone", [standingOf(t, { agent: "open", model: "b" }), lackWords(standingOf(t, { agent: "open", model: "b" })), lackWords(standingOf(t, { agent: "open" })), lackWords(standingOf(there(IN, null), { agent: "open", model: "b" }))], [{ lacks: "model", gone: true }, "model removed", "", ""], "a model that was taken off its host is said to be; none chosen, or a host that hasn't said, isn't"); }
 { const t = there(GONE, {}, [model("a", { key: null })]), w = (c, sized) => lackWords(standingOf(t, c), sized);
   eq("HR-words", [w({ agent: "claude" }), w({ agent: "claude" }, true), w({ agent: "codex" }, true), w({ agent: "open", model: "a" }), lackWords(standingOf(there(IN, null), { agent: "claude" }), true), lackWords(standingOf(there({ installed: false }, null), { agent: "claude" }), true)], ["not installed here", "not installed here (166 MB)", "not signed in", "no key", "", "not installed here"]); }
+{ const t = there(IN, IN, [model("a")]), w = (c) => lackWords(standingOf(t, c));
+  eq("HR-words-gone: an open model that was taken away is said to be; one not chosen yet isn't", [w({ agent: "open", model: "x" }), w({ agent: "open" }), w({ agent: "open", model: "a" })], ["model removed", "", ""]); }
 if (bad) { console.error(`${bad} failed`); process.exit(1); }
 console.log("host-ready: all good");

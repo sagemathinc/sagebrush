@@ -82,13 +82,19 @@ try {
   ok(await seen(`${buttons} === "Install it (${mb} MB)|Another model…"`) && R.asked.length === 0 && await P.ev(`!document.querySelector("#log .model-prep.failed") && !!document.querySelector("#log .model-prep.asks")`), "HO-asks: sent all the same: the size on the button, or another model", [await P.ev(buttons), R.asked]);
   await shot(P, "offer-wide-2-asks");
   const KEY = "sk-or-v1-" + "a1b2c3d4".repeat(8), A = H.models.add({ provider: "openrouter", model: "maker/small", name: "Small One", key: KEY }), Z = H.models.add({ provider: "openrouter", model: "maker/large", name: "Large One", key: KEY });
+  await say("and one more"); await P.until(`document.querySelectorAll("#log .turn").length === 2 && ${buttons}.startsWith("Install it")`);
   await press(`#log .turn:last-of-type [data-retry="other"]`); await seen(`[...document.querySelectorAll("${D}option")].some((o) => o.textContent === "Open model")`);
   await row("Agent", "open"); await P.until(`[...document.querySelectorAll("${D}option")].some((o) => o.textContent.includes("Large One"))`); await row("Model", Z.id); await button("Save");
-  ok(await seen(`${buttons} === "Send it to Large One|Another model…" && /“first question” waits here. Large One gets it once you say so\\./.test(${log})`) && asked.length === 0, "HO-says: another one chosen: which message goes where, and nothing went yet", [await P.ev(log), await P.ev(buttons), asked.length]);
+  ok(await seen(`${buttons} === "Send it to Large One|Another model…" && /“first question” and 1 more wait here\\. Large One gets them once you say so, or with your next message\\./.test(${log})`) && asked.length === 0, "HO-says: another one chosen: which messages go where, and when; and nothing went yet", [await P.ev(log), await P.ev(buttons), asked.length]);
   await shot(P, "offer-wide-3-says"); await size(P, 390, 844, true); await shot(P, "offer-phone-3-says");
   ok(await P.ev(`(() => { const r = [...document.querySelectorAll("#log .turn:last-of-type .retry")].map((b) => b.getBoundingClientRect()); return r.length === 2 && r.every((x) => x.left >= 0 && x.right <= innerWidth); })()`), "HO-phone: both buttons whole on a phone"); await size(P, 1280, 900);
+  // (its host's list of models comes after the page has drawn that)
+  { const list = H.models.list, chat = await P.ev(`new URLSearchParams(location.search).get("chat")`); H.models.list = () => { throw new Error("not yet"); };
+    await P.navigate(`${site}/agents/?speed=20&n=late${chat ? `&chat=${chat}` : ""}`); const early = await seen(`${buttons} === "Send it to Open model|Another model…"`);
+    H.models.list = list; await settings(); await button("Cancel");
+    ok(await seen(`${buttons} === "Send it to Large One|Another model…"`) && early, "HO-says-late: the model's name once its host has said it", [early, await P.ev(buttons), await P.ev(log)]); }
   await press(`#log .turn:last-of-type [data-retry="same"]`);
-  ok(await seen(`/maker\\/large answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("first question") === "maker/large" && R.asked.length === 0, "HO-gets: pressed: it has it, once, and nothing was installed", [await P.ev(log), toModels("first question"), R.asked]);
+  ok(await seen(`/maker\\/large answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("first question") === "maker/large" && toModels("and one more") === "maker/large" && R.asked.length === 0, "HO-gets: pressed: it has it, once, and nothing was installed", [await P.ev(log), toModels("first question"), R.asked]);
 
   // ---- the next new chat: the open model used last there
   await fresh();
@@ -98,10 +104,35 @@ try {
   ok(await seen(`/^Open model · Large One/.test(${who})`), "HO-next-again: …also in a page that didn't choose it", await P.ev(who));
   await say("second question");
   ok(await seen(`/maker\\/large answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("second question") === "maker/large" && R.asked.length === 0, "HO-next-runs: its message is answered, with nothing more to choose", [await P.ev(log), toModels("second question")]);
+  // (a model chosen in the menu of a chat that's there: the next new chat is offered it)
+  const menu = async (name) => { await P.until(`!!document.querySelector("#agent-opts > .om-line")`); await press("#agent-opts > .om-line"); await P.until(`!!document.querySelector(".om-menu")`);
+    await P.ev(`([...document.querySelectorAll(".om-menu button")].find((b) => b.textContent.startsWith(${JSON.stringify(name)})).click(), true)`); await P.until(`${who}.startsWith(${JSON.stringify(`Open model · ${name}`)})`); };
+  await menu("Small One"); await say("third question"); await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`); await fresh();
+  ok(await seen(`/^Open model · Small One/.test(${who})`) && toModels("third question") === "maker/small", "HO-next-menu: a new chat is on the model chosen last in a chat's own menu", [await P.ev(who), toModels("third question")]);
+  // (one taken away while the person writes: the offer stays, and what's wrong is said; with nothing written it's another)
+  { const Y = H.models.add({ provider: "openrouter", model: "maker/brief", name: "Brief One", key: KEY });
+    await settings(); await row("Agent", "open"); await P.until(`[...document.querySelectorAll("${D}option")].some((o) => o.textContent.includes("Brief One"))`); await row("Model", Y.id); await button("Save"); await say("fourth question"); await seen(`/maker\\/brief answers/.test(${log}) && !/Working/.test(${log})`);
+    await fresh(); const offered = await seen(`/^Open model · Brief One/.test(${who})`);
+    const box = async () => { if (!(await P.ev(`!!document.querySelector("#editor textarea")`))) { await press("#editor .mb-block"); await P.until(`!!document.querySelector("#editor textarea")`); } await P.ev(`(document.querySelector("#editor textarea").focus(), document.querySelector("#editor textarea").select(), true)`); };
+    await box(); await P.send("Input.insertText", { text: "half a thought" }); await sleep(100);
+    // (the page hears of it as its settings are opened)
+    H.models.remove(Y.id); await settings(); await button("Cancel"); const gone = await seen(`${who} === "Open model · model removed on lite"`); await sleep(200);
+    ok(offered && gone && await P.ev(who) === "Open model · model removed on lite", "HO-writes: the offered model taken away while the person writes: no other takes its place", [offered, gone, await P.ev(who)]);
+    await box(); for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 }); await sleep(100); await fresh();
+    ok(await seen(`/^Open model · (Large|Small) One/.test(${who})`), "HO-writes-not: …with nothing written, one that's there", await P.ev(who)); }
+  // (sent before the page has reached its host: it's for the one the header named then, whatever the host turns out to have)
+  const { identifier } = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const W = window.WebSocket; window.__held = []; window.__go = () => { window.__open = true; for (const f of window.__held.splice(0)) f(); };
+    const H = class extends EventTarget { constructor(...a) { super(); this.a = a; this.readyState = 0; this.q = []; this.bt = "blob"; const go = () => { if (this.dead) return; const w = this.w = new W(...a); w.binaryType = this.bt; for (const t of ["open","message","close","error"]) w.addEventListener(t, (e) => { this.readyState = w.readyState; const n = t === "message" ? new MessageEvent(t, { data: e.data }) : t === "close" ? new CloseEvent(t, { code: e.code, reason: e.reason, wasClean: e.wasClean }) : new Event(t); this["on" + t]?.(n); this.dispatchEvent(n); }); }; if (window.__open) go(); else window.__held.push(go); }
+      set binaryType(v) { this.bt = v; if (this.w) this.w.binaryType = v; } get binaryType() { return this.bt; } send(x) { this.w.send(x); } close(...a) { if (this.w) this.w.close(...a); else { this.dead = true; this.readyState = 3; } } get bufferedAmount() { return this.w?.bufferedAmount ?? 0; } get url() { return this.a[0]; } get protocol() { return this.w?.protocol ?? ""; } };
+    for (const [k, v] of Object.entries({ CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 })) { H[k] = v; H.prototype[k] = v; } window.WebSocket = H; })()` });
+  await P.ev(`(localStorage.removeItem("sb-host-chat-choice-v1"), true)`); await P.navigate(`${site}/agents/?speed=20&n=early`);
+  await P.until(`!!document.querySelector('#threads .tnew-host[title="New chat on lite"]')`); await fresh();
+  const named = await seen(`/^Claude Code/.test(${who})`), sentAs = await P.ev(who); await say("early words"); await sleep(300);
+  const kept = await P.ev(`__held.length > 0 && !document.querySelector("#log .turn")`); await P.ev("(__go(), true)");
+  ok(await seen(`${buttons} === "Install it (${mb} MB)|Another model…"`) && named && kept && /^Claude Code/.test(await P.ev(who)) && toModels("early words") === "" && R.asked.length === 0, "HO-early: sent while the host isn't reached yet: it stays with the one named then, and goes to no other model", [sentAs, kept, await P.ev(who), toModels("early words"), await P.ev(buttons), await P.ev(log)]);
+  await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   // (one chosen in the menu under the message box is the person's: no later offer takes its place)
-  await fresh(); await P.until(`/^Open model · Large One/.test(${who})`);
-  await P.until(`!!document.querySelector("#agent-opts > .om-line")`); await press("#agent-opts > .om-line"); await P.until(`!!document.querySelector(".om-menu")`);
-  await P.ev(`([...document.querySelectorAll(".om-menu button")].find((b) => b.textContent.startsWith("Small One")).click(), true)`); await P.until(`/^Open model · Small One/.test(${who})`);
+  await fresh(); await P.until(`/^Open model/.test(${who})`); await menu("Large One"); await menu("Small One");
   await P.ev(`(localStorage.removeItem("sb-host-chat-choice-v1"), true)`); await fresh(); await sleep(500);
   ok(/^Open model · Small One/.test(await P.ev(who)), "HO-menu: a model chosen in the menu stays, also when New chat is pressed again", await P.ev(who));
   H.models.remove(Z.id); await P.navigate(`${site}/agents/?speed=20&n=gone`); await P.until(`!!document.querySelector("#threads .thost .conn.on")`); await fresh();
@@ -116,6 +147,11 @@ try {
   await fresh();
   ok(await seen(`/^Codex/.test(${who}) && !/not installed/.test(${who})`), "HO-ready: a new chat is on it now", await P.ev(who));
   ok(!H.programs.find("claude"), "HO-only: Claude Code was never installed"); void A;
+  // (a chat that's there already, on the program that isn't: another model of it saved, with the size in view)
+  { const E = H.chats.create("claude"); await open(E.id); await P.until(`/not installed here/.test(${who})`); await settings();
+    const other = await P.ev(`[...[...document.querySelectorAll("${D}.hcs-row")].find((r) => r.firstChild.textContent === "Model").querySelectorAll("option")].map((o) => o.value).at(-1)`);
+    await row("Agent", "codex"); await row("Agent", "claude"); await row("Model", other); await P.until(`/a download of/.test(${text(D)})`); await button("Save"); await P.until(`!document.querySelector("${D}select")`); await say("write a limerick");
+    ok(await seen(`/limerick/.test(${text("#log .turn:last-of-type")}) && !/Working|Install it/.test(${log})`, 60_000) && !!H.programs.find("claude"), "HO-saved-runs: saved with its size in view, only its model another: that's the yes too", [other, await P.ev(log)]); }
   ok(!P.errors.length, "HO-errors: no error in the page", P.errors);
 } catch (e) { ok(false, "stopped early", String(e?.stack ?? e).slice(0, 600)); }
 finally { try { H.stop(); } catch {} provider.stop(true); R.stop(); server.kill(); await B.close(); }

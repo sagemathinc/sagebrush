@@ -447,6 +447,14 @@ def space_of(x, s):
     return Parent(y)
 
 
+def not_square(U, y):
+    """Whether a collection with the universe U, or None, and the element y holds matrices that aren't square."""
+    if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
+        _, m, n = _matrix_space_data(U)
+        return m != n
+    return isinstance(y, (_smat.Matrix, _MFFMat)) and not y.is_square()
+
+
 def _by_value(x, U):
     """The matrix x over the ring of U's matrices, where one of the two rings is a finite field or x is rational and
     U's matrices are integral: each entry goes over by value (one of GF(p) becomes an integer 0 .. p - 1, so 2 over
@@ -869,8 +877,9 @@ def from_entries(s, x, pos):
     """s![c1, c2, ...] or s![row1, row2, ...] for the space s of matrices of residues or of real numbers, with Magma's
     errors."""
     m, n = s.nrows(), s.ncols()
-    rows = len(x) != m * n or m * n == 1
-    rows = rows and len(x) > 0 and all(isinstance(r, (MSeq, MRange)) for r in x)
+    rows = len(x) > 0 and all(isinstance(r, (MSeq, MRange)) for r in x)
+    # (as many members as entries: rows only if the matrix has one column, and each of them one entry)
+    rows = rows and (len(x) != m * n or n == 1 and all(len(r) == 1 for r in x))
     if len(x) != (m if rows else m * n):
         raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (len(x), m if rows else m * n), "'!'", True, pos)
     if rows and any(len(r) != n for r in x):
@@ -878,7 +887,8 @@ def from_entries(s, x, pos):
     out = []
     for i, r in enumerate(x if rows else [x]):
         for k, c in enumerate(r):
-            c = _entry(c, s._magma_ring)
+            # (a collection is no entry, not even [2], which Integers(m)!x takes)
+            c = None if isinstance(c, (MSeq, MRange, MSet, MTuple, _m.MList)) else _entry(c, s._magma_ring)
             if c is None:
                 where = "element %d of sequence %d" % (k + 1, i + 1) if rows else "sequence element %d" % (k + 1)
                 raise MagmaError("Cannot coerce %s into the coefficient ring" % where, "'!'", True, pos)
@@ -1085,7 +1095,7 @@ def beside_scalar(op, a, b, pos):
             if not first and algebra:
                 raise _no_quotient("FldFin", pos)
             if first and c == 0:
-                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+                raise no_unit(op, algebra, pos)
         if not ff or _ffwrap(c.parent()) is M.F:
             return None
     else:
@@ -1112,6 +1122,13 @@ def beside_scalar(op, a, b, pos):
     apart = _m._incompatible("C", o, a, b, pos)
     if over_ff:
         K = _ffwrap(c.parent())
+        if op.endswith(":=") and algebra:
+            # (into the least common field, whatever the scalar's value is: A +:= GF(4)!1 is over GF(4))
+            if K.p != M.F.p or _m._ff_unrelated(M.F, K):
+                return _bad(op, a, b, pos)
+            if M.F.n % K.n:
+                M = _over(M, K, pos)
+                return _combine(o, M, _ff_into(M.F, c), first, pos)
         k = _ff_into(M.F, c) if K.p == M.F.p else None
         if K.p != M.F.p:
             raise apart
@@ -1120,10 +1137,9 @@ def beside_scalar(op, a, b, pos):
                 raise apart
             if o == "/":
                 raise _no_quotient("FldFin", pos)
-            z = K.K(0)
-            c = _m._ffm_new(K, [[c if i == j else z for j in range(M.ncols())] for i in range(M.nrows())])
-        else:
-            c = k
+            M = _over(M, K, pos)
+            k = _ff_into(M.F, c)
+        c = k
         return _combine(o, M, c, first, pos)
     mutate = op.endswith(":=") and algebra
     if not first and o == "/":
@@ -1142,7 +1158,7 @@ def beside_scalar(op, a, b, pos):
             return _m._scaled(M, _m._qelt(k), pos) if isinstance(c, (MReal, _m._NFElt)) else None
         if o == "/":
             if not k or R is _sa.ZZ and k not in (1, -1):
-                raise MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+                raise no_unit(op, algebra, pos)
             return _m._scaled(M, _sa.QQ(1) / k if R is _sa.QQ else _m._qelt(k), pos) if k != 1 else M
         return _diagonal(R, M._rows, M, k, o, first)
     if ff and algebra:
@@ -1172,6 +1188,13 @@ def _bad(op, a, b, pos):
     raise _m._bad_types(op, (a, b), pos)
 
 
+def no_unit(op, algebra, pos):
+    """Magma's error for a matrix divided by a scalar that has no inverse in its ring; an algebra's own for A /:= c."""
+    if algebra and op == "/:=":
+        return MagmaError("Argument 1 is not invertible", "'/:='", True, pos)
+    return MagmaError("Argument 2 is not a unit", "'/'", True, pos)
+
+
 def _no_quotient(ring, pos):
     return MagmaError("Arguments are not compatible\nArgument types given: AlgMatElt[%s], AlgMatElt[%s]" % (ring, ring), "'/'", True, pos)
 
@@ -1184,6 +1207,11 @@ def _diagonal(R, rows, M, k, o, first):
         else:
             rows = [[-v for v in r] for r in rows]
     return _m._MMatrix(R, [[v + k if i == j else v for j, v in enumerate(r)] for i, r in enumerate(rows)], M.ncols())
+
+
+def _over(M, K, pos):
+    """The matrix M over the least field that holds its own and the field K."""
+    return _m._add(M, _m._ffm_new(K, [[K.K(0)] * M.ncols() for _ in range(M.nrows())]), pos)
 
 
 def _combine(o, M, c, first, pos):
