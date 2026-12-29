@@ -241,7 +241,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const attempt = { pending: true };
     attempts.set(m.id, attempt);
     let r: Reply;
-    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, ...(m.is ? { is: m.is } : {}), text: c.mask(m).text, ...(before ? { after: before.id } : {}), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
+    try { r = await others!.call(id, "peer.message", { id: m.id, from: m.from, tags: both.map((t) => tagAs(id, t)), to: m.to, ...(m.is ? { is: m.is } : {}), ...(m.tag !== undefined ? { group: true } : {}), text: c.mask(m).text, ...(before ? { after: before.id } : {}), ...(m.expires ? { left: Math.max(0, m.expires - now()) } : {}) }, Math.min(CALL_MS, (m.expires ?? Infinity) - now())); }
     finally { attempt.pending = false; }
     const x = r.result;
     if (!still(m)) return { no: "it isn't held any more." };
@@ -422,7 +422,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const t = at && chats.messageState(at, idHere(host, m.id))?.at;
     return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}) };
   }
-  function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; is?: string; text: string; after?: string; left?: number }): Received {
+  function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; after?: string; left?: number }): Received {
     if (!HANDLE_RE.test(p.from) || !p.id || !p.text.trim()) return { no: "message" };
     // (first what became of it, if it came before: whatever changed here since, that stays so)
     const had = became(host, p);
@@ -453,7 +453,7 @@ export function openAway(c: Core, others: Others | undefined) {
       }
       count = () => { c.sentAt.set(key, [...all, t]); g.count(); };
     }
-    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}) });
+    const r = c.deliver({ id, from, to: p.to, text: p.text, at: t, fromConversation: "", toConversation: to, ...(p.group ? { tag: c.entry(to)!.tags.find((x) => theirs(host, [x], p.tags).length) } : {}) }, { host, ...(p.left !== undefined ? { until: t + p.left } : {}) });
     if (!r.ok) { log(`[messages] one from ${from} couldn't be given to @${p.to}: ${r.why}`); return { later: "failed" }; }
     count();
     return became(host, p) ?? { later: "failed" };

@@ -104,6 +104,9 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   const no = await post("a-1-0@big-server", 1), yes = await post("a-1-1@big-server", 2);
   ok(no.is === "no" && /isn't in the group/.test(no.say) && !B.chats.texts(b).length && yes.is === "sent" && B.chats.texts(c).join() === "post 2", "one that shares only another group isn't sent it, one in the group is", [no, yes]);
   ok(W.messages(0).at(-1).params.tags.length === 1, "…and its host is told of that group alone, so that it holds to it too", W.messages(0).at(-1).params.tags);
+  await W.send(0, a, "a-1-1@big-server", "a letter first");
+  const was = B.chats.all.get(c).log.map((m) => [m.text, m.group]);
+  ok(JSON.stringify(was.filter(([x]) => x === "post 2")) === '[["post 2","landing"]]' && B.chats.all.get(c).queue.concat(B.chats.all.get(c).log).filter((m) => m.text === "a letter first").every((m) => m.group === undefined), "…and there the message keeps the group it's for, so it isn't given to an agent that left it while the message waited; a letter has none", was);
   // (it leaves the group while the message waits here: that's known only once its host is asked again)
   W.off(0, 1); const p3 = await post("a-1-1@big-server", 3); B.M.setAgent(c, { tags: ["qa"] });
   W.t += 3_600_000; await W.on(0, 1); await until(() => !held(A));

@@ -20,13 +20,13 @@ import { type Author, type Board, isPerson, type Post, type Thread } from "./sto
 export type Telling = { to: string; name: string; is: "going" | "sent" | "held" | "no"; why?: string };
 /** Up to which post an agent read a thread itself, and was told of it, and when. */
 type Mark = { read?: number; /** posts after that one which it read too */ also?: number[]; readAt?: number; told?: number; toldAt?: number };
-type State = { posts: Record<string, { thread: string; at: number; from: string; to: Telling[] }>; threads: Record<string, Record<string, Mark>> };
+type State = { posts: Record<string, { thread: string; /** …and whom that is for: it may be off the board later */ scope?: string; at: number; from: string; to: Telling[] }>; threads: Record<string, Record<string, Mark>> };
 const obj = (x: unknown): x is Record<string, any> => !!x && typeof x === "object" && !Array.isArray(x), num = (x: unknown) => x === undefined || Number.isFinite(x);
 const isTelling = (t: any) => obj(t) && typeof t.to === "string" && typeof t.name === "string" && ["going", "sent", "held", "no"].includes(t.is) && (t.why === undefined || typeof t.why === "string");
 const STATE: StateFormat<State> = {
   name: "who was told of the board's threads", version: 1, initial: () => ({ posts: {}, threads: {} }),
   check: (d: any) => {
-    if (!obj(d) || !obj(d.posts) || !obj(d.threads) || !Object.values(d.posts).every((p) => obj(p) && typeof p.thread === "string" && Number.isFinite(p.at) && typeof p.from === "string" && Array.isArray(p.to) && p.to.every(isTelling))
+    if (!obj(d) || !obj(d.posts) || !obj(d.threads) || !Object.values(d.posts).every((p) => obj(p) && typeof p.thread === "string" && Number.isFinite(p.at) && typeof p.from === "string" && (p.scope === undefined || typeof p.scope === "string") && Array.isArray(p.to) && p.to.every(isTelling))
       || !Object.values(d.threads).every((t) => obj(t) && Object.values(t).every((m) => obj(m) && num(m.read) && (m.also === undefined || (Array.isArray(m.also) && m.also.every(Number.isFinite))) && num(m.readAt) && num(m.told) && num(m.toldAt)))) throw new Error("not {posts, threads}");
     return d as State;
   },
@@ -62,8 +62,8 @@ export function openTell(o: {
   const idFor = (post: string, name: string) => `bp-${createHash("sha256").update(`${post}\0${name}`).digest("hex").slice(0, 24)}`;
   /** A name as it's written here: one with this host's own place is one here. */
   const here = (name: string) => { const [handle, host] = name.split("@"); return host === o.place || host === o.id ? handle : name; };
-  /** Whether an agent here still sees the thread that a post is in. */
-  const inScope = (post: string, x: Telling) => { const t = x.to && o.board().get(st.posts[post]?.thread); return !t || o.scopesOf(x.to).has(t.scope); };
+  /** Whether an agent here still sees the thread that a post is in, also one that's off the board by now. */
+  const inScope = (post: string, x: Telling) => { const y = st.posts[post], s = y?.scope ?? o.board().get(y?.thread)?.scope; return !x.to || s === undefined || o.scopesOf(x.to).has(s); };
   /** What became of telling one, as it is now: a message that waits may still be dropped, by the person's Stop or as its host stops. */
   function now1(post: string, x: Telling): { is: Telling["is"]; why?: string } {
     if (x.is === "no" || x.is === "going") return { is: x.is, ...(x.why ? { why: x.why } : {}) };
@@ -157,7 +157,7 @@ export function openTell(o: {
       const more = l.filter((y) => !before.includes(y.x)), old = l.filter((y) => before.includes(y.x));
       if (more.length || old.some((y) => y.x.is === "going")) {
         // (on disk before any goes, or it could be told twice after a stop)
-        if (more.length) st.posts[p.id] = { thread: t.id, at: was?.at ?? now(), from: chat, to: [...before, ...more.map((y) => y.x)] };
+        if (more.length) st.posts[p.id] = { thread: t.id, scope: t.scope, at: was?.at ?? now(), from: chat, to: [...before, ...more.map((y) => y.x)] };
         try { save(); } catch (e) { if (was) st.posts[p.id] = was; else delete st.posts[p.id]; return ` Nobody was told of it as a message: that couldn't be written down (${(e as Error).message}).`; }
         for (const y of l) if (y.x.is === "going") await go(t, p, chat, y.x, y.named);
         keep();
@@ -240,11 +240,6 @@ export function openTell(o: {
       const posts: Record<string, { name: string; is: Telling["is"]; why?: string }[]> = {};
       for (const p of t.posts) { const x = st.posts[p.id]; if (x) posts[p.id] = x.to.map((y) => ({ name: b.called(y.name), ...now1(p.id, y) })); }
       return { agents, posts };
-    },
-    /** Whether one of the board's messages may still go to its agent, as it's given it: a group's post only in that group. */
-    still(id: string): boolean {
-      if (id.startsWith("bp-")) for (const [post, x] of Object.entries(st.posts)) for (const y of x.to) if (y.to && idFor(post, y.to) === id) return inScope(post, y);
-      return true;
     },
     /** One that was held, or on its way, wasn't given to its agent after all (messages.ts). */
     undelivered(id: string, why: string) {

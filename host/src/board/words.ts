@@ -66,9 +66,30 @@ export function askedIn<B>(t: { done?: unknown; posts: readonly { kind: string; 
  *  again as its answer was lost. */
 export const askedSince = <P extends { id: string; kind: string }>(posts: readonly P[], id: string) => posts.slice(posts.findIndex((p) => p.id === id) + 1).some((p) => p.kind === "question");
 export const answeredText = (s: string) => (SAYS_SO.test(s) ? s : ANSWERED + s);
+/** Without its code spans: from some backticks to the next that are as many, in the same paragraph. What a backslash is
+ *  before stands for itself (an "@" there names nobody). Each run of backticks is looked at once, whatever a text has. */
+function withoutCode(text: string): string {
+  const runs = new Map<number, number[]>(), ends = [...text.matchAll(/\n[ \t]*\n/g)].map((m) => m.index);
+  for (const m of text.matchAll(/`+/g)) { const l = runs.get(m[0].length); if (l) l.push(m.index); else runs.set(m[0].length, [m.index]); }
+  for (const l of runs.values()) l.reverse();
+  ends.reverse();
+  let out = "", at = 0;
+  for (const re = /\\([!-/:-@[-`{-~])|`+/g; ;) {
+    re.lastIndex = at;
+    const m = re.exec(text);
+    if (!m) return out + text.slice(at);
+    out += text.slice(at, m.index); at = re.lastIndex;
+    if (m[1]) { out += m[1] === "@" ? " " : m[1]; continue; }
+    const its = runs.get(m[0].length) ?? [];
+    while (its.length && its.at(-1)! < at) its.pop();
+    while (ends.length && ends.at(-1)! < at) ends.pop();
+    const to = its.at(-1);
+    if (to === undefined || ends.length && ends.at(-1)! < to) out += m[0]; else { out += " "; at = to + m[0].length; }
+  }
+}
 /** The agents a post's words name: "@relay-tests", "@relay-tests@studio". Not in code, nor in what it quotes, nor "\\@this". */
 export function namesIn(text: string): string[] {
-  const plain = ownLines(text.replace(/\r\n?/g, "\n")).replace(/\\([!-/:-@[-`{-~])|(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?[^`]\2(?!`)/g, (_, c?: string) => (c && c !== "@" ? c : " "));
+  const plain = withoutCode(ownLines(text.replace(/\r\n?/g, "\n")));
   return [...new Set([...plain.matchAll(/(?<![\p{L}\p{N}_@/.+-])@([a-z0-9][a-z0-9-]{1,38}[a-z0-9](?:@[a-z0-9][a-z0-9-]{0,69})?)(?![\p{L}\p{N}_@/-]|\.\p{L})/giu)].map((m) => m[1].toLowerCase()))];
 }
 

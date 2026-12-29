@@ -193,5 +193,10 @@ const start = (dir) => { mkdirSync(join(home, dir)); return join(home, dir); };
   const say = await T.post(t(`group:${P}`, p(1)), p(1), id("a")); await T.post(t(`group:${Q}`, p(2)), p(2), id("a")); await T.post(t("host", p(3)), p(3), id("a")); await T.post(t(`group:${P}`, p(4)), p(4), id("a"), ["tests@big"]);
   ok(/No agent you can write to is called @tests/.test(say) && JSON.stringify(sent) === JSON.stringify([["tests@big", Q], ["tests@big", undefined], ["tests@big", P]]), "one on another host is meant only where it's in the thread's group, and the message says the group", [say, sent]);
   ok(asked.length > 0 && asked.every(([h, tag]) => h === "tests" && tag === P), "…and where it isn't known, the other hosts are asked for one in that group only", asked);
+  // (one here, that left the group; its thread is off the board by then)
+  const E = "e".repeat(16); let its = new Set([`group:${P}`]);
+  const T2 = openTell({ dir: start("k2"), board: () => ({ touched() {}, called: (x) => x, get: () => undefined }), messages: () => ({ ...messages, meant: (_c, h) => (h === "tests" ? E : undefined), sendOne: async () => ({ is: "sent", say: "" }) }), scopesOf: () => its, known: () => true, became: () => "dropped", place: "lite", id: FAR });
+  await T2.post(t(`group:${P}`, p(5)), p(5), id("a")); const why = () => T2.seen(t(`group:${P}`, p(5))).posts[p(5).id][0].why, in1 = why(); its = new Set();
+  ok(/its turn ended/.test(in1) && /left the group/.test(why()), "why it wasn't given is known by the post's own group, also once its thread is gone", [in1, why()]);
 }
 done();

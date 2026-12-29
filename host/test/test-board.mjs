@@ -11,6 +11,7 @@ import { OpenModelDriver } from "../src/agents/openmodel/driver.ts";
 import { openPerson } from "../src/board/person.ts";
 import { openTell } from "../src/board/tell.ts";
 import { namesIn } from "../src/board/words.ts";
+import { AWAY_ID } from "../src/chats/log.ts";
 import { startHost } from "../src/main.ts";
 import { ERR } from "../src/protocol.ts";
 import { openMemory } from "../src/memory/store.ts";
@@ -722,9 +723,10 @@ try {
   const l = [["@bob-b, look", 1], ["a\\\\ @bob-b", 1], ["\\@bob-b", 0], ["`@bob-b`", 0], ["\\`@bob-b\\`", 1], ["> @bob-b", 0], ["```\n@bob-b\n```", 0], ["Run:\n\n    ping @bob-b\n\n    @bob-b\n", 0], ["Run:\n\n\tping @bob-b", 0], ["words\n    go on @bob-b", 1], ["- one\n\n    @bob-b", 1], ["- one\n\n      @bob-b", 0], ["1. one\n   - two\n\n     @bob-b", 1], ["Run:\n\n    x\nthen @bob-b", 1], ["- one\n\nwords\n\n    @bob-b", 0], ["me@bob-b", 0],
     // (a block of code under a list's item, or in a quote, ends with it; a quote's paragraph goes on without its mark)
     ["- ~~~\n  @ann-a\n  ~~~\n\n@bob-b", 1], ["- ~~~\n  @ann-a\n\n@bob-b", 1], ["> ```\n> x\n@bob-b", 1], ["1. > @ann-a\n   > x\n\n   @bob-b", 1], ["> words\n@bob-b goes on", 0], ["> words\n    @bob-b", 0], ["> words\n\n@bob-b", 1], ["> words\n- @bob-b", 1], ["> # Title\n@bob-b", 1], ["-      @bob-b", 0],
-    ["```\n~~~\n@ann-a\n```\n@bob-b", 1], ["```js\n@ann-a\n``` x\n@bob-b\n```", 0], ["```\n@ann-a", 0], ["a ` b\n\n@bob-b `c", 1]];
+    ["```\n~~~\n@ann-a\n```\n@bob-b", 1], ["```js\n@ann-a\n``` x\n@bob-b\n```", 0], ["```\n@ann-a", 0], ["a ` b\n\n@bob-b `c", 1], ["``@bob-b`", 1], ["``a ` @bob-b``", 0]];
   const wrong = l.filter(([x, n]) => namesIn(x).join() !== (n ? "bob-b" : ""));
   ok(!wrong.length, "a name counts in words, a list or a paragraph that goes on; not in code, set in or marked, a quote, or after a backslash", wrong);
+  { let x = ""; for (let k = 1; x.length < TEXT_MAX; k++) x += `${"`".repeat(k)} `; const at = performance.now(); namesIn(x); const ms = performance.now() - at; ok(ms < 100, "a text of backticks alone, each run longer than the one before, takes no time", ms); }
 }
 
 // ---- a post of a global thread that came late stands before others: only what was shown is read
@@ -810,11 +812,13 @@ try {
       await idle(bob);
       h.chats.paused = "restarting";
       const q0 = await tool(cy, "board_post", { title: `Of the crew ${again}`, text: `${words} is ours. @bob-b`, scope: "group:crew" }), t0 = /as (t[0-9a-f]{10})/.exec(q0)?.[1], waits = had(bob, words);
+      // (…and one that another host brought for that group)
+      const far = `${AWAY_ID}crew-${again}`; h.chats.send(bob, { id: far, from: "zoe-z@far", away: { host: "far" }, group: "crew", text: `${words}, from afar` });
       await tags(bob, ["team"]);
       if (again) { await h.stop(); h = start(); cl = await link(); } else { h.chats.paused = null; h.chats.resume(); }
       await idle(bob); await call("chat.send", { conversation: bob, id: `then-${again}`, text: "next turn" }); await idle(bob);
-      const to = Object.values((await call("board.seen", { thread: t0 })).posts).flat(), l = h.chats.get(bob).after(0, 100_000).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped").at(-1);
-      ok(waits === 1 && !asked().some((x) => x.includes(words)) && to[0]?.is === "no" && /left the group/.test(to[0].why) && l?.params.reason === "group", `a group's post that waits in the queue of an agent that leaves the group${again ? ", and the host starts anew" : ""}: it isn't given, and that's said`, [q0, waits, to, l]);
+      const to = Object.values((await call("board.seen", { thread: t0 })).posts).flat(), l = h.chats.get(bob).after(0, 100_000).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped"), why = l.map((e) => [e.params.id.slice(0, 3), e.params.reason]).slice(-2);
+      ok(waits === 1 && !asked().some((x) => x.includes(words)) && to[0]?.is === "no" && /left the group/.test(to[0].why) && new Set(why.map(([x]) => x)).size === 2 && why.every(([, r]) => r === "group"), `a group's post that waits in the queue of an agent that leaves the group${again ? ", and the host starts anew" : ""}: it isn't given, and that's said; nor one that another host brought`, [q0, waits, to, why]);
       await tags(bob, ["team"]); await tags(cy, ["team"]);
     }
     // (what waits isn't read; what the person's Stop drops is news again)
