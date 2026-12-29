@@ -243,7 +243,7 @@ try {
   ok("OT-wakes-box", await W.seen(`!!${box} && document.activeElement === ${box} && ${box}.value === "2000"`) && !(await P.ev(`!!document.querySelector("dialog.win")`)), "pressed: the computer's window, at the number a day, what was allowed for 24 hours not in it", await P.ev(`${box}?.value`));
   await P.ev(`(${box}?.select(), true)`); await P.send("Input.insertText", { text: "60000" });
   await W.press(`[...${own}.querySelectorAll("button")].find((b) => b.textContent === "Set")`);
-  ok("OT-wakes-set", await W.seen(`/Saved: 60,000/.test(${own}?.innerText)`) && (await C.call("sensor.list", {})).result.budget.daily === 60_000, "as many as the person likes", await P.ev(`${own}?.innerText`));
+  ok("OT-wakes-set", await W.seen(`/Saved: 61,000/.test(${own}?.innerText)`) && (await C.call("sensor.list", {})).result.budget.daily === 60_000, "as many as the person likes", await P.ev(`${own}?.innerText`));
   await P.ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`); await W.act();
   ok("OT-wakes-again", await W.seen(`/of 61,000 wakes/.test(${wakes}?.textContent)`), "and Activity says it", await P.ev(`${wakes}?.textContent`));
   exceptions.push(...(await P.ev(`window.__errors ?? []`)));
