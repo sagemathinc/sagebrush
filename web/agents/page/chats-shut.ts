@@ -75,9 +75,12 @@ function question(b: NonNullable<typeof before>): HTMLElement[] {
   // (the page loads again with them, and those made since come along: bring)
   mine.onclick = () => { flushDrafts(); if (sayTheirs()) void follow(); else toast("This browser's storage is full, so this couldn't be kept. Nothing was changed."); };
   if (left()) return [el("p", {}, `${one ? "1 chat" : `${b.n} chats`} from before${dates} ${one ? "is" : "are"} still in this browser, and not shown. `, mine)];
-  const leave = el("button", { type: "button", className: "primary", textContent: one ? "Leave it" : "Leave them" });
+  // (first, and the one that stands out: the usual browser has one person, who meets this with an empty list. Nothing is taken
+  //  without the press)
+  mine.className = "primary";
+  const leave = el("button", { type: "button", textContent: one ? "Leave it" : "Leave them" });
   leave.onclick = () => { try { localStorage.setItem(LEFT, `${localStorage.getItem(LEFT) ?? ""} ${signedInHere() || "-"}`.trim()); } catch {} line(); };
-  return [el("p", {}, one ? `1 chat in this browser is from before${dates}. Is it yours?` : `${b.n} chats in this browser are from before${dates}. Are they yours?`), el("p", {}, leave, " ", mine)];
+  return [el("p", {}, one ? `1 chat in this browser is from before${dates}. Is it yours?` : `${b.n} chats in this browser are from before${dates}. Are they yours?`), el("p", {}, mine, " ", leave)];
 }
 /** What the account's own store had before the first one was said to be its, brought along. They stay there too, so that
  *  nothing is lost where this is cut short; those brought already are known by their time. */

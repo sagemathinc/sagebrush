@@ -129,6 +129,8 @@ try {
   const press = (re) => P.ev(`([...document.querySelectorAll("#chats-more button")].find((b) => ${re}.test(b.textContent)).click(), true)`);
   await P.go();
   ok(await seen(P, `/4 chats in this browser are from before \\(March 3, 2026 to May 9, 2026\\)\\. Are they yours\\?/.test(${MORE})`) && !(await P.ev(has("kilo before"))) && await P.ev(`${LIST}.includes("india mine")`), "chats from before, one account known here: not given to it by itself, no title said, and the person is asked", [await P.ev(MORE), await P.ev(LIST)]);
+  const ways = await P.ev(`[...document.querySelectorAll("#chats-more button")].map((b) => [b.textContent, b.classList.contains("primary")])`);
+  ok(JSON.stringify(ways) === JSON.stringify([["They're mine", true], ["Leave them", false]]), "…They're mine first, and Leave them", ways);
   await P.send("Page.bringToFront"); await press("/Leave them/"); await P.go();
   ok(await seen(P, `/4 chats from before .* still in this browser, and not shown/.test(${MORE})`) && !/Are they yours/.test(await P.ev(MORE)), "…left: asked once, and a line says that they're here", await P.ev(MORE));
   // (another tab of the account's closes meanwhile, its last write not finished)
