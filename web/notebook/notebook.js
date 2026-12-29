@@ -465,6 +465,8 @@ export function createNotebook(root, opts = {}) {
   function paint(cell) {
     // (R: plain text until it has a highlighter of its own)
     cell.hl.innerHTML = cell.type === "code" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? highlightR(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === "markdown" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + "\n";
+    // (its first letter, or its last taken out: whether it's shown as stale, and counted)
+    if (showEmpty(cell) && cell.el.classList.contains("stale")) emit("empty", cell.id);
     // (a Markdown cell's blocks: its text changed elsewhere, merged, undone, an agent's)
     if (cell.blocks && cell.ta.value !== cell.blocksText) { cell.blocksText = cell.ta.value; cell.blocks.value = cell.ta.value; }
   }
@@ -1076,6 +1078,7 @@ export function createNotebook(root, opts = {}) {
     const ran = reactive() ? cell.ms != null : /\d/.test(cell.n.textContent);
     if (cell.type !== "code" || (!cell.out.childNodes.length && !ran)) return;
     cell.el.classList.add("stale");
+    showEmpty(cell);
     // (the cell the restart stopped keeps saying so, UI-D1D-1)
     if (cell.stoppedAfter != null) {
       cell.time.textContent = stoppedText(cell.stoppedAfter);
@@ -1087,6 +1090,25 @@ export function createNotebook(root, opts = {}) {
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
   const freshen = (cell) => { cell.excluded = false; cell.el.classList.remove("stale"); cell.time.title = ""; };
+  // An empty cell with no output, of which this interpreter has nothing, has nothing to run. It stays stale, as any cell
+  // the interpreter hasn't run, and is so again with the first letter typed; only what's shown leaves it out meanwhile:
+  // its label, and the count and button of Run stale (staleSummary). Run stale itself is given them all, the empty ones too
+  // (`run`): one whose code was taken out may still be known with that code, which would run for a cell that reads it.
+  const nothingToRun = (cell) => cell.type === "code" && !cell.ta.value.trim() && !cell.out?.childNodes.length && !kernel?.ran?.has(cell.id) && cell.stoppedAfter == null && !cell.notRun;
+  function showEmpty(cell) {
+    const was = cell.el.classList.contains("empty"), now = nothingToRun(cell);
+    if (was !== now) cell.el.classList.toggle("empty", now);
+    return was !== now;
+  }
+  function staleSummary() {
+    const r = reactive() ? kernel.reactive : null;
+    if (!r) return null;
+    // (once over the cells: this runs with every frame of a Run all)
+    const none = new Set();
+    for (const c of cells()) { showEmpty(c); if (c.el.classList.contains("empty")) none.add(c.id); }
+    const all = r.staleSummary(), ids = all.cells.filter((id) => !none.has(id));
+    return ids.length === all.cells.length ? { ...all, run: all.cells } : { run: all.cells, cells: ids, ms: ids.reduce((s, id) => s + (r.times.get(id) ?? 0), 0), untimed: ids.filter((id) => !r.times.has(id)).length };
+  }
   function clearTiming(cell) {
     cell.stoppedAfter = cell.stoppedTitle = cell.ms = null;
     cell.time.textContent = cell.time.title = "";
@@ -2784,7 +2806,7 @@ export function createNotebook(root, opts = {}) {
           // (out of the reactive notebook: nothing is shown for its runs, and a cell it had queued is runnable again)
           if (!reactive()) { const c = cellById(id); if (c) unqueue(c); return; }
           const cell = cellById(id);
-          if (cell) { showStatus(cell, st); markEdited(cell); }
+          if (cell) { showStatus(cell, st); markEdited(cell); showEmpty(cell); }
           emit("status", id, st);
         },
       };
@@ -5817,6 +5839,8 @@ export function createNotebook(root, opts = {}) {
     setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } },
     /** the scheduler (null until the document is loaded, or when off); reactiveOn: whether the notebook is reactive */
     get reactive() { return reactive() ? kernel.reactive ?? null : null; },
+    /** the cells Run stale is offered for: the scheduler's stale ones (its staleSummary), without empty ones that have nothing to run; `run`: with them, what it runs */
+    staleSummary,
     get reactiveOn() { return reactive(); },
     get budget() { return budget; },
     setBudget(ms, { save = true } = {}) {

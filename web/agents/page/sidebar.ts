@@ -12,9 +12,9 @@ import { current, isRunning, save, session, state } from "./session";
 import { forgetPlacesOf } from "./may-use";
 import { LINUX_PROTO, artifactsPending, delegateUi, hostAgents, linuxClaude, linuxOf, setArtifactsPending, setOpenArtifact } from "./state";
 import { clearContext, clearable, cloneChat } from "./chat-polish";
-import { hasDraft } from "./drafts";
+import { hasDraft, unsentIn } from "./drafts";
 import { filesOnWay } from "./md-composer";
-import { UNTITLED } from "../../workspace/agent-chat/title";
+import { titleFrom, UNTITLED } from "../../workspace/agent-chat/title";
 import { uiNext } from "./ui-flag";
 import { whoWords } from "../dialog-head";
 import { aboutChat } from "./chat-about";
@@ -194,6 +194,8 @@ function bringUp() {
 /** A chat with nothing in it: no message, nothing typed for it or attached, no file open beside it, and neither named nor
  *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
 const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
+/** What a chat is called in the list: with nothing said in it yet, and no name, the beginning of what is typed for it. */
+const begun = (t: { id: string; title: string; named?: boolean; entries?: unknown[] }) => (t.title === UNTITLED && !t.named && !t.entries?.length && hasDraft(t.id) ? titleFrom(unsentIn(t.id)).title : "");
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.questions.length).map((c) => ({ h, c, q: c.questions[0] }))).sort((a, b) => a.q.at - b.q.at);
 /** …those the list shows: with the mouse over it only the ones it had already (their chats have their "?" at once). */
@@ -227,7 +229,7 @@ export function renderSidebar() {
   if (sidebarPressed) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const own = [...chats].reverse(), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...(hostAgents?.hosts() ?? []).map((h) => h.chats)].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hostAgents?.hosts() ?? null, hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()]);
+  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, begun(t), t.title, !!t.pinned, isRunning(t), asksHere(t)]), hostAgents?.hosts() ?? null, hostAgents?.hosts().map((h) => h.chats.map(begun)), hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -341,12 +343,12 @@ export function renderSidebar() {
   }
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it. */
   function row(t: Thread, on?: { running: boolean; waiting: boolean }) {
-    const wrap = Object.assign(document.createElement("div"), { className: "trow" });
+    const wrap = Object.assign(document.createElement("div"), { className: "trow" }), typed = begun(t), name = typed || t.title;
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
     a.dataset.thread = t.id;
-    a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: t.title }));
-    a.title = t.title;
+    a.append(Object.assign(document.createElement("span"), { className: "tname", textContent: name }));
+    a.title = typed ? `Not sent yet: ${typed}` : name;
     // (before its name: a long one would push it out of sight)
     if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
@@ -355,7 +357,7 @@ export function renderSidebar() {
       void showChat(t.id);
     };
     const more = Object.assign(document.createElement("button"), { className: "thread-more", type: "button", textContent: "⋯", title: uiNext() ? "Rename, pin, clone or delete this chat" : "Rename, pin or delete this chat" });
-    more.setAttribute("aria-label", `More for ${t.title}`);
+    more.setAttribute("aria-label", `More for ${name}`);
     more.onclick = (e) => { e.stopPropagation(); threadMenu(t, more, a, undefined, !!on); };
     // (the next UI: the same menu by right-click, a long press, or the ContextMenu key (Shift+F10) on the chat)
     if (uiNext()) {
@@ -370,6 +372,9 @@ export function renderSidebar() {
   }
 }
 export function watchSidebarPress() {
+  // (what is typed in a chat with nothing said yet is its name in the list: a moment after the last key)
+  let typing = 0;
+  hooks.draftChange.push(() => { clearTimeout(typing); typing = window.setTimeout(renderSidebar, 400); });
   onSideOrder(renderSidebar);
   new ResizeObserver(() => bringUp()).observe($("#threads"));
   // (a primary-button press in the list holds its redraws and the pane; the release lets what was asked for meanwhile

@@ -60,6 +60,8 @@
 /* an output the current interpreter did not compute (after a restart, or loaded): kept, dimmed */
 .sbnb .cell.stale .out, .sbnb .cell.stale .n { opacity: .5; }
 .sbnb .cell.stale .time { font-style: italic; }
+.sbnb .cell.stale.empty .n { opacity: 1; }
+.sbnb .cell.stale.empty .time { display: none; }
 .sbnb .cell.queued.slow .runb::before { border: 2px dashed var(--accent2); }
 @keyframes sbnb-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sbnb .cell.running.slow .runb::before { animation: none; border-color: var(--accent); } }

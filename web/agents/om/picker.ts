@@ -505,14 +505,14 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     } else pickWith(freeModel(m) ? "model" : null);
     if (m.open && m.hf && !(m.hf in lic)) void licence(m.hf).then(() => fill());
   };
+  const roomWords = (n: number) => (n >= 999_500 ? `${Math.round(n / 1e5) / 10}M` : `${Math.round(n / 1000)}k`);
   const item = (m: CatModel, why?: string, older?: boolean) => {
     const l = known(m);
     const free = m.inPerM === 0 && m.outPerM === 0;
     const cost = el("span", { className: "om-step", textContent: free ? "" : `≈${stepWords(stepCost(m))}/step`, title: `${per(m.inPerM)} in, ${per(m.outPerM)} out per million tokens${m.perPicture ? `, and ${stepWords(m.perPicture)} a picture` : ""}; a step ≈ ${stepOf(m)}` });
     const facts = el("div", { className: "om-facts" },
       free ? el("span", { className: "om-badge", textContent: "free (rate-limited)", title: "Free on OpenRouter: rate-limited. Sagebrush asks for providers that don't store or train on your prompts; if none of this model's do, the chat says so." }) : null,
-      `${Math.round(m.context / 1000)}k context${free ? "" : " · "}`, free ? null : cost,
-      m.caps.json === "json_schema" ? el("span", { className: "om-badge", textContent: "schema", title: "Its turns are held to the step schema (structured outputs)" }) : null,
+      `${roomWords(m.context)} context${free ? "" : " · "}`, free ? null : cost,
       m.caps.sees && !toHost ? el("span", { className: "om-badge", textContent: "sees pictures", title: `It is sent the pictures in your messages and the plots it makes${free ? "" : m.perPicture ? `: ${stepWords(m.perPicture)} each, beside their tokens` : ": paid as input tokens"}` }) : null,
       m.open ? el("span", { className: "om-badge open", textContent: "open weights", title: m.hf ? `Hugging Face: ${m.hf}` : "open weights" }) : null,
       l ? el("span", { className: `om-badge ${PERMISSIVE.test(l) ? "perm" : "lic"}`, textContent: l, title: PERMISSIVE.test(l) ? "A permissive licence" : "Check its terms before training on its outputs" }) : null);
