@@ -738,6 +738,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   async function handle(m: any) {
     const { id } = m;
     const { main, host } = await ready;
+    // (each request's own order of the import search, src/compile.ts searched: Python's only for a Python cell or check;
+    // a request runs to its end with no await, so none sees another's)
+    R.loader.plain = m.interact === undefined && (m.code !== undefined || m.evaluate !== undefined) && modeOf(m) === "python";
     // (each asked question's one answer: cancelled, failed, or its own)
     const ask = m.check !== undefined ? "check" : m.complete !== undefined ? "complete" : m.warm !== undefined ? "warm" : null;
     if (ask !== null) {

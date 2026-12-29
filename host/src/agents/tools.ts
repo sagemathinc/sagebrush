@@ -1,6 +1,8 @@
 // Tool rows a person can read: what the agent did, and to what (toolWords), and the outcome in a few words
 // (toolOutcome), never the tool's JSON. Names as the agent says them: Claude Code's own tools (Bash, Read, Edit, …),
-// the host's tools over MCP (mcp__sagebrush__x for Claude, sagebrush.x for Codex), and Codex's own items.
+// the host's tools over MCP (mcp__sagebrush_host__x for Claude, sagebrush_host.x for Codex), and Codex's own items.
+import { SERVER_NAME } from "../tools/server.ts";
+
 type Args = Record<string, any>;
 const s = (p: unknown) => (typeof p === "string" ? p : "");
 
@@ -25,7 +27,7 @@ const WORDS: Record<string, (a: Args) => [string, string]> = {
 // (tools whose rows would only be noise)
 export const HIDDEN_TOOLS = new Set(["ToolSearch"]);
 
-const baseName = (name: unknown) => String(name ?? "").replace(/^mcp__sagebrush__|^sagebrush\./, "");
+const baseName = (name: unknown) => { const n = String(name ?? ""), own = [`mcp__${SERVER_NAME}__`, `${SERVER_NAME}.`].find((p) => n.startsWith(p)); return own ? n.slice(own.length) : n; };
 
 /** A tool call as words: [what it did, to what]. */
 export function toolWords(name: string, input: unknown): [string, string] {
@@ -34,7 +36,7 @@ export function toolWords(name: string, input: unknown): [string, string] {
   if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = { command: a, path: a }; } }
   const args: Args = a && typeof a === "object" ? (a as Args) : {};
   const f = WORDS[base];
-  const r: [string, string] = f ? f(args) : [base.replace(/^mcp__[^_]+__/, "").replace(/_/g, " "), ""];
+  const r: [string, string] = f ? f(args) : [base.replace(/^mcp__.+?__/, "").replace(/_/g, " "), ""];
   // (Codex runs each command as `bash -lc '…'`: the command itself is what was run)
   if (r[0] === "Ran command") r[1] = r[1].replace(/^(?:\/(?:usr\/)?bin\/)?(?:bash|sh) -lc (?:(['"])([\s\S]*)\1|([^'"\s][\s\S]*))$/, (_m, _q, x, y) => x ?? y);
   return r;

@@ -9,6 +9,8 @@
 // end of the current request, is never cut to fit a small context. Fake keys only, and stand-ins on this computer.
 //   bun web/agents/om/test-om-fixes.mjs
 import { createServer } from "node:http";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 // (this browser's storage, as the page has it: the keys, and OpenRouter's base pointed at a stand-in)
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
