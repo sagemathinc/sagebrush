@@ -6,7 +6,7 @@
 //   - it's the chain of the calling browser's account, and that browser is on it now;
 //   - it goes on from the last one this host took of that account: neither shorter than that one, nor another at its place.
 //     The first one of an account has nothing to go on from, and may be true but old, or cut short, which this host can't
-//     tell. So that one is taken only from a browser that was let in by a code typed at the host itself.
+//     tell. So that one is taken only from a browser let in by a code typed at the host, and never refused there.
 // Any other says nothing. (So does one written by a newer Sagebrush in a way this host doesn't know, and one that starts
 // at a reset of the account's keys: its generation is a name, not a hash that this host could check it by.)
 // The file (account-lists.json, versioned: state-file.ts) has the place and the browsers of the last list of each account.
@@ -43,7 +43,7 @@ export class AccountLists {
   /** The account's browsers by the last list taken here, or null when none ever was. */
   last(account: string | undefined): ReadonlySet<string> | null { const l = this.f.lists.find((l) => l.account === account); return l ? new Set(l.now) : null; }
   /** Take the list `entries` of the account `of` (`account`: accountOf) from its browser `me` (`byCode`: let in by a code
-   *  typed at the host): its browsers now, or null when it isn't one to go by. */
+   *  typed at the host, and never refused there): its browsers now, or null when it isn't one to go by. */
   async take(of: AccountNamed, account: string, me: { identity: string; byCode: boolean }, entries: string[]): Promise<ReadonlySet<string> | null> {
     let state: State;
     const had = () => this.f.lists.find((l) => l.account === account);

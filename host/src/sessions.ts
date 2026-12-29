@@ -503,8 +503,9 @@ export class Sessions {
     if (!o.ask && (gone.length || also.length || fresh.length)) this.drop([...gone, ...also], fresh);
     return { removed: gone.length, gone, also, stay };
   }
-  /** Which account a device said it's of (accountOf), and whether a code typed at this host let it in (`byCode`). */
-  accountOf(key: string): { account: string; identity: string; byCode: boolean } | null { const d = this.devices.get(key); return d?.identity && d.account ? { account: d.account, identity: d.identity, byCode: d.via === "pair" } : null; }
+  /** Which account a device said it's of (accountOf), and whether it was let in by a code typed at this host, and never refused
+   *  here (`byCode`). */
+  accountOf(key: string): { account: string; identity: string; byCode: boolean } | null { const d = this.devices.get(key); return d?.identity && d.account ? { account: d.account, identity: d.identity, byCode: d.via === "pair" && !d.mute } : null; }
 
   list(): { devices: (Device & { fingerprint: string })[]; left: (Left & { fingerprint: string })[]; waiting: { key: string; fingerprint: string; name: string; kind: ClientKind; expires: number }[] } {
     this.prune();

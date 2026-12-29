@@ -475,12 +475,15 @@ async function firstList(of, { A, B, C, M }, now, cut) {
   a.close(); c.close(); m.close(); await L.stop(); L = start();
   const a2 = await come(A, { device: a.device }), c2 = await come(C, { device: c.device }), m2 = await come(M, { device: m.device });
   ok(!!m2.reply.result && (await refuse(c2, now))?.checked === false && took() === 0, "started again: the same");
+  await a2.call("device.refuse", { identities: [C.id] });
+  const c3 = await come(C, { code: L.pairing().code }), old = await refuse(c3, cut);
+  ok(c3.reply.result?.paired === "new" && old?.checked === false && !old.gone.length && !old.also.length && names(old.stay) === "made up" && took() === 0 && !m2.closeInfo, "from one that was refused and let in again by code, a true older list on which it still is: not taken, and nobody goes but those named", old);
   const r = await refuse(a2, now), kept = JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data.devices.map((d) => d.identity);
   ok(r?.checked === true && !r.gone.length && names(r.also) === "made up" && took() === 1, "from the one that the host's own code let in, also since the host started again: taken, and what isn't on it goes", r);
   ok(kept.length === 2 && kept.includes(A.id) && kept.includes(C.id), "…which is in the file when the answer comes", kept);
-  ok((await within(m2.closed)).code === 4403 && !c2.closeInfo && !a2.closeInfo, "…and the connection of the one that went without being named ends, no other");
-  ok((await refuse(c2, now))?.checked === true, "with one taken, a browser let in by a voucher can bring one that goes on from it");
-  a2.close(); c2.close(); await L.stop(); L = start();
+  ok((await within(m2.closed)).code === 4403 && !c3.closeInfo && !a2.closeInfo, "…and the connection of the one that went without being named ends, no other");
+  ok((await refuse(c3, now))?.checked === true, "with one taken, the browser that was refused and let in again can bring one that goes on from it");
+  a2.close(); c3.close(); await L.stop(); L = start();
   const m3 = await come(M, { device: m.device });
   ok(m3.reply.error?.data?.reason === "removed", "started again: that one stays out", m3.reply);
   m3.close(); await L.stop();

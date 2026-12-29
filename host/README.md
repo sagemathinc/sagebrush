@@ -156,8 +156,8 @@ local (on a shared computer every agent and every user is local).
   What such a browser let in here goes with it, at any remove, but for the caller and the account's browsers. The host
   knows those by the account's signed list (`list`), which it checks by itself: every signature from the first entry on,
   for the account the caller is of, and never an older one than it took before (`account-lists.json`). The
-  first list of an account is taken only from a browser that was let in by a code typed at the host, since a first one may
-  be true but old; until then only the browsers named go, and all they let in stays. By a list that doesn't hold, or
+  first list of an account is taken only from a browser let in by a code typed at the host, and never refused there, since
+  a first one may be true but old; until then only the browsers named go, and all they let in stays. By a list that doesn't hold, or
   without one, the last list taken still counts, and a device that never said who it is stays. The answer names those that went and those that stay; with `ask` it only says what would go. Another of the
   account's browsers can vouch for one that went so. A browser that was refused and is let in again by code vouches for nobody here.
   `device.remove` takes only the one named, and says what it had let in; so does `browsers remove`.

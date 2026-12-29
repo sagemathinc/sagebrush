@@ -33,7 +33,8 @@
 //                                                 and goes by it. Without one, or with one that doesn't hold, it goes by the
 //                                                 last list it took, and a device that never said who it is stays. While
 //                                                 it never took one of that account, all that they let in stays; and the
-//                                                 first is taken only from a browser let in by the host's own code.
+//                                                 first is taken only from a browser let in by a code typed at
+//                                                 the host, and never refused there.
 //                                                 stay: those that stay though they were named, or let in by one that went.
 //                                                 ask: the same answer, and nothing is changed: what a page says before the
 //                                                 person presses. A host from before this answers without `also`
