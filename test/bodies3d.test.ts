@@ -51,3 +51,17 @@ print("ok")
 `], { encoding: "utf8" });
   assert.equal(result, "ok\n");
 });
+
+test("dense still views keep opacity when simplified to marks and lines", () => {
+  execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", `
+from sagebrush.bodies import balls, rods, tube, copies
+from sage_plot3d import cube
+P = [(i,0,0) for i in range(112)]
+assert "<circle" not in balls(P, opacity=0, frame=False)._svg()
+for g in (balls(P), copies(cube(), [(i,0,0) for i in range(667)]),
+          tube(P), rods(P, [(i,i+1) for i in range(111)] + [(0,2)])):
+    g[0].options["opacity"] = .5
+    svg = g._svg(frame=False)
+    assert 'opacity="0.5"' in svg, svg[:500]
+`], { encoding: "utf8" });
+});

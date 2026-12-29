@@ -1221,6 +1221,12 @@ def _render_svg(g, edges=None):
         if hasattr(p, "_picture"):
             prims.extend(p._picture())
     for i_, p in enumerate(prims):
+        # Dense stills use lines and points in place of translucent surfaces.
+        opacity = ""
+        if i_ >= len(g._primitives) and isinstance(p, (Lines, Points3)):
+            alpha = float(p.options.get("opacity", 1))
+            if alpha < 1:
+                opacity = ' opacity="%s"' % _fmt(alpha)
         if isinstance(p, Mesh):
             base = p.color()
             op = float(p.options.get("opacity", 1))
@@ -1266,7 +1272,7 @@ def _render_svg(g, edges=None):
             col = _hex(p.color())
             th = _fmt(float(p.options.get("thickness", 1.5)) * 1.2)
             # (each point projected and written once, when a segment first needs it: its depth and "x y")
-            end = '" stroke="%s" stroke-width="%s" stroke-linecap="round"/>' % (col, th)
+            end = '" stroke="%s" stroke-width="%s" stroke-linecap="round"%s/>' % (col, th, opacity)
             if type(p.pts) not in (list, tuple):
                 # (a sequence of its own kind: its iteration and slicing, as the segments of the scene take them)
                 for a_, b_ in zip(p.pts, p.pts[1:]):
@@ -1292,7 +1298,7 @@ def _render_svg(g, edges=None):
             r = _fmt(math.sqrt(float(p.options.get("size", 6))) * 1.2)
             for q in p.pts:
                 pq = proj(disp(q))
-                items.append((pq[2] + 1e-5, '<circle cx="%s" cy="%s" r="%s" fill="%s"/>' % (_f1(pq[0]), _f1(pq[1]), r, col)))
+                items.append((pq[2] + 1e-5, '<circle cx="%s" cy="%s" r="%s" fill="%s"%s/>' % (_f1(pq[0]), _f1(pq[1]), r, col, opacity)))
         elif isinstance(p, Text3):
             pq = proj(disp(p.pos))
             fill = ' fill="%s"' % _hex(p.color()) if p.options.get("color") else ""

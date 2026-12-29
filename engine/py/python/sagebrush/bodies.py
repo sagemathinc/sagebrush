@@ -21,6 +21,11 @@ and index allowances. All coordinates travel as single precision numbers.
 import base64
 import math
 import struct
+import sys
+
+# In the installed CPython package this installs the finder for sage_plot3d.
+if sys.implementation.name == "cpython" and "_sagebrush_lib" in sys.modules:
+    from . import sage
 
 import sage_plot3d as _p3
 
@@ -186,6 +191,8 @@ class _Round(_Group):
         return obj
 
     def _picture(self):
+        if self.options["opacity"] == 0:
+            return []
         balls = self.kind != "rods"
         faces = (60*self.n if balls else 0) + len(self.pairs)*self.sides*(1 if balls else 3)
         if faces > _p3._SVG_FACES:
@@ -302,6 +309,8 @@ class _Copies(_Group):
         return obj
 
     def _picture(self):
+        if self.options["opacity"] == 0:
+            return []
         mesh = self.mesh
         if self.n > 1 and self.n * len(mesh.faces) > _p3._SVG_FACES:
             lo, hi = _p3.Graphics3d([mesh]).bounding_box()

@@ -355,11 +355,18 @@ void main(){
         gl.colorMask(false, false, false, false);
         for (const d of transparent) d.draw();
         gl.colorMask(true, true, true, true);
+        // Coplanar or exactly coincident instances have equal depth. Blend
+        // once per sample even in that case, marking it on the first pass.
+        gl.clear(gl.STENCIL_BUFFER_BIT);
+        gl.enable(gl.STENCIL_TEST);
+        gl.stencilFunc(gl.EQUAL, 0, 1);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
         gl.depthFunc(gl.EQUAL);
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         for (const d of transparent) d.draw();
         gl.disable(gl.BLEND);
+        gl.disable(gl.STENCIL_TEST);
         gl.depthFunc(gl.LESS);
       }
       gl.bindVertexArray(null);

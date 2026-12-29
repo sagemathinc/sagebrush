@@ -112,7 +112,7 @@ try {
     { ...balls, material: "film" },
     { ...balls, material: "porcelain" },
     { ...balls, material: "glass" },
-    { ...balls, opacity: .5, positions: floats([0, 0, 0, .01, .01, .01]) },
+    { ...balls, opacity: .5, positions: floats([0, 0, 0, 0, 0, 0]) },
   ];
   const expression = viewer + "\n(" + test + ")(" + JSON.stringify(cases.map((o) => scene(o))) + ")";
   const result = await new Promise((resolve, reject) => {
