@@ -915,6 +915,11 @@
   .model-prep.install { max-width: 460px; }
   .model-prep.install .prep-line { justify-content: space-between; }
   .model-prep.install .prep-line b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-prep.linux { max-width: 460px; }
+  .model-prep.linux .prep-note { display: block; margin-top: 6px; color: var(--muted); }
+  .model-prep.linux .retry-row { margin-top: 8px; }
+  .model-prep.linux .prep-quiet { margin-top: 8px; }
+  .model-prep.linux .prep-quiet[hidden] { display: none; }
   .model-prep.ready { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
   .model-prep.stopped { color: var(--muted); }
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
@@ -1075,6 +1080,7 @@
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
   .retry-row button.retry:hover { border-color: #b5b0a0; }
   .status.retried { color: var(--muted); }
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }
