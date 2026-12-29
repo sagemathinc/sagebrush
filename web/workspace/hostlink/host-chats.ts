@@ -249,13 +249,13 @@ export class HostChats {
     if (Array.isArray(its)) this.agents = new Map(its.filter((x) => typeof x?.conversation === "string").map((x): [string, In] => [x.conversation, inOf(x)]));
   }
   /** (Such a host doesn't say when another browser changed them: asked again as its list changes, once in a while.) */
-  private asking = false;
+  private askingNames = false;
   private askNames() {
-    if (this.saysNames || this.asking) return;
-    this.asking = true;
+    if (this.saysNames || this.askingNames) return;
+    this.askingNames = true;
     setTimeout(async () => {
       const n = this.listAsked, was = JSON.stringify([...this.agents]), r = await this.client.call("messages.list", {});
-      this.asking = false;
+      this.askingNames = false;
       // (asked with the whole list meanwhile, or changed from here: that is newer)
       if (n !== this.listAsked || was !== JSON.stringify([...this.agents])) return;
       this.heardNames(r);
