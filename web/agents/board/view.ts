@@ -392,11 +392,11 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   /** A new instruction, for every agent of a computer, a group, or some of them. What's typed and chosen is kept until it's
    *  posted, with the computer it's for: it's never offered to another one by itself. One being posted stays as it is. */
-  type Form = { parts: HTMLElement[]; busy: boolean; hosts: () => void };
+  type Form = { parts: HTMLElement[]; busy: boolean; hosts: () => void; /** shown again: whom it's for is as it is by now */ back: () => void };
   let form: Form | null = null;
   const NEW = ["title", "text", "host", "scope", "to", "until"].map((k) => `new/${k}`);
   function drawNew() {
-    if (form?.busy) { main.replaceChildren(...form.parts); return; }
+    if (form?.busy) { main.replaceChildren(...form.parts); form.back(); return; }
     const can = () => boards.all().filter((b) => b.on && b.has), last = draft("last/host");
     let host = draft("new/host") || (can().find((b) => b.id === last) ?? can()[0])?.id || "", there = false, options = "";
     const hostPick = el("select", "", { "aria-label": "Computer" }), scopePick = el("select", "", { "aria-label": "For" });
@@ -457,7 +457,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
     const body = el("div", "posts form", {}, title, text,
       el("div", "opts", {}, el("label", "", {}, "Computer ", hostPick), el("label", "", {}, "For ", scopePick), slot, el("label", "", {}, "Until ", until)),
       off, say, el("div", "acts", {}, wslot, el("span", "grow"), button("Cancel", () => go(null)), post), limit);
-    const me: Form = (form = { busy: false, hosts, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Each agent it's for gets it whole as its next turn starts, and follows it as if you had sent it there. It holds until its end date, until you withdraw it, or until you mark its thread done.")), body] });
+    const me: Form = (form = { busy: false, hosts, back: () => { pickers.add(who); void who.fresh(); }, parts: [el("div", "head", {}, back(), heading("Post an instruction"), el("p", "sub", {}, "Each agent it's for gets it whole as its next turn starts, and follows it as if you had sent it there. It holds until its end date, until you withdraw it, or until you mark its thread done.")), body] });
     main.replaceChildren(...me.parts);
     hosts();
     if (!there) void forHost();

@@ -496,6 +496,14 @@ try {
       ok("B-whom-late", chose === "For @maple on lab box" && (await sum(FORM)) === chose, "chosen in the form as it's drawn since: a late answer to the one before it doesn't put the first agent back", [chose, await sum(FORM)]);
       await press("Post", FORM + " .acts"); await has(MAIN, /You · instruction · @maple/, 5000);
       const [t] = await made("For the other"), x = t && (await read(t.id))[0]; ok("B-whom-late-posted", x?.for?.join() === two.id, "…and it's posted for the one that was chosen", x); if (t) { watered.push(x.id); await verb(c1, "board.done", { thread: t.id, done: true }); } }
+    // (a form being posted, left and opened again: the names of meanwhile, and of after that)
+    { await fill("For the slow one"); await tick(FORM, "maple"); let answer; const p = new Promise((r) => (answer = r));
+      before["board.post"] = async () => { delete before["board.post"]; await p; return { error: { code: -32602, message: "not now" } }; };
+      await press("Post", FORM + " .acts"); const h = late(); names("birch", "cedar"); await h.asked(); await click(row(evil)); await has(MAIN, /From the person/, 5000); await h.go();
+      await press("Post an instruction", P + ".list-top"); const back = await has(FORM + " .whom summary", /@cedar/, 5000) && await ev(`document.querySelector(${JSON.stringify(FORM)}).inert`);
+      names("birch", "maple"); const then = await has(FORM + " .whom summary", /@maple/, 5000); answer(); await has(SAY, /not now/, 5000);
+      ok("B-whom-back", back && then && (await sum(FORM)) === "For @maple on lab box", "left while it's posted and opened again: it says the name of meanwhile, and one given after that", [back, then, await sum(FORM)]);
+      await ev(`(document.querySelectorAll(${JSON.stringify(FORM + " .whom-l input:checked")}).forEach((x) => x.click()), true)`); await type(TITLE, ""); await type(WORDS, ""); }
     // (a change that was cancelled)
     { const t = (await verb(c1, "board.post", { title: "For the birch", text: "Water the plants.", to: ["birch"], for: [one.id] })), C = `${P}[data-post="${t.post.id}"]`; watered.push(t.post.id);
       await has(LIST, /For the birch/, 5000); await click(row(t.thread.id)); await has(C, /Water the plants/, 5000); await press("Edit", C); await sleep(200);
