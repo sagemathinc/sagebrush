@@ -8,7 +8,7 @@ import { dropDraft } from "./drafts";
 import { blankAsks, blankHosts, blankRows } from "./first-paint";
 import { hooks } from "./hooks";
 import { lastOpen, mayEndThread, mayLeaveThread, renderArtifacts } from "./pane";
-import { fileMode, overPlace, showChat } from "./home";
+import { fileMode, overPlace, type RecentChat, renderRecent, showChat } from "./home";
 import { renderAll, scrollToEnd } from "./render";
 import { current, isRunning, save, session, state } from "./session";
 import { forgetPlacesOf } from "./may-use";
@@ -254,10 +254,11 @@ const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
 /** an agent the provider's filter stopped twice in a row: no try of its own gets it on, so the person is asked to look */
 const TWICE = "The provider's filter stopped it twice in a row. Look at its chat.";
-const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.questions.length || c.stopped?.twice).map((c) => ({ h, c, q: c.questions[0] ?? { text: TWICE, at: c.stopped!.at } }))).sort((a, b) => a.q.at - b.q.at);
+type ListedHosts = ReturnType<NonNullable<typeof hostAgents>["hosts"]>;
+const waiting = (hosts: ListedHosts) => hosts.flatMap((h) => h.chats.filter((c) => c.questions.length || c.stopped?.twice).map((c) => ({ h, c, q: c.questions[0] ?? { text: TWICE, at: c.stopped!.at } }))).sort((a, b) => a.q.at - b.q.at);
 /** …those the list shows: with the mouse over it only the ones it had already (their chats have their "?" at once). */
-function asksNow() {
-  const l = waiting(), had = asksDrawn.split(",");
+function asksNow(l: ReturnType<typeof waiting>) {
+  const had = asksDrawn.split(",");
   document.body.classList.toggle("asks-wait", l.some((x) => x.h.linked)); // (nothing can be answered on a host that is offline)
   return Date.now() < overUntil && document.querySelector("#threads .thread") ? l.filter((x) => had.includes(x.c.id)) : l;
 }
@@ -278,6 +279,28 @@ function overList(e: PointerEvent) {
   clearTimeout(overTimer);
   overTimer = window.setTimeout(renderSidebar, overUntil ? 1510 : 0);
 }
+/** Home follows activity, even in a folded section or a hand-sorted project. Keep only three,
+ *  looking at the tail of each browser chat and the summaries the list already has. */
+export let recentForPaint: ([string, number] | null)[] = [];
+function recentChats(chats: Thread[], hosts: ListedHosts, questions: ReturnType<typeof waiting>) {
+  const top: RecentChat[] = [];
+  function add(t: { id: string; title: string }, at: number, computer?: string) {
+    if (!(at > 0 && Number.isFinite(at)) || (top.length === 3 && at <= top[2].at)) return;
+    const i = top.findIndex((x) => at > x.at);
+    top.splice(i < 0 ? top.length : i, 0, { id: t.id, title: t.title, at, computer });
+    if (top.length > 3) top.pop();
+  }
+  for (const t of chats) {
+    const e = t.entries.at(-1);
+    if (e) add(t, e.kind === "user" ? e.time : e.finished ?? e.started);
+  }
+  for (const h of hosts) for (const c of h.chats) add(c, c.updated, h.name);
+  // The same agents first as in Waiting for you, whether or not that section is folded.
+  const recent: RecentChat[] = questions.slice(0, 3).map(({ h, c, q }) => ({ id: c.id, title: c.title, at: q.at, computer: h.name, waiting: q }));
+  for (const x of top) if (recent.length < 3 && !recent.some((f) => x.id === f.id)) recent.push(x);
+  recentForPaint = recent.map((x) => x.computer === undefined ? [x.id, x.at] : null);
+  if (fileMode) renderRecent(recent, hosts.length > 0, agoNode);
+}
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
   sayTitle();
@@ -287,10 +310,12 @@ export function renderSidebar() {
   if (sidebarPressed || dragged) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id, hosts); return [g.id, c?.here && c.chat]; }));
+  const questions = waiting(hosts);
+  if (uiNext()) recentChats(chats, hosts, questions.filter((x) => x.h.linked));
   // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
   $("#new-project").hidden = !uiNext() || hosts.length > 0 || hostRecords().length > 0;
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
+  const asks = asksNow(questions), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -632,7 +657,7 @@ export function watchSidebarPress() {
     // One outside-press handler for all menus, including those dismissed by key.
     const menu = document.querySelector(".tmenu");
     if (menu && !menu.contains(e.target as Node)) menu.remove();
-    if (e.button === 0 && e.target instanceof Node && $("#threads").contains(e.target)) sidebarPressed = true;
+    if (e.button === 0 && e.target instanceof Node && ($("#threads").contains(e.target) || $("#home-recent").contains(e.target))) sidebarPressed = true;
   }, true);
   addEventListener("pointerup", up, true);
   addEventListener("pointercancel", up, true);

@@ -10,6 +10,7 @@ import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
+import { hostRecords } from "../../workspace/hostlink/hosts";
 import { hooks } from "./hooks";
 import { artsHeld, notebookWords, typedFirst } from "./first-paint";
 import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts, shownHost } from "./pane";
@@ -452,6 +453,46 @@ export function placeRender(a: Artifact | undefined) {
   syncPlaceUrl();
 }
 
+export type RecentChat = { id: string; title: string; at: number; computer?: string; waiting?: { id?: string; text: string } };
+let recentKey = "";
+/** Home uses the same two ways into a chat as the side panel, including the last file and reading position. */
+export function renderRecent(top: RecentChat[], hasHosts: boolean, agoNode: (at: number) => HTMLElement) {
+  const nav = $("#home-recent"), key = JSON.stringify(top);
+  if (recentKey === key) return;
+  // While waiting to learn whose computers these are, leave their places. This browser's rows
+  // from the first paint are still in reach even in a folded project.
+  if (!hasHosts && nav.querySelector(".first-bar") && hostRecords().length && !document.body.classList.contains("hosts-out")) {
+    for (const b of nav.querySelectorAll<HTMLButtonElement>("button[data-was]")) {
+      const id = b.dataset.was!;
+      if (state.threads.some((t) => t.id === id)) b.onclick = () => void showChat(id);
+      else b.remove();
+    }
+    return;
+  }
+  recentKey = key;
+  const focus = nav.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.was : null;
+  nav.hidden = !top.length;
+  nav.replaceChildren(nav.firstElementChild!, ...top.map(({ id, title, at, computer, waiting }) => {
+    const b = document.createElement("button"), where = computer ?? "This browser";
+    b.type = "button"; b.dataset.was = id; b.title = title + " · " + where;
+    b.toggleAttribute("data-at-host", computer !== undefined);
+    const name = document.createElement("span");
+    if (waiting) {
+      name.append(Object.assign(document.createElement("em"), { textContent: "Waiting for you · " }));
+      b.title = waiting.text + "\n" + b.title;
+    }
+    name.append(Object.assign(document.createElement("b"), { textContent: title }));
+    b.append(name, Object.assign(document.createElement("small"), { textContent: where }), agoNode(at));
+    b.onclick = () => {
+      if (waiting?.id) hostAgents?.answer(id, waiting.id);
+      else if (computer !== undefined) hostAgents?.open(id);
+      else void showChat(id);
+    };
+    return b;
+  }));
+  if (focus) nav.querySelector<HTMLElement>(`[data-was="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
+}
+
 /** Home with no file shown: the files still open there, one press away. */
 function openTabs() {
   const p = $("#home-open"), files = FILES.artifacts;
@@ -468,6 +509,10 @@ function openTabs() {
  *  wait (a press in the chat list holds it), and from here on nothing hides them (index.html, hosts-ask). */
 export function unnameHosts() {
   for (const e of document.querySelectorAll("#home-open button[data-at-host], #artifacts .tab-wrap[data-at-host]")) e.remove();
+  const recent = $("#home-recent");
+  for (const e of recent.querySelectorAll("[data-at-host], .first-bar")) e.remove();
+  recentKey = "";
+  recent.hidden = !recent.querySelector("button");
   const open = $("#home-open"), bar = $("#artifacts .pane-bar");
   if (!open.querySelector("button")) open.hidden = true;
   if (bar?.hasAttribute("data-at-host")) { bar.hidden = true; bar.replaceChildren(); }
