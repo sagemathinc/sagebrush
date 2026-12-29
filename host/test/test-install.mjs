@@ -7,6 +7,7 @@
 import "../../web/own-home.mjs";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { installs } from "../src/agents/prepare.ts";
 import { agentPrograms } from "../src/agents/programs.ts";
 import { accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
@@ -22,6 +23,37 @@ const given = () => (existsSync(process.env.STUB_REQUESTS) ? readFileSync(proces
 const times = (words) => given().filter((x) => x.includes(words)).length;
 const R = await registry(home), size = R.files.claude.length;
 const fresh = () => { R.limit = Infinity; R.breakAt = R.then = null; R.status = 200; R.ranges = true; R.asked.length = 0; };
+
+// A whole download within one reporting interval, with and without a known total.
+for (const total of [4_000_000, 0]) {
+  const heard = [];
+  const start = installs({ known: () => false, findAsync: async () => null, allowed: () => true, size: () => undefined, async install(_, report) {
+    for (const got of [0, 1_000_000, 2_000_000, 4_000_000]) report({ step: "download", got, total });
+    report({ step: "unpack", got: 4_000_000, total });
+  } }, "codex");
+  await start((p) => heard.push(p));
+  const first = heard.find((p) => p.done > 0), last = heard.at(-2);
+  ok(first?.done === 1_000_000 && last.done === 4_000_000 && heard.at(-1).text === "Installing Codex" &&
+    (total ? first.frac === 0.25 && last.frac === 1 : heard.every((p) => p.frac === undefined && p.total === undefined)),
+    `fast Codex download: first and last amounts before installation, ${total ? "with fractions" : "without a made-up fraction"}`, heard);
+}
+
+// More than a reporting interval per piece. Advance the clock without making the suite wait.
+{
+  const heard = [], now = Date.now;
+  let time = now();
+  const start = installs({ known: () => false, findAsync: async () => null, allowed: () => true, size: () => undefined, async install(_, report) {
+    const total = 200_000_000;
+    try {
+      Date.now = () => time;
+      for (let got = 0; got <= total; got += 100_000) { time += 600; report({ step: "download", got, total }); }
+      report({ step: "unpack", got: total, total });
+    } finally { Date.now = now; }
+  } }, "codex");
+  await start((p) => { if (p.step === "download") heard.push(p.done); });
+  ok(heard.length >= 100 && heard.length <= 203 && heard[1] === 100_000 && heard.at(-1) === 200_000_000,
+    "slow 200 MB download: first and last amounts, with at most one update per MB in between", heard.length);
+}
 
 // ---- the download
 {
@@ -163,7 +195,7 @@ const partWay = async (H, id) => ok(await until(() => prep(H, id).some((e) => e.
   ok(H.chats.send(a.id, { id: "a1", text: "first words" }) === "started" && H.chats.send(b.id, { id: "b1", text: "other words" }) === "started", "a message to an agent that isn't installed is taken");
   await partWay(H, a.id); await partWay(H, b.id);
   const p = prep(H, a.id)[0];
-  ok(p.state === "load" && p.program === "Claude Code" && p.step === "download" && p.done === 0 && p.total === size && /^Installing Claude Code \(4 MB\)$/.test(p.text), "its turn says at once what it waits for, and its size", p);
+  ok(p.state === "load" && p.program === "Claude Code" && p.step === "download" && p.done === 0 && p.total === size && /^Downloading Claude Code \(4 MB\)$/.test(p.text), "its turn says at once what it waits for, and its size", p);
   ok(count(H, a.id, "turn_error") === 0 && H.chats.isRunning(a.id) && times("first words") === 0, "no error, and nothing given to an agent yet");
   ok(H.chats.send(a.id, { id: "a2", text: "second words", steer: true }) === "queued" && evs(H, a.id).at(-1).params.reason === undefined, "a message meanwhile waits behind it");
   R.limit = Infinity;

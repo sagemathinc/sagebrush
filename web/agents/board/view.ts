@@ -9,6 +9,7 @@
 import type { Answer, Board, Boards, Head, Note, Post, Who } from "./data";
 import { EVERY, isPerson, needs } from "./data";
 import { asNow, GONE, headNow, openThreads, type Page } from "./threads";
+import { calledScope } from "../project-names";
 import css from "./board.css" with { type: "text" };
 
 export type ViewOptions = {
@@ -48,8 +49,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const groupOf = (scope: string) => (scope.startsWith("group:") ? scope.slice(6) : null);
 /** Who a post is for, in words. */
-const forWhom = (host: string, scope: string, to: string[] = []) => (scope === EVERY ? "for every agent on every host" : to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for group ${groupOf(scope)} on ${host}` : `for everyone on ${host}`);
-const place = (host: string, scope: string) => (scope === EVERY ? "every host" : groupOf(scope) ? `group ${groupOf(scope)} on ${host}` : host);
+const forWhom = (host: string, scope: string, to: string[] = []) => (scope === EVERY ? "for every agent on every host" : to.length ? `for ${list(to.map((h) => `@${h}`))} on ${host}` : groupOf(scope) ? `for ${calledScope(scope)} on ${host}` : `for everyone on ${host}`);
+const place = (host: string, scope: string) => (scope === EVERY ? "every host" : groupOf(scope) ? `${calledScope(scope)} on ${host}` : host);
 
 const SHOW = ["All", "Your instructions", "Needs an answer", "Claimed", "Done"] as const;
 type Show = (typeof SHOW)[number];
@@ -331,7 +332,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
       const at = host, all = at === EVERY ? EVERY : "host", scope = at === EVERY ? EVERY : draft("new/scope") || "host", every = el("option", "", { value: all }, at === EVERY ? "every agent on every host" : "every agent there");
       limit.textContent = boards.get(at)?.limit ?? "";
       const tags = (l: Agent[]) => [...new Set(l.flatMap((a) => a.tags ?? []))].sort().map((t) => `group:${t}`);
-      const set = (l: string[]) => { scopePick.replaceChildren(every, ...[...new Set([...l, ...(scope === all ? [] : [scope])])].map((s) => el("option", "", { value: s }, `group ${groupOf(s)}`))); scopePick.value = scope; };
+      const set = (l: string[]) => { scopePick.replaceChildren(every, ...[...new Set([...l, ...(scope === all ? [] : [scope])])].map((s) => el("option", "", { value: s }, calledScope(s)!))); scopePick.value = scope; };
       // (what was chosen is there at once: a post is never for more than it says while the computer is asked)
       set([]); forScope();
       if (!there || at === EVERY) return;
@@ -706,7 +707,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
 
   /** A rule an agent suggests: its whole text as it would be kept, what keeping it does, and what the person made of it. */
   function rule(p: Pane, x: Post): HTMLElement {
-    const t = p.t!, host = nameHere(p), all = t.scope === EVERY ? "every agent on every host" : groupOf(t.scope) ? `every agent of group ${groupOf(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
+    const t = p.t!, host = nameHere(p), all = t.scope === EVERY ? "every agent on every host" : groupOf(t.scope) ? `every agent of ${calledScope(t.scope)} on ${host}` : `every agent on ${host}`, d = x.decided, keeps = x.keeps ?? x.text, key = `${p.host}/${p.id}/${x.id}/own`;
     // (kept in other words: those are the rule, over what the agent suggested)
     //  (also once it's dropped, or its note archived: they are what keeping it again brings back)
     const words = d?.words && d.words !== keeps && ((d.how === "kept" && d.holds) || (!!d.note && d.now === d.note)) ? d.words : null;

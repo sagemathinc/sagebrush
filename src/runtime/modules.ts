@@ -29,7 +29,15 @@ const factories: Record<string, (m: any) => void> = Object.create(null);
 // grading allowance is armed, check a module sys.modules already holds
 // before an import returns it (raises to refuse: src/compile.ts).
 export const loader: {
-  load: (name: string) => any | null;
+  // (from: the globals of the code whose import this is; null for an import by name at a program's request, __import__
+  // or importlib; undefined for the runtime's own)
+  load: (name: string, from?: any) => any | null;
+  /** Plain Python: an import by one of the library's files searches the program's folder too, as Python's does. In the
+   * other languages it does not (src/compile.ts searched), as their programs never named the library's Python files.
+   * False until a Python program or cell runs: what comes before (a warm-up, a completion) is the library's own. */
+  plain: boolean;
+  /** The program's or session's folder, as given to sys.path; null if there is none. */
+  folder: string | null;
   // Notebook import dependencies, including negative searches and sys.modules hits.
   search?: (base: string, isPackage: boolean) => void;
   cached?: (module: any, name?: string) => void;
@@ -46,6 +54,8 @@ export const loader: {
   nsPath: (m: any) => any;
 } = {
   load: () => null,
+  plain: false,
+  folder: null,
   exec: () => null,
   localNames: () => new Set(),
   graded: () => {},
@@ -194,7 +204,10 @@ export function memoryGuard(what: string, needBytes: number | bigint, limitBytes
   throw raiseExc(e);
 }
 
-export function importModule(name: string): any {
+// (Python code written for Sage: said once no folder on sys.path has a sage of the person's own.  In Sage mode
+// lib/_sage_shim.py finds the module)
+const NO_SAGE = " in Python mode. Sage's names and syntax are in Sage mode: run the file with `sagebrush --sage FILE.py`, or name it FILE.sage; a command with `sagebrush --sage -c '...'`";
+export function importModule(name: string, from?: any): any {
   // (a module's name is never one of the runtime's own, checked before the
   // lookup so a pre-seeded sys.modules entry cannot smuggle one in: rule 6)
   // (no `$` anywhere, no empty part; no allocation, as this runs on every import)
@@ -221,7 +234,7 @@ export function importModule(name: string): any {
       e.name = name;
       throw e;
     }
-    importModule(name.slice(0, dot));
+    importModule(name.slice(0, dot), from);
     // The parent's __init__ may have imported this module already.
     const now = dictGet(sysModules, name);
     if (now !== undefined) return now === null ? halted(name) : now;
@@ -273,9 +286,9 @@ export function importModule(name: string): any {
       if (typeof value === "function" && !isType(value)) documentBuiltin(value, name, k);
     }
   } else {
-    m = loader.load(name);
+    m = loader.load(name, from);
     if (m === null) {
-      const e = T.ModuleNotFoundError(`No module named '${name}'`);
+      const e = T.ModuleNotFoundError(`No module named '${name}'${name === "sage" ? NO_SAGE : ""}`);
       e.name = name;
       throw e;
     }
@@ -332,7 +345,7 @@ function handleFromlist(m: any, fromlist: any, recursive: boolean): void {
 // are recomputed after it advances even if its parent's path is unchanged; compile.ts's nsRefresh)
 export const importEpoch = { n: 0 };
 newBuiltinModule("_pyjs_import", (m) => {
-  m.find_and_load = builtin((name: any) => importModule(name), "find_and_load");
+  m.find_and_load = builtin((name: any) => importModule(name, null), "find_and_load");
   m.invalidate_caches = builtin(() => {
     importEpoch.n++;
     return null;
@@ -372,7 +385,7 @@ export function defaultImport(name: any, globals: any = null, _locals: any = nul
     const pkg = globals instanceof PyDict ? dictGet(globals, "__package__") ?? dictGet(globals, "__name__") : null;
     full = resolveRelative(name, lv, pkg);
   }
-  const m = importModule(full);
+  const m = importModule(full, globals instanceof PyDict ? { __file__: dictGet(globals, "__file__") } : null);
   if (fromlist !== null && O.truth(fromlist)) {
     if (hasAttr(m, "__path__")) handleFromlist(m, fromlist, false);
     return m;
@@ -476,13 +489,13 @@ const gdict = (g: any) => (g === undefined || g === null ? null : globalsDict(g)
 export function importTop(name: string, g?: any, b?: any): any {
   const c = customImport(b);
   if (c !== null) return callObj(c, [name, gdict(g), null, null, 0]);
-  importModule(name);
+  importModule(name, g);
   return dictGet(sysModules, name.split(".")[0]);
 }
 // `import a.b.c as x`
 export function importAs(name: string, g?: any, b?: any): any {
   const c = customImport(b);
-  if (c === null) return importModule(name);
+  if (c === null) return importModule(name, g);
   let m = callObj(c, [name, gdict(g), null, null, 0]);
   for (const part of name.split(".").slice(1)) m = getattr(m, part);
   return m;
@@ -492,7 +505,7 @@ export function importFromStmt(module: string, names: string[], level: number, g
   const c = customImport(b);
   if (c !== null) return callObj(c, [module, gdict(g), null, tuple(names), level]);
   // (the globals' __package__, never exec's locals')
-  return importModule(level ? resolveRelative(module, level, realGlobals(g).__package__) : module);
+  return importModule(level ? resolveRelative(module, level, realGlobals(g).__package__) : module, g);
 }
 
 export function resolveRelative(name: string, level: number, pkg: any): string {
@@ -3514,6 +3527,7 @@ newBuiltinModule("os", (m) => {
   wrap("chdir", (p: any) => (chdir(pathStr(p)), null));
   wrap("listdir", (p: any = ".") => {
     const dir = at(pathStr(p === null ? "." : p));
+    fs.listed?.(dir);
     let names: string[] = fs.readdirSync(dir);
     // (a name that isn't UTF-8, which node gives as U+FFFD: its odd bytes as surrogates, os.fsdecode's, so that it names the file)
     if (!shimFs && names.some((n) => n.includes("\ufffd"))) {

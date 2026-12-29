@@ -1,9 +1,14 @@
 // What OpenRouter's catalogue (GET /models, public: asked without a key) says of a model, as far as a turn needs it: its
-// context, the longest reply, and how much it may be told to think.
+// context, the longest reply, how much it may be told to think, and its prices.
+import { openPriceIn, type OpenPrice } from "../../../../web/workspace/agent-chat/prices.ts";
 
 /** `efforts`: the levels it takes, as the catalogue names them (none named: thinking is only on or off); `thinks`: it can
- *  think at all; `must`: it can't be turned off; `unlisted`: OpenRouter told, and doesn't know the model. */
-export type Facts = { at: number; unlisted?: true; context?: number; reply?: number; thinks?: boolean; must?: boolean; efforts?: string[] };
+ *  think at all; `must`: it can't be turned off; `unlisted`: OpenRouter told, and doesn't know the model; `price`: what a
+ *  turn is estimated by when OpenRouter doesn't say its cost (null: the list has none of it that's fixed). */
+export type Facts = { at: number; unlisted?: true; context?: number; reply?: number; thinks?: boolean; must?: boolean; efforts?: string[]; price?: OpenPrice | null };
+
+/** Told of within a day. */
+export const freshFacts = (f: Facts) => Math.abs(Date.now() - f.at) < 86_400_000;
 
 const LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 /** The level that runs when the person chose none. */
@@ -11,14 +16,19 @@ const USUAL = "high";
 const count = (x: unknown) => (typeof x === "number" && Number.isSafeInteger(x) && x > 0 ? x : undefined);
 const efforts = (x: unknown) => (Array.isArray(x) ? LEVELS.filter((l) => x.includes(l)) : []);
 
+const dollars = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x >= 0;
+/** A price as kept (undefined: none was). */
+const priceFrom = (p: any): OpenPrice | null | undefined => (p === null ? null : p && dollars(p.in) && dollars(p.out) && /^\d{4}-\d{2}-\d{2}$/.test(p.at)
+  ? { in: p.in, out: p.out, ...(dollars(p.read) ? { read: p.read } : {}), ...(dollars(p.write) ? { write: p.write } : {}), ...(dollars(p.perPicture) ? { perPicture: p.perPicture } : {}), at: p.at } : undefined);
 /** Facts as kept (or null: not that). */
 export function factsFrom(v: any): Facts | null {
   if (!v || typeof v !== "object" || !Number.isSafeInteger(v.at)) return null;
-  const e = efforts(v.efforts);
-  return { at: v.at, ...(v.unlisted === true ? { unlisted: true } : {}), ...(count(v.context) ? { context: v.context } : {}), ...(count(v.reply) ? { reply: v.reply } : {}), ...(v.thinks === true ? { thinks: true } : {}), ...(v.must === true ? { must: true } : {}), ...(e.length ? { efforts: e } : {}) };
+  const e = efforts(v.efforts), price = priceFrom(v.price);
+  return { at: v.at, ...(v.unlisted === true ? { unlisted: true } : {}), ...(count(v.context) ? { context: v.context } : {}), ...(count(v.reply) ? { reply: v.reply } : {}), ...(v.thinks === true ? { thinks: true } : {}), ...(v.must === true ? { must: true } : {}), ...(e.length ? { efforts: e } : {}), ...(price !== undefined ? { price } : {}) };
 }
-/** One of the catalogue's models, as Facts. */
-export function factsIn(m: any, at = Date.now()): Facts {
+/** One of the catalogue's models, as Facts. `itself`: that's the very model asked for, and not one it's a variant of,
+ *  whose price is another. */
+export function factsIn(m: any, at = Date.now(), itself = true): Facts {
   if (!m) return { at, unlisted: true };
   const sizes = [count(m?.context_length), count(m?.top_provider?.context_length)].filter((x): x is number => !!x);
   return factsFrom({
@@ -26,6 +36,7 @@ export function factsIn(m: any, at = Date.now()): Facts {
     thinks: Array.isArray(m?.supported_parameters) && m.supported_parameters.includes("reasoning"), must: m?.reasoning?.mandatory,
     // (null: it takes every level; left out: thinking is only on or off)
     efforts: m?.reasoning?.supported_efforts === null ? LEVELS.filter((l) => l !== "none" || m.reasoning.mandatory !== true) : m?.reasoning?.supported_efforts,
+    price: (itself && openPriceIn(m, new Date(at).toISOString().slice(0, 10))) || null,
   })!;
 }
 const get = (base: string, path: string, ms: number) => fetch(base.replace(/\/+$/, "") + path, { redirect: "error", signal: AbortSignal.timeout(ms) });
@@ -40,7 +51,7 @@ export async function catalogue(base: string, ms = 20_000): Promise<((model: str
   const at = Date.now(), own = (x: any) => !/:/.test(String(x?.id)), by = new Map<unknown, any>();
   for (const x of [...list].sort((a, b) => Number(own(a)) - Number(own(b)))) by.set(x?.canonical_slug, x);
   for (const x of list) by.set(x?.id, x);
-  return (model) => { const has = by.get(model) ?? by.get(plainId(model)); return has ? factsIn(has, at) : null; };
+  return (model) => { const has = by.get(model) ?? by.get(plainId(model)); return has ? factsIn(has, at, by.has(model)) : null; };
 }
 /** Another name of a model ("claude-sonnet-4-5" for 4.5) isn't in the list: OpenRouter is asked for that one by itself
  *  (null: it couldn't be). */
@@ -49,7 +60,7 @@ export async function oneModel(base: string, model: string, ms = 20_000): Promis
   if (!/^[^/]+\/[^/]+$/.test(plain) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(plain)) return factsIn(null);
   try {
     const one = await get(base, `/model/${plain}`, ms);
-    return one.ok ? factsIn((await one.json())?.data) : one.status === 404 ? factsIn(null) : null;
+    return one.ok ? factsIn((await one.json())?.data, Date.now(), plain === model) : one.status === 404 ? factsIn(null) : null;
   } catch { return null; }
 }
 

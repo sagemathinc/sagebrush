@@ -23,7 +23,7 @@ export type Version = {
 /** A file that isn't there any more: its last version (`snapshot` has it still), and when it was deleted. */
 export type Deleted = { snapshot: string; path: string; time: number };
 
-type Step = { snap: Snapshot; changes?: DiffEntry[]; gone?: Promise<Gone | null>; from?: Map<string, Promise<string | undefined>>; moved?: Map<string, string> };
+type Step = { snap: Snapshot; changes?: DiffEntry[]; gone?: Promise<Gone | null>; from?: Map<string, Promise<string | undefined>>; moved?: Map<string, string[]> };
 /** The files gone in a commit, with the size each had in the snapshot it was made on. */
 type Gone = { on: Snapshot; sizes: Map<string, number> };
 
@@ -136,10 +136,10 @@ export class DriveHistory {
     }
     return had.length === 1 ? had[0] : undefined;
   }
-  /** The files gone in the commit of `s` that were only moved by it: from where to where. */
-  private async moved(s: Step): Promise<Map<string, string>> {
+  /** The files gone in the commit of `s` that were only moved by it: from where to where (more than one: there it was copied too). */
+  private async moved(s: Step): Promise<Map<string, string[]>> {
     if (s.moved) return s.moved;
-    const moved = new Map<string, string>(), g = await this.gone(s), sizes = new Set(g?.sizes.values()), made = g ? (await this.changes(s)).filter((c) => c.kind === "added" && sizes.has(c.node!.size)) : [];
+    const moved = new Map<string, string[]>(), g = await this.gone(s), sizes = new Set(g?.sizes.values()), made = g ? (await this.changes(s)).filter((c) => c.kind === "added" && sizes.has(c.node!.size)) : [];
     let next = 0, bytes = 0;
     await Promise.all(Array.from({ length: COMPARE_AT_ONCE }, async () => {
       while (next < Math.min(made.length, COMPARE_FILES)) {
@@ -147,7 +147,7 @@ export class DriveHistory {
         if (bytes + c.node!.size > COMPARE_BYTES) continue;
         bytes += c.node!.size;
         const from = await this.movedFrom(s, c);
-        if (from !== undefined) moved.set(from, c.path);
+        if (from !== undefined) moved.set(from, [...(moved.get(from) ?? []), c.path]);
       }
     }));
     return (s.moved = moved);
@@ -174,9 +174,9 @@ export class DriveHistory {
     for await (const s of this.back()) {
       const changes = await this.changes(s);
       for (const c of changes) { if (c.kind !== "removed" && !told.has(c.path)) now.add(c.path); told.add(c.path); }
-      const moved = changes.some((c) => c.kind === "removed") ? await this.moved(s) : new Map<string, string>();
+      const moved = changes.some((c) => c.kind === "removed") ? await this.moved(s) : new Map<string, string[]>();
       for (const c of changes) if (c.kind === "removed" && !now.has(c.path) && !moved.has(c.path)) yield { snapshot: s.snap.parent!, path: c.path, time: s.snap.time_ms };
-      for (const [from, to] of moved) if (now.delete(to)) now.add(from);
+      for (const [from, to] of moved) if (to.filter((p) => now.delete(p)).length) now.add(from);
       yield null;
     }
   }
