@@ -919,8 +919,9 @@ export class HostChats {
   }
 
   /** A turn whose agent's program couldn't be installed, tried again. (false: it was already, or there's nothing to.) `install`: as for a new
-   *  one, where another agent was chosen since. */
-  async retry(conversation: string, turn: string, install = false): Promise<boolean | { failed: string }> { const r = await this.change(conversation, "chat.retry", { turn, ...(install ? { install } : {}) }, { till: "known" }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
+   *  one, where another agent was chosen since. `to`: whose its messages will be, as the person read it: the host sends them to
+   *  no other. */
+  async retry(conversation: string, turn: string, install = false, to?: { agent: string; model?: string }): Promise<boolean | { failed: string }> { const r = await this.change(conversation, "chat.retry", { turn, ...(install ? { install } : {}), ...to }, { till: "known" }), x = r.result as { retried?: unknown } | undefined; return x ? x.retried === true : { failed: why(r) }; }
   /** Stop. `turn`: the one the person saw running as they pressed (a later one goes on); none: whatever runs. */
   async interrupt(conversation: string, turn?: string, of?: Place): Promise<string | null> { const r = await this.change(conversation, "chat.interrupt", turn ? { turn } : {}, { of, till: turn ? "gone" : "known", must: !of }); return r.result ? null : why(r); }
   /** Whether a conversation's agent would still be told to go on with this turn: its last, cut off, and not by the person;

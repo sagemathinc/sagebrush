@@ -93,6 +93,20 @@ try {
     await P.navigate(`${site}/agents/?speed=20&n=late${chat ? `&chat=${chat}` : ""}`); const early = await seen(`${buttons} === "Send it to Open model|Another model…"`);
     H.models.list = list; await settings(); await button("Cancel");
     ok(await seen(`${buttons} === "Send it to Large One|Another model…"`) && early, "HO-says-late: the model's name once its host has said it", [early, await P.ev(buttons), await P.ev(log)]); }
+  // (another page gives the chat its first agent back as this one's press is on its way: that one is neither installed nor
+  //  given the messages, and it's asked again)
+  { const its = H.chats.list()[0].id, was = H.chats.retry;
+    H.chats.retry = function (...a) { H.chats.retry = was; H.chats.set(its, { agent: "claude" }); return was.apply(this, a); };
+    await press(`#log .turn:last-of-type [data-retry="same"]`);
+    const said = await seen(`/this chat has Claude Code now/.test(document.querySelector("#toast")?.innerText ?? "")`), again = await seen(`${buttons}.startsWith("Install it")`);
+    ok(said && again && R.asked.length === 0 && !H.chats.isRunning(its), "HO-other-now: the chat got another agent before the press arrived: nothing is installed or sent, and it's asked again", [said, await P.ev(buttons), R.asked]);
+    H.chats.set(its, { agent: "open", model: Z.id }); await seen(`${buttons} === "Send it to Large One|Another model…"`);
+    // (…nor another open model than the one the button named)
+    H.chats.retry = function (...a) { H.chats.retry = was; H.chats.set(its, { model: A.id }); return was.apply(this, a); };
+    await press(`#log .turn:last-of-type [data-retry="same"]`);
+    const model = await seen(`/this chat has another open model now/.test(document.querySelector("#toast")?.innerText ?? "")`), now = await seen(`${buttons} === "Send it to Small One|Another model…"`);
+    ok(model && now && asked.length === 0 && !H.chats.isRunning(its), "HO-other-model: another open model by then: it isn't sent, and the button names that one", [model, await P.ev(buttons), asked.length]);
+    H.chats.set(its, { model: Z.id }); await seen(`${buttons} === "Send it to Large One|Another model…"`); }
   await press(`#log .turn:last-of-type [data-retry="same"]`);
   ok(await seen(`/maker\\/large answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("first question") === "maker/large" && toModels("and one more") === "maker/large" && R.asked.length === 0, "HO-gets: pressed: it has it, once, and nothing was installed", [await P.ev(log), toModels("first question"), R.asked]);
 
@@ -137,6 +151,14 @@ try {
   ok(/^Open model · Small One/.test(await P.ev(who)), "HO-menu: a model chosen in the menu stays, also when New chat is pressed again", await P.ev(who));
   H.models.remove(Z.id); await P.navigate(`${site}/agents/?speed=20&n=gone`); await P.until(`!!document.querySelector("#threads .thost .conn.on")`); await fresh();
   ok(await seen(`/^Open model · Small One/.test(${who})`), "HO-gone: that one removed there: the one the host still has", await P.ev(who));
+
+  // (an answer to its agent's question waits: a next message doesn't take it along, and the page doesn't say that it does)
+  { const its = H.chats.create("claude").id; H.chats.ask(its, [{ text: "Tea or coffee?" }]); H.chats.answer(its, "q1", { id: "tea", text: "tea" });
+    for (let i = 0; i < 100 && H.chats.isRunning(its); i++) await sleep(50);
+    H.chats.set(its, { agent: "open", model: A.id }); await open(its);
+    ok(await seen(`/“tea” waits here\\. Small One gets it once you say so\\./.test(${log})`) && !(await P.ev(`/next message/.test(${log})`)), "HO-answer: an answer that waits goes by the button, and nothing else is promised", await P.ev(log));
+    await press(`#log .turn:last-of-type [data-retry="same"]`);
+    ok(await seen(`/maker\\/small answers/.test(${log}) && !/Working/.test(${log})`, 30_000) && toModels("tea").includes("maker/small"), "HO-answer-goes: …and there it goes", [await P.ev(log), toModels("tea")]); await fresh(); }
 
   // ---- one chosen that isn't there: that's the yes, with its size in view
   await settings(); await row("Agent", "codex"); await P.until(`/a download of/.test(${text(D)})`); await button("Save");

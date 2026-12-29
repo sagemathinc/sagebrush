@@ -645,6 +645,35 @@ for (const how of ["given up", "made, with a restart"]) {
   ok(words.every((w) => times(w) === 1) && JSON.stringify(words.map((w) => since(n).join().indexOf(w))) === JSON.stringify(words.map((w) => since(n).join().indexOf(w)).sort((x, y) => x - y)), "…once, in the order it was written", since(n));
   H.stop();
 }
+for (const how of ["given up", "an update now, given up", "made, with a restart"]) for (const first of ["the person's, said again", "another chat's"]) for (const [was, now] of [["codex", "claude"], ["claude", "codex"]]) {
+  // (…nor when what's left of the person's own is only what they wrote behind it, or once more while the update waited)
+  fresh(); const again = first !== "another chat's", dir = `i8e-${how.length}-${first.length}-${was}`, tag = `(${how}, ${first} first, from ${was})`, mine = `mine to say ${tag}`, theirs = [`one from a chat ${tag}`, `another from a chat ${tag}`];
+  let H = start(dir); const a = H.chats.create(was), n = given().length;
+  if (again) { R.status = 404; H.chats.send(a.id, { id: "m1", text: mine }); }
+  else { R.limit = 1_000_000; H.chats.send(a.id, { id: "x0", text: theirs[0], from: "tests" }); await partWay(H, a.id); H.chats.send(a.id, { id: "m1", text: mine }); R.limit = Infinity; R.status = 404; R.breakAt = 1_000_001; }
+  const turn = await failedTurn(H, a.id); fresh();
+  H.chats.set(a.id, { agent: now }); H.chats.paused = "the host is restarting"; if (how.startsWith("an update now")) H.chats.interruptAll();
+  H.chats.send(a.id, { id: "x1", text: theirs[1], from: "tests" }); if (again) H.chats.send(a.id, { id: "m2", text: mine });
+  if (how.endsWith("given up")) H.chats.paused = null; else { H.stop(); H = start(dir); }
+  await sleep(300); const kept = () => !H.chats.isRunning(a.id) && R.asked.length === 0 && since(n).length === 0;
+  ok(kept(), `an update ${how}, ${first} first, ${was} changed to ${now}: all goes on waiting for the person to say to whom`, [R.asked, since(n)]);
+  H.stop(); H = start(dir); await sleep(300);
+  ok(kept(), "…over the next restart too", [R.asked, since(n)]);
+  const last = prep(H, a.id).at(-1).turn, words = again ? [theirs[1], mine] : [theirs[0], mine, theirs[1]];
+  ok(last === turn && H.chats.retry(a.id, turn, { press: true }) && await until(() => words.every((w) => times(w) === 1)), "…and goes, once, as they say so", since(n));
+  await quiet(H, a.id); H.stop();
+}
+{
+  // (the button said whose the messages would be; the chat has another agent by the time the press arrives)
+  fresh(); R.status = 404; const H = start("i8f"), a = H.chats.create("codex"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "for the one I read" }); const turn = await failedTurn(H, a.id); fresh();
+  const no = (to) => { try { return H.chats.retry(a.id, turn, { press: true, install: true, to }); } catch (e) { return e.message; } };
+  const other = no({ agent: "claude" });
+  ok(/has Codex now/.test(other) && !H.chats.isRunning(a.id) && R.asked.length === 0, "tried again for an agent the chat no longer has: nothing is installed or given, and it says so", [other, R.asked]);
+  H.chats.set(a.id, { agent: "claude" });
+  ok(no({ agent: "claude" }) === true && await until(() => times("for the one I read") === 1) && R.asked.every((x) => x.name !== "codex"), "…for the one it has: that one gets them", [since(n), R.asked]);
+  await quiet(H, a.id); H.stop();
+}
 {
   // (cut off by an update now while its program is fetched: it's that agent's still, and goes to it)
   fresh(); R.limit = 1_000_000; const H = start("i8d"), a = H.chats.create("codex");

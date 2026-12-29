@@ -1349,10 +1349,11 @@ export class Chats {
 
   /** A turn failed before its agent had the person's messages, and they chose another agent since: that one gets them as the
    *  person says so (retry, or a message of their own here), not by what somebody else writes, nor a sign-in, an update or a
-   *  restart: start(), where every turn begins, asks this. */
-  private elsewhere(chat: string): boolean {
+   *  restart: start(), where every turn begins, asks this, of the messages it's to begin with too (`msgs`: they may have left
+   *  the queue for it already, or stand for the one that failed, said again while an update waited). */
+  private elsewhere(chat: string, msgs: Msg[] = []): boolean {
     const l = this.logs.get(chat), u = this.ungiven.get(chat);
-    return !!l && !!u?.failed && u.program !== (l.meta.agent === "open" ? "" : agentName(l.meta.agent)) && [...u.msgs, ...(this.queued.get(chat) ?? [])].some((x) => !x.host && !x.agent);
+    return !!l && !!u?.failed && u.program !== (l.meta.agent === "open" ? "" : agentName(l.meta.agent)) && [...u.msgs, ...msgs, ...(this.queued.get(chat) ?? [])].some((x) => !x.host && !x.agent);
   }
 
   /** What a turn that failed before its agent had it can be tried again with: an answer too, while its question is open. */
@@ -1803,7 +1804,7 @@ export class Chats {
    *  what waits here; else nothing goes to an agent they chose since (elsewhere): it goes on waiting. */
   private start(l: ConversationLog, msgs: Msg[], own?: string, turnId = newTurnId(), again?: { opts?: { model?: string; effort?: string } }, scheduled?: ReturnType<Chats["workOf"]>, yes = false) {
     const chat = l.meta.id, agent = l.meta.agent;
-    if (!yes && this.elsewhere(chat)) {
+    if (!yes && this.elsewhere(chat, msgs)) {
       const its = this.ungiven.get(chat)!.msgs, back = [...msgs.filter((x) => !its.includes(x)), ...(this.queued.get(chat) ?? [])];
       if (back.length) this.queued.set(chat, back); else this.queued.delete(chat);
       return this.o.onList?.();
@@ -2253,13 +2254,17 @@ export class Chats {
   /** The person tries a turn again whose program couldn't be installed, or wasn't signed in: its messages (an answer too,
    *  if its question is still open), and what waited behind them, as a new turn. false: it isn't the conversation's last,
    *  or it was tried again already. `press`: the person asks it, and that's their yes to installing the program that this
-   *  turn waited for, which said its size (one that wasn't signed in said none); `install`: to the present agent's. */
-  retry(chat: string, turn: string, by: { press?: boolean; install?: boolean } = {}): boolean {
+   *  turn waited for, which said its size (one that wasn't signed in said none); `install`: to the present agent's. `to`: whose
+   *  the messages would be, as the button said: with another chosen since, on another page say, nothing goes, and they're
+   *  asked again. */
+  retry(chat: string, turn: string, by: { press?: boolean; install?: boolean; to?: { agent: ChatAgent; model?: string } } = {}): boolean {
     if (this.paused) throw new Error(this.paused);
     this.recheck(chat);
     const l = this.logs.get(chat), u = this.ungiven.get(chat);
     const q = this.queued.get(chat) ?? [], [now, later] = nextTurn([...this.toTry(chat), ...q]);
     if (!l || !u?.failed || u.turn !== turn || this.running.has(chat) || !now.length) return false;
+    if (by.to && (by.to.agent !== l.meta.agent || by.to.agent === "open" && by.to.model !== undefined && by.to.model !== l.meta.model))
+      throw new Error(`this chat has ${l.meta.agent === "open" ? "another open model" : agentName(l.meta.agent)} now. What waits here goes there once you press again`);
     if (l.meta.agent !== "open" && (by.install || by.press && !u.out && u.program === agentName(l.meta.agent))) this.o.install?.(l.meta.agent);
     this.queued.set(chat, later);
     try { this.start(l, now, undefined, undefined, undefined, undefined, by.press); } catch (e) { this.ungiven.set(chat, u); this.queued.set(chat, q); throw e; }

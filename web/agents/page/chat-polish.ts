@@ -54,16 +54,22 @@ function messageOf(t: Thread, turn: Turn): UserEntry | null {
 }
 /** Whether its host has this turn's message still, its agent having had nothing of it. */
 const kept = (turn: Turn) => installOf(turn) === "failed" || !!turn.error?.waits;
+/** What the buttons under a turn say, as they were drawn: whose its message will be, and whether that's a yes to installing it. */
+const offered = new WeakMap<Turn, { install: boolean; to?: { agent: string; model?: string } }>();
 /** The buttons under such a turn: its agent's program installed, its size said, or tried again; another model chosen; or, once
  *  one is, the message given to it, with which it is and whose it will be. */
 function keptRow(t: Thread, turn: Turn): ReturnType<typeof retryableOf> {
-  const now = hostAgents!.insteadOf(t.id, turn), prep = turn.parts.find((p) => p.kind === "prep"), asks = prep?.kind === "prep" ? prep.asks : undefined;
+  const now = hostAgents!.insteadOf(t.id, turn);
+  offered.set(turn, { install: !!now?.size, to: hostAgents!.whose(t.id) });
+  const prep = turn.parts.find((p) => p.kind === "prep"), asks = prep?.kind === "prep" ? prep.asks : undefined;
   if (!now) return { other: true, others: "Another model…", words: asks === undefined ? "Try again" : asks ? `Install it (${megabytes(asks)})` : "Install it" };
   // (all that no agent has had since the last turn that ran: they go together)
   const ran = (x: UserEntry | Turn): x is Turn => x.kind === "turn" && !kept(x), had = new Set(t.entries.filter(ran).map((x) => x.turn_id));
   const all = t.entries.slice(t.entries.findLastIndex(ran) + 1).filter((x): x is UserEntry => asksIt(x) && !x.unsent && !x.doubt && x.receipt !== "delivered" && x.receipt !== "rejected" && !had.has(x.in_turn ?? ""));
-  const text = ((all[0] ?? messageOf(t, turn))?.text ?? "").replace(/\s+/g, " ").trim(), more = Math.max(0, all.length - 1);
-  return { other: true, others: "Another model…", words: `Send it to ${now.name}${now.size ? ` and install it (${megabytes(now.size)})` : ""}`, says: `${text ? `“${text.length > 80 ? `${[...text].slice(0, 80).join("")}…` : text}”` : "Your message"}${more ? ` and ${more} more` : ""} ${more ? "wait" : "waits"} here. ${now.name} gets ${more ? "them" : "it"} once you say so, or with your next message.` };
+  // (an answer to its agent's question goes by the button alone: a next message leaves it, its question open to be answered)
+  const first = all[0] ?? messageOf(t, turn), answer = (all.length ? all : [first]).some((x) => x?.answers !== undefined);
+  const text = (first?.text ?? "").replace(/\s+/g, " ").trim(), more = Math.max(0, all.length - 1);
+  return { other: true, others: "Another model…", words: `Send it to ${now.name}${now.size ? ` and install it (${megabytes(now.size)})` : ""}`, says: `${text ? `“${text.length > 80 ? `${[...text].slice(0, 80).join("")}…` : text}”` : "Your message"}${more ? ` and ${more} more` : ""} ${more ? "wait" : "waits"} here. ${now.name} gets ${more ? "them" : "it"} once you say so${answer ? "" : ", or with your next message"}.` };
 }
 /** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's, or a later
  *  turn, has moved on), where the chat's agent runs in this page, or on a host that's connected; with "another model"
@@ -87,7 +93,7 @@ export function retryableOf(t: Thread, turn: Turn, again = false): ReturnType<No
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its
  *  chats' logs: there it's a message like any other, below. */
 export async function retryTurn(t: Thread, turn: Turn, other: boolean, again = false) {
-  if (hostAgents?.has(t.id) && kept(turn)) return other ? hostAgents.settings(t.id) : hostAgents.retry(t.id, turn);
+  if (hostAgents?.has(t.id) && kept(turn)) return other ? hostAgents.settings(t.id) : hostAgents.retry(t.id, turn, !!offered.get(turn)?.install, offered.get(turn)?.to);
   const had = messageOf(t, turn);
   if (!had || !retryableOf(t, turn, again)) return;
   if (hostAgents?.has(t.id)) return hostAgents.modelGone(t.id) ? hostAgents.settings(t.id) : hostAgents.resend(t.id, had.text);

@@ -59,12 +59,14 @@
 //   chat.interrupt {conversation, turn?}                   -> {interrupted}   (turn: the one the person saw: a later one
 //                                                             goes on; one that was cut off isn't gone on with. An error: it's stopped, but the host can't
 //                                                             write that down, so a restart may run it)
-//   chat.retry {conversation, turn, install?}              -> {retried}   (the conversation's last turn, whose agent's
+//   chat.retry {conversation, turn, install?, agent?, model?} -> {retried}   (the conversation's last turn, whose agent's
 //                                                             program couldn't be installed, or isn't signed in: its
 //                                                             messages, in a new turn; false: nothing to try again,
 //                                                             or it was already. The person's yes to installing
 //                                                             the program that turn waited for; install: true: to
-//                                                             the present agent's, another being chosen since)
+//                                                             the present agent's, another being chosen since; agent,
+//                                                             and an open one's model: whose the button said they'd be.
+//                                                             The chat has another by now: an error, and they wait on)
 //   chat.folder {folder}                                    -> {folder}   (a folder an agent that may not do everything
 //                                                             could work in, "~/proj": its whole path, or why not)
 //   chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}   (install: as chat.create, with agent; from: the mode
@@ -243,11 +245,11 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
   });
   t.register({
     name: "chat.retry",
-    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: str(o, "turn", { max: 64 }), install: yesTo(o) }; },
+    params: (raw) => { const o = obj(raw); return { conversation: convOf(o), turn: str(o, "turn", { max: 64 }), install: yesTo(o), ...(o.agent === undefined ? {} : { to: { agent: agentOf(o.agent), ...(o.model === undefined ? {} : { model: str(o, "model", { max: 200 }) }) } }) }; },
     handler: (p) => {
       known(p.conversation);
       if (chats.paused) throw new VerbError(ERR.NOT_ALLOWED, chats.paused);
-      return { retried: chats.retry(p.conversation, p.turn, { press: true, install: p.install }) };
+      return { retried: plain(() => chats.retry(p.conversation, p.turn, { press: true, install: p.install, to: p.to })) };
     },
   });
   t.register({
