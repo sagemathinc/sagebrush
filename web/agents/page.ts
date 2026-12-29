@@ -442,14 +442,14 @@ $("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHer
 const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
 setNewHere(newHere);
 // (the + in a phone's header, on Home and over a file: where the person last worked, at once; asked where there are several
-//  computers, or it isn't known yet whose they are)
+//  computers, or it isn't known yet whose they are. An old chat whose messages have no time isn't the latest)
 document.addEventListener("click", (e) => {
   const b = (e.target as Element | null)?.closest?.<HTMLElement>(".new-top");
   if (!b) return;
   const all = hostAgents?.hosts() ?? [];
   if (all.length !== 1 && newChatMenu(b, () => newHere())) return;
   const its = all[0]?.chats ?? [], used = state.threads.filter((t) => t.entries.length), last = (l: number[]) => Math.max(0, ...l);
-  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.updated)) >= last(used.map(lastIn))));
+  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.typed ?? c.updated)) >= last(used.map(lastIn).filter(Number.isFinite))));
   // (under the finger, before anything is waited for: a phone brings its keyboard up only then)
   if (!fileMode) editor.focus();
   if (there) hostAgents!.create(all[0].id); else newHere();

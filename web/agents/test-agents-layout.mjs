@@ -148,9 +148,7 @@ try {
     await fresh(width, { query: `&ui=${ui}` });
     // (each button and field in the list that takes the focus)
     const takes = () => ev(`(() => { const was = document.activeElement, l = [...document.querySelectorAll('nav.side :is(button, input, a[href], [tabindex="0"])')].filter((e) => (e.focus(), document.activeElement === e)).map((e) => e.id || e.className || e.textContent.slice(0, 20)); was?.focus?.(); return l; })()`);
-    // (the header's own button names the chat shown, a "New chat" too: it isn't the list's)
-    const { root } = await send("DOM.getDocument"), at = (await send("DOM.querySelector", { nodeId: root.nodeId, selector: "#who" })).nodeId, who = (await send("DOM.describeNode", { nodeId: at })).node.backendNodeId;
-    const read = async () => (await send("Accessibility.getFullAXTree")).nodes.filter((x) => !x.ignored && x.backendDOMNodeId !== who && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
+    const read = async () => (await send("Accessibility.queryAXTree", { objectId: (await send("Runtime.evaluate", { expression: `document.querySelector("nav.side")` })).result.objectId, role: "button" })).nodes.filter((x) => !x.ignored && x.role?.value === "button" && /New chat|^More for/.test(x.name?.value ?? "")).length;
     await ev(`(document.activeElement?.blur(), true)`);
     const shut = await takes(), shutRead = await read();
     await ev(`(document.querySelector("#menu").focus(), document.querySelector("#menu").click(), true)`);
