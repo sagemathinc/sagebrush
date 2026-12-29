@@ -196,6 +196,8 @@ const modeOf = (a: Args): BoardMode | undefined => {
 };
 const pageSaid = (d: Json, i: number) => (pagesOf(d).length > 1 ? ` on page ${i + 1}` : "");
 
+const itemText = (kind: string, text: string) => kind === "formula" && text.trim() && !text.includes("$") ? `$$${text.trim().replace(/^\\\[|\\\]$/g, "")}$$` : text;
+
 export function addTo(d: Json, a: Args): Done {
   const kind = str(a, "kind") ?? (a.from !== undefined || a.to !== undefined ? "arrow" : "note"), text = str(a, "text") ?? "", title = str(a, "title");
   if (kind === "arrow") {
@@ -213,7 +215,7 @@ export function addTo(d: Json, a: Args): Done {
   if ((x === undefined) !== (y === undefined)) no("give x and y together, or neither (the board finds a place)");
   if (!text.trim() && !title?.trim() && kind !== "frame") no(`give text, the ${kind}'s own`);
   const n: Json = { id: newId(d, PREFIX[kind]), ...(kind === "frame" ? { kind: "group" } : {}), ...(title ? { title } : {}),
-    ...(kind === "code" ? { code: text } : text ? { text: kind === "formula" && !text.includes("$") ? `$$${text.trim().replace(/^\\\[|\\\]$/g, "")}$$` : text } : {}),
+    ...(kind === "code" ? { code: text } : text ? { text: itemText(kind, text) } : {}),
     ...(mode && mode !== (d.mode ?? "python") ? { mode } : {}), ...(kind === "frame" ? { children: [] } : {}), ...(color ? { color } : {}),
     ...(x !== undefined ? { x, y } : {}), ...(w !== undefined ? { w } : {}), ...(h !== undefined ? { h } : {}) };
   (into ? (into.n.children ??= []) : (pagesOf(d)[page].nodes ??= [])).push(n);
@@ -251,8 +253,10 @@ export function changeIn(d: Json, a: Args, seen: Seen, max: number): Done {
   // (a code item's text is its code, unless it has words beside it)
   const both = code && has(n, "text"), set: [string, string | undefined][] = [["title", str(a, "title")], [code && !both ? "code" : "text", str(a, "text")], ["code", str(a, "code")]];
   if (given("code") && !code) no(`[${f.id}] is a ${kind}, not code: give text, or add a code item`);
-  for (const [field, v] of set) {
-    if (v === undefined || v === n[field]) continue;
+  for (const [field, value] of set) {
+    if (value === undefined) continue;
+    const v = field === "text" ? itemText(kind, value) : value;
+    if (v === n[field]) continue;
     mustHaveRead(n, field, n.id, seen, max);
     if (v || field === "code") n[field] = v; else delete n[field];
     // (the output kept of the code there was)

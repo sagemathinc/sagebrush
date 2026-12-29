@@ -49,6 +49,8 @@ import type { Thread } from "../../workspace/agent-chat/events";
 //     notebook_check, write and edit, in each place only as the person has it for the chat (may-use.ts: this browser's
 //     files unless they chose otherwise), never changed in /Cloud/ (Cloud's), only where the place keeps history, each
 //     change credited to the agent (S6) and made only on a revision it read;
+//   - whiteboard_read, whiteboard_add, whiteboard_change and whiteboard_delete under the same file permissions,
+//     with whiteboard_run on a copy;
 //   - the run verbs run_notebook, run_file and latex_build, on this browser's files, where those are open to the chat (a
 //     notebook run in the chat's pane, its outputs saved there; a script in the page's sandbox; a LaTeX build, nothing
 //     written); where they are only read, the notebook is run on a copy, and code changes no file;

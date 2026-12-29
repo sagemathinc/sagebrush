@@ -4,7 +4,7 @@
 // doesn't know stays as it is; a text changed since it was read is never written over; the same leave as for a notebook; and
 // at random, a person with the board open and an agent with all its tools: nothing goes that the agent hadn't been shown,
 // and the board always opens.   bun web/agents/om/test-om-whiteboard.mjs   (SEEDS=n, SEED=one)
-import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN } from "./file-tools.ts";
+import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, missedNotice } from "./file-tools.ts";
 import * as whiteboards from "./whiteboard-tools.ts";
 import { cleanDoc, layout, pageView } from "../../board/doc.ts";
 import { takeIn } from "../../board/take.ts";
@@ -39,6 +39,8 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
 
 // ---- the tools
 {
+  const notice = missedNotice(P);
+  ok(notice.includes(P) && notice.includes("TimeTravel") && !/notebook/i.test(notice), "a missed board version says nothing about opening a notebook", notice);
   const own = FILE_TOOLS.filter((t) => t.name.startsWith("whiteboard_")), size = (l) => JSON.stringify(l.map((t) => ({ name: t.name, description: t.doc, parameters: { type: "object", properties: t.args, required: t.required } }))).length;
   ok(own.map((t) => t.name).join() === "whiteboard_read,whiteboard_add,whiteboard_change,whiteboard_delete,whiteboard_run", "the five tools", own.map((t) => t.name));
   ok(own.filter((t) => t.changes).length === 3, "add, change and delete are changes: asked for as a notebook's are");
@@ -81,6 +83,9 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   let r = await T("add", { kind: "formula", text: "y^2 = x^3 - 1", x: 60, y: 80 }), d = get();
   ok(!r.isError && d.nodes.at(-1).text === "$$y^2 = x^3 - 1$$" && new RegExp(`Added formula \\[${d.nodes.at(-1).id}\\]`).test(r.text) && /It covers \[n1\]/.test(r.text), "a formula added; it's said that it covers a note", r.text);
   ok(JSON.stringify(asBy) === JSON.stringify([{ author }]), "…as this agent's change", asBy);
+  const formula = d.nodes.at(-1).id;
+  const changed = await T("change", { id: formula, text: "x^2" }), read = await T("read");
+  ok(!changed.isError && read.text.includes(`[${formula}] formula,`) && read.text.includes("$$x^2$$"), "a formula edited in bare LaTeX still reads back as a formula", read.text);
   const rest = copy(d); rest.nodes.pop();
   ok(canon(rest) === canon(PLAN), "…and nothing else of the board is different, a field this doesn't know neither", rest);
   r = await T("add", { kind: "code", text: "E.torsion_order()", in: "f1" }); d = get();
