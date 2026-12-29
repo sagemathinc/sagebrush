@@ -35,6 +35,11 @@ export function programsOf(v: unknown): Program[] {
       .sort((a: SignIn, b: SignIn) => Number(b.id === "default") - Number(a.id === "default")),
   }));
 }
+/** Those that one which was removed had let in, as device.remove answers. */
+export const letInOf = (r: unknown): Device[] => {
+  const l = (r as { letIn?: unknown } | null)?.letIn;
+  return (Array.isArray(l) ? l : []).slice(0, 100).filter((x) => x && typeof x === "object" && text(x.fingerprint, 40)).map((x) => ({ name: text(x.name, 80), current: false, lastUsed: typeof x.lastUsed === "number" ? x.lastUsed : 0, code: text(x.fingerprint, 40), ...(typeof x.out === "number" ? { out: x.out } : {}), ...(x.idle === true ? { idle: true } : {}) }));
+};
 function devicesOf(v: unknown): Device[] | null {
   const { devices: l, left } = (v ?? {}) as { devices?: unknown; left?: unknown };
   const out = (Array.isArray(left) ? left : []).slice(-50).filter((x) => x && typeof x === "object").map((x) => ({ ...x, current: false, ...(x.idle === true ? {} : { out: x.left }) }));

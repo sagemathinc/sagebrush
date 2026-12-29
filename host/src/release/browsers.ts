@@ -3,7 +3,7 @@
 // (admin.ts), as `pair` is: only its own user can. A browser's code is its key's fingerprint, which a browser's own list
 // has too (web/agents/page/host-browsers.ts).
 import { command, lines } from "./advice.ts";
-import { adminCall, oldHost, type PairedBrowser } from "./ask.ts";
+import { adminCall, type LetIn, oldHost, type PairedBrowser } from "./ask.ts";
 import { expand, isOld, notRunning, takeOpts } from "./service.ts";
 import { defaultDir } from "./upgrade.ts";
 
@@ -33,12 +33,17 @@ export async function browsersCli(argv: string[]) {
   }
   if (!codes.length) throw new Error(`which one? Give its code from the list:${lines(command(dir, "browsers"))}`);
   // (all of them looked up first: one that isn't there, and none goes)
-  const going = new Set(codes.map((c) => meant(l, c))), left = new Map<string, string>(), gone = new Set([...going].map((b) => b.code));
+  const going = new Set(codes.map((c) => meant(l, c))), left = new Map<string, LetIn>(), gone = new Set([...going].map((b) => b.code));
   for (const b of going) {
     const r = await adminCall(dir, "remove", { code: b.code });
     if (!r?.ok) throw new Error(`${nameOf(b)} (${b.code}) wasn't removed: ${r ? r.error : "the host gave no answer"}`);
     console.log(`Removed ${nameOf(b)} (${b.code}): ${b.out || b.idle ? "what it said of your other hosts no longer counts here" : "it's disconnected, and has to be paired again to come back"}.`);
-    for (const x of ("letIn" in r && r.letIn) || []) if (!gone.has(x.code)) left.set(x.code, nameOf(x));
+    for (const x of ("letIn" in r && r.letIn) || []) if (!gone.has(x.code)) left.set(x.code, x);
   }
-  if (left.size) console.log(`Let in by ${going.size === 1 ? "it" : "them"}, and still paired:\n${[...left].map(([code, name]) => `  ${code}  ${name}`).join("\n")}\nTo remove ${left.size === 1 ? "that one" : "those"} too:${lines(command(dir, "browsers", "remove", ...left.keys()))}`);
+  const its = [...left.values()], paired = its.filter((x) => !x.out && !x.idle), out = its.filter((x) => x.out || x.idle), who = going.size === 1 ? "it" : "them";
+  const said = [
+    ...(paired.length ? [`Let in by ${who}, and still paired:`, ...paired.map((x) => `  ${x.code}  ${nameOf(x)}`)] : []),
+    ...(out.length ? [`Let in by ${who}, and no longer able to connect:`, ...out.map((x) => `  ${x.code}  ${nameOf(x)}, ${x.out ? `signed out ${day(x.out)}` : `${x.lastUsed ? `last used ${day(x.lastUsed)}: ` : ""}it has to be paired again to come back`}`)] : []),
+  ];
+  if (left.size) console.log(`${said.join("\n")}\nTo remove ${left.size === 1 ? "that one" : "those"} too:${lines(command(dir, "browsers", "remove", ...left.keys()))}`);
 }

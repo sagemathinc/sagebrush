@@ -60,7 +60,7 @@ export type AdminOptions = {
   pair?: () => Promise<PairAnswer | null>;
   /** the browsers and apps paired with it, and forgetting one by its code (its key's fingerprint); null while it isn't up */
   browsers?: () => { fingerprint: string; name: string; kind: string; added: number; lastUsed: number; /** it has no way in any more, since then */ left?: number; idle?: true }[] | null;
-  remove?: (code: string) => { ok: true; /** what it let in, still here */ letIn?: { code: string; name: string; kind: string }[] } | { ok: false; error: string };
+  remove?: (code: string) => { ok: true; /** what it let in, still here */ letIn?: { code: string; name: string; kind: string; lastUsed: number; /** it has no way in any more: signed out, since then */ out?: number; /** let go, as it wasn't used */ idle?: true }[] } | { ok: false; error: string };
   /** its loopback port */
   port?: () => number | undefined;
   /** what a host that isn't up waits for */

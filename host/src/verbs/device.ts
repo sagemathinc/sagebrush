@@ -23,7 +23,9 @@
 //   device.remove {key, forget?}               -> {removed, letIn?: [{key, fingerprint, name, kind}]}: the key refused from then on, its connections ended, and what runs here for
 //                                                 it alone (its notebooks); agents' work goes on. The other devices are told (device.removed).
 //                                                 Its identity is refused too, unless `forget`: the person forgets this host, not that browser
-//                                                 (letIn: what it let in here, at any remove, which stays till it's removed too)
+//                                                 (letIn: what it let in here, at any remove, which stays till it's removed too.
+//                                                 One that has no way in any more is said with lastUsed, and out: since when it's
+//                                                 signed out, or idle: let go as it wasn't used. So are those device.refuse names)
 //   device.refuse {identities, list?, ask?}    -> {removed: how many were known, gone, also, stay: [{key, fingerprint, name, kind}], checked}:
 //                                                 browsers the account has removed, by the word of the one that calls (gone:
 //                                                 those that were known). What they let in here goes with them, at any remove
@@ -35,7 +37,8 @@
 //                                                 it never took one of that account, all that they let in stays; and the
 //                                                 first is taken only from a browser let in by a code typed at
 //                                                 the host, and never refused there.
-//                                                 stay: those that stay though they were named, or let in by one that went.
+//                                                 stay: those that stay though they were named, or let in by one that went,
+//                                                 the account's browsers too; the caller, which stays always, isn't named.
 //                                                 ask: the same answer, and nothing is changed: what a page says before the
 //                                                 person presses. A host from before this answers without `also`
 //   device.leave {}                            -> {}: the caller is signed out: its key is refused from then on, and it stays in the list
@@ -49,7 +52,7 @@ import { DEPLOYMENT, ERR, negotiate, PROTOCOL } from "../protocol.ts";
 import { DEFAULTS } from "../defaults.ts";
 import { type AccountLists, LIST_MAX } from "../link/account-lists.ts";
 import { isKey, readAccount, readIdentity } from "../link/vouch.ts";
-import { accountOf, DeviceError, fingerprint, type Sessions } from "../sessions.ts";
+import { accountOf, DeviceError, fingerprint, type Device, type Left, type Sessions } from "../sessions.ts";
 import { AND_HOSTS, CLIENT_KINDS, obj, str, VerbError, type CallContext, type ClientKind, type VerbTable } from "../verbs.ts";
 
 const kindOf = (v: unknown, def?: ClientKind): ClientKind => {
@@ -62,7 +65,7 @@ const by = (ctx: CallContext) => {
   return ctx.conn.key;
 };
 /** A device as an answer names it. */
-const shownAs = (x: { key: string; name: string; kind: ClientKind }) => ({ key: x.key, fingerprint: fingerprint(x.key), name: x.name, kind: x.kind });
+const shownAs = (x: Device | Left) => ({ key: x.key, fingerprint: fingerprint(x.key), name: x.name, kind: x.kind, ...("left" in x ? { lastUsed: x.lastUsed, ...(x.idle ? { idle: true } : { out: x.left }) } : {}) });
 const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; } };
 
 /** The paired devices, the caller's own marked, and those with no way in any more. */
@@ -152,9 +155,12 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
     },
     handler: async (p, ctx) => {
       const me = by(ctx), own = d.sessions.accountOf(me);
-      const account = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.take(p.list.of, own.account, own, p.list.chain) : null;
+      const list = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.look(p.list.of, own.account, own, p.list.chain) : null, account = list?.now;
       return asVerbError(() => {
-        const r = d.sessions.refuse(by(ctx), p.identities, { account, last: d.lists.last(own?.account), ask: p.ask });
+        // (what it comes to first: one that's asked only, or refused, leaves the last list as it is)
+        const would = d.sessions.refuse(by(ctx), p.identities, { account, last: d.lists.last(own?.account), ask: true });
+        if (!p.ask) list?.keep();
+        const r = p.ask ? would : d.sessions.refuse(by(ctx), p.identities, { account, last: d.lists.last(own?.account) });
         return { removed: r.removed, gone: r.gone.map(shownAs), also: r.also.map(shownAs), stay: r.stay.map(shownAs), checked: !!account };
       });
     },

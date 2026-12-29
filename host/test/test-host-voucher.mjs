@@ -46,6 +46,8 @@ const vouch = (a, b, o = {}) => { const v = { of: OF, host: H.id, hostKey: H.key
 const pair = (s, b, kind = "browser") => { const ch = key(); const r = s.hello(ch, { kind, code: s.newCode().code, identity: says(b, ch, { kind }) }); if (!r.ok) throw new Error(r.message); return ch; };
 const enter = (s, b, voucher, o = {}) => { const ch = o.ch ?? key(); return { ch, ...s.hello(ch, { kind: o.kind ?? "browser", name: "what it calls itself", identity: says(b, ch, { kind: o.kind, of: o.of, voucher }) }) }; };
 const throws = (f, re, what) => { let e = null; try { f(); } catch (x) { e = x; } ok(e instanceof DeviceError && re.test(e.message), what, e?.message); };
+/** the key a browser has now */
+const byKey = (s, b) => s.list().devices.find((d) => d.identity === b.id)?.key;
 const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, what, r.reason ?? r);
 
 // ---- the voucher: good, and every way it isn't
@@ -303,7 +305,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   s.leave(rD.ch); // (signed out: it could come back by itself)
   events.length = 0;
   const r = s.refuse(chA, [B.id], { account: new Set([A.id, E.id]) });
-  ok(r.removed === 1 && r.also.map((d) => d.name).sort().join() === "C,D,a terminal,one more", "device.refuse: with a browser the account removed goes what it let in, by a voucher or by hand, and what those did", r);
+  ok(r.removed === 1 && r.also.map((d) => d.name).sort().join() === "C,D,a terminal,one more" && r.stay.map((d) => d.name).join() === "E", "device.refuse: with a browser the account removed goes what it let in, by a voucher or by hand, and what those did; the account's browser that it let in stays, and is named", r);
   ok([chB, rC.ch, rD.ch, term, under].every((k) => s.allowed(k) === null) && [rC.ch, term, under].every((k) => events.some((e) => e.type === "removed" && e.key === k)) && s.list().left.length === 0, "…none may call, their connections end, and one that had signed out is gone too", events);
   ok([chA, rE.ch, rF.ch, mine, kept].every((k) => s.allowed(k) !== null), "…the account's browsers stay, with what they let in, and so does the rest", names());
   refused(enter(s, D), "unknown", "one of them with a new key: not known");
@@ -360,6 +362,69 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   ok(s.refuse(chA, [B.id], { account: new Set([A.id]) }).also.map((d) => d.name).join() === "says nothing" && !s.allowed(plain), "with a checked list it goes too, also when that comes later");
 }
 {
+  // (one that has a new key since it asked to add another goes with the one that let it in, or is removed)
+  for (const how of ["refuse", "remove"]) {
+    const s = S(), [A, B, C] = ["A", "B", "C"].map(browser), chA = pair(s, A), chB = pair(s, B), rC = enter(s, C, vouch(B, C)), waits = key();
+    s.requestAdd(rC.ch, waits, { name: "asked for" });
+    const again = enter(s, C);
+    if (how === "refuse") s.refuse(chA, [B.id], { last: new Set([A.id]) }); else s.remove(chA, again.ch);
+    ok(s.allowed(again.ch) === null && !s.list().waiting.length && s.requestAdd(chA, waits, {}).fingerprint === fingerprint(waits), `what one that went had asked to add under an earlier key waits for nobody (${how})`, s.list().waiting);
+    void chB;
+  }
+}
+{
+  // (whom each came by is known still, once the ones between are gone: B let in M, M let in N, N added G, which never said who it is)
+  const ways = {
+    "the ones between removed by hand": (s, chA, m, n) => { s.remove(chA, m); s.remove(chA, n); },
+    "…the last of them first": (s, chA, m, n) => { s.remove(chA, n); s.remove(chA, m); },
+    "…to be let in again some day": (s, chA, m, n) => { s.remove(chA, m, { forget: true }); s.remove(chA, n, { forget: true }); },
+    "they went by the last list": (s, chA, m, n, { A, B }) => { const r = s.refuse(chA, [B.id], { last: new Set([A.id]) }); if (r.stay.map((d) => d.name).join() !== "G") throw new Error("the one that stays isn't named"); },
+    "they went with one of them that was refused": (s, chA, m, n, { A, M }) => { s.refuse(chA, [M.id], { last: new Set([A.id]) }); },
+  };
+  for (const [what, go] of Object.entries(ways)) {
+    const s = S(), [A, B, M, N, C] = ["A", "B", "M", "N", "C"].map(browser), chA = pair(s, A), chB = pair(s, B), m = enter(s, M, vouch(B, M)).ch, n = enter(s, N, vouch(M, N)).ch, g = key(), c = enter(s, C, vouch(A, C)).ch;
+    s.requestAdd(n, g, { name: "G" }); s.confirmAdd(n, g, fingerprint(g));
+    go(s, chA, m, n, { A, B, M });
+    const there = !!s.allowed(g) && !s.allowed(m) && !s.allowed(n), s2 = new Sessions({ path: s.o.path, now, host: H }), its = s2.allowed(chB) ? s2.letIn(chB).map((d) => d.name).join() : "G", r = s2.refuse(chA, [B.id], { account: new Set([A.id, C.id]) });
+    ok(there && its === "G" && r.also.map((d) => d.name).join() === "G" && !s2.allowed(g) && !!s2.allowed(c), `${what}: what the last of them added stays, and goes with the first one, also after a restart`, [there, its, r]);
+  }
+}
+{
+  // (…but not past one of the account's: what that one let in stays, though it's gone from here itself)
+  const s = S(), [A, B, M] = ["A", "B", "M"].map(browser), chA = pair(s, A), chB = pair(s, B), m = enter(s, M, vouch(B, M)).ch, g = key();
+  s.requestAdd(m, g, { name: "G" }); s.confirmAdd(m, g, fingerprint(g)); s.remove(chA, m);
+  const r = s.refuse(chA, [B.id], { account: new Set([A.id, M.id]) });
+  ok(r.removed === 1 && !r.also.length && s.allowed(g) !== null && s.allowed(chB) === null, "what one of the account's browsers let in stays, also once that one was removed here", r);
+}
+{
+  // (…and one in the middle that was removed, then let in again by another, came by that one)
+  const set = () => {
+    const s = S(), [A, B, M, C] = ["A", "B", "M", "C"].map(browser), chA = pair(s, A), chB = pair(s, B), chC = pair(s, C), m = enter(s, M, vouch(B, M)).ch, g = key();
+    s.requestAdd(m, g, { name: "G" }); s.confirmAdd(m, g, fingerprint(g));
+    s.remove(chA, m, { forget: true });
+    const m2 = enter(s, M, vouch(C, M)).ch;
+    return { s, A, B, C, M, chA, chB, chC, m2, g };
+  };
+  {
+    const { s, A, B, C, chA, m2, g } = set(), r = s.refuse(chA, [B.id], { account: new Set([A.id]) }), r2 = s.refuse(chA, [C.id], { account: new Set([A.id]) });
+    ok(r.removed === 1 && !r.also.length && r2.also.map((d) => d.name).sort().join() === "G,M" && !s.allowed(m2) && !s.allowed(g), "one in the middle, removed and let in again by another: it and what it added go with that one, not with the first", [r, r2]);
+  }
+  {
+    const { s, A, B, C, chA, m2, g } = set(); s.remove(chA, m2);
+    const r = s.refuse(chA, [B.id], { account: new Set([A.id]) }), s2 = new Sessions({ path: s.o.path, now, host: H }), r2 = s2.refuse(chA, [C.id], { account: new Set([A.id]) });
+    ok(!r.also.length && r2.also.map((d) => d.name).join() === "G" && !s2.allowed(g), "…also once it's gone again, and after a restart", [r, r2]);
+  }
+}
+{
+  // (…what's kept of that has a bound, and a host from before it still reads the file)
+  const s = S(), [A, B] = ["A", "B"].map(browser), chA = pair(s, A); let by = pair(s, B); const g = key();
+  for (let i = 0; i < 100; i++) { const x = browser(`x${i}`), ch = key(); s.requestAdd(by, ch, { name: x.name }); s.confirmAdd(by, ch, fingerprint(ch)); s.identify(ch, says(x, ch)); s.remove(chA, by); by = ch; }
+  s.requestAdd(by, g, { name: "G" }); s.confirmAdd(by, g, fingerprint(g)); s.remove(chA, by);
+  const f = JSON.parse(readFileSync(s.o.path, "utf8")), d = f.data.devices.find((x) => x.key === g), { over, ...before } = d;
+  ok(f.v === 1 && over.length === 60 && over.every((x) => typeof x === "string") && Object.keys(before).every((k) => ["key", "kind", "name", "via", "added", "lastUsed", "addedBy", "letInBy"].includes(k)), "a hundred gone above one: at most 60 names kept, in a field of its own, in a file of the version it was", [f.v, over?.length, before]);
+  ok(new Sessions({ path: s.o.path, now, host: H }).allowed(g) !== null, "…which is read again");
+}
+{
   // (what a refused one signed before counts for nothing, also once this host's code lets it in again)
   const s = S(), [A, B, C] = ["A", "B", "C"].map(browser), chA = pair(s, A); pair(s, B);
   const old = vouch(B, C), late = vouch(B, C, { at: t + DAY / 2 });
@@ -370,6 +435,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   const all = (s, what) => { for (const v of [old, late, vouch(B, C)]) refused(enter(s, C, v), "voucher", `…and its vouchers count for nothing${what}`); };
   all(s, ""); all(new Sessions({ path: s.o.path, now, host: H }), ", also after a restart");
   chB = enter(s, B).ch; all(s, ", nor with a new key"); s.leave(chB); all(s, ", nor signed out"); pair(s, B); all(s, ", nor paired once more");
+  s.leave(byKey(s, B)); for (const d of [60, 40]) { t += d * DAY; ok(s.allowed(chA) !== null, "(time goes by)"); } pair(s, B); all(s, ", nor paired anew long after it signed out");
   ok(enter(s, C, vouch(A, C)).ok, "(another browser's does)");
 }
 // ---- removed by a key it had before: whoever asks may have seen the list before it came back with a new one
@@ -501,7 +567,15 @@ async function lists() {
   const plain = keyOf(newDevice()); await b.call("device.add", { key: plain, name: "says nothing" }); await b.call("device.add", { key: plain, confirm: fingerprint(plain) });
   const here = async (by = a) => (await by.call("device.list", {})).result.devices.map((d) => d.name || "A").sort().join(), refuse = async (by, ids, chain, o = {}) => (await by.call("device.refuse", { identities: ids, ...(chain ? { list: { of: o.of ?? X.of, chain } } : {}), ...(o.ask ? { ask: true } : {}) })).result, names = (l) => l.map((x) => x.name).sort().join();
   const all = await here();
-  ok((await refuse(a, [], full))?.checked === true, "the first list, from the browser that the host's own code let in: taken");
+  const kept = () => { try { return JSON.parse(readFileSync(join(dir, "account-lists.json"), "utf8")).data.lists[0].seq; } catch (e) { return e.code === "ENOENT" ? null : e; } };
+  ok((await refuse(a, [C.id], full, { ask: true }))?.checked === true && kept() === null, "asked with the first list: looked at, and not kept", kept());
+  ok(!!(await a.call("device.refuse", { identities: [A.id], list: { of: X.of, chain: [...full] } })).error && kept() === null, "…nor with a refusal that isn't done", kept());
+  const two = await account(), eA2 = await two.dev("A2"); await two.start(eA2); await two.add(eA2, A);
+  const wrong = await refuse(a, [], two.chain, { of: two.of });
+  ok(wrong?.checked === false && kept() === null, "the list of another account that the caller is on too: it isn't gone by, nor kept", wrong);
+  const without = await refuse(a, [B.id], undefined, { ask: true });
+  ok(!without.checked && !without.also.length && names(without.stay) === "C,made up,says nothing", "…so without one it's as if there had been none", without);
+  ok((await refuse(a, [], full))?.checked === true && kept() === full.length - 1, "the first list, from the browser that the host's own code let in: taken");
   // (C asks: the person's own list has A and B on it still, so naming them throws nobody out)
   let r = await refuse(c, [A.id, B.id], full);
   ok(r?.checked === true && r.removed === 0 && !r.also.length && r.stay.length === 2 && (await here()) === all, "a list that holds, and the browsers named are still on it: nobody goes, and they're named as staying", r);
@@ -513,7 +587,7 @@ async function lists() {
   const bent = [...now.slice(0, -1), now.at(-1).replace(/"sig(s)?":/, (x) => x) .replace(/[A-Za-z0-9_-]{86}/, (x) => (x[9] === "A" ? `${x.slice(0, 9)}B${x.slice(10)}` : `${x.slice(0, 9)}A${x.slice(10)}`))];
   for (const [what, l, o] of [["none", undefined], ["an older one, without C", cut], ["one whose last signature doesn't hold", bent], ["one that nobody signed", ["{}"]], ["another account's, in this one's name", evil.chain], ["another account's, in its own", evil.chain, { of: evil.of }], ["one without its first entry", now.slice(1)]]) {
     const x = await refuse(a, [B.id], l, { ...o, ask: true });
-    ok(x?.checked === false && names(x.gone) === "B" && names(x.also) === "made up" && names(x.stay) === "says nothing", `the list brought is ${what}: it isn't gone by; the person's others stay, by the last one that held`, x);
+    ok(x?.checked === false && names(x.gone) === "B" && names(x.also) === "made up" && names(x.stay) === "C,says nothing", `the list brought is ${what}: it isn't gone by; the person's others stay, by the last one that held`, x);
   }
   // …and at a host that never took one
   const fresh = new Sessions({ path: join(home, "nolist.json"), host: H }), pl = (x) => { const ch = key(), r = fresh.hello(ch, { kind: "browser", code: fresh.newCode().code, identity: says(x, ch) }); return r.ok && ch; }, f1 = pl(A), f2 = pl(B), f3 = pl(C);
@@ -521,7 +595,7 @@ async function lists() {
   const L2 = new AccountLists(join(home, "nolist-lists.json")), own = await account(X.ctx.account), word = key();
   await own.start(C);
   const byCode = { identity: C.id, byCode: true };
-  ok((await L2.take(X.of, word, byCode, own.chain)) === null && (await L2.take(X.of, word, byCode, now))?.size === 3, "…and a list that one browser made up by itself, rightly signed, for the same account: it doesn't begin with the account's first entry, so it isn't taken; the account's own is");
+  ok((await L2.look(X.of, word, byCode, own.chain)) === null && (await L2.look(X.of, word, byCode, now))?.now.size === 3, "…and a list that one browser made up by itself, rightly signed, for the same account: it doesn't begin with the account's first entry, so it isn't taken; the account's own is");
   // the same list, by one that isn't on it
   r = await refuse(m, [C.id], now, { ask: true });
   ok(r?.checked === false, "a list that holds, from a browser that isn't on it: it isn't gone by", r);
@@ -529,7 +603,7 @@ async function lists() {
   const file = () => JSON.parse(readFileSync(join(dir, "account-lists.json"), "utf8")), sess = () => JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data;
   ok(file().v === 1 && file().data.lists.length === 1 && file().data.lists[0].seq === full.length - 1 && (statSync(join(dir, "account-lists.json")).mode & 0o777) === 0o600, "the last list taken is kept in a file of its own, with its version");
   const ask = await refuse(a, [B.id], now, { ask: true });
-  ok(ask.checked && names(ask.gone) === "B" && names(ask.also) === "made up,says nothing" && !ask.stay.length && (await here()) === all && !m.closeInfo, "asked with the list as it is now: what would go is named, and all are still here", ask);
+  ok(ask.checked && names(ask.gone) === "B" && names(ask.also) === "made up,says nothing" && names(ask.stay) === "C" && (await here()) === all && !m.closeInfo && kept() === full.length - 1, "asked with the list as it is now: what would go is named, and all are still here", ask);
   r = await refuse(a, [B.id], now);
   const written = sess().devices.map((d) => d.name || "A").sort().join();
   ok(JSON.stringify(r) === JSON.stringify(ask) && (await here()) === "A,C" && written === "A,C", "then for good: the same ones go, also one that never said who it is, and it's in the file as the answer comes", [r, written]);

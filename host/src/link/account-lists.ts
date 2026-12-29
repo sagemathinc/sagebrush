@@ -42,9 +42,10 @@ export class AccountLists {
   constructor(private path: string) { this.f = readState(path, LISTS); }
   /** The account's browsers by the last list taken here, or null when none ever was. */
   last(account: string | undefined): ReadonlySet<string> | null { const l = this.f.lists.find((l) => l.account === account); return l ? new Set(l.now) : null; }
-  /** Take the list `entries` of the account `of` (`account`: accountOf) from its browser `me` (`byCode`: let in by a code
-   *  typed at the host, and never refused there): its browsers now, or null when it isn't one to go by. */
-  async take(of: AccountNamed, account: string, me: { identity: string; byCode: boolean }, entries: string[]): Promise<ReadonlySet<string> | null> {
+  /** Look at the list `entries` of the account `of` (`account`: accountOf) from its browser `me` (`byCode`: let in by a code
+   *  typed at the host, and never refused there): its browsers now, or null when it isn't one to go by. Nothing is
+   *  changed by that: `keep`, called before anything else may run, takes it as the last one. */
+  async look(of: AccountNamed, account: string, me: { identity: string; byCode: boolean }, entries: string[]): Promise<{ now: ReadonlySet<string>; keep(): void } | null> {
     let state: State;
     const had = () => this.f.lists.find((l) => l.account === account);
     if (!me.byCode && !had()) return null;
@@ -58,11 +59,11 @@ export class AccountLists {
     // (another may have been taken while this one was looked at)
     const was = had();
     if (was && (was.seq > state.seq || state.hashes[was.seq] !== was.head)) return null;
-    if (!was || was.seq < state.seq) {
+    return { now: new Set(now), keep: () => {
+      if (was && was.seq >= state.seq) return;
       const lists = [...this.f.lists.filter((l) => l !== was), { account, generation: state.generation, seq: state.seq, head: state.head, now }].slice(-KEPT);
       writeState(this.path, LISTS, { lists });
       this.f = { lists };
-    }
-    return new Set(now);
+    } };
   }
 }

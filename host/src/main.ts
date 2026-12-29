@@ -569,7 +569,7 @@ export function startHost(o: HostOptions) {
           if (!it) return { ok: false, error: `no browser paired with this host has the code ${code}` };
           const its = transport.sessions.letIn(it.key);
           transport.sessions.removeHere(it.key);
-          return { ok: true, letIn: its.map((x) => ({ code: fingerprint(x.key), name: x.name, kind: x.kind })) };
+          return { ok: true, letIn: its.map((x) => ({ code: fingerprint(x.key), name: x.name, kind: x.kind, lastUsed: x.lastUsed, ...("left" in x ? (x.idle ? { idle: true as const } : { out: x.left }) : {}) })) };
         },
         onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { global.stop(); drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });

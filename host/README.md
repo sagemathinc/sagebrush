@@ -160,6 +160,9 @@ local (on a shared computer every agent and every user is local).
   a first one may be true but old; until then only the browsers named go, and all they let in stays. By a list that doesn't hold, or
   without one, the last list taken still counts, and a device that never said who it is stays. The answer names those that went and those that stay; with `ask` it only says what would go. Another of the
   account's browsers can vouch for one that went so. A browser that was refused and is let in again by code vouches for nobody here.
+  Whom each one came by is known also once those between are gone from here (at most 60 names of each, in `sessions.json`);
+  for one that was let in again, whoever let it in last counts. With `ask`, or when the call is refused, the list brought
+  isn't kept either.
   `device.remove` takes only the one named, and says what it had let in; so does `browsers remove`.
   A new link from the host lets one in again.
 - **Older hosts and pages:** a host from before this reads past `identity` and has no `device.refuse` (unknown method);

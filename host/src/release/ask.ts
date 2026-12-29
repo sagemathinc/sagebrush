@@ -145,10 +145,13 @@ export function checkFile(x: unknown): FileAnswer {
   const m = map(a.made); n(m, ["size", "messages", "files", "keys"]);
   return { ok: true, made: { title: plain(m.title, 200), size: m.size as number, messages: m.messages as number, files: m.files as number, keys: m.keys as number, context: Number.isSafeInteger(m.context) ? (m.context as number) : null, left_out: (Array.isArray(m.left_out) ? m.left_out : []).slice(0, 50).map((s: unknown) => plain(s, 300)) } };
 }
+/** (a host from before says none of these of those a browser let in) */
+export type LetIn = Pick<PairedBrowser, "code" | "name" | "kind" | "out" | "idle"> & { lastUsed?: number };
+const wayIn = (b: Record<string, unknown>) => ({ ...(b.lastUsed === undefined ? {} : { lastUsed: int(b.lastUsed, "time") }), ...(b.out === undefined ? {} : { out: int(b.out, "time") }), ...(b.idle === true ? { idle: true as const } : {}) });
 /** …and of a browser removed: what it had let in, still here (none said by a host from before that). */
-export function checkRemoved(x: unknown): Done & { letIn?: Pick<PairedBrowser, "code" | "name" | "kind">[] } {
+export function checkRemoved(x: unknown): Done & { letIn?: LetIn[] } {
   const r = checkDone(x), l = map(x).letIn;
-  return r.ok && Array.isArray(l) && l.length ? { ...r, letIn: l.map((v) => { const b = map(v); return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20) }; }) } : r;
+  return r.ok && Array.isArray(l) && l.length ? { ...r, letIn: l.map((v) => { const b = map(v); return { code: typeof b.code === "string" && CODE_RE.test(b.code) ? b.code : bad("code"), name: plain(b.name, 80), kind: plain(b.kind, 20), ...wayIn(b) }; }) } : r;
 }
 const CHECKS = { agentfile: checkFile, browsers: checkBrowsers, remove: checkRemoved, status: checkStatus, check: checkStatus, pair: checkPair, restart: checkDone, upgrade: checkDone };
 type Answers = { [K in keyof typeof CHECKS]: ReturnType<(typeof CHECKS)[K]> };

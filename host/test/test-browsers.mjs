@@ -124,6 +124,14 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
     const r2 = await cli("remove", c1, c2);
     ok(r2.code === 0 && !/still paired/.test(r2.out) && !its.some((x) => S.allowed(x)), "…and that command removes them", r2);
   }
+  // (…and of those that can't connect any more, that they can't)
+  {
+    const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = ["used", "unused", "signed out"].map((name) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; });
+    S.devices.get(its[1]).lastUsed -= 91 * 86_400_000; S.leave(its[2]);
+    const l = S.list(), [c0, ...c] = [k, ...its].map((x) => [...l.devices, ...l.left].find((d) => d.key === x).fingerprint), r = await cli("remove", c0);
+    ok(r.code === 0 && r.out.includes(`Let in by it, and still paired:\n  ${c[0]}  used\nLet in by it, and no longer able to connect:\n`) && new RegExp(`${c[1]}  unused, last used .*: it has to be paired again to come back\n`).test(r.out) && new RegExp(`${c[2]}  signed out, signed out `).test(r.out) && c.every((x) => r.out.split("remove ").at(-1).includes(x)), "browsers remove: of those that one let in, the ones that can't connect any more are said to be so", r);
+    for (const x of its) S.removeHere(x);
+  }
   const raw = await adminCall(dir, "remove", { code: "x" });
   ok(raw?.ok === false, "the endpoint refuses what isn't a code it has", raw);
   H.stop();

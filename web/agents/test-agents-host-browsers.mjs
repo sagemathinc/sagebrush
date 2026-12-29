@@ -32,8 +32,10 @@ const pair = async (name) => { const device = newDevice(); return { device, c: (
 const B = await browser({ args: ["--window-size=1280,900"] });
 try {
   const P = await B.tab(), asked = [];
+  /** done as the page asks, before it has its answer */
+  let meanwhile = null;
   let yes = true;
-  B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked.push(m.params.message); void P.send("Page.handleJavaScriptDialog", { accept: yes }); } });
+  B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") { asked.push(m.params.message); meanwhile?.(); meanwhile = null; void P.send("Page.handleJavaScriptDialog", { accept: yes }); } });
   const seen = async (expr, ms = 8000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
   const D = `document.querySelector("dialog.host-page-dlg[open]")`, name = `document.querySelector('#threads .thost[data-key="host:${ID}"] .thost-name')`;
   const rows = () => P.ev(`[...(${D}?.querySelectorAll(".hp-b") ?? [])].map((r) => r.querySelector("span").firstChild.textContent + (r.querySelector("button") ? " [" + r.querySelector("button").textContent + "]" : ""))`);
@@ -79,6 +81,20 @@ try {
     ok((await note()) === `Removed Twin browser. ${stays}` && devs().some((d) => d.key === its.key) && !devs().some((d) => d.key === first.key), "HB-let-in-stays: …and after, and that one is still there", await note());
     await shot("letin");
     H.transport.sessions.removeHere(its.key);
+    await n(4);
+    // (one of those it let in can't connect any more; and as the page asks, one goes and another comes)
+    const S = H.transport.sessions, W = await pair("Hall screen"), wk = keyOf(W.device), letIn = (name) => { const k = keyOf(newDevice()); S.requestAdd(wk, k, { name }); S.confirmAdd(wk, k, S.list().waiting.find((w) => w.key === k).fingerprint); return k; };
+    const kids = { goes: letIn("Goes soon"), idle: letIn("Long unused") }, codeIn = (k) => [...S.list().devices, ...S.list().left].find((d) => d.key === k)?.fingerprint;
+    S.devices.get(kids.idle).lastUsed -= 91 * 86_400_000; S.list();
+    const [wc, cg, ci] = [wk, kids.goes, kids.idle].map(codeIn);
+    // (the list is asked for again when a device comes or goes)
+    S.removeHere(letIn("nobody")); await seen(`/Long unused, last used/.test(${D}.innerText)`);
+    meanwhile = () => { S.removeHere(kids.goes); kids.comes = letIn("Came late"); };
+    await P.ev(`([...${D}.querySelectorAll(".hp-b button")].find((b) => b.getAttribute("aria-label").includes("${wc}")).click(), true)`);
+    ok(await seen(`/^Removed Hall screen/.test(${D}.querySelector(".hp-paired-note").textContent)`) && asked.at(-1).includes(`It let in Goes soon (${cg}): that one stays paired until you remove it too. It also let in Long unused, last used `) && new RegExp(`so it has to be paired again \\(${ci}\\)\\.$`).test(asked.at(-1)), "HB-let-in-idle: one it let in that can't connect any more is said to be so", asked.at(-1));
+    const after = await note();
+    ok(after.includes(`It let in Came late (${codeIn(kids.comes)}): that one stays paired until you remove it too. It also let in Long unused, last used `) && !after.includes("Goes soon"), "HB-let-in-now: once it's removed, those are named that the host says stay", after);
+    for (const k of [kids.comes, kids.idle]) S.removeHere(k);
     await n(4); asked.length = 0; calls.length = 0;
   }
 
