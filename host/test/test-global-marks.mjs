@@ -179,6 +179,11 @@ const now = (l) => tips(l).at(-1)?.rec.data;
   await M.set({ kind: "file", to: "lite:/part  two.md", title: "part  two.md" }); await M.set({ kind: "file", to: "lite:/part two.md", title: "part two.md" }); await M.set({ kind: "file", to: "in-lab:~/dots.md", title: "dots.md" });
   const spelt = page({ query: "part" }), dots = page({ query: "dots" });
   ok(spelt.includes(": lite:/part  two.md;") && spelt.includes(": lite:/part two.md;") && dots.includes(": in-lab:~/dots.md;"), "an address is told as it is: with two spaces in a name, and of a place whose name begins as a browser's", { spelt, dots });
+  // (Persian spelling needs its joiner; in Latin letters it only hides. Neither is the name with a space)
+  const NAMES = ["یادداشت\u200cها.md", "یادداشت ها.md", "no\u200ctes.md", "no tes.md", "notes\u202egnp.md", "no\u00a0tes.md"];
+  for (const [i, n] of NAMES.entries()) await M.set({ kind: "file", to: `lite:/odd/${n}`, title: n, lines: `walnut${i}` });
+  const told = NAMES.map((_, i) => /: (?:(lite:[^;]*)|(".*") \(a JSON string\)); /.exec(page({ query: `walnut${i}` }).split("\n").find((l) => l.startsWith("- file")) ?? "")), read = told.map((m) => m && (m[1] ?? JSON.parse(m[2])));
+  ok(NAMES.every((n, i) => read[i] === `lite:/odd/${n}`) && told[0][1] && told[1][1] && told[3][1] && [2, 4, 5].every((i) => told[i][2] && !/[\u200c\u202e\u00a0]/.test(told[i][2])), "…and with a character that doesn't show: as it is where its script needs it, else written out", told.map((m) => m?.[0]));
   for (let i = 0; i < 30; i++) await M.set({ kind: "file", to: `lite:/many/${i}.py`, title: `${i}.py` });
   ok((page({ query: "many" }).match(/lite:\/many/g) ?? []).length === 20 && /20 of 30/.test(page({ query: "many" })), "at most 20 of each, and it says how many there are");
   const start = H.memory.index?.(new Set(["global", "host"]), {}) ?? "", t = H.tools.list().find((x) => x.name === "find_bookmark");

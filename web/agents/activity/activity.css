@@ -88,3 +88,5 @@
   .win .act-row { flex-wrap: wrap; } .win .act-when { max-width: 100%; } .win .act-more { padding-left: 0; }
   .win .act-line { flex-wrap: wrap; }
 }
+
+.win .act-dot.bad { background: var(--bad); border-color: var(--bad); }
