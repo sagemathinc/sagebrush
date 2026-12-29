@@ -176,6 +176,7 @@ for (const agent of ["claude", "codex"]) await part(`the host dies on the way: $
 for (const agent of ["claude", "codex"]) await part(`"now" cuts turns off, and they go on: ${agent}`, async () => {
   const dir = join(home, `now-${agent}`), C = open(dir), id = C.create(agent, "cut").id, stopped = C.create(agent, "stopped").id, behind = C.create(agent, "behind").id, late = C.create(agent, "late").id;
   const works = (c) => evs(C, c).some((e) => e.params.event?.type === "tool_call_started");
+  // The first command must still be running when all four agents have started.
   for (const c of [id, stopped, behind, late]) C.send(c, { id: "w1", text: "hold until interrupted" });
   await until(() => [id, stopped, behind, late].every(works), 15_000);
   C.interrupt(stopped); await until(() => !C.isRunning(stopped), 10_000);

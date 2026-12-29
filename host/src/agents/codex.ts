@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { delimiter, dirname, join, relative } from "node:path";
 import { Asks, codexApproval, codexChanges, type Approve } from "./approvals.ts";
 import { heldFolder } from "./folder.ts";
+import { type Line, linesAfter, type Mark, markOf, settled, short } from "./given.ts";
 import { type Commands, commandsNow, holdCommands, programNow } from "./left.ts";
 import { codexDiffers, codexModeArgs, codexModeOpts } from "./modes.ts";
 import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place } from "../share.ts";
@@ -103,6 +104,19 @@ export function findRollout(home: string, thread: string): string | null {
   return walk(root);
 }
 
+/** What Codex itself puts before a model as the user's words: where it runs, its folder's instructions. */
+export const CODEX_OWN = /^\s*(?:<(?:environment_context|user_instructions|skills_instructions|permissions instructions|collaboration_mode|apps_instructions|INSTRUCTIONS)\b|# AGENTS\.md instructions)/;
+/** What a line of a rollout says for given.ts. A prompt is the user's message in it, but for what Codex itself tells a model
+ *  of where it runs. */
+export function lineOf(l: any): Line | Line[] | null {
+  const p = l?.payload, at = Date.parse(l?.timestamp), did: Line = { did: true, ...(Number.isFinite(at) ? { at } : {}) };
+  if (l?.type === "compacted") return { anew: true };
+  if (l?.type !== "response_item") return null;
+  if (p?.type !== "message" || p.role === "assistant") return did;
+  const said = (Array.isArray(p.content) ? p.content : []).flatMap((c: any) => (p.role === "user" && typeof c?.text === "string" && !CODEX_OWN.test(c.text) ? c.text : [])).join("\n");
+  return said.trim() ? { said } : null;
+}
+
 export type CodexOptions = {
   /** the working folder its conversations run in; and the one of a conversation on any mode but the default (folder.ts:
    *  without this, one starts nothing), with the temporary folders its sandbox must leave out */
@@ -126,6 +140,8 @@ export type CodexOptions = {
   onCompact?: (chat: string) => void;
   /** a process of its own started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number, runs: boolean) => void;
+  /** every sign-in's own CODEX_HOME (undefined: the program's default) */
+  homes?: () => (string | undefined)[];
   /** the conversation's chosen model and thinking level (turn/start's model and effort), and its sandbox and approval
    *  policy (modes.ts; none: full access, never asking) */
   opts?: (chat: string) => { model?: string; effort?: string; mode?: string };
@@ -139,6 +155,8 @@ export class CodexDriver {
   private procs = new Map<string, Proc>();
   /** every process still running, the conversation's current one or one dropped mid-turn */
   private all = new Set<Proc>();
+  /** those whose program hasn't ended yet, also once they're told to */
+  private living = new Set<Proc>();
   /** each conversation's place in line: resolved when the last turn asked for is done with its process (an interrupted
    *  one once Codex has answered the interrupt; one that ended while still waiting passes on its own wait) */
   private last = new Map<string, Promise<void>>();
@@ -147,6 +165,31 @@ export class CodexDriver {
   constructor(private o: CodexOptions) {}
 
   running(chat: string) { return this.procs.has(chat); }
+  /** Where the thread's rollout ends now, noted before the agent is given anything (given.ts); null: that can't be told. */
+  mark(chat: string): Mark | null {
+    const p = this.procs.get(chat);
+    if (!p?.thread) return null;
+    try { const home = codexHome(p.account); return markOf({ id: p.thread, in: home, file: findRollout(home, p.thread) }); } catch { return null; }
+  }
+  /** What that rollout says after a mark; null while its program runs (`live`: also then, for what's there already), or where it can't be told. */
+  after(m: Mark, live = false): Line[] | null | "none" {
+    if (!live && !this.ended(m)) return null;
+    const f = this.record(m);
+    return f === null ? null : f === "" ? "none" : linesAfter(f, m.f === undefined ? 0 : m.size, lineOf, live);
+  }
+  /** What it says after a mark as far as it's written now, its program running or not: what's there the agent has. */
+  seen(m: Mark): Line[] | null { const l = this.after(m, true); return Array.isArray(l) ? l : null; }
+  /** The host is stopping (stopAll): whether that rollout is on the disk as it stays (given.ts, settled). */
+  settled(m: Mark, until: number): boolean { const f = this.record(m); return f !== null && settled(this.of(m).map((x) => x.p.pid), f || null, until); }
+  /** (one that was told to end does, in a moment) */
+  private ended(m: Mark) { const l = this.of(m); return l.every((x) => x.dead) && settled(l.map((x) => x.p.pid), null, Date.now() + 500); }
+  private of(m: Mark) { return [...this.living].filter((x) => x.thread === m.id); }
+  /** A mark's rollout; "": there's none, nor was there one then; null: that can't be told. */
+  private record(m: Mark): string | null {
+    const home = [...new Set((this.o.homes?.() ?? [undefined]).map((configDir) => codexHome({ id: "", configDir })))].find((d) => short(d) === m.in);
+    if (home === undefined || !m.id) return null;
+    try { const f = findRollout(home, m.id); return m.f === undefined ? f ?? "" : f && short(f) === m.f ? f : null; } catch { return null; }
+  }
   /** The process ends, with the commands of a turn being stopped; a turn still on it ends too (never one left waiting on a process that's gone). */
   private kill(me: Proc) {
     me.dead = true; this.all.delete(me); me.asks.end();
@@ -239,9 +282,9 @@ export class CodexDriver {
       note: (method, params) => { try { send({ jsonrpc: "2.0", method, ...(params ? { params } : {}) }); } catch {} },
     };
     this.o.onProcess?.(p.pid, true);
-    void p.exited.then(() => this.o.onProcess?.(p.pid, false));
+    void p.exited.then(() => { this.living.delete(me); this.o.onProcess?.(p.pid, false); });
     this.procs.set(chat, me);
-    this.all.add(me);
+    this.all.add(me); this.living.add(me);
     const errDone = (async () => { for await (const b of p.stderr) me.errTail = (me.errTail + new TextDecoder().decode(b)).slice(-4000); })().catch(() => {});
     (async () => {
       const dec = new TextDecoder();

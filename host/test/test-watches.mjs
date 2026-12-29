@@ -5,7 +5,7 @@
 // ci: checks.1 order=73 runner=bun
 import "../../web/own-home.mjs";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Checker } from "../src/checks/checks.ts";
 import { startHost, underWork } from "../src/main.ts";
@@ -934,6 +934,7 @@ await part("a wake over a restart", async () => {
   const REQ = join(home, "kill-requests.log"), LOG = join(home, "kill-stub.log");
   Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG });
   const jsonl = (f) => { try { return readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const recorded = (words) => [home, process.env.HOME].flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, f))).filter((f, i, l) => /rollout-[^/]*\.jsonl$/.test(f) && !f.includes("/kills/") && l.indexOf(f) === i).flatMap(jsonl).filter((l) => l.payload?.role === "user" && JSON.stringify(l.payload.content).includes(words)).length;
   const got = () => [...jsonl(REQ).map((r) => r.text), ...jsonl(LOG).filter((l) => l.turnStart).map((l) => l.turnStart.text)].map((x) => [...x.matchAll(/wake ([ABC])/g)].map((m) => m[1]).join("+")).filter(Boolean).join();
   const fresh = () => { rmSync(REQ, { force: true }); rmSync(LOG, { force: true }); };
   const evs = (C, id) => C.get(id).after(0, 1e9), told = (C, id) => evs(C, id).filter((e) => e.method === "chat.notice" && /may not have been answered/.test(e.params.text)).length;
@@ -973,16 +974,17 @@ await part("a wake over a restart", async () => {
     // (an ordinary stop, its worker still starting, and once it was given the wake)
     for (const may of [false, true]) {
       let a, n = 0;
-      const name = `stopped-${may}`, stop = (root, e) => { if ((may ? onWay(e) : e.params.event?.type === "turn_started") && !n++) setTimeout(() => a.stop(), 20); };
+      const name = `stopped-${may}`, words = `wake A ${name}`, stop = (root, e) => { if ((may ? onWay(e) : e.params.event?.type === "turn_started") && !n++) setTimeout(() => a.stop(), 20); };
       fresh();
       a = open(name, { event: stop }); const id = a.C.create("codex", "k").id;
-      a.W.wake(id, "wake A");
+      a.W.wake(id, words);
       await until(() => n > 0); await sleepMs(200);
-      const first = got(); fresh();
+      const first = got(), had = recorded(words); fresh();
       const b = open(name);
-      if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
-      if (may && evs(b.C, id).some((e) => e.params.event?.type === "text_delta")) ok(first === "A" && got() === "", "…stopped in the ordinary way after its worker answered: not given again", { first, again: got() });
-      else ok(may ? first === "A" && got() === "" && told(b.C, id) === 1 : first === "" && got() === "A" && b.B.used() === 1, `…stopped in the ordinary way ${may ? "as its worker had it: not given again, and the person is told" : "before its worker had it: the next start gives it, once"}`, { first, again: got(), told: told(b.C, id), used: b.B.used() });
+      if (!may) await free(b, id, 1); else { await until(() => { b.W.tick(); return recorded(words) || told(b.C, id); }, 15_000); await settle(); b.W.tick(); await settle(); }
+      const cut = evs(b.C, id).some((e) => e.params.event?.code === "host_stopped" || had && e.params.event?.outcome === "completed"), r = { first, had, again: got(), told: told(b.C, id), recorded: recorded(words), used: b.B.used() };
+      if (may) ok(cut && r.recorded === 1 && r.again === (had ? "" : "A") && !r.told, "…stopped in the ordinary way as its worker was given it: it has it, or is given it at the next start, once in all, and its turn says that it was cut off, if it was", r);
+      else ok(first === "" && r.again === "A" && r.used === 1, "…stopped in the ordinary way before its worker had it: the next start gives it, once", r);
       b.stop();
     }
   });
@@ -1041,17 +1043,17 @@ await part("a wake over a restart", async () => {
     // (the host ends its turns: what becomes of a wake is written before its turn's end is, so a kill between loses nothing)
     for (const how of ["stopAll", "interruptAll"]) for (const may of [false, true]) {
       process.env.STUB_INIT_DELAY_MS = "300"; fresh();
-      const name = `ends-${how}-${may}`; let n = 0;
+      const name = `ends-${how}-${may}`, words = `wake A ${name}`; let n = 0;
       // (at once, before the worker can answer; a worker still starting may have no end written for its turn)
       const a = open(name, { event: (root, e) => {
         if (!n && (may ? onWay(e) : e.params.event?.type === "turn_started")) { n = 1; queueMicrotask(() => { a.C[how](); if (n === 1) { n = 2; copy(root, `${name}-after`); } }); }
         else if (n === 1 && e.params.event?.type === "turn_finished") { n = 2; copy(root, `${name}-after`); }
       } }), id = a.C.create("codex", "k").id;
-      a.W.wake(id, "wake A"); await until(() => n === 2); await settle(); const asked = got(); a.stop(); fresh();
+      a.W.wake(id, words); await until(() => n === 2); await settle(); const asked = got(); a.stop(); fresh();
       process.env.STUB_INIT_DELAY_MS = "50";
       const b = open(`${name}-after`), warned = told(b.C, id);
-      if (!may) await free(b, id, 1); else { await settle(); b.W.tick(); await settle(); }
-      ok(n === 2 && got() === (may ? "" : "A") && warned === (may ? 1 : 0), `${how}, and a kill as the turn's end is written, ${may ? "its worker given it: not again, and said once" : "its worker still starting: given at the next start"}`, { n, asked, got: got(), warned });
+      if (!may) await free(b, id, 1); else { await until(() => { b.W.tick(); return recorded(words) || told(b.C, id); }, 15_000); await settle(); b.W.tick(); await settle(); }
+      ok(n === 2 && (may ? recorded(words) === 1 : got() === "A") && !warned, `${how}, and a kill as the turn's end is written, ${may ? "its worker being given it: it has it, or is given it at the next start, once in all" : "its worker still starting: given at the next start"}`, { n, asked, got: got(), warned, recorded: recorded(words) });
       b.stop();
     }
   }

@@ -17,6 +17,8 @@ const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const STUB_LOG = join(home, "stub.log");
 process.env.STUB_LOG = STUB_LOG;
+// (the stand-ins keep their transcripts in folders of this run's own)
+Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "claude"), CODEX_HOME: join(home, "codex") });
 // (the host's own secrets in its environment: never passed on to an agent; its other settings are)
 process.env.SB_RELAY_TOKEN = "relay-secret"; process.env.SAGEBRUSH_API_KEY = "api-secret"; process.env.SB_HOST_NAME = "test host";
 const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
@@ -155,7 +157,7 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   writeFileSync(join(cwd, "notes", "denied.md"), "already there\n");
   await within(D.turn("c9b", "t11b", "toolfail notes/denied.md", w3.emit).done);
   ok(w3.ev.find((e) => e.type === "tool_call_finished")?.status === "error" && /permission denied/.test(w3.ev.find((e) => e.type === "tool_call_finished")?.summary ?? "") && !w3.ev.some((e) => e.type === "artifact"), "a Write that failed: an error row in words, and no file shown beside the chat", w3.ev.filter((e) => e.type.startsWith("tool")));
-  ok(transcripts.length === 0 || transcripts.every(([, f]) => f.startsWith(join(home))), "(transcripts are only read where Claude Code keeps them)");
+  ok(transcripts.length === 0 || transcripts.every(([, f]) => f.startsWith(join(home)) ), "(transcripts are only read where Claude Code keeps them)");
 
   // (a private folder that isn't this user's own real folder: refused, nothing written there)
   const elsewhere = join(home, "elsewhere"); mkdirSync(elsewhere);

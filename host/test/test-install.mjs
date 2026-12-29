@@ -173,14 +173,14 @@ for (const how of ["stopped", "killed"]) {
   ok(turnEvents(H, a.id).filter((e) => e.turn === turn && e.type === "turn_started").length === 1 && turnEvents(H, a.id).filter((e) => e.turn === turn).at(-1).outcome === "completed", "…in the same turn");
   ok(R.asked[0].from >= 1_000_000, "…its download gone on with", R.asked);
   H.stop();
-  // (and cut off once the agent may have had it: never given again)
+  // (and cut off once the agent was given it: its own record has it, so never again)
   const l = join(home, on, "chats", a.id), all = [...readdirSync(join(l, "chunks")).sort().map((f) => readFileSync(join(l, "chunks", f), "utf8")), readFileSync(join(l, "live.jsonl"), "utf8")].join("").split("\n").filter(Boolean);
-  const cut = all.findIndex((x) => JSON.parse(x).params.event?.state === "ready");
+  const cut = all.findIndex((x) => JSON.parse(x).method === "chat.given");
   cpSync(join(home, on), join(home, `${on}-cut`), { recursive: true });
   const lc = join(home, `${on}-cut`, "chats", a.id); for (const f of readdirSync(join(lc, "chunks"))) Bun.spawnSync(["rm", join(lc, "chunks", f)]);
   writeFileSync(join(lc, "live.jsonl"), all.slice(0, cut + 1).join("\n") + "\n");
   H = start(`${on}-cut`); await sleep(500);
-  ok(!H.chats.isRunning(a.id) && times(words) === before + 1, "one whose agent was about to be given it isn't run again");
+  ok(!H.chats.isRunning(a.id) && times(words) === before + 1, "one whose agent was given it isn't run again");
   const its = turnEvents(H, a.id).filter((e) => e.turn === turn).slice(-2);
   ok(its.map((e) => e.code ?? e.outcome).join() === "host_stopped,error" && await until(() => times(`behind ${how}`) === 2), "…and says that the host stopped; what was behind it runs", its);
   H.stop();

@@ -28,8 +28,12 @@ const home = tempHome();
 const STUBS = new URL("./stubs/", import.meta.url).pathname;
 const STUB_LOG = join(home, "stub.log");
 process.env.STUB_LOG = STUB_LOG;
+// (the stand-ins keep their transcripts in folders of this run's own)
+Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "claude"), CODEX_HOME: join(home, "codex") });
 const STUB_REQUESTS = join(home, "stub-requests.log");
 process.env.STUB_REQUESTS = STUB_REQUESTS;
+/** how often the agents' own transcripts have these words */
+const recorded = (words) => readdirSync(home, { recursive: true }).filter((f) => /(^|\/)(projects|sessions)\/.*\.jsonl$/.test(f)).reduce((n, f) => n + readFileSync(join(home, f), "utf8").split(words).length - 1, 0);
 const requests = () => (existsSync(STUB_REQUESTS) ? readFileSync(STUB_REQUESTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const argvs = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv && l.argv.at(-1) !== "app-server" && !["--version", "auth"].includes(l.argv[0])).map((l) => l.argv) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -39,8 +43,8 @@ const events = [];
 let lists = 0;
 const make = () => new Chats({
   dir,
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
   account: () => ({ id: "default", configDir: join(home, "codex-home") }),
   onEvent: (e) => events.push(e),
   onList: () => { lists++; },
@@ -283,8 +287,8 @@ C.stopAll();
   const D = join(home, "chats-r1");
   const R = () => new Chats({
     dir: D,
-    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
     account: () => ({ id: "default", configDir: join(home, "codex-home") }),
     log: () => {},
   });
@@ -550,8 +554,8 @@ C.stopAll();
   const D = join(home, "chats-r2");
   const R = (dir = D) => new Chats({
     dir,
-    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
     account: () => ({ id: "default", configDir: join(home, "codex-home") }),
     log: () => {},
   });
@@ -577,9 +581,11 @@ C.stopAll();
       const c = Q.create(agent, `queued ${how}`);
       ok(await firstTurn(Q, c));
       // (slower: a loaded machine has to stop it, below, while it still works)
+      const before = recorded("slower work");
       Q.send(c.id, { id: "w1", text: "slower work" });
       ok(Q.send(c.id, { id: "w2", text: "after that" }) === "queued");
-      await sleep(150);
+      // (stopped once its agent has the first: one it hadn't got yet would wait again too)
+      await until(() => recorded("slower work") > before, 20_000);
       const turn1 = Q.get(c.id).after(0, 1e9).findLast((e) => e.params.event?.type === "turn_started").params.turn_id;
       // (a crash: the folder as it was at that moment, opened by a new host; nothing after it ran)
       const crashDir = join(home, `r2-crash-${agent}`);
@@ -670,8 +676,8 @@ C.stopAll();
   let hook = null;
   const R3 = (dir, more = {}) => new Chats({
     ...more, dir,
-    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
     account: () => ({ id: "default", configDir: join(home, "codex-home") }),
     onEvent: (e) => hook?.(e),
     log: () => {},
@@ -708,8 +714,10 @@ C.stopAll();
       const c = Q.create(agent, `receipt fails, ${how}`);
       Q.send(c.id, { id: "w0", text: "hello" });
       await until(() => finishedTurns(Q.get(c.id)).length === 1 && !Q.isRunning(c.id));
+      const before = recorded("slow work");
       ok(Q.send(c.id, { id: "w1", text: "slow work" }) === "started");
-      await sleep(150);
+      // (its agent has it: one it hadn't got yet would wait again after the crash, and what's sent then would go with it)
+      await until(() => recorded("slow work") > before, 20_000);
       const live = join(Q.get(c.id).dir, "live.jsonl");
       // (the message is written, then the files may grow 80 bytes more: its receipt can't be)
       hook = (e) => { if (e.method === "chat.message" && e.params.id === "w2") { hook = null; limitWrites(live); } };
@@ -800,15 +808,15 @@ C.stopAll();
     await until(() => !Q.isRunning(c.id));
     ok(answered("steer four") === 1 && JSON.stringify(receipts3(L, "s4")) === '["dispatching","queued:no_steer","started"]', "…it ran once, as the next turn", receipts3(L, "s4"));
 
-    // (d) a crash after the record, before the agent has it: reopened, it says "possibly_delivered", isn't run, and the
-    //     same id is a duplicate
+    // (d) a crash after the record, before the agent has it: reopened, its agent's own record hasn't it, so it waits and
+    //     runs next, and the same id is a duplicate
     await slow("v4", "slow work d");
     const snap = join(home, `r4-crash-${agent}`);
     onSteer = (x, steer) => { onSteer = null; mkdirSync(snap, { recursive: true }); cpSync(L.dir, join(snap, c.id), { recursive: true }); return steer(x); };
     Q.send(c.id, { id: "s5", text: "steer five", steer: true });
     const Qc = R3(snap), Lc = Qc.get(c.id);
-    ok(JSON.stringify(receipts3(Lc, "s5")) === '["dispatching","possibly_delivered:restart"]', `${agent}: a crash between a steer's record and the agent: reopened, it's possibly delivered`, receipts3(Lc, "s5"));
-    ok(Qc.send(c.id, { id: "s5", text: "steer five", steer: true }) === "duplicate" && !Qc.isRunning(c.id) && Qc.list().find((x) => x.id === c.id).queued === 0, "…not run again: the same id is a duplicate");
+    ok(JSON.stringify(receipts3(Lc, "s5")) === '["dispatching","queued:ended"]', `${agent}: a crash between a steer's record and the agent: reopened, it waits`, receipts3(Lc, "s5"));
+    ok(Qc.send(c.id, { id: "s5", text: "steer five", steer: true }) === "duplicate" && !Qc.isRunning(c.id) && Qc.list().find((x) => x.id === c.id).queued === 1, "…the same id is a duplicate");
     Qc.stopAll();
     await until(() => !Q.isRunning(c.id));
     Q.stopAll();
@@ -936,7 +944,7 @@ C.stopAll();
     const D8 = join(home, "chats-r8"), G = R3(D8, { prepare: () => async () => {}, augment: (_m, _t, given) => { if (!existsSync(`${D8}-killed`)) cpSync(D8, `${D8}-killed`, { recursive: true }); return given; } }), g = G.create("claude", "being given");
     G.send(g.id, { id: "g1", text: "just once" }); await until(() => answers(G.get(g.id), "just once") === 1); await until(() => !G.isRunning(g.id)); G.stopAll();
     const G2 = R3(`${D8}-killed`); G2.resume();
-    ok(!G2.isRunning(g.id) && G2.get(g.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed as its agent was being given it: cut off, and not given it again");
+    ok(await until(() => answers(G2.get(g.id), "just once") === 1, 5000) && G2.get(g.id).after(0, 1e9).some((e) => e.params.event?.code === "host_stopped"), "killed just before its agent was given it: cut off, and it's given it now", receipts3(G2.get(g.id), "g1"));
     G2.stopAll();
     const Q2 = R3(D6); Q2.resume();
     await until(() => answers(Q2.get(c.id), "still looking") === 1); await until(() => !Q2.isRunning(c.id));
@@ -944,16 +952,18 @@ C.stopAll();
     ok(answers(Q2.get(c.id), "still looking") === 1 && !said, "stopped while the program is looked for: the next start runs it, and nothing says that it was cut off", said);
     Q2.stopAll();
     // (one that comes as the host stops, its chat's turn not quite over: it waits for the next start too)
-    const Q3 = R3(D6); Q3.send(c.id, { id: "k2", text: "slow" }); await until(() => Q3.get(c.id).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").length > 1, 3000);
+    const Q3 = R3(D6); Q3.send(c.id, { id: "k2", text: "slow" }); await until(() => Q3.get(c.id).after(0, 1e9).at(-1).params.event?.type === "turn_info", 3000);
     Q3.stopAll();
     const late = Q3.send(c.id, { id: "k3", text: "just as it stops" }); await until(() => !Q3.isRunning(c.id));
-    const Q4 = R3(D6); Q4.resume(); await until(() => answers(Q4.get(c.id), "just as it stops") === 1, 5000); await until(() => !Q4.isRunning(c.id));
-    ok(late === "queued" && answers(Q4.get(c.id), "just as it stops") === 1, "a message that comes just as the host stops: the next start runs it", [late, receipts3(Q4.get(c.id), "k3")]);
+    // (with "slow" before it in one turn, if the host stopped before its agent had that)
+    const ran = (l, words = "just as it stops") => new Set(l.after(0, 1e9).filter((e) => e.params.event?.type === "text_delta" && e.params.event.text.endsWith(words)).map((e) => e.params.turn_id)).size;
+    const Q4 = R3(D6); Q4.resume(); await until(() => ran(Q4.get(c.id)) === 1, 8000); await until(() => !Q4.isRunning(c.id));
+    ok(late === "queued" && ran(Q4.get(c.id)) === 1, "a message that comes just as the host stops: the next start runs it", [late, receipts3(Q4.get(c.id), "k3")]);
     // (what the person had open when they sent it goes with it, though the host stopped in between)
     Q4.send(c.id, { id: "k4", text: "slow" }); Q4.send(c.id, { id: "k5", text: "about this", context: "a.md" }); Q4.stopAll(); await until(() => !Q4.isRunning(c.id));
     const note = { contextNote: (_meta, open) => ` (open: ${open})` };
     const Q5 = R3(D6, note); Q5.resume();
-    ok(await until(() => answers(Q5.get(c.id), "about this (open: a.md)") === 1, 5000), "a message that waited over a restart keeps what was open beside it", receipts3(Q5.get(c.id), "k5")); await until(() => !Q5.isRunning(c.id));
+    ok(await until(() => ran(Q5.get(c.id), "about this (open: a.md)") === 1, 8000), "a message that waited over a restart keeps what was open beside it", [receipts3(Q5.get(c.id), "k5"), Q5.get(c.id).after(0, 1e9).filter((e) => e.params.event?.type === "text_delta").slice(-2).map((e) => e.params.event.text)]); await until(() => !Q5.isRunning(c.id));
     // (guidance that the agent of a turn cut off by the host's stop hadn't taken up: it runs too, once, however often the
     //  host starts before it can)
     Q5.send(c.id, { id: "k6", text: "slow start" }); await until(() => Q5.isRunning(c.id) && Q5.send(c.id, { id: "k7", text: "also this", steer: true, context: "b.md" }) !== "queued", 1000);
@@ -993,7 +1003,11 @@ C.stopAll();
     if (how === "the host starts again") { Q.stopAll(); Q = R3(at, note); Q.resume(); } else Q.paused = null;
     await until(() => answers(Q.get(id), "and then (open: b.md)") === 1, 8000); await until(() => !Q.isRunning(id));
     const ends = log().filter((e) => ["turn_error", "turn_finished"].includes(e.params.event?.type)).map((e) => e.params.event.code ?? e.params.event.outcome), n = began();
-    ok(st === "delivered" && ends.join() === "host_stopped,error,completed,completed,completed,completed" && log().filter((e) => e.method === "chat.message" && /^on-/.test(e.params.id)).length === 1 && answers(Q.get(id), "on that (open: a.md)") === 1 && answers(Q.get(id), "and then (open: b.md)") === 1 && !log().some((e) => e.params.state === "dropped" && e.params.id !== "never-came"), `…its turn is cut off, and says so, and goes on; what waited runs, in its order and once, with what was open`, [st, ends, ["n2", "n3", "n4"].map((m) => receipts3(Q.get(id), m).join())]);
+    // (a turn of its own goes on first only where its agent isn't known to have had what the one cut off was for)
+    const goes = log().filter((e) => e.method === "chat.message" && /^on-/.test(e.params.id)).length;
+    // (and one that it had taken in as it was cut off is that turn's: it isn't given again)
+    const had = +receipts3(Q.get(id), "n2").includes("read");
+    ok(st === "delivered" && ends.join() === `host_stopped,error${",completed".repeat(3 - had + goes)}` && goes <= 1 && goes >= had && answers(Q.get(id), "on that (open: a.md)") === 1 - had && answers(Q.get(id), "and then (open: b.md)") === 1 && !log().some((e) => e.params.state === "dropped" && e.params.id !== "never-came"), `…its turn is cut off, and says so, and goes on; what waited runs, in its order and once, with what was open`, [st, ends, ["n2", "n3", "n4"].map((m) => receipts3(Q.get(id), m).join())]);
     Q.stopAll(); const Z = R3(at, note); Z.resume();
     ok(!Z.isRunning(id) && began() === n && !existsSync(join(at, id, "waiting.json")), "…and not again after another start", began()); Z.stopAll();
   });

@@ -8,13 +8,14 @@ import "../../web/own-home.mjs";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bootNow } from "../src/agents/given.ts";
 import { notSignedIn } from "../src/agents/turn.ts";
 import { Chats } from "../src/chats/chats.ts";
 import { check } from "./kit.mjs";
 
 const { ok, done } = check("update-orders");
 const MANY = Number(process.argv[2] ?? 1500), FIRST = Number(process.argv[3] ?? 0);
-const home = mkdtempSync(join(existsSync("/dev/shm") ? "/dev/shm" : tmpdir(), "sborders-")), tick = () => new Promise((r) => setImmediate(r));
+const home = mkdtempSync(join(existsSync("/dev/shm") ? "/dev/shm" : tmpdir(), "sborders-")), boot = bootNow(), tick = () => new Promise((r) => setImmediate(r));
 const clock = Date.now, HOUR = 3_600_000;
 let ahead = 0, reads = 0;
 // (reads: at that one from now, a deadline of an hour has just passed)
@@ -27,7 +28,7 @@ async function order(seed, told) {
   const rnd = (n) => { r = (Math.imul(r, 1664525) + 1013904223) >>> 0; return Math.floor((n * r) / 2 ** 32); };
   for (let i = 0; i < 5; i++) rnd(2);
   const agent = rnd(2) ? "claude" : "codex", steps = [], wrong = [], gone = new Set(), record = [], sent = new Map();
-  let dir = join(home, String(seed)), C, t = null, id, runs = 0, copies = 0, signedOut = false, missing = false, there = null, mute = false, since = 0, owed = -1;
+  let dir = join(home, String(seed)), C, t = null, id, runs = 0, copies = 0, signedOut = false, missing = false, there = null, mute = false, since = 0, owed = -1, blind = false;
   const events = () => C.get(id).after(0, 1e9);
   /** the messages a prompt gives: the person's in their own words (quoted, they're only recalled), another agent's quoted
    *  under a line that says whose it is */
@@ -38,6 +39,8 @@ async function order(seed, told) {
     // (its program, while it's missing: `there` ends the wait for it, well or not. A host that died waits for ever)
     const gate = () => new Promise((well, no) => (there = (why) => { there = null; if (why) no(new Error(why)); else well(); }));
     let coming = null;
+    // (what the agent has, by its own record: the host reads that as it starts)
+    if (C) Object.getPrototypeOf(C.driver(agent)).after = (m) => (blind ? null : record.slice(m.size));
     C = new Chats({
       dir, alone: true, log: () => {}, onEvent: () => {}, account: () => ({ id: "default", configDir: home }),
       claude: { cwd: home, bin: () => { throw new Error("no program here"); }, privateDir: home, mcp: () => "{}", system: "" },
@@ -46,10 +49,11 @@ async function order(seed, told) {
       prepare: () => (missing ? async (say) => { say({ type: "model_prep", state: "load", program: "it", step: "download", text: "Installing it" }); await (there ? coming : (coming = gate())); } : null),
     });
     const D = C.driver(agent);
+    Object.assign(D, { mark: () => ({ boot, size: record.length, at: Date.now() }), after: (m) => record.slice(m.size), settled: () => true });
     D.turn = (_chat, turn, prompt, emit, _account, _make, handing) => {
       let over, text;
       const mine = {
-        id: turn, done: new Promise((f) => (over = f)), ended: false, canSteer: () => false, steer: () => false,
+        id: turn, prompt, done: new Promise((f) => (over = f)), ended: false, canSteer: () => false, steer: () => false,
         interrupt() { this.end("interrupted"); },
         end(outcome) { if (this.ended) return; this.ended = true; emit({ type: "turn_finished", outcome }); over(outcome); },
         /** the program is there, and is about to be given it: false if it isn't to be */
@@ -73,6 +77,8 @@ async function order(seed, told) {
           for (const m of inIt(text)) { if (!again || !m.had) m.had++; if (m.file && !text.includes(`(shown: ${m.file})`)) wrong.push(`${m.id} given without its file`); }
           return true;
         },
+        /** …and is at work on it */
+        work() { if (this.take()) emit({ type: "text_delta", text: "on it" }); },
         finish() { if (this.take()) { emit({ type: "text_delta", text: "done" }); this.end("completed"); } },
         refuse() { if (this.give()) { emit(notSignedIn(agent, "default")); this.end("error"); } },
       };
@@ -106,10 +112,13 @@ async function order(seed, told) {
     },
     give() { if (!runsNow()) return false; t.give(); },
     take() { if (!runsNow()) return false; t.take(); },
+    work() { if (!runsNow() || signedOut && !t.took) return false; t.work(); },
     finish() { if (!runsNow()) return false; if (signedOut && !t.took) t.refuse(); else t.finish(); },
     out() { if (signedOut) return false; signedOut = true; },
     /** signed in, and nobody has said so yet */
     signed() { signedOut = false; },
+    /** its agent's record can't be read from now on */
+    blind() { blind = true; },
     async in() { if (!signedOut) return false; signedOut = false; await tick(); C.signedIn(agent); },
     /** its program is gone (an update of the computer's, say): the next turn has it installed, which takes till `there` */
     gone() { if (missing) return false; missing = true; },
@@ -123,12 +132,12 @@ async function order(seed, told) {
     /** (the old host's writes after it go to the old folder) */
     async kill(changed) { const next = join(home, `${seed}-${++copies}`); cpSync(dir, next, { recursive: true }); if (changed) for (const f of readdirSync(next, { recursive: true })) if (f.endsWith(".jsonl")) writeFileSync(join(next, f), changed(readFileSync(join(next, f), "utf8"))); dir = next; open(); },
   };
-  const names = ["person", "person", "away", "away", "answer", "answer", "ask", "back", "give", "give", "take", "finish", "finish", "out", "in", "gone", "there", "fails", "hours", "unlink", "update", "update", "update", "kill", "kill"];
+  const names = ["person", "person", "away", "away", "answer", "answer", "ask", "back", "give", "give", "take", "work", "finish", "finish", "out", "in", "gone", "there", "fails", "hours", "unlink", "update", "update", "update", "kill", "kill"];
   const step = async (name) => { const at = t; if ((await DO[name]()) === false) return; steps.push(name); if (rnd(4)) await tick(); if (t !== at && MANY === 1) steps.push("→turn"); };
   try {
     open();
     id = C.create(agent, "an order").id;
-    if (told) await told(DO, { tick, C: () => C, id, sent, now: () => t });
+    if (told) await told(DO, { tick, C: () => C, id, sent, gone, now: () => t });
     else await step("person");
     if (!told) for (let i = 6 + rnd(14); i > 0; i--) await step(names[rnd(names.length)]);
     // …then nothing more goes wrong: signed in, and every turn runs to its end
@@ -142,8 +151,14 @@ async function order(seed, told) {
     // (not where it wasn't signed in for a day, or the host
     //  died as it told it to go on: that's said)
     // (nor where all it was given is too old to be given again, or its host is taken out: the person is told that it may not have been read)
-    const over = owed === record.length && inIt(record.at(-1).said).every((m) => log.some((e) => e.params.not_again?.includes(m.id)));
-    if (owed === record.length && !over && !log.some((e) => /isn't given again by itself/.test(e.params.text ?? "") || /wasn't signed in here within a day/.test(e.params.event?.text ?? ""))) wrong.push("a turn that an update cut off, its agent at work on it, never went on");
+    // (nor where a second update cut off the turn in its place, and what that one had been given is too old: so said too)
+    const last1 = log.findLast((e) => e.method === "chat.message" && e.params.author === "host" && e.params.its);
+    const over = owed === record.length && !!last1?.params.its.every((x) => log.some((e) => e.params.not_again?.includes(x))) || owed === record.length && inIt(record.at(-1).said).every((m) => log.some((e) => e.params.not_again?.includes(m.id)));
+    // (nor where the host died as the turn in its place was given a message: nobody can tell whether its agent has that, and it's shown as cut off)
+    //  Also where one more turn came after that, and its agent had nothing: what it was for was taken back, or too old
+    const worked = log.findLastIndex((e) => e.params.event?.type === "text_delta");
+    const died = log.slice(worked + 1).some((f) => f.params.event?.type === "turn_finished" && f.params.event.ended?.by === "nobody" && !log.find((e) => e.params.turn_id === f.params.turn_id && e.params.messages)?.params.messages.every((x) => x.startsWith("on-")));
+    if (owed === record.length && !over && !died && !log.some((e) => /isn't given again by itself/.test(e.params.text ?? "") || /wasn't signed in here within a day/.test(e.params.event?.text ?? ""))) wrong.push("a turn that an update cut off, its agent at work on it, never went on");
     const notices = log.filter((e) => e.method === "chat.notice").map((e) => e.params), unsure = (m) => notices.some((n) => /may not have been|might not|couldn.t tell/.test(n.text) && (!m.host || n.wake || n.not_again?.includes(m.id) && n.text.includes(`@friend@${m.host} `)));
     const waits = new Set([...(C.queued.get(id) ?? []), ...(C.ungiven.get(id)?.msgs ?? [])].map((m) => m.id));
     // (a turn the host died in, not one it stopped itself, shows as cut off: the person sees that, and can go on)
@@ -191,6 +206,12 @@ if (MANY > 1) {
     async (DO, w) => { DO.person(); w.now().take(); DO.away(1); DO.gone(); await DO.update(); DO.hours(2); await DO.kill(); });
   await row("told to go on, it's cut off once more before it has said anything: it's told again", "given",
     async (DO, w) => { DO.person(); w.now().take(); await DO.update(); w.now().take(); await DO.update(); if (!w.C().isRunning(w.id)) throw new Error("it doesn't go on"); });
+  await row("…also where it isn't signed in then, and is later: it goes on, its question closed all along", "given,given",
+    async (DO, w) => {
+      DO.person(); DO.finish(); await w.tick(); DO.ask(); DO.answer(); w.now().take(); DO.out(); await DO.update(); DO.finish(); await w.tick();
+      const open = w.C().openQuestions(w.id).length; await DO.in();
+      if (open || !w.C().isRunning(w.id)) throw new Error(open ? "its question is open" : "it doesn't go on");
+    });
   for (const [words, how, end] of [["is too old by the time its agent would be given it", (DO) => DO.hours(2), "late"], ["comes from a host taken out by then", (DO) => DO.unlink(true), "unlinked"]]) {
     await row(`an update cuts a turn off, and all that waited behind it ${words}: the turn goes on`, `given,${end}`, async (DO, w) => { DO.person(); w.now().take(); DO.away(1); await DO.update(); how(DO); });
     await row("…also after a second update", `given,${end}`, async (DO, w) => { DO.person(); w.now().take(); DO.away(1); await DO.update(); how(DO); await DO.update(); });
@@ -209,7 +230,7 @@ if (MANY > 1) {
       if (w.C().withdraw(w.id, "m1") !== "withdrawn") throw new Error("not taken back"); Object.assign(w.sent.get("m1"), { back: true, before: 0 });
       if (!w.C().isRunning(w.id) && !w.C().ungiven.get(w.id)?.msgs.some((x) => x.id.startsWith("on-"))) throw new Error("it doesn't go on");
     });
-  await row("…or the host stops, and once more a day later, before it's signed in: the turn before goes on, and the message is too old", "given,a day old",
+  await row("…or the host stops, and once more a day later, before it's signed in: the turn before goes on, and the message is said to be too old", "given,late",
     async (DO, w) => { DO.person(); w.now().take(); await DO.update(DO.person); DO.out(); DO.finish(); await DO.update(); await DO.kill(); DO.hours(25); await DO.kill(); await DO.in(); if (!w.C().isRunning(w.id)) throw new Error("it doesn't go on"); });
   await row("another agent's message was on its way into a turn, and is noted as read, but not that it was delivered: no later start says that it may not have been read", "given",
     async (DO, w) => {
@@ -246,6 +267,81 @@ if (MANY > 1) {
   await row("…that message alone, noted so, and too old by the time it's signed in: it doesn't go, and that's said", "given,unsure", async (DO, w) => {
     DO.person(); lines(w); DO.finish(); await w.tick(); w.now().give(); await DO.update(() => {}); DO.out(); DO.finish(); await w.tick(); await DO.kill(older); DO.hours(2); await DO.in();
   });
+  // ---- a turn that an update cut off, and one with what came meanwhile in its place: if that one's agent never gets it, the
+  //      turn before goes on
+  const instead2 = async (DO, w, what) => { DO.person(); w.now().work(); await DO.update(what); };
+  /** the turn before goes on now, told so by the host */
+  const goes = (w) => { const said = w.C().get(w.id).after(0, 1e9).filter((e) => e.method === "chat.message" && e.params.author === "host").length; if (!w.C().isRunning(w.id) || said !== 1) throw new Error(`the turn before doesn't go on (told so ${said} times)`); };
+  const back = (w, id) => { const m = w.sent.get(id); if (w.C().withdraw(w.id, id) !== "withdrawn") throw new Error("not taken back"); Object.assign(m, { back: true, before: m.had }); };
+  await row("what came is too old just as its agent would be given it: the turn before goes on", "given,late", async (DO, w) => {
+    await instead2(DO, w, () => DO.away(1)); DO.hours(2); w.now().give(); await w.tick(); goes(w);
+  });
+  await row("…or is taken back while its agent's program is installed", "given,taken back", async (DO, w) => {
+    DO.person(); w.now().work(); DO.gone(); await DO.update(() => DO.person()); back(w, "m1"); await w.tick(); goes(w); await DO.there();
+  });
+  await row("…or was refused, not signed in, and is taken back", "given,taken back", async (DO, w) => {
+    await instead2(DO, w, () => DO.person()); DO.out(); DO.finish(); await w.tick(); back(w, "m1"); await w.tick(); goes(w); await DO.in();
+  });
+  await row("…or was refused, and is too old by the time it's signed in", "given,late", async (DO, w) => {
+    await instead2(DO, w, () => DO.away(1)); DO.out(); DO.finish(); await w.tick(); DO.hours(2); await DO.in(); goes(w);
+  });
+  await row("…or was refused, it's signed in while an update waits that doesn't come, and it's too old then", "given,late", async (DO, w) => {
+    await instead2(DO, w, () => DO.away(1)); DO.out(); DO.finish(); await w.tick(); w.C().paused = "upgrading"; await DO.in(); DO.hours(2); w.C().paused = null; w.C().resume(); await w.tick(); goes(w);
+  });
+  await row("…or still waited to be given at a second update, and is too old after that", "given,late", async (DO, w) => {
+    await instead2(DO, w, () => DO.away(1)); await DO.update(() => {}); DO.hours(2); w.now().give(); await w.tick(); goes(w);
+  });
+  await row("the agent is told to go on, with the answer it may not have had, and is at work on that at a second update: its question stays closed", "given,given,given", async (DO, w) => {
+    DO.person(); DO.ask(); DO.answer(); DO.finish(); await w.tick(); w.now().take(); await DO.update(() => {}); w.now().work(); await DO.update(() => DO.person()); w.now().finish(); await w.tick();
+    if (w.C().openQuestions(w.id).length) throw new Error("it's open");
+  });
+  /** m1 is sent once more while an update waits (and `then`) */
+  const again = (w, then) => { w.C().paused = "upgrading"; const m = w.sent.get("m1"); w.C().answer(w.id, "q1", { id: m.id, text: m.text }); then?.(); };
+  const givenUp = async (w) => { w.C().paused = null; w.C().resume(); await w.tick(); };
+  await row("an answer's turn goes on, refused; the answer is sent once more while an update waits: after that it's given once", "given,given", async (DO, w) => {
+    await refused(DO, w); await DO.update(() => again(w)); await DO.in(); const both = [w.now()?.prompt, ...(w.C().queued.get(w.id) ?? []).map((m) => m.text)].join(); if (both.split("words-1;").length !== 2) throw new Error("it isn't there once");
+  });
+  await row("…or it's taken back then, and the update doesn't come: it isn't given, and nothing goes on", "given,taken back", async (DO, w) => {
+    await refused(DO, w); again(w, () => back(w, "m1")); await givenUp(w); await DO.in(); if (w.C().isRunning(w.id) || w.C().ungiven.get(w.id)) throw new Error("it goes on, or waits to");
+  });
+  await row("…with an instruction beside it: only that goes", "given,taken back,given", async (DO, w) => {
+    await refused(DO, w, () => DO.person()); again(w, () => back(w, "m1")); await givenUp(w); await DO.in(); if (!w.C().isRunning(w.id)) throw new Error("it doesn't go on");
+  });
+  await row("…taken back at a host that didn't look at what a turn gives again: not given after its next start either", "given,taken back", async (DO, w) => {
+    await refused(DO, w); w.C().recheck = () => {}; again(w, () => back(w, "m1")); await DO.kill(); await DO.in();
+  });
+  await row("what an update cut off goes on, refused, and with the person's next message; an update cuts that off before its agent has it: it's given after that", "given,given", async (DO, w) => {
+    DO.person(); w.now().work(); await DO.update(() => {}); DO.out(); DO.finish(); await w.tick(); DO.signed(); DO.person(); await w.tick(); await DO.update(() => {});
+  });
+  await row("the host dies as it ends a turn for an update that has another go on, given and not known to be had, and its record can't be read: it doesn't go on, and that's said", "given", async (DO, w) => {
+    DO.blind(); DO.person(); w.now().work(); await DO.update(() => {}); w.now().give(); const C = w.C(); C.paused = "upgrading"; C.unhad = C.cutOff = () => {}; C.interruptAll(); await DO.kill();
+    if (w.C().isRunning(w.id) || !/isn't given again by itself/.test(JSON.stringify(w.C().get(w.id).after(0, 1e9)))) throw new Error("it goes on, or that isn't said");
+  });
+  await row("a message with the very id of the host's own word to go on: given as what it is, once", "given,given", async (DO, w) => {
+    DO.person(); w.now().work(); const m = { id: `on-${w.now().id}`, text: "words-x;", had: 0, run: 0, at: 0 }; await DO.update(() => { m.at = Date.now(); w.sent.set(m.id, m); w.C().send(w.id, { id: m.id, text: m.text }); }); w.now().finish(); await w.tick();
+  });
+  await row("…and a second update comes before its agent has it: it's given after that", "given,given", async (DO, w) => {
+    DO.person(); w.now().work(); const m = { id: `on-${w.now().id}`, text: "words-x;", had: 0, run: 0, at: 0 }; await DO.update(() => { m.at = Date.now(); w.sent.set(m.id, m); w.C().send(w.id, { id: m.id, text: m.text }); }); await DO.update(() => {});
+  });
+  await row("a message with an id that begins so, refused, tried again as the host dies: given once, as any other", "given", async (DO, w) => {
+    const m = { id: "on-call", text: "words-x;", had: 0, run: 0, at: Date.now() }; w.sent.set(m.id, m); DO.out(); w.C().send(w.id, { id: m.id, text: m.text }); DO.finish(); await w.tick(); DO.signed(); w.C().retry(w.id, w.C().ungiven.get(w.id).turn); await w.tick(); await DO.kill();
+  });
+  await row("another host's message waits 20 hours for an update, and 10 more for its agent's program: its day counts from that host's end", "given,given,given", async (DO, w) => {
+    DO.person(); w.now().work(); await DO.update(() => { const m = { id: "ap-9", text: "words-9;", had: 0, run: 1, host: "h0", at: Date.now(), until: Infinity }; w.sent.set(m.id, m); w.C().send(w.id, { id: m.id, text: m.text, from: "friend@h0", away: { host: "h0" } }); DO.hours(20); DO.gone(); DO.person(); });
+    DO.hours(10); await DO.there();
+  });
+  await row("another host's message and the person's in one turn, and the first is too old as they're given: the other is, and every receipt names its message", "given,late,given", async (DO, w) => {
+    await instead2(DO, w, () => { DO.away(1); DO.person(); }); DO.hours(2); w.now().give(); await w.tick();
+    if (w.C().get(w.id).after(0, 1e9).some((e) => e.method === "chat.receipt" && typeof e.params.id !== "string")) throw new Error("one names none");
+  });
+  await row("that a message may not have been read is said once, however often the host starts", "given,unsure", async (DO, w) => {
+    DO.person(); lines(w); DO.finish(); await w.tick(); w.now().give(); await DO.update(() => {}); DO.hours(2); w.now()?.give(); await w.tick(); await DO.kill(); await DO.kill();
+    const n = w.C().get(w.id).after(0, 1e9).filter((e) => e.method === "chat.notice" && e.params.not_again).length; if (n !== 1) throw new Error(`said ${n} times`);
+  });
+  await row("a message that waits as its host is taken out, and that can't be written then: the next start says so, once", "given,unlinked", async (DO, w) => {
+    DO.person(); lines(w); w.now().take(); w.gone.add("h0"); DO.mute(); DO.finish(); await w.tick(); await DO.kill(); await DO.kill();
+    const n = w.C().get(w.id).after(0, 1e9).filter((e) => e.method === "chat.notice" && /friend@h0/.test(e.params.text)).length; if (n !== 1) throw new Error(`said ${n} times`);
+  });
   await row("a message whose sender gave it an id that begins as the host's own do: cut off by an update, it's given with its words", "given", async (DO, w) => {
     const m = { id: "on-call", text: "words-x;", file: "x.pdf", had: 0, run: 0, at: Date.now() }; w.sent.set(m.id, m); w.C().send(w.id, { id: m.id, text: m.text, context: { path: m.file } }); w.now().give(); await DO.update(() => {});
   });
@@ -279,7 +375,7 @@ if (MANY > 1) {
     async (DO, w) => { DO.away(72); DO.out(); DO.finish(); await w.tick(); DO.hours(14); await DO.in(); await DO.update(); DO.hours(12); await w.tick(); if (w.now()?.give?.() !== undefined && w.sent.get("ap-0").had) throw new Error("given"); });
   for (const [words, how] of [["too old", (DO) => DO.hours(2)], ["from a host taken out", (DO) => DO.unlink(true)]]) await row(`an answer waits for its agent's program, and one behind it is dropped, ${words}: the answer is given`, words === "too old" ? "given,late" : "given,unlinked",
     async (DO, w) => { DO.ask(); DO.gone(); DO.answer(); await w.tick(); DO.away(1); await DO.update(() => how(DO)); });
-  await row("another host's message is refused, not signed in, and tried again as the host dies: given after that (the turn of the person's own words shows as cut off)", "given,cut off",
+  await row("another host's message is refused, not signed in, and tried again as the host dies: given after that", "given,given",
     async (DO, w) => { DO.away(); DO.out(); DO.finish(); await w.tick(); DO.person(); await DO.kill(); });
   await row("an answer cut off by an update, sent once more as that waits, and then taken back: not given, and its question is open", "given,taken back",
     async (DO, w) => {
@@ -304,5 +400,5 @@ try {
 console.log(JSON.stringify(ends));
 for (const o of bad.sort((a, b) => a.steps.length - b.steps.length).slice(0, process.env.SHOW ? Number(process.env.SHOW) : 5)) console.log(`${o.seed} ${o.agent}: ${o.wrong.join("; ")}\n    ${o.steps}`);
 ok(!bad.length, `${MANY} random orders: each message given once and whole, or never and it's said why`, `${bad.length} orders went wrong: ${bad.slice(0, 20).map((o) => o.seed).join(" ")}`);
-if (MANY > 1000) ok(["given", "taken back", "late", "unlinked", "unsure"].every((e) => ends[e] > 5), "…and every such end was among them", ends);
+if (MANY > 1000) ok(["given", "taken back", "late", "unlinked"].every((e) => ends[e] > 5), "…and every such end was among them", ends);
 done();
