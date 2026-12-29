@@ -186,7 +186,15 @@ counted from when the message reaches the other host. The day of one that had go
 running turn already counts from that host's stop, not from its sending. One that was given, but may not have been read
 before its turn was cut off, and can't be given again now, has an `unread` receipt with that reason, and a notice.
 
-**A turn whose agent's program isn't on the host yet** waits while it's installed (`model_prep` events say how far it
+**Nothing is installed because somebody wrote a message.** The first time a chat needs a program that isn't on the host,
+its turn ends with `model_prep {state: "failed", code: "not_installed", program, size, text}`, and its messages wait, as
+after an install that failed. It's downloaded once the person has said yes, its size before them: with `chat.retry` for
+that turn (`install: true` if another agent was chosen since), or by choosing the agent with `install: true` in
+`chat.create` or `chat.set`. The yes is for that program on that host, and is kept until it's installed. Another agent's
+message, a wake or a schedule never is one. Nor is a download that was begun before and broke off, nor
+`chat.retry` for a turn that wasn't signed in. A newer version of a program that the host installed before isn't asked about.
+
+**A turn whose agent's program isn't on the host yet**, and may be installed, waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the
 same messages, in their order, each with what was open beside the chat when it was sent, on the model and thinking
 level the turn started with. What was open, for a queued message too, and that choice are said by no event: they're in the
@@ -241,8 +249,8 @@ conversation. While the index is still being made it reads the conversations ins
 ## The verbs
 
 ```
-chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
-chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, cut?, stopped?], claudeModels}
+chat.create {agent: "claude"|"codex", title?, key?, install?} -> {conversation}   (the same key again: the one it made)
+chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, empty?, cut?, stopped?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
@@ -251,12 +259,15 @@ chat.questions {conversation}                               -> {questions}   (it
 chat.answer {conversation, question, id, text}              -> {state: as chat.send, or closed}
 chat.dismiss {conversation, question}                       -> {dismissed}
 chat.interrupt {conversation, turn?}                        -> {interrupted}   (turn: the one the person saw; a later one goes on)
-chat.retry {conversation, turn}                             -> {retried}         the last turn, whose agent's program couldn't be installed
+chat.retry {conversation, turn, install?}                   -> {retried}         the last turn, whose agent's program couldn't be installed
 chat.folder {folder}                                         -> {folder}
-chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} -> {conversation}
+chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?, install?} -> {conversation}
 chat.clear {conversation, stop?}                            -> {cleared}
 chat.remove {conversation}                                  -> {removed}
 ```
+
+`empty`: nothing is in the conversation though something was: each message was taken back before an agent had it. (One never
+written in has `last` 0.)
 
 `chat.clear` starts the conversation's agent afresh: its next turn begins a new session (Claude Code), a new thread
 (Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps
