@@ -188,6 +188,8 @@ try {
     await click('.sb-cs-group[data-chat="orchard"] .sb-cs-hit');
     const found = await when((l) => l.inView);
     await sleep(400);
+    // Open Search chats again before the reload, with the result still in sight.
+    await key("F", "KeyF", 70, 2 | 8);
     const at = await top(), hidden = await ev(`document.getElementById('threads').hidden`);
     await again();
     const now = await top(), after = await rec(), first = before?.at;
@@ -391,6 +393,8 @@ try {
     await search("kiwi");
     const two = await hit("split", 1);
     ok("ST-search-part", two.entry === "ts" && two.part === 2 && two.label === "2 of 2" && two.inView, "a message a steer split, its second part's result: that part", two);
+    const listed = () => ev(`!window.__sbFind.search().open && !!document.querySelector("#threads .thread.on")?.getClientRects().length`);
+    ok("ST-search-list", await listed(), "opening a message brings the chat list back");
     await search("beep");
     const meta = await ev(`[...document.querySelectorAll('.sb-cs-group[data-chat="beeps"] .sb-cs-meta')].map((x) => x.textContent)`);
     const last = await hit("beeps", 1);
@@ -403,6 +407,7 @@ try {
     const title = await ev(`document.querySelector('${row} mark')?.textContent`);
     const opened = await click(row) && await until(`new URL(location.href).searchParams.get('chat') === 'geometry'`);
     ok("ST-search-title", title === "Geometry lab" && opened && !(await look()).open, "a chat named before its first message is found by title and opens without a find bar", { title, opened });
+    ok("ST-title-list", await listed(), "opening a title brings the chat list back too");
     // (the board over the chat: a result leaves it, whichever kind, also one of the chat behind it)
     const board = async (words, chat) => {
       await ev(`(document.querySelector("#side-board").hidden = false, true)`);
@@ -548,6 +553,15 @@ try {
     await key("F", "KeyF", 70, 2 | 8);
     const narrow = await box();
     ok("ST-search-shown", seen(folded) && seen(away) && seen(narrow), "Ctrl+Shift+F with the section folded, the sidebar hidden, or in a narrow window: the search box shown, with the focus", { folded, away, narrow });
+  }
+  // ---- on a phone, opening a result puts the list back behind the chat
+  {
+    await open("turns", 390);
+    await search("kiwi");
+    const match = await hit("split", 1);
+    await click("#menu");
+    const back = await ev(`({ search: window.__sbFind.search().open, list: !!document.querySelector('#threads .thread.on')?.getClientRects().length, menu: document.body.classList.contains("nav-open") })`);
+    ok("ST-search-phone", match.inView && match.entry === "ts" && match.part === 2 && back.menu && back.list && !back.search, "opening the message on a phone: the match in sight, the chat list there when reopened", { match, back });
   }
   ok("ST-exceptions", exceptions.length === 0, "no exception on the page", exceptions);
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
