@@ -26,10 +26,12 @@ const WANT = {
   "Works with your other hosts": { is: /^Its agents share notes and the board with your other hosts/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget this host": { is: /^Forget this host$/ },
   "Sign-ins": { in: /^Sign-ins on lab box/ }, "Version and updates": { in: /^Version on lab box/ }, "Memory": { in: /Memory/ },
   "Agent and model": { in: /^Agent and model/ }, "Model settings": { in: /^Model settings/ }, "What it may do": { in: /^What it may do/ }, "What it may use": { in: /^What it may use/ },
+  "Open model and its API key": { in: /^Open model/ },
   "Rename this chat": { is: /^Chat name/ }, "Name and project": { in: /^Name and project/ }, "Project": { in: /^Project/ }, "Import an agent": { in: /^Import an agent/ },
   "Account": { is: /^Account…$/ }, "Sync and storage": { is: /^Sync and storage…$/ }, "Browsers and recovery": { is: /^Browsers and recovery…$/ }, "Sign out everywhere": { is: /^Sign out everywhere…$/ }, "Sign out": { is: /^Sign out$/ }, "Delete account": { is: /^Delete account…$/ },
   "Add a host": { in: /host/i }, "Usage and cost": { in: /Usage/ }, "Activity": { in: /Activity/ },
 };
+const KEYS = "Open model and its API key";
 const OF_CHAT = ["Agent and model", "Model settings", "What it may do", "What it may use", "Rename this chat", "Name and project", "Project"];
 
 let dist;
@@ -131,11 +133,16 @@ async function walk(W, HT) {
       const all = await entries(), names = all.map(([n]) => n), of = names.filter((n) => OF_CHAT.includes(n));
       ok(names.every((n) => WANT[n]), `SW-${where}-${W}: the test knows where each of the ${all.length} entries leads`, names.filter((n) => !WANT[n]));
       ok(!its4[where].length ? !of.length : its4[where].every((n) => of.includes(n)), `SW-${where}-${W}: ${!its4[where].length ? "no chat is shown, and nothing of one is offered" : "what the chat shown has"}`, of);
+      for (const [q, want] of [["API key", ["browser", "home", "bookmarks"].includes(where) ? KEYS : "Agent and model"], ["theme", "Appearance"]]) {
+        await P.ev(`(() => { const i = ${S}.querySelector(".set-find input"); i.value = ${J(q)}; i.dispatchEvent(new Event("input")); })()`);
+        const got = (await P.ev(LIST)).map(([n]) => n);
+        ok(got.includes(want), `SW-${where}-${W}: “${q}” finds ${want}`, got);
+      }
       if (where === "chat") {
         ok(all.length >= 18, `SW-${where}-${W}: all the entries there are`, names);
         ok(!names.includes("Browsers and recovery"), `SW-${where}-${W}: an account with no list of browsers: not offered`);
       }
-      for (const [n, w] of all) if (WANT[n] && (where === "chat" || OF_CHAT.includes(n)) && (!process.env.ONLY || n.includes(process.env.ONLY))) await go(where, n, w);
+      for (const [n, w] of all) if (WANT[n] && (where === "chat" || OF_CHAT.includes(n) || n === KEYS) && (!process.env.ONLY || n.includes(process.env.ONLY))) await go(where, n, w);
     }
     if (W < 600) for (const [n, w] of [["Account", "Your account's menu"], ["Rename this chat", "“harbor”, this chat"]]) await go("file", n, w);
     ok(!P.errors?.length, `SW-errors-${W}: no error in the page`, P.errors);

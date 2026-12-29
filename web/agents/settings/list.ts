@@ -16,6 +16,9 @@ export type Live = {
   /** the chat shown, if it's this browser's own; its id; what its agent may do or use, to open. None: null */
   thread: Thread | null; chat: string | null;
   mayUse: { host: boolean; open: () => void } | null;
+  /** the window an open model is chosen in, with its key: for the chat shown, else for a new one. null: its chat has one,
+   *  or is on a computer */
+  openModel: (() => void) | null;
   /** the account has a list of browsers and a recovery code now */
   recovery: boolean;
   /** brings the chat list and the account's menu in sight */
@@ -34,7 +37,7 @@ function accountAt(line: RegExp, side: () => void) {
 const lines = () => [...document.querySelectorAll<HTMLElement>(".sbacct-menu [role=menuitem]")];
 
 /** `here`: those in the Settings window itself, which go to their own place in it. */
-export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, menu, thread, chat: id, mayUse, recovery, side, addHost }: Live): Setting[] {
+export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, menu, thread, chat: id, mayUse, openModel, recovery, side, addHost }: Live): Setting[] {
   const l = [...here];
   // ---- the computers'
   for (const r of hosts) {
@@ -55,9 +58,9 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
   // ---- the chat's shown, a new one too
   const on = id === null ? null : hostAgents?.agentIn(id), its = on ? `“${on.title}”, this chat` : "This chat";
   if (id !== null) {
-    if (on) l.push({ name: "Agent and model", where: its, also: "thinking effort level claude codex open openrouter opus sonnet faster smarter cheaper", go: () => hostAgents!.settings(id) });
+    if (on) l.push({ name: "Agent and model", where: its, also: "thinking effort level claude codex open openrouter api key opus sonnet faster smarter cheaper", go: () => hostAgents!.settings(id) });
     const line = document.querySelector("#agent-opts .om-line");
-    if (!on && shown(line)) l.push({ name: "Model settings", where: its, also: "thinking temperature steps web search key privacy training context openrouter effort", go: () => line.click() });
+    if (!on && shown(line)) l.push({ name: "Model settings", where: its, also: "thinking temperature steps web search api key privacy training context openrouter effort", go: () => line.click() });
     if (mayUse?.host) l.push({ name: "What it may do", where: its, also: "permission permissions mode allow agent read change write files folders ask safe", go: mayUse.open });
     else if (mayUse) l.push({ name: "What it may use", where: its, also: "permission permissions allow agent read change write files folders places access memory board", go: mayUse.open });
     // (a line of the chat's own ⋯ menu: pressed there, for what it opens stands in the chat list)
@@ -74,6 +77,7 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
     if (!tags.length && listed && on) l.push({ name: "Name and project", where: its, also: "agent handle messages tags group", go: () => inMenu(/^Name and project/) });
     else if (!tags.length && listed) l.push({ name: "Project", where: its, also: "projects group", go: () => inMenu(/^Project/) });
   }
+  if (openModel) l.push({ name: "Open model and its API key", where: id === null ? "A new chat in this browser" : its, also: "openrouter keys token own endpoint provider llm add change enter", go: openModel });
   // ---- the account's, those its menu has now
   for (const [re, name, also] of [[/^Account/, "Account", "email address id name profile"], [/^Sync and storage/, "Sync and storage", "cloud space quota files offline"], [/^Browsers and recovery/, "Browsers and recovery", "recovery code devices encryption keys password lost"], [/^Sign out everywhere/, "Sign out everywhere", "log logout devices sessions security"], [/^Sign out$/, "Sign out", "log logout leave"], [/^Delete account/, "Delete account", "remove close erase"]] as const)
     if ((name !== "Browsers and recovery" || recovery) && lines().some((x) => re.test(x.textContent ?? ""))) l.push({ name, where: "Your account's menu", also, go: () => accountAt(re, side) });

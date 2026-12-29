@@ -438,8 +438,8 @@ mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
-$("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
-const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newHere())) void newHere(); };
+const newHere = (project?: string) => newInBrowser().then((made) => { if (made && project) startsIn(project); return made; });
 setNewHere(newHere);
 async function newInBrowser(): Promise<boolean> {
   if (!(await leaveFiles())) return false;

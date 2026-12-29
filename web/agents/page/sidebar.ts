@@ -168,8 +168,10 @@ function fold(key: string) {
 }
 /** A new chat in this browser, from its section's + or a project's (page.ts sets it: what ＋ New chat did before there were
  *  hosts). */
-let newHere = (_project?: string) => {};
-export function setNewHere(f: (project?: string) => void) { newHere = f; }
+let newHere = async (_project?: string) => false;
+export function setNewHere(f: typeof newHere) { newHere = f; }
+/** …and whether there is one now (the person may have stayed where they were). */
+export const newChatHere = () => newHere();
 /** Which button of the list this is: its chat's or its section's, and which of theirs. */
 // (a heading that says no part: this browser's, as the page's first paint has it)
 const buttonOf = (e: HTMLElement) => JSON.stringify([e.closest(".trow")?.querySelector<HTMLElement>(".thread")?.dataset.thread ?? e.dataset.asks ?? "", (e.closest(".thost") && (e.closest<HTMLElement>(".thost")!.dataset.key ?? "browser")) ?? "", e.classList[0] ?? ""]);

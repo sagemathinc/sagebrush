@@ -11,9 +11,11 @@ import { onTermLook, setTermLook, termLook } from "./host-term";
 import { openHostsDialog } from "./hosts";
 import { fileMode, overPlace } from "./home";
 import { myBrowsers } from "./my-files";
+import { changeOpenModel, hasOpenModel } from "./open-models";
 import { mayUse } from "./plus-menu";
 import { sideInSight } from "./side";
 import { state } from "./session";
+import { newChatHere } from "./sidebar";
 import { dictation, hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -40,7 +42,8 @@ export async function openSettings(returnTo: () => HTMLElement | null) {
     live: () => {
       // (at Home, on the board and on Bookmarks no chat is shown)
       const chat = fileMode || overPlace() ? null : state.current;
-      return { hosts: hostsHidden() ? [] : hostRecords(), hostAgents, hostPanel: hooks.hostPanel, menu: hooks.sideMenuItems, thread: state.threads.find((t) => t.id === chat) ?? null, chat, mayUse: chat === null ? null : mayUse(), recovery: !!myBrowsers(), side: sideInSight, addHost: openHostsDialog };
+      return { hosts: hostsHidden() ? [] : hostRecords(), hostAgents, hostPanel: hooks.hostPanel, menu: hooks.sideMenuItems, thread: state.threads.find((t) => t.id === chat) ?? null, chat, mayUse: chat === null ? null : mayUse(),
+        openModel: chat === null ? () => void newChatHere().then((made) => { if (made) void changeOpenModel(); }) : hostAgents?.has(chat) || hasOpenModel(chat) ? null : () => void changeOpenModel(), recovery: !!myBrowsers(), side: sideInSight, addHost: openHostsDialog };
     },
   }, returnTo);
 }
