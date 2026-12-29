@@ -97,6 +97,24 @@ ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week c
   ok(at("c").limited_until === s(now + 4 * D) * 1000, "a limit that nothing names stays till its reset", at("c"));
 }
 {
+  // a refusal that didn't say until when, or of what; then an answer of any kind that says when a window all used resets
+  const kinds = { "Claude Code's numbers": {}, "allowed": { status: "allowed" }, "a warning": { status: "allowed_warning" }, "Codex's": { status: "rejected", place: 1 } };
+  for (const type of ["five_hour", "seven_day"]) for (const [kind, k] of Object.entries(kinds)) {
+    const till = now + (type === "five_hour" ? 2 * H : 50 * H), says = (p, u) => { const { place, ...x } = k; p.report("a", { ...x, ...(place ? { place: type, status: u < 1 ? "allowed" : "rejected" } : {}), rateLimitType: type, utilization: u, resetsAt: s(till) }, now + 1000); }, m = (p) => p.members[0], at = now + 2000;
+    const right = (p) => usedOf(m(p), at).limited === s(till) * 1000 && !usedOf(m(p), at).unsaid && (m(p).limited_until === undefined || p.resetAt(m(p), at) === s(till) * 1000);
+    for (const [what, first] of [["", { status: "rejected" }], [", of that window", { status: "rejected", rateLimitType: type }]]) {
+      const p = new Pool(null, ["a"]); p.report("a", first, now); says(p, 1);
+      ok(right(p), `a limit guessed at${what}, then ${kind}: all of ${type} is used, and when it resets: till then, no guess`, [m(p), usedOf(m(p), at)]);
+    }
+    if (kind === "Claude Code's numbers") {
+      const p = new Pool(null, ["a"]); p.report("a", { status: "rejected" }, now); says(p, 0.9);
+      ok(usedOf(m(p), at).limited === now + 5 * H && usedOf(m(p), at).unsaid === true, `…not all of ${type} used: the guess stays`, m(p));
+      const q = new Pool(null, ["a"]); says(q, 1); q.report("a", { status: "rejected" }, now + 1500);
+      ok(right(q), "…and none is made beside one that's used up", m(q));
+    }
+  }
+}
+{
   // (each window by itself, as Codex says them (codex.ts): "place" is where the window came in its update)
   const D = 24 * H, five = "five_hour", week = "seven_day", month = "minutes_43200", f = (n) => join(home, `windows-${n}.json`);
   const say = (p, place, type, used, reset, t = now) => p.report("a", { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type ?? place, place, ...(type ? {} : { unsaid: true }), utilization: used, resetsAt: reset === null ? null : s(reset) }, t);

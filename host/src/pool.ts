@@ -209,6 +209,8 @@ export class Pool {
     /** (with the last window known to be refused goes what was guessed) */
     const allowed = (k: string) => { const was = !!limited[k]; free(k); if (was && Object.keys(limited).every((x) => x === "guess")) free("guess"); };
     const drop = (k: string) => { put(k); free(k); };
+    /** …its reset known, and all of it used: that says until when, whatever told it */
+    const usedUp = (k: string) => { const w = get(k); return !!w && w.utilization >= 1 && w.resets_at * 1000 > now; };
 
     const type = String(info.rateLimitType), place: string | undefined = isSlot(info.place) ? info.place : undefined;
     // (one model's week is beside the whole week, whose numbers it says nothing of)
@@ -232,8 +234,8 @@ export class Pool {
     if (info.status === "rejected") {
       // (as the program says it, to the second; what it doesn't say is a guess)
       const ahead = okAt && at * 1000 > now, k = model ?? name ?? (okAt ? "unknown" : "guess"), until = ahead ? at * 1000 : now + (okAt ? 60_000 : FIVE_HOURS_MS);
-      // (a guess is for want of anything said: none beside a limit whose reset was)
-      if (k === "guess" ? !Object.keys(limited).some((x) => !guessed.has(x) && limited[x] > now) : k !== "unknown" || until >= (limited[k] ?? 0)) {
+      // (a guess is for want of anything said: none beside a limit whose reset was, nor a window that's used up)
+      if (k === "guess" ? !Object.keys(limited).some((x) => !guessed.has(x) && limited[x] > now) && ![...SLOTS, ...Object.keys(others)].some(usedUp) : k !== "unknown" || until >= (limited[k] ?? 0)) {
         limited[k] = until;
         if (ahead) { guessed.delete(k); free("guess"); } else guessed.add(k);
       }
@@ -254,6 +256,8 @@ export class Pool {
       // (allowed, and how much is used not said: no longer used up)
       else if (u === undefined && old && old.utilization >= 1 && !limited[name]) put(name);
     }
+    // (so a guess goes as a window is known to be used up, till its reset, by any kind of answer: also what was guessed of it)
+    if (name && usedUp(name)) { free("guess"); if (guessed.has(name)) free(name); }
     if (info.status === "rejected" || (name && u !== undefined && (okAt || info.resetsAt == null))) m.seen = now;
     for (const k of Object.keys(others)) if (others[k].resets_at * 1000 <= now) delete others[k];
     for (const k of Object.keys(limited)) if (limited[k] <= now) free(k);
