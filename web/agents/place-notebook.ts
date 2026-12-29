@@ -28,7 +28,10 @@ let asks = 0;
 type Released = { ok: true } | { ok: false; why: string };
 
 export type PlaceNotebook = {
+  /** Settles when the notebook is shown, or being closed before that. */
   ready: Promise<void>;
+  /** Closed, or being closed: nothing typed in it now would be saved. */
+  shut(): boolean;
   doc: LocationDoc;
   /** Closing: saved first (at most a few seconds), what isn't written kept as a copy beside it; else it stays. */
   release(): Promise<Released>;
@@ -404,7 +407,9 @@ export function mountPlaceNotebook(o: {
     o.edited?.(dirty);
   }
 
-  const ready = (async () => {
+  let closed = () => {};
+  const ended = new Promise<void>((r) => { closed = r; });
+  const shown = (async () => {
     let text = await firstText;
     mod = await notebookModule();
     if (!alive) return;
@@ -661,11 +666,14 @@ export function mountPlaceNotebook(o: {
     // (the file changed while all this loaded)
     if (pending !== null) { const t = pending; pending = null; theirs(t); }
   })();
+  // (closed while its file is still being read, or isn't a notebook yet: whoever waits for it hears so)
+  const ready = Promise.race([shown, ended]);
   ready.catch((e) => { if (alive) { chrome.saved(""); chrome.warn(`Couldn't open it: ${String((e as Error)?.message ?? e)}`); } });
 
   const dispose = async () => {
     if (!alive) return;
     alive = false;
+    closed();
     ask?.close();
     watch.disconnect();
     removeEventListener("pagehide", leave);
@@ -692,10 +700,12 @@ export function mountPlaceNotebook(o: {
   };
   const me: PlaceNotebook = {
     ready,
+    shut: () => !alive || closing,
     doc,
     async release() {
       if (!alive) return { ok: true };
       closing = true;
+      closed();
       if (comp) {
         comp.flush();
         await Promise.race([Promise.resolve(comp.saved()).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);

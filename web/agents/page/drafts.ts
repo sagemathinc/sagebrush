@@ -7,7 +7,7 @@ import { follow, mend, readKept, writeKept } from "./kept-together";
 import { STORE, dictation, draftOf, editor, hostAgents, setDraftOf } from "./state";
 import { fitComposer } from "./composer-size";
 import { INDEX_KEY } from "../../workspace/agent-chat/thread-store";
-import { DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
+import { DRAFTS_AT_KEY, DRAFTS_KEY, HOST_CHAT_LISTS, HOST_EARLY, HOST_NEW, isHostChat, isNewHostChat, ownerNow } from "../../workspace/hostlink/sign-out";
 import { inserting } from "../../workspace/agent-chat/insert";
 
 // The composer's draft, by chat, in this browser (as CoCalc keeps one, #1615): kept as it is typed, back when its chat is
@@ -48,8 +48,20 @@ const kept = (id: string) => { mend(DRAFTS); const t = readDrafts()[id] ?? ""; h
 //  words (HOST_EARLY), which follow that draft once this page is closed; the draft itself once that one is gone.)
 /** the chats typed in since the last write: what a write is for */
 const fresh = new Set<string>();
-/** when each was typed last */
+/** when each was typed last, in this page; and as stored beside the drafts, for the pages after it */
 const when = new Map<string, number>();
+let timesRaw: string | null = null, timesRead: Record<string, unknown> = {};
+function times(): Record<string, unknown> {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(DRAFTS_AT_KEY); } catch {}
+  if (raw !== timesRaw) { timesRaw = raw; timesRead = {}; try { const v = JSON.parse(raw ?? "{}"); if (v && typeof v === "object" && !Array.isArray(v)) timesRead = v; } catch {} }
+  return timesRead;
+}
+/** Those of the chats that have words stored (`has`), with what was typed here since. */
+function keepTimes(has: (id: string) => boolean) {
+  const was = times(), now = Object.fromEntries([...new Set([...Object.keys(was), ...when.keys()])].filter(has).map((id) => [id, typedAt(id)]).filter(([, at]) => at));
+  if (JSON.stringify(now) !== JSON.stringify(was)) try { localStorage.setItem(DRAFTS_AT_KEY, JSON.stringify(now)); } catch {}
+}
 /** Closed pages' words that are in a chat's box here, and not yet stored as its draft: let go of once they are, or once
  *  the box was emptied (sent, taken out); never put in it a second time. */
 const taken = new Map<string, Early[]>();
@@ -239,6 +251,8 @@ function writeDrafts() {
       if (chatStore || stored?.has(id) || there(id)) { draftsPending.delete(id); taken.delete(id); homeless.delete(id); } else homeless.add(id);
     }
     doneApart();
+    const words = readEarly();
+    keepTimes((id) => !!d[id]?.trim() || words.some((e) => e.chat === id));
   } catch { for (const [id] of puts) if (!refused.has(id)) refused.set(id, "full"); }
 }
 /** Whether the change being told of is typing: a key's, or a few letters of an input method's. Not a paste, a drop, a cut, a
@@ -423,8 +437,8 @@ export function wordsKept(): (id: string) => boolean {
   const d = readDrafts(), l = new Set(readEarly().filter((e) => ours(e) && !(e.page === page && waits(e.chat))).map((e) => e.chat));
   return (id) => !!(draftsPending.get(id) ?? d[id])?.trim() || l.has(id);
 }
-/** When this page's person last typed in a chat (0: not here). */
-export const typedAt = (id: string) => when.get(id) ?? 0;
+/** When the person last typed in a chat, in this page, or what's kept there unsent (0: not known). */
+export const typedAt = (id: string): number => { const kept = times()[id]; return Math.max(when.get(id) ?? 0, typeof kept === "number" ? kept : 0); };
 /** The same for every other chat that's known here (`known`) and isn't the one being written in. */
 export function earlyDrafts(known: (id: string) => boolean) {
   for (const id of new Set(readEarly().filter(ours).map((e) => e.chat))) if (id !== draftOf && known(id)) void take(id);
