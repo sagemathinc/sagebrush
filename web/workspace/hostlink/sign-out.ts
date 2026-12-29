@@ -175,7 +175,8 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
   edit(BOARD_DRAFTS, (v) => { const its = v["new/host"] === host; return without(v, (k) => host === undefined || k.split("/")[0] === host || (its && k.startsWith("new/")) || (k === "last/host" && v[k] === host)); }, () => sessionStorage);
   edit(HOST_TERMS, (v) => (Array.isArray(v) && host !== undefined ? v.filter((x) => x?.host !== host) : []), () => sessionStorage);
   edit(NOTE_DRAFTS, (v) => without(v, (k) => host === undefined || k === `new ${host}` || k.startsWith(`${host}/`)), () => sessionStorage);
-  for (const k of [HOST_CHAT_PINS, HOST_ANSWERED]) edit(k, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id)));
+  // (what has answered says whose it is: also of a chat that's in no list any more)
+  for (const k of [HOST_CHAT_PINS, HOST_ANSWERED]) edit(k, (v) => without(v, (id) => host === undefined || ids.has(id) || chat(id) || v[id]?.[1] === host));
   edit(PANE_TAB, (v) => without(v, (id) => ids.has(id) || chat(id) || (host === undefined && (isNewHostChat(id) || isHostChat(id)))), () => sessionStorage);
   edit(READ_PLACES, (v) => (Array.isArray(v) ? v.filter((x) => typeof x?.[0] === "string" && !(ids.has(x[0]) || chat(x[0]) || (host === undefined && (isNewHostChat(x[0]) || isHostChat(x[0]))))) : []), () => sessionStorage);
   // (at a sign-out, by what the id is: one deleted on its host from elsewhere is in no list any more)

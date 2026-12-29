@@ -274,17 +274,18 @@ function overList(e: PointerEvent) {
 export function renderSidebar() {
   for (const f of hooks.sideRender) f();
   sayTitle();
-  const list = $("#threads");
+  const list = $("#threads"), hosts = hostAgents?.hosts() ?? [], told = (h: { state: string; listed: boolean }) => h.state === "on" && h.listed;
+  // (those with an answer the person hasn't seen, also of one that comes while the list isn't redrawn; a chat not made yet has none)
+  const news = answered([...hosts.flatMap((h) => h.chats.filter((c) => c.updated !== Infinity).map((c) => ({ id: c.id, host: h.id, said: told(h), running: c.running, byPerson: !!c.byPerson }))), ...state.threads.map((t) => ({ id: t.id, host: "", said: true, running: isRunning(t), byPerson: t.entries.findLast((e) => e.kind === "turn")?.outcome === "interrupted" }))],
+    new Set(hosts.filter(told).map((h) => h.id)), fileMode || document.hidden ? "" : state.current, () => $("#log").checkVisibility());
   // (a chat being renamed: the list isn't redrawn under the person's typing; the rename's own end redraws it)
   if (list.querySelector("input.trename")) return;
   if (sidebarPressed || dragged) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
-  const hosts = hostAgents?.hosts() ?? [], groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id, hosts); return [g.id, c?.here && c.chat]; }));
+  const groups = projectsNow(hosts), leads = new Map(groups.map((g) => { const c = coordinatorOf(g.id, hosts); return [g.id, c?.here && c.chat]; }));
   // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
   $("#new-project").hidden = !uiNext() || hosts.length > 0 || hostRecords().length > 0;
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
-  // (those with an answer the person hasn't seen; a chat not made yet has none)
-  const news = answered([...hosts.filter((h) => h.state === "on" && h.listed).flatMap((h) => h.chats.filter((c) => c.updated !== Infinity)), ...state.threads.map((t) => ({ id: t.id, running: isRunning(t) }))], fileMode || document.hidden ? "" : state.current);
   const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), [...news], shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" || k === "typed" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
