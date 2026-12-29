@@ -115,7 +115,7 @@ export function menuOf(btn: HTMLElement, menu: HTMLElement, signal?: AbortSignal
 
 /** In a narrow pane (a phone), Run stale, Auto and the language are in ⋯, at its top, and back in the bar in a wide one:
  *  the same controls, moved. `signal`: its observer ends with it. */
-export function narrowBar(T: NotebookBar, signal?: AbortSignal) {
+export function narrowBar(T: NotebookBar, toggleMore: (open?: boolean) => void, signal?: AbortSignal) {
   const row = (text: string, control: HTMLElement) => { const l = h("label", { className: "sbnb-row" }); l.append(h("span", { textContent: text }), control); return l; };
   const box = h("div", { className: "sbnb-narrow", hidden: true }), search = T.search.parentElement!;
   let narrow = false;
@@ -123,6 +123,10 @@ export function narrowBar(T: NotebookBar, signal?: AbortSignal) {
     const width = entry.contentRect.width, now = width < NARROW;
     if (!width || now === narrow) return;
     narrow = now;
+    // (⋯ open as its entries change: shut; the keyboard, if it was in it or on what goes into it, on its button)
+    const on = document.activeElement, had = !!on && (T.moreMenu.contains(on) || now && [T.runStale, T.autorun, T.mode].includes(on as any));
+    if (!T.moreMenu.hidden) toggleMore(false);
+    if (had) T.moreBtn.focus();
     box.hidden = !now;
     if (now) box.replaceChildren(T.runStale, row("Reruns", T.autorun), row("Language", T.mode), h("hr"));
     else { search.before(T.runStale, T.autorun); T.fileBtn.before(T.mode); }

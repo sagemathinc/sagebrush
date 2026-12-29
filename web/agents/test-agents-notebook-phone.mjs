@@ -65,6 +65,18 @@ await rig("agents-notebook-phone", async (K) => {
     ok(!/runstale|autorun|mode/.test(bar.in) && bar.rows <= 2 && menu.open && menu.fits && menu.has === "runstale,autorun,mode" && lang === "ok", `${width} wide${font ? `, in ${font}` : ""}: Run stale, Auto and the language are in ⋯, and the bar has at most two rows`, { bar, menu, lang });
   }
 
+  // ---- ⋯ open as the pane becomes wide or narrow: shut, with the keyboard on its button
+  {
+    await P.ev(`(document.querySelector("#wide-font").textContent = "", true)`);
+    const BTN = `document.querySelector('#artifacts .pane-host:not([hidden]) [data-nb="morebtn"]')`, got = [];
+    for (const [from, to] of [[390, 844], [844, 390]]) {
+      await K.size(from, 700, false); await sleep(300); await P.ev(`(${BTN}.click(), true)`); await sleep(100);
+      const open = await P.ev(`${BTN}.getAttribute("aria-expanded")`); await K.size(to, 700, false); await sleep(300);
+      got.push(open, await P.ev(`${BTN}.getAttribute("aria-expanded")`), await P.ev(`document.activeElement === ${BTN}`));
+    }
+    ok(got.join() === "true,false,true,true,false,true", "⋯ open as its pane becomes wide, or narrow: it's shut, with the keyboard on its button", got);
+  }
+
   // ---- its computer away and back: the notebook can only be read meanwhile, and its cells stay where they are
   await K.size(390, 780, true); await P.ev(`(document.activeElement?.blur(), true)`); await sleep(300);
   const NB = `document.querySelector("#artifacts .pane-host:not([hidden]) .sbnb")`, only = (is) => K.seen(`${NB}?.classList.contains("readonly") === ${is}`, 30_000);
