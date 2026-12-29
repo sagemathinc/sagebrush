@@ -672,6 +672,15 @@ async function lists() {
   const code1 = Y.recovery, kept1 = codeIn();
   await Y.newCode(y); await take();
   ok(kept1 === code1 && Y.recovery !== code1 && codeIn() === Y.recovery && !!new AccountLists(yl).last(word), "the public half of the account's recovery key is kept with its list, and the new one once the account has another", [kept1, codeIn()]);
+  // two whose looks have both ended before either is kept, in both orders
+  for (const newerFirst of [true, false]) {
+    const p = join(home, `two-${newerFirst}.json`), T2 = new AccountLists(p), at = (n) => T2.look(Y.of, word, { identity: y.id, byCode: true }, Y.chain.slice(0, n));
+    const [older, newer] = await Promise.all([at(1), at(2)]), before = [older.goesOn(), newer.goesOn()];
+    for (const x of newerFirst ? [newer, older] : [older, newer]) x.keep();
+    const l = JSON.parse(readFileSync(p, "utf8")).data.lists;
+    ok(before.join() === "true,true" && l.length === 1 && l[0].seq === 1 && !older.goesOn() && newer.goesOn(), `two lists of one account, both looked at, then the ${newerFirst ? "newer" : "older"} one kept first: the newer one is the only one there, and the older is gone by no more`, [before, l]);
+  }
+  { const d = JSON.parse(readFileSync(yl, "utf8")); delete d.data.lists[0].recovery; writeFileSync(yl, JSON.stringify(d)); ok(!!new AccountLists(yl).last(word), "a list kept without the recovery key still counts"); }
   // the same list, by one that isn't on it
   r = await refuse(m, [C.id], now, { ask: true });
   ok(r?.checked === false, "a list that holds, from a browser that isn't on it: it isn't gone by", r);

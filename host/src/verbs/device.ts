@@ -159,7 +159,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
     },
     handler: async (p, ctx) => {
       const me = by(ctx), own = d.sessions.accountOf(me);
-      const list = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.look(p.list.of, own.account, own, p.list.chain) : null, account = list?.now;
+      const looked = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.look(p.list.of, own.account, own, p.list.chain) : null, list = looked?.goesOn() ? looked : null, account = list?.now;
       return asVerbError(() => {
         const o = { account, last: d.lists.last(own?.account), guards: (k: string, of: string | undefined, me: string | undefined) => d.lists.guards(k, of, me, list && own && { account: own.account, now: list.now }) };
         // (what it comes to first: one that's asked only, or refused, leaves the last list as it is)

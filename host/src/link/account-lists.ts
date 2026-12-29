@@ -16,11 +16,12 @@ import { readState, writeState, type StateFormat } from "../state-file.ts";
 import { type AccountNamed } from "./vouch.ts";
 
 /** `account`: which one (sessions.ts accountOf); `seq` and `head`: its last entry; `now`: its browsers, by their identities;
- *  `recovery`: the public half of the account's recovery key as of that entry, which signs a reset of the account's keys. */
-type Taken = { account: string; generation: string; seq: number; head: string; recovery: string; now: string[] };
+ *  `recovery`: the public half of the account's recovery key as of that entry, which signs a reset of the account's keys
+ *  (none: not known, and no reset can be told to go on from this one). */
+type Taken = { account: string; generation: string; seq: number; head: string; recovery?: string; now: string[] };
 type ListsFile = { lists: Taken[] };
 const KEY = /^[A-Za-z0-9_-]{43}$/;
-const isTaken = (x: any): x is Taken => !!x && KEY.test(x.account) && KEY.test(x.generation) && Number.isSafeInteger(x.seq) && x.seq >= 0 && KEY.test(x.head) && KEY.test(x.recovery) && Array.isArray(x.now) && x.now.every((k: unknown) => typeof k === "string" && KEY.test(k));
+const isTaken = (x: any): x is Taken => !!x && KEY.test(x.account) && KEY.test(x.generation) && Number.isSafeInteger(x.seq) && x.seq >= 0 && KEY.test(x.head) && (x.recovery === undefined || KEY.test(x.recovery)) && Array.isArray(x.now) && x.now.every((k: unknown) => typeof k === "string" && KEY.test(k));
 export const LISTS: StateFormat<ListsFile> = {
   name: "account lists",
   version: 1,
@@ -52,8 +53,8 @@ export class AccountLists {
   }
   /** Look at the list `entries` of the account `of` (`account`: accountOf) from its browser `me` (`byCode`: let in by a code
    *  typed at the host, and never refused there): its browsers now, or null when it isn't one to go by. Nothing is
-   *  changed by that: `keep`, called before anything else may run, takes it as the last one. */
-  async look(of: AccountNamed, account: string, me: { identity: string; byCode: boolean }, entries: string[]): Promise<{ now: ReadonlySet<string>; keep(): void } | null> {
+   *  changed by that: `keep` takes it as the last one, if it goes on from the last one there is by then (`goesOn`). */
+  async look(of: AccountNamed, account: string, me: { identity: string; byCode: boolean }, entries: string[]): Promise<{ now: ReadonlySet<string>; goesOn(): boolean; keep(): void } | null> {
     let state: State;
     const had = () => this.f.lists.find((l) => l.account === account);
     if (!me.byCode && !had()) return null;
@@ -64,12 +65,12 @@ export class AccountLists {
     if (state.base !== 0 || state.generation !== of.generation || state.hashes[0] !== of.generation) return null;
     const now = [...state.devices.values()].filter((d) => d.removed === null).map((d) => b64u(d.sign));
     if (!now.includes(me.identity)) return null;
-    // (another may have been taken while this one was looked at)
-    const was = had();
-    if (was && (was.seq > state.seq || state.hashes[was.seq] !== was.head)) return null;
-    return { now: new Set(now), keep: () => {
-      if (was && was.seq >= state.seq) return;
-      const lists = [...this.f.lists.filter((l) => l !== was), { account, generation: state.generation, seq: state.seq, head: state.head, recovery: b64u(state.recovery.sign), now }].slice(-KEPT);
+    // (another may have been taken while this one was looked at, or since: this one is to go on from that one still)
+    const goesOn = () => { const l = had(); return !l || (l.seq <= state.seq && state.hashes[l.seq] === l.head); };
+    if (!goesOn()) return null;
+    return { now: new Set(now), goesOn, keep: () => {
+      if (!goesOn() || had()?.seq === state.seq) return;
+      const lists = [...this.f.lists.filter((l) => l.account !== account), { account, generation: state.generation, seq: state.seq, head: state.head, recovery: b64u(state.recovery.sign), now }].slice(-KEPT);
       writeState(this.path, LISTS, { lists });
       this.f = { lists };
     } };
