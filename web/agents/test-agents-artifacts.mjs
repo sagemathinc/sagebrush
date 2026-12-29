@@ -19,6 +19,10 @@ import {
   want, workerCount, workers, write,
 } from "./test-artifacts-kit.mjs";
 
+// (which file the pane says it shows: its tab, the tab's name, the address to copy; and the first cell or the text there)
+const where = () => ev(`(() => { const h = document.querySelector('${PANE}'), on = document.querySelector('#artifacts .tab.on'); return { tab: on?.dataset.tab, name: on?.textContent.trim(), address: h?.querySelector('.place-head .place-copy')?.title, text: h?.querySelector('.nb-root .cell textarea, textarea.code-edit')?.value }; })()`);
+const isAt = (w, path) => w.tab === path && w.name === path.split("/").pop() && w.address === "browser:" + path;
+
 await suite(async () => {
   // ======================================================================== a failed Connect names the page's program
   const failText = await failedConnect();
@@ -319,21 +323,19 @@ await suite(async () => {
       await until(`!!${cellJs(0)}.querySelector('.mdout img[src^="blob:"]')`, 10000).catch(() => {});
     }
     const blobSrc = await ev(`${cellJs(0)}.querySelector('.mdout img')?.getAttribute('src') ?? ''`);
-    // (renamed away, and another notebook made at its old path: the pane keeps the one it mounted, frozen; a paste
-    //  then saves nothing, in neither notebook's folder)
+    // (renamed, and another notebook made at its old path: the pane goes on with the one it mounted, under its new name; a
+    //  paste then goes to that one's folder, none to the other's)
     await call("workspace.rename", { from: path, to: "/notes/images-renamed.ipynb" });
     await call("workspace.create", { path, content: docFor(path, [{ type: "markdown", code: "Other" }], undefined, "b"), mode: "python" });
     const ref2 = await refOf(path, "b");
-    await until(`/moved or removed/.test(document.querySelector('#artifacts .pane-bar')?.textContent ?? '')`, 10000).catch(() => {});
+    await until(heads("/notes/images-renamed.ipynb"), 10000).catch(() => {});
     await paste();
     await sleep(1000);
-    const mine = await listOf(ref), theirs = await listOf(ref2);
-    ok(mine.length === 1 && theirs.length === 0, "renamed away and replaced at its path: a paste in the pane saves nothing, in neither notebook's folder", { mine, theirs });
+    const mine = await listOf(ref), theirs = await listOf(ref2), at = await where(), bar = await barText(), other = (await readCells(path))[0].code;
+    ok(isAt(at, "/notes/images-renamed.ipynb") && bar === "" && mine.length === 2 && theirs.length === 0 && other === "Other", "renamed, and another notebook put at its old path: the pane goes on under the new name, a paste goes to its own notebook's folder, the other notebook is unchanged", { at, bar, mine, theirs, other });
     // (the pane closed: the images it held are let go, their blob: URLs revoked)
     await ev(`(document.querySelector('#artifacts #close').click(), true)`);
     await sleep(1500);
-    // (a frozen notebook that couldn't keep its content as a copy offers Close without keeping: taken)
-    await ev(`(() => { const b = [...document.querySelectorAll('#artifacts button')].find((x) => x.textContent === 'Close without keeping'); b?.click(); return !!b; })()`);
     await until(`!document.querySelector('#artifacts .nb-artifact')`, 10000).catch(() => {});
     const fetched = await ev(`fetch(${JSON.stringify("")} + ${JSON.stringify(blobSrc)}).then(() => "fetched", () => "revoked")`);
     ok(/^blob:/.test(blobSrc) && fetched === "revoked", "the pane closed: the image's blob: URL is revoked", { blobSrc: blobSrc.slice(0, 5), fetched });
@@ -464,19 +466,21 @@ await suite(async () => {
     await converse();
   }
 
-  // ======================================================================== let go: moved, Trash, a reset fence, replaced
+  // ======================================================================== moved, Trash, a reset fence, replaced
   if (want("detach")) {
-    // Each: an edit in the pane, its save pending (the notebook's 500 ms), then the file moves on; that save must
-    // not land anywhere. (If the move took longer than the save's delay, the case is tried again.)
+    // Each: an edit in the pane, its save pending (the notebook's 500 ms), then the file goes. To Trash, or a reset: that
+    // save must not land anywhere. Moved, also with another file put at its old path: the pane goes with its own file, and
+    // the edit is in it there. (If the change took longer than the save's delay, the case is tried again.)
+    const now = { moved: (path) => path.replace(".ipynb", "-moved.ipynb"), replaced: (path) => path.replace(".ipynb", "-old.ipynb") };
     const cases = {
-      moved: async (path) => call("workspace.rename", { from: path, to: path.replace(".ipynb", "-moved.ipynb") }),
+      moved: async (path) => call("workspace.rename", { from: path, to: now.moved(path) }),
       trash: async (path) => call("workspace.remove", { path }),
       fence: async () => {
         const f = await record(FENCE);
         await putRecord({ ...(f ?? { id: FENCE, workspace: "test", phase: "ok", step: 1 }), generation: (f?.generation ?? 0) + 1 });
       },
       replaced: async (path) => {
-        await call("workspace.rename", { from: path, to: path.replace(".ipynb", "-old.ipynb") });
+        await call("workspace.rename", { from: path, to: now.replaced(path) });
         await call("workspace.create", { path, content: docFor(path, [{ code: "z = 'new one'" }], {}, "new"), mode: "python" });
       },
     };
@@ -492,7 +496,9 @@ await suite(async () => {
         const t0 = Date.now();
         await typeInto(0, "  # pending");
         await act(path);
-        await until(`/gone|refused/.test(document.querySelector('#artifacts .pane-bar')?.className ?? '') && !document.querySelector('#artifacts .pane-bar').hidden`, 5000).catch(() => {});
+        const to = now[name]?.(path);
+        if (to) await until(heads(to), 5000).catch(() => {});
+        else await until(`/gone|refused/.test(document.querySelector('#artifacts .pane-bar')?.className ?? '') && !document.querySelector('#artifacts .pane-bar').hidden`, 5000).catch(() => {});
         const took = Date.now() - t0;
         // (a reset is seen when the pending save is refused, so after its delay: its timing is no precondition)
         if (took > 350 && name !== "fence" && attempt < 3) {
@@ -504,12 +510,21 @@ await suite(async () => {
         await sleep(1500);
         const old = await record(ref);
         const bar = await barText();
-        const atPath = name === "replaced" ? (await readCells(path))[0].code : null;
         const kept = (await shown())[0];
-        ok(
-          !JSON.stringify(old?.cells ?? []).includes("# pending") && (atPath === null || atPath === "z = 'new one'") && /gone/.test(bar) && kept === "z = 0  # pending",
+        if (to) {
+          const at = await where(), there = (await readCells(to))[0].code, atPath = await readCells(path).then((c) => c[0].code, () => null);
+          await typeInto(0, " more");
+          await sleep(1500);
+          const more = (await readCells(to))[0].code, atPath2 = await readCells(path).then((c) => c[0].code, () => null), want = name === "replaced" ? "z = 'new one'" : null;
+          ok(
+            isAt(at, to) && bar === "" && kept === "z = 0  # pending" && there === kept && more === "z = 0  # pending more" && atPath === want && atPath2 === want,
+            `${name}: the pane goes with its file (tab and address say the new name, no bar), the pending edit and the next one are saved there, ${want ? "the other file now at the old path is unchanged" : "nothing is at the old path"}`,
+            { at, bar, kept, there, more, atPath, atPath2, took },
+          );
+        } else ok(
+          !JSON.stringify(old?.cells ?? []).includes("# pending") && /gone/.test(bar) && kept === "z = 0  # pending",
           `let go (${name}): the pending save landed nowhere, the pane says so, and the edit is still shown`,
-          { old: old?.cells?.map((c) => c.code), atPath, bar, kept, took },
+          { old: old?.cells?.map((c) => c.code), bar, kept, took },
         );
         if (name === "fence") {
           await putRecord(fence0 ?? { id: FENCE });
@@ -1121,7 +1136,8 @@ await suite(async () => {
 
   // ======================================================================== ART-C2: the mount, held at its module's load
   if (want("mount")) {
-    // (a) the file replaced while the mount waits: the pane lets go once it attaches, and nothing is written
+    // (a) moved while the mount waits, another file put at its path: once the notebook is shown, the pane says the name it
+    // has now, so nobody takes it for the one at the old path; what is typed goes to it, the other is unchanged
     await freshPage();
     const P = "/notes/mount-a.ipynb";
     await call("workspace.create", { path: P, content: docFor(P, [{ code: "m = 0" }]), mode: "python" });
@@ -1132,12 +1148,13 @@ await suite(async () => {
     await call("workspace.rename", { from: P, to: "/notes/mount-a-old.ipynb" });
     await call("workspace.create", { path: P, content: docFor(P, [{ code: "m = 'new'" }], {}, "new"), mode: "python" });
     await resume();
-    await until(`document.querySelectorAll('${PANE} .nb-root .cell').length > 0`, 30000);
-    await until(`/gone/.test(document.querySelector('#artifacts .pane-bar')?.className ?? '')`, 5000).catch(() => {});
+    // (its cells can be typed in from here: hidden until then)
+    await until(`document.querySelectorAll('${PANE} .nb-root .cell').length > 0 && !document.querySelector('${PANE} .nb-opening')`, 30000);
+    const at = await where();
     await typeInto(0, "  # late");
     await sleep(1500);
-    const old = (await record(refA)).cells[0].code, now = (await readCells(P))[0].code, bar = await barText();
-    ok(old === "m = 0" && now === "m = 'new'" && /gone/.test(bar), "a file replaced while its notebook was loading: the pane lets go when it attaches, and writes neither the old nor the new document", { old, now, bar });
+    const old = (await record(refA)).cells[0].code, there = (await readCells("/notes/mount-a-old.ipynb"))[0].code, now = (await readCells(P))[0].code, bar = await barText();
+    ok(isAt(at, "/notes/mount-a-old.ipynb") && at.text === "m = 0" && old === "m = 0  # late" && there === old && now === "m = 'new'" && bar === "", "a file moved and replaced while its notebook was loading: the tab and the address say its new name before it can be typed in, what is typed is saved there, the file at the old path is unchanged", { at, old, there, now, bar });
     // (b) closed while the mount waits: nothing of it is made, and its late load lets go
     await freshPage();
     const Q = "/notes/mount-b.ipynb";
@@ -1365,8 +1382,9 @@ await suite(async () => {
     ok(theirs && r2.content.text === "a = 2\n# more\n", "a change made elsewhere is shown in the pane, and typing goes on from it", { theirs, file: r2.content.text });
     await ev(`document.querySelector('#close').click()`);
     await until(`!document.body.classList.contains('has-artifact')`, 10000);
-    // (ART-C3 r3) another file put at the path, at the same revision: the pane shows the new one, and what is typed goes there,
-    // the old one as it was; and the agent is given another number for it than it had for the first (workspace/given.ts)
+    // (ART-C3 r3) renamed, and another file put at its path, at the same revision: the pane goes on with the one it had, under
+    // its new name, and what is typed goes there; the other, opened, is in a tab of its own, and typed in there; and the agent is
+    // given another number for it than it had for the first (workspace/given.ts)
     const R = "/notes/r.py";
     await call("workspace.create", { path: R, content: { text: "old\n" } });
     await artifactTurn(R);
@@ -1376,14 +1394,21 @@ await suite(async () => {
     const was = await stored(), revOld = (await call("workspace.read", { path: R })).rev;
     await call("workspace.rename", { from: R, to: "/notes/r-old.py" });
     await call("workspace.create", { path: R, content: { text: "new\n" } });
-    const seen = await until(`document.querySelector('${PANE} textarea.code-edit')?.value === "new\\n"`, 8000).then(() => true, () => false);
+    await until(heads("/notes/r-old.py"), 8000).catch(() => {});
+    const at = await where();
     const now = await stored(), revNew = (await call("workspace.read", { path: R })).rev;
-    await ev(`(() => { const t = document.querySelector('${PANE} textarea.code-edit'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`);
-    await send("Input.insertText", { text: "# mine\n" });
-    await sleep(1500);
-    const atR = (await call("workspace.read", { path: R })).content.text;
-    const old = (await call("workspace.read", { path: "/notes/r-old.py" })).content.text;
-    ok(was.rev === now.rev && was.fid !== now.fid && seen && atR === "new\n# mine\n" && old === "old\n", "another file at the path, at the same revision: shown, and typed in; the one renamed is as it was", { was, now, seen, atR, old });
+    const add = async (text) => { await ev(`(() => { const t = document.querySelector('${PANE} textarea.code-edit'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); })()`); await send("Input.insertText", { text }); await sleep(1500); };
+    const both = async () => ({ atR: (await call("workspace.read", { path: R })).content.text, old: (await call("workspace.read", { path: "/notes/r-old.py" })).content.text });
+    await add("# mine\n");
+    const one = await both();
+    ok(was.rev === now.rev && was.fid !== now.fid && isAt(at, "/notes/r-old.py") && at.text === "old\n" && one.old === "old\n# mine\n" && one.atR === "new\n", "renamed, and another file put at its path, at the same revision: the pane goes on with its own under the new name, typed in there; the other is unchanged", { was, now, at, one });
+    await artifactTurn(R);
+    await until(heads(R), 8000).catch(() => {});
+    await editHere();
+    const at2 = await where(), tabs = await ev(`[...document.querySelectorAll('#artifacts .tab')].map((t) => t.dataset.tab)`);
+    await add("# theirs\n");
+    const two = await both();
+    ok(isAt(at2, R) && at2.text === "new\n" && tabs.includes("/notes/r-old.py") && two.atR === "new\n# theirs\n" && two.old === one.old, "…the other, opened, is in a tab of its own, and typed in there", { at2, tabs, two });
     ok(revOld !== revNew, "…and the agent is given another number for it", { revOld, revNew });
     await ev(`document.querySelector('#close').click()`);
     await until(`!document.body.classList.contains('has-artifact')`, 12000).catch(() => {});
