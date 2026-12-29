@@ -175,6 +175,15 @@ try {
   await P.send("Page.bringToFront"); await choose(P, "python");
   await until(R, `${lang}.value === "python"`, 8000); langs.push(await says(R));
   ok("NP-language-tabs", JS(langs) === '["python","python","sage","python"]', "the language changed in another tab: this one's toolbar says the new one", langs);
+  // (a version looked at says its own, whatever the notebook's becomes meanwhile)
+  await looked(); const count = async () => +(/ of (\d+) /.exec(await info(P))?.[1] ?? 0), had = await count(), seen = [];
+  for (let i = 0; i < 9 && (await says(P)) !== "sage"; i++) { await press(P, button("Older version")); await sleep(100); }
+  seen.push(await says(P)); // (Sage's, from a moment ago)
+  await press(P, button("Older version")); seen.push(await says(P)); // (Python's, from before that)
+  await choose(R, "sage");
+  const grew = await until(P, `+(/ of (\\d+) /.exec(${TT}.querySelector(".hnb-ttinfo").textContent)?.[1] ?? 0) > ${had}`, 8000); seen.push(await says(P));
+  await press(P, button("Close TimeTravel")); seen.push(await says(P));
+  ok("NP-language-looked", grew && JS(seen) === '["sage","python","python","sage"]', "TimeTravel: the toolbar says the language of the version shown, not one that another tab chooses meanwhile; closed, the notebook's", seen);
   await R.close?.();
   ok("NP-errors", !P.errors.length, "no error in the page", P.errors);
 } finally { await B.close(); server?.kill(); }

@@ -50,7 +50,8 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
       drawn = v.time; doc = null;
       const put = (d: any) => {
         doc = d;
-        viewEl.dataset.mode = d.mode; // (its language then: notebook-chrome.ts names it on paper)
+        viewEl.dataset.mode = d.mode; // (its language then: notebook-chrome.ts names it on paper, and in its menu)
+        o.language(d.mode);
         view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: d.mode, assetBase: o.assetBase, remotePictures: "click", images: o.images?.() ?? undefined });
         view.load(d);
       };
@@ -95,6 +96,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
     p?.close();
     view?.destroy?.();
     p = view = doc = null;
+    delete viewEl.dataset.mode;
     at = drawn = why = "";
   }
   async function back() {
@@ -123,6 +125,7 @@ export function pastPanel(o: { art: HTMLElement; assetBase: string; comp(): any;
     sec.hidden = !on;
     o.art.hidden = on;
     o.toggled(on);
+    if (!on && o.comp()) o.language(o.comp().mode);
     if (on) { draw(); void open(); } else { away(); o.comp()?.resize?.(); }
   }
   return { el: sec, get shown() { return !sec.hidden; }, show, close: away };
