@@ -694,6 +694,24 @@ const CASES = {
     await b.sync(), await b.ws.remove("/z"), await b.sync(), await a.sync();
     return state({ x: "three" });
   },
+  // (what became of files on b, undone there again after a's sync had taken them off its list and was cut off: each one of
+  //  those, `now` with its contents fetched just then, others or all of them not)
+  ...Object.fromEntries(Object.entries({
+    "is deleted": [(b, d) => b.ws.remove("/" + d), async (b) => { for (const e of [...b.ws.trash()]) await b.ws.restore(e.path); }],
+    "is moved": [(b, d) => b.ws.rename("/" + d, "/to"), (b, d) => b.ws.rename("/to", "/" + d)],
+  }).flatMap(([how, [away, back]]) => [["x", ["x"]], ["f", ["f/x", "f/y", "f/z"]]].flatMap(([d, l]) => [...l.map((_, i) => i + 1), 0].flatMap((n) => [true, false].map((listOnly) =>
+    [`${l.length > 1 ? "a folder" : "a file"} ${how} there, and back once a sync that takes it off here is cut off at ${n || "none"} of ${l.length}, fetched just then${listOnly ? "" : ", what is new being fetched whole"}: it stays`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly }), want = Object.fromEntries(l.map((p) => [p, "text of " + p]));
+      for (const p of l) await b.make(p, want[p]);
+      await b.sync(), await a.sync();
+      for (const p of l) if (!a.ws.entries.get("/" + p).remote) await a.letGo(p);
+      await away(b, d), await b.sync();
+      const taken = await a.cutOff(n, (p) => want[p]);
+      if (n === 1 && !taken) return "nothing was taken off";
+      await back(b, d), await b.sync();
+      await a.sync(), await b.sync(), await a.sync();
+      return state(want, [a, b]);
+    }]))))),
   "a sync begins again, one file listed anew already, and another is deleted meanwhile": async ({ a, b, state }) => {
     for (const p of ["x", "y", "z"]) await a.make(p, p);
     await a.sync(), await b.sync(), await b.letGo("x"), await b.letGo("y");
@@ -1385,6 +1403,21 @@ async function one(M, f) {
       const cut = await Promise.race([b.vs.sync(), new Promise((r) => { files[name] = async (...args) => { files[name] = was; if (after) await was.apply(files, args); r("cut"); return new Promise(() => {}); }; })]);
       if (cut !== "cut") throw new Error(`no ${name}: ${JSON.stringify(cut)}`);
       b.again();
+    };
+    // (…closed as soon as its first sync has taken `n` files off here, or folders, each fetched as that begins, `text` of them;
+    //  0: none is fetched, and it is closed after the first. How many were taken off)
+    b.cutOff = async (n, text) => {
+      const names = ["remove", "removeFolder"].filter((m) => files[m]), was = names.map((m) => files[m]);
+      let k = 0;
+      await Promise.race([b.vs.sync(), new Promise((r) => { for (const [i, m] of names.entries()) files[m] = async (...args) => {
+        if (n) for (const e of [...ws.entries.values()]) if (e.remote && (e.path === "/" + args[0] || e.path.startsWith("/" + args[0] + "/"))) ws.install(e.ident, e.cloud, enc.encode(text(e.path.slice(1))));
+        const is = await was[i].apply(files, args);
+        if (is && ++k >= n) { r(); return new Promise(() => {}); }
+        return is;
+      }; })]);
+      for (const [i, m] of names.entries()) files[m] = was[i];
+      b.again();
+      return k;
     };
     return b;
   };
