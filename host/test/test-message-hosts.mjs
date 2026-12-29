@@ -97,6 +97,22 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   W.end();
 }
 
+// ================= one for a group (the message board's): only to an agent there that is in it
+{
+  const W = await two(), a = W.agent(0, 0, ["landing", "qa"]), b = W.agent(1, 0, ["qa"]), c = W.agent(1, 1, ["landing", "qa"]), [A, B] = W.hosts;
+  const post = (to, n) => A.M.sendOne(a, to, `post ${n}`, { id: `bp-${n}`, words: `post ${n}`, tag: "landing" });
+  const no = await post("a-1-0@big-server", 1), yes = await post("a-1-1@big-server", 2);
+  ok(no.is === "no" && /isn't in the group/.test(no.say) && !B.chats.texts(b).length && yes.is === "sent" && B.chats.texts(c).join() === "post 2", "one that shares only another group isn't sent it, one in the group is", [no, yes]);
+  ok(W.messages(0).at(-1).params.tags.length === 1, "…and its host is told of that group alone, so that it holds to it too", W.messages(0).at(-1).params.tags);
+  // (it leaves the group while the message waits here: that's known only once its host is asked again)
+  W.off(0, 1); const p3 = await post("a-1-1@big-server", 3); B.M.setAgent(c, { tags: ["qa"] });
+  W.t += 3_600_000; await W.on(0, 1); await until(() => !held(A));
+  ok(p3.is === "sent" || p3.is === "held", "while that host is off: kept for it", p3);
+  ok(B.chats.texts(c).join() === "post 2" && A.chats.notices(a).some((x) => /in group landing/.test(x)), "it left the group before that came: it isn't given it, and its author is told", [B.chats.texts(c), A.chats.notices(a)]);
+  ok((await W.send(0, a, "a-1-0@big-server", "a letter")) === "Delivered to @a-1-0@big-server.", "a letter to one it shares any group with goes as before");
+  W.end();
+}
+
 // ================= the same text again
 {
   const W = await two(), a = W.agent(0, 0), b = W.agent(1, 0, ["t"], true), [A, B] = W.hosts, to = "a-1-0@big-server";

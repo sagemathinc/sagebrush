@@ -4,8 +4,11 @@
 //   OLD=<another version's host/src/messages/messages.ts> bun host/test/test-messages-back.mjs   (with that one itself)
 // ci: checks.1 order=64 runner=bun
 import "../../web/own-home.mjs";
+import { createHmac } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { openPerson } from "../src/board/person.ts";
+import { openTell } from "../src/board/tell.ts";
 import { openMessages } from "../src/messages/messages.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -126,5 +129,68 @@ const start = (dir) => { mkdirSync(join(home, dir)); return join(home, dir); };
   const plain = start("d"); put(plain, { v: 1, data: { agents: { [id("a")]: { handle: "alpha", tags: [P] } }, paused: false, held: [], retired: ["old-one"] } });
   h = open(plain, chats); ok(!existsSync(join(plain, "names.json")) || fileOf(plain, "names.json").data.retired.length === 1, "a released host's file as it comes");
   ok(/another agent's/.test(h.set("a", { handle: "old-one" })), "…its names given up are everybody's"); h.stop();
+}
+{ // ================= two of one name, as a released host leaves them: a handoff in a group is for the one in it
+  const dir = start("h"), chats = new Set(["a", "b", "c"].map(id));
+  let h = open(dir, chats); h.set("a", { handle: "tests", tags: [P] }); h.set("b", { handle: "tests", tags: [Q] }); h.set("c", { handle: "docs", tags: [P] }); h.stop();
+  back(dir, chats, { tags: { c: [P, Q] } });
+  h = open(dir, chats);
+  const to = (scope) => h.M.handOffTo(id("c"), "tests", scope), sent = await h.M.send(id("c"), "tests", "hello");
+  ok(/two agents you share a tag with are called @tests/.test(sent) && to("host") === undefined && to(`group:${P}`) === id("a") && to(`group:${Q}`) === id("b") && to("group:three") === undefined, "a handoff is for the one of that name in its group, and for neither where that isn't said", [sent, to("host"), to(`group:${P}`), to(`group:${Q}`)]);
+  h.stop();
+}
+{ // ================= a message for a group (the board's), held while the person pauses messages
+  const dir = start("i"), chats = new Set(["a", "b", "c"].map(id));
+  let h = open(dir, chats); h.set("a", { handle: "docs", tags: [P, Q] }); h.set("b", { handle: "tests", tags: [P, Q] }); h.set("c", { handle: "relay", tags: [Q] });
+  const post = (to, n) => h.M.sendOne(id("a"), to, `words ${n}`, { id: `bp-${n}`, words: `words ${n}`, tag: P });
+  ok((await post("relay", 1)).is === "no", "to one that isn't in the group: not sent");
+  h.M.setPaused(true);
+  ok((await post("tests", 2)).is === "held", "to one that is, while messages are paused: held");
+  h.set("b", { tags: [Q] }); h.stop(); h = open(dir, chats);
+  const r = h.M.setPaused(false);
+  ok(r.delivered === 0 && r.discarded === 1, "it left the group meanwhile, and still shares another with the author: it isn't given it, also after a start", r);
+  h.stop();
+}
+{ // ================= the person's posts on the board: one for an agent, and a released host reads all of them
+  const dir = start("j"), macKey = new Uint8Array(32).fill(3), by = { device: "phone" }, file = () => fileOf(dir, "person.json").data;
+  const o = { dir, seqFile: join(dir, "seq.json"), macKey, host: "h1", place: "here", now: () => 1000 }, up = () => openPerson(o);
+  const at = (m) => (m ? [m.at, m.device] : null);
+  /** the code over the set as the released host makes it: it knows nothing of whom a post is for but the names */
+  const mac = (f) => createHmac("sha256", Buffer.from(macKey)).update(JSON.stringify(["board posts by the person, v1", f.host, f.place, f.moved ?? 0, f.seq, f.posts.map((p) => [p.id, p.thread, p.title, p.scope, p.to, p.n, p.at, p.device, p.text, p.until ?? null, p.version, at(p.changed), p.ended ? [...at(p.ended), p.ended.how] : null, p.doubt === true])])).digest("hex");
+  const oldPerson = process.env.OLD ? (await import(new URL("../board/person.ts", `file://${process.env.OLD}`))).openPerson : null;
+  /** the released host starts, and the person changes a post there */
+  const older = (id, what) => {
+    if (oldPerson) { const x = oldPerson(o); if (x.all().some((p) => p.doubt)) throw new Error(`in doubt: ${x.trouble()}`); if (id && !x.change(id, what, by).ok) throw new Error("not changed"); return; }
+    const f = file(); if (f.mac !== mac(f)) throw new Error("in doubt: the file with your posts was changed outside this host");
+    if (!id) return;
+    const next = { ...f, seq: f.seq + 1, posts: f.posts.map((p) => (p.id === id ? { ...p, ...what, version: p.version + 1, changed: { at: 1000, device: "phone" } } : p)) };
+    put(dir, { v: 1, data: { ...next, mac: mac(next) } }, "person.json"); put(dir, { v: 1, data: next.seq }, "seq.json");
+  };
+  const add = (x, more) => x.add({ thread: "t0123456789", title: "T", scope: "host", to: [], n: 1, text: "words", ...more }, by).post;
+  let x = up(); const all = add(x), one = add(x, { to: ["tests"], for: [id("a")], n: 2 }), other = add(x, { to: ["docs"], for: [id("b")], n: 3 });
+  let why = ""; try { older(); } catch (e) { why = e.message; }
+  ok(why === "", "with a post for one agent there, the released host reads the person's posts as theirs", why);
+  older(all.id, { text: "other words" });
+  x = up();
+  ok(!x.trouble() && x.holds(x.get(all.id)) && x.get(all.id).text === "other words" && x.get(one.id).for?.join() === id("a") && x.get(other.id).for?.join() === id("b"), "…changes another there, and up again each is for whom it was", [x.trouble(), x.all()]);
+  older(one.id, { to: ["relay"] });
+  x = up();
+  ok(!x.holds(x.get(one.id)) && !x.get(one.id).for && x.holds(x.get(all.id)) && x.get(other.id).for?.join() === id("b"), "one given to another there is for nobody till the person keeps it, and the others stand", [x.trouble(), x.get(one.id)]);
+  ok(x.keep(one.id, by, false, [id("c")]).ok && up().get(one.id).for?.join() === id("c") && !up().trouble(), "…then for whom that name is now", up().get(one.id));
+  const f = file(), was = JSON.stringify({ v: 1, data: f });
+  put(dir, { v: 1, data: { ...f, posts: f.posts.map((p) => (p.id === other.id ? { ...p, for: [id("d")] } : p)) } }, "person.json");
+  x = up();
+  ok(!x.holds(x.get(other.id)) && !x.get(other.id).for && x.holds(x.get(all.id)), "whom it's for changed on the disk: it's for nobody", x.get(other.id));
+  // (its code from another post is no better)
+  put(dir, { v: 1, data: { ...f, posts: f.posts.map((p) => (p.id === other.id ? { ...p, for: [id("c")], forMac: f.posts.find((y) => y.id === one.id).forMac } : p)) } }, "person.json");
+  ok(!up().holds(up().get(other.id)), "…nor with another post's code");
+  writeFileSync(join(dir, "person.json"), was); ok(!up().trouble(), "…and as it was, it stands");
+}
+{ // ================= whom a post in a group's thread is told to
+  const sent = [], messages = { sendOne: async (_c, name, _t, as) => { sent.push([name, as.tag]); return { is: "sent", say: "" }; }, meant: () => undefined, meantAway: (_c, h, tag) => (h === "tests" && (tag === undefined || tag === Q) ? "tests@big" : undefined), handleOf: () => "docs", agentsNamed: () => [], waits: () => undefined, brought: () => undefined, namesOf: () => [], directory: () => [] };
+  const T = openTell({ dir: start("k"), board: () => ({ touched() {} }), messages: () => messages, scopesOf: () => new Set(), known: () => true, became: () => null, place: "lite", id: FAR });
+  const p = (n) => ({ id: `p000000000${n}`, n: 1, at: 1, by: { conversation: id("a"), handle: "docs" }, kind: "note", text: "@tests please look" }), t = (scope, x) => ({ id: "t0123456789", title: "T", scope, posts: [x] });
+  const say = await T.post(t(`group:${P}`, p(1)), p(1), id("a")); await T.post(t(`group:${Q}`, p(2)), p(2), id("a")); await T.post(t("host", p(3)), p(3), id("a")); await T.post(t(`group:${P}`, p(4)), p(4), id("a"), ["tests@big"]);
+  ok(/No agent you can write to is called @tests/.test(say) && JSON.stringify(sent) === JSON.stringify([["tests@big", Q], ["tests@big", undefined], ["tests@big", P]]), "one on another host is meant only where it's in the thread's group, and the message says the group", [say, sent]);
 }
 done();

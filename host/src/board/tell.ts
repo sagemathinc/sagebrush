@@ -91,19 +91,20 @@ export function openTell(o: {
   /** What it's told: where the post stands, then its words. */
   const words = (t: Thread, p: Post, here: boolean, named: boolean) => `[On the message board, thread ${t.id} ${JSON.stringify(t.title)}: this post, ${p.id}, ${named ? "names you" : "is for you"}.${here ? " Reply there (board_reply) with what the others should read too, or to its author alone (send_message)." : " That board is on its author's host: answer its author (send_message)."}]\n\n${p.text}`;
 
+  const groupOf = (scope: string) => (scope.startsWith("group:") ? scope.slice(6) : undefined);
   /** The agent a name means to this one; or why it can't be told. (undefined why: nobody has that name) */
   function whom(chat: string, name: string, scope: string): { to: string; name: string } | { why?: string } {
     const m = o.messages()!, [handle, host] = here(name).split("@");
     const c = host ? undefined : m.meant(chat, handle);
     if (c) return o.scopesOf(c).has(scope) ? { to: c, name: handle } : { why: `@${handle} isn't in the group this thread is for` };
-    const away = host ? name : m.meantAway(chat, handle);
+    const away = host ? name : m.meantAway(chat, handle, groupOf(scope));
     if (away) return { to: "", name: away };
     return m.agentsNamed(handle, "host").length ? { why: `@${handle} shares no tag with you, so you can't write to it: it finds this on the board if its scope has it` } : {};
   }
   /** Send what's written down as going to one. */
   async function go(t: Thread, p: Post, from: string, x: Telling, named: boolean) {
     let r: Awaited<ReturnType<Messages["sendOne"]>>;
-    try { r = await o.messages()!.sendOne(from, x.name, words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
+    try { r = await o.messages()!.sendOne(from, x.name, words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text, ...(groupOf(t.scope) ? { tag: groupOf(t.scope) } : {}) }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
     x.is = r.is;
     if (r.is !== "sent") x.why = r.say.replace(/^(Not sent|Not delivered|Held): /, "").slice(0, 300);
   }

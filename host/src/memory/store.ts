@@ -193,7 +193,7 @@ export type MemoryOptions = {
   /** whose a handle was before handles could change */
   whoseWas?: (handle: string) => string | undefined;
   /** the conversation an agent means by a handle, if it may hand off to it (it has a handle and they share a tag) */
-  handOffTo?: (conversation: string, to: string) => string | undefined;
+  handOffTo?: (conversation: string, to: string, scope: string) => string | undefined;
   /** a conversation's tags: a handoff in a group both must be in */
   tagsOf?: (conversation: string) => readonly string[];
   /** an agent's writes stopped at the backstop: the person is told, in its conversation */
@@ -353,8 +353,8 @@ export function openMemory(o: MemoryOptions) {
       }
       if (who.by === "person" && here && here.length > 1) return { ok: false, why: `there are ${here.length} agents called @${to} here: write it in the group of the one you mean` };
       // (kept for the conversation: another agent may have that name later, or in another group)
-      whose = who.by === "person" ? here?.[0] : who.handle ? o.handOffTo?.(who.conversation, to) : undefined;
-      if (who.by === "agent" && whose === undefined) return { ok: false, why: who.handle ? `you and @${to} share no tag, so you can't hand off to it` : "you have no name yet, so you can't hand off: try again" };
+      whose = who.by === "person" ? here?.[0] : who.handle ? o.handOffTo?.(who.conversation, to, scope) : undefined;
+      if (who.by === "agent" && whose === undefined) return { ok: false, why: who.handle && (here?.length ?? 0) > 1 ? `two agents you share a tag with are called @${to}, so it isn't known which you mean: the person can give one another name` : who.handle ? `you and @${to} share no tag, so you can't hand off to it` : "you have no name yet, so you can't hand off: try again" };
     } else if (input.to !== undefined) return { ok: false, why: "to is for a handoff (kind handoff)" };
     if (replaces !== undefined && (!ID_RE.test(replaces) || !notes.has(replaces))) return { ok: false, why: `no note ${String(replaces).slice(0, 40)} to replace` };
     const old = replaces ? notes.get(replaces)! : undefined;

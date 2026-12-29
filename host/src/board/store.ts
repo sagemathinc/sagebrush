@@ -667,7 +667,7 @@ export function openBoard(o: BoardOptions) {
     return { ...r, ...said(text !== what.text) };
   }
   /** `again`: one marked as ended holds again (else its end stays, and is vouched for). */
-  function personKeep(id: string, by: Device, again = false): R<{ post: PersonPost }> { if (o.person?.get(id)?.scope === "global") return no(PAGE_ONLY); const r = o.person ? o.person.keep(id, by, again) : no(none); if (r.ok) told1(r.post.thread); return r; }
+  function personKeep(id: string, by: Device, again = false): R<{ post: PersonPost }> { if (o.person?.get(id)?.scope === "global") return no(PAGE_ONLY); const x = o.person?.get(id), them = x?.doubt && x.to.length && !x.for ? whose(x.to, x.scope) : undefined; if (them && !them.ok) return them; const r = o.person ? o.person.keep(id, by, again, them?.for) : no(none); if (r.ok) told1(r.post.thread); return r; }
   function personWithdraw(id: string, by: Device): R<{ post: PersonPost }> {
     const x = o.person?.get(id);
     if (!x) return no("there's no such post of yours");
