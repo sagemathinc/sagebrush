@@ -22,6 +22,10 @@ export type ViewOptions = {
   go: (m: Mark) => void;
   projects: () => { id: string; name: string }[];
   /** why some may not be here (page/missing.ts); none: all are */
+  /** where these are kept, in words */
+  where: () => string;
+  /** no host keeps them, all being too old */
+  alone: () => boolean;
   missing: () => { text: string; do?: true; how?: { says: string; run: () => void } }[];
   /** what they opened; off: nothing is noted in this browser. remove: one thing, or (null) all of it, on every device */
   history: { all: () => Seen[] | null; off: () => boolean; /** why something isn't kept, in words; "": all is */ trouble: () => string; setOff: (on: boolean) => void; remove: (to: string | null) => Promise<void> };
@@ -145,7 +149,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     for (const b of tabs) { const is = b.dataset.tab === tab; b.setAttribute("aria-selected", String(is)); b.tabIndex = is ? 0 : -1; }
     // (drawn anew only where something of it changed: a list that is read or pressed stays as it is)
     const miss = o.missing().filter((x) => x.do || !all.length);
-    const sig = JSON.stringify([tab, its.slice(0, most).map(({ m, n }) => [m.to, m.at, n, m.project && names.get(m.project), on.has(m.to), his ? dayName(m.at) : ago(m.at)]), its.length, q, other, his && [o.history.off(), o.history.trouble(), seen.length > 0], miss.map((x) => x.text)]);
+    const sig = JSON.stringify([tab, its.slice(0, most).map(({ m, n }) => [m.to, m.at, n, m.project && names.get(m.project), on.has(m.to), his ? dayName(m.at) : ago(m.at)]), its.length, q, other, his && [o.history.off(), o.history.trouble(), seen.length > 0], miss.map((x) => x.text), o.where()]);
     if (!fresh && sig === drawn) return;
     drawn = sig;
     const at = document.activeElement as HTMLElement | null, had = at && list.contains(at) ? (["to", "mark"] as const).map((k) => [k, at.dataset[k]] as const).find(([, v]) => v) : undefined;
@@ -159,7 +163,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     }
     list.replaceChildren(...out);
     const lines = miss.map((x) => { const p = el("p", "k-none k-miss", {}, x.text); if (x.how) { const b = el("button", "k-more", { type: "button" }, x.how.says); b.onclick = x.how.run; p.append(" ", b); } return p; });
-    if (!its.length && (narrowed || !lines.length || (his && o.history.off()))) list.append(el("p", "k-none", {}, narrowed ? (his ? "Nothing you opened fits that." : "No bookmark fits that.") : his ? (o.history.off() ? "Nothing is noted here." : "Nothing yet. The chats and files you open are listed here.") : "Nothing yet. Use the bookmark icon on a message, notebook cell, chat, file or whiteboard. To see bookmarks from another browser, pair both browsers with the same host."));
+    if (!its.length && (narrowed || !lines.length || (his && o.history.off()))) list.append(el("p", "k-none", {}, narrowed ? (his ? "Nothing you opened fits that." : "No bookmark fits that.") : his ? (o.history.off() ? "Nothing is noted here." : "Nothing yet. The chats and files you open are listed here.") : `Nothing yet. Use the bookmark icon on a message, notebook cell, chat, file or whiteboard.${o.alone() ? "" : " To see bookmarks from another browser, pair both browsers with the same host."}`));
     if (its.length > most) { const b = el("button", "k-more", { type: "button" }, `Show more (${its.length - most})`); b.onclick = () => { most += SHOWN; draw(); }; list.append(b); }
     if (other) { const b = el("button", "k-more", { type: "button" }, `${other} in ${his ? "Bookmarks" : "History"}`); b.onclick = () => to(his ? "" : "history", true); list.append(b); }
     // (what may still come, and what they can do for it)
@@ -168,10 +172,9 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     feet(his, seen.length > 0);
     if (had) [...list.querySelectorAll<HTMLElement>(`[data-${had[0]}]`)].find((e) => e.dataset[had[0]] === had[1])?.focus({ preventScroll: true });
   }
-  const KEPT = "Your bookmarks, with their first lines, and your history are also kept on the computers you connected, where your agents can search them.";
   /** Under either list: where both are kept. Under the history: whether it's kept in this browser, and clearing it. */
   function feet(his: boolean, some: boolean, sure = false) {
-    const where = el("p", "k-where", {}, KEPT);
+    const where = el("p", "k-where", {}, o.where());
     if (!his) return foot.replaceChildren(where);
     const keep = el("input", "", { type: "checkbox", checked: !o.history.off() }), button = (text: string, run: () => void) => { const b = el("button", "k-more", { type: "button" }, text); b.onclick = run; return b; };
     keep.onchange = () => { o.history.setOff(!keep.checked); draw(); };

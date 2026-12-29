@@ -22,7 +22,7 @@ type View = import("../board/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null, at = "";
 const row = () => $<HTMLButtonElement>("#side-board"), root = () => $("#board-page");
 
-const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); } });
+const boards = openBoards({ hosts: withGlobal.hosts, link: withGlobal.link, open: (r, quiet) => withGlobal.open(r, (x) => openLink(x, undefined, quiet)), hide: { thread: threadHere, note: heldHere }, changed: (host, thread) => { drawRow(); view?.changed(host, thread); }, renamed: (host, chats) => view?.renamed(host, chats) });
 
 /** The sidebar's row: there once a board is (this page has one of its own: page/global.ts). */
 function drawRow() {

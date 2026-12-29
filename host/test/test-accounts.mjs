@@ -61,7 +61,7 @@ const folderOf = (agent, id) => file().find((a) => a.agent === agent && a.id ===
 const signInAt = (d) => writeFileSync(join(d, "secret"), SECRET);
 const completed = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").every((e) => e.params.event.outcome === "completed");
 const finished = (L) => L.after(0, 1e9).filter((e) => e.params.event?.type === "turn_finished").length;
-const ranOn = () => readFileSync(process.env.STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.argv?.includes("-p")).map((x) => x.env.CLAUDE_CONFIG_DIR);
+const ranOn = () => readFileSync(process.env.STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.argv?.includes("-p")).map((x) => x.env.CLAUDE_CONFIG_DIR);
 const OWN = join(defaults, "claude");
 
 // ---- all of a host's window at once (host.facts), the programs asked behind it

@@ -19,7 +19,7 @@ export type Post = {
   /** the person's */
   /** one to say yes or no to: its text with what doesn't show written out */
   reads?: string;
-  thread?: string; title?: string; scope?: string; to?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" }; seen?: { n: number; of: number };
+  thread?: string; title?: string; scope?: string; to?: string[]; /** the conversation behind each of those names (none from an older host) */ for?: string[]; until?: number; version?: number; holds?: boolean; unpaired?: boolean; doubt?: boolean; changed?: { at: number }; ended?: { at: number; how: "withdrawn" | "done" }; seen?: { n: number; of: number };
 };
 export const isPerson = (w: Who): w is { person: true } => "person" in w;
 export type Note = { id: string; kind: string; scope: string; description: string; body: string; updated: number; author?: { by: string }; provenance?: string };
@@ -55,6 +55,8 @@ export type BoardsOptions = {
   open: (r: HostRecord, quiet?: boolean) => Promise<boolean>;
   /** a computer's board changed: a thread's id, or all of it */
   changed: (host: string | null, thread?: string) => void;
+  /** a computer's chats, with what their agents are called now */
+  renamed?: (host: string, chats: { id: string; handle?: string }[]) => void;
   /** what the page has of its own ("global", page/global.ts) and so isn't listed once more for each computer that has it */
   hide?: { thread: (t: Head) => boolean; note: (n: Note) => boolean };
 };
@@ -158,7 +160,7 @@ export function openBoards(o: BoardsOptions) {
       let gen = -1;
       // (signed out: nothing of the page's own stays)
       const state = () => { b.on = isOn(r.id, link); if (r.id === EVERY && !link.client) Object.assign(b, { loaded: false, has: undefined, more: false, threads: new Map(), mine: [], proposals: [] }); if (!link.client) b.failed = link.down; else if (link.gen !== gen) { gen = link.gen; b.failed = undefined; void load(r.id); } o.changed(r.id); };
-      const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
+      const notify = (m: string, p: any) => { if (m === "board.changed" && typeof p?.thread === "string") soon(r.id, p.thread); else if (m === "chat.list" && Array.isArray(p?.chats)) o.renamed?.(r.id, p.chats); else if (m === "memory.note" && b.has && p?.note?.kind === "decision") o.changed(r.id, "memory"); };
       // (as it's tried for the first time, and as that ends: `state` isn't told of one that fails)
       let coming = b.coming;
       const tried = () => { if (coming !== (coming = b.coming)) state(); };

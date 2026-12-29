@@ -296,9 +296,13 @@ order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy
 `numpy/_core/src/multiarray/ctors.c`),
 `lib/numpy/_nanfunctions.py` (the functions that skip NaNs, from `numpy/lib/_nanfunctions_impl.py`, and `nan_to_num`, from
 `numpy/lib/_type_check_impl.py`), `lib/numpy/_manip.py` (the splits and `put_along_axis`, from
-`numpy/lib/_shape_base_impl.py`), `lib/numpy/_npyio.py` (`savetxt`, `loadtxt`'s arguments, `NpzFile` and
+`numpy/lib/_shape_base_impl.py`), `lib/numpy/_more.py` (the windows, `i0`, `unwrap`, `trim_zeros`, `histogramdd` and other
+functions NumPy writes in Python, from `numpy/lib` and `numpy/_core/numeric.py`), `lib/numpy/_npyio.py` (`savetxt`, `loadtxt`'s arguments, `NpzFile` and
 the .npy files, from `numpy/lib/_npyio_impl.py` and `numpy/lib/_format_impl.py`), `lib/numpy/_on_demand.py` (`histogram`'s named rules, from
 `numpy/lib/_histograms_impl.py`),
+`lib/numpy/lib/` (`stride_tricks`, `scimath`, `mixins`, `NumpyVersion` and `Arrayterator`, from `_stride_tricks_impl.py`,
+`_scimath_impl.py`, `mixins.py`, `_version.py` and `_arrayterator_impl.py` in `numpy/lib/`), `lib/numpy/_pyfunc.py`
+(`frompyfunc` and `broadcast`, from `numpy/_core/src/umath/umathmodule.c` and `numpy/_core/src/multiarray/iterators.c`),
 `lib/numpy/_einsum.py` (`einsum`'s and `einsum_path`'s parsers, the search for a path and the contraction of two operands by
 matrix products, from `numpy/_core/einsumfunc.py`; that contraction came to NumPy from jcmgray/einsum_bmm, as its comment says,
 and is taken here from NumPy's file only, not from that project; the words of the errors from `numpy/_core/src/multiarray/einsum.cpp`),

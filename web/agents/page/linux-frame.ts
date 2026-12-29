@@ -147,7 +147,7 @@ const css = `.lp-dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2
 .lp-carry{display:flex;gap:8px;align-items:flex-start;margin:10px 2px 4px;font-size:13px;color:light-dark(#4a5246, #b3baaf);cursor:pointer}.lp-carry input{margin-top:2px}.lp-link{text-decoration:none;color:inherit;background:light-dark(#fff, #1e211f)}.lp-opt span{color:light-dark(#5b6656, #a3ae9f);font-size:13px}
 .lp-row{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}.lp-row button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid light-dark(#cfd6cb, #41463f);background:light-dark(#fff, #1e211f);cursor:pointer}
 .lp-panel{width:100%;height:100%;display:flex;flex-direction:column}.lp-panel iframe{border:0;width:100%;flex:1;min-height:0;display:block}.lp-panel.waits iframe{visibility:hidden}
-.lp-trust{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}.lp-trust:not([hidden])+iframe{min-height:120px}
+.lp-trust{flex:0 1 auto;min-height:0;overflow-y:auto;margin:0;padding:8px 12px;font:13px/1.45 system-ui,sans-serif;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border-bottom:1px solid var(--t-line,#cfd6cb)}.lp-trust[hidden]{display:none}.lp-trust:not([hidden])+iframe{min-height:120px}@media (pointer:coarse){.lp-trust:not([hidden])+iframe{min-height:190px}}
 .lp-mem{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;padding:3px 10px;font:12px system-ui,sans-serif}.lp-mem[hidden]{display:none}.lp-mem select{font:inherit;color:var(--t-ink,#1d241a);background:var(--t-head,#f7f9f6);border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:6px;padding:1px 4px}.lp-mem option{color:#1d241a;background:#fff}
 body:not(.ui-next) #lp-term-btn{font:600 12px ui-monospace,monospace;border:1px solid #cfd6cb;background:transparent;color:#4a5546;border-radius:7px;padding:3px 7px;margin-left:6px;cursor:pointer}body:not(.ui-next) #lp-term-btn:hover,body:not(.ui-next) #lp-term-btn[aria-pressed="true"]{background:#1d241a;color:#fff;border-color:#1d241a}
 #lp-reload,#lp-tab{border:1px solid var(--line,#d9dfd6);border-radius:12px;padding:18px 20px;box-sizing:border-box;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.25);font:14px/1.45 system-ui,sans-serif;background:var(--card,#fff);color:var(--ink,#1d241a)}:is(#lp-reload,#lp-tab)::backdrop{background:rgba(0,0,0,.35)}:is(#lp-reload,#lp-tab) p{margin:0 0 14px}:is(#lp-reload,#lp-tab) form{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end}:is(#lp-reload,#lp-tab) button{font:inherit;padding:6px 14px;border-radius:8px;border:1px solid var(--line,#cfd6cb);background:var(--card,#fff);color:inherit;cursor:pointer}`;
@@ -168,11 +168,20 @@ const PREAMBLE_MAX = 24000;
 function signInWords(whose: string, lasts: boolean): string {
   if (!whose) return "";
   const [account, to] = whose === "Codex" ? ["ChatGPT", "OpenAI"] : ["Claude", "Anthropic"];
+  // (a phone has little room, and the keyboard takes half of it: the same in fewer words)
+  if (lasts && onTouch()) return `The agent can't see your phone or your other tabs, only your Sagebrush files, unless you allow more. Your ${account} sign-in is kept in this browser and sent only to ${to}. You're trusting this page and the agent with it.`;
   return `The agent can't see your computer or your other tabs, only your Sagebrush files, unless you allow more in a chat. ${lasts ? `Your ${account} sign-in is kept in this browser, apart from the rest of the site, and this page sends it only to ${to}.` : `This browser gives Linux no room to keep its files, so your ${account} sign-in lasts only until this page is closed or loaded again. This page sends it only to ${to}.`} You're trusting this page and the agent with it.`;
 }
 
 /** Said once in each chat, in sight, while this browser keeps nothing of Linux's. */
 const NOT_KEPT = "This browser gives Linux no room to keep its files: its storage is full, or closed to this page. What the agent makes inside Linux, and your sign-in, are gone once this page is closed or loaded again.";
+
+/** That Claude Code's sign-in is open in this tab, on a phone: that may drop the page while claude.ai is in front, and the page that
+ *  comes back opens it again (the frame then says why, on its own card: web/cloud/linux/src/frame-client.js). */
+const SIGN_IN_OPEN = "lp-sign-in-open";
+const onTouch = () => matchMedia("(pointer: coarse)").matches;
+const signInOpen = (whose: string) => { try { if (whose === "Claude Code" && onTouch()) sessionStorage.setItem(SIGN_IN_OPEN, "1"); else sessionStorage.removeItem(SIGN_IN_OPEN); } catch {} };
+const signInWasOpen = () => { try { return onTouch() && !!sessionStorage.getItem(SIGN_IN_OPEN); } catch { return false; } };
 
 /** Whose sign-in waits in the terminal after the frame's next short status ("": none's): it ends as that program is
  *  signed in, or isn't asked for any more, or all of it is turned off. What the frame says meanwhile of the other one
@@ -255,7 +264,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     // (until it's drawn as the panel is, only the panel's own colour shows)
     const trust: HTMLElement = el("p", { className: "lp-trust", hidden: true }), box: HTMLElement = el("div", { className: "lp-panel waits" }, trust, frame, memory);
     asking = "";
-    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; trust.textContent = signInWords(whose, lasts); trust.hidden = !whose; drawMemory(); own.placed(); };
+    const signsIn = (whose: string) => { if (whose === asking) return; asking = whose; signInOpen(whose); trust.textContent = signInWords(whose, lasts); trust.hidden = !whose; drawMemory(); own.placed(); };
     const seen = () => {
       clearTimeout(late);
       if (!box.classList.contains("waits")) return;
@@ -272,7 +281,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       again: () => host?.terminal(),
       // (the words, and under them the sign-in itself, with what the smallest panel gives it alone; in a window too low for
       //  both, the words scroll)
-      least: () => (asking ? trust.scrollHeight + 121 : 0),
+      least: () => (asking ? trust.scrollHeight + (onTouch() ? 236 : 121) : 0),
     });
     own.say("Loading…");
     d.begun?.();
@@ -284,8 +293,9 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       sized: (m) => { sized = m; drawMemory(); },
       lasts: (on) => { lasts = on; toldNot.clear(); for (const id of telling.keys()) notKept(id); },
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { progress.status(s); ran ||= / · signed in$/.test(s.short); signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
-      show,
+      status: (s) => { progress.status(s); if (/ · signed in$/.test(s.short)) { ran = true; signedIn(s.short); } signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
+      // (off: no sign-in is open there any more, nor one to go on with; asked for again, it's a new one)
+      show: (on) => { if (!on) { signsIn(""); signInOpen(""); } show(on); },
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
       may: () => has && (d.may?.() ?? true),
@@ -333,6 +343,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   }
   function afresh() {
     clearTimeout(late);
+    if (asking) signInOpen("");
     dressed = unasked = ran = false; sized = null; asking = ""; lasts = true;
     progress.gone();
     termBtn.title = "Linux in this tab: show the terminal";
@@ -507,6 +518,23 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     return true;
   };
   const notKept = (id: string) => { if (!lasts && !toldNot.has(id) && tell(id, NOT_KEPT)) toldNot.add(id); };
+  // (the page dropped or loaded again in the middle of a sign-in on a phone: that opens again by itself. Its turn ended with the page)
+  let reopened = false;
+  /** An agent is signed in: Claude Code's mark goes, also where no sign-in was open. What to do next is said of it only: another
+   *  agent's sign-in came with a turn, which goes on by itself. */
+  function signedIn(short: string) {
+    const claude = short.startsWith("Claude Code ");
+    if (claude) signInOpen("");
+    if (claude && reopened) d.say?.("Signed in to Claude Code. Press Retry under your message, or send another.");
+    reopened = false;
+  }
+  setTimeout(() => {
+    if (!signInWasOpen() || host || d.may?.() === false || d.elsewhere?.(openTerminal)) return;
+    reopened = true;
+    openTerminal();
+    // (shown for the sign-in: it goes with it)
+    unasked = true;
+  });
   return {
     agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },
     turn(prompt, emit, id, zone = zoneHere()) {
@@ -521,6 +549,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       putChat(id, c);
       pinPlaces(id);
       const h = ensure(), agent = c.agent;
+      // (a sign-in this turn waits for needs no Retry after it)
+      reopened = false;
       // (begun here, not once the frame says so: with the page closed before that, the message has a turn that says it was
       //  interrupted, and Retry)
       emit({ type: "turn_started" });

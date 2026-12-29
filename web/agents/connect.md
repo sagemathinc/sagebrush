@@ -31,13 +31,13 @@ A small program on your computer runs Claude with your own Claude login. You cha
 On sagebrush.space:
 
 ```
-npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz
+npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz
 ```
 
 On dev.sagebrush.space, the testing site:
 
 ```
-npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz --origin https://dev.sagebrush.space
+npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v0.9.0/sagebrush-agent-0.9.0.tgz --origin https://dev.sagebrush.space
 ```
 
 The sha256 of that file is `b61d2cd65da153094bb8248ae4171aa72a832c0670dc61a3930538f2426369da`.

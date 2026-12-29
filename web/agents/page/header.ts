@@ -66,6 +66,15 @@ function keptWhere() {
 /** Whether chat `id` goes to Claude or Codex in this tab: not one on a host, an open model's, or a connected agent's. */
 const inTab = (id: string) => linuxFor(id) && !hostAgents?.has(id) && !hostAgents?.opening(id) && !pageAgent?.has(id) && !live();
 
+/** The chat's end can be scrolled clear of the line that lies over it: as much room under it as the line is high. */
+let offHigh = 0, offSeen: ResizeObserver | null = null;
+function roomOff() {
+  const p = $("#host-off"), h = p.offsetHeight;
+  if (h !== offHigh) p.closest("main")!.style.setProperty("--off", `${offHigh = h}px`);
+  // (its words wrap otherwise as the chat gets wider or narrower)
+  if (!offSeen && typeof ResizeObserver !== "undefined") (offSeen = new ResizeObserver(() => requestAnimationFrame(roomOff))).observe(p);
+}
+
 export function renderHeader() {
   const who = $("#who");
   // (the prototype: the header's status is where this chat's agent is chosen; the other ways to connect are in its
@@ -83,7 +92,7 @@ export function renderHeader() {
   const on = hostAgents?.label(current().id);
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
   // (its host is offline: said above the message box as long as it is, not only as something is sent)
-  { const p = $("#host-off"), words = on?.away ? `Not connected: ${on.away}.` : ""; if (p.textContent !== words) p.textContent = words; p.hidden = !words; }
+  { const p = $("#host-off"), words = on?.away ? `Not connected: ${on.away}.` : ""; if (p.textContent !== words) { p.textContent = words; p.hidden = !words; roomOff(); } }
   if (on) who.title = `${on.agent}${on.lacks ? ` · ${on.lacks}` : on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || otherTabLive || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
