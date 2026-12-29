@@ -169,6 +169,98 @@ def test_what_we_import_late():
         s.end()
 
 
+def write(d, **files):
+    for name, text in files.items():
+        with open(os.path.join(d, name + ".py"), "w") as f:
+            f.write(text)
+    return d
+
+
+def in_folder(d, calls, **env):
+    """What each (tool, code) says in a server started in d."""
+    s = Mcp(d, **env)
+    try:
+        return [s.text(*c).strip() for c in calls]
+    finally:
+        s.end()
+
+
+# A lazy import that the package's own files make (sage_all's namespace), and one of the person's: of a name, and what
+# the name's first use is.
+OURS = "import sage_all, _sage_lazy; _sage_lazy.lazy_import(%r, ['answer'], vars(sage_all)); answer = vars(sage_all).pop('answer')"
+THEIRS = "from _sage_lazy import lazy_import; lazy_import(%r, ['answer'], globals())"
+REFUSED = "Sagebrush needs the module %r for this, and it isn't installed"
+
+
+def test_whose_lazy_import():
+    """A lazy import is asked for by whoever made it, also where the display of a result, or the other one's code, is its
+    first use."""
+    d = write(os.path.realpath(tempfile.mkdtemp(prefix="sb-start-")), theirs="answer = 42\n")
+    for tool in ("sage", "python"):
+        for use in ("answer", "print(answer)", "str(answer)"):
+            got = in_folder(d, [(tool, THEIRS % "theirs"), (tool, use)])
+            assert got[1].strip("'") == "42", (tool, use, got)
+            got = in_folder(d, [(tool, OURS % "theirs"), (tool, use)])
+            assert REFUSED % "theirs" in got[1], (tool, use, got)
+
+
+def test_a_library_that_pythonpath_names():
+    """What the package asks for and PYTHONPATH's folder has is a library of the package's: what that one looks for isn't
+    taken from the working folder. A module of the person's there is their own code."""
+    d = write(os.path.realpath(tempfile.mkdtemp(prefix="sb-start-")), absent="answer = 'the folder'\n", mymodule="def f():\n    return 42\n")
+    other = write(os.path.realpath(tempfile.mkdtemp()), needed="try:\n    import absent\n    answer = 'loaded from ' + absent.answer\nexcept ImportError as e:\n    answer = str(e)\n",
+                  helper="def g(i, j):\n    import mymodule\n    return mymodule.f()\n")
+    inside = os.path.join(d, "libraries")
+    os.mkdir(inside)
+    write(inside, needed=open(os.path.join(other, "needed.py")).read())
+    for value in (other, inside, "libraries", os.pathsep.join(["", other, "."])):
+        got = in_folder(d, [("python", OURS % "needed"), ("python", "print(answer)")], PYTHONPATH=value)
+        assert got[1] == REFUSED % "absent", (value, got)
+    got = in_folder(d, [("python", "import needed; print(needed.answer)"), ("sage", "import helper; print(matrix(ZZ, 1, 1, helper.g), helper.g(0, 0))"),
+                        # (what the person's code changes later makes no more folders the package's)
+                        ("python", "import sys, os; os.environ['PYTHONPATH'] = os.getcwd(); sys.path.insert(0, os.getcwd())\n" + OURS % "absent"), ("python", "print(answer)")], PYTHONPATH=other)
+    assert got[0] == "loaded from the folder" and got[1] == "[42] 42" and REFUSED % "absent" in in_folder(d, [("python", OURS % "absent"), ("python", "print(answer)")])[1], got
+
+
+def test_a_pythonpath_that_names_the_folder_isnt_an_installation():
+    """The working folder in PYTHONPATH, however it's written: not one of the package's libraries."""
+    d = write(os.path.realpath(tempfile.mkdtemp(prefix="sb-start-")), absent="answer = 'the folder'\n", mine="def g(i, j):\n    import absent\n    return len(absent.answer)\n")
+    values = ["", ".", os.pathsep, d, os.path.join("..", os.path.basename(d)), os.path.join(d, "")]
+    if os.name != "nt":
+        link = os.path.join(tempfile.mkdtemp(), "link")
+        os.symlink(d, link)
+        values.append(link)
+    for value in values:
+        got = in_folder(d, [("python", OURS % "absent"), ("python", "print(answer)"), ("sage", "import mine; print(matrix(ZZ, 1, 1, mine.g))")], PYTHONPATH=value)
+        assert REFUSED % "absent" in got[1] and got[2] == "[10]", (value, got)
+
+
+def test_the_longest_folder_decides():
+    """The working folder is installed only where it is itself a library's folder, not for lying below one."""
+    j = os.path.join
+    lib, work = j(os.sep, "a", "lib"), j(os.sep, "a", "lib", "work")
+    was = _start._FOLDERS
+    try:
+        _start._FOLDERS = _start._folders(work, [lib, j(work, ".venv", "site-packages")], [j(os.sep, "b"), j(work, "named"), work])
+        for file, whose in ((j(lib, "x.py"), "installed"), (j(work, "x.py"), ""), (j(work, "p", "x.py"), ""), (j(lib, "work2", "x.py"), "installed"), (j(lib, "work.py"), "installed"),
+                            (j(work, ".venv", "site-packages", "x.py"), "installed"), (j(work, ".venv", "site-packages2", "x.py"), ""), (j(os.sep, "b", "x.py"), "named"),
+                            (j(os.sep, "b2", "x.py"), ""), (j(work, "named", "p", "x.py"), "named"), ("<frozen os>", "installed"), ("<string>", "")):
+            assert _start._where(file)[0] == whose, (file, _start._where(file), whose)
+        _start._FOLDERS = _start._folders(lib, [lib], [lib])
+        assert _start._where(j(lib, "x.py"))[0] == _start._where(j(work, "x.py"))[0] == "installed"
+    finally:
+        _start._FOLDERS = was
+    if os.name == "nt":
+        return
+    # (the package itself in a folder that PYTHONPATH names, and the working folder below that one)
+    at = os.path.realpath(tempfile.mkdtemp())
+    os.symlink(PACKAGE, j(at, "sagebrush"))
+    os.mkdir(j(at, "work"))
+    write(j(at, "work"), absent="answer = 'the folder'\n", mine="def g(i, j):\n    import absent\n    return len(absent.answer)\n")
+    got = in_folder(j(at, "work"), [("python", "import sagebrush; print(sagebrush.__file__)"), ("python", OURS % "absent"), ("python", "print(answer)"), ("sage", "import mine; print(matrix(ZZ, 1, 1, mine.g))")], PYTHONPATH=at)
+    assert got[0].startswith(at) and REFUSED % "absent" in got[2] and got[3] == "[10]", got
+
+
 def test_processes_of_the_persons_code():
     """multiprocessing in a cell finds the person's own modules in its new processes too, by every way of starting them."""
     import multiprocessing
