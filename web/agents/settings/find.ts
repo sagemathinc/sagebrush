@@ -12,7 +12,7 @@ export type Setting = {
   go: () => void;
 };
 /** Words that say nothing of which setting is meant. */
-const SMALL = new Set("a an and are at by can change do for from how i in is it me my of on or set setting settings the to turn what where which with".split(" "));
+const SMALL = new Set("a an and are at by can change do for from how i in is it may me my of on or set setting settings the to turn what where which with".split(" "));
 const split = (s: string) => s.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** Plain endings aside: "notifications" finds "notification", "dictating" finds "dictate". */
 const stem = (w: string) => (w.length > 4 ? w.replace(/(ing|ies|es|ed|s|e|y)$/, "") : w);

@@ -119,6 +119,13 @@ try {
   for (const [w, h, where] of [[390, 844, "phone"]]) { await size(w, h, true); await P.send("Input.insertText", { text: "wakes" }); ok(await P.ev(`${S}.scrollWidth <= ${S}.clientWidth && ${S}.getBoundingClientRect().bottom <= innerHeight`), `HK-find-fits: ${where}`); await shot(`${where}-find`); await size(1280, 900); }
   await P.ev(`(${S}.close(), true)`);
   await open(); await seen(`${box}?.value === "800"`);
+  // (a chat's name, by either name its line has: "Name and tags", or with projects "Name and project", in its own menu)
+  await P.ev(`(${D}.close(), true)`);
+  const chat = (await verb("chat.create", { agent: "claude", title: "harbor" })).conversation.id, its = `document.querySelector('#threads .thread[data-thread="${chat}"]')`;
+  await P.until(`!!${its}`); await P.ev(`(${its}.click(), true)`); await P.until(`${its}?.classList.contains("on")`);
+  await settings("rename"); const named0 = await found(); await enter();
+  ok(/^Name and (tags|project) “harbor”, this chat/.test(named0[0]) && await seen(`[...document.querySelectorAll("dialog[open] h3")].some((h) => /^Name and (tags|project)/.test(h.textContent))`), "HK-rename: “rename” finds the chat's name, and opens its window", named0);
+  await open(); await seen(`${box}?.value === "800"`);
   // (signed out while Settings names the computer)
   await P.ev(`(${D}.close(), true)`); await settings("");
   const named = await P.ev(`/lab box/.test(${S}.innerText)`);

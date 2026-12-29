@@ -54,6 +54,11 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
   if (shown(plus)) l.push({ name: "What this chat's agent may use", where: "+ by the message box", also: "permission permissions allow files folders places read change write access memory board ask safe", go: () => plus.click() });
   const t = thread ?? (on ? hostAgents!.here(id) : null);
   if (t) for (const m of menu) if (/^Name and tags/.test(m.label) && !!m.host === !!on && (m.shows?.(t) ?? true)) l.push({ name: "Name and tags", where: its, also: "rename agent label call handle", go: () => m.run(t) });
+  // (with projects it's a line of the chat's own menu, by another name: pressed there)
+  const more = menu.some((m) => /^Name and tags/.test(m.label)) ? null : document.querySelector(`#threads .thread[data-thread="${CSS.escape(id)}"]`)?.parentElement?.querySelector<HTMLElement>(".thread-more");
+  const inMenu = () => { more!.click(); [...document.querySelectorAll<HTMLElement>(".tmenu button")].find((b) => /^(Name and project|Project)/.test(b.textContent ?? ""))?.click(); };
+  if (more && on) l.push({ name: "Name and project", where: its, also: "rename agent label call handle tags group", go: inMenu });
+  else if (more) l.push({ name: "Project", where: its, also: "projects group", go: inMenu });
   // ---- the account's, those its menu has now
   for (const [re, name, also] of [[/^Account/, "Account", "email address id name profile"], [/^Sync and storage/, "Sync and storage", "cloud space quota files offline"], [/^Browsers and recovery/, "Browsers and recovery", "recovery code devices encryption keys password lost"], [/^Sign out everywhere/, "Sign out everywhere", "log logout devices sessions security"], [/^Sign out$/, "Sign out", "log logout leave"], [/^Delete account/, "Delete account", "remove close erase"]] as const)
     if (lines().some((x) => re.test(x.textContent ?? ""))) l.push({ name, where: "Your account's menu", also, go: () => accountAt(re) });
