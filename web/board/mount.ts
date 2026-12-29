@@ -129,7 +129,7 @@ export interface BoardTimeTravel {
   /** whether its newest version is `d` */
   isAt?(d: BoardDoc): boolean;
   /** settles once it has the latest version stored in this browser */
-  caughtUp?(): Promise<void>;
+  caughtUp?(): Promise<unknown>;
   on(f: () => void): () => void;
   close?(): void;
 }

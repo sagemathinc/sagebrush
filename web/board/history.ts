@@ -278,11 +278,12 @@ export class BoardHistory {
   }
   /** Whether the newest version is `d`. */
   isAt(d: BoardDoc): boolean { const head = this.docOfHead(); return !("noVersions" in head) && versionText(head) === versionText(d); }
-  /** Settles once this history has the latest version stored in this browser (another page's comes by a message), or
-   * after `ms`. */
-  async caughtUp(ms = 3000): Promise<void> {
-    const t = await this.store.latestVersionTime?.(), end = Date.now() + ms;
-    while (t && !this.h.versions().some((v) => v.time === t) && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+  /** Whether this history has the latest version stored in this browser, once another page's has come (by a message),
+   * or after `ms`. */
+  async caughtUp(ms = 3000): Promise<boolean> {
+    const t = await this.store.latestVersionTime?.(), end = Date.now() + ms, has = () => !t || this.h.versions().some((v) => v.time === t);
+    while (!has() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    return has();
   }
   /** Who made the version `i` and where in their change it is, in words; null for the person's own. */
   by(i: number): string | null { return versionLine(this.h.versions().map((v) => this.h.metaOf(v.time)), i); }

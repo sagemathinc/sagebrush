@@ -160,7 +160,8 @@ try {
   await ev("document.querySelector('.board-item button.remote-picture').click(), 1");
   check(await until("!!document.querySelector('.board-item img[src=\"https://pictures.invalid/r.png\"]')", 5000), "...clicked, the picture");
   await ev("document.querySelector('[data-sbb=newboard]').click(), 1");
-  await sleep(300);
+  // (a new page, there when it is there and has read its board: the one before has a note, the new one none)
+  check(await until("window.sagebrush?.board?.snapshot().items.length === 0 && window.sagebrush.board.opened()", 60000), "New board opens an empty board");
   await ev(`window.sagebrush.board.edit((d) => { d.nodes = [{ id: "n", title: "mine", text: ${JSON.stringify(remoteMd)} }]; }).then(() => 1)`);
   await ev("window.board.focus(['n'], true), window.board.render(), 1");
   check(await until("!!document.querySelector('.board-item img[src=\"https://pictures.invalid/r.png\"]') && !document.querySelector('.board-item button.remote-picture')", 5000), "a new board, written here: its note's remote picture at once");

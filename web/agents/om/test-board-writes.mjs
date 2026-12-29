@@ -113,6 +113,50 @@ const rig = (files, o = {}) => {
   ok(r.isError && /isn't in/.test(r.text), "a file with spaces of its own: matched only as it is", r.text);
   ok(laidOut("/two.json", L.now("/two.json")) === null && compact(reindent(`{"a":[1, 2,{}],"b c":"x \\" y"}`)) === `{"a":[1,2,{}],"b c":"x \\" y"}`, "compact is reindent's other way round, strings untouched");
 }
+// ---- a file with a byte order mark: read past it, as the page does
+{
+  const was = "\ufeff" + board(two), { L, edit } = rig({ "/s.board.json": was });
+  const r = await edit("/s.board.json", `"id":"b"`, `"id":"a"`);
+  ok(r.isError && /two items have the id "a"/.test(r.text) && L.writes === 0, "a board after a byte order mark, two items of one id: refused, the board as it was", r.text);
+}
+// ---- a problem is its item's: the same one on another item is new
+{
+  const red = [{ ...two[0] }, { ...two[1], colour: "red" }], frac = [{ ...two[0], text: "one" }, { ...two[1], text: "$\\frac{a}$" }];
+  let { edit } = rig({ "/s.board.json": board(red) });
+  let r = await edit("/s.board.json", `{"id":"a",`, `{"id":"a","colour":"red",`);
+  ok(!r.isError && /nodes\[0\].*\(item "a"\)/.test(r.text) && !/item "b"/.test(r.text) && /1 problem was there before/.test(r.text), "a field unknown on b, put on a too: a's is told", r.text);
+  ({ edit } = rig({ "/s.board.json": board(red) }));
+  r = await edit("/s.board.json", `{"id":"a"`, `{"id":"a","colour":"red"`);
+  r = await edit("/s.board.json", `"w":260,"colour":"red"}]`, `"w":260}]`);
+  ok(!r.isError && !/to put right/.test(r.text), "taken off b: nothing new", r.text);
+  ({ edit } = rig({ "/s.board.json": board(red) }));
+  const { lookAtBoard } = await import("../../board/agent-check.ts");
+  let l = lookAtBoard(board([{ ...two[0], colour: "red" }, two[1]]), board(red), katexLib);
+  ok(/item "a"/.test(l.told) && !/before this change/.test(l.told), "moved from b to a: told, on a", l);
+  l = lookAtBoard(board([{ ...two[0], text: "$\\frac{a}$" }, frac[1]]), board(frac), katexLib);
+  ok(/item "a".*math error/.test(l.told) && !/item "b"/.test(l.told), "a formula wrong on both: a's is the new one", l);
+  l = lookAtBoard(board(two, { edges: [{ from: "a", to: "x" }, { from: "b", to: "x" }] }), board(two, { edges: [{ from: "b", to: "x" }] }), null);
+  ok(/edges\[0\]\.to/.test(l.told) && !/edges\[1\]/.test(l.told), "two arrows to no item, one there before: the new one is told", l);
+}
+// ---- a round item's text cut: said whatever formulas other items have
+{
+  const round = { id: "r", shape: "stadium", w: 220, h: 70, x: 0, y: 0, text: "word ".repeat(40) }, { lookAtBoard } = await import("../../board/agent-check.ts");
+  const told = (nodes, more) => lookAtBoard(board(nodes, more), null, katexLib).told;
+  ok([[[round]], [[round, { id: "m", text: "$x$", x: 400, y: 0 }]], [[round], { title: "Budget $10" }]].every((a) => /item "r".*lines are cut/.test(told(...a))), "a stadium's text cut: told, with a formula in another item or a price in the title too");
+  ok(!/lines are cut/.test(told([{ ...round, text: "$x$ " + round.text }])), "its own formula, whose size isn't known here: not said");
+}
+// ---- formulas: a lost \n at the start, a line break inside, a question's option and hint
+{
+  const { lookAtBoard } = await import("../../board/agent-check.ts");
+  const told = (n) => lookAtBoard(typeof n === "string" ? n : board([n]), null, katexLib).told, raw = (t) => `{"format":"sagebrush-board","version":1,"nodes":[{"id":"n","text":"${t}"}]}`;
+  ok(["u$", "abla f$", "eq 0$"].every((t) => /a lost \\n/.test(told(raw("so $\\n" + t)))), String.raw`$\nu$, $\nabla f$ with one backslash, first in the formula: told`, told(raw("$\\nu$")));
+  ok(["it costs 5$\\nu and 6$", "$x$\\nu and $y$", "$\\n$", "price: $5\\nup to $6"].every((t) => told(raw(t)) === ""), "prices and line breaks beside formulas: nothing said", ["it costs 5$\\nu and 6$", "$x$\\nu and $y$", "$\\n$", "price: $5\\nup to $6"].map((t) => told(raw(t))));
+  ok(/math error/.test(told(raw("$x+\\n\\\\frac{a}$"))) && told(raw("$x+\\n\\\\frac{a}{b}$")) === "" && told(raw("a $5\\n\\nthen $\\\\frac{a}$")).match(/math error/g)?.length === 1, "a formula over a line break is one formula; an empty line ends it", told(raw("$x+\\n\\\\frac{a}$")));
+  const ask = (more) => ({ id: "q", kind: "ask", input: "radio", text: "Which?", options: [{ value: "$\\frac{a}$" }, "B"], check: "answer == 'B'", ...more });
+  const both = told(ask({ hints: ["$\\frac{a}$"] }));
+  ok(/options\[0\]\.value.*math error/.test(both) && /hints\[0\].*math error/.test(both), "a question's option with no label, and its hint: their formulas are looked at", both);
+  ok(told(ask({ options: [{ value: "$\\frac{a}$", label: "half" }, "B"], hints: [{ code: "'$\\frac{a}$'" }] })) === "", "an option's value under a label, a hint's code: not shown as text, nothing said");
+}
 // ---- the check not loaded: the write goes on, said; what isn't a board's JSON still refused
 {
   const { L, call } = rig({}, { boardCheck: () => Promise.reject(new Error("offline")) });
@@ -120,6 +164,26 @@ const rig = (files, o = {}) => {
   ok(!r.isError && /weren't checked/.test(r.text), "the check not loaded: written, and said", r.text);
   r = await call("write", { path: "lite:/b.board.json", content: "{" });
   ok(r.isError && L.now("/b.board.json") === null, "broken JSON: refused all the same", r.text);
+}
+{
+  // (an empty file on a machine is an empty board: broken JSON over it would lose it)
+  const { L, call } = rig({ "/e.board.json": "" }, { boardCheck: () => Promise.reject(new Error("offline")) });
+  const rev = /revision (sha256:\w+)/.exec((await call("read", { path: "lite:/e.board.json" })).text)?.[1] ?? "sha256:" + (await sha(enc.encode("")));
+  const r = await call("write", { path: "lite:/e.board.json", content: "{", expected_revision: rev });
+  ok(r.isError && /Nothing was written/.test(r.text) && L.now("/e.board.json") === "", "the check not loaded, broken JSON over an empty board: refused", r.text);
+}
+{
+  const { call } = rig({}, { katex: () => Promise.reject(new Error("offline")) });
+  const r = await call("write", { path: "lite:/f.board.json", content: board([{ id: "n", text: "$\\frac{a}$" }]) });
+  ok(!r.isError && /formulas weren't typeset/.test(r.text), "KaTeX not loaded: written, and said that the formulas weren't checked", r.text);
+}
+// ---- the laid-out view of a compact file that ends in CRLF; an edit of the view's spaces alone
+{
+  const was = board([{ id: "a", text: "A" }, { id: "b", text: "x".repeat(2500) }]) + "\r\n", { L, edit } = rig({ "/c.board.json": was });
+  let r = await edit("/c.board.json", `"text": "A"`, `"text": "Z"`);
+  ok(!r.isError && L.now("/c.board.json") === was.replace(`"A"`, `"Z"`), "a compact file with a CRLF at its end: edited as read showed it, its end kept", r.text);
+  r = await edit("/c.board.json", `"text": "Z"`, `"text":  "Z"`);
+  ok(r.isError && /nothing to change/.test(r.text), "spaces of the view alone: said that nothing changes", r.text);
 }
 // ---- quick on a large board
 {

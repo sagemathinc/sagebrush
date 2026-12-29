@@ -3,19 +3,13 @@
 // board). The history is opened for one write and closed after it; the board's own page hears of its versions as of any
 // other tab's, and waits for them before it records the change it is shown (page.ts versionsSettled).
 import { BoardHistory, versionText, type HistoryModule } from "./history";
-import { cleanDoc } from "./doc";
-import type { AuthoredHistory } from "../workspace/api";
+import { cleanDoc, formatError, isBoard } from "./doc";
+import { Images } from "./images";
+import type { BoardAuthoredHistory } from "../workspace/api";
 
 /** The name in this browser of the document a board shows, which its history is kept under, by its key `k` (api.ts
- * BOARD_KEYS.document): the one its page made, or one made here as the page makes it (page.ts documentId), for the page
- * to find. */
-export function boardDocumentId(k: string): string {
-  const had = localStorage.getItem(k);
-  if (had && /^[0-9a-f]{32}$/.test(had)) return had;
-  const id = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  localStorage.setItem(k, id);
-  return id;
-}
+ * BOARD_KEYS.document), if it has one. */
+const documentNamed = (k: string): string | null => { const had = localStorage.getItem(k); return had && /^[0-9a-f]{32}$/.test(had) ? had : null; };
 
 export type BoardVersionsDeps = {
   /** the history's classes (the page's sagebrush-history.js) */
@@ -24,22 +18,32 @@ export type BoardVersionsDeps = {
   key: string;
   /** boards' TimeTravel's database ("sagebrush-board-history") */
   db: IDBDatabase;
-  IdbPatchStore: new (db: IDBDatabase, id: string, opts: { followPhase: true }) => unknown;
+  IdbPatchStore: new (db: IDBDatabase, id: string, opts: { followPhase: true }) => object;
 };
 
 /** The board `ref`'s TimeTravel, for one write of an agent's. */
-export async function openBoardVersions(ref: string, d: BoardVersionsDeps): Promise<AuthoredHistory> {
-  const id = boardDocumentId(d.key);
-  const h = await new BoardHistory(d.mod, new d.IdbPatchStore(d.db, `board:local:${ref}:${id}`, { followPhase: true })).init();
-  // (as the board's page reads it: what it keeps as versions too)
-  const read = (doc: unknown) => cleanDoc(JSON.parse(JSON.stringify(doc)));
+export async function openBoardVersions(ref: string, d: BoardVersionsDeps): Promise<BoardAuthoredHistory> {
+  // (its document's name: the one its page made, or one made here as the page makes it (page.ts documentId), kept with
+  // the first version, for the page to find)
+  const named = documentNamed(d.key), id = named ?? [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const store = new d.IdbPatchStore(d.db, `board:local:${ref}:${id}`, { followPhase: true });
+  const h = await new BoardHistory(d.mod, store).init(), images = new Images();
+  let fresh = named === null;
+  // (as the board's page reads it, and keeps it as versions: a picture carried in it kept in this browser under its
+  // content's name, and only named in the version)
+  const read = async (doc: unknown) => { const b = cleanDoc(JSON.parse(JSON.stringify(doc))); await images.absorb(b); return b; };
   return {
+    store,
     async keep(doc, meta) {
-      // (another document in its place meanwhile, New board or Open…: that history went with the one before)
-      if (boardDocumentId(d.key) !== id) throw new Error("the board was replaced by another meanwhile");
-      await h.keep(read(doc), meta);
+      const b = await read(doc), now = documentNamed(d.key);
+      // (another document in its place meanwhile, New board or Open…, or none: that history went with the one before)
+      if (now !== (fresh ? null : id)) throw new Error("the board was replaced by another meanwhile");
+      if (fresh) { localStorage.setItem(d.key, id); fresh = false; }
+      await h.keep(b, meta);
     },
-    same: (a, b) => versionText(read(a)) === versionText(read(b)),
-    close: () => h.close(),
+    same: async (a, b) => versionText(await read(a)) === versionText(await read(b)),
+    unread: (doc) => (isBoard(doc) ? formatError(doc) : "a board is {nodes: [...]}, or {pages: [...]} of those"),
+    caughtUp: () => h.caughtUp(),
+    close() { images.dispose(); h.close(); },
   };
 }

@@ -42,9 +42,9 @@ export function tooDeep(v: unknown, max: number): boolean {
   return false;
 }
 
-/** The problems of a board's text, without running it. `cuts` false: not whether a round item's text is cut (a
- *  formula's size is known only with `math`). */
-export function checkText(text: string, o: { math?: MathRenderer; cuts?: boolean } & Reader = {}): { problems: Problem[]; doc: any } {
+/** The problems of a board's text, without running it. `cuts`: of which round items it is said that their text is
+ *  cut (all by default; a formula's size is known only with `math`). */
+export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any) => boolean } & Reader = {}): { problems: Problem[]; doc: any } {
   const problems: Problem[] = [];
   const err = (path: string, message: string) => problems.push({ level: "error", path, message });
   const warn = (path: string, message: string) => problems.push({ level: "warning", path, message });
@@ -106,7 +106,7 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: boolean
         if (n.id != null) {
           const id = String(n.id);
           // (a stadium or circle of a given size: one the board sizes fits its text)
-          if (n.kind !== "group" && isRound(n.shape) && (n.w != null || n.h != null)) rounds.set(id, p);
+          if (n.kind !== "group" && isRound(n.shape) && (n.w != null || n.h != null) && (!o.cuts || o.cuts(n))) rounds.set(id, p);
           if (ids.has(id)) err(step(p, "id"), `the id ${show(id)} is on this page twice (also ${ids.get(id)}): an edge or a step names one item`);
           else ids.set(id, p);
         }
@@ -132,7 +132,7 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: boolean
     walk(page.nodes, step(path, "nodes"));
     // (a stadium or circle whose text is cut, its round ends included, at the size it is given: the board sizes one
     //  of no given size to fit; as `board render` finds it (svg.ts cutNotes), the board cleaned once for all pages)
-    if (rounds.size && o.cuts !== false) {
+    if (rounds.size) {
       let cut: ReturnType<typeof cutNotes> = [];
       try { cut = cutNotes((clean ??= cleanDoc(d)), index, { math: o.math }); } catch { /* the problems above say why */ }
       for (const it of cut) {
