@@ -9,7 +9,7 @@ import { glibcPow, glibcPowf } from "../runtime/libm";
 import { type Block, type Fn, type Inst, type ScalarTy, type Ty, type Value, arr, rpo, successors, tyKey } from "./ir";
 import { NP_BOOL, NP_F32, NP_FLOAT, NP_I32, NP_INT } from "./contract-python";
 import { plain, refuse } from "./infer";
-import { type Ctx, H, INTR, asked, bail, bitsOf, typeOf, unbox } from "./rt";
+import { type Ctx, H, INTR, POLL, pollJS, asked, bail, bitsOf, typeOf, unbox } from "./rt";
 
 type Rep = "f64" | "i64" | "bool" | "f32" | "i32";
 /**
@@ -246,7 +246,7 @@ function kernel(root: Inst, inner: Set<Inst>, inplace: boolean): { leaves: Value
     `if (m * n === 0) { ${inner.size ? `if (E.missed(STEPS, [${leaves.map((_, k) => `x${k}$`).join(", ")}])) H.bail("an operation of no elements"); ` : ""}m = 0; }`,
     // (rows that follow each other are one row)
     `if (m > 1 && ${all(k => `s${k} === 1 && r${k} === n`, " && ")}) { n *= m; m = 1; }`,
-    `for (let i = 0, q = ${inplace ? "start" : 0}; i < m; i++, q += n) {`, `if (INTR[0] & 17) H.intr(c);`,
+    `for (let i = 0, q = ${inplace ? "start" : 0}; i < m; i++, q += n) {`, pollJS,
     `if (${all(k => `s${k} === 1`, " && ")}) for (let j = 0; j < n; j++) {`, body(k => `p${k} + j`), `}`,
     `else for (let j = 0, ${all(k => `q${k} = p${k}`, ", ")}; j < n; j++, ${all(k => `q${k} += s${k}`, ", ")}) {`, body(k => `q${k}`), `}`,
     ...arrays.map(k => `p${k} += r${k};`), `}`,
@@ -413,7 +413,7 @@ function fill(c: Ctx, a: NDArray, view: NDArray, value: any, own: boolean): void
   }
   const flat = !put && step === 1 && n > 16;
   for (let i = 0, p = view.offset; i < m; i++, p += down, r += rows) {
-    if (INTR[0] & 17) H.intr(c);
+    if (POLL() & 17) H.intr(c);
     if (flat && e === null) d.fill(value, p, p + n);
     else if (flat && !truth && across === 1) d.set(e.subarray(r, r + n), p);
     else if (!put && e === null) for (let j = 0, q = p; j < n; j++, q += step) d[q] = value;

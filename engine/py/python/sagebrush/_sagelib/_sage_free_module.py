@@ -3,7 +3,7 @@
 from fractions import Fraction as _F
 from _sage_matrix import (
     Matrix, Vector, _BasisVector, _EigenSpace, identity_matrix, vector, _SLOT_BYTES, _admit_plain_vector,
-    _allocation_allowance, _is_SR, _bounded_list, _bounded_rows, _dim, _ffmat,
+    _allocation_allowance, _is_sr, _bounded_list, _bounded_rows, _dim, _ffmat,
     _is_ffvector, _norm, _read_rows, _sa, _shape, _sr_rational, _vector_dim, _vector_ring,
 )
 
@@ -303,7 +303,7 @@ class FreeModule_:
     def __init__(self, base, degree, basis):
         global _symbolic_space_ready
         self._base, self._degree, self._basis = base, degree, basis
-        if _is_SR(base):
+        if _is_sr(base):
             _symbolic_space_ready = True
 
     def __repr__(self):
@@ -311,7 +311,7 @@ class FreeModule_:
         if self._base is ZZ:
             head = "Free module of degree %d and rank %d over Integer Ring\nEchelon basis matrix:" % (self._degree, len(self._basis))
         else:
-            head = "Vector space of degree %d and dimension %d over %s\nBasis matrix:" % (self._degree, len(self._basis), "Symbolic Ring" if _is_SR(self._base) else "Rational Field")
+            head = "Vector space of degree %d and dimension %d over %s\nBasis matrix:" % (self._degree, len(self._basis), "Symbolic Ring" if _is_sr(self._base) else "Rational Field")
         return head + "\n" + repr(self.basis_matrix())
 
     def basis_matrix(self):
@@ -363,7 +363,7 @@ class FreeModule_:
         if hasattr(x, "__len__") and len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
         _admit_plain_vector(self._degree)
-        symbolic = _is_SR(self._base)
+        symbolic = _is_sr(self._base)
         x = [_sa().SR(t) if symbolic else _norm(_sa().QQ(t)) for t in _bounded_list(x, self._degree)]
         if len(x) != self._degree:
             raise TypeError("entries must be a list of length %d" % self._degree)
@@ -522,7 +522,7 @@ class FreeModule_:
             return hash(("QQ^n", self._degree))  # (equal to the ambient space)
         if self._base is _sa().ZZ and len(self._basis) == self._degree:
             return hash(("ZZ^n", self._degree))
-        if _is_SR(self._base):
+        if _is_sr(self._base):
             # (equal spaces can have bases written in different ways)
             return hash(("SR", self._degree, len(self._basis)))
         return hash((repr(self._base), self._degree, _hashed(self._echelon_basis() or ())))
@@ -530,7 +530,7 @@ class FreeModule_:
     def __contains__(self, v):
         if isinstance(v, dict):
             return False
-        if isinstance(v, _ModuleVector) and _is_SR(self._base):
+        if isinstance(v, _ModuleVector) and _is_sr(self._base):
             # A change of scalars into a symbolic kernel requires
             # containment of the source module, not just this vector.
             source = v.parent()
@@ -545,7 +545,7 @@ class FreeModule_:
                 return True
             except ValueError:
                 return False
-        if _is_SR(self._base):
+        if _is_sr(self._base):
             if isinstance(v, int):
                 return v == 0
             if not (isinstance(v, Vector) or _is_ffvector(v)) or len(v) != self._degree:
@@ -557,7 +557,7 @@ class FreeModule_:
                                         or getattr(v, "_space", None) is None and len(self._basis) != self._degree):
                 return False
             return self._contains_symbolic(v)
-        if isinstance(v, Vector) and _is_SR(v.base_ring()):
+        if isinstance(v, Vector) and _is_sr(v.base_ring()):
             if not self._basis:
                 return len(v) == self._degree and all(bool(x == 0) for x in v)
             if len(v) != self._degree or not _symbolic_conversion(self, v):
@@ -616,6 +616,8 @@ def FreeModule(base, rank, **kwds):
             return module
         if base is _sa().QQ:
             return VectorSpace_QQ(rank)
+        if _ffmat()._nf_ring(base):
+            return VectorSpace(base, rank)
     raise NotImplementedError("FreeModule over %r with options %s is not available in sagebrush yet" % (base, sorted(kwds)))
 
 
@@ -889,7 +891,7 @@ class _BasedModule:
             if self._basis is None and getattr(v, "_entry_ring", self._base) is not self._base:
                 if not v.parent()._contains_ambient():
                     return False
-        if _is_SR(v.base_ring()):
+        if _is_sr(v.base_ring()):
             if not _symbolic_conversion(self, v):
                 return False
             return self._contains_entries(_symbolic_entries(v))
@@ -1116,7 +1118,7 @@ class VectorSpace_QQ(FreeModule_):
             sage: 0 in QQ^2, [1, 2] in QQ^2, vector([1, 2]) in QQ^2, vector([1, 2, 3]) in QQ^2
             (True, False, True, False)
         """
-        if isinstance(v, _ModuleVector) and _is_SR(v.base_ring()):
+        if isinstance(v, _ModuleVector) and _is_sr(v.base_ring()):
             return _symbolic_conversion(self, v) and self._contains_entries(_symbolic_entries(v))
         return _member(self, v)
 
@@ -1580,7 +1582,7 @@ class SymbolicSpace(FreeModule_):
         return self._rank([*self._basis, [_sa().SR(x) for x in v]]) == len(self._basis)
 
     def __contains__(self, v):
-        if isinstance(v, Vector) and _is_SR(v.base_ring()):
+        if isinstance(v, Vector) and _is_sr(v.base_ring()):
             return len(v) == self._degree and self._contains_symbolic(v)
         return super().__contains__(v)
 

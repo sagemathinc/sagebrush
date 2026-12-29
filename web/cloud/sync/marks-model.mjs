@@ -69,12 +69,14 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
     if (x?.rev !== undefined && (e.kind === "folder" || e.rev !== x.rev)) refuse("conflict", p + " was changed");
     return e;
   };
+  // (`updated`: as the workspace has it, of an entry written or moved, into Trash and out of it too)
+  let changed = 0;
   const move = (from, to, trashed) => {
     folders(to);
     for (const e of [entries.get(from), ...under(from)]) {
       entries.delete(e.path);
       const n = { ...e, path: to + e.path.slice(from.length) };
-      if (e.path === from) { delete n.trashed; if (trashed) n.trashed = trashed; }
+      if (e.path === from) { delete n.trashed; if (trashed) n.trashed = trashed; n.updated = ++changed; }
       entries.set(n.path, n);
     }
     return entries.get(to);
@@ -109,7 +111,7 @@ export function memWorkspace(M, _name, most = 0, all = 0) {
     async write(p, content, { base, expect } = {}) {
       const e = same(p, expect && { ...expect, rev: base });
       if (e.remote) refuse("missing", p + " is in Cloud");
-      const n = { ...e, bytes: content, sha256: shaOf(content), rev: e.rev + 1, olds: [...(e.olds ?? []), e.bytes] }; // (the file's earlier versions, as the workspace keeps them)
+      const n = { ...e, bytes: content, sha256: shaOf(content), rev: e.rev + 1, updated: ++changed, olds: [...(e.olds ?? []), e.bytes] }; // (the file's earlier versions, as the workspace keeps them)
       entries.set(p, n);
       return { entry: n, rev: n.rev };
     },
@@ -509,6 +511,14 @@ export async function round(M, seed, count, make = (name, max) => memWorkspace(M
 export const FOR_GOOD = ", and it is nowhere to be had back";
 export const KINDS = ["made", "written", "refused", "deleted", "deleted, not here", "renamed", "renamed, not here", "folder renamed", "folder deleted", "restored", "emptied", "let go", "fetched", "too late", "moves", "conflicts", "faults", "closed", "late", "lost", "older", "older record", "in Trash again", "not here at rest"];
 
+/** a has the file x of both at w, as the volume has it at x and at w. */
+const twoNames = async (a, b, let_, x = "x") => {
+  await a.make(x, "one"), await a.sync(), await b.sync(), await b.make("w", "one"), await b.sync();
+  const { list } = a.files;
+  a.files.list = async (...args) => { a.files.list = list; const l = await list(...args); await a.ws.rename("/" + x, "/w"); return l; };
+  await a.sync();
+  if (let_) await a.letGo("w");
+};
 /** What a random run comes to too rarely: each on its own. */
 const CASES = {
   "a file that isn't here is deleted by the files' own account, another one signed in before": async ({ a, b, state }) => {
@@ -591,6 +601,52 @@ const CASES = {
     await b.sync(), await a.sync(), await b.sync();
     return state({ y: "100" });
   },
+  ...Object.fromEntries([false, true].flatMap((let_) => [
+    [`a file is moved as the sync has listed what is here, to a name that has the same text there; both names are deleted there${let_ ? ", and it had been let go of" : ""}: it stays deleted`, async ({ a, b, c, state }) => {
+      await twoNames(a, b, let_);
+      await b.ws.remove("/x"), await b.sync(), await c.sync(), await c.ws.remove("/w"), await c.sync();
+      await a.sync(), await b.sync(), await a.sync();
+      return state({});
+    }],
+    [`…another file is put at its old name, and the new one deleted there${let_ ? ", and it had been let go of" : ""}: both stay`, async ({ a, b, state }) => {
+      await twoNames(a, b, let_);
+      await a.make("x", "two"), await b.ws.remove("/w"), await b.sync();
+      await a.sync(), await b.sync(), await a.sync();
+      return state({ x: "two", w: "one" });
+    }],
+    // (whichever of the two names comes first in the list)
+    ...["x", "a"].map((x) => [`…the same text is put at its old name, ${x}, here and there, and the new one written there${let_ ? ", and it had been let go of" : ""}: no copy is made`, async ({ a, b, c, state }) => {
+      await twoNames(a, b, let_, x);
+      await a.make(x, "two"), await b.ws.write("/" + x, enc.encode("two")), await b.ws.write("/w", enc.encode("edited")), await b.sync();
+      await a.sync(), await b.sync(), await c.sync(), await a.sync();
+      return state({ [x]: "two", w: "edited" });
+    }]),
+  ])),
+  "a file is moved to one name and copied to another in one commit, and the copy deleted: no text of the one that is there is told as deleted": async ({ a, deleted }) => {
+    for (const [i, [x, y]] of [["x", "y"], ["y", "x"]].entries()) {
+      const d = `${i}/`;
+      await a.make(d + "z", "old"), await a.sync(), await a.ws.remove(`/${d}z`), await a.sync(), await a.make(d + "z", "live"), await a.sync();
+      await a.ws.rename(`/${d}z`, `/${d}${x}`), await a.make(d + y, "live"), await a.sync(), await a.ws.remove(`/${d}${y}`), await a.sync();
+    }
+    const l = await deleted();
+    return l.join() === "1/x = live,0/y = live" ? null : `deleted, as told: ${l}`;
+  },
+  "…and where each of the two names had a file that was deleted before, both are told": async ({ a, deleted }) => {
+    await a.make("x", "old x"), await a.make("y", "old y"), await a.sync(), await a.ws.remove("/x"), await a.ws.remove("/y"), await a.make("z", "live"), await a.sync();
+    await a.ws.rename("/z", "/x"), await a.make("y", "live"), await a.sync();
+    const l = (await deleted()).sort();
+    return l.join() === "x = old x,y = old y" ? null : `deleted, as told: ${l}`;
+  },
+  "a page is closed as it had looked for an earlier version: what was read for that goes once another page has synced": async ({ a, browser }) => {
+    const kept = new Map(), past = { get: async (id) => kept.get(id) ?? null, put: (id, bytes) => void kept.set(id, bytes), only: (ids) => { for (const id of [...kept.keys()]) if (!ids.includes(id)) kept.delete(id); } };
+    const p = await browser("p", { past });
+    await p.make("x", "v0"), await a.make("x", "v0"), await a.sync();
+    for (let i = 1; i < 8; i++) await a.write("x", `v${i}`), await a.sync();
+    await p.cut("write", true);
+    const had = kept.size;
+    await p.sync();
+    return had && !kept.size ? null : `${had} kept as it was closed, ${kept.size} after a sync`;
+  },
   "a file that isn't here is moved, and its old name sent in another push": async ({ a, b, state }) => {
     await a.make("x", "one"), await a.sync(), await a.letGo("x");
     await a.ws.rename("/x", "/y"), await a.make("z", "two");
@@ -640,6 +696,70 @@ const CASES = {
     await b.sync(), await b.ws.remove("/z"), await b.sync(), await a.sync();
     return state({ x: "three" });
   },
+  // (what became of files on b, undone there again after a's sync had taken them off its list and was cut off: each one of
+  //  those, `now` with its contents fetched just then, others or all of them not)
+  ...Object.fromEntries(Object.entries({
+    "is deleted": [(b, d) => b.ws.remove("/" + d), async (b) => { for (const e of [...b.ws.trash()]) await b.ws.restore(e.path); }],
+    "is moved": [(b, d) => b.ws.rename("/" + d, "/to"), (b, d) => b.ws.rename("/to", "/" + d)],
+  }).flatMap(([how, [away, back]]) => [["x", ["x"]], ["f", ["f/x", "f/y", "f/z"]]].flatMap(([d, l]) => [...l.map((_, i) => i + 1), 0].flatMap((n) => [true, false].map((listOnly) =>
+    [`${l.length > 1 ? "a folder" : "a file"} ${how} there, and back once a sync that takes it off here is cut off at ${n || "none"} of ${l.length}, fetched just then${listOnly ? "" : ", what is new being fetched whole"}: it stays`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly }), want = Object.fromEntries(l.map((p) => [p, "text of " + p]));
+      for (const p of l) await b.make(p, want[p]);
+      await b.sync(), await a.sync();
+      for (const p of l) if (!a.ws.entries.get("/" + p).remote) await a.letGo(p);
+      await away(b, d), await b.sync();
+      const taken = await a.cutOff(n, (p) => want[p]);
+      if (n === 1 && !taken) return "nothing was taken off";
+      await back(b, d), await b.sync();
+      await a.sync(), await b.sync(), await a.sync();
+      return state(want, [a, b]);
+    }]))))),
+  // (what the person deletes stays deleted, whatever a sync here was about to do to that file)
+  ...Object.fromEntries([true, false].flatMap((listOnly) => ["put back as it was", "written anew"].map((there) =>
+    [`a file fetched again and deleted here, changed there and ${there}, this sync cut off before it says so of the one in Trash${listOnly ? "" : ", what is new being fetched whole"}: it stays deleted`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly });
+      await b.make("x", "old"), await b.sync(), await a.sync();
+      if (!a.ws.entries.get("/x").remote) await a.letGo("x");
+      await a.fetch("x", "old"), await a.ws.remove("/x");
+      await b.write("x", "new"), await b.sync(), await a.cut("mark");
+      await b.write("x", there === "written anew" ? "newer" : "old"), await b.sync();
+      await a.sync(), await b.sync(), await a.sync();
+      return state(there === "written anew" ? { x: "newer" } : {}, [a, b]);
+    }]))),
+  ...Object.fromEntries([true, false].flatMap((listOnly) => ["", ", which was changed there since"].map((since) =>
+    [`a file put back there${since}, fetched and deleted here; and the page that had taken it off before syncs${listOnly ? "" : ", what is new being fetched whole"}: it stays deleted`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly }), first = a.vs;
+      await b.make("x", "old"), await b.sync(), await a.sync();
+      if (!a.ws.entries.get("/x").remote) await a.letGo("x");
+      await b.ws.remove("/x"), await b.sync();
+      if ((await first.sync()).state !== "idle" || a.ws.entries.has("/x")) return "x isn't taken off";
+      const text = since ? "new" : "old";
+      for (const e of [...b.ws.trash()]) await b.ws.restore(e.path);
+      if (since) await b.write("x", text);
+      await b.sync(), a.again(), await a.sync();
+      if (!a.ws.entries.get("/x").remote) await a.letGo("x");
+      await a.fetch("x", text), await a.ws.remove("/x");
+      const pending = await first.pending?.();
+      if ((await first.sync()).state !== "idle") return "the first page's sync fails";
+      await b.sync(), await first.sync();
+      return state({}, [a, b]) ?? (pending && !JSON.stringify(pending).includes('"x"') ? `not waiting to be sent: ${JSON.stringify(pending)}` : null);
+    }]))),
+  ...Object.fromEntries([["x", ["x"]], ["f", ["f/x", "f/y"]]].flatMap(([d, l]) => l.map((_, i) => i + 1).flatMap((n) => [true, false].map((listOnly) =>
+    [`${l.length > 1 ? "a folder" : "a file"} deleted there, put back from Trash here once the sync that takes it off is cut off at ${n} of ${l.length}, fetched just then${listOnly ? "" : ", what is new being fetched whole"}: it stays, on both`, async ({ b, browser, state }) => {
+      const a = await browser("l", { listOnly }), want = Object.fromEntries(l.map((p) => [p, "text of " + p]));
+      for (const p of l) await b.make(p, want[p]);
+      await b.sync(), await a.sync();
+      for (const p of l) if (!a.ws.entries.get("/" + p).remote) await a.letGo(p);
+      await b.ws.remove("/" + d), await b.sync();
+      await a.cutOff(n, (p) => want[p]);
+      const put = [];
+      for (const e of [...a.ws.trash()]) { put.push(e.trashed.from); await a.ws.restore(e.path); }
+      if (!put.length) return "nothing was in Trash";
+      // (the folder's other file, still at its place, nobody put back)
+      const stays = l.map((p) => "/" + p).filter((p) => a.ws.entries.has(p) && !a.ws.entries.get(p).remote && put.some((q) => p === q || p.startsWith(q + "/")));
+      await a.sync(), await b.sync(), await a.sync();
+      return state(Object.fromEntries(stays.map((p) => [p.slice(1), want[p.slice(1)]])), [a, b]);
+    }])))),
   "a sync begins again, one file listed anew already, and another is deleted meanwhile": async ({ a, b, state }) => {
     for (const p of ["x", "y", "z"]) await a.make(p, p);
     await a.sync(), await b.sync(), await b.letGo("x"), await b.letGo("y");
@@ -1325,12 +1445,29 @@ async function one(M, f) {
       const s = await b.vs.sync();
       if (s.state === "idle") throw new Error("answered");
     };
+    // (its contents come in, as when it is opened)
+    b.fetch = async (p, text) => { const e = ws.entries.get("/" + p); ws.install(e.ident, e.cloud, enc.encode(text)); if (ws.entries.get("/" + p).remote) throw new Error(p + " isn't fetched"); };
     // (a page closed just before the sync's first `write` or `place`, or just `after` it; and opened again)
     b.cut = async (name, after = false) => {
       const was = files[name];
       const cut = await Promise.race([b.vs.sync(), new Promise((r) => { files[name] = async (...args) => { files[name] = was; if (after) await was.apply(files, args); r("cut"); return new Promise(() => {}); }; })]);
       if (cut !== "cut") throw new Error(`no ${name}: ${JSON.stringify(cut)}`);
       b.again();
+    };
+    // (…closed as soon as its first sync has taken `n` files off here, or folders, each fetched as that begins, `text` of them;
+    //  0: none is fetched, and it is closed after the first. How many were taken off)
+    b.cutOff = async (n, text) => {
+      const names = ["remove", "removeFolder"].filter((m) => files[m]), was = names.map((m) => files[m]);
+      let k = 0;
+      await Promise.race([b.vs.sync(), new Promise((r) => { for (const [i, m] of names.entries()) files[m] = async (...args) => {
+        if (n) for (const e of [...ws.entries.values()]) if (e.remote && (e.path === "/" + args[0] || e.path.startsWith("/" + args[0] + "/"))) ws.install(e.ident, e.cloud, enc.encode(text(e.path.slice(1))));
+        const is = await was[i].apply(files, args);
+        if (is && ++k >= n) { r(); return new Promise(() => {}); }
+        return is;
+      }; })]);
+      for (const [i, m] of names.entries()) files[m] = was[i];
+      b.again();
+      return k;
     };
     return b;
   };
@@ -1342,7 +1479,9 @@ async function one(M, f) {
     for (const x of both) { const l = x.ws.files().map((e) => e.path.slice(1)).sort(); if (l.join() !== Object.keys(want).sort().join()) return `a browser lists ${l}`; }
     return null;
   };
-  return f({ a, b, state, browser, client, CoreError });
+  // (what the volume's history says was deleted, the last first)
+  const deleted = async () => { const h = new M.DriveHistory(await VolumeSync.open(client, mockCore, vid, PASS), client, vid), l = []; for await (const d of h.deleted()) if (d) l.push(`${d.path} = ${dec.decode(await h.read(d))}`); return l; };
+  return f({ a, b, c, state, browser, client, deleted, CoreError });
 }
 /** Fixed stories in which nobody deletes or overwrites anything: a file moved and moved on (or back) in one sync of a, at
  *  every pair of its moments (before and after each look at the files, and each request; `every`: each so many of them).

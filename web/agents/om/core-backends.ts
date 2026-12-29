@@ -14,15 +14,17 @@ export type Caps = { json: "json_schema" | "json_object" | "none"; stop: boolean
   /** the longest reply it can give, thinking and all, and its context: tokens */
   room?: number; window?: number;
   /** kept from before models were let think, so how it thinks isn't known: asked of the catalogue at its next use */
-  guess?: true };
+  guess?: true;
+  /** it takes pictures (unset: not looked up yet, a choice kept from before) */
+  sees?: boolean };
 /** OpenRouter's model metadata (GET /api/v1/models), as Caps. */
-export function capsOf(m: { supported_parameters?: string[]; reasoning?: { mandatory?: boolean; supported_efforts?: string[] | null } | null; top_provider?: { max_completion_tokens?: number | null } | null; context_length?: number | null } | null | undefined): Caps {
+export function capsOf(m: { supported_parameters?: string[]; reasoning?: { mandatory?: boolean; supported_efforts?: string[] | null } | null; top_provider?: { max_completion_tokens?: number | null } | null; context_length?: number | null; architecture?: { input_modalities?: unknown } | null } | null | undefined): Caps {
   const sp = new Set(m?.supported_parameters ?? []), n = (x: unknown) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Math.floor(Number(x)) : 0);
   const json = sp.has("structured_outputs") ? "json_schema" : sp.has("response_format") ? "json_object" : "none";
   // (null: any level; none listed: only on or off)
   const e = m?.reasoning?.supported_efforts, efforts = e === null ? LEVELS : Array.isArray(e) ? e.filter((x) => LEVELS.includes(x)) : [];
   const room = n(m?.top_provider?.max_completion_tokens), window = n(m?.context_length);
-  return { json, stop: sp.has("stop"), ...(sp.has("reasoning") && m?.reasoning ? { think: { must: !!m.reasoning.mandatory, efforts } } : {}), ...(room ? { room } : {}), ...(window ? { window } : {}) };
+  return { json, stop: sp.has("stop"), ...(sp.has("reasoning") && m?.reasoning ? { think: { must: !!m.reasoning.mandatory, efforts } } : {}), ...(room ? { room } : {}), ...(window ? { window } : {}), sees: Array.isArray(m?.architecture?.input_modalities) && m.architecture.input_modalities.includes("image") };
 }
 /** How much a model can be asked to think, least first. */
 const LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
@@ -61,8 +63,37 @@ export const NO_CREDITS = "This OpenRouter account is out of credits: add credit
 export const CREDIT_BUSY = "OpenRouter says your credit doesn't cover this request together with those still running";
 /** How long that is waited for, before each new try (seconds), if OpenRouter doesn't say longer; about a minute in all. */
 export const BUSY_WAITS = [5, 10, 20, 30], BUSY_MOST = 70_000;
-/** An error the chat says in its own words, with a code (credit_limit) its callers can tell apart. */
-export class CreditError extends Error { code = "credit_limit"; constructor(m: string) { super(m); this.name = "CreditError"; } }
+/** What OpenRouter's answer (HTTP 402, or 403 at a key's limit) says is used up: the key's own limit or the account's credits, only
+ *  if it says so, by `limit_source`, by the page of its own it points to, or in so many words; else "either". `theirs`: the words are a provider's behind it, whose bill isn't the person's. Null: another error. */
+export function creditOf(status: number, source: string, said: string, theirs = false): "key" | "account" | "either" | null {
+  if (status !== 402 && status !== 403) return null;
+  if (source === "openrouter_key_limit") return "key";
+  if (source === "openrouter_credits") return "account";
+  if (theirs) return null;
+  // (the one page it points to says it; else its words, where they name one of the two. A key's limit on requests or tokens isn't money)
+  const keys = /openrouter\.ai\/settings\/keys/i.test(said), credits = /openrouter\.ai\/settings\/credits/i.test(said), k = /\bkey\b/i.test(said), a = /\baccount\b/i.test(said);
+  const limit = /\bkey(?:'s)?(?: (?:credit|spend(?:ing)?|budget|total|daily|weekly|monthly))? limit\b|\bkey\b[^.]*\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said);
+  const is = keys !== credits ? (keys ? "key" : "account") : keys ? "either" : limit && !a ? "key" : a && !k && /\baccount\b[^.]*\bcredits?\b/i.test(said) ? "account" : "either";
+  // (403 is other things too: only where it speaks of money. "100 requests per minute", "1000 tokens": those aren't)
+  if (status === 403) return !source && !/\b(?:rate|token|request)s?[ -]limit|\d[\d,.]*\s*[km]?\s*(?:requests?|tokens?)\b|\b(?:requests?|tokens?)(?: per |\/)|\btoo many (?:requests|tokens)\b/i.test(said) && (is === "key" || (is === "either" && k && a && /\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said))) ? is : null;
+  return source ? "either" : is;
+}
+/** …and where it doesn't say which: its own words, after these. */
+export const CREDIT_SAID = "OpenRouter says: ";
+/** An error in the middle of a reply (HTTP 200 by then), where it is one of OpenRouter's credit, a refused key, or a provider's behind
+ *  it (`who`: the model's name; `ms`: since it was asked): in the words it has before a reply. Null: another one. */
+export function failedInStream(ev: any, who: string, ms: number): string | null {
+  const e = ev?.error, md = e?.metadata, src = String(md?.limit_source ?? ""), said = String(e?.message ?? "").slice(0, 400), status = Number(e?.code);
+  if (!e || typeof e !== "object") return null;
+  const theirs = (md?.raw ?? null) !== null || !!md?.provider_name;
+  if (src === "openrouter_in_flight_budget" || (!theirs && status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
+  const spent = creditOf(status, src, said, theirs);
+  if (spent) return spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : CREDIT_SAID + said;
+  // (a provider's own words are never taken for one of these: its name is before them)
+  return theirs ? providerFailure(who, status || 200, ev, 1, ms) : status === 401 ? "OpenRouter: the key was refused (401)" : null;
+}
+/** An error the chat says in its own words. */
+export class CreditError extends Error { constructor(m: string) { super(m); this.name = "CreditError"; } }
 /** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one
  *  (SB_OPENMODEL_RETRY_MS on a host, __sbRetryMs in a page). */
 export const retryMs = () => Number((globalThis as any).process?.env?.SB_OPENMODEL_RETRY_MS ?? (globalThis as any).__sbRetryMs) || 1000;

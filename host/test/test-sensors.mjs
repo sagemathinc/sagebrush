@@ -13,6 +13,7 @@ import { Checker } from "../src/checks/checks.ts";
 import { startHost } from "../src/main.ts";
 import { checkSchedule, describeSchedule, nextAllowed, nextRun } from "../src/sensors/schedule.ts";
 import { openSensors, parseWake, shaOf, SYSTEM_PATH, validateSpec } from "../src/sensors/sensors.ts";
+import { WakeBudget } from "../src/watches/budget.ts";
 import { openWatches } from "../src/watches/watches.ts";
 import { builtInKeys } from "../src/release/key.ts";
 import { RESTART_CODE, exeOf, layout, switchTo } from "../src/release/upgrade.ts";
@@ -66,15 +67,28 @@ const H0 = Date.parse("2026-12-21T00:00:00Z");
 const SYSTEM_NODE = Bun.which("node", { PATH: SYSTEM_PATH }), NODE = SYSTEM_NODE ?? Bun.which("node");
 const lent = SYSTEM_NODE ? {} : { which: (n) => (n === "node" ? NODE : Bun.which(n, { PATH: SYSTEM_PATH })) };
 if (!SYSTEM_NODE) console.log(`     (no node in ${SYSTEM_PATH}: the node scripts here run with ${NODE})`);
-function harness(name, extra = {}) {
+function harness(name, { budget, ...extra } = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: () => null, inside: () => false });
-  const ws = openWatches({ dir: join(home, name, "w"), checker, hostPath: () => null, now, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 20, read: 0 }, deliver: (chat, id, text) => { delivered.push({ chat, id, text }); return true; } });
+  const ws = openWatches({ dir: join(home, name, "w"), checker, hostPath: () => null, now, ...(budget ? { budget } : {}), every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 20, read: 0 }, deliver: (chat, id, text) => { delivered.push({ chat, id, text }); return true; } });
   const ss = openSensors({ dir: join(home, name, "s"), watches: ws, cwd: work, now, tickMs: 3_600_000, ...extra });
   return { ws, ss, delivered, dir: join(home, name, "s") };
 }
 const settle = () => new Promise((r) => setTimeout(r, 60));
 const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
+
+// ---- a wake is counted by what it was then: a script's stays a script's once a scheduled prompt has taken its place
+{
+  const budget = new WakeBudget({ file: join(home, "causes.json"), now, active: () => ["c1"] }), { ws, ss } = harness("causes", { budget });
+  const one = ss.propose("c1", { kind: "script", title: "look", language: "sh", script: `echo '{"wake": true, "summary": "x"}'`, schedule: { kind: "interval", minutes: 5 } }).sensor, sha1 = one.proposal.sha;
+  ss.approve(one.id, sha1); ss.runNow(one.id); await ss.idle(); await settle();
+  t += 61 * 60_000;
+  ss.propose("c1", { kind: "prompt", title: "plan", prompt: "Plan.", schedule: { kind: "interval", minutes: 60 } }, one.id); const sha2 = one.proposal.sha;
+  ss.approve(one.id, sha2); ss.runNow(one.id); await ss.idle(); await settle();
+  const x = budget.times();
+  ok(JSON.stringify(x.sources) === JSON.stringify([`script:${one.id}:${sha1.slice(0, 8)}`, `time:${one.id}:${sha2.slice(0, 8)}`]) && x.chats.c1.length === 2 && ws.overview().find((i) => i.id === one.id).version === sha2.slice(0, 8), "each wake says whether a script or a prompt gave it, and which version", x);
+  ss.stop(); ws.stop();
+}
 
 // ---- propose, approve exactly that, run the approved copy
 {
@@ -273,7 +287,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     }
     ok((await client.call("sensor.end", { id: pend[0].id })).result.ended === true, "sensor.end: the person ends a sensor too");
     ok(H.tools.using("gh").sort().join() === "memory_read,watch", "the tools that read through the host's GitHub sign-in are tagged (an open model's list leaves them out)", H.tools.using("gh"));
-    ok(H.tools.using("run").join() === "sensor_propose,sensor_test" && ["sensors", "sensor_pause", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose and sensor_test are tagged run (an open model gets them only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
+    ok(H.tools.using("run").sort().join() === "job,job_end,jobs,sensor_propose,sensor_test" && ["sensors", "sensor_pause", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose, sensor_test and the job tools are tagged run (an open model gets them only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
   } finally { H.stop(); }
 }
 // ---- hardening

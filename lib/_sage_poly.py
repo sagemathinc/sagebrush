@@ -1511,10 +1511,11 @@ def _substitution_base(B, P):
             return _series_pushout(S, B)
         raise TypeError("incompatible coefficient rings for substitution")
     from _sage_ffmat import _vector_pushout, _num_kind, _complexified
+    from _sage_nf_more import _nf_real
     if getattr(B, "_emb", None) and _num_kind(S) is not None:
-        return _complexified(S) if "I" in B._emb else S
+        return S if _nf_real(B) else _complexified(S)
     if getattr(S, "_emb", None) and _num_kind(B) is not None:
-        return _complexified(B) if "I" in S._emb else B
+        return B if _nf_real(S) else _complexified(B)
     for C, F in ((B, S), (S, B)):
         if (getattr(C, "_cyclotomic_order", None) or 0) > 2 and _num_kind(F) is not None:
             return _complexified(F)

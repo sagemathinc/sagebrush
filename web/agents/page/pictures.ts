@@ -92,9 +92,9 @@ function inLine(place: string, read: () => Promise<unknown> | null) {
   line.next.push(read);
   go();
 }
-/** `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. One that changes there is
+/** Of the file at `path`, wherever that is by now. `get`: one that's at hand; one that isn't is read from `loc`, and `ready` told once it's there. One that changes there is
  *  read again, the one before shown until then; `again`: all of them are. `end`: all let go. */
-export function picturesOf(loc: FileLocation | undefined, path: string, ready: () => void) {
+export function picturesOf(loc: FileLocation | undefined, path: () => string, ready: () => void) {
   const id = `file ${++docs}\n`, asked = new Set<string>(), stop = new AbortController();
   // (each as it was last read (version null: it wasn't there), how often it was asked for, and the folders followed)
   const read = new Map<string, { version: string | null; sha: string }>(), turn = new Map<string, number>(), offs = new Map<string, () => void>();
@@ -132,7 +132,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
     }, LOOK_MS);
   };
   const where = (src: string): string | null => {
-    const p = besideFile(path, src);
+    const p = besideFile(path(), src);
     return p && IMAGE_NAME.test(p) ? p : null;
   };
   return {
@@ -155,7 +155,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
       if (!type) return toast(ATTACH_COPY.notImage), null;
       if (!loc) return toast(ATTACH_COPY.failed(ATTACH_COPY.why.other)), null;
       // (nothing in its name that means something in the text or in an address)
-      const name = safeName(f.name).replace(/[&<>"\\#?%:]/g, "_").replace(IMAGE_NAME, "") || "image", dir = path.slice(0, path.lastIndexOf("/") + 1), e = epoch;
+      const name = safeName(f.name).replace(/[&<>"\\#?%:]/g, "_").replace(IMAGE_NAME, "") || "image", dir = path().slice(0, path().lastIndexOf("/") + 1), e = epoch;
       for (let n = 1; n <= 200; n++) {
         const own = `${name}${n > 1 ? `-${n}` : ""}.${type.ext}`;
         let made: { version: string };
@@ -170,7 +170,7 @@ export function picturesOf(loc: FileLocation | undefined, path: string, ready: (
       return toast(ATTACH_COPY.failed(ATTACH_COPY.why.exists)), null;
     },
     /** One saved when its text was no longer being written in: said, as it's in no text. */
-    late(md: string) { toast(`Saved beside ${path.slice(path.lastIndexOf("/") + 1)}, but not put in its text: ${md}`, 8000); },
+    late(md: string) { toast(`Saved beside ${path().slice(path().lastIndexOf("/") + 1)}, but not put in its text: ${md}`, 8000); },
     end() { over = true; stop.abort(); clearTimeout(wait); for (const off of offs.values()) off(); for (const k of [...held.keys()]) if (k.startsWith(id)) drop(k); },
   };
 }

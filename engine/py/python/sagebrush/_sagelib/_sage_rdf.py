@@ -436,8 +436,9 @@ class RealDoubleElement(float):
                 # real power through float(), CORR-726-2)
                 import _sage_real
                 return _sage_real._real_complex_pow(self, 53, e)
-            if type(e).__name__ in ("ComplexDoubleElement", "Expression"):
-                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x)
+            if type(e).__name__ in ("ComplexDoubleElement", "Expression", "AlgebraicNumber", "NumberFieldElement"):
+                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x; one in QQbar or a number
+                # field: a power in CDF, or in RDF for a real field, by the exponent's __rpow__)
                 return NotImplemented
             try:
                 y = float(e)

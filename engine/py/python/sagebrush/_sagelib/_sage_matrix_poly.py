@@ -382,6 +382,10 @@ def _over_one(f, op, left=False):
         if isinstance(self, SeriesVector) or isinstance(o, (SeriesVector, str)) or isinstance(self, Vector) and type(o).__name__ == "Series" or o is None or whole and op == "/" or not whole and isinstance(o, (list, tuple)):
             return f(self, o)
         sa, m = _sa(), _ffmat()
+        if not whole and op in "*/" and m._nf_base(self.base_ring()):
+            product = m._residue_product(self, o, op == "/")
+            if product is not None:
+                return product
         if not whole and op == "/" and not o and type(o) not in (float, complex) and m._num_kind(m._scalar_parent(o)) is None:
             # (a zero of RR or RDF divides to infinities, as Sage)
             raise ZeroDivisionError("division by zero")
@@ -852,7 +856,7 @@ def _at(x, B, a):
     v, a = B(0), B(a)
     decimal = _ffmat()._ring_class(B) == "num"
     for c in reversed(x.list()):
-        v = v * a + B(c.n(B.precision()) if decimal and _ffmat()._nf_base(c.parent()) else c)
+        v = v * a + B(c.n(B.precision()) if decimal and _ffmat()._nf_base(_ffmat()._sa().parent(c)) else c)
     return v
 
 

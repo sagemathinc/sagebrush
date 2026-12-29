@@ -364,6 +364,7 @@ NAMES = {
     'text3d': 'sage_plot3d',
     'text_control': '_interact',
     'transpose': '_sage_matrix',
+    'units': '_sage_units',
     'var': '_sage_expr',
     'vector': '_sage_matrix',
     'victor_miller_basis': '_sage_modular',
@@ -395,6 +396,7 @@ DEPS = {
     '_sage_padic_qq': ('_sage_padic',),
     '_sage_poly': ('_sage_frac',),
     '_sage_real': ('_sage_cc',),
+    '_sage_units': ('_sage_expr',),
     'sage_plot_fields': ('sage_plot',),
 }
 
@@ -934,6 +936,7 @@ ALL = (
     'trial_division',
     'true',
     'two_squares',
+    'units',
     'valuation',
     'var',
     'vector',

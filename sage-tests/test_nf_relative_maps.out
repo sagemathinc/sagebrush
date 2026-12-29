@@ -1,0 +1,2187 @@
+======== point 5: towers with embeddings
+A.gen()==B.gen() -> False
+A is B -> False
+B is C -> True
+A==B -> False
+B==C -> True
+A!=B -> True
+hash(A)==hash(B) -> False
+A.gen()-B.gen() -> TypeError
+B.gen()-C.gen() -> 0
+A(B.gen()) -> TypeError
+A.has_coerce_map_from(B) -> False
+B in [A] -> False
+len({A,B,C}) -> 2
+len({A.gen(),B.gen()}) -> 2
+{A:1}.get(B) -> None
+A.gen() in B -> False
+B.gen() in A -> False
+B.gen()==D.gen() -> False
+D==B -> False
+B.gen()-D.gen() -> TypeError
+D(B.gen()) -> TypeError
+A.coerce_embedding() -> None
+B.coerce_embedding() -> None
+D.coerce_embedding() -> None
+A.gen()<B.gen() -> TypeError
+A.gen_embedding() -> None
+B.gen_embedding() -> None
+B.base_field().gen_embedding() -> 1.414213562373095?
+A.base_field() is B.base_field() -> True
+A.base_field().gen()==B.base_field().gen() -> True
+A.base_field() is D.base_field() -> False
+A.base_field()==D.base_field() -> False
+RR(A.gen()) -> TypeError
+RR(B.gen()) -> TypeError
+CC(A.gen()) -> TypeError
+A.absolute_field('z')==B.absolute_field('z') -> False
+A.gens() -> (v, u)
+B.gens() -> (v, u)
+A.gen(1)==B.gen(1) -> False
+A.gen(1)-B.gen(1) -> TypeError
+A.hom([B.gen()]) -> Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: v |--> v
+        u |--> u
+A.is_isomorphic(B) -> True
+A.gen()+1.5 -> TypeError
+A -> Number Field in v with defining polynomial x^2 - 3 over its base field
+A.has_coerce_map_from(A.base_field()) -> True
+A.has_coerce_map_from(B.base_field()) -> True
+A(B.gen(1)) -> TypeError
+A.gen()*B.gen(1) -> TypeError
+pickle.loads(pickle.dumps(A)) is A -> True
+pickle.loads(pickle.dumps(A))==A -> True
+copy(A) is A -> True
+hash(A)==hash(A) -> True
+--base emb
+P==B -> False
+P.gen()==B.gen() -> False
+P.gen(1)==B.gen(1) -> False
+P.gen()-B.gen() -> TypeError
+P.base_field()==B.base_field() -> False
+P.base_field().gen()==B.base_field().gen() -> False
+E0==Ep -> False
+Ep==Em -> False
+Ep is Em -> False
+Ep is Eq -> True
+E0.gen()==Ep.gen() -> False
+Ep.gen()==Em.gen() -> False
+Ep.gen()-Em.gen() -> TypeError
+E0.gen()-Ep.gen() -> TypeError
+Ep.gen()-Eq.gen() -> 0
+Ep(Em.gen()) -> TypeError
+E0(Ep.gen()) -> TypeError
+Ep.has_coerce_map_from(Em) -> False
+E0.has_coerce_map_from(Ep) -> False
+Ep.has_coerce_map_from(E0) -> False
+Ep.has_coerce_map_from(Q0) -> False
+Ep.has_coerce_map_from(Qm) -> True
+Ep.has_coerce_map_from(Qp) -> True
+len({E0,Ep,Em,Eq}) -> 3
+len({E0.gen(),Ep.gen(),Em.gen()}) -> 3
+Ep.gen()*Q0.gen() -> TypeError
+Ep.gen()*Qm.gen() -> -u*v
+Ep(Q0.gen()) -> TypeError
+Ep(Qm.gen()) -> -u
+E0(Qp.gen()) -> TypeError
+E0==B -> False
+Ep==B -> False
+Q0.gen()==Qp.gen() -> False
+Qp.gen()==Qm.gen() -> False
+Qp.gen()-Qm.gen() -> 2*u
+Q0==Qp -> False
+Qp==Qm -> False
+Q0.gen()-Qp.gen() -> TypeError
+Qp(Q0.gen()) -> TypeError
+Q0(Qp.gen()) -> TypeError
+Qp(Qm.gen()) -> -u
+Qp.has_coerce_map_from(Qm) -> True
+Qp.has_coerce_map_from(Q0) -> False
+Q0.has_coerce_map_from(Qp) -> False
+Ep.gen()==Qm.gen() -> False
+Ep.gen(1)==Qm.gen() -> False
+Ep.gen(1)==Qp.gen() -> True
+Ep.gen(1)==Q0.gen() -> False
+E0.coerce_embedding() -> None
+Ep.coerce_embedding() -> None
+Ep.gen_embedding() -> None
+Ep.structure()[0](Ep.gen()) -> v
+matrix([Ep.gen()])==matrix([Em.gen()]) -> False
+--depth3
+G is G2 -> True
+G==H -> False
+G==I3 -> False
+G==J3 -> False
+G==G0 -> False
+len({G,H,I3,J3,G2,G0}) -> 5
+G.gen()==H.gen() -> False
+G.gen()==I3.gen() -> False
+G.gen()==J3.gen() -> False
+G.gen()==G0.gen() -> False
+G.gen()-H.gen() -> TypeError
+G.gen()-I3.gen() -> TypeError
+G.gen()-J3.gen() -> TypeError
+G.gen()-G2.gen() -> 0
+G(H.gen()) -> TypeError
+G(I3.gen()) -> TypeError
+G.has_coerce_map_from(H) -> False
+G.has_coerce_map_from(I3.base_field()) -> False
+G.gen_embedding() -> None
+I3.gen_embedding() -> None
+I3.base_field().gen_embedding() -> None
+J3.base_field().base_field().gen_embedding() -> -1.414213562373095?
+G.gens() -> (w, v, u)
+{G.gen():1}.get(H.gen()) -> None
+G.gen(1)==I3.gen(1) -> False
+G.gen(2)==J3.gen(2) -> False
+G.gen(2)==H.gen(2) -> False
+-- keys
+nf([RR(1.9),RR(1)])==B -> True
+nf([RR(1.9),RR(1)]) is B -> True
+nf([RR(1.7),RR(1.3)]) is B -> True
+nf([2,1])==B -> True
+nf([1.7,1.4])==B -> True
+nf([RR(3).sqrt(),RR(2).sqrt()])==B -> True
+nf([AA(3).sqrt(),AA(2).sqrt()])==B -> False
+nf([AA(3).sqrt(),AA(2).sqrt()])==nf([QQbar(3).sqrt(),QQbar(2).sqrt()]) -> False
+nf([CC(2),CC(1)])==B -> False
+nf([None,RR(1)])==B -> False
+nf([None,RR(1)])==D -> False
+nf([RR(2),None])==D -> False
+nf([RR(2),None])==B -> False
+nf([None,None])==D -> True
+nf([None,None]) is D -> True
+nf([RR(2),None]) is nf([RR(-2),None]) -> False
+nf([RR(2),None]) == nf([RR(-2),None]) -> False
+nf(RR(2)) -> TypeError
+nf([RR(2)]) -> IndexError
+nf([RR(2),RR(1),RR(1)]) -> Number Field in v with defining polynomial x^2 - 3 over its base field
+nf((RR(2),RR(1)))==B -> True
+nf((RR(2),RR(1))) -> Number Field in v with defining polynomial x^2 - 3 over its base field
+nf([None,RR(1)]).base_field() -> Number Field in u with defining polynomial x^2 - 2 with u = 1.414213562373095?
+nf([RR(2),None]).base_field() -> Number Field in u with defining polynomial x^2 - 2
+nf([RR(2),None]) -> Number Field in v with defining polynomial x^2 - 3 over its base field
+nf([RR(2),RR(-2)]).base_field() -> Number Field in u with defining polynomial x^2 - 2 with u = -1.414213562373095?
+nf([CC(0,1),CC(0,1)],[x**2+3,x**2+1])==nf([CC(0,-1),CC(0,1)],[x**2+3,x**2+1]) -> False
+nf([RR(1),CC(0,1)],[x**2+3,x**2+1]) -> ValueError
+nf([CC(0,1),CC(0,1)],[x**2+3,x**2+1]) -> Number Field in v with defining polynomial x^2 + 3 over its base field
+nf([RR(2),RR(1)],[x**2-3,x**2-2],'v,u')==B -> True
+nf([RR(2),RR(1)],[x**2-3,x**2-2],'v,w')==B -> False
+nf([sqrt(3),sqrt(2)])==B -> False
+nf([sqrt(3),sqrt(2)])==nf([-sqrt(3),sqrt(2)]) -> False
+nf([RR(2)],[x**2-3],'v') -> Number Field in v with defining polynomial x^2 - 3 with v = 1.732050807568878?
+nf([RR(2)],[x**2-3],'v')==NumberField(x**2-3,'v',embedding=RR(2)) -> True
+-- ext
+Qp.extension(x**2-3,'v',embedding=RR(2)) -> Number Field in v with defining polynomial x^2 - 3 over its base field
+Qp.extension(x**2-3,'v',embedding=RR(2))==Qp.extension(x**2-3,'v') -> False
+Qp.extension(x**2-3,'v',embedding=RR(2))==Qp.extension(x**2-3,'v',embedding=RR(-2)) -> False
+Qp.extension(x**2-3,'v',embedding=RR(2))==B -> True
+B.extension(x**2-5,'w')==nf([RR(-2),RR(1)]).extension(x**2-5,'w') -> False
+B.extension(x**2-5,'w').gen()==nf([RR(-2),RR(1)]).extension(x**2-5,'w').gen() -> False
+B.extension(x**2-5,'w').gen()-nf([RR(-2),RR(1)]).extension(x**2-5,'w').gen() -> TypeError
+B.extension(x**2-5,'w')==D.extension(x**2-5,'w') -> False
+B.extension(x**2-5,'w').gen(1)==B.gen() -> True
+B.extension(x**2-5,'w').gen(1)==D.gen() -> False
+B.extension(x**2-5,'w').gen(1)==nf([RR(-2),RR(1)]).gen() -> False
+B.extension(x**2-5,'w').base_field() is B -> True
+B.extension(x**2-5,'w').has_coerce_map_from(B) -> True
+B.extension(x**2-5,'w').has_coerce_map_from(nf([RR(-2),RR(1)])) -> False
+B.extension(x**2-5,'w')(nf([RR(-2),RR(1)]).gen()) -> TypeError
+B.extension(x**2-5,'w').gen()+B.gen() -> w + v
+B.extension(x**2-5,'w').gen()+nf([RR(-2),RR(1)]).gen() -> TypeError
+B.gen()+Qp.gen() -> v + u
+B.gen()+D.base_field().gen() -> TypeError
+B['t']==nf([RR(-2),RR(1)])['t'] -> False
+B['t'].gen()==nf([RR(-2),RR(1)])['t'].gen() -> False
+B['t'].gen()+nf([RR(-2),RR(1)]).gen() -> TypeError
+B['t'].has_coerce_map_from(nf([RR(-2),RR(1)])) -> False
+MatrixSpace(B,2)==MatrixSpace(nf([RR(-2),RR(1)]),2) -> False
+vector([B.gen()])==vector([nf([RR(-2),RR(1)]).gen()]) -> False
+vector([B.gen()])+vector([nf([RR(-2),RR(1)]).gen()]) -> TypeError
+matrix([[B.gen()]])*matrix([[nf([RR(-2),RR(1)]).gen()]]) -> TypeError
+B.gen() in {nf([RR(-2),RR(1)]).gen()} -> False
+[B.gen()].index(nf([RR(-2),RR(1)]).gen()) -> ValueError
+B.gen() in [nf([RR(-2),RR(1)]).gen()] -> False
+B.gen()^2==nf([RR(-2),RR(1)]).gen()^2 -> False
+B(3)==nf([RR(-2),RR(1)])(3) -> False
+B(3)+nf([RR(-2),RR(1)])(3) -> TypeError
+B(nf([RR(-2),RR(1)])(3)) -> 3
+hash(B(3))==hash(nf([RR(-2),RR(1)])(3)) -> True
+nf([RR(-2),RR(1)])(3) in B -> False
+B.gen()<D.gen() -> TypeError
+B.gen()/nf([RR(-2),RR(1)]).gen() -> TypeError
+sum([B.gen(),nf([RR(-2),RR(1)]).gen()]) -> TypeError
+pickle.loads(pickle.dumps(nf([RR(-2),RR(1)]).gen()))==nf([RR(-2),RR(1)]).gen() -> True
+pickle.loads(pickle.dumps(B.gen())).parent() is B -> True
+B.absolute_field('z') -> Number Field in z with defining polynomial x^4 - 10*x^2 + 1
+B.absolute_field('z').structure()[0].codomain() is B -> True
+B.structure()[0].codomain() is B -> True
+B.change_names('m,n')==nf([RR(-2),RR(1)]).change_names('m,n') -> False
+B.hom([-B.gen()]) -> Relative number field endomorphism of Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: v |--> -v
+        u |--> u
+B.hom([-B.gen()])(B.gen()) -> -v
+B.automorphisms() -> [
+Relative number field endomorphism of Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: v |--> v
+        u |--> u,
+Relative number field endomorphism of Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: v |--> -v
+        u |--> u
+]
+B.embeddings(QQbar) -> [
+Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: v |--> -1.732050807568878?
+        u |--> 1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: v |--> -1.732050807568878?
+        u |--> -1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: v |--> 1.732050807568878?
+        u |--> 1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: v |--> 1.732050807568878?
+        u |--> -1.414213562373095?
+]
+B.construction() -> (AlgebraicExtensionFunctor, Rational Field)
+B.maximal_order()==nf([RR(-2),RR(1)]).maximal_order() -> False
+B.subfields() -> [
+(Number Field in v0 with defining polynomial x, Ring morphism:
+  From: Number Field in v0 with defining polynomial x
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: 0 |--> 0, None),
+(Number Field in v1 with defining polynomial x^2 - 12, Ring morphism:
+  From: Number Field in v1 with defining polynomial x^2 - 12
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: v1 |--> 2*v, None),
+(Number Field in v2 with defining polynomial x^2 - 8, Ring morphism:
+  From: Number Field in v2 with defining polynomial x^2 - 8
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: v2 |--> -2*u, None),
+(Number Field in v3 with defining polynomial x^2 - 20*x + 4, Ring morphism:
+  From: Number Field in v3 with defining polynomial x^2 - 20*x + 4
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: v3 |--> -4*u*v + 10, None),
+(Number Field in v4 with defining polynomial x^4 - 10*x^2 + 1, Ring morphism:
+  From: Number Field in v4 with defining polynomial x^4 - 10*x^2 + 1
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: v4 |--> v - u, Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v4 with defining polynomial x^4 - 10*x^2 + 1
+  Defn: v |--> -1/2*v4^3 + 11/2*v4
+        u |--> -1/2*v4^3 + 9/2*v4)
+]
+B.places() -> [Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Real Field with 106 bits of precision
+  Defn: v |--> -1.732050807568877293527446341506
+        u |--> 1.414213562373095048801688724210, Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Real Field with 106 bits of precision
+  Defn: v |--> -1.732050807568877293527446341506
+        u |--> -1.414213562373095048801688724210, Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Real Field with 106 bits of precision
+  Defn: v |--> 1.732050807568877293527446341506
+        u |--> 1.414213562373095048801688724210, Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Real Field with 106 bits of precision
+  Defn: v |--> 1.732050807568877293527446341506
+        u |--> -1.414213562373095048801688724210]
+B.real_embeddings() -> [
+Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Real Field with 53 bits of precision
+  Defn: v |--> -1.73205080756888
+        u |--> 1.41421356237310,
+Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Real Field with 53 bits of precision
+  Defn: v |--> -1.73205080756888
+        u |--> -1.41421356237310,
+Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Real Field with 53 bits of precision
+  Defn: v |--> 1.73205080756888
+        u |--> 1.41421356237310,
+Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Real Field with 53 bits of precision
+  Defn: v |--> 1.73205080756888
+        u |--> -1.41421356237310
+]
+B.composite_fields(D) -> [Number Field in v with defining polynomial x^2 - 3 over its base field]
+Hom(B,nf([RR(-2),RR(1)])).order() -> 4
+B.hom([-B.gen()]) == nf([RR(-2),RR(1)]).hom([-nf([RR(-2),RR(1)]).gen()]) -> False
+-- three
+nf([RR(2),RR(2),RR(1)],three,'w,v,u') -> Number Field in w with defining polynomial x^2 - 5 over its base field
+nf([RR(2),RR(2),RR(1)],three,'w,v,u').base_field()==B -> True
+nf([RR(2),RR(2),RR(1)],three,'w,v,u').base_field() is B -> True
+nf([RR(2),RR(2),RR(1)],three,'w,v,u').gen(1)==B.gen() -> True
+nf([RR(2),RR(2),RR(1)],three,'w,v,u')==B.extension(x**2-5,'w') -> False
+nf([RR(2),RR(2),RR(1)],three,'w,v,u').gen(1)-B.gen() -> 0
+nf([RR(2),RR(-2),RR(1)],three,'w,v,u').gen(1)-B.gen() -> TypeError
+nf([RR(2),RR(-2),RR(1)],three,'w,v,u').gen(1)==B.gen() -> False
+nf([RR(2),None,None],three,'w,v,u')==nf(None,three,'w,v,u') -> False
+nf([None,None,None],three,'w,v,u')==nf(None,three,'w,v,u') -> True
+nf([RR(2),RR(1)],three,'w,v,u') -> IndexError
+nf([RR(2),RR(2),RR(1)],three,'w,v,u').gen()**2 -> 5
+nf([RR(2),RR(2),RR(1)],three,'w,v,u').absolute_degree() -> 8
+sum(nf([RR(2),RR(2),RR(1)],three,'w,v,u').gens()) -> w + v + u
+pickle.loads(pickle.dumps(nf([RR(2),RR(2),RR(1)],three,'w,v,u'))) is nf([RR(2),RR(2),RR(1)],three,'w,v,u') -> True
+A is B -> True
+A==C -> False
+A.base_field() is C.base_field() -> True
+A.gen(1)==C.gen(1) -> False
+A.gen()-B.gen() -> 0
+A.gen()-C.gen() -> TypeError
+A(A.base_field().gen()) -> v
+C(A.base_field().gen()) -> v
+C(A.gen()) -> TypeError
+hash(A)==hash(B) -> True
+hash(A)==hash(C) -> False
+{A:1,C:2}[B] -> 1
+len({A.gen(),B.gen(),C.gen()}) -> 2
+pickle.loads(pickle.dumps(A)) is A -> True
+pickle.loads(pickle.dumps(A)) is C -> False
+pickle.loads(pickle.dumps(A.gen()+A.gen(1)))-A.gen() -> v
+F4==G4 -> False
+F4.gen()==G4.gen() -> False
+F4.gens() -> (s, w, v, u)
+F4.gen()-G4.gen() -> TypeError
+F4.gen(3)==G4.gen(3) -> False
+F4.gen()^2 -> 7
+pickle.loads(pickle.dumps(F4)) is F4 -> True
+c1==c2 -> False
+c2==c3 -> False
+c1==c4 -> True
+c1 is c4 -> True
+c1.gen()==c2.gen() -> False
+c2.gen()-c3.gen() -> TypeError
+c2.base_field() is c3.base_field() -> True
+c1.gen()^3 -> 2
+len({c1,c2,c3,c4}) -> 3
+Cy==Cz -> False
+Cy.gen()*Cz.gen() -> TypeError
+Cy.base_field() is Cz.base_field() -> True
+Cy.gen()*Cz.base_field().gen() -> z*r
+Ar==Cr -> False
+Ar.gens() -> (c, b, a)
+Ar.structure()[0](Ar.gen()+Ar.gen(1)) -> w + v
+Ar.structure()[0].codomain() is A -> True
+Ar.structure()[0].codomain() is C -> False
+Ar.structure()[1](A.gen()) -> c
+Ar.structure()[1](C.gen()) -> TypeError
+Ar.gen_embedding() -> None
+pickle.loads(pickle.dumps(Ar)) is Ar -> True
+Rs==Rt -> False
+Rs.gen()^2 -> 3/2
+Rs.gen()+Rt.gen() -> TypeError
+E1==E2 -> False
+E1.gen()==E2.gen() -> False
+E1.gen()*e -> e*f
+E1.gen()*E2.gen() -> TypeError
+E1.base_field() is E -> True
+pickle.loads(pickle.dumps(E1)) is E1 -> True
+pickle.loads(pickle.dumps(E1)) is E2 -> False
+E1==E.extension(x**2-3,'f') -> False
+E.extension(E['z'].gen()**2-e,'f',embedding=RR(1)) -> TypeError
+Hom(A,C).order() -> 8
+A.hom([C.gen()]).codomain() is C -> True
+A.hom([C.gen()]).domain() is A -> True
+A.is_isomorphic(C) -> True
+A.absolute_field('z')==C.absolute_field('z') -> False
+A.absolute_field('z').structure()[0](A.absolute_field('z').gen()) -> w - v + u
+A.has_coerce_map_from(A.base_field()) -> True
+C.has_coerce_map_from(A.base_field()) -> True
+C.has_coerce_map_from(A) -> False
+A.has_coerce_map_from(QQ) -> True
+A.has_coerce_map_from(ZZ) -> True
+A.has_coerce_map_from(RR) -> False
+A.has_coerce_map_from(int) -> True
+A.has_coerce_map_from(A['t']) -> False
+A['t'].has_coerce_map_from(A) -> True
+A['t'].has_coerce_map_from(C) -> False
+A['t'].has_coerce_map_from(A.base_field()) -> True
+K.has_coerce_map_from(T) -> False
+T.has_coerce_map_from(K.maximal_order()) -> True
+T.has_coerce_map_from(QuadraticField(2)) -> False
+T.has_coerce_map_from(CyclotomicField(3)) -> False
+T.has_coerce_map_from(GF(5)) -> False
+T.coerce(a) -> a
+T.coerce(3) -> 3
+T.coerce(b) -> b
+T.coerce(QuadraticField(2).gen()) -> TypeError
+A.coerce(C.gen()) -> TypeError
+L.coerce(b) -> b
+L.coerce(c) -> c
+======== point 6: change_names
+S -> Number Field in v with defining polynomial x^2 - 3 over its base field
+S.gens() -> (v, u)
+fr(S.gen()) -> b
+fr(S.gen(1)) -> a
+to(a+b) -> v + u
+to(b) -> v
+to(a) -> u
+to(T.gen(1)) -> u
+fr(to(a+b))==a+b -> True
+to(fr(S.gen()+S.gen(1))) -> v + u
+fr -> Isomorphism given by variable name change map:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+to -> Isomorphism given by variable name change map:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+fr.domain() is S -> True
+fr.codomain() is T -> True
+to.domain() is T -> True
+to.codomain() is S -> True
+T.structure() -> (Identity endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field, Identity endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field)
+S.base_field() -> Number Field in u with defining polynomial x^2 - 2
+S.base_field().structure() -> (Isomorphism given by variable name change map:
+  From: Number Field in u with defining polynomial x^2 - 2
+  To:   Number Field in a with defining polynomial x^2 - 2, Isomorphism given by variable name change map:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in u with defining polynomial x^2 - 2)
+S.base_field().structure()[0](S.base_field().gen()) -> a
+S.base_field() is S.gen(1).parent() -> False
+S==T -> False
+S.has_coerce_map_from(T) -> False
+T.has_coerce_map_from(S) -> False
+S(b) -> v
+T(S.gen()) -> b
+S.gen()==b -> False
+S.gen()+b -> TypeError
+S.gen(1)==a -> False
+S.relative_polynomial() -> x^2 - 3
+T.change_names('v,u') -> Number Field in v with defining polynomial x^2 - 3 over its base field
+T.change_names('v') -> IndexError
+T.change_names(('v',)) -> IndexError
+T.change_names(('v','u','t')) -> IndexError
+T.change_names('v').gens() -> IndexError
+T.change_names(['v','u']) -> Number Field in v with defining polynomial x^2 - 3 over its base field
+T.change_names(names=('v','u')) -> Number Field in v with defining polynomial x^2 - 3 over its base field
+T.change_names(('b','a')) is T -> False
+T.change_names(('b','a'))==T -> False
+T.change_names(('b','a')).structure() -> (Isomorphism given by variable name change map:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field, Isomorphism given by variable name change map:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field)
+T.change_names(('v','u')) is S -> True
+T.change_names(('v','u'))==S -> True
+S.change_names(('q','r')).structure()[0] -> Isomorphism given by variable name change map:
+  From: Number Field in q with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+S.change_names(('q','r')).structure()[0](S.change_names(('q','r')).gen()) -> v
+S.change_names(('b','a')) -> Number Field in b with defining polynomial x^2 - 3 over its base field
+S.change_names(('b','a'))==T -> False
+S.gen().minpoly() -> x^2 - 3
+S.gen().norm() -> 9
+S.gen().absolute_minpoly() -> x^2 - 3
+fr(1) -> 1
+fr(S.gen()^2) -> 3
+to(1/(a+b)) -> v - u
+fr(1/(S.gen()+S.gen(1))) -> b - a
+K.change_names('z').structure() -> (Isomorphism given by variable name change map:
+  From: Number Field in z with defining polynomial x^2 - 2
+  To:   Number Field in a with defining polynomial x^2 - 2, Isomorphism given by variable name change map:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in z with defining polynomial x^2 - 2)
+K.change_names('z').structure()[1](a) -> z
+K.change_names(('z',)) -> Number Field in z with defining polynomial x^2 - 2
+S is T -> False
+hash(S)==hash(T) -> False
+--3
+M3 -> Number Field in w with defining polynomial x^2 - 5 over its base field
+M3.gens() -> (w, v, u)
+f3 -> Isomorphism given by variable name change map:
+  From: Number Field in w with defining polynomial x^2 - 5 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+t3 -> Isomorphism given by variable name change map:
+  From: Number Field in c with defining polynomial x^2 - 5 over its base field
+  To:   Number Field in w with defining polynomial x^2 - 5 over its base field
+f3(M3.gen()) -> c
+f3(M3.gen(1)) -> b
+f3(M3.gen(2)) -> a
+t3(a+b+c) -> w + v + u
+t3(a) -> u
+t3(b) -> v
+f3(t3(a+b*c)) -> b*c + a
+f3.codomain() is L -> True
+t3.domain() is L -> True
+M3.base_field() -> Number Field in v with defining polynomial x^2 - 3 over its base field
+M3.base_field().structure()[0].codomain() -> Number Field in b with defining polynomial x^2 - 3 over its base field
+M3.base_field().base_field() -> Number Field in u with defining polynomial x^2 - 2
+M3.relative_polynomial() -> x^2 - 5
+L.change_names(('w','v')) -> IndexError
+L.change_names('w,v,u').gens() -> (w, v, u)
+M3.change_names(('c','b','a'))==L -> False
+M3==L -> False
+M3.gen()==c -> False
+M3(c) -> w
+L(M3.gen()) -> c
+--irr
+Es -> Number Field in g with defining polynomial x^2 - h over its base field
+Es.gens() -> (g, h)
+Es.structure()[0](Es.gen()) -> e
+Es.structure()[0](Es.gen(1)) -> a
+Es.structure()[1](e+a) -> g + h
+Es.structure()[1](e^3) -> h*g
+E3.change_names(('l','m','n')) -> Number Field in l with defining polynomial x^2 - m - n over its base field
+E3.change_names(('l','m','n')).gens() -> (l, m, n)
+E3.change_names(('l','m','n')).structure()[1](E3.gen()^3+e) -> (m + n)*l + m
+E3.change_names(('l','m','n')).relative_polynomial() -> x^2 - m - n
+E3.change_names(('l','m','n')).structure()[0](E3.change_names(('l','m','n')).gen()^2) -> e + a
+Cs -> Number Field in r with defining polynomial x^2 + x + s over its base field
+Cs.structure()[0](Cs.gen()) -> q
+Cs.structure()[1](C2.gen()^2) -> -r - s
+Cs.structure()[1](C2.gen(1)^2+1/2) -> s^2 + 1/2
+Cs.structure()[0](Cs.gen()^2) -> -q - p
+--emb
+Bs -> Number Field in m with defining polynomial x^2 - 3 over its base field
+Bs.gen_embedding() -> None
+Bs.coerce_embedding() -> None
+Bs.base_field().gen_embedding() -> None
+Bs.structure()[0](Bs.gen()) -> v
+Bs.structure()[1](B.gen()) -> m
+Bs.gen()==B.gen() -> False
+S(a) -> TypeError
+S(b) -> v
+S(a+b) -> v + u
+S(K(3)) -> 3
+T(u) -> a
+T(v) -> b
+T(S.gen(1).parent()(u)) -> a
+S.base_field()(a) -> u
+K(S.base_field().gen()) -> a
+K(u) -> TypeError
+b in S -> False
+a in S -> False
+v in T -> False
+u in T -> False
+u in K -> False
+v+a -> TypeError
+u+a -> TypeError
+v==b -> False
+u==a -> False
+M(a) -> TypeError
+M(c) -> w
+M(a+b+c) -> w + v + u
+L(w) -> c
+L(M.gen(1)) -> b
+M.base_field()(b) -> v
+M.base_field()(c) -> TypeError
+M.has_coerce_map_from(L) -> False
+M.has_coerce_map_from(M.base_field()) -> True
+M.base_field()==S -> True
+M.base_field() is S -> True
+S.gen(1)==M.gen(2) -> True
+M.gen(1)==S.gen() -> True
+M.gen()+S.gen() -> w + v
+Q.structure()[0](q) -> v
+Q.structure()[0](Q.gen(1)) -> u
+Q.structure()[0].codomain() is S -> True
+Q.structure()[1](v+u) -> q + r
+Q(b) -> TypeError
+T(q) -> TypeError
+S(q) -> v
+fr(to(b*a)+1) -> a*b + 1
+fr(3) -> 3
+to(3) -> 3
+to(QQ(1)/2) -> 1/2
+to(c) -> TypeError
+fr(b) -> b
+to(v) -> v
+fr==fr -> True
+fr==to -> False
+fr.is_injective() -> True
+D2 -> Number Field in m with defining polynomial x^3 - 2 over its base field
+D2.gens() -> (m, n)
+D2.structure()[0](D2.gen()+D2.gen(1)) -> d + zeta3
+D2.structure()[1](d^2+C.gen()) -> m^2 + n
+D2.structure()[1](C.gen()) -> n
+P2.structure()[0](P2.gen()) -> v
+P2.structure()[1](P.gen()+P.gen(1)) -> m + n
+P2.structure()[0].codomain() is P -> True
+P2.base_field() -> Number Field in n with defining polynomial x^2 - 2
+N4 -> Number Field in i with defining polynomial x^2 + x + 7 over its base field
+N4.structure()[1](h*g+h+g) -> (j + 1)*i + j
+N4.structure()[0](N4.gen()*N4.gen(1)) -> g*h
+N4.relative_polynomial() -> x^2 + x + 7
+S.absolute_field('A').structure()[0](S.absolute_field('A').gen()) -> v - u
+S.absolute_field('A').structure()[1](u) -> -1/2*A^3 + 9/2*A
+S.absolute_field('A')==T.absolute_field('A') -> False
+S.absolute_polynomial()==T.absolute_polynomial() -> True
+S.is_isomorphic(T) -> True
+S.extension(x**2-7,'k')==T.extension(x**2-7,'k') -> False
+S.extension(x**2-7,'k').gen(1)==v -> True
+S.extension(x**2-7,'k').structure()[0] -> Identity endomorphism of Number Field in k with defining polynomial x^2 - 7 over its base field
+S.automorphisms()[1](v) -> -v
+S.hom([-v])(u+v) -> -v + u
+S.hom([-v]).parent() -> Automorphism group of Number Field in v with defining polynomial x^2 - 3 over its base field
+T.hom([v]).codomain() is S -> True
+len({S,T,S}) -> 2
+pickle.loads(pickle.dumps(S)) is S -> True
+pickle.loads(pickle.dumps(S)).structure()[0](v) -> b
+pickle.loads(pickle.dumps(v+u))==v+u -> True
+pickle.loads(pickle.dumps(M)) is M -> True
+pickle.loads(pickle.dumps(M)).structure()[1](c) -> w
+pickle.loads(pickle.dumps(Es)) is Es -> True
+pickle.loads(pickle.dumps(Es)).structure()[0](Es.gen()^3) -> a*e
+S['t']==T['t'] -> False
+S['t'](v) -> v
+matrix([[v]])+matrix([[b]]) -> TypeError
+Z.structure()[0](z+1) -> a + 1
+Z.change_names('y').structure()[0](Z.change_names('y').gen()) -> z
+Z(a) -> z
+K(z) -> a
+Z.structure()[0].codomain() is K -> True
+C.change_names('z').structure()[0](C.change_names('z').gen()) -> zeta3
+T.change_names(('v','v')) -> ValueError
+T.change_names(('a','b')).gens() -> (a, b)
+T.change_names(('a','b')).structure()[1](a+2*b) -> 2*a + b
+T.change_names(('b','a')).gen()==b -> False
+T.change_names(('b','a'))(b) -> b
+T.change_names(('b','a')).gen()+b -> TypeError
+Es(e) -> g
+Es(a) -> TypeError
+E(Es.gen()) -> e
+Es.gen()^2 -> h
+Es.relative_polynomial() -> x^2 - h
+Es.relative_polynomial().parent() -> Univariate Polynomial Ring in x over Number Field in h with defining polynomial x^2 - 2
+E.change_names(('g','h')).absolute_degree() -> 4
+S.construction() -> (AlgebraicExtensionFunctor, Rational Field)
+S.discriminant() -> NotImplementedError
+S.absolute_discriminant() -> 2304
+S.relative_discriminant() -> Fractional ideal (6)
+Q.structure()[0](q)*v -> 3
+======== point 7: chains of changed generators
+#### x^2 - 2
+0 Number Field in a with defining polynomial x^2 - 2
+  gen_emb None struct (Identity endomorphism of Number Field in a with defining polynomial x^2 - 2, Identity endomorphism of Number Field in a with defining polynomial x^2 - 2)
+1 Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+  gen_emb a + 1 struct (Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1, Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1)
+2 Number Field in u with defining polynomial x^2 - 2 with u = a
+  gen_emb a struct (Identity endomorphism of Number Field in u with defining polynomial x^2 - 2 with u = a, Identity endomorphism of Number Field in u with defining polynomial x^2 - 2 with u = a)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^2 - 2 True True 0 True
+0 1 True True a + 1 False 2*a + 1 Number Field in a with defining polynomial x^2 - 2 False True 1 False
+0 2 True True a True 2*a Number Field in a with defining polynomial x^2 - 2 False True 0 False
+1 0 False True t - 1 False 2*a + 1 Number Field in a with defining polynomial x^2 - 2 False True -1 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1 True True 0 True
+1 2 True True t - 1 False 2*u + 1 Number Field in u with defining polynomial x^2 - 2 with u = a False True -1 False
+2 0 False True u True 2*a Number Field in a with defining polynomial x^2 - 2 False True 0 False
+2 1 True True u + 1 False 2*t - 1 Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1 False True 1 False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^2 - 2 with u = a True True 0 True
+#### x^2 - 2
+0 Number Field in a with defining polynomial x^2 - 2
+  gen_emb None struct (Identity endomorphism of Number Field in a with defining polynomial x^2 - 2, Identity endomorphism of Number Field in a with defining polynomial x^2 - 2)
+1 Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+  gen_emb a + 1 struct (Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1, Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1)
+2 Number Field in u with defining polynomial x^2 - 2 with u = a
+  gen_emb a struct (Identity endomorphism of Number Field in u with defining polynomial x^2 - 2 with u = a, Identity endomorphism of Number Field in u with defining polynomial x^2 - 2 with u = a)
+3 Number Field in s with defining polynomial x^2 - 8 with s = 2*a
+  gen_emb 2*a struct (Identity endomorphism of Number Field in s with defining polynomial x^2 - 8 with s = 2*a, Identity endomorphism of Number Field in s with defining polynomial x^2 - 8 with s = 2*a)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^2 - 2 True True 0 True
+0 1 True True a + 1 False 2*a + 1 Number Field in a with defining polynomial x^2 - 2 False True 1 False
+0 2 True True a True 2*a Number Field in a with defining polynomial x^2 - 2 False True 0 False
+0 3 True True 2*a False 3*a Number Field in a with defining polynomial x^2 - 2 False True a False
+1 0 False True t - 1 False 2*a + 1 Number Field in a with defining polynomial x^2 - 2 False True -1 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1 True True 0 True
+1 2 True True t - 1 False 2*u + 1 Number Field in u with defining polynomial x^2 - 2 with u = a False True -1 False
+1 3 True True 2*t - 2 False 3/2*s + 1 Number Field in s with defining polynomial x^2 - 8 with s = 2*a False True 1/2*s - 1 False
+2 0 False True u True 2*a Number Field in a with defining polynomial x^2 - 2 False True 0 False
+2 1 True True u + 1 False 2*t - 1 Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1 False True 1 False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^2 - 2 with u = a True True 0 True
+2 3 True True 2*u False 3/2*s Number Field in s with defining polynomial x^2 - 8 with s = 2*a False True 1/2*s False
+3 0 False True 1/2*s False 3*a Number Field in a with defining polynomial x^2 - 2 False True -a False
+3 1 True True 1/2*s + 1 False 3*t - 2 Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1 False True -t + 2 False
+3 2 True True 1/2*s False 3*u Number Field in u with defining polynomial x^2 - 2 with u = a False True -u False
+3 3 True True s True 2*s Number Field in s with defining polynomial x^2 - 8 with s = 2*a True True 0 True
+#### x^3 - 2
+0 Number Field in a with defining polynomial x^3 - 2
+  gen_emb None struct (Identity endomorphism of Number Field in a with defining polynomial x^3 - 2, Identity endomorphism of Number Field in a with defining polynomial x^3 - 2)
+1 Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = a + 1
+  gen_emb a + 1 struct (Identity endomorphism of Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = a + 1, Identity endomorphism of Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = a + 1)
+2 Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = a^2 + 2*a + 1
+  gen_emb a^2 + 2*a + 1 struct (Identity endomorphism of Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = a^2 + 2*a + 1, Identity endomorphism of Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = a^2 + 2*a + 1)
+3 Number Field in s with defining polynomial x^3 + 6*x^2 - 36 with s = a^2 + 2*a - 2
+  gen_emb a^2 + 2*a - 2 struct (Identity endomorphism of Number Field in s with defining polynomial x^3 + 6*x^2 - 36 with s = a^2 + 2*a - 2, Identity endomorphism of Number Field in s with defining polynomial x^3 + 6*x^2 - 36 with s = a^2 + 2*a - 2)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^3 - 2 True True 0 True
+0 1 True True a + 1 False 2*a + 1 Number Field in a with defining polynomial x^3 - 2 False True 1 False
+0 2 True True a^2 + 2*a + 1 False a^2 + 3*a + 1 Number Field in a with defining polynomial x^3 - 2 False True a^2 + a + 1 False
+0 3 True True a^2 + 2*a - 2 False a^2 + 3*a - 2 Number Field in a with defining polynomial x^3 - 2 False True a^2 + a - 2 False
+1 0 False True t - 1 False 2*a + 1 Number Field in a with defining polynomial x^3 - 2 False True -1 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = a + 1 True True 0 True
+1 2 True True t^2 False -1/6*u^2 + 2*u + 3/2 Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = a^2 + 2*a + 1 False True 1/6*u^2 - 3/2 False
+1 3 True True t^2 - 3 False -1/6*s^2 + s + 3 Number Field in s with defining polynomial x^3 + 6*x^2 - 36 with s = a^2 + 2*a - 2 False True 1/6*s^2 + s - 3 False
+2 0 False True -1/6*u^2 + u + 1/2 False a^2 + 3*a + 1 Number Field in a with defining polynomial x^3 - 2 False True -a^2 - a - 1 False
+2 1 True True -1/6*u^2 + u + 3/2 False t^2 + t Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = a + 1 False True -t^2 + t False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = a^2 + 2*a + 1 True True 0 True
+2 3 True True u - 3 False 2*s + 3 Number Field in s with defining polynomial x^3 + 6*x^2 - 36 with s = a^2 + 2*a - 2 False True -3 False
+3 0 False True -1/6*s^2 + 2 False a^2 + 3*a - 2 Number Field in a with defining polynomial x^3 - 2 False True -a^2 - a + 2 False
+3 1 True True -1/6*s^2 + 3 False t^2 + t - 3 Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = a + 1 False True -t^2 + t + 3 False
+3 2 True True s + 3 False 2*u - 3 Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = a^2 + 2*a + 1 False True 3 False
+3 3 True True s True 2*s Number Field in s with defining polynomial x^3 + 6*x^2 - 36 with s = a^2 + 2*a - 2 True True 0 True
+#### x^3 - x - 1
+0 Number Field in a with defining polynomial x^3 - x - 1
+  gen_emb None struct (Identity endomorphism of Number Field in a with defining polynomial x^3 - x - 1, Identity endomorphism of Number Field in a with defining polynomial x^3 - x - 1)
+1 Number Field in t with defining polynomial x^3 - 2*x^2 + x - 1 with t = a^2
+  gen_emb a^2 struct (Identity endomorphism of Number Field in t with defining polynomial x^3 - 2*x^2 + x - 1 with t = a^2, Identity endomorphism of Number Field in t with defining polynomial x^3 - 2*x^2 + x - 1 with t = a^2)
+2 Number Field in u with defining polynomial x^3 - x^2 + 2*x - 1 with u = -a^2 + a + 1
+  gen_emb -a^2 + a + 1 struct (Identity endomorphism of Number Field in u with defining polynomial x^3 - x^2 + 2*x - 1 with u = -a^2 + a + 1, Identity endomorphism of Number Field in u with defining polynomial x^3 - x^2 + 2*x - 1 with u = -a^2 + a + 1)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^3 - x - 1 True True 0 True
+0 1 True True a^2 False a^2 + a Number Field in a with defining polynomial x^3 - x - 1 False True a^2 - a False
+0 2 True True -a^2 + a + 1 False -a^2 + 2*a + 1 Number Field in a with defining polynomial x^3 - x - 1 False True -a^2 + 1 False
+1 0 False True t^2 - t False a^2 + a Number Field in a with defining polynomial x^3 - x - 1 False True -a^2 + a False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^3 - 2*x^2 + x - 1 with t = a^2 True True 0 True
+1 2 True True t^2 - 2*t + 1 False u^2 + 2 Number Field in u with defining polynomial x^3 - x^2 + 2*x - 1 with u = -a^2 + a + 1 False True -u^2 + 2*u - 2 False
+2 0 False True u^2 + 1 False -a^2 + 2*a + 1 Number Field in a with defining polynomial x^3 - x - 1 False True a^2 - 1 False
+2 1 True True u^2 - u + 2 False t^2 - t + 1 Number Field in t with defining polynomial x^3 - 2*x^2 + x - 1 with t = a^2 False True -t^2 + 3*t - 1 False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^3 - x^2 + 2*x - 1 with u = -a^2 + a + 1 True True 0 True
+#### x^2 + 1
+0 Number Field in a with defining polynomial x^2 + 1
+  gen_emb None struct (Identity endomorphism of Number Field in a with defining polynomial x^2 + 1, Identity endomorphism of Number Field in a with defining polynomial x^2 + 1)
+1 Number Field in t with defining polynomial x^2 - 2*x + 2 with t = a + 1
+  gen_emb a + 1 struct (Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x + 2 with t = a + 1, Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x + 2 with t = a + 1)
+2 Number Field in u with defining polynomial x^2 + 2*x + 2 with u = -a - 1
+  gen_emb -a - 1 struct (Identity endomorphism of Number Field in u with defining polynomial x^2 + 2*x + 2 with u = -a - 1, Identity endomorphism of Number Field in u with defining polynomial x^2 + 2*x + 2 with u = -a - 1)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^2 + 1 True True 0 True
+0 1 True True a + 1 False 2*a + 1 Number Field in a with defining polynomial x^2 + 1 False True 1 False
+0 2 True True -a - 1 False -1 Number Field in a with defining polynomial x^2 + 1 False True -2*a - 1 False
+1 0 False True t - 1 False 2*a + 1 Number Field in a with defining polynomial x^2 + 1 False True -1 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^2 - 2*x + 2 with t = a + 1 True True 0 True
+1 2 True True -t False 0 Number Field in u with defining polynomial x^2 + 2*x + 2 with u = -a - 1 False True 2*u False
+2 0 False True -u - 1 False -1 Number Field in a with defining polynomial x^2 + 1 False True 2*a + 1 False
+2 1 True True -u False 0 Number Field in t with defining polynomial x^2 - 2*x + 2 with t = a + 1 False True 2*t False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^2 + 2*x + 2 with u = -a - 1 True True 0 True
+#### x^4 + x + 1
+0 Number Field in a with defining polynomial x^4 + x + 1
+  gen_emb None struct (Identity endomorphism of Number Field in a with defining polynomial x^4 + x + 1, Identity endomorphism of Number Field in a with defining polynomial x^4 + x + 1)
+1 Number Field in t with defining polynomial x^4 + 5*x^2 + 4*x + 1 with t = a^2 + a
+  gen_emb a^2 + a struct (Identity endomorphism of Number Field in t with defining polynomial x^4 + 5*x^2 + 4*x + 1 with t = a^2 + a, Identity endomorphism of Number Field in t with defining polynomial x^4 + 5*x^2 + 4*x + 1 with t = a^2 + a)
+2 Number Field in u with defining polynomial x^4 - 4*x^3 + 11*x^2 - 10*x + 3 with u = a^2 + a + 1
+  gen_emb a^2 + a + 1 struct (Identity endomorphism of Number Field in u with defining polynomial x^4 - 4*x^3 + 11*x^2 - 10*x + 3 with u = a^2 + a + 1, Identity endomorphism of Number Field in u with defining polynomial x^4 - 4*x^3 + 11*x^2 - 10*x + 3 with u = a^2 + a + 1)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^4 + x + 1 True True 0 True
+0 1 True True a^2 + a False a^2 + 2*a Number Field in a with defining polynomial x^4 + x + 1 False True a^2 False
+0 2 True True a^2 + a + 1 False a^2 + 2*a + 1 Number Field in a with defining polynomial x^4 + x + 1 False True a^2 + 1 False
+1 0 False True -1/2*t^3 - 2*t - 3/2 False a^2 + 2*a Number Field in a with defining polynomial x^4 + x + 1 False True -a^2 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^4 + 5*x^2 + 4*x + 1 with t = a^2 + a True True 0 True
+1 2 True True t + 1 False 2*u - 1 Number Field in u with defining polynomial x^4 - 4*x^3 + 11*x^2 - 10*x + 3 with u = a^2 + a + 1 False True 1 False
+2 0 False True -1/2*u^3 + 3/2*u^2 - 7/2*u + 1 False a^2 + 2*a + 1 Number Field in a with defining polynomial x^4 + x + 1 False True -a^2 - 1 False
+2 1 True True u - 1 False 2*t + 1 Number Field in t with defining polynomial x^4 + 5*x^2 + 4*x + 1 with t = a^2 + a False True -1 False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^4 - 4*x^3 + 11*x^2 - 10*x + 3 with u = a^2 + a + 1 True True 0 True
+#### emb
+0 Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?
+  gen_emb -1.414213562373095? struct (Identity endomorphism of Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?, Identity endomorphism of Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095?)
+1 Number Field in t with defining polynomial x^2 - 2*x - 1 with t = -0.4142135623730951?
+  gen_emb -0.4142135623730951? struct (Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 1 with t = -0.4142135623730951?, Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 1 with t = -0.4142135623730951?)
+2 Number Field in u with defining polynomial x^2 - 2 with u = -1.414213562373095?
+  gen_emb -1.414213562373095? struct (Identity endomorphism of Number Field in u with defining polynomial x^2 - 2 with u = -1.414213562373095?, Identity endomorphism of Number Field in u with defining polynomial x^2 - 2 with u = -1.414213562373095?)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095? True True 0 True
+0 1 True True a + 1 False 2*t - 1 Number Field in t with defining polynomial x^2 - 2*x - 1 with t = -0.4142135623730951? False True 1 False
+0 2 True True a True 2*u Number Field in u with defining polynomial x^2 - 2 with u = -1.414213562373095? False True 0 False
+1 0 True True t - 1 False 2*a + 1 Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095? False True -1 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^2 - 2*x - 1 with t = -0.4142135623730951? True True 0 True
+1 2 True True t - 1 False 2*u + 1 Number Field in u with defining polynomial x^2 - 2 with u = -1.414213562373095? False True -1 False
+2 0 True True u True 2*a Number Field in a with defining polynomial x^2 - 2 with a = -1.414213562373095? False True 0 False
+2 1 True True u + 1 False 2*t - 1 Number Field in t with defining polynomial x^2 - 2*x - 1 with t = -0.4142135623730951? False True 1 False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^2 - 2 with u = -1.414213562373095? True True 0 True
+#### emb3
+0 Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?
+  gen_emb 1.259921049894873? struct (Identity endomorphism of Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?, Identity endomorphism of Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873?)
+1 Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = 2.259921049894873?
+  gen_emb 2.259921049894873? struct (Identity endomorphism of Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = 2.259921049894873?, Identity endomorphism of Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = 2.259921049894873?)
+2 Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = 5.107243151757946?
+  gen_emb 5.107243151757946? struct (Identity endomorphism of Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = 5.107243151757946?, Identity endomorphism of Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = 5.107243151757946?)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873? True True 0 True
+0 1 True True a + 1 False 2*t - 1 Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = 2.259921049894873? False True 1 False
+0 2 True True a^2 + 2*a + 1 False -1/6*u^2 + 2*u + 1/2 Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = 5.107243151757946? False True 1/6*u^2 - 1/2 False
+1 0 True True t - 1 False 2*a + 1 Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873? False True -1 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = 2.259921049894873? True True 0 True
+1 2 True True t^2 False -1/6*u^2 + 2*u + 3/2 Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = 5.107243151757946? False True 1/6*u^2 - 3/2 False
+2 0 True True -1/6*u^2 + u + 1/2 False a^2 + 3*a + 1 Number Field in a with defining polynomial x^3 - 2 with a = 1.259921049894873? False True -a^2 - a - 1 False
+2 1 True True -1/6*u^2 + u + 3/2 False t^2 + t Number Field in t with defining polynomial x^3 - 3*x^2 + 3*x - 3 with t = 2.259921049894873? False True -t^2 + t False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^3 - 3*x^2 - 9*x - 9 with u = 5.107243151757946? True True 0 True
+#### cyclo
+0 0 True True zeta5 True 2*zeta5 Cyclotomic Field of order 5 and degree 4 True True 0 True
+0 1 True True zeta5 + 1 False 2*t - 1 Number Field in t with defining polynomial x^4 - 3*x^3 + 4*x^2 - 2*x + 1 with t = 1.309016994374948? + 0.9510565162951536?*I False True 1 False
+0 2 True True zeta5 True 2*u Number Field in u with defining polynomial x^4 + x^3 + x^2 + x + 1 with u = 0.3090169943749474? + 0.9510565162951536?*I False True 0 False
+1 0 True True t - 1 False 2*zeta5 + 1 Cyclotomic Field of order 5 and degree 4 False True -1 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^4 - 3*x^3 + 4*x^2 - 2*x + 1 with t = 1.309016994374948? + 0.9510565162951536?*I True True 0 True
+1 2 True True t - 1 False 2*u + 1 Number Field in u with defining polynomial x^4 + x^3 + x^2 + x + 1 with u = 0.3090169943749474? + 0.9510565162951536?*I False True -1 False
+2 0 True True u True 2*zeta5 Cyclotomic Field of order 5 and degree 4 False True 0 False
+2 1 True True u + 1 False 2*t - 1 Number Field in t with defining polynomial x^4 - 3*x^3 + 4*x^2 - 2*x + 1 with t = 1.309016994374948? + 0.9510565162951536?*I False True 1 False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^4 + x^3 + x^2 + x + 1 with u = 0.3090169943749474? + 0.9510565162951536?*I True True 0 True
+#### quad
+0 Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878?
+  gen_emb 1.732050807568878? struct (Identity endomorphism of Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878?, Identity endomorphism of Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878?)
+1 Number Field in t with defining polynomial x^2 - 2*x - 2 with t = 2.732050807568878?
+  gen_emb 2.732050807568878? struct (Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 2 with t = 2.732050807568878?, Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 2 with t = 2.732050807568878?)
+2 Number Field in u with defining polynomial x^2 - 3 with u = 1.732050807568878?
+  gen_emb 1.732050807568878? struct (Identity endomorphism of Number Field in u with defining polynomial x^2 - 3 with u = 1.732050807568878?, Identity endomorphism of Number Field in u with defining polynomial x^2 - 3 with u = 1.732050807568878?)
+0 0 True True a True 2*a Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878? True True 0 True
+0 1 True True a + 1 False 2*t - 1 Number Field in t with defining polynomial x^2 - 2*x - 2 with t = 2.732050807568878? False True 1 False
+0 2 True True a True 2*u Number Field in u with defining polynomial x^2 - 3 with u = 1.732050807568878? False True 0 False
+1 0 True True t - 1 False 2*a + 1 Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878? False True -1 False
+1 1 True True t True 2*t Number Field in t with defining polynomial x^2 - 2*x - 2 with t = 2.732050807568878? True True 0 True
+1 2 True True t - 1 False 2*u + 1 Number Field in u with defining polynomial x^2 - 3 with u = 1.732050807568878? False True -1 False
+2 0 True True u True 2*a Number Field in a with defining polynomial x^2 - 3 with a = 1.732050807568878? False True 0 False
+2 1 True True u + 1 False 2*t - 1 Number Field in t with defining polynomial x^2 - 2*x - 2 with t = 2.732050807568878? False True 1 False
+2 2 True True u True 2*u Number Field in u with defining polynomial x^2 - 3 with u = 1.732050807568878? True True 0 True
+---misc
+Jf -> Ring morphism:
+  From: Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+  To:   Number Field in a with defining polynomial x^2 - 2
+  Defn: t |--> a + 1
+Jt -> Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+  Defn: a |--> t - 1
+Nf -> Ring morphism:
+  From: Number Field in u with defining polynomial x^2 - 2 with u = a
+  To:   Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+  Defn: u |--> t - 1
+Nt -> Ring morphism:
+  From: Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+  To:   Number Field in u with defining polynomial x^2 - 2 with u = a
+  Defn: t |--> u + 1
+Nf(u) -> t - 1
+Nt(t_) -> u + 1
+u==a -> True
+u in K -> True
+K.has_coerce_map_from(N) -> True
+K(u) -> a
+u+a -> 2*a
+u*a -> 2
+a*u -> 2
+a in N -> True
+N(a) -> u
+J(a) -> t - 1
+J(u) -> t - 1
+N(t_) -> u + 1
+Ks==N -> True
+Ks is N -> True
+Ks.gen()==u -> True
+Ks.gen()-u -> 0
+{a:1}.get(u) -> 1
+hash(u)==hash(a) -> True
+len({a,u}) -> 1
+matrix([[u,a]]) -> [a a]
+vector([u,a]).parent() -> Vector space of dimension 2 over Number Field in a with defining polynomial x^2 - 2
+K['y']([u,1]) -> y + a
+sum([u,a]) -> 2*a
+u.minpoly() -> x^2 - 2
+J2.gen()==2*a -> True
+J2.gen()==t_ -> False
+J2.gen()+t_ -> 3/2*t + 1
+J.structure() -> (Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1, Identity endomorphism of Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1)
+N.structure() -> (Identity endomorphism of Number Field in u with defining polynomial x^2 - 2 with u = a, Identity endomorphism of Number Field in u with defining polynomial x^2 - 2 with u = a)
+J.is_isomorphic(N) -> True
+u<a -> False
+J.change_generator(t_-1,'a')[0]==K -> False
+J.change_generator(t_-1,'a')[0].gen()==a -> True
+J.change_generator(t_-1,'a')[0].gen()+a -> 2*a
+K.change_names('z').gen()==a -> False
+K.change_names('z').coerce_embedding() -> None
+J.change_names('z').coerce_embedding() -> None
+J.change_names('z').gen()==t_ -> False
+J.change_names('z').gen()==a+1 -> False
+N -> Number Field in u with defining polynomial x^2 - 2 with u = a
+N==K -> False
+N.gen_embedding() -> a
+N.gen_embedding().parent() is K -> True
+N.coerce_embedding().codomain() is K -> True
+Zt -> Number Field in t with defining polynomial x^2 - 2*x - 1 with t = z + 1
+Zt.gen_embedding() -> z + 1
+K.has_coerce_map_from(Zt) -> False
+Zt.gen()==a+1 -> False
+Jz -> Number Field in j with defining polynomial x^2 - 2*x - 1
+Jz.gen_embedding() -> None
+Jt -> Number Field in k with defining polynomial x^2 - 4*x + 2 with k = j + 1
+Jt.gen_embedding() -> j + 1
+K.has_coerce_map_from(Jt) -> False
+J.has_coerce_map_from(Jt) -> False
+O2 -> Number Field in q with defining polynomial x^3 - 3*x^2 - 9*x - 9 with q = c^2 + 2*c + 1
+O3 -> Number Field in r with defining polynomial x^3 + 6*x^2 - 36 with r = c^2 + 2*c - 2
+O3.gen()+O1.gen() -> -1/6*r^2 + r + 3
+O1.gen()+O3.gen() -> p^2 + p - 3
+O3.gen()*O2.gen() -> r^2 + 3*r
+O3.gen()==O2.gen()-3 -> True
+O3.gen()+o -> c^2 + 3*c - 2
+o+O3.gen() -> c^2 + 3*c - 2
+O5.gen()==O1.gen()+5 -> True
+O5.gen()+O3.gen() -> n^2 - 9*n + 22
+O5.gen()-O1.gen() -> 5
+O1(O5.gen()) -> p + 5
+O5(O1.gen()) -> n - 5
+O5(o) -> n - 6
+O(O5.gen()) -> c + 6
+O5.has_coerce_map_from(O1) -> True
+O1.has_coerce_map_from(O5) -> True
+O5.has_coerce_map_from(O) -> False
+O5.gen() in O3 -> True
+O3.coerce(O5.gen()) -> -1/6*r^2 + 8
+O.coerce(O5.gen()) -> c + 6
+O5.coerce(o) -> TypeError
+H.gen()==u -> False
+H==N -> False
+H.gen()+u -> TypeError
+K.has_coerce_map_from(H) -> False
+u in H -> False
+a+H.gen() -> TypeError
+N['y'].gen()+t1 -> y + u + 1
+N['y'].gen()*a -> TypeError
+K['y'].gen()+u -> y + a
+K['y'].gen()+t1 -> y + a + 1
+(K['y'].gen()+u).parent() -> Univariate Polynomial Ring in y over Number Field in a with defining polynomial x^2 - 2
+J['y'].gen()+u -> y + t - 1
+(J['y'].gen()+u).parent() -> Univariate Polynomial Ring in y over Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+matrix([[u,t1]]) -> [    u u + 1]
+vector([t1,u]).parent() -> Vector space of dimension 2 over Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+vector([u,a]) -> (a, a)
+vector([a])+vector([u]) -> (2*a)
+matrix([[a]])*matrix([[u]]) -> [2]
+matrix([[t1]])*matrix([[u]]) -> [t + 1]
+[t1,u,a].index(t1-1) -> 1
+[t1,u,a].count(a) -> 2
+len({t1-1,u,a}) -> 1
+hash(t1)==hash(a+1) -> True
+hash(N)==hash(J) -> False
+u<t1 -> True
+t1>u -> True
+u<1 -> False
+u^2+t1 -> u + 3
+u/t1 -> -u + 2
+t1/u -> 1/2*t + 1/2
+a/u -> 1
+u/a -> 1
+u//t1 -> -u + 2
+N(t1)^2 -> 2*u + 3
+u-J(u) -> 0
+t1.minpoly() -> x^2 - 2*x - 1
+u.minpoly() -> x^2 - 2
+N(3)==J(3) -> True
+N(3)==3 -> True
+N(3)==K(3) -> True
+N(1/2)+J(1/2) -> 1
+u.norm() -> -2
+(u+t1).parent() -> Number Field in u with defining polynomial x^2 - 2 with u = a
+(t1+u).parent() -> Number Field in t with defining polynomial x^2 - 2*x - 1 with t = a + 1
+(a+t1).parent() -> Number Field in a with defining polynomial x^2 - 2
+(t1+a).parent() -> Number Field in a with defining polynomial x^2 - 2
+sum([u,t1,a]) -> 3*a + 1
+sum([u,t1]) -> 2*u + 1
+QQ(u) -> TypeError
+QQ(N(3)) -> 3
+pickle.loads(pickle.dumps(N)) is N -> True
+pickle.loads(pickle.dumps(u))==a -> True
+G -> Number Field in g with defining polynomial x^2 - 2*x - 1
+G.gen_embedding() -> None
+G.structure()[0](G.gen()) -> t
+G.gen()==t1 -> False
+B2 -> Number Field in b with defining polynomial x^2 - 3 over its base field
+B2.gen(1)==u -> True
+B2.has_coerce_map_from(N) -> True
+B2.has_coerce_map_from(J) -> True
+B2.gen()+t1 -> b + u + 1
+B2.gen()+a -> TypeError
+B2.gen()*t1 -> (u + 1)*b
+B2(t1) -> u + 1
+B2(a) -> TypeError
+T(u) -> a
+T(t1) -> a + 1
+b+u -> b + a
+b+t1 -> b + a + 1
+b*t1 -> (a + 1)*b
+T.has_coerce_map_from(N) -> True
+u==T(a) -> True
+T(a)==u -> True
+b==u -> False
+K.extension(x**2-3,'b').gen()+u -> b + a
+N.change_generator(u,'a')[0] -> Number Field in a with defining polynomial x^2 - 2 with a = a
+N.change_generator(u,'a')[0]==K -> False
+N.change_generator(3*u,'w')[1](N.change_generator(3*u,'w')[0].gen()) -> 3*u
+N.change_generator(3*u,'w')[2](u) -> 1/3*w
+N.is_isomorphic(J) -> True
+N.composite_fields(J) -> [Number Field in u with defining polynomial x^2 - 2 with u = a]
+N.embeddings(K) -> [
+Ring morphism:
+  From: Number Field in u with defining polynomial x^2 - 2 with u = a
+  To:   Number Field in a with defining polynomial x^2 - 2
+  Defn: u |--> -a,
+Ring morphism:
+  From: Number Field in u with defining polynomial x^2 - 2 with u = a
+  To:   Number Field in a with defining polynomial x^2 - 2
+  Defn: u |--> a
+]
+N.discriminant() -> 8
+N.hom([a]) -> Ring morphism:
+  From: Number Field in u with defining polynomial x^2 - 2 with u = a
+  To:   Number Field in a with defining polynomial x^2 - 2
+  Defn: u |--> a
+N.hom([a])(u+1) -> a + 1
+K.hom([u]) -> Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in u with defining polynomial x^2 - 2 with u = a
+  Defn: a |--> u
+Ke.has_coerce_map_from(Ne) -> True
+Ne.has_coerce_map_from(Ke) -> True
+Ne.gen()==Ke.gen() -> True
+Ne.gen()+Je.gen() -> 2*u + 1
+Ne -> Number Field in u with defining polynomial x^2 - 2 with u = 1.414213562373095?
+u==Ne.gen() -> False
+u+Ne.gen() -> TypeError
+K.ideal(u) -> Fractional ideal (a)
+N.ideal(t1) -> Fractional ideal (u + 1)
+K.maximal_order()(u) -> a
+u in K.maximal_order() -> False
+gcd(u,a) -> 1
+u.is_integral() -> True
+u==sqrt(2) -> False
+u==QQbar(2).sqrt() -> False
+t1 in OK -> False
+u in OK -> False
+a in OK -> True
+a in OJ -> True
+a in ON -> True
+t1 in ON -> True
+u in OJ -> True
+OK(t1) -> a + 1
+OK(u) -> a
+Qi(z8^2) -> i
+TT(Qm.gen()) -> -i
+TT.has_coerce_map_from(Qm) -> True
+TT.has_coerce_map_from(CyclotomicField(4)) -> True
+TT(CyclotomicField(4).gen()) -> i
+C3(z12^4) -> zeta3
+TC(CyclotomicField(6).gen()) -> zeta3 + 1
+K(z) -> a
+T(z^2) -> 2
+T(t1) -> a + 1
+T(u) -> a
+BN(t1) -> u + 1
+BN(a) -> TypeError
+BN(K(3)) -> 3
+BJ(u) -> t - 1
+BJ(a) -> TypeError
+BJ(t1) -> t
+G2(t1) -> a + 1
+G2(u) -> a
+G2(a) -> a
+LN(a) -> TypeError
+LN(t1) -> u + 1
+LN(BN.gen()) -> b
+A(b) -> -1/2*A^3 + 11/2*A
+T(A.gen()) -> b - a
+T(T2(3)) -> 3
+T(T2.gen()) -> TypeError
+T(T2(a)) -> TypeError
+T2(3) in T -> False
+T2(a) in T -> False
+T2(3)==T(3) -> False
+T2(a)==T(a) -> False
+T2(a)==a -> True
+T2(3)==3 -> True
+T(3)==T2.gen()^2-2 -> False
+T(3)+T2(3) -> TypeError
+P(D(3)) -> 3
+D(P(3)) -> 3
+D(3) in P -> False
+P(3)==D(3) -> False
+P(3)+D(3) -> TypeError
+P['t'].gen()==D['t'].gen() -> False
+P['t'].gen()==T['t'].gen() -> False
+P['t'].gen()==Pm['t'].gen() -> False
+P['t'].gen()!=Pm['t'].gen() -> True
+P['t'](3)==Pm['t'](3) -> False
+P['t'].gen()+Pm['t'].gen() -> TypeError
+vector([P.gen()])==vector([D.gen()]) -> False
+matrix([[P.gen()]])==matrix([[Pm.gen()]]) -> False
+matrix([[P.gen()]])+matrix([[Pm.gen()]]) -> TypeError
+P.gen() in P['t'] -> True
+Pm.gen() in P['t'] -> False
+P['t'](Pm.gen()) -> TypeError
+P['t'].gen()*Pm.gen() -> TypeError
+P['s,t'].gen(0)*Pm.gen() -> TypeError
+P['s,t']==Pm['s,t'] -> False
+P['t'].fraction_field()==Pm['t'].fraction_field() -> False
+[P,Pm,D].index(D) -> 2
+dict([(P,1),(Pm,2),(D,3)])[Pm] -> 2
+dict([(P.gen(),1),(Pm.gen(),2),(D.gen(),3)])[P.gen()] -> 1
+P.gen()^2 in {Pm(3)} -> False
+(P.gen()*P.gen(1)).minpoly() -> x^2 - 6
+P.gen().absolute_minpoly() -> x^2 - 3
+P.gen()==P.base_field().gen() -> False
+P.hom([Pm.gen()])(P.gen()+P.gen(1)) -> v + u
+Hom(P,Pm).list()[0].codomain() is Pm -> True
+P.absolute_field('A') is Pm.absolute_field('A') -> False
+P.absolute_field('A')(Pm.gen()) -> TypeError
+Pm.absolute_field('A')(Pm.gen()) -> -1/2*A^3 + 11/2*A
+P.zero()==Pm.zero() -> False
+P.one()==Pm.one() -> False
+P(1)==1 -> True
+sum([P(1),Pm(1)]) -> TypeError
+P.gen()==0 -> False
+P.gen()*Pm(0) -> TypeError
+vector([t1,a]) -> (a + 1, a)
+vector([a,t1]) -> (a, a + 1)
+matrix([[t1]])*matrix([[a]]) -> [a + 2]
+b+t1 -> b + a + 1
+b+u -> b + a
+t1+b -> b + a + 1
+u*b -> a*b
+T(a)==t1-1 -> True
+t1-1==T(a) -> True
+T(a)==u -> True
+G2.gen()+t1 -> g + a + 1
+G2.gen()+u -> g + a
+J['y'].gen()+a -> TypeError
+K['y'].gen()*t1 -> (a + 1)*y
+K['y'](t1) -> a + 1
+J['y'](a) -> t - 1
+======== point 8: homsets
+Hom(K,K) -> Automorphism group of Number Field in a with defining polynomial x^2 - 2
+Hom(K,K).order() -> 2
+len(Hom(K,K)) -> TypeError
+Hom(K,K).list() -> [
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> a,
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> -a
+]
+Hom(K,K)[0] -> Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> a
+[h(K.gen()) for h in Hom(K,K)] -> [a, -a]
+[[h(y) for y in K.gens()] for h in Hom(K,K)] -> [[a], [-a]]
+Hom(K,K)[-1] -> Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> -a
+Hom(K,K).index(Hom(K,K)[-1]) -> AttributeError
+Hom(K,K).cardinality() -> 2
+Hom(K,K)([K.gen()])(K.gen()) -> a
+K.hom([K.gen()]).parent().order() -> 2
+K.hom([K.gen()]) in Hom(K,K).list() -> True
+K.automorphisms() -> [
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> a,
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> -a
+]
+Hom(K,K)(-K.gen()) -> Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> -a
+Hom(K,K)([-K.gen()]) -> Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> -a
+Hom(K,K)([1]) -> ValueError
+Hom(K,K).domain() -> Number Field in a with defining polynomial x^2 - 2
+Hom(K,K)([]) -> ValueError
+Hom(K,K)([K.gen(),K.gen()]) -> ValueError
+Hom(K,K)(Hom(K,K)[0])==Hom(K,K)[0] -> True
+Hom(K,K)(1) -> ValueError
+Hom(K,K)==Hom(K,K) -> True
+Hom(T,T) -> Automorphism group of Number Field in b with defining polynomial x^2 - 3 over its base field
+Hom(T,T).order() -> 4
+len(Hom(T,T)) -> TypeError
+Hom(T,T).list() -> [
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> -a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> -a
+]
+Hom(T,T)[0] -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> a
+[h(T.gen()) for h in Hom(T,T)] -> [b, -b, -b, b]
+[[h(y) for y in T.gens()] for h in Hom(T,T)] -> [[b, a], [-b, -a], [-b, a], [b, -a]]
+Hom(T,T)[-1] -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> -a
+Hom(T,T).index(Hom(T,T)[-1]) -> AttributeError
+Hom(T,T).cardinality() -> 4
+Hom(T,T)([T.gen()])(T.gen()) -> b
+T.hom([T.gen()]).parent().order() -> 4
+Hom(T,T)([T.gen()])==Hom(T,T).identity() -> AttributeError
+T.hom([T.gen()]) in Hom(T,T).list() -> True
+T.automorphisms() -> [
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a
+]
+Hom(T,T)(-T.gen()) -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a
+Hom(T,T)([-T.gen()]) -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a
+Hom(T,T)([1]) -> ValueError
+Hom(T,T).domain() -> Number Field in b with defining polynomial x^2 - 3 over its base field
+Hom(T,T)([]) -> ValueError
+Hom(T,T)([T.gen(),T.gen()]) -> ValueError
+Hom(T,T)(Hom(T,T)[0])==Hom(T,T)[0] -> True
+Hom(T,T)(1) -> ValueError
+Hom(T,T)==Hom(T,T) -> True
+Hom(L,L) -> Automorphism group of Number Field in c with defining polynomial x^2 - 5 over its base field
+Hom(L,L).order() -> 8
+len(Hom(L,L)) -> TypeError
+Hom(L,L).list() -> [
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> b
+        a |--> a,
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> -b
+        a |--> -a,
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> -b
+        a |--> a,
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> -b
+        a |--> -a,
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> -b
+        a |--> a,
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> b
+        a |--> -a,
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+        a |--> a,
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+        a |--> -a
+]
+Hom(L,L)[0] -> Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> b
+        a |--> a
+[h(L.gen()) for h in Hom(L,L)] -> [c, -c, c, c, -c, c, -c, -c]
+[[h(y) for y in L.gens()] for h in Hom(L,L)] -> [[c, b, a], [-c, -b, -a], [c, -b, a], [c, -b, -a], [-c, -b, a], [c, b, -a], [-c, b, a], [-c, b, -a]]
+Hom(L,L)[-1] -> Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+        a |--> -a
+Hom(L,L).index(Hom(L,L)[-1]) -> AttributeError
+Hom(L,L).cardinality() -> 8
+Hom(L,L)([L.gen()])(L.gen()) -> c
+L.hom([L.gen()]).parent().order() -> 8
+Hom(L,L)([L.gen()])==Hom(L,L).identity() -> AttributeError
+L.hom([L.gen()]) in Hom(L,L).list() -> True
+L.automorphisms() -> [
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> b
+        a |--> a,
+Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+        a |--> a
+]
+Hom(L,L)(-L.gen()) -> Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+        a |--> a
+Hom(L,L)([-L.gen()]) -> Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+        a |--> a
+Hom(L,L)([1]) -> ValueError
+Hom(L,L).domain() -> Number Field in c with defining polynomial x^2 - 5 over its base field
+Hom(L,L)([]) -> ValueError
+Hom(L,L)(Hom(L,L)[0])==Hom(L,L)[0] -> True
+Hom(L,L)(1) -> ValueError
+Hom(L,L)==Hom(L,L) -> True
+Hom(E,E) -> Automorphism group of Number Field in e with defining polynomial y^2 - a over its base field
+Hom(E,E).order() -> 2
+len(Hom(E,E)) -> TypeError
+Hom(E,E).list() -> [
+Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> e
+        a |--> a,
+Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> -e
+        a |--> a
+]
+Hom(E,E)[0] -> Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> e
+        a |--> a
+[h(E.gen()) for h in Hom(E,E)] -> [e, -e]
+[[h(y) for y in E.gens()] for h in Hom(E,E)] -> [[e, a], [-e, a]]
+Hom(E,E)[-1] -> Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> -e
+        a |--> a
+Hom(E,E).index(Hom(E,E)[-1]) -> AttributeError
+Hom(E,E).cardinality() -> 2
+Hom(E,E)([E.gen()])(E.gen()) -> e
+E.hom([E.gen()]).parent().order() -> 2
+Hom(E,E)([E.gen()])==Hom(E,E).identity() -> AttributeError
+E.hom([E.gen()]) in Hom(E,E).list() -> True
+E.automorphisms() -> [
+Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> e
+        a |--> a,
+Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> -e
+        a |--> a
+]
+Hom(E,E)(-E.gen()) -> Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> -e
+        a |--> a
+Hom(E,E)([-E.gen()]) -> Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> -e
+        a |--> a
+Hom(E,E)([1]) -> ValueError
+Hom(E,E).domain() -> Number Field in e with defining polynomial y^2 - a over its base field
+Hom(E,E)([]) -> ValueError
+Hom(E,E)([E.gen(),E.gen()]) -> ValueError
+Hom(E,E)(Hom(E,E)[0])==Hom(E,E)[0] -> True
+Hom(E,E)(1) -> ValueError
+Hom(E,E)==Hom(E,E) -> True
+Hom(E3,E3) -> Automorphism group of Number Field in g with defining polynomial z^2 - e over its base field
+Hom(E3,E3).order() -> 2
+len(Hom(E3,E3)) -> TypeError
+Hom(E3,E3).list() -> [
+Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> g
+        e |--> e
+        a |--> a,
+Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> -g
+        e |--> e
+        a |--> a
+]
+Hom(E3,E3)[0] -> Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> g
+        e |--> e
+        a |--> a
+[h(E3.gen()) for h in Hom(E3,E3)] -> [g, -g]
+[[h(y) for y in E3.gens()] for h in Hom(E3,E3)] -> [[g, e, a], [-g, e, a]]
+Hom(E3,E3)[-1] -> Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> -g
+        e |--> e
+        a |--> a
+Hom(E3,E3).index(Hom(E3,E3)[-1]) -> AttributeError
+Hom(E3,E3).cardinality() -> 2
+Hom(E3,E3)([E3.gen()])(E3.gen()) -> g
+E3.hom([E3.gen()]).parent().order() -> 2
+Hom(E3,E3)([E3.gen()])==Hom(E3,E3).identity() -> AttributeError
+E3.hom([E3.gen()]) in Hom(E3,E3).list() -> True
+E3.automorphisms() -> [
+Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> g
+        e |--> e
+        a |--> a,
+Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> -g
+        e |--> e
+        a |--> a
+]
+Hom(E3,E3)(-E3.gen()) -> Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> -g
+        e |--> e
+        a |--> a
+Hom(E3,E3)([-E3.gen()]) -> Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> -g
+        e |--> e
+        a |--> a
+Hom(E3,E3)([1]) -> ValueError
+Hom(E3,E3).domain() -> Number Field in g with defining polynomial z^2 - e over its base field
+Hom(E3,E3)([]) -> ValueError
+Hom(E3,E3)(Hom(E3,E3)[0])==Hom(E3,E3)[0] -> True
+Hom(E3,E3)(1) -> ValueError
+Hom(E3,E3)==Hom(E3,E3) -> True
+Hom(W,W) -> Automorphism group of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+Hom(W,W).order() -> 4
+len(Hom(W,W)) -> TypeError
+Hom(W,W).list() -> [
+Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> w
+        a |--> a,
+Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> -w
+        a |--> -a,
+Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> -w + a
+        a |--> a,
+Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> w - a
+        a |--> -a
+]
+Hom(W,W)[0] -> Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> w
+        a |--> a
+[h(W.gen()) for h in Hom(W,W)] -> [w, -w, -w + a, w - a]
+[[h(y) for y in W.gens()] for h in Hom(W,W)] -> [[w, a], [-w, -a], [-w + a, a], [w - a, -a]]
+Hom(W,W)[-1] -> Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> w - a
+        a |--> -a
+Hom(W,W).index(Hom(W,W)[-1]) -> AttributeError
+Hom(W,W).cardinality() -> 4
+Hom(W,W)([W.gen()])(W.gen()) -> w
+W.hom([W.gen()]).parent().order() -> 4
+Hom(W,W)([W.gen()])==Hom(W,W).identity() -> AttributeError
+W.hom([W.gen()]) in Hom(W,W).list() -> True
+W.automorphisms() -> [
+Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> w
+        a |--> a,
+Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> -w + a
+        a |--> a
+]
+Hom(W,W)(-W.gen()) -> Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> -w
+        a |--> -a
+Hom(W,W)([-W.gen()]) -> Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> -w
+        a |--> -a
+Hom(W,W)([1]) -> ValueError
+Hom(W,W).domain() -> Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+Hom(W,W)([]) -> ValueError
+Hom(W,W)([W.gen(),W.gen()]) -> ValueError
+Hom(W,W)(Hom(W,W)[0])==Hom(W,W)[0] -> True
+Hom(W,W)(1) -> ValueError
+Hom(W,W)==Hom(W,W) -> True
+Hom(C2,C2) -> Automorphism group of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+Hom(C2,C2).order() -> 6
+len(Hom(C2,C2)) -> TypeError
+Hom(C2,C2).list() -> [
+Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> q
+        p |--> p,
+Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> -q - 1
+        p |--> p,
+Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> -q - 1
+        p |--> -p*q - p,
+Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> -q - 1
+        p |--> p*q,
+Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> q
+        p |--> -p*q - p,
+Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> q
+        p |--> p*q
+]
+Hom(C2,C2)[0] -> Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> q
+        p |--> p
+[h(C2.gen()) for h in Hom(C2,C2)] -> [q, -q - 1, -q - 1, -q - 1, q, q]
+[[h(y) for y in C2.gens()] for h in Hom(C2,C2)] -> [[q, p], [-q - 1, p], [-q - 1, -p*q - p], [-q - 1, p*q], [q, -p*q - p], [q, p*q]]
+Hom(C2,C2)[-1] -> Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> q
+        p |--> p*q
+Hom(C2,C2).index(Hom(C2,C2)[-1]) -> AttributeError
+Hom(C2,C2).cardinality() -> 6
+Hom(C2,C2)([C2.gen()])(C2.gen()) -> q
+C2.hom([C2.gen()]).parent().order() -> 6
+Hom(C2,C2)([C2.gen()])==Hom(C2,C2).identity() -> AttributeError
+C2.hom([C2.gen()]) in Hom(C2,C2).list() -> True
+C2.automorphisms() -> [
+Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> q
+        p |--> p,
+Relative number field endomorphism of Number Field in q with defining polynomial x^2 + x + 1 over its base field
+  Defn: q |--> -q - 1
+        p |--> p
+]
+Hom(C2,C2)(-C2.gen()) -> ValueError
+Hom(C2,C2)([-C2.gen()]) -> ValueError
+Hom(C2,C2)([1]) -> ValueError
+Hom(C2,C2).domain() -> Number Field in q with defining polynomial x^2 + x + 1 over its base field
+Hom(C2,C2)([]) -> ValueError
+Hom(C2,C2)([C2.gen(),C2.gen()]) -> ValueError
+Hom(C2,C2)(Hom(C2,C2)[0])==Hom(C2,C2)[0] -> True
+Hom(C2,C2)(1) -> ValueError
+Hom(C2,C2)==Hom(C2,C2) -> True
+Hom(CI,CI) -> Automorphism group of Number Field in r with defining polynomial y^2 - p over its base field
+Hom(CI,CI).order() -> 2
+len(Hom(CI,CI)) -> TypeError
+Hom(CI,CI).list() -> [
+Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> r
+        p |--> p,
+Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> -r
+        p |--> p
+]
+Hom(CI,CI)[0] -> Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> r
+        p |--> p
+[h(CI.gen()) for h in Hom(CI,CI)] -> [r, -r]
+[[h(y) for y in CI.gens()] for h in Hom(CI,CI)] -> [[r, p], [-r, p]]
+Hom(CI,CI)[-1] -> Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> -r
+        p |--> p
+Hom(CI,CI).index(Hom(CI,CI)[-1]) -> AttributeError
+Hom(CI,CI).cardinality() -> 2
+Hom(CI,CI)([CI.gen()])(CI.gen()) -> r
+CI.hom([CI.gen()]).parent().order() -> 2
+Hom(CI,CI)([CI.gen()])==Hom(CI,CI).identity() -> AttributeError
+CI.hom([CI.gen()]) in Hom(CI,CI).list() -> True
+CI.automorphisms() -> [
+Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> r
+        p |--> p,
+Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> -r
+        p |--> p
+]
+Hom(CI,CI)(-CI.gen()) -> Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> -r
+        p |--> p
+Hom(CI,CI)([-CI.gen()]) -> Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> -r
+        p |--> p
+Hom(CI,CI)([1]) -> ValueError
+Hom(CI,CI).domain() -> Number Field in r with defining polynomial y^2 - p over its base field
+Hom(CI,CI)([]) -> ValueError
+Hom(CI,CI)([CI.gen(),CI.gen()]) -> ValueError
+Hom(CI,CI)(Hom(CI,CI)[0])==Hom(CI,CI)[0] -> True
+Hom(CI,CI)(1) -> ValueError
+Hom(CI,CI)==Hom(CI,CI) -> True
+Hom(XC,XC) -> Automorphism group of Number Field in cb with defining polynomial x^3 - 2 over its base field
+Hom(XC,XC).order() -> 6
+len(Hom(XC,XC)) -> TypeError
+Hom(XC,XC).list() -> [
+Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> cb
+        om |--> om,
+Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> cb
+        om |--> -om - 1,
+Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> (-om - 1)*cb
+        om |--> -om - 1,
+Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> (-om - 1)*cb
+        om |--> om,
+Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> om*cb
+        om |--> -om - 1,
+Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> om*cb
+        om |--> om
+]
+Hom(XC,XC)[0] -> Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> cb
+        om |--> om
+[h(XC.gen()) for h in Hom(XC,XC)] -> [cb, cb, (-om - 1)*cb, (-om - 1)*cb, om*cb, om*cb]
+[[h(y) for y in XC.gens()] for h in Hom(XC,XC)] -> [[cb, om], [cb, -om - 1], [(-om - 1)*cb, -om - 1], [(-om - 1)*cb, om], [om*cb, -om - 1], [om*cb, om]]
+Hom(XC,XC)[-1] -> Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> om*cb
+        om |--> om
+Hom(XC,XC).index(Hom(XC,XC)[-1]) -> AttributeError
+Hom(XC,XC).cardinality() -> 6
+Hom(XC,XC)([XC.gen()])(XC.gen()) -> cb
+XC.hom([XC.gen()]).parent().order() -> 6
+Hom(XC,XC)([XC.gen()])==Hom(XC,XC).identity() -> AttributeError
+XC.hom([XC.gen()]) in Hom(XC,XC).list() -> True
+Hom(XC,XC)(-XC.gen()) -> ValueError
+Hom(XC,XC)([-XC.gen()]) -> ValueError
+Hom(XC,XC)([1]) -> ValueError
+Hom(XC,XC).domain() -> Number Field in cb with defining polynomial x^3 - 2 over its base field
+Hom(XC,XC)([]) -> ValueError
+Hom(XC,XC)([XC.gen(),XC.gen()]) -> ValueError
+Hom(XC,XC)(Hom(XC,XC)[0])==Hom(XC,XC)[0] -> True
+Hom(XC,XC)(1) -> ValueError
+Hom(XC,XC)==Hom(XC,XC) -> True
+Hom(XI,XI) -> Automorphism group of Number Field in ci with defining polynomial y^3 - om over its base field
+Hom(XI,XI).order() -> 6
+len(Hom(XI,XI)) -> TypeError
+Hom(XI,XI).list() -> [
+Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> ci
+        om |--> om,
+Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> ci^2
+        om |--> -om - 1,
+Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> om*ci
+        om |--> om,
+Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> (-om - 1)*ci
+        om |--> om,
+Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> om*ci^2
+        om |--> -om - 1,
+Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> (-om - 1)*ci^2
+        om |--> -om - 1
+]
+Hom(XI,XI)[0] -> Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> ci
+        om |--> om
+[h(XI.gen()) for h in Hom(XI,XI)] -> [ci, ci^2, om*ci, (-om - 1)*ci, om*ci^2, (-om - 1)*ci^2]
+[[h(y) for y in XI.gens()] for h in Hom(XI,XI)] -> [[ci, om], [ci^2, -om - 1], [om*ci, om], [(-om - 1)*ci, om], [om*ci^2, -om - 1], [(-om - 1)*ci^2, -om - 1]]
+Hom(XI,XI)[-1] -> Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> (-om - 1)*ci^2
+        om |--> -om - 1
+Hom(XI,XI).index(Hom(XI,XI)[-1]) -> AttributeError
+Hom(XI,XI).cardinality() -> 6
+Hom(XI,XI)([XI.gen()])(XI.gen()) -> ci
+XI.hom([XI.gen()]).parent().order() -> 6
+Hom(XI,XI)([XI.gen()])==Hom(XI,XI).identity() -> AttributeError
+XI.hom([XI.gen()]) in Hom(XI,XI).list() -> True
+Hom(XI,XI)(-XI.gen()) -> ValueError
+Hom(XI,XI)([-XI.gen()]) -> ValueError
+Hom(XI,XI)([1]) -> ValueError
+Hom(XI,XI).domain() -> Number Field in ci with defining polynomial y^3 - om over its base field
+Hom(XI,XI)([]) -> ValueError
+Hom(XI,XI)([XI.gen(),XI.gen()]) -> ValueError
+Hom(XI,XI)(Hom(XI,XI)[0])==Hom(XI,XI)[0] -> True
+Hom(XI,XI)(1) -> ValueError
+Hom(XI,XI)==Hom(XI,XI) -> True
+Hom(V,V) -> Automorphism group of Number Field in vv with defining polynomial y^2 - b - a over its base field
+Hom(V,V).order() -> 4
+len(Hom(V,V)) -> TypeError
+Hom(V,V)[0] -> Relative number field endomorphism of Number Field in vv with defining polynomial y^2 - b - a over its base field
+  Defn: vv |--> vv
+        b |--> b
+        a |--> a
+Hom(V,V).index(Hom(V,V)[-1]) -> AttributeError
+Hom(V,V).cardinality() -> 4
+Hom(V,V)([V.gen()])(V.gen()) -> vv
+V.hom([V.gen()]).parent().order() -> 4
+Hom(V,V)([V.gen()])==Hom(V,V).identity() -> AttributeError
+V.hom([V.gen()]) in Hom(V,V).list() -> True
+V.automorphisms() -> [
+Relative number field endomorphism of Number Field in vv with defining polynomial y^2 - b - a over its base field
+  Defn: vv |--> vv
+        b |--> b
+        a |--> a,
+Relative number field endomorphism of Number Field in vv with defining polynomial y^2 - b - a over its base field
+  Defn: vv |--> -vv
+        b |--> b
+        a |--> a
+]
+Hom(V,V)(-V.gen()) -> Relative number field endomorphism of Number Field in vv with defining polynomial y^2 - b - a over its base field
+  Defn: vv |--> -vv
+        b |--> b
+        a |--> a
+Hom(V,V)([-V.gen()]) -> Relative number field endomorphism of Number Field in vv with defining polynomial y^2 - b - a over its base field
+  Defn: vv |--> -vv
+        b |--> b
+        a |--> a
+Hom(V,V)([1]) -> ValueError
+Hom(V,V).domain() -> Number Field in vv with defining polynomial y^2 - b - a over its base field
+Hom(V,V)([]) -> ValueError
+Hom(V,V)(Hom(V,V)[0])==Hom(V,V)[0] -> True
+Hom(V,V)(1) -> ValueError
+Hom(V,V)==Hom(V,V) -> True
+---calls
+E.hom([e]).parent()([e])(e) -> e
+E.hom([e]).parent()([-e])(e) -> -e
+E.hom([-e])(a+e) -> -e + a
+L.hom([c]) -> Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> c
+        b |--> b
+        a |--> a
+L.hom([-c]) -> Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+        a |--> a
+L.hom([-c]).parent().order() -> 8
+L.hom([-c])(a+b+c) -> -c + b + a
+T.hom([-b],base_map=K.hom([-a])) -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> -a
+T.hom([-b],base_map=K.hom([-a]))(a+b) -> -b - a
+Hom(T,T)([-b],base_map=K.hom([-a])) -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> -a
+Hom(T,T)([-b],base_map=K.hom([-a]))(a+b) -> -b - a
+Hom(T,T)([-b],base_map=K.hom([-a])) in Hom(T,T) -> True
+Hom(T,T).index(T.hom([-b],base_map=K.hom([-a]))) -> AttributeError
+Hom(T,T).index(T.hom([-b])) -> AttributeError
+Hom(L,L)([-c],base_map=T.hom([-b]))(a+b+c) -> -c - b + a
+Hom(T,L) -> Set of field embeddings from Number Field in b with defining polynomial x^2 - 3 over its base field to Number Field in c with defining polynomial x^2 - 5 over its base field
+Hom(T,L).order() -> 4
+Hom(T,L).list() -> [
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> b
+        a |--> -a,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> b
+        a |--> a,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> -b
+        a |--> -a,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> -b
+        a |--> a
+]
+Hom(T,L)([b]) -> Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> b
+        a |--> a
+Hom(T,L)([-b])(a+b) -> -b + a
+Hom(K,T).list() -> [
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: a |--> -a,
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: a |--> a
+]
+Hom(K,T).order() -> 2
+Hom(K,T)([a]) -> Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: a |--> a
+Hom(K,T)([-a])(a) -> -a
+Hom(K,L).order() -> 2
+Hom(E,T) -> Set of field embeddings from Number Field in e with defining polynomial y^2 - a over its base field to Number Field in b with defining polynomial x^2 - 3 over its base field
+Hom(E,T).order() -> 0
+Hom(E,T).list() -> []
+Hom(T,E).order() -> 0
+Hom(E,Z4).order() -> 2
+Hom(E,Z4).list() -> [
+Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Number Field in z with defining polynomial x^4 - 2
+  Defn: e |--> z
+        a |--> z^2,
+Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Number Field in z with defining polynomial x^4 - 2
+  Defn: e |--> -z
+        a |--> z^2
+]
+Hom(Z4,E).order() -> 2
+Hom(Z4,E).list() -> [
+Ring morphism:
+  From: Number Field in z with defining polynomial x^4 - 2
+  To:   Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: z |--> e,
+Ring morphism:
+  From: Number Field in z with defining polynomial x^4 - 2
+  To:   Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: z |--> -e
+]
+Hom(Z4,E)([e]) -> Ring morphism:
+  From: Number Field in z with defining polynomial x^4 - 2
+  To:   Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: z |--> e
+Hom(T,Tz).order() -> 4
+Hom(T,Tz).list() -> [
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> v
+        a |--> u,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -v
+        a |--> -u,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -v
+        a |--> u,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> v
+        a |--> -u
+]
+Hom(T,TA).order() -> 4
+Hom(T,TA).list() -> [
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in ab with defining polynomial x^4 - 10*x^2 + 1
+  Defn: b |--> -1/2*ab^3 + 11/2*ab
+        a |--> -1/2*ab^3 + 9/2*ab,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in ab with defining polynomial x^4 - 10*x^2 + 1
+  Defn: b |--> 1/2*ab^3 - 11/2*ab
+        a |--> 1/2*ab^3 - 9/2*ab,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in ab with defining polynomial x^4 - 10*x^2 + 1
+  Defn: b |--> 1/2*ab^3 - 11/2*ab
+        a |--> -1/2*ab^3 + 9/2*ab,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in ab with defining polynomial x^4 - 10*x^2 + 1
+  Defn: b |--> -1/2*ab^3 + 11/2*ab
+        a |--> 1/2*ab^3 - 9/2*ab
+]
+Hom(TA,T).order() -> 4
+Hom(TA,T).list() -> [
+Ring morphism:
+  From: Number Field in ab with defining polynomial x^4 - 10*x^2 + 1
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: ab |--> b - a,
+Ring morphism:
+  From: Number Field in ab with defining polynomial x^4 - 10*x^2 + 1
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: ab |--> -b + a,
+Ring morphism:
+  From: Number Field in ab with defining polynomial x^4 - 10*x^2 + 1
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: ab |--> -b - a,
+Ring morphism:
+  From: Number Field in ab with defining polynomial x^4 - 10*x^2 + 1
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: ab |--> b + a
+]
+Hom(E,E3).order() -> 2
+Hom(E,E3)([e]) -> Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: e |--> e
+        a |--> a
+E.hom([g^2]) -> Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: e |--> e
+        a |--> a
+E.hom([g^2])(e) -> e
+[Hom(T,T).index(s) for s in Hom(T,T)] -> AttributeError
+Hom(L,L).index(L.hom([-c])) -> AttributeError
+E.hom([e]).is_identity() -> AttributeError
+Hom(T,T)[1]==Hom(T,T)[1] -> True
+Hom(T,T)[0]==Hom(T,T)[1] -> False
+len(set(Hom(T,T))) -> 4
+len(set(Hom(L,L))) -> 8
+T.hom([b])==Hom(T,T).identity() -> AttributeError
+T.embeddings(T) -> [
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> -a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> b
+        a |--> -a
+]
+T.embeddings(L) -> [
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> b
+        a |--> a,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> b
+        a |--> -a,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> -b
+        a |--> -a,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> -b
+        a |--> a
+]
+len(L.automorphisms()) -> 2
+T.embeddings(QQbar) -> [
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: b |--> -1.732050807568878?
+        a |--> 1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: b |--> -1.732050807568878?
+        a |--> -1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: b |--> 1.732050807568878?
+        a |--> 1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: b |--> 1.732050807568878?
+        a |--> -1.414213562373095?
+]
+E.embeddings(E3) -> [
+Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: e |--> e
+        a |--> a,
+Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: e |--> -e
+        a |--> a
+]
+E.embeddings(QQbar) -> [
+Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Algebraic Field
+  Defn: e |--> -1.189207115002722?
+        a |--> 1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Algebraic Field
+  Defn: e |--> -1.189207115002722?*I
+        a |--> -1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Algebraic Field
+  Defn: e |--> 1.189207115002722?*I
+        a |--> -1.414213562373095?,
+Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Algebraic Field
+  Defn: e |--> 1.189207115002722?
+        a |--> 1.414213562373095?
+]
+W.hom([a-w])(w) -> -w + a
+W.hom([a-w])(w)==a-w -> True
+Hom(W,W)([a-w])(w*a) -> -a*w + 2
+E3.hom([-g])(g+e+a) -> -g + e + a
+Hom(E3,E3)([-g]) -> Relative number field endomorphism of Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: g |--> -g
+        e |--> e
+        a |--> a
+CI.hom([-r]) -> Relative number field endomorphism of Number Field in r with defining polynomial y^2 - p over its base field
+  Defn: r |--> -r
+        p |--> p
+XI.hom([om*ci])(ci+om) -> om*ci + om
+Hom(XI,XI)([om*ci]) -> Relative number field endomorphism of Number Field in ci with defining polynomial y^3 - om over its base field
+  Defn: ci |--> om*ci
+        om |--> om
+XC.hom([om*cb]) -> Relative number field endomorphism of Number Field in cb with defining polynomial x^3 - 2 over its base field
+  Defn: cb |--> om*cb
+        om |--> om
+Hom(XC,XC).index(XC.hom([om*cb])) -> AttributeError
+XC.hom([cb],base_map=X.hom([om^2]))(om+cb) -> cb - om - 1
+XI.hom([ci])==XI.hom([ci]) -> True
+V.hom([-vv])(vv+a) -> -vv + a
+T.hom([c-c+b]) -> Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: b |--> b
+        a |--> a
+T.hom([2*b]) -> ValueError
+E.hom([a]) -> ValueError
+E.hom([a*e]) -> ValueError
+Hom(T,T).gens() -> AttributeError
+Hom(T,T).random_element().parent() is Hom(T,T) -> AttributeError
+Hom(T,T)[5] -> IndexError
+Hom(T,T)[1:3] -> [
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> -a,
+Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a
+]
+Hom(E,E).order() -> 2
+E.hom([e],E) -> Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> e
+        a |--> a
+E.hom([e],E3) -> Relative number field morphism:
+  From: Number Field in e with defining polynomial y^2 - a over its base field
+  To:   Number Field in g with defining polynomial z^2 - e over its base field
+  Defn: e |--> e
+        a |--> a
+Hom(T,T).abstract_group() -> AttributeError
+E.hom([e],check=False) -> Relative number field endomorphism of Number Field in e with defining polynomial y^2 - a over its base field
+  Defn: e |--> e
+        a |--> a
+E.hom([e]).domain() -> Number Field in e with defining polynomial y^2 - a over its base field
+nf(None) -> Number Field in e with defining polynomial y^2 - a over its base field
+nf([RR(1),RR(1)]) -> TypeError
+nf([RR(1),None]) -> TypeError
+nf([None,None]) -> Number Field in e with defining polynomial y^2 - a over its base field
+nf(None,[yp**2-ap,x**2-2]) -> TypeError
+nf([RR(1),RR(1)],[yp**2-ap,x**2-2]) -> TypeError
+nf([RR(1),RR(1)],[yp**2-ap,x**2-2])==nf([RR(-1),RR(1)],[yp**2-ap,x**2-2]) -> TypeError
+nf([CC(0,1),RR(-1)],[yp**2-ap,x**2-2]) -> TypeError
+Kp.extension(yp**2-ap,'e',embedding=RR(1)) -> TypeError
+Kp.extension(yp**2-ap,'e',embedding=RR(1))==Kp.extension(yp**2-ap,'e') -> TypeError
+Kp.extension(yp**2-ap,'e',embedding=RR(1))==Kp.extension(yp**2-ap,'e',embedding=RR(-1)) -> TypeError
+Kp.extension(yp**2-ap,'e',embedding=RR(1))==Kp.extension(yp**2-ap,'e',embedding=RR(1.3)) -> TypeError
+Kp.extension(yp**2+ap,'e',embedding=RR(1)) -> TypeError
+K.extension(yy**2-a,'e',embedding=RR(1)) -> TypeError
+--hom
+W.hom([-w]) -> Relative number field endomorphism of Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: w |--> -w
+        a |--> -a
+T.hom([Tz.gen()]) -> Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> v
+        a |--> -u
+T.hom([-Tz.gen()]) -> Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -v
+        a |--> -u
+T.hom([Tz.gen()],Tz)(a) -> -u
+Hom(T,Tz)([Tz.gen()]) -> Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in v with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> v
+        a |--> -u
+Tz.hom([b]) -> Relative number field morphism:
+  From: Number Field in v with defining polynomial x^2 - 3 over its base field
+  To:   Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: v |--> b
+        u |--> -a
+Hom(L,Lz).order() -> 8
+Hom(L,T).order() -> 0
+Hom(L,L)([-c]) -> Relative number field endomorphism of Number Field in c with defining polynomial x^2 - 5 over its base field
+  Defn: c |--> -c
+        b |--> b
+        a |--> a
+L.hom([-c])==Hom(L,L)([-c]) -> True
+L.hom([-c]) in Hom(L,L).list() -> True
+T.hom([b],base_map=K.hom([-a])) == T.hom([b]) -> False
+Hom(C,C).order() -> 2
+Hom(C,C).list() -> [
+Relative number field endomorphism of Number Field in cc with defining polynomial y^2 - a - 3 over its base field
+  Defn: cc |--> cc
+        a |--> a,
+Relative number field endomorphism of Number Field in cc with defining polynomial y^2 - a - 3 over its base field
+  Defn: cc |--> -cc
+        a |--> a
+]
+Hom(C,K).list() -> []
+Hom(CI,r6).order() -> 2
+Hom(CI,r6).list() -> [
+Relative number field morphism:
+  From: Number Field in r with defining polynomial y^2 - p over its base field
+  To:   Number Field in s with defining polynomial x^6 - 2
+  Defn: r |--> s
+        p |--> s^2,
+Relative number field morphism:
+  From: Number Field in r with defining polynomial y^2 - p over its base field
+  To:   Number Field in s with defining polynomial x^6 - 2
+  Defn: r |--> -s
+        p |--> s^2
+]
+Hom(CI,r6)([s6]) -> Relative number field morphism:
+  From: Number Field in r with defining polynomial y^2 - p over its base field
+  To:   Number Field in s with defining polynomial x^6 - 2
+  Defn: r |--> s
+        p |--> s^2
+CI.hom([s6])(r+p) -> s^2 + s
+CI.hom([-s6]) -> Relative number field morphism:
+  From: Number Field in r with defining polynomial y^2 - p over its base field
+  To:   Number Field in s with defining polynomial x^6 - 2
+  Defn: r |--> -s
+        p |--> s^2
+Hom(CI,CI).order() -> 2
+Hom(Cm,Cm).order() -> 6
+[ (h(Cm.gen()),h(Cm.gen(1))) for h in Hom(Cm,Cm)] -> [(q, zeta3), (q, -zeta3 - 1), ((-zeta3 - 1)*q, -zeta3 - 1), ((-zeta3 - 1)*q, zeta3), (zeta3*q, -zeta3 - 1), (zeta3*q, zeta3)]
+Hom(K,W).list() -> [
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: a |--> a,
+Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: a |--> -a
+]
+Hom(K,W)([a]) -> Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: a |--> a
+Hom(K,W)(-a) -> Ring morphism:
+  From: Number Field in a with defining polynomial x^2 - 2
+  To:   Number Field in w with defining polynomial y^2 - a*y - 1 over its base field
+  Defn: a |--> -a
+Hom(K,W).order() -> 2
+T.hom([-b,-a]) -> ValueError
+Hom(T,T)([-b,-a]) -> ValueError
+T.hom([-b],T) -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a
+T.hom(-b) -> ValueError
+L.hom([-c,-b,-a]) -> ValueError
+Hom(T,T)(T.hom([-b])) -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a
+Hom(T,T)(L.hom([-c])) -> TypeError
+Hom(T,T)(K.hom([-a])) -> TypeError
+Hom(T,T).gen(0) -> AttributeError
+Hom(T,T).ngens() -> AttributeError
+Hom(T,T).codomain() is T -> True
+Hom(T,T)!=Hom(L,L) -> True
+Hom(T,T)==Hom(T,T).list() -> False
+T.hom([b]) in Hom(L,L) -> False
+1 in Hom(T,T) -> False
+b in Hom(T,T) -> False
+T.hom([-b]).order() -> AttributeError
+T.hom([-b]).is_injective() -> True
+T.hom([-b]).is_identity() -> AttributeError
+T.hom([-b]).im_gens() -> [-b, a]
+T.hom([-b]).base_map() -> AttributeError
+Hom(T,T)([-b],check=False) -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> a
+T.hom([a+0*b]) -> ValueError
+Hom(T,T).list()[1] -> Relative number field endomorphism of Number Field in b with defining polynomial x^2 - 3 over its base field
+  Defn: b |--> -b
+        a |--> -a
+list(Hom(T,T))==Hom(T,T).list() -> True
+Hom(K,K).list() -> [
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> a,
+Ring endomorphism of Number Field in a with defining polynomial x^2 - 2
+  Defn: a |--> -a
+]
+T.hom([1],GF(7)) -> ValueError
+T.hom([QQbar(3).sqrt()]) -> Relative number field morphism:
+  From: Number Field in b with defining polynomial x^2 - 3 over its base field
+  To:   Algebraic Field
+  Defn: b |--> 1.732050807568878?
+        a |--> -1.414213562373095?
+T.embeddings(T)[0].parent()==Hom(T,T) -> True
