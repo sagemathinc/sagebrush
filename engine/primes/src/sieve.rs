@@ -43,13 +43,31 @@ const PRIMES_PER_POLL: usize = 1 << 16;
 /// are a bit set (n/16 bytes), and Stop is polled every `MARKS_PER_POLL` marks of a prime's pass and while
 /// the primes are collected.
 pub fn small_primes(n: u64) -> Vec<u32> {
+    try_small_primes(n).unwrap_or_else(|b| refused(b))
+}
+
+/// The end of a call that can't do without `bytes` the allocator refused: Rust's own, as for any `Vec`.
+fn refused(bytes: usize) -> ! {
+    std::alloc::handle_alloc_error(std::alloc::Layout::array::<u8>(bytes).unwrap_or(std::alloc::Layout::new::<u8>()))
+}
+
+/// n zeros or, where the allocator refuses them, Err with their bytes.
+fn zeros(n: usize) -> Result<Vec<u64>, usize> {
+    let mut v = Vec::new();
+    v.try_reserve_exact(n).map_err(|_| 8 * n)?;
+    v.resize(n, 0);
+    Ok(v)
+}
+
+/// [`small_primes`], or the bytes of the block the allocator refused.
+fn try_small_primes(n: u64) -> Result<Vec<u32>, usize> {
     assert!(n < 1 << 32, "small_primes: n must be below 2^32");
     if n < 2 {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     // bit i of composite stands for the odd number 2i + 1
     let half = (n as usize - 1) / 2 + 1;
-    let mut composite = vec![0u64; half.div_ceil(64)];
+    let mut composite = zeros(half.div_ceil(64))?;
     let mut i = 1;
     {
         let _marking = sagebrush_interrupt::enter("small primes marking");
@@ -77,7 +95,10 @@ pub fn small_primes(n: u64) -> Vec<u32> {
             i += 1;
         }
     }
-    let mut out = Vec::with_capacity(if n < 100 { 25 } else { (1.3 * n as f64 / (n as f64).ln()) as usize });
+    // (at most 64 more than the primes: 2 stands for the bit of 1, and the last word's bits past half count)
+    let count = composite.iter().map(|w| w.count_zeros() as usize).sum::<usize>();
+    let mut out = Vec::new();
+    out.try_reserve_exact(count).map_err(|_| 4 * count)?;
     out.push(2);
     for (w, &word) in composite.iter().enumerate() {
         if w % (1 << 16) == 0 {
@@ -95,7 +116,7 @@ pub fn small_primes(n: u64) -> Vec<u32> {
             free &= free - 1;
         }
     }
-    out
+    Ok(out)
 }
 
 /// The odd primes in [base, base + 2 * bits.len() * 64), base odd, as the set bits of `bits` (bit i: base + 2i),
@@ -135,14 +156,16 @@ fn sieve_segment(base: u64, count: u64, primes: &[u32], bits: &mut Vec<u64>) {
     }
 }
 
-/// Run `f(base, count, bits)` on the segments of the odd numbers in [lo, hi), each sieved, up to f's first error.
-fn for_segments<E>(lo: u64, hi: u64, mut f: impl FnMut(u64, u64, &[u64]) -> Result<(), E>) -> Result<(), E> {
+/// Run `f(base, count, bits)` on the segments of the odd numbers in [lo, hi), each sieved.  Err, the
+/// bytes of a block the allocator refused: the sieve's own, or f's.
+fn for_segments(lo: u64, hi: u64, mut f: impl FnMut(u64, u64, &[u64]) -> Result<(), usize>) -> Result<(), usize> {
     if hi <= lo || hi <= 3 {
         return Ok(());
     }
-    let primes = small_primes(isqrt(hi - 1));
+    let primes = try_small_primes(isqrt(hi - 1))?;
     let mut base = (lo.max(3)) | 1; // the first odd number >= max(lo, 3)
-    let mut bits = Vec::new();
+    // (room for the longest segment, so that none grows it)
+    let mut bits = zeros(SEGMENT.min((hi - lo).div_ceil(2)).div_ceil(64) as usize)?;
     while base < hi {
         let count = SEGMENT.min((hi - base).div_ceil(2));
         sieve_segment(base, count, &primes, &mut bits);
@@ -175,16 +198,17 @@ pub fn primes_in(lo: u64, hi: u64) -> Vec<u64> {
     if lo <= 2 && 2 < hi {
         out.push(2);
     }
-    let Ok(()) = for_segments(lo, hi, |base, _, bits| {
+    for_segments(lo, hi, |base, _, bits| {
         set_bits(base, bits, |p| out.push(p));
-        Ok::<(), std::convert::Infallible>(())
-    });
+        Ok(())
+    })
+    .unwrap_or_else(|b| refused(b));
     out
 }
 
 /// The primes p with lo <= p < hi appended to `out`, in increasing order and with a comma between two.  The
 /// room for a segment's primes, and one byte more, is asked for before they are written, exactly (a window of
-/// 2^24 has at most five segments); refused, Err with its bytes.
+/// 2^24 has at most five segments); refused, that or the sieve's own memory, Err with the block's bytes.
 pub fn primes_text(lo: u64, hi: u64, out: &mut String) -> Result<(), usize> {
     let start = out.len();
     if lo <= 2 && 2 < hi {
@@ -198,7 +222,7 @@ pub fn primes_text(lo: u64, hi: u64, out: &mut String) -> Result<(), usize> {
             // (into the room there is: a String has no error)
             let _ = write!(out, "{p},");
         });
-        Ok::<(), usize>(())
+        Ok(())
     })?;
     if out.len() > start {
         out.pop();
@@ -209,10 +233,11 @@ pub fn primes_text(lo: u64, hi: u64, out: &mut String) -> Result<(), usize> {
 /// The number of primes p with lo <= p < hi.
 pub fn count_in(lo: u64, hi: u64) -> u64 {
     let mut n = u64::from(lo <= 2 && 2 < hi);
-    let Ok(()) = for_segments(lo, hi, |_, _, bits| {
+    for_segments(lo, hi, |_, _, bits| {
         n += count_bits(bits);
-        Ok::<(), std::convert::Infallible>(())
-    });
+        Ok(())
+    })
+    .unwrap_or_else(|b| refused(b));
     n
 }
 

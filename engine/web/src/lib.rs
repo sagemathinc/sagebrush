@@ -2130,6 +2130,8 @@ const PRIMES_STOP_MAX: u64 = 1 << 53;
 /// `{"ok":[...]}`: the primes p with start <= p < stop, in increasing order, about 8 bytes for each (a list
 /// of JSON values has 32 and its text beside it).
 fn primes_op(v: &Value) -> Result<String, String> {
+    // (as every op's, though there is nothing to prove here)
+    opt_u64(v, "prime_work")?;
     let get = |k: &str| v.get(k).and_then(Value::as_u64).ok_or(format!("primes: {k} must be a nonnegative integer"));
     let (start, stop) = (get("start")?, get("stop")?);
     if stop > PRIMES_STOP_MAX {

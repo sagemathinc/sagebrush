@@ -70,16 +70,21 @@ fn a_refused_text_of_primes_is_the_memory_reply() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     let status = sagebrush_ledger::TotalStatus::Observed;
     sagebrush_ledger::set_total(Some(sagebrush_ledger::Total { bytes: 1 << 40, status, joint: false, uncertified: false }));
-    // (three segments of the sieve: the text grows twice)
-    let req = r#"{"fn": "primes", "start": 0, "stop": 10000000}"#;
-    let whole = sagebrush_web::call(req);
-    assert!(whole.starts_with(r#"{"ok":[2,3,5,"#) && whole.ends_with(",9999991]}"), "{}", &whole[..40]);
-    ALIGN.with(|c| c.set(1));
-    for from in [1 << 20, 3 << 20, 5 << 20] {
-        FROM.with(|c| c.set(from));
-        let r = sagebrush_web::call(req);
-        assert_eq!(FROM.with(|c| c.replace(0)), 0, "a block was refused");
-        assert!(r.starts_with(r#"{"memory":"#) && r.contains("a list of primes"), "{}", &r[..r.len().min(300)]);
-        assert!(sagebrush_web::call(req) == whole, "the next call");
+    // (three segments of the sieve: the text grows twice; and the highest window, whose sieving primes are 5.9 MB of
+    // marks and 22 MB of numbers, more than the text)
+    let low = (r#"{"fn": "primes", "start": 0, "stop": 10000000}"#, ",9999991]}", vec![(1, 1 << 20), (1, 3 << 20), (1, 5 << 20), (8, 200 << 10)]);
+    let high = (r#"{"fn": "primes", "start": 9007199245740992, "stop": 9007199254740992}"#, ",9007199254740881]}", vec![(8, 200 << 10), (8, 5 << 20), (4, 1 << 20), (1, 1 << 20)]);
+    for (req, end, blocks) in [low, high] {
+        let whole = sagebrush_web::call(req);
+        assert!(whole.starts_with(r#"{"ok":["#) && whole.ends_with(end), "{}", &whole[..40]);
+        for (align, from) in blocks {
+            ALIGN.with(|c| c.set(align));
+            FROM.with(|c| c.set(from));
+            let r = sagebrush_web::call(req);
+            assert_eq!(FROM.with(|c| c.replace(0)), 0, "a block was refused");
+            assert!(r.starts_with(r#"{"memory":"#) && r.contains("a list of primes"), "{}", &r[..r.len().min(300)]);
+            assert!(sagebrush_web::call(req) == whole, "the next call");
+        }
     }
+    ALIGN.with(|c| c.set(8));
 }
