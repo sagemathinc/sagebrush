@@ -1298,7 +1298,7 @@ jobs:
       # and 32 minutes of the job's 40 on Dec 29 2026)
       - name: My files in several browsers, and its keys on the Agents page (web-sync.14)
         if: matrix.shard == 'hosted-long'
-        timeout-minutes: 30
+        timeout-minutes: 37
         run: node scripts/web-tests.mjs run web-sync.14
       # (the portable server, MS-RSL: the cloud repository's portable job; its suites are .ts files run by bun, listed in
       # web/cloud/ci-portable.sh)
