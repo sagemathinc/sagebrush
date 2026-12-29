@@ -100,7 +100,7 @@ export const keepHere = (name: string, bytes: Uint8Array | null): Promise<boolea
 
 // A name from the bytes' SHA-256 (the first 128 bits): the same picture is
 // kept once, and a document cannot name its picture after another one.
-async function nameOf(blob: Blob): Promise<string> {
+export async function nameOf(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (crypto?.subtle) {
     const h = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));

@@ -342,7 +342,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (view === null || !view.includes(a.old_string as string)) throw e;
       const got = applyEdit(r.shown, view, a);
       try { JSON.parse(got.next); } catch (e2) { throw new EditError(`${r.shown}: that edit leaves it not JSON (${said(e2)}). Nothing was written.`); }
-      const next = compact(got.next) + text.slice(text.trimEnd().length);
+      const next = (text[0] === "\ufeff" ? "\ufeff" : "") + compact(got.next) + text.slice(text.trimEnd().length);
       if (next === text) throw new EditError(`${r.shown}: that edit changes only the spaces of the view read shows, which the file doesn't have: nothing to change.`);
       return { ...got, next };
     }
