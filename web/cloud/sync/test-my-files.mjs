@@ -1439,7 +1439,7 @@ try {
     await p.ev(`(giveKey(${J(PASS)}), boot({ device: "dev-64" }))`); await trySend(p);
     await p.ev(`(() => { const f = window.fetch; window.room = null; window.fetch = async (u, o) => {
       if (!/\\/pushes$/.test(String(u?.url ?? u)) || !window.room) return f(u, o);
-      if (window.room === "none") return new Response(JSON.stringify({ error: { code: "full", message: "no", full: { what: "stored", used: 50e9, max: 50e9 } } }), { status: 507 });
+      if (window.room === "none" || window.room === "never") return new Response(JSON.stringify({ error: { code: "full", message: "no", full: { what: "stored", used: 50e9, max: window.room === "none" ? 50e9 : 0 } } }), { status: 507 });
       const r = await f(u, o);
       return new Response(JSON.stringify({ ...(await r.json()), stored: 43e9, stored_max: 50e9 }), { status: r.status });
     }; })()`);
@@ -1447,6 +1447,9 @@ try {
     await quiet(p.until(`view().state === "error"`, 20000));
     const v = await p.ev(`view()`);
     ok(v.state === "error" && v.pending === 1 && /the 50 GB this account has in Cloud are used up: what changes here stays here\. Nothing was lost/.test(v.line) && /1 change waiting to sync/.test(v.line) && !/couldn't sync/.test(v.line), "64: no room in Cloud: said, with what waits", v);
+    await p.ev(`(window.room = "never", put("/full-64.txt", "waits"))`); await quiet(p.ev(`mf.flush()`)); await quiet(p.until(`/no room in Cloud now/.test(view().line)`, 20000));
+    const x = await p.ev(`view()`);
+    ok(x.state === "error" && x.pending === 1 && /this account has no room in Cloud now: what is there stays, to open, download or delete, and what changes here stays here\. Nothing was lost/.test(x.line), "64: …and an account with none at all is told so", x);
     await p.ev(`(window.room = "some", true)`); await trySend(p); await trySend(a);
     const w = await p.ev(`view()`);
     ok(w.state === "saved" && w.pending === 0 && /saved · Cloud is 86 % full/.test(w.line) && (await a.ev(`get("/full-64.txt")`)) === "waits", "64: …with room again it goes up; and nearly full is said", w);
@@ -1730,22 +1733,23 @@ try {
     const r1 = await p.ev(reads);
     await p.ev(`mf.flush().then(() => mf.flush())`);
     ok((await p.ev(`get(${J(way)})`)) === "a file on a" && (await p.ev(reads)) === r1, "41: the folder put in Trash: the file comes in its place; and a look that finds nothing new reads nothing again", { r0, r1, r2: await p.ev(reads) });
+    // (never settled here: what has no room for its name goes on waiting)
+    const looked = async () => { await p.ev(`mf.flush()`); await quiet(p.until(`view().state !== "syncing"`, 5000)); };
     // (one of another account's making at such a path)
     await p.ev(`signAs(${J(B)}).then(() => put(${J(deep + "/away.txt")}, "someone else's"))`);
     await p.ev(`signAs(${J(A)})`); await unlock(p);
-    await quiet(p.until(`view().tooLong?.some((x) => x.endsWith("/away.txt"))`, 10000));
     await p.ev(`mf.flush()`); await a.ev(`mf.flush()`);
     const away41 = { inCloud: await a.ev(`get(${J(deep + "/away.txt")})`), sent: await hasText(a, "someone else's"), here: await p.ev(`get(${J(deep + "/away.txt")})`), view: await p.ev(`view()`) };
     ok(away41.inCloud === "as agreed" && !away41.sent && away41.here === "someone else's" && away41.view.state !== "error", "41: one changed there while another account was signed in: never sent, kept here, the sync goes on", away41);
     // (one Cloud has in a form this browser can't read, with one made here at its path)
     await a.ev(`tool(${J(PASS)}).then(async (t) => { window.t = t; await t.sync(); t.put(${J((deep + "/b.ipynb").slice(1))}, "{ not a notebook"); return (await t.sync()).state; })`);
-    await trySend(p, 5000);
+    await looked();
     await p.ev(`nb(${J(deep + "/b.ipynb")}, ["made here"]).then(() => put("/after-41.txt", "goes up too"))`);
-    await trySend(p, 5000); await a.ev(`mf.flush()`);
+    await looked(); await a.ev(`mf.flush()`);
     ok((await a.ev(`get("/after-41.txt")`)) === "goes up too" && J(await p.ev(`get(${J(deep + "/b.ipynb")})`)) === J({ kind: "notebook", cells: ["made here"] }) && (await a.ev(`t.sync().then(() => t.text(${J((deep + "/b.ipynb").slice(1))}))`)) === "{ not a notebook", "41: …and one Cloud has in a form this browser can't read: both stay where they are, the others sync", await p.ev(`view()`));
     // (renamed: both go)
     await p.ev(`ws.rename(${J(deep + "/note.txt")}, "/note-41.txt").then(() => true)`);
-    await trySend(p, 5000); await a.ev(`mf.flush()`);
+    await looked(); await a.ev(`mf.flush()`);
     ok((await a.ev(`get("/note-41.txt")`)) === "p's note" && (await p.ev(`get(${J(deep + "/note.txt")})`)) === "a's note" && !(await p.ev(`mf.view.tooLong`))?.some((x) => x.endsWith("/note.txt")), "41: the file here renamed: both versions on both devices", await p.ev(`view()`));
     await closeTab(p);
   }

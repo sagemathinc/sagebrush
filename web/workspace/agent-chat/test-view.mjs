@@ -272,6 +272,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(notIn === NOT_IN, "SI-2: claude_not_signed_in is drawn in the page's words", notIn);
   const other = unesc(drawn("authentication_failed", "Invalid API key · Fix external API key"));
   check(other === "Error: Invalid API key · Fix external API key", "SI-3: any other error keeps its own text, after \"Error: \"", other);
+  check(errorLine("credit_busy", "OpenRouter says so", true) === "OpenRouter says so", "SI-3b: credit held by the account's other requests: its own sentence alone, as for credit used up", null);
   const proto = ["constructor", "__proto__", "toString"].map((c) => errorLine(c, "m"));
   check(proto.every((x) => x === "Error: m"), "SI-4: a code that is an Object property name is just another code", proto);
   check(errorLine("claude_login_expired", "claude_login_expired") === EXPIRED && errorLine("is_error", "is_error") === "Error: is_error", "SI-5: an error given by its code only says the same", null);
@@ -585,6 +586,14 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(before && keyOf("think B") === before && keyOf("think A") !== before, "a thinking block keeps its key when parts before it go", { before, after: keyOf("think B") });
 }
 
+// ---- a key on a host, in one line
+{
+  const { keyLine, askedNow } = await import("./credit-help.ts"), now = Date.now(), i = { limit: 20, remaining: 15.86, expires: null, at: now - 7200e3 };
+  const got = [keyLine("…1c96", "lab box", i, { is: "now", t: now }), keyLine("…1c96", "lab box", { ...i, limit: null, remaining: null }, { is: "asking" }), keyLine("set", "lab box", null, { is: "failed" }), keyLine("…1c96", "lab box", i, { is: "failed" }), keyLine("…1c96", "lab box", { ...i, at: undefined }), keyLine("…1c96", "lab box", i, { is: "now", t: now - 600e3 }), ...["sk-or-v1-ac8...123", "sk-or-v1-0123456789abcdef", "x".repeat(70) + "...123"].map((label) => keyLine("…1c96", "lab box", { ...i, at: undefined, label })), keyLine("…1c96", "lab box", { ...i, at: undefined, reset: "monthly" })];
+  check(got[0] === "Key ending in c96 is on lab box · $15.86 left of $20 on this key · asked just now" && got[1] === "Key ending in c96 is on lab box · no credit limit · asking OpenRouter…" && got[2] === "A key is on lab box · OpenRouter didn't say what's left" && /on this key · OpenRouter didn't answer now: as of .*\d:\d\d\s[AP]M$/.test(got[3]) && got[4].endsWith("on this key") && /asked at .*\d:\d\d\s[AP]M$/.test(got[5]) && got[6].startsWith("Key sk-or-v1-ac8...123 is on") && got[9].endsWith("on this key (resets monthly)") && got.slice(7).every((x) => x.startsWith("Key ending in c96 is on")), "a key on a host: which, what's left, and when that was asked", got);
+  check(askedNow(i, { ...i, at: now }).is === "now" && askedNow(i, i).is === "failed" && askedNow(i, undefined).is === "failed" && askedNow(null, i).is === "now", "an answer from before isn't one of now");
+}
+
 // ---- the next UI's chat polish (N6a): Retry on a failed or interrupted turn, Pi's mark for an open model in this tab,
 //      a key's used-up credit in its own words, a question card's own button words
 {
@@ -599,6 +608,31 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/data-retry="same">Retry</.test(html) && /data-retry="other">Retry with another model…</.test(html), "a failed turn: Retry, and Retry with another model for an open model", html);
   check(!/data-retry="other"/.test(next({ retryable: () => ({ other: false }) })) && !/data-retry/.test(next({ retryable: () => null })), "…only Retry where there's no other model to choose; none where it can't be retried");
   check(!/data-retry/.test(turnNode(th, t, hooks).innerHTML), "classic: no Retry");
+  // (credit used up: the page of OpenRouter's that helps, beside Retry, and on a turn that can't be tried again too)
+  {
+    const was = t.error, agent = t.agent, C = "https://openrouter.ai/settings/credits", K = "https://openrouter.ai/settings/keys";
+    const hrefs = (code, message, over, who = agent) => { t.error = { code, message }; t.agent = who; const h = next(over); return [...h.matchAll(/<a class="credit-link" href="([^"]*)" target="_blank" rel="noopener noreferrer">/g)].map((m) => m[1]).join(" "); };
+    const rows = [
+      ["credit_limit", "This key's credit limit is used up: raise it on OpenRouter, or add a new key", K], ["no_credits", "x", C], ["credit_busy", "x", C],
+      ["credit", "OpenRouter says: This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12.", `${C} ${K}`],
+      // (a host's program from before those codes: its words for the key's limit; for the account's credits they may be a guess)
+      ["credit_limit", "This key's own credit limit is used up. Your OpenRouter account may still have credit: raise the key's limit there, or use another key", K],
+      ["credit_limit", "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key", `${C} ${K}`], ["credit_limit", "Your OpenRouter key is out of credit.", `${C} ${K}`],
+      // (another provider's error, whatever it says)
+      ["model", "This request would exceed your available credits.", ""], ["open_model", "Insufficient credits on your plan", ""], ["model", "You can only afford 1144. To increase, visit https://openrouter.ai/settings/credits", ""],
+      ["model", "This key's credit limit is used up: raise it on OpenRouter, or add a new key", ""], ["model", "The model is overloaded", ""],
+    ];
+    for (const who of ["Open model", "Claude Opus 5.6 · OpenRouter in browser", "Codex Mini · OpenRouter in browser"]) {
+      const got = rows.map(([c, m]) => hrefs(c, m, {}, who));
+      check(got.every((x, i) => x === rows[i][2]), `a credit error links to the page of OpenRouter's that helps, by its code: the balance, the key's limit, or both; no other error does, whatever it says (${who})`, got.map((x, i) => [rows[i][1].slice(0, 60), x, rows[i][2]]).filter(([, a, b]) => a !== b));
+    }
+    check(hrefs("credit_busy", "x", { retryable: () => null }) === C, "…without Retry too");
+    const words = (code, message) => { hrefs(code, message, {}, "Open model"); return next().match(/<div class="turn-error">([^<]*)/)[1].replace(/&#39;|&#x27;/g, "'"); };
+    const told = rows.map(([c, m]) => words(c, m));
+    check(told[1] === "Your OpenRouter account is low on credits. This isn't the key's limit." && [0, 4].every((i) => told[i] === "This key's credit limit is used up on OpenRouter. This isn't your account's balance.") && /^Your OpenRouter account is low on credits: .*still running\.$/.test(told[2]) && [3, 5, 6].every((i) => told[i] === rows[i][1]) && [7, 8, 9, 10, 11].every((i) => told[i] === `Error: ${rows[i][1]}`), "…and says which it is, and that it isn't the other; its own words where that can't be told, and every other error's", told);
+    t.retried = true; check(hrefs("no_credits", "x") === C, "…nor lost once tried again"); delete t.retried;
+    t.error = was; t.agent = agent; check(!/credit-link/.test(turnNode(th, t, hooks).innerHTML), "classic: no such link");
+  }
   t.retried = true;
   check(/Retried below/.test(next()) && !/data-retry/.test(next()), "once retried: \"Retried below\", no buttons");
   delete t.retried;

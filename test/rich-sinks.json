@@ -993,12 +993,12 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/cloud/linux/src/frame-client.js :: bootLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: 'ui-monospace, \"SF Mono\", Menlo, Consolas, monospace', scrollback: 5000, theme: look?.colors ?? OWN_COLORS, minimumContrastRatio: 4.5, linkHandler }); #0": {
+  "web/cloud/linux/src/frame-client.js :: startLinux :: xt = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: 'ui-monospace, \"SF Mono\", Menlo, Consolas, monospace', scrollback: 5000, theme: look?.colors ?? OWN_COLORS, minimumContrastRatio: 4.5, linkHandler }); #0": {
    "kind": "rich",
    "owner": "terminal",
    "readers": []
   },
-  "web/cloud/linux/src/frame-client.js :: bootLinux :: try { const { WebLinksAddon } = await import(WEB_LINKS); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {} #0": {
+  "web/cloud/linux/src/frame-client.js :: startLinux :: try { const { WebLinksAddon } = await itsFiles(import(WEB_LINKS)); xt.loadAddon(new WebLinksAddon((e, uri) => linkHandler.activate(e, uri))); } catch {} #0": {
    "kind": "rich",
    "owner": "terminal",
    "readers": []
