@@ -128,6 +128,23 @@ ok(csv(["a", "b"], [["=1+1", 2], [' "x", y', -3], ["@SUM", 0], ["\t=2", 1], ["pl
   l[0].link.client = was; U.set("7"); await settle();
   const f = await U.rows(["one", "away", ""]);
   ok(f.not.join() === "away" && f.rows.filter((r) => r.place === "one").map((r) => r.chat).join() === "r0,r1,r2", "the file: page after page of each, and who couldn't be asked", [f.not, f.rows.length]);
+  // Use the same rates for the download and the displayed answer, even after a newer list arrives.
+  const wasStore = globalThis.localStorage, store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  try {
+    const { keepOpenPrices } = await import("../workspace/agent-chat/prices.ts");
+    const row = { day: dayOf(Date.now()), agent: "open", src: "openrouter", paid: "", model: "m/one", input: 10000, output: 1000, none: 11000 };
+    const rate = (n) => keepOpenPrices([[row.model, { in: n, out: 4 * n, at: row.day }]], row.day);
+    for (const byPayment of [false, true]) l.push(box(byPayment ? "newer" : "earlier", async (m) => ({
+      result: m === "usage.get" ? { days: [row], chats: [{ chat: "c", ...row, ...(byPayment ? { paidNone: row.none, unpriced: [row] } : {}) }], more: 0, first: 1, byPayment }
+        : { rows: [{ chat: "c", ...row }], next: null },
+    })));
+    rate(1); U.refresh(); await settle(); rate(10);
+    const file = (await U.rows(["newer", "earlier"])).rows;
+    const agree = (id, usd) => [of(id).answer.days[0], of(id).answer.chats[0], file.find((y) => y.placeId === id)].every((r) => r?.spent === usd && r?.paidNone === (usd ? 0 : 11000));
+    ok(agree("newer", 0.014) && agree("earlier", 0), "file and window agree on the list used and which hosts have separate counts", file);
+    l.splice(-2);
+  } finally { if (wasStore) globalThis.localStorage = wasStore; else delete globalThis.localStorage; }
   // A computer's old answer (even one still on the way) must not become today's.
   const realNow = Date.now;
   try {
