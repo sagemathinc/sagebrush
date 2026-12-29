@@ -296,7 +296,7 @@ const AGENTS = {
     versionOf: (out) => out.trim().split(" ")[0],
     terminal: "claude; exec bash -l",
     // (on a phone: a card, over Claude Code's own command for signing in and nothing else)
-    card: { command: "claude auth login --claudeai", site: "claude.ai", hosts: /(^|\.)(claude\.ai|claude\.com|anthropic\.com)$/ },
+    card: { command: "claude auth login --claudeai", site: "claude.ai", reach: "https://platform.claude.com/", hosts: /(^|\.)(claude\.ai|claude\.com|anthropic\.com)$/ },
     signIn: "Sign in to Claude: choose a theme, then your account, open the link, and paste the code here.",
     signedInTest: "test -s ~/.claude/.credentials.json",
     firstAnswer: "the first answer takes about 20-30 s while Claude Code starts",
@@ -571,8 +571,8 @@ function endLinux() {
  */
 function relaySocket(name, nowhere) {
   const Real = globalThis.WebSocket, ch = new BroadcastChannel(name), asked = new Map();
-  let n = 0;
-  ch.onmessage = ({ data: m }) => { const f = asked.get(m.to); asked.delete(m.to); f?.(m); };
+  let n = 0, last = null;
+  ch.onmessage = ({ data: m }) => { if (m.drop) return last?.drop(); const f = asked.get(m.to); asked.delete(m.to); f?.(m); };
   const ask = () => new Promise((r) => { const id = `${++n}-${Math.random()}`; asked.set(id, r); ch.postMessage({ ask: id }); });
   class RelaySocket extends EventTarget {
     #ws = null; #state = 0; #taken = false; #failed = false; #again = 0; #next = []; #tasks = new MessageChannel(); #on = {};
@@ -591,6 +591,7 @@ function relaySocket(name, nowhere) {
     constructor() {
       super();
       this.#tasks.port1.onmessage = () => this.#next.shift()();
+      last = this;
       void this.#dial(0);
     }
     get readyState() { return this.#state; }
@@ -615,6 +616,8 @@ function relaySocket(name, nowhere) {
     }
     /** `f` in a task of its own, after those before it: a handler's promises go on, and its error is reported, first */
     #then(f) { this.#next.push(f); this.#tasks.port2.postMessage(0); }
+    /** One that may be dead without saying so (a phone cut it while another tab was in front): ended here, and not waited for */
+    drop() { if (this.#state !== 1) return; try { this.#ws?.close(); } catch {} this.#failed = true; this.#end({ code: 1006 }); }
     /** it ends without having been open */
     #none(said) { this.#failed = true; this.#end({ code: 1006 }, said); }
     #end({ code, reason, wasClean }, said = false) {
@@ -798,8 +801,8 @@ const MAY_BE_CODE = /^[\w.~#%+=/-]{10,}$/;
 /** That a sign-in is open in this tab, and nothing else of it: a phone may drop the page while the agent's site is in front, and a
  *  code from there fits only the sign-in that asked for it. */
 const OPEN_KEY = "lf-signing-in";
-const marked = (id) => { try { return sessionStorage.getItem(OPEN_KEY) === id; } catch { return false; } };
-const markOpen = (id) => { try { if (id) sessionStorage.setItem(OPEN_KEY, id); else sessionStorage.removeItem(OPEN_KEY); } catch {} };
+const marked = (id) => { try { const [its, times] = (sessionStorage.getItem(OPEN_KEY) ?? "").split(" "); return its === id ? +times || 1 : 0; } catch { return 0; } };
+const markOpen = (id, times = 1) => { try { if (id) sessionStorage.setItem(OPEN_KEY, `${id} ${times}`); else sessionStorage.removeItem(OPEN_KEY); } catch {} };
 /** What a sign-in opened again after that waits for, instead of a turn (its own ended with the page): until another agent is asked for. */
 let aside = () => {};
 function resumed(id) {
@@ -821,20 +824,35 @@ async function lighter(vm, id, p) {
   return bootLinux();
 }
 function signInCard(vm, id, isIn, toTerminal) {
-  const agent = AGENTS[id], { command, site, hosts } = agent.card;
+  const agent = AGENTS[id], { command, site, hosts, reach } = agent.card;
   closeCard();
   const card = make("div", { id: "signin" }), words = make("p"), link = make("a", { className: "main", textContent: `1. Open ${site}`, target: "_blank", rel: "noopener noreferrer" });
   const field = pasteField("2. Paste the code here", "The code from " + site), send = button("Send", "main"), other = button("Use the terminal instead");
   words.setAttribute("role", "status");
-  let mine = null, given = false, open = true;
+  let mine = null, given = false, open = true, out = "";
   const tell = (t) => { words.textContent = t; };
   const ready = (url) => { if (url) link.href = url; else link.removeAttribute("href"); link.setAttribute("aria-disabled", String(!url)); field.disabled = !url; send.hidden = true; field.value = ""; };
-  closeCard = () => { if (!open) return; open = false; field.value = ""; card.remove(); closeCard = () => {}; };
+  // (whether the agent's site answers Linux: a phone cuts the connection while another tab is in front, and a code given to the
+  //  agent's program then is used up for nothing. Asked again for a minute, each time on a new connection)
+  let asking = null;
+  const reached = () => (asking ??= (async () => {
+    for (let i = 0; open && i < 10; i++) {
+      if ((await soon(vm.exec("curl", ["-s", "-o", "/dev/null", "--max-time", "5", reach])).catch(() => null))?.exitCode === 0) return true;
+      dials?.postMessage({ drop: true });
+      if (given && i) tell("No connection yet: trying again…");
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return false;
+  })().finally(() => { asking = null; }));
+  const back = () => { if (document.visibilityState === "visible" && link.href) void reached(); };
+  document.addEventListener("visibilitychange", back);
+  closeCard = () => { if (!open) return; open = false; document.removeEventListener("visibilitychange", back); field.value = ""; card.remove(); closeCard = () => {}; };
   const begin = async (why) => {
     given = false; ready(null);
     tell(`${why ? `${why} ` : ""}Getting the link…`);
     const run = (mine = {}), dec = new TextDecoder();
-    let out = "", url;
+    let url;
+    out = "";
     run.pty = await terminal(vm, command, agent.env, {
       data(b) {
         if (!open || mine !== run) return;
@@ -844,6 +862,7 @@ function signInCard(vm, id, isIn, toTerminal) {
         for (const [, u] of out.matchAll(/\x1b\]8;[^;]*;(https:[^\x07\x1b]+)(?:\x07|\x1b\\)/g)) { try { const x = new URL(u); if (x.protocol === "https:" && hosts.test(x.hostname)) url = x.href; } catch {} }
         if (!url) return toTerminal();
         ready(url);
+        its.textContent = url;
         tell(why || `Sign in there and copy the code it shows. Then come back here.`);
       },
       // (the command has ended: it's signed in, or the code didn't fit, and the next one is for a link of its own)
@@ -851,7 +870,10 @@ function signInCard(vm, id, isIn, toTerminal) {
         if (!open || mine !== run) return;
         if (await isIn().catch(() => false)) { markOpen(null); tell("Signed in."); wakeSignIns(); return; }
         if (!open || mine !== run) return;
-        if (given) return void begin("That code didn't fit: it may be incomplete, or from an earlier try.").catch(toTerminal);
+        // (in the program's own words, after the code)
+        const why = /wasn't accepted/.test(out) ? "That code didn't fit: it may be incomplete, or from an earlier try."
+          : /internet connection|answer from|\bE[A-Z]{5,}\b/.test(out) ? `The connection to ${site} broke off, and a code works only once.` : "That didn't work.";
+        if (given) return void begin(why).catch(toTerminal);
         toTerminal();
       },
     });
@@ -860,10 +882,17 @@ function signInCard(vm, id, isIn, toTerminal) {
     const code = text.trim();
     if (!like.test(code)) return false;
     if (!open || given || !link.href || !mine?.pty) return true;
-    given = true; ready(null);
-    tell("Signing in…");
     // (to the login that asked for it, and to nothing that came after it)
-    void Promise.resolve(mine.pty.write(code + "\r")).catch(() => {});
+    const run = mine, url = link.href;
+    given = true; ready(null);
+    tell("Connecting…");
+    void reached().then((there) => {
+      if (!open || mine !== run) return;
+      if (!there) { given = false; ready(url); return tell(`No connection to ${site}. The code is still good: look at your connection, then paste it here again.`); }
+      tell("Signing in…");
+      out = "";
+      return run.pty.write(code + "\r");
+    }).catch(() => {});
     return true;
   };
   const NOT_IT = `That doesn't look like ${site}'s code. Copy all of it there.`;
@@ -876,10 +905,18 @@ function signInCard(vm, id, isIn, toTerminal) {
   send.addEventListener("click", () => { if (!give(field.value, MAY_BE_CODE)) tell(NOT_IT); });
   field.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send.click(); } });
   other.addEventListener("click", () => toTerminal());
-  card.append(make("b", { textContent: `Sign in to ${agent.product}` }), words, link, field, send, other);
+  // (dropped each time the person leaves this page: a way to stay on it)
+  const again = marked(id), away = make("p", { className: "away", hidden: again < 2, textContent: "Or open this link on another device, and type its code here: " }), its = make("code"), copy = button("Copy the link");
+  copy.addEventListener("click", () => {
+    const t = make("textarea", { value: its.textContent, readOnly: true });
+    card.append(t); t.select();
+    copy.textContent = document.execCommand("copy") ? "Copied" : "Copy the link";
+    t.remove();
+  });
+  away.append(its, " ", copy);
+  card.append(make("b", { textContent: `Sign in to ${agent.product}` }), words, link, field, send, away, other);
   $("term").after(card);
-  const again = marked(id);
-  markOpen(id);
+  markOpen(id, again + 1);
   return begin(again ? "This page was loaded again meanwhile, so an earlier code doesn't fit any more. Open the link once more." : "");
 }
 // What was written goes to the disk at once: looked for twice a second in Linux itself, whoever wrote it, with no program started

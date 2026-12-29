@@ -230,6 +230,8 @@ export async function createKernel(opts) {
       // (what a disk is looked at for: the first thing of somebody's in its home, "" for none)
       if (s.includes("-print -quit")) { F.looks = (F.looks ?? 0) + 1; if (globalThis.__noLook) throw new Error("no answer"); return { exitCode: 0, stdout: globalThis.__onDisk ?? "", stderr: "" }; }
       if (s.includes("nr_dirty")) { (F.savers ??= []).push(o.user ?? "user"); return new Promise(() => {}); }
+      // (whether the agent's site answers: not while the test has the connection cut, until a new one is made)
+      if (cmd === "curl") { (F.asks ??= []).push(args.at(-1)); if (globalThis.__cut > 0) { globalThis.__cut--; return { exitCode: 28, stdout: "", stderr: "" }; } return { exitCode: 0, stdout: "", stderr: "" }; }
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
       // (Claude Code not there yet)
       if (globalThis.__newClaude && s.includes("test -x ~/.local/share/claude")) return { exitCode: 1, stdout: "", stderr: "" };
@@ -274,7 +276,7 @@ export async function createKernel(opts) {
         return held("pty", { output, async write(b) {
           heard(b); say(rec.got);
           if (!rec.got.endsWith("\r")) return;
-          if (rec.got === "code-0123456789#" + state + "\r") globalThis.__signedOut = globalThis.__signedOut.filter((x) => x !== "claude"); else say("Couldn't log in: That code wasn't accepted.");
+          if (rec.got === "code-0123456789#" + state + "\r") globalThis.__signedOut = globalThis.__signedOut.filter((x) => x !== "claude"); else say(globalThis.__breaks ? "Couldn't log in: Couldn't get an answer from the sign-in service (ECONNREFUSED).\r\nCheck your internet connection, then try again." : "Couldn't log in: That code wasn't accepted.");
           c.close();
         }, resize() {}, kill() { rec.killed = true; } });
       }
@@ -851,6 +853,26 @@ try {
     await ev("(__h.port.postMessage({ terminal: {} }), true)");
     await until(() => p.js("(globalThis.__fake?.ptys ?? []).length > 0")); await sleep(300);
     ok(await p.js(`!${p.C}`) && (await p.logins()).length === 0, "  ...and after that a page loaded again opens the terminal, and no sign-in");
+
+    // (the connection cut while claude.ai is in front)
+    p = await phone();
+    await turn(859, "s1", "", "hello"); await p.live();
+    await p.js(`(globalThis.__cut = 2, true)`);
+    await p.paste(code((await p.logins())[0]));
+    await sleep(600);
+    ok(!(await p.logins())[0].got && /^(Connecting…|No connection yet)/.test(await p.words()), "the connection cut while claude.ai is in front, the code pasted at once on coming back: said, and the code isn't used up", await p.words());
+    ok(await until(() => finished(859, "completed")) && (await p.logins()).length === 1, "  ...it goes to the same login once the site answers again: signed in", await p.words());
+    p = await phone("globalThis.__breaks = true");
+    await turn(860, "s1", "", "hello"); await p.live();
+    await p.paste("code-0123456789#not-of-this-login");
+    ok(await until(async () => (await p.logins()).length === 2) && await p.live() && /^The connection to claude\.ai broke off/.test(await p.words()), "a login that ends for its connection: that is said, not that the code was wrong", await p.words());
+
+    // (dropped again and again)
+    p = await phone(`sessionStorage.removeItem("lf-signing-in")`);
+    const other = () => p.js(`(() => { const a = ${p.C}.querySelector(".away"); return a.checkVisibility() ? a.querySelector("code").textContent === ${p.C}.querySelector("a").href : null; })()`);
+    const ways = [];
+    for (let i = 0; i < 3; i++) { if (i) p = await phone(); await ev("(__h.port.postMessage({ terminal: {} }), true)"); if (!i) await turn(861, "s1", "", "hello"); await p.live(); ways.push(await other()); }
+    ok(JSON.stringify(ways) === "[null,null,true]", "the page dropped a second time: the link to open on another device is offered too, not before", ways);
 
     // (another agent asked for meanwhile, the terminal instead, and a link that isn't Claude's)
     await p.js(`(sessionStorage.setItem("lf-signing-in", "claude"), true)`);

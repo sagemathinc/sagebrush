@@ -523,6 +523,8 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
     if (!signInWasOpen() || host || d.may?.() === false || d.elsewhere?.(openTerminal)) return;
     reopened = true;
     openTerminal();
+    // (shown for the sign-in: it goes with it)
+    unasked = true;
   });
   return {
     agentOf: (id) => { const a = chatOf(id).agent; return a ? { name: AGENTS[a].name, short: AGENTS[a].short } : null; },

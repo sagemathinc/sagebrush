@@ -46,6 +46,7 @@ button.main, a.main { font-weight: 600; color: #fff; background: #1f6feb; border
 body:not(.dressed) #signin { top: 44px; }
 #signin p { margin: 0; }
 #signin [hidden] { display: none; }
+#signin .away { font-size: 14px; } #signin code { user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; } #signin .away button { min-height: 0; }
 #signin > * { flex: none; }
 #signin a.main, #signin button.main { min-height: 48px; box-sizing: border-box; padding: 12px; text-align: center; text-decoration: none; font-size: 16px; }
 #signin a[aria-disabled="true"], #signin textarea:disabled { opacity: .45; }
