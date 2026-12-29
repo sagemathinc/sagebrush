@@ -524,6 +524,8 @@ async function dialWith() {
   return BY_QUERY ? { url: `${t.relay}?t=${encodeURIComponent(t.token)}`, protocols: [] } : { url: t.relay, protocols: ["sagebrush-wisp.v1", `t.${t.token}`] };
 }
 let dials = null;
+/** The connection there is, ended: the next thing Linux asks for makes a new one. */
+const redial = () => { const ch = dials; ch?.postMessage({ drop: true }); };
 function answerDials() {
   if (dials) return;
   const ch = (dials = new BroadcastChannel(DIAL));
@@ -838,7 +840,7 @@ function signInCard(vm, id, isIn, toTerminal) {
   const reached = () => (asking ??= (async () => {
     for (let i = 0; open && i < 10; i++) {
       if ((await soon(vm.exec("curl", ["-s", "-o", "/dev/null", "--max-time", "5", reach])).catch(() => null))?.exitCode === 0) return true;
-      dials?.postMessage({ drop: true });
+      redial();
       if (given && i) tell("No connection yet: trying again…");
       await new Promise((r) => setTimeout(r, 1000));
     }
