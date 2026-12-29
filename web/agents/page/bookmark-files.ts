@@ -133,17 +133,22 @@ function learnAll() {
     void learn(m);
   }
 }
-/** Which of a notebook's cells a bookmark is of: the one with its id, else by its words and place. */
-function cellOf(m: Pick<Mark, "to" | "lines" | "nth" | "unsure">, cells: Cell[], words = wordsOf(cells)): Cell | undefined {
-  const id = CELL.exec(m.to)?.[1], its = cells.find((c) => c.id === id);
-  if (!m.lines || !byWords(m)) return its;
-  // (an id that goes by the cell's place is another cell's once one above it is gone: its words say whether it's this one)
-  const first = m.lines.split("\n")[0], fits = (w: string) => w === m.lines || (first.length >= 8 && w.split("\n")[0] === first);
-  if (its && fits(words()[cells.indexOf(its)])) return its;
-  const near = (is: (words: string) => boolean) => cells.map((c, i) => ({ c, i })).filter(({ i }) => is(words()[i])).sort((a, b) => Math.abs(a.i - (m.nth ?? 0)) - Math.abs(b.i - (m.nth ?? 0)))[0]?.c;
-  // (changed since: by its first line, if that says enough)
-  return near((w) => w === m.lines) ?? near(fits);
+/** What the person has made of the words of one that's known by them, typing in its cell here: it's still that cell. */
+const typed = new Map<string, string>();
+/** Whether a cell with those words may be the one. */
+function fits(m: Pick<Mark, "to" | "lines">, words: string): boolean {
+  const first = (m.lines ?? "").split("\n")[0];
+  return words === typed.get(m.to) || words === m.lines || (first.length >= 8 && words.split("\n")[0] === first);
 }
+/** Those of the cells whose words fit, the best first: what was typed here, then all its words, then its first line; of
+ *  each the nearest to its place. */
+function wordy(m: Pick<Mark, "to" | "lines" | "nth">, cells: Cell[], words: () => string[]): Cell[] {
+  if (!m.lines) return [];
+  const rank = (w: string) => (w === typed.get(m.to) ? 0 : w === m.lines ? 1 : 2), far = (i: number) => Math.abs(i - (m.nth ?? 0));
+  return cells.map((c, i) => ({ c, i, w: words()[i] })).filter(({ w }) => fits(m, w)).sort((a, b) => rank(a.w) - rank(b.w) || far(a.i) - far(b.i)).map(({ c }) => c);
+}
+/** Which of a notebook's cells a bookmark's icon is on: the one with its id, else by its words and place. */
+const cellOf = (m: Pick<Mark, "to" | "lines" | "nth" | "unsure">, cells: Cell[], words: () => string[]): Cell | undefined => cells.find((c) => c.id === CELL.exec(m.to)?.[1]) ?? (byWords(m) ? wordy(m, cells, words)[0] : undefined);
 const cellsOf = (cell: Cell): Cell[] => [...(cell.el.parentElement?.querySelectorAll<CellEl>(".cell") ?? [])].flatMap((e) => e.cell ?? []);
 /** The bookmarks of a notebook's cells that are known by their words, by the cell each is of. Worked out once for all its
  *  icons, which are drawn together. */
@@ -196,8 +201,17 @@ export function cellMark(cell: Cell): HTMLButtonElement | null {
       const f = notebookOf(cell), t = f && fileThing(f.place, f.path), at = to();
       return t && at ? { ...t, kind: "cell", to: at, lines: cell.ta.value, nth: Math.max(0, cellsOf(cell).indexOf(cell)), pic: picOf(cell) } : null;
     },
-    async last(t) { const f = notebookOf(cell), ids = f && (await keepsIds(f.place, f.path)); learned.delete(t.to); asked.delete(t.to); return ids === null ? { ...t, unsure: true } : ids ? { ...t, nth: undefined } : t; },
+    async last(t) { const f = notebookOf(cell), ids = f && (await keepsIds(f.place, f.path)); for (const l of [learned, asked, typed]) l.delete(t.to); return ids === null ? { ...t, unsure: true } : ids ? { ...t, nth: undefined } : t; },
   }, "mark-cell");
+  // (typed in: the bookmark that is known by this cell's words goes by the new ones, also before they're saved. Only what is
+  //  typed: a cell whose words were changed elsewhere may be another one)
+  let at: string | null = null, its = false;
+  cell.el.addEventListener("focusin", () => { at = to(); });
+  cell.el.addEventListener("beforeinput", () => {
+    const k = (at ??= to()), p = globalNow()?.marks, m = k && p?.has(k) ? p.all().find((x) => x.to === k) : undefined;
+    its = m?.nth !== undefined && fits(m, firstLines(cell.ta.value));
+  }, true);
+  cell.el.addEventListener("input", () => { if (its && at) typed.set(at, firstLines(cell.ta.value)); });
   // (made before the notebook is in the page: which file it's of is known then)
   if (!soon) soon = window.setTimeout(() => { soon = 0; marksChanged(); }, 50);
   return b;
@@ -209,10 +223,22 @@ async function toCell(m: Mark) {
   const stop = () => { done = true; }, TYPES = ["pointerdown", "wheel", "keydown"];
   for (const t of TYPES) addEventListener(t, stop, { capture: true, passive: true, once: true });
   let marked: HTMLElement | null = null, since = 0, none = 0, empty = false;
-  let says: boolean | null | undefined = m.unsure ? undefined : true;
-  if (m.unsure) void learn(m).then((ids) => { says = ids; });
+  // (whether its file has the cells' ids now: asked anew each time, as one from before there were ids gets them when
+  //  Sagebrush saves it. undefined: not known yet; null: it can't be read)
+  const own = CELL.exec(m.to)?.[1];
+  let ids: boolean | null | undefined = m.nth === undefined && !m.unsure ? true : undefined;
+  if (ids === undefined) void (async () => { const news = m.unsure && !learned.has(m.to), r = news ? await learn(m) : null, f = fileAt(m); ids = news ? r : f && (await keepsIds(f.loc.id, f.path)); })();
+  /** With ids in the file, the cell that has its id, whatever its words are now; one from before there were, if none has it, by
+   *  its words. Without, an id is only a place: its words say which it is. If that isn't known, no guess between several. */
+  const find = (cells: Cell[]): Cell | undefined => {
+    const its = cells.find((c) => c.id === own);
+    if (its && (ids || fits(m, firstLines(its.ta.value)))) return its;
+    if (ids === undefined || !byWords(m)) return undefined;
+    const l = wordy(m, cells, wordsOf(cells));
+    return ids === null && l.length > 1 ? undefined : l[0];
+  };
   for (const t0 = Date.now(); !done && Date.now() - t0 < 20_000 && !(since && Date.now() - since > 2200); await new Promise((r) => setTimeout(r, 60))) {
-    const l = cells(), its = cellOf(m, l.flatMap((e) => e.cell ?? [])), at = its && l.find((e) => e.cell === its);
+    const l = cells(), its = find(l.flatMap((e) => e.cell ?? [])), at = its && l.find((e) => e.cell === its);
     if (at) {
       since ||= Date.now(); none = 0;
       // (kept in view for a moment: the notebook goes back to where it was last left, and what's above it is still drawn)
@@ -226,8 +252,8 @@ async function toCell(m: Mark) {
     if (l.length > 1 || l[0]?.cell?.ta.value) none ||= Date.now();
     // (one empty cell is what a notebook still to be read shows too: its file says whether that's all)
     else if (l.length && !empty) { empty = true; void onlyEmpty(m).then((is) => { if (is) none ||= Date.now(); }); }
-    if (says === undefined && !since) continue;
-    if (none && Date.now() - none > (since ? 600 : 2000)) { toast(says === null && !since ? "That cell can't be found until its notebook can be read again." : "That cell isn't in the notebook any more.", 5000); break; }
+    if (ids === undefined && !since) continue;
+    if (none && Date.now() - none > (since ? 600 : 2000)) { toast(ids === null && !since ? "That cell can't be found until its notebook can be read again." : "That cell isn't in the notebook any more.", 5000); break; }
   }
   marked?.classList.remove("msg-here");
   for (const t of TYPES) removeEventListener(t, stop, true);

@@ -4,7 +4,7 @@
 // renamed in Files, its bookmark goes along; deleted, it says so; this browser's own file is said to be another browser's
 // where it is.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-bookmarks-files.mjs   (SHOTS=<folder>: pictures)
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { rig, sleep, until } from "./projects-kit.mjs";
 
@@ -154,4 +154,31 @@ await rig("agents-bookmarks-files", async (K) => {
   ok(await here(5), "…moved up since: there", await P.ev(`document.querySelector("#toast")?.innerText`));
   await P.ev(`(${CELLS}[5].querySelector(".mark-cell").click(), true)`);
   ok(await until(() => !marks().some((m) => /old\.ipynb/.test(m.to)), 15_000), "…and its icon takes that bookmark off", marks().map((m) => m.to));
+  // (the person changes the words of bookmarked cells: still those cells, before it's saved; and after, when the file has
+  //  their ids, in the same page and in one opened anew. Also where another cell has the words that one had)
+  await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
+  writeFileSync(join(home, "older.ipynb"), old(["df.head()", "df.head()", "df.describe()", "y = 1", "total_sum = 1"]));
+  await K.press(K.row(sums)); await open("/older.ipynb"); await P.until(`${CELLS}.length === 5 && !!${CELLS}[1].querySelector(".mark-cell")`, 20_000);
+  const changed = [[1, "df.head()", "df.tail()"], [3, "y = 1", "y = 2"], [4, "total_sum = 1", "grand_total = 7"]];
+  for (const [i] of changed) await P.ev(`(${CELLS}[${i}].querySelector(".mark-cell").click(), true)`);
+  await until(() => marks().filter((m) => /older/.test(m.to)).length === 3, 15_000);
+  await P.ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${js(PLACE)}), w = l.writeIfUnchanged, gate = new Promise((r) => { window.__save = r; }); l.writeIfUnchanged = async (...a) => { await gate; return w.apply(l, a); }; return true; })()`);
+  for (const [i, , text] of changed) { await P.ev(`(() => { const t = ${CELLS}[${i}].cell.ta; t.focus(); t.select(); return true; })()`); await P.send("Input.insertText", { text }); await P.until(`${CELLS}[${i}].cell.ta.value === ${js(text)}`, 5000); }
+  const kept = () => JSON.parse(readFileSync(join(home, "older.ipynb"), "utf8")), each = async () => {
+    const l = [];
+    for (const [i, was] of changed) {
+      const o = `[...document.querySelectorAll("#marks-page .k-e")].find((e) => /older/.test(e.innerText) && e.innerText.includes(${js(was)}))`;
+      await P.ev(`(document.querySelector("#toast").textContent = "", true)`); await K.press(ROW); await P.until(`!!${o}`, 15_000); await P.ev(`(${o}.querySelector(".k-go").click(), true)`);
+      l.push((await seen(`${CELLS}.some((e) => e.classList.contains("msg-here")) || !!document.querySelector("#toast").textContent`, 15_000)) && (await P.ev(`${CELLS}.findIndex((e) => e.classList.contains("msg-here"))`)) === i);
+      await seen(`!${CELLS}.some((e) => e.classList.contains("msg-here"))`, 5000);
+    }
+    return l;
+  }, icons = () => P.ev(`${CELLS}.flatMap((e, i) => (e.querySelector(".mark-cell")?.getAttribute("aria-pressed") === "true" ? [i] : [])).join()`);
+  const before = await each(), was1 = kept();
+  ok(before.every(Boolean) && was1.nbformat_minor === 4, "cells without ids whose words the person has just changed, not saved yet: their bookmarks open at them", [before, was1.nbformat_minor]);
+  await P.ev(`(window.__save(), true)`); const saved = await until(() => kept().nbformat_minor >= 5 && /df\.tail.*y = 2.*grand_total = 7/.test(JSON.stringify(kept())), 20_000);
+  const same = await each(), i1 = await icons();
+  ok(saved && same.every(Boolean) && i1 === "1,3,4", "…saved, which gives the cells ids: there, and only their icons say so", [saved, same, i1]);
+  await K.press("#close"); await K.open(); const after = await each(), i2 = await icons();
+  ok(after.every(Boolean) && i2 === "1,3,4", "…and in a page opened anew", [after, i2, marks().filter((m) => /older/.test(m.to))]);
 });
