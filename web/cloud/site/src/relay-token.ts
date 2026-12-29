@@ -28,6 +28,8 @@
 // A site without a relay says so plainly: GET {"may": false}, POST {"relay": null}, whoever asks.  One whose settings are
 // there and malformed gives nobody a token either; its GET is a 503, for that is no answer about the account.
 //   GET /api/relay/token    {"may": true or false}: may this account use it?  No token is made
+//     {"may": false, "invitation": true}: signed in, and not one of those listed.  Never by the rule "plan", where there is
+//     no relay, or with nobody signed in: the page says "by invitation" for this alone
 //   POST /api/relay/may     {"account": id} -> {"may": true or false}: the same question, asked by the relay itself with
 //                           a key of its own, RELAY_ASK_KEY (base64, 32 to 1,024 bytes; without it there is no such
 //                           route).  So whoever has only the tokens' key gets in only as an account that may
@@ -260,7 +262,7 @@ export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?
   const may = who ? await mayUse(env, who.id, nowS()) : false;
   // (not to be read: no answer about the account, and no token)
   if (may === null) return no(503, cors);
-  if (get) return say({ may });
+  if (get) return say(who && !may && !byPlan(env) ? { may, invitation: true } : { may });
   if (!who) return no(401, cors);
   if (!may) return no(403, cors);
   if (!(await env.RELAY_LIMIT.limit({ key: "relay:" + who.id })).success) return no(429, { ...cors, "retry-after": "60" });

@@ -9,6 +9,8 @@
 // end of the current request, is never cut to fit a small context. Fake keys only, and stand-ins on this computer.
 //   bun web/agents/om/test-om-fixes.mjs
 import { createServer } from "node:http";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 // (this browser's storage, as the page has it: the keys, and OpenRouter's base pointed at a stand-in)
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k), clear: () => mem.clear() };
@@ -20,7 +22,7 @@ const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCA
 const { contextNote } = await import("./context-note.ts");
 const { fitMsgs, NEW_MESSAGE, SUMMARY_END } = await import("./pi-harness.ts");
 const { capsOf, levelFor, levelsOf, reasoningOf, scrubSecrets } = await import("./core-backends.ts");
-const { piOpenAI, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
+const { piOpenAI, piOverBackend, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
 
 let failures = 0;
@@ -46,10 +48,10 @@ async function stand(answer) {
   return s;
 }
 const usage0 = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-const runFor = async (spec, session, ms) => {
+const runFor = async (spec, session, ms, onUse) => {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), ms);
-  try { return await runAgentPi(spec, { async call() { return { text: "" }; } }, "again", { maxSteps: 50, maxTokens: 100, temperature: 0, signal: ac.signal, specs: [], system: "s", session }); }
+  try { return await runAgentPi(spec, { async call() { return { text: "" }; } }, "again", { maxSteps: 50, maxTokens: 100, temperature: 0, signal: ac.signal, specs: [], system: "s", session, onUse }); }
   finally { clearTimeout(t); }
 };
 
@@ -120,7 +122,7 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     const evs = [], h = om.turn("again", (d) => evs.push(d), "c"), t1 = Date.now(); while (!evs.some((x) => x.phase === "credit") && Date.now() - t1 < 5000) await new Promise((r) => setTimeout(r, 5)); const t2 = Date.now(); h.interrupt(); await h.done;
     ok(Date.now() - t2 < 500 && evs.at(-1).outcome === "interrupted" && chats.length - from === 1, "Stop ends the wait at once", [Date.now() - t2, evs.at(-1)]);
     from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "Insufficient credits. Add more using https://openrouter.ai/settings/credits" } } });
-    ev = await turn("again"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && /out of credits/.test(ev.find((x) => x.type === "turn_error").message), "no credit at all: said at once", ev.find((x) => x.type === "turn_error"));
+    ev = await turn("again"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && ev.find((x) => x.type === "turn_error").code === "no_credits", "no credit at all: said at once, and that it's the account's", ev.find((x) => x.type === "turn_error"));
     // (said by its limit alone, whatever the status; and an endpoint of one's own that says as much isn't OpenRouter)
     process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined;
     for (const status of [402, 403, 429]) {
@@ -130,7 +132,21 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     { const or = t.openModel; t.openModel = { provider: "endpoint", base: s.base, model: "m", name: "m", tools: false }; t.omSession = undefined;
       from = chats.length; answer = () => ({ status: 402, body: { error: { message: "Too many in-flight requests on your plan" } } });
       ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && e?.code !== "credit_busy" && /Too many in-flight requests on your plan/.test(e?.message) && !/OpenRouter/.test(e.message), "an endpoint of one's own: asked once, its own words, nothing of OpenRouter's credit", [chats.length - from, e]);
+      from = chats.length; answer = () => ({ status: 402, body: { error: { message: "Insufficient credits on your plan" } } });
+      ev = await turn("again"); const e2 = ev.find((x) => x.type === "turn_error"); ok(chats.length - from === 1 && e2?.code !== "credit_limit" && /Insufficient credits on your plan/.test(e2?.message) && !/OpenRouter/.test(e2.message), "…nor where it says its credits are used up", e2);
+      for (const message of ["This request would exceed your available credits.", "Your account is out of credits: see https://openrouter.ai/settings/credits", "Key limit exceeded"]) {
+        answer = () => ({ status: 402, body: { error: { message } } });
+        ev = await turn("again"); const e3 = ev.find((x) => x.type === "turn_error"); ok(!/credit/.test(e3?.code) && e3?.message.includes(message), `…its error is none of OpenRouter's credit, whatever it says: ${message}`, e3); }
       t.openModel = or; t.omSession = undefined; }
+    from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12. To increase, visit https://openrouter.ai/settings/keys and raise the key's limit" } } });
+    ev = await turn("again"); ok(/This key's credit limit is used up/.test(ev.find((x) => x.type === "turn_error")?.message) && ev.find((x) => x.type === "turn_error").code === "credit_limit", "the key's own limit, not the account's balance, where OpenRouter points to the keys", ev.find((x) => x.type === "turn_error"));
+    // (which it is, only if OpenRouter says so: by its limit, its page, or in so many words. Else its own words)
+    for (const [status, message, limit_source, code, raw, behind] of [[402, "Something", "openrouter_key_limit", "credit_limit"], [403, "Key limit exceeded (total limit)", "", "credit_limit"], [402, "Something", "openrouter_credits", "no_credits"],
+      [402, "Insufficient credits", "", "credit"], [402, "Your account or API key has insufficient credits", "", "credit"], [402, "The credit limit is reached", "", "credit"], [402, "See https://openrouter.ai/settings/keys or https://openrouter.ai/settings/credits", "", "credit"],
+      [402, "Provider returned error", "", "model", "Insufficient Balance"], [402, "Insufficient credits", "", "model", undefined, "P"], [403, "This model needs an account with credits", "", "model"]]) {
+      answer = () => ({ status, body: { error: { code: status, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } }); t.omSession = undefined;
+      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(e?.code === code && (code !== "credit" || e.message === `OpenRouter says: ${message}`) && (!raw || e.message.includes(raw)), `HTTP ${status} "${message}"${limit_source ? ` (${limit_source})` : ""}: ${code}`, e);
+    }
     // (told "in a moment" each time: the first time as it says, then no sooner than these)
     process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined; from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "0.02" } });
     const t3 = Date.now(); ev = await turn("again"); ok(chats.length - from === 5 && Date.now() - t3 >= 600 && ev.some((x) => x.code === "credit_busy"), "told each time to try in a moment: the waits grow all the same", [chats.length - from, Date.now() - t3]);
@@ -145,7 +161,7 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   from = chats.length;
   answer = () => ({ status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 200000 tokens, but can only afford 12." } } });
   ev = await turn("again");
-  ok(chats.length - from === 1 && ev.some((e) => e.code === "credit_limit"), "…for no reply at all: said at once", ev.at(-2));
+  ok(chats.length - from === 1 && ev.some((e) => e.code === "credit" && /^OpenRouter says: This request requires more credits.*can only afford 12\.$/.test(e.message)), "…for no reply at all: said at once, in its own words, for it doesn't say whose limit it is", ev.at(-2));
   // (a provider that takes less than the catalogue says; one that refuses whatever it's asked)
   from = chats.length;
   answer = () => (chats.at(-1).max_tokens > 20000 ? { status: 400, body: { error: { message: "max_tokens is too large: this model's maximum output is 16384" } } } : sse({ role: "assistant", content: "fits" }, { end: "stop" }));
@@ -212,6 +228,28 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   const long = words(await turn("again"), "thinking_delta");
   ok(long.length < 40200 && /no more of it is shown/.test(long), "very long thinking is shown up to a bound", long.length);
   s.close(); fresh();
+}
+
+// ---- a JSON backend's charge survives the trip through Pi, including an explicit zero
+for (const cost of [0.02, 0]) {
+  const used = [];
+  const backend = { label: "test", async chat() { return { content: JSON.stringify({ thought: "", tool: "final", args: { answer: "ok" } }), usage: { prompt_tokens: 10, completion_tokens: 1, cost } }; } };
+  const r = await runFor(piOverBackend(backend, "m"), [], 3000, (u) => used.push(u));
+  ok(r.answer === "ok" && r.cost === cost && r.steps[0]?.usage?.cost === cost && used[0]?.cost_usd === cost, `a backend's $${cost} charge reaches the run, the step and the meter`, { steps: r.steps, used });
+}
+
+// ---- a search belongs to the request that made it, even if the model needs another request to answer
+{
+  const used = [];
+  const s = await stand((n) => {
+    const chunk = (delta, finish_reason, usage) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason }], usage })}\n\n`;
+    const usage = { prompt_tokens: 1000, completion_tokens: 100, ...(n === 1 ? { server_tool_use_details: { web_search_requests: 2 } } : { cost: 0.001 }) };
+    return { status: 200, sse: chunk({ role: "assistant", content: n === 1 ? "" : "ok" }, null) + chunk({}, "stop", usage) + "data: [DONE]\n\n" };
+  });
+  const spec = piOpenAI({ base: s.base, key: () => "sk-test", model: "m", openrouter: true, web: () => true });
+  const r = await runFor(spec, [], 3000, (u) => used.push(u));
+  ok(r.answer === "ok" && used.length === 2 && used[0].searches === 2 && used[0].cost_usd === undefined && used[1].searches === undefined && used[1].cost_usd === 0.001, "two searches in the first request, none in the next", used);
+  s.close();
 }
 
 // ---- a refused request naming "reasoning": asked once more without any reasoning field, then its error stands

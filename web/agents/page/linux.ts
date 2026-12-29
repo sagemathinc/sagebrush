@@ -28,6 +28,7 @@ import { hooks } from "./hooks";
 import { linuxAgents } from "./linux-frame";
 import { ownTerminal, terminalIcon } from "./host-term";
 import { linuxBegun, linuxOff } from "./linux-may";
+import { claimLinux, dropLinux, terminalElsewhere } from "./linux-tab";
 import { openLocationFile } from "./location-file";
 import { myFilesView, onMyFiles } from "./my-files";
 import { renderComposer } from "./render";
@@ -148,7 +149,7 @@ export async function offerLinuxClaude(): Promise<void> {
   const origin = linuxOrigin();
   if (!origin) return;
   try {
-    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff }));
+    setLinuxClaude(linuxAgents({ origin, panel: ownTerminal, ...(uiNext() ? { icon: terminalIcon } : {}), grant: () => linuxGrant({ tools: globalTools(), instruction: globalInstruction() }), call: frameCall, cloud, pictures: picturesOf, more: globalContext, still: globalStill, given: globalGiven, afresh: globalForget, say: (t) => toast(t, 8000), changed: () => { renderComposer(); renderHeader(); }, may: linuxOpen, begun: linuxBegun, off: linuxOff, ...(uiNext() ? { claim: claimLinux, dropped: dropLinux, elsewhere: terminalElsewhere } : {}) }));
     // (My files turned on, or off, while Linux runs: said to it, once each, also where it's offered again after a no)
     if (cloudWas === null) onMyFiles(() => { if (cloud.on() !== cloudWas) { cloudWas = !cloudWas; linuxClaude?.regrant(); } });
     cloudWas = cloud.on();
@@ -205,7 +206,12 @@ async function linuxRun(actor: string, method: string, params: unknown, chat: st
  *  its agent set, the header and the composer drawn for it, and the message that opened it sent. False when no chooser
  *  could be shown (the in-browser agents' code didn't load, and the chat has no open model). */
 export async function chooseLinuxAgent(sendAfter = false): Promise<boolean> {
-  if (!linuxClaude) await offerLinuxClaude();
+  if (!linuxClaude) {
+    const asks = current().id;
+    await offerLinuxClaude();
+    // (sent as the page starts, in a chat that has its agent: nothing to choose, only what answers wasn't here yet)
+    if (sendAfter && linuxOf(asks) && current().id === asks) { if (pendingFirst && editor.value.trim() === pendingFirst) submit("sent"); return true; }
+  }
   // (a chat whose agent is an open model, where Claude and Codex can't be offered in this browser: its picker)
   if (!linuxClaude) { if (hasOpenModel(current().id)) { await chooseOpenModelIn(current(), sendAfter); return true; } return false; }
   const thread = current(), chat = thread.id;

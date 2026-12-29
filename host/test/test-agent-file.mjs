@@ -59,7 +59,7 @@ try {
   await say(A, "The last thing");
   const own = await out(A), seen = await cli(home, "import", own.f);
   ok(w === "withdrawn" && !whole(own.z).includes("TAKEN BACK") && count(own.z["transcript.md"], "**Person**, ") === 4, "a message the person took back is in no part of the file", own.z["transcript.md"].toString());
-  ok(/last +The last thing/.test(seen.out) && !seen.out.includes("TAKEN BACK"), "…nor is it shown of the file", seen.out);
+  ok(/last +stub reply to: The last thing/.test(seen.out) && !seen.out.includes("TAKEN BACK"), "…nor is it shown of the file", seen.out);
   ok(count(own.z["transcript.md"], "echo: Where are they?") <= 1 && count(own.z["transcript.md"], "Where are they?") === 2, "an answer is in the chat for people once, though it came in pieces and then whole", own.z["transcript.md"].toString());
   ok(/\*\*Person \(it never reached the agent\)\*\*[^\n]*\n\nNEVER HAD/.test(own.z["transcript.md"]) && /\*\*What started a run of its own, for a sensor\*\*[^\n]*\n\nWAKE WORDS/.test(own.z["transcript.md"]) && /\*\*That run\*\*/.test(own.z["transcript.md"]), "one that never reached the agent and a sensor's own run are there, said to be what they are", own.z["transcript.md"].toString());
   await cli(home, "import", own.f, "--mine", "--copy"); const B = newest("Numbats");
@@ -122,7 +122,7 @@ try {
   const plainly = H.chats.create("claude", "Plain names").id;
   await say(plainly, `See ![](<${att}/naïve 図 (final).png>)`); await say(plainly, `Read \`${att}/it's.txt\``);
   const names = await out(plainly), shownOf = await cli(home, "import", names.f);
-  ok(names.z["files/it's.txt"]?.toString() === "ITS" && names.z["files/naïve 図 (final).png"] && /last +Read it's\.txt/.test(shownOf.out) && !shownOf.out.includes("agentfile:"), "a file goes out under its own name, and what's shown of the file says that name", [Object.keys(names.z), shownOf.out]);
+  ok(names.z["files/it's.txt"]?.toString() === "ITS" && names.z["files/naïve 図 (final).png"] && /last +stub reply to: Read it's\.txt/.test(shownOf.out) && !shownOf.out.includes("agentfile:"), "a file goes out under its own name, and what's shown of the file says that name", [Object.keys(names.z), shownOf.out]);
   await cli(home, "import", names.f, "--mine", "--copy"); const texts = evs(newest("Plain names")).filter((e) => e.method === "chat.message").map((e) => e.params.text);
   ok(texts[0] === `See ![](<${att}/naïve 図 (final) (2).png>)` && texts[1] === `Read \`${att}/it's (2).txt\`` && readFileSync(join(att, "it's (2).txt"), "utf8") === "ITS" && readFileSync(join(att, "it's.txt"), "utf8") === "ITS", "…and arrives as \"it's (2).txt\" where there's one of that name", texts);
   await cli(home, "import", craft("Bare address", [msg("p1", "See ![](agentfile:files/a%20b.png)")], { parts: { "files/a b.png": "PNG" } }), "--mine", "--copy");

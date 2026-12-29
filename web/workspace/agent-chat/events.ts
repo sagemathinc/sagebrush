@@ -19,7 +19,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "turn_started" }
   | { type: "turn_state"; state: string }
   | { type: "message_revised"; message: string; revision: number }
-  | { type: "text_delta"; message: string; revision: number; text: string }
+  | { type: "text_delta"; message: string; revision: number; text: string; attached?: string[] }
   | { type: "message_truncated"; message: string; revision: number }
   | { type: "thinking_delta"; text: string }
   | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string; input?: string }
@@ -42,7 +42,9 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
   //  (`program`: not a model but the agent's own program, being installed on its host; step: "unpack", once it's downloaded; "back", its message was taken back)
-  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string }
+  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string; first?: boolean; waits?: boolean; slow?: boolean; turns?: boolean }
+  //  (step "linux": Linux and the agent's program getting ready in this tab (page/linux-progress.ts); `first`: only the first
+  //  time is as long; `waits`: for the person, at its terminal; `slow`: a step that says nothing for a while, and is well; `turns`: for another chat's turn to end)
   // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
   //  answers all at once, generating), streaming at a speed, running a tool, or waiting for the
   //  credit that other requests hold; ms: since that phase began)
@@ -182,7 +184,7 @@ export interface Artifact {
 export type Part =
   | { kind: "thinking"; text: string; at?: number }
   // (`time`: when it was begun, in a chat of a host's, whose log says so; else only its turn's start is known)
-  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean; time?: number }
+  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean; time?: number; attached?: string[] }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
   | { kind: "artifact"; id: string }
@@ -190,7 +192,9 @@ export type Part =
   //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
   | { kind: "steer"; id: string }
   // (the model getting ready on this browser's GPU: one per turn, updated in place)
-  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true };
+  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true;
+      /** Linux in this tab: when it last said something new, and what the event said of it */
+      linux?: { at: number; first?: true; waits?: true; slow?: true; turns?: true } };
 
 export interface Turn {
   kind: "turn";
@@ -228,6 +232,8 @@ export interface Turn {
   // set for a turn of the paired agent's that the page ended by itself, its chat being answered by another agent now:
   // the paired one may still run it
   left?: true;
+  // (of one the page ran itself: that page ended without a word, as one the browser ends for want of memory)
+  cutOff?: true;
   /** the person's message it answers (its id): of a turn of the page's own, the one it was started for; of a paired
    *  agent's, the one the agent says (session.ts). "": none said (a turn the agent began on its own). Absent in a chat
    *  kept from before turns said it */
@@ -440,9 +446,9 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
 /** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
- *  credit used up, or held by its other requests, or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
+ *  or its account's credit used up, or held by its other requests, or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
  *  what to do), and a reply cut off by its host's stop, as they are; any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "credit_busy" || code === "no_provider" || code === "host_stopped" || code === "connection") ? message : `Error: ${message}`);
+export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_credits" || code === "credit" || code === "credit_busy" || code === "no_provider" || code === "host_stopped" || code === "connection") ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {
@@ -480,6 +486,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
         part.revision = e.revision;
         part.text = "";
         part.truncated = false;
+        delete part.attached;
         turn.parts = turn.parts.filter((p) => !(p.kind === "message" && p.id === e.message && p !== part));
       } else {
         turn.parts.push({ kind: "message", id: e.message, revision: e.revision, text: "", truncated: false });
@@ -488,7 +495,11 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     }
     case "text_delta": {
       const first = messagePart(turn, e.message);
-      if (first && first.revision === e.revision) messageTail(turn, e.message)!.text += e.text;
+      if (first && first.revision === e.revision) {
+        const part = messageTail(turn, e.message)!;
+        part.text += e.text;
+        if (Array.isArray(e.attached)) part.attached = e.attached;
+      }
       break;
     }
     case "message_truncated": {
@@ -569,7 +580,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       if (!oneOf(e.state, PREP_STATES) || typeof e.text !== "string") break;
       const frac = typeof e.frac === "number" && e.frac >= 0 && e.frac <= 1 ? e.frac : undefined;
       const done = count(e.done), total = count(e.total), ms = count(e.ms);
-      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}) };
+      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}), ...(e.step === "linux" ? { linux: { at: Number.isFinite(time) ? time : Date.now(), ...(e.first === true ? { first: true as const } : {}), ...(e.waits === true ? { waits: true as const } : {}), ...(e.slow === true ? { slow: true as const } : {}), ...(e.turns === true ? { turns: true as const } : {}) } } : {}) };
       // (one card per turn, replaced in place; a second preparation (a reload after the GPU dropped the model) too)
       const i = turn.parts.findIndex((p) => p.kind === "prep");
       if (i >= 0) turn.parts[i] = value;

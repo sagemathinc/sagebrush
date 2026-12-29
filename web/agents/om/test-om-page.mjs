@@ -16,6 +16,8 @@ import { fileURLToPath } from "node:url";
 import { browserCall, clearDatabases, notYet, socketOpen } from "../../test-deadline.mjs";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
 import { plainBox } from "../plain-box.mjs";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const STORE = "sagebrush-agents-preview-v1";
@@ -160,6 +162,12 @@ try {
   const calls = seen.slice(before).filter((s) => s.method === "POST" && s.url === "/api/v1/chat/completions");
   ok("OM-turn", calls.length === 1 && /hello: hello there \(1 msgs\)/.test(await logText()), "a message: its answer streamed into the chat", { calls: calls.length });
   ok("OM-note", notes.at(-1) === "[Sagebrush: no file open beside this chat.]", "N2: the message ends with the context note (no file open)", notes.at(-1));
+  // (their local time, with a zone known: a note of its own before that one, in no message of the chat)
+  await send("Emulation.setTimezoneOverride", { timezoneId: "Asia/Tokyo" });
+  await say("hello tokyo", `/hello: hello tokyo/.test(document.getElementById('log').innerText) && document.querySelector('#stop').hidden`);
+  const said = JSON.parse(await store()).threads.flatMap((t) => t.entries);
+  ok("OM-time", /^\[Sagebrush: The person's local time: \w+day, \w+ \d+, \d{4}, \d+:\d\d [AP]M \(Asia\/Tokyo\)\.\]\n\n\[Sagebrush: no file open beside this chat\.\]$/.test(notes.at(-1)) && !JSON.stringify(said).includes("local time") && !/local time/.test(await logText()), "the person's local time goes with their turn, and is in no message of the chat", notes.at(-1));
+  await send("Emulation.setTimezoneOverride", { timezoneId: "" });
   ok("OM-key-header", calls.every((c) => c.auth === `Bearer ${KEY}` && !c.body.includes(KEY)), "the key goes in the Authorization header, never in a request's body");
   ok("OM-web-offered", calls.every((c) => /"openrouter:web_search"/.test(c.body)), "OpenRouter's web search is offered (on by default)");
   ok("OM-privacy", calls.every((c) => /"data_collection":"deny"/.test(c.body)), "providers that may store or train on prompts are refused unless allowed");
@@ -178,7 +186,8 @@ try {
 
   // ---- a key out of credit: said plainly
   await say("CREDIT check", `document.querySelector('#stop').hidden && /credit/i.test(document.getElementById('log').innerText.split('CREDIT check').at(-1))`);
-  ok("OM-credit", /credit limit is used up|out of credits/i.test((await logText()).split("CREDIT check").at(-1)), "a key whose credit is used up: said in plain words", (await logText()).slice(-300));
+  ok("OM-credit", /This key.s credit limit is used up on OpenRouter\. This isn.t your account.s balance/.test((await logText()).split("CREDIT check").at(-1)), "a key whose credit is used up: said in plain words", (await logText()).slice(-300));
+  ok("OM-credit-link", await ev(`(() => { const a = [...document.querySelectorAll('#log .turn')].at(-1).querySelectorAll('a.credit-link'); return a.length === 1 && [...a].every((x) => x.href === "https://openrouter.ai/settings/keys" && x.target === "_blank" && x.rel.includes("noopener") && x.getClientRects().length > 0); })()`), "…and the page of OpenRouter's that helps is a click away", await ev(`[...document.querySelectorAll('#log .turn')].at(-1).innerHTML.slice(-600)`));
 
   // ---- a reload: the chat's model kept; its next turn given the conversation
   await open("", null);
