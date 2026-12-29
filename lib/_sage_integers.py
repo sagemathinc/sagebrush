@@ -585,7 +585,7 @@ def install(module):
             _sbengine.set_plain("__invert__", _inverse, int.__invert__)
             if _sbengine.python_layer():  # (a string that a Sage cell evaluates is read as the cell is)
                 own, evaluated = g["sage_eval"], g["_sage_eval"]
-                _sbengine.set_sage(own, _functools.wraps(own)(lambda source, locals=None, cmds="", preparse=True: evaluated(source, locals, cmds, preparse, True)))
+                _sbengine.set_sage(own, _form(_functools.wraps(own)(lambda source, locals=None, cmds="", preparse=True: evaluated(source, locals, cmds, preparse, True))))
         Rational.__array_interface__ = property(_array_interface)
     for cls, text in METHODS.get(module.__name__, {}).items():
         C, made = g.get(cls), {}
@@ -693,6 +693,16 @@ def _reader(f, name):
     return w
 
 
+_FORMS = {}  # the functions' forms for code written in Sage, by name
+
+
+def __getattr__(name):
+    """A function's form for code written in Sage: pickle finds it here, also in a session that has no such forms."""
+    if name in ("factorial", "pow", "sage_eval", "sqrt"):
+        return _FORMS[name] if name in _FORMS else getattr(__import__("sage_all"), name)
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
+
+
 def _in_sage(f):
     """What a function that tells Python's ints from Sage's is in code written in Sage, a notebook's Sage cell, whose
     whole numbers are plain ints here: each is an Integer there.  The code's own language counts, not that of the cell
@@ -701,7 +711,12 @@ def _in_sage(f):
     def s(*args, **kwds):
         r = f(*args, **kwds)
         return _integer(r) if type(r) is int else _numbers(r) if type(r) is list else r
-    s.__module__ = _HOME
+    return _form(s)
+
+
+def _form(s):
+    s.__module__, s.__qualname__ = __name__, s.__name__
+    _FORMS[s.__name__] = s
     return s
 
 

@@ -161,6 +161,9 @@ def ${n}h(n):
   const python = `(False, True, 1.5, True) 0.125 0.125 ([0.1, 0.5], [10, 5], ["<class 'int'>"]) differ`, sage = "(True, False, 3/2, False) 1/8 1/8 ([1/10, 1/2], [5, 10], ['Integer Ring']) equal";
   assert.deepEqual(session([["python", "from sage.all import *\n" + define("p") + "\n" + show("p")], ["sage", define("s") + "\n" + show("s") + "\n" + show("p")], ["python", show("s") + "\n" + show("p")], ["sage", show("p") + "\n" + show("s")]]),
     [python, sage + "\n" + python, sage + "\n" + python, python + "\n" + sage]);
+  // (and pickle finds them)
+  const kept = "import pickle\\nprint([pickle.loads(pickle.dumps(f)) is f for f in (pow, sqrt, parent, factorial, sage_eval)], factorial(3).parent())";
+  assert.deepEqual(session([["python", "from sage.all import *\\n" + kept.replace(", factorial(3).parent()", "")], ["sage", kept]]), ["[True, True, True, True, True]", "[True, True, True, True, True] Integer Ring"]);
   // (one of Sage's Integers among the three decides a power modulo m)
   assert.deepEqual(session([["python", "from sage.all import *\nprint(pow(2, gcd(3, 6), -5), pow(2, 3, ZZ(-5)), pow(2, ZZ(-1), 5), pow(2, 3, -5), parent(pow(2, ZZ(3), 5)))"]]), ["3 3 3 -2 Integer Ring"]);
 });
