@@ -17,7 +17,7 @@ const GH = new URL("./stubs/gh", import.meta.url).pathname;
 chmodSync(GH, 0o755);
 const LOG = join(home, "gh.log");
 process.env.GH_STUB_LOG = LOG;
-const calls = () => { try { return readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+const calls = () => { try { return readFileSync(LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
 const views = () => calls().filter((c) => c.argv[0] !== "auth");
 
 // ================= what may be checked

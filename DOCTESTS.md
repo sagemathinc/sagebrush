@@ -14,7 +14,7 @@ sage: E.analytic_rank()
 * `sagebrush -m _pyjs_doctest MODULE ...` runs them (`--long` includes
   `# long time` examples, `--optional=all` or `--optional=FEATURE,...` the
   `# optional - FEATURE` ones, as Sage's `sage -t` does (a list without `sage`
-  runs only tagged examples); `--verbose` lists each one; `--` ends the
+  runs only tagged examples); `--verbose` lists each one; `--private` runs those of private functions too; `--` ends the
   options; an unknown option is an error); `test/doctest.test.ts`
   runs every module in `test/doctest-coverage.json` in `npm test`.
 * `sagebrush -m _pyjs_doctest --coverage --verbose MODULE` lists the functions

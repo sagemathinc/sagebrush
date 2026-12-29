@@ -44,7 +44,7 @@ const conn0 = existsSync(join(dist, "connect", "index.html")) ? readFileSync(joi
 const release = (t) => ({ v: [...new Set([...t.matchAll(/sagebrush-agent(?:-|(?:<\/code>)?\s+)(\d+\.\d+\.\d+)/g)].map((m) => m[1]))], sha: [...new Set([...t.matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]))] });
 const rh = release(html), rc = release(conn0);
 ok(rh.v.length === 1 && rc.sha.length === 1 && JSON.stringify(rh.v) === JSON.stringify(rc.v) && rh.sha.every((x) => rc.sha.includes(x)), `the help box and the connect page name the same one release, and the connect page its sha256 (the help box no other): ${JSON.stringify(rh)} / ${JSON.stringify(rc)}`);
-// (the sha256 of each reviewed sagebrush-agent release, as published on agents.sagebrush.cloud, in web/agents/
+// (the sha256 of each reviewed sagebrush-agent release, in web/agents/
 // release-sha256.json (which the agents publisher and the app's bundle test read too): a version bump without its sha,
 // or a sha copied from another release, fails here; a new release adds its line)
 const RELEASE_SHA256 = JSON.parse(readFileSync(new URL("./release-sha256.json", import.meta.url), "utf8"));
@@ -109,9 +109,14 @@ const helpLinks = [...(/<div id="help"[^>]*>([\s\S]*?)<\/div>/.exec(html)?.[1] ?
 ok(helpLinks.length === 1 && /href="\/agents\/connect\/"/.test(helpLinks[0]) && conn0, `the help box's one link, Learn more, is the connect page (the one whose sha256 the release check reads): ${helpLinks}`);
 // (the connect page's option-2 commands, exactly: sagebrush.space's is the plain npx line (0.5.0 prints the
 // sagebrush.space link itself); DEV's adds DEV's origin, which since 0.8.10 also makes the printed link DEV's)
-const tgz = `https://agents.sagebrush.cloud/agents/sagebrush-agent-${rc.v[0]}.tgz`;
+const command = `npx -y https://github.com/sagemathinc/sagebrush-agent/releases/download/v${rc.v[0]}/sagebrush-agent-${rc.v[0]}.tgz`;
+const commands = [command, `${command} --origin https://dev.sagebrush.space`];
+const helpCommand = /<div id="help"[^>]*>[\s\S]*?<pre>([^<]*)<\/pre>/.exec(html)?.[1];
+ok(helpCommand === command, `the help box gives the production command: ${helpCommand}`);
 const cmds = [...conn0.matchAll(/<pre><code>([^<]*sagebrush-agent-[^<]*)<\/code><\/pre>/g)].map((m) => m[1]);
-ok(JSON.stringify(cmds) === JSON.stringify([`npx -y ${tgz}`, `npx -y ${tgz} --origin https://dev.sagebrush.space`]), `the connect page's two commands, exactly (sagebrush.space: plain npx; DEV: --origin): ${JSON.stringify(cmds)}`);
+ok(JSON.stringify(cmds) === JSON.stringify(commands), `the connect page's two commands, exactly (sagebrush.space: plain npx; DEV: --origin): ${JSON.stringify(cmds)}`);
+ok(JSON.stringify(reference.match(/^npx -y .*$/gm)) === JSON.stringify(commands), "connect.md gives the same two commands");
+ok(JSON.stringify(release(reference).sha) === JSON.stringify(rc.sha), "connect.md gives the same sha256 as the connect page");
 
 // (the digest's canon (agent-canon.ts) is in the Agents page's own script only, never in another page's: its mark, the
 //  digest's domain, nowhere else in dist)

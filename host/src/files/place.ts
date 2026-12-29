@@ -26,6 +26,9 @@ import { closeSync, existsSync, fchmodSync, fsyncSync, rmdirSync, fstatSync, wri
 import { cp, lstat, readdir } from "node:fs/promises";
 import { createHash, randomBytes } from "node:crypto";
 import { basename, dirname, join } from "node:path";
+import { folderExpect, type FolderExpect, type FolderRow } from "../../../web/workspace/folder-expect.ts";
+import { startedAt } from "../kernels/started.ts";
+import { writeFileAtomic } from "../state-file.ts";
 import { normPath } from "../address.ts";
 import { letGo, readLease, renameNoReplace } from "./noreplace.ts";
 
@@ -34,7 +37,7 @@ export type Reason = "not_found" | "exists" | "conflict" | "not_a_folder" | "is_
 export class FsError extends Error { constructor(msg: string, readonly reason: Reason = "refused") { super(msg); } }
 
 export type Kind = "file" | "dir" | "link";
-export type Entry = { name: string; kind: Kind; target?: "file" | "dir"; size: number; mtime: number; etag?: string };
+export type Entry = { name: string; kind: Kind; target?: "file" | "dir"; linkVersion?: string; size: number; mtime: number; etag?: string };
 export type TrashItem = { id: string; path: string; time: number; kind: Kind; size: number };
 
 export const LIST_MAX = 5000, PAGE_DEFAULT = 500, PAGE_NAMES_MAX = 200_000, READ_MAX = 16 << 20, WRITE_MAX = 64 << 20, SEARCH_MAX = 200, SEARCH_DEPTH = 8, SEARCH_FOLDERS_MAX = 20_000;
@@ -55,6 +58,7 @@ export const etagOf = (st: Stats) => `${st.ino}-${st.size}-${st.mtimeMs}-${st.ct
 /** A private name beside `dir`'s entries for work in progress: short (any file name fits the 255-byte limit), and a
  *  dot file (left out of listings). */
 const scratchName = (dir: string, kind: string) => join(dir, `.sb-${randomBytes(6).toString("hex")}.${kind}`);
+const ASIDE = /^\.sb-[0-9a-f]{12}\.moving$/;
 /** `s` cut to at most `n` bytes of UTF-8, never in the middle of a character. */
 export function bytesCut(s: string, n: number): string {
   let out = "", used = 0;
@@ -159,6 +163,42 @@ export function natCmp(a: string, b: string): number {
 type Kept = { names: string[]; kinds: Uint8Array; version: string; mtime: number; ctime: number; at: number; used: number; truncated: boolean };
 let seq = 0;
 
+/** Every entry, including hidden files, empty folders and links. Never follow a link from inside
+ *  the Trash. A failed read fails the comparison. Yield even for a single large folder. */
+async function folderInTrash(root: string, signal?: AbortSignal): Promise<FolderExpect> {
+  const rows: FolderRow[] = [], todo = [""];
+  while (todo.length) {
+    signal?.throwIfAborted();
+    const path = todo.pop()!, dir = join(root, path);
+    for (const name of await readdir(dir)) {
+      const rel = path ? path + "/" + name : name;
+      const st = lstatSync(join(dir, name));
+      if (st.isDirectory()) { rows.push([rel, -1, ""]); todo.push(rel); }
+      else rows.push([rel, st.isSymbolicLink() ? -2 : st.size, etagOf(st)]);
+      if (rows.length % 128 === 0) { await tick(); signal?.throwIfAborted(); }
+    }
+  }
+  return folderExpect(rows);
+}
+
+/** Which folder it is, and which one it's in. */
+function moveIdentity(path: string, folder: Stats): string {
+  const parent = statSync(dirname(path));
+  return JSON.stringify([parent.dev, parent.ino, folder.dev, folder.ino]);
+}
+
+/** The process checking a move, distinguished from a later one with the same number. */
+function stillChecking(marker: string): boolean {
+  const text = readFileSync(marker, "utf8");
+  let by;
+  try { by = JSON.parse(text); } catch { return false; }
+  const { pid, started } = by ?? {};
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  const now = startedAt(pid);
+  if (now !== null) return !started || now === started;
+  try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code !== "ESRCH"; }
+}
+
 export type PlaceOptions = {
   /** the person's home folder (the Files tree starts there; "~/" addresses are under it) */
   home: string;
@@ -236,7 +276,7 @@ export class Place {
       if (l.isSymbolicLink()) {
         let hidden = false; try { hidden = this.inRoots(realish(f)); } catch { hidden = true; }
         let s: Stats | null = null; if (!hidden) { try { s = statSync(f); } catch {} }
-        return { name, kind: "link", ...(s ? { target: s.isDirectory() ? "dir" as const : "file" as const, etag: etagOf(s) } : {}), size: s ? s.size : 0, mtime: s ? s.mtimeMs : l.mtimeMs };
+        return { name, kind: "link", linkVersion: etagOf(l), ...(s ? { target: s.isDirectory() ? "dir" as const : "file" as const, etag: etagOf(s) } : {}), size: s ? s.size : 0, mtime: s ? s.mtimeMs : l.mtimeMs };
       }
       return { name, kind: l.isDirectory() ? "dir" : "file", size: l.size, mtime: l.mtimeMs, etag: etagOf(l) };
     } catch { return null; }
@@ -496,8 +536,9 @@ export class Place {
     this.reach(abs);
     try { if (!statSync(abs).isDirectory()) throw new FsError(`${abs} is a file`, "exists"); return { path: abs, existed: true }; }
     catch (e: any) { if (e instanceof FsError) throw e; if (e?.code !== "ENOENT") throw fsError(e); }
-    try { mkdirSync(abs, { recursive: true }); } catch (e) { throw fsError(e); }
-    return { path: abs, existed: false };
+    this.race("mkdir:looked");
+    // (it says the first folder it made: none, and somebody else made this one since the look)
+    try { return { path: abs, existed: mkdirSync(abs, { recursive: true }) === undefined }; } catch (e) { throw fsError(e); }
   }
   private refuseTaken(to: string) { if (exists(to)) throw new FsError(`${to} already exists; nothing is overwritten`, "exists"); }
   private refuseInside(from: string, to: string) { const rf = realish(from, true), rt = realish(to); if (under(rt, rf) || under(to, from)) throw new FsError(`${to} is inside ${from}`, "refused"); }
@@ -553,13 +594,81 @@ export class Place {
   }
 
   // ---- the Trash: <host folder>/trash/<id>, its original path in <host folder>/trash/.meta/<id>.json
+  // (the folders being compared now: neither listed nor restored till that's done)
+  private checking = new Set<string>();
+  /** A folder being checked, put back where it was: only there, and never over anything. */
+  private putBack(item: TrashItem, marker: string) {
+    const abs = absOf(item.path), held = join(this.trashDir, item.id);
+    this.reach(abs, true);
+    this.reach(dirname(abs));
+    const original = lstatSync(held);
+    if (!original.isDirectory() || JSON.parse(readFileSync(marker, "utf8")).identity !== moveIdentity(abs, original)) throw new FsError("the folder or its parent changed");
+    moveNoReplace(held, abs, this.race, original);
+    try { unlinkSync(join(this.trashDir, ".meta", item.id + ".json")); } catch {}
+  }
+  /** A link to a folder whose move ended while it was at its private name (the marker says which): back at its own, or, if
+   *  that's taken, in the Trash. */
+  private linkBack(id: string, meta: string, marker: string, log: (message: string) => void) {
+    const { aside } = JSON.parse(readFileSync(marker, "utf8"));
+    if (typeof aside !== "string" || !exists(aside)) return;
+    const item: TrashItem = JSON.parse(readFileSync(meta, "utf8")), abs = absOf(item.path), held = join(this.trashDir, id);
+    if (item.id !== id || !lstatSync(aside).isSymbolicLink() || dirname(aside) !== dirname(abs) || !ASIDE.test(basename(aside))) throw new FsError("not the link that was moved");
+    this.reach(dirname(abs));
+    // (each in one step, so an end here leaves it where the next start looks)
+    if (!exists(abs)) { putBack(aside, abs); log(`[files] move interrupted, put ${item.path} back`); }
+    else if (!exists(held)) { putBack(aside, held); log(`[files] move interrupted, ${item.path} is in Trash (${id})`); }
+    else unlinkSync(aside); // (it was made again in the Trash)
+  }
+  /** At the host's start, before Files can be used: the folders whose check has no end are put back, and links to folders.
+   *  A marker with no folder beside it has nothing to undo. */
+  recoverTrash(log: (message: string) => void) {
+    const dir = join(this.trashDir, ".meta");
+    let names: string[];
+    try { names = readdirSync(dir); } catch (e) {
+      if (fsError(e).reason !== "not_found") log("[files] couldn't check the Trash for interrupted moves");
+      return;
+    }
+    for (const name of names) {
+      if (!name.endsWith(".checking")) continue;
+      const id = name.slice(0, -".checking".length), held = join(this.trashDir, id);
+      if (!/^\d+-/.test(id) || this.checking.has(id)) continue;
+      const meta = join(dir, id + ".json"), marker = join(dir, name);
+      try { if (stillChecking(marker)) continue; } catch {
+        if (exists(marker)) log(`[files] couldn't check the move of ${id}`);
+        continue;
+      }
+      try {
+        this.linkBack(id, meta, marker, log);
+        try { lstatSync(held); } catch (e) {
+          if (fsError(e).reason !== "not_found") throw e;
+          try { unlinkSync(meta); } catch {}
+          continue;
+        }
+        const item: TrashItem = JSON.parse(readFileSync(meta, "utf8"));
+        // (a link has no check: in the Trash, its move was done)
+        if (item.id === id && item.kind === "link") continue;
+        if (item.id !== id || item.kind !== "dir") throw new FsError("not a moved folder");
+        this.putBack(item, marker);
+        log(`[files] move interrupted, put ${item.path} back`);
+      } catch {
+        log(`[files] move interrupted, couldn't put the folder back. Find the original in Trash (${id}).`);
+      } finally { try { unlinkSync(marker); } catch {} }
+    }
+  }
   /** To the Trash, whole: on the Trash's disk only (another disk's files are refused, never half moved). */
-  async trash(p: unknown): Promise<TrashItem> {
+  async trash(p: unknown, expect?: FolderExpect, signal?: AbortSignal): Promise<TrashItem> {
     const abs = absOf(p);
     let l: Stats; try { l = lstatSync(abs); } catch (e) { throw fsError(e); }
     this.movable(abs);
-    try { mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 }); } catch (e) { throw fsError(e); }
+    try {
+      if (mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 })) {
+        settleFolder(this.trashDir);
+        settleFolder(this.dir);
+      }
+    } catch (e) { throw fsError(e); }
     if (l.dev !== statSync(this.trashDir).dev) throw new FsError(`${abs} is on another disk than this host's Trash: it isn't trashed (move it to the same disk first, or remove it yourself)`, "refused");
+    // A folder reached through a link at its root stays where it is. Only the link goes to Trash.
+    const check = expect && l.isDirectory(), link = expect && l.isSymbolicLink();
     const size = l.isDirectory() ? await countAsync(abs, { entries: COUNT_ENTRIES_MAX, bytes: Infinity }).then((c) => (c.over ? -1 : c.bytes)) : l.size;
     this.race("trash:counted");
     // (checked again after the count, in the same step as the move: the same entry still (by its identity), so
@@ -567,15 +676,52 @@ export class Place {
     this.movable(abs);
     let l2: Stats | null = null; try { l2 = lstatSync(abs); } catch {}
     if (!l2 || l2.ino !== l.ino || l2.dev !== l.dev || kindOf(l2) !== kindOf(l)) throw new FsError(`${abs} was moved or replaced while it was being trashed; nothing was trashed`, "conflict");
+    if (expect && signal?.aborted) throw new FsError("move cancelled before anything was trashed", "conflict");
+    if (expect && !check && (!l.isSymbolicLink() || this.stat(abs).target !== "dir")) throw new FsError(`${abs} isn't a folder now. Nothing was trashed.`, "conflict");
     const base = bytesCut(basename(abs).replace(/[\u0000-\u001f]/g, ""), 150) || "item";
-    let id = `${Date.now()}-${base}`;
+    let id = check ? `${Date.now()}-${randomBytes(8).toString("hex")}-${base}` : `${Date.now()}-${base}`;
     for (let i = 2; exists(join(this.trashDir, id)) || exists(join(this.trashDir, ".meta", id + ".json")); i++) id = `${Date.now()}-${i}-${base}`;
     const item: TrashItem = { id, path: abs, time: Date.now(), kind: kindOf(l), size };
     // (the record first, written whole; the item moved; a move that fails takes the record back)
-    const meta = join(this.trashDir, ".meta", id + ".json"), tmp = `${meta}.${process.pid}.part`;
-    writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 });
-    renameSync(tmp, meta);
-    try { moveNoReplace(abs, join(this.trashDir, id), this.race, { dev: l.dev, ino: l.ino }); } catch (e) { try { unlinkSync(meta); } catch {} throw fsError(e); }
+    const meta = join(this.trashDir, ".meta", id + ".json");
+    if (!check && !link) {
+      const tmp = `${meta}.${process.pid}.part`;
+      writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 });
+      renameSync(tmp, meta);
+    }
+    const marker = join(this.trashDir, ".meta", id + ".checking"), held = join(this.trashDir, id);
+    try {
+      // (a link is taken aside under a private name on its way: the marker has it)
+      const aside = link ? scratchName(dirname(abs), "moving") : undefined;
+      if (check || link) {
+        const by = { pid: process.pid, started: startedAt(process.pid), identity: moveIdentity(abs, l), aside };
+        writeFileAtomic(meta, JSON.stringify(item), settleFolder);
+        writeFileAtomic(marker, JSON.stringify(by), dir => settleFolder(dir, () => this.race("trash:sync")));
+      }
+      moveNoReplace(abs, held, this.race, { dev: l.dev, ino: l.ino }, aside);
+      if (link) try { unlinkSync(marker); } catch {}
+    } catch (e) {
+      if (check || link) try { unlinkSync(marker); } catch {}
+      try { unlinkSync(meta); } catch {}
+      throw fsError(e);
+    }
+    if (check) {
+      this.checking.add(id);
+      try {
+        // (compared here, where nothing finds it by its old path)
+        this.race("trash:checking");
+        const actual = await folderInTrash(held, signal);
+        if (signal?.aborted || actual.files !== expect.files || actual.sum !== expect.sum) throw new FsError("the folder changed");
+        unlinkSync(marker);
+      } catch {
+        try {
+          this.putBack(item, marker);
+        } catch {
+          throw new FsError(`The folder couldn't be verified or put back. Find the original in Trash (${id}).`, "conflict");
+        } finally { try { unlinkSync(marker); } catch {} }
+        throw new FsError("The folder changed or couldn't be verified. The original was put back.", "conflict");
+      } finally { this.checking.delete(id); }
+    }
     return item;
   }
   /** A file as it was, put in the Trash before an agent changes it: `data`, called `name`, which a restore puts beside
@@ -596,10 +742,11 @@ export class Place {
   }
   trashList(): TrashItem[] {
     let names: string[] = []; try { names = readdirSync(join(this.trashDir, ".meta")); } catch {}
+    const records = new Set(names.filter(n => n.endsWith(".checking")));
     return names.filter((n) => n.endsWith(".json")).flatMap((n) => {
       try {
         const it = JSON.parse(readFileSync(join(this.trashDir, ".meta", n), "utf8"));
-        return it && typeof it.id === "string" && `${it.id}.json` === n && typeof it.path === "string" && exists(join(this.trashDir, it.id)) ? [it as TrashItem] : [];
+        return it && typeof it.id === "string" && !records.has(it.id + ".checking") && `${it.id}.json` === n && typeof it.path === "string" && exists(join(this.trashDir, it.id)) ? [it as TrashItem] : [];
       } catch { return []; }
     }).sort((a, b) => b.time - a.time);
   }
@@ -607,6 +754,7 @@ export class Place {
    *  (restored)". Never over anything. */
   restore(id: unknown) {
     if (typeof id !== "string" || !id || id.length > 300 || id.includes("/") || id.startsWith(".") || /[\u0000-\u001f]/.test(id)) throw new FsError("which item of the Trash?");
+    if (this.checking.has(id) || exists(join(this.trashDir, ".meta", id + ".checking"))) throw new FsError("that folder is still being checked", "conflict");
     const metaF = join(this.trashDir, ".meta", id + ".json");
     let item: TrashItem; try { item = JSON.parse(readFileSync(metaF, "utf8")); } catch { throw new FsError(`nothing in the Trash is ${id}`, "not_found"); }
     if (!exists(join(this.trashDir, id))) throw new FsError(`nothing in the Trash is ${id}`, "not_found");
@@ -835,7 +983,7 @@ function versionOf(abs: string, etag: string): { ok: true; st: Stats; digest: st
  *    isn't empty); on any failure the reservation is removed, if it's still ours.
  *  `expect`: the identity what's at `from` must have (what was checked); something else there is a conflict.
  *  Across disks it's refused (EXDEV), a link too: nothing is copied, nothing removed. */
-export function moveNoReplace(from: string, to: string, race: Race = () => {}, expect?: { dev: number; ino: number }) {
+export function moveNoReplace(from: string, to: string, race: Race = () => {}, expect?: { dev: number; ino: number }, aside?: string) {
   let l: Stats; try { l = lstatSync(from); } catch (e) { throw fsError(e); }
   const taken = () => new FsError(`${to} already exists; nothing is overwritten`, "exists");
   const otherDisk = () => new FsError(`${to} is on another disk than ${from}: copy it, then trash the original`, "refused");
@@ -871,7 +1019,7 @@ export function moveNoReplace(from: string, to: string, race: Race = () => {}, e
   let way: "link" | "rename" | null = "link";
   if (!l.isSymbolicLink()) { try { way = placeMethod(dirname(to), from, race); } catch (e) { throw fsError(e); } }
   if (way === null) throw new FsError(`${to} can't be made here without risking another file (this disk has neither hard links nor a rename that never replaces); nothing was moved`, "refused");
-  const held = scratchName(dirname(from), "moving");
+  const held = aside ?? scratchName(dirname(from), "moving");
   try { renameSync(from, held); } catch (e) { throw fsError(e); }
   try {
     race("move:captured");
