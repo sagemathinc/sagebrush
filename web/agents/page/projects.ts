@@ -51,7 +51,7 @@ function form(d: HTMLDialogElement, label: string, run: () => Promise<string | n
 const row = (label: string, x: HTMLElement) => el("label", { className: "hcs-row" }, el("span", { textContent: label }), x);
 
 /** The computers with a chat of any of these projects or groups, by name. */
-const where = (tags: readonly string[]) => (hostAgents?.hosts() ?? []).filter((h) => h.chats.some((c) => c.tags?.some((t) => tags.includes(t)))).map((h) => h.name);
+const where = (tags: readonly string[], hosts = hostAgents?.hosts() ?? []) => hosts.filter((h) => h.chats.some((c) => c.tags?.some((t) => tags.includes(t)))).map((h) => h.name);
 
 /** What was typed as tags: by commas or spaces, each once. */
 export const tagsOf = (t: string) => [...new Set(t.toLowerCase().split(/[\s,]+/).map((x) => x.replace(/^[#@]+/, "")).filter(Boolean))];
@@ -217,7 +217,7 @@ export const newProject = () => nameWindow("New project", "", "Make it", async (
 export const rename = (id: string) => nameWindow("Rename project", calledTag(id), "Rename", async (n) => { const p = await globalPart(true), r = p && (await p.projects.rename(id, n)); return !r ? LOST : "why" in r ? r.why : null; });
 
 /** The sidebar lists a chat only once. Its other projects still have it in their windows. */
-export const emptyProject = (id: string) => !state.threads.some((t) => t.project === id) && !where([id]).length;
+export const emptyProject = (id: string, hosts?: ReturnType<NonNullable<typeof hostAgents>["hosts"]>) => !state.threads.some((t) => t.project === id) && !where([id], hosts).length;
 
 /** A project's ⋯ in the chat list. */
 export function projectMenu(id: string, at: HTMLElement) {

@@ -31,11 +31,11 @@ export function agentsIn(project: string): Agent[] {
 }
 /** A project's coordinator, as the person chose it: null: none was. here: that agent. gone: it left the project, was
  *  removed or has no name, so there's none (as its hosts have it: host/src/global/coordinator.ts). Neither: not known now. */
-export function coordinatorOf(project: string): { host: string; chat: string; name: string; here?: true; gone?: true } | null {
+export function coordinatorOf(project: string, hosts = hostAgents?.hosts()): { host: string; chat: string; name: string; here?: true; gone?: true } | null {
   const c = projectNames().find((p) => p.id === project)?.coordinator;
   if (!c) return null;
   // (an empty chat isn't in the lists, and is there all the same)
-  const a = hostAgents?.agentIn(c.chat), on = hostAgents?.hosts().find((h) => h.id === c.host)?.state === "on";
+  const a = hostAgents?.agentIn(c.chat), on = hosts?.find((h) => h.id === c.host)?.state === "on";
   return { ...c, ...(a?.handle && a.tags.includes(project) ? { here: true as const } : a || on ? { gone: true as const } : {}) };
 }
 /** The hosts one works with now, by id, as it says; null: it can't say. */
