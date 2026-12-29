@@ -72,8 +72,9 @@ def _words(f):
 
 # The units of a value are a pair of tuples.  Of degrees they say too whether they are a temperature on a scale, 10 °C that
 # are 283.15 K, or so many degrees, 10 °C that are 10 K; both are written °C.  A plain tuple is a temperature: what is given
-# as one; what is chosen, sorted, put together or averaged from temperatures; a number times one; one with degrees added.
-# Whatever comes out of a product, a quotient, a power or a root of values with units is none, whichever of these cancel.
+# as one; what is chosen, sorted, put together or averaged from temperatures; a number without units times one; one with degrees
+# added.  Whatever comes out of a product, a quotient, a power or a root of values with units, [1] too, is none, whichever of
+# these cancel.
 # What isn't known to be a temperature is never moved from one zero to another: that is refused.
 
 class Difference(tuple):
@@ -84,7 +85,8 @@ class Difference(tuple):
 class Unsettled(Difference):
     """The units of what may have a temperature in it that isn't seen: a temperature times a value with units, or times a
     negative number; temperatures beside differences; what a function gave (keep_units).  With it, a sum is unsettled too.
-    Also of other units than degrees: a temperature times 1 m, which is divided by 1 m again."""
+    Also of other units than degrees, and of [1]: a temperature times 1 m, which is divided by 1 m again; a temperature over
+    a difference.  (A summary with a group in clean units first loses this, and so does exp() or sin() of a ratio.)"""
 
 
 class Symbolic(RList):
@@ -283,8 +285,8 @@ def _of_kind(sess, a, all_units):
 def calculated(sess, a, *sources):
     """The units a of a product, a quotient, a power or a root of values in the units sources."""
     names = state(sess).names
-    if names.dimension(net(*a)) and any(isinstance(b, Unsettled) or not isinstance(b, Difference) and names.temperature(b)
-                                        for b in sources):
+    # (also of a pure number: a difference over a temperature, times a temperature, is a difference)
+    if any(isinstance(b, Unsettled) or not isinstance(b, Difference) and names.temperature(b) for b in sources):
         return Unsettled(a)
     return Difference(a) if names.temperature(a) else a
 
@@ -330,16 +332,19 @@ def product(sess, v, a):
     return with_units(scaled(v, f), _like(a, to))
 
 
-def multiplied(sess, op, x, a, y, b):
-    """x op y for x in the units a and y in b, op a multiplication or a division."""
+def multiplied(sess, op, x, a, y, b, plain):
+    """x op y for x in the units a and y in b, op a multiplication or a division.  plain: whether x and y are numbers without
+    units, which [1] are too: only those leave a temperature one."""
     up, down = b[::-1] if op == "/" else b
     to, f = simplified(sess, joined(a[0], up), joined(a[1], down))
-    if b == NONE:
+    if plain[1]:
         to = _like(times(sess, a, y), to)
-    elif a == NONE and op != "/":
+    elif plain[0] and op != "/":
         to = _like(times(sess, b, x), to)
     else:
         to = calculated(sess, to, a, b)
+    if op == "%*%" and not x.data:
+        to = calculated(sess, tuple(to), to)        # (the 0 that a sum of nothing is)
     out = yield _base(op, x, y)
     if far(f) and op != "%*%":
         # (1e100 m^110 / (1e-300 km^110) is 1e70: its factor is 1e-330, and 1e400 is no number of R's either)
@@ -493,7 +498,7 @@ def unitless(sess, x):
     """?units: without a value, or with 1, the object becomes unitless: 50 % is 0.5, and 5 m are 5.  (9 °F/(5 °C) measures a
     number too, so it isn't 1.8: it is converted, or refused as every conversion of it is.)"""
     if has_units(x) and state(sess).names.dimension(net(*units_of(x))):
-        return with_units(numbers(x), NONE)
+        return with_units(numbers(x), calculated(sess, NONE, units_of(x)))
     return give(sess, x, RVector("double", [1.0]))
 
 
@@ -712,7 +717,8 @@ def keep_units(sess, call, args):
         raise Refused("keep_units(): the result of the function is not a number")
     # (keep_units(sd, x) of temperatures is no temperature, and what else a function gives isn't known)
     a = from_value(sess, unit)[0]
-    return with_units(out, Unsettled(a) if has_units(x) and state(sess).names.temperature(a) else a)
+    return with_units(out, Unsettled(a) if has_units(x) and (
+        state(sess).names.temperature(a) or isinstance(units_of(x), Unsettled)) else a)
 
 
 def _labelled(st, lab, a, sep=None, group=None):
@@ -910,7 +916,7 @@ def ops(op):
         if op in ("*", "/", "%/%", "%%") and (since_of(a) or since_of(b)):
             never_since(a, b)
         if op in ("*", "/"):
-            return (yield from multiplied(sess, op, x, a, y, b))
+            return (yield from multiplied(sess, op, x, a, y, b, (_is_number(e1), _is_number(e2))))
         if op in ("%/%", "%%"):
             return (yield from divided(sess, op, x, a, y, b))
         if _blank(e1) and has_units(e2):
@@ -986,7 +992,7 @@ def power(sess, e1, e2):
         return with_units((yield _base("^", as_quantity(sess, e1)[0], k)), NONE)
     x, a = numbers(e1), units_of(e1)
     if a == NONE:
-        return with_units((yield _base("^", x, k)), NONE)
+        return with_units((yield _base("^", x, k)), calculated(sess, NONE, a))
     if len(k.data) != 1 or k.data[0] is None or k.data[0] != k.data[0] or math.isinf(k.data[0]):
         raise Refused("a value in %s is raised to one power, a number: its units have only one" % write(a))
     n = k.data[0]
@@ -1015,7 +1021,7 @@ def _part(symbols, r, a):
 def matrix_product(sess, call, args):
     x, a = as_quantity(sess, args[0][1], "the left side of %*%")
     y, b = as_quantity(sess, args[1][1], "the right side of %*%")
-    return (yield from multiplied(sess, "%*%", x, a, y, b))
+    return (yield from multiplied(sess, "%*%", x, a, y, b, [_is_number(v) for _, v in args[:2]]))
 
 
 # ---------------------------------------------------------------- mathematical functions
@@ -1036,6 +1042,12 @@ def same(name):
     return run
 
 
+def _nothing(v, args):
+    """Whether sum() has nothing of v to add: it is empty, or all missing with na.rm = TRUE."""
+    without = any(n == "na.rm" and isinstance(w, RVector) and w.data and w.data[0] for n, w in args)
+    return not v.data or without and all(x is None or x != x for x in v.data)
+
+
 def together(name):
     options = OPTIONS[name]
 
@@ -1046,9 +1058,11 @@ def together(name):
         if name != "sum":
             a = mixed(sess, a, values)
         else:
-            for v in values:
-                if not _blank(v):
-                    a = sum_units(sess, "+", a, as_quantity(sess, v)[1])
+            # (what is empty or left out doesn't make a sum a temperature, nor does the 0 that a sum of nothing is)
+            some = [as_quantity(sess, v)[1] for v in values if not _blank(v) and not _nothing(v, args)]
+            a = _like(some[0], tuple(a)) if some else calculated(sess, tuple(a), a)
+            for b in some:
+                a = sum_units(sess, "+", a, b)
         if name == "sum" and since_of(a):
             raise Refused("times since a moment can't be added up")
         into = added if name == "sum" else in_units
@@ -1114,7 +1128,8 @@ def undefined(name):
                 state(sess).names.convertible(a, NONE):
             # (pure numbers: 50 % is 0.5)
             return with_units((yield _base(name, *[(None if n == "..." else n, v if n in options or v is NULL else
-                                                    in_units(sess, v, NONE)) for n, v in args])), NONE)
+                                                    in_units(sess, v, NONE)) for n, v in args])),
+                              calculated(sess, NONE, *[units_of(v) for v in values if has_units(v)]))
         raise Refused("%s() is not defined for values with units%s" % (
             name, ": each number of factors would have units of its own" if name in ("prod", "cumprod") else ""))
     return run
@@ -1155,7 +1170,9 @@ def seq(sess, call, args):
         raise Refused("seq() of values with units needs from or to")
     if not has_units(first):
         first = with_units(*as_quantity(sess, first))
-    a = units_of(first)
+    a = mixed(sess, units_of(first), [given[n] for n in ("from", "to") if n in given])
+    if "by" in given and has_units(given["by"]) and isinstance(units_of(given["by"]), Unsettled):
+        a = Unsettled(a)
     out = []
     for n, v in args:
         if n in ("from", "to"):
@@ -1163,7 +1180,7 @@ def seq(sess, call, args):
         elif n == "by":
             # (a step is a difference: 9 degF is 5 degC)
             moment = since_of(a)
-            v = in_units(sess, v, a if moment is None else duration(sess, moment), difference=True)
+            v = in_units(sess, v, a if moment is None else duration(sess, moment), difference=not isinstance(a, Unsettled))
         out.append((None if n == "..." else n, v))
     return with_units((yield _base("seq", *out)), a)
 
@@ -1234,12 +1251,16 @@ def column(sess, v, digits):
         return shown, ["%s %s" % (t, shown) for t in texts]
 
 
+def _kind(a):
+    return type(a) if isinstance(a, Difference) else tuple
+
+
 def alike(sess, v, first):
     """The numbers of v in the units of first, for one column made of both."""
     from ...adapt import view
     try:
         a, b = units_of(first), units_of(v)
-        if isinstance(a, Difference) != isinstance(b, Difference) or isinstance(a, Unsettled) != isinstance(b, Unsettled):
+        if state(view(sess)).names.temperature(a) and _kind(a) != _kind(b):
             raise Refused("temperatures and differences of temperatures, in %s and %s, are put together" % (write(a), write(b)))
         return in_units(view(sess), v, a)
     except (Refused, _units.UnitError) as e:

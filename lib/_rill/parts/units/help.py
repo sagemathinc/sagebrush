@@ -47,8 +47,8 @@ a degree is a difference. A difference of two temperatures isn't converted
 between scales with different zeros, since it would be read as a temperature,
 and neither is what comes out of a product, a quotient, a power or a root, nor
 -x: calculate in the unit you want. If such a value is a temperature, say so:
-set_units(drop_units(x), K). A number times a temperature is a temperature, and
-so is one with degrees added to it.
+set_units(drop_units(x), K). A number without units times a temperature is one,
+and so is a temperature with degrees added to it.
 
 > set_units(1:3, m/s^2)
 > set_units(set_units(5, `in`), cm)

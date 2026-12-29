@@ -53,7 +53,7 @@ test("what the vignettes of the package print", () => {
 });
 
 test("programs: a pipe, a dose, an energy bill, temperatures, the manual's examples, what is refused", () => {
-  assert.equal(run("r-programs.txt"), 121);
+  assert.equal(run("r-programs.txt"), 124);
 });
 
 test("units to a power however large: the two vectors that repeat a symbol are made only on demand, within the memory there is", () => {
@@ -66,7 +66,7 @@ test("the common cases of units, under UDUNITS-2's names and its symbols", () =>
 });
 
 test("chains of operations over temperatures and differences in K, °C, °F and °R: the exact answer or a refusal, never a temperature moved by a zero that isn't its own", () => {
-  assert.equal(engine(join(DIR, "r_temperatures.py")), "ok: 3000 chains: 463 temperatures and 525 other values right, 1396 refused that have no answer, 616 refused that have one\n");
+  assert.equal(engine(join(DIR, "r_temperatures.py")), "ok: 3000 chains: 340 temperatures and 622 other values right, 1564 refused that have no answer, 474 refused that have one\n");
 });
 
 test("?set_units prints Sagebrush's own help while the package is attached: a text for each function, whose examples run", () => {

@@ -65,7 +65,7 @@ def chain(r):
     lines.append("x <- " + text)
     for _ in range(r.randint(2, 5)):
         what = r.choice(["add", "add", "less", "less", "from", "times", "over", "cancel", "root", "mean", "convert", "convert", "choose",
-                         "sum", "minus"])
+                         "sum", "minus", "ratio", "ratio"])
         x, z, u = value.x, value.zeros, value.unit
         if what in ("add", "less", "from", "mean", "choose", "sum"):
             text, other = fresh(u if r.random() < .6 else r.choice(list(SCALES)))
@@ -94,6 +94,21 @@ def chain(r):
             line, value = "-x" if r.random() < .5 else "-1 * x", Value(-x, u, None if z is None else -z)
         elif what == "cancel":
             line, value = r.choice(CANCEL) % "x", Value(x, u, 0 if z == 0 else None)
+        elif what == "ratio":
+            # (two of x, y and z make a number without units, and that times the third is no temperature)
+            (top, y), (other, w) = fresh(u), fresh(r.choice(list(SCALES)))
+            way = r.randrange(4) if x else 0
+            zeros = 0 if z == y.zeros == w.zeros == 0 else None
+            if not y.x:
+                continue
+            if way == 0:
+                line, value = "x / %s * %s" % (top, other), Value(x / y.x * w.x, w.unit, zeros)
+            elif way == 1:
+                line, value = "%s * (%s / x)" % (other, top), Value(y.x / x * w.x, w.unit, zeros)
+            elif way == 2:
+                line, value = "%s / x * x" % top, Value(y.x, u, 0 if z == y.zeros == 0 else None)
+            else:
+                line, value = "prod(set_units(set_units(x / %s, \"%%\"), 1)) * %s" % (top, other), Value(x / y.x * w.x, w.unit, zeros)
         elif what == "root":
             line, value = "sqrt(x * x)" if r.random() < .5 else "sqrt(mean(x^2))", Value(abs(x), u, 0 if z == 0 else None)
         else:
