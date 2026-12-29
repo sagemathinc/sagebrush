@@ -31,6 +31,8 @@ try {
   ok(!strict([]).includes("memory_search") && !strict(["chats", "gh", "messages"]).includes("memory_brief") && strict([]).includes("memory_archive"), "a strict model isn't offered memory_search or memory_brief (no memory group to allow yet)");
   const c1 = (await client.call("chat.create", { agent: "claude", title: "one" })).result.conversation.id;
   const c2 = (await client.call("chat.create", { agent: "claude", title: "two" })).result.conversation.id;
+  const none = (await H.tools.call(c1, "memory_brief", { name: "nope" })).text;
+  ok(/no brief "nope"\. The person has approved none/.test(none), "a brief that isn't there, and there are none: said", none);
 
   // ---- the tools, as an agent's conversation
   const w = await H.tools.call(c1, "memory_write", { kind: "lesson", description: "The quokka harness needs a warm cache", body: "run warm.sh first", triggers: ["quokka"], checks: [{ kind: "gh-pr", repo: "acme/quokka", number: 7, expect: { state: "MERGED" } }] });
@@ -188,6 +190,9 @@ try {
     const d2 = await redo("Friday", d1), w1 = await find("dingo"), d3 = await redo("Sunday", d2), w2 = await find("dingo"), br = (await H.tools.call(c2, "memory_brief", { name: "dingo" })).text;
     ok(w1.includes(`a newer draft ${d2} waits`) && w2.includes(`a newer draft ${d3} waits`) && !w2.includes(`draft ${d2} waits`) && br.includes(`A newer draft, ${d3},`), "a brief's draft replaced by another draft: search names the one that waits, as memory_brief does", [w1, w2, br]);
     H.memory.change(d3, { approve: true }, by);
+    const notThere = (await H.tools.call(c2, "memory_brief", { name: "dingoes" })).text, ne = (await H.tools.call(c2, "memory_search", { query: " " })).text;
+    ok(/no brief "dingoes"\. The briefs there are: .*"dingo"/.test(notThere), "a brief's name that isn't one: those there are", notThere);
+    ok(ne.startsWith("(No words to look for: the latest notes, not a search.)\nNotes") && !(await find("dingo")).includes("No words"), "a search for nothing: says what it gives", ne.slice(0, 200));
     const w3 = await find("dingo"), b3 = (await H.tools.call(c2, "memory_brief", { name: "dingo" })).text;
     ok(!w3.includes(`[${d1}]`) && w3.includes(`[${d3}]`) && !/waits/.test(w3) && /Sunday/.test(b3), "an agent's new version, approved: only that one is current", [w3, b3]);
     mkdirSync(join(home, "beyond"), { recursive: true }); symlinkSync(join(home, "beyond"), join(home, "work", "way-out"));

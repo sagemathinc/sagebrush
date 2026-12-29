@@ -215,7 +215,7 @@ export function openReader(o: ReaderOptions) {
   const draftAfter = (ok: Note, all = briefsNamed(ok.name!, new Set([ok.scope]))) => { const at = all.findIndex((n) => n.id === ok.id); return all.find((n, i) => n.id !== ok.id && (!n.approved || (!approvedNow(n) && !n.superseded_by)) && (i < at || n.replaces === ok.id)); };
   /** A brief by name, exactly as the person approved it (a newer draft waits; it's said so). Its name as it's shown will
    *  do, if only one is shown so. */
-  function brief(name: string, scopes: Set<string>): R<{ note: Note; text: string }> {
+  function brief(name: string, scopes: Set<string>, viewer?: Viewer): R<{ note: Note; text: string }> {
     const nm = String(name).trim().toLowerCase();
     let all = briefsNamed(nm, scopes);
     if (!all.length) {
@@ -223,7 +223,11 @@ export function openReader(o: ReaderOptions) {
       if (so.length > 1) return { ok: false, why: `more than one brief is shown as "${nm}": memory_index with kind brief lists them, and memory_read reads one by its id` };
       if (so.length) all = briefsNamed(so[0], scopes);
     }
-    if (!all.length) return { ok: false, why: `no brief ${JSON.stringify(nm.slice(0, 40))}` };
+    if (!all.length) {
+      // (those there are, as the standing part lists them)
+      const there = [...new Set(o.all().filter((n) => n.kind === "brief" && n.name && visible(n, scopes) && mayView(n, viewer) && !n.superseded_by && !n.untrusted && approvedNow(n)).map((n) => JSON.stringify(shown(n).name)))];
+      return { ok: false, why: `no brief ${JSON.stringify(nm.slice(0, 40))}. ${there.length ? `The briefs there are: ${there.slice(0, 20).join(", ")}${there.length > 20 ? `, and ${there.length - 20} more (memory_index with kind brief)` : ""}` : "The person has approved none"}` };
+    }
     const ok = all.find(approvedNow);
     if (!ok) return { ok: false, why: `the brief "${nm}" isn't approved by the person (yet); ask them to approve it in Memory` };
     const newer = draftAfter(ok, all), as = shown(ok);

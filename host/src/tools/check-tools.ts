@@ -48,7 +48,7 @@ export function registerCheckTools(t: ToolTable, o: CheckToolsOptions) {
   /** The program, run once for `chat`: what it printed. It leads a group of its own, all of which ends with it. */
   function sagebrush(chat: string, args: string[], cwd: string, ms: number): Promise<Ran> {
     const cmd = o.command();
-    if (!cmd) throw new FsError("the sagebrush program isn't on this host, so this can't be done here (the person installs it: curl -fsSL https://get.sagebrush.space/install.sh | sh)");
+    if (!cmd) throw new FsError("the sagebrush program isn't on this host, so this can't be done here: go on without it, and say so to the person. Installing it is theirs to do, not yours: https://get.sagebrush.space/install.sh");
     if (running.has(chat)) throw new FsError("another build or check of yours is still running: wait for it");
     if (running.size >= L.atOnce) throw new FsError(`${running.size} builds and checks are running on this host now: try again in a while`);
     return new Promise((done, fail) => {
