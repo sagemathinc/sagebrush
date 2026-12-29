@@ -18,7 +18,9 @@
 //     for this host and that identity, both of one account, at most voucherTtlMs ago. No new right: a device could add another before
 //     (device.add); this one needn't be connected at the same time. A voucher counts only while its signer is known here.
 //   - Refusing identities (device.refuse): a paired browser says which ones the account has removed. They're gone here,
-//     and refused, also with a voucher. device.remove refuses the removed browser's identity too, except to forget the
+//     and refused, also with a voucher. So does what they let in go, at any remove (letInBy), but for those that the call
+//     says are the account's, and the one that calls. device.remove takes only the one named, and answers with the ones it
+//     let in that are still here. device.remove refuses the removed browser's identity too, except to forget the
 //     host itself (`forget`). Only the host's own one-time code lets a refused identity in again.
 //   - Leaving (device.leave): a browser that is signed out says so itself. It has no way in from then on, and stays in the
 //     list, as signed out, until it's removed: what it had signed is still the person's (peers/peers.ts), and a removal
@@ -183,12 +185,37 @@ export class Sessions {
   private commit(devices: Map<string, Device>, removed: Set<string>, left = this.left, refused: string[] = []) {
     const ids = new Set([...new Set([...this.refused, ...refused])].filter((k) => removed.has(k)).slice(-DEFAULTS.maxRefusals));
     const signed = new Set(this.signed); for (const d of devices.values()) if (d.signer) signed.add(d.signer);
+    ({ devices, left } = this.traced(devices, left));
     const f = { devices: [...devices.values()].map((d) => ({ ...d })), removed: [...[...removed].filter((k) => !ids.has(k)).slice(-DEFAULTS.maxRemembered), ...ids], refused: [...ids], left: [...left.values()].slice(-DEFAULTS.maxRemembered), signed: [...signed].slice(-DEFAULTS.maxRemembered) };
     writeState(this.o.path, SESSIONS, f);
     this.f = f; this.devices = devices; this.removed = new Set(f.removed); this.refused = ids; this.left = new Map(f.left.map((d) => [d.key, d])); this.signed = f.signed;
     for (const d of f.devices) this.saved.set(d.key, d.lastUsed);
   }
   private save() { this.commit(this.devices, this.removed); }
+  /** Each one that a device let in before that device said its identity, with that identity: it stays what tells who let it
+   *  in once the other is gone. */
+  private traced(devices: Map<string, Device>, left: Map<string, Left>) {
+    const loose = (d: Device) => d.addedBy !== undefined && d.letInBy === undefined;
+    if (![...devices.values(), ...left.values()].some(loose)) return { devices, left };
+    const by = new Map<string, string>();
+    for (const d of [...this.devices.values(), ...this.left.values(), ...devices.values(), ...left.values()]) if (d.identity) for (const k of [...(d.was ?? []), d.key]) by.set(fingerprint(k), d.identity);
+    const said = <T extends Device>(l: Map<string, T>) => new Map([...l].map(([k, d]) => { const id = loose(d) ? by.get(d.addedBy!) : undefined; return [k, id && id !== d.identity ? { ...d, letInBy: id } : d]; }));
+    return { devices: said(devices), left: said(left) };
+  }
+  /** The devices, here or left, that these let in, and those that they did in turn; none that `stays`, nor what only such a
+   *  one let in. */
+  private letInFrom(gone: Device[], identities: Iterable<string>, stays: (d: Device) => boolean = () => false): Device[] {
+    const ids = new Set(identities), codes = new Set<string>(), out: Device[] = [];
+    const add = (d: Device) => { if (d.identity) ids.add(d.identity); for (const k of [...(d.was ?? []), d.key]) codes.add(fingerprint(k)); };
+    for (const d of gone) add(d);
+    let rest = [...this.devices.values(), ...this.left.values()].filter((d) => !gone.includes(d) && !stays(d));
+    for (;;) {
+      const next = rest.filter((d) => (d.letInBy !== undefined && ids.has(d.letInBy)) || (d.addedBy !== undefined && codes.has(d.addedBy)));
+      if (!next.length) return out;
+      out.push(...next); next.forEach(add);
+      rest = rest.filter((d) => !next.includes(d));
+    }
+  }
   private emit(e: SessionEvent) { try { this.o.onChange?.(e); } catch {} }
   private idle(d: Device) { return this.now() - d.lastUsed > this.o.deviceIdleMs; }
   private touch(d: Device) {
@@ -443,16 +470,26 @@ export class Sessions {
     return was;
   }
 
-  /** The account has removed these browsers: refused from now on, and gone if they're known here. How many were. */
-  refuse(by: string, identities: string[]): number {
+  /** The ones still here, or left, that this one let in, at any remove: by its channel key, or one it had. */
+  letIn(key: string): Device[] {
+    const d = this.devices.get(key) ?? this.left.get(key) ?? this.hadBy(key);
+    return d ? this.letInFrom([d], []) : [];
+  }
+
+  /** The account has removed these browsers: refused from now on, and gone if they're known here (`removed`: how many were).
+   *  With them goes what they let in, at any remove (`also`), but for the one that asks, and the account's browsers now
+   *  (`account`, by their identities) with what those let in. One that went so isn't refused by its identity: another
+   *  browser of the account can let it in again. */
+  refuse(by: string, identities: string[], account: string[] = []): { removed: number; also: Device[] } {
     this.mustBe(by);
-    if (!identities.every((k) => KEY_RE.test(k))) throw new DeviceError("identities: browsers' keys, 32 bytes in base64url");
+    if (![...identities, ...account].every((k) => KEY_RE.test(k))) throw new DeviceError("identities, account: browsers' keys, 32 bytes in base64url");
     const all = new Set(identities);
     if (all.has(this.devices.get(by)!.identity ?? "")) throw new DeviceError("a browser can't refuse itself");
     const gone = [...this.devices.values(), ...this.left.values()].filter((d) => d.identity && all.has(d.identity)), fresh = [...all].filter((k) => !this.removed.has(k));
+    const its = new Set(account.filter((k) => !all.has(k))), also = this.letInFrom(gone, all, (d) => d.key === by || (!!d.identity && its.has(d.identity)));
     // (said at every connection: written only when it says something new)
-    if (gone.length || fresh.length) this.drop(gone, fresh);
-    return gone.length;
+    if (gone.length || also.length || fresh.length) this.drop([...gone, ...also], fresh);
+    return { removed: gone.length, also };
   }
 
   list(): { devices: (Device & { fingerprint: string })[]; left: (Left & { fingerprint: string })[]; waiting: { key: string; fingerprint: string; name: string; kind: ClientKind; expires: number }[] } {

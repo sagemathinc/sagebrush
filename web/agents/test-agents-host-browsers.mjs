@@ -70,8 +70,16 @@ try {
     const its = twins.find((t) => t.addedBy);
     await P.ev(`([...${D}.querySelectorAll(".hp-b button")].find((b) => b.getAttribute("aria-label").includes("${its.fingerprint}")).click(), true)`);
     ok(asked.at(-1)?.includes(`code ${its.fingerprint},`), "HB-twins-asked: …and the question names the one meant", asked.at(-1));
-    for (const t of twins) H.transport.sessions.removeHere(t.key);
-    await n(4); asked.length = 0;
+    // (the one that let it in: whom it let in, and that it stays, is said before the press, and after)
+    const first = twins.find((t) => !t.addedBy), pressIt = () => P.ev(`([...${D}.querySelectorAll(".hp-b button")].find((b) => b.getAttribute("aria-label").includes("${first.fingerprint}")).click(), true)`), stays = `It let in Twin browser (${its.fingerprint}): that one stays paired until you remove it too.`;
+    ok(!asked.at(-1)?.includes("let in"), "HB-let-in-none: one that let in nobody: nothing said of it", asked.at(-1));
+    await pressIt();
+    ok(asked.at(-1)?.endsWith(` Agents' work goes on. ${stays}`) && devs().some((d) => d.key === first.key), "HB-let-in: whom a browser let in is said before it's removed", asked.at(-1));
+    yes = true; await pressIt(); await n(5);
+    ok((await note()) === `Removed Twin browser. ${stays}` && devs().some((d) => d.key === its.key) && !devs().some((d) => d.key === first.key), "HB-let-in-stays: …and after, and that one is still there", await note());
+    await shot("letin");
+    H.transport.sessions.removeHere(its.key);
+    await n(4); asked.length = 0; calls.length = 0;
   }
 
   // ---- asked first

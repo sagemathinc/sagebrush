@@ -152,6 +152,9 @@ local (on a shared computer every agent and every user is local).
   browsers and the app can vouch or be vouched for.
 - **Browsers removed from the account** are said by the remaining ones (`device.refuse`) and refused from then on, also
   with a voucher; `device.remove` does the same for that browser, unless the host itself is being forgotten (`forget`).
+  What such a browser let in here goes with it, at any remove, but for the account's other browsers, which the caller
+  names (`account`), and the caller itself; another of the account's browsers can vouch for one that went so.
+  `device.remove` takes only the one named, and says what it had let in; so does `browsers remove`.
   A new link from the host lets one in again.
 - **Older hosts and pages:** a host from before this reads past `identity` and has no `device.refuse` (unknown method);
   one that takes it says `identities: 1` in `hello`'s answer or refusal. An older page never says it and works as before.

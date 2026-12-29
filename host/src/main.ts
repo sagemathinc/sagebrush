@@ -57,6 +57,7 @@ import { PROGRAMS, systemText } from "./system-text.ts";
 import { startToolEndpoint } from "./tools/endpoint.ts";
 import { ToolTable } from "./tools/table.ts";
 import type { DirectMode } from "./link/direct-offer.ts";
+import { fingerprint } from "./sessions.ts";
 import { startTransport } from "./transport.ts";
 import { loadKeys } from "./link/keys.ts";
 import { pairingUrl } from "./link/pair-link.ts";
@@ -565,8 +566,9 @@ export function startHost(o: HostOptions) {
           if (!transport) return { ok: false, error: "the host isn't up yet" };
           const l = transport.sessions.list(), it = [...l.devices, ...l.left].find((x) => x.fingerprint === code);
           if (!it) return { ok: false, error: `no browser paired with this host has the code ${code}` };
+          const its = transport.sessions.letIn(it.key);
           transport.sessions.removeHere(it.key);
-          return { ok: true };
+          return { ok: true, letIn: its.map((x) => ({ code: fingerprint(x.key), name: x.name, kind: x.kind })) };
         },
         onStatus: (s) => transport?.notify("host.status", s), beforeRestart: () => { global.stop(); drive?.close(); terms?.stop(); ks.stopAll("the host is restarting"); checks?.stop(); jobs?.stop(); peers.stop(); transport?.stop(); try { sensors?.stop(); } catch {} try { watches?.stop(); } catch {} ch.stopAll(); endpoint.stop(); } });
       verbs.register({ name: "host.status", params: () => ({}), handler: () => admin!.status() });

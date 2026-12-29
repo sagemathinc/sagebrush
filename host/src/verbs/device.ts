@@ -20,12 +20,17 @@
 //   ping {}                                    -> {beat}: the connection is alive, and the host's time
 //   device.add {key, name?, kind?}             -> {state: "waiting", fingerprint, expires}   (step 1: nothing added)
 //   device.add {key, confirm: <fingerprint>}   -> {state: "added", device}                   (step 2: the person's yes)
-//   device.remove {key, forget?}               -> {removed}: the key refused from then on, its connections ended, and what runs here for
+//   device.remove {key, forget?}               -> {removed, letIn?: [{key, fingerprint, name, kind}]}: the key refused from then on, its connections ended, and what runs here for
 //                                                 it alone (its notebooks); agents' work goes on. The other devices are told (device.removed).
 //                                                 Its identity is refused too, unless `forget`: the person forgets this host, not that browser
-//   device.refuse {identities}                 -> {removed: how many were known}: browsers the account has removed
+//                                                 (letIn: what it let in here, at any remove, which stays till it's removed too)
+//   device.refuse {identities, account?}       -> {removed: how many were known, also: [{key, fingerprint, name, kind}]}: browsers the
+//                                                 account has removed. What they let in here goes with them, at any remove (also), but
+//                                                 for the caller and the account's browsers now (account: their identities). A host from
+//                                                 before this answers without `also`: it lets those stay
 //   device.leave {}                            -> {}: the caller is signed out: its key is refused from then on, and it stays in the list
 //   device.list {}                             -> {devices: [...with fingerprint, lastUsed, current], left: [...and since when], waiting: [...], ends: true}
+//       (letIn, of each: the fingerprints of those it let in, at any remove, that are still here: said before it's removed)
 //       (left: with no way in any more, signed out or let go as idle; device.remove takes one from there too)
 //       (ends: removing a device ends what runs here for it alone, which a host before this didn't do)
 import type { Beats } from "../beat.ts";
@@ -45,10 +50,15 @@ const by = (ctx: CallContext) => {
   if (!ctx.conn?.paired) throw new VerbError(ERR.NOT_ALLOWED, "hello first");
   return ctx.conn.key;
 };
+/** A device as an answer names it. */
+const shownAs = (x: { key: string; name: string; kind: ClientKind }) => ({ key: x.key, fingerprint: fingerprint(x.key), name: x.name, kind: x.kind });
 const asVerbError = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof DeviceError) throw new VerbError(ERR.NOT_ALLOWED, e.message); throw e; } };
 
 /** The paired devices, the caller's own marked, and those with no way in any more. */
-export const devicesFor = (sessions: Sessions, ctx: CallContext) => { const me = by(ctx), l = sessions.list(); return { devices: l.devices.map((x) => ({ ...x, current: x.key === me })), left: l.left }; };
+export const devicesFor = (sessions: Sessions, ctx: CallContext) => {
+  const me = by(ctx), l = sessions.list(), withIts = <T extends { key: string }>(x: T) => { const its = sessions.letIn(x.key).map((d) => fingerprint(d.key)); return its.length ? { ...x, letIn: its } : x; };
+  return { devices: l.devices.map((x) => ({ ...withIts(x), current: x.key === me })), left: l.left.map(withIts) };
+};
 
 export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host: { id: string; name: string }; beats: Beats; /** the port it listens on for this device, and the pages it takes there */ loopback?: () => { port: number; takes(page: string): boolean } | null; /** it takes direct connections, and how */ direct?: DirectMode; /** whose key it is, by what this host knows: another host's that works with this one, a device's, or both */ whose: (key: string) => "host" | "device" | "both" }) {
   t.register({
@@ -113,16 +123,20 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; host:
       if (o.forget !== undefined && typeof o.forget !== "boolean") throw new VerbError(ERR.BAD_PARAMS, "forget: true or false");
       return { key: str(o, "key", { max: 64 }), forget: o.forget === true };
     },
-    handler: (p, ctx) => asVerbError(() => ({ removed: d.sessions.remove(by(ctx), p.key, { forget: p.forget }) })),
+    handler: (p, ctx) => asVerbError(() => {
+      const me = by(ctx), its = p.forget ? [] : d.sessions.letIn(p.key).filter((x) => x.key !== me && x.key !== p.key);
+      return { removed: d.sessions.remove(me, p.key, { forget: p.forget }), ...(its.length ? { letIn: its.map(shownAs) } : {}) };
+    }),
   });
   t.register({
     name: "device.refuse",
     params: (raw) => {
-      const l = obj(raw).identities;
+      const o = obj(raw), l = o.identities, a = o.account ?? [];
       if (!Array.isArray(l) || l.length > DEFAULTS.maxRefused || !l.every(isKey)) throw new VerbError(ERR.BAD_PARAMS, `identities: at most ${DEFAULTS.maxRefused} browsers' keys`);
-      return { identities: l };
+      if (!Array.isArray(a) || a.length > DEFAULTS.maxRefused || !a.every(isKey)) throw new VerbError(ERR.BAD_PARAMS, `account: at most ${DEFAULTS.maxRefused} browsers' keys`);
+      return { identities: l, account: a };
     },
-    handler: (p, ctx) => asVerbError(() => ({ removed: d.sessions.refuse(by(ctx), p.identities) })),
+    handler: (p, ctx) => asVerbError(() => { const r = d.sessions.refuse(by(ctx), p.identities, p.account); return { removed: r.removed, also: r.also.map(shownAs) }; }),
   });
   t.register({
     name: "device.leave",

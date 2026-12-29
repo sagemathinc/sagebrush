@@ -116,6 +116,14 @@ const cli = async (...args) => { const p = Bun.spawn([process.execPath, new URL(
   ok((await again(L.device)).reply?.error?.data?.reason === "removed" && !/Safari/.test((await cli()).out), "…it isn't let in again, nor listed");
   for (const d of H.transport.sessions.list().devices) await cli("remove", d.fingerprint);
   ok(/^No browser is paired with this host/.test((await cli()).out), "the last one removed: it says none is paired, and how to pair one");
+  // (one that let in others: they stay, and it says so, with the command for them)
+  {
+    const S = H.transport.sessions, W = await pair("a wall screen"), k = keyOf(W.device), its = [1, 2].map((i) => { const x = keyOf(newDevice()); S.requestAdd(k, x, { name: `let in ${i}`, kind: "cli" }); S.confirmAdd(k, x, S.list().waiting.find((w) => w.key === x).fingerprint); return x; }), codeOf = (x) => S.list().devices.find((d) => d.key === x)?.fingerprint;
+    const [c0, c1, c2] = [k, ...its].map(codeOf), r = await cli("remove", c0);
+    ok(r.code === 0 && /Let in by it, and still paired:/.test(r.out) && r.out.includes(`${c1}  let in 1`) && r.out.includes(`${c2}  let in 2`) && r.out.includes(`remove ${c1} ${c2}`) && its.every((x) => S.allowed(x)), "browsers remove: what that one let in is named, with the command that removes it too", r);
+    const r2 = await cli("remove", c1, c2);
+    ok(r2.code === 0 && !/still paired/.test(r2.out) && !its.some((x) => S.allowed(x)), "…and that command removes them", r2);
+  }
   const raw = await adminCall(dir, "remove", { code: "x" });
   ok(raw?.ok === false, "the endpoint refuses what isn't a code it has", raw);
   H.stop();
