@@ -383,13 +383,15 @@ try {
   // ---- the host dead in the middle of a reply (its log as it was then, as kill -9 or a power cut leaves it), and back
   const last = `[...document.querySelectorAll("#log .turn")].at(-1)`, retry = `${last}?.querySelector("button[data-retry]")`, CUT = "The host stopped while this ran, so the reply was cut off.";
   const upTo = await ev(`document.querySelectorAll("#log .turn").length`);
-  // (held at its first words, so that it isn't over before the host stops, however slow the machine)
-  const HOLD = process.env.STUB_HOLD = join(home, "hold"); writeFileSync(HOLD, "cut off");
-  await say("slow cut off");
+  // (held before its first word, till the host has stopped, however slow the machine; and stopped once the agent has the message)
+  const words = "do:gate-cut cut off", got = () => existsSync(join(home, "stub.log.told")) && readFileSync(join(home, "stub.log.told"), "utf8").includes(words);
+  await say(words);
   await until(`!document.querySelector("#stop").hidden && /Working/.test(${last}.innerText)`);
+  for (let i = 0; i < 400 && !got(); i++) await sleep(50);
+  await sleep(200);
   const folder = H.chats.get(id).dir, then = join(home, "as-it-was");
   cpSync(folder, then, { recursive: true });
-  H.stop(); rmSync(HOLD);
+  H.stop(); writeFileSync(join(home, "gate-cut"), "");
   rmSync(folder, { recursive: true }); cpSync(then, folder, { recursive: true });
   await until(`!document.querySelector("#threads .thost .conn.on")`);
   H = startHost({ ...hostOpts, port: hostPort });
@@ -400,7 +402,7 @@ try {
   await box(); await send("Input.insertText", { text: "still typing" });
   const [x, y] = await ev(`(() => { const b = ${retry}; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   for (const clickCount of [1, 2]) for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount });
-  ok("HC-retry", await seen(`${turns(upTo + 2)} && /slow cut off/.test(${last}.innerText) && !document.querySelector("#log button[data-retry]")`, 15000) && (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === "slow cut off").length === 2, "Retry sends that message again, once for a double press, and it's answered", await ev(log));
+  ok("HC-retry", await seen(`${turns(upTo + 2)} && /gate-cut cut off/.test(${last}.innerText) && !document.querySelector("#log button[data-retry]")`, 15000) && (H.chats.get(id)?.after(0, 1e6) ?? []).filter((e) => e.method === "chat.message" && e.params.text === words).length === 2, "Retry sends that message again, once for a double press, and it's answered", await ev(log));
   ok("HC-retry-box", await ev(`/still typing/.test(${text("#editor")})`), "…what's being written stays in the box", await ev(text("#editor")));
   await box(); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 }); await send("Input.insertText", { text: "" });
 
