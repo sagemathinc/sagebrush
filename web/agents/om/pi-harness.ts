@@ -19,7 +19,9 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn, type ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { withoutTime } from "../../workspace/person-time";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
+import { newestPictures, toolPictures, withPictures, type Pic } from "./pictures";
 import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
@@ -192,11 +194,13 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   /** how much it thinks, a level of its own (core-backends.ts levelsOf) */
   think?: string | null;
   /** the chat's name, for OpenRouter to keep it with one provider */
-  chat?: string }): PiSpec {
+  chat?: string;
+  /** it takes pictures */
+  sees?: boolean }): PiSpec {
   const base = o.base.replace(/\/+$/, ""), isOR = o.openrouter ?? base === OR;
   const model: Model<"openai-completions"> = {
     id: o.model, name: o.name ?? o.model, api: "openai-completions", provider: isOR ? "openrouter" : "endpoint", baseUrl: base,
-    reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: o.context ?? o.caps?.window ?? 131072, maxTokens: 4096,
+    reasoning: false, input: o.sees ? ["text", "image"] : ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: o.context ?? o.caps?.window ?? 131072, maxTokens: 4096,
     compat: { maxTokensField: "max_tokens", supportsStore: false, supportsDeveloperRole: false, supportsStrictMode: false },
   } as Model<"openai-completions">;
   const api = openAICompletionsApi();
@@ -249,7 +253,11 @@ export function textToolCall(text: string, names: Set<string>): { name: string; 
   return null;
 }
 
-export type PiRunOpts = RunOpts & {
+export type PiRunOpts = Omit<RunOpts, "steer"> & {
+  /** the pictures of the person's message (none for a model that can't see) */
+  pictures?: Pic[];
+  /** what the person added since the last step, each with its pictures */
+  steer?: () => Added[] | Promise<Added[]>;
   /** each piece of the model's text as it streams (the chat's message), by the model turn it is in */
   onText?: (turn: number, delta: string) => void;
   /** each piece of what the model thinks, as it streams (where it lets it be seen) */
@@ -271,6 +279,8 @@ export type PiRunOpts = RunOpts & {
    *  provider says it */
   onUse?: (u: { input_tokens: number; output_tokens: number; cache_read_tokens?: number; cache_write_tokens?: number; thinking_tokens?: number; cost_usd?: number }) => void;
 };
+/** The person's words sent while a turn runs, and the pictures they show. */
+export type Added = { text: string; pictures?: Pic[] };
 /** How many identical calls in a row pause a run with no step cap (William, Dec 20: one cheap guard, never a silent end). */
 export const REPEAT_PAUSE = 5;
 /** A run's Pi transcript (the system message aside): what the next turn of the same chat is given as `session`. */
@@ -309,7 +319,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       }
       const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e): ToolOut => ({ text: errText(e), isError: true }));
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
-      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
+      const seen = r.images?.length && spec.model.input.includes("image") ? toolPictures(r.images, typeof params?.path === "string" ? params.path : undefined, r.kept) : [];
+      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }, ...seen], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
     },
   }));
   const msgOf = (role: "user" | "assistant", text: string): AgentMessage => role === "user" ? { role: "user", content: text, timestamp: Date.now() } as AgentMessage
@@ -322,7 +333,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     streamFn: spec.stream({ maxTokens: o.maxTokens, temperature: o.temperature }),
     toolExecution: "sequential",
     identity: null as any,
-    finishTurn: ({ message, toolResults }) => {
+    transformContext: ((fit) => async (m: AgentMessage[]) => fit(m))(newestPictures()),
+    finishTurn: async ({ message, toolResults }) => {
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       // (an empty reply: asked again once, with a nudge; a second one ends the run without an answer)
       const empty = !toolResults.length && !message.content.some((c) => c.type === "toolCall") && !textOf(message);
@@ -348,7 +360,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       // (the step cap: as our harness, a model turn is a step; one turn before it, the same note ours gives)
       if (calls >= o.maxSteps) return { action: "end" };
       if (toolResults.length && calls === o.maxSteps - 1) agent.steer({ role: "user", content: ONE_LEFT, timestamp: Date.now() });
-      for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: STEER + t, timestamp: Date.now() });
+      for (const t of (await o.steer?.()) ?? []) agent.steer({ role: "user", content: t.pictures?.length ? withPictures(STEER + t.text, t.pictures) : STEER + t.text, timestamp: Date.now() } as AgentMessage);
       return undefined;
     },
   });
@@ -424,7 +436,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
     }
   });
   // (stopped before it began, while its folder was looked at or its model loaded: nothing sent)
-  if (!o.signal.aborted) try { await agent.prompt(prompt); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
+  if (!o.signal.aborted) try { await (o.pictures?.length ? agent.prompt({ role: "user", content: withPictures(prompt, o.pictures), timestamp: Date.now() } as AgentMessage) : agent.prompt(prompt)); } catch (e) { errors.push(errText(e)); stop = o.signal.aborted ? "aborted" : "error"; }
   finally { o.signal.removeEventListener("abort", onAbort); }
   // (the calls it wrote as text: their rows done before the turn is; one that hasn't answered TEXT_RUN_MS after the model
   //  has says so, and holds up neither the turn nor what waits for its end)
@@ -457,10 +469,12 @@ export const withoutThought = (s: AgentMessage[]): AgentMessage[] => s.map((m) =
 const NOT_A_START = new Set([EMPTY_NUDGE, TEXT_CALL_NUDGE, ONE_LEFT]);
 /** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
 const STEER = "The person adds, while you work: ";
+/** Whether a message is where an exchange starts: the person's, no steer and no nudge of ours. */
+export const startsExchange = (m: AgentMessage) => { const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); };
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
   while (JSON.stringify(out).length > chars) {
-    const next = out.findIndex((m, i) => { if (i === 0) return false; const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); });
+    const next = out.findIndex((m, i) => i > 0 && startsExchange(m));
     if (next <= 0) return [];
     out = out.slice(next);
   }
@@ -490,9 +504,10 @@ export const SUMMARY_END = "\n\n---\n(That was the other chat. This chat starts 
  *  over `budget` characters, older turns shortened, then left out, oldest first. `current`: the index of the person's
  *  latest message (default: the last user message that isn't a tool result). The system prompt and the current request
  *  (that message, or its part from NEW_MESSAGE on) are never cut: a request is over its budget only if those two alone
- *  are. */
+ *  are. The person's local time is kept in the newest message that has it: an older one's is room for the chat. */
 export function fitMsgs(msgs: Msg[], keep = Infinity, budget = Infinity, current?: number): Msg[] {
-  const out = msgs.map((m) => ({ ...m }));
+  const mine = msgs.map((m) => m.role === "user" && !/^Result of /.test(m.content) && withoutTime(m.content) !== m.content), last = mine.lastIndexOf(true);
+  const out = msgs.map((m, i) => ({ ...m, ...(mine[i] && i !== last ? { content: withoutTime(m.content) } : {}) }));
   const results = out.map((m, i) => (m.role === "user" && /^Result of /m.test(m.content) ? i : -1)).filter((i) => i >= 0);
   for (const i of results.slice(0, Math.max(0, results.length - keep))) {
     if (i === current) continue;

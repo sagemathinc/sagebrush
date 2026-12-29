@@ -199,6 +199,8 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   }
   ok((await json(await p("GET"))).may === true && (await json(await p("GET", on, as(CAROL)))).may === false && (await json(await p("GET", on, as(null)))).may === false, "GET: true for a listed account, false for another and signed out");
   ok(calls.length === 0 && !("token" in (await json(await p("GET")))), "  ...and it makes no token");
+  const whole = async (...a) => JSON.stringify(await json(await p("GET", ...a)));
+  ok((await whole(on, as(CAROL))) === '{"may":false,"invitation":true}' && (await whole(on, as(null))) === '{"may":false}' && (await whole({ ...on, RELAY_ACCOUNTS: "" }, as(CAROL))) === '{"may":false}' && (await whole({}, as(CAROL))) === '{"may":false}' && (await whole(on, as(ALICE))) === '{"may":true}', "  ...a no for want of an invitation says so: only to somebody signed in, and never where nobody is listed or there is no relay", await whole(on, as(CAROL)));
   let t = await json(await p("POST"));
   ok(t.relay === WSS + "/" && t.expires === NOW + TTL_S && relayAccepts(t.token, KEY, NOW * 1000, "relay.example.com") === ALICE && relayAccepts(t.token, KEY, NOW * 1000, "other.example.com") === null && relayAccepts(t.token, KEY, NOW * 1000) === null && calls.join() === "relay:" + ALICE, "POST, a listed account: a token that this relay accepts and no other, its address, and one count against the limit", t);
   ok((await p("POST", on, as(CAROL))).status === 403 && (await p("POST", on, as(null))).status === 401, "POST: 403 for an account not listed, 401 signed out");
@@ -221,6 +223,7 @@ ok(t.token === body.token && relayAccepts(t.token, KEY, NOW * 1000) === ALICE &&
   const saw = [];
   ok((await json(await p("GET", plan([ALICE], saw)))).may === true && (await json(await p("GET", plan([BOB])))).may === false && (await json(await p("GET", plan([ALICE]), as(null)))).may === false, "plan, GET: true with a plan, false without and signed out");
   ok(saw.length === 1 && saw[0].join() === `${ALICE},${NOW}`, "  ...asked once, of this account, now", saw);
+  ok((await whole(plan([BOB]), as(ALICE))) === '{"may":false}', "  ...and a no by that rule says nothing of an invitation");
   t = await json(await p("POST", plan([ALICE])));
   ok(relayAccepts(t.token, KEY, NOW * 1000, "relay.example.com") === ALICE && (await p("POST", plan([BOB]))).status === 403 && (await p("POST", plan([ALICE]), as(null))).status === 401, "plan, POST: a token with a plan, 403 without, 401 signed out");
   for (const [what, e] of [["fails", plan("down")], ["has no row", plan("none")], ["isn't bound", { ...on, RELAY_ACCOUNTS: "plan" }]]) ok((await p("GET", e)).status === 503 && (await p("POST", e)).status === 503, `plan, and the database ${what}: 503, never a yes or a no`);

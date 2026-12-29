@@ -65,6 +65,8 @@
 //                                        has the disk, and didn't let go of it in time), "failed"; or "earlier": it's gone
 //                                        from the disk in use, and this browser keeps an earlier one that wasn't looked at,
 //                                        and may have it still: taking out all of Linux takes that too
+//     lasts      { on }                  said as Linux is there: whether what is made in it is kept in this browser (off: it goes
+//                                        with the page; on again once that Linux is ended)
 //     left       { ok }                  Linux isn't here any more, and all it had is on the disk (ok), or it is, and goes on:
 //                                        its disk couldn't be written
 //     dressed    { }                     the look was taken (only ever said in answer to one: an older page sends none)
@@ -706,6 +708,19 @@ const LOOK = `cd ~ && find . \\( -path ./.cache/codex-dl -o -path './.local/shar
 const unused = async (vm) => { const r = await soon(vm.exec("bash", ["-c", LOOK])).catch(() => null); return r?.exitCode === 0 && !r.stdout.trim() && !r.stderr.trim(); };
 /** An earlier disk of this phone's was passed over as this Linux was made: said in the terminal. */
 let passedOver = false;
+/** What the SDK says of Linux's disk. Where the browser doesn't let it open or write that one, Linux starts all the same, on an
+ *  empty disk in memory, and sync() says true: only "persistent" here tells. */
+const itsDisk = (vm) => vm.disks.find((d) => d.index === 0);
+const isKept = (vm) => itsDisk(vm)?.persistent === true;
+const OTHER_VERSION = "Your saved Linux disk is from another version of this page.";
+const notOpen = (vm) => new Error(/saved data disk is/.test(itsDisk(vm)?.notice) ? OTHER_VERSION : LOST_DISK);
+/** This tab's Linux runs on a disk in memory, for the browser keeps none and had none: said in the terminal, and to the page, which
+ *  says it in each chat (lasts); which conversation a chat has there is known in this tab only (loose), as it goes
+ *  with it. What is stored of a chat
+ *  is of another disk: neither read nor changed meanwhile. */
+let unkept = false;
+const UNKEPT = "This browser gives Linux no room to keep its files (its storage is full, or closed to this page): what is made in it, sign-ins too, is gone once this page is closed or loaded again.";
+const loose = new Map();
 /** Whether it is known here that this account's disk was used: marked as an agent is signed in, or as the disk was looked at (a chat
  *  cleared later leaves the mark), or an agent has begun a conversation. */
 const USED_KEY = (name) => `lf-used-${name}`;
@@ -801,6 +816,7 @@ function startLinux() {
     status("Starting Linux…", 0.08, "starting Linux");
     navigator.storage?.persist?.().catch(() => {});
     let vm;
+    unkept = false;
     const asked = mib;
     try {
       const start = (backend) => intoTime(withRelaySocket(() => uk.createKernel({
@@ -809,19 +825,27 @@ function startLinux() {
         net: { kind: "net", backend: { kind: "wisp", servers: [NOWHERE] } },
       })));
       const place = await inTime(diskPlace(uk, disk), QUICK_MS, "This browser's private storage, where Linux's disk is, doesn't answer. Reload this page, or start the browser anew.");
+      const end = async () => { const was = vm; vm = null; await soon(was.stop()).catch(() => { unended = true; throw new Error(STUCK); }); };
       let files = place === "opfs";
       if (place === "look") {
         vm = await start("idb");
-        files = await unused(vm);
-        if (files) { await soon(vm.stop()).catch(() => { unended = true; throw new Error(STUCK); }); vm = null; }
-        else markUsed(disk);
+        // (not the disk itself, but an empty one in memory: nothing is known of it, and nothing is marked)
+        files = isKept(vm) && await unused(vm);
+        if (files) await end();
+        else if (isKept(vm)) markUsed(disk);
       }
-      // (the file storage answers here, and yet a worker isn't let use it: as where there is none)
-      if (files) vm = await start("opfs").catch((e) => { if (!/OpfsUnavailable/.test(`${e?.name} ${e?.message}`)) throw e; if (madeInFiles(disk)) throw new Error(LOST_DISK); return null; });
-      if (files && vm) { madeThere(disk); passedOver = place === "look"; }
+      if (files) {
+        vm = await start("opfs");
+        if (isKept(vm)) { madeThere(disk); passedOver = place === "look"; }
+        else { const e = notOpen(vm); await end(); if (madeInFiles(disk)) throw e; }
+      }
       vm ??= await start("idb");
+      unkept = !isKept(vm);
+      // (there is one, and it isn't open: nobody goes on without it. No answer to whether there is counts as yes)
+      if (unkept && await soon(uk.dataDiskInfo({ name: disk, backend: "idb" })).then((d) => d.complete, () => true)) { const e = notOpen(vm); unkept = false; await end(); throw e; }
+      loose.clear();
     } catch (err) {
-      if (/DataDiskFormatError|saved data disk is/.test(`${err?.name} ${err?.message}`)) throw new Error("Your saved Linux disk is from another version of this page.");
+      if (/DataDiskFormatError|saved data disk is/.test(`${err?.name} ${err?.message}`)) throw new Error(OTHER_VERSION);
       throw err;
     }
     machine = vm;
@@ -832,6 +856,7 @@ function startLinux() {
     mark("boot");
     // (less than asked for where the browser wouldn't give that: the SDK tries smaller ones)
     post({ memory: { sizes: SIZES, asked, runs: vm.memoryMiB } });
+    post({ lasts: { on: !unkept } });
     const save = () => { if (machine === vm) void vm.sync({ timeout: 10000 }).catch(() => {}); };
     setInterval(save, 15000);
     addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });
@@ -843,8 +868,9 @@ function startLinux() {
     await mountCloud(vm);
     if (passedOver) xt.write("Files from this phone's earlier Linux are kept; this one is new.\r\n\r\n");
     passedOver = false;
+    if (unkept) xt.write(`${UNKEPT.replace(/(.{1,72})(?: |$)/g, "$1\r\n")}\r\n`);
     await terminal(vm, "exec bash -l", {});
-    status(`Linux is running (in ${T.boot} s).`, null, "Linux running");
+    status(`Linux is running (in ${T.boot} s).${unkept ? ` ${UNKEPT}` : ""}`, null, "Linux running");
     return vm;
   })().catch(async (e) => {
     // (what failed came after Linux was there: that one is ended, so that Retry starts anew)
@@ -917,6 +943,8 @@ async function endMachine() {
   $("term").replaceChildren();
   ready.clear(); procs.clear(); live.clear(); codexProcs.clear();
   signing = broken = null;
+  // (nothing is there any more that would go with the page)
+  if (unkept) post({ lasts: { on: true } });
   letDiskGo();
 }
 const stopAll = () => { for (const t of [...turns.values()]) handles.get(t.id)?.interrupt(); };
@@ -1143,7 +1171,7 @@ function ensureAgent(id, t) {
       if (!signing) { signing = { id, ask, run }; await terminal(vm, agent.terminal, agent.env); ask(); }
       await nap();
     }
-    markUsed(await diskName());
+    if (!unkept) markUsed(await diskName());
     // (the terminal back to a shell before another agent's sign-in may take it)
     if (signing?.run === run) { await terminal(vm, "exec bash -l", {}); signing = null; wakeSignIns(); }
     if (!signing) {
@@ -1160,14 +1188,15 @@ function ensureAgent(id, t) {
 
 // ---- each chat's agent session here (Claude Code's session id; Codex's thread), on this origin: the page keeps the
 // chat's agent, model and thinking level, and sends them with each turn (`of`: whose, for a session is on its account's disk)
-function chatOf(id) { try { const c = okChat(id) && JSON.parse(localStorage.getItem(`lf-chat-${id}`) ?? "{}"); return c && c.of === whose ? c : {}; } catch { return {}; } }
-function putChat(id, c) { try { if (okChat(id)) localStorage.setItem(`lf-chat-${id}`, JSON.stringify({ ...c, of: whose })); } catch {} }
+function chatOf(id) { try { if (unkept) return { ...loose.get(id) }; const c = okChat(id) && JSON.parse(localStorage.getItem(`lf-chat-${id}`) ?? "{}"); return c && c.of === whose ? c : {}; } catch { return {}; } }
+function putChat(id, c) { try { if (unkept) loose.set(id, { ...c }); else if (okChat(id)) localStorage.setItem(`lf-chat-${id}`, JSON.stringify({ ...c, of: whose })); } catch {} }
 /** The chat's agent forgets: a new session (Claude) or thread (Codex) at its next turn; its processes here end. */
 // (each chat's clears so far: a turn sent before the latest one keeps its own process, which the chat never gets back,
 //  so the next turn starts a new session or thread)
 const clears = new Map();
 function clearChat(id) {
   clears.set(id, (clears.get(id) ?? 0) + 1);
+  loose.delete(id);
   try { localStorage.removeItem(`lf-chat-${id}`); } catch {}
   dropProcs(id);
 }
