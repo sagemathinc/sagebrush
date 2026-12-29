@@ -253,6 +253,8 @@ export class WorkerKernel {
     this.refusals = 0;
     this.refusal = "The interpreter was stopped.\n";
     this.pressedAt = 0;
+    // (the files its code wasn't let change, the last ones: an agent's run says which)
+    this.refusedFiles = [];
     this.interruptFlag = null;
     // id -> a sink {start(), out(text, isErr), display(bundle, metadata), interact(spec),
     // clear(), done(ms), stopped(message), skipped()} for running code, or
@@ -873,6 +875,7 @@ export class WorkerKernel {
     if (!e || e.m !== m || e.w !== w) return;
     const live = this.askLive(m);
     this.asks.delete(key);
+    if (live && !policy) this.fileRefused(m.fsAsk.path);
     if (live && !policy && declined !== null) this.endRuns(declined);
     this.answerRaw(m, w, live ? policy : null);
   }
@@ -907,6 +910,7 @@ export class WorkerKernel {
       this.emit("ask-retired", key);
     }
   }
+  fileRefused(path) { this.refusedFiles = [...this.refusedFiles.slice(-63), path]; }
   answerRaw(m, w, policy) {
     const key = m?.fsAsk?.key;
     if (typeof key !== "string") { if (typeof SharedArrayBuffer === "function" && m?.buffer instanceof SharedArrayBuffer) answerInput(m.buffer, () => {})(null); return; }

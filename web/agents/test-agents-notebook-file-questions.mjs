@@ -75,6 +75,24 @@ async function check(tag, { reactive, how, caught = false, third = "" }) {
   await until(`${cellJs(3)}.querySelector(".out").textContent.trim() === "four"`, 20000).catch(() => {});
   ok((await shown())[3] === "four", `${tag}: the last cell run by itself then runs`, await shown());
 }
+// (a no is kept for its folder till the page is closed: not asked again, as any other error, and said each time)
+async function keeps(tag, { reactive }) {
+  await ev(`(localStorage.setItem("sagebrush-reactive", ${J(reactive ? "1" : "0")}), true)`);
+  await visit();
+  const name = tag.toLowerCase() + ".ipynb", LINE2 = "The change to out.csv wasn't made: you didn't allow this notebook to change files in /box. File > Permissions… changes that.";
+  await put("/box/there.txt", "there").catch(() => {});
+  await put("/" + name, book(tag, ["print('one')", "print('began')\nopen('/box/out.csv', 'w').close()", "print('three')", "print('four')  # " + name]));
+  await open(name);
+  const all = async (no) => {
+    await ev(`(window.__over = false, void window.__sbTestPaneRunAll().then(() => { window.__over = true; }), true)`);
+    if (no) { await until(`${DLG}?.textContent.includes("out.csv")`, 30000); await press("Don't allow"); }
+    await until("window.__over", 30000);
+    await sleep(500);
+    return [(await shown()).slice(2), await ev(`${cellJs(1)}.querySelector(":scope > .nb-written")?.innerText.trim() ?? ""`), await ev(`!!${DLG}`)];
+  };
+  const runs = [await all(true), await all(false), await all(false)], then = [["three", "four"], LINE2, false];
+  ok(J(runs) === J([[OLD.slice(2), "", false], then, then]), `${tag}: Don't allow, then run again twice: not asked, the later cells run, and under the cell it says why the file isn't there`, runs);
+}
 // (one from elsewhere that looks for a file here: asked about once that cell is over, while the ones after it go on)
 async function reads(tag, { reactive, how }) {
   await ev(`(localStorage.setItem("sagebrush-reactive", ${J(reactive ? "1" : "0")}), true)`);
@@ -134,6 +152,7 @@ await suite(async () => {
       ["STOP", { how: "Stop" }],
     ]) if (want(m + "-" + tag)) await check(m + "-" + tag, { reactive, ...o });
     for (const [tag, how] of [["READ", "Don't allow"], ["READESC", "Escape"]]) if (want(m + "-" + tag)) await reads(m + "-" + tag, { reactive, how });
+    if (want(m + "-KEPT")) await keeps(m + "-KEPT", { reactive });
     for (const [tag, back] of [["LEFT", false], ["BACK", true]]) if (want(m + "-" + tag)) await leaves(m + "-" + tag, { reactive, back });
   }
 });

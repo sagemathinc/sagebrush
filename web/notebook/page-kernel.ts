@@ -825,25 +825,33 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
   };
 
   // ---- the question at a change that isn't allowed
+  /** Said under the cell that runs, once it is over and till it runs again. */
+  const under = (line: string) => { if (wrote && o.unsaved) wrote.note = line; else o.say(line); };
   /** A change that nobody could be asked about, as this notebook wasn't in view: said under its cell, for when it is again. */
   function unasked(path: string) {
-    const name = short(fileOf(path)), line = `The change to ${name} wasn't made: ${inView() ? "another question was open" : "this notebook wasn't shown"}, so you couldn't be asked`;
-    if (wrote && o.unsaved) wrote.note = line; else o.say(line);
+    const name = short(fileOf(path));
+    under(`The change to ${name} wasn't made: ${inView() ? "another question was open" : "this notebook wasn't shown"}, so you couldn't be asked`);
     return { why: `not run: the change to ${name} wasn't made, as you couldn't be asked` };
   }
   function askChange(w: object, path: string, changed: boolean, what: unknown, wait: { key: string; live(): boolean; reply(p: object | null, declined?: string): void } | null) {
     const no = () => wait?.reply(null);
     if (!P || disposed) return no();
+    const now = P.writeTrees(ref), folder = folderOf(path), name = short(fileOf(path));
+    // (Don't allow was pressed for its folder: not asked again till this page is closed, and as any other error; but said)
+    if (P.deniedWrite(ref, path) && !changed && !now.some((t) => covers(t, path))) {
+      if (wait ? wait.live() : what !== undefined) under(`The change to ${name} wasn't made: you didn't allow this notebook to change files in ${short(folder)}. File > Permissions… changes that.`);
+      return no();
+    }
     // (nobody can be asked: refused, and nothing after this run is run. Not one refused only as it was to be kept, later)
     if (!inView() || asked) {
-      if (P.deniedWrite(ref, path) || (wait ? !wait.live() : what === undefined)) return no();
+      if (wait ? !wait.live() : what === undefined) return no();
       const { why } = unasked(path);
       return wait ? wait.reply(null, why) : k.endRuns(why);
     }
     const [doing, done] = typeof what === "string" && Object.hasOwn(DOING, what) ? DOING[what] : ["change", "make the change"];
-    const now = P.writeTrees(ref), folder = folderOf(path), g = gens.get(w), name = short(fileOf(path));
+    const g = gens.get(w);
     // (the person's own no, and what they are told to run again for: nothing after this run is run)
-    const why = `not run: the change to ${name} wasn't allowed`;
+    const why = `not run: the change to ${name} ${wait ? "wasn't allowed" : "isn't allowed yet"}`;
     // (a run that can't wait here was refused already: it ends as the question comes, before the cells after it. One refused
     // only as it was to be kept, later, names no `what`: the run that made it may be over, and none ends)
     const end = () => { if (wait) wait.reply(null, why); else if (what !== undefined) k.endRuns(why); };
@@ -852,7 +860,6 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     if (changed) return tell("This notebook's permissions changed while it ran. Run the cell again.");
     // (allowed since this interpreter started: from the next Run on)
     if (now.some((t) => covers(t, path))) return tell(`This change to ${name} is allowed now. Run the cell again to ${done} (the notebook's variables are cleared).`);
-    if (P.deniedWrite(ref, path)) return no(); // (said already: silent till this page is closed)
     const rev = revOf(ref), trees = now.join("\n");
     const still = () => !disposed && gens.get(w) === g && g === gen && k.worker === w && revOf(ref) === rev && P.writeTrees(ref).join("\n") === trees && (!wait || wait.live());
     const deny = () => { declined(); P.deny(ref, "write", folder); };
@@ -968,7 +975,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
     touched: (path) => { for (const p of [...mine.made.keys()]) if (within(p, path)) { mine.made.delete(p); if (!interp.sees(p)) k.post({ fsStale: p }); } },
     post: (m) => k.post(m), has: () => mine, sees: (p) => !!k.worker && sees(p), changed: (paths) => { if (!disposed) o.changed?.(paths); },
   };
-  type Wrote = { cell: string; /** why each isn't saved, and whose Python has it */ files: Map<string, { why: string; has: Has; w: object }>; going: boolean; said: string; /** a change it couldn't ask about */ note?: string };
+  type Wrote = { cell: string; /** why each isn't saved, and whose Python has it */ files: Map<string, { why: string; has: Has; w: object }>; going: boolean; said: string; /** a change it wasn't let make, unasked */ note?: string };
   /** The run that what an interpreter writes now is of; and the last one of each cell. */
   let wrote: Wrote | null = null;
   const unsavedOf = new Map<string, Wrote>();
@@ -1077,7 +1084,7 @@ export function pageKernel(o: PageKernelOptions): PageKernel {
         return true;
       }
       if (m.fsRefused !== undefined) {
-        if (w === k.worker && canon(m.fsRefused)) askChange(w, m.fsRefused, m.why === "changed", m.what, null);
+        if (w === k.worker && canon(m.fsRefused)) k.fileRefused(m.fsRefused), askChange(w, m.fsRefused, m.why === "changed", m.what, null);
         return true;
       }
       if (m.fsChanged === undefined && m.fsRename === undefined && m.fsFolder === undefined) return false;
