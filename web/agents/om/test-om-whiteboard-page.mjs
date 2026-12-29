@@ -268,6 +268,31 @@ try {
   ok("W-closed-tt", its.some((x) => /before the change by “/.test(x)) && its.some((x) => /changed by “/.test(x)), "…and its TimeTravel has them, before and after, with the agent's name", its);
   await goTo(0); ok("W-closed-first", await B.ev(`/Worth keeping/.test(window.board.el.textContent)`), "…the first as it was before the agent came");
 
+  // Refuse the version before an agent's edit, in the transaction that would save it.
+  {
+    const path = "/refused.board.json", address = "browser:" + path;
+    await make(path, START);
+    const before = await fileText(path), prefix = "board:local:" + await refOf(path) + ":";
+    await ev(`(() => {
+      const put = IDBObjectStore.prototype.put;
+      window.restoreBoardPut = () => { IDBObjectStore.prototype.put = put; };
+      window.refusedBefore = false;
+      IDBObjectStore.prototype.put = function (row, ...rest) {
+        const req = put.call(this, row, ...rest);
+        if (this.name === "history" && row?.nb?.startsWith(${J(prefix)}) && row.env?.meta?.step === "before") {
+          req.onsuccess = () => { this.transaction.abort(); window.refusedBefore = true; };
+        }
+        return req;
+      };
+      return true;
+    })()`);
+    try {
+      const [, answer] = await work({ whiteboard_read: { path: address } }, { whiteboard_delete: { path: address, ids: ["d"] } });
+      ok("W-refused", await ev("window.refusedBefore") && /TimeTravel.*nothing was written/i.test(answer) && await fileText(path) === before,
+        "TimeTravel refused the version before deletion, so the file is unchanged", answer);
+    } finally { await ev("restoreBoardPut(), true"); }
+  }
+
   // ---- the whiteboard beside the chat, as the agent opens it and goes on
   r = await work({ open: { path: P } }, { whiteboard_add: { path: P, kind: "frame", title: "Next week" } }, { whiteboard_change: { path: P, id: "d", in: "@NEW@" } });
   await sleep(1500); await shot({ send }, "whiteboard-beside-chat");

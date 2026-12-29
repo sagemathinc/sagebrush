@@ -49,6 +49,16 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(here.length === 5 && here.every((t, i) => t.name === web[i].name && t.description === web[i].doc && Object.keys(t.inputSchema.properties).sort().join() === Object.keys(web[i].args).sort().join()), "the browser's five, told the same way", here.map((t) => t.name));
   ok(here.every((t) => T.uses(t.name) === undefined), "never offered to an open model by this table: it has them by its own rule for files");
 }
+// The only thing removed is the person's labelled arrow. Its two endpoints stay.
+{
+  put(PLAN);
+  await wb("read", {}, "arrows");
+  const r = await wb("delete", { ids: ["n1->f1"] }, "arrows"), t = trash();
+  ok(!r.isError && !get().edges.length && canon(get().nodes) === canon(PLAN.nodes) &&
+    t.length === 1 && canon(JSON.parse(t[0].text)) === canon(PLAN),
+    "deleting only a labelled arrow keeps the original whiteboard in the Trash", [r.text, t]);
+  noTrash();
+}
 // ================= read, add, change, delete
 {
   put(PLAN);
