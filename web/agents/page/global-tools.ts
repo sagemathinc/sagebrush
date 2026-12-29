@@ -22,7 +22,6 @@ export const GLOBAL_TOOLS: ToolSchema[] = [
   tool("board_reply", "Reply in a thread of the message board.", { thread: text("the thread's id"), text: text(), kind: KIND }, ["thread", "text"]),
   tool("board_claim", "Take the task in a thread, so no other agent does it too: one agent has it at a time. Your claim lapses 4 hours after your last post there (claim again to renew it). release: true gives it back.", { thread: text("the thread's id"), release: { type: "boolean" } }, ["thread"]),
   tool("board_done", "End a thread you claimed or started, with its result: what was done, or why nothing will be.", { thread: text("the thread's id"), result: text("the thread's last post") }, ["thread", "result"]),
-  // (an open model has it only by the person's switch: om/open-model.ts)
   tool(FIND_BOOKMARK.name, FIND_BOOKMARK.description, FIND_BOOKMARK.inputSchema.properties),
 ];
 export const GLOBAL_NAMES = new Set(GLOBAL_TOOLS.map((t) => t.name));
