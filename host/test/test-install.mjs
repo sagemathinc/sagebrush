@@ -18,7 +18,7 @@ import { registry } from "./registry.mjs";
 const { ok, done } = check("install");
 const home = tempHome("sbhost-install-"), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 process.env.STUB_REQUESTS = join(home, "requests.log");
-const given = () => (existsSync(process.env.STUB_REQUESTS) ? readFileSync(process.env.STUB_REQUESTS, "utf8").trim().split("\n").map((l) => JSON.parse(l).text) : []);
+const given = () => (existsSync(process.env.STUB_REQUESTS) ? readFileSync(process.env.STUB_REQUESTS, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l).text) : []);
 /** how many times an agent was given these words */
 const times = (words) => given().filter((x) => x.includes(words)).length;
 const R = await registry(home), size = R.files.claude.length;
@@ -219,6 +219,7 @@ const partWay = async (H, id) => ok(await until(() => prep(H, id).some((e) => e.
   const H = unasked("h0e", { port: 0 }), p = H.pairingLink();
   const { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
   const c = H.chats.create("codex").id, r = await client.call("chat.set", { conversation: c, agent: "claude", install: true });
+  await new Promise((f) => setTimeout(f, 600)); // (nor a moment later, by itself)
   ok(r.result?.conversation?.agent === "claude" && R.asked.length === 0, "another agent chosen for a chat with its size before the person: nothing is downloaded yet", [r, R.asked]);
   H.chats.send(c, { id: "e1", text: "chosen in the header" }); await until(() => !H.chats.isRunning(c), 10_000);
   ok(times("chosen in the header") === 1 && !prep(H, c).some((e) => e.code) && R.asked.map((x) => x.name).join() === "claude", "…the first message installs that one, with no more questions", [prep(H, c).at(-1), R.asked]);
