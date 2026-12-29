@@ -247,7 +247,7 @@ try {
   await ev(`(window.__host.away(false), true)`);
   ok("PB-back", (await inFile(`d.nodes.find((n) => n.id === "a").text === "While it was away."`, undefined, 15000)) && (await inBoard(`window.__same === 1`)), "back: saved, in the same frame");
 
-  // (words being typed in a note as the tab is closed: in the file)
+  // (words being typed in a note: in the file meanwhile, and all of them as the tab is closed)
   await inBoard(`(async () => { if (!document.querySelector('[data-sbb="edit"][aria-pressed="true"]')) document.querySelector('[data-sbb="edit"]').click(); return true; })()`);
   const typed = await (async () => {
     await sleep(500);
@@ -260,11 +260,11 @@ try {
     await send("Input.insertText", { text: " Typed now." });
     return until(`window.sagebrush.board && document.activeElement !== document.body`, 3000, inBoard);
   })();
-  await sleep(700);
-  ok("PB-writing", typed && (await file()).nodes.find((x) => x.id === "b").text === "By the agent, again.", "(a note open, its words not in the file yet)");
+  ok("PB-writing", typed && (await inFile(`d.nodes.find((n) => n.id === "b").text === "By the agent, again. Typed now."`)) && (await inBoard(`document.activeElement !== document.body && !!document.querySelector(".board-editing")`)), "a note being written: what is typed is in the file, the note still open", (await file()).nodes);
+  await send("Input.insertText", { text: " And then." });
   await shot("3-typing");
   await press(`document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/plan.board.json"]')`);
-  ok("PB-close", await inFile(`/Typed now/.test(d.nodes.find((n) => n.id === "b").text)`), "the tab closed in the middle of a note: its words are in the file", (await file()).nodes);
+  ok("PB-close", await inFile(`/Typed now\\. And then/.test(d.nodes.find((n) => n.id === "b").text)`), "the tab closed in the middle of a note: its words are in the file", (await file()).nodes);
 
   // (a note being written as the file is, for a moment, no board: half of what an agent is writing, read; then whole)
   const write = async (id, words) => {

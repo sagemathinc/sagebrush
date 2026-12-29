@@ -518,7 +518,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
    * version when it changed (and TimeTravel isn't paused); resolves {j, merged} once committed, or {refused}.  The
    * merge and the version's parents are taken in one step (the session's commit): the version is exactly the heads it
    * was merged with, plus what was typed. */
-  async t1(doc, base, again = true, merging = false, before = null) {
+  async t1(doc, base, again = true, merging = false, before = null, tag = undefined) {
     await this.open();
     // (a T1 alone (tests' crash points): its base as a save's would be)
     if (!base) { const b = await this.baseFor(doc); if (b.conflict) return { refused: "the record has changed since this document was made from it" }; base = b.base; }
@@ -539,7 +539,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // under, and reverted by, this stale merge)
     if (!base?.noVersions && content(under) === content(base) && content(merged) !== content(doc))
       return { refused: "the history would have kept another value than this save's: nothing was written" };
-    const intent = { srev: doc.baseRev ?? null, value: this.textOf(merged) };
+    const intent = { srev: doc.baseRev ?? null, value: this.textOf(merged), ...(tag ? { tag } : {}) };
     // (an agent's write's mark (authorNext): used by this save if it is of that document, else let go)
     const mark = this.authorMark && this.authorMark.content === content(merged) ? this.authorMark : null;
     this.authorMark = null;
@@ -562,7 +562,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // written alone instead, once)
     this.history.refused(env.time, r.debt);
     if (again && mark && !mark.soft) this.authorMark = mark;
-    return again ? this.t1(doc, base, false, merging, { heads, under }) : { ...r, merged, under, from: heads };
+    return again ? this.t1(doc, base, false, merging, { heads, under }, tag) : { ...r, merged, under, from: heads };
   }
   // (`f`, a clear or a drop, alone: after the ones asked for before it, once no save is between its proof and its T2,
   // the record marked first)
@@ -701,7 +701,7 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     try {
       // (what is kept, T1 and T2 alike, is the merged value: never the page's document where it lags)
       // (the merged value keeps the revision T2's compare and swap requires: a kind's withValue needn't carry it)
-      const r = await this.t1(given, base, true, merging);
+      const r = await this.t1(given, base, true, merging, null, /** @type {any} */ (opts).tag);
       // Refresh unversioned fields derived from the final order (reactive notebook counts).
       if (r.merged) afterMerge?.(r.merged);
       // (`t2Hold`, tests only: a promise T2 waits for, its T1 kept: a change from elsewhere landing between the two
@@ -938,7 +938,8 @@ const makeJournalStore = (Base, journalPatchStore, kindOf) => class JournalStore
     // (a value's own proof (`at`: the versions it is) whatever its mark (the head may have moved on while it was
     // kept); else a marked value's base proof (`from`))
     const carried = proof.at && proof.at.length <= MAX_AT ? { at: proof.at, proof: PROOF } : mark && proof.from && proof.from.length <= MAX_AT ? { from: proof.from, proof: PROOF } : {};
-    const out = await super.save({ ...doc, ...(rec ? { baseRev: rec.rev } : {}) }, { journal: { j, hash, unjournaled: mark, ...carried } });
+    // (a save that is replayed is that save: with its own tag)
+    const out = await super.save({ ...doc, ...(rec ? { baseRev: rec.rev } : {}) }, { journal: { j, hash, unjournaled: mark, ...carried }, ...(chosen?.tag ? { tag: chosen.tag } : {}) });
     if (typeof out === "string") throw new Error(out);
     if (out.conflict) return null;
     await prune(this.patches, j);

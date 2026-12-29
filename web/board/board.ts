@@ -985,7 +985,8 @@ export class Board {
       t.value = answerField(a);
       t.disabled = !can;
       t.placeholder = "Your answer";
-      t.onchange = () => { if (within(t.value)) set({ answer: t.value === "" ? null : t.value }); };
+      const said = taken(t);
+      t.onchange = () => { const v = said(); if (within(v)) set({ answer: v === "" ? null : v }); };
       current = () => (t.value === "" || !within(t.value) ? undefined : t.value);
       box.append(quiet(t), preview(t));
     } else {
@@ -1049,7 +1050,8 @@ export class Board {
     w.value = a.note ?? "";
     w.disabled = !can;
     w.placeholder = "Answer in your own words, if the choices don't fit (or to add something)";
-    w.onchange = () => { if (within(w.value)) set({ note: w.value.trim() === "" ? null : w.value }); };
+    const own = taken(w);
+    w.onchange = () => { const v = own(); if (within(v)) set({ note: v.trim() === "" ? null : v }); };
     words.append(sum, w, preview(w));
     // (the card may be drawn more than once as it grows: the one still shown takes it)
     if (this.askFocus === id) requestAnimationFrame(() => { if (w.isConnected && this.askFocus === id) { this.askFocus = null; w.focus({ preventScroll: true }); } });
@@ -2038,6 +2040,13 @@ const editingAt = (e: Event) => !!(e.target as Element | null)?.closest?.(".boar
 const FORM_CONTROLS = "button, input, select, textarea, .board-ask summary, .board-ask label, .board-ask-opts a, .board-ask-words a";
 const atControl = (e: Event) => !!(e.target as Element | null)?.closest?.(FORM_CONTROLS);
 // A code item's language, when it is not the board's.
+/** What a field says, without what an input method is still composing in it. */
+function taken(f: HTMLInputElement | HTMLTextAreaElement): () => string {
+  let before: string | null = null;
+  f.addEventListener("compositionstart", () => { before = f.value; });
+  f.addEventListener("compositionend", () => { before = null; });
+  return () => before ?? f.value;
+}
 function langBadge(lang: string) {
   const b = document.createElement("span"), name = LANG_NAMES[lang] ?? lang;
   b.className = "board-lang";

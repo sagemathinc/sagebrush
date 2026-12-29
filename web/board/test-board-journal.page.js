@@ -77,11 +77,12 @@ async function saves() {
   const r1 = await row(w, ref), js1 = await jState(hdb, ref);
   check(out?.saved === true && out.rev === d.rev + 1 && r1.rev === out.rev && textOf(r1.doc) === "B" && r1.hash === (await hashOf(board("B"))) && r1.j === js1.J && js1.intents.length === 0 && r1.tag === "s:1:" + d.rev && coherent(r1), "test 1: a save: T1, then T2 (the row's doc, rev, j, hash and tag), its intent pruned: " + J({ out, j: r1.j, J: js1.J }));
   // killed between T1 and T2: the next load replays the intent
-  await st.t1({ ...board("C"), baseRev: r1.rev });
+  await st.t1({ ...board("C"), baseRev: r1.rev }, undefined, true, false, null, "0123456789abcdef:7:" + r1.rev);
   check((await jState(hdb, ref)).intents.length === 1 && (await row(w, ref)).rev === r1.rev, "test 1: T1 alone (the tab gone before T2): its intent written, the row as it was");
   await close(st);
   const st2 = store(w, hdb, ref), d2 = await st2.load(), r2 = await row(w, ref);
   check(textOf(d2) === "C" && textOf(r2.doc) === "C" && st2.recovered.row === "rewritten" && (await jState(hdb, ref)).intents.length === 0 && r2.hash === (await hashOf(board("C"))) && coherent(r2), "test 1: …the next load replays the intent: the board is the save: " + J({ row: st2.recovered.row, text: textOf(d2) }));
+  check(r2.tag === "0123456789abcdef:7:" + r1.rev && r2.wrote.saves["0123456789abcdef"] === 7, "test 1: …as that page's own save, by its tag: " + J({ tag: r2.tag, wrote: r2.wrote }));
   // test 2: every version a save's (its j), and reopening adds none
   const vs = st2.history.versions(), jOf = (await jState(hdb, ref)).jOf;
   check(vs.length === 3 && vs.every((v) => jOf.has(v.time)), "test 2: every version is a save's or the stamp's, each with its j: " + J({ n: vs.length, withJ: vs.filter((v) => jOf.has(v.time)).length }));
@@ -371,7 +372,7 @@ async function journalOff() {
   const { ref, path } = await made(w);
   await w.write(path, board("B"), { tag: "s:1:1" });
   const r = await row(w, ref);
-  check(J(Object.keys(r).sort()) === J(["doc", "id", "rev", "tag", "updated"]) && textOf(r.doc) === "B", "test 9b: journal off, an ordinary write: the row as before: " + J(Object.keys(r).sort()));
+  check(J(Object.keys(r).sort()) === J(["doc", "id", "rev", "tag", "updated", "wrote"]) && textOf(r.doc) === "B", "test 9b: journal off, an ordinary write: the row as before, with who wrote it lately: " + J(Object.keys(r).sort()));
   const all0 = (await rawAll(hdb, "history")).length;
   await w.remove(path);
   await w.emptyTrash();

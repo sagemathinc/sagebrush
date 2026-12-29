@@ -187,7 +187,7 @@ const base = B([N("a", "one\ntwo\nthree", { x: 0, y: 0 }), N("b", "bee"), N("c",
   const edges = carry(arrows("abcz"), arrows("bcz"), arrows("bczd"));
   ok(edges.edges.map((e) => e.from).join("") === "abczd", "Undo restores arrows before a newly appended arrow");
 }
-ok(typedOver("text", "a\nb\nc", "A\nb\nc", "a\nb\nC") === "A\nb\nC" && typedOver("text", "a", "typed", "agent") === "typed\n\nagent" && typedOver("text", "a", "a typed", "a typed too") === "a typed too", "what was typed, over a text changed meanwhile");
+ok(typedOver("text", "a\nb\nc", "A\nb\nc", "a\nb\nC") === "A\nb\nC" && typedOver("text", "a", "typed", "agent") === "typed\n\nagent" && typedOver("text", "a", "a typed", "a typed too") === "a typed\n\na typed too", "what was typed, over a text changed meanwhile");
 
 // ---- at random: a person (with undo and redo) and an agent on one board
 const seeds = Number(process.env.SEEDS ?? 400), only = process.env.SEED ? Number(process.env.SEED) : null;

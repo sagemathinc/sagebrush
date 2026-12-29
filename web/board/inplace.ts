@@ -11,6 +11,9 @@
 // { } (hide the code), + image, + code, + detail, + link, color, delete.
 // There is no Cancel: leaving (a click outside, Esc) keeps what was written,
 // and a whole visit is one undo step.  A part left empty is taken off.
+// What is typed is kept meanwhile too (typing.ts), with nothing of it drawn;
+// its code beside the board, which has it when the item is left or run
+// (typed-code.ts).
 
 import type { Board } from "./board";
 import { LANGUAGE_NAMES as LANGUAGES, getOwn, type BoardDoc, type DocGroup, type DocNote } from "./doc";
@@ -21,14 +24,19 @@ import { icon } from "./icons";
 import { BlockEditor, fitHeight } from "./blocks";
 import { COLORS } from "./colors";
 import { mdWanted } from "../mdedit/option";
-import { TEXT_FIELDS } from "./merge";
-import { typedOver } from "./take";
+import { SharedText, type Texts } from "./shared-text";
+import { atStake } from "./open";
+import { Typing, type Due, type Going } from "./typing";
+import { placesIn } from "../workspace/text-place";
 
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
  *  the whole editor into the board's stricter type check. */
 interface MdText {
   readonly el: HTMLElement;
-  readonly editor: { readonly c: HTMLElement; readonly ta?: HTMLTextAreaElement | null };
+  readonly editor: {
+    readonly c: HTMLElement; readonly ta?: HTMLTextAreaElement | null; readonly focused: boolean; select(): void;
+    readonly m: { readonly T: string; readonly a: number; readonly f: number; readonly lo: number; readonly hi: number; set(a: number, f?: number): void };
+  };
   value: string;
   focus(where?: "start" | "end" | { x: number; y: number; spot?: MdSpot | null } | { a: number; f: number }): void;
   /** where the caret is on the page, while it is in the text */
@@ -55,9 +63,18 @@ export interface InPlaceHost {
   doc(): BoardDoc | null;
   /** the item's node, in the page shown of a document */
   node(d: BoardDoc, id: string): DocNote | DocGroup | null;
-  /** apply a change (one undo step; with `merge`, one step with the one before): whether an undo step now holds it (null: nothing changed) */
-  commit(f: (d: BoardDoc) => void, merge: boolean): Promise<boolean | null>;
+  /** apply a change (one undo step; with `visit`, one step with what this writing of the item kept before, or with adding it) */
+  commit(f: (d: BoardDoc) => void, visit: boolean): Promise<boolean | null>;
+  /** keep a change as it is typed, one undo step with the visit's, nothing drawn (edit.ts `keepTyped`): false: not now;
+   * "aside": in the store only, the board being drawn (the page is `going`) */
+  keep(f: (d: BoardDoc) => void, going: Going): boolean | "aside";
+  /** keep the item's code as it is typed, beside the board (typed-code.ts); null: there is none but what the board has */
+  keepCode(code: string | null): void;
+  /** those with something typed and not kept yet */
+  due: Due;
   remove(d: BoardDoc, id: string): void;
+  /** whether some of the item's `field`, as it is now, was written lately (edit.ts `fresh`) */
+  fresh(id: string, field: string): () => boolean;
   /** run a code item (as its code is in the document) */
   run(id: string): void;
   /** the board's code highlighter (its language), once the notebook is loaded */
@@ -123,20 +140,19 @@ export class InPlace {
   private headHeight = 0; // (an untitled code item's head, as shown)
   private hideCode = false;
   private color: string | undefined;
-  // (its item in the document, and what its fields said, as it was opened or last kept: how a change made elsewhere is
-  // told from what is typed here)
-  private had: any = null;
-  private said: any = null;
-  // A color choice or a run saves without closing the fields. They still show just this writer's part.
-  // To keep typing, merge with the other writer's part again, not with the result of our own merge.
-  private apart = new Map<string, { was: unknown; other: unknown }>();
+  // (each field of its item in the document, while others write it too: what is typed here is this person's until it is
+  // left, kept meanwhile or not)
+  texts: Texts = new Map();
   deleted = false; // retained for typing after a deletion elsewhere
-  private stepped = false; // whether this visit has an undo step (what it keeps next joins it)
+  private typing: Typing;
+  private before: any = null; // (what the fields said as an input method began: what is kept while it is at work)
   private ended = false;
   private ending: Promise<void> | null = null;
   private off: (() => void)[] = [];
 
-  constructor(private host: InPlaceHost, readonly id: string, private fresh: boolean, private onEnd: () => void) {}
+  constructor(private host: InPlaceHost, readonly id: string, private fresh: boolean, private onEnd: () => void) {
+    this.typing = new Typing((going) => this.keep(going), host.due);
+  }
 
   /** Still being edited (not left). */
   get active() { return !this.ended; }
@@ -173,7 +189,8 @@ export class InPlace {
     this.listen();
     this.fit();
     if (!(this.text instanceof BlockEditor)) this.text.settled();
-    this.known(n);
+    const now = n as any, said = this.fields();
+    for (const k of FIELDS) this.texts.set(k, new SharedText(k, now[k], said[k], this.host.fresh(this.id, k)));
     // the field to write in: the one double-clicked, where it was; else a
     // code item's code, a new or untitled note's title, or the end of its text
     let first: HTMLElement;
@@ -260,7 +277,7 @@ export class InPlace {
   // there: it is fetched when an item is first written in, and takes over what is being written in the blocks meanwhile.
   private textEditor(value: string, past?: string[]): BlockEditor | MdText {
     const { board } = this.host, placeholder = this.group ? "Text (Markdown)" : "Text: Markdown, with math: $x^2$";
-    const wanted = !!this.host.mdEditor && mdWanted(), changed = () => { this.fit(); this.place(); };
+    const wanted = !!this.host.mdEditor && mdWanted(), changed = () => { this.fit(); this.place(); this.typing.touch(); };
     if (wanted && !mdModule) this.host.mdEditor!().then((m) => { mdModule = m; this.takeOver(); }, () => {}); // (offline: the blocks stay)
     this.past = [value];
     let t: BlockEditor | MdText;
@@ -353,7 +370,7 @@ export class InPlace {
     const fallback = (s: string) => (lang === "python" || lang === "cpython" || lang === "sage" ? highlightPython(s, lang === "sage") : esc(s));
     const paint = () => { pre.innerHTML = (this.host.highlight(this.id) ?? fallback)(ta.value); };
     ta.addEventListener("input", paint);
-    ta.addEventListener("input", () => this.refilter());
+    ta.addEventListener("input", () => { this.refilter(); this.typing.touch(); });
     ta.addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== ta) this.closeCompleter(); }, 150));
     ta.addEventListener("keydown", (e) => {
       // (the completions listed: ↑/↓ choose, Tab or Enter take one, Esc closes the list, not the item)
@@ -897,10 +914,15 @@ export class InPlace {
     on(this.el, "paste", (e: ClipboardEvent) => this.paste(e), true);
     on(this.el, "keydown", keys);
     on(this.bar, "keydown", keys);
-    on(this.el, "input", () => { this.fit(); this.place(); });
+    on(this.el, "input", () => { this.fit(); this.place(); this.typing.touch(); });
     // (the new editor puts its caret just after it has the focus)
     on(this.el, "focusin", (e: FocusEvent) => { if ((e.target as Element).closest(".me")) requestAnimationFrame(() => this.reveal()); else this.reveal(); });
-    for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => { this.composing = t === "compositionstart"; if (!this.composing) setTimeout(() => this.takeOver(), 0); });
+    for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => {
+      this.composing = t === "compositionstart";
+      this.before = this.composing ? this.fields() : null;
+      if (this.composing) this.typing.key();
+      else { this.typing.touch(); setTimeout(() => this.takeOver(), 0); }
+    }, t === "compositionstart");
     const vv = window.visualViewport;
     if (vv) for (const t of ["resize", "scroll"]) on(vv, t, () => { this.place(); this.reveal(); });
     on(window, "resize", () => this.place());
@@ -967,44 +989,66 @@ export class InPlace {
     if (dx || dy) this.host.board.panBy(dx, dy);
   }
 
-  // What the fields say, written into its node: over the node as it was opened; what was changed elsewhere since stays,
-  // and a text changed on both sides has both (take.ts).
-  private apply(d: BoardDoc, n: any) {
-    const now = { ...n };
-    this.fill(d, n);
-    for (const k of FIELDS) {
-      const typed = n[k];
-      const prior = this.apart.get(k);
-      let change = prior;
-      if (now[k] !== this.had[k]) {
-        change = { was: this.said[k], other: now[k] };
-        // The fields still contain just the first part of a conflict. If
-        // only the second changed, keep merging with that part alone.
-        if (prior && typeof prior.other === "string" && typeof now[k] === "string" && TEXT_FIELDS.includes(k)) {
-          const prefix = this.said[k] + (k === "title" ? " / " : "\n\n");
-          if (this.had[k] === prefix + prior.other && now[k].startsWith(prefix)) {
-            change = { was: prior.was, other: now[k].slice(prefix.length) };
-          }
-        }
-      }
-      this.apart.delete(k);
-      if (!change || typed === now[k]) continue;
-      const { was, other } = change;
-      const v = typed === was ? other : typeof typed === "string" && typeof other === "string" && TEXT_FIELDS.includes(k) ? typedOver(k, typeof was === "string" ? was : "", typed, other) : typed ?? other;
-      if (v !== typed) this.apart.set(k, change);
+  // What the fields say, written into its node, with what others made of it meanwhile (shared-text.ts).
+  private apply(d: BoardDoc, n: any, code: boolean) {
+    const typed: any = {};
+    this.fill(d, typed);
+    for (const [k, t] of this.texts) {
+      t.take(t.now, n[k]);
+      if (!code && (k === "code" || (k === "hideCode" && n.code === undefined))) continue;
+      const v = t.keep(typed[k]);
       if (v === undefined) delete n[k]; else n[k] = v;
     }
   }
   private fields() { const o: any = {}; this.fill({} as BoardDoc, o); return o; }
-  private known(n: any) {
-    this.had = JSON.parse(JSON.stringify(n));
-    this.said = this.fields();
+  /** Whether something was typed or changed in it that isn't kept yet, or is being composed. */
+  get typed() { const f = this.fields(); return this.composing || [...this.texts].some(([k, t]) => (f[k] ?? "") !== (t.said ?? "")); }
+  /** Whether something of it, kept or not, is this person's. */
+  get mine() { return this.typed || [...this.texts.values()].some((t) => t.mine); }
+  /** …still, for a change made elsewhere of `base`, the item then (open.ts). */
+  atStake(base: any) { return this.typed || atStake({ texts: this.texts, busy: (k) => this.busy(k) }, base); }
+  /** Whether a field is being written, or can't show what others make of it (open.ts). */
+  busy(k: string): boolean {
+    if (this.ended) return false;
+    const there: Record<string, unknown> = { title: true, text: true, color: true, code: this.hasCode, detail: this.detail, ref: this.ref };
+    return this.composing || !there[k] || ((this.fields()[k] ?? "") !== (this.texts.get(k)?.said ?? ""));
   }
-  /** Whether something was typed or changed in it that isn't kept yet. */
-  get typed() { return JSON.stringify(this.fields()) !== JSON.stringify(this.said); }
+  /** What others made of a field that is a text as any by now is in the board: here too, the caret at the same words. */
+  came() {
+    const its = [...this.texts].filter(([, t]) => t.stood);
+    if (this.ended || !its.length) return;
+    for (const [k, t] of its) {
+      const v = String(t.now ?? "");
+      if (k === "text") this.sayText(v);
+      else if (k === "color") { this.color = v || undefined; this.refresh(); }
+      else sayNow({ title: this.title, code: this.code!, detail: this.detail!, ref: this.ref! }[k]!, v);
+      if (v && k === "title") this.title.hidden = false;
+      if (k === "code") this.relabel?.(true);
+    }
+    const said = this.fields();
+    for (const [k, t] of its) this.texts.set(k, t.shown(said[k]));
+    this.fit();
+    this.place();
+  }
+  private sayText(v: string) {
+    const t = this.text;
+    if (v) t.el.hidden = false;
+    if (t.value === v) return;
+    if (t instanceof BlockEditor) return t.follow(v, placesIn(t.value, v));
+    const { a, f, lo, hi, T } = t.editor.m, to = placesIn(T, v.replace(/\r\n?/g, "\n"));
+    t.value = v;
+    const [s, e] = to.range(lo, hi);
+    t.editor.m.set(f < a ? e : s, f < a ? s : e);
+    if (t.editor.ta) t.editor.ta.setSelectionRange(s, e, f < a ? "backward" : "forward"); else if (t.editor.focused) t.editor.select();
+  }
   private fill(d: BoardDoc, n: any) {
     const v = (el: HTMLInputElement | HTMLTextAreaElement | null) => (el?.value ?? "").trim();
     const set = (k: string, val: string | boolean | undefined) => { if (val) n[k] = val; else delete n[k]; };
+    if (this.before) {
+      for (const k of FIELDS) if (k in this.before) n[k] = this.before[k]; else delete n[k];
+      if (this.pic) (d.images ??= {})[this.pic.key] ??= { w: this.pic.info.w, h: this.pic.info.h };
+      return;
+    }
     set("title", v(this.title));
     set("text", this.text.value.trim());
     set("color", this.color);
@@ -1021,20 +1065,41 @@ export class InPlace {
   // (code left empty: no code)
   private codeNow() { return this.hasCode ? this.code!.value.replace(/\s+$/, "") : ""; }
 
-  /** Keep what is written: the visit's undo step, or part of it. */
-  private async save() {
-    const r = await this.host.commit((d) => {
+  /** Keep what is written: the visit's undo step, or part of it (`code`: its code too, which then runs). */
+  private async save(code = false) {
+    this.typing.stop();
+    await this.host.commit((d) => {
       const n = this.host.node(d, this.id);
-      if (n) { this.apply(d, n); this.known(n); }
-    }, this.fresh || this.stepped);
-    if (r !== null) this.stepped = r;
+      if (n) this.apply(d, n, code);
+    }, true);
+    this.keepCode();
+  }
+  /** What is typed so far, kept while it is being written (typing.ts): the fields, the caret and an input method's work are
+   * left alone, and nothing is drawn or run. Its code goes to the board only as the page does. */
+  private keep(going: Going): boolean {
+    if (this.ended) return true;
+    const texts = new Map([...this.texts].map(([k, t]) => [k, t.copy()]));
+    const r = this.host.keep((d) => {
+      const n = this.host.node(d, this.id);
+      if (n) this.apply(d, n, going === "gone");
+    }, going);
+    if (r !== "aside" || going !== "gone") this.keepCode(); else this.host.keepCode(null);
+    // (not in the document: what is known of it is as before)
+    if (r !== true && going !== "gone") this.texts = texts;
+    return r === true;
+  }
+  private keepCode() {
+    const t = this.texts.get("code")!, typed = this.fields().code as string | undefined;
+    if ((typed ?? "") === (t.said ?? "")) return this.host.keepCode(null);
+    this.host.keepCode(String(t.text(typed) ?? ""));
+    if (!this.ended) this.typing.wait();
   }
 
   /** Run its code as it is written (Shift+Enter, ▶): kept, then run. */
   async run() {
     if (!this.hasCode) return;
     const d = this.host.doc(), before = d && (this.host.node(d, this.id) as DocNote | null)?.code, c = this.codeNow();
-    await this.save();
+    await this.save(true);
     // (changed code runs as the board is laid out again; unchanged, it is run here)
     if (c && c === before) this.host.run(this.id);
   }
@@ -1042,7 +1107,7 @@ export class InPlace {
   private del() {
     this.close();
     this.ending = (async () => {
-      await this.host.commit((d) => this.host.remove(d, this.id), this.fresh || this.stepped);
+      await this.host.commit((d) => this.host.remove(d, this.id), true);
       this.finish();
     })();
   }
@@ -1054,7 +1119,7 @@ export class InPlace {
     if (this.ended) return Promise.resolve();
     this.close();
     return (this.ending = (async () => {
-      await this.save();
+      await this.save(true);
       this.finish();
     })());
   }
@@ -1063,11 +1128,15 @@ export class InPlace {
   abandon() {
     if (this.ended) return;
     this.close();
+    this.host.keepCode(null);
+    this.texts = new Map();
     this.finish();
   }
 
   private close() {
+    this.before = null;
     if (!(this.text instanceof BlockEditor)) { this.text.settle(); this.text.el.inert = true; } // (what an input method has goes in; no more is taken)
+    this.typing.stop();
     this.ended = true;
     for (const f of this.off) f();
     this.off = [];
@@ -1090,6 +1159,13 @@ const clearTop = () => Math.max(48, document.querySelector(".board-toolbar:not([
 const SHOWN = 500;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
+/** A field says what others made of it, its caret or selection at the same words. */
+export function sayNow(e: HTMLInputElement | HTMLTextAreaElement, v: string) {
+  if (e.value === v) return;
+  const [s, z] = placesIn(e.value, v).range(e.selectionStart ?? 0, e.selectionEnd ?? 0), way = e.selectionDirection ?? undefined;
+  e.value = v;
+  e.setSelectionRange(s, z, way);
+}
 function area(cls: string, value: string, placeholder: string) {
   const ta = document.createElement("textarea");
   ta.className = cls;

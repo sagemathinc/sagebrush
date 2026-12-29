@@ -366,6 +366,7 @@ export interface BoardFrame {
   dispose(): void;
 }
 
+const HALF_MS = 5000;
 const ENGINE_AT_ONCE = 16, ENGINE_WAITING = 400;
 /** A part of Sagebrush's engine for a whiteboard's code, from this site's public files and through this page's cache: the
  *  frame's own origin has none, and would download 12 MB and more at each opening. The library's parts are the notebook's
@@ -411,12 +412,18 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   let text: string | null = null, can = false, why = "", alive = true, writing = false, kept = false, stale = false, ran = false, code = false, shownOnly = "";
   let rev = 0, last = 0, timer = 0, waiting: Change[] | null = []; // (null: the whole board is to be sent)
   const settling = new Map<string, (ok: boolean) => void>(), enginePart = engineParts();
+  // (typed in a note while the file is, for a moment, no board: taken once it is one again, joined with it; the note left
+  //  first, or HALF_MS later, it's an edit of what isn't a board, as any)
+  // (from() takes an edit into the file before it first waits for anything: so they go in, all of them, in their order)
+  let typed: unknown[] = [], half = 0;
+  const take = () => { clearTimeout(half); half = 0; for (const m of typed.splice(0)) void from(m, true); };
   const post = (m: object, t: Transferable[] = []) => port?.postMessage({ version: 1, ...m }, t);
   const drop = () => {
     clearTimeout(timer); timer = 0;
     port?.close(); port = null; board = null; waiting = []; writing = kept = stale = false;
     for (const f of settling.values()) f(false);
     settling.clear();
+    clearTimeout(half); half = 0; typed = [];
   };
   /** The frame afresh: with its channel where the board can be edited, else only shown. Not while it keeps changes that
    *  couldn't be saved: once they're downloaded or discarded. */
@@ -473,9 +480,10 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
   };
   const later = () => { if (!timer) timer = window.setTimeout(send, Math.max(0, last + (waiting ? 250 : 2000) - Date.now())); };
 
-  async function from(m: any) {
+  async function from(m: any, now = false) {
     if (!m || typeof m !== "object" || m.version !== 1) return;
     const id = typeof m.id === "string" ? m.id.slice(0, 100) : "";
+    if (m.sagebrush === "writing" && m.on !== true) { writing = false; take(); }
     // (also for a board that can't be edited now: its code still runs)
     if (m.sagebrush === "engineGet") {
       if (!ran) { ran = true; o.runs?.(); }
@@ -488,6 +496,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
     if (!board) return;
     switch (m.sagebrush) {
       case "edit": {
+        if (shownOnly && writing && !now) { typed.push(m); half ||= window.setTimeout(take, HALF_MS); return; }
         // (what changed elsewhere before it, first: its answer follows from that)
         if (timer) { clearTimeout(timer); send(); }
         const a = board.edit(m);
@@ -546,6 +555,8 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
       if (!port) return true; // (loading: it's given the board as it is then)
       waiting = c && waiting ? [...waiting, ...c] : null;
       if (!waiting || waiting.length) later();
+      // (not here: what is shown is being told of)
+      if (typed.length) setTimeout(take);
       return true;
     },
     allow(on, reason) {
@@ -567,6 +578,7 @@ export function boardFrame(o: { name: string; edited: (text: string) => void; sa
     },
     async settle() {
       if (!port) return true;
+      take();
       const id = uuid();
       return new Promise<boolean>((r) => {
         const t = setTimeout(() => { settling.delete(id); r(false); }, 9000);

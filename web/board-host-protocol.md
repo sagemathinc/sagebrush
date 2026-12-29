@@ -398,7 +398,8 @@ The host grants editing in the `board` message it posts with the port:
     still having that state, because each change carries its `was`.
   - `changes`: what the user did since the frame's last `edit`. It is made
     of whole *transactions*: one action of the editor (a drag when it ends,
-    a paste, a deletion of the selection, an undo) with every record it
+    what was typed in a note until a pause, a paste, a deletion of the
+    selection, an undo) with every record it
     touches, each change with its `was` as the user saw it when they made
     it. The frame batches the transactions done within 250 ms into one
     message, as long as the message stays within the bounds (see Bounds).

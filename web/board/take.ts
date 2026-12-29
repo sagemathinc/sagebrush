@@ -8,6 +8,7 @@ import { boardMerge3, canon, keyOf, TEXT_FIELDS, type Rec } from "./merge";
 import { editRecords, fromEditRecords } from "./lossless";
 import { lineMerge3 } from "../notebook/text-overlap";
 import { alignPageOrder } from "./cached";
+import { addedLines } from "./words3";
 import { paged, type BoardDoc } from "./doc";
 
 type Recs = Map<string, Rec>;
@@ -15,7 +16,7 @@ const records = (d: BoardDoc): Recs => new Map(editRecords(d).map((r) => [keyOf(
 const KEY = new Set(["type", "page", "id"]), DOC = keyOf({ type: "doc", page: "", id: "" });
 // (no limit but each text's own, lineMerge3's: past it the merge is refused)
 const work = { work: Number.MAX_SAFE_INTEGER };
-const ONE_LINE = new Set(["title", "label"]);
+export const ONE_LINE = new Set(["title", "label"]);
 
 /** Where only some of them have pages (one was added on one side): the others on the page `paged` makes of them, by which the
  * notes on it are known to be the same (and one changed there while its page was thrown away here has it back). */
@@ -27,13 +28,15 @@ function onPages(...ds: BoardDoc[]): BoardDoc[] {
 
 /** Two texts that can't be merged: both. */
 export function bothTexts(field: string, first: string, second: string): string {
-  return first.includes(second) ? first : second.includes(first) ? second : first + (ONE_LINE.has(field) ? " / " : "\n\n") + second;
+  return first === second || !second ? first : !first ? second : first + (ONE_LINE.has(field) ? " / " : "\n\n") + second;
 }
 /** What was typed, made from `was`, and the text as it is now: merged by lines, or both. */
 export function typedOver(field: string, was: string, typed: string, now: string): string {
   const r = lineMerge3(was, typed, now, { left: 20_000_000 });
-  return "text" in r ? r.text : bothTexts(field, typed, now);
+  return "text" in r ? r.text : joined(field, was, typed, now);
 }
+// (of code to which both only added lines, each line once: it runs)
+const joined = (field: string, was: unknown, a: string, b: string) => (field === "code" && typeof was === "string" && addedLines(was, a, b)) || bothTexts(field, a, b);
 
 const samePlaceAside = (x: Rec, y: Rec) => canon({ ...x, pos: 0 }) === canon({ ...y, pos: 0 });
 /** Gone in `other`, and in `side` only its place in the list is another (something before it came or went): gone. */
@@ -157,7 +160,7 @@ export function takeIn(base: BoardDoc, mine: BoardDoc, theirs: BoardDoc): { doc:
   for (const c of r.reports) if (c.kind === "text-overlap") {
     const a = A.get(c.key)?.[c.field], b = C.get(c.key)?.[c.field], to = out.get(c.key);
     // (the board's own title is its file's name: the page's)
-    if (to && typeof a === "string" && typeof b === "string") to[c.field] = c.key === DOC && c.field === "title" ? a : bothTexts(c.field, a, b);
+    if (to && typeof a === "string" && typeof b === "string") to[c.field] = c.key === DOC && c.field === "title" ? a : joined(c.field, B.get(c.key)?.[c.field], a, b);
   }
   usedImages(out, all);
   const doc = fromEditRecords([...out.values()]) as BoardDoc;

@@ -55,6 +55,9 @@ try {
   const start = async () => {
     // Replacing the whole board and reloading it must not race the last save of the previous case.
     if (!await saved()) throw new Error("the previous edit did not finish saving");
+    // (nor the moment in which what was just left is the person's still, whatever others write: edit.ts LATELY_MS)
+    await sleep(1300);
+    if (!await saved()) throw new Error("the previous edit did not finish saving");
     await agent(`(d) => { d.title = "Shared"; delete d.pages; d.nodes = [{ id: "a", title: "Plan", text: "first line\\n\\nlast line", x: 0, y: 0 }, { id: "b", text: "a second note", x: 340, y: 0 }, { id: "c", text: "a third note", x: 680, y: 0 }]; d.edges = [{ from: "a", to: "b", label: "then" }]; }`);
     await A.until(`${S}.doc.nodes?.length === 3 && ${S}.doc.nodes[0].text.startsWith("first")`);
     if (!await saved()) throw new Error("the reset board did not finish saving");

@@ -7,7 +7,7 @@
 // part, web/notebook/journal.js the notebooks' store, its saves and its recovery.
 //
 // A document's rows: its registry row (its handle h), its j row (jseq), and its saves' intents ("p" + j, each
-// {srev, value}); each charged (F8): the registry and j rows to the metadata budget (at most 4 KiB a document, 4 MiB in
+// {srev, value, tag?}); each charged (F8): the registry and j rows to the metadata budget (at most 4 KiB a document, 4 MiB in
 // all), the intents to the 32 MiB pending budget, in the same transaction as the row.  What doesn't fit is refused, said, and nothing of it written.
 import { SYNC_NB, SYNC_KEY_BOUNDS, handleOf, registryKey, rowCharge, rowKey, seqKey } from "../notebook/sync-rows.js";
 
@@ -103,18 +103,18 @@ const NO_ROOM_INTENTS_RE = /^too many saves of this [a-z]+ are waiting to be con
 const intents = (h, upTo = Number.MAX_SAFE_INTEGER) => IDBKeyRange.bound([SYNC_NB + h, "p"], seqKey(h, "p", upTo));
 
 /** T1 (design r4 §1), in the history's transaction `st`: the document's next j, and at it, with `row`, the version's
- * patch row, and with `intent` ({srev, value}: the record revision the save's T2 requires, or null, and the codec's
- * text of its versioned records), the save's intent row, charged to the pending budget, at most MAX_INTENTS waiting.
+ * patch row, and with `intent` ({srev, value, tag?}: the record revision the save's T2 requires, or null, the codec's
+ * text of its versioned records, and the save's own tag, if its T2 writes one), the save's intent row, charged to the pending budget, at most MAX_INTENTS waiting.
  * A version without an intent (the execution journal's, a TimeTravel clear's re-record, recovery's catch-up) decides
  * nothing.  Resolves {j}; refused (thrown, with `refusal`), nothing of it is written. */
 /** @param {IDBObjectStore} st @param {string} id
- * @param {{ row?: { nb: string, time: string, env?: unknown }, intent?: { srev: unknown, value: unknown } | null, start?: { n: number, client: string }, local?: boolean, noun?: string }} [opts] */
+ * @param {{ row?: { nb: string, time: string, env?: unknown }, intent?: { srev: unknown, value: unknown, tag?: string } | null, start?: { n: number, client: string }, local?: boolean, noun?: string }} [opts] */
 export async function t1Write(st, id, { row, intent, start, local = true, noun = "notebook" } = {}) {
   const reg = await registry(st, id, true);
   const j = ((await rq(st.get(rowKey(reg.h, "j"))))?.v?.j ?? 0) + 1;
   if (intent) {
     if ((await rq(st.count(intents(reg.h)))) >= MAX_INTENTS) throw refusedWith(NO_ROOM_INTENTS(noun));
-    const key = seqKey(reg.h, "p", j), v = { srev: intent.srev ?? null, value: intent.value };
+    const key = seqKey(reg.h, "p", j), v = { srev: intent.srev ?? null, value: intent.value, ...(intent.tag ? { tag: intent.tag } : {}) };
     await charge(st, PENDING, rowCharge(key, v), JOURNAL_BUDGETS.pendingAll, NO_ROOM_PENDING);
     st.put(rowOf(key, v));
   }
@@ -462,7 +462,7 @@ export async function dropRows(st, id) {
   return !!slot?.debt?.count;
 }
 
-/** The document's journal as the history database has it: {J, intents: [{j, srev, value}] in increasing j, jOf:
+/** The document's journal as the history database has it: {J, intents: [{j, srev, value, tag?}] in increasing j, jOf:
  * Map(patch time → j) (of its synced history once started), start, slot, lrows (2c-2), cursor (2c-3)}. */
 export function readJournal(hdb, id) {
   return new Promise((ok, no) => {
@@ -474,7 +474,7 @@ export function readJournal(hdb, id) {
       if (!h) return rowsOf(id);
       const j = st.get(rowKey(h, "j")), p = st.getAll(intents(h)), m = st.get(rowKey(h, "m")), s = st.get(rowKey(h, "s")), l = st.count(lseqs(h));
       j.onsuccess = () => { out.J = j.result?.v?.j ?? 0; };
-      p.onsuccess = () => { out.intents = p.result.map((r) => ({ j: Number(r.time.slice(1)), srev: r.v.srev, value: r.v.value })); };
+      p.onsuccess = () => { out.intents = p.result.map((r) => ({ j: Number(r.time.slice(1)), srev: r.v.srev, value: r.v.value, ...(r.v.tag ? { tag: r.v.tag } : {}) })); };
       m.onsuccess = () => { out.start = m.result?.v ?? null; rowsOf(out.start ? syncedKey(id, out.start.n) : id); };
       s.onsuccess = () => { out.slot = s.result?.v ?? null; };
       const k = st.get(rowKey(h, "k"));

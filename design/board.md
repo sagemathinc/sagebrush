@@ -686,6 +686,39 @@ note) edits an item where it is (web/board/inplace.ts):
   (Shift+Enter keeps the change, runs it, and stays), its toolbar's changes
   and what is kept on leaving. A part left empty is taken off; a new note
   left empty is not kept, and leaves no undo step.
+- **What is typed is kept meanwhile** (web/board/typing.ts), as in a
+  notebook: half a second after the last key, at most two seconds after the
+  first one when the typing doesn't stop, and at once as the page goes or is
+  out of sight. The same for an arrow's label and the board's title, whose
+  Esc puts back what they were. It goes to the document and the store, in the
+  visit's one undo step; nothing is drawn, the fields and the caret are left
+  alone, and what an input method is composing waits for it to end. Code
+  goes to the board only when its item is left or run, or the page goes, as
+  every tab that shows a board runs what it says: until then it is kept
+  beside it in this browser (web/board/typed-code.ts), and is in the board at
+  the next opening if the page ended before that: at once, or as soon as the
+  browser has let go of that page's lock (an open page's code is left alone). It
+  stays beside the board until a save that has it is written: one that is
+  refused, or late as the page ends, leaves it there for the next opening.
+- **While others write the same text** (web/board/shared-text.ts), what is
+  typed in one visit is one change, however often it was kept: at its end,
+  both texts are there. Where what is typed is in the board's text is known
+  piece by piece, never looked for: where the others only added to its
+  lines, theirs stay around it; else both are there whole, one after the
+  other (whole lines both have, once; so is all of it where one is corrected
+  to what the other says), and what they make of what is typed next
+  replaces what they made of it before. What someone typed stays
+  theirs, whoever wrote it back: corrected, no earlier wording of it is
+  left. Once it is kept and nothing was typed in that text for three
+  seconds, it is a text as any: a change made elsewhere stands, in the open
+  field too, its caret at the same words, and so does its deletion; asked
+  again if something is typed while its pictures or KaTeX load. Before
+  that an arrow, item or page taken away meanwhile, or up to a second
+  after it was left, stays if something was typed in it, and only then.
+  A page that ends keeps what that takes beside the board in this browser,
+  and the next opening goes on from there (web/board/open.ts), once: which
+  page's save has it is known by the board's record, under the journal too
+  (a save's intent has its tag).
 - **The board keeps the element** while it is edited: laid out again (its
   code run, say), it is placed but not rebuilt, so its fields and output
   stay; it stays mounted wherever the camera goes. Its height follows its
