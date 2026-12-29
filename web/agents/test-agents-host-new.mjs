@@ -421,7 +421,7 @@ try {
     const project = (x) => x?.handle === "lab-tests" && x.tags?.join() === "landing,qa";
     ok("HN-choice-project", short.some((x) => x.id === id(0) && x.page !== again?.page && project(x)) && project(again),
       "the project, other tags and agent name survive compaction and reopening in another tab", again);
-    await B.enter();
+    await B.ev(`(document.querySelector("#send").click(), true)`);
     await B.until(`/^[a-z2-7]{16}$/.test(document.querySelector("#threads .thread.on")?.dataset.thread ?? "")`);
     const log = H.chats.get(await B.shown());
     for (let i = 0; i < 100 && !log.after(0, 100, 1 << 20).some((e) => e.method === "chat.message"); i++) await sleep(50);
