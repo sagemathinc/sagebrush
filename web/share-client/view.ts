@@ -24,6 +24,7 @@ import { notebookPage } from "../notebook-page";
 import { preloadSoon, preloadState, preloadStop, type PreloadTable } from "../preload";
 import { createNotebook, fromFile, MemoryStore, RunnerWorker, toIpynb, WorkerKernel } from "../notebook/index.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
+import { stopWords } from "../notebook/stop-guard.js";
 // (the workspace is web/share-client/copy.ts, a chunk fetched on the first need: types only here)
 import type { Entry, GhSource, Workspace } from "../workspace/api";
 import { seenAtLoad } from "../workspace/seen-at-load";
@@ -64,10 +65,10 @@ interface Shared {
 const $ = (s: string) => document.querySelector(s) as HTMLElement;
 // (where Sagebrush's sandbox can't run at all (web/notebook/runner-browser.js: no browser today), shared code doesn't run
 // at all: each run is answered as not run, its cell as it was, and the page says so once, with what can be done)
-export const NO_SANDBOX = "Shared notebooks can't run in this browser yet: Sagebrush's sandbox can't start in Safari or in iPhone and iPad browsers built on WebKit. Open this link in Chrome, Edge or Firefox, or press Copy to my workspace to run your own copy.";
+export const NO_SANDBOX = "Shared notebooks can't run in this browser yet: Sagebrush's sandbox can't start in Safari or in iPhone and iPad browsers built on WebKit. Open this link in Chrome, Edge or Firefox.";
 // (and where it should but didn't start (the frame or its worker never answered), the same, with why)
-export const SANDBOX_FAILED = "Sagebrush's sandbox didn't start in this browser, so this notebook's code can't run here. Reload the page to try again, or press Copy to my workspace to run your own copy.";
-// (an assignment's: it has no "Copy to my workspace", since the first change makes the student's copy)
+export const SANDBOX_FAILED = "Sagebrush's sandbox didn't start in this browser, so this notebook's code can't run here. Reload the page to try again.";
+// (an assignment's)
 export const ASSIGNMENT_NO_SANDBOX = "This assignment's code can't run in this browser: Sagebrush's sandbox can't start here. Open the assignment from your course in another browser.";
 export const ASSIGNMENT_SANDBOX_FAILED = "Sagebrush's sandbox didn't start in this browser, so this assignment's code can't run here. Reload the page to try again.";
 // (the page's, set once it knows what it shows)
@@ -258,6 +259,18 @@ async function main() {
   kernel.on("execute", () => {
     if (NOT_RUN.test($("#status").textContent ?? "")) $("#status").textContent = `This notebook runs in your browser: a cell you run shows your output in place of the one ${W.asShared}.${firstMakes ? FIRST_MAKES : ""}`;
   });
+  // (a slow start is said while a run waits for it; a sandbox whose interpreter couldn't start is said, as one whose page
+  // couldn't be had is: sandboxFailed)
+  let slow = false, before = "";
+  const waits = () => { if (slow && kernel.pending.size && $("#status").textContent !== WorkerKernel.STARTING) { before = $("#status").textContent ?? ""; $("#status").textContent = WorkerKernel.STARTING; } };
+  kernel.on("execute", waits);
+  kernel.on("status", (t: string) => {
+    slow = t === WorkerKernel.STARTING;
+    if (slow) waits();
+    else if (/^error: /.test(t) && !kernel.ready) { sandboxGaveUp = true; $("#status").textContent = sandboxText.failed; }
+    else if ($("#status").textContent === WorkerKernel.STARTING) $("#status").textContent = before;
+  });
+  kernel.on("ready", () => stopWords($("#stop") as HTMLButtonElement, kernel));
   // (a Run stops background loading starting another file; one in flight finishes)
   kernel.on("execute", preloadStop);
   let nb: any = null;
@@ -540,10 +553,10 @@ async function main() {
       if (me !== view) return;
       if (!kernel.worker) kernel.start();
       if (gh) (kernel as any).worker?.postMessage({ startDir: startDirOf(f) });
-      // (where the sandbox can't run, a Run touches no cell: the page says why once, the outputs as shared kept)
+      // (where the sandbox can't run, or didn't start, a Run touches no cell: the page says why once, the outputs as shared kept)
       // (nor in a language the interpreter doesn't run: GNU Octave, GNU R, CPython)
       const refuseRun = () => {
-        const why = RUNNER_BROWSER ? WorkerKernel.cantRun(nb?.mode) : sandboxText.no;
+        const why = sandboxGaveUp ? sandboxText.failed : RUNNER_BROWSER ? WorkerKernel.cantRun(nb?.mode) : sandboxText.no;
         if (why) $("#status").textContent = why;
         return !!why;
       };

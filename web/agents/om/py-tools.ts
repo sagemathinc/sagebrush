@@ -1,7 +1,7 @@
 // run_python and search for the open models (the next UI's chats in this browser), ported from the prototype's
 // spike-local/tools.ts onto the production locations:
-//   - run_python runs Python on Sagebrush's own engine in this browser (sagebrush-worker.js, as a notebook runs it), in a
-//     Web Worker of its own made at the first run, Sage's functions in its namespace (one quiet run in Sage mode), the
+//   - run_python runs Python on Sagebrush's own engine in this browser, in the frame a notebook runs in
+//     (notebook/page-worker.js) and never outside it (each call answered "not run" where it can't be had), its worker made at the first run, Sage's functions in its namespace (one quiet run in Sage mode), the
 //     model's code then run as plain Python (Python's / and **). At most RUN_MS a run, then interrupted (and the
 //     interpreter restarted if that doesn't stop it); Stop interrupts it too, and ends one still starting (START_MS at
 //     most) or waiting for another's. One run at a time in this page; its
@@ -18,7 +18,8 @@
 // notebook_check's code cells run here too (runCells): on a fresh interpreter of their own, in the notebook's language,
 // in a scratch folder, its files never saved.
 import { WorkerKernel } from "../../notebook/worker-kernel.js";
-import { RELAY_STATUS, writeAnswer } from "../../file-relay";
+import { agentWorker, refusal } from "../../notebook/page-worker.js";
+import { answerTo, RELAY_STATUS } from "../../file-relay";
 import type { ToolOut, ToolSpec } from "./harness";
 import type { CellRun } from "./file-tools";
 import { CALL_MAX, fileId, plotOf, plotPicture, shaOf } from "./pictures";
@@ -83,13 +84,14 @@ export type PyFolder = {
 type Plot = { png?: string; svg?: string };
 
 type Sink = { out: string; images: number; plots: Plot[]; failed: { text: string; name: string; message: string } | null; wrote: Map<string, Uint8Array | null> | null };
-const defaultWorker = () => new Worker(new URL("../sagebrush-worker.js", import.meta.url), { type: "module", name: "sagebrush-agents-python" });
+const defaultWorker = () => agentWorker(new URL("../", import.meta.url), "sagebrush-agents-python") as unknown as Worker;
 let makeWorker: () => Worker = defaultWorker;
 /** A test's stand-in for the engine's worker (the same messages web/worker.ts speaks); none: the site's. */
 export function setPythonWorker(f: (() => Worker) | null) { makeWorker = f ?? defaultWorker; engine?.close(); engine = null; }
 
 /** (`failed`: the exception that ended it, its text as printed, its name and its message) */
-type Ran = { text: string; error: boolean; failed?: Sink["failed"]; images: number; plots?: Plot[]; stopped: boolean };
+/** (`refused`: nothing ran, as Python's frame can't be had) */
+type Ran = { text: string; error: boolean; refused?: string; failed?: Sink["failed"]; images: number; plots?: Plot[]; stopped: boolean };
 const NOT_RUN = "(not run: stopped)";
 /** One interpreter in a worker: its files as this page gave them (by path: the sha256 given, or "py" for what a run
  *  wrote), its working folder, and its language (`load`) loaded once a generation, which its runs are in unless `mode`
@@ -97,6 +99,7 @@ const NOT_RUN = "(not run: stopped)";
 class Interp {
   constructor(readonly load: string, readonly mode = load) {}
   k: any = null;
+  private made: unknown = null;
   held = new Map<string, string>();
   dir = "";
   primed = -1;
@@ -106,19 +109,23 @@ class Interp {
   /** the run's plots are for a model that sees */
   sees = false;
   asks = false;
+  /** …and it can't: it shares no memory with the page's frame (WebKit 27.2) */
+  shut = false;
   kernel() {
     if (this.k) return this.k;
     this.k = new (WorkerKernel as any)({
-      createWorker: () => makeWorker(),
+      createWorker: () => (this.made = makeWorker()),
       // (every new interpreter, a restart's too: nothing of the page's files is there yet)
       onStart: () => { this.held.clear(); this.dir = ""; this.asks = false; },
       // (what Python wrote or deleted, while a run is in progress: kept for its end)
-      onMessage: (m: any) => {
+      onMessage: (m: any, w: Worker) => {
+        if (m?.liveRootsOn !== undefined) this.shut = !m.liveRootsOn;
         if (m?.liveRootsOn !== undefined || m?.fileTaken !== undefined) return true;
         // (a file below /cloud: answered whatever comes, as Python waits for it)
         if (m?.fileReq !== undefined) {
-          if (this.cloud) void this.cloud.answer(m);
-          else writeAnswer(m.buffer, RELAY_STATUS.ERROR, new TextEncoder().encode(JSON.stringify({ code: "EACCES", message: "the person's files aren't open to Python now" })));
+          const reply = answerTo(m, w);
+          if (this.cloud) void this.cloud.answer(m, reply);
+          else reply(RELAY_STATUS.ERROR, new TextEncoder().encode(JSON.stringify({ code: "EACCES", message: "the person's files aren't open to Python now" })));
           return true;
         }
         if (m?.fsChanged === undefined) return false;
@@ -159,13 +166,15 @@ class Interp {
       signal?.addEventListener("abort", onAbort);
       const q = () => {};
       k.execute(this.load === "python" || this.load === "sage" ? "pass" : "", { mode: this.load }, { start: q, out(t: string) { out += t; }, display: q, interact: q, clear: q,
-        done(_ms: number, o: { error?: boolean } = {}) { if (o.error) failed(); else end(null); }, stopped: failed, skipped: () => failed(), input: (_p: string, r: (s: null) => void) => r(null) });
+        done(_ms: number, o: { error?: boolean } = {}) { if (o.error) failed(); else end(null); }, stopped: failed, skipped: (o?: { note?: string }) => failed(o?.note), input: (_p: string, r: (s: null) => void) => r(null) });
     });
   }
   /** Runs `code`, at most `ms` once the interpreter has started (`startMs` for that): its output, figures and error. */
   async exec(code: string, ms: number, signal?: AbortSignal, wrote: Map<string, Uint8Array | null> | null = null, startMs = START_MS): Promise<Ran> {
     const k = this.kernel();
     const why = this.primed !== k.generation ? await this.begin(k, startMs, signal) : null;
+    const refused = refusal(this.made);
+    if (refused && !signal?.aborted) { this.close(); return { text: refused, refused, error: true, images: 0, stopped: false }; }
     if (why !== null || signal?.aborted) return { text: why ?? NOT_RUN, error: true, images: 0, stopped: true };
     return new Promise((resolve) => {
       const sees = this.sees;
@@ -268,6 +277,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     py.sync(folder.path, files);
     const wrote = new Map<string, Uint8Array | null>();
     const r = await py.exec(code, ms, signal, wrote, startMs).finally(() => { py.cloud = null; });
+    if (r.refused) { await cloud?.save(signal); return { text: r.refused, isError: true }; }
     // (what it made or changed in its working folder, saved there; a delete, or a file elsewhere, isn't kept)
     const saved: string[] = [], failed: string[] = [], elsewhere: string[] = [], drawn: { shown: string; bytes: Uint8Array; p: NonNullable<ReturnType<typeof plotOf>> }[] = [], other: string[] = [];
     for (const [p, bytes] of wrote) {
@@ -306,6 +316,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     // (a run that saved a picture isn't told how to save one)
     if (drawn.length) r.text = r.text.replace(/^(\[figure \d+: .*?)not kept\. To keep one, .*\]$/gm, "$1a display, not a file]");
     const text = [r.error ? hintFor(clip(r.text), folder.address, !!cloud) : clip(r.text),
+      cloud && py.shut ? `[the person's files aren't at ${CLOUD_ROOT} in this browser: use the read and write tools]` : "",
       saved.length ? `[saved: ${saved.join(", ")}]` : "",
       given.length ? `[shown to you, in this order: ${given.join(", ")}]` : "",
       unseen.length ? `[couldn't be shown to you: ${unseen.join("; ")}]` : "",
@@ -318,9 +329,9 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
 
 /** notebook_check's code cells, run in order on a fresh interpreter in the notebook's language (`mode`: "python",
  *  "sage", "magma", "matlab" or "r"; as the notebook runs them, nothing more loaded) in a scratch folder: each cell's
- *  result; its files never kept; at most CELL_MS a cell and CHECK_MS for all (the rest said not run). */
-export function runCells(cells: string[], signal?: AbortSignal, mode = "python"): Promise<CellRun[]> {
-  return serial<CellRun[]>(async () => {
+ *  result, or why none ran; its files never kept; at most CELL_MS a cell and CHECK_MS for all (the rest said not run). */
+export function runCells(cells: string[], signal?: AbortSignal, mode = "python"): Promise<CellRun[] | { refused: string }> {
+  return serial<CellRun[] | { refused: string }>(async () => {
     const py = new Interp(mode);
     try {
       py.sync("/check", []);
@@ -331,6 +342,7 @@ export function runCells(cells: string[], signal?: AbortSignal, mode = "python")
         if (signal?.aborted || left <= 0) { out.push({ ok: false, error: signal?.aborted ? "not run: stopped" : `not run: the check's ${CHECK_MS / 1000} s limit` }); continue; }
         if (!code.trim()) { out.push({ ok: true }); continue; }
         const r = await py.exec(code, Math.min(CELL_MS, left), signal, null, Math.min(START_MS, left));
+        if (r.refused) return { refused: r.refused };
         out.push(r.error ? { ok: false, error: endOf(r) } : { ok: true });
       }
       return out;

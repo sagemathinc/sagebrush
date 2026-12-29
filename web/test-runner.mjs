@@ -491,15 +491,17 @@ try {
   const end = await evWithin(5000, "end the page worker", "(window.__sbCompetitor?.terminate(), true)");
   if (end.fail) console.log("     the page worker: not ended (" + end.fail + ")");
 
-  // A runner that answers but whose worker never starts (as in WebKit, where
-  // the page doesn't use it now): the notebook page falls back to a plain
-  // worker, and code runs, rather than waiting forever
+  // A runner whose page can't be had, an error page in its place: the notebook
+  // page falls back to a plain worker, and code runs.  One that answers but
+  // whose worker never starts is waited for (its status says so), never given
+  // up for a plain worker
   if (!process.env.NO_RUNNER) {
     const stuck = `<!doctype html><script>addEventListener("message", (e) => { if (e.data && e.data.sagebrushRunner === 1) e.ports[0].postMessage({ runnerReady: true }); });</script>`;
+    let page = "<!doctype html><p>an error";
     paused = (p) => {
       if (!/\/runner\/(index\.html)?(\?.*)?$/.test(p.request.url)) return send("Fetch.continueRequest", { requestId: p.requestId });
       const headers = [["content-type", "text/html; charset=utf-8"], ["cross-origin-embedder-policy", "require-corp"], ["cross-origin-resource-policy", "cross-origin"]].map(([name, value]) => ({ name, value }));
-      return send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(stuck).toString("base64") });
+      return send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: headers, body: Buffer.from(page).toString("base64") });
     };
     // (from here a fallback warning counts only if the stuck page's own context emitted it; first, the old page's)
     phase = "stuck";
@@ -517,10 +519,18 @@ try {
     await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000).catch(() => {});
     const t = Date.now();
     const out = (await run("6 * 7").catch((e) => e.message)).trim();
-    ok(out === "42", `a runner whose worker doesn't start: the code runs in a plain worker instead (${out}, after ${((Date.now() - t) / 1000).toFixed(1)} s)`);
+    ok(out === "42", `a runner whose page can't be had: the code runs in a plain worker instead (${out}, after ${((Date.now() - t) / 1000).toFixed(1)} s)`);
     ok(!!oldWarn && !eligible(oldWarn, stuckCtx), "C-warn-old: a warning from the old page doesn't count for the stuck page");
     const newWarn = (await untilWithin(3000, "the stuck page's warning", async () => warnings.find((w) => eligible(w, stuckCtx)) ?? null)).value;
     ok(!!newWarn, "C-warn-new: the stuck page said it fell back: " + (newWarn ? said([newWarn]) : "no warning from its own context " + said(warnings)));
+    page = stuck;
+    await send("Page.navigate", { url: new URL("./", base).href });
+    await sleep(500);
+    await until("window.sagebrush?.notebook?.cells().length > 0 && !document.body.classList.contains('opening')", 60000);
+    await ev("(void window.sagebrush.notebook.runAll(), true)");
+    await sleep(14000);
+    const waits = await ev("({ plain: !!window.sagebrush.kernel.worker.inner, ready: window.sagebrush.kernel.ready, status: document.querySelector('#status').textContent })");
+    ok(!waits.plain && !waits.ready && waits.status === "Python is starting…", `a runner whose worker says nothing for 14 s: waited for, no plain worker: ${JSON.stringify(waits)}`);
     await send("Fetch.disable");
     paused = null;
   }

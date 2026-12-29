@@ -83,7 +83,7 @@ export type FileToolsDeps = {
   /** notebook_check's code cells run on a copy, in order, in the notebook's language (`mode`, as nbformat.js modeOf has
    *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
    *  aren't run */
-  runCells?(cells: string[], signal?: AbortSignal, mode?: string): Promise<CellRun[] | null>;
+  runCells?(cells: string[], signal?: AbortSignal, mode?: string): Promise<CellRun[] | { refused: string } | null>;
   /** the places Files shows that this chat may not read, by their labels, and how the person opens them to it */
   closed?(): { labels: string[]; how: string };
 };
@@ -469,9 +469,10 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       // (its code cells run in order on a copy, where the page can: the failures said, a line each; a notebook of a
       //  runtime that isn't Sagebrush's (standard Python, R or Octave) isn't run in Sagebrush's: it may differ there)
       const other = Object.hasOwn(OTHER_RUNTIMES, mode) ? OTHER_RUNTIMES[mode] : null;
-      const ran = code && d.runCells && !other ? await d.runCells(codeCells, signal, mode).catch(() => null) : null;
+      const got = code && d.runCells && !other ? await d.runCells(codeCells, signal, mode).catch(() => null) : null;
+      const refused = got && !Array.isArray(got) ? got.refused : "", ran = Array.isArray(got) ? got : null;
       const failed = ran ? ran.map((x, i) => ({ ...x, n: i + 1 })).filter((x) => !x.ok) : [];
-      const runWords = !code ? "" : ran ? `; code cells run on a copy: ${failed.length ? `${failed.length} failed` : "none failed"}` : other ? `; code cells NOT run: the notebook is set to ${other}, which this check doesn't run, so its code is unchecked` : "; code cells aren't run here, so its code is unchecked";
+      const runWords = !code ? "" : ran ? `; code cells run on a copy: ${failed.length ? `${failed.length} failed` : "none failed"}` : refused ? `; code cells ${refused.replace(/^not run/, "NOT run").replace(/\.$/, "")}` : other ? `; code cells NOT run: the notebook is set to ${other}, which this check doesn't run, so its code is unchecked` : "; code cells aren't run here, so its code is unchecked";
       const runLines = failed.slice(0, 20).map((x) => `code cell ${x.n}: ${(x.error || "failed").replace(/[^\S\n]+/g, " ").replace(/\s*\n\s*/g, "\n  ")}`);
       const lines = [...runLines, ...mdLines];
       // (what fits in one answer: the rest counted, never cut off mid-line)

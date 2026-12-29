@@ -1,5 +1,5 @@
 // A notebook artifact: a workspace .ipynb file shown and run in the artifact pane with the notebook component
-// (/sagebrush-notebook.js, loaded on first use; its kernel worker, /sagebrush-worker.js, only on the first Run).
+// (/sagebrush-notebook.js, loaded on first use; its interpreter, in its frame as on the notebook page, only on the first Run).
 // The artifacts plan (r2 + r2.1): only the person's Run runs code (the component is created non-reactive, the host
 // never calls applyEdits); the store is the notebook page's own IdbStore, bound to the document's ref, so a save
 // can never reach another document at the same path; under sync's journal, the page's own journal store, with its
@@ -283,6 +283,10 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
   let nb: Nb = null;
   let kernel: any = null, python: PageKernel | null = null; // (python: its files and what it may change, notebook/page-kernel.ts)
   let running = 0;
+  // (runs in progress that an agent began, not the person: counted before each begins, as its beginning may start an
+  //  interpreter, page-kernel.ts beforeRun)
+  let agentRuns = 0;
+  const byAgent = async <T,>(run: () => Promise<T>) => { agentRuns++; try { return await run(); } finally { agentRuns--; } };
   let moving = false; // (its file is being renamed or moved, by the person here: not looked at till that's done)
   let along = false; // (…not by the person, who may be typing in it: `NotebookHost.along`)
   let check: () => Promise<void> = async () => {}; // (the path, ref and fence checked again: set once attached)
@@ -397,8 +401,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     runCreated(ref, ok) {
       const comp = nb;
       if (!alive || !comp || !attached || !bound || frozen || guard !== "open" || docRef !== ref || !owns(comp)) return false;
-      if (!ok(comp.snapshot())) return false;
-      comp.runAll();
+      if (!modRef.sandboxed(kernel) || !ok(comp.snapshot())) return false;
+      void byAgent(() => comp.runAll());
       return true;
     },
     async edit(e, may, hold, by) {
@@ -612,6 +616,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
         const s = comp.snapshot();
         // (a language this pane doesn't run: "fallback", whose run refuses it as the agent's error, no cell touched)
         if (cantRun(s.mode)) return "fallback";
+        // (nor in an interpreter outside the frame, which only the person's own Run may use)
+        if (!modRef.sandboxed(kernel)) return "fallback";
         return { mode: typeof s.mode === "string" ? s.mode : "python", cells: s.cells.map((c: any) => ({ id: String(c.id), type: c.type ?? "code", code: String(c.code ?? "") })) };
       };
       return {
@@ -629,11 +635,17 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const busy = (x: any) => x.el.classList.contains("queued") || x.el.classList.contains("running");
           for (let x = find(); x && !told && !halted && busy(x); x = find()) await new Promise((go) => setTimeout(go, 50));
           const c = told || halted ? null : find();
-          if (!c || told || halted) return { status: "stopped" as const, images };
+          if (!c || told || halted || !modRef.sandboxed(kernel)) return { status: "stopped" as const, images };
           inKernel = true;
-          const ran = await comp.runCells([id], { budget: 0 }).finally(() => { inKernel = false; });
+          const asked = kernel.refusals, begun = c.begun;
+          // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
+          const ended = () => { const ends = (kernel.refusedSince?.(asked) ?? r.note ?? r.unstarted)?.trim().replace(/^This code wasn't run/, "not run"); return ends ? { ends } : {}; };
+          kernel.refusedFiles = [];
+          const ran = await byAgent<any>(() => comp.runCells([id], { budget: 0 })).finally(() => { inKernel = false; });
           const r = Array.isArray(ran) ? ran[0] : ran;
           if (!here() || !r) return { status: "stopped" as const, images };
+          // (its run never began: why, and never the output it still shows from before)
+          if (c.begun === begun) return { status: "stopped" as const, images, ...ended() };
           for (const o of comp.snapshot().cells.find((x: any) => x.id === id)?.outputs ?? []) {
             if (o.output_type === "stream") out.add(text(o.text));
             else if (o.output_type === "error") out.add(text(o.traceback?.join?.("\n")) || `${o.ename}: ${o.evalue}\n`);
@@ -648,7 +660,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
           const has = (k: string) => Array.isArray(r[k]) && r[k].includes(id);
           const stopped = r.stopped || r.interrupted || has("stale") || has("cancelled") || (Array.isArray(r.ran) && !r.ran.includes(id) && !has("failed"));
           const failed = r.ok === false || has("failed") || c.el.classList.contains("error");
-          return { status: stopped ? ("stopped" as const) : failed ? ("error" as const) : ("ok" as const), images };
+          return { status: stopped ? ("stopped" as const) : failed ? ("error" as const) : ("ok" as const), images, ...ended(), refused: kernel.refusedFiles as string[] };
         },
         // (saved only if the workspace's copy has the shown code cells and their outputs: a save can end in a refusal it
         //  only says)
@@ -908,7 +920,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     if (hist) void docTell.then((t) => Object.assign(hist.DOC_SYNC, t));
     if (journal && !hdb) return fail("This browser saves notebooks through sync, which needs storage that isn't available here.");
     python = mod.pageKernel({
-      site: SITE.href, files: { ws, ref }, title: () => path.split("/").pop()!, shown: () => alive && !!el.offsetParent, say: (t: string) => ui.notice(t), comp: () => (attached ? nb : null),
+      site: SITE.href, files: { ws, ref }, title: () => path.split("/").pop()!, shown: () => alive && !!el.offsetParent, say: (t: string) => ui.notice(t), comp: () => (attached ? nb : null), agent: () => agentRuns > 0,
       // (under the cell that wrote them, outside what is saved)
       unsaved: (id: string, lines: string[]) => {
         const at: HTMLElement | undefined = alive ? nb?.cells().find((c: any) => c.id === id)?.el : undefined;
@@ -926,6 +938,7 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     });
     const k = (kernel = lazyKernel(mod, python!.kernel, () => frozen || !alive));
     k.on?.("status", (t: string) => { chrome?.kernelStatus(String(t)); ui.kernel?.(); });
+    if (chrome) chrome.watch(k); else mod.pageWorkerLine(k, notice);
     // (images in its Markdown cells kept as workspace files, #1872: shown from the workspace, and a pasted or dropped
     //  one saved in this notebook's own folder, /Attachments/nb-<its ref>, as on the notebook page)
     const images = {
@@ -945,6 +958,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const comp = (nb = mod.createNotebook(nbRoot, { kernel: k, assetBase: SITE.href, ...(extras.reactive ? { reactive: reactiveHere(), analyzer } : { reactive: false }), remotePictures: "click", images, refuseRun, onExplicitRun: () => python?.beforeRun(), cantRun: (m: string) => !!cantRun(m) }));
     // (tests, loopback pages only: Run all, for which the pane has no button, test-agents-artifacts.mjs)
     if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) (globalThis as any).__sbTestPaneRunAll = () => comp.runAllGesture();
+    // (… and an agent's run of it, as page/agent-pane.ts paneRun has it)
+    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) ((globalThis as any).__sbTestPageRun ??= {})[path] = () => host.pageRun(docRef!, path, () => {}, () => true);
 
     // The store, bound to this document while the pane shows it. The database it writes through refuses every write
     // transaction once the pane lets go (gone, dispose), so a save already on its way (past this wrapper, waiting for

@@ -8,9 +8,9 @@
 // stand-in for sagebrush-agent.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-artifacts-agent.mjs
 import {
-  artifactTurn, barText, call, canonical, cdpPort, cellForm, cellHash, cellJs, converse, docFor, editHere, ev, event,
-  FENCE, freshPage, holdStore, IDB, lockWorkspace, logs, notes, ok, openNotebook, outs, pair, PANE, putRecord,
-  record, refOf, runIn, S, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
+  allow, artifactTurn, barText, call, canonical, cdpPort, cellForm, cellHash, cellJs, converse, docFor, editHere, ev, event,
+  FENCE, freshPage, holdStore, IDB, lockWorkspace, logs, notes, ok, openNotebook, outs, pair, PANE, plainCount, putRecord,
+  record, refOf, refuse, runIn, S, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
 } from "./test-artifacts-kit.mjs";
 
 const AGENT = "Claude"; // (the stand-in's name, test-artifacts-kit.mjs)
@@ -1254,7 +1254,7 @@ await suite(async () => {
       {
         await pair();
         await converse();
-        const selfRun = async (path, code, yielding) => {
+        const selfRun = async (path, code, yielding, ms = 3000) => {
           const t10 = `t${++S.turnN}`;
           event(t10, { type: "turn_started" });
           await ev(`(() => { window.__runHeld = null; window.__agentRunHold = (p) => new Promise((r) => { window.__runHeld = p; window.__runGo = r; }); return true; })()`);
@@ -1263,7 +1263,7 @@ await suite(async () => {
           const owner = await ev(`(() => { const j = window.__sbTestPaneJournal?.(); return !!j && !!j.writer && !!j.ready && !j.yielding && !j.released; })()`);
           if (yielding) await ev(`(window.__sbTestPaneJournal().yielding = true, true)`);
           await ev(`window.__runGo?.()`);
-          await sleep(3000);
+          await sleep(ms);
           const out = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell .out')].map((o) => o.textContent).join('|')`);
           if (yielding) await ev(`(window.__sbTestPaneJournal().yielding = false, true)`);
           await ev(`(delete window.__agentRunHold, true)`);
@@ -1276,6 +1276,19 @@ await suite(async () => {
         ok(yes.held && yes.owner && /JRUN 7/.test(yes.out) && yes.recOut.includes("JRUN"), "J10a: under sync's journal a notebook the agent creates runs once by itself in the pane, its output in the journal's record", yes);
         const no = await selfRun("/notes/self-yield.ipynb", "print('YIELD', 7)", true);
         ok(no.held && no.owner && !/YIELD 7/.test(no.out) && !no.recOut.includes("YIELD"), "J10b: held at its run's admission while a hand-over has begun (the lock and the load still the pane's): not run, nothing in the record", no);
+        // (Python's frame can't be had: nothing of it runs in the page's own interpreter, and nobody is asked whether it may)
+        await refuse("runner/");
+        const plains = plainCount(), away = "/notes/self-away.ipynb", asked = () => ev(`!!document.querySelector("dialog.nb-ask[open]")`);
+        const none = await selfRun(away, "print('AWAY', 7)", false, 9000);
+        ok(none.held && none.owner && /not run|wasn't run/.test(none.out) && !/AWAY 7/.test(none.out) && !(await asked()) && plainCount() === plains, "J10c: where Python's frame can't be had, a notebook the agent creates isn't run by itself, nor asked about, and its cell says so", { none, asked: await asked(), plains: plainCount() - plains });
+        const t10d = `t${++S.turnN}`;
+        event(t10d, { type: "turn_started" });
+        const r10 = await call("workspace.run_notebook", { path: away, timeout_s: 60, conversation: S.conv, turn_id: t10d }).catch((e) => ({ error: e.message }));
+        ok(!/AWAY 7/.test(JSON.stringify(r10)) && !(await asked()) && plainCount() === plains, "J10d: …nor by the agent's run_notebook of it", { r10, asked: await asked(), plains: plainCount() - plains });
+        await allow();
+        const r10e = await call("workspace.run_notebook", { path: away, timeout_s: 120, conversation: S.conv, turn_id: t10d }).catch((e) => ({ error: e.message }));
+        ok(/AWAY 7/.test(JSON.stringify(r10e)) && plainCount() === plains, "J10e: …and once the frame can be had, its run_notebook runs it, in the frame", r10e);
+        event(t10d, { type: "turn_finished", outcome: "completed" });
       }
       // J9: a notebook pane under the journal opened and closed again and again leaves no listener behind on the
       // document or the window (its focus takeover let go for good with it)
@@ -1461,5 +1474,48 @@ await suite(async () => {
       for (const [i, name] of HIST.entries()) await histFence(name, hist0[i]).catch(() => {});
       event(turn, { type: "turn_finished", outcome: "completed" });
     }
+  }
+
+  // ======================================================================== a file change the person doesn't allow
+  // (in a run of the agent's, as in the person's own: nothing after the cell that asked is run, its saved output stays,
+  //  though the program catches the error; and the agent is told which cells weren't run, and why. NO1 its new notebook's
+  //  own first run, NO2 and NO3 its run_notebook, closed unanswered and not allowed)
+  if (want("refused")) {
+    await freshPage();
+    const P = "/notes/refused.ipynb", dlg = `document.querySelector("dialog[open]")`, t = `t${++S.turnN}`;
+    const content = docFor(P, ["print('FIRST')", "print('TRIED')\ntry: open('prompt.csv', 'w').close()\nexcept PermissionError: print('DENIED')", "", "print('LAST')"].map((code) => ({ code })));
+    for (const [i, c] of content.json.cells.entries()) c.outputs = [{ output_type: "stream", name: "stdout", text: "PREV-" + i }];
+    const kept = async () => (await call("workspace.read", { path: P })).content.json.cells.map((c) => (c.outputs ?? []).map((o) => [o.text].flat().join("")).join(""));
+    const press = async (label) => {
+      await sleep(700);
+      const r = await ev(`(() => { const r = [...${dlg}.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(label)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: r[0], y: r[1], button: "left", clickCount: 1 });
+    };
+    const answer = async (how) => {
+      await until(`${dlg}?.textContent.includes("prompt.csv")`, 30000);
+      if (how === "Escape") { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); } else await press(how);
+      await until(`!${dlg}`);
+    };
+    const want4 = JSON.stringify(["FIRST\n", "TRIED\nDENIED\n", "PREV-2", "PREV-3"]);
+    event(t, { type: "turn_started" });
+    await sleep(300);
+    await call("workspace.create", { path: P, content, mode: "python" });
+    await answer("Escape");
+    await until(`!document.querySelector('${PANE} .nb-root :is(.running, .queued)')`, 20000);
+    let no1;
+    for (const end = Date.now() + 10000; JSON.stringify((no1 = await kept())) !== want4 && Date.now() < end; ) await sleep(200);
+    await sleep(1000);
+    ok(JSON.stringify((no1 = await kept())) === want4, "NO1: an agent's new notebook, its file change not allowed: the cells after it aren't run and keep their output, in the file too", no1);
+    for (const [name, how] of [["NO2", "Escape"], ["NO3", "Don't allow"]]) {
+      const run = runIn(P, t);
+      await answer(how);
+      const r = await run, now = await kept();
+      ok(r?.ok === false && r.saved === "saved" && JSON.stringify(r.cells?.map((c) => [c.n, c.status])) === JSON.stringify([[1, "ok"], [2, "ok"], [3, "skipped"], [4, "skipped"]]) && /DENIED/.test(r.cells[1].out) && r.reason === "code cells 3, 4 not run: the change to prompt.csv wasn't allowed" && JSON.stringify(r.refused) === '{"paths":["/notes/prompt.csv"]}' && JSON.stringify(now) === want4,
+        `${name}: run_notebook, ${how}: the same, and its result says which cells weren't run, and why`, { r, now });
+    }
+    // (not allowed: not asked again till the page is closed. The program's error is its own then; the result names the file)
+    const r4 = await runIn(P, t), now4 = await kept();
+    ok(r4?.ok === true && !r4.reason && r4.cells.every((c) => c.status === "ok") && JSON.stringify(r4.refused) === '{"paths":["/notes/prompt.csv"]}' && now4[3] === "LAST\n", "NO4: run once more: every cell runs, and its result names the file that wasn't changed", { r4, now4 });
+    event(t, { type: "turn_finished", outcome: "completed" });
   }
 });

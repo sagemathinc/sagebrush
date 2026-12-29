@@ -69,15 +69,15 @@ export class PyCloud {
   constructor(protected o: PyCloudOptions) {}
 
   /** One of the worker's requests, answered (always: Python waits for it). */
-  async answer(m: { fileReq: { op: string; args: any; length?: number }; body?: Uint8Array | null; buffer: SharedArrayBuffer }): Promise<void> {
-    const json = (status: number, v: unknown) => writeAnswer(m.buffer, status, new TextEncoder().encode(JSON.stringify(v ?? {})));
+  async answer(m: { fileReq: { op: string; args: any; length?: number }; body?: Uint8Array | null; buffer: SharedArrayBuffer }, reply: (status: number, bytes: Uint8Array) => void = (s, b) => void writeAnswer(m.buffer, s, b)): Promise<void> {
+    const json = (status: number, v: unknown) => reply(status, new TextEncoder().encode(JSON.stringify(v ?? {})));
     try {
       const h = m.fileReq;
       if (this.over) throw new FsError("EBADF", "that run of Python is over");
       if (!h || typeof h.op !== "string" || !headerOk(h as any)) throw new FsError("EINVAL", "not a file operation");
       for (const p of [h.args.path, h.args.from, h.args.to]) if (p !== undefined && !(under(p, CLOUD_ROOT) && p.slice(1).split("/").every((x: string) => x !== "" && x !== "." && x !== ".."))) throw new FsError("EACCES", `${p} isn't below ${CLOUD_ROOT}`);
       const v = await this.op(h.op, h.args, m.body ?? new Uint8Array(0));
-      if (v instanceof Uint8Array) writeAnswer(m.buffer, RELAY_STATUS.BYTES, v); else json(RELAY_STATUS.JSON, v);
+      if (v instanceof Uint8Array) reply(RELAY_STATUS.BYTES, v); else json(RELAY_STATUS.JSON, v);
     } catch (e) {
       json(RELAY_STATUS.ERROR, { code: e instanceof FsError ? e.code : "EIO", message: String((e as Error)?.message ?? e).slice(0, 600) });
     }

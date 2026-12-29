@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort, startServe } from "../../test-port.mjs";
 import { plainBox } from "../plain-box.mjs";
+import { MY_FILES_AT } from "../../workspace/cloud-at.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KEY = "sk-or-v1-" + "fedcba9876543210".repeat(4);
@@ -49,6 +50,7 @@ const SCRIPTS = {
   CLEARIT: [{ run_python: { code: 'import matplotlib.pyplot as plt\nfrom IPython.display import clear_output\nprint("first")\nclear_output()\nplt.plot([1, 2])\nplt.show()\nprint("  second  ")' } }, { run_python: { code: 'import os\nplt.figure()\nplt.savefig("blank.png")\nplt.close()\nplt.plot([1, 2])\nplt.savefig("name.png")\nplt.show()\nG = plot(x**2, (x, 0, 1))\nG.save("curve.png")\nprint([os.path.getsize(f) > 1.2 * os.path.getsize("blank.png") for f in ("name.png", "curve.png")])' } }],
   NBLINES: [{ write: { path: "browser:/lines.ipynb", content: '```{code-cell} python\nraise ValueError("a\\nb")\n```\n' } }, { notebook_check: { path: "browser:/lines.ipynb" } }],
   HOLDIT: [],
+  CLOUDPY: [{ run_python: { code: `import os\nprint("given", open("${MY_FILES_AT}/given.csv").read())\nprint("listed", "given.csv" in os.listdir("${MY_FILES_AT}"))\nopen("${MY_FILES_AT}/made.csv", "w").write("3,4\\n")` } }],
   KEEPIT: [{ write: { path: "@FOLDER@kept.txt", content: "kept\n" } }, { open: { path: "@FOLDER@kept.txt" } }],
   NBFAIL: [{ write: { path: "browser:/bad.ipynb", content: "```{code-cell} python\n1/0\n```\n" } }, { notebook_check: { path: "browser:/bad.ipynb" } }],
 };
@@ -97,7 +99,18 @@ const STUB = `http://127.0.0.1:${stub.address().port}`;
 
 let server;
 const port = await startServe(() => (server = spawn("python3", [join(here, "..", "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
-const origin = `http://127.0.0.1:${port}`;
+// (the page through a stand-in for the site's account, signed in once `who` says so: then My files, whose Cloud doesn't
+// answer, is this browser's copy)
+let who = null;
+const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
+  const u = new URL(r.url);
+  if (u.pathname === "/api/share/me") return who ? Response.json({ account_id: who, name: "Ada", email: "ada@example.org" }) : Response.json({ error: "sign in first" }, { status: 401 });
+  if (who && u.pathname.startsWith("/api/")) return Response.json({ error: "x" }, { status: 503 });
+  const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
+  for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
+  return new Response(a.body, { status: a.status, headers });
+} });
+const origin = `http://127.0.0.1:${site.port}`;
 const profile = mkdtempSync(join(tmpdir(), "sb-om-files-"));
 const upDir = mkdtempSync(join(tmpdir(), "sb-om-up-"));
 const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
@@ -374,6 +387,24 @@ try {
   await until(`document.querySelector('#stop').hidden`);
   const steered = asked.at(-1).text; ok("F-note-steer", /Now this one instead\n\n\[Sagebrush: [\s\S]*shown \(you're looking at this\): browser:\/revised\.md/.test(steered), "a message sent into the running turn, another file shown since: its note names that one", steered.slice(-500));
 
+  // ---- signed in, My files here: run_python has the person's files at /cloud through its frame: read, written, saved
+  who = "acct-1";
+  await open("&ui=next", null);
+  await until(`!!localStorage.getItem("sagebrush-signed-in") && !!window.__pageFiles?.w`);
+  await ev(`new Promise((yes, no) => { const t = window.__pageFiles.w.ws.transaction("meta", "readwrite"); t.objectStore("meta").put({ account: localStorage.getItem("sagebrush-signed-in"), vid: "v", at: 1, held: [] }, "myfiles-keys"); t.oncomplete = () => yes(true); t.onerror = () => no(t.error); })`);
+  // (the model's key, this account's too)
+  await ev(`(() => { const k = "sb-open-model-keys-v2", all = JSON.parse(localStorage.getItem(k)); all[localStorage.getItem("sagebrush-signed-in")] = all[""]; localStorage.setItem(k, JSON.stringify(all)); return true; })()`);
+  const counted = await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const W = Worker; window.__plain = []; window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-worker/.test(String(u))) window.__plain.push(String(u)); } }; }` });
+  await open("&ui=next", null);
+  await until(`!!${REG} && window.__pageFiles?.w?.filesOf === localStorage.getItem("sagebrush-signed-in") && /My files/.test(document.querySelector("#side-files-body")?.textContent ?? "")`, 30000);
+  if (!/Agent 1B/.test(await ev(`document.getElementById('who').textContent`))) await useModel();
+  await ev(`${REG}.create('/given.csv', new TextEncoder().encode('1,2\\n')).then(() => true, () => true)`);
+  await say("CLOUDPY now", `/done CLOUDPY after 1 tool call/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 180000);
+  const inIt = await ev(`({ frames: document.querySelectorAll('iframe[sandbox="allow-scripts"][src$="/runner/"]').length, plain: window.__plain })`);
+  ok("F-cloud-frame", /given 1,2/.test(results.at(-1)) && /listed True/.test(results.at(-1)) && /\[saved: [^\]]*browser:\/made\.csv/.test(results.at(-1)) && (await fileText("/made.csv")) === "3,4\n" && inIt.frames >= 1 && !inIt.plain.length,
+    "run_python reads the person's file in My files and what it writes there is saved, in the runner's frame, no plain worker", { r: results.at(-1), made: await fileText("/made.csv"), inIt });
+  await send("Page.removeScriptToEvaluateOnNewDocument", counted);
+
   // ---- the classic UI: images only, as before
   await open("&ui=classic", null);
   await ev(`(document.getElementById('attach-add').click(), true)`);
@@ -386,6 +417,7 @@ try {
   chrome.kill("SIGKILL");
   server?.kill("SIGKILL");
   stub.close();
+  site.stop(true);
   await sleep(200);
   rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   rmSync(upDir, { recursive: true, force: true });

@@ -3,6 +3,8 @@
 // (agents/notebook-chrome.ts: its own interpreter in this browser). As index.html's: the panel's markup and styles are
 // the page's (its #console), or consolePanelMarkup()'s for a page that hasn't it, styled the same.
 
+import { consoleHost } from "./console-host";
+
 export type ConsoleParts = { el: HTMLElement; term: HTMLElement; plot: HTMLElement; close: HTMLElement; grip: HTMLElement; note?: HTMLElement };
 /**
  * The console in `parts`: `kernel()` makes its interpreter (started here, the first time it opens), `createNotebook`
@@ -43,37 +45,13 @@ export function consolePanel(o: {
     consoleNb = o.createNotebook(document.createElement("div"), { kernel: consoleKernel });
     consoleKernel.start();
     // (in the notebook's language; its pictures and controls drawn by consoleNb)
-    const kernel = consoleKernel, nb = { get mode() { return o.mode(); }, get output() { return consoleNb.output; } };
-    // (exit(), quit() or Ctrl+D at an empty prompt: this session ends and a new one starts, its pictures gone too)
-    const renew = () => new Promise<void>((r) => {
-      nb.output.forget(plot);
-      plot.replaceChildren();
-      plot.hidden = true;
-      const off = kernel.on("ready", () => { off(); r(); });
-      kernel.restart("");
+    const session = consoleHost({
+      kernel: consoleKernel, mode: o.mode, output: () => consoleNb.output, plot, pictures: () => { plot.hidden = false; return plot; }, status: o.status, announce: o.announce,
     });
-    const pictures = () => { plot.hidden = false; return plot; };
-    consoleUi = openConsole(term, {
-      // Pictures (and @interact controls) from the console go to the panel beside it.
-      run: (src: string, out: (t: string, err: boolean) => void) => new Promise((resolve) => kernel.execute(src, { mode: nb.mode, repl: true }, {
-        start() {}, out, done: (_ms: number, info: any) => (info?.exited ? renew().then(() => resolve(true)) : resolve(undefined)),
-        display(b: Record<string, string>) { const box = pictures(); box.replaceChildren(); nb.output.display(box, b); out(`[${b["text/plain"] ?? "picture"}: shown on the right]\n`, false); },
-        interact(spec: object) { const box = pictures(); nb.output.forget(box); box.replaceChildren(); nb.output.interact(box, spec); out("[controls shown on the right]\n", false); },
-        clear() {},
-        stopped(message: string) { out("\n" + message.trim() + "\n", true); resolve(undefined); },
-        skipped() { resolve(undefined); },
-      })),
-      end: renew,
-      more: (src: string) => kernel.ask({ check: src }, nb.mode, false).then((m: any) => !!m.more),
-      complete: (line: string) => kernel.ask({ complete: line }, nb.mode, {}).then((m: any) => [m.matches ?? [], m.prefix ?? ""]),
-      interrupt: () => kernel.interrupt(),
-      sage: () => o.mode() === "sage",
-      version: () => kernel.version,
-      announce: o.announce,
-    });
+    consoleUi = openConsole(term, session);
     o.started?.(consoleKernel, consoleUi);
-    if (!consoleKernel.ready) await new Promise<void>((r) => { const off = consoleKernel.on("ready", () => { off(); r(); }); });
-    o.status(`console ready (sagebrush ${consoleKernel.version}): a scratchpad with its own interpreter`);
+    const why = await session.started();
+    if (why) consoleUi.say(why);
   }
   o.parts.close.onclick = () => void toggle(false);
   // (its height, from its grip: dragged, or the arrow keys)

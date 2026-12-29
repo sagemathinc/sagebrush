@@ -7,6 +7,8 @@
 // (docsearch-ui.ts). Each page keeps what only it has (the notebook page's interpreter choice, its workspace's files,
 // TimeTravel, ...).
 
+import { stopWords } from "./notebook/stop-guard.js";
+
 /** The languages' names, as the toolbar and the search say them. */
 export const LANG_NAME: Record<string, string> = { python: "Python", sage: "Sage", matlab: "MATLAB", magma: "Magma", r: "R", cpython: "Python (CPython)", gnur: "R (GNU R)" };
 // (the language menu's tooltip says what the selected language does: sage's n8 walkthrough found the Sage line shown
@@ -177,11 +179,12 @@ export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HT
 }
 
 /** Run all and Stop: one shows, by whether a cell in `cells` is running or waiting to. Returns its end. */
-export function runOrStop(cells: HTMLElement, runAll: HTMLElement, stop: HTMLElement) {
+export function runOrStop(cells: HTMLElement, runAll: HTMLElement, stop: HTMLElement, kernel: () => unknown = () => null) {
   const showBusy = () => {
     const busy = !!cells.querySelector(".cell.running, .cell.queued");
     if (runAll.hidden !== busy) runAll.hidden = busy;
     if (stop.hidden !== !busy) stop.hidden = !busy;
+    stopWords(stop, kernel()); // (where Stop would restart Python, it says so first)
   };
   const watch = new MutationObserver(showBusy);
   watch.observe(cells, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true });

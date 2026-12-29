@@ -135,7 +135,7 @@ export type PageRun = {
   inputs(): Promise<{ mode: string; cells: { id: string; type: string; code: string }[] } | null | "fallback">;
   /** still this generation: the same notebook shown, not switched or reloaded since */
   current(): boolean;
-  cell(id: string, out: Kept): Promise<{ status: "ok" | "error" | "stopped"; images: { count: number; bytes: number } }>;
+  cell(id: string, out: Kept): Promise<{ status: "ok" | "error" | "stopped"; images: { count: number; bytes: number }; /** why nothing after it is to run, though it may have ended well */ ends?: string; /** the files its code wasn't let change */ refused?: string[] }>;
   /** the outputs saved as after the person's Run all: true once saved, this generation still shown */
   save(): Promise<boolean>;
   /** interrupts the cell running, if any */
@@ -189,7 +189,8 @@ export type RunCtx = {
 
 const enc = new TextEncoder();
 /** A string's size as it goes in a JSON text, its quotes left out (escapes counted, the hardening review's rule). */
-export const jsonBytes = (s: string) => enc.encode(JSON.stringify(s)).length - 2;
+const sizeOf = (x: unknown) => enc.encode(JSON.stringify(x)).length;
+export const jsonBytes = (s: string) => sizeOf(s) - 2;
 /** The canonical path form (as fsCanon and normPath take it): absolute, no "", ".", ".." segment, no control
  * character, no trailing "/" except "/" itself. */
 export function canonical(p: unknown): p is string {
@@ -282,8 +283,8 @@ export async function inputHash(items: { view: string; kind: string; sha256: str
  *  included): past it, the latest cells' outputs go first, never an entry (the test review's R11, the correctness review's r5).  Removes them
  *  from `cells` in place; returns how many went. */
 export function fitCells(base: Record<string, unknown>, cells: any[]): number {
-  let cut = 0, over = enc.encode(JSON.stringify({ ...base, cells, truncated: { omitted: ["x".repeat(64)], reason: RUN_TEXT.truncated } })).length - RUN_LIMITS.result;
-  for (let i = cells.length - 1; i >= 0 && over > 0; i--) if ("out" in cells[i]) { over -= enc.encode(JSON.stringify({ out: cells[i].out, images: cells[i].images })).length - 2; delete cells[i].out; delete cells[i].images; cut++; }
+  let cut = 0, over = sizeOf({ ...base, cells, truncated: { omitted: ["x".repeat(64)], reason: RUN_TEXT.truncated } }) - RUN_LIMITS.result;
+  for (let i = cells.length - 1; i >= 0 && over > 0; i--) if ("out" in cells[i]) { over -= sizeOf({ out: cells[i].out, images: cells[i].images }) - 2; delete cells[i].out; delete cells[i].images; cut++; }
   return cut;
 }
 /** latex_build's record of the code's kept changes, for its second build (the hardening review's N3; the correctness review's conditions;
@@ -316,7 +317,7 @@ export function overlayVerdict(o: Overlay) { if (o.full) refuse(RUN_TEXT.overlay
  *  from the 256 KiB. A PNG of exactly this many base64 bytes makes the worst-case result exactly RUN_LIMITS.result. */
 export function pageRoom(head: Record<string, unknown>, want: number[], kept: { n: number; w: number; h: number; png: string }[], omitted: string[] = []) {
   const worst = { overflow: want, truncated: { omitted: [...omitted, ...want.map((n) => `page ${n}`), "x".repeat(64)], reason: RUN_TEXT.truncated } };
-  return RUN_LIMITS.result - enc.encode(JSON.stringify({ ...head, ...worst, pages: [...kept, { n: 99999, w: 99999, h: 99999, png: "" }] })).length;
+  return RUN_LIMITS.result - sizeOf({ ...head, ...worst, pages: [...kept, { n: 99999, w: 99999, h: 99999, png: "" }] });
 }
 /** latex_build's report fitted within the result before any page (the correctness review's and the hardening review's review: the report is part of
  *  the 256 KiB too): with the pages' worst-case fields and one page's own (none drawn), past the budget its lists are
@@ -348,7 +349,7 @@ export function fitReport(head: Record<string, unknown>, want: number[]) {
  *  fallback. Were it ever over, its pages go, then its report, each said in truncated; still over, only a small fixed
  *  record is sent (its end, its input hash, why), which is checked too. */
 export function shaped(out: Record<string, unknown>): Record<string, unknown> {
-  const over = (o: Record<string, unknown>) => enc.encode(JSON.stringify(o)).length > RUN_LIMITS.result;
+  const over = (o: Record<string, unknown>) => sizeOf(o) > RUN_LIMITS.result;
   if (!over(out)) return out;
   const tr = (out.truncated as { omitted: string[]; reason: string } | undefined) ?? { omitted: [], reason: RUN_TEXT.truncated };
   out.truncated = tr;
@@ -365,7 +366,7 @@ export function shaped(out: Record<string, unknown>): Record<string, unknown> {
 export function bounded(base: Record<string, unknown>, parts: [string, unknown[]][]) {
   const out: Record<string, unknown> = { ...base };
   const omitted: string[] = [];
-  const size = () => enc.encode(JSON.stringify({ ...out, truncated: { omitted: [...omitted, "x".repeat(64)], reason: RUN_TEXT.truncated } })).length;
+  const size = () => sizeOf({ ...out, truncated: { omitted: [...omitted, "x".repeat(64)], reason: RUN_TEXT.truncated } });
   for (const [key, items] of parts) {
     const kept: unknown[] = [];
     out[key] = kept;
@@ -375,6 +376,13 @@ export function bounded(base: Record<string, unknown>, parts: [string, unknown[]
     }
   }
   if (omitted.length) out.truncated = { omitted, reason: RUN_TEXT.truncated };
+  return out;
+}
+/** A notebook's result: `base` with its `cells`, `cut` of them already without their outputs. */
+function withCells(base: Record<string, unknown>, cells: any[], cut: number) {
+  cut += fitCells(base, cells);
+  const out = bounded(base, [["cells", cells]]);
+  if (cut && !out.truncated) out.truncated = { omitted: [`the output of ${cut} cell${cut === 1 ? "" : "s"}`], reason: RUN_TEXT.truncated };
   return out;
 }
 
@@ -387,19 +395,22 @@ const SCRATCH = /^\/(tmp|\$pyjs)(\/|$)/;
 export async function run(method: "workspace.run_notebook" | "workspace.run_file" | "workspace.latex_build", params: { path: string; timeout_s?: number; pages?: number[] }, ctx: RunCtx, host: RunHost, holder: RunHolder, pre?: RunHolder["current"]): Promise<Record<string, unknown>> {
   const g = ctx.grant;
   // (`pre`: this run's record while its chunk loaded (agent-ui.ts); stopped then, it ends now, before anything is read)
-  if (pre?.loading?.stopped) { if (holder.current === pre) { holder.current = null; holder.hide(); } return { ok: false, ended: pre.loading.cause ?? "stopped", ms: 0 }; }
   const release = () => { if (pre && holder.current === pre) { holder.current = null; holder.hide(); } };
+  if (pre?.loading?.stopped) { release(); return unbegun(pre); }
   // (until the run is held, each lookup it waits on is raced with its deadline and Stop: one that hangs ends with them
   //  (the hardening review's RUN-DEADLINE-HANDOFF-1))
   let cut!: (c: "stopped" | "timeout") => void;
   const cutP = new Promise<"stopped" | "timeout">((r) => (cut = r));
-  const t = setTimeout(() => cut("timeout"), Math.max(0, (pre?.deadlineAt ?? performance.now() + (params.timeout_s ?? RUN_LIMITS.timeoutDefault) * 1000) - performance.now()));
+  const t = setTimeout(() => cut("timeout"), dueAt(params, pre) - performance.now());
   if (pre?.loading) pre.loading.wake = () => cut(pre.loading!.cause ?? "stopped");
   const look = <T>(p: Promise<T>) => Promise.race([p, cutP.then((c): never => { throw new Cut(c); })]);
   try { return await runNow(method, params, ctx, host, holder, pre ?? null, look); }
   catch (e) { if (e instanceof Cut) return { ok: false, ended: e.cause, ms: 0 }; throw e; }
   finally { clearTimeout(t); release(); }
 }
+/** (a time already past ends it at once: setTimeout takes less than 0 as 0) */
+const dueAt = (params: { timeout_s?: number }, pre?: RunHolder["current"]) => pre?.deadlineAt ?? performance.now() + (params.timeout_s ?? RUN_LIMITS.timeoutDefault) * 1000;
+const unbegun = (pre: RunHolder["current"]) => ({ ok: false, ended: pre!.loading!.cause ?? "stopped", ms: 0 });
 class Cut { constructor(readonly cause: "stopped" | "timeout") {} }
 
 async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | "workspace.latex_build", params: { path: string; timeout_s?: number; pages?: number[] }, ctx: RunCtx, host: RunHost, holder: RunHolder, pre: RunHolder["current"], look: <T>(p: Promise<T>) => Promise<T>): Promise<Record<string, unknown>> {
@@ -411,8 +422,8 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
   if (real === null || !inGrant(real, g.folders)) refuse(RUN_TEXT.unreadable(String(params.path)));
   if (within(real!, TRASH) || within(real!, PROPOSALS)) refuse(RUN_TEXT.notHere(real!));
   // (busy before anything is read: this grant's own run, or another's, which isn't named)
-  const cur = holder.current;
-  if (cur && cur !== pre) refuse(cur.owner === g.id ? RUN_TEXT.busyOwn(cur.view) : RUN_TEXT.busyOther);
+  const free = () => { const c = holder.current; if (c && c !== pre) refuse(c.owner === g.id ? RUN_TEXT.busyOwn(c.view) : RUN_TEXT.busyOther); };
+  free();
   const ws = host.ws.runHost(ctx.actor, () => g.id);
   // (the worktree: /Branches/<name>, this grant's own ready branch, by the branches' rule as a write there is asked)
   let root = "", rootFid: string | undefined, rootName: string | undefined, canon: 1 | 2 = 1;
@@ -432,8 +443,8 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
   // (LaTeX's code, fetched at the first build, raced with the deadline and Stop as every lookup before the run is held)
   const lx = latex ? await look(host.latex!.load()) : null;
   if (!ctx.live()) refuse("invalid: " + ctx.why());
-  if (holder.current && holder.current !== pre) { const c = holder.current; refuse(c.owner === g.id ? RUN_TEXT.busyOwn(c.view) : RUN_TEXT.busyOther); }
-  if (pre?.loading?.stopped) return { ok: false, ended: pre.loading.cause ?? "stopped", ms: 0 };
+  free();
+  if (pre?.loading?.stopped) return unbegun(pre);
   // (the notebook open on this page, with Everything and May run code: run there, never also here; null only when the
   //  page has started nothing, so today's run below is the only one)
   // (or "fallback": the page took it, then found it couldn't, before any cell: today's run, under the same deadline,
@@ -446,8 +457,8 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     if (r instanceof PageFallback) {
       deadlineAt = r.deadlineAt;
       if (!ctx.live()) refuse("invalid: " + ctx.why());
-      if (holder.current && holder.current !== pre) { const c = holder.current; refuse(c.owner === g.id ? RUN_TEXT.busyOwn(c.view) : RUN_TEXT.busyOther); }
-      if (pre?.loading?.stopped) return { ok: false, ended: pre.loading.cause ?? "stopped", ms: 0 };
+      free();
+      if (pre?.loading?.stopped) return unbegun(pre);
     }
   }
 
@@ -487,8 +498,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
   holder.show(ctx.agent, viewPath, me.stop);
   // (the deadline counts from the call's start, the chunk's load and the checks above included (the hardening review's P1): the
   //  pairing's record carries it)
-  const timeoutS = params.timeout_s ?? RUN_LIMITS.timeoutDefault;
-  const deadline = setTimeout(() => end("timeout"), Math.max(0, (deadlineAt ?? performance.now() + timeoutS * 1000) - performance.now()));
+  const deadline = setTimeout(() => end("timeout"), (deadlineAt ?? dueAt(params)) - performance.now());
   // ---- where its code may write (§3): fixed from here (the ceiling), only narrowing
   const grantTrees = (gr: Grant | null) => (gr && gr.write ? gr.folders : []);
   const docTrees = () => (root ? [root] : method === "workspace.run_notebook" && target!.ref ? host.docTrees(target!.ref) : []);
@@ -689,7 +699,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
       kernel.start();
       // (the sandbox's start, within the deadline: one that doesn't answer is said, never retried outside it)
       const started = await Promise.race([
-        new Promise<boolean>((r) => { kernel.on("ready", () => r(true)); }),
+        kernel.whenReady() as Promise<boolean>,
         new Promise<boolean>((r) => setTimeout(() => r(false), RUN_LIMITS.startMs)),
         endedP.then(() => false),
       ]);
@@ -816,7 +826,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
       // (one charge against what's left of the notebook's 8 MiB: kept if it fits, else one note and nothing more)
       const keepSaved = (o: any) => {
         if (savedLeft <= 0) return;
-        const n = enc.encode(JSON.stringify(o)).length;
+        const n = sizeOf(o);
         if (n <= savedLeft) { saved.push(o); savedLeft -= n; savedKept += n; }
         else { saved.push({ output_type: "stream", name: "stderr", text: RUN_TEXT.notKept }); savedLeft = 0; }
       };
@@ -874,7 +884,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
         const r = await exec(String(co.c.code ?? ""), mode, co.c.id);
         if (phase !== "open") break;
         co.status = r.status === "stopped" ? "skipped" : r.status;
-        const o = r.out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
+        const o = r.out.text(), n = sizeOf({ index: co.index, n: co.n, status: co.status, out: o, images: r.images });
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
         if (saving) ran.set(co.index, r.saved);
         if (r.status === "error") failed = true;
@@ -922,22 +932,18 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
     // (the note before the last checks: a revoke while it is written still ends the run as revoked)
     await noteRun();
     if (!ctx.live()) { cause = "revoked"; reason = ctx.why(); }
-    if (cause === "revoked") return { ok: false, ended: "revoked", reason };
+    if (cause === "revoked") return { ok: false, ended: cause, reason };
     const base: Record<string, unknown> = { ok: cause === "done", ended: cause, ms: Math.round(performance.now() - t0), inputHash: hash, refused: refused.out() };
     // (an end by Stop or the deadline: its cause, nothing of what ran (RUN-DRAIN-1: no late normal result))
     if ((cause as string) === "stopped" || (cause as string) === "timeout") return base;
     if (doc) {
       // (every cell keeps its entry: past the budget, as the result is serialized (the refused paths' escaping
       //  included), the latest cells' outputs go first, never an entry (the test review's R11, the correctness review's r5))
-      const cells = cellsOut.map(({ c: _c, ...x }) => x);
-      resultCut += fitCells({ ...base, saved }, cells);
-      const out = bounded({ ...base, saved }, [["cells", cells]]);
-      if (resultCut && !out.truncated) out.truncated = { omitted: [`the output of ${resultCut} cell${resultCut === 1 ? "" : "s"}`], reason: RUN_TEXT.truncated };
-      return out;
+      return withCells({ ...base, saved }, cellsOut.map(({ c: _c, ...x }) => x), resultCut);
     }
     return bounded({ ...base, exit: fileOut!.status === "error" ? 1 : 0, stdout: fileOut!.out.text(), stderr: fileOut!.err.text() }, []);
   } catch (e) {
-    end(e instanceof RunError && e.code === "too_large" ? "error" : "error");
+    end("error");
     await drain();
     throw e;
   } finally {
@@ -951,7 +957,7 @@ async function runNow(method: "workspace.run_notebook" | "workspace.run_file" | 
   }
   async function settle(hash: string) {
     await drain();
-    if (cause === "revoked") return { ok: false, ended: "revoked", reason };
+    if (cause === "revoked") return { ok: false, ended: cause, reason };
     return { ok: false, ended: cause, ms: Math.round(performance.now() - t0), inputHash: hash };
   }
 }
@@ -985,18 +991,19 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
   const granted = () => ctx.live() && g0 !== null && ctx.grantNow() === g0;
   const pr = host.inPage!(ref, real, () => end("stopped"), ctx.context);
   if (!pr) return null;
-  const alive = () => !stopped && granted() && pr.current();
   const t0 = performance.now();
   const me = { owner: g.id, view: real, stop: () => end("stopped") };
   holder.current = me;
   holder.show(ctx.agent, real, me.stop);
-  const deadlineAt = pre?.deadlineAt ?? performance.now() + (params.timeout_s ?? RUN_LIMITS.timeoutDefault) * 1000;
-  deadline = setTimeout(() => end("timeout"), Math.max(0, deadlineAt - performance.now()));
+  const deadlineAt = dueAt(params, pre);
+  deadline = setTimeout(() => end("timeout"), deadlineAt - performance.now());
   const onHide = () => end("stopped");
   addEventListener("pagehide", onHide);
-  const unwatch = ctx.onChange(() => { if (!granted()) end("revoked", ctx.live() ? RUN_TEXT.grantChanged : ctx.why()); });
   // (an end found rather than told: the grant's, or the notebook's)
-  const lapsed = () => { if (!stopped && !granted()) end("revoked", ctx.live() ? RUN_TEXT.grantChanged : ctx.why()); else if (!stopped && !pr.current()) end("stopped"); };
+  const lapsed = () => { if (!granted()) end("revoked", ctx.live() ? RUN_TEXT.grantChanged : ctx.why()); else if (!pr.current()) end("stopped"); };
+  const unwatch = ctx.onChange(lapsed);
+  // (its end as sent, `more` with it)
+  const over = (more?: object): Record<string, unknown> => cause === "revoked" ? { ok: false, ended: cause, reason } : { ok: cause === "done", ended: cause, ms: Math.round(performance.now() - t0), ...more };
   return (async () => {
     try {
       // (what runs: the notebook as shown now, this generation's, bounded as today's run's; its inputHash from it)
@@ -1012,7 +1019,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
         return new PageFallback(deadlineAt);
       }
       lapsed();
-      if (stopped || !doc || doc === "fallback") { end("stopped"); return cause === "revoked" ? { ok: false, ended: "revoked", reason } : { ok: false, ended: cause, ms: Math.round(performance.now() - t0) }; }
+      if (stopped || !doc || doc === "fallback") { end("stopped"); return over(); }
       if (doc.cells.length > RUN_LIMITS.cells) refuse(RUN_TEXT.tooManyCells(doc.cells.length));
       const src = doc.cells.reduce((n, c) => n + enc.encode(c.code).length, 0);
       if (src > RUN_LIMITS.source) refuse(RUN_TEXT.tooMuchSource(src));
@@ -1020,6 +1027,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
       await host.hold?.("page");
       const cellsOut: any[] = [];
       doc.cells.forEach((c, i) => { if ((c.type ?? "code") === "code") cellsOut.push({ index: i, n: cellsOut.length + 1, status: "skipped", id: c.id }); });
+      const refused = new Refused((p) => inGrant(p, g.folders));
       let failed = false, resultLeft = RUN_LIMITS.result, resultCut = 0;
       for (const co of cellsOut) {
         lapsed();
@@ -1030,9 +1038,16 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
         lapsed();
         if (stopped || !r) break;
         co.status = r.status === "stopped" ? "skipped" : r.status;
-        const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
+        const o = out.text(), n = sizeOf({ index: co.index, n: co.n, status: co.status, out: o, images: r.images });
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
+        for (const p of r.refused ?? []) refused.add(p);
         if (r.status !== "ok") failed = true;
+        // (ended after this cell, as by a file change the person didn't allow: said, with the cells that weren't run)
+        if (r.ends) {
+          const left = cellsOut.filter((x) => x.status === "skipped").map((x) => x.n);
+          failed = true;
+          reason = left.length ? `code cell${left.length === 1 ? "" : "s"} ${left.join(", ").slice(0, 200)} ${r.ends}` : r.ends.replace(/^not run: /, "");
+        }
       }
       // (saved as the person's Run all is: by the notebook, under its own saves; said "saved" only for this generation)
       let saved = "conflict";
@@ -1046,15 +1061,10 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
       lapsed();
       clearTimeout(deadline);
       holder.hide();
-      if (cause === "revoked") return { ok: false, ended: "revoked", reason };
-      const base: Record<string, unknown> = { ok: cause === "done", ended: cause, ms: Math.round(performance.now() - t0), inputHash: hash, refused: { paths: [] } };
-      // (an end by Stop, the deadline, the page hidden or another notebook shown: its cause, nothing of what ran)
+      const base = over({ inputHash: hash, ...(reason ? { reason } : {}), refused: refused.out() });
+      // (an end by the grant, Stop, the deadline, the page hidden or another notebook shown: its cause, nothing of what ran)
       if (stopped) return base;
-      const cells = cellsOut.map(({ id: _id, ...x }) => x);
-      resultCut += fitCells({ ...base, saved }, cells);
-      const out = bounded({ ...base, saved }, [["cells", cells]]);
-      if (resultCut && !out.truncated) out.truncated = { omitted: [`the output of ${resultCut} cell${resultCut === 1 ? "" : "s"}`], reason: RUN_TEXT.truncated };
-      return out;
+      return withCells({ ...base, saved }, cellsOut.map(({ id: _id, ...x }) => x), resultCut);
     } catch (e) {
       end("error");
       throw e;

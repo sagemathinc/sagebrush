@@ -135,3 +135,49 @@ const sink = (log, name) => ({ start() {}, out() {}, display() {}, interact() {}
   const fn = initOf(() => 1, false);
   ok(fn.length === 1 && fn[0].limits && typeof fn[0].limits === "object" && fn[0].limits.uncloneable === "function", `a function postMessage can't copy: an object the worker refuses (${JSON.stringify(fn)})`);
 }
+
+// a Stop while an interpreter starts after another that shared its flag: that flag is no way to stop this one, which is
+// ended, and what waited for it is never asked of any
+{
+  const sent = [], made = [], log = [];
+  let open = [];
+  const k = new WorkerKernel({
+    createWorker: () => { const w = { n: made.length, over: false, postMessage: (m) => { if (!m.init) sent.push([w.n, m.code]); }, terminate() { w.over = true; } }; made.push(w); return w; },
+    onStart: () => new Promise((r) => open.push(r)),
+  });
+  const ready = async () => { for (const go of open.splice(0)) go(); await tick(); const w = made.at(-1); w.onmessage({ data: { ready: true, interrupt: new SharedArrayBuffer(8) } }); return w; };
+  k.start();
+  const first = await ready(), flag = k.interruptFlag;
+  k.restart();
+  k.execute("waits", { mode: "python", asked: k.refusals }, sink(log, "waits"));
+  const second = made.at(-1);
+  k.interrupt("stopped");
+  await ready();
+  ok(first.over && second.over && made.length === 3 && !sent.length && JSON.stringify(log) === '["waits:stopped:stopped"]' && Atomics.load(flag, 0) === 0, `Stop during a start: that interpreter ended, the run that waited never sent (${JSON.stringify([made.map((w) => w.over), sent, log])})`);
+  k.execute("next", { mode: "python", asked: k.refusals }, sink(log, "next"));
+  await tick();
+  ok(JSON.stringify(sent) === '[[2,"next"]]', `and the next run goes to the one after it, once (${JSON.stringify(sent)})`);
+  k.close();
+}
+
+// a Stop with many runs waiting behind the one under way: they are skipped at once, none asked of the worker, and the
+// worker, which interrupts the one under way in its time, isn't replaced
+{
+  const sent = [], log = [];
+  let w;
+  const k = new WorkerKernel({ createWorker: () => (w = { postMessage: (m) => { if (!m.init) sent.push(m); }, interrupt() { setTimeout(() => w.onmessage({ data: { id: sent[0].id, done: true, error: true, interrupted: true, ms: 1 } }), 20); }, terminate() { log.push("terminated"); } }) });
+  k.start();
+  w.onmessage({ data: { ready: true } });
+  const ends = { done: 0, skipped: 0, stopped: 0 }, entry = () => ({ start() {}, out() {}, done: () => ends.done++, skipped: (info) => { if (info === undefined) ends.skipped++; }, stopped: () => ends.stopped++ });
+  for (let i = 0; i < 3001; i++) k.execute(`${i}`, { mode: "python", asked: k.refusals }, entry());
+  w.onmessage({ data: { id: sent[0].id, start: true } });
+  const t = performance.now();
+  k.interrupt();
+  await new Promise((r) => setTimeout(r, 60));
+  const ms = performance.now() - t;
+  ok(sent.length === 1 && ends.done === 1 && ends.skipped === 3000 && ends.stopped === 0 && k.pending.size === 0 && !log.length && ms < 1000, `Stop with 3,000 runs waiting: skipped at once, the worker kept (${JSON.stringify([sent.length, ends, k.pending.size, log, Math.round(ms)])})`);
+  k.execute("next", { mode: "python", asked: k.refusals }, entry());
+  await tick();
+  ok(sent.at(-1).code === "next", "...and the next run is sent to it");
+  k.close();
+}

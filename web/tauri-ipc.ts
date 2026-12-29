@@ -79,4 +79,5 @@ export function tauri(w: any = globalThis): Tauri | null {
 }
 
 // Whether this page is in one of the apps (the desktop's or a phone's).
-export const inApp = (w: any = globalThis) => tauri(w) !== null;
+// (as tauri() tells it, without its code in a page that only asks this)
+export const inApp = (w: any = globalThis): boolean => !!w.__TAURI__ || typeof w.__TAURI_INTERNALS__?.invoke === "function";

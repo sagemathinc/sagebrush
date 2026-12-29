@@ -1953,11 +1953,15 @@ jobs:
         timeout-minutes: 12
         run: |
           scripts/ci-npm-ci.sh web/site
+          BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/agents/test-agents-notebook-frame.mjs
           BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-runner-engines.mjs
           BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-firefox-stop.mjs
       - name: "code runs in the sandboxed runner in WebKit (its data: worker; site, network and storage refused inside it)"
         timeout-minutes: 5
         run: BROWSER=webkit PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-runner-engines.mjs
+      - name: "...and the Agents page's notebooks, its Console and its agents' Python"
+        timeout-minutes: 5
+        run: BROWSER=webkit PLAYWRIGHT="$RUNNER_TEMP/pw" node web/agents/test-agents-notebook-frame.mjs
 
   web-browser:
     name: web-browser (${{ matrix.name }})
