@@ -19,7 +19,7 @@ const start = () => startHost({ dir: join(home, "state"), name: "lab", home, wor
 let H = start();
 const connect = async () => (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
 let client = await connect();
-const lines = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = () => (existsSync(LOG) ? readFileSync(LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const sessions = () => lines().map((l) => l.argv).filter((a) => a && (a.includes("--session-id") || a.includes("--resume"))).map((a) => (a.includes("--resume") ? ["resume", a[a.indexOf("--resume") + 1]] : ["new", a[a.indexOf("--session-id") + 1]]));
 const threads = () => lines().map((l) => l.method).filter((m) => m === "thread/start" || m === "thread/resume");
 const evs = (id) => H.chats.get(id).after(0, 1e9), kinds = (id) => evs(id).map((e) => (e.method === "turn.event" ? e.params.event.type : e.method));

@@ -41,6 +41,14 @@ so the limits below are the whole of what it can do outside its own Linux.
   it. A browser lets a frame take the keyboard at any time; the page takes it back when it sees that a tab out of sight has
   it. The page tells it the colours to draw in, and nothing else; what's typed in it is typed in the frame, and the page
   never sees it.
+- **Claude Code's sign-in on a touch screen:** a card in the frame, over the terminal, with the link and one field for the code.
+  Behind it `claude auth login` runs in Linux; what it prints is written nowhere, for the code is in it. The link comes out of
+  Linux, so the card opens it only if it is https on claude.ai, claude.com or anthropic.com, or a host under them, and
+  otherwise shows the terminal. A code goes to the login whose link it is for, and to nothing after it. The clipboard is
+  read only in a tap on the field, where the browser gives it to the frame at all (the page gives it no permission), and what
+  isn't such a code is dropped. Neither the page nor any storage gets the code: kept is only that a sign-in was open in
+  this tab, and how often it was opened again (`sessionStorage`, on both origins; the page keeps no number), so that a page
+  the phone dropped meanwhile opens it again.
 - **No other access:** no shell on the person's computer, no keys, no page storage. The app origin and the Linux origin
   share no storage. Each account has a disk of its own there, with its agents' sign-ins on it. The frame
   asks the site who is signed in right before each message goes to an agent, at each opening of its terminal, and every

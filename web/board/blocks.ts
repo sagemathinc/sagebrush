@@ -36,10 +36,20 @@ export interface Block { src: string; sep: string }
 /** A change of the text being written: at `at`, `del` went and `ins` came; the caret or selection before it. */
 /** `cuts`: the blocks before and after, and the caret after, where a key made or joined them (or all was one field): what
  *  the text alone doesn't tell. */
-type Step = { /** line breaks `ins` begins with, that came with what was typed (grown) */ lead?: number; at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Cut; now?: Cut; c?: number } };
+type Step = { /** line breaks `ins` begins with, that came with what was typed (grown) */ lead?: number; /** what follows `ins`, before and after: up to the line breaks that came below with what was typed (grown) */ tail?: { was: string; now: string }; at: number; del: string; ins: string; s: number; e: number; cuts?: { was: Cut; now?: Cut; c?: number } };
 /** Blocks as they were, and which of them was the empty one kept to write in, with the space in its place (see putBeside). */
 type Cut = { bs: Block[]; room?: { i: number; sep: string } };
 type Steps = { done: Step[]; undone: Step[] };
+/** What a step takes out and puts there as it's undone (or redone); `tail`: with what follows it. */
+const both = (p: Step, redo: boolean): [string, string] => (redo ? [p.del, p.ins] : [p.ins, p.del]);
+const tail = (p: Step, redo: boolean): [string, string] => (!p.tail ? ["", ""] : redo ? [p.tail.was, p.tail.now] : [p.tail.now, p.tail.was]);
+/** The part of such a tail that's in the space after a block, of which `r` characters come after the step's own. False: it isn't there. */
+function tailed(b: Block, r: number, p: Step, redo: boolean): boolean {
+  const [go, come] = tail(p, redo);
+  if (r > go.length || !b.sep.startsWith(go.slice(r)) || go.slice(0, r) !== come.slice(0, r)) return false;
+  b.sep = come.slice(r) + b.sep.slice(go.length - r);
+  return true;
+}
 
 const BLANK = /^[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
@@ -292,7 +302,7 @@ export class BlockEditor {
     // (its width changed, as with a pane opened beside it; in the next frame, as this changes the size observed)
     let wide = 0;
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => { const w = this.el.clientWidth; if (w && w !== wide) { wide = w; requestAnimationFrame(() => this.refit()); } }).observe(this.el);
-    this.ta.addEventListener("input", (e) => { this.typed((e as InputEvent).inputType ?? ""); this.input(); });
+    this.ta.addEventListener("input", (e) => { this.input(!this.typed((e as InputEvent).inputType ?? "")); });
     // (Undo from the browser's own menu)
     this.ta.addEventListener("beforeinput", (e) => {
       if (/^history/.test(e.inputType)) { if (this.history(e.inputType === "historyRedo")) e.preventDefault(); }
@@ -423,18 +433,20 @@ export class BlockEditor {
   /** What came from elsewhere is no step: of those there are the last ones stay that are of the block being written
    *  alone (it was at `at`, `n` long). */
   private keepSteps(at: number, n: number) {
-    const by = this.place - at, mine = (l: Step[], redo: boolean) => {
+    const by = this.place - at, mine = (l: Step[], redo: boolean, at: number) => {
+      l = [...l];
       let i = l.length;
       for (let k = n; i > 0; i--) {
-        // (the line breaks that came with it stay)
-        const q = l[i - 1], a = redo ? q.at : q.at + (q.lead ?? 0), p = l[i - 1] = q.lead && a === at ? { ...q, at, ins: q.ins.slice(q.lead), lead: 0, s: Math.max(q.s, at), e: Math.max(q.e, at) } : q, [go, come] = redo ? [p.del, p.ins] : [p.ins, p.del];
+        // (the line breaks that came above it stay; one to be redone brings them, if the block is still where it was)
+        const q = l[i - 1], a = redo ? q.at : q.at + (q.lead ?? 0), p = l[i - 1] = q.lead && a === at && !(redo && !by) ? { ...q, at, ins: q.ins.slice(q.lead), lead: 0, s: Math.max(q.s, at), e: Math.max(q.e, at) } : q, [go, come] = redo ? [p.del, p.ins] : [p.ins, p.del];
         if (p.at < at || p.at + go.length > at + k) break;
         k += come.length - go.length;
         if (p.s < at || p.e > at + (redo ? k + go.length - come.length : k)) break;
+        if (redo && p.lead) { at += p.lead; k -= p.lead; }
       }
       return l.slice(i).map((p) => ({ ...p, cuts: undefined, at: p.at + by, s: p.s + by, e: p.e + by }));
     };
-    this.steps = { done: mine(this.steps.done, false), undone: mine(this.steps.undone, true) };
+    this.steps = { done: mine(this.steps.done, false, at), undone: mine(this.steps.undone, true, at) };
     this.open = false;
   }
   private addTo(v: string, block: boolean) {
@@ -883,13 +895,16 @@ export class BlockEditor {
     const n = t.length, up = this.active >= 0 && this.place === at + n ? this.blocks[this.active].src : "", blanks = this.typing ? up.length : /^\s*/.exec(up)![0].length, go = (l: Step[], redo: boolean) => {
       let k = at;
       for (let i = l.length; i-- > 0; ) {
-        const p = l[i], here = redo ? p.del : p.ins, then = redo ? p.ins : p.del, d = k - p.at;
+        const p = l[i], [here, then] = both(p, redo), [t0, t1] = tail(p, redo), all = here.length + t0.length, d = k - p.at, top = !redo && i === l.length - 1;
         // (typed at the start of the block below them, or after blanks there, or what made that a block of another kind:
         //  what is before it there is of that step then)
-        if ((!d || (d < 0 && blanks >= -d)) && !redo && i === l.length - 1 && !p.lead) { const b = d ? this.blocks[this.active].src.slice(0, -d) : ""; l[i] = { ...p, at: k, del: b + p.del, ins: t + b + p.ins, lead: n, cuts: undefined }; return; }
+        if ((!d || (d < 0 && blanks >= -d)) && top && !p.lead) { const b = d ? this.blocks[this.active].src.slice(0, -d) : ""; l[i] = { ...p, at: k, del: b + p.del, ins: t + b + p.ins, lead: n, cuts: undefined }; return; }
         if (d <= 0) l[i] = { ...p, at: p.at + n, s: p.s + n, e: p.e + n, cuts: undefined };
         else if (d < here.length) { l[i] = { ...p, [redo ? "del" : "ins"]: here.slice(0, d) + t + here.slice(d), cuts: undefined }; return; }
-        else { l[i] = { ...p, cuts: undefined }; k += then.length - here.length; }
+        else if (d < all) { l[i] = { ...p, tail: { ...p.tail!, [redo ? "was" : "now"]: t0.slice(0, d - here.length) + t + t0.slice(d - here.length) }, cuts: undefined }; return; }
+        // (below what's being typed: they are of that step, with what is between)
+        else if (this.under && top) { const x = joinBlocks(this.blocks).slice(p.at + all, k); l[i] = { ...p, tail: { was: t1 + x, now: t0 + x + t }, cuts: p.cuts && { was: p.cuts.was } }; return; }
+        else { l[i] = { ...p, cuts: undefined }; k += then.length + t1.length - all; }
       }
     };
     go(this.steps.done, false);
@@ -897,6 +912,7 @@ export class BlockEditor {
   }
   private still = false;
   private typing = false; // (what's looked at is what the last step changed)
+  private under = false; // (…or what is below it)
   private input(typed = true) {
     const i = this.active;
     this.blocks[i].src = this.ta.value;
@@ -904,7 +920,9 @@ export class BlockEditor {
     this.typing = typed;
     this.part(i - 1);
     this.typing = false;
+    this.under = typed;
     this.part(i);
+    this.under = false;
     this.came = false;
     this.paint();
     this.o.onChange?.(this.value);
@@ -957,41 +975,48 @@ export class BlockEditor {
     if (p && !p.ins && !x.del && this.known === x.ins && (!this.o.selectsAll || this.blocks.length === 1)) this.open = false;
     if (p && (own || !x.del) && x.at >= p.at && end === p.at + p.ins.length) p.ins = p.ins.slice(0, x.at - p.at) + x.ins;
     else if (p && !p.ins && !x.ins && end === p.at) { p.at = x.at; p.del = x.del + p.del; }
-    else if (p && !p.ins && !x.ins && x.at === p.at) p.del += x.del;
+    else if (p && !p.ins && !x.ins && x.at === p.at && (!p.tail || p.tail.was.startsWith(x.del) && p.tail.now.startsWith(x.del))) { p.del += x.del; if (p.tail) p.tail = { was: p.tail.was.slice(x.del.length), now: p.tail.now.slice(x.del.length) }; }
     else done.push(x);
     let n = done.reduce((k, y) => k + y.del.length + y.ins.length, 0);
     while (done.length > 1 && (done.length > 500 || n > 4e6)) { const y = done.shift()!; n -= y.del.length + y.ins.length; }
   }
-  /** The browser changed the text: what it changed, found by the caret after it. */
-  private typed(how: string) {
+  /** The browser changed the text: what it changed, found by the caret after it. Whether that was its Undo or Redo of a step. */
+  private typed(how: string): boolean {
     const was = this.known, now = this.ta.value, c = this.ta.selectionEnd, sel = this.sel;
     this.sel = undefined;
-    if (was === now) return;
+    if (was === now) return false;
     const x = change(was, now, c), a = x.at;
     this.known = now;
     // (its own Undo or Redo of what was typed, by a command no key or menu gave: the same step)
     if (/^history/.test(how)) {
-      const redo = how === "historyRedo", from = redo ? this.steps.undone : this.steps.done, p = from.at(-1), at = p ? p.at - (this.o.selectsAll ? this.place : 0) : 0;
-      if (p && at >= 0 && now === (redo ? was.slice(0, at) + p.ins + was.slice(at + p.del.length) : was.slice(0, at) + p.del + was.slice(at + p.ins.length))) {
-        (redo ? this.steps.done : this.steps.undone).push(from.pop()!);
-        this.open = false;
-        return;
+      const redo = how === "historyRedo", [from, to] = redo ? [this.steps.undone, this.steps.done] : [this.steps.done, this.steps.undone], p = from.at(-1);
+      if (p) {
+        // (the line breaks above it, and below, aren't in this field: they go and come with it)
+        const lead = p.lead ?? 0, own = { ...p, ins: p.ins.slice(lead) }, [go, come] = both(own, redo), at = p.at + (redo ? 0 : lead) - (this.o.selectsAll ? this.place : 0), up = lead ? this.blocks[this.active - 1] : null, its = this.blocks[this.active];
+        if (at >= 0 && now === was.slice(0, at) + come + was.slice(at + go.length) && (!lead || (up && !at && (redo || up.sep.endsWith(p.ins.slice(0, lead))))) && (!p.tail || tailed(its, was.length - at - go.length, p, redo))) {
+          if (up) up.sep = redo ? up.sep + p.ins.slice(0, lead) : up.sep.slice(0, -lead);
+          to.push(from.pop()!);
+          this.offset = undefined;
+          this.open = false;
+          return true;
+        }
       }
     }
     const [s, e] = sel ?? [a, a + x.del.length];
     // (over words that were selected: a step of its own)
     if (this.o.selectsAll && sel && s !== e) this.open = false;
     this.step({ ...x, s, e }, /^(insertText|insertLineBreak|insertCompositionText|insertFromComposition|deleteContent|deleteComposition)/.test(how), /Composition/.test(how));
+    return false;
   }
   private history(redo: boolean): boolean {
     const from = redo ? this.steps.undone : this.steps.done, p = from.pop();
     // (nothing left: the browser's own Undo would put back what these steps know as gone)
     if (!p) return true;
-    const all = this.o.selectsAll, ta = this.ta, v = all ? joinBlocks(this.blocks) : ta.value, [go, come] = redo ? [p.del, p.ins] : [p.ins, p.del];
+    const all = this.o.selectsAll, ta = this.ta, v = all ? joinBlocks(this.blocks) : ta.value, [go, come] = both(p, redo), [t0, t1] = tail(p, redo), end = p.at + go.length + t0.length;
     // (not what it was made in: nothing here is of that text)
-    if (v.slice(p.at, p.at + go.length) !== go) { this.steps = { done: [], undone: [] }; return true; }
+    if (v.slice(p.at, end) !== go + t0) { this.steps = { done: [], undone: [] }; return true; }
     (redo ? this.steps.done : this.steps.undone).push(p);
-    const now = v.slice(0, p.at) + come + v.slice(p.at + go.length), to = redo ? p.cuts?.now : p.cuts?.was;
+    const now = v.slice(0, p.at) + come + t1 + v.slice(end), to = redo ? p.cuts?.now : p.cuts?.was;
     const k = p.at + come.length, [s, e] = redo ? [k, k] : [p.s, p.e];
     this.open = false;
     // (blocks a key made or joined: those there were, the caret where it was)
@@ -1003,12 +1028,13 @@ export class BlockEditor {
       return true;
     }
     const o = all ? this.place : 0, n = o + ta.value.length;
-    if (all && (this.whole || p.lead || p.at < o || p.at + go.length > n || s < o || e > n + come.length - go.length)) {
-      this.arrange(this.put(p.at, go.length, come, p.lead, redo) ?? cut(now), s, e, !!p.lead && !redo);
+    if (all && (this.whole || p.lead || p.at < o || p.at + go.length > n || s < o || e > n + come.length - go.length || (p.tail && !tailed(this.blocks[this.active], n - p.at - go.length, p, redo)))) {
+      this.arrange(this.put(p, redo) ?? cut(now), s, e, !!p.lead && !redo);
       this.o.onChange?.(this.value);
       return true;
     }
-    ta.value = this.known = now.slice(o, n + come.length - go.length);
+    this.offset = undefined;
+    ta.value = this.known = ta.value.slice(0, p.at - o) + come + ta.value.slice(p.at - o + go.length);
     ta.setSelectionRange(s - o, e - o);
     this.input(false);
     return true;
@@ -1016,9 +1042,10 @@ export class BlockEditor {
 
   /** Copies of the blocks there; the empty one kept to write in is its copy from now on. */
   private twins(bs: Block[]) { const { bs: all, room } = this.cutOf(bs); if (room) this.empty = { own: all[room.i], sep: room.sep }; return all; }
-  /** The blocks with a change made in one of them, the others as they are; null: it isn't in one alone. `lead`: so many
-   *  line breaks that come (`redo`), or go, with it, between that one and the one above. */
-  private put(at: number, n: number, come: string, lead = 0, redo = false): Block[] | null {
+  /** The blocks with a step undone (or redone) in one of them, the others as they are, but for the line breaks around it
+   *  that go or come with it; null: it isn't in one alone. */
+  private put(p: Step, redo: boolean): Block[] | null {
+    const at = p.at, [{ length: n }, come] = both(p, redo), lead = p.lead ?? 0;
     if (this.whole) return null;
     let from = 0;
     for (const [i, b] of this.blocks.entries()) {
@@ -1027,12 +1054,13 @@ export class BlockEditor {
         const all = this.twins(this.blocks), up = all[i - 1];
         all[i].src = (redo ? come.slice(lead) : come) + b.src.slice(redo ? n : n - lead);
         up.sep = redo ? up.sep + come.slice(0, lead) : up.sep.slice(0, -lead);
-        return all;
+        return !p.tail || tailed(all[i], b.src.length - (redo ? n : n - lead), p, redo) ? all : null;
       }
       const k = at - from;
       if (k >= 0 && k + n <= b.src.length) {
         const its = cut(b.src.slice(0, k) + come + b.src.slice(k + n));
         its[its.length - 1].sep = b.sep;
+        if (p.tail && !tailed(its[its.length - 1], b.src.length - k - n, p, redo)) return null;
         const all = this.twins(this.blocks);
         return [...all.slice(0, i), ...its, ...all.slice(i + 1)];
       }
