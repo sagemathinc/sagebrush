@@ -47,6 +47,9 @@ try {
   await press(a, "I saved it"); await a.until(`!!${DLG}?.querySelector("input")`, 20000);
   await a.ev(`(${DLG}.querySelector("input").value = ${J(end)}, true)`); await press(a, "Go on");
   const b = await tab(1, AGENTS, OPEN);
+  // (nothing is in Cloud yet: not asked by itself, so chosen)
+  const YET = `[...document.querySelectorAll("#side-files-body .ft-notice")].find((n) => n.textContent.includes("Nothing is in Cloud yet"))`;
+  await b.until(`!!${YET}`, 30000); await b.ev(`([...${YET}.querySelectorAll("button")].find((x) => x.textContent === "Approve this browser").click(), true)`);
   await press(a, "Show code");
   const digits = await b.until(`!!${DLG}?.querySelector(".mfk-digits")`, 40000).then(() => b.ev(`${DLG}.querySelector(".mfk-digits").textContent`));
   await a.until(`!!${DLG}?.querySelector("input")`, 30000);
