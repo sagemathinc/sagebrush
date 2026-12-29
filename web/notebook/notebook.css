@@ -76,10 +76,13 @@
 .sbnb .cell:hover > .adder { visibility: visible; }
 @media (hover: none) { .sbnb .cell.active > .adder { visibility: visible; } }
 /* (a touch screen: a cell's toolbar only shows once the cell is touched, so it is in the space under the cell, beside
-   + Code and + Text: at the top it covered the first line, and came between the finger and the text) */
+   + Code and + Text: at the top it covered the first line, and came between the finger and the text. The space is under
+   every cell, so none moves as one is touched) */
 @media (hover: none) and (pointer: coarse) {
-  .sbnb .cell .head { top: auto; bottom: -6px; }
+  .sbnb:not(.readonly):not(.runonly) .cell { padding-bottom: 26px; }
+  .sbnb .cell .head { top: auto; bottom: -6px; right: 4px; }
   .sbnb .cell .head select { max-width: 78px; }
+  .sbnb .cell .adder { left: 0; bottom: -4px; transform: none; gap: 4px; }
 }
 /* (not below the last cell: the notebook's own + Code + Text is right there: William's H10) */
 .sbnb .cell:last-child > .adder { display: none; }
@@ -264,6 +267,7 @@
   .sbnb .cell .head { right: 6px; }
   .sbnb .cell .head button, .sbnb .cell .head select { padding: 1px 5px; }
   .sbnb .cell .adder button { padding: 1px 8px; }
+  @media (hover: none) and (pointer: coarse) { .sbnb .cell .adder { left: 0; } .sbnb .cell .head { right: 4px; } }
 }
 
 /* Printing: prompts, code without the editor's textarea, outputs; 3D views as

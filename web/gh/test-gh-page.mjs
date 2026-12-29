@@ -50,6 +50,13 @@ const FILES = { "examples/notebooks/count-zeros.ipynb": fx("count-zeros.ipynb"),
     { cell_type: "code", execution_count: 1, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "saved long\n" }], source: Array.from({ length: 23 }, (_, i) => [`# numbers, from ${i}`, "def f(s): return s + 'a' * 2"][i] ?? `x${i} = ${i}`).join("\n") + "\nprint('ran long')" },
     { cell_type: "code", execution_count: 2, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "saved short\n" }], source: "print('ran short')" },
     { cell_type: "code", execution_count: 3, metadata: {}, outputs: [], source: Array.from({ length: 9 }, (_, i) => `y${i} = ${i}`).join("\n") },
+  ], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 })),
+  // (a reader's changes to it: short code with its result, long code under it, text, and two lines to split)
+  "examples/changed/four.ipynb": Buffer.from(JSON.stringify({ cells: [
+    { cell_type: "code", id: "one", execution_count: 1, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "1\n" }], source: "print(1)" },
+    { cell_type: "code", id: "long", execution_count: null, metadata: {}, outputs: [], source: Array.from({ length: 9 }, (_, i) => `y${i} = ${i}`).join("\n") },
+    { cell_type: "markdown", id: "words", metadata: {}, source: "abcdefghijklmnopqrstuvwxyz0123456789" },
+    { cell_type: "code", id: "two", execution_count: 2, metadata: {}, outputs: [{ output_type: "stream", name: "stdout", text: "1\n" }], source: "a = 1\nprint(a)" },
   ], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 })) };
 const blobId = (b) => createHash("sha1").update(Buffer.concat([Buffer.from(`blob ${b.length}\0`), b])).digest("hex");
 const TREE = { sha: "t".repeat(40), truncated: false, tree: [{ path: "examples", mode: "040000", type: "tree", sha: "a".repeat(40) }, { path: "examples/notebooks", mode: "040000", type: "tree", sha: "b".repeat(40) },
@@ -72,6 +79,9 @@ function answer(url) {
     if (u.pathname === `/repos/o/math-notebooks/git/trees/${C}` && u.searchParams.get("recursive") === "1") return json(200, TREE);
     return json(404, { message: "Not Found" });
   }
+  // (a shared collection of four files; its page, as the site's Worker serves it)
+  if (u.pathname === "/s/abcdefghijkl") return { responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }], body: readFileSync(join(here, "..", "dist", "s", "index.html")) };
+  if (u.pathname === "/api/share/c/abcdefghijkl") return json(200, { id: "abcdefghijkl", version: "1".repeat(64), latest: "1".repeat(64), files_origin: "https://example.org", manifest: { title: "Four files", created: "2026-01-01T00:00:00Z", files: ["a", "b", "c", "d"].map((x) => ({ path: `${x}.txt`, size: 2, sha256: "0".repeat(64) })) } });
   if (u.host === "example.org") return { responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "image/png" }], body: FILES["examples/notebooks/plot.png"] };
   if (u.host === "data.jsdelivr.com") return mode === "limited" && u.pathname === "/v1/packages/gh/o/math-notebooks@main" ? json(200, FLAT) : json(404, { status: 404 });
   if (u.host === "raw.githubusercontent.com") {
@@ -103,6 +113,8 @@ try {
   sock.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
+    // (left with something unsaved: a check above has said so; the rest goes on)
+    if (m.method === "Page.javascriptDialogOpening") void send("Page.handleJavaScriptDialog", { accept: true });
     if (m.method === "Fetch.requestPaused") {
       const a = answer(m.params.request.url);
       if (!a) return void send("Fetch.continueRequest", { requestId: m.params.requestId });
@@ -114,7 +126,7 @@ try {
   const go = async (path) => { asked.length = 0; await ev("window.__old = 1").catch(() => {}); await send("Page.navigate", { url: origin + path }); await sleep(300); return until("!window.__old && document.readyState === 'complete'", 30000); };
   const text = (sel) => ev(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ""`);
   for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
-  await send("Fetch.enable", { patterns: ["https://api.github.com/*", "https://raw.githubusercontent.com/*", "https://data.jsdelivr.com/*", "https://cdn.jsdelivr.net/*", "https://example.org/*"].map((urlPattern) => ({ urlPattern, requestStage: "Request" })) });
+  await send("Fetch.enable", { patterns: ["https://api.github.com/*", "https://raw.githubusercontent.com/*", "https://data.jsdelivr.com/*", "https://cdn.jsdelivr.net/*", "https://example.org/*", "*://*/api/share/c/*", "*://*/s/abcdefghijkl"].map((urlPattern) => ({ urlPattern, requestStage: "Request" })) });
   // (every refusal by the page's policy, from each page's start: GitHub's hosts are other origins than the page's)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__refused = []; document.addEventListener("securitypolicyviolation", (e) => window.__refused.push(e.effectiveDirective + " " + e.blockedURI));` });
 
@@ -325,6 +337,62 @@ try {
   await ev(`window.shared.nb.restart(), 1`);
   await sleep(500);
   ok(JSON.stringify(await marks()) === none, "an interpreter started again leaves the results as they are", await marks());
+
+  // (turned from wide to upright: as if opened so, and back)
+  const PHONE = "/gh/o/math-notebooks/blob/main/examples/phone/a-long-name-for-a-notebook-read-on-a-phone.ipynb", shapeNow = () => ev(`["#title", "#meta", "#filestoggle", "#files"].filter((q) => document.querySelector(q)?.offsetParent).map((q) => q + " " + Math.round(document.querySelector(q).getBoundingClientRect().top) + (q === "#filestoggle" ? " " + document.querySelector(q).textContent : "")).join("; ")`);
+  const sizeTo = async (width, height) => { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true }); await sleep(300); await ev(`window.scrollTo(0, 0), 1`); return shapeNow(); };
+  await sizeTo(390, 850); await go(PHONE); await until(`!document.querySelector("#nbbar").hidden`); await sleep(300);
+  const narrow = await shapeNow();
+  await sizeTo(850, 390); await go(PHONE); await until(`!document.querySelector("#nbbar").hidden`); await sleep(300);
+  const wideNow = await shapeNow(), turned = await sizeTo(390, 850), again = await sizeTo(850, 390);
+  ok(/^#filestoggle \d+ o\/math-notebooks/.test(narrow) && turned === narrow && /^#title .*#meta .*#filestoggle/.test(wideNow) && again === wideNow, "a phone turned: the lines above the notebook are as if it had been opened so", { narrow, turned, wideNow, again });
+
+  const listNow = async () => { await until(`document.querySelectorAll("#files li").length === 4`); return ev(`({ files: !!document.querySelector("#files").offsetParent, line: document.querySelector("#filestoggle").offsetParent ? document.querySelector("#filestoggle").textContent : null })`); };
+  const lists = [];
+  for (const [w, h] of [[390, 850], [850, 390]]) { await sizeTo(w, h); await go("/s/abcdefghijkl"); lists.push(await listNow()); await sizeTo(h, w); lists.push(await listNow()); }
+  const FOLDED = { files: false, line: "4 files \u25b8" }, OPEN = { files: true, line: null };
+  ok(JSON.stringify(lists) === JSON.stringify([FOLDED, OPEN, OPEN, FOLDED]), "a shared collection's list: one line upright, open when wide, also once the phone is turned", lists);
+
+  // ---- a reader's changes on a phone
+  await sizeTo(390, 800);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  const FOUR = "/gh/o/math-notebooks/blob/main/examples/changed/four.ipynb", four = async () => (await go(FOUR)) && (await until(`!document.querySelector("#nb").hidden && document.querySelectorAll("#nb .cell").length >= 4`, 60000)) && (await sleep(300), true);
+  const key = (k, code, vk, modifiers = 0) => send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, code, windowsVirtualKeyCode: vk, modifiers });
+  const code = () => ev(`[...document.querySelectorAll("#nb .cell")].map((c) => c.querySelector(".ed textarea").value)`), stale = () => ev(`[...document.querySelectorAll("#nb .cell")].map((c) => c.classList.contains("stale") ? 1 : 0).join("")`);
+  const caret = (i, n) => ev(`(() => { const t = document.querySelectorAll("#nb .cell")[${i}].querySelector(".ed textarea"); t.focus(); t.setSelectionRange(${n}, ${n}); return 1; })()`);
+  ok(await four() && (await stale()) === "0000", "a notebook with its results: none is stale", await stale());
+  await caret(0, 8); await key("ArrowDown", "ArrowDown", 40); await send("Input.insertText", { text: "#" });
+  const down = await code();
+  ok(down[0] === "print(1)" && down[1].startsWith("#y0 = 0"), "the arrow key from the cell above goes into folded code, shown first", down.slice(0, 2));
+  // (Markdown being written: all of its line can be touched)
+  await ev(`(() => { const c = document.querySelectorAll("#nb .cell")[2]; c.scrollIntoView({ block: "center" }); c.querySelector(".mdout").focus(); return 1; })()`);
+  await key("Enter", "Enter", 13);
+  const writing = `(document.activeElement.closest(".cell") === document.querySelectorAll("#nb .cell")[2] && /TEXTAREA|DIV/.test(document.activeElement.tagName) && !document.querySelectorAll("#nb .cell")[2].classList.contains("rendered"))`;
+  await until(writing); await sleep(300);
+  const spot = await ev(`(() => { const e = document.activeElement.getBoundingClientRect(); return { x: e.right - 20, y: e.top + Math.min(e.height - 4, 14) }; })()`);
+  for (const [type, touchPoints] of [["touchStart", [spot]], ["touchEnd", []]]) { await send("Input.dispatchTouchEvent", { type, touchPoints }); await sleep(60); }
+  await sleep(400);
+  ok(await ev(writing) && await ev(`(() => { const r = document.querySelectorAll("#nb .cell")[2].querySelector(".runb"), b = r.getBoundingClientRect(); return !r.offsetParent || b.top >= ${spot.y}; })()`), "a touch at the right of Markdown being written stays in it: Show is under it", { spot, at: await ev(`document.activeElement.outerHTML.slice(0, 120)`) });
+  // (its code split, or changed and the page loaded again: the result kept is the old code's, and says so)
+  await ev(`document.querySelectorAll("#nb .cell")[2].querySelector(".runb").click(), 1`);
+  await until(`document.querySelectorAll("#nb .cell")[2].classList.contains("rendered")`, 5000);
+  await caret(3, 5); await sleep(300); await key(";", "Semicolon", 186, 2);
+  await until(`document.querySelectorAll("#nb .cell").length === 5`, 5000);
+  ok((await stale()) === "00010" && (await code())[3] === "a = 1", "a cell split: the result it keeps is stale", [await stale(), await code(), await ev(`document.activeElement.outerHTML.slice(0, 80)`)]);
+  const saved = async (want) => { for (const end = Date.now() + 20000; Date.now() < end; await sleep(200)) if ((await ev(`document.querySelector("#copyline").dataset.copy && !window.shared.nb ? 0 : document.querySelector("#copyline").dataset.copy ? 1 : 0`)) && (await ev(`window.shared.nb.saved().then(() => 1, () => 0)`)) && JSON.stringify(await code()).includes(want)) return true; return false; };
+  await caret(0, 7); await send("Input.insertText", { text: "+1" });
+  ok((await stale()) === "10010" && await saved("print(1+1)"), "a cell's code changed: its result is stale, and the copy is saved", await stale());
+  await four();
+  ok((await code())[0] === "print(1+1)" && (await stale()) === "10010" && await ev(`document.querySelector("#nb .cell .time").title`) === "The code was changed since: run the cell to update it", "the copy opened again: the results of code since changed are still stale", [await stale(), await code()]);
+  await caret(0, 9);
+  for (let i = 0; i < 2; i++) await send("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+  ok((await code())[0] === "print(1)" && (await stale()) === "00010" && await saved('"print(1)"'), "the code as it was: not stale any more", [await stale(), await code()]);
+  await ev(`document.querySelectorAll("#nb .cell")[3].querySelector(".runb").click(), 1`);
+  await until(`!document.querySelectorAll("#nb .cell")[3].matches(".running, .queued, .stale")`, 120000); await sleep(1500); await saved("print(1)");
+  await four();
+  ok((await stale()) === "00000", "…nor when opened again, nor one run since", await stale());
+  ok(!/ranMark|"ran"/.test(await ev(`JSON.stringify(window.shared.nb.snapshot())`)), "nothing of it is in the notebook");
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false });
   await send("Emulation.clearDeviceMetricsOverride");
 
   // ---- not found, the limit, and an address that isn't one

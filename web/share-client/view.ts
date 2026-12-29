@@ -30,6 +30,7 @@ import { loadLti } from "./lti";
 import { readmePath } from "./readme-path";
 import { GhError, ghPath, listGh, parseGh, type GhAddress, type GhListing } from "../gh/source";
 import { gitBlobSha1 } from "../../src/runtime/sha1";
+import { codeMark } from "../../src/code-mark";
 import { render as renderMarkdown } from "../markdown";
 import { loadRemotePicture } from "../safe-html";
 import { PixelBudget } from "../image-size";
@@ -117,6 +118,8 @@ function editCells(at: HTMLElement, button: HTMLElement) {
 }
 /** Code longer than this many lines is one line on a narrow screen till it is opened */
 const LONG_CODE = 8;
+/** The cursor is on its way into a cell's code (Enter, an arrow key from the cell beside it): shown first */
+const unfold = (cell: HTMLElement) => { if (cell.matches(".longcode:not(.codeshown)")) cell.querySelector<HTMLElement>(".codefold")?.click(); };
 /** Each code cell's long code, on a narrow screen (view.html): "Show the code (24 lines)" under its result.  Only what
  * is shown changes: the notebook, its copy and its download are as they were. */
 function foldCode(at: HTMLElement) {
@@ -132,8 +135,6 @@ function foldCode(at: HTMLElement) {
       b.setAttribute("aria-expanded", String(open));
     };
     b.onclick = () => set(!cell.classList.contains("codeshown"));
-    // (Enter on the cell goes into its code, so it is opened first)
-    cell.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === cell && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) set(true); }, true);
     cell.classList.add("longcode");
     set(false);
     ed.before(b);
@@ -157,6 +158,12 @@ const remember = (key: string, at: string | null) => { const all = copies(); if 
 const GH_COPIES = "sagebrush-gh-copies";
 const ghCopies = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(GH_COPIES) ?? "{}") ?? {}; } catch { return {}; } };
 const rememberGh = (key: string, ref: string | null) => { const all = ghCopies(); if (ref) all[key] = ref; else delete all[key]; try { localStorage.setItem(GH_COPIES, JSON.stringify(all)); } catch {} };
+// (and of a copy, by the same key: the cells whose code was changed after their result, each with the marks of the code that
+// result is from and of the result (src/code-mark.ts), so the copy opened again says so. Beside the copy, not in it)
+const OLD_RESULTS = "sagebrush-share-old-results";
+type Old = Record<string, [code: string, result: string]>;
+const oldResults = (): Record<string, Old> => { try { return JSON.parse(localStorage.getItem(OLD_RESULTS) ?? "{}") ?? {}; } catch { return {}; } };
+const rememberOld = (key: string, old: Old) => { const all = oldResults(); if (Object.keys(old).length) all[key] = old; else if (key in all) delete all[key]; else return; try { localStorage.setItem(OLD_RESULTS, JSON.stringify(all)); } catch {} };
 // Where a collection comes from: one loader per kind of path.  A loader gives the collection (its id, which keys the
 // reader's copies, so one source's ids must never be another's: a share's is 12 base32 letters), its manifest, and
 // where each file is read from; or, as a string, why it can't.  Everything after it is the same for every source: each
@@ -268,15 +275,23 @@ async function main() {
   // (a GitHub file's page: the folder's list folded into one line, "<folder> · N files ▸", so the notebook comes first;
   // a folder's page shows it open. On a narrow screen "<owner>/<repo> · N files ▸" is all there is above the notebook: the
   // branch, the commit and the badge open with it. A shared collection's list is folded there too, if it has more than a few)
-  const ghFile = gh?.at.kind === "blob", few = narrow();
-  if (ghFile || (!gh && few && c.manifest.files.length > 3)) {
+  // (as the screen is now, also once it's turned)
+  const ghFile = gh?.at.kind === "blob";
+  if (ghFile || (!gh && c.manifest.files.length > 3)) {
     const t = $("#filestoggle") as HTMLButtonElement, n = gh ? ghFilesIn(gh, c.manifest.files).length : c.manifest.files.length;
-    const label = `${!gh ? "" : `${few ? c.manifest.title : ghDir(gh).replace(/\/$/, "") || gh.listing.repo} · `}${n} file${n === 1 ? "" : "s"}`;
-    if (ghFile && few) { document.body.classList.add("ghfile"); t.after(meta); }
+    let label = "";
     const set = (open: boolean) => { list.hidden = !open; document.body.classList.toggle("source", open); t.textContent = `${label} ${open ? "▾" : "▸"}`; t.setAttribute("aria-expanded", String(open)); };
+    const shape = () => {
+      const few = narrow();
+      label = `${!gh ? "" : `${few ? c.manifest.title : ghDir(gh).replace(/\/$/, "") || gh.listing.repo} · `}${n} file${n === 1 ? "" : "s"}`;
+      if (ghFile) { document.body.classList.toggle("ghfile", few); if (few) t.after(meta); else t.before(meta); }
+      t.hidden = !ghFile && !few;
+      set(ghFile ? !list.hidden : !few);
+    };
     t.onclick = () => set(list.hidden);
-    set(false);
-    t.hidden = false;
+    list.hidden = true;
+    shape();
+    matchMedia("(max-width: 640px)").addEventListener("change", shape);
   }
   const NOT_RUN = /^Nothing has run yet/;
   // (on a narrow screen, one short line, as true once it has run)
@@ -414,6 +429,7 @@ async function main() {
     return JSON.stringify(canon({ ...rest, cells: rest.cells ?? [], mode: rest.mode ?? "python" }));
   };
   const sameDoc = (a: any, b: any) => asWritten(a) === asWritten(b);
+  const resultMark = (cell: any) => codeMark(JSON.stringify(canon(cell.outputs ?? [])));
   // (a store that keeps the notebook in memory for the page and, once there is a copy, saves every change to it with
   // its revision: a change made elsewhere (another tab) is a conflict, said, never written over)
   class CopyStore extends MemoryStore {
@@ -427,12 +443,30 @@ async function main() {
     dropped: string | null = null;
     // (the book's text of every cell: a copy is made by an edit to it, not by a run, which only changes outputs)
     private text: string;
-    constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
+    constructor(doc: any, private f: File, copy: { ws: Workspace; at: string; rev: number } | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc);
+      const old = copy ? oldResults()[keyOf(f)] : undefined;
+      if (old) for (const x of doc.cells) if (Object.hasOwn(old, x.id) && old[x.id][1] === resultMark(x)) this.ranMarks.set(x.id, old[x.id][0]);
+      this.old = old ?? {};
+    }
+    /** the cells whose result is of other code than theirs, with that code's mark: the notebook shows those as stale */
+    readonly ranMarks = new Map<string, string>();
+    private old: Old;
+    /** what of `doc`, as the notebook here has it now, is so */
+    private noteOld(doc: any) {
+      const live = new Map<string, any>((nb?.cells() ?? []).map((x: any) => [x.id, x]));
+      this.old = {};
+      for (const x of doc.cells ?? []) {
+        const cell = live.get(x.id), code = x.code ?? "", from = cell?.ranMark || (typeof cell?.ranText === "string" ? codeMark(cell.ranText) : null);
+        if (cell?.type === "code" && x.outputs?.length && from && from !== codeMark(code)) this.old[x.id] = [from, resultMark(x)];
+      }
+    }
     /** the reader's copy, made once; tried again at the next change where their files weren't open */
     make(doc: any): Promise<unknown> {
-      return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
+      this.noteOld(doc);
+      return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; rememberOld(keyOf(this.f), this.old); yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
     }
     async save(doc: any) {
+      this.noteOld(doc);
       const out = await super.save(doc);
       if (!this.keep || (out as any).conflict) return out;
       // (the book's own text again, also typed back by hand: nothing to save, unless a copy was being made of what it was)
@@ -455,6 +489,7 @@ async function main() {
         } else {
           const { rev: _r, id: _i, ...rest } = doc;
           this.copy.rev = (await this.copy.ws.write(this.copy.at, rest, { base: this.copy.rev })).rev;
+          rememberOld(keyOf(this.f), this.old);
           if (this.unsaved && store === this) yours(this.f, this.copy.at);
         }
         this.allSaved();
@@ -597,7 +632,7 @@ async function main() {
         return !!why;
       };
       if (!nb) {
-        nb = createNotebook($("#nb"), { kernel, staleOnLoad: true, staleWhenChanged: true, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
+        nb = createNotebook($("#nb"), { kernel, staleOnLoad: true, staleWhenChanged: true, editing: unfold, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
         // (cells queued or running: a narrow screen's one main button is Stop meanwhile, the focus with it)
         let runs = 0;
         nb.on("running", (on: boolean) => {

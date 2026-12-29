@@ -4,7 +4,9 @@
 //     the view covers the page, out of a box that clips (contain: paint, as an output's), with a Close button on top; the
 //     button, Escape and the browser's Back each end it, with the page where it was; its popstate listener can tell;
 //   - a window turned meanwhile: drawn again to its size, the whole scene in it, upright too;
+//   - the keyboard stays in it, and its step in the history goes with it, also when its output is replaced;
 //   - where the browser has it, its own is used;
+//   - a phone turned upright, or a flat scene seen from its edge: all of it is in the view, in the page and full screen;
 //   - in a page as narrow as a phone's, the view is as wide as its place and square, and a scene without a frame fills it.
 //   CHROME=chromium node web/test-viewer3d-full.mjs
 import { readFileSync } from "node:fs";
@@ -19,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const plate = { type: "mesh", pos: [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], idx: [0, 1, 2, 0, 2, 3], color: "#cc2200" };
 const scene = { version: 1, lo: [0, 0, -0.5], hi: [1, 1, 0.5], scale: [2, 2, 2], frame: false, azimuth: -90, elevation: 89, objects: [plate] };
 const page = `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>body { margin: 0; background: #fbfaf7 } .box { contain: paint; isolation: isolate; margin: 0 12px } p { height: 600px }</style>
-<p>above</p><div class="box"><div id="at"></div></div><p>below</p><script src="/viewer3d.js"></script><script>
+<p>above</p><div class="box"><div id="at"></div></div><p>below</p><textarea id="under"></textarea><script src="/viewer3d.js"></script><script>
 window.heard = 0; addEventListener("popstate", () => { if (!document.querySelector(".sb3d-view[popover]")) window.heard++; });
 if (location.search !== "?own") {
   if (location.search === "?refused") Element.prototype.requestFullscreen = () => Promise.reject(new TypeError("not allowed"));
@@ -88,10 +90,45 @@ try {
   await press("Escape");
   const s2 = await closed();
   ok(inFull(s, 390, 760) && back(s2), "Escape ends it", s2);
+  // (the keyboard: Tab stays among its own buttons, the page under it isn't typed into)
+  await open();
+  const tabbed = [];
+  for (let i = 0; i < 9; i++) { await press("Tab", "Tab", 9); tabbed.push(await ev(`(document.activeElement.closest(".sb3d-view") ? "view " : "page ") + (document.activeElement.textContent || document.activeElement.tagName)`)); }
+  await send("Input.insertText", { text: "x" });
+  const under = await ev(`document.querySelector("#under").value`);
+  await press("Escape");
+  const s3 = await closed();
+  ok(tabbed.every((x) => x.startsWith("view ")) && tabbed.some((x) => /Close/.test(x)) && tabbed.some((x) => /Home/.test(x)) && under === "" && back(s3), "Tab goes round its own buttons, never into the page under it, and Escape ends it", { tabbed, under, s3 });
   // (its output replaced meanwhile)
+  await ev(`window.steps = history.length, 1`);
   await open();
   await ev(`document.querySelector("#at").textContent = "", 1`);
 ok(await ev(`!document.querySelector(".sb3d-view") && document.elementFromPoint(3, 3) === document.documentElement || !document.elementFromPoint(3, 3)?.closest(".sb3d-view")`), "the view gone from the page: nothing over it");
+  await until(`!history.state?.sb3dFull`, 5000);
+  ok(await ev(`!history.state?.sb3dFull && window.heard === 0 && !document.querySelector(".sb3d-view")`), "…and its step in the history is gone, the page's own listener not told", await ev(`({ state: history.state, heard: window.heard })`));
+
+  // ---- a phone turned, and a flat scene seen from its edge
+  const load = async (o) => { await ev(`document.querySelector("#at").replaceChildren(), SagebrushViewer3d.mount(document.querySelector("#at"), ${JSON.stringify(o)}), 1`); await until(`!!document.querySelector("canvas")?.style.width`); await sleep(200); };
+  const flat = { ...scene, hi: [1, 0.5, 0.5], objects: [{ ...plate, pos: [0, 0, 0, 1, 0, 0, 1, 0.5, 0, 0, 0.5, 0] }] };
+  for (const [what, o] of [["orthographic", { ...flat, projection: "orthographic" }], ["perspective", flat]]) {
+    await size(760, 390); await sleep(300);
+    await load(o);
+    const before = await filled();
+    await size(390, 760); await until(`document.querySelector("canvas").getBoundingClientRect().width === 366`); await sleep(200);
+    const turned = await filled();
+    await open(); await sleep(200);
+    const whole = await filled();
+    await press("Escape"); await closed();
+    ok([before, turned, whole].every((x) => !x.edge) && turned.w > 0.6 && whole.w > 0.6, `loaded wide, then the phone turned upright (${what}): all of it in the view, and full screen`, { before, turned, whole });
+  }
+  for (const [az, el, hy] of [[0, 5, 0.5], [0, 5, 0.2], [90, 5, 0.5], [37, 12, 0.5]]) {
+    await load({ ...flat, hi: [1, hy, 0.5], objects: [{ ...plate, pos: [0, 0, 0, 1, 0, 0, 1, hy, 0, 0, hy, 0] }], azimuth: az, elevation: el });
+    const inPage = await filled();
+    await open(); await sleep(200);
+    const whole = await filled();
+    await press("Escape"); await closed();
+    ok(!inPage.edge && !whole.edge && Math.max(inPage.w, inPage.h) > 0.6, `a plate 1 by ${hy} seen from ${az}\u00b0, ${el}\u00b0 up: all of it in the view, and full screen`, { inPage, whole });
+  }
 
   ok(await go("/?refused"), "a page that isn't allowed the browser's full screen");
   s = await open();

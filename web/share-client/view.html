@@ -93,6 +93,8 @@
     :is(#nb, #histview) .cell .runb::after { position: static; margin: 0 0 0 5px; transform: none; font-size: 13px; }
     :is(#nb, #histview) .cell .runb::before { display: none; }
     :is(#nb, #histview) .cell:is(.raw, .markdown.rendered) .gutter { display: none; }
+    /* (Markdown being written: Show has a line of its own under the text) */
+    :is(#nb, #histview) .cell.markdown:not(.rendered) .body { padding-bottom: 36px; }
     :is(#nb, #histview) .out pre.txt { padding: 3px 4px; }
     :is(#nb, #histview) .out figure.plot { margin: 6px 0; }
     #nb .cell .head, #nb .cell .adder, #nb:not(.editing) .addend { display: none; }

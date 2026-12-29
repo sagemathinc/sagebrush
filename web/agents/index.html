@@ -624,6 +624,7 @@
     .nb-artifact .sbnb .cell .head { right: 6px; }
     .nb-artifact .sbnb .cell .head button, .nb-artifact .sbnb .cell .head select { padding: 1px 5px; }
     .nb-artifact .sbnb .cell .adder button { padding: 1px 8px; }
+    @media (hover: none) and (pointer: coarse) { .nb-artifact .sbnb .cell .adder { left: 0; } .nb-artifact .sbnb .cell .head { right: 4px; } }
   }
   /* (the label spans the cell's grid, the gutter and the code: in the gutter column alone it squeezed the code, BAC-1) */
   .nb-agent-mark { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); margin: 0 0 2px var(--gutter, 44px); }

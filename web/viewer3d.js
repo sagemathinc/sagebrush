@@ -1013,7 +1013,7 @@
     let xr = null, starting = false;
     const restore = () => {
       if (xr) xr.end();
-      over?.leave();
+      over?.gone();
       wrap.remove();
       live.delete(entry);
       if (!container.isConnected) return;
@@ -1032,7 +1032,7 @@
     // replaced): its context and GPU memory are not kept until garbage
     // collection, which the observers above would delay forever
     // (on the page while its wrap is: the wrap holds the canvas, which a headset emulator moves out while a session runs)
-    const entry = { canvas, node: wrap, release: () => { if (xr) xr.end(); over?.end(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
+    const entry = { canvas, node: wrap, release: () => { if (xr) xr.end(); over?.gone(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
     live.add(entry);
     sweepSoon();
 
@@ -1057,9 +1057,10 @@
       const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(getComputedStyle(container).color || "");
       return m ? [m[1] / 255, m[2] / 255, m[3] / 255] : [0, 0, 0];
     };
-    // (fov: up and down. On a full screen narrower than the view in the page it opens until the scene is as wide as there)
+    // (fov: up and down. A view narrower than the one the scene was fitted to (`shape`), a phone turned upright or its full
+    //  screen, opens it until the scene is as wide as there)
     const FOV = (30 * Math.PI) / 180, ZMIN = 0.3, ZMAX = 40;
-    let fov = FOV, shape = 1;
+    let fov = FOV, shape = 0;
     const dirOf = (az, el) => {
       const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
       return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
@@ -1088,15 +1089,29 @@
     function fit() {
       fitted = true;
       const drawn = small() && scene.frame === false && !mbox ? outline() : null;
+      if (drawn) {
+        // (the largest at which all of it is in front of the eye and inside: a step from one zoom to the next can swing
+        //  from too large to too small when part of it is near the eye)
+        const inside = (zoom) => {
+          view.zoom = zoom;
+          const { M } = camera(), P = projection();
+          return drawn.every((c) => { const q = apply(P, apply(M, c)); return q[3] > 0.01 && Math.abs(q[0]) <= 0.94 * q[3] && Math.abs(q[1]) <= 0.94 * q[3]; });
+        };
+        let lo = ZMIN, hi = 12;
+        if (inside(hi)) lo = hi;
+        for (let i = 0; i < 16 && lo < hi; i++) { const z = Math.sqrt(lo * hi); if (inside(z)) lo = z; else hi = z; }
+        view0.zoom = view.zoom = lo;
+        return;
+      }
       for (let it = 0; it < 3; it++) {
         const { M } = camera(), P = projection();
         let e = 0;
-        for (const c of drawn ?? corners) {
+        for (const c of corners) {
           const q = apply(P, apply(M, c));
           e = Math.max(e, Math.abs(q[0] / q[3]), Math.abs(q[1] / q[3]));
         }
         if (!(e > 0)) return;
-        view.zoom = Math.min(12, Math.max(ZMIN, view.zoom * (drawn ? 0.94 : 0.84) / e));
+        view.zoom = Math.min(12, Math.max(ZMIN, view.zoom * 0.84 / e));
       }
       view0.zoom = view.zoom;
     }
@@ -1116,14 +1131,14 @@
         // container must not stretch the canvas away from them)
         canvas.style.width = w + "px";
         canvas.style.height = h + "px";
-        if (!full) shape = w / h;
+        shape ||= w / h;
         layer.style.height = h + "px"; cross_.style.top = h / 2 + "px";
         // (on a phone the buttons have a line of their own under the scene)
         const under = small() && !full;
         bar.style.position = under ? "static" : "absolute";
         bar.style.padding = under ? "6px" : "";
         showBar(false);
-        fov = full ? 2 * Math.atan(Math.tan(FOV / 2) * Math.max(1, shape / (w / h))) : FOV;
+        fov = 2 * Math.atan(Math.tan(FOV / 2) * Math.max(1, shape / (w / h)));
       }
       if (!fitted && scene.fit !== false) fit();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1448,10 +1463,21 @@
       close.style.cssText = btnCss + ";position:absolute;right:10px;top:10px;min-height:44px;padding:0 16px;font-size:16px;border-radius:22px";
       close.addEventListener("pointerdown", (e) => e.stopPropagation());
       close.onclick = () => over?.leave();
-      const keysOf = (e) => { if (e.key === "Escape" && !fly) { e.preventDefault(); e.stopPropagation(); over?.leave(); } };
+      // (Tab goes round the view's own buttons: the page under it isn't there for the keyboard either)
+      const keysOf = (e) => {
+        if (!wrap.isConnected) return;
+        if (e.key === "Escape" && !fly) over?.leave();
+        else if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          const all = [close, ...wrap.querySelectorAll("canvas, .sb3d-buttons button")].filter((x) => x.getClientRects().length), i = all.indexOf(document.activeElement);
+          all[i < 0 ? 0 : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus({ preventScroll: true });
+        } else return;
+        e.preventDefault(); e.stopImmediatePropagation();
+      };
+      let held = null;
       const end = () => {
         window.removeEventListener("popstate", back, true);
-        wrap.removeEventListener("keydown", keysOf, true);
+        window.removeEventListener("keydown", keysOf, true);
+        held?.remove();
         sizes?.disconnect();
         over = null;
         fullB.style.display = "";
@@ -1467,7 +1493,19 @@
       let pushed = false;
       try { history.pushState({ ...(history.state ?? {}), sb3dFull: id }, ""); pushed = true; } catch { /* (a page with no history of its own) */ }
       const sizes = typeof ResizeObserver !== "undefined" ? new ResizeObserver(redraw) : null;
-      over = { end, leave: () => { if (pushed && history.state?.sb3dFull === id) history.back(); else end(); } };
+      const ours = () => pushed && history.state?.sb3dFull === id;
+      over = {
+        leave: () => { if (ours()) history.back(); else end(); },
+        // (its output replaced, or its page's graphics lost: its step in the history goes too, the page told by a stand-in)
+        gone: () => {
+          if (held) return;
+          if (!ours()) return end();
+          held = document.createElement("div");
+          held.className = "sb3d-view"; held.setAttribute("popover", "manual");
+          document.body.append(held);
+          history.back();
+        },
+      };
       wrap.setAttribute("popover", "manual");
       wrap.style.cssText = css + ";position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;padding:0;overflow:hidden";
       wrap.style.color = color;
@@ -1475,7 +1513,7 @@
       fullB.style.display = "none"; // (Close is there)
       wrap.showPopover();
       window.addEventListener("popstate", back, true);
-      wrap.addEventListener("keydown", keysOf, true);
+      window.addEventListener("keydown", keysOf, true);
       sizes?.observe(wrap);
       redraw();
     }
