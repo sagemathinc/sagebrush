@@ -885,7 +885,7 @@ try {
     await turn(853, "s1", "", "hello"); await p.live();
     await p.js(`(globalThis.__field = ${p.C}.querySelector("textarea"), [...${p.C}.querySelectorAll("button")].find((b) => b.textContent === "Use the terminal instead").click(), true)`);
     ok(await until(() => p.js(`!${p.C} && globalThis.__fake.ptys.some((x) => x.cmd.startsWith("claude;") && !x.killed)`)) && (await p.logins())[0].killed, "Use the terminal instead: Claude Code itself, there");
-    await p.js(`(__field.value = "${code((await p.logins())[0])}", __field.dispatchEvent(new Event("input")), true)`); await sleep(100);
+    await p.js(`(__field.value = "${code((await p.logins())[0])}", __field.dispatchEvent(new Event("input")), __field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })), true)`); await sleep(100);
     ok(await p.js("__fake.ptys.every((x) => !x.got)"), "  ...a code given to a card that is gone goes nowhere, and to no terminal");
     p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__link = "https://claude.ai.example.com/oauth/authorize"`);
     await turn(854, "s1", "", "hello");
@@ -904,6 +904,54 @@ try {
     p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true; globalThis.__noSync = 1`);
     await turn(858, "s1", "", "hello");
     ok(await p.live() && await p.js("(__fake.stops ?? 0) === 0"), "  ...nor where its disk couldn't be written");
+
+    // (the disk takes its time, and something happens meanwhile)
+    const held = (before = "") => phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__newClaude = true; globalThis.__signedOut = ["claude"]; ${before}`);
+    const HOLD = "globalThis.__holdSync = new Promise((r) => { globalThis.__synced = r; })", syncing = () => until(() => p.js("(globalThis.__fake?.syncs ?? 0) > 0"));
+    p = await held(HOLD);
+    await turn(862, "s1", "", "hello"); await syncing();
+    ok(await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in")?.startsWith("claude ")`), "the disk still being written before the restart: the sign-in is marked as open already, so a page loaded again now opens it");
+    await turn(863, "s2", "", "wait", "codex"); await until(() => p.js("!!__fake.codex.s2 && __fake.codexPrompts.includes('wait')"));
+    await p.js("(__synced(), true)");
+    ok(await p.live() && await p.js("(__fake.stops ?? 0) === 0 && __fake.kernels === 1") && !(await finished(863)), "  ...another chat's turn began while it was written: Linux isn't started anew, and that turn goes on", await p.js("[__fake.stops, __fake.kernels]"));
+    p = await held(HOLD);
+    await turn(864, "s1", "", "hello"); await syncing();
+    await ev("(__h.port.postMessage({ interrupt: { turn: 864 } }), true)"); await until(() => finished(864, "interrupted"));
+    await p.js(`(globalThis.__cards = 0, new MutationObserver(() => { if (${p.C}) __cards++; }).observe(document.body, { childList: true, subtree: true }), __synced(), true)`);
+    ok(await until(() => ev(`__h.log.some((m) => m.status?.short === "Claude Code: not signed in")`)) && await p.js(`__cards === 0 && (__fake.stops ?? 0) === 0 && sessionStorage.getItem("lf-signing-in") === null`) && !(await p.logins()).length, "stopped while it was written: no restart, no login and no card, and the mark is gone");
+    p = await held(HOLD);
+    await turn(865, "s1", "", "hello"); await syncing();
+    await ev("(__h.port.postMessage({ interrupt: { turn: 865 } }), true)"); await until(() => finished(865, "interrupted"));
+    await turn(866, "s1", "", "hello"); await p.js("(__synced(), true)");
+    ok(await p.live() && (await p.logins()).length === 1, "  ...stopped and sent again while it was written: one card, with its link");
+    p = await held("globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })");
+    await turn(867, "s1", "", "hello"); await until(() => p.js("__fake?.stops === 1"));
+    await turn(868, "s2", "", "hello", "codex"); await sleep(200);
+    await p.js("(__stopped(), true)");
+    ok(await until(() => finished(868, "completed")) && await p.live() && await p.js("__fake.kernels === 2 && __fake.stops === 1"), "another chat's turn begun while Linux ends for the restart: it waits for the new one, and runs there", await p.js("[__fake.stops, __fake.kernels]"));
+
+    // (its code typed by hand; and what the field's tap finds in the clipboard)
+    p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__clip = "my secret note"; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => __clip } })`);
+    await turn(869, "s1", "", "hello"); await p.live();
+    const F = `${p.C}.querySelector("textarea")`, copyWords = () => p.js(`[...${p.C}.querySelectorAll(".away button")].map((b) => b.textContent + (b.disabled ? " off" : "")).join()`);
+    await p.js(`(${F}.click(), true)`); await sleep(100);
+    ok(/^What you copied last doesn't look like claude\.ai's code/.test(await p.words()) && !(await p.js(`${p.C}.innerText + ${F}.value`)).includes("secret") && !(await p.logins())[0].got, "a tap on the field with something else in the clipboard: said, and not shown", await p.words());
+    await p.js(`(document.execCommand = () => true, [...${p.C}.querySelectorAll(".away button")][0].click(), true)`);
+    const copied = await copyWords();
+    await p.js(`(() => { for (const c of ${JSON.stringify("code-0123456789#0123456789-not-it")}) { ${F}.value += c; ${F}.dispatchEvent(new InputEvent("input", { data: c, inputType: "insertText" })); } return true; })()`); await sleep(100);
+    ok(!(await p.logins())[0].got && await p.js(`!${p.C}.querySelector("textarea ~ button").hidden && !!${F}.value`), "a code typed by hand stays until the person sends it");
+    // (what the card shows from the moment the code is given until there is a new link)
+    await p.js(`(globalThis.__cut = 1, ${F}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", cancelable: true })), true)`);
+    const between = [await copyWords(), await p.js(`${p.C}.querySelector(".away code").textContent`)];
+    ok(copied === "Copied" && await until(async () => (await p.logins()).length === 2) && await p.live() && between.join("|") === "Copy the link off|" && await copyWords() === "Copy the link" && await p.js(`${p.C}.querySelector(".away code").textContent === ${p.C}.querySelector("a").href`), "  ...sent and refused: the old link is gone at once, and the new one isn't said to be copied", [copied, between, await copyWords()]);
+    const typed = code((await p.logins())[1]);
+    await p.js(`(() => { for (const c of ${JSON.stringify(typed)}) { ${F}.value += c; ${F}.dispatchEvent(new InputEvent("input", { data: c, inputType: "insertText" })); } [...${p.C}.querySelectorAll("button")].find((b) => b.textContent === "Send").click(); return true; })()`);
+    ok(await until(() => finished(869, "completed")) && (await p.logins())[1].got === typed + "\r", "  ...typed whole, and Send: signed in");
+
+    // (signed in, and the page dropped before it could say so)
+    p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__signedOut = []`);
+    await ev("(__h.port.postMessage({ terminal: {} }), true)");
+    ok(await until(() => ev(`__h.log.some((m) => /^Claude Code .* · signed in$/.test(m.status?.short ?? ""))`)) && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`), "the page loaded again with the sign-in on the disk already: said, and the mark is gone");
     await p.js(`(sessionStorage.removeItem("lf-signing-in"), true)`);
   }
 

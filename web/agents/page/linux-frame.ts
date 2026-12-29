@@ -293,7 +293,7 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       sized: (m) => { sized = m; drawMemory(); },
       lasts: (on) => { lasts = on; toldNot.clear(); for (const id of telling.keys()) notKept(id); },
       ready: (v) => { signsIn(""); dressed = false; clearTimeout(late); late = setTimeout(seen, DRESS_MS); version.claude = v.claude; version.codex = v.codex; if (shownChat) drawOptions(shownChat); },
-      status: (s) => { progress.status(s); if (/ · signed in$/.test(s.short)) { ran = true; if (reopened) d.say?.("Signed in to Claude Code. Press Retry under your message, or send another."); reopened = false; } signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
+      status: (s) => { progress.status(s); if (/ · signed in$/.test(s.short)) { ran = true; signedIn(s.short); } signsIn(signInAfter(asking, s.short)); termBtn.title = `Linux in this tab: ${s.short || s.text}`.slice(0, 200); if (dressed) own.say(s.frac === null ? "" : s.text.slice(0, 200), s.short === "couldn't start" ? "Try again" : null); },
       show,
       off: d.off,
       catalog: (m) => { codexModels = m; try { localStorage.setItem("lp-codex-models", JSON.stringify(m)); } catch {} if (shownChat) drawOptions(shownChat); },
@@ -519,6 +519,14 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
   const notKept = (id: string) => { if (!lasts && !toldNot.has(id) && tell(id, NOT_KEPT)) toldNot.add(id); };
   // (the page dropped or loaded again in the middle of a sign-in on a phone: that opens again by itself. Its turn ended with the page)
   let reopened = false;
+  /** An agent is signed in: Claude Code's mark goes, also where no sign-in was open. What to do next is said of it only: another
+   *  agent's sign-in came with a turn, which goes on by itself. */
+  function signedIn(short: string) {
+    const claude = short.startsWith("Claude Code ");
+    if (claude) signInOpen("");
+    if (claude && reopened) d.say?.("Signed in to Claude Code. Press Retry under your message, or send another.");
+    reopened = false;
+  }
   setTimeout(() => {
     if (!signInWasOpen() || host || d.may?.() === false || d.elsewhere?.(openTerminal)) return;
     reopened = true;
