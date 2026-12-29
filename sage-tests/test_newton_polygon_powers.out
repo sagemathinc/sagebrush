@@ -1,0 +1,219 @@
+True True [(-4, -6), (-2, -2), (0, 0)] [2, 1] +Infinity
+P Finite Newton polygon with 3 vertices: (0, 0), (1, 1), (2, 3) [(0, 0), (1, 1), (2, 3)] [1, 2] +Infinity
+2 Finite Newton polygon with 3 vertices: (0, 0), (2, 2), (4, 6) [(0, 0), (2, 2), (4, 6)] [1, 2] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 1, 2, 4, 6, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, -6, -4, -3, -2, -3/2, -1, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (0, 0), (4, 4), (8, 12)
+1 Finite Newton polygon with 3 vertices: (0, 0), (1, 1), (2, 3) [(0, 0), (1, 1), (2, 3)] [1, 2] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 1, 3, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -3, -2, -1, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (0, 0), (2, 2), (4, 6)
+1/2 Finite Newton polygon with 3 vertices: (0, 0), (1/2, 1/2), (1, 3/2) [(0, 0), (1/2, 1/2), (1, 3/2)] [1, 2] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 3/2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -3/2, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (0, 0), (1, 1), (2, 3)
+0 Finite Newton polygon with 1 vertex: (0, 0) [(0, 0)] [] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 1 vertex: (0, 0)
+-1/2 Finite Newton polygon with 3 vertices: (-1, -3/2), (-1/2, -1/2), (0, 0) [(-1, -3/2), (-1/2, -1/2), (0, 0)] [2, 1] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -3/2, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 3/2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0)
+-1 Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) [(-2, -3), (-1, -1), (0, 0)] [2, 1] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -3, -2, -1, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 1, 3, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (-4, -6), (-2, -2), (0, 0)
+-2 Finite Newton polygon with 3 vertices: (-4, -6), (-2, -2), (0, 0) [(-4, -6), (-2, -2), (0, 0)] [2, 1] +Infinity True
+[+Infinity, +Infinity, -6, -4, -3, -2, -3/2, -1, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 1, 2, 4, 6, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (-8, -12), (-4, -4), (0, 0)
+T Infinite Newton polygon with 3 vertices: (0, 0), (1, 1), (2, 3) ending by an infinite line of slope 4 [(0, 0), (1, 1), (2, 3)] [1, 2] 4
+2 Infinite Newton polygon with 3 vertices: (0, 0), (2, 2), (4, 6) ending by an infinite line of slope 4 [(0, 0), (2, 2), (4, 6)] [1, 2] 4 True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 1, 2, 4, 6, 30, +Infinity, +Infinity]
+[+Infinity, +Infinity, -6, -4, -3, -2, -3/2, -1, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Infinite Newton polygon with 3 vertices: (0, 0), (4, 4), (8, 12) ending by an infinite line of slope 4
+1 Infinite Newton polygon with 3 vertices: (0, 0), (1, 1), (2, 3) ending by an infinite line of slope 4 [(0, 0), (1, 1), (2, 3)] [1, 2] 4 True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 1, 3, 7, 11, 35, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -3, -2, -1, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Infinite Newton polygon with 3 vertices: (0, 0), (2, 2), (4, 6) ending by an infinite line of slope 4
+1/2 Infinite Newton polygon with 3 vertices: (0, 0), (1/2, 1/2), (1, 3/2) ending by an infinite line of slope 4 [(0, 0), (1/2, 1/2), (1, 3/2)] [1, 2] 4 True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 3/2, 11/2, 19/2, 27/2, 75/2, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -3/2, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Infinite Newton polygon with 3 vertices: (0, 0), (1, 1), (2, 3) ending by an infinite line of slope 4
+0 Finite Newton polygon with 1 vertex: (0, 0) [(0, 0)] [] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 1 vertex: (0, 0)
+-1/2 Finite Newton polygon with 3 vertices: (-1, -3/2), (-1/2, -1/2), (0, 0) [(-1, -3/2), (-1/2, -1/2), (0, 0)] [2, 1] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -3/2, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 3/2, 11/2, 19/2, 27/2, 75/2, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0)
+-1 Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) [(-2, -3), (-1, -1), (0, 0)] [2, 1] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -3, -2, -1, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 1, 3, 7, 11, 35, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (-4, -6), (-2, -2), (0, 0)
+-2 Finite Newton polygon with 3 vertices: (-4, -6), (-2, -2), (0, 0) [(-4, -6), (-2, -2), (0, 0)] [2, 1] +Infinity True
+[+Infinity, +Infinity, -6, -4, -3, -2, -3/2, -1, -1/2, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/2, 1, 2, 4, 6, 30, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 3 vertices: (-8, -12), (-4, -4), (0, 0)
+U Finite Newton polygon with 2 vertices: (0, 0), (3, 1) [(0, 0), (3, 1)] [1/3, 1/3, 1/3] +Infinity
+2 Finite Newton polygon with 2 vertices: (0, 0), (6, 2) [(0, 0), (6, 2)] [1/3] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/6, 1/3, 2/3, 1, 4/3, +Infinity, +Infinity, +Infinity]
+[+Infinity, -2, -4/3, -1, -5/6, -2/3, -1/2, -1/3, -1/6, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 2 vertices: (0, 0), (12, 4)
+1 Finite Newton polygon with 2 vertices: (0, 0), (3, 1) [(0, 0), (3, 1)] [1/3] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/6, 1/3, 2/3, 1, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, -1, -5/6, -2/3, -1/2, -1/3, -1/6, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 2 vertices: (0, 0), (6, 2)
+1/2 Finite Newton polygon with 2 vertices: (0, 0), (3/2, 1/2) [(0, 0), (3/2, 1/2)] [1/3] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/6, 1/3, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -1/2, -1/3, -1/6, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 2 vertices: (0, 0), (3, 1)
+0 Finite Newton polygon with 1 vertex: (0, 0) [(0, 0)] [] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 1 vertex: (0, 0)
+-1/2 Finite Newton polygon with 2 vertices: (-3/2, -1/2), (0, 0) [(-3/2, -1/2), (0, 0)] [1/3] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -1/2, -1/3, -1/6, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/6, 1/3, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 2 vertices: (-3, -1), (0, 0)
+-1 Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) [(-3, -1), (0, 0)] [1/3] +Infinity True
+[+Infinity, +Infinity, +Infinity, -1, -5/6, -2/3, -1/2, -1/3, -1/6, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/6, 1/3, 2/3, 1, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 2 vertices: (-6, -2), (0, 0)
+-2 Finite Newton polygon with 2 vertices: (-6, -2), (0, 0) [(-6, -2), (0, 0)] [1/3] +Infinity True
+[+Infinity, -2, -4/3, -1, -5/6, -2/3, -1/2, -1/3, -1/6, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, 1/6, 1/3, 2/3, 1, 4/3, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 2 vertices: (-12, -4), (0, 0)
+W Finite Newton polygon with 4 vertices: (-1, 2), (0, 0), (4, 1), (5, 5) [(-1, 2), (0, 0), (4, 1), (5, 5)] [-2, 1/4, 1/4, 1/4, 1/4, 4] +Infinity
+2 Finite Newton polygon with 4 vertices: (-2, 4), (0, 0), (8, 2), (10, 10) [(-2, 4), (0, 0), (8, 2), (10, 10)] [-2, 1/4, 4] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 4, 3, 2, 1, 0, 1/8, 1/4, 1/2, 3/4, 1, 10, +Infinity, +Infinity]
+[-10, -3/2, -1, -3/4, -5/8, -1/2, -3/8, -1/4, -1/8, 0, -1, -2, -4, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 4 vertices: (-4, 8), (0, 0), (16, 4), (20, 20)
+1 Finite Newton polygon with 4 vertices: (-1, 2), (0, 0), (4, 1), (5, 5) [(-1, 2), (0, 0), (4, 1), (5, 5)] [-2, 1/4, 4] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 2, 1, 0, 1/8, 1/4, 1/2, 3/4, 1, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, -1, -3/4, -5/8, -1/2, -3/8, -1/4, -1/8, 0, -1, -2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 4 vertices: (-2, 4), (0, 0), (8, 2), (10, 10)
+1/2 Finite Newton polygon with 4 vertices: (-1/2, 1), (0, 0), (2, 1/2), (5/2, 5/2) [(-1/2, 1), (0, 0), (2, 1/2), (5/2, 5/2)] [-2, 1/4, 4] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 1, 0, 1/8, 1/4, 1/2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, -5/2, -1/2, -3/8, -1/4, -1/8, 0, -1, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 4 vertices: (-1, 2), (0, 0), (4, 1), (5, 5)
+0 Finite Newton polygon with 1 vertex: (0, 0) [(0, 0)] [] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 1 vertex: (0, 0)
+-1/2 Finite Newton polygon with 4 vertices: (-5/2, -5/2), (-2, -1/2), (0, 0), (1/2, -1) [(-5/2, -5/2), (-2, -1/2), (0, 0), (1/2, -1)] [4, 1/4, -2] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, -5/2, -1/2, -3/8, -1/4, -1/8, 0, -1, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 1, 0, 1/8, 1/4, 1/2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2)
+-1 Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2) [(-5, -5), (-4, -1), (0, 0), (1, -2)] [4, 1/4, -2] +Infinity True
+[+Infinity, +Infinity, -1, -3/4, -5/8, -1/2, -3/8, -1/4, -1/8, 0, -1, -2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 2, 1, 0, 1/8, 1/4, 1/2, 3/4, 1, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 4 vertices: (-10, -10), (-8, -2), (0, 0), (2, -4)
+-2 Finite Newton polygon with 4 vertices: (-10, -10), (-8, -2), (0, 0), (2, -4) [(-10, -10), (-8, -2), (0, 0), (2, -4)] [4, 1/4, -2] +Infinity True
+[-10, -3/2, -1, -3/4, -5/8, -1/2, -3/8, -1/4, -1/8, 0, -1, -2, -4, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 4, 3, 2, 1, 0, 1/8, 1/4, 1/2, 3/4, 1, 10, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 4 vertices: (-20, -20), (-16, -4), (0, 0), (4, -8)
+ray Newton Polygon consisting of a unique infinite line of slope 2 starting at (1, 1) [(1, 1)] [] 2
+2 Newton Polygon consisting of a unique infinite line of slope 2 starting at (2, 2) [(2, 2)] [] 2 True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 2, 4, 6, 18, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Newton Polygon consisting of a unique infinite line of slope 2 starting at (4, 4)
+1 Newton Polygon consisting of a unique infinite line of slope 2 starting at (1, 1) [(1, 1)] [] 2 True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 1, 3, 5, 7, 19, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -1, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Newton Polygon consisting of a unique infinite line of slope 2 starting at (2, 2)
+1/2 Newton Polygon consisting of a unique infinite line of slope 2 starting at (1/2, 1/2) [(1/2, 1/2)] [] 2 True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 1/2, 3/2, 7/2, 11/2, 15/2, 39/2, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -1/2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Newton Polygon consisting of a unique infinite line of slope 2 starting at (1, 1)
+0 Finite Newton polygon with 1 vertex: (0, 0) [(0, 0)] [] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 0, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 1 vertex: (0, 0)
+-1/2 Finite Newton polygon with 1 vertex: (-1/2, -1/2) [(-1/2, -1/2)] [] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -1/2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 1/2, 3/2, 7/2, 11/2, 15/2, 39/2, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 1 vertex: (-1, -1)
+-1 Finite Newton polygon with 1 vertex: (-1, -1) [(-1, -1)] [] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -1, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 1, 3, 5, 7, 19, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 1 vertex: (-2, -2)
+-2 Finite Newton polygon with 1 vertex: (-2, -2) [(-2, -2)] [] +Infinity True
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, -2, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, 2, 4, 6, 18, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Finite Newton polygon with 1 vertex: (-4, -4)
+zero Empty Newton polygon [] [] +Infinity
+2 Empty Newton polygon [] [] +Infinity False
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Empty Newton polygon
+1 Empty Newton polygon [] [] +Infinity False
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Empty Newton polygon
+1/2 Empty Newton polygon [] [] +Infinity False
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Empty Newton polygon
+0 Empty Newton polygon [] [] +Infinity False
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Empty Newton polygon
+-1/2 Empty Newton polygon [] [] +Infinity False
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Empty Newton polygon
+-1 Empty Newton polygon [] [] +Infinity False
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Empty Newton polygon
+-2 Empty Newton polygon [] [] +Infinity False
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+[+Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity, +Infinity]
+True True True True True Empty Newton polygon True Empty Newton polygon
+P P Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) Finite Newton polygon with 3 vertices: (-4, -6), (-2, -2), (0, 0) True False True True [+Infinity, -3, -1, 0] [-4, -2, -1, 0]
+P T Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) Finite Newton polygon with 3 vertices: (-4, -6), (-2, -2), (0, 0) False True True True [+Infinity, -3, -1, 0] [-4, -2, -1, 0]
+P U Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Finite Newton polygon with 4 vertices: (-5, -4), (-4, -2), (-3, -1), (0, 0) False True True True [-1, -2/3, -1/3, 0] [-1, -2/3, -1/3, 0]
+P W Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 6 vertices: (-7, -8), (-6, -4), (-5, -2), (-4, -1), (0, 0), (1, -2) False True True True [-3/4, -1/2, -1/4, 0] [-3/4, -1/2, -1/4, 0]
+P ray Finite Newton polygon with 2 vertices: (-1, -1), (0, 0) Finite Newton polygon with 2 vertices: (-2, -2), (-1, -1) False True True True [+Infinity, +Infinity, -1, 0] [+Infinity, -2, -1, +Infinity]
+P zero Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) Empty Newton polygon False True True True [+Infinity, -3, -1, 0] [+Infinity, +Infinity, +Infinity, +Infinity]
+T P Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) Finite Newton polygon with 3 vertices: (-4, -6), (-2, -2), (0, 0) False True True True [+Infinity, -3, -1, 0] [-4, -2, -1, 0]
+T T Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) Finite Newton polygon with 3 vertices: (-4, -6), (-2, -2), (0, 0) True False True True [+Infinity, -3, -1, 0] [-4, -2, -1, 0]
+T U Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Finite Newton polygon with 4 vertices: (-5, -4), (-4, -2), (-3, -1), (0, 0) False True True True [-1, -2/3, -1/3, 0] [-1, -2/3, -1/3, 0]
+T W Finite Newton polygon with 3 vertices: (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 5 vertices: (-6, -4), (-5, -2), (-4, -1), (0, 0), (1, -2) False True True True [-3/4, -1/2, -1/4, 0] [-3/4, -1/2, -1/4, 0]
+T ray Finite Newton polygon with 2 vertices: (-1, -1), (0, 0) Finite Newton polygon with 2 vertices: (-2, -2), (-1, -1) False True True True [+Infinity, +Infinity, -1, 0] [+Infinity, -2, -1, +Infinity]
+T zero Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) Empty Newton polygon False True True True [+Infinity, -3, -1, 0] [+Infinity, +Infinity, +Infinity, +Infinity]
+U P Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Finite Newton polygon with 4 vertices: (-5, -4), (-4, -2), (-3, -1), (0, 0) False True True True [-1, -2/3, -1/3, 0] [-1, -2/3, -1/3, 0]
+U T Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Finite Newton polygon with 4 vertices: (-5, -4), (-4, -2), (-3, -1), (0, 0) False True True True [-1, -2/3, -1/3, 0] [-1, -2/3, -1/3, 0]
+U U Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Finite Newton polygon with 2 vertices: (-6, -2), (0, 0) True False True True [-1, -2/3, -1/3, 0] [-1, -2/3, -1/3, 0]
+U W Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 5 vertices: (-8, -6), (-7, -2), (-4, -1), (0, 0), (1, -2) False True True True [-3/4, -1/2, -1/4, 0] [-3/4, -1/2, -1/4, 0]
+U ray Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Finite Newton polygon with 2 vertices: (-4, -2), (-1, -1) False True True True [-1, -2/3, -1/3, 0] [-5/3, -4/3, -1, +Infinity]
+U zero Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Empty Newton polygon False True True True [-1, -2/3, -1/3, 0] [+Infinity, +Infinity, +Infinity, +Infinity]
+W P Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 6 vertices: (-7, -8), (-6, -4), (-5, -2), (-4, -1), (0, 0), (1, -2) False True True True [-3/4, -1/2, -1/4, 0] [-3/4, -1/2, -1/4, 0]
+W T Finite Newton polygon with 3 vertices: (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 5 vertices: (-6, -4), (-5, -2), (-4, -1), (0, 0), (1, -2) False True True True [-3/4, -1/2, -1/4, 0] [-3/4, -1/2, -1/4, 0]
+W U Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 5 vertices: (-8, -6), (-7, -2), (-4, -1), (0, 0), (1, -2) False True True True [-3/4, -1/2, -1/4, 0] [-3/4, -1/2, -1/4, 0]
+W W Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 4 vertices: (-10, -10), (-8, -2), (0, 0), (2, -4) True False True True [-3/4, -1/2, -1/4, 0] [-3/4, -1/2, -1/4, 0]
+W ray Finite Newton polygon with 3 vertices: (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 3 vertices: (-5, -2), (-1, -1), (0, -3) False True True True [-3/4, -1/2, -1/4, 0] [-3/2, -5/4, -1, -3]
+W zero Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2) Empty Newton polygon False True True True [-3/4, -1/2, -1/4, 0] [+Infinity, +Infinity, +Infinity, +Infinity]
+ray P Finite Newton polygon with 2 vertices: (-1, -1), (0, 0) Finite Newton polygon with 2 vertices: (-2, -2), (-1, -1) False True True True [+Infinity, +Infinity, -1, 0] [+Infinity, -2, -1, +Infinity]
+ray T Finite Newton polygon with 2 vertices: (-1, -1), (0, 0) Finite Newton polygon with 2 vertices: (-2, -2), (-1, -1) False True True True [+Infinity, +Infinity, -1, 0] [+Infinity, -2, -1, +Infinity]
+ray U Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Finite Newton polygon with 2 vertices: (-4, -2), (-1, -1) False True True True [-1, -2/3, -1/3, 0] [-5/3, -4/3, -1, +Infinity]
+ray W Finite Newton polygon with 3 vertices: (-4, -1), (0, 0), (1, -2) Finite Newton polygon with 3 vertices: (-5, -2), (-1, -1), (0, -3) False True True True [-3/4, -1/2, -1/4, 0] [-3/2, -5/4, -1, -3]
+ray ray Finite Newton polygon with 1 vertex: (-1, -1) Finite Newton polygon with 1 vertex: (-2, -2) True False True True [+Infinity, +Infinity, -1, +Infinity] [+Infinity, -2, +Infinity, +Infinity]
+ray zero Finite Newton polygon with 1 vertex: (-1, -1) Empty Newton polygon False True True True [+Infinity, +Infinity, -1, +Infinity] [+Infinity, +Infinity, +Infinity, +Infinity]
+zero P Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) Empty Newton polygon False True True True [+Infinity, -3, -1, 0] [+Infinity, +Infinity, +Infinity, +Infinity]
+zero T Finite Newton polygon with 3 vertices: (-2, -3), (-1, -1), (0, 0) Empty Newton polygon False True True True [+Infinity, -3, -1, 0] [+Infinity, +Infinity, +Infinity, +Infinity]
+zero U Finite Newton polygon with 2 vertices: (-3, -1), (0, 0) Empty Newton polygon False True True True [-1, -2/3, -1/3, 0] [+Infinity, +Infinity, +Infinity, +Infinity]
+zero W Finite Newton polygon with 4 vertices: (-5, -5), (-4, -1), (0, 0), (1, -2) Empty Newton polygon False True True True [-3/4, -1/2, -1/4, 0] [+Infinity, +Infinity, +Infinity, +Infinity]
+zero ray Finite Newton polygon with 1 vertex: (-1, -1) Empty Newton polygon False True True True [+Infinity, +Infinity, -1, +Infinity] [+Infinity, +Infinity, +Infinity, +Infinity]
+zero zero Empty Newton polygon Empty Newton polygon True False True True [+Infinity, +Infinity, +Infinity, +Infinity] [+Infinity, +Infinity, +Infinity, +Infinity]
+P [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+T [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+U [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+W [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+ray [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+zero [True, True, True, True, True, True, True, True, True, True, True, True, True, True, True, True]
+7 Infinite Newton polygon with 3 vertices: (0, 0), (1, 1), (2, 3) ending by an infinite line of slope 4 Infinite Newton polygon with 3 vertices: (0, 0), (3, 3), (6, 9) ending by an infinite line of slope 4 False False
+[-Infinity, 'SignError', +Infinity, +Infinity] 1 +Infinity +Infinity

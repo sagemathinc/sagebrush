@@ -463,7 +463,6 @@ DIFFS = {
     ('valuation(m,2)', 'A', 'SR (1+sqrt2)^2-2sqrt2', 'valuation(v, 2)'): ('N2 exact constant recognised as 3', '0 | Integer Ring'),
     ('valuation(m,2)', 'A', 'None', 'valuation(v, 2)'): ('D1', "ERR TypeError : unable to coerce <class 'NoneType'> to an integer"),
     ('valuation(m,2)', 'A', 'ZZ', 'valuation(v, 2)'): ('O5', "ERR TypeError : unable to coerce <class '_sage_poly.IntegerRing_class'> to an integer"),
-    ('valuation(m)', 'A', 'frac t/(t+1)', 'valuation(v)'): ('N5 no valuation of fractions', 'ERR TypeError : t + 1 is not a constant polynomial'),
     ('valuation(144, v)', 'A', 'SR (1+sqrt2)^2-2sqrt2', 'valuation(144, v)'): ('N2 exact constant recognised as 3', '2 | Integer Ring'),
     ('valuation(144, v)', 'A', 'None', 'valuation(144, v)'): ('D1', "ERR TypeError : unable to coerce <class 'NoneType'> to an integer"),
     ('valuation(144, v)', 'A', 'Zp(5)(12)', 'valuation(144, v)'): ('D3', 'ERR TypeError : a p-adic number is not exactly an integer'),

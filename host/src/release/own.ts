@@ -30,19 +30,23 @@ const FOLDERS: Record<string, (name: string, path: string) => boolean> = {
   chats: (n, p) => (/^[a-z2-7]{16}$/.test(n) && existsSync(join(p, "meta.json"))) || (n === ".removed" && isFolder(p)),
   global: (n, p) => files("clock.json", "gone.json", "ages.json")(n, p) || (n === "records" && isFolder(p) && every(p, (c) => RECORD_FILE.test(c) && isFile(join(p, c)))),
   memory: (n, p) => files("changes.json", "undone.json")(n, p) || (n === "notes" && isFolder(p)),
-  messages: files("agents.json", "rates.json"),
-  board: (n, p) => files("told.json", "person.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
+  messages: files("agents.json", "names.json", "rates.json"),
+  board: (n, p) => files("told.json", "person.json", "reads.json")(n, p) || (/^(threads|old)$/.test(n) && isFolder(p) && every(p, (c) => THREAD_FILE.test(c) && isFile(join(p, c)))),
   xchat: files("settings.json"),
   search: files("index.db", "index.db-wal", "index.db-shm", "index.db-journal"),
   usage: files("usage.db", "usage.db-wal", "usage.db-shm", "usage.db-journal"),
   watches: files("watches.json", "budget.json"),
+  // (what the agents' jobs are, and what each printed: jobs/jobs.ts)
+  jobs: (n, p) => files("jobs.json")(n, p) || (/^j[0-9a-f]{8}\.log$/.test(n) && isFile(p)),
   sensors: (n, p) => files("sensors.json")(n, p) || (/^(approved|state)$/.test(n) && isFolder(p) && every(p, (c) => SENSOR_FILE.test(c) && isFile(join(p, c)))),
-  agents: (n, p) => (TMP_RE.test(n) ? isRealFolder(p) && every(p, (c) => TMP_FILES.includes(c) && isFile(join(p, c))) : /^(claude|codex)-\d|^\.install-/.test(n) ? isFolder(p) : /^sagebrush-\d+\.\d+\.\d+$/.test(n) && placeOf(p) === "own"),
+  agents: (n, p) => (TMP_RE.test(n) ? isRealFolder(p) && every(p, (c) => TMP_FILES.includes(c) && isFile(join(p, c))) : /^(claude|codex)-\d|^\.install-/.test(n) ? isFolder(p) : /^(claude|codex)\.yes$|^\.(claude|codex)-\d+\.\d+\.\d+\.tgz\.part$/.test(n) ? isFile(p) : /^sagebrush-\d+\.\d+\.\d+$/.test(n) && placeOf(p) === "own"),
   accounts: (_n, p) => !isLink(dirname(p)) && isAccountFolder(p),
   programs: (n, p) => /^\d{1,10}-[0-9a-f]{8}\.json(\.part)?$/.test(n) && isFile(p),
   logs: files("host.log"),
   // (a summary waiting for its clone's first turn, also half written)
   clones: (n, p) => (n === "clones.json" || /^\.?brief-[a-z2-7]{16}\.txt(\.[0-9a-f]{12}\.tmp)?$/.test(n)) && isFile(p),
+  // (an agent's file being taken in, and what such an agent is told first: agentfile/take.ts INCOMING)
+  incoming: (n, p) => (/^[a-z2-7]{16}$/.test(n) && isRealFolder(p)) || (/^\.?brief-[a-z2-7]{16}\.json(\.[0-9a-f]{12}\.tmp)?$|^(up|out)-[a-z2-7]{16}\.sbagent(\.part)?$/.test(n) && isFile(p)),
   // (its folder saved in the person's cloud: what's turned on, the list of what's saved, and the objects it keeps at hand)
   drive: (n, p) => (/^(drive\.json|saved\.sqlite(-wal|-shm)?|start\.json(\.part)?)$/.test(n) && isFile(p)) || (n === "cache" && isFolder(p) && every(p, (c) => /^[0-9a-f]{64}(\.part)?$/.test(c) && isFile(join(p, c)))),
 };

@@ -149,8 +149,8 @@ try {
   const opened = await ev(`({ writes: window.__testLoc.writes, text: window.__testLoc.text("/notes.ipynb") })`);
   ok("FV-nb-no-write", opened.writes === 0, "a notebook only looked at isn't written", opened);
   ok("FV-head", nbv.name === "notes.ipynb" && /Test machine · \//.test(nbv.at ?? "") && nbv.copy, "its head: its name, its place and folder, Copy address", nbv);
-  const head = await ev(`(() => { const h = document.querySelector('#artifacts .pane-head'); return { ids: [...h.querySelectorAll('button, a')].filter((b) => !b.closest('.tabs')).map((b) => b.id), text: [...h.querySelectorAll('button')].filter((b) => !b.closest('.tabs')).map((b) => b.textContent) }; })()`);
-  ok("FV-pane-head", JSON.stringify(head.ids) === JSON.stringify(["full", "close"]) && JSON.stringify(head.text) === JSON.stringify(["⤢", "✕"]), "the pane head as the prototype's: the tab, then ⤢ and ✕ (no Open ↗, no ⧉)", head);
+  const head = await ev(`(() => { const h = document.querySelector('#artifacts .pane-head'); return { ids: [...h.querySelectorAll('button, a')].filter((b) => !b.closest('.tabs') && b.checkVisibility()).map((b) => b.id), text: [...h.querySelectorAll('button')].filter((b) => !b.closest('.tabs') && b.checkVisibility()).map((b) => b.textContent) }; })()`);
+  ok("FV-pane-head", JSON.stringify(head.ids) === JSON.stringify(["mark-file", "full", "close"]) && JSON.stringify(head.text) === JSON.stringify(["", "⤢", "✕"]), "the pane head as the prototype's: the tab, then its bookmark, ⤢ and ✕ (no Open ↗, no ⧉)", head);
   let t = await tabs();
   ok("FV-preview", t.length === 1 && t[0].preview && t[0].on, "a single click in the tree: a preview tab (in italics)", t);
   ok("FV-preview-italic", (await ev(`getComputedStyle(document.querySelector('#artifacts .tab.preview')).fontStyle`)) === "italic", "…its title in italics");
@@ -173,11 +173,11 @@ try {
   // (as wide as a phone: the bar's rows end inside it)
   const narrow = await ev(`(async () => { const f = ${shown}.querySelector('iframe.tex-frame'), was = f.style.cssText; f.style.cssText += ";width:360px;max-width:none;flex:none"; await new Promise((r) => setTimeout(r, 300)); const w = f.contentWindow.innerWidth, past = [...f.contentDocument.querySelectorAll('.tex-head button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > w).map((b) => b.textContent); f.style.cssText = was; return { w, past }; })()`);
   ok("FV-tex-narrow", narrow.w === 360 && !narrow.past.length, "…360 px wide: every button of its bar is in sight", narrow);
-  // (on a dark system: light, as the page around it is; and its bar begins where the pane does)
+  // (on a dark system: dark, as the page around it is; and its bar begins where the pane does)
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, light: Math.min(...s.backgroundColor.match(/\\d+/g).slice(0, 3)) > 200, left: s.paddingLeft }; })()`);
+  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, bar: Math.max(...s.backgroundColor.match(/\\d+/g).slice(0, 3)), left: s.paddingLeft }; })()`);
   await send("Emulation.setEmulatedMedia", { features: [] });
-  ok("FV-tex-light", barLook.dark && barLook.light && barLook.left === "12px", "…light on a dark system too, its bar from the pane's edge on", barLook);
+  ok("FV-tex-light", barLook.dark && barLook.bar < 90 && barLook.left === "12px", "…dark on a dark system, as the page around it is, its bar from the pane's edge on", barLook);
   // (an answer about a file stands for a moment, never over a write: changed there with no word of it, the write from the
   //  old text is refused, and what the page reads next is the text that is there. Asked as the frame's page asks, of a file
   //  beside the document: a write of the document itself keeps its tab)
@@ -290,9 +290,10 @@ try {
   await until(`!!${row("Mine.ipynb", "browser")}`, 10000);
   await press(row("Mine.ipynb", "browser"));
   await until(`!!${shown}?.querySelector('[data-nb=runall]') && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3" && !document.querySelector('.nb-opening')`, 20000);
-  const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.textContent) }; })()`);
-  ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /full notebook access/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
-  ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["⇱", "✕"]), "…its pane head: ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
+  const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].filter((b) => b.checkVisibility()).map((b) => b.textContent) }; })()`);
+  ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /asks before it changes one/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
+  ok("FV-browser-open", await until(`document.querySelector('#open-main:not([hidden])')?.getAttribute("href")?.startsWith("/?nb=")`, 3000).catch(() => false), "the local notebook has Open ↗ to the notebook page");
+  ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["", "⇱", "✕"]), "…its pane head: its bookmark, ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
   // (its toolbar and cells flush with the pane, as the prototype's: no inset of the notebook's own)
   const inset = await ev(`(() => { const h = ${shown}, bar = h.querySelector('.hnb-bar'), hnb = h.querySelector('.hnb'); return { pad: hnb ? getComputedStyle(hnb).paddingLeft : null, dx: bar ? Math.round(bar.getBoundingClientRect().left - h.getBoundingClientRect().left) : null }; })()`);
   ok("FV-nb-flush", inset.pad === "0px" && inset.dx === 0, "This browser's notebook beside a chat: its toolbar flush with the pane's left edge", inset);
@@ -397,6 +398,9 @@ try {
     const inSight = async (name) => { await press(`[...document.querySelectorAll('#artifacts .pane-head [data-tab]')].find((t) => t.textContent.includes(${JSON.stringify(name)}))`); await until(onTab(name), 10000); return ev(`(() => { const b = document.querySelector('#artifacts .tabs'), r = b.getBoundingClientRect(), t = b.querySelector('.tab-wrap.on').getBoundingClientRect(), x = b.querySelector('.tab-wrap.on .tab-x').getBoundingClientRect(); return { more: b.scrollWidth > b.clientWidth, whole: t.left >= r.left - 1 && x.right <= r.right + 1, bar: [r.left, r.right], tab: [t.left, x.right] }; })()`); };
     const first = await inSight("Mine.ipynb"), last = await inSight("There.ipynb");
     ok("FV-tab-in-sight", last.more && last.whole && first.whole, "more tabs than fit: the one shown is all in sight, its ✕ too", { first, last });
+    await size(280);
+    const narrow = await inSight("Mine.ipynb");
+    ok("FV-tab-narrow", narrow.whole, "a tab wider than the bar is all in sight too, its name cut short", narrow);
     await size(1400);
     await press(`document.querySelector('#artifacts .pane-head [data-tab="/Mine.ipynb"]')`);
     await until(`${onTab("Mine.ipynb")} && !!${shown}?.querySelector('[data-nb=runall]')`, 10000);
@@ -587,18 +591,64 @@ try {
   //  typed changes in the file, its line ends and the way it's written stay; a change made elsewhere is shown, the caret
   //  at its words; the Markdown itself from the menu)
   const toggle = `[...${shown}.querySelectorAll('.place-head .mode-toggle')].find((b) => !b.hidden && /Edit|^View$/.test(b.textContent))`, body = `${shown}.querySelector('.file-body')`;
-  const many = "Title\n=====\n\nSome *text* with $x^2$, `code` and a [link](https://example.com/), and it\ngoes on in the next line.\n\n## Lists\n\n* one\n* two\n  * inner\n* three\n\n1. first\n\n2. second\n\n- [ ] to do\n- [x] done\n\n### Code\n\n```python\ndef f(x):\n    return x\n```\n\n> A quotation\n> of two lines.\n\n| a | b |\n|--|:-:|\n| 1 | $\\alpha$ |\n\n***\n\n$$\\int_0^1 x\\,dx = \\frac12$$\n\n![a dot](pic.png)\n\n#### Four\n\n".replaceAll("\n", "\r\n") + Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of many.\r\n\r\n`).join("") + "__The end.__\r\n";
-  const spots = () => ev(`(() => [...${shown}.querySelector('.place-view, .me-c').children].map((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }))()`);
+  const many = "Title\n=====\n\nSome *text* with $x^2$, `code` and a [link](https://example.com/), and it\ngoes on in the next line.\n\n## Lists\n\n* one\n* two\n  * inner\n* three\n\n1. first\n\n2. second\n\n- [ ] to do\n- [x] done\n\n### Code\n\n```python\ndef f(x):\n    return x\n```\n\n> A quotation\n> of two lines.\n\n| a | b |\n|--|:-:|\n| 1 | $\\alpha$ |\n\n***\n\n$$\\int_0^1 x\\,dx = \\frac12$$\n\n![a dot](pic.png)\n\nBefore a long formula: $a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + b_1 + b_2 + b_3 + b_4 + b_5 + b_6 + b_7 + b_8 + b_9 + c_1 + c_2 + c_3 = d$, and those after it.\n\n#### Four\n\n".replaceAll("\n", "\r\n") + Array.from({ length: 40 }, (_, i) => `Paragraph ${i} of many.\r\n\r\n`).join("") + "__The end.__\r\n";
+  const spots = () => ev(`(() => [...${shown}.querySelector('.place-view, .me-c').children].map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.height]; }))()`);
+  // (…and where the words in it begin, by the first of each piece of text, its checkboxes, pictures and formulas)
+  const words = () => ev(`(() => { const at = {}, w = document.createTreeWalker(${shown}.querySelector('.place-view, .me-c'), 4); for (let t; (t = w.nextNode()); ) { const i = t.data.search(/[\\w,_]/); if (i < 0 || t.parentElement.closest(".katex, pre, .me-ch, button")) continue; const g = document.createRange(); g.setStart(t, i); g.setEnd(t, i + 1); const r = g.getBoundingClientRect(), k = t.data.slice(i).split(/\\s/)[0]; let n = 0; while (k + n in at) n++; if (r.width) at[k + n] = [r.top, r.left]; } for (const q of ["li input", "img", ".katex-html"]) w.root.querySelectorAll(q).forEach((e, i) => { const r = e.getBoundingClientRect(); at[q + i] = [r.top, r.left]; }); return at; })()`);
+  // (to a tenth of a pixel, as Chrome lays it out: the ones that differ, with both)
+  const apart = (x, y) => !y || Math.abs(x[0] - y[0]) > .1 || Math.abs(x[1] - y[1]) > .1;
+  const where = async () => ({ blocks: await spots(), words: await words() });
+  const moved = (a, b) => [...(a.blocks.length === b.blocks.length ? [] : [["blocks", a.blocks.length, b.blocks.length]]), ...a.blocks.map((x, i) => [i, x, b.blocks[i]]), ...Object.entries(a.words).map(([k, x]) => [k, x, b.words[k]])].filter(([, x, y]) => typeof x === "number" || apart(x, y));
   const text = () => ev(`window.__testLoc.text("/words.md")`), theirs = (t) => ev(`(window.__testLoc.theirs("/words.md", ${JSON.stringify(t)}), true)`);
+  // (KaTeX's fonts come 700 ms after they are asked for: a formula is shown once they're there, and nothing moves after)
+  const paused = cdp.onmessage;
+  cdp.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Fetch.requestPaused") setTimeout(() => send("Fetch.continueRequest", { requestId: m.params.requestId }), 700); else paused(e); };
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*KaTeX_*" }] });
   await press(toggle); await theirs(many);
   await until(`!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view td .katex')`, 10000);
   const dot = (at) => until(`${shown}.querySelector('${at} img')?.naturalWidth > 0 && /^blob:/.test(${shown}.querySelector('${at} img').src)`, 5000).then(() => true, () => false);
   const dots = [await dot(".place-view")];
-  // (measured once KaTeX's fonts are there: until then a line with a formula is half a pixel lower)
-  await ev(`document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 300, true)))`);
-  const was = await spots(); await press(toggle); await until(`!!${shown}.querySelector('.me-c .katex-display')`, 5000); await sleep(200);
-  const are = await spots(), off = was.map((x, i) => [i, x, are[i]]).filter(([, x, y]) => !y || Math.abs(x[0] - y[0]) > 1 || Math.abs(x[1] - y[1]) > 1);
-  ok("FV-md-blocks", was.length > 50 && are.length === was.length && !off.length, "✎ Edit: every kind of block where it was, and as large", off.slice(0, 6));
+  const drawn = await where(); await ev(`document.fonts.ready.then(() => new Promise((r) => setTimeout(r, 1000, true)))`);
+  const was = await where(), late = moved(drawn, was);
+  ok("FV-md-fonts", was.blocks.length > 50 && Object.keys(was.words).length > 60 && !late.length, "a Markdown file with formulas: nothing moves once they're drawn, their fonts slow to come", late.slice(0, 6));
+  const asked = await ev(`(() => { const l = performance.getEntriesByType("resource").map((e) => [new URL(e.name).pathname.split("/").at(-1), e.startTime, e.responseEnd]), of = (n) => l.find((e) => e[0] === n); return ["sagebrush-math.js", "katex.min.css", "KaTeX_Main-Regular.woff2", "KaTeX_Math-Italic.woff2", "KaTeX_Size1-Regular.woff2", "KaTeX_Size2-Regular.woff2"].map(of); })()`);
+  ok("FV-md-fonts-early", asked.every((e) => e && e[1] < asked[0]?.[2]), "…its styles and fonts asked for with the formulas' script, not after it", asked);
+  // (…the rarer ones too, asked for once a formula has them)
+  await theirs("Real $\\mathbb{R}$ numbers, $\\mathbf{v}$ words.\n\nA $\\mathcal{C}$ curve, $\\mathtt{t}$ typed, $\\mathfrak{g}$ algebra, $\\mathsf{s}$ sans.\n\n$$\\left(\\begin{matrix}1\\\\2\\\\3\\\\4\\end{matrix}\\right)$$\n\nEnd\n");
+  await until(`${shown}.querySelectorAll('.place-view .katex').length === 7`, 10000);
+  const drawn2 = await where(); await ev(`new Promise((r) => setTimeout(r, 1500, true))`);
+  const late2 = moved(drawn2, await where()), faces = await ev(`[...document.fonts].filter((f) => /KaTeX/.test(f.family) && f.status === "loaded").length`);
+  ok("FV-md-fonts-rare", faces >= 9 && "End0" in drawn2.words && !late2.length, "…nor with letters of the rarer fonts (blackboard, bold, script), which come later still", { faces, late2: late2.slice(0, 6) });
+  await send("Fetch.disable"); cdp.onmessage = paused;
+  // (what each of these is as it's read, and nothing moved as Edit is pressed and as it's read again)
+  const both = async (t) => {
+    await theirs(t); await until(`/End/.test(${shown}.querySelector('.place-view').lastElementChild?.textContent ?? "")`, 5000); await sleep(200);
+    const a = await where(); await press(toggle); await until(`!!${shown}.querySelector('.me-c')`, 5000); await sleep(200);
+    const b = await where(); await press(toggle); await until(`!!${shown}.querySelector('.place-view')`, 5000); await sleep(200);
+    return { a, off: [...moved(a, b), ...moved(a, await where())] };
+  };
+  await theirs("- [x] <!-- done -->\n- [ ] second\n  - [ ] <!-- inner -->\n\nTasks\n"); await until(`/Tasks/.test(${shown}.textContent)`, 5000); await sleep(200);
+  const boxes = await ev(`[...${shown}.querySelectorAll('.place-view li input')].map((e) => { const r = e.getBoundingClientRect(), l = e.closest("li").getBoundingClientRect(); return [r.top, r.bottom, l.height]; })`);
+  ok("FV-md-task-empty", boxes.length === 3 && boxes.every(([top, , high], i) => high > 20 && (!i || top - boxes[i - 1][0] > 20 && top >= boxes[i - 1][1])), "a task that shows no words has its line: no checkbox over another", boxes);
+  const loose = await both("- [ ] first\n\n- [x] second\n\n  more of it\n\n- [ ] $x$ third\n  - [x] inner\n\n    loose\n\n1. [ ] one\n2. [x] two\n\n- [ ] " + "long".repeat(60) + "\n\nEnd\n");
+  ok("FV-md-tasks", Object.keys(loose.a.words).filter((k) => /^li input/.test(k)).length === 7 && !loose.off.length, "✎ Edit on tasks with room between them: words and checkboxes where they were", loose.off.slice(0, 6));
+  const cells = await both("| Axis | Distance |\n|---:|:---:|\n|short|" + Array(24).fill("long").join(" ") + "|\n| | |\n\n| A | B | C |\n|---|:---:|--:|\n|" + Array(24).fill("long").join(" ") + "|" + Array(30).fill("word").join(" ") + "|x|\n|1||" + "9".repeat(90) + "|\n\nEnd\n");
+  ok("FV-md-tables", "End0" in cells.a.words && !cells.off.length, "✎ Edit on tables whose cells go on in more lines, or have no words: nothing moves", cells.off.slice(0, 6));
+  await theirs(many); await until(`!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view td .katex')`, 10000); await dot(".place-view");
+  // (read, Edit, read, at each size of a screen's pixels; 1.1: the browser's zoom at 110%)
+  const reads = `!!${shown}.querySelector('.place-view .katex-display') && !!${shown}.querySelector('.place-view img')?.naturalWidth`, edits = `!!${shown}.querySelector('.me-c .katex-display') && !!${shown}.querySelector('.me-c img')?.naturalWidth`;
+  const off = [];
+  for (const scale of [1.25, 2, 1.1, 1]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: Math.round(1440 / (scale === 1.1 ? 1.1 : 1)), height: Math.round(900 / (scale === 1.1 ? 1.1 : 1)), deviceScaleFactor: scale, mobile: false }); await sleep(200);
+    // (the pane has its new width once the page is drawn again, which on a busy machine may be later than that)
+    await ev(`new Promise((done) => { let was = -1, n = 0, all = 0; const look = () => { const w = ${shown}?.getBoundingClientRect().width ?? 0; n = w === was ? n + 1 : 0; was = w; if (n > 2 || ++all > 300) done(n > 2); else requestAnimationFrame(look); }; requestAnimationFrame(look); })`);
+    const read = await where(); await press(toggle); await until(edits, 5000); await sleep(200);
+    const edit = await where(); off.push(...moved(read, edit).map((x) => [scale, "Edit", ...x]));
+    if (scale === 1) break;
+    await press(toggle); await until(reads, 5000); await sleep(200);
+    off.push(...moved(read, await where()).map((x) => [scale, "back", ...x]));
+  }
+  ok("FV-md-blocks", !off.length, "✎ Edit: every kind of block and its words where they were, and as large, to a tenth of a pixel, and so again as it's read", off.slice(0, 6));
   dots.push(await dot(".me-c"));
   ok("FV-md-picture", dots[0] && dots[1], "…a picture beside the file: shown, read and edited", dots);
   await shot("md-edit");
@@ -607,7 +657,7 @@ try {
   const midEdit = await spots(); await send("Input.insertText", { text: "My " });
   await until(`/My Paragraph/.test(window.__testLoc.text("/words.md"))`, 5000).catch(() => {});
   const typed = /My Paragraph (\d+)/.exec(await text())?.[1], at = await ev(`(() => { const e = [...${shown}.querySelectorAll('.me-c > p')].find((e) => /^My /.test(e.textContent)), h = ${shown}.querySelector('.place-head').getBoundingClientRect().bottom, t = e?.getBoundingClientRect().top; return e ? t - h : null; })()`);
-  ok("FV-md-mid", mid[0][0] < -500 && Math.abs(mid[0][0] - midEdit[0][0]) <= 1 && at !== null && at >= 0 && at < 60, "…scrolled: the same, the head still there, and what's typed goes into the first line shown", { view: mid[0], edit: midEdit[0], at });
+  ok("FV-md-mid", mid[0][0] < -500 && Math.abs(mid[0][0] - midEdit[0][0]) <= .1 && at !== null && at >= 0 && at < 60, "…scrolled: the same, the head still there, and what's typed goes into the first line shown", { view: mid[0], edit: midEdit[0], at });
   ok("FV-md-exact", (await text()) === many.replace(`Paragraph ${typed} `, `My Paragraph ${typed} `), "…only that changed in the file: its line ends, and how the rest is written, as they were");
   await theirs((await text()).replace("Title\r\n", "Their title\r\n").replace(`Paragraph ${typed} of`, `Paragraph ${typed} of very`));
   await until(`/Their title/.test(${body}.textContent)`, 5000).catch(() => {}); await send("Input.insertText", { text: "own " });
@@ -704,9 +754,11 @@ try {
   await edit(".me"); await press(plain); await sleep(200); await send("Input.insertText", { text: "HERE " }); await holds("long.md", "/HERE/"); const typedAt = (await has("long.md")).indexOf("HERE") - 7;
   ok("FV-md-long", at0 > 2000 && y1 === 1000 && Math.abs(at1 - at0) < 5 && Math.abs(at2 - at0) < 300 && Math.abs(at4 - at3) < 300 && at3 > at0 + 1000 && Math.abs(typedAt - at4) < 500, "within a long paragraph: Edit, its Markdown and View stay where it's read, and what's typed goes there", { at0, at1, y1, at2, at3, at4, typedAt });
 
+  // (a file typed in has its tab kept: closed, it's opened anew)
+  const shut = async (n) => { const x = `document.querySelector('#artifacts .tab-x[data-close="loc:machine:test:/${n}"]')`; await ev(`(${x}?.click(), true)`); await until(`!${x}`, 5000); };
   // (a pane beside the chat in a narrow window: every button of the file's head in sight, read and edited)
   const parts = (on) => ev(`(() => { const l = globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get("machine:test"); if (${on}) l.readInParts = async () => {}; else delete l.readInParts; return true; })()`);
-  await parts(true); await size(960); await look("code.py"); await look("words.md");
+  await shut("words.md"); await parts(true); await size(960); await look("code.py"); await look("words.md");
   const inSight = () => ev(`(() => { const h = ${shown}.querySelector('.place-head'), r = h.getBoundingClientRect(), bs = [...h.querySelectorAll('button')].filter((b) => b.offsetWidth); return { w: r.width, h: r.height, over: h.scrollWidth - h.clientWidth, n: bs.length, hidden: bs.filter((b) => { const q = b.getBoundingClientRect(); return q.left < r.left || q.right > r.right || !b.contains(document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2)); }).map((b) => b.textContent) }; })()`);
   const h0 = await inSight(); await edit(); const h1 = await inSight(); await shot("head-narrow");
   ok("FV-head-narrow", h1.w < 400 && h0.n >= 3 && h1.n >= 5 && !h0.hidden.length && !h1.hidden.length && h1.over <= 0 && h1.h === h0.h && h1.n === 6, "a narrow pane beside the chat: every button of the file's head in sight, read and edited", { h0, h1 });
@@ -740,7 +792,7 @@ try {
 
   // (a touch screen: the plain editor, a block at a time, its line being written all there to read)
   await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await send("Emulation.setEmitTouchEventsForMouse", { enabled: false }).catch(() => {});
-  await press(row("words.md")); await until(`!!${shown}?.querySelector('.place-view')`, 5000); await press(toggle);
+  await shut("words.md"); await press(row("words.md")); await until(`!!${shown}?.querySelector('.place-view')`, 5000); await press(toggle);
   await until(`!!${shown}.querySelector('.mb, .me')`, 5000).catch(() => {});
   const touch = await ev(`({ coarse: matchMedia("(pointer: coarse)").matches, plain: !!${shown}.querySelector('.mb-edit textarea'), menu: !${shown}.querySelector('.md-format').hidden || !${plain}.hidden })`);
   ok("FV-md-touch", touch.coarse && touch.plain && !touch.menu, "a touch screen: the plain editor", touch);

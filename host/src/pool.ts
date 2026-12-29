@@ -10,6 +10,7 @@
 //   - none eligible: hold until the earliest one is (and which).
 // Usage comes from Claude Code's own rate_limit_event (rate_limit_info: status, resetsAt in seconds, rateLimitType
 // five_hour or seven_day, utilization 0..1); a "rejected" one marks the subscription limited until its reset.
+// Each window is kept by itself: a subscription is free when none that is known holds it.
 // Turn costs (the 5-hour share a turn used) are sampled per turn, to tell a typical turn from a heavy one.
 import { readState, writeState, type StateFormat } from "./state-file.ts";
 
@@ -18,7 +19,20 @@ const HOUR_MS = 3_600_000, FIVE_HOURS_MS = 5 * HOUR_MS, WEEK_MS = 7 * 24 * HOUR_
 const DEFAULT_TURN_COST = 0.02, DEFAULT_HEAVY_TURN_COST = 0.1, MAX_TURN_COST = 0.5, MIN_SAMPLES = 5;
 
 export type Window = { utilization: number; resets_at: number }; // (resets_at in seconds)
-export type Member = { id: string; five_hour?: Window; seven_day?: Window; limited_until?: number; limited_by?: "five_hour" | "seven_day"; reserved?: number };
+/** A window goes by its length: "five_hour", "seven_day" or "minutes_43200". */
+export type Member = {
+  id: string; five_hour?: Window; seven_day?: Window;
+  /** the windows of other lengths, and those whose length wasn't said: "unknown_" and the place they came in */
+  others?: Record<string, Window>;
+  /** those of five_hour and seven_day whose length was said. (Codex's first window was kept as five_hour and its second as
+   *  seven_day whatever their lengths, and is still when it doesn't say them) */
+  named?: string[];
+  /** until when (ms) each refused window holds. "unknown": a limit that nothing names; "guess": …nor says until when */
+  limited?: Record<string, number>;
+  /** the latest of these, and which */
+  limited_until?: number; limited_by?: string;
+  reserved?: number;
+};
 export type Cost = { typical: number; heavy: number };
 export type Pick = { id: string } | { hold_until?: number; next?: string };
 
@@ -45,6 +59,7 @@ export function availableAt(m: Member, cost: Cost, now = Date.now()): number {
   const w = windows(m, now);
   let at = now;
   if (m.limited_until && m.limited_until > now) at = Math.max(at, m.limited_until);
+  for (const x of Object.values(m.others ?? {})) if (x.utilization + cost.typical >= 1) at = Math.max(at, x.resets_at * 1000);
   if (w.week + cost.typical >= 1) at = Math.max(at, w.weekAt ?? now + WEEK_MS);
   if (w.five + cost.heavy > 1) at = Math.max(at, w.fiveAt ?? now + FIVE_HOURS_MS);
   // (turns reserved but not yet reported: wait for them, or for the window's reset if that comes first)
@@ -94,8 +109,17 @@ export const POOL_FORMAT: StateFormat<PoolData> = {
   check: (d) => poolData(d),
 };
 
+const SLOTS = ["five_hour", "seven_day"] as const;
+const isSlot = (k: unknown): k is (typeof SLOTS)[number] => SLOTS.includes(k as any);
+
 export class Pool {
   members: Member[];
+  // An estimate can help pick a sign-in but can't authorize an automatic retry.
+  private told = new WeakMap<Member, Set<string>>(); // (the limits whose reset the program said)
+  resetAt(m: Member, now = Date.now()): number | undefined {
+    const on = Object.entries(m.limited ?? {}).filter(([, until]) => until > now), told = this.told.get(m);
+    return on.length && on.every(([name]) => told?.has(name)) ? Math.max(...on.map(([, until]) => until)) : undefined;
+  }
   samples: number[] = [];
   /** `file`: null, kept in memory only */
   constructor(private file: string | null, ids: string[]) {
@@ -115,24 +139,73 @@ export class Pool {
   /** Someone else signs in there now: its limits forgotten, its place kept. */
   reset(id: string) { this.members = this.members.map((m) => (m.id === id ? { id, reserved: 0 } as Member : m)); this.save(); }
   remove(id: string) { this.members = this.members.filter((m) => m.id !== id); this.save(); }
-  /** What Claude Code reported (a rate_limit_event's rate_limit_info) for a subscription. */
+  /** What Claude Code reported (a rate_limit_event's rate_limit_info) for a subscription, or Codex, in the same shape and with
+   *  the `place` of the window (codex.ts). It replaces all that was said of that window, and nothing of another. */
   report(id: string, info: any, now = Date.now()) {
     const m = this.members.find((x) => x.id === id);
     if (!m || !info || typeof info !== "object") return;
-    let at = Number(info.resetsAt);
-    if (Number.isFinite(at) && at >= 1e11) at = Math.floor(at / 1000); // (milliseconds, as some report it)
-    const okAt = Number.isFinite(at) && at * 1000 > now - HOUR_MS && at * 1000 < now + 366 * 24 * HOUR_MS;
-    const key = info.rateLimitType === "seven_day" || info.rateLimitType === "seven_day_opus" || info.rateLimitType === "seven_day_sonnet" ? "seven_day" : info.rateLimitType === "five_hour" ? "five_hour" : null;
-    if (key && okAt && Number.isFinite(Number(info.utilization))) m[key] = { utilization: Math.min(1, Math.max(0, Number(info.utilization))), resets_at: at };
-    if (info.status === "rejected") {
-      const until = okAt ? at * 1000 : now + FIVE_HOURS_MS;
-      m.limited_until = Math.min(now + WEEK_MS, Math.max(now + 60_000, until));
-      if (key) m.limited_by = key; else delete m.limited_by;
-      if (key && okAt) m[key] = { utilization: 1, resets_at: at };
-    } else if (info.status === "allowed" && m.limited_until && m.limited_until > now && key && key === (m.limited_by ?? "five_hour")) {
-      // (a later "allowed" for the window that was refused clears it; a limit of unknown window, the five-hour one's)
-      delete m.limited_until; delete m.limited_by;
+    let at = Number(info.resetsAt ?? NaN);
+    if (at >= 1e11) at = Math.floor(at / 1000); // (milliseconds, as some report it)
+    const okAt = at * 1000 > now - HOUR_MS && at * 1000 < now + 366 * 24 * HOUR_MS;
+    const used = Number(info.utilization ?? NaN), u = Number.isFinite(used) ? Math.min(1, Math.max(0, used)) : undefined;
+
+    const others = (m.others ??= {}), named = (m.named ??= []), told = this.told.get(m) ?? new Set<string>();
+    this.told.set(m, told);
+    // (kept by an older host, one limit for all: the used-up window's that lasts as long, if it doesn't say whose)
+    if (!m.limited) {
+      const full = SLOTS.find((k) => m[k] && m[k].utilization >= 1 && m[k].resets_at * 1000 >= (m.limited_until ?? Infinity));
+      m.limited = m.limited_until ? { [m.limited_by ?? full ?? "unknown"]: m.limited_until } : {};
     }
+    const limited = m.limited;
+    const get = (k: string) => (isSlot(k) ? m[k] : others[k]);
+    const put = (k: string, w?: Window) => { if (isSlot(k)) { if (w) m[k] = w; else delete m[k]; } else if (w) others[k] = w; else delete others[k]; };
+    const free = (k: string) => { delete limited[k]; told.delete(k); };
+    const drop = (k: string) => { put(k); free(k); };
+
+    const type = String(info.rateLimitType), place: string | undefined = isSlot(info.place) ? info.place : undefined;
+    let name = /^seven_day_(opus|sonnet)$/.test(type) ? "seven_day" : isSlot(type) || /^minutes_\d+$/.test(type) ? type : null;
+    if (place && info.unsaid) name = named.includes(place) ? `unknown_${place}` : place;
+    else if (place && name) {
+      // (what came in this place before, its length not said, was this window)
+      drop(`unknown_${place}`);
+      if (name !== place && !named.includes(place)) drop(place);
+      // (…and what came in the other isn't)
+      if (name !== place && isSlot(name) && !named.includes(name)) {
+        const k = `unknown_${name}`;
+        put(k, get(name));
+        if (limited[name]) { limited[k] = limited[name]; if (told.has(name)) told.add(k); }
+        drop(name);
+      }
+    }
+    if (name && isSlot(name) && !info.unsaid && !named.includes(name)) named.push(name);
+
+    if (info.status === "rejected") {
+      const k = name ?? (okAt ? "unknown" : "guess"), until = Math.max(now + 60_000, okAt ? at * 1000 : now + FIVE_HOURS_MS);
+      // (a guess is for want of anything said: none beside a limit whose reset was)
+      if (k !== "guess" || !Object.keys(limited).some((x) => told.has(x) && limited[x] > now)) {
+        limited[k] = k === "unknown" ? Math.max(until, limited[k] ?? 0) : until;
+        if (okAt && at * 1000 > now) { told.add(k); free("guess"); } else told.delete(k);
+      }
+      if (name && okAt) put(name, { utilization: 1, resets_at: at });
+    } else if (name) {
+      if (/^allowed/.test(String(info.status))) {
+        // (the last window known to be refused, or the 5 hours: what was guessed goes with it)
+        const was = !!limited[name];
+        free(name);
+        if (name === "five_hour" || (was && Object.keys(limited).every((k) => k === "guess"))) free("guess");
+      }
+      const old = get(name);
+      if (u !== undefined && okAt) put(name, { utilization: u, resets_at: at });
+      // (no reset said: the one known holds while no less is used than before; less is a new window)
+      else if (u !== undefined && info.resetsAt == null) put(name, old && u >= old.utilization ? { ...old, utilization: u } : undefined);
+      // (allowed, and how much is used not said: no longer used up)
+      else if (u === undefined && old && old.utilization >= 1 && !limited[name]) put(name);
+    }
+    for (const k of Object.keys(others)) if (others[k].resets_at * 1000 <= now) delete others[k];
+    for (const k of Object.keys(limited)) if (limited[k] <= now) free(k);
+    const last = Object.keys(limited).reduce<string | undefined>((a, b) => (a !== undefined && limited[a] >= limited[b] ? a : b), undefined);
+    delete m.limited_until; delete m.limited_by;
+    if (last !== undefined) { m.limited_until = limited[last]; if (last !== "unknown" && last !== "guess") m.limited_by = last; }
     this.save();
   }
   /** A turn's 5-hour share, as a sample (the window's utilization at its end minus at its start, same window). */

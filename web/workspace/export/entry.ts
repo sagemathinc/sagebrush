@@ -11,6 +11,8 @@ export { capsInEffect } from "./run";
 export { writerCheck } from "./run";
 // (File > Download "with its files (.zip)": the chosen files, written by this chunk's writer)
 export { zipPicks } from "./selected";
+// (the Agents page's Download everything: the .tex files with typed text that isn't in them)
+export { texNotSaved, type NotSaved } from "./kept";
 
 export type ExportHost = {
   say(m: string): void;
@@ -27,6 +29,8 @@ export type ExportHost = {
   kit: Kit;
   /** the Storage panel closed: the export it shows is cancelled (its panel is gone, so nothing can be shown or saved) */
   closed?: AbortSignal;
+  /** Export again, where the panel around this has something of its own to do first; else this export only */
+  again?: () => void;
 };
 
 // (the correctness review's E1 code R1: one export at a time in this page.  Its decoder's row (rows.ts R), the slice counts and the
@@ -83,7 +87,7 @@ async function flow(w: Workspace, host: ExportHost, box: HTMLElement, free: () =
       : p.phase === "writing" ? `${p.files.toLocaleString()} of ${p.of.toLocaleString()} files and folders · ${fmt(p.bytes)} written`
       : `Finishing the archive's index… ${fmt(p.bytes)} written`;
   };
-  const again = (done: () => void) => [btn("Export again", () => { done(); openExport(w, host, box).catch(stopped); }), " ", btn("Close", () => { box.replaceChildren(); done(); })];
+  const again = (done: () => void) => [btn("Export again", () => { done(); if (host.again) host.again(); else openExport(w, host, box).catch(stopped); }), " ", btn("Close", () => { box.replaceChildren(); done(); })];
   // (what the panel shows at the end, shown once this export no longer owns the page's state: its Export again then
   // starts a new one)
   let end: (() => Promise<void> | void) | null = null;

@@ -1,7 +1,8 @@
-// ci: web-sync.10 order=46
+// ci: web-sync.8 order=246
 // What an account may keep in Cloud and send to it (web/cloud/sync/cloud-limits.ts), against the real route in Miniflare: refused
 // when a push begins, before anything is uploaded; two browsers never given the last of it both; each object counted once;
-// a push that only deletes files let through beyond it, so far and no further; and reading never refused.
+// a push that only deletes files let through beyond it, so far and no further, also where the account has far more than its
+// room by now; and reading never refused.
 //
 //   node web/cloud/sync/test-cloud-limits.mjs
 import { createHash } from "node:crypto";
@@ -21,7 +22,7 @@ const refused = (p) => p.then(() => null, (e) => e);
 let made = 0;
 const object = (n) => { const b = Buffer.alloc(n, 7); b.write(`object ${++made} `); return new Uint8Array(b); };
 const STORED = 100_000, COMMITS = 20, DAY = 150_000, CONFIG = 12;
-const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S, T, U, V, W], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY) } });
+const h = await startCloud({ accounts: [A, B, C, D, E, F, G, H, I, K, L, M, N, O, P, Q, R, S, T, U, V, W], cloud: true, bindings: { CLOUD_STORED_BYTES: String(STORED), CLOUD_COMMITS_A_DAY: String(COMMITS), CLOUD_BYTES_A_DAY: String(DAY), CLOUD_DELETES_BYTES: "10000" } });
 try {
   /** a browser of that account, signed in by itself */
   const browser = async (a) => {
@@ -282,16 +283,53 @@ try {
 
   // ---- the settings, and the numbers, by themselves
   {
-    ok(JSON.stringify(limitsOf({})) === JSON.stringify({ stored: 50e9, commits: 20_000, day: 20e9 }) && limitsOf({ CLOUD_STORED_BYTES: "7" }).stored === 7 && limitsOf({ CLOUD_STORED_BYTES: "lots" }).stored === 50e9, "the server's settings, and what holds without them");
+    ok(JSON.stringify(limitsOf({})) === JSON.stringify({ stored: 50e9, commits: 20_000, day: 20e9, deletes: 1e9 }) && limitsOf({ CLOUD_STORED_BYTES: "7" }).stored === 7 && limitsOf({ CLOUD_STORED_BYTES: "lots" }).stored === 50e9, "the server's settings, and what holds without them");
     ok(limitsOf({ CLOUD_COMMITS_A_DAY: "0" }).commits === 0 && fullFor({ stored: 0, commits: 0, sent: 0 }, limitsOf({ CLOUD_COMMITS_A_DAY: "0" }), { stored: 0, sent: 0, for: "begins" }, false, 0)?.what === "commits", "…0 is none");
     const { DatabaseSync } = await import("node:sqlite"), day = 24 * 3600_000, J = JSON.stringify;
-    const sql = () => { const db = new DatabaseSync(":memory:"); return { exec: (q, ...x) => { const s = db.prepare(q), rows = /^SELECT/.test(q) ? s.all(...x) : (s.run(...x), []); return { toArray: () => rows }; } }; };
+    const sql = () => { const db = new DatabaseSync(":memory:"); return { exec: (q, ...x) => { const s = db.prepare(q), rows = /^(SELECT|PRAGMA)/.test(q) ? s.all(...x) : (s.run(...x), []); return { toArray: () => rows }; } }; };
     const u = new AccountUse(sql()), told = (n, stored, commits, sent, on = 0, held = []) => ({ n, stored, commits, sent, day: on, held }), use = (now, held) => { const { pushes: _, ...x } = u.use(now, held); return x; };
     u.told("v1", told(2, 10, 1, 10)); u.told("v1", told(2, 10, 1, 10)); u.told("v1", told(1, 5, 0, 5));
     const late = use(5); u.told("v2", told(1, 1, 1, 1));
     const two = use(6), next = use(day + 1); u.told("v1", told(3, 30, 2, 20, 1));
     const then = use(day + 1); u.forget("v1"); u.told("v1", told(4, 30, 2, 20, 1));
     ok(J([late, two, next, then, use(day + 2)]) === J([{ stored: 10, commits: 1, sent: 10 }, { stored: 11, commits: 2, sent: 11 }, { stored: 11, commits: 0, sent: 0 }, { stored: 31, commits: 2, sent: 20 }, { stored: 1, commits: 2, sent: 20 }]), "told twice, told late, another volume, the next day, one deleted: " + J([late, two, next, then, use(day + 2)]));
+    // ---- more stored than there is room for, once the room was made smaller, or none is left: nothing more goes up but
+    // what deletes files: of that a tenth of what else is there, or a GB, counted since there was room
+    const GB = 1e9, lim = (stored) => ({ stored, commits: 1e6, day: 1e15, deletes: GB });
+    const account_ = (db = sql()) => {
+      let w = new AccountUse(db), n = 0, until = 9; const has = {};
+      const tell = (v, held = []) => ({ n: ++n, day: 0, commits: 0, sent: 0, stored: has[v].stored, deletes: has[v].deletes, held });
+      const at = (v) => (has[v] ??= { stored: 0, deletes: 0 });
+      return {
+        has: (v, stored, told = true) => { at(v).stored = stored; if (told) w.told(v, tell(v)); },
+        /** asked for: whether it has room; `then`: and stored */
+        ask: (max, v, more, deletes, then = false) => { at(v); const p = "p" + n, r = w.ask(v, tell(v, [{ push: p, stored: more, sent: more, pushes: 1, until, deletes }]), p, { stored: more, sent: more, for: "begins" }, deletes, lim(max), 1).full?.what ?? "goes"; if (then && r === "goes") { has[v].stored += more; if (deletes) has[v].deletes += more; } if (then || r !== "goes") w.told(v, tell(v)); return r; },
+        settle: (v) => w.told(v, tell(v)), gone: (v) => w.forget(v), again: () => { w = new AccountUse(db); },
+      };
+    };
+    const s = account_(); s.has("v", 60 * GB);
+    ok(J([s.ask(100 * GB, "v", 5, false), s.ask(20 * GB, "v", 1, false), s.ask(20 * GB, "v", 7 * GB, true), s.ask(20 * GB, "v", 5 * GB, true, true)]) === J(["goes", "stored", "stored", "goes"]), "60 GB there, and room for 20 by now: no byte is added, files are still deleted, up to a tenth of what is there");
+    s.again();
+    ok(J([s.ask(20 * GB, "v", GB / 2, true), s.ask(20 * GB, "v", 1.2 * GB, true)]) === J(["goes", "stored"]), "…counted from the 60, not from what those pushes added");
+    s.settle("v"); const back = [s.ask(100 * GB, "v", 1, false)]; s.settle("v");
+    ok(J([...back, s.ask(20 * GB, "v", 6 * GB, true)]) === J(["goes", "goes"]), "…and anew once there was room again");
+    const z = account_(); z.has("v", 5000);
+    ok(J([z.ask(0, "v", 0, false), z.ask(0, "v", 1, false), z.ask(0, "v", GB + 1, true), z.ask(0, "v", GB, true, true), z.ask(0, "v", 1, true), z.ask(0, "v", 0, false)]) === J(["stored", "stored", "stored", "goes", "stored", "stored"]), "no room at all: nothing is added, and files are still deleted, up to a GB");
+    // (the room made smaller by a little, too: just above, at, and just below a tenth beyond it)
+    ok([41_294, 41_295, 41_293, 37_541, 37_540].every((n) => { const x = account_(); x.has("v", n); x.ask(1e6, "v", 1, false); x.settle("v"); return x.ask(37_540, "v", 420, true) === "goes"; }), "…however little there is beyond the room by now");
+    // (what else comes and goes meanwhile takes nothing of it)
+    const y = account_(); y.has("old", 2 * GB); y.has("late", 2 * GB, false); y.ask(0, "old", 5000, false);
+    ok(J([y.ask(0, "late", 420, true, true), y.ask(0, "old", 420, true, true), (y.again(), y.ask(0, "late", 420, true))]) === J(["goes", "goes", "goes"]), "a volume from before, counted only now: files in both are still deleted");
+    const u2 = account_(); u2.has("v", 18 * GB); u2.ask(0, "v", 420, true, true); u2.has("v", 23 * GB + 420);
+    ok(u2.ask(0, "v", 420, true) === "goes", "an upload that was under way as the room was made smaller, there by now: files are still deleted");
+    const g3 = account_(); g3.has("v", 30 * GB); g3.has("small", 5000); g3.ask(20 * GB, "v", 420, true); g3.gone("small"); g3.has("v", 30 * GB + 420);
+    ok(J([g3.ask(20 * GB, "v", 3 * GB, true), g3.ask(20 * GB, "v", 3 * GB + 43, true)]) === J(["goes", "stored"]), "a volume deleted meanwhile: a tenth of what is there");
+    const two_ = account_(); two_.has("a", 5000); two_.has("b", 5000);
+    ok(J([two_.ask(0, "a", 0.6 * GB, true), two_.ask(0, "b", 0.6 * GB, true)]) === J(["goes", "stored"]), "two at once that delete files: not both given the last of it");
+    // (an account's object as it was made before)
+    const o1 = sql(); o1.exec("CREATE TABLE volume_use (vid TEXT PRIMARY KEY, n INTEGER NOT NULL, stored INTEGER NOT NULL, day INTEGER NOT NULL, commits INTEGER NOT NULL, sent INTEGER NOT NULL, gone INTEGER NOT NULL DEFAULT 0)"); o1.exec("CREATE TABLE push_held (vid TEXT NOT NULL, push TEXT NOT NULL, stored INTEGER NOT NULL, sent INTEGER NOT NULL, pushes INTEGER NOT NULL, until INTEGER NOT NULL, PRIMARY KEY (vid, push))"); o1.exec("INSERT INTO volume_use (vid, n, stored, day, commits, sent) VALUES ('was', 1, 7000, 0, 0, 0)");
+    const w1 = account_(o1); w1.has("v", 5000);
+    ok(J([w1.ask(20_000, "v", 8001, false), w1.ask(0, "v", 420, true)]) === J(["stored", "goes"]), "an account's object from before this was counted keeps its numbers");
     // (a commit just before midnight is that day's)
     const q = sql(); q.exec("CREATE TABLE pushes (push_id TEXT PRIMARY KEY, device TEXT, started INTEGER, expires INTEGER)");
     const v = new VolumeUse(q), push = (id, at, said) => { q.exec("INSERT INTO pushes VALUES (?, 'dev', ?, ?)", id, at, at + 1000); v.begin(id, "dev", said, false); };

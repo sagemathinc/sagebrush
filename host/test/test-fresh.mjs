@@ -21,7 +21,7 @@ mkdirSync(work);
 const LOG = process.env.STUB_LOG = join(home, "stub.log"), ASKED = process.env.STUB_REQUESTS = join(home, "asked.log");
 const HOLD = process.env.STUB_HOLD = join(home, "hold"), OUT = process.env.STUB_OUT = join(home, "out");
 process.env.CLAUDE_CONFIG_DIR = join(home, "cc");
-const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** Claude Code's sessions, as they were started: the session's id, and whether it went on with an older one */
 const sessions = () => lines(LOG).filter((x) => x.argv).map(({ argv }) => ({ id: argv[argv.indexOf("--resume") + 1 || argv.indexOf("--session-id") + 1], resumed: argv.includes("--resume"), system: argv[argv.indexOf("--append-system-prompt-file") + 1] }));
 const asked = () => lines(ASKED).map((x) => x.text);
@@ -110,7 +110,7 @@ const A = H.chats.create("claude", "main").id;
   held("ask them"); wake(A, "ask them"); await until(() => asked().at(-1)?.includes("ask them"));
   ok(/q1|asked|shown/i.test((await call(A, "ask_person", { question: "May I?" })).text) && events(A).some((e) => e.params.event?.type === "attention" || /May I\?/.test(JSON.stringify(e.params))), "it can ask the person");
   go(); await idle(A);
-  ok(claudeQuiet.includes("mcp__sagebrush__notify_agent") && codexQuiet.some((x) => x.includes("tools.notify_agent.")), "what it says to its own conversation needs nobody's yes");
+  ok(claudeQuiet.includes("mcp__sagebrush_host__notify_agent") && codexQuiet.some((x) => x.includes("tools.notify_agent.")), "what it says to its own conversation needs nobody's yes");
 }
 
 // ================= stopped by the person, and signed out

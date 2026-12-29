@@ -1,6 +1,6 @@
 """Sage-style doctests for Sagebrush's library.
 
-    sagebrush -m _pyjs_doctest [--long] [--optional=all|FEATURE,...] [--verbose] MODULE ...
+    sagebrush -m _pyjs_doctest [--long] [--optional=all|FEATURE,...] [--verbose] [--private] MODULE ...
     sagebrush -m _pyjs_doctest --coverage MODULE ...
     sagebrush -m _pyjs_doctest --open-problems MODULE ...
 
@@ -26,6 +26,8 @@ A docstring section ``OPEN PROBLEM:`` describes an open problem that the
 examples after it illustrate: --open-problems lists them all.  They are
 ordinary, tested doctests: what they show (a numerical rank, an unproved
 statement raising NotImplementedError) is checked like anything else.
+
+--private runs the examples of the module's private functions, classes and methods too.
 """
 
 import sys
@@ -174,10 +176,11 @@ def _is_routine(v):
     return hasattr(_unwrap(v), "__code__")
 
 
-def collect(modname):
+def collect(modname, private=False):
     """[(qualname, docstring or None, kind)] for the public API defined in the
     module: its functions and classes, and their methods (also those of
-    private classes, which users reach through public functions)."""
+    private classes, which users reach through public functions).  private:
+    also what is named _so in it, or __so__."""
     mod = __import__(modname)
     for part in modname.split(".")[1:]:
         mod = getattr(mod, part)
@@ -191,14 +194,14 @@ def collect(modname):
         if where != modname:
             continue
         if isinstance(v, type):
-            if not name.startswith("_"):
+            if private or not name.startswith("_"):
                 out.append((name, v.__doc__ if "__doc__" in v.__dict__ else None, "class"))
             for mname, m in sorted(v.__dict__.items()):
-                if mname.startswith("_") and mname not in ("__call__",):
+                if mname.startswith("_") and mname not in ("__call__",) and not private:
                     continue
                 if _is_routine(m):
                     out.append(("%s.%s" % (name, mname), getattr(_unwrap(m), "__doc__", None), "method"))
-        elif not name.startswith("_") and _is_routine(v):
+        elif (private or not name.startswith("_")) and _is_routine(v):
             out.append((name, getattr(v, "__doc__", None), "function"))
     return out
 
@@ -705,10 +708,10 @@ def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None,
     return tried, failed
 
 
-def run_module(modname, long=False, verbose=False, optional=None):
+def run_module(modname, long=False, verbose=False, optional=None, private=False):
     """Run every doctest of a module; print failures; (tried, failed)."""
     tried = nfail = 0
-    for name, doc, kind in collect(modname):
+    for name, doc, kind in collect(modname, private):
         t, f = run_docstring(name, doc, long, verbose, globs=sys.modules[modname].__dict__, optional=optional)
         tried += t
         for ex, why in f:
@@ -763,7 +766,7 @@ def open_problems(modname):
     return out
 
 
-_FLAGS = ("--long", "--verbose", "--coverage", "--open-problems", "--json")
+_FLAGS = ("--long", "--verbose", "--coverage", "--open-problems", "--json", "--private")
 
 
 def main(argv):
@@ -809,7 +812,7 @@ def main(argv):
         return 0
     total = fails = 0
     for m in mods:
-        t, f = run_module(m, long, verbose, optional)
+        t, f = run_module(m, long, verbose, optional, "--private" in opts)
         print("%s: %d examples, %d failed" % (m, t, f))
         total += t
         fails += f

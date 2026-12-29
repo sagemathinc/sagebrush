@@ -492,6 +492,9 @@ def _arr(v):
 def _vo_op(name, a, b):
     """an operator with a datetime, duration or calendarDuration operand: lib/_matlab_datetime.py's binop; with a missing
     one, the operator on the other operand's own missing value, and a comparison of two is false but for ~="""
+    for x in (a if type(a) is tuple else (a, b)):
+        if isinstance(x, ValueObj) and x.operator is not None:
+            return x.operator(name, a, b)
     if type(a) is Missing or type(b) is Missing:
         if name in ("eq", "ne", "lt", "le", "gt", "ge"):
             f = _B[name].call
@@ -512,6 +515,11 @@ def _vo_op(name, a, b):
                       "power": ".^", "mpower": "^", "colon": ":"}.get(name, name))
     import _matlab_datetime
     return _matlab_datetime.binop(name, a, b)
+
+
+def _own_op(a, b):
+    """whether an operand's class has its own operators (ValueObj.operator)"""
+    return isinstance(a, ValueObj) and a.operator is not None or isinstance(b, ValueObj) and b.operator is not None
 
 
 def _value_refusal(v):
@@ -591,7 +599,7 @@ def _numel(v):
     if t is Sparse:
         return v.m * v.n
     if isinstance(v, ValueObj):
-        return len(v.a)
+        return _prod(v.shape)
     if type(v) is Undef:
         raise _undefined(v.name)
     return 1
@@ -1054,6 +1062,8 @@ def rdivide(a, b):
 
 
 def ldivide(a, b):
+    if _own_op(a, b):
+        return _vo_op("ldivide", a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("ldivide", a, b)
     return rdivide(b, a)
@@ -1082,6 +1092,8 @@ def power(a, b):
         if type(r) is complex:
             return r if r.imag != 0 else r.real
         return r
+    if _own_op(a, b):
+        return _vo_op("power", a, b)
     if type(a) is Sparse or type(b) is Sparse:
         return _sp.binop("power", a, b)
     return _elementwise(a, b, _pow, "power")
@@ -1152,7 +1164,7 @@ def _lu_factors(A):
 
 
 def _tri_solve(T, b, lower, transpose=False):
-    """T x = b (or T' x = b, conjugated) for triangular T"""
+    """T x = b (or T' x = b, conjugated) for triangular T; its sums in order, as the engine's lu_tri adds them"""
     n = T.shape[0]
     M = np.conj(T.T) if transpose else T
     low = lower != transpose
@@ -1160,9 +1172,9 @@ def _tri_solve(T, b, lower, transpose=False):
     order = range(n) if low else range(n - 1, -1, -1)
     for i in order:
         if low:
-            s_ = x[i] - np.dot(M[i, :i], x[:i])
+            s_ = x[i] - _matmul(M[i, :i], x[:i])
         else:
-            s_ = x[i] - np.dot(M[i, i + 1:], x[i + 1:])
+            s_ = x[i] - _matmul(M[i, i + 1:], x[i + 1:])
         x[i] = s_ / M[i, i]
     return x
 
@@ -1667,6 +1679,8 @@ def _solve_finite(name, *vals, rows=1, cols=1):
 def mldivide(a, b):
     if type(a) is float and type(b) is float:
         return _scalar_div(b, a)
+    if _own_op(a, b):
+        return _vo_op("mldivide", a, b)
     if not _isscalar(a):
         _solve_finite("A linear solve (\\)", a, b, rows=_dims(a)[1], cols=_dims(b)[1])
     if type(a) is Sparse or type(b) is Sparse:
@@ -1701,6 +1715,8 @@ def mrdivide(a, b):
 def mpower(a, b):
     if type(a) is float and type(b) is float:
         return power(a, b)
+    if _own_op(a, b):
+        return _vo_op("mpower", a, b)
     if type(b) is Sparse and _isscalar(b) and not _isscalar(a):
         # (a sparse scalar exponent is its value: A^sparse(2) is A^2, with A^2's checks)
         b = _sp.full(b)
@@ -1857,6 +1873,8 @@ def uplus(a):
         return _box(a.a.copy())
     if t is np.ndarray:
         return a.copy() if a.dtype.kind != "b" else _box(a.astype(np.float64))
+    if _own_op(a, None):
+        return _vo_op("uplus", a, None)
     return cp(a)
 
 
@@ -1975,22 +1993,30 @@ def _logical_arr(v, name):
 
 
 def and_(a, b):
-    if type(a) is Sparse or type(b) is Sparse:
-        return _sp.binop("and", a, b)
     if type(a) is bool and type(b) is bool:
         return a and b
     if type(a) is float and type(b) is float and a == a and b == b:
         return a != 0.0 and b != 0.0
+    if _own_op(a, b):
+        return _vo_op("and", a, b)
+    if type(a) is Sparse or type(b) is Sparse:
+        return _sp.binop("and", a, b)
     return _box(_broadcast(lambda x, y: x & y, _logical_arr(a, "and"), _logical_arr(b, "and")))
 
 
 def or_(a, b):
-    if type(a) is Sparse or type(b) is Sparse:
-        return _sp.binop("or", a, b)
     if type(a) is bool and type(b) is bool:
         return a or b
     if type(a) is float and type(b) is float and a == a and b == b:
         return a != 0.0 or b != 0.0
+    if _own_op(a, b):
+        return _vo_op("or", a, b)
+    if type(a) is Sparse or type(b) is Sparse:
+        return _sp.binop("or", a, b)
+    if type(a) in (Str, StrArr) or type(b) in (Str, StrArr):
+        # ("a" | "b" is a pattern)
+        import _matlab_fn.text_pattern as p
+        return p.or_(a, b)
     return _box(_broadcast(lambda x, y: x | y, _logical_arr(a, "or"), _logical_arr(b, "or")))
 
 
@@ -2004,6 +2030,8 @@ def not_(a):
         if a != a:
             raise _err("NaN's cannot be converted to logicals.", "MATLAB:nologicalnan")
         return a == 0.0
+    if _own_op(a, None):
+        return _vo_op("not", a, None)
     return _box(~_logical_arr(a, "not"))
 
 
@@ -2087,6 +2115,8 @@ def _transposed(a):
     """a's rows as columns, whatever its class defines (rot90 and the others that only move elements)"""
     t = type(a)
     if isinstance(a, ValueObj):
+        if a.operator is not None and not hasattr(a, "a"):
+            return a.operator("transpose", a, None)
         # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
         d = a.shape
         if len(d) > 2:
@@ -2117,6 +2147,8 @@ def ctranspose(a, ctx=None):
     """a' (ctx: as transpose's)"""
     t = type(a)
     if isinstance(a, ValueObj):
+        if a.operator is not None and not hasattr(a, "a"):
+            return a.operator("ctranspose", a, None)
         # (a datetime, duration or calendarDuration: its elements moved, rows for columns)
         d = a.shape
         if len(d) > 2:
@@ -2417,9 +2449,27 @@ class ValueObj:
     mclass (its class name), _like(items, shape) (a value of the same kind, from a list of elements or an array of
     them), fill (an element for gaps a growth leaves), convert(v) (another value as this class, for assignment and
     concatenation: a value of the same kind, or an error as MATLAB's), copy(), blocks() (display), getprop(name) and
-    setprop(name, v) (dot access), and binop(name, other, swapped) for the operators it supports."""
+    setprop(name, v) (dot access).
+    A class whose values aren't an array of elements, or that does one of these its own way, gives the hooks below
+    (design/matlab.md, "Adding a class of values"); None is what an array of elements does."""
     __slots__ = ()
     _value_class = True
+    paren = None  # paren(args): v(args)
+    braces = None  # braces(args): the list v{args}
+    set_paren = None  # set_paren(args, x): v with v(args) = x
+    set_braces = None  # set_braces(args, x): v with v{args} = x
+    delete = None  # delete(args): v with v(args) = []
+    empty = None  # empty(): what v(args) = x starts from
+    join = None  # join(vals, dim): [..., v, ...]
+    operator = None  # operator(name, a, b), every operator: v is a or b (b None: one operand; "colon": a is (start, step, stop))
+    equal = None  # equal(other, nan_equal): isequal, isequaln
+    brief = None  # brief(in_cell): v in a cell or a structure
+    methods = ()  # the built-ins that v.name(args) calls
+    nameless = False  # the display is the blocks alone, without the variable's name
+
+    def stored(self, name):
+        """whether v.name is a value although a method has the name (a column named so)"""
+        return False
 
 
 class Missing(ValueObj):
@@ -2720,7 +2770,7 @@ def mfield(obj, name, ctx=None):
         return _cd().get_array(obj, name, ctx, False)
     if t is Builtin and obj in _CD_CTORS:
         return _cd().static(_CD_CTORS[obj], name, False, ctx)
-    if t is MapObj and name in obj.methods:
+    if (t is MapObj or isinstance(obj, ValueObj)) and _is_method(obj, name):
         # (m.isKey(k) is isKey(m, k))
         return Builtin(lambda nargout, *a: _B[name].call(nargout, [obj] + list(a)), name, (0, None))
     return field_b(obj, name)
@@ -2869,6 +2919,8 @@ def _is_method(obj, name):
     t = type(obj)
     if t is MapObj:
         return name in obj.methods
+    if isinstance(obj, ValueObj):
+        return name in obj.methods and not obj.stored(name)
     if t is Namespace:
         return type(obj.member(name)) in (Builtin, Function)
     cd = obj.cls if t is Obj or t is ObjArr else _CD_CTORS.get(obj) if t is Builtin else None
@@ -4044,6 +4096,8 @@ def index(obj, args, own=False):
             return Char(r)
         return _box(r)
     if t is Cell or t is Struct or t is StrArr or t is HandleArr or t is ObjArr or isinstance(obj, ValueObj):
+        if getattr(obj, "paren", None) is not None:
+            return obj.paren(args)
         pos, out = _positions(obj.shape, args)
         if isinstance(obj, ValueObj):
             return obj._like(obj.a[pos.reshape(-1)], out)
@@ -4141,6 +4195,8 @@ def brace_cs(obj, args, ctx=None):
         r = index(obj, args)
         # (no character is missing)
         return [Missing((1, 1)) if s is None else Char(s) for s in ([r.s] if type(r) is Str else r.a)]
+    if isinstance(obj, ValueObj) and obj.braces is not None:
+        return obj.braces(_quoted_colons(args))
     if isinstance(obj, Undef):
         raise _undefined(obj.name)
     p = _pend(obj, "b", args, ctx)
@@ -4200,7 +4256,9 @@ def brace_st(obj, args, ctx=None):
 
 
 def field_st(obj, name, ctx=None):
-    """s.name as a statement: its values, one after the other"""
+    """s.name as a statement: its values, one after the other; a method is called for no output"""
+    if isinstance(obj, ValueObj) and _is_method(obj, name):
+        return [_B[name].call(0, [obj])]
     p = _pend(obj, "f", name, ctx)
     return field_cs(obj, name, ctx) if p is None else _cd().statement(p)
 
@@ -4226,7 +4284,7 @@ def fieldname(v):
 
 def field_cs(obj, name, ctx=None):
     if isinstance(obj, ValueObj):
-        return [obj.getprop(name)]
+        return [field(obj, name)]
     if type(obj) is Obj:
         return [_cd().get(obj, name, ctx, True)]
     if type(obj) is ObjArr:
@@ -4274,7 +4332,7 @@ def field_cs(obj, name, ctx=None):
 
 def field(obj, name):
     if isinstance(obj, ValueObj):
-        return obj.getprop(name)
+        return _B[name].call(1, [obj]) if _is_method(obj, name) else obj.getprop(name)
     if type(obj) is Obj:
         return _cd().get(obj, name, None, True)
     if type(obj) is ObjArr:
@@ -4405,6 +4463,8 @@ def cs_select(base, path, name, ctx=None):
     there = cur is not None and not isinstance(cur, Undef)
     if not there or _isempty_double(cur):
         cur = None
+    if f is None and isinstance(cur, ValueObj) and cur.set_braces is not None:
+        return _cs_values(cur, list(_quoted_colons(subs)))
     if cur is not None and type(cur) is not (Struct if f is not None else Cell):
         return None
     if subs is None:
@@ -4431,6 +4491,31 @@ def cs_select(base, path, name, ctx=None):
         # (the first subscript changes fastest)
         out = [t + (x,) for x in v for t in out]
     return out
+
+
+def _cs_values(v, subs):
+    """cs_select of [v{subs}] = ... for a class with its own braces: None for one value, else each one's subscripts"""
+    try:
+        n = len(v.braces(subs))
+    except MatlabError:
+        # (places not there yet: one for each subscript, below)
+        n = None
+    if n == 1:
+        return None
+    if all(a is COLON or _isnumlike(a) and type(a) is not Char for a in subs):
+        vecs = _cs_indices(subs, _dims(v))[1]
+        k = _prod([int(x.size) for x in vecs])
+        if n is None and k == 1:
+            return None
+        if n is None or n == k:
+            _cs_admit(k, "[v{...}] = ...")
+            out = [()]
+            for x in vecs:
+                out = [t + (y,) for y in (x + 1).astype(np.float64).tolist() for t in out]
+            return out if k else []
+    elif n is None:
+        return None
+    raise _err("Assigning a comma-separated list to %d values of a %s is not supported: assign them one by one." % (n, v.mclass))
 
 
 def cs_count(pos):
@@ -4489,7 +4574,7 @@ def cs_set(base, path, vals, pos, ctx=None):
     dims = (0, 0) if cur is None or isinstance(cur, Undef) or _isempty_double(cur) else _dims(cur)
     last = tuple(max(t[k] for t in pos) for k in range(len(pos[0])))
     have = [_prod(dims)] if len(last) == 1 else list(dims) + [1] * (len(last) - len(dims))
-    if any(a > b for a, b in zip(last, have)):
+    if not isinstance(cur, ValueObj) and any(a > b for a, b in zip(last, have)):
         # (grown once, to the last element, not one element at a time)
         base = put(base, at(last), _empty_double())
         cur = peek(base, prefix, ctx, "own")
@@ -4561,9 +4646,11 @@ def _asg(cur, path, i, v):
         if last:
             cur.mset(arg, v)
         else:
-            inner = cur.mget(arg)
+            # (sets_parts: a changed part goes through the object's own set, which may refuse it: made in a copy)
+            parts = getattr(cur, "sets_parts", False)
+            inner = cp(cur.mget(arg)) if parts else cur.mget(arg)
             nv = _asg(inner, path, i + 1, v)
-            if nv is not inner:
+            if nv is not inner or parts:
                 cur.mset(arg, nv)
         return cur
     if kind == "f" and type(cur) is HandleArr:
@@ -4664,6 +4751,12 @@ def _asg(cur, path, i, v):
             raise _err("Unable to perform assignment: an element of a string array indexed with braces takes a character vector.",
                        "MATLAB:string:MustBeCharVector")
         return _assign_paren(c, arg, Str(v.text()))
+    if isinstance(c, ValueObj) and c.set_braces is not None:
+        if not last:
+            inner = c.braces(_quoted_colons(arg))
+            _one_base(len(inner), "b")
+            v = _asg(inner[0], path, i + 1, v)
+        return c.set_braces(_quoted_colons(arg), v)
     if type(c) is not Cell:
         raise _err("Unable to perform assignment because brace indexing is not supported for variables of this type.", "MATLAB:cellAssToNonCell")
     if last:
@@ -4920,6 +5013,8 @@ def _assign_paren_any(cur, args, v, brace=False):
     if type(v) is _NullAssign:
         if type(cur) is Sparse:
             return _sp.delete(cur, args)
+        if isinstance(cur, ValueObj) and cur.delete is not None:
+            return cur.delete(args)
         return _delete(_empty_double() if cur is None else cur, args)
     if type(cur) is Sparse and not brace:
         return _sp.assign(cur, args, _missing_as(v, 0.0) if type(v) is Missing else v)
@@ -4944,6 +5039,11 @@ def _assign_paren_any(cur, args, v, brace=False):
             if i == a0 and j == a1:
                 cur[j - 1, i - 1] = v
                 return cur
+    if not brace:
+        if isinstance(v, ValueObj) and v.empty is not None and (cur is None or _isempty_double(cur)):
+            cur = v.empty()
+        if isinstance(cur, ValueObj) and cur.set_paren is not None:
+            return cur.set_paren(args, v)
     if tv is Missing and cur is not None and not _isempty_double(cur) and type(cur) is not Cell:
         v = _missing_as(v, cur)
         tv = type(v)
@@ -5374,12 +5474,18 @@ def _cat(vals, dim, narrow=True, keep=None):
     result (vcat copies the rows narrow false leaves), but those of keep, the old value of the
     variable assigned (c = [c, x], src/matlab.ts), move to it, so that c does not grow by copying c"""
     for v in vals:
+        if type(v) is Sparse or type(v) is Missing:
+            own = next((x for x in vals if isinstance(x, ValueObj) and x.join is not None), None)
+            if own is not None:
+                return own.join(vals, dim)
         if type(v) is Sparse:
             r = _sp.cat(vals, dim)
             if r is not None:
                 return r
             break
         if isinstance(v, ValueObj):
+            if v.join is not None:
+                return v.join(vals, dim)
             if any(type(x) is Missing for x in vals) and any(type(x) is not Missing and not _isempty_double(x) for x in vals):
                 return _cat(_missing_joined(vals), dim, narrow, keep)
             # (a value class's concatenation: every part converted to it, as its own conversions allow)
@@ -6032,6 +6138,8 @@ def _brief(v, in_cell):
         return "%s string" % _dimstr(d) if in_cell else "[%s string]" % _dimstr(d)
     if isinstance(v, ValueObj):
         # (a datetime, duration or calendarDuration: one is its text, {[09-Jan-2019]}; more, {1×3 datetime})
+        if v.brief is not None:
+            return v.brief(in_cell)
         if type(v) is Missing:
             return "%s missing" % _dimstr(d) if in_cell else "[%s missing]" % _dimstr(d)
         if len(v.a) == 1:
@@ -6317,7 +6425,7 @@ def display(name, v, ctx=None):
             if loose:
                 _write("\n")
             return
-    if name is None and not _is_nd(v):
+    if (name is None or isinstance(v, ValueObj) and v.nameless) and not _is_nd(v):
         head, body, _ = _blocks(v)
         loose = _format["spacing"] == "loose" and not _doc_layout()
         _write(("\n\n" if loose else "\n").join(head + body) + ("\n\n" if loose else "\n"))
@@ -6342,7 +6450,8 @@ def display(name, v, ctx=None):
             body = "\n\n".join(_blocks(pv)[1]) if loose else "\n".join(_blocks(pv)[1])
             _write(("\n%s%s =\n\n%s\n\n" if loose else "%s%s =\n%s\n") % (name, suffix, body))
         return
-    head, body, obj = _blocks(v)
+    # (named: an inline function's display has the name in its body)
+    head, body, obj = v.named(name) if hasattr(v, "named") else _blocks(v)
     if _doc_layout():
         t = type(v)
         if head:
@@ -7883,7 +7992,7 @@ def isfinite_(x):
 
 def _binary_fn(name, f):
     def g(nargout, a, b):
-        return _elementwise(a, b, f, name)
+        return _vo_op(name, a, b) if _own_op(a, b) else _elementwise(a, b, f, name)
     _B[name] = Builtin(g, name)
 
 
@@ -9391,75 +9500,6 @@ def sort_(nargout, x, *args):
     return [sv, _box(_contig((order + 1).astype(np.float64)))]
 
 
-class _text_rows:
-    """the rows of a 2-D string array, or of a cell column of character vectors, as lists of _utf16_key's keys"""
-
-    def __init__(self, name, x):
-        d = tuple(_dims(x))
-        if len(d) != 2 or type(x) is Cell and (d[1] != 1 or not all(type(e) is Char for e in x.a)):
-            raise _err("%s: expected a matrix, a 2-D string array or a cell column of character vectors." % name)
-        vals = [_text(e) for e in x.a] if type(x) is Cell else list(x.a) if type(x) is StrArr else [x.s]
-        vals = [_utf16_key(v) for v in vals]
-        self.shape = d
-        self.rows = [[vals[i + j * d[0]] for j in range(d[1])] for i in range(d[0])]
-
-
-@_bi("sortrows")
-def sortrows_(nargout, x, col=None, direction=None):
-    text = type(x) in (Cell, StrArr, Str)
-    M = _text_rows("sortrows", x) if text else _mat_kept(x)
-    if _istext(col) or type(col) in (StrArr, Cell):
-        if direction is not None:
-            raise _err("sortrows: name-value options are not supported in Sagebrush yet.")
-        direction, col = col, None
-    if col is None:
-        cols = list(range(1, M.shape[1] + 1))
-    else:
-        v = _arr(col).reshape(-1)
-        if (not isvector_(col) or v.dtype.kind == "c"
-                or not all(0 < abs(float(c)) <= M.shape[1] and c == int(c) for c in v)):
-            raise _err("sortrows: expected a vector of nonzero integer column indices within the matrix.")
-        cols = [int(c) for c in v]
-    if direction is not None:
-        # (an explicit direction overrides the signs of the column indices)
-        if type(direction) is Cell:
-            dirs = [_text(d) for d in direction.a]
-        else:
-            dirs = _strings_of(direction)
-        if any(d is None or d.lower() not in ("ascend", "descend") for d in dirs):
-            raise _err("sortrows: direction must be 'ascend' or 'descend'.")
-        if _istext(direction):
-            dirs *= len(cols)
-        if len(dirs) != len(cols):
-            raise _err("sortrows: expected 'ascend' or 'descend' for each sort column.")
-        cols = [-abs(c) if d.lower() == "descend" else abs(c) for c, d in zip(cols, dirs)]
-    # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
-    # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
-    # then phase angle; ties in their original order)
-    if text:
-        idx = list(range(M.shape[0]))
-        for c in reversed(cols):
-            j = abs(c) - 1
-            lost = [i for i in idx if M.rows[i][j] is None]
-            idx = sorted((i for i in idx if M.rows[i][j] is not None), key=lambda i: M.rows[i][j], reverse=c < 0)
-            idx = lost + idx if c < 0 else idx + lost
-        nr = M.shape[0]
-        vals = x.a if type(x) is not Str else [x.s]
-        new = [cp(vals[i + j * nr]) for j in range(M.shape[1]) for i in idx]
-        out = Cell(new, M.shape) if type(x) is Cell else _strarr(new, M.shape)
-        return out if nargout <= 1 else [out, (np.array(idx, dtype=np.float64) + 1).reshape((1, -1))]
-    idx = np.arange(M.shape[0], dtype=np.intp)
-    keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
-    for c in reversed(cols if M.shape[0] else ()):
-        j = abs(c) - 1
-        for key in keys:
-            idx = idx[_stable_order(key(M[idx, j]), c < 0)]
-    out = _unmat_like(M[idx], x)
-    if nargout <= 1:
-        return out
-    return [out, (idx + 1).astype(np.float64).reshape((1, -1))]
-
-
 @_bi("find")
 def find_(nargout, x, n=None, direction=None):
     A = _arr(x)
@@ -9587,7 +9627,7 @@ def squeeze_(x):
     return reshape_(x, np.array([float(v) for v in nd]).reshape((len(nd), 1)))
 
 
-_DATE_CLASSES = ("datetime", "duration", "calendarDuration")
+_DATE_CLASSES = ["datetime", "duration", "calendarDuration"]  # (a class of elements adds its name)
 
 
 @_bs("permute")
@@ -10174,6 +10214,11 @@ def display_as(f, name):
             return f
         return Builtin(lambda nargout, x: f.call(nargout, [x]) if type(x) is Obj or type(x) is ObjArr else (display(name, x), NOVAL)[1], "display")
     return Builtin(lambda nargout, x: (display(name, x), NOVAL)[1], "display")
+
+
+def name_as(f, name):
+    """the function of maskedPattern(X) or namedPattern(X), X the variable called name, which the pattern gets"""
+    return Builtin(lambda nargout, x: f.call(nargout, [x, Str(name)]), f.name) if type(f) is Builtin else f
 
 
 _ESC = {"n": "\n", "t": "\t", "\\": "\\", "a": "\a", "r": "\r", "f": "\f", "v": "\v", "b": "\b", "'": "'", '"': '"'}
@@ -11126,66 +11171,6 @@ def strfind_(s, pat):
         k = t.find(p, k + 1)
     # (a row; [], 0-by-0, when there is no match, as strfind's page says)
     return _box(np.array(idx).reshape((len(idx), 1))) if idx else np.zeros((0, 0))
-
-
-@_bi("strsplit")
-def strsplit_(nargout, s, *args):
-    t = _one_row(s, "strsplit")
-    if t is None:
-        raise _err("strsplit of a missing string is not supported in Sagebrush.")
-    delims = None
-    collapse = True
-    rest = list(args)
-    if rest and _istext(rest[0]) and _text(rest[0]) is None:
-        raise _err("strsplit: the text to split at must not be a missing string.")
-    if rest and not (_istext(rest[0]) and _text(rest[0]).lower() in ("collapsedelimiters", "delimitertype")):
-        d = rest.pop(0)
-        delims = [_one_row(e, "strsplit") for e in d.a] if type(d) is Cell else _strings_of(d) if type(d) is StrArr else [_one_row(d, "strsplit")]
-        if not delims:
-            raise _err("strsplit: an empty cell array names no place to split at.")
-        if any(e is None for e in delims):
-            raise _err("strsplit: a delimiter must not be a missing string.")
-    # (its page's options, CollapseDelimiters and DelimiterType; another is refused)
-    if len(rest) % 2:
-        raise _err("strsplit: options must come in name-value pairs.")
-    while rest:
-        name = rest.pop(0)
-        k = _text(name).lower() if _istext(name) else None
-        v = rest.pop(0)
-        if k == "collapsedelimiters":
-            collapse = _flag_arg(v, "CollapseDelimiters")
-        elif k == "delimitertype" and _istext(v) and _text(v).lower() == "simple":
-            pass
-        elif k == "delimitertype" and _istext(v) and _text(v).lower() == "regularexpression":
-            # (a regular expression's matching has no bound on its work in Sagebrush: refused,
-            # with regexp's 'split' for the cases a caller accepts that for)
-            raise _err("strsplit: 'DelimiterType', 'RegularExpression' is not supported in Sagebrush; use regexp(str, expression, 'split').")
-        else:
-            raise _err("strsplit: the option '%s' is not supported." % (k if k is not None else "?"))
-    if delims is None:
-        delims = [" ", "\f", "\n", "\r", "\t", "\v"]
-    else:
-        delims = [_escapes(e) for e in delims]
-        if any(d == "" for d in delims):
-            raise _err("strsplit: an empty delimiter is not supported.")
-    # (the delimiters tried in the order given: where two match at one place, the first listed wins, as the page's
-    # overlapping-delimiters example shows: {', ', ', and '} leaves 'and tomato')
-    pat = "|".join(_re.escape(d) for d in delims)
-    if collapse:
-        pat = "(?:%s)+" % pat
-    parts = _re.split(pat, t)
-    # (the matches only when asked for: a second list as long as the parts doubles the memory of a long split, which
-    # the 128 MiB heap of a 70000-piece split does not have room for (Codex round 2 on #8400))
-    found = [m.group(0) for m in _re.finditer(pat, t)] if nargout >= 2 else []
-    if type(s) is Str:
-        # (a string scalar's parts and matches are string arrays, as the page says for string input)
-        C = _strarr(parts, (1, len(parts)))
-        M = _strarr(found, (1, len(found))) if found else StrArr([], (1, 0))
-    else:
-        C = Cell([Char(p) for p in parts], (1, len(parts)))
-        # ([C, matches] = strsplit(...): the delimiters as they appear, one fewer than C, collapsed runs as one)
-        M = Cell([Char(m) for m in found], (1, len(found)))
-    return C if nargout < 2 else [C, M]
 
 
 @_bs("strjoin")
@@ -12375,6 +12360,9 @@ def _isequal2(a, b, nan_equal):
     if isinstance(a, ValueObj) or isinstance(b, ValueObj):
         # (first, before strings, cells and structs: two datetimes, durations or calendarDurations of one size with the same values; NaT and NaN equal only
         # for isequaln; text with a datetime or duration is read in its format first, as MATLAB compares them)
+        for x, y in ((a, b), (b, a)):
+            if isinstance(x, ValueObj) and x.equal is not None:
+                return x.equal(y, nan_equal)
         if type(a) is not type(b):
             if type(a) is Missing or type(b) is Missing:
                 return False
@@ -12948,19 +12936,19 @@ def verlessthan_(toolbox, version):
     return [int(x) for x in _VERSION.split(".")] < [int(x or 0) for x in want.groups()]
 
 
-@_bs("computer")
-def computer_(*a):
+@_bi("computer")
+def computer_(nargout, *a):
     if a:
         if len(a) > 1 or not _istext(a[0]) or _text(a[0]).lower() != "arch":
             raise _err("computer: the only input is 'arch'.")
         return Char("glnxa64")
-    return Char("GLNXA64")
+    return [Char("GLNXA64"), 2.0 ** 48 - 1, Char("L")][:nargout] if nargout > 1 else Char("GLNXA64")
 
 
 @_bs("isvarname")
 def isvarname_(s):
     t = _text(s) if _istext(s) else ""
-    return bool(_re.fullmatch(r"[A-Za-z]\w{0,62}", t)) and t not in _MKW
+    return bool(_re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,2047}", t)) and t not in _MKW
 
 
 _MKW = set("break case catch classdef continue else elseif end for function global if otherwise parfor persistent return spmd switch try while".split())
@@ -14798,7 +14786,7 @@ def fopen_(nargout, f, mode=None, *rest):
     m = _text(mode) if mode is not None else "r"
     if _latex[0] and (set(m.lower()) - set("rtb") or "r" not in m.lower()):
         # (in a LaTeX run only reading opens a file: 'r', with or without 't' or 'b'; any other mode is refused)
-        raise _err(_LATEX_FOPEN % m)
+        _latex_refuse("fopen", m)
     # (binary, as MATLAB opens every file, with the text functions over it: _ByteFile; 'r+', 'w+', 'a+' as C's)
     pm = m.replace("t", "").replace("b", "") or "r"
     # ('W' and 'A': 'w' and 'a' without the flush after each write, which changes no file's contents)
@@ -15155,12 +15143,14 @@ def _lazy_builtin(module, name):
         real = _B[name]
         if real.f is g:
             raise _err("%s: %s does not define it." % (name, module))
-        return real.call(nargout, list(args))
+        _matlab_fn.overloads()
+        return _B[name].call(nargout, list(args))
     g._lazy_module = module  # (the family it stands for: the registration guards compare it with _LAZY_FAMILIES)
     return Builtin(g, name)
 
 
 _LAZY_FAMILIES = {}
+import _matlab_fn  # noqa: E402  (a file for each area of functions, and classes of values)
 
 
 def _lazy_family(module, names):
@@ -15179,6 +15169,7 @@ def _lazy_loaded(module):
     sp = _sys.modules.get("_matlab_sparse")
     if sp is not None:
         sp.late(_LAZY_FAMILIES.get(module, ()))
+    _matlab_fn.overloads()
 
 
 # (lib/_matlab_files.py, the search path's built-ins: in the lazy matlab-more chunk too)
@@ -15289,107 +15280,31 @@ def fresh_session():
 
 # (on in a LaTeX build's run, latex_run(): the files' writers refused, an error framed with its item, figures one line)
 _latex = [False]
-# the writers' lines in a LaTeX run (the agreed texts; each writer pinned working in a .m program and in a notebook
-# cell, test/matlab-latex.test.ts)
-_LATEX_WRITERS = {
-    "save": "save writes a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    "mkdir": "mkdir makes a folder, and code in a LaTeX document can't change files or folders. It works in a .m file or a notebook.",
-    "rmdir": "rmdir removes a folder, and code in a LaTeX document can't change files or folders. It works in a .m file or a notebook.",
-    "delete": "delete removes a file, and code in a LaTeX document can't change files or folders. It works in a .m file or a notebook.",
-    "writematrix": "writematrix writes a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    # (diary keeps no log in Sagebrush, in any run: its line says what it does in MATLAB, and promises nothing more)
-    "diary": "diary keeps a log file in MATLAB, and code in a LaTeX document can't write files.",
-    # (print, saveas and exportgraphics write a figure to a file: the line names the one called)
-    "print": "print writes a figure to a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    "saveas": "saveas writes a figure to a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    "exportgraphics": "exportgraphics writes a figure to a file, and code in a LaTeX document can't write files. It works in a .m file or a notebook.",
-    "cd": "cd changes the current folder, and code in a LaTeX document always runs in the document's folder: use paths "
-          "relative to it.",
-}
-_LATEX_FOPEN = ("fopen with '%s' opens a file for writing, and code in a LaTeX document can't write files. fopen with "
-                "'r' still reads.")
 LATEX_FIGURE = "Figures aren't shown in LaTeX yet: this plot isn't drawn."
 # the variable an inline \matlab{expr} is evaluated into (a valid MATLAB name: it starts with a letter)
 LATEX_INLINE_VAR = "sbtx_inline__"
-_LATEX_INLINE = {
-    "cell": "\\matlab{…} can't show a cell array: it shows a number, a logical value or text.",
-    "struct": "\\matlab{…} can't show a struct: it shows a number, a logical value or text.",
-    "object": "\\matlab{…} can't show an object: it shows a number, a logical value or text.",
-    "char": "\\matlab{…} can't show a char matrix with more than one row: it shows one line of text.",
-    "empty": "\\matlab{…} can't show an empty value: it shows a number, a logical value or text.",
-    "array": "\\matlab{…} can't show an array of more than one element: it shows a number, a logical value or text.",
-}
 
 
-def _latex_refuse(name):
-    """In a LaTeX run, the writer `name` is refused with its line."""
+def _latex_refuse(name, *mode):
+    """In a LaTeX run, the writer `name` is refused with its line (lib/_matlab_latexrun.py)."""
     if _latex[0]:
-        raise _err(_LATEX_WRITERS[name])
+        from _matlab_latexrun import _LATEX_FOPEN, _LATEX_WRITERS
+        raise _err(_LATEX_FOPEN % mode if mode else _LATEX_WRITERS[name])
 
 
 def latex_run():
-    """A LaTeX build's MATLAB run begins: a new session's state (as fresh_session(), and no open files, timers,
-    figures or cached paths), the session's errors kept for cell_error() (host_shows_errors()), and the LaTeX switch
-    on: the writers (save, writematrix, fopen in any mode but reading, mkdir, rmdir, delete, diary, cd, and print,
-    saveas and exportgraphics) refused with their lines, an item's
-    error framed with its name and line (report_cell), and each figure an item would show replaced by
-    LATEX_FIGURE."""
-    fresh_session()
-    _rng_seed[0] = 0.0
-    _warn_modes.update({"backtrace": "on", "verbose": "off"})
-    for f in list(_files.values()):
-        try:
-            f.fh.close()
-        except Exception:
-            pass
-    _files.clear()
-    _next_fid[0] = 3
-    _tic[0] = None
-    _path_cache.clear()
-    mod = _sys.modules.get("_matlab_plot")
-    if mod is not None:
-        mod._state["figs"] = []
-        mod._state["fig"] = None
-    _latex[0] = True
-    host_shows_errors()
+    from _matlab_latexrun import latex_run
+    latex_run()
 
 
 def latex_inline(ns):
-    """The text of an inline \\matlab{expr}, evaluated into LATEX_INLINE_VAR in the item's namespace ns: the variable
-    is removed (later items and `who` never see it), and its value given as disp shows it, without disp's padding: a
-    number, a logical value or text (\'\' is empty text).  Anything else raises ValueError with its line."""
-    if LATEX_INLINE_VAR not in ns:
-        raise ValueError("no inline value")
-    v = ns.pop(LATEX_INLINE_VAR)
-    c = class_(v)
-    if c in ("cell", "struct"):
-        raise ValueError(_LATEX_INLINE[c])
-    if c not in ("double", "single", "logical", "char", "string") and not c.startswith(("int", "uint")):
-        raise ValueError(_LATEX_INLINE["object"])
-    if c == "char":
-        if v.a.size == 0:
-            return ""
-        rows = v.rows()
-        if len(rows) > 1:
-            raise ValueError(_LATEX_INLINE["char"])
-        return rows[0]
-    if _numel(v) == 0:
-        raise ValueError(_LATEX_INLINE["empty"])
-    if _numel(v) > 1:
-        raise ValueError(_LATEX_INLINE["array"])
-    return _strip_links(_disp_text(v)).strip()
+    from _matlab_latexrun import latex_inline
+    return latex_inline(ns)
 
 
 def latex_statement_message(src):
-    """The line for a statement given inline (\\matlab{x = 3}), which fails to translate as an expression: naming
-    the statement and its variable when it assigns one variable."""
-    import re
-    m = re.match(r"^\s*([A-Za-z]\w*)\s*=(?!=)\s*(.+?)\s*;?\s*$", src)
-    if m:
-        stmt = "%s = %s" % (m.group(1), m.group(2))
-        return ("\\matlab{…} shows the value of an expression, not a statement: put %s in a block before it, and "
-                "write \\matlab{%s}." % (stmt, m.group(1)))
-    return "\\matlab{…} shows the value of an expression, not a statement: put the statement in a block before it."
+    from _matlab_latexrun import latex_statement_message
+    return latex_statement_message(src)
 
 
 # ---- handle values in the rest of the runtime
@@ -15438,8 +15353,8 @@ _lazy_family("_matlab_str2num", ("str2num",))
 _lazy_family("_matlab_linalg", ("cross", "pinv", "det", "eig", "svd", "lu", "qr", "chol", "null"))
 _lazy_family("_matlab_poly", ("nchoosek", "rat", "mode", "polyval", "polyfit", "roots", "conv", "deconv", "magic",
                               "histc", "trapz", "accumarray", "interp1", "factor"))
-_lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast", "height", "width", "repelem", "meshgrid",
-                                "ndgrid"))
+_lazy_family("_matlab_arrays", ("anynan", "issorted", "sortrows", "setxor", "typecast", "height", "width", "repelem",
+                                "meshgrid", "ndgrid"))
 # (declared before the next line's snapshot, so that lib/_matlab_sparse.py finds them there)
 
 
@@ -15559,7 +15474,8 @@ _lazy_family("_matlab_funfun", ("fminbnd", "fminsearch", "fzero", "integral", "i
 # (lib/_matlab_eigs.py, eigs: lazy, its own chunk matlab-eigs (web/lib-chunks.mts), imported by its first call)
 _lazy_family("_matlab_eigs", ("eigs",))
 _lazy_family("_matlab_arguments", ("nargin", "nargout", "narginchk", "nargoutchk"))
-_lazy_family("_matlab_text", ("strtok", "base2dec", "isStringScalar", "convertStringsToChars", "convertCharsToStrings"))
+_lazy_family("_matlab_text", ("strtok", "strsplit", "base2dec", "isStringScalar", "convertStringsToChars",
+                              "convertCharsToStrings"))
 _lazy_family("_matlab_fileio", ("fscanf", "fseek", "ftell", "sscanf", "textscan"))
 import _matlab_special  # noqa: E402,F401  (special functions)
 # (lib/_matlab_more.py, split, replace, pad and the others, dec2bin, sub2ind, ind2sub, mat2cell: lazy, in the chunk
@@ -15568,3 +15484,6 @@ _lazy_family("_matlab_more", ("split", "replace", "join", "extractBetween", "rep
                               "extractAfter", "extractBefore", "insertAfter", "insertBefore",
                               "erase", "reverse", "append", "splitlines", "strings", "dec2bin", "dec2hex",
                               "bin2dec", "hex2dec", "sub2ind", "ind2sub", "mat2cell"))
+# (lib/_matlab_fn/: a file for each area, its functions found in the files themselves; new functions go there)
+for _a, _n in _matlab_fn.TABLE.items():
+    _lazy_family("_matlab_fn." + _a, _n)

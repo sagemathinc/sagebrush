@@ -1,0 +1,27 @@
+0
+True
+Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in s over Rational Field
+0
+True
+Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in s over Rational Field
+Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in s over Rational Field
+1/2*x
+Multivariate Polynomial Ring in x, y over Fraction Field of Univariate Polynomial Ring in s over Integer Ring
+x
+1
+0
+0
+1/x
+Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+1/4/x^2
+1/(x^3 + 3*x^2 + 3*x + 1)
+1/(2*x)
+1/2
+Fraction Field of Univariate Polynomial Ring in x over Integer Ring
+Rational Field
+0
+ZeroDivisionError
+1/2
+Fraction Field of Univariate Polynomial Ring in x over Rational Field
+1/x
+x + 2 2*x 2*x + 2
