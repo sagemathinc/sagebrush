@@ -19,6 +19,7 @@ body.side-hidden #marks-page .k-side { display: inline-grid; }
 #marks-page .k-del { flex: none; width: 26px; height: 28px; margin-top: 4px; border: 0; border-radius: 6px; background: none; color: var(--muted) !important; font-size: 17px; line-height: 1; } #marks-page .k-del:hover { background: light-dark(#0000000d, #ffffff11); }
 @media (hover: hover) { #marks-page .k-e:not(:hover, :focus-within) > .k-del { opacity: 0; } #marks-page .k-e:has(.k-one):not(:hover, :focus-within) > .mark-b[aria-pressed="false"] { opacity: 0; } }
 #marks-page .k-foot:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin-top: 18px; padding: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+#marks-page .k-where { flex: 1 0 100%; margin: 0; }
 #marks-page .k-foot label { display: inline-flex; align-items: center; gap: 6px; } #marks-page .k-foot .k-more { padding: 4px 2px; }
 #marks-page .k-find { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 #marks-page .k-find input { flex: 1 1 220px; min-width: 0; font: inherit; font-size: 14px; padding: 7px 12px; border: 1px solid light-dark(#d5d1c4, #444744); border-radius: 10px; background: var(--card); color: inherit; }

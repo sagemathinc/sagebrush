@@ -9,16 +9,17 @@ import { rig, sleep, until } from "./projects-kit.mjs";
 
 await rig("agents-project-drag", async (K) => {
   const { ok, P, H1, H2, seen } = K;
-  const relay = K.chat(H1, "Relay tests"), docs = K.chat(H1, "Docs"), kernel = K.chat(H1, "Kernel"), twin = K.chat(H1, "Try something"), up = K.chat(H2, "Upgrade");
+  const relay = K.chat(H1, "Relay tests"), docs = K.chat(H1, "Docs"), kernel = K.chat(H1, "Kernel"), twin = K.chat(H1, "Docs"), up = K.chat(H2, "Upgrade");
   await K.pair(H1); await K.pair(H2);
   const S = await K.project("Sagebrush"), C = await K.project("CoCalc");
-  H1.messages.setAgent(docs, { handle: "docs", tags: [S] }); H1.messages.setAgent(kernel, { handle: "kernel", tags: [S] }); H1.messages.setAgent(twin, { handle: "docs", tags: [] });
+  H1.messages.setAgent(docs, { handle: "docs", tags: [S] }); H1.messages.setAgent(kernel, { handle: "kernel", tags: [S] });
   const LITE = `${K.LIST}.find((s) => s[0] === "On lite")?.includes("Relay tests")`;
   ok(await K.has("Sagebrush", ["Docs", "Kernel"]) && await seen(LITE), "(two in the project, two not)", await K.list());
   const MARK = `(() => { const m = document.querySelector(".drop-here"); if (!m) return ""; const r = m.getBoundingClientRect(); return m.dataset.says + ": " + [...document.querySelectorAll("#threads .thost, #threads .trow, #threads .tnone")].filter((e) => { const q = e.getBoundingClientRect(); return q.top >= r.top - 2 && q.bottom <= r.bottom + 2; }).map((e) => (e.querySelector(".thost-name, .tname") ?? e).textContent).join(", "); })()`;
   const mark = () => P.ev(MARK), of = (id, H = H1) => JSON.stringify([H.messages.handleOf(id) ?? "", H.messages.tagsOf(id)]), said = (re) => seen(`(() => { const t = document.querySelector("#toast"); return !!t && !t.hidden && ${re}.test(t.textContent); })()`), dlg = () => P.ev(`!!document.querySelector("dialog.project-dlg[open]")`);
   const undo = () => P.ev(`(document.querySelector("#toast:not([hidden]) .toast-act").click(), true)`);
-  const free = of(relay);
+  // (its host names no agent by itself: it has its name from here, and keeps it)
+  const free = JSON.stringify(["relay-tests", []]);
 
   // ---- among its chats
   let d = await K.drag(K.row(relay));
@@ -34,7 +35,7 @@ await rig("agents-project-drag", async (K) => {
   ok(await P.ev(`window.__row.isConnected`), "PD-calm: the list isn't drawn anew under the pointer");
   await d.over(K.row(docs)); await d.drop();
   ok(await until(() => of(relay) === JSON.stringify(["relay-tests", [S]])) && !(await dlg()), "PD-in: let go there: it's in the project, under the name its title gave it, and no window", [of(relay), await dlg()]);
-  ok(await said(`/^Relay tests is in Sagebrush now\\. It can now write to the 2 agents of Sagebrush, and they to it\\.Undo$/`), "PD-said: …and what it can do now is said", await K.said());
+  ok(await said(`/^Relay tests is in Sagebrush now, as @relay-tests\\. It can now write to the 2 agents of Sagebrush, and they to it\\.Undo$/`), "PD-said: …and what it can do now is said", await K.said());
   ok(await K.has("Sagebrush", ["Docs of the relay", "Kernel", "Relay tests"]) && !(await mark()), "PD-drawn: …the list has it there, and what changed meanwhile", await K.list());
   await K.shot("a5-done");
   await undo();
@@ -64,7 +65,7 @@ await rig("agents-project-drag", async (K) => {
 
   // ---- another there has its name
   d = await K.drag(K.row(twin)); await d.over(K.row(kernel)); await d.drop();
-  ok(await seen(`/@docs already there/.test(document.querySelector("dialog.project-dlg[open] .pj-no")?.textContent ?? "") && document.querySelector("dialog.project-dlg[open] select").value === ${JSON.stringify(S)}`) && of(twin) === JSON.stringify(["docs", []]), "PD-taken: another agent there has its name: the window, with why, and nothing done", of(twin));
+  ok(await seen(`/@docs is taken on this host/.test(document.querySelector("dialog.project-dlg[open] .pj-no")?.textContent ?? "") && document.querySelector("dialog.project-dlg[open] select").value === ${JSON.stringify(S)}`) && of(twin) === JSON.stringify(["", []]), "PD-taken: another agent there has its name: the window, with why, and nothing done", of(twin));
   await K.shot("a5-taken");
   await P.ev(`(document.querySelector("dialog.project-dlg[open]").close(), true)`);
 

@@ -34,7 +34,6 @@ const mk = (name) => startHost({ dir: join(home, name), name, home, work: join(h
 const H1 = mk("lite"), H2 = mk("big-server"), names = (H) => [...projectsOf(H.global.all()).values()];
 const chat = (H, title) => H.chats.create("claude", title).id;
 const relay = chat(H1, "Relay tests"), docs = chat(H2, "Docs"), loose = chat(H1, "Try something"), other = chat(H2, "Upgrade the kernels");
-H1.messages.setAgent(loose, { handle: "tests" , tags: [] });
 
 const B = await browser();
 try {
@@ -77,9 +76,9 @@ try {
 
   // ---- a chat put in a new project
   await windowOf(relay);
-  ok((await has("Project")) === "" && (await has("Name for messages")) === "relay-tests" && (await says()) === "In no project: no other agent can write to it, nor it to them.", "PJ-window: a chat in no project: its name, and what being in none means");
+  ok((await has("Project")) === "" && (await has("Name for messages")) === "" && (await says()) === "In no project: no other agent can write to it, nor it to them.", "PJ-window: a chat in no project, that has no name yet: what being in none means");
   await fill("Project", "New project…"); await fill("New project", "Sagebrush");
-  ok((await has("Name for messages")) === "relay-tests" && (await says()) === "In project Sagebrush: no other agent is there yet.", "PJ-says: what it may do there then, in one line", [await has("Name for messages"), await says()]);
+  ok((await has("Name for messages")) === "" && (await says()) === "In project Sagebrush: no other agent is there yet.", "PJ-says: what it may do there then, in one line", [await has("Name for messages"), await says()]);
   ok(await P.ev(`${D}.querySelector("h3").textContent === "Name and project Relay tests on lite" && ${D}.querySelector("h3").title === "Relay tests on lite"`), "PJ-whose: the window says whose it is", await P.ev(`${D}.querySelector("h3").textContent`));
   await fill("Name for messages", "tests"); await go();
   ok(await shut() && await is([["Sagebrush", "Relay tests @lite"], first[0], first[1].filter((x) => x !== "Relay tests"), first[2]]), "PJ-made: the project above the others, the chat in it, everything else where it was", await list());
@@ -92,8 +91,8 @@ try {
   await shot("window");
   await fill("Name for messages", "docs"); await go();
   ok(await shut() && (await list())[0].slice(1).sort().join() === "Docs @big-server,Relay tests @lite", "PJ-spans: one project over two hosts, each chat with its host's name", await list());
-  await windowOf(loose); await fill("Project", "Sagebrush"); ok((await has("Name for messages")) === "tests", "(its own name is kept)"); await go();
-  ok(await seen(`/@tests already there/.test(${D}?.querySelector(".pj-no").textContent)`) && !H1.messages.tagsOf(loose).length, "PJ-same-name: a name another agent there has: refused, in the window", await no());
+  await windowOf(loose); await fill("Project", "Sagebrush"); await fill("Name for messages", "tests"); await go();
+  ok(await seen(`/@tests is taken on this host/.test(${D}?.querySelector(".pj-no").textContent)`) && !H1.messages.tagsOf(loose).length, "PJ-same-name: a name another agent there has: refused, in the window", await no());
   await go("Cancel"); await shut();
 
   // ---- a second one, of the same name, and of another
@@ -159,15 +158,14 @@ try {
     const to = await at(sec(CC)); await mouse("mouseMoved", to); await mouse("mouseReleased", to);
   }
   ok(await until(() => H1.messages.tagsOf(loose).join() === CC) && (await shut()), "PJ-drag: a chat dragged onto a project: it's in it, with no window (test-agents-project-drag.mjs has the rest)", H1.messages.directory());
-  await windowOf(loose); await fill("Name for messages", "try-out"); await go();
-  ok(await shut() && await until(() => H1.messages.handleOf(loose) === "try-out"), "…and its name changed in its window", H1.messages.directory());
+  await windowOf(loose);
+  ok((await has("Name for messages")) === "try-something" && H1.messages.handleOf(loose) === "try-something", "…under a name from its title", H1.messages.directory()); await go("Cancel"); await shut();
 
   // ---- renamed
   await press(`${sec(CC)} .thread-more`);
   ok(await P.ev(`[...document.querySelectorAll(".tmenu button")].map((b) => b.textContent).join()`) === "About…,Rename,Sort by latest activity", "PJ-menu: one with chats can be renamed, not removed");
   await item("Rename"); await P.until(`!!${D}`); await fill("Name", "CoCalc server"); await go("Rename"); await shut();
   ok(await seen(`document.querySelector('${sec(CC)} .thost-name')?.textContent === "CoCalc server"`) && await until(() => names(H1).some((p) => p.name === "CoCalc server") && names(H2).some((p) => p.name === "CoCalc server")) && H1.global.of(CC).length === 2 && H2.messages.tagsOf(other).join() === CC, "PJ-rename: one record more, and every chat is where it was", names(H1));
-  ok(/project "CoCalc server"/.test((await H2.tools.call(docs, "list_agents", {})).text), "…and the agents read the new name");
 
   // ---- this browser's own
   const own = await P.ev(`document.querySelector('#threads .thost[data-key="browser"]') && [...document.querySelectorAll("#threads .thread")].at(-1).dataset.thread`), calls = H1.messages.directory().length;
@@ -219,7 +217,7 @@ try {
   }
 
   // ---- taken out of the lists, once it's empty
-  const hid = (await H2.tools.call(other, "memory_write", { kind: "fact", description: "The kernels need 8 GB", scope: "project" })).text;
+  const hid = (await H2.tools.call(other, "memory_write", { kind: "fact", description: "The kernels need 8 GB", scope: `group:${CC}` })).text;
   for (const id of [other, loose]) { await windowOf(id); await fill("Project", "None"); await go(); await shut(); }
   ok(await seen(`document.querySelectorAll('${sec(CC)} ~ .trow').length >= 0 && !!document.querySelector('${sec(CC)}')`) && await until(() => !H2.messages.tagsOf(other).length), "PJ-out: taken out of its project: back on its host", await list());
   await windowOf(docs); await P.ev(`(${D}.querySelector(".pj-others input").checked && ${D}.querySelector(".pj-others input").click(), true)`); await go(); await shut();

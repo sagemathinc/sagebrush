@@ -88,6 +88,13 @@ await rig("agents-bookmarks-files", async (K) => {
   await K.press("#close"); await K.open(); await to();
   ok(await here(25), "a cell without an id: after a reload its bookmark opens at it, not at the one with the same words before it", await P.ev(`document.querySelector("#toast")?.innerText`));
   ok(await seen(`${CELLS}[25].querySelector(".mark-cell").getAttribute("aria-pressed") === "true" && ${CELLS}.filter((e) => e.querySelector(".mark-cell")?.getAttribute("aria-pressed") === "true").length === 1`), "…and its icon says that it's bookmarked, no other's");
+  // (a bookmark pressed draws every cell's icon anew: each cell's words are read for that a few times at most, not once for each cell)
+  const reads = await P.ev(`(async () => {
+    const d = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value"); let n = 0;
+    Object.defineProperty(HTMLTextAreaElement.prototype, "value", { ...d, get() { n++; return d.get.call(this); } });
+    ${CELLS}[0].querySelector(".mark-cell").click(); await new Promise((r) => setTimeout(r, 1500)); ${CELLS}[0].querySelector(".mark-cell").click(); await new Promise((r) => setTimeout(r, 1500));
+    Object.defineProperty(HTMLTextAreaElement.prototype, "value", d); return n; })()`);
+  ok(reads < 26 * 20, "…found without reading all the cells again for each of them", reads);
   await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
   writeFileSync(join(home, "old.ipynb"), old(src.slice(20))); await to();
   ok(await here(5), "…moved up since: there", await P.ev(`document.querySelector("#toast")?.innerText`));

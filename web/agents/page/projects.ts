@@ -199,7 +199,8 @@ export async function moveTo(chat: string, to: string, back?: () => void) {
     const is = hostAgents?.agentIn(chat);
     // (changed again since, here or in another tab: that stays)
     if (!is || (is.handle ?? "") !== now.handle || is.tags.join() !== now.tags.join()) return toast("Not undone: its project or its name was changed since.", 5000);
-    const e = await hostAgents!.putIn(chat, { tags: before.tags, ...(now.handle !== before.handle ? { handle: before.handle } : {}) }).catch((x) => String((x as Error)?.message ?? x));
+    // (a name it was given there stays, on a host that gives one once)
+    const e = await hostAgents!.putIn(chat, { tags: before.tags, ...(now.handle !== before.handle && hostAgents!.can(chat, "rename") ? { handle: before.handle } : {}) }).catch((x) => String((x as Error)?.message ?? x));
     if (e === null) { back?.(); await led.undo(); }
     toast(e === null ? `${title} is ${was ? `in ${calledTag(was)}` : "in no project"} again.` : `Not undone: ${e}`, 5000);
   };
