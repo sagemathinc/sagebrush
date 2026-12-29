@@ -318,6 +318,9 @@ def common_algebra(a, b, u, v):
         k, m, _ = _matrix_space_data(v)
         if n != m:
             return None
+    J, K = residues_of(u), residues_of(v)
+    if J or K:
+        return u if J == K or J and k is _sa.ZZ else v if K and j is _sa.ZZ else None
     if k is None:
         return None
     if k is j or isinstance(k, _MFinField) and isinstance(j, _MFinField) and k.K is j.K or k is _sa.ZZ and (j is _sa.QQ or isinstance(j, _MFinField)):
@@ -425,7 +428,7 @@ def order(a, b):
 
 
 def _shape_ring(y):
-    return y.nrows(), y.ncols(), y.F if isinstance(y, _MFFMat) else y.base_ring()
+    return y.nrows(), y.ncols(), y.F if isinstance(y, _MFFMat) else residues_of(y) or y.base_ring()
 
 
 def space_of(x, s):
@@ -492,6 +495,25 @@ def scalar_eq(c, A):
 def contains(x, s, U, op="in", pos=None):
     """x in s, a sequence or set over the matrix space U: x a scalar or a
     matrix.  None where the elements are compared as they are."""
+    K = getattr(U, "_magma_ring", None)
+    if K is not None and K[0] == "M" and (_int(x) or isinstance(x, _smat.Matrix)):
+        c = next((z for z in s if z is not _UNDEF), None)
+        if c is None:
+            return False
+        c = into_ring(U, c)  # (one made over the integers: of U from here on)
+        # (the integer 0 alone goes into a module of matrices, as Magma's)
+        y = c - c if _int(x) and not x else _beside_residues(c, K[1], x)
+        S = _residue_ring(x) if y is None and isinstance(x, _smat.Matrix) and (x.nrows(), x.ncols()) == (c.nrows(), c.ncols()) else None
+        if S is not None and (S.m % K[1].m == 0 or K[1].m % S.m == 0):
+            y = into_ring(Parent(c), lifted(x))  # (where one modulus divides the other, by the integers 0 .. m - 1: Magma's)
+        if y is None:
+            if isinstance(x, _smat.Matrix) and x._base is _sa.QQ and (x.nrows(), x.ncols()) == (c.nrows(), c.ncols()):
+                return False  # (its algebra and this one meet nowhere: not there, as Magma's)
+            raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
+        return y in s if isinstance(s, MSet) else any(_cmpeq(y, z) for z in s)
+    if _residue_ring(x) is not None and _matrix_space_data(U) == (_sa.ZZ, x.nrows(), x.ncols()):
+        y = lifted(x)
+        return y in s if isinstance(s, MSet) else any(_cmpeq(y, z) for z in s)
     if (_int(x) and x != 0 or _is_ff(x)) and isinstance(U, _MFFMatSpace) and (U.m != U.n or U.mod):
         raise MagmaError("No valid universe containing all elements", "'%s'" % op, True, pos)
     if _int(x) or _is_ff(x):
@@ -778,6 +800,193 @@ def _in_ring(v, K):
     if isinstance(v, _m._NFElt) or k in ("Z", "PZ", "M") and not isinstance(v, int):
         return None
     return _up(v, K)
+
+
+def _entry(v, K):
+    """v as an entry of a matrix over the ring K of residues or real numbers, as Magma coerces it, or None."""
+    if K[0] == "M":
+        if isinstance(v, (bool, str, MReal)):
+            return None
+        try:
+            return K[1]._magma_coerce(v)
+        except MagmaError as e:
+            if "not supported" in str(e):
+                raise
+            return None
+    if K[0] == "R" and not isinstance(v, bool) and (isinstance(v, (int, _Fraction, MReal))):
+        return MReal.of(v, K[1])
+    return None
+
+
+def entry_into(M, v, pos):
+    """The value of A[i, j] := v for a matrix M of residues or of real numbers: v in their ring."""
+    K = kind_of(M)
+    if K is not None and K[0] in ("M", "R"):
+        v = _entry(v, K)
+    else:
+        x = v
+        v = _m._coerce_struct(v, M._base if isinstance(M._base, _m._NFField) else K[1]) if K is not None else None
+        if v is None and (type(x) is int or isinstance(x, _Fraction)):
+            return M._base(x)
+        if v is None:
+            raise MagmaError("assigning an entry of a matrix over this ring is not supported yet", ":=", False, pos)
+        v = None if v is _m._NOCOERCE else v
+    if v is None:
+        raise MagmaError("RHS cannot be coerced into the coefficient ring", ":=", False, pos)
+    return v
+
+
+def _all_of(x, K):
+    """Whether every entry of the matrix x is of the ring K, of residues or of real numbers, already."""
+    if x._base is not _sa.SR:
+        return False
+    if K[0] == "R":
+        return all(type(v) is MReal and v.prec == K[1] for r in x._rows for v in r)
+    R = K[1]
+    return all(type(v) is _m._MResElt and (v.R is R or v.R == R) for r in x._rows for v in r)
+
+
+def into_ring(s, x):
+    """s!x for the space s of matrices of residues or of real numbers: a scalar on the diagonal, or a matrix's entries."""
+    K, m, n = s._magma_ring, s.nrows(), s.ncols()
+    if K[0] not in ("M", "R"):
+        raise MagmaError("coercion into matrices over this ring is not supported yet", "'!'")
+    if isinstance(x, (_smat.Matrix, _MFFMat)):
+        if (x.nrows(), x.ncols()) != (m, n):
+            raise MagmaError("Illegal coercion", "'!'")
+        if type(x) is (_MModMat if isinstance(s, _MModSpace) else _MMatrix) and _all_of(x, K):
+            return x  # (matrices are values: one that is there already is taken as it is)
+        rows = [[_entry(v, K) for v in r] for r in (x.M._rows if isinstance(x, _MFFMat) else x._rows)]
+    else:
+        c = _entry(x, K) if m == n else None
+        rows = [[c if i == j or c is None else _entry(0, K) for j in range(n)] for i in range(m)]
+    if any(v is None for r in rows for v in r):
+        raise MagmaError("Illegal coercion", "'!'")
+    return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, rows, n)
+
+
+def from_entries(s, x, pos):
+    """s![c1, c2, ...] or s![row1, row2, ...] for the space s of matrices of residues or of real numbers, with Magma's
+    errors."""
+    m, n = s.nrows(), s.ncols()
+    rows = len(x) != m * n or m * n == 1
+    rows = rows and len(x) > 0 and all(isinstance(r, (MSeq, MRange)) for r in x)
+    if len(x) != (m if rows else m * n):
+        raise MagmaError("Sequence argument length (%d) should be %d to be coerced into a matrix or vector" % (len(x), m if rows else m * n), "'!'", True, pos)
+    if rows and any(len(r) != n for r in x):
+        raise MagmaError("All sequences in sequence must have %d elements for coercion into this matrix" % n, "'!'", True, pos)
+    out = []
+    for i, r in enumerate(x if rows else [x]):
+        for k, c in enumerate(r):
+            c = _entry(c, s._magma_ring)
+            if c is None:
+                where = "element %d of sequence %d" % (k + 1, i + 1) if rows else "sequence element %d" % (k + 1)
+                raise MagmaError("Cannot coerce %s into the coefficient ring" % where, "'!'", True, pos)
+            out.append(c)
+    return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, [out[i * n:(i + 1) * n] for i in range(m)], n)
+
+
+def into_space(s, x):
+    """s!x for the space s of matrices of residues or of real numbers, or _NOCOERCE; None for a space of others."""
+    K = getattr(s, "_magma_ring", None)
+    if K is None or K[0] not in ("M", "R"):
+        return None
+    if isinstance(s, _MModSpace) or getattr(s, "mod", False) or not isinstance(x, (_smat.Matrix, _MFFMat)) and s.nrows() != s.ncols():
+        if type(x) is int and not x:
+            # (the integer 0 alone goes into a module of matrices, as Magma's)
+            return (_MModMat if isinstance(s, _MModSpace) else _MMatrix)(_sa.SR, [[_entry(0, K)] * s.ncols() for _ in range(s.nrows())], s.ncols())
+        if not isinstance(x, (_smat.Matrix, _MFFMat)):
+            return _m._NOCOERCE
+    try:
+        return into_ring(s, x)
+    except MagmaError as e:
+        if "not supported" in str(e):
+            raise
+        return _m._NOCOERCE
+
+
+def lifted(x):
+    """The matrix x of residues as one of the integers 0 .. m - 1."""
+    return _MMatrix(_sa.ZZ, [[v.v for v in r] for r in x._rows], x.ncols())
+
+
+def beside_element(e, x):
+    """x like the matrix e, an element of a collection, where one of the two is of residues or of real numbers, or
+    _NOCOERCE; None for other rings."""
+    if not isinstance(e, _smat.Matrix):
+        return None
+    if e._base is _sa.SR:
+        return into_space(Parent(e), x)
+    if _residue_ring(x) is None:
+        return None
+    return lifted(x) if e._base is _sa.ZZ and (x.nrows(), x.ncols()) == (e.nrows(), e.ncols()) else _m._NOCOERCE
+
+
+def residues_of(x):
+    """Integers(m) for a matrix or a space of matrices over it, else None."""
+    K = getattr(x, "_magma_ring", None) if isinstance(x, _smat.MatrixSpace_) else None
+    return K[1] if K is not None and K[0] == "M" else _residue_ring(x)
+
+
+def residue_inverse(A, R, op, pos):
+    """The inverse of the square matrix A over R = Integers(m): that of the integers its entries lift to, whose
+    determinant d is prime to m when A has one; the rational inverse's denominators divide d."""
+    n = A.nrows()
+    L = _MMatrix(_sa.QQ, [[_sa.QQ(v.v) for v in r] for r in A._rows], n)
+    if math.gcd(int(L.det()), R.m) != 1:
+        raise MagmaError("Argument 1 is not invertible", "'%s'" % op, True, pos)
+    return _MMatrix(_sa.SR, [[R._magma_coerce(_Fraction(v)) for v in r] for r in L.inverse()._rows], n)
+
+
+def _residue_ring(x):
+    """Integers(m) for a matrix of its residues, else None."""
+    if not isinstance(x, _smat.Matrix) or x._base is not _sa.SR:
+        return None
+    K = kind_of(x)
+    return K[1] if K is not None and K[0] == "M" else None
+
+
+def _beside_residues(c, R, x):
+    """x as a matrix like c, one over R = Integers(m), where the two meet, as Magma 2.18-5: another matrix of c's shape
+    over R or over the integers, or an integer beside a square one; else None."""
+    if isinstance(x, _smat.Matrix):
+        if (x.nrows(), x.ncols()) != (c.nrows(), c.ncols()):
+            return None
+        S = _residue_ring(x)
+        if S is not None:
+            return x if S == R else None
+        return into_ring(Parent(c), x) if x._base is _sa.ZZ else None
+    return into_ring(Parent(c), x) if _int(x) and c.is_square() and not isinstance(c, _MModMat) else None
+
+
+def residue_literal(items, kind):
+    """The items of a literal, a matrix over Integers(m) among them, in its universe, or Magma's error."""
+    c = next((x for x in items if _residue_ring(x) is not None), None)
+    if c is None:
+        return items
+    R, out, first = _residue_ring(c), [], next(k for k, x in enumerate(items) if x is c)
+    _admit_matrix_lifts(sum(1 for x in items if _int(x)), c.nrows(), c.ncols())
+    for k, x in enumerate(items):
+        y = x if x is _UNDEF or x is c else _beside_residues(c, R, x)
+        if y is None:
+            raise MagmaError("No valid universe containing all elements" if kind == "seq" else
+                             "Cannot coerce argument %d into the universe" % (max(k, first) + 1), _UNIVERSE_FAIL[kind])
+        out.append(y)
+    return out
+
+
+def residue_eq(a, b, op, pos):
+    """a eq b, one of them a matrix over Integers(m) and the other one of its shape or an integer; None for others."""
+    c, x = (a, b) if _residue_ring(a) is not None else (b, a)
+    R = _residue_ring(c)
+    if R is None or isinstance(x, _smat.Matrix) and (x.nrows(), x.ncols()) != (c.nrows(), c.ncols()):
+        return None
+    y = _beside_residues(c, R, x)
+    if y is None:
+        if isinstance(x, _smat.Matrix):
+            raise _m._incompatible("C", op, a, b, pos)
+        return None
+    return all(u == v for r, t in zip(c._rows, y._rows) for u, v in zip(r, t))
 
 
 def _beside(op, M, c, first, algebra, J, pos, a, b):
