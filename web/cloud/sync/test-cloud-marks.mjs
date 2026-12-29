@@ -65,6 +65,7 @@ const PLANTS = [
   ["…or what the volume has of it by now is forgotten", "unread[p] = LATER + first;", "", 1],
   ["…or one that made way for it is taken for deleted here", "...this.leftOut, ...Object.keys(base.unread ?? {}).filter((p) => isLater(base.unread[p]))", "...this.leftOut", 1],
   ["…or its mark isn't said any more", "this.unmarked.has(p)", "true", 1],
+  ["an older version put back there is deleted for the newer one that was deleted here", "ours.get(p) === null && journal.brought(p, sha)", "false", 1],
   ["a page lets go of contents before a sync of its own", "|| !this.rested", "", 1],
   ["…or after one that was cut short", "this.rested = false;\n    try {", "try {", 1],
   ["…or whose record the store refused", "if (refused)\n        throw refused.error;\n      await this.record.kept();\n      if (s.state === \"idle\")\n        this.rested = true;", "if (s.state === \"idle\")\n        this.rested = true;\n      if (refused)\n        throw refused.error;", 1],

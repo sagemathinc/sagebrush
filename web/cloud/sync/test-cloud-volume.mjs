@@ -2878,8 +2878,8 @@ try {
       const s = await rest(d.open(), d.sa);
       ok(first.state === "error" && brought === "one" && s.state === "idle" && all(d.a) === "q=beside it" && all(d.b) === "q=beside it", folder + ": a failed pull's file, deleted here, then a reload: deleted there: " + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
     }
-    // (a pull that failed at a change, which there was undone since: what the person did to that file here stands, for the
-    // volume has what was agreed)
+    // (a pull that failed at a change, which there was undone since: what the person wrote in that file here stands, for the
+    // volume has what was agreed. But deleted here was the version it had brought, and there is another: it comes)
     for (const mine of ["edited", null]) {
       const d = await pair(folder);
       d.a.put("x", "one");
@@ -2893,8 +2893,8 @@ try {
       if (mine === null) d.b.del("x"); else d.b.put("x", mine);
       d.a.put("x", "one");
       await d.sa.sync();
-      const s = await rest(d.open(), d.sa), want = mine === null ? "" : "x=edited";
-      ok(stopped(first) && s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want, `${folder}: a change that failed, undone there, x ${mine ?? "deleted"} here since: that stands: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
+      const s = await rest(d.open(), d.sa), want = mine === null ? "x=one" : "x=edited";
+      ok(stopped(first) && s.state === "idle" && s.conflicts.length === 0 && all(d.a) === want && all(d.b) === want, `${folder}: a change that failed, undone there, x ${mine ?? "deleted"} here since: ${mine === null ? "the one there now comes" : "that stands"}: ` + JSON.stringify({ s, a: all(d.a), b: all(d.b) }));
     }
     // (a store that takes none of a pull's lines, for good: the same tab still knows what it wrote)
     {

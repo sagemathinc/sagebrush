@@ -1542,6 +1542,20 @@ for (const when of ["before", "after"]) CASES[`one listed only, deleted here ${w
   const l = [...a.ws.entries.keys()].filter((p) => /y$/.test(p)).join();
   return /Trash/.test(l) || !l ? `y is at ${l || "no place"}` : null;
 };
+for (const how of ["the same entry", "written anew"]) CASES[`a newer version that a sync cut off had brought is deleted here, and there the older one is put back (${how}): it isn't deleted for that`] = async ({ a, b, browser }) => {
+  const l = await browser("l", { listOnly: true });
+  await b.make("x", "one"), await b.make("k", "k"), await b.sync(), await a.sync(), await l.sync();
+  const t = await l.ws.remove("/x");
+  await l.sync(), await b.sync(), await b.make("x", "two"), await b.sync();
+  await a.cut("write", true);
+  if (dec.decode(a.ws.entries.get("/x").bytes) !== "two") return "two didn't come";
+  await a.ws.remove("/x"), a.again();
+  if (how === "the same entry") await b.ws.remove("/x"), await b.sync(), await l.sync(), await l.ws.restore(t.path), await l.sync();
+  else await b.write("x", "one"), await b.sync();
+  for (let i = 0; i < 2; i++) await a.sync(), await b.sync();
+  for (const w of [a, b]) { const e = w.ws.entries.get("/x"); if (!e || (e.bytes && dec.decode(e.bytes) !== "one")) return `${w === a ? "a" : "b"} has ${e ? dec.decode(e.bytes) : "no x"}`; }
+  return null;
+};
 CASES["a file left out waits longer after each error in a row"] = async ({ a, browser }) => {
   let n = 0; const waits = [], c = await browser("w", { pause: (k) => (waits.push(k), k < 3 ? 0 : 1e9) });
   await a.make("m", "new"), await a.sync();

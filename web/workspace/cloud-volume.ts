@@ -760,6 +760,10 @@ class Journal {
     for (const p of Object.keys(this.sent.find((c) => c.snapshot === base.snapshot)?.files ?? {})) if (this.did.has(p)) this.did.set(p, [...new Set([base.files[p] ?? null, ...this.did.get(p)!])]);
     this.start(base);
   }
+  /** Whether a sync put another version of p here, perhaps, since the record was kept, than `sha`. */
+  brought(p: string, sha: string) {
+    return !!this.made.get(p)?.some((x) => x !== null && x !== UNKNOWN && x !== sha);
+  }
   private start(base: Base, did = this.did, made = this.made) {
     // (nor of one that waits for such a one: it may have made way here already, and isn't the person's to have deleted)
     for (const p of new Set([...this.leftOut, ...Object.keys(base.unread ?? {}).filter((p) => isLater(base.unread![p]))])) if (did.has(p)) {
@@ -2291,8 +2295,9 @@ export class VolumeSync {
       const leaves = (p: string) => !local.has(p) && !skipped.has(p) && ours.get(p) !== null && stuck(p);
       // (not changed there since: whatever changed here stands. Where it isn't sure what the sync itself left here, that is
       // what the person surely changed. But where the sync was putting two versions together, theirs may be in what is here:
-      // undone there since, it differs from what stands here, and both are kept)
-      const unchanged = (p: string, sha: string) => !redo.has(p) && !missed.has(p) && ![owed[p]].flat().includes(sha) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p) && !known(p).includes(UNKNOWN)));
+      // undone there since, it differs from what stands here, and both are kept. And one deleted here was perhaps not that
+      // one: the last a sync had put here was another)
+      const unchanged = (p: string, sha: string) => !redo.has(p) && !missed.has(p) && ![owed[p]].flat().includes(sha) && (known(p).every((x) => x === sha) || (sha === baseFiles[p] && ours.has(p) && !known(p).includes(UNKNOWN) && !(ours.get(p) === null && journal.brought(p, sha))));
       // (the next few files' bytes, checked, and what they're about to be here written down at once. One that can't be read
       // is an error only at its turn, those before it written)
       const ahead = new Map<string, { bytes: Bytes; sha: string }>(), ready = new Map<string, Bytes>();
