@@ -147,8 +147,12 @@ class _Zero(Expression):
 
 
 class _Converted(Expression):
-    """coefficient*(target) as .convert(target) writes it: 1/3630*(acre*inch), degree*(180*cos(50)/pi).  Its value is the
-    plain product; a number times it is written so too, any other operation gives the plain expression."""
+    """coefficient*(target), what .convert(target) gives.  Its value is the plain product; a number times it is written so
+    too, any other operation gives the plain expression.
+
+    How it is written is our own rule.  A number comes first: 1/3630*(acre*inch); 1 is left out, and -1 is a sign.  If neither factor needs parentheses (is a
+    product or a sum), it is the plain product as every expression is written: foot/pi.  Else the unit comes first and
+    the other factor after it, in parentheses: degree*(180*cos(50)/pi)."""
 
     def __init__(self, c, target):
         Expression.__init__(self, (c * target)._s)
@@ -167,27 +171,20 @@ class _Converted(Expression):
     def __neg__(self):
         return self * -1
 
-    def _written(self, text, times, thin, sum_left, sum_right, left, right, fraction=None):
+    def _written(self, text, times, thin, sum_left, sum_right, left, right):
         c, t = self._c, self._target
-        ct, tt = text(c), text(t)
-
-        def held(e, text):
-            tag = e._op()[0]
-            return left + text + right if tag == "mul" else sum_left + text + sum_right if tag == "add" else text
-
+        kind = t._op()[0]
+        unit = left + text(t) + right if kind == "mul" else sum_left + text(t) + sum_right if kind == "add" else text(t)
         if c.is_numeric():
+            ct = text(c)
             if c._s == _ONE._s:
-                return held(t, tt)
+                return unit
             if ct == "-1":
-                return "-" + held(t, tt)
-            return (left + ct + right if "+" in ct or " - " in ct else ct) + thin + held(t, tt)
-        if _inverse(c) and _inverse(t):
+                return "-" + unit
+            return (left + ct + right if "+" in ct or " - " in ct else ct) + thin + unit
+        if kind not in ("mul", "add") and c._op()[0] not in ("mul", "add"):
             return text(c * t)
-        if _inverse(c) or _inverse(t):
-            up, down = (t, c ** -1) if _inverse(c) else (c, t ** -1)
-            return fraction(text(up), text(down)) if times == " " else held(up, text(up)) + "/" + held(down, text(down))
-        first, second = held(c, ct), held(t, tt)
-        return first + times + second if _before(c, t) else second + times + first
+        return unit + times + left + text(c) + right
 
     def __repr__(self):
         return self._written(repr, "*", "*", "(", ")", "(", ")")
@@ -195,53 +192,7 @@ class _Converted(Expression):
     __str__ = __repr__
 
     def _latex_(self):
-        return self._written(lambda e: e._latex_(), " ", " \\, ", "{\\left(", "\\right)}", "\\left(", "\\right)", lambda a, b: "\\frac{" + a + "}{" + b + "}")
-
-
-def _inverse(e):
-    """Whether e is a power that is written as a denominator."""
-    if e._op()[0] != "pow":
-        return False
-    x = e.operands()[1]
-    return x.is_numeric() and x.is_real() and bool(x < 0)
-
-
-# The order in which Sage writes the two factors c and t: by degree, then by name; found from its printed answers.
-
-def _degree(e, inner=False):
-    tag = e._op()[0]
-    if tag == "mul":
-        return sum(_degree(p, True) for p in e.operands())
-    if tag == "add":
-        return max(_degree(p, True) for p in e.operands())
-    if inner and tag == "pow":
-        x = _py_number(e.operands()[1]._s)
-        return 1 if x is None else float(x)
-    return 0 if inner and e.is_numeric() else 1
-
-
-def _name(e):
-    """What e is sorted by: "" for a constant, the last name of a product, the first of a sum; functions come last."""
-    tag = e._op()[0]
-    if tag == "pow":
-        return _name(e.operands()[0])
-    if tag in ("mul", "add"):
-        names = [_name(p) for p in e.operands() if not p.is_numeric()]
-        return max(names) if tag == "mul" else min(names)
-    if e.is_symbol():
-        return str(e)
-    return "" if e.is_numeric() or str(e) == "pi" else "~"
-
-
-def _before(c, t):
-    tag = c._op()[0]
-    x = _name(c)
-    if x == "~" and tag != "mul":
-        return False
-    if x == "" and (str(c) == "pi" or tag == "pow" and c.operands()[1].is_numeric() or tag == "add" and "pi" in str(c)):
-        return True
-    a, b = _degree(c), _degree(t)
-    return x < _name(t) if a == b else a > b
+        return self._written(lambda e: e._latex_(), " ", " \\, ", "{\\left(", "\\right)}", "\\left(", "\\right)")
 
 
 for _c in (_Zero, _Converted):
@@ -259,7 +210,7 @@ def _converted(c, target):
 
 
 def _shown(c, target):
-    """c of target, a product written as Sage's convert writes it."""
+    """c of target, a product written as _Converted says."""
     held = target._op()[0] in ("mul", "add")
     if c._s == _ONE._s and not held:
         return target
@@ -524,7 +475,7 @@ def convert(expr, target=None):
         sage: (units.length.foot + units.time.second).convert()
         381/1250*meter + second
         sage: (sqrt(units.area.acre)*x).convert(units.length.foot)  # sagebrush only (Sage 10.10: Incompatible units)
-        (66*sqrt(10)*x)*foot
+        foot*(66*sqrt(10)*x)
     """
     e = _quantity(expr, "what is converted")
     t = None if target is None else _quantity(target, "the target")

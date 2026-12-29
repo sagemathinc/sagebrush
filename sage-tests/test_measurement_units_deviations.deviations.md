@@ -63,7 +63,7 @@ its source in lib/_units/table.py; Sage's are values of 1998 to 2006, or decimal
 | 0 K in 2 R | `KeyError: 1` | `0` | the absolute zero |
 | 0 K in m | `0*meter` | `ValueError: Incompatible units` | a temperature is no length |
 | 20 C - 20 C | `0` | `0` | a plain 0: the difference has no scale |
-| (-3 foot)^x | `(1143/1250)^x*meter^x` | `((381/1250)^x*(-3)^x)*meter^x` | Sage loses the sign |
+| (-3 foot)^x | `(1143/1250)^x*meter^x` | `meter^x*((381/1250)^x*(-3)^x)` | Sage loses the sign; the order of the two factors is ours |
 | the meter's text, the dyne's text | Sage's own, with their definitions in words | the unit's kind, size and source | our help texts are our own |
 | no such unit | `AttributeError without a text` | `AttributeError: no unit metre in units.length; similar: meter` | names the unit, and similar ones |
 | another kind's | `AttributeError without a text` | `AttributeError: no unit mole in units.length; there is units.amount_of_substance.mole` | names where it is |

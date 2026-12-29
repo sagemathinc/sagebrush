@@ -13,6 +13,7 @@ The manual's page (Symbolic Calculus, "Units of measurement") and the sizes of a
 - **Roots.** `sqrt(units.area.acre)` converts to feet (Sage: "Incompatible units").
 - **solve** treats a unit as any other variable, so after `x == 3*meter/foot` the answer to `solve(foot*x == 3*meter, x)` names the case `foot == 0 and meter == 0`, as for `a*x == 3*b`. Nothing is assumed about a unit, before or after it was used.
 - **A relation** is converted side by side: `(foot == 12*inch).convert(meter)` is a relation of two lengths (Sage: `meter*((381/1250) == (381/1250))`).
+- **The order of the two factors** of a converted quantity is ours: a number first; the plain product if neither factor is a product or a sum; else the unit and then the other factor in parentheses, `inch*(12*pi)` (Sage: `(12*pi)*inch`).
 - **A converted quantity** `c*(target)` keeps its parentheses when a number multiplies it. Any other operation, `operands()` too, sees the plain product.
 - `units.frequency` lacks the entry `"1/second"`, which is no name and raises a ValueError in Sage.
 
