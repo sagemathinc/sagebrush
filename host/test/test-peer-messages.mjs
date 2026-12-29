@@ -32,8 +32,8 @@ await new Promise((r) => relay.stdout.on("data", (b) => /listening/.test(String(
 
 // (…a test's own hand on what comes: an answer that gets lost)
 const register = VerbTable.prototype.register;
-let lose = null;
-VerbTable.prototype.register = function (v) { register.call(this, v.name === "peer.message" ? { ...v, handler: async (p, c) => { const r = await v.handler(p, c); if (lose) await lose(); return r; } } : v); };
+let lose = null, older = false;
+VerbTable.prototype.register = function (v) { register.call(this, v.name === "peer.message" ? { ...v, handler: async ({ group, ...p }, c) => { const r = await v.handler(older ? p : { ...p, ...(group ? { group } : {}) }, c); if (lose) await lose(); return r; } } : v); };
 
 const start = (dir, name) => { const alerts = [], H = startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: (l) => alerts.push(l), peers: { awayMs: 2000, retryMs: 500 } }); return Object.assign(H, { alerts }); };
 const keyOfHost = (H) => b64u(H.transport.keys.noise.raw), on = (H) => H.peers.list().hosts.filter((x) => x.connected).map((x) => x.name).sort().join();
@@ -234,6 +234,27 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(await until(() => had(B, tests).includes("Mind the docs after all."), 15_000) && had(B, tests).filter((x) => x === "Mind the docs after all.").length === 1, "…and its agent gets it once that host has started again, one time", had(B, tests).slice(-3));
   ok(B.chats.became(tests, id) === "stopped", "…which that host knows after a start too", B.chats.became(tests, id));
   await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000);
+}
+
+// ================= a post for a group that waits in a queue there, and its agent leaves the group
+{
+  const tags = (H, c, l) => H.messages.setAgent(c, { handle: H === A ? "docs" : "tests", tags: l }), post = (text) => tool(A, docs, "board_post", { title: text, text: `@tests ${text}`, scope: "group:landing" });
+  const is = (text) => { const m = came(B, tests).find((x) => x.text.includes(text)); return m && B.chats.became(tests, m.id); }, idle = () => until(() => !B.chats.busy(), 20_000), why = (text) => { const id = came(B, tests).find((x) => x.text.includes(text))?.id; return log(B, tests).filter((e) => e.method === "chat.receipt" && e.params.id === id).at(-1)?.params.reason; };
+  const asks = async (id) => { B.chats.send(tests, { id, text: "ask touch approved.txt" }); await until(() => B.chats.openApprovals(tests).length === 1, 20_000); }, yes = () => B.chats.decide(tests, B.chats.openApprovals(tests)[0].id, "once");
+  tags(A, docs, ["landing", "qa"]); await idle();
+  // (as its turn waits for the person's word)
+  await asks("group-1"); const s1 = await post("The quoll plan."), w1 = is("The quoll plan."); tags(B, tests, ["qa"]); await yes(); await idle();
+  ok(/@tests@big-server got it as a message/.test(s1) && !/older version/.test(s1) && w1 === "queued" && is("The quoll plan.") === "dropped" && why("The quoll plan.") === "group", "its agent waits for the person to allow something, and leaves the group meanwhile: it isn't given it", [s1, w1, is("The quoll plan."), why("The quoll plan.")]);
+  // (as that host waits for its update)
+  tags(B, tests, ["landing", "qa"]); B.chats.paused = "the host is restarting"; const s2 = await post("The dunnart plan."), w2 = is("The dunnart plan."); tags(B, tests, ["qa"]); B.chats.paused = null; B.chats.resume(); await idle();
+  ok(/got it as a message/.test(s2) && w2 === "queued" && is("The dunnart plan.") === "dropped" && why("The dunnart plan.") === "group", "…nor where its turns are held for an update", [s2, w2, is("The dunnart plan.")]);
+  // (one that stays in it has it, and a letter goes by any tag they share)
+  await asks("group-3"); tags(B, tests, ["landing", "qa"]); await post("The bettong plan."); await tool(A, docs, "send_message", { to: "tests@big-server", text: "A letter for anyone." }); tags(B, tests, ["qa"]); tags(B, tests, ["landing", "qa"]); await yes(); await idle();
+  ok(is("The bettong plan.") === "had" && is("A letter for anyone.") === "had", "one that's in the group as its turn comes is given it", [is("The bettong plan."), is("A letter for anyone.")]);
+  // (a host from before this: it takes no notice of the group, and its answer doesn't say it does)
+  older = true; await asks("group-4"); const s4 = await post("The potoroo plan."); await yes(); await idle(); older = false;
+  ok(/@tests@big-server got it as a message/.test(s4) && /@tests@big-server is on a host of an older version: if it leaves the group before it reads this, it's given it all the same\./.test(s4), "a host that can't hold to it: the author is told so", s4);
+  tags(A, docs, ["landing"]);
 }
 
 // ================= no more of them than on one host

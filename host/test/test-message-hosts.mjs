@@ -53,7 +53,7 @@ function world(names, o = {}) {
     if (W.slow) await W.slow(a, b, method); else if (o.wait) await o.wait();
     if (!up(a, b) || b.run !== its || a.run !== run) return closed;
     if (within !== undefined && W.t - begun > within) return { error: { code: ERR.LATE, message: "too late" } };
-    const p = JSON.parse(wire), r = method === "peer.agents" ? b.M.sharing(a.id, p) : method === "peer.message" ? b.M.receive(a.id, p) : { states: p.messages.map((m) => b.M.became(a.id, m)) };
+    const p = JSON.parse(wire), r = method === "peer.agents" ? b.M.sharing(a.id, p) : method === "peer.message" ? b.M.receive(a.id, W.older ? { ...p, group: undefined } : p) : { states: p.messages.map((m) => b.M.became(a.id, m)) };
     const gone = W.eat?.(a, b, method, r);
     if (!W.slow && o.wait) await o.wait();
     // (an answer gets lost with its connection)
@@ -112,6 +112,9 @@ const two = async (names = ["Studio", "Big server"], o) => { const W = world(nam
   W.t += 3_600_000; await W.on(0, 1); await until(() => !held(A));
   ok(p3.is === "sent" || p3.is === "held", "while that host is off: kept for it", p3);
   ok(B.chats.texts(c).join() === "post 2" && A.chats.notices(a).some((x) => /in group landing/.test(x)), "it left the group before that came: it isn't given it, and its author is told", [B.chats.texts(c), A.chats.notices(a)]);
+  // (that host is from before a waiting message kept its group, and was off as the post was made)
+  B.M.setAgent(c, { tags: ["landing", "qa"] }); W.t += 600_000; await post("a-1-1@big-server", "four"); W.off(0, 1); const p5 = await post("a-1-1@big-server", "five"); W.older = true; W.t += 3_600_000; await W.on(0, 1); const later = () => A.chats.notices(a).filter((x) => /The message from @a-0-0 to @a-1-1@big-server is there now\. big-server has an older version of this host: if @a-1-1 leaves the group/.test(x)).length;
+  ok(p5.is === "held" && await until(() => later() === 1, 5000), "held for a host that can't hold to the group: its author's chat says so once it's there", [p5, A.chats.notices(a)]); W.older = false;
   ok((await W.send(0, a, "a-1-0@big-server", "a letter")) === "Delivered to @a-1-0@big-server.", "a letter to one it shares any group with goes as before");
   W.end();
 }

@@ -116,10 +116,13 @@ export function openTell(o: {
     sending.set(id, on);
     return on;
   }
+  /** those just sent to a host that may give a group's post to an agent which has left it by then */
+  const loose = new Set<string>();
   async function go1(t: Thread, p: Post, from: string, x: Telling, named: boolean) {
     let r: Awaited<ReturnType<Messages["sendOne"]>>;
     try { r = await o.messages()!.sendOne(from, x.name, words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text, ...(groupOf(t.scope) ? { tag: groupOf(t.scope) } : {}) }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
     x.is = r.is;
+    if (r.loose) loose.add(p.id + x.name);
     if (r.is !== "sent") x.why = r.say.replace(/^(Not sent|Not delivered|Held): /, "").slice(0, 300);
   }
 
@@ -168,6 +171,7 @@ export function openTell(o: {
       const say = (is: Telling["is"]) => how.filter((y) => y.x.is === is), at = (y: { x: Telling }) => `@${y.x.name}`, got = how.filter((y) => y.x.is === "sent" || y.x.is === "going");
       return [
         got.length ? ` ${got.map(at).join(", ")} got it as a message from you: don't send it again.` : "",
+        ...got.filter((y) => loose.delete(p.id + y.x.name)).map((y) => ` ${at(y)} is on a host of an older version: if it leaves the group before it reads this, it's given it all the same.`),
         ...say("held").map((y) => ` For ${at(y)} it's held: ${y.x.why ?? "it goes as soon as it can"}`),
         ...say("no").map((y) => ` ${at(y)} wasn't sent it: ${y.x.why!.replace(/\.$/, "")}.`),
         nobody.length ? ` No agent you can write to is called ${nobody.map((n) => `@${n}`).join(", ")}.` : "",

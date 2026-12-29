@@ -38,7 +38,7 @@ import { HANDLE_RE } from "../memory/store.ts";
 import { openFolder, readState, type StateFormat, writeState } from "../state-file.ts";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { freeName, nameFrom } from "../../../web/workspace/agent-name.ts";
-import { openAway, type Others } from "./away.ts";
+import { LOOSE, openAway, type Others } from "./away.ts";
 import { type Word, WORDS_MAX } from "../xchat/word.ts";
 
 export type { Became } from "./away.ts";
@@ -484,9 +484,9 @@ export function openMessages(o: MessagesOptions) {
   }
 
   /** …and which of three that is, for the board (board/tell.ts). It goes by the words above, which are this host's own. */
-  async function sendOne(from: string, to: unknown, text: unknown, as: As): Promise<{ is: "sent" | "held" | "no"; say: string }> {
+  async function sendOne(from: string, to: unknown, text: unknown, as: As): Promise<{ is: "sent" | "held" | "no"; say: string; /** it's on a host that may give it to an agent that has left its group by then */ loose?: true }> {
     const say = await send(from, to, text, undefined, undefined, as);
-    return { is: /^Delivered to |already waits in its queue; it goes once\.$/.test(say) ? "sent" : /^Held: |is already held; it goes once\.$/.test(say) ? "held" : "no", say };
+    return { is: /^Delivered to |already waits in its queue; it goes once\.$/.test(say) ? "sent" : /^Held: |is already held; it goes once\.$/.test(say) ? "held" : "no", say, ...(say.includes(LOOSE) && /^Delivered to /.test(say) ? { loose: true as const } : {}) };
   }
   const never = (id: string, why: string) => { try { o.never?.(id, why); } catch (e) { log(`[messages] ${(e as Error).message}`); } };
 

@@ -25,16 +25,18 @@ type Reply = { result?: any; error?: { code: number; message: string }; closed?:
 export type Others = { place: string; list(): { id: string; name: string; connected: boolean }[]; call(id: string, method: string, params: unknown, within?: number): Promise<Reply>; secret(id: string, use: string): Uint8Array | null };
 
 /** Why another host doesn't take a message (receive), and what its sender is told of that. */
+/** What the author of a message for a group is told where that host is from before a waiting message kept its group. */
+export const LOOSE = "has an older version of this host", looseOn = (place: string, to: string) => `${place} ${LOOSE}: if @${to} leaves the group before it reads this, it's given it all the same.`;
 const NO = { message: "it isn't one it reads", agent: "no agent of that name there shares a tag with you", several: "two agents there have that name for you: the person can give one another name", credential: "it contains what looks like a credential", repeat: "it's the same message again and again" };
 /** …doesn't now. The first two hold for all that goes there; "order": it lacks the one that goes before. */
 const LATER = { paused: "the person paused messages between agents", many: "this host's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
 /** What became of a message at its recipient's host. starting: its turn has begun, and its agent isn't given it yet. ago: how long since its turn began, in ms, if that's known. */
 export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true };
-export type Received = Became | { no: keyof typeof NO } | { later: keyof typeof LATER };
+export type Received = Became & { /** it keeps the group that this is for */ group?: true } | { no: keyof typeof NO } | { later: keyof typeof LATER };
 /** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
 type Over = { ok: true; ago?: number } | { no: string; /** nor is that known */ unsure?: true };
-type End = Over | { there: true; queued: boolean } | { later: string; all?: true; order?: true };
+type End = Over | { there: true; queued: boolean; /** for a group, on a host from before messages kept theirs */ loose?: true } | { later: string; all?: true; order?: true };
 
 /** agents named in one answer */
 export const PAGE = 200;
@@ -246,7 +248,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const x = r.result;
     if (!still(m)) return { no: "it isn't held any more." };
     const is = settle(m, x);
-    if (is) return is;
+    if (is) return "there" in is && m.tag !== undefined && x.group !== true ? { ...is, loose: true } : is;
     // (in this host's words: what another one says isn't an agent's to read here)
     // (what the two share may have changed since it was asked: asked now, before it's said that they share nothing)
     if (x?.no === "agent" && !again) {
@@ -275,7 +277,9 @@ export function openAway(c: Core, others: Others | undefined) {
       // (one before it is gone from the queue there: that one goes first)
       if ("later" in r && r.order && !again.has(m.id)) { again.add(m.id); if (await ask(id, held(id).filter((x) => x.there && pairOf(x) === pairOf(m)))) continue; }
       if ("later" in r) { if (r.all) all = r.later; else off.set(pairOf(m), r.later); }
-      if (!("no" in r) || !still(m)) tell(m.id, r);
+      const heard = (!("no" in r) || !still(m)) && tell(m.id, r);
+      // (its author was told before that it's held)
+      if (!heard && "there" in r && r.loose) c.alert(m.fromConversation, `The message from @${m.from} to @${m.to}@${place} is there now. ${looseOn(place, m.to)}`, `${m.id} loose`, false);
     }
     for (const m of held(id)) if (ends.has(m.id)) tell(m.id, m.there ? { there: true, queued: false } : { later: all || off.get(pairOf(m)) || "it's on its way" });
   }
@@ -371,8 +375,9 @@ export function openAway(c: Core, others: Others | undefined) {
     const r = await end, told = m.text === text ? "" : MASKED;
     if ("no" in r) return r.unsure ? `It isn't known whether ${to} had it: ${r.no}` : `Not delivered: ${r.no}`;
     if ("ok" in r) return `Delivered to ${to}.${told}`;
-    if ("there" in r && !r.queued) return `Delivered to ${to}.${told}`;
-    if ("there" in r) return `Delivered to ${to}: it waits there till that agent is done with what it's doing.${told}`;
+    const loose = "there" in r && r.loose ? ` ${looseOn(place, handle)}` : "";
+    if ("there" in r && !r.queued) return `Delivered to ${to}.${loose}${told}`;
+    if ("there" in r) return `Delivered to ${to}: it waits there till that agent is done with what it's doing.${loose}${told}`;
     return `Held: ${r.later}. It goes as soon as it can.${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
   }
 
@@ -422,7 +427,8 @@ export function openAway(c: Core, others: Others | undefined) {
     const t = at && chats.messageState(at, idHere(host, m.id))?.at;
     return { state: "started", ...(typeof t === "number" ? { ago: Math.max(0, now() - t) } : {}) };
   }
-  function receive(host: string, p: { id: string; from: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; after?: string; left?: number }): Received {
+  function receive(host: string, p: Parameters<typeof take>[1]): Received { const r = take(host, p); return p.group && "state" in r ? { ...r, group: true } : r; }
+  function take(host: string, p: { id: string; from: string; tags: string[]; to: string; is?: string; /** it's for those in the group its tag names, and for nobody who left that */ group?: true; text: string; after?: string; left?: number }): Received {
     if (!HANDLE_RE.test(p.from) || !p.id || !p.text.trim()) return { no: "message" };
     // (first what became of it, if it came before: whatever changed here since, that stays so)
     const had = became(host, p);
