@@ -9,7 +9,7 @@ import { addressOf } from "../../workspace/address";
 import type { FileLocation } from "../../workspace/locations";
 import { openAddress } from "./addresses";
 import { toast } from "./dom";
-import { besideFile, elsewhere, inText } from "./pictures";
+import { besideFile, elsewhere, inText, type picturesOf } from "./pictures";
 import { md, typeset } from "./render";
 import { uiNext } from "./ui-flag";
 
@@ -94,6 +94,15 @@ export function fileLinks(box: HTMLElement, loc: () => FileLocation | undefined,
     const at = l && to !== null && addressOf(l, to);
     if (at) void openAddress(at); else toast(`Can't open ${to ?? href}`, 4000);
   }, true);
+}
+/** Markdown as it looked (TimeTravel's), with the pictures and the links of the file at `path`. `again`: a picture has come. */
+export function pastMarkdown(loc: () => FileLocation | undefined, path: () => string, its: () => Pick<ReturnType<typeof picturesOf>, "get"> | null) {
+  let last: { el: HTMLElement; text: string } | null = null;
+  const draw = () => { const { el, text } = last!; el.innerHTML = md(text, { picture: (src) => its()?.get(src) ?? null }); typeset(el); };
+  return {
+    looks(el: HTMLElement, text: string) { el.className = "doc board-text"; last = { el, text }; draw(); fileLinks(el, loc, path); },
+    again() { if (last?.el.isConnected) draw(); },
+  };
 }
 /** ✎ Edit or View pressed (`turn`) while `ed` is written in: at once, or, a picture pasted a moment ago still being saved,
  *  once that's in the text. */

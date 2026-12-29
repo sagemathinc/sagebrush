@@ -12,7 +12,7 @@
 // Pure: no page, no store.
 import { fromFile, toIpynb } from "../notebook/ipynb.js";
 import { joinRuns, mergeNotebookText, withoutRuns } from "../agents/notebook-merge";
-import { mergeLines } from "./merge-lines";
+import { isJson, mergeLines } from "./merge-lines";
 import { kindOf, nameOf } from "./paths";
 import type { Bytes } from "./cloud-core";
 
@@ -31,7 +31,6 @@ export function lacking(path: string, mine: Bytes): ((was: Bytes) => boolean) | 
   if (m === null || !withoutRuns({ fromFile, toIpynb }, name, m, m)) return null;
   return (was) => { const w = textOf(was); return w !== null && withoutRuns({ fromFile, toIpynb }, name, m, w); };
 }
-const isJson = (t: string) => { try { JSON.parse(t.replace(/^\ufeff/, "")); return true; } catch { return false; } };
 
 /** `keepCopy`: `mine` is to be kept as a file of its own beside these. */
 export type Both = { bytes: Bytes; keepCopy?: true };
