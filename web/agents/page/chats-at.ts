@@ -8,12 +8,13 @@ import { current, state } from "./session";
 import { openArtifact, setOpenArtifact } from "./state";
 
 const AT = CHATS_AT + space;
-/** Loaded again. The address says a chat without naming one of these: that is the current one, whichever chats the next page has. False: a dialog stays till the person has read it, and the page is loaded again as
+/** Loaded again. The address says a chat without naming one of these: that is the current one, whichever chats the next page
+ *  has. (One on a computer stays named: it's in none of the stores, and the next page finds whether it is for who is in.) False: a dialog stays till the person has read it, and the page is loaded again as
  *  that closes (workspace/account.ts). */
 export function loadAgain(): boolean {
   try { sessionStorage.setItem(AT, JSON.stringify({ id: state.current, art: fileMode ? null : openArtifact })); } catch {}
-  const u = new URL(location.href);
-  if (u.searchParams.get("chat")) { u.searchParams.set("chat", ""); for (const k of ["msg", "task"]) u.searchParams.delete(k); history.replaceState(history.state, "", u); }
+  const u = new URL(location.href), named = u.searchParams.get("chat");
+  if (named && state.threads.some((t) => t.id === named)) { u.searchParams.set("chat", ""); for (const k of ["msg", "task"]) u.searchParams.delete(k); history.replaceState(history.state, "", u); }
   return load();
 }
 /** The tab in front as it was, once the page has opened at its chat. */

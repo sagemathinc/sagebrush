@@ -121,15 +121,17 @@ try {
     let_go();
     await closed(P, what);
   }, { paired: true });
-  await page("the account's My files here, and the person stays", async (P) => {
+  // (also as soon as it can be pressed, while the page still lets go of the files: asked once all the same)
+  for (const wait of [0, 1500, 3000]) await page(`the account's My files here, and the person stays, Done after ${wait} ms`, async (P) => {
     await P.press();
     ok(await P.seen(`${SAID} === ${J(W.DONE)}`), "(closed, with My files here)");
-    await sleep(3000);
+    await sleep(wait);
     P.keeps = true;
     await P.ev(`(addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
     await P.ev(`(${button("Done")}.click(), true)`, { userGesture: true });
     const told = await P.seen(`!!document.querySelector("#sagebrush-reload-notice button")`, 8000);
-    ok(P.asked === 1, "Done asks once whether to leave the page", P.asked);
+    await sleep(1500);
+    ok(P.asked === 1, `Done after ${wait} ms asks once whether to leave the page`, P.asked);
     ok(told && (await P.ev(`window.same === true`)), "…and one who stays is told that the page can't save, with Reload");
   }, { files: true });
   for (const [what, paired] of [["no computer paired", false], ["a computer paired", true]]) {

@@ -270,12 +270,15 @@ function accountDialog(title: string, opts: { parent?: HTMLElement; returnFocus?
  *  it says comes just as this browser finds nobody signed in): its class, while that holds. */
 export const STAYS = "sbacct-stays";
 const staying = () => document.querySelector(`dialog.${STAYS}[open]`);
-let waits: Element | null = null;
+let waits: Element | null = null, tried: string | null | undefined;
+/** (several ask for it, one of them maybe only once its files are let go of: a person who chose to stay isn't asked again
+ *  till somebody else is in, or nobody any more) */
+const load = () => { const who = signedInHere(); if (tried === who) return; tried = who; location.reload(); };
 /** The page loaded again: at once, or as such a dialog closes (once, whoever asks for it meanwhile). Whether at once. */
 export function loadAgain(): boolean {
   const dlg = staying();
-  if (!dlg) location.reload();
-  else if (waits !== dlg) (waits = dlg).addEventListener("close", () => location.reload(), { once: true });
+  if (!dlg) load();
+  else if (waits !== dlg) (waits = dlg).addEventListener("close", load, { once: true });
   return !dlg;
 }
 

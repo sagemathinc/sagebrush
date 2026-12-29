@@ -14,6 +14,8 @@ import { checks, PASS, PLACE, rig } from "./my-files-rig.mjs";
 const { ok, done } = checks(), J = JSON.stringify, W = "window.__pageFiles.w", sleep = (ms) => new Promise((f) => setTimeout(f, ms));
 // (one moved between the list and its read: listed again)
 const textsOf = (names, body) => `(async () => { for (let i = 0; ; i++) try { const out = {}; for (const e of await ${W}.list("/", { recursive: true })) if (/${names}/.test(e.path)) { const c = (await ${W}.read(e.path)).content; out[e.path] = ${body}; } return out; } catch (e) { if (i > 20) throw e; } })()`;
+// (…by a sign-in begun in that tab, as a person's is: the page then asks who is in before it takes its chats)
+const BEGUN = `(sessionStorage.setItem("sb-sign-in-begun", String(Date.now())), localStorage.setItem("sb-sign-in-pressed", String(Date.now())), true)`;
 const TEXTS = textsOf("mine", "c instanceof Uint8Array ? new TextDecoder().decode(c) : JSON.stringify(c)");
 
 /** `second`: typed in another tab than the one that makes the move. `held`: that tab hears of the move so much later (ms), once
@@ -36,7 +38,7 @@ async function typing(latency, code = false, second = false, held = 0) {
     for (let i = 0; i < 12; i++) await a.ev(`${W}.putFile("/f${i}.txt", new TextEncoder().encode("f${i}")).then(() => true)`);
     await a.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
     // the account comes in
-    r.origins[0].session(cookie);
+    r.origins[0].session(cookie); await a.ev(BEGUN);
     if (second) { await go(); a = await r.devices[0].tab(); await a.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {}); }
     if (held) { await a.send("Page.enable", {}); await a.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const B = BroadcastChannel; window.BroadcastChannel = class extends B { constructor(n) { super(n); if (n === "sb-pane-files") Object.defineProperty(this, "onmessage", { set(f) { this.addEventListener("message", (e) => setTimeout(() => f.call(this, e), ${held})); } }); } }; }` }); }
     for (const t of new Set([one, a])) { await t.send("Network.enable", {}); await t.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
@@ -100,7 +102,7 @@ async function sameName(latency, read) {
     await a.ev(`${W}.putFile("/mine.py", new TextEncoder().encode(${J(MINE)})).then(() => true)`);
     for (let i = 0; i < 12; i++) await a.ev(`${W}.putFile("/f${i}.txt", new TextEncoder().encode("f${i}")).then(() => true)`);
     await a.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
-    r.origins[0].session(cookie);
+    r.origins[0].session(cookie); await a.ev(BEGUN);
     const tabs = [a];
     if (read) { await go(a); tabs.push(await r.devices[0].tab()); }
     for (const t of tabs) { await t.send("Network.enable", {}); await t.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
@@ -155,7 +157,7 @@ async function sameNameOpened(name, latency, home = false, tries = 0) {
     for (const p in mine) await put(a, p, mine[p]);
     for (let i = 0; i < 12; i++) await put(a, `/f${i}.txt`, `f${i}`);
     await a.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
-    r.origins[0].session(cookie);
+    r.origins[0].session(cookie); await a.ev(BEGUN);
     const t = md && !home ? a : (await go(a), await r.devices[0].tab()), first = Object.keys(mine)[0];
     for (const x of new Set([a, t])) { await x.send("Network.enable", {}); await x.send("Network.emulateNetworkConditions", { offline: false, latency, downloadThroughput: -1, uploadThroughput: -1 }); }
     await Promise.all([...new Set([a, t])].map(async (x) => { await go(x); await open(x, first); }));
