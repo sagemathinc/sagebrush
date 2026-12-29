@@ -39,7 +39,7 @@ await rig("agents-history", async (K) => {
   ok(await until(() => /Relay tests/.test(kept()), 8000), "it's on the hosts at once, for the other browsers", kept());
   const n = H1.global.all().length; await P.ev(`(() => { const f = Date.now; Date.now = () => f() + 61_000; return true; })()`); await sleep(2500);
   ok(H1.global.all().length === n, "…and nothing is written again while nothing new was opened", [n, H1.global.all().length]);
-  await go(passed); await sleep(6500); await K.open(); await K.press("#side-marks"); await tab("history");
+  await go(passed); await sleep(9000); await K.open(); await K.press("#side-marks"); await tab("history");
   ok(await all(/^Passed by/m, 8000) && await all(/Partial sums/), "one opened just before the page is loaded again is there after", await list());
   await K.press("#marks-page .k-e .k-del"); await seen(`!${LIST}.some((x) => /Passed by/.test(x))`);
 

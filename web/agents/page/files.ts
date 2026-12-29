@@ -15,7 +15,7 @@ import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
-import { FILES, homeRenamed, paneOf, saveHome } from "./home";
+import { FILES, fileBehind, homeRenamed, paneOf, saveHome } from "./home";
 import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, shownHost, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
 import { noted } from "../moves";
@@ -883,7 +883,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       return [{ label: driveKept(id) ? "Saved in Cloud…" : "Save in Cloud…", run: () => openDriveDialog(rec, kind === "folder" ? a.path : undefined) }];
     },
     // (the file shown beside the chat: its row highlighted)
-    shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
+    shown: () => fileOf(fileBehind() ? undefined : paneOf().artifacts.find((x) => x.id === openArtifact)),
     // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
     //  notebook's ("View in 3D", its last edits here saved first); This browser's files, the ones the 3D view reads)
     ...(space3dHere() ? {

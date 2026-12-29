@@ -70,8 +70,8 @@ export function openImport(o: {
     const b = read(chat);
     if (!b || (b.name === undefined && !b.files)) return;
     unstage(chat, b.files ?? []);
-    // (one the person has given it since stays)
-    const { name: want, files: _, ...rest } = b, free = !o.messages.handleOf(chat), r = want === undefined || !free ? { ok: true as const } : attempt(() => o.messages.setAgent(chat, { handle: want }));
+    // (one the person has given it since stays; one this host made of its title, as it came up, doesn't)
+    const { name: want, files: _, ...rest } = b, free = !o.messages.handleOf(chat) || o.messages.isAuto(chat), r = want === undefined || !free ? { ok: true as const } : attempt(() => o.messages.setAgent(chat, { handle: want }));
     if (!r.ok) o.log(`[import] ${chat}: not @${want}: ${r.why}`);
     try { write(chat, rest); } catch (e) { o.log(`[import] ${chat}: ${(e as Error).message}`); }
     return r.ok ? undefined : r.why;

@@ -217,7 +217,7 @@ print(E.rank_bounds(), E.descent_assumptions())
   // Selmer ranks: Sha(571a1)[2] = (Z/2)^2; 234446a1 has rank 4.
   assert.deepEqual(out.trim().split("\n"), [
     "11a1 0 (0, 0)", "37a1 1 (1, 1)", "389a1 2 (2, 2)", "5077a1 3 (3, 3)", "571a1 2 (0, 2)", "4",
-    "(0, 2) []",
+    "(1, 2) ['GRH']",
   ]);
 });
 
@@ -236,11 +236,11 @@ for lab, model in [('11a1', '11a1'), ('37a1', '37a1'), ('389a1', '389a1'),
         print(E.rank(**opts), len(G), round(float(E.regulator_of_points(G)), 10) if G else 1)
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "11a1 quartic [] 0", "0 0 1", "0 0 1",
-    "37a1 quartic [] 1", "1 1 0.0511114082", "1 1 0.0511114082",
-    "389a1 quartic [] 2", "2 2 0.1524601779", "2 2 0.1524601779",
-    "5077a1 quartic [] 3", "3 3 0.4171435588", "3 3 0.4171435588",
-    "8255g2 cubic [] 2", "2 2 0.1828870257", "2 2 0.1828870257",
+    "11a1 quartic ['GRH'] 0", "0 0 1", "0 0 1",
+    "37a1 quartic ['GRH'] 1", "1 1 0.0511114082", "1 1 0.0511114082",
+    "389a1 quartic ['GRH'] 2", "2 2 0.1524601779", "2 2 0.1524601779",
+    "5077a1 quartic ['GRH'] 3", "3 3 0.4171435588", "3 3 0.4171435588",
+    "8255g2 cubic ['GRH'] 2", "2 2 0.1828870257", "2 2 0.1828870257",
   ]);
 });
 
@@ -277,7 +277,7 @@ for reason in ["floating point", "h R is near its estimate (uncertified stopping
     if "estimate" in reason:
         E._general_two_descent(algorithm="cubic")
     print(E.rank_bounds(), E.rank(proof=False), len(E.gens(proof=False)))
-    a = E.descent_assumptions()
+    a = [x for x in E.descent_assumptions() if x != "GRH"]
     print(len(a) == 1 and reason in a[0], refused(E.selmer_rank), refused(E.two_descent))
     for f in (E.rank, E.gens):
         print(refused(f), refused(f, proof=True))
