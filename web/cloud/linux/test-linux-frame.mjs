@@ -211,6 +211,7 @@ const held = (what, has) => new Proxy(has, { get(t, k) {
 } });
 export async function createKernel(opts) {
   F.kernels = (F.kernels ?? 0) + 1;
+  const nth = F.kernels;
   // (a start the test holds back until it says)
   if (globalThis.__holdKernel) await globalThis.__holdKernel;
   F.opts = JSON.parse(JSON.stringify(opts));
@@ -261,7 +262,7 @@ export async function createKernel(opts) {
       return { exitCode: 0, stdout: "", stderr: "" };
     },
     async spawn(cmd, args, o) {
-      F.spawns.push({ cmd, args, pty: o?.pty });
+      F.spawns.push({ cmd, args, pty: o?.pty, kernel: nth, ended: !!F.stopped });
       const idx = F.spawns.length - 1;
       // (a Claude Code start the test holds back until it says)
       if (cmd.endsWith("/.local/bin/claude")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeClaude(args, idx); }
@@ -926,9 +927,55 @@ try {
     ok(await p.live() && (await p.logins()).length === 1, "  ...stopped and sent again while it was written: one card, with its link");
     p = await held("globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })");
     await turn(867, "s1", "", "hello"); await until(() => p.js("__fake?.stops === 1"));
-    await turn(868, "s2", "", "hello", "codex"); await sleep(200);
+    await turn(868, "s2", "", "hello", "codex"); await sleep(500);
+    const ran = () => p.js(`JSON.stringify(__fake.spawns.filter((s) => String(s.args[1]).includes("app-server")).map((s) => [s.kernel, s.ended]))`), early = await ran();
     await p.js("(__stopped(), true)");
-    ok(await until(() => finished(868, "completed")) && await p.live() && await p.js("__fake.kernels === 2 && __fake.stops === 1"), "another chat's turn begun while Linux ends for the restart: it waits for the new one, and runs there", await p.js("[__fake.stops, __fake.kernels]"));
+    ok(await until(() => finished(868, "completed")) && await p.live() && await p.js("__fake.kernels === 2 && __fake.stops === 1") && early === "[]" && await ran() === "[[2,true]]", "another chat's turn begun while Linux ends for the restart: nothing of it runs before the old one has ended, and then in the new one", [early, await ran()]);
+    p = await held(HOLD);
+    await turn(870, "s1", "", "hello"); await syncing(); await turn(871, "s2", "", "hello"); await p.js("(__synced(), true)");
+    ok(await p.live() && await p.js("__fake.kernels === 2 && __fake.stops === 1") && (await p.logins()).length === 1, "a second chat of the same agent begun while the disk is written: it waits for the same sign-in, so Linux is made light still, once");
+    await p.paste(code((await p.logins())[0]));
+    ok(await until(() => finished(870, "completed")) && await until(() => finished(871, "completed")) && await p.js("__fake.kernels === 2"), "  ...signed in: both turns run");
+    // (Stop, and the page loaded again before the disk is written)
+    p = await held(HOLD);
+    await turn(872, "s1", "", "hello"); await syncing();
+    const before = await ev("__h.log.length");
+    await ev("(__h.port.postMessage({ interrupt: { turn: 872 } }), true)"); await until(() => finished(872, "interrupted")); await sleep(50);
+    ok(await p.js(`sessionStorage.getItem("lf-signing-in") === null`) && await ev(`__h.log.slice(${before}).some((m) => m.status?.short === "Claude Code: not signed in") && __h.log.filter((m) => m.show).at(-1).show.on === false`), "stopped while the disk is still being written: the mark is gone at once, and the page is told");
+    // (all of Linux taken out as it ends for the restart)
+    p = await held("globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })");
+    await turn(873, "s1", "", "hello"); await until(() => p.js("__fake?.stops === 1"));
+    await ev("(__h.port.postMessage({ forget: { id: 8730, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
+    const out = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8730)?.forgot.ok")); await sleep(500);
+    ok(out === true && await p.js("__fake.kernels === 1") && await p.js(`(async () => { try { let n = 0; for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) n++; return n; } catch { return 0; } })()`) === 0, "all of Linux taken out while it ends for the restart: none is started after it, and no new disk is made", [out, await p.js("__fake.kernels")]);
+
+    const noDisk = () => p.js(`(async () => { try { let n = 0; for await (const _ of (await (await navigator.storage.getDirectory()).getDirectoryHandle("kwdisk")).keys()) n++; return n; } catch { return 0; } })()`).then((n) => n === 0);
+    p = await held("globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })");
+    await turn(880, "s1", "", "hello"); await until(() => p.js("__fake?.stops === 1"));
+    await turn(881, "s2", "", "hello", "codex"); await ev("(__h.port.postMessage({ terminal: {} }), true)"); await sleep(200);
+    await ev("(__h.port.postMessage({ forget: { id: 8810, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
+    ok(await until(() => ev("__h.log.find((m) => m.forgot?.id === 8810)?.forgot.ok")) && (await sleep(500), true) && await p.js("__fake.kernels === 1") && await noDisk() && await finished(881, "error"), "  ...nor for another chat's turn or the terminal that waited for the new one", await p.js("__fake.kernels"));
+    p = await held("");
+    await turn(885, "s1", "", "hello"); await until(() => p.js("__fake?.kernels === 2")); await p.live();
+    await ev("(__h.port.postMessage({ hold: { on: true } }), __h.port.postMessage({ terminal: {} }), true)"); await sleep(100);
+    await ev("(__h.port.postMessage({ forget: { id: 8850, what: 'disk' } }), true)");
+    const all = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8850)?.forgot.ok"));
+    await ev("(__h.port.postMessage({ hold: { on: false } }), true)"); await sleep(700);
+    ok(all && await p.js("__fake.kernels === 2") && await noDisk(), "  ...nor for a terminal asked for before that, whose check of the account ends after it", await p.js("__fake.kernels"));
+    p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__newClaude = true; globalThis.__holdStop = new Promise((r) => { globalThis.__stopped = r; })`);
+    await ev("(__h.port.postMessage({ terminal: {} }), true)"); await until(() => p.js("__fake?.stops === 1"));
+    await ev("(__h.port.postMessage({ forget: { id: 8820, what: 'disk' } }), true)"); await sleep(300); await p.js("(__stopped(), true)");
+    const went = await until(() => ev("__h.log.find((m) => m.forgot?.id === 8820)?.forgot.ok")) && await p.js(`sessionStorage.getItem("lf-signing-in") === null`);
+    await ev("(__h.port.postMessage({ terminal: {} }), true)"); await until(() => p.js("__fake.kernels === 2")); await sleep(500);
+    ok(went && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`) && !(await p.logins()).length, "  ...with a sign-in that had opened by itself: its mark goes too, and the terminal opened after that has no sign-in", await p.js(`sessionStorage.getItem("lf-signing-in")`));
+    // (another agent that can't be installed says so, and brings no stopped sign-in back)
+    p = await held(`${HOLD}; globalThis.__fresh = true; { const f0 = fetch; globalThis.fetch = (u, ...r) => (/codex/i.test(String(u?.url ?? u)) ? Promise.resolve(new Response("", { status: 404 })) : f0(u, ...r)); }`);
+    await turn(883, "s1", "", "hello"); await syncing();
+    await ev("(__h.port.postMessage({ interrupt: { turn: 883 } }), true)"); await until(() => finished(883, "interrupted"));
+    const since = await ev("__h.log.length");
+    await turn(884, "s2", "", "hello", "codex");
+    ok(await until(() => finished(884, "error")) && (await sleep(200), true) && await p.js(`sessionStorage.getItem("lf-signing-in") === null`) && !(await ev(`__h.log.slice(${since}).some((m) => m.status?.short === "Claude Code: sign in" || m.show?.on)`)), "a sign-in stopped while the disk is written, and Codex can't be installed: the sign-in isn't asked for again", await ev(`JSON.stringify(__h.log.slice(${since}).filter((m) => m.status || m.show))`));
+    await p.js("(__synced(), true)");
 
     // (its code typed by hand; and what the field's tap finds in the clipboard)
     p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__clip = "my secret note"; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { readText: async () => __clip } })`);
@@ -952,6 +999,15 @@ try {
     p = await phone(`sessionStorage.setItem("lf-signing-in", "claude 1"); globalThis.__signedOut = []`);
     await ev("(__h.port.postMessage({ terminal: {} }), true)");
     ok(await until(() => ev(`__h.log.some((m) => /^Claude Code .* · signed in$/.test(m.status?.short ?? ""))`)) && await p.js(`!${p.C} && sessionStorage.getItem("lf-signing-in") === null`), "the page loaded again with the sign-in on the disk already: said, and the mark is gone");
+    // (its own mark goes last: until then a page loaded again finds the sign-in on the disk)
+    p = await phone(`sessionStorage.removeItem("lf-signing-in"); globalThis.__order = []; const rm = Storage.prototype.removeItem; Storage.prototype.removeItem = function (k) { if (k === "lf-signing-in") __order.push(k); return rm.call(this, k); }; const pm = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function (m, ...r) { if (/ · signed in$/.test(m?.status?.short ?? "")) __order.push("said"); return pm.call(this, m, ...r); }`);
+    await turn(874, "s1", "", "hello"); await p.live(); await p.js("(__order.length = 0, true)");
+    await p.paste(code((await p.logins())[0])); await until(() => finished(874, "completed"));
+    ok(await p.js("__order.join()") === "said,lf-signing-in", "signed in: the page is told before the frame's own mark goes", await p.js("__order.join()"));
+    // (a page that took a sign-in for open, and none is)
+    p = await phone(`sessionStorage.removeItem("lf-signing-in")`);
+    await ev("(__h.port.postMessage({ look: { light: true, colors: { background: '#ffffff', foreground: '#111111', cursor: '#111111', selectionBackground: '#cccccc' } } }), __h.port.postMessage({ terminal: {} }), true)");
+    ok(await until(() => ev("__h.log.filter((m) => m.show).at(-1)?.show.on === false")) && !(await p.logins()).length, "the terminal asked for with no sign-in to go on with: said to the page", await ev("JSON.stringify(__h.log.slice(-4))"));
     await p.js(`(sessionStorage.removeItem("lf-signing-in"), true)`);
   }
 

@@ -17,7 +17,7 @@ for (const s of ["claude", "codex"]) chmodSync(join(STUBS, s), 0o755);
 process.env.STUB_REQUESTS = join(home, "requests.log");
 process.env.STUB_LOG = join(home, "stub.log");
 mkdirSync(join(home, "work"), { recursive: true });
-const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** how often an agent was given a text with these words */
 const given = (words) => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => (x.turnStart ?? x.turnSteer)?.text ?? [])].filter((t) => t.includes(words)).length;
 const open = (dir, more = {}) => new Chats({

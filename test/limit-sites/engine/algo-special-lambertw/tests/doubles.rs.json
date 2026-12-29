@@ -1,0 +1,17 @@
+{
+ "engine/algo-special-lambertw/tests/doubles.rs :: both_sides_of_the_cuts :: for k in either(&[i64::MIN, -1, 0, 1, 2], &[i64::MIN, -1_000_000_000, -3, -2, -1, 0, 1, 2, 3, 1_000_000_000, i64::MAX]) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-lambertw/tests/doubles.rs :: extremes :: for k in either(&[i64::MIN, -1, 0, i64::MAX], &[i64::MIN, i64::MIN + 1, -1, 0, 1, i64::MAX]) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-special-lambertw/tests/doubles.rs :: extremes :: let huge = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, precisions at which the search for more digits ends, thresholds in the mathematics, and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

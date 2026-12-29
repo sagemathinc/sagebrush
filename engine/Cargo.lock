@@ -769,6 +769,54 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "sagebrush-algos-airy"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-airy-airy",
+ "sagebrush-algos-airy-fresnel",
+]
+
+[[package]]
+name = "sagebrush-algos-airy-airy"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-algos-airy-airy-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-airy-airy-check"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-airy-fresnel"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-algos-airy-fresnel-check",
+ "sagebrush-algos-special-faddeeva",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-airy-fresnel-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-faddeeva",
+ "sagebrush-ball",
+]
+
+[[package]]
 name = "sagebrush-algos-approx"
 version = "0.1.0"
 dependencies = [
@@ -813,6 +861,27 @@ name = "sagebrush-algos-bessel"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-bessel-bessel-deriv-zeros",
+ "sagebrush-algos-bessel-bessel-int",
+]
+
+[[package]]
+name = "sagebrush-algos-bessel-bessel-deriv-zeros"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-bessel-bessel-int",
+]
+
+[[package]]
+name = "sagebrush-algos-bessel-bessel-int"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-bessel-bessel-int-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-bessel-bessel-int",
+ "sagebrush-ball",
 ]
 
 [[package]]
@@ -954,6 +1023,31 @@ name = "sagebrush-algos-cylinder"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-cylinder-bessel-complex",
+ "sagebrush-algos-cylinder-kelvin-struve",
+]
+
+[[package]]
+name = "sagebrush-algos-cylinder-bessel-complex"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-bessel-bessel-int",
+]
+
+[[package]]
+name = "sagebrush-algos-cylinder-bessel-complex-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-cylinder-bessel-complex",
+ "sagebrush-ball",
+]
+
+[[package]]
+name = "sagebrush-algos-cylinder-kelvin-struve"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-cylinder-bessel-complex",
+ "sagebrush-ball",
 ]
 
 [[package]]
@@ -1279,6 +1373,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-mathieu"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-mathieu-mathieu",
+ "sagebrush-algos-mathieu-wright",
+]
+
+[[package]]
+name = "sagebrush-algos-mathieu-mathieu"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-mathieu-wright"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-mathieu-wright-check",
+ "sagebrush-algos-special-lambertw",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-mathieu-wright-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
+]
+
+[[package]]
 name = "sagebrush-algos-mesh"
 version = "0.1.0"
 dependencies = [
@@ -1468,6 +1592,31 @@ name = "sagebrush-algos-panel"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-parabolic"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-parabolic-parabolic-cylinder",
+]
+
+[[package]]
+name = "sagebrush-algos-parabolic-parabolic-cylinder"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-parabolic-parabolic-cylinder-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-parabolic-parabolic-cylinder-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1734,6 +1883,7 @@ dependencies = [
  "sagebrush-algos-scattered-rbf",
  "sagebrush-algos-scattered-scattered",
  "sagebrush-algos-scattered-sphere-lebedev",
+ "sagebrush-algos-scattered-spherical-harmonics",
 ]
 
 [[package]]
@@ -1749,6 +1899,10 @@ version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-scattered-sphere-lebedev"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-scattered-spherical-harmonics"
 version = "0.1.0"
 
 [[package]]
@@ -1819,7 +1973,44 @@ name = "sagebrush-algos-special"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-special-faddeeva",
+ "sagebrush-algos-special-lambertw",
  "sagebrush-algos-special-tails",
+]
+
+[[package]]
+name = "sagebrush-algos-special-faddeeva"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-algos-special-faddeeva-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-special-faddeeva-check"
+version = "0.1.0"
+dependencies = [
+ "num-traits",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-special-lambertw"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-special-lambertw-check",
+ "sagebrush-ball",
+ "sagebrush-bigint",
+]
+
+[[package]]
+name = "sagebrush-algos-special-lambertw-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1995,6 +2186,23 @@ name = "sagebrush-algos-zeta"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-zeta-misc-elementary",
+]
+
+[[package]]
+name = "sagebrush-algos-zeta-misc-elementary"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-zeta-misc-elementary-check",
+ "sagebrush-glibm",
+ "sagebrush-interrupt",
+]
+
+[[package]]
+name = "sagebrush-algos-zeta-misc-elementary-check"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-ball",
 ]
 
 [[package]]

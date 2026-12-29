@@ -93,7 +93,26 @@ await frozenHost(async ({ ok, sleep, origin, H, held, thaw, send, ev, until, see
     slow = true; thaw(); await connected(); await sleep(2500); slow = false;
     ok("HZ-old-stays", !once("to an older one") && await ev(inDoubt("to an older one")), "an older host, connected again: nothing is sent again by itself, and the message stays in doubt", { said: said(A), row: await ev(`${row("to an older one")}?.innerText`) });
     ok("HZ-old-send", await ev(`[...${row("to an older one")}.querySelectorAll("button")].some((b) => b.textContent === "Send again")`), "…with Send again beside it, though the list of chats came last", await ev(`${row("to an older one")}?.innerText`));
-    await press("to an older one", "Send again");
+    // (its answer doesn't come: a second press would do nothing meanwhile)
+    const offered = `[...(${row("to an older one")}?.querySelectorAll(".att-actions button") ?? [])].map((b) => b.textContent).join()`;
+    line.frozen = true;
+    const key = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: " ", code: "Space", windowsVirtualKeyCode: 32, ...(type === "keyDown" ? { text: " " } : {}) }); };
+    await ev(`([...${row("to an older one")}.querySelectorAll("button")][0].focus(), true)`);
+    await key();
+    ok("HZ-again-going", await seen(`${offered} === "Sending again…,Take back"`, 3000), "…pressed: it says that it's being sent again", await ev(`${row("to an older one")}?.innerText`));
+    const at = await ev(`document.activeElement?.textContent`);
+    await key(); await sleep(300);
+    ok("HZ-again-twice", at === "Sending again…" && await ev(inDoubt("to an older one")) && !/to an older one/.test(await ev(inBox)), "…and a second press of the key doesn't take it back", { at, box: await ev(inBox) });
+    await until(`!document.querySelector("#threads .thost .conn.on")`, 20000);
+    held.splice(0);
+    await until(`${offered} === "Take back"`, 30000);
+    const gone = await ev(`document.activeElement?.className`);
+    await key(); await sleep(300);
+    ok("HZ-again-away", gone === "att-actions" && await ev(inDoubt("to an older one")) && !/to an older one/.test(await ev(inBox)), "…its computer away, and Send again with it: the focus waits on that message, and the key takes nothing back", { gone, box: await ev(inBox) });
+    thaw(); await connected();
+    ok("HZ-again-offered", await seen(`${offered} === "Send again,Take back"`, 20000) && !once("to an older one"), "…that try got no answer either: Send again is offered again", { row: await ev(`${row("to an older one")}?.innerText`), said: said(A) });
+    ok("HZ-again-focus", await seen(`document.activeElement?.textContent === "Send again"`, 3000), "…and has the focus", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+    await key();
     const t0 = Date.now(); while (!once("to an older one") && Date.now() - t0 < 10000) await sleep(100);
     await settled();
     ok("HZ-old-again", once("to an older one") === 1 && !(await ev(inDoubt("to an older one"))), "…it goes when the person says so, once", said(A));
