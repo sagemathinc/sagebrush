@@ -109,7 +109,7 @@ export function boardRunWorker(data: { dir: string; importable?: boolean; confin
     captureStreams: true,
     limit: { item: ITEM_OUTPUT_MAX, run: RUN_OUTPUT_MAX, displays: ITEM_DISPLAYS_MAX },
     limits: workerData?.sagebrushLimits ?? null,
-    init: (R: any) => { R.importModule("os").chdir(data.dir); if (data.importable === true) R.importModule("sys").path.push(data.dir); },
+    init: (R: any) => { R.importModule("os").chdir(data.dir); if (data.importable === true) R.importModule("sys").path.push((R.loader.folder = data.dir)); },
   });
   port.on("message", (m: any) => session.handle(m));
   const { R } = require("./compile");

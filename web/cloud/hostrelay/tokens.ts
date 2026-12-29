@@ -22,9 +22,12 @@ export async function tokenHash(token: string): Promise<string> {
  *  its own, in the reviewed config, so no value of either list lets everyone in. */
 export function accountAllowed(env: HostRelayEnv, account: string): boolean {
   if (env.HOST_RELAY_SELF) return relaySelf(env, account);
-  const list = `${env.HOST_RELAY_ACCOUNTS ?? ""},${env.HOST_RELAY_ACCOUNTS_PRIVATE ?? ""}`.split(",").map((s) => s.trim()).filter(Boolean);
-  return env.HOST_RELAY_ADMIT === "all" || list.includes(account);
+  return env.HOST_RELAY_ADMIT === "all" || listed(env).includes(account);
 }
+const listed = (env: HostRelayEnv) => `${env.HOST_RELAY_ACCOUNTS ?? ""},${env.HOST_RELAY_ACCOUNTS_PRIVATE ?? ""}`.split(",").map((s) => s.trim()).filter(Boolean);
+/** Whether the accounts it lets in are those somebody listed: not where nobody is (it's off), nor on a self-hosted site,
+ *  whose own server decides. */
+export const byInvitation = (env: HostRelayEnv): boolean => !env.HOST_RELAY_SELF && listed(env).length > 0;
 /** Does this site serve a relay of its own, that this account may use?  Only on a self-hosted site with its relay on: what
  *  GET /api/share/me tells the page (`relay: "self"`). */
 export function relaySelf(env: HostRelayEnv, account: string): boolean {

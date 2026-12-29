@@ -171,6 +171,8 @@ export async function install(w: Workspace, ns: string, it: FetchItem, bytes: Ui
       delete n.fetch;
       delete n.had;
       delete n.fetchFailed;
+      // (another device's bytes: who wrote them there isn't said, so they count as a person's)
+      delete n.code;
       st.put(n);
       // (the bytes now here are a change a version needs (stage A: exports are always hydrated): history's token, in
       // this transaction (web/history/tokens.ts; inert until history is turned on: one read), at the index's generation

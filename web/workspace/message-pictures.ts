@@ -9,6 +9,7 @@ import type { Token } from "marked";
 import { newLexer } from "../markdown-lexer";
 import { masked } from "../markdown-scan";
 import { ATTR, decodeEntities, TAG } from "../safe-markup";
+import { PICTURES_DATA_MAX, PICTURES_MAX } from "./message-picture-limits";
 import { IMAGE_NAME, imageType } from "./image-store";
 import { PICTURE_DATA_MAX, type ModelPicture } from "./model-picture";
 
@@ -17,9 +18,7 @@ export type Picture = { name: string; mimeType: "image/png" | "image/jpeg"; data
 /** A message's pictures: those read, and those that aren't sent, each with why (the end of a sentence). */
 export type MessagePictures = { pictures: Picture[]; left: { name: string; why: string }[] };
 
-// (the port's limits, the frame's the same: frame-client.js)
-export const PICTURES_MAX = 8;
-export const PICTURES_DATA_MAX = 8 << 20;
+export { PICTURES_DATA_MAX, PICTURES_MAX };
 /** An attachment's path: a chat's (notebook's, board's) folder and a name, neither hidden, with no control or invisible
  *  characters (it is said to the agent). */
 export const PICTURE_NAME = /^\/Attachments\/[A-Za-z0-9_-]{1,64}\/(?!\.)[^/\\\p{C}\p{Zl}\p{Zp}]{1,200}$/u;
@@ -31,13 +30,22 @@ const FILES_LOOKED = 100;
 
 /** The attachments `text` shows, in order, each once: read as the chat draws the message (markdown.ts, the same lexer), so
  *  an address is what Markdown or HTML makes of it. `sure`: it's shown as a picture, or named as one; else it's a file
- *  attached under another name, a picture if its bytes are. */
-export function attachmentsNamed(text: string): { name: string; sure: boolean }[] {
-  const out = new Map<string, boolean>();
+ *  attached under another name, a picture if its bytes are. `raw`: a picture's address as it's written, where that says
+ *  another file than it does as a link ("%20"): the composer writes a file's own name, so if there is one of that name, it's that. */
+export function attachmentsNamed(text: string): { name: string; sure: boolean; raw?: string }[] {
+  // (by what's written: "a%20b.png" and "a b.png" may be two files)
+  const out = new Map<string, { name: string; sure: boolean; raw?: string }>();
   if (!text.includes("/Attachments/")) return [];
-  const add = (address: string, sure = true) => { const name = address.replace(/^browser:/, ""); if (PICTURE_NAME.test(name)) out.set(name, sure || !!out.get(name)); };
+  const add = (address: string, sure = true, raw?: string) => { const name = address.replace(/^browser:/, ""), k = raw ?? name; if (PICTURE_NAME.test(name)) out.set(k, { name, sure: sure || !!out.get(k)?.sure, ...(raw ? { raw } : {}) }); };
   // (as a link has it: %20 for a space)
-  const link = (href: string) => { try { add(decodeURIComponent(decodeEntities(href).trim())); } catch {} };
+  const link = (href: string) => {
+    const written = decodeEntities(href).trim(), raw = written.replace(/^browser:/, "");
+    let as = written;
+    try { as = decodeURIComponent(written); } catch {} // ("95% CI.png": no link's code)
+    const name = as.replace(/^browser:/, ""), own = name !== raw && PICTURE_NAME.test(raw);
+    if (own && !PICTURE_NAME.test(name)) add(raw);
+    else add(as, true, own ? raw : undefined);
+  };
   const math = masked(text, { texParens: true }), written = (s: string) => (math ? math.written(s) : s);
   const read = (list: Token[]) => {
     let before = "";
@@ -52,7 +60,12 @@ export function attachmentsNamed(text: string): { name: string; sure: boolean }[
   };
   // (text nested too deep for the lexer: none of its pictures, as the chat draws none)
   try { read(newLexer({ gfm: true }).lex(math?.text ?? text)); } catch {}
-  return [...out].map(([name, sure]) => ({ name, sure }));
+  return [...out.values()];
+}
+/** The file an attachment is (its path), and what `read` gives of it. */
+export async function readNamed<T>(x: { name: string; raw?: string }, read: (path: string) => Promise<T>): Promise<{ name: string; got: T }> {
+  if (x.raw) try { return { name: x.raw, got: await read(x.raw) }; } catch {}
+  return { name: x.name, got: await read(x.name) };
 }
 /** The addresses of HTML's images, the first src of each. */
 const images = (html: string): string[] => [...html.matchAll(TAG)].flatMap((m) => {
@@ -67,15 +80,18 @@ export function messagePictures(text: string, read: (path: string) => Promise<Ui
   const all = attachmentsNamed(text);
   if (!all.length) return null;
   return (async () => {
-    const names: string[] = [], pictures: Picture[] = [], left: MessagePictures["left"] = [];
+    const names: { name: string; raw?: string }[] = [], pictures: Picture[] = [], left: MessagePictures["left"] = [];
     let looked = 0;
-    for (const { name, sure } of all) if (sure || (++looked <= FILES_LOOKED && (await read(name).then(imageType, () => null)))) names.push(name);
+    for (const x of all) if (x.sure || (++looked <= FILES_LOOKED && (await read(x.name).then(imageType, () => null)))) names.push(x);
     const take = names.slice(0, PICTURES_MAX), max = Math.min(PICTURE_DATA_MAX, Math.floor(PICTURES_DATA_MAX / take.length));
-    for (const name of take) {
-      const p = await read(name).then((u) => ready(u, { max }), () => ({ why: "it couldn't be read: is it still there?" })).catch(() => ({ why: "it couldn't be read" }));
+    for (const x of take) {
+      let name = x.raw ?? x.name;
+      const p = await readNamed(x, read).then((f) => { name = f.name; return ready(f.got, { max }); }, () => ({ why: "it couldn't be read: is it still there?" })).catch(() => ({ why: "it couldn't be read" }));
+      // (one file, written two ways)
+      if (pictures.some((x) => x.name === name)) continue;
       if ("why" in p) left.push({ name, why: p.why }); else pictures.push({ name, mimeType: p.mimeType, data: p.data });
     }
-    for (const name of names.slice(PICTURES_MAX)) left.push({ name, why: `a message brings at most ${PICTURES_MAX}` });
+    for (const x of names.slice(PICTURES_MAX)) left.push({ name: x.raw ?? x.name, why: `a message brings at most ${PICTURES_MAX}` });
     return { pictures, left };
   })();
 }
