@@ -115,6 +115,7 @@ function apply() {
   s.setProperty("--sb-side-w", `${shown.side}px`);
   s.setProperty("--sb-pane-w", `${shown.pane}px`);
   document.body.classList.toggle("side-collapsed", shown.collapsed);
+  document.body.classList.toggle("side-narrow", shown.side < 260);
   setAria(sepSide, shown.side, SIDE.min, shown.sideMax);
   setAria(sepPane, shown.pane, PANE_MIN, shown.paneMax);
 }

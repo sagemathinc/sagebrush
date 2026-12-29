@@ -77,10 +77,12 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
   // ---- the account's, those its menu has now
   for (const [re, name, also] of [[/^Account/, "Account", "email address id name profile"], [/^Sync and storage/, "Sync and storage", "cloud space quota files offline"], [/^Browsers and recovery/, "Browsers and recovery", "recovery code devices encryption keys password lost"], [/^Sign out everywhere/, "Sign out everywhere", "log logout devices sessions security"], [/^Sign out$/, "Sign out", "log logout leave"], [/^Delete account/, "Delete account", "remove close erase"]] as const)
     if ((name !== "Browsers and recovery" || recovery) && lines().some((x) => re.test(x.textContent ?? ""))) l.push({ name, where: "Your account's menu", also, go: () => accountAt(re, side) });
-  if (hostAgents) l.push({ name: "Add a host", where: "Your hosts", also: "computer machine pair connect install another new laptop server", go: addHost });
+  if (hostAgents) l.push({ name: "Connect a computer", where: "Your hosts", also: "add a host machine pair connect install another new laptop server", go: addHost });
   for (const [sel, name, also] of [["#usage-btn", "Usage and cost", "money spent tokens limits subscription price bill"], ["#side-memory", "Memory", "notes remember forget what agents know"], ["#activity-btn", "Activity", "running now watches sensors schedules jobs terminals approve"]] as const) {
     const b = document.querySelector(sel);
     if (b instanceof HTMLElement && !b.hidden) l.push({ name, where: "The sidebar", also, go: () => b.click() });
   }
+  const help = document.getElementById("side-help");
+  if (help) l.push({ name: "Help", where: "The sidebar", also: "docs documentation manual", go: () => { side(); if (help.checkVisibility()) help.focus(); else help.click(); } });
   return l;
 }

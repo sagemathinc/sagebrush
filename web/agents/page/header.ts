@@ -82,6 +82,8 @@ export function renderHeader() {
   // (a chat on one of the person's hosts: its agent there, and how the host is reached)
   const on = hostAgents?.label(current().id);
   sayPlace(on ? current().id : "", on?.state ?? "", on?.host ?? "");
+  // (its host is offline: said above the message box as long as it is, not only as something is sent)
+  { const p = $("#host-off"), words = on?.away ? `Not connected: ${on.away}.` : ""; if (p.textContent !== words) p.textContent = words; p.hidden = !words; }
   if (on) who.title = `${on.agent}${on.lacks ? ` · ${on.lacks}` : on.model ? ` · ${on.model}` : ""} on ${on.host}${on.state === "on" ? "" : on.state === "wait" ? ": connecting…" : ": not connected"}`;
   // (as the page starts: nothing said of an agent until it's known, page/first-paint.ts)
   const waits = headerWaits(!!on || !!live() || otherTabLive || !!linuxOf(current().id) || !!pageAgent?.label(current().id), connBar?.kind === "restoring");
@@ -90,8 +92,9 @@ export function renderHeader() {
     // (as it is)
   } else if (on) {
     // (connecting: its dot says so, and its tooltip; the words that would go again in a moment push nothing aside)
+    // (one that can't answer yet has no green dot, though its host is there)
     const warning = on.state !== "on" && on.words !== "connecting…";
-    whoText(who, on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), warning ? `on ${on.host}: ${on.words}` : `on ${on.host}`, on.lacks ? "" : on.rest, on.late, warning);
+    whoText(who, on.lacks && on.state === "on" ? "" : on.state, (on.lacks ? [on.agent, on.lacks] : [on.agent, on.model, on.effort]).filter(Boolean).join(" · "), warning ? `on ${on.host}: ${on.words}` : `on ${on.host}`, on.lacks ? "" : on.rest, on.late, warning);
     if (!uiNext()) holdWidth(who, `${on.host}\n${on.agent}`, on.lacks || on.model, on.lacks ? "" : on.rest);
   } else if (live()) {
     whoText(who, "on", agentName(), "on your computer");
@@ -138,7 +141,7 @@ export function renderHeader() {
     : inert(current())
     ? `Claude isn't connected to this page. ${keptWhere()}`
     : uiNext() && hostsOffered()
-    ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Add a host to use your own Claude Code or Codex."} ${keptWhere()}`
+    ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Connect a computer to use your own Claude Code or Codex."} ${keptWhere()}`
     : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
   // (an empty chat has these words itself, page/no-agent.ts)
   if (!waits && (goneHere(current()) || (noAgent(current()) && current().entries.length)) && linuxInvitation()) $("#who-info").append(linuxWords("p"));

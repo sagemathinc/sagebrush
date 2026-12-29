@@ -21,7 +21,7 @@ import { renderArtifacts, uncoverChat } from "./pane";
 import { missing } from "./missing";
 import { keepPlace } from "./read-place";
 import { state } from "./session";
-import { sayTitle } from "./sidebar";
+import { renderSidebar, sayTitle } from "./sidebar";
 import { hostAgents, openArtifact } from "./state";
 import { uiNext } from "./ui-flag";
 
@@ -127,6 +127,8 @@ function hide(say = true) {
   document.body.classList.remove("marks-on");
   drawRow();
   if (say) syncPlaceUrl();
+  // (the chat behind them is seen again)
+  setTimeout(renderSidebar);
 }
 let under: string | null = null;
 marksPlace.hide = hide;
