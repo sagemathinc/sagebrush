@@ -217,6 +217,7 @@ def session(ns, keep=False):
     the first time it's used, with its domain (lib/_sage_names.py); elsewhere,
     all of them now.  With keep, a name that ns has already stays what it is:
     in a notebook, the variables of the Python cells before the first Sage one.
+    (Not the names of Magma's library, which a Magma cell binds itself: nobody's variables.)
 
     EXAMPLES::
 
@@ -229,8 +230,13 @@ def session(ns, keep=False):
         sage: session(ns, keep=True)
         sage: ns["x"], ns["QQ"]
         (3, Rational Field)
+        sage: import _magma; ns = {"GF": _magma.GF, "RealField": 5}
+        sage: session(ns, keep=True)
+        sage: ns["RealField"], "GF" in ns and ns["GF"] is _magma.GF
+        (5, False)
     """
     import builtins
+    import sys
     import sage_all
     # (the index, which a first use reads: loaded with the session, not fetched then)
     import _sage_names  # noqa: F401
@@ -239,9 +245,12 @@ def session(ns, keep=False):
     sage_all._load_symbolic()
     names = tuple(sage_all.__all__)
     loaded = sage_all.__dict__
+    magma = getattr(sys.modules.get("_magma"), "__dict__", {})
     for name in names:
         if keep and name in ns:
-            continue
+            if name not in magma or ns[name] is not magma[name]:
+                continue
+            del ns[name]
         if hook is None:
             ns[name] = getattr(sage_all, name)
         elif name in loaded:

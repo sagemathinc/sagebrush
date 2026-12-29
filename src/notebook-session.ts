@@ -534,8 +534,9 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   const loaded = new Set<string>();
   let loads = 0;
   const LOAD: Record<string, [string, "main" | "host"]> = {
-    // (keep: a variable that an earlier Python cell set stays the person's, x = 3 or n = 7)
-    sage: ["import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals(), keep=True); del _sage_lazy_\n", "main"],
+    // (keep: a variable that an earlier cell set stays the person's, x = 3 or n = 7; from the host's namespace, where a
+    // person's own `globals` or `_sage_lazy_` is not in the way)
+    sage: ["import _sage_lazy, __main__\n_sage_lazy.session(__main__.__dict__, keep=True)\n", "host"],
     magma: ["import _magma\n", "host"],
     matlab: ["import _matlab\n", "host"],
     r: ["import _rill\n", "host"],
