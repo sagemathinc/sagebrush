@@ -83,6 +83,6 @@ export function allSettings(here: Setting[], { hosts, hostAgents, hostPanel, men
     if (b instanceof HTMLElement && !b.hidden) l.push({ name, where: "The sidebar", also, go: () => b.click() });
   }
   const help = document.getElementById("side-help");
-  if (help) l.push({ name: "Help", where: "The sidebar", also: "docs documentation manual", go: () => { side(); help.focus(); } });
+  if (help) l.push({ name: "Help", where: "The sidebar", also: "docs documentation manual", go: () => { side(); if (help.checkVisibility()) help.focus(); else help.click(); } });
   return l;
 }

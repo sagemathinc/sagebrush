@@ -159,6 +159,13 @@ try {
   const opened = await seen('!!document.querySelector("dialog.use-dlg[open]")', 1500);
   ok("HM-first-opens", opened && (await chosen()) === "bypassPermissions", "its own button opens the same choices as +");
   if (opened) await shut();
+  // (closed, the keyboard is on that button again; but not taken from the message box pressed in the same moment)
+  const on = () => ev(`(document.activeElement?.closest("#editor") ? "box" : document.activeElement?.className)`);
+  await sleep(100); const again = await on();
+  await click(warning); await until('!!document.querySelector("dialog.use-dlg[open]")', 3000);
+  await ev(`(() => { document.querySelector("dialog.use-dlg .use-x").click(); const box = document.querySelector("#editor [contenteditable='true'], #editor .mb-block"); for (const t of ["mousedown", "mouseup", "click"]) box.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, detail: 1 })); if (box.isContentEditable) box.focus(); return true; })()`);
+  await sleep(300);
+  ok("HM-first-focus", again === "no-ask" && (await on()) === "box", "closed: the keyboard is on its button again, or stays in the message box pressed meanwhile", [again, await on()]);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   const l = await sheet();
   ok("HM-menu", l?.length === 2 && l[0] === "Attach files…" && l[1] === "What it may do… | Bypass permissions", "+ on a host's chat: files, and what its agent may do, with what's chosen", l);

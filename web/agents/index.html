@@ -1335,15 +1335,17 @@
   #activity-strip { display: flex; align-items: center; gap: 10px; max-width: 760px; margin: 0 auto 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; }
   #activity-strip > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   #activity-strip > button { flex: none; font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; cursor: pointer; }
-  .link-msg { right: 52px; }
+  /* (beside Copy, however large the browser draws that: a smallest size of its own for letters counts in ch, not in em) */
+  .link-msg { --beside-copy: max(52px, 4.4ch + 22px); right: var(--beside-copy); }
   /* (at the end of an answer's first line, so those that are bookmarked are found going down the edge) */
   body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .copy-msg:not(.link-msg, .mark-msg) { right: var(--mark-space, 28px); }
-  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .link-msg { right: calc(var(--mark-space, 28px) + 52px); }
+  body:not(.no-marks) :is(.turn, .inline-steer):has(> .mark-msg) > .link-msg { right: calc(var(--mark-space, 28px) + var(--beside-copy)); }
   @media (pointer: coarse) {
-    body.ui-next .copy-msg { min-width: 36px; min-height: 36px; box-sizing: border-box; --mark-space: 40px; }
+    /* (the least width is the icon's alone: the words' buttons are as wide as their words) */
+    body.ui-next .copy-msg { min-height: 36px; box-sizing: border-box; --mark-space: 40px; } body.ui-next .mark-msg { min-width: 36px; }
     body.ui-next .user > .mark-msg { margin-left: 4px; }
     body.ui-next .turn:has(> .copy-msg) > .who { min-height: 36px; padding-right: 96px; }
-    body.ui-next .turn:has(> .link-msg) > .who { padding-right: 172px; }
+    body.ui-next .turn:has(> .link-msg) > .who { padding-right: max(172px, 84px + 12.4ch); }
   }
   /* the bookmark icon (page/bookmark-button.ts), the same everywhere; on what is bookmarked it stays, filled */
   .mark-b { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
@@ -1455,7 +1457,11 @@
     body.ui-next #side-settings:not([hidden]) ~ #side-help { position: absolute; top: 6px; right: 44px; min-height: 36px; }
     body.ui-next #side-settings:not([hidden]) { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; margin: 0; justify-content: center; } #side-settings > span { display: none; }
   }
-  @media (pointer: coarse) and (max-height: 599.98px) and (min-width: 901px) { body.ui-next nav.side { position: relative; } }
+  @media (pointer: coarse) and (max-height: 599.98px) and (min-width: 901px) {
+    body.ui-next nav.side { position: relative; }
+    /* (a list made so narrow has no room for Help beside the name, which opens Home: it's in Settings' search then) */
+    body.ui-next.side-narrow nav.side:has(#side-settings:not([hidden])) .brand { padding-right: 40px; } body.ui-next.side-narrow #side-settings:not([hidden]) ~ #side-help { display: none; }
+  }
   /* (the list's, where the window is high enough: on a phone on its side the chats and the files need the room themselves) */
   @media (pointer: coarse) and (min-height: 600px) {
     body.ui-next nav.side { gap: 4px; } body.ui-next nav.side .sec-hrow { min-height: 38px; }

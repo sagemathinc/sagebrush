@@ -143,6 +143,12 @@ try {
   }
   for (const [w, h, where] of [[390, 844, "phone"]]) { await size(w, h, true); await P.send("Input.insertText", { text: "wakes" }); ok(await P.ev(`${S}.scrollWidth <= ${S}.clientWidth && ${S}.getBoundingClientRect().bottom <= innerHeight`), `HK-find-fits: ${where}`); await shot(`${where}-find`); await size(1280, 900); }
   await P.ev(`(${S}.close(), true)`);
+  // (a chat whose own name has the word: its settings are found, and the answer stands before them)
+  const fixing = H.chats.create("claude", "Fix notifications").id;
+  await P.navigate(`${site}/agents/?speed=20&chat=${fixing}&n=${Math.random()}`); await P.until(`!!document.querySelector("#threads .thost .conn.on") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(fixing)}`, 15_000);
+  await settings("notifications");
+  ok((await found()).length > 0 && await P.ev(`${S}.querySelector(".set-found li [role=status]") === ${S}.querySelector(".set-found").firstElementChild.firstElementChild && ${S}.querySelector(".set-found [role=status]").textContent === "Sagebrush sends no notifications."`), "HK-notifications-named: in a chat with that word in its name too", await P.ev(`${S}.querySelector(".set-found").innerText`));
+  await P.navigate(`${site}/agents/?speed=20&n=${Math.random()}`); await P.until(`!!document.querySelector("#threads .thost .conn.on")`, 15_000);
   await open(); await seen(`${box}?.value === "800"`);
   // (a chat's name, by either name its line has: "Name and tags", or with projects "Name and project", in its own menu)
   await P.ev(`(${D}.close(), true)`);

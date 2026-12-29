@@ -101,6 +101,19 @@ try {
   await go("/agents/?ui=next&home");
   const foot = await ev(`(() => { const b = document.querySelector("#side-settings"), r = b?.getBoundingClientRect(), n = document.querySelector("nav.side").getBoundingClientRect(); return b && { shown: b.checkVisibility(), low: n.bottom - r.bottom < 80 && r.top > n.top + n.height / 2, text: b.innerText }; })()`);
   ok("ST-help", await ev(`(() => { const a = document.querySelector("#side-help"), b = document.querySelector("#side-settings"); return a?.checkVisibility() && a.textContent === "Help" && a.pathname === "/docs/" && a.target === "_blank" && a.getBoundingClientRect().left >= b.getBoundingClientRect().right; })()`), "Help beside Settings opens the docs in another tab");
+  // (a phone or tablet on its side: Settings and Help are in the name's row. The list from its least width on)
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await send("Emulation.setDeviceMetricsOverride", { width: 1100, height: 480, deviceScaleFactor: 1, mobile: true });
+  const tops = [];
+  for (const key of ["Home", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight", "ArrowRight"]) {
+    await ev(`(() => { const s = document.querySelector("#sep-side"); s.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", bubbles: true, cancelable: true })); s.dispatchEvent(new KeyboardEvent("keyup", { key: "${key}", bubbles: true })); return true; })()`); await sleep(50);
+    tops.push(await ev(`(() => { const r = (q) => { const e = document.querySelector(q); return e.checkVisibility() ? e.getBoundingClientRect() : null; }, b = r("#brand"), h = r("#side-help"), s = r("#side-settings"), at = [], hit = (x) => document.elementFromPoint(x, b.top + b.height / 2)?.closest("#brand") !== null;
+      for (let x = b.left + 2; x < Math.min(b.right, s.left) - 1; x += 4) if (!hit(x)) at.push(Math.round(x));
+      return { width: document.querySelector("nav.side").getBoundingClientRect().width, home: [b.left, b.right], help: h && [h.left, h.right], settings: s.left, over: at, row: s.top < 20 }; })()`));
+  }
+  ok("ST-low", tops[0].width === 200 && tops.at(-1).width > 272 && tops.every((t) => t.row && !t.over.length && (!t.help || (t.help[0] >= t.home[1] && t.help[1] <= t.settings))) && !!tops.at(-1).help, "on its side: the name opens Home over all its width, at every width of the list", tops);
+  await ev(`(localStorage.removeItem("sagebrush-files-width"), true)`);
+  await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+  await go("/agents/?ui=next&home");
   ok("ST-row", foot?.shown && foot.low && foot.text === "Settings", "not signed in: Settings, at the sidebar's foot", foot);
   await press("#side-settings"); await seen(`!!document.querySelector("${SET}")`, 5000);
   const set = await ev(`(() => { const d = document.querySelector("${SET}"); return { modal: d?.matches(":modal"), title: d?.querySelector("h2").textContent, first: d?.querySelector("section h3").textContent, of: [...(d?.querySelector("section").querySelectorAll("label") ?? [])].map((l) => l.textContent + (l.querySelector("input").checked ? "*" : "")).join() }; })()`);
