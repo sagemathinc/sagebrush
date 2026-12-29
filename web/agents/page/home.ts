@@ -3,7 +3,7 @@
 // and where to start when none is open; each chat is its agent with the files opened beside it. A file clicked in the
 // sidebar opens in the place shown: Home's tabs, or the chat's pane (so its agent can be asked about it). Each place
 // keeps its tabs, in their order, across reloads (Home's in this browser's storage, a chat's in its record), and the
-// address says which place and which file: ?home[&file=<id>] or ?chat=<id>, Back and Forward going between them.
+// address says which place and which file: ?home[&file=<id>] or ?chat=<id>[&file=<id>], Back and Forward going between them.
 // In the classic UI none of this runs: fileMode is never on, and the address is the page's as before.
 import type { Artifact, Thread } from "../../workspace/agent-chat/events";
 import { openGallery } from "../../examples/open";
@@ -18,6 +18,7 @@ import { renderAll } from "./render";
 import { current, save, session, state } from "./session";
 import { open3d, space3dHere } from "./files";
 import { openFromSide, refreshSideFiles } from "./side";
+import { isHostChat } from "../../workspace/hostlink/sign-out";
 import { delegateTasks, delegateUi, hostAgents, hosts, openArtifact, setFullscreen, setOpenArtifact, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 import { over } from "./left";
@@ -204,10 +205,74 @@ export const leavePlaces = (same = false) => overPlace()?.hide(same && delegateU
 /** The task the address names over the chat shown, while the agent hasn't listed its tasks (a page just loaded, Tasks
  *  turned off, the agent away): shown once it's listed (taskListed), unless the person goes on in the chat meanwhile. */
 let awaited: { chat: string; task: string } | null = null;
+// (a narrow window has room for the chat or a file, not both: the chat is in front, whatever its agent wrote, until the
+//  person opens a file. That is a step of its own, ?chat=<id>&file=<id>, so Back closes it and leaves the chat. In a wide
+//  one the file is beside its chat and no step)
+const NARROW = matchMedia("(max-width: 900px)"), FILE = " file";
+let front: string | null = null; // (the chat whose file is in front, or was opened by the person where both have room)
+let step = false; // (…by an entry of its own)
+/** A file to be in front once its chat is shown. `entry`: the address says it already (Back, Forward, a page loaded). */
+let due: { chat: string; file: string; entry: boolean } | null = null;
+let gone = false; // (the person went to something in a chat before the page's start was done: the address's file isn't due any more)
+let backing = false; // (a file closed by its own ✕: its entry being left)
+/** The chat's file isn't shown: the chat is in front of it (its card and "☰ Artifacts" open it). */
+export const fileBehind = () => uiNext() && !fileMode && NARROW.matches && front !== state.current;
+/** The file the person sees: none while the chat is in front of it (openArtifact is then the one a wide window has). */
+export const shownFile = () => (fileBehind() ? null : openArtifact);
+/** The person opened a file of this chat, or has to see one: in front. */
+export function toFront(chat: string, file?: string) {
+  if (!uiNext() || chat === FILES.id) return;
+  if (fileMode || chat !== state.current) { if (file !== undefined && NARROW.matches) dueSoon({ chat, file, entry: false }); return; }
+  due = null;
+  if (front !== chat) step = false;
+  front = chat;
+  if (NARROW.matches) step = true;
+}
+hooks.fileOpened.push((t, id) => toFront(t.id, id));
+/** The person asked to see something in the chat: it's in front of its file, and none that was on its way comes over it.
+ *  Whether one was in front. */
+export function toBack(): boolean {
+  due = null; gone ||= !placeReady;
+  if (!uiNext() || fileMode || front === null) return false;
+  // (in a wide window the file stays beside it; made narrow, as a phone turned, the chat is in front)
+  const was = NARROW.matches && front === state.current;
+  front = null; step = false;
+  return was;
+}
+function dueSoon(d: { chat: string; file: string; entry: boolean }) {
+  // (a host's chat has its files once it's read, on a slow line in a while: given up a moment after that, or once the
+  //  person goes elsewhere, or does anything in the chat after the first seconds)
+  const mine = (due = d);
+  let here = false, last = false;
+  const acts = ["pointerdown", "keydown"], over = () => {
+    clearTimeout(timer); for (const t of acts) removeEventListener(t, over, true);
+    if (due === mine) { due = null; syncPlaceUrl(); }
+  };
+  const look = () => {
+    here ||= state.current === d.chat;
+    if (due !== mine || last || (here && state.current !== d.chat) || !isHostChat(d.chat)) { over(); return; }
+    last = !!hostAgents && (hostAgents.whole(d.chat) || !(hostAgents.has(d.chat) || hostAgents.keptUnread(d.chat)));
+    timer = window.setTimeout(look, 500);
+  };
+  let timer = window.setTimeout(() => { for (const t of acts) addEventListener(t, over, { capture: true, passive: true }); look(); }, 5000);
+}
+/** As the pane is drawn: what is due is put in front, and nothing is of a chat that was left, or with no file open. */
+export function takeFront() {
+  if (!uiNext()) return;
+  const d = due;
+  if (d && !fileMode && state.current === d.chat && current().artifacts.some((x) => x.id === d.file)) {
+    if (!d.entry) queueMicrotask(() => { if (due === d) { setOpenArtifact(d.file); toFront(d.chat, d.file); renderArtifacts(); } }); // (after the chat's own step)
+    else { due = null; setOpenArtifact(d.file); front = d.chat; step = true; }
+  }
+  if (fileMode || front !== state.current || openArtifact === null) { front = null; step = false; }
+}
+const fileOver = () => (fileMode ? null : due?.entry && due.chat === state.current ? due.file : step && front === state.current ? openArtifact : null);
+// (made narrow, as a phone turned: the file in front if the person opened it, else the chat)
+NARROW.addEventListener("change", () => { if (uiNext()) renderArtifacts(); });
 const TASK = " task:", taskOver = () => (fileMode ? null : delegateUi?.showing() ?? (awaited?.chat === state.current ? awaited.task : null));
-const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : ""}`);
+const placeKey = () => (fileMode ? "home" : `chat:${state.current}${taskOver() ? TASK + taskOver() : fileOver() !== null ? FILE : ""}`);
 /** A new entry's state: the last one's, but for where the person was in it and what they were taken to (message-links.ts). */
-export const stateOfNew = () => { const { sbSpot: _s, sbTo: _t, ...rest } = history.state ?? {}; return Object.keys(rest).length ? rest : null; };
+export const stateOfNew = () => { const { sbSpot: _s, sbTo: _t, sbFile: _f, ...rest } = history.state ?? {}; return Object.keys(rest).length ? rest : null; };
 let behind = ""; // (the place the board, or the bookmarks, was opened over)
 const isOver = (key: string) => PLACES.some((p) => p.key === key);
 let popping = false; // (a task's view being closed for the place Back or Forward went to: the address is that place's already)
@@ -227,7 +292,7 @@ export async function bringChat(id: string, show: (id: string) => Promise<void>)
 export function syncPlaceUrl(settled = false) {
   placeMoves();
   // (a document that is over loads afresh where the address says: it no longer moves it)
-  if (!placeReady || over || popping || going) return;
+  if (!placeReady || over || popping || going || backing) return;
   if (awaited && (fileMode || awaited.chat !== state.current || delegateUi.showing() !== null)) awaited = null;
   overPlace()?.moved();
   // (the address is the board's while it's shown, or the bookmarks'; what comes after it is a new entry)
@@ -236,23 +301,38 @@ export function syncPlaceUrl(settled = false) {
   const q = new URLSearchParams(location.search);
   for (const k of ["home", "chat", "msg", "file", "task", "new", "board", "bookmarks"]) q.delete(k);
   const extra = q.toString();
-  const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : "");
+  const ours = fileMode ? "home" + (openArtifact ? "&file=" + encodeURIComponent(openArtifact) : "") : "chat=" + encodeURIComponent(state.current) + (taskOver() ? "&task=" + encodeURIComponent(taskOver()!) : fileOver() !== null ? "&file=" + encodeURIComponent(fileOver()!) : "");
   const url = location.pathname + "?" + ours + (extra ? "&" + extra : "") + location.hash;
   if (url === location.pathname + location.search + location.hash) { placePushed = placeKey(); return; }
   const key = placeKey();
   // (a task closed, also one the board lay over: on the way to another place, the chat under it is no step of its own; an
   //  entry only if it stays, so not while it's being left, the person asked whether a running cell may be stopped)
   if ((!settled || leaving) && (isOver(placePushed) ? behind : placePushed).startsWith(key + TASK)) { setTimeout(() => syncPlaceUrl(true), 300); return; }
-  if (placePushed && placePushed !== key) history.pushState(stateOfNew(), "", url);
+  // (the file in front closed by its ✕, or gone: back to its chat's own entry, so that it is no step twice; the entry
+  //  made the chat's where there is none before it, a link opened)
+  if (placePushed === key + FILE && history.state?.sbFile) {
+    backing = true;
+    history.back();
+    setTimeout(() => { if (backing) { backing = false; placePushed = key; syncPlaceUrl(); } }, 1000);
+    return;
+  }
+  if (placePushed && placePushed !== key && placePushed !== key + FILE) history.pushState(key.endsWith(FILE) && placePushed + FILE === key ? { ...stateOfNew(), sbFile: true } : stateOfNew(), "", url);
   else history.replaceState(history.state, "", url);
   placePushed = key;
 }
+// (the page's own step off a closed file's entry, not the person's: nobody else follows it, as to a message gone to before)
+addEventListener("popstate", (e) => {
+  if (!backing) return;
+  e.stopImmediatePropagation();
+  backing = false; placePushed = `chat:${new URLSearchParams(location.search).get("chat")}`;
+  syncPlaceUrl();
+}, { capture: true });
 let pops = 0; // (which Back or Forward is the last)
 function onPopState() {
   if (over) return;
   const pop = ++pops;
   going = false;
-  awaited = null;
+  awaited = null; due = null;
   const q = new URLSearchParams(location.search);
   if (PLACES.map((p) => p.pop(q)).some(Boolean)) return;
   // (a task's own entry: its view again, over the chat it was opened over)
@@ -271,6 +351,15 @@ function onPopState() {
   if (!id || !session.chat(id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
   leaveTask();
   placePushed = `chat:${id}`;
+  const file = q.get("file"), same = !fileMode && state.current === id;
+  if (file) { dueSoon({ chat: id, file, entry: true }); placePushed += FILE; }
+  else if (same && step && front === id) {
+    step = false;
+    // (made wide since: the file is beside its chat, and was no step there)
+    if (!NARROW.matches) { history.back(); return; }
+    front = null;
+  }
+  if (same) renderArtifacts();
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
   if (row) row.click();
   else void showChat(id);
@@ -458,6 +547,7 @@ export function startPlace() {
   if (startHome !== null && fileMode) {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
+  else if (!gone && startQ.has("chat") && startQ.has("file") && !startQ.has("task")) dueSoon({ chat: startQ.get("chat")!, file: startQ.get("file")!, entry: true });
   placeReady = true;
   // (the address names a task over this chat, and the agent isn't connected yet)
   const task = startQ.get("task");

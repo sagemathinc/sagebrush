@@ -32,7 +32,7 @@ import { locations } from "../../workspace/locations";
 import { NOT_SENT, unsentShown } from "./first-paint";
 import { kindOf } from "../../workspace/paths";
 import { hooks, saysWaits } from "./hooks";
-import { bringChat, fileMode, leaveFiles, overPlace, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
+import { bringChat, fileMode, leaveFiles, overPlace, placeMoves, shownFile, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { over, ran } from "./left";
 import { CLAUDE_MODELS } from "./linux-frame";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
@@ -426,7 +426,7 @@ function gone(id: string, t: Thread | undefined) {
       for (const x of l) await toHomeUnsaved(x.id, x.files, x.shown, x.out || linkEpoch() !== at);
     }, 0);
   }
-  going.push({ id, files, out, ...(id === state.current && !fileMode && openArtifact ? { shown: openArtifact } : {}) });
+  going.push({ id, files, out, ...(id === state.current && !fileMode && shownFile() ? { shown: shownFile()! } : {}) });
 }
 /** The chat shown is gone (its host forgotten, here or in another tab; removed there): this browser's latest instead (or
  *  Home, if that's what is shown). The box is then that chat's, so the caret leaves it: what's typed next isn't for that
@@ -1025,7 +1025,7 @@ function besideOf(l: Live, t: Thread | undefined | null) {
   if (!t) return undefined;
   const shut = closedOf(t), locs = locations(), place = `machine:${l.record.id}`, home = l.chats.home;
   return openBeside(t.artifacts.flatMap((a) => {
-    const shown = t.id === state.current && !fileMode && openArtifact === a.id, here = a.location === place;
+    const shown = t.id === state.current && !fileMode && shownFile() === a.id, here = a.location === place;
     if (!a.path?.startsWith("/") || (shut.has(a.id) && !shown)) return [];
     const loc = locs.find((x) => x.id === (a.location ?? "browser")), address = here && home ? home.replace(/\/+$/, "") + a.path : loc ? addressOf(loc, a.path) : null;
     return address ? [{ address, here, shown }] : [];

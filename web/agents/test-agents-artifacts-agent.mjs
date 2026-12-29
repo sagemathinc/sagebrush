@@ -441,6 +441,22 @@ await suite(async () => {
     ok(began && left && r?.ended === "done" && r.saved === "saved" && /BEHIND 42/.test(r.cells?.[0]?.out ?? "") && JSON.stringify(f.content.json.cells[0].outputs ?? []).includes("BEHIND 42"),
       "the next UI: the person goes to another chat while the agent's run is at a cell: it runs on to its end, its output saved", { began, left, r });
     event(t, { type: "turn_finished", outcome: "completed" });
+    // (a narrow window, the chat in front of its files (page/home.ts): run in the pane behind it, saved, the chat stays)
+    {
+      const N = "/notes/run-narrow.ipynb", size = (width, height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await size(390, 844);
+      notes.length = 0;
+      await ask("run it here");
+      const tn = `t${++S.turnN}`;
+      await call("workspace.create", { path: N, content: docFor(N, [{ code: "print('NARROW', 6 * 7)" }]), mode: "python" });
+      event(tn, { type: "turn_started" });
+      await sleep(300);
+      const rn = await runIn(N, tn), front = await ev(`!document.body.classList.contains("has-artifact")`), fn = await call("workspace.read", { path: N });
+      ok(rn?.ended === "done" && rn.saved === "saved" && rn.cells?.[0]?.out === "NARROW 42\n" && front && JSON.stringify(fn.content.json.cells[0].outputs ?? []).includes("NARROW 42"),
+        "the next UI, a narrow window: the agent's run is in the pane behind the chat, its output saved, the chat still in front", { rn, front });
+      event(tn, { type: "turn_finished", outcome: "completed" });
+      await size(1280, 900);
+    }
     await ev(`(localStorage.setItem("sb-ui", "classic"), true)`);
     await freshPage();
   }
