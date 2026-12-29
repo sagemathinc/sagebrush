@@ -1,0 +1,61 @@
+AA(-6)^RR(34) | 2.86511799958070e26 | Real Field with 53 bits of precision
+AA(6)^RR(34) | 2.86511799958070e26 | Real Field with 53 bits of precision
+AA(-3)^RR(34) | 1.66771816996666e16 | Real Field with 53 bits of precision
+AA(3)^RR(34) | 1.66771816996666e16 | Real Field with 53 bits of precision
+AA(-10)^RR(23) | -1.00000000000000e23 | Real Field with 53 bits of precision
+AA(10)^RR(23) | 1.00000000000000e23 | Real Field with 53 bits of precision
+AA(-2)^RR(119) | -6.64613997892458e35 | Real Field with 53 bits of precision
+AA(-5)^RR(23) | -1.19209289550781e16 | Real Field with 53 bits of precision
+AA(5)^RR(23) | 1.19209289550781e16 | Real Field with 53 bits of precision
+AA(-7)^RR(19) | -1.13988951853731e16 | Real Field with 53 bits of precision
+AA(7)^RR(19) | 1.13988951853731e16 | Real Field with 53 bits of precision
+AA(-9)^RR(17) | -1.66771816996666e16 | Real Field with 53 bits of precision
+AA(9)^RR(17) | 1.66771816996666e16 | Real Field with 53 bits of precision
+AA(-12)^RR(34) | 4.92223524295203e36 | Real Field with 53 bits of precision
+AA(-1)^RR(1000000001) | -1.00000000000000 | Real Field with 53 bits of precision
+AA(-11)^RR(15) | -4.17724816941565e15 | Real Field with 53 bits of precision
+AA(-13)^RR(14) | 3.93737638569929e15 | Real Field with 53 bits of precision
+AA(-3/2)^RR(34) | 970739.737366476 | Real Field with 53 bits of precision
+AA(3/2)^RR(34) | 970739.737366476 | Real Field with 53 bits of precision
+AA(-9/2)^RR(17) | -1.27236798856099e11 | Real Field with 53 bits of precision
+AA(-1/2)^RR(101) | -3.94430452610506e-31 | Real Field with 53 bits of precision
+AA(-2)^RealField(53,rnd='RNDN')(119) | -6.64613997892458e35 | Real Field with 53 bits of precision
+AA(-6)^RealField(53,rnd='RNDN')(34) | 2.86511799958070e26 | Real Field with 53 bits of precision
+AA(-9)^RealField(53,rnd='RNDN')(17) | -1.66771816996666e16 | Real Field with 53 bits of precision
+AA(-10)^RealField(53,rnd='RNDN')(23) | -1.00000000000000e23 | Real Field with 53 bits of precision
+AA(-2)^RealField(53,rnd='RNDZ')(119) | -6.64613997892457e35 | Real Field with 53 bits of precision and rounding RNDZ
+AA(-6)^RealField(53,rnd='RNDZ')(34) | 2.86511799958070e26 | Real Field with 53 bits of precision and rounding RNDZ
+AA(-9)^RealField(53,rnd='RNDZ')(17) | -1.66771816996665e16 | Real Field with 53 bits of precision and rounding RNDZ
+AA(-10)^RealField(53,rnd='RNDZ')(23) | -9.99999999999999e22 | Real Field with 53 bits of precision and rounding RNDZ
+AA(-2)^RealField(53,rnd='RNDU')(119) | -6.64613997892457e35 | Real Field with 53 bits of precision and rounding RNDU
+AA(-6)^RealField(53,rnd='RNDU')(34) | 2.86511799958071e26 | Real Field with 53 bits of precision and rounding RNDU
+AA(-9)^RealField(53,rnd='RNDU')(17) | -1.66771816996665e16 | Real Field with 53 bits of precision and rounding RNDU
+AA(-10)^RealField(53,rnd='RNDU')(23) | -9.99999999999999e22 | Real Field with 53 bits of precision and rounding RNDU
+AA(-2)^RealField(53,rnd='RNDD')(119) | -6.64613997892458e35 | Real Field with 53 bits of precision and rounding RNDD
+AA(-6)^RealField(53,rnd='RNDD')(34) | 2.86511799958070e26 | Real Field with 53 bits of precision and rounding RNDD
+AA(-9)^RealField(53,rnd='RNDD')(17) | -1.66771816996666e16 | Real Field with 53 bits of precision and rounding RNDD
+AA(-10)^RealField(53,rnd='RNDD')(23) | -1.00000000000001e23 | Real Field with 53 bits of precision and rounding RNDD
+AA(-2)^RealField(53,rnd='RNDA')(119) | -6.64613997892458e35 | Real Field with 53 bits of precision and rounding RNDA
+AA(-6)^RealField(53,rnd='RNDA')(34) | 2.86511799958071e26 | Real Field with 53 bits of precision and rounding RNDA
+AA(-9)^RealField(53,rnd='RNDA')(17) | -1.66771816996666e16 | Real Field with 53 bits of precision and rounding RNDA
+AA(-10)^RealField(53,rnd='RNDA')(23) | -1.00000000000001e23 | Real Field with 53 bits of precision and rounding RNDA
+AA(-5)^RealField(2)(1) | -4.0 | Real Field with 2 bits of precision
+AA(-7)^RealField(2)(1) | -8.0 | Real Field with 2 bits of precision
+AA(5)^RealField(2)(1) | 4.0 | Real Field with 2 bits of precision
+AA(-45)^RealField(10)(2) | 2000. | Real Field with 10 bits of precision
+AA(-3)^RealField(10)(7) | -2200. | Real Field with 10 bits of precision
+AA(-37)^RealField(10)(2) | 1400. | Real Field with 10 bits of precision
+AA(-5)^RealField(24)(11) | -4.88281e7 | Real Field with 24 bits of precision
+AA(-3)^RealField(24)(16) | 4.30467e7 | Real Field with 24 bits of precision
+AA(-9)^RealField(24)(8) | 4.30467e7 | Real Field with 24 bits of precision
+AA(-9)^RealField(30)(10) | 3.4867844e9 | Real Field with 30 bits of precision
+AA(9)^RealField(30)(10) | 3.4867844e9 | Real Field with 30 bits of precision
+AA(-7)^RealField(30)(11) | -1.9773267e9 | Real Field with 30 bits of precision
+AA(-9)^RealField(100)(32) | 3.4336838202925124846578490893e30 | Real Field with 100 bits of precision
+AA(-3)^RealField(100)(64) | 3.4336838202925124846578490893e30 | Real Field with 100 bits of precision
+AA(-5)^RealField(100)(44) | 5.6843418860808014869689941406e30 | Real Field with 100 bits of precision
+(-AA(2).sqrt())^RR(4) | 4.00000000000000 | Real Field with 53 bits of precision
+AA(-8).nth_root(3)^RR(119) | -6.64613997892458e35 | Real Field with 53 bits of precision
+AA(9)^RR(17/1) | 1.66771816996666e16 | Real Field with 53 bits of precision
+AA(9)^RR(16.5) | 5.55906056655552e15 | Real Field with 53 bits of precision
+AA(81)^RR(8.5) | 1.66771816996666e16 | Real Field with 53 bits of precision

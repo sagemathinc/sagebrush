@@ -9,7 +9,7 @@ import type { HostRecord } from "../../workspace/hostlink/hosts";
 import type { HostLink } from "../page/host-live";
 
 export type Who = { person: true } | { conversation: string; handle?: string; /** in a thread for every host: where it is */ place?: string; /** it says it's the person, which isn't known */ claims?: true };
-export type Head = { id: string; title: string; scope: string; created: number; updated: number; state?: "open" | "claimed" | "done" | "quiet"; by: Who; replies?: number; waiting?: boolean; claim?: { by: Who; at: number; until: number }; done?: { by: Who; at: number }; untrusted?: boolean };
+export type Head = { id: string; title: string; scope: string; created: number; updated: number; state?: "open" | "claimed" | "done" | "quiet"; by: Who; replies?: number; /** what became of the questions agents asked there */ asks?: "waits" | "answered"; /** …as a host from before that says it: one waits */ waiting?: boolean; claim?: { by: Who; at: number; until: number }; done?: { by: Who; at: number }; untrusted?: boolean };
 export type Post = {
   id: string; n: number; at: number; by: Who; text: string;
   kind?: "note" | "question" | "proposal";
@@ -37,10 +37,11 @@ const NO_METHOD = -32601, PAGE = 200;
 /** the board for every agent on every host: the page's own */
 export const EVERY = "global";
 
-/** The threads of a board that need the person: a question waits, a rule waits, or a post may not be theirs. */
-export function needs(b: Board): Map<string, { question?: true; rules?: number; doubt?: true }> {
-  const out = new Map<string, { question?: true; rules?: number; doubt?: true }>(), at = (id: string) => { let x = out.get(id); if (!x) out.set(id, (x = {})); return x; };
-  for (const t of b.threads.values()) if (t.waiting && t.state !== "done") at(t.id).question = true;
+/** What became of the questions in a thread. They're for agents, never for the person: those come in the agent's own chat. */
+export const asksOf = (t: Head) => (t.state === "done" ? undefined : t.asks ?? (t.waiting ? "waits" as const : undefined));
+/** The threads of a board that need the person: a rule waits, or a post may not be theirs. */
+export function needs(b: Board): Map<string, { rules?: number; doubt?: true }> {
+  const out = new Map<string, { rules?: number; doubt?: true }>(), at = (id: string) => { let x = out.get(id); if (!x) out.set(id, (x = {})); return x; };
   for (const p of b.proposals) { const x = at(p.thread.id); x.rules = (x.rules ?? 0) + 1; }
   for (const p of b.mine) if (p.doubt) at(p.thread!).doubt = true;
   return out;
