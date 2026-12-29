@@ -86,7 +86,7 @@ export function failedInStream(ev: any, who: string, ms: number): string | null 
   const e = ev?.error, md = e?.metadata, src = String(md?.limit_source ?? ""), said = String(e?.message ?? "").slice(0, 400), status = Number(e?.code);
   if (!e || typeof e !== "object") return null;
   const theirs = (md?.raw ?? null) !== null || !!md?.provider_name;
-  if (src === "openrouter_in_flight_budget" || (!theirs && status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
+  if (src === "openrouter_in_flight_budget" || (!theirs && !src && status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
   const spent = creditOf(status, src, said, theirs);
   if (spent) return spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : CREDIT_SAID + said;
   // (a provider's own words are never taken for one of these: its name is before them)
@@ -144,7 +144,7 @@ export const providerOf = (p: Privacy) => ({ data_collection: p.allowCollection 
 export type KeyInfo = { limit: number | null; remaining: number | null; usage: number | null; reset: string | null; expires: string | null; label?: string; at: number };
 export async function keyInfoOf(base: string, key: string, signal?: AbortSignal): Promise<KeyInfo | null> {
   if (!key) return null;
-  const r = await fetch(base.replace(/\/+$/, "") + "/key", { signal, credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
+  const r = await fetch(base.replace(/\/+$/, "") + "/key", { signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
   if (!r?.ok) return null;
   const d = (await r.json().catch(() => null))?.data;
   if (!d || typeof d !== "object") return null;

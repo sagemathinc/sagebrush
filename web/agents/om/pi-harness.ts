@@ -151,8 +151,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const fail = (e: Error) => { said(e.message); throw e; };
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
       // (OpenRouter's credit is there, held by requests that still run: waited for, and said meanwhile. Another endpoint's 402 is
-      //  its own error, in its own words)
-      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && !theirs && /in.?flight/i.test(msg)))) {
+      //  its own error, in its own words. By OpenRouter's words only where it names no limit: a request over the whole of the
+      //  account's credit may say "in-flight" too, and no wait helps that)
+      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && !src && !theirs && /in.?flight/i.test(msg)))) {
         const ra = Number(r.headers.get("retry-after")), asked = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, least = (BUSY_WAITS[busy] ?? Infinity) * retryMs();
         // (as long as OpenRouter says; after the first, never less than these: "in a moment" each time would use them all up at once)
         const wait = busy ? Math.max(asked, least) : asked || least;
@@ -185,7 +186,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         fail(new FreeLimitError(FREE_LIMITED(who)));
       }
       if ((r.status >= 500 || r.status === 429 || /provider returned error|overloaded|timed? ?out|rate.?limit|too many requests/i.test(msg)) && tries++ < 4) { await sleep(retryMs() * 2 ** tries, init?.signal); continue; }
-      if (r.status === 401) fail(new Error(`${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
+      // (a provider's behind OpenRouter that refuses OpenRouter's own key: another of the person's changes nothing)
+      if (r.status === 401 && !(isOR && theirs)) fail(new Error(`${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       fail(new Error(providerFailure(who, r.status, j ?? { error: { message: msg } }, attempts, performance.now() - t0)));
     }
   }) as typeof fetch;

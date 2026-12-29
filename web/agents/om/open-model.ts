@@ -1072,9 +1072,10 @@ export function askCredit(key: string, show: (i: KeyInfo | null) => void): void 
     const asked = (q = keyInfoOf(openRouterBase(), key).catch(() => null));
     void asked.then((i) => { if (keyInfos.get(key) === asked) keyInfosGot.set(key, i); });
     queueMicrotask(creditAgain);
-    keyInfos.set(key, asked); setTimeout(() => { keyInfos.delete(key); keyInfosGot.delete(key); }, 600_000);
+    keyInfos.set(key, asked); setTimeout(() => { if (keyInfos.get(key) === asked) { keyInfos.delete(key); keyInfosGot.delete(key); } }, 600_000);
   }
-  void q.then((i) => { if (whoseNow() === now) show(i); });
+  // (asked again meanwhile: the later answer is the one that counts, whichever comes first)
+  void q.then((i) => { if (whoseNow() !== now) return; if (key && keyInfos.get(key) !== q) askCredit(key, show); else show(i); });
 }
 /** The line under the composer, which says what's left too: whenever that is asked again, wherever, it says the same. */
 let creditLine: (() => void) | null = null, /** …and the settings, while they're open */ creditOpen: (() => void) | null = null;
