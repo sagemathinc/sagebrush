@@ -22,7 +22,7 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAYBE = /This may have reached you already: it went into your last turn/;
 const REQ = join(home, "req.log"), LOG = join(home, "stub.log");
 Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG, CLAUDE_CONFIG_DIR: join(home, "cc") });
-const jsonl = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const jsonl = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 /** everything the stand-ins were given, as they had it */
 const given = () => [...jsonl(REQ).map((x) => x.text), ...jsonl(LOG).flatMap((x) => (x.turnStart ?? x.turnSteer)?.text ?? [])];
 

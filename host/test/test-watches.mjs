@@ -315,6 +315,18 @@ await part("paid OpenRouter chats", async () => {
   r.ws.stop();
 });
 
+await part("what each wake came from, as it was then", async () => {
+  const budget = new WakeBudget({ file: join(home, "from.json"), now, active: () => ["c"] }), r = harness("from", { budget });
+  const send = async (...l) => { for (const [line, key] of l) r.ws.wakeSaved("c", line, key); await settle(); t += 61_000; };
+  await send(['[job j00000001 "x"] still runs, since 3 hours, and has printed nothing', "job:j00000001:quiet"]);
+  await send(['[job j00000001 "] still runs"] ended', "job:j00000001:end"]);
+  await send(["[the message board] The person posted", "b1"], ['[job j00000002 "y"] ended', "job:j00000002:end"]);
+  r.ws.add("c", { kind: "time", in_minutes: 1 }); t += 60_000; r.ws.tick(); await settle();
+  const x = budget.times(), sets = x.chats.c.flatMap(([, ...l]) => l).map(([n, ...from]) => [n, from.map((i) => x.sources[i].replace(/w[0-9a-f]{8}/, "w")).join("+")]);
+  ok(JSON.stringify(sets) === JSON.stringify([[1, "quiet:jobs"], [1, "end:jobs"], [1, "news:board+end:jobs"], [1, "time:w"]]) && budget.used() === 4, "a command that is quiet isn't one that ended; two at once are one wake, with both", sets);
+  r.ws.stop();
+});
+
 await part("the wake budget used up: told which watch used it", async () => {
   // (each limit in words, to the person and to the agent, once a day)
   let t = Date.parse("2026-12-27T00:00:00Z"); const said = [], file = join(home, "used.json"), costs = (c) => c === "paid";
@@ -1124,7 +1136,7 @@ await part("a wake over a restart", async () => {
   // (what the workers received: each request a stand-in handled, by the wakes named in it)
   const REQ = join(home, "kill-requests.log"), LOG = join(home, "kill-stub.log");
   Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG });
-  const jsonl = (f) => { try { return readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
+  const jsonl = (f) => { try { return readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; } };
   const recorded = (words) => [home, process.env.HOME].flatMap((d) => readdirSync(d, { recursive: true }).map((f) => join(d, f))).filter((f, i, l) => /rollout-[^/]*\.jsonl$/.test(f) && !f.includes("/kills/") && l.indexOf(f) === i).flatMap(jsonl).filter((l) => l.payload?.role === "user" && JSON.stringify(l.payload.content).includes(words)).length;
   const got = () => [...jsonl(REQ).map((r) => r.text), ...jsonl(LOG).filter((l) => l.turnStart).map((l) => l.turnStart.text)].map((x) => [...x.matchAll(/wake ([ABC])/g)].map((m) => m[1]).join("+")).filter(Boolean).join();
   const fresh = () => { rmSync(REQ, { force: true }); rmSync(LOG, { force: true }); };

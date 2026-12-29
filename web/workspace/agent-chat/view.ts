@@ -37,7 +37,7 @@ export interface TurnHooks {
   lost?: string;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
-  retryable?(turn: Turn): { other: boolean; words?: string } | null;
+  retryable?(turn: Turn): { other: boolean; words?: string; /** …the button for another model, in other words */ others?: string; /** which message goes where, said before it does */ says?: string } | null;
   retry?(turn: Turn, other: boolean): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
@@ -50,6 +50,8 @@ export interface TurnHooks {
   linux?: { terminal(): void; again(turn: Turn): void };
   /** its agent's sign-in on its host: opened there (offered beside Retry) */
   signIn?(turn: Turn): void;
+  /** the key an open model asks with was refused: another one for it */
+  newKey?(turn: Turn): void;
 }
 
 const CUT: Record<string, string> = { stopped: "the host stopped or restarted", upgrade: "the host restarted for an upgrade", disk: "the host couldn't write to its disk", memory: "its program was ended, probably as memory ran out", signal: "something on the host ended its program", exit: "its program ended" };
@@ -83,6 +85,8 @@ function disclosure(e: UserEntry) {
 /** The author of an imported message and the question it answers, also inside a turn. */
 const messageTags = (e: UserEntry) => (e.theirs ? '<div class="tag">Someone else</div>' : "") + (e.answers ? `<div class="tag answers">Answers: ${esc(e.answers)}</div>` : "");
 
+const GOING = "Sending again…";
+
 const UNSENT = {
   unknown: "Not sent: the agent can't say whether it already has this message",
   full: "Not sent: too much was waiting to go to the agent",
@@ -103,8 +107,9 @@ export interface Unsent {
   to?: string;
   send?: () => void;
   remove?: () => void;
-  /** one to a chat on a computer that got no answer: which computer, and what the person can do */
-  doubt?: { host: string; back: () => void; again?: () => void };
+  /** one to a chat on a computer that got no answer: which computer, and what the person can do; `going`: it's
+   *  being sent again just now */
+  doubt?: { host: string; back: () => void; again?: () => void; going?: boolean };
   /** one its host keeps till it has updated: taken back; `off`: no update waits there any more, a turn does */
   update?: { back: () => void; off: boolean };
 }
@@ -133,12 +138,14 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
     row.className = "att-actions";
     // (Take back last: the row is aligned to the right, and it's where it was as Send again comes beside it, under a finger
     //  that's down on it too)
-    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([["Send again", doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
+    for (const [words, f] of un.resend ? ([["Send again", un.resend]] as const) : doubt ? ([[doubt.going ? GOING : "Send again", doubt.going ? () => {} : doubt.again], ["Take back", doubt.back]] as const) : kept ? ([["Take back", kept.back]] as const) : [[un.to === undefined ? "Send" : `Send to ${un.to}`, un.send], ["Remove", un.remove]] as const) {
       if (!f) continue;
       const b = document.createElement("button");
       b.type = "button";
       b.textContent = words;
       b.onclick = un.resend ? (ev) => { if (ev.isTrusted) f(); } : f;
+      // (still there, and it keeps the focus: a second press must not come to Take back)
+      if (words === GOING) b.setAttribute("aria-disabled", "true");
       // (a key held down presses it once: the focus goes on to the next message's)
       b.onkeydown = (ev) => { if (ev.repeat) ev.preventDefault(); };
       row.append(b);
@@ -251,7 +258,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const install = installOf(turn), prep = turn.parts.find((p) => p.kind === "prep"), older = turn.error && OLD_INSTALL.exec(turn.error.message)?.[1];
   if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
   else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
-  else if (turn.error?.signIn) parts.push(`<div class="turn-error">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its host")}.${turn.error.waits && rt ? " Your message waits until it is." : ""}</div>`);
+  else if (turn.error?.signIn) parts.push(`<div class="turn-error">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its host")}.${turn.error.waits && rt && !rt.says ? " Your message waits until it is." : ""}</div>`);
   else if (turn.error) parts.push(`<div class="turn-error">${esc((h.next && creditWords(turn.error)) || errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
@@ -282,9 +289,11 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goOnLine = goOn ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
   const dontLine = goesOn ? `<button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button> ` : "";
   const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button> ` : "";
-  const other = rt?.other && !later ? `<button type="button" class="retry" data-retry="other">Retry with another model…</button>` : "";
-  const ways = `${goOnLine}${rt && turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}${same}${dontLine}${other} ${help}`.trim();
-  const retryLine = goesOnLine + (ways ? `<div class="retry-row">${ways}</div>` : "") + (failed && turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : "");
+  const other = rt?.other && !later ? `<button type="button" class="retry" data-retry="other">${esc(rt.others ?? "Retry with another model…")}</button>` : "";
+  // (also where the provider refuses every message: with another key it may not)
+  const key = failed && !turn.retried && turn.error?.code === "key_refused" && h.newKey ? `<button type="button" class="retry" data-retry="key">Replace key…</button> ` : "";
+  const ways = `${goOnLine}${rt && turn.error?.signIn && h.signIn && !rt.says ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}${key}${same}${dontLine}${other} ${help}`.trim();
+  const retryLine = goesOnLine + (same && rt?.says ? `<div class="status retry-says">${esc(rt.says)}</div>` : "") + (ways ? `<div class="retry-row">${ways}</div>` : "") + (failed && turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
@@ -318,7 +327,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-linux]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.linux === "terminal") h.linux?.terminal(); else { b.disabled = true; h.linux?.again(turn); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) goOn!(); };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
-  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else h.retry?.(turn, b.dataset.retry === "other"); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else if (b.dataset.retry === "key") h.newKey?.(turn); else h.retry?.(turn, b.dataset.retry === "other"); };
   return div;
 }
 
@@ -684,6 +693,8 @@ const GB = (n: number) => `${(n / 1e9).toFixed(2)}\u00a0GB`;
  *  is gone) before it was ready: how far it got, and nothing that moves. */
 export function prepHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped = false, started = 0, mine = true): string {
   if (p.state === "ready") return `<div class="model-prep ready" data-prep="ready">${esc(p.text)}</div>`;
+  // (a question, not an error: its buttons are under it)
+  if (p.state === "failed" && p.asks !== undefined) return `<div class="model-prep asks" data-prep="asks">${esc(p.text)}</div>`;
   if (p.state === "failed") return `<div class="model-prep failed" data-prep="failed" role="alert">${esc(p.text)}</div>`;
   if (p.linux) return linuxHtml(p, stopped, started, mine);
   if (p.program) return installHtml(p, stopped);

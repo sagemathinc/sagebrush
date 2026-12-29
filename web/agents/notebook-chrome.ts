@@ -295,14 +295,19 @@ export function notebookChrome(o: {
   });
   // (the language: as the page's, asked first when the notebook has code)
   const showMode = (m: string) => {
-    if (![...T.mode.options].some((x) => x.value === m)) T.mode.add(new Option(LANG_NAME[m] ?? m, m));
+    for (const x of [...T.mode.options]) if (x.dataset.old && x.value !== m) x.remove();
+    // (a language no notebook can be given any more, such as an old version's: in the list only while it is what's shown)
+    if (![...T.mode.options].some((x) => x.value === m)) { const x = new Option(LANG_NAME[m] ?? m, m); x.dataset.old = "1"; T.mode.add(x); }
     T.mode.value = m;
     T.mode.title = MODE_TITLE[m] ?? "";
   };
+  /** The menu says the language of what is on the screen: the version TimeTravel shows, else the notebook. */
+  const sayMode = () => showMode(top.querySelector<HTMLElement>(".hnb-tt:not([hidden]) .nb-artifact")?.dataset.mode ?? o.comp()?.mode ?? "python");
   T.mode.onchange = () => {
     const comp = o.comp();
     const to = T.mode.value, from = comp?.mode ?? "python";
-    if (!comp || to === from) return;
+    if (!comp) return;
+    if (to === from || T.mode.selectedOptions[0]?.dataset.old) { sayMode(); return; }
     const hasCode = comp.cells().some((c: any) => c.type === "code" && c.ta.value.trim());
     if (!mayChangeLanguage(from, to, hasCode)) { showMode(from); return; }
     comp.setMode(to);
@@ -415,6 +420,7 @@ export function notebookChrome(o: {
   const pastShown = (on: boolean) => {
     for (const b of [T.runAll, T.add, addMd, T.autorun, T.mode, T.search, searchItem, ...figureItems]) b.disabled = on;
     if (on) ds.hide();
+    sayMode();
     showReactive?.();
     M.querySelector('[data-nb="timetravel"]')?.setAttribute("aria-pressed", String(on));
   };
@@ -430,7 +436,7 @@ export function notebookChrome(o: {
       if (pastGone || past) return;
       // (that file has one name for ever, and this page may be of before, or after, the site's)
       if (!m.pastPanel) throw new Error("the site was updated since this page was opened: reload it");
-      past = m.pastPanel({ art: o.art, assetBase: SITE.href, comp: o.comp, mod: o.mod, flush: o.flush, past: o.past!, say, images: o.images, toggled: pastShown, language: showMode }) as ReturnType<typeof pastPanel>;
+      past = m.pastPanel({ art: o.art, assetBase: SITE.href, comp: o.comp, mod: o.mod, flush: o.flush, past: o.past!, say, images: o.images, toggled: pastShown, language: sayMode }) as ReturnType<typeof pastPanel>;
       top.append(past.el);
       past.show(true);
     };
@@ -654,10 +660,11 @@ export function notebookChrome(o: {
       revert.disabled = !v || v.index === vs.length - 1;
       prev.disabled = !v || v.index === 0;
       next.disabled = !v || v.index === vs.length - 1;
-      if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing && !keeping.has(h) ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); return; }
+      if (!v) { info.textContent = !mine() ? OTHER_NOW : why || (h && !h.clearing && !keeping.has(h) ? "No versions yet." : "Loading the history…"); view?.load({ mode: o.comp()?.mode ?? "python", cells: [] }); delete viewEl.dataset.mode; sayMode(); return; }
       info.textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${h.metaOf(v.time)?.elsewhere ? " · changed elsewhere" : ""}`;
       const doc = h.docAt(v.time);
       viewEl.dataset.mode = doc.mode;
+      sayMode();
       looked = { doc: structuredClone(doc), index: v.index, of: vs.length };
       view ??= o.mod().createNotebook(viewRoot, { readOnly: true, mode: doc.mode, assetBase: SITE.href, remotePictures: "click" });
       view.load(doc);
@@ -674,7 +681,7 @@ export function notebookChrome(o: {
       const cells = old.cells.map((c: any) => { const k = now.get(c.id); return k && c.type !== "markdown" && !k.type && k.code === c.code ? { ...c, outputs: k.outputs, n: k.n } : c; });
       show(false);
       comp.replace({ mode: old.mode, cells });
-      showMode(comp.mode);
+      sayMode();
       say(`Reverted to version ${it.index + 1} of ${it.of}`, 3000);
     };
     clear.onclick = async () => {
@@ -806,7 +813,7 @@ export function notebookChrome(o: {
     saved: (t) => { saved.textContent = saved.title = t; },
     warn,
     unwarn: () => { warnEl.hidden = true; },
-    mode: () => showMode(o.comp()?.mode ?? "python"),
+    mode: sayMode,
     status: (t) => { kstatus = t; showWhere(); if (!kpop.hidden) drawPop(); },
     kernelStatus,
     moved() {
@@ -827,8 +834,12 @@ export function notebookChrome(o: {
       o.mod().printAlone?.(paper, signal);
       if (filesItem) filesItem.hidden = runsIn() !== "this browser";
       const comp = o.comp();
-      showMode(comp.mode);
-      comp.on("mode", (m: string) => showMode(m));
+      sayMode();
+      comp.on("mode", sayMode);
+      // (changed elsewhere, in another tab say: its language may be another too)
+      comp.on("remote", sayMode);
+      // (or first heard of as this tab takes the notebook over)
+      comp.on("attached", sayMode);
       showReactive = reactiveControls({ nb: comp, readOnly: () => !!o.art.hidden, autorun: T.autorun, runStale: T.runStale, about: () => { aboutDlg.isConnected || document.body.append(aboutDlg); aboutDlg.showModal(); }, shown: (on) => { howRuns.hidden = !on; } });
       showReactive();
       syncFigures();
