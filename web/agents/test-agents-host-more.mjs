@@ -159,10 +159,11 @@ try {
     ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "writer", "no tag any more, and the name stays", mine());
     // (another browser adds one, which this page hasn't heard of)
     await open(); await fill("Tags", "initial"); await save(); await closed();
-    H.messages.setAgent(A, { tags: ["initial", "external"] });
+    const elsewhere = (tags) => { const tell = H.transport.notify; H.transport.notify = () => {}; H.messages.setAgent(A, { tags }); H.transport.notify = tell; };
+    elsewhere(["initial", "external"]);
     await open(); await ev(`(() => { const i = ${box("Tags")}; i.value += ", local"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`); await save();
     ok("HM-names-both", await closed() && mine().tags.join() === "initial,external,local", "a tag another browser added meanwhile stays, with the one added here", mine());
-    H.messages.setAgent(A, { tags: ["initial", "external", "later"] });
+    elsewhere(["initial", "external", "later"]);
     await open();
     ok("HM-names-fresh", await seen(`${box("Tags")}.value === "initial, external, later"`), "…and the window shows what its host has now", await typed());
     await fill("Tags", ""); await save(); await closed();
