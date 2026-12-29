@@ -261,7 +261,7 @@ export function startHost(o: HostOptions) {
   //  note or a message)
   const knownSecrets = () => [...secrets(), ...(chats ? chats.list().map((m) => endpoint.tokenFor(m.id)) : [])];
   let placed: ReturnType<typeof openGlobal>["place"] | undefined, shared: ((id: string) => boolean) | undefined;
-  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), handleExists: (h) => !!messages?.handleExists(h), mayHandOff: (conv, to) => !!messages?.mayHandOff(conv, to), tagsOfHandle: (h) => messages?.tagsOfHandle(h) ?? [], tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
+  const memory = openMemory({ dir: join(o.dir, "memory"), host: o.name, checker, showPath: paths.show, macKey: loadKeys(o.dir, log).derive("memory notes"), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], whoseWas: (h) => messages?.whoseWas(h), handOffTo: (conv, to) => messages?.handOffTo(conv, to), tagsOf: (c) => messages?.tagsOf(c) ?? [], place: (id) => placed?.(id), shared: (id) => shared?.(id) ?? true, known: knownSecrets, log });
   // (what's for every agent on every host, and in the page: the records of it, which the person's open page carries)
   const globalKeys = loadKeys(o.dir, log), globalMe = () => ({ host: globalKeys.id, name: oneLine(o.name).slice(0, 80) || "a host" });
   const global = openGlobal({ dir: join(o.dir, "global"), macKey: globalKeys.derive("global records"), signers: () => transport?.sessions.signers() ?? [], ever: () => transport?.sessions.signersEver() ?? [], known: knownSecrets, log });
@@ -277,7 +277,7 @@ export function startHost(o: HostOptions) {
   const hostKeys = loadKeys(o.dir, log);
   const person = withSigned(openPerson({ dir: join(o.dir, "board"), seqFile: join(o.dir, "state", "board-seq.json"), macKey: hostKeys.derive("board posts by the person"), host: hostKeys.id, log }), global);
   const globalBoard = bridgeBoard({ global, board: () => board, me: globalMe, log });
-  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), reaches: (h, scope) => !!messages?.handleExists(h) && (scope === "host" || messages.tagsOfHandle(h).includes(scope.slice("group:".length))), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
+  const board: Board = openBoard({ global: globalBoard.write, claims: globalBoard.claims, over: globalBoard.over, place: global.place, dir: join(o.dir, "board"), macKey: hostKeys.derive("message board"), person, kept: (p) => keptNote(memory, p), agentsNamed: (h, scope) => messages?.agentsNamed(h, scope) ?? [], whoseWas: (h) => messages?.whoseWas(h), known: knownSecrets, log, alert: (conv, text) => { try { chats?.notice(conv, text); } catch (e) { log(`[board] the person couldn't be told: ${(e as Error).message}`); } } });
   globalBoard.start();
   const boardScopes = (chat: string) => board.scopesFor(messages?.tagsOf(chat) ?? []);
   // (a Codex conversation's standing notes go with its next message whenever they change; Claude Code's are in its
@@ -371,6 +371,7 @@ export function startHost(o: HostOptions) {
       onList: () => transport?.notify("chat.list", { chats: chats!.list() }),
       works: (host, from) => messages?.works(host, from) ?? true,
       agentOf: (id) => { const handle = messages?.handleOf(id), tags = messages?.tagsOf(id) ?? []; return { ...(handle ? { handle } : {}), ...(tags.length ? { tags } : {}) }; },
+      onNamed: (id) => { try { messages?.named(id); } catch (e) { log(`[messages] ${id} has no name for messages yet: ${(e as Error).message}`); } },
       augment, standing: (meta) => (meta.agent === "codex" ? codexStanding(memory.standing(scopesOf(meta.id))) : ""),
       contextNote: (_meta, context) => { const v = validateContext(context); return v.ok ? contextNote(v.value) : ""; },
       onStarted: (meta, ok) => { checks?.ended(meta.id); sensors?.testOver(meta.id); clones?.started(meta.id, ok); imports?.started(meta.id, ok); memory.startedTurn(meta.id, ok); board.startedTurn(meta.id, ok); const h = standingGiven.get(meta.id); standingGiven.delete(meta.id); if (ok && h !== undefined) standingSent.set(meta.id, h); const r = runsGiven.get(meta.id); runsGiven.delete(meta.id); if (ok && r) runsSaid.set(meta.id, r); },
@@ -430,7 +431,9 @@ export function startHost(o: HostOptions) {
       // (woken: each agent the person named; else those it's for that did anything in the last week. Never a conversation
       //  nobody has written in yet)
       reach: (x) => {
-        const it = ch.list().filter((m) => m.last > 0 && board.isFor(x, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id) }));
+        // (one that's still to be posted: to whoever has those names now)
+        const its = "id" in x || !x.to.length ? x : { ...x, for: x.to.flatMap((h) => [...msgs.agentsNamed(h, x.scope)]) };
+        const it = ch.list().filter((m) => m.last > 0 && board.isFor(its, { scopes: boardScopes(m.id), handle: msgs.handleOf(m.id), conversation: m.id }));
         return { agents: it.map((m) => m.id), wakes: it.filter((m) => x.to.length || m.updated > Date.now() - 7 * 86_400_000).map((m) => m.id) };
       },
       woken: (chat, key) => !!watches?.hasWake(chat, key),

@@ -278,7 +278,7 @@ for (const stop of [true, false]) {
   const words = /mine|other-|theirs/;
   ok(W.calls.length > 5 && !W.calls.some((c) => words.test(c.wire.replace(/"text":"[^"]*"/, ""))), "no tag goes to another host by its name", W.calls.find((c) => words.test(c.wire)));
   const m = W.messages(0).at(-1).params;
-  ok(m.tags.length === 1 && JSON.stringify(A.M.sharing(B.id, { tags: m.tags }).agents) === JSON.stringify([{ handle: "a-0-7", tags: m.tags }]), "with a message goes only the tag that both have, and both make the same of it", m);
+  ok(m.tags.length === 1 && JSON.stringify(A.M.sharing(B.id, { tags: m.tags }).agents) === JSON.stringify([{ handle: "a-0-7", tags: m.tags, is: A.M.sharing(B.id, { tags: m.tags }).agents[0]?.is }]) && /^[0-9a-f]{16}$/.test(m.is), "with a message goes only the tag that both have, and both make the same of it", m);
   ok(!B.M.sharing(C.id, { tags: m.tags }).agents.length && !A.M.sharing(C.id, { tags: m.tags }).agents.length, "…a third host nothing");
   W.end();
 }

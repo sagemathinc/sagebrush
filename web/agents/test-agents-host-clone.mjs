@@ -329,7 +329,7 @@ try {
   refuse = null; await click(`${dlg} .primary`);
   ok("HC-own-made", await seen(`!document.querySelector("${dlg}") && document.querySelector('#threads .thread.on')?.dataset.thread === "${C}"`), "made: the clone is shown", await ev(who));
   await menuOf(C); await choose(); await until(`!!document.querySelector("${dlg} .primary:not(:disabled)")`, 8000);
-  ok("HC-plain", await ev(`document.querySelectorAll("${dlg} .hcs-row").length === 1 && document.querySelectorAll("${dlg} .clq-tick").length === 2`), "a chat without a handle: neither handle nor tags to choose");
+  ok("HC-plain", await ev(`document.querySelectorAll("${dlg} .hcs-row").length === 2 && document.querySelectorAll("${dlg} .clq-tick").length === 2`), "a chat with no tags: its clone's name to choose, and no tags");
   H.messages.setAgent(C, { handle: "quiet", tags: ["finance"] }); asked.length = 0;
   // (made: the list is asked for, then the clone is shown; the next chat is chosen after that)
   let lists = 0; at["chat.list"] = () => { lists++; };

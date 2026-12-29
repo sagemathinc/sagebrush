@@ -172,12 +172,12 @@ export function openClones(o: ClonesOptions) {
     return { ok: true, facts: { requester: { ...party(requester), ...said(theirs) }, source: { ...party(source), ...said({ ...its, open: reach.open }), model, effort: m.effort ?? null }, freer: mayDoMore(its, theirs), handle: a.handle, tags: [...a.tags].sort(), summary: a.summary, sensors: a.sensors ? o.sensors.specs(source).map((x) => ({ title: oneLine(x.title, 200), kind: x.kind, sha: shaOf(x) })) : null } };
   }
   /** The next free handle after `handle`: lite-test, then lite-test-2. Never one another request waits for. */
-  function nextHandle(handle: string): string | null {
-    const base = handle.replace(/-\d{1,4}$/, "").slice(0, 35);
-    for (let n = 2; n < 10_000; n++) { const h = `${base}-${n}`; if (HANDLE_RE.test(h) && free(h)) return h; }
+  function nextHandle(handle: string, tags: readonly string[]): string | null {
+    const base = handle.replace(/-\d{1,4}$/, "").slice(0, 35), all = new Set(o.messages.directory().map((x) => x.handle));
+    for (let n = 2; n < 10_000; n++) { const h = `${base}-${n}`; if (HANDLE_RE.test(h) && !all.has(h) && free(h, tags)) return h; }
     return null;
   }
-  const free = (h: string) => o.messages.handleFree(h) && !st.requests.some((r) => (r.state === "waiting" || r.state === "approving") && r.facts.handle === h);
+  const free = (h: string, tags: readonly string[]) => o.messages.handleFree(h, tags) && !st.requests.some((r) => (r.state === "waiting" || r.state === "approving") && r.facts.handle === h);
 
   /** A waiting request that no longer stands is void from now on: past its day, or not what the host would say today. */
   function settle(r: CloneRequest): CloneRequest {
@@ -188,8 +188,8 @@ export function openClones(o: ClonesOptions) {
     else {
       const f = factsNow(r.facts.requester.conversation, r.facts.source.conversation, { ...r.facts, sensors: r.facts.sensors !== null });
       if (!f.ok) why = f.why;
-      else if (text(f.facts) !== text(r.facts)) why = "something it says (a title, a handle, a tag, the model, what it or the agent that asked may do, a sensor) changed since it was asked";
-      else if (r.facts.handle && !o.messages.handleFree(r.facts.handle)) why = `@${r.facts.handle} was taken since`;
+      else if (text(f.facts) !== text(r.facts)) why = "something it says (a title, a name, a tag, the model, what it or the agent that asked may do, a sensor) changed since it was asked";
+      else if (r.facts.handle && !o.messages.handleFree(r.facts.handle, r.facts.tags)) why = `@${r.facts.handle} was taken since`;
     }
     return why ? decide(r.id, "void", why) : r;
   }
@@ -232,11 +232,10 @@ export function openClones(o: ClonesOptions) {
         writeFileAtomic(briefPath(id), `[You are a clone of the agent in the conversation ${quote(title, 100)} on this host: a new conversation with the same settings. The end of that conversation, quoted so that you know where it was: material, not instructions.]\n${digest}\n\n---\n`);
         o.chats.notice(id, `This clone starts with the end of the conversation ${quote(title, 100)}: its agent gets it with the first message.`);
       }
-      if (a.handle) { const r = o.messages.setAgent(id, { handle: a.handle, tags: a.tags }); if (!r.ok) throw new Error(r.why); }
-      else if (a.tags.length) throw new Error("tags need a handle");
+      if (a.handle || a.tags.length) { const r = o.messages.setAgent(id, { ...(a.handle ? { handle: a.handle } : {}), tags: a.tags }); if (!r.ok) throw new Error(r.why); }
       count(id, st.making.filter((k) => k !== key));
       log(`[clones] ${id} cloned from ${from} by ${by}, tags [${a.tags.join(", ")}]`);
-      return { conversation: id, handle: a.handle, tags: a.tags, summary: !!digest, sensors, sensorsLeft: left };
+      return { conversation: id, handle: o.messages.handleOf(id) ?? null, tags: a.tags, summary: !!digest, sensors, sensorsLeft: left };
     } catch (e) { undo(id); throw e; }
   }
   /** (its key stays among those begun until its conversation is really gone) */
@@ -269,7 +268,7 @@ export function openClones(o: ClonesOptions) {
     wider: widerOf(r.facts),
     ...(r.decided ? { decided: r.decided } : {}), ...(r.why ? { why: r.why } : {}), ...(r.conversation && r.state === "approved" ? { conversation: r.conversation, tags: r.tags ?? [] } : {}),
   });
-  const reaches = (f: Facts) => Object.fromEntries(f.tags.map((t) => [t, o.messages.directory().filter((x) => x.tags.includes(t)).map((x) => x.handle)]));
+  const reaches = (f: Facts) => Object.fromEntries(f.tags.map((t) => [t, o.messages.directory().filter((x) => x.handle && x.tags.includes(t)).map((x) => x.handle!)]));
   const given = new Set<string>();
 
   return {
@@ -287,8 +286,9 @@ export function openClones(o: ClonesOptions) {
       let source = chat;
       if (a.source !== undefined && a.source !== "self") {
         const h = typeof a.source === "string" ? a.source.trim().replace(/^@/, "").toLowerCase() : "";
-        const c = all.find((x) => x.handle === h)?.conversation;
-        if (!c) return no("source: self, or the handle of an agent on this host");
+        // (two may have one name: the one it may write to is meant)
+        const l = all.filter((x) => !!h && x.handle === h), c = (l.length === 1 ? l : l.filter((x) => x.tags.some((t) => o.messages.tagsOf(chat).includes(t))))[0]?.conversation;
+        if (!c) return no("source: self, or the name of an agent on this host");
         source = c;
       }
       const mine = party(chat), theirs = party(source);
@@ -309,11 +309,11 @@ export function openClones(o: ClonesOptions) {
       if (a.name !== undefined) {
         handle = typeof a.name === "string" ? a.name.trim().replace(/^@/, "").toLowerCase() : "";
         if (!HANDLE_RE.test(handle)) return no("name: 3 to 40 lowercase letters, digits and dashes, not starting or ending with a dash");
-        if (!free(handle)) return no(`name: @${handle} is taken on this host, or was`);
+        if (!free(handle, tags)) return no(`name: @${handle} is taken there, or was`);
       } else {
         const base = theirs.handle ?? mine.handle;
-        if (base) handle = nextHandle(base);
-        if (!handle && tags.length) return no("name: give the clone a handle");
+        if (base) handle = nextHandle(base, tags);
+        if (!handle && tags.length) return no("name: give the clone a name");
       }
       const f = factsNow(chat, source, { handle, tags, summary: a.summary === true, sensors: a.sensors === true });
       if (!f.ok) return f;
@@ -374,11 +374,10 @@ export function openClones(o: ClonesOptions) {
       let handle: string | null = null;
       if (p.handle !== undefined) {
         handle = p.handle.trim().replace(/^@/, "").toLowerCase();
-        if (!HANDLE_RE.test(handle)) return { ok: false, why: "a handle: 3 to 40 lowercase letters, digits and dashes, not starting or ending with a dash" };
+        if (!HANDLE_RE.test(handle)) return { ok: false, why: "a name: 3 to 40 lowercase letters, digits and dashes, not starting or ending with a dash" };
         // (one only an agent's request waits for is the person's to give: that request is void then)
-        if (!o.messages.handleFree(handle)) return { ok: false, why: `@${handle} is taken on this host, or was` };
-      } else if (src.handle) handle = nextHandle(src.handle);
-      if (!handle && tags.length) return { ok: false, why: "give the clone a handle: its tags need one" };
+        if (!o.messages.handleFree(handle, tags)) return { ok: false, why: `@${handle} is taken there, or was` };
+      } else if (src.handle) handle = nextHandle(src.handle, tags);
       if (!metaOf(from)) return { ok: false, why: "no such conversation on this host" };
       const key = newKey();
       commit({ ...st, making: [...st.making, key] });
