@@ -230,6 +230,11 @@ export function mountSideToggle() {
     if (hidden()) set(false);
     if (!overlay()) return;
     is.add("nav-open");
+    // On a short phone the whole list may still be scrolled down to Files.
+    const shared = $("#side-list"), first = $("#threads .asks-row") ?? $("#threads .asks-h");
+    if (first?.offsetHeight && shared?.clientHeight) {
+      shared.scrollTop = Math.max(0, shared.scrollTop + first.getBoundingClientRect().bottom - shared.getBoundingClientRect().bottom);
+    }
     if (byKey) { from = was instanceof HTMLElement && was !== document.body && !nav.contains(was) ? was : null; $("#sidetoggle").focus(); }
   };
   if (homeSide) homeSide.onclick = (e) => show(e.detail === 0);

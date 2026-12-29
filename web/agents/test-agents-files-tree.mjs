@@ -514,6 +514,24 @@ try {
   await ev(`(() => { const s = document.querySelector('#side-files-body .ft-scroll'); s.scrollTop = 0; return true; })()`);
   await until(`!!${placeRow()}`, 5000);
 
+  // Turn a wide window into a short phone, then back again with the same large folder open.
+  await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+  await ev(`(document.querySelector("#menu").click(), true)`); await sleep(400);
+  const shared = await ev(`(() => {
+    const files = document.querySelector("#side-files-body .ft-scroll");
+    for (let p = files.parentElement; p; p = p.parentElement) {
+      if (p.contains(document.querySelector("#threads")) && p.scrollHeight > p.clientHeight && getComputedStyle(p).overflowY === "auto") {
+        p.scrollTop = p.scrollHeight;
+        return files.scrollHeight <= files.clientHeight + 1 && p.scrollTop > 0;
+      }
+    }
+    return false;
+  })()`);
+  if (shared) await until(`!!${row("/many/f419.txt")}`, 5000);
+  ok("FT-short", shared && await ev(`document.querySelectorAll("#side-files-body .ft-row").length < 300 && ${row("/many/f419.txt")}.getBoundingClientRect().bottom <= innerHeight`), "at 320 by 568 the chat list scrolls with Files to the last file, still drawing only the rows in view");
+  await send("Emulation.setDeviceMetricsOverride", { width: 1500, height: 900, deviceScaleFactor: 1, mobile: false });
+  await until(`!!${placeRow()}`, 5000);
+
   // ---- Upload (the tree's own file field)
   const up = join(upDir, "uploaded.txt");
   writeFileSync(up, "from this computer");

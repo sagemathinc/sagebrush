@@ -181,6 +181,11 @@ export function listPlace(): () => void {
   const on = document.activeElement as HTMLElement | null, was = on?.closest("#threads") ? buttonOf(on) : "";
   return () => { if (was) focusBack(() => buttonLike(was), { preventScroll: true }); };
 }
+// On short phones the whole panel scrolls. Look it up again as the window turns.
+const chatScroller = (list: HTMLElement) => {
+  const shared = $("#side-list");
+  return shared?.clientHeight ? shared : list;
+};
 const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBoundingClientRect(), l = list.getBoundingClientRect(); return r.bottom > l.top && r.top < l.bottom; };
 /** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
  *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
@@ -288,9 +293,9 @@ export function renderSidebar() {
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
   const on = list.contains(document.activeElement) ? (document.activeElement as HTMLElement) : null;
   const back = on ? buttonOf(on) : "", rows = () => [...list.querySelectorAll<HTMLElement>(".thread")], nth = on ? rows().findIndex((r) => r.parentElement!.contains(on)) : -1;
-  const seen = !!on && inSight(on, list);
+  const scroller = chatScroller(list), seen = !!on && inSight(on, scroller);
   // (scrolled, and more or fewer wait at its top: the rows in sight stay where they are)
-  const y = list.scrollTop, first = y > 0 ? [...list.querySelectorAll<HTMLElement>(".thread[data-thread]")].find((r) => inSight(r, list)) : null, was = first?.getBoundingClientRect().top ?? 0;
+  const y = scroller.scrollTop, first = y > 0 ? [...list.querySelectorAll<HTMLElement>(".thread[data-thread]")].find((r) => inSight(r, scroller)) : null, was = first?.getBoundingClientRect().top ?? 0;
   list.innerHTML = "";
   // (Pinned, then Recent, as chat apps list them; each chat its ⋯ menu: Rename, Pin, Delete)
   const group = (name: string) => list.append(Object.assign(document.createElement("div"), { className: "tgroup", textContent: name }));
@@ -380,9 +385,9 @@ export function renderSidebar() {
     }
   }
   if (first && asksDrawn !== asks.map((x) => x.c.id).join()) {
-    list.scrollTop = y;
+    scroller.scrollTop = y;
     const now = list.querySelector<HTMLElement>(`.thread[data-thread="${CSS.escape(first.dataset.thread!)}"]`);
-    if (now) list.scrollTop += now.getBoundingClientRect().top - was;
+    if (now) scroller.scrollTop += now.getBoundingClientRect().top - was;
   }
   asksDrawn = asks.map((x) => x.c.id).join();
   const pins = new Set([...state.threads, ...hosts.flatMap((h) => h.chats)].filter((t) => t.pinned).map((t) => t.id));
@@ -562,7 +567,7 @@ function dragRow(e: PointerEvent, wrap: HTMLElement, t: Thread, lift: () => void
     held: (x: number, y: number) => { fingerHeld = true; menu(x, y); },
     begin: () => { if (fingerHeld) document.querySelector(".tmenu")?.remove(); lift(); wrap.classList.add("dragging"); },
     ghost: () => Object.assign(document.createElement("div"), { className: "row-dragged", textContent: t.title }),
-    view: () => { const r = list.getBoundingClientRect(), side = $("#chats").getBoundingClientRect(); return { scroller: list, top: r.top, bottom: r.bottom, left: side.left, right: side.right }; },
+    view: () => { const scroller = chatScroller(list), r = scroller.getBoundingClientRect(), side = $("#chats").getBoundingClientRect(); return { scroller, top: r.top, bottom: r.bottom, left: side.left, right: side.right }; },
     move: (x, y) => show(at(x, y)),
     drop: (x, y) => {
       const l = at(x, y);
