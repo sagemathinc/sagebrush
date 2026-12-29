@@ -32,7 +32,7 @@ def same(e, f):
     q = (e/f).simplify()
     return "." in str(q) and q.is_numeric() and abs(float(q) - 1) < 1e-15
 
-failures, ran, skipped = [], 0, 0
+failures, ran, skipped, back_again = [], 0, 0, 0
 with open(sys.argv[1]) as f:
     cases = [l.split(" | ") for l in f.read().split("\n") if l and l[0] != "#"]
 for a, b, factor in cases:
@@ -53,22 +53,40 @@ for kind in kinds:
     for n in kinds[kind]:
         u = getattr(getattr(units, kind), n)
         if kind == "temperature":
+            if abs(float((20*u).convert().convert(u)/u) - 20) > 1e-12:
+                failures.append("20 %s there and back: %s" % (n, (20*u).convert().convert(u)))
+            back_again += 1
             continue
         size = u.convert()
         F, base = C.unit(n).base()
         if not same(size, S._number(F)*S._base(C.unit(n))):
             failures.append("%s.%s: %s" % (kind, n, size))
-        if size.is_numeric() or "." in str(size):
-            continue
         back = size.convert(u)
-        if not (back - u).is_trivial_zero():
+        back_again += 1
+        if not (same(back, u) if "." in str(size) else (back - u).is_trivial_zero()):
             failures.append("%s.%s there and back: %s" % (kind, n, back))
 
-# what .n() makes of a power: meter^2.00000000000000
+# .n() keeps a whole exponent; meter^2.0 is meter^2 again
 f2 = (pi*units.length.foot^2).n()
-if str(f2.convert()) != "0.291863507960159*meter^2" or str((f2/units.time.second^4).n().convert(units.length.inch^2/units.time.second^4)) != "452.389342116930*(inch^2/second^4)":
-    failures.append("after .n(): %s, %s" % (f2.convert(), (f2/units.time.second^4).n().convert(units.length.inch^2/units.time.second^4)))
+v = (pi*units.length.foot/units.time.second^2).convert(units.length.meter/units.time.second^2).n()
+for got, want in ((f2, "3.14159265358979*foot^2.00000000000000"), (f2.convert(), "0.291863507960159*meter^2"), (v, "0.957557440814169*meter/second^2.00000000000000"), (v.convert(units.length.foot/units.time.second^2), "3.14159265358979*(foot/second^2)"),
+                  ((f2/units.time.second^4).n().convert(units.length.inch^2/units.time.second^4), "452.389342116930*(inch^2/second^4)"), ((2*units.length.foot^2.0).convert(units.length.inch^2), "288*inch^2")):
+    if str(got) != want:
+        failures.append("after .n(): %s, not %s" % (got, want))
+
+# large powers and roots: each at once, but for the digits of (381/1250)^100000
+import time
+foot, meter = units.length.foot, units.length.meter
+t = time.time()
+if str((meter^100000).convert()) != "meter^100000" or str((meter^100000).convert(meter^100000)) != "meter^100000" or str((units.length.inch^20000).convert(foot^20000)/foot^20000) != str(SR(1/12^20000)):
+    failures.append("meter^100000")
+if str((foot^(1/(10^12 + 39))).convert(meter^(1/(10^12 + 39)))) != "(381/1250)^(1/1000000000039)*meter^(1/1000000000039)":
+    failures.append("foot^(1/(10^12 + 39)): %s" % (foot^(1/(10^12 + 39))).convert(meter^(1/(10^12 + 39))))
+if time.time() - t > 10:
+    failures.append("large powers and roots took %.0f s" % (time.time() - t))
+if not ((foot^100000).convert(meter^100000)/meter^100000 - (381/1250)^100000).is_trivial_zero():
+    failures.append("foot^100000")
 
 for f in failures:
     print("FAILED", f)
-print("%s: %d units, %d cases, %d with a unit Sage lacks" % ("ok" if not failures else "%d failures" % len(failures), len(every), ran, skipped))
+print("%s: %d units, %d there and back, %d cases, %d with a unit Sage lacks" % ("ok" if not failures else "%d failures" % len(failures), len(every), back_again, ran, skipped))

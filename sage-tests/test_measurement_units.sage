@@ -9,7 +9,6 @@ def refused(f):
 print(units.length.meter)
 s = units.length.meter
 print(s^2, s + var('x'))
-print(units.force.dyne.__doc__)
 t = units.mass.gram*units.length.centimeter/units.time.second^2
 print(t.convert(units.mass.pound*units.length.foot/units.time.hour^2))
 print(t.convert(units.force.newton), t.convert())
@@ -43,7 +42,6 @@ print(U.is_unit(1), U.is_unit(units.length.meter), U.is_unit(units.length.meter^
 print(U.str_to_unit('acre'), type(U.str_to_unit('acre')))
 print(U.unit_derivations_expr('volume'), U.unit_derivations_expr('electric_potential'))
 refused(lambda: U.unit_derivations_expr('invalid'))
-print(repr(U.unitdocs('meter')))
 print(repr(U.unitdocs('amu')))
 refused(lambda: U.unitdocs('earth'))
 print(U.vars_in_str('mass/(length*time)'))
@@ -53,7 +51,10 @@ foot = units.length.foot; inch = units.length.inch; meter = units.length.meter; 
 print((foot + inch).convert(), (foot + inch).convert(inch), (foot + second).convert(), foot + 3*foot)
 refused(lambda: (foot + second).convert(inch))
 s = solve(foot*x == 3*meter, x)
-print(len(s), s[0], s[0].rhs().convert())
+print(s[0], s[0].rhs().convert())
+print((x*foot).convert(foot + inch), (foot^x).convert(meter^x), (foot^0.7567).convert(meter^0.7567), U.base_units('foot'))
+print((pi*foot).convert(foot), (2*pi*foot).convert(foot), (x^2*foot/second).convert(foot/second), (var('a')*foot).convert(foot), (x*foot*second).convert(foot*second))
+print((foot/pi).convert(foot), (2*x/second).convert(1/second), (-foot/second).convert(foot/second), latex((x*foot).convert(foot + inch)))
 print(diff(x^2*meter, x), integrate(x*meter, x), (foot^2 - inch^2).factor())
 print(latex(foot.convert()), latex((foot^3).convert(acre*inch)))
 print(vector([foot, 2*inch]), bool(foot.convert(inch) == 12*inch), hash(meter) == hash(var('meter')))

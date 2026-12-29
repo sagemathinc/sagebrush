@@ -80,7 +80,6 @@ cal_15 4.18580(~) B8
 cal_20 4.18190(~) B8
 hp_boiler 9809.50(~) B8
 hp_water 746.043(~) B8
-hp_uk 745.70(~) B8
 perm_0 5.72135e-11(~) B8
 perm_23 5.74525e-11(~) B8
 water_4C 999.972(~) UD
@@ -91,11 +90,11 @@ tropical_year 365.242190402(~) IERS
 lunar_month 29.530589(~) UD
 sidereal_month 27.321661(~) UD
 tropical_month 27.321582(~) UD
-hefner 0.903(~) DIN
-libra 0.325971(~) HIST
-pondus 0.325969(~) HIST
-shekel 0.0141(~) HIST
-drachma 0.00429234(~) HIST
+hefner 0.903(~) HK
+libra 0.325971(~) SAGE
+pondus 0.325969(~) SAGE
+shekel 0.0141(~) SAGE
+drachma 0.00429234(~) SAGE
 """
 
 UNITS = """
@@ -108,14 +107,14 @@ astronomical_unit | au | | | 149597870700 m | SI8 IAU12B2
 light_year | ly | | | 365.25 day speed_of_light | B8n18
 parsec | pc | | p | 648000/pi au | IAU15B2
 nautical_mile | nmi | | | 1852 m | SI8
-nautical_mile_uk | | | | 6080 foot | UK
+nautical_mile_uk | | | | 6080 foot | SP447
 inch | in | | | 0.0254 m | C4
 foot | ft | feet | | 12 inch | C2
 yard | yd | | | 3 foot | C2
 mile | mi | statute_mile | | 5280 foot | C2
 mil | | | | 1/1000 inch | C4
 hand | | | | 4 inch | C5
-span | | | | 9 inch | TRAD
+span | | | | 9 inch | HM
 fathom | | | | 6 foot | C2
 rod | rd | pole perch | | 33/2 foot | C2
 chain | ch | | | 66 foot | C2
@@ -123,7 +122,7 @@ link | li | | | 66/100 foot | C2
 furlong | fur | | | 660 foot | C2
 league | | | | 3 mile | C2
 cable_us | | | | 720 foot | C2
-cable_international | | | | 1/10 nautical_mile | IHO
+cable_international | | | | 1/10 nautical_mile | SAGE
 survey_foot | | | | 1200/3937 m | C4
 survey_yard | | | | 3 survey_foot | C4
 survey_mile | | | | 5280 survey_foot | C4
@@ -134,23 +133,23 @@ survey_furlong | | | | 660 survey_foot | C4
 survey_fathom | | | | 6 survey_foot | C4
 arpent | | | | 191.835 foot | UD
 barleycorn | | | | 1/3 inch | UD
-line | | | | 1/12 inch | TRAD
+line | | | | 1/12 inch | HM
 point_computer | | | | 1/72 inch | B8
 pica_computer | | | | 1/6 inch | B8
 point_printer | | | | 0.013837 inch | C5
 pica_printer | | | | 12 point_printer | B8
 foot_french | | | | 144/443.296 m | FR1799
-didot | | | | 1/864 foot_french | HIST FR1799
-cicero | | | | 12 didot | HIST
-caliber | | | | 1/100 inch | HIST
-gauge | | | | 1/100 mil | HIST
-bolt | | | | 40 yard | HIST
-ell | | | | 45 inch | HIST
-cubit | | | | 18 inch | HIST
-rope | | | | 20 foot | HIST
-skein | | | | 360 foot | HIST
-stadion | | | | 622 foot | HIST
-stadium | | | | 606 foot | HIST
+didot | | | | 1/864 foot_french | SAGE FR1799
+cicero | | | | 12 didot | HM
+caliber | | | | 1/100 inch | SAGE
+gauge | | | | 1/100 mil | HM
+bolt | | | | 40 yard | SAGE
+ell | | | | 45 inch | HM
+cubit | | | | 18 inch | HM
+rope | | | | 20 foot | SAGE
+skein | | | | 360 foot | SAGE
+stadion | | | | 622 foot | SAGE
+stadium | | | | 606 foot | SAGE
 bohr | | bohr_radius | | @a_0 m | CODATA22
 x_unit_cu | | | | @xu_Cu m | CODATA22
 x_unit_mo | | | | @xu_Mo m | CODATA22
@@ -159,7 +158,7 @@ x_unit_mo | | | | @xu_Mo m | CODATA22
 kilogram | kg | | | base | SI2
 gram | g | gramme | p | 1/1000 kg | SI2
 tonne | t | metric_ton | p | 1000 kg | SI8
-quintal | | | | 100 kg | HIST
+quintal | | | | 100 kg | HM
 carat | ct | | | 200 mg | C5
 dalton | Da u | atomic_mass_unit unified_atomic_mass_unit amu | p | @m_u kg | SI8 CODATA22
 electron_mass | | | | @m_e kg | CODATA22
@@ -182,44 +181,43 @@ scruple | | | | 20 grain | C2
 dram_apothecaries | | drachm | | 60 grain | C2
 assay_ton | | | | 7/240 kg | C5n25
 slug | | geepound | | 1 pound_force second^2/foot | B8
-hyl | | | | 1 kilogram_force second^2/m | B8
 bag_cement | | | | 94 pound | UD
-bale | | | | 500 pound | HIST
-wey | | | | 252 pound | HIST
-libra | | | | @libra kg | HIST
-pondus | | | | @pondus kg | HIST
-shekel | | | | @shekel kg | HIST
-drachma | | | | @drachma kg | HIST
-obol | | | | 1/6 drachma | HIST
-mina | | | | 100 drachma | HIST
-talent | | | | 6000 drachma | HIST
+bale | | | | 500 pound | HM
+wey | | | | 252 pound | SAGE
+libra | | | | @libra kg | SAGE
+pondus | | | | @pondus kg | SAGE
+shekel | | | | @shekel kg | SAGE
+drachma | | | | @drachma kg | SAGE
+obol | | | | 1/6 drachma | HM
+mina | | | | 100 drachma | HM
+talent | | | | 6000 drachma | HM
 
 # time: T
 second | s | | p | base | SI2
 minute | min | | | 60 s | SI8
 hour | h | | | 3600 s | SI8
 day | d | | | 86400 s | SI8
-week | | | | 7 day | ISO8601
-fortnight | | | | 14 day | TRAD
+week | | | | 7 day | UD
+fortnight | | | | 14 day | UD
 shake | | | | 1e-8 s | B8
 jiffy | | | | 1/100 s | UD
-month_30 | | | | 30 day | MW
-month_365 | | | | 1/12 year_365 | B8
+month_30 | | | | 30 day | CF
+month_365 | | | | 1/12 year_365 | HM B8
 month_1900 | | | | 1/12 year_1900 | UD
 month_lunar | | | | @lunar_month day | UD
 month_sidereal | | | | @sidereal_month day | UD
 month_tropical | | | | @tropical_month day | UD
-year_360 | | | | 360 day | MW
+year_360 | | | | 360 day | CF
 year_365 | | common_year | | 365 day | B8
 year_366 | | leap_year | | 366 day | UD
-year_julian | | | | 365.25 day | IAU76
-year_gregorian | | | | 365.2425 day | GREG
+year_julian | | | | 365.25 day | UD
+year_gregorian | | | | 365.2425 day | UD
 year_tropical | | | | @tropical_year day | IERS
 year_1900 | | | | 31556925.9747 s | CGPM60
 year_sidereal | | | | @sidereal_year day | IERS
-decade | | | | 10 year_365 | HIST
-century | | | | 100 year_365 | HIST
-millennium | | | | 1000 year_365 | HIST
+decade | | | | 10 year_365 | SAGE
+century | | | | 100 year_365 | SAGE
+millennium | | | | 1000 year_365 | SAGE
 eon | | | | 1e9 year_1900 | UD
 sidereal_day | | | | 86400/1.002737909350795 s | IERS
 sidereal_hour | | | | 1/24 sidereal_day | B8
@@ -239,7 +237,7 @@ kelvin | K | | p | base | SI2
 degree_celsius | °C ℃ degC | celsius | p | 1 K @ 273.15 | SI4
 degree_fahrenheit | °F ℉ degF | fahrenheit | | 5/9 K @ 459.67 | B8
 degree_rankine | °R degR | rankine | | 5/9 K | B8
-degree_reaumur | | reaumur | | 5/4 K @ 218.52 | HIST
+degree_reaumur | | reaumur | | 5/4 K @ 218.52 | HM
 
 # amount of substance: N
 mole | mol | | p | base | SI2
@@ -247,7 +245,7 @@ elementary_entity | | | | 1/6.02214076e23 mol | SI2
 
 # luminous intensity: J
 candela | cd | candle | p | base | SI2
-hefnerkerze | | | | @hefner cd | DIN
+hefnerkerze | | | | @hefner cd | HK
 
 # angle: A
 radian | rad | | p | base | SI4
@@ -256,22 +254,22 @@ arc_minute | ' ′ arcmin | arcminute | | 1/60 degree | SI8
 arc_second | " ″ arcsec | arcsecond | p | 1/60 arc_minute | SI8
 gon | | grade grad | | pi/200 rad | B8
 revolution | rev | turn cycle circle | | 2 pi rad | B8
-right_angle | | quadrant | | pi/2 rad | HIST
+right_angle | | quadrant | | pi/2 rad | HM
 mil_angle | | | | 2 pi/6400 rad | B8
 
 # solid angle: S
 steradian | sr | | p | base | SI4
 
 # information: D
-bit | bit | | p | base | IEC
-byte | B | octet | p | 8 bit | IEC
-nibble | | | | 4 bit | IEC
+bit | bit | | p | base | NISTB
+byte | B | octet | p | 8 bit | NISTB
+nibble | | | | 4 bit | HM
 
 # count: E
-item | | | | base | MW
+item | | | | base | BASE
 
 # turns: W
-turn_of_wire | | | | base | HIST
+turn_of_wire | | | | base | BASE
 
 # currency: C
 euro | EUR | | | base | EU
@@ -289,15 +287,15 @@ dutch_guilder | NLG | | | 1/2.20371 euro | EU
 portuguese_escudo | PTE | | | 1/200.482 euro | EU
 
 # number: 1
-percent | % | | | 1/100 | ISO80000
-permille | ‰ | | | 1/1000 | ISO80000
-parts_per_million | ppm | | | 1e-6 | B8
+percent | % | | | 1/100 | SP811
+permille | ‰ | | | 1/1000 | PINT
+parts_per_million | ppm | | | 1e-6 | SP811
 parts_per_billion | ppb | | | 1e-9 | UD
 parts_per_trillion | ppt | | | 1e-12 | UD
 parts_per_quadrillion | ppq | | | 1e-15 | UD
-dozen | | | | 12 | TRAD
-bakers_dozen | | | | 13 | TRAD
-gross | | | | 144 | TRAD
+dozen | | | | 12 | HM
+bakers_dozen | | | | 13 | HM
+gross | | | | 144 | HM
 
 # area: L^2
 are | a | | | 100 m^2 | SI8
@@ -306,12 +304,12 @@ barn | b | | p | 1e-28 m^2 | SI8
 square_meter | | | | 1 m^2 | SI2
 acre | ac | | | 43560 foot^2 | C2
 survey_acre | | | | 43560 survey_foot^2 | C4
-rood | | | | 1/4 acre | TRAD
+rood | | | | 1/4 acre | WMA
 square_chain | | | | 1 chain^2 | C2
 section | | | | 1 mile^2 | C5
 township | | | | 36 mile^2 | C5
 circular_mil | | | | pi/4 mil^2 | B8
-circular_inch | | | | pi/4 inch^2 | B8
+circular_inch | | | | pi/4 inch^2 | HM
 darcy | | | | 1e-7/101325 m^2 | B8n14
 
 # volume: L^3
@@ -345,41 +343,41 @@ imperial_fluid_drachm | | | | 1/8 imperial_fluid_ounce | C3
 imperial_minim | | | | 1/60 imperial_fluid_drachm | C3
 imperial_peck | | | | 2 imperial_gallon | C3
 imperial_bushel | | | | 8 imperial_gallon | C3
-imperial_pottle | | | | 1/2 imperial_gallon | TRAD
-imperial_chaldron | | | | 36 imperial_bushel | TRAD
+imperial_pottle | | | | 1/2 imperial_gallon | HM
+imperial_chaldron | | | | 36 imperial_bushel | WMA78
 acre_foot | | | | 43560 foot^3 | C4
 survey_acre_foot | | | | 43560 survey_foot^3 | B8
-board_foot | | | | 144 inch^3 | HIST
+board_foot | | | | 144 inch^3 | HM
 cord | | | | 128 foot^3 | C5
 register_ton | | | | 100 foot^3 | B8
-bag_bushels | | | | 3 bushel | HIST
-seam | | | | 8 bushel | HIST
-omer | | | | 9/20 peck | HIST
-ephah | | | | 10 omer | HIST
-bucket | | | | 4 gallon | HIST
-firkin_imperial | | | | 9 imperial_gallon | TRAD
+bag_bushels | | | | 3 bushel | HM
+seam | | | | 8 bushel | HM
+omer | | | | 9/20 peck | SAGE
+ephah | | | | 10 omer | HM
+bucket | | | | 4 gallon | SAGE
+firkin_imperial | | | | 9 imperial_gallon | NOTT
 firkin_us | | | | 1/4 barrel | UD
-hogshead | | | | 63 gallon | TRAD
-puncheon | | | | 84 gallon | TRAD
-butt | | | | 126 gallon | TRAD
-tun | | | | 252 gallon | TRAD
-fifth | | | | 1/5 gallon | HIST
-jeroboam | | | | 4/5 gallon | HIST
-magnum | | | | 1/2 gallon | HIST
-wine_bottle | | | | 3/4 liter | HIST
-jigger | | | | 3/2 fluid_ounce | HIST
-shot | | | | 1 fluid_ounce | HIST
-pony | | | | 3/4 fluid_ounce | HIST
+hogshead | | | | 63 gallon | NOTT
+puncheon | | | | 84 gallon | NOTT
+butt | | | | 126 gallon | NOTT
+tun | | | | 252 gallon | NOTT
+fifth | | | | 1/5 gallon | HM
+jeroboam | | | | 4/5 gallon | SAGE
+magnum | | | | 1/2 gallon | SAGE
+wine_bottle | | | | 3/4 liter | HM
+jigger | | | | 3/2 fluid_ounce | HM
+shot | | | | 1 fluid_ounce | SAGE
+pony | | | | 3/4 fluid_ounce | SAGE
 
 # velocity: L T^-1
 speed_of_light | | | | 299792458 m/s | SI1
 knot | kn | | | 1 nautical_mile/hour | SI8
-knot_uk | | | | 1 nautical_mile_uk/hour | UK
+knot_uk | | | | 1 nautical_mile_uk/hour | SP447
 kilometer_per_hour | | | | 1 km/hour | B8
 mile_per_hour | mph | | | 1 mile/hour | B8
 foot_per_second | fps | | | 1 foot/s | B8
 foot_per_minute | fpm | | | 1 foot/minute | B8
-kyne | | | | 1/100 m/s | MW
+kyne | | | | 1/100 m/s | KINE
 
 # acceleration: L T^-2
 standard_gravity | | gravity | | 9.80665 m/s^2 | B8
@@ -388,7 +386,7 @@ galileo | Gal | | p | 1/100 m/s^2 | SI8
 # force: M L T^-2
 newton | N | | p | 1 kg m/s^2 | SI4
 dyne | dyn | | | 1e-5 N | B8
-sthene | sn | | | 1000 N | TRAD
+sthene | sn | | | 1000 N | FR1919
 kilogram_force | kgf | kilopond | | 1 kg standard_gravity | B8
 gram_force | gf | pond | | 1 g standard_gravity | B8
 pound_force | lbf | | | 1 pound standard_gravity | B8n23
@@ -400,8 +398,8 @@ poundal | pdl | | | 1 pound foot/s^2 | B8
 # pressure: M L^-1 T^-2
 pascal | Pa | | p | 1 N/m^2 | SI4
 bar | bar | | p | 100000 Pa | SI8
-barye | Ba | | | 1/10 Pa | B8
-pieze | pz | | | 1000 Pa | TRAD
+barye | Ba | | | 1/10 Pa | HM
+pieze | pz | | | 1000 Pa | FR1919
 atmosphere | atm | | | 101325 Pa | B8
 technical_atmosphere | at | | | 1 kilogram_force/cm^2 | B8n8
 torr | Torr | | p | 101325/760 Pa | B8
@@ -458,7 +456,7 @@ btu_59 | | | | @btu_59 J | B8n9
 btu_60 | | | | @btu_60 J | B8n9
 quad | | | | 1e15 btu_it | B8n11
 therm_ec | | | | 1.05506e8 J | B8n24
-therm_btu | | | | 100000 btu_it | HIST
+therm_btu | | | | 100000 btu_it | HM
 therm_us | | | | 1.054804e8 J | B8n24
 ton_tnt | | | | 4.184e9 J | B8n25
 
@@ -477,15 +475,15 @@ horsepower_metric | | | | 75 kilogram_force m/s | B8
 horsepower_electric | | | | 746 W | B8
 horsepower_boiler | | | | @hp_boiler W | B8
 horsepower_water | | | | @hp_water W | B8
-horsepower_uk | | | | @hp_uk W | B8
-poncelet | | | | 100 kilogram_force m/s | TRAD
+horsepower_uk | | | | 550 foot pound_force/s | UM95
+poncelet | | | | 100 kilogram_force m/s | FR1919
 ton_refrigeration | | | | 12000 btu_it/hour | B8
 
 # frequency: T^-1
 hertz | Hz | | p | 1/s | SI4
 becquerel | Bq | | p | 1/s | SI4
 curie | Ci | | p | 3.7e10 Bq | B8
-rutherford | Rd | | | 1e6 Bq | TRAD
+rutherford | Rd | | | 1e6 Bq | HM
 cesium_frequency | | | | 9192631770 Hz | SI1
 
 # frequency of rotation: A T^-1
@@ -493,7 +491,7 @@ revolution_per_minute | rpm | | | 1 revolution/minute | B8
 revolution_per_second | rps | | | 1 revolution/s | B8
 
 # wavenumber: L^-1
-diopter | dpt | | | 1/m | ISO80000
+diopter | dpt | | | 1/m | HM
 kayser | | | | 100/m | B8
 rydberg_constant | | | | @R_inf/m | CODATA22
 
@@ -538,7 +536,7 @@ stathenry | statH | | | 1 statvolt s/statampere | B8
 # magnetic flux: M L^2 T^-2 I^-1
 weber | Wb | | p | 1 V s | SI4
 maxwell | Mx abWb | abweber | | 1e-8 Wb | B8
-statweber | statWb | | | 1 statvolt s | TRAD
+statweber | statWb | | | 1 statvolt s | ESU
 unit_pole | | | | 4e-8 pi Wb | B8
 flux_quantum | | | | 1/2 planck_constant/elementary_charge | SI1
 
@@ -546,13 +544,13 @@ flux_quantum | | | | 1/2 planck_constant/elementary_charge | SI1
 tesla | T | | p | 1 Wb/m^2 | SI4
 gauss | G abT | abtesla | p | 1e-4 T | B8
 gamma_field | | | | 1e-9 T | B8
-stattesla | statT | | | 1 statweber/cm^2 | TRAD
+stattesla | statT | | | 1 statweber/cm^2 | ESU
 
 # magnetic field strength: I L^-1
 oersted | Oe | | p | 250/pi A/m | B8
 
 # magnetomotive force: I W
-ampere_turn | | | | 1 A turn_of_wire | HIST
+ampere_turn | | | | 1 A turn_of_wire | HM
 gilbert | Gb | | | 5/2/pi ampere_turn | B8
 
 # magnetic moment: I L^2
@@ -573,7 +571,7 @@ vacuum_permeability | | | | @mu_0 H/m | CODATA22
 lumen | lm | | p | 1 cd sr | SI4
 
 # luminous energy: J S T
-talbot | | lumerg | | 1 lm s | HIST
+talbot | | lumerg | | 1 lm s | HM
 
 # luminous efficacy: J S T^3 M^-1 L^-2
 luminous_efficacy | | | | 683 lm/W | SI1
@@ -581,11 +579,11 @@ luminous_efficacy | | | | 683 lm/W | SI1
 # illuminance: J S L^-2
 lux | lx | | p | 1 lm/m^2 | SI4
 phot | ph | | | 10000 lx | B8
-nox | nx | | | 1/1000 lx | TRAD
+nox | nx | | | 1/1000 lx | HM
 foot_candle | | footcandle | | 1 lm/foot^2 | B8
 
 # luminance: J L^-2
-nit | nt | | p | 1 cd/m^2 | B8
+nit | nt | | p | 1 cd/m^2 | HM
 stilb | sb | | | 10000 cd/m^2 | B8
 lambert | | | | 10000/pi cd/m^2 | B8n17
 apostilb | asb | blondel | | 1/pi cd/m^2 | B8n17
@@ -593,14 +591,14 @@ foot_lambert | | footlambert | | 1/pi cd/foot^2 | B8
 
 # dynamic viscosity: M L^-1 T^-1
 poise | P | | p | 1/10 Pa s | B8
-reyn | | | | 1 pound_force s/inch^2 | B8
+reyn | | | | 1 pound_force s/inch^2 | HM
 
 # fluidity: M^-1 L T
 rhe | | | | 10/(Pa s) | B8
 
 # kinematic viscosity: L^2 T^-1
 stokes | St | | p | 1e-4 m^2/s | B8
-newt | | | | 1 inch^2/s | MW
+newt | | | | 1 inch^2/s | NEWT
 
 # mass per length: M L^-1
 tex | tex | | p | 1e-6 kg/m | B8
@@ -639,13 +637,13 @@ katal | kat | | p | 1 mol/s | SI4
 avogadro_constant | | | | 6.02214076e23/mol | SI1
 
 # concentration: N L^-3
-molar | | molarity | p | 1 mol/liter | MW
+molar | | molarity | p | 1 mol/liter | HM
 
 # amount per area: N L^-2
 dobson | DU | | | 446.2e-6 mol/m^2 | UD
 
 # data rate: D T^-1
-bit_per_second | bps | baud | p | 1 bit/s | HIST
+bit_per_second | bps | baud | p | 1 bit/s | SAGE
 
 # volume rate: L^3 T^-1
 gallon_per_minute | gpm | | | 1 gallon/minute | B8
@@ -672,11 +670,27 @@ SOURCES = {
     "C": "NIST Handbook 44 (2027), appendix C, by section: C2, U.S. customary units; C3, British units; C4, tables of units; C5, tables of equivalents",
     "CODATA22": "CODATA recommended values of the fundamental physical constants, 2022",
     "IAU12B2": "IAU 2012 Resolution B2", "IAU15B2": "IAU 2015 Resolution B2, note 4", "IAU15B3": "IAU 2015 Resolution B3 (nominal solar mass parameter)",
-    "IAU76": "IAU 1976, the Julian year of 365.25 days", "IERS": "IERS Earth Orientation Centre, Useful constants (hpiers.obspm.fr), for the epoch J2000.0",
+    "IERS": "IERS Earth Orientation Centre, Useful constants (hpiers.obspm.fr), for the epoch J2000.0",
     "CGPM60": "11th CGPM (1960), Resolution 9: the tropical year for 1900 January 0 at 12 hours ephemeris time",
-    "GREG": "the Gregorian calendar, 97 leap years in 400", "IHO": "1/10 of the nautical mile of 1929",
-    "UK": "the Admiralty mile of 6080 feet, in use in the United Kingdom until 1970", "FR1799": "French law of 19 frimaire an VIII (10 December 1799): 1 m = 443.296 lignes",
-    "EU": "Council Regulation (EC) No 2866/98", "ISO8601": "ISO 8601", "ISO80000": "ISO 80000", "IEC": "IEC 80000-13", "DIN": "1 Hefnerkerze is about 0.903 cd",
-    "UD": "UDUNITS-2, the documentation of its database (Unidata)", "MW": "MathWorks, Symbolic Math Toolbox documentation, Units and Unit Systems List",
-    "TRAD": "the customary size, as tables of units give it; no international standard", "HIST": "trade, printers' or ancient usage; no standard in force: the size the help text of Sage's unit gives",
+    "SP811": "NIST SP 811 (2008), sections 7.10.2 and 7.10.3", "NISTB": "NIST, Prefixes for binary multiples (physics.nist.gov/cuu/Units/binary.html)",
+    "SP447": "NBS Special Publication 447 (1976), Weights and Measures Standards of the United States: the British Admiralty's mile of 6080 feet",
+    "WMA": "Weights and Measures Act 1985 (United Kingdom), schedule 1", "WMA78": "Weights and Measures Act 1878 (United Kingdom), section 15",
+    "UM95": "The Units of Measurement Regulations 1995 (United Kingdom), schedule: 0.74569987158227022 kW, which is 550 ft lbf/s exactly",
+    "FR1799": "French law of 19 frimaire an VIII, article 1 (a meter is 3 pieds 11.296 lignes), printed in Le système métrique décimal, Gauthier-Villars 1930, chapter VII",
+    "FR1919": "French law of 2 April 1919 on units of measurement, its tables printed in Le système métrique décimal, Gauthier-Villars 1930, chapter XX",
+    "NOTT": "University of Nottingham, Manuscripts and Special Collections, Weights and Measures: volumes",
+    "HM": "R. Rowlett, How Many? A Dictionary of Units of Measurement (University of North Carolina)",
+    "EU": "Council Regulation (EC) No 2866/98", "HK": "German Wikipedia, Hefnerkerze: about 0.903 cd",
+    "UD": "UDUNITS-2, the documentation of its database (Unidata)",
+    "PINT": "pint 0.26, its registry of units", "CF": "CF Conventions 1.7, section 4.4.1: the calendar of 360 days, in months of 30",
+    "ESU": "the electrostatic CGS system: a flux of 1 statweber that vanishes in 1 second induces 1 statvolt (SP 811, B.8), and a stattesla is 1 statweber/cm^2",
+    "KINE": "L. Clark, A Dictionary of Metric and Other Useful Measures (1891), page 54, as quoted by sizes.com: the kine, 1 cm/s",
+    "NEWT": "Power & Motion (powermotiontech.com), ISO Symbols and Glossary, part 3: the newt, in square inches per second",
+    "BASE": "a base unit of this table, a kind of its own", "SAGE": "the size as Sage 10.10 prints it; no published definition was found",
+}
+
+# what a name alone doesn't say, for a help text
+NOTES = {
+    "barrel": "The barrel of petroleum, 42 U.S. gallons.", "quarter_long": "The quarter of a long hundredweight, 28 pounds.",
+    "firkin_us": "A quarter of the barrel of petroleum, as UDUNITS has it; the brewers' firkin is another size.",
 }

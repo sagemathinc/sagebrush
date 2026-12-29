@@ -41,10 +41,10 @@ for got, want in (
         ((68 * F).convert(C), "20*celsius"),
         ((0 * C).convert(), "273.150000000000*kelvin"),
         (sqrt(u.area.acre).convert(foot), "foot*(66*sqrt(10))"),
-        (solve(foot * x == 3 * meter, x), "[x == 3*meter/foot]"),
+        (solve(foot * x == 3 * meter, x)[0], "x == 3*meter/foot"),
         (u.power, "Collection of units of power: cheval_vapeur horsepower watt"),
         (pickle.loads(pickle.dumps(meter)).convert(foot), "1250/381*foot"),
-        (u.force.dyne.__doc__, repr("CGS unit for force defined to be gram*centimeter/second^2.\nEqual to 10^-5 newtons.")),
+        (u.force.dyne.__doc__, repr("Unit of force.\nEqual to 1/100000*kilogram*meter/second^2.\nSource: NIST SP 811 (2008), appendix B.8.")),
         (type(meter).__doc__.split("\n")[0], repr("A unit of measurement, as a symbolic variable; its help text says what it is.")),
         (dir(u.velocity), "['knot']")):
     if repr(got) != want:

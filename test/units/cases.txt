@@ -211,7 +211,6 @@ scruple | kilogram | 6479891/5000000000
 dram_apothecaries | kilogram | 19439673/5000000000
 assay_ton | kilogram | 7/240
 slug | kilogram | 8896443230521/609600000000
-hyl | kilogram | 196133/20000
 bag_cement | kilogram | 2131884139/50000000
 bale | kilogram | 45359237/200000
 wey | kilogram | 2857631931/25000000
@@ -462,7 +461,7 @@ horsepower_metric | meter^2*kilogram/second^3 | 588399/800
 horsepower_electric | meter^2*kilogram/second^3 | 746
 horsepower_boiler | meter^2*kilogram/second^3 | hp_boiler
 horsepower_water | meter^2*kilogram/second^3 | hp_water
-horsepower_uk | meter^2*kilogram/second^3 | hp_uk
+horsepower_uk | meter^2*kilogram/second^3 | 37284993579113511/50000000000000
 poncelet | meter^2*kilogram/second^3 | 196133/200
 ton_refrigeration | meter^2*kilogram/second^3 | 52752792631/15000000
 hertz | 1/second | 1

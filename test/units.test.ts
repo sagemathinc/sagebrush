@@ -25,7 +25,11 @@ test("the same in CPython, which the Python package runs on", () => {
 });
 
 test("the common cases by Sage mode's .convert(), and each of its 295 units there and back", () => {
-  assert.match(run(process.execPath, [cli, join(root, "test/units/sage.sage"), join(root, "test/units/cases.txt")]), /^ok: 295 units, \d{3} cases, \d+ with a unit Sage lacks\n$/);
+  assert.match(run(process.execPath, [cli, join(root, "test/units/sage.sage"), join(root, "test/units/cases.txt")]), /^ok: 295 units, 295 there and back, \d{3} cases, \d+ with a unit Sage lacks\n$/);
+});
+
+test("no answer of solve(), assume() or simplify() changes once the units were used", () => {
+  assert.equal(run(process.execPath, [cli, join(root, "test/units/sage_before_after.sage")]), "[] 295 units, 120 answers\n");
 });
 
 test("units cost a Sage session nothing until one is used", () => {

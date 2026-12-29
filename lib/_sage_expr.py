@@ -10681,13 +10681,6 @@ def solve(f, *args, **kw):
         sage: assume(x > 0); s = solve(sin(x) == 0, x)[0]; z = s.rhs().variables()[0]; bool(s.rhs() == pi*z), s.conditions() == [pi*z > 0]; forget()  # sagebrush only (Sage: [])
         (True, True)
     """
-    units = _sys.modules.get("_sage_units")
-    if units is not None:
-        # (foot*x == 3*meter: a unit is never 0)
-        given = units._positive(f, args)
-        if given:
-            with assuming(*given):
-                return solve(f, *args, **kw)
     if isinstance(f, Expression) and isinstance(f._s, _AlgebraicWire):
         f = Expression(f._s.image())
     import _sage_expr_more   # (the kernel method, lazily: it is outside Sage mode's start)

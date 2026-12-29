@@ -16,7 +16,8 @@ numbers (radians in R), and the units its users define.  Nothing here prints or 
 """
 
 from fractions import Fraction
-from math import gcd as _gcd
+from math import gcd as _gcd, log2 as _log2
+from sys import hash_info as _hash_info
 
 
 class UnitError(ValueError):
@@ -45,11 +46,52 @@ class OffsetError(UnitError):
 
 # ------------------------------------------------------------------ exact factors
 
+_LARGEST = 1 << 30      # binary digits of the longest whole number that a browser and Node hold (V8), 134 MB
+
+
+def _fits(bits):
+    """Refuse a number of so many binary digits, which couldn't exist, before it is computed.  (A factor is kept as powers,
+    so 1e999999999 m is a unit like any other; this is for who asks for its digits.)"""
+    if bits > _LARGEST:
+        n = bits // 8
+        size = "%d MB" % (n // 10 ** 6) if n < 10 ** 10 else "%d GB" % (n // 10 ** 9) if n < 10 ** 15 else "more than 1000000 GB"
+        raise UnitError("a number of %s is too large to write out for a unit's size: no whole number is longer than %d MB here" % (size, _LARGEST // 8 // 10 ** 6))
+
+
+def _fraction(text):
+    """Fraction(text), refused where 1e999999999 would be too large."""
+    exponent = text.lower().partition("e")[2].strip().lstrip("+-").replace("_", "")
+    if exponent.isdecimal():
+        _fits(int(exponent[:30]) * 3)
+    return Fraction(text)
+
+
+def _exponent(e):
+    """An exponent as a Fraction; a float is the decimal number it prints as, 0.7567 is 7567/10000."""
+    try:
+        return Fraction(repr(float(e))) if isinstance(e, float) else Fraction(e)
+    except (ValueError, OverflowError):
+        raise UnitError("a unit cannot have the exponent %r" % (e,)) from None
+
+
+def _ratio(a, b):
+    """a/b as a Fraction, for b > 0 and a without a common divisor (looking for one takes seconds for a million digits)."""
+    make = getattr(Fraction, "_from_coprime_ints", None)
+    return make(a, b) if make else Fraction(a, b)
+
+
 def _root(a, n):
-    """The integer n-th root of a >= 0, rounded down."""
+    """floor(a^(1/n)) for integers a >= 0, n >= 1 (Newton's iteration, from just above the root)."""
     if a < 2:
         return a
-    x = 1 << -(-a.bit_length() // n)
+    b = a.bit_length()
+    if b <= n:
+        return 1
+    # (2^((b - 54 + log2(top))/n), its whole and its fractional exponent apart)
+    s = max(0, b - 54)
+    k, rest = divmod(s, n)
+    m = int(2.0 ** ((rest + _log2(a >> s)) / n) * (1 << 52) * (1 + 2.0 ** -40)) + 1
+    x = (m << k - 52 if k >= 52 else m >> 52 - k) + 1
     while True:
         y = ((n - 1) * x + a // x ** (n - 1)) // n
         if y >= x:
@@ -57,20 +99,58 @@ def _root(a, n):
         x = y
 
 
-def _exact_root(q, n):
-    r, s = _root(q.numerator, n), _root(q.denominator, n)
-    return Fraction(r, s) if r ** n == q.numerator and s ** n == q.denominator else None
+def _without(x, g):
+    """(y, k), x = g^k y, and g doesn't divide y; for g > 1."""
+    if x % g:
+        return x, 0
+    y, k = _without(x // g, g * g)
+    return (y, 2 * k + 1) if y % g else (y // g, 2 * k + 2)
 
 
-def _primes(n):
+def _coprime(powers):
+    """The product of the powers [(b, e), ...] with bases > 1 of which no two have a common divisor.  It is 1 only if
+    nothing is left."""
+    done, todo = [], list(powers)
+    while todo:
+        x, e = todo.pop()
+        if x == 1 or not e:
+            continue
+        for i, (y, f) in enumerate(done):
+            g = _gcd(x, y)
+            if g > 1:
+                del done[i]
+                # (x is g^i x', and y is g^j y')
+                x, i = _without(x, g)
+                y, j = _without(y, g)
+                todo += [(x, e), (y, f), (g, i * e + j * f)]
+                break
+        else:
+            done.append((x, e))
+    return done
+
+
+def _reduced(b, e):
+    """b^e with a whole e wherever b^e is rational: 8^(1/3) is 2^1, 4^(1/6) is 2^(1/3)."""
+    # (b is a p-th power only for p below its binary digits)
+    for p in _primes(e.denominator, b.bit_length()):
+        while e.denominator % p == 0:
+            r = _root(b, p)
+            if r ** p != b:
+                break
+            b, e = r, e * p
+    return b, e
+
+
+def _primes(n, most):
+    """The primes up to most that divide n."""
     p = 2
-    while p * p <= n:
+    while p * p <= n and p <= most:
         if n % p == 0:
             yield p
             while n % p == 0:
                 n //= p
         p += 1
-    if n > 1:
+    if 1 < n <= most and p * p > n:
         yield n
 
 
@@ -89,26 +169,93 @@ def _pi(bits):
     return (4 * (4 * atan(5) - atan(239))) >> 16
 
 
+def _atanh(p, q, bits):
+    """2^bits atanh(p/q), to a unit for each term, for 0 <= p/q <= 1/3."""
+    t = total = (p << bits) // q
+    p, q, n = p * p, q * q, 3
+    while t:
+        t = t * p // q
+        total += t // n
+        n += 2
+    return total
+
+
+def _log(x, bits):
+    """2^bits ln(x) for a Fraction x > 0."""
+    k = x.numerator.bit_length() - x.denominator.bit_length()
+    s = bits + 8 - k
+    m = (x.numerator << s) // x.denominator if s >= 0 else x.numerator // (x.denominator << -s)     # x/2^k, in (1/2, 2)
+    one = 1 << bits + 8
+    if m < one:
+        m, k = 2 * m, k - 1
+    return 2 * (_atanh(m - one, m + one, bits) + k * _atanh(1, 3, bits))
+
+
+def _exp(y, bits):
+    """(m, k), e^(y/2^bits) = m 2^k, with m of about bits binary digits."""
+    ln2 = 2 * _atanh(1, 3, bits)
+    k, y = divmod(y, ln2)
+    t = total = 1 << bits
+    n = 1
+    while t:
+        t = (t * y >> bits) // n
+        total += t
+        n += 1
+    return total, k - bits
+
+
 class Factor:
     """A number other than 0 kept exactly: q^(1/n) times rational powers of constants, pi or measured ones ("m_u").
 
     q (a Fraction), n and constants (a dict name -> exponent) are its parts, n as small as it can be, so that equal
-    numbers have equal parts.  (A negative one, q < 0, has n = 1: UDUNITS' degree_west is -1 degree_east.)  exact: no measured constant is left in it.  float(f) is the nearest double."""
+    numbers have equal parts.  A negative number has a negative q: the factor is then -(-q)^(1/n).  exact: no measured
+    constant is left in it.  float(f) is the nearest double.
 
-    __slots__ = ("q", "n", "_c")
+    It is kept as powers of whole numbers, and q is computed when it is asked for: ft^0.7567 is (381/1250)^(7567/10000),
+    whose q has 150000 digits.  float(f), products, powers, == and the text of a factor never need it; a q or a rational
+    that is longer than a whole number can be (134 MB) is refused."""
+
+    __slots__ = ("sign", "_b", "_c", "_q")
 
     def __init__(self, q=1, n=1, constants=()):
         q = Fraction(q)
-        if not q or q < 0 and n != 1:
-            raise UnitError("a unit's factor cannot be zero" if not q else "a negative factor has no root here")
-        for p in _primes(n):
-            while n % p == 0:
-                r = _exact_root(q, p)
-                if r is None:
-                    break
-                q, n = r, n // p
-        self.q, self.n = q, n
-        self._c = tuple(sorted((k, Fraction(e)) for k, e in dict(constants).items() if e))
+        if not q:
+            raise UnitError("a unit's factor cannot be zero")
+        self._set(-1 if q < 0 else 1, [(abs(q.numerator), Fraction(1, n)), (q.denominator, Fraction(-1, n))], dict(constants))
+
+    def _set(self, sign, powers, constants):
+        self.sign, self._q = sign, None
+        b = _coprime(powers)
+        if any(e.denominator != 1 for _, e in b):
+            b = [_reduced(*p) for p in b]
+        self._b = tuple(sorted(b))
+        self._c = tuple(sorted((k, Fraction(e)) for k, e in constants.items() if e))
+        return self
+
+    @property
+    def n(self):
+        n = 1
+        for _, e in self._b:
+            n = n * e.denominator // _gcd(n, e.denominator)
+        return n
+
+    @property
+    def q(self):
+        if self._q is None:
+            n = self.n
+            _fits(self._size(n))
+            up, down = self.sign, 1
+            for b, e in self._b:
+                if e > 0:
+                    up *= b ** int(e * n)
+                else:
+                    down *= b ** int(-e * n)
+            self._q = _ratio(up, down)
+        return self._q
+
+    def _size(self, n=1):
+        """About how many binary digits the n-th power has, constants left out."""
+        return sum(int(abs(e) * n * int(_log2(b) * 1024)) for b, e in self._b) >> 10
 
     @property
     def constants(self):
@@ -121,26 +268,45 @@ class Factor:
     @property
     def rational(self):
         """The number as a Fraction, or None if it isn't one."""
-        return self.q if self.n == 1 and not self._c else None
+        return self.q if self._is_rational() else None
+
+    def _is_rational(self):
+        return not self._c and all(e.denominator == 1 for _, e in self._b)
+
+    def powers(self):
+        """[(b, e), ...], b a Fraction and e > 0: the number without its sign and constants, for writing it without
+        computing q: [(381/1250, 7567/10000)]."""
+        if not self._b:
+            return []
+        # (one power of one fraction, if that is small)
+        n, g = self.n, 0
+        for _, e in self._b:
+            g = _gcd(g, int(e * n))
+        up = down = 1
+        if sum(b.bit_length() * int(abs(e) * n // g) for b, e in self._b) > 4000:
+            return [(Fraction(b), e) if e > 0 else (Fraction(1, b), -e) for b, e in self._b]
+        for b, e in self._b:
+            if e > 0:
+                up *= b ** int(e * n // g)
+            else:
+                down *= b ** int(-e * n // g)
+        return [(Fraction(up, down), Fraction(g, n))]
 
     def __mul__(self, o):
         if not isinstance(o, Factor):
             o = Factor(o)
-        n = self.n * o.n // _gcd(self.n, o.n)
         c = dict(self._c)
         for k, e in o._c:
             c[k] = c.get(k, 0) + e
-        return Factor(self.q ** (n // self.n) * o.q ** (n // o.n), n, c)
+        return Factor.__new__(Factor)._set(self.sign * o.sign, self._b + o._b, c)
 
     __rmul__ = __mul__
 
     def __pow__(self, e):
-        e = Fraction(e)
-        if not e:
-            return Factor()
-        if self.q < 0 and e.denominator != 1:
+        e = _exponent(e)
+        if self.sign < 0 and e.denominator != 1:
             raise UnitError("a negative factor has no root here")
-        return Factor(self.q ** e.numerator, self.n * e.denominator, {k: x * e for k, x in self._c})
+        return Factor.__new__(Factor)._set(self.sign if e.numerator % 2 else 1, [(b, x * e) for b, x in self._b], {k: x * e for k, x in self._c})
 
     def __truediv__(self, o):
         return self * (o if isinstance(o, Factor) else Factor(o)) ** -1
@@ -149,37 +315,56 @@ class Factor:
         return Factor(o) * self ** -1
 
     def __eq__(self, o):
-        if isinstance(o, (int, Fraction)):
-            return self.rational == o
-        return isinstance(o, Factor) and (self.q, self.n, self._c) == (o.q, o.n, o._c)
+        if isinstance(o, (int, Fraction)) and o:
+            o = Factor(o)
+        if not isinstance(o, Factor) or (self.sign, self._c) != (o.sign, o._c):
+            return False
+        return self._b == o._b or not _coprime(self._b + tuple((b, -e) for b, e in o._b))
 
     def __hash__(self):
-        return hash(self.q) if self.rational is not None else hash((self.q, self.n, self._c))
+        # (q modulo Python's prime for hashes: hash(q), which equal ints and Fractions have too, without computing q)
+        p, n = _hash_info.modulus, self.n
+        h = 1
+        for b, e in self._b:
+            if b % p == 0:
+                h = 0 if e > 0 else _hash_info.inf
+                break
+            h = h * pow(b, int(e * n) % (p - 1), p) % p
+        h *= self.sign
+        return h if n == 1 and not self._c else hash((h, n, self._c))
 
     def approx(self, bits=80):
         """A Fraction within about 2^-bits of the number, relatively (a measured constant at its recommended value)."""
-        if self.rational is not None:
+        if self._is_rational():
             return self.q
-        # (each constant c^(a/b) goes under one root with q: the number is r^(1/m))
-        m = self.n
-        for _, e in self._c:
-            m = m * e.denominator // _gcd(m, e.denominator)
-        sign, r = -1 if self.q < 0 else 1, abs(self.q) ** (m // self.n)
-        for k, e in self._c:
-            v = Fraction(_pi(bits + 32), 1 << bits + 32) if k == "pi" else _table().constants[k][0]
-            r *= v ** int(e * m)
-        if m == 1:
-            return sign * r
-        # (2^(m*s) r has a root of at least bits + 8 binary digits)
-        s = max(0, bits + 8 - (r.numerator.bit_length() - r.denominator.bit_length()) // m)
-        return Fraction(sign * _root((r.numerator << m * s) // r.denominator, m), 1 << s)
+        m, k = self._parts(bits)
+        _fits(abs(k))
+        return m * Fraction(2) ** k
+
+    def _parts(self, bits):
+        """(m, k), the number is about m 2^k: through its logarithm, the sum of e ln(b) and e ln(c)."""
+        # (an exponent of d digits costs d digits)
+        more = bits + 24 + len(self._b) + sum(e.numerator.bit_length() for _, e in self._b + self._c) + max([b.bit_length().bit_length() for b, _ in self._b], default=0)
+        y = 0
+        for b, e in self._b + self._c:
+            v = Fraction(b) if not isinstance(b, str) else Fraction(_pi(more), 1 << more) if b == "pi" else _table().constants[b][0]
+            y += _log(v, more) * e.numerator // e.denominator
+        m, k = _exp(y, more)
+        return m * self.sign, k
 
     def __float__(self):
-        r = self.approx()
-        return r.numerator / r.denominator
+        if self._is_rational() and self._size() < 1 << 16:
+            return self.q.numerator / self.q.denominator
+        m, k = self._parts(80)
+        if k > 1024:
+            raise OverflowError("the factor is too large for a float")
+        return 0.0 if k < -1400 else float(m * Fraction(2) ** k)
 
     def uncertainty(self):
-        """The relative standard uncertainty as a float: 0.0 for an exact number, None where a source states none."""
+        """The relative standard uncertainty as a float: 0.0 for an exact number, None where a source states none.
+
+        Two measured constants count as independent, which CODATA's aren't: for the electron mass in daltons this says
+        4e-10, and CODATA states 2e-11 for that ratio."""
         t = 0.0
         for k, e in self._c:
             if k != "pi":
@@ -190,9 +375,16 @@ class Factor:
         return t ** 0.5
 
     def __repr__(self):
-        q = str(self.q) if self.n == 1 else "(%s)^(1/%d)" % (self.q, self.n)
+        n = self.n
+        plain = n == 1 and self._size() < 4000
+        if self._size(n) < 4000:
+            q = str(abs(self.q)) if plain else "(%s)^(1/%d)" % (abs(self.q), n)
+        else:
+            q = "*".join(_power(str(b) if b.denominator == 1 else "(%s)" % b, e) for b, e in self.powers())
         parts = [] if q == "1" and self._c else [q]
-        return "*".join(parts + [k if e == 1 else "%s^%s" % (k, e if e.denominator == 1 else "(%s)" % e) for k, e in self._c])
+        q = "*".join(parts + [_power(k, e) for k, e in self._c])
+        # (-2^2 is 4 to the reader)
+        return q if self.sign > 0 else "-" + q if plain and parts else "-1*" + q
 
 
 ONE = Factor()
@@ -286,6 +478,7 @@ class Unit:
     # --- arithmetic
     def __mul__(self, o):
         if isinstance(o, Unit):
+            self._same_meaning(o)
             return Unit(self.units, self.items + o.items, self.scale * o.scale)
         if isinstance(o, (int, Fraction, Factor)):
             return Unit(self.units, self.items, self.scale * o)
@@ -293,8 +486,19 @@ class Unit:
 
     __rmul__ = __mul__
 
+    def _same_meaning(self, o):
+        """Refuse a product with a unit of another Units that has another unit under the name of one of ours."""
+        if o.units is not self.units:
+            for shown, key, _ in o.items:
+                try:
+                    same = self.units._key_value(key) == o.units._key_value(key)
+                except UnknownUnit:
+                    same = False
+                if not same:
+                    raise UnitError("the unit %s is not the same one in both factors: each belongs to its own set of units" % shown)
+
     def __pow__(self, e):
-        e = Fraction(e)
+        e = _exponent(e)
         return Unit(self.units, [(s, k, x * e) for s, k, x in self.items], self.scale ** e)
 
     def __truediv__(self, o):
@@ -305,7 +509,13 @@ class Unit:
 
     def __eq__(self, o):
         """The same units to the same powers, however they are ordered (m and cm are different; see same_size)."""
-        return isinstance(o, Unit) and self.scale == o.scale and {k: e for _, k, e in self.items} == {k: e for _, k, e in o.items}
+        if not isinstance(o, Unit) or self.scale != o.scale or {k: e for _, k, e in self.items} != {k: e for _, k, e in o.items}:
+            return False
+        try:
+            self._same_meaning(o)
+        except UnitError:
+            return False
+        return True
 
     def __hash__(self):
         return hash((self.scale, frozenset((k, e) for _, k, e in self.items)))
@@ -359,7 +569,7 @@ class Unit:
     # --- conversion
     def scales(self):
         """The names as written of its units whose scale has a zero of its own (celsius, fahrenheit)."""
-        return [s for s, key, _ in self.items if self.units._key_value(key)[2]]
+        return [s for s, key, _ in self.items if self.units._key_value(key)[2] != 0]
 
     @property
     def zero(self):
@@ -384,7 +594,7 @@ class Unit:
         absolute: True, the values are points on a scale (20 degC is 293.15 K); False, differences (20 degC warmer is 20 K
         warmer).  None: refused with an OffsetError where the two would not agree."""
         f = self.factor(o)
-        if absolute is False:
+        if absolute is not None and not absolute:
             return f, Fraction(0)
         a, b = self.zero, o.zero
         if a is None or b is None:
@@ -403,7 +613,8 @@ class Unit:
 
     # --- writing
     def text(self, style="expression", symbols=False):
-        """style "expression": kg*m^2/s^2; "exponents": kg.m2.s-2.  symbols: the table's symbols (kg), not the names as written."""
+        """style "expression": kg*m^2/s^2; "exponents": kg.m2.s-2.  symbols: the table's symbols (kg), not the names as written;
+        a unit whose symbol would be read as another one keeps its name (gigabarn: Gb is the gilbert)."""
         it = [(self.units.symbol_of(k) if symbols else s, e) for s, k, e in self.items]
         t = _write_exponents(it) if style == "exponents" else _write(it)
         if self.scale == 1:
@@ -432,7 +643,7 @@ def _write(items):
 
 def _write_exponents(items):
     # (a name that ends in a digit, or a power that isn't whole, keeps its ^)
-    return ".".join(s if e == 1 else "%s%s%s" % (s, "^" if s[-1:].isdigit() or e.denominator != 1 else "", e if e.denominator == 1 else "(%s)" % e) for s, e in items)
+    return ".".join(s if e == 1 else "%s%s%s" % (s, "^" if s[-1:].isdecimal() or e.denominator != 1 else "", e if e.denominator == 1 else "(%s)" % e) for s, e in items)
 
 
 # ------------------------------------------------------------------ a language's units
@@ -494,10 +705,14 @@ class Units:
                 row = self._row(rest) if rest else None
                 if row is None or not self._takes_prefix(rest, row):
                     continue
-                # (neither kilom nor kmeter)
+                # (neither kilom nor kmeter; dB is the decibel, a logarithm, and no tenth of a byte)
                 if self._prefixes is True and (rest not in row.symbols if written != p else rest in row.symbols and rest != row.name):
                     continue
-                return p, self._id(row)
+                if (written, rest) == ("d", "B"):
+                    continue
+                # (deka is deca, and a language's k its kilo)
+                powers = self._prefixes if isinstance(self._prefixes, dict) else t.prefixes
+                return next(q for q in powers if powers[q] == powers[p]), self._id(row)
         return None
 
     def _id(self, row):
@@ -524,13 +739,24 @@ class Units:
         return self._names_of.get(canonical, canonical.lstrip("="))
 
     def symbol_of(self, key):
-        """The symbol of a key: km; its name where it has none."""
+        """The symbol of a key: km; its name where it has none, or where the symbol would be read as something else (m°C)."""
         prefix, name = key
-        t = _table()
         row = self._of_id(name)
-        if row.symbols:
-            return next((s for s, p in t.prefix_symbols.items() if p == prefix), "") + row.symbols[0]
+        for symbol in row.symbols if not prefix else [p + s for s in row.symbols[:1] for p in self._prefix_symbols(prefix)]:
+            # (a language without the table's symbols: as the table reads it)
+            for units in (self,) if self._plain else (self, _plain_units()):
+                try:
+                    u = units.parse(symbol)
+                    if u.scale == 1 and [(k, e) for _, k, e in u.items] == [(key, 1)]:
+                        return symbol
+                except UnitError:
+                    pass
         return prefix + self._shown(name)
+
+    def _prefix_symbols(self, prefix):
+        t, own = _table(), self._prefixes if isinstance(self._prefixes, dict) else {}
+        n = own.get(prefix, t.prefixes.get(prefix))
+        return [s for s, p in t.prefix_symbols.items() if t.prefixes[p] == n] + [p for p in own if own[p] == n]
 
     def source(self, name):
         """(definition, where it is from) of a unit, for a help text."""
@@ -540,26 +766,56 @@ class Units:
         row = self._of_id(key[1])
         return row.text, row.source
 
+    def note(self, name):
+        """What the name of a unit alone doesn't say ("The barrel of petroleum, 42 U.S. gallons."), or ""."""
+        from .table import NOTES
+        key = self.lookup(name)
+        if key is None:
+            raise UnknownUnit(name)
+        return NOTES.get(key[1], "")
+
     # --- the user's own
     def define(self, name, text, symbols=(), prefixes=False):
-        """A new unit: name = the expression text ("12 foot", "K @ 273.15"), or "base" for one of its own kind."""
-        if self.lookup(name) is not None:
-            raise UnitError("the unit %s is already defined" % name)
+        """A new unit: name = the expression text ("12 foot", "K @ 273.15"), or "base" for one of its own kind.
+
+        Its size, and its kind, are those that the text has now: when a unit in the text is removed later, or defined
+        anew with another size, this one stays as it is.  A name or a symbol that already means something is refused, and
+        so is one that couldn't be read ("per", "2x")."""
+        names = [name] + [s for s in symbols if s != name]
+        for n in names:
+            if self.lookup(n) is not None:
+                raise UnitError("the unit %s is already defined" % n)
+            try:
+                u = self.parse(n)
+            except UnitError:
+                continue
+            raise UnitError("%r cannot name a unit: it already means %s" % (n, u))
         row = _Row(name, tuple(symbols), (), prefixes, text, "", None)
-        self._own[name] = row
         try:
             if text != "base":
+                self._own[name] = row
                 self._row_value(row)
+            self._own.update((n, row) for n in names)
+            self._version += 1
+            key = "", self._id(row)
+            for n in names:
+                try:
+                    good = n.lower() != "per" and [k for _, k, _ in self.parse(n).items] == [key]
+                except UnitError:
+                    good = False
+                if not good:
+                    raise UnitError("%r cannot name a unit: it couldn't be read in an expression" % n)
         except BaseException:
-            del self._own[name]
+            for n in names:
+                self._own.pop(n, None)
             raise
-        for s in symbols:
-            self._own.setdefault(s, row)
-        self._version += 1
         return self.unit(name)
 
     def remove(self, name):
-        """Take back a unit that define() made (a name the table has keeps its meaning)."""
+        """Take back a unit that define() made (a name the table has keeps its meaning).
+
+        Units defined from it keep their size.  A Unit that was made with the name itself has no size any more, or that
+        of the name's next definition."""
         row = self._own.get(name)
         if row is None or row is _table().rows.get(row.name):
             raise UnknownUnit(name)
@@ -583,10 +839,16 @@ class Units:
                     ours = bool(row.source) or row.kind == "language"
                     body, _, zero = row.text.partition("@") if "@ " in row.text else (row.text, "", "0")
                     u = (_plain_units() if ours else self).parse(body, constants=ours)
-                    zero = Fraction(zero.strip())
-                    if u.scales() and len(u.items) == 1 and u.items[0][2] == 1:
-                        # (another name of celsius is that scale; 2 celsius would be a scale nobody has said the zero of)
-                        if u.scale != 1 or zero:
+                    try:
+                        zero = _fraction(zero.strip())
+                    except UnitError:
+                        raise
+                    except (ValueError, ZeroDivisionError):
+                        raise UnitError("cannot define %s: its zero %r is no number" % (name, zero.strip())) from None
+                    if u.scales():
+                        # (another name of celsius is that scale; 2 celsius would be a scale nobody has said the zero of;
+                        # celsius/m has none, and neither has another name of it)
+                        if zero or u.scale != 1 and len(u.items) == 1 and u.items[0][2] == 1:
                             raise UnitError("cannot define %s as %s, which has a zero of its own: write it in kelvin, 2 K @ 10" % (name, body.strip()))
                         zero = u.zero
                     row.value = (u.si, u.dimension, zero)
@@ -605,7 +867,7 @@ class Units:
                     d[j] = d.get(j, 0) + x * e
         if prefix:
             n = self._prefixes[prefix] if isinstance(self._prefixes, dict) else _table().prefixes[prefix]
-            f, zero = f * Fraction(10) ** n, zero / Fraction(10) ** n
+            f, zero = f * Factor(10) ** n, zero and zero / Fraction(10) ** n
         return f, d, zero
 
     def constant(self, name):
@@ -680,7 +942,12 @@ class _Reader:
         self.space()
         if self.i == len(self.s):
             return Unit(self.u)
-        r = self.product()
+        try:
+            r = self.product()
+        except UnitError:
+            raise
+        except ValueError as e:     # (CPython reads no whole number of more than 4300 digits)
+            raise UnitError("cannot read the unit: %s" % e) from None
         if self.i < len(self.s):
             self.fail()
         return r
@@ -740,11 +1007,13 @@ class _Reader:
             j = self.i
             if self.s[j:j + 1] in ("+", "-"):
                 j += 1
-            while self.s[j:j + 1].isdigit() or (self.s[j:j + 1] == "." and self.s[j + 1:j + 2].isdigit()):
+            while self.s[j:j + 1].isdecimal() or (self.s[j:j + 1] == "." and self.s[j + 1:j + 2].isdecimal()):
                 j += 1
             t, self.i = self.s[self.i:j], j
         try:
-            return Fraction(t.replace(" ", ""))
+            return _fraction(t.replace(" ", ""))
+        except UnitError:
+            raise
         except (ValueError, ZeroDivisionError):
             self.fail("cannot read the exponent in")
 
@@ -758,11 +1027,11 @@ class _Reader:
                 self.fail()
             self.i += 1
             return r
-        if c.isdigit() or (c == "." and s[i + 1:i + 2].isdigit()):
+        if c.isdecimal() or (c == "." and s[i + 1:i + 2].isdecimal()):
             return self.number()
         if c == "-" and not s[:i].strip():
             self.i += 1     # (-1 degree)
-            return self.number() * -1 if s[i + 1:i + 2].isdigit() else self.fail()
+            return self.number() * -1 if s[i + 1:i + 2].isdecimal() else self.fail()
         if c == "@" and self.constants:
             j = self.word(i + 1)
             self.i = j
@@ -788,9 +1057,9 @@ class _Reader:
             if 0 < k < len(name) and self.u.lookup(name[:k]) is not None:
                 return self.u.unit(name[:k]) ** int(name[k:])
             raise UnknownUnit(name)
-        if s[j:j + 1] in ("-", "+") and s[j + 1:j + 2].isdigit():
+        if s[j:j + 1] in ("-", "+") and s[j + 1:j + 2].isdecimal():
             k = j + 1
-            while s[k:k + 1].isdigit():
+            while s[k:k + 1].isdecimal():
                 k += 1
             self.i = k
             return self.u.unit(name) ** int(s[j:k])
@@ -805,19 +1074,20 @@ class _Reader:
     def number(self):
         s, i = self.s, self.i
         j = i
-        while s[j:j + 1].isdigit():
+        while s[j:j + 1].isdecimal():
             j += 1
-        if s[j:j + 1] == "." and (s[j + 1:j + 2].isdigit() or not s[j + 1:j + 2].strip()):
+        if s[j:j + 1] == "." and (s[j + 1:j + 2].isdecimal() or not s[j + 1:j + 2].strip()):
             j += 1
-            while s[j:j + 1].isdigit():
+            while s[j:j + 1].isdecimal():
                 j += 1
         k = j + 1 + (s[j + 1:j + 2] in ("+", "-") and j + 1 < len(s))
-        if s[j:j + 1] in ("e", "E") and s[k:k + 1].isdigit():
+        if s[j:j + 1] in ("e", "E") and s[k:k + 1].isdecimal():
             j = k
-            while s[j:j + 1].isdigit():
+            while s[j:j + 1].isdecimal():
                 j += 1
         self.i = j
-        v = Fraction(s[i:j])
+        digits, _, exponent = s[i:j].lower().partition("e")
+        v = Fraction(digits)
         if not v:
             self.fail("a unit cannot be zero:")
-        return Unit(self.u, (), Factor(v))
+        return Unit(self.u, (), Factor(v) * Factor(10) ** int(exponent or 0))

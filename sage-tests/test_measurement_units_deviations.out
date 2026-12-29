@@ -46,6 +46,21 @@ a string: TypeError: the target must be a unit or an expression in units, such a
 amu in dalton: dalton
 lumen: candela*steradian
 3 (12 cos(1)) inch: 36*inch*cos(1)
+dalton/amu: 1
+dalton/amu - 1 + 1e-20: 1/100000000000000000000
+dalton^12/amu^12: 1
+solve: [x == 3*meter/foot, x == r1 if foot == 0 and meter == 0]
+0 C in K in C in K: 273.150000000000*kelvin
+0 C, a rational 0: 273.150000000000*kelvin
+k/2 C in F: [311/10*fahrenheit, 32*fahrenheit, 329/10*fahrenheit]
+0 K in 2 R: 0
+0 K in m: ValueError: Incompatible units
+20 C - 20 C: 0
+the meter's text: SI base unit of length.
+Source: BIPM, The International System of Units, 9th edition, section 2.3.1 and Table 2.
+the dyne's text: Unit of force.
+Equal to 1/100000*kilogram*meter/second^2.
+Source: NIST SP 811 (2008), appendix B.8.
 no such unit: AttributeError: no unit metre in units.length; similar: meter
 another kind's: AttributeError: no unit mole in units.length; there is units.amount_of_substance.mole
 no such kind: AttributeError: no kind of units lenght in units; similar: length, talent

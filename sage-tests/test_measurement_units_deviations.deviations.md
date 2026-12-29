@@ -53,6 +53,17 @@ its source in lib/_units/table.py; Sage's are values of 1998 to 2006, or decimal
 | amu in dalton | `1.00000000000000*dalton` | `dalton` | two names of one unit: exactly 1 |
 | lumen | `candle*steradian` | `candela*steradian` | candela, see candle |
 | 3 (12 cos(1)) inch | `3*inch*(12*cos(1))` | `36*inch*cos(1)` | the same value, written as a plain product |
+| dalton/amu | `1.00000000000000` | `1` | two names of one unit cancel before a size becomes a decimal |
+| dalton/amu - 1 + 1e-20 | `0.000000000000000` | `1/100000000000000000000` | the same |
+| dalton^12/amu^12 | `1.00000000000000` | `1` | the same |
+| solve | `[x == 3*meter/foot]` | `[x == 3*meter/foot, x == r1 if foot == 0 and meter == 0]` | as Sagebrush's solve answers a*x == 3*b: a unit is a variable like any other, and nothing is assumed about it |
+| 0 C in K in C in K | `KeyError: 1` | `273.150000000000*kelvin` | a result that is 0 keeps its scale |
+| 0 C, a rational 0 | `0` | `273.150000000000*kelvin` | every number that is 0 |
+| k/2 C in F | `KeyError: 1` | `[311/10*fahrenheit, 32*fahrenheit, 329/10*fahrenheit]` | the same |
+| 0 K in 2 R | `KeyError: 1` | `0` | the absolute zero |
+| 0 K in m | `0*meter` | `ValueError: Incompatible units` | a temperature is no length |
+| 20 C - 20 C | `0` | `0` | a plain 0: the difference has no scale |
+| the meter's text, the dyne's text | Sage's own, with their definitions in words | the unit's kind, size and source | our help texts are our own |
 | no such unit | `AttributeError without a text` | `AttributeError: no unit metre in units.length; similar: meter` | names the unit, and similar ones |
 | another kind's | `AttributeError without a text` | `AttributeError: no unit mole in units.length; there is units.amount_of_substance.mole` | names where it is |
 | no such kind | `AttributeError:` | `AttributeError: no kind of units lenght in units; similar: length, talent` | names the kind, and similar ones |

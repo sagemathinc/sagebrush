@@ -1,7 +1,5 @@
 meter
 meter^2 meter + x
-CGS unit for force defined to be gram*centimeter/second^2.
-Equal to 10^-5 newtons.
 5400000000000/5760623099*(foot*pound/hour^2)
 1/100000*newton 1/100000*kilogram*meter/second^2
 ValueError: Incompatible units
@@ -29,13 +27,15 @@ False True False True
 acre <class 'sage.symbolic.units.UnitExpression'>
 length^3 length^2*mass/(current*time^3)
 KeyError: 'invalid'
-'SI base unit of length.\nDefined to be the distance light travels in vacuum in 1/299792458 of a second.'
 'Unit of mass.\nThe same as dalton.\nApproximately equal to 1.66053906892e-27*kilogram (measured, relative standard uncertainty 3.1e-10).\nSource: BIPM, The International System of Units, 9th edition, Table 8; CODATA recommended values of the fundamental physical constants, 2022.'
 ValueError: no documentation exists for the unit earth
 ['mass', 'length', 'time']
 1651/5000*meter 13*inch 381/1250*meter + second 4*foot
 ValueError: Incompatible units
-1 x == 3*meter/foot 1250/127
+x == 3*meter/foot 1250/127
+(foot + inch)*(12/13*x) (381/1250)^x*meter^x 0.406962246726860*meter^0.756700000000000 381/1250*meter
+pi*foot (2*pi)*foot x^2*(foot/second) a*foot (foot*second)*x
+foot/pi (2*x)/second -(foot/second) {\left(\mathit{foot} + \mathit{inch}\right)} \left(\frac{12}{13} \, x\right)
 2*meter*x 1/2*meter*x^2 (foot + inch)*(foot - inch)
 \frac{381}{1250} \, \mathit{meter} \frac{1}{3630} \, \left(\mathit{acre} \mathit{inch}\right)
 (foot, 2*inch) True True
