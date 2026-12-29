@@ -98,6 +98,16 @@
   "owner": "elliptic curves",
   "reason": "a tiny L-value needing more bits than the evaluator has: refused, never returned with wrong digits"
  },
+ "lib/_sage_ec.py :: point_search :: if not max_points: #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "all points of the height asked for, by the engine's search; its limit is the most the engine takes"
+ },
+ "lib/_sage_ec.py :: point_search :: return sorted(point_search_engine(a, H, limit=2 ** 28), key=lambda P: (P[0].denominator, P[0].numerator)) #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "all points of the height asked for, by the engine's search; its limit is the most the engine takes"
+ },
  "lib/_sage_ec.py :: point_search_engine :: def point_search_engine(a, H, limit=100000, R=None): #0": {
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",

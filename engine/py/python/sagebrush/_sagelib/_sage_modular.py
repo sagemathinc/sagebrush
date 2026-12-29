@@ -3480,6 +3480,17 @@ def _engine_ap(f, a, n):
         raise
 
 
+# (what a proved rank may use, as descent_assumptions() names it; compared as fixed names: anything else is unproven)
+_FINITE_SHA = "finite Sha"
+_ACCEPTED_THEOREMS = ("GRH", _FINITE_SHA)
+
+
+def _points_missing(r, found, H):
+    """The refusal of gens() where a search to naive height H found fewer independent points than the rank."""
+    other = "one" if not found else "the other" if r - found == 1 else "the others"
+    return "rank %d, %d independent point%s found; a larger search may find %s: gens(height_limit=...), here %g" % (r, found, "" if found == 1 else "s", other, H)
+
+
 class EllipticCurve_rational_field:
     """y^2 + a1 xy + a3 y = x^3 + a2 x^2 + a4 x + a6 over QQ.  a_p at good
     primes comes from the engine; at bad primes a_p = p - #{affine points
@@ -4594,12 +4605,15 @@ class EllipticCurve_rational_field:
     def gens(self, height_limit=None, proof=None, max_prime=None):
         """Generators of E(Q) modulo torsion.
 
-        Rank 1 (analytic rank 1): the non-torsion point of least canonical
-        height among the points of naive height at most height_limit (default
-        9) on the minimal model.  Rank >= 2 (the rank from Cremona's table or
-        certified 2-descent including GRH, or with proof=False a conditional
-        bound or the analytic rank): independent points
-        from the 2-descent and a point search, LLL-reduced for the height
+        Their number is rank(proof=proof), and as many are returned: where
+        the search finds fewer independent points, NotImplementedError says
+        how many there are and how many were found.  The search goes to the
+        naive height height_limit on the minimal model; by default to 9, and
+        as long as points are missing to 12, 13 and 14, with the points of
+        the 2-descent.
+
+        Rank 1: the non-torsion point of least canonical height found.
+        Rank >= 2: independent points, LLL-reduced for the height
         pairing and saturated at every prime up to a bound on their index
         (the Cremona-Prickett-Siksek height bound and an exhaustive search;
         see lib/_sage_ec.py), or up to max_prime if given (then generators of a
@@ -4619,29 +4633,39 @@ class EllipticCurve_rational_field:
             2
             sage: E.regulator_of_points(G)  # abs tol 1e-10
             0.152460177943144
+
+        The point here has naive height 13.4::
+
+            sage: E = EllipticCurve([-162, -1701]); P = E.gens()[0]; P.height()  # abs tol 1e-10
+            13.3107257804731
         """
         import _sage_ec as _ec
         r = self._proven_analytic_rank()
         if r is None:
             try:
-                lo, hi = self.rank_bounds()
-            except NotImplementedError:
-                lo, hi = 0, None
-            if lo == hi and (proof is False or not self.descent_assumptions()):
-                r = lo
-            elif self._cremona_entry() is not None:
-                r = _cremona()[0][self._cremona_entry()][1]
-            elif proof is False:
-                r = self.analytic_rank()
-            else:
-                raise NotImplementedError("gens(): the rank is not known (rank bounds %s); proof=False uses the analytic rank" % ((lo, hi),))
+                r = int(self.rank(proof=proof))
+            except NotImplementedError as e:
+                raise NotImplementedError("gens(): the rank is not known (%s)" % e)
+        else:
+            self._answer_uses = (False, [])
         if r == 0:
             return []
-        if r >= 2:
-            return self._gens_saturated(r, height_limit, max_prime, proof)
+        uses = self._answer_uses
+        try:
+            if r >= 2:
+                return self._gens_saturated(r, height_limit, max_prime, proof)
+            return self._gen_rank_one(height_limit, max_prime, proof)
+        finally:
+            self._answer_uses = uses  # (a descent asked for its points only)
+
+    def _gen_rank_one(self, height_limit, max_prime, proof):
+        import _sage_ec as _ec
         m = self.minimal_model()
-        aps = _ap.aplist(m._a, 1000)
-        g = _ec.search_generator(m._a, aps, self._bad(), float(height_limit or 9.0))
+        g, H = None, 0
+        for H in (float(height_limit),) if height_limit else (9.0, 12.0, 13.0):
+            g = _ec.search_generator(m._a, self._bad(), H)
+            if g is not None:
+                break
         if g is None and self.torsion_order() % 2:
             # the points the 2-descent found, on the quartics and on the
             # 4-coverings above them (each checked on E there): a point of
@@ -4654,8 +4678,11 @@ class EllipticCurve_rational_field:
                 if _ec.on_curve(m._a, P) and _ec.point_order(m._a, P) == 0:
                     g = (P, _ec.canonical_height(m._a, P, m._bad()))
                     break
+        if g is None and not height_limit:
+            H = 14.0
+            g = _ec.search_generator(m._a, self._bad(), H)
         if g is None:
-            raise NotImplementedError("no point of infinite order of naive height <= %s found; descent is needed" % (height_limit or 9.0))
+            raise NotImplementedError(_points_missing(1, 0, H))
         # saturated: the point of least height found may be a multiple of a
         # generator outside the search (988b1: -2 P, a regulator 4 times
         # too large; the systematic review's EC-F7)
@@ -4707,7 +4734,19 @@ class EllipticCurve_rational_field:
                 cands += list(self._general_two_descent()["points"])
             except NotImplementedError:
                 pass
-        cands += _ec.point_search_engine(a, float(height_limit or 9.0), limit=2000)
+        chosen, H = [], 0
+        for H in (float(height_limit),) if height_limit else (9.0, 12.0, 13.0, 14.0):
+            chosen = self._independent_among(cands + _ec.point_search_engine(a, H, limit=2000), r)
+            if len(chosen) == r:
+                return chosen
+        raise NotImplementedError(_points_missing(r, len(chosen), H))
+
+    def _independent_among(self, cands, r):
+        """At most r independent points of infinite order among cands (points of the minimal model), the smallest heights
+        first."""
+        import _sage_ec as _ec
+        m = self.minimal_model()
+        a, bad = m._a, m._bad()
         seen, pool = set(), []
         for P in cands:
             if P is None or _ec.point_order(a, P) != 0:
@@ -4729,8 +4768,8 @@ class EllipticCurve_rational_field:
             if d > 1e-7 * scale:
                 chosen = trial
                 if len(chosen) == r:
-                    return chosen
-        raise NotImplementedError("found only %d independent points of %d (naive height %s); a larger height_limit may help" % (len(chosen), r, height_limit or 9.0))
+                    break
+        return chosen
 
     def saturation(self, points, verbose=False, max_prime=-1, odd_primes_only=False):
         """(points', index, regulator): points' generate the saturation of the
@@ -4783,6 +4822,8 @@ class EllipticCurve_rational_field:
         proof=False accepts further assumptions, including floating-point
         quartic classes without a cubic cross-check.  With proof=False, falls
         back to the numerical analytic rank when these do not decide.
+        descent_assumptions() then names what the answer uses, GRH and the
+        finiteness of Sha among it.
 
         Theorems used: the rank of E(Q) equals the order of vanishing of
         L(E,s) at s = 1, and Sha(E/Q) is finite, for every E/Q: "On the
@@ -4809,39 +4850,56 @@ class EllipticCurve_rational_field:
         """
         lab = self._cremona_entry()
         if lab is not None:
+            self._answer_uses = (False, [])
             return _cremona()[0][lab][1]
         r = self._proven_analytic_rank()
         if r is not None:
+            self._answer_uses = (False, [])
             return r
         try:
-            lo, hi = self.rank_bounds()
+            before = self.rank_bounds()
         except NotImplementedError:
-            lo, hi = 0, None
-        lo, hi = self._parity_bounds(lo, hi)
+            before = 0, None
+        lo, hi = self._parity_bounds(*before)
+        if (lo, hi) != before:
+            self._answer_uses = (self._answer_uses[0], [_FINITE_SHA])
         if lo == hi:
-            if self.descent_assumptions() and proof is not False:
-                raise NotImplementedError("the rank is %d assuming %s (the 2-Selmer group); proof=False accepts it" % (lo, "; ".join(self.descent_assumptions())))
+            open_ = [a for a in self.descent_assumptions() if a not in _ACCEPTED_THEOREMS]
+            if open_ and proof is not False:
+                raise NotImplementedError("the rank is %d assuming %s (the 2-Selmer group); proof=False accepts it" % (lo, "; ".join(open_)))
             return lo
         if proof is False:
             r = self.analytic_rank(proof=False)
             if r >= lo and (hi is None or r <= hi):
+                self._answer_uses = (False, ["the numerical analytic rank"])
                 return r
         bounds = "rank bounds %d <= r <= %d" % (lo, hi) if hi is not None else "no rank bounds"
         raise NotImplementedError("%s: 2-descent does not decide (Sha[2] nontrivial, or generators too large); proof=False uses the analytic rank" % bounds)
 
     def descent_assumptions(self):
-        """Outstanding assumptions of the last general 2-descent (a
-        sagebrush extension). GRH is proven by project policy. An
-        uncertified estimate or a probable prime remains conditional.
+        """The theorems and hypotheses that the last answer of rank(),
+        rank_bounds(), gens() or a 2-descent uses (a sagebrush extension);
+        [] says that it uses none of them.
+
+        - 'GRH': the upper bound comes from the class group of a cubic
+          field, whose certificate rests on GRH (a theorem: lib/_erh.py).
+        - 'finite Sha': parity narrowed the bounds.  It is a theorem for
+          the p-primary part of a finite Sha(E/Q), and Sha(E/Q) is finite
+          (the papers named in rank()).
+        - anything else is unproven (an uncertified estimate, a probable
+          prime, the numerical analytic rank): rank() and gens() then give
+          an answer with proof=False only.
 
         EXAMPLES::
 
-            sage: E = EllipticCurve('37a1'); E.rank_bounds(); E.descent_assumptions()  # sagebrush only
-            (1, 1)
-            []
+            sage: E = EllipticCurve([-1375, -21875]); E.rank_bounds(), E.descent_assumptions()  # sagebrush only
+            ((2, 2), ['GRH'])
+            sage: E = EllipticCurve('37a1'); E.rank(), E.descent_assumptions()  # sagebrush only
+            (1, [])
         """
-        d = getattr(self, "_two_descent", None)
-        return list(d["assumes"]) if d else []
+        descent, more = getattr(self, "_answer_uses", (True, []))
+        d = getattr(self, "_two_descent", None) if descent else None
+        return (list(d["assumes"]) + list(d.get("uses", [])) if d else []) + more
 
     def two_descent_by_two_isogeny(self, search_bound=60):
         """Descent via 2-isogeny (needs a rational 2-torsion point): (lower, upper)
@@ -4865,7 +4923,11 @@ class EllipticCurve_rational_field:
         """(lower, upper) bounds for the rank from 2-descent, sharpened by
         4-descent: points found on the 4-coverings raise the lower bound, and
         a 2-Selmer class with no everywhere locally soluble 4-covering lowers
-        the upper bound by 2 (only when both descents are proved).  Where a
+        the upper bound by 2 (only when both descents are proved).  Where
+        the bounds still differ, independent points of naive height at most
+        12 raise the lower one.  The bounds come from descents and points
+        only: rank() may narrow them further by parity, the p-parity theorem
+        of T. and V. Dokchitser with the finiteness of Sha(E/Q).  Where a
         quartic has a bad prime above 2048 there is no 4-descent, and the
         result is the 2-descent's bounds, as Sage's.  Sage's
         bounds come from 2-descent alone (571a1: (0, 2), Sha[2] of order 4;
@@ -4898,10 +4960,12 @@ class EllipticCurve_rational_field:
             (0, 0)
         """
         if self.torsion_order() % 2 == 0:
+            self._answer_uses = (False, [])
             r = self._proven_analytic_rank()
             if r is not None:
                 return (r, r)
-            return self.two_descent_by_two_isogeny()
+            lo, hi = self.two_descent_by_two_isogeny()
+            return (self._searched_rank(lo, hi), hi)
         d = self._general_two_descent()
         lo, hi = d["rank_bounds"]
         # 4-descent: a 2-Selmer class with no everywhere locally soluble
@@ -4913,7 +4977,20 @@ class EllipticCurve_rational_field:
         if lo < hi and d.get("certified") and not d.get("assumes"):
             if any(r.get("proved_empty") for r in d.get("four", ())):
                 hi = max(lo, hi - 2)
-        return (lo, hi)
+        return (self._searched_rank(lo, hi), hi)
+
+    def _searched_rank(self, lo, hi):
+        """lo, or the number of independent points (at most hi) that searches to naive heights 10 and 12 find, if that is
+        more: their regulator's enclosure is positive."""
+        import _sage_ec as _ec
+        m = self.minimal_model()
+        for H in (10.0, 12.0):
+            if lo >= hi:
+                break
+            pts = self._independent_among(_ec.point_search_engine(m._a, H, limit=2000), hi)
+            if len(pts) > lo and _ec.regulator_ball(m._a, pts, m._bad())[0] > 0:
+                lo = len(pts)
+        return lo
 
     def _parity_bounds(self, lo, hi):
         """(lo, hi) narrowed by parity: rank = (1 - w)/2 mod 2 (Sha is finite,
@@ -4933,6 +5010,7 @@ class EllipticCurve_rational_field:
         return lo, hi
 
     def _general_two_descent(self, max_candidates=1e10, algorithm=None):
+        self._answer_uses = (True, [])
         if getattr(self, "_two_descent", None) is None or (algorithm is not None and self._two_descent.get("algorithm", "quartic") != algorithm):
             if self.torsion_order() % 2 == 0:
                 raise NotImplementedError("general 2-descent with rational 2-torsion: use two_descent_by_two_isogeny()")

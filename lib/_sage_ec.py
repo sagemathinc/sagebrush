@@ -920,7 +920,10 @@ def lift_x(a, x):
 
 def point_search(a, H, max_points=None):
     """Points with x = r/s^2, |r| <= e^H... in practice |r| <= H_r and s <= H_s:
-    here H is the bound on the naive logarithmic height log max(|r|, s^2)."""
+    here H is the bound on the naive logarithmic height log max(|r|, s^2).
+    In the order of (s, r); all of them come from the engine's search."""
+    if not max_points:
+        return sorted(point_search_engine(a, H, limit=2 ** 28), key=lambda P: (P[0].denominator, P[0].numerator))
     a1, a2, a3, a4, a6 = a
     b2, b4, b6, b8 = _b(a)
     R = int(_m.exp(H))
@@ -1411,7 +1414,7 @@ def not_divisible(a, P, ell, aps):
     return None
 
 
-def search_generator(a, aps, bad, H=8.0):
+def search_generator(a, bad, H=8.0):
     """The non-torsion point of least canonical height among the points of
     naive height at most H, or None."""
     best = None
@@ -1845,7 +1848,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     2-Selmer group from S-units of the cubic field Q[x]/(f)
     (_sage_ec_cubic.py), with points from a search on E only.
     In either case 'assumes' lists what remains unproven about the
-    upper bound. Only the cubic field can certify the count. By default
+    upper bound, and 'uses' names GRH where that bound rests on it. Only the cubic field can certify the count. By default
     the quartics, and the cubic field beyond max_candidates."""
     from _sagebrush_lib._engine import call
     if algorithm == "cubic":
@@ -1957,7 +1960,7 @@ def two_descent(a, quartic_bound=60, point_bound=6.0, max_candidates=1e10, algor
     except (ArithmeticError, NotImplementedError, ValueError, RuntimeError):
         out.update(certified=False, assumes=["the quartic descent's Selmer classes (floating point, without the cubic field's cross-check)"])
         return out
-    out.update(assumes=sel_c["assumes"], certified=sel_c["certified"])
+    out.update(assumes=sel_c["assumes"], uses=sel_c["uses"], certified=sel_c["certified"])
     sq = (s - 1).bit_length() if closed and s & (s - 1) == 0 else None
     if sq != sc:
         bad = [p for p, _ in _factor_int(D)]
@@ -2022,7 +2025,7 @@ def two_descent_cubic(a, heights=(8.0, 10.0, 12.0)):
         pts = independent_points(a, point_search_engine(a, H, limit=20000), bad, s)
     return dict(selmer=2 ** s, rank_bounds=(len(pts), s), points=pts, closed=True,
                 undecided=0, quartics=None, work=None, cost=None, algorithm="cubic",
-                assumes=sel["assumes"], certified=sel["certified"])
+                assumes=sel["assumes"], uses=sel["uses"], certified=sel["certified"])
 
 
 # ------------------------------------------------------------------ saturation
