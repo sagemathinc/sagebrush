@@ -182,7 +182,7 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 
 **One package registry** (`lib/_rill/packages.py`, in Rill's start) is what `library()` and `require()` attach from. Loading and attaching, and the builtins themselves, are `lib/_rill/library.py`, in rill-more and imported at the first `library()`, so Rill's start carries only the registry:
 - `register(name, load, depends=(), startup=None, conflicts=None, version=None)` names a package and its loader: a function in Rill's code that imports the package's `_rill` module with a plain relative import and returns it. Rill imports no module by a computed name. Nothing is imported until the package's first `library()`.
-- The module exports `ENTRIES` (its builtins), and optionally `OBJECTS`, `FORMALS`, `CHECKS` (preflights) and `METHODS` (S3 methods, registered when the package loads).
+- The module exports `ENTRIES` (its builtins), and optionally `OBJECTS`, `FORMALS`, `CHECKS` (preflights), `METHODS` (S3 methods, registered when the package loads) and `HELP` (Sagebrush's own help texts, by topic: `?set_units`).
 - Attaching puts the package's names on the session's search path, newest first. A global still comes first, and the package comes ahead of the default packages (base's special forms too), which gives R's masking.
 - A package's functions are the session's builtins `pkg::name`. So a function saved before a mask keeps its identity, and a masking function never inherits the masked one's formals or preflight.
 - What attaching writes, as R writes it:
@@ -194,6 +194,8 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 - A dependency that isn't registered gives R's `required by` error. A package whose startup fails is left unattached.
 - `library()` and `require()` force each argument only when R does. They run as evaluator callbacks, never as a nested evaluation.
 - R's default packages are attached from the start. `library()` of one of R's other base packages (`tools`, `grid` and the rest) is refused, not given R's missing-package error. `install.packages` explains that Rill provides base, stats, graphics, utils, datasets, ggplot2 and dplyr built in.
+
+**units** (`library(units)`, the part `_rill/parts/units/`) stands on Sagebrush's own table of units and its exact factors (`lib/_units`, design/units.md); UDUNITS-2's names, symbols and prefixes come from its published database (`names.py`). Behaviour is from the CRAN reference manual, the package's vignettes and the UDUNITS-2 documentation, whose printed outputs are the tests (test/units/r-documents.txt); no source was read. What an attached package needs from Rill itself is general: `values.KEPT` (how data frames, tibbles, lists and `str()` keep and show a class's vectors), a replacement function found on the search path, `%*%`, `cbind` and `rbind` by the class of any argument, and a package's `HELP`.
 
 ### 5.9 Environments (R-80 item 1)
 
@@ -611,8 +613,12 @@ R 4.5.3 in the corpus oracle (C.UTF-8, glibc 2.43, ICU 78.3) is the single sourc
 | Decimal literals and `as.numeric` | `2.374371854141803e175 == 0x1.7fffffffffffep582` | `TRUE` (parsed to a neighbouring double) | `FALSE` (correctly rounded) |
 | `as.character` at 15 significant digits | `as.character(8.0383074817840944e-11)` | `"8.0383074817841e-11"` | `"8.03830748178409e-11"` |
 | Binomial and Poisson tails at a quantile's jump (with the binom and pois functions, #2630) | `qbinom(.999999999999999, 1e6, .9)` | `902336` | `902335` |
+| `library(units)`: the footcandle | `set_units(1, footcandle, mode = "standard")` to lx | 0.1076391 (as UDUNITS-2's database defines it) | 10.76391 (1 lm/ft^2, NIST SP 811) |
+| `library(units)`: `mph`, `kph`, `nmi` | `as_units("mph")` | a milliphot, a kilophot, a nanomile (UDUNITS-2's prefixes) | an error that names `mi/h`, `km/h`, `nautical_mile` |
+| `library(units)`: a difference of two temperatures | `x <- set_units(c(20, 30), degC); set_units(x[2] - x[1], K)` | not settled by the package's documents, which know one kind of degC value, converted with its zero | an error: a difference, not a point on the scale |
+| `library(units)`: logarithmic units | `set_units(3, dB)` | UDUNITS-2 has them | an error that names the unit |
 
-In the last row, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
+In the row of the binomial and Poisson tails, R's tail probability at the jump is 1 ulp from a high-precision (200-bit) reference value (`0x1.fffffffffffe6p-1` against `...fe7`), and that is enough for its quantile search to land one step away; the other named cases in #2630 are 1 to 143 ulps off. Reproducing those values would need R's implementation, which the clean room rules out. Rill's binomial and Poisson tails are within an ulp or two of the reference (this example is correctly rounded), so a quantile exactly at a jump may differ from R's by one step.
 
 Environment differences are not deviations. Where the corpus oracle and another R build disagree because of the platform, as in case mapping through different glibc versions, Rill follows the oracle. Locale-sensitive checks state the glibc version they ran on.
 

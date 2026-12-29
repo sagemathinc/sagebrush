@@ -1,0 +1,272 @@
+# The units of the UDUNITS-2 database (Unidata; its published files udunits2-base.xml, -derived, -accepted, -common): every name and
+# symbol of a unit | its size in the database's base units, worked out from the database's own definitions alone.  Not here: the
+# logarithmic ones.  Degrees are differences.
+meter meters metre metres m | 1
+kilogram kilograms kg | 1
+second seconds s | 1
+ampere amperes A | 1
+kelvin kelvins K | 1
+mole moles mol | 1
+candela candelas cd | 1
+radian radians rad | 1
+steradian steradians sr | 1
+hertz hertzes Hz | 1
+gram grams g | 0.001
+newton newtons N | 1
+pascal pascals Pa | 1
+joule joules J | 1
+watt watts W | 1
+coulomb coulombs C | 1
+volt volts V | 1
+farad farads F | 1
+ohm ohms Ω Ω | 1
+siemens siemenses S | 1
+weber webers Wb | 1
+tesla teslas T | 1
+henry henries H | 1
+degree_Celsius degrees_Celsius °C | 1
+lumen lumens lm | 1
+lux luxes lx | 1
+katal katals kat | 1
+becquerel becquerels Bq | 1
+gray grays Gy | 1
+sievert sieverts Sv | 1
+minute minutes min | 60
+hour hours h hr | 3600
+day days d | 86400
+pi π | 3.141592654
+arc_degree arc_degrees angular_degree angular_degrees degree degrees arcdeg arcdegs ° | 0.01745329252
+arc_minute arc_minutes angular_minute angular_minutes arcminute arcminutes arcmin arcmins ' ′ | 0.0002908882087
+arc_second arc_seconds angular_second angular_seconds arcsecond arcseconds arcsec arcsecs " ″ | 4.848136811e-06
+liter liters litre litres L l | 0.001
+metric_ton metric_tons tonne tonnes t | 1000
+electronvolt electronvolts electron_volt electron_volts eV | 1.60217733e-19
+unified_atomic_mass_unit unified_atomic_mass_units atomic_mass_unit atomic_mass_units atomicmassunit atomicmassunits amu u | 1.6605402e-27
+astronomical_unit astronomical_units au | 1.495978707e+11
+astronomical_unit_BIPM_2006 astronomical_unit_BIPM_2006s ua | 1.495979e+11
+nautical_mile nautical_miles | 1852
+international_knot international_knots knot_international knot_internationals knot knots | 0.5144444444
+angstrom angstroms ångström ångströms Å Å | 1e-10
+are ares a | 100
+hectare hectares | 10000
+barn barns b | 1e-28
+bar bars | 100000
+gal gals | 0.01
+curie curies Ci | 3.7e+10
+roentgen roentgens R | 0.000258
+rem rems | 0.01
+sec secs | 1
+amp amps | 1
+degree_kelvin degrees_kelvin degree_K degrees_K degreeK degreesK deg_K degs_K degK degsK °K | 1
+candle candles | 1
+einstein einsteins | 1
+baud bauds Bd bps | 1
+celsius celsiuses degree_C degrees_C degreeC degreesC deg_C degs_C degC degsC ℃ | 1
+kt kt kts | 0.5144444444
+avogadro_constant avogadro_constants | 6.02214179e+23
+percent percents % | 0.01
+ppv ppv | 1
+ppm ppm ppmv | 1e-06
+ppb ppb ppbv | 1e-09
+ppt ppt pptv | 1e-12
+ppq ppq ppqv | 1e-15
+grade grades | 0.01570796327
+circle circles cycle cycles turn turns revolution revolutions rotation rotations | 6.283185307
+degree_north degrees_north degree_N degrees_N degreeN degreesN degree_east degrees_east degree_E degrees_E degreeE degreesE degree_true degrees_true degree_T degrees_T degreeT degreesT | 0.01745329252
+degree_west degrees_west degree_W degrees_W degreeW degreesW | -0.01745329252
+assay_ton assay_tons | 0.02916667
+avoirdupois_ounce avoirdupois_ounces | 0.02834952
+avoirdupois_pound avoirdupois_pounds pound pounds lb | 0.45359237
+carat carats | 0.0002
+grain grains gr | 6.479891e-05
+long_hundredweight long_hundredweights | 50.80235
+pennyweight pennyweights | 0.001555174
+short_hundredweight short_hundredweights | 45.35924
+slug slugs | 14.5939
+troy_ounce troy_ounces apothecary_ounce apothecary_ounces | 0.03110348
+troy_pound troy_pounds apothecary_pound apothecary_pounds | 0.3732417
+scruple scruples | 0.0012959782
+apdram apdrams | 0.0038879346
+dram drams dr | 0.001771845
+apounce apounces | 0.0311034768
+appound appounds | 0.3732417216
+bag bags | 42.63768278
+short_ton short_tons ton tons | 907.18474
+long_ton long_tons | 1016.046909
+fermi fermis | 1e-15
+light_year light_years | 9.46073e+15
+micron microns | 1e-06
+mil mils | 2.54e-05
+parsec parsecs | 3.085678e+16
+printers_point printers_points | 0.0003514598
+chain chains | 20.11684
+printers_pica printers_picas pica picas | 0.0042175176
+nmile nmiles | 1852
+US_survey_foot US_survey_feet | 0.3048006096
+US_survey_yard US_survey_yards | 0.9144018288
+US_survey_mile US_survey_miles US_statute_mile US_statute_miles | 1609.347219
+rod rods pole poles perch perches | 5.029210058
+furlong furlongs | 201.1684023
+fathom fathoms | 1.828803658
+international_inch international_inches inch inches in | 0.0254
+international_foot international_feet foot feet ft | 0.3048
+international_yard international_yards yard yards yd | 0.9144
+international_mile international_miles mile miles mi | 1609.344
+big_point big_points | 0.0003527777778
+barleycorn barleycorns | 0.008466666667
+arpentlin arpentlins | 58.471308
+rotation_per_second rotations_per_second rps cps | 6.283185307
+rpm rpm | 0.1047197551
+denier deniers | 1.111111e-07
+tex texes | 1e-06
+perm_0C perms_0C | 5.72135e-11
+perm_23C perms_23C | 5.74525e-11
+circular_mil circular_mils | 5.067075e-10
+darcy darcies | 9.869233e-13
+acre acres | 4046.87261
+acre_foot acre_feet | 1233.489
+board_foot board_feet | 0.002359737
+bushel bushels bu | 0.03523907
+peck pecks pk | 0.0088097675
+Canadian_liquid_gallon Canadian_liquid_gallons | 0.00454609
+US_dry_gallon US_dry_gallons | 0.004404884
+cc cc | 1e-06
+stere steres | 1
+register_ton register_tons | 2.831685
+US_dry_quart US_dry_quarts dry_quart dry_quarts | 0.001101221
+US_dry_pint US_dry_pints dry_pint dry_pints | 0.0005506105
+US_liquid_gallon US_liquid_gallons liquid_gallon liquid_gallons gallon gallons | 0.003785412
+barrel barrels bbl | 0.158987304
+firkin firkins | 0.039746826
+US_liquid_quart US_liquid_quarts liquid_quart liquid_quarts quart quarts | 0.000946353
+US_liquid_pint US_liquid_pints liquid_pint liquid_pints pint pints pt | 0.0004731765
+US_liquid_cup US_liquid_cups liquid_cup liquid_cups cup cups | 0.00023658825
+US_liquid_gill US_liquid_gills liquid_gill liquid_gills gill gills | 0.000118294125
+US_fluid_ounce US_fluid_ounces US_liquid_ounce US_liquid_ounces fluid_ounce fluid_ounces liquid_ounce liquid_ounces oz floz | 2.957353125e-05
+tablespoon tablespoons Tbl Tbsp tbsp Tblsp tblsp | 1.478676563e-05
+fluid_dram fluid_drams fldr | 3.696691406e-06
+teaspoon teaspoons tsp | 4.928921875e-06
+UK_liquid_gallon UK_liquid_gallons | 0.00454609
+UK_liquid_quart UK_liquid_quarts | 0.0011365225
+UK_liquid_pint UK_liquid_pints | 0.00056826125
+UK_liquid_cup UK_liquid_cups | 0.000284130625
+UK_liquid_gill UK_liquid_gills | 0.0001420653125
+UK_fluid_ounce UK_fluid_ounces UK_liquid_ounce UK_liquid_ounces | 2.84130625e-05
+shake shakes | 1e-08
+sidereal_day sidereal_days | 86164.09
+sidereal_hour sidereal_hours | 3590.17
+sidereal_minute sidereal_minutes | 59.83617
+sidereal_second sidereal_seconds | 0.9972696
+sidereal_year sidereal_years | 31558150
+tropical_year tropical_years year years yr | 31556925.97
+lunar_month lunar_months | 2551442.89
+common_year common_years | 31536000
+leap_year leap_years | 31622400
+Julian_year Julian_years | 31557600
+Gregorian_year Gregorian_years | 31556952
+sidereal_month sidereal_months | 2360591.51
+tropical_month tropical_months | 2360584.685
+fortnight fortnights | 1209600
+week weeks | 604800
+jiffy jiffies | 0.01
+eon eons | 3.155692597e+16
+month months | 2629743.831
+sverdrup sverdrups | 1000000
+standard_free_fall standard_free_falls | 9.80665
+gravity gravities | 9.80665
+conventional_water conventional_waters water waters H2O h2o | 9806.65
+water_4C waters_4C water_39F waters_39F | 9806.375414
+water_60F waters_60F | 9796.853157
+mercury_0C mercuries_0C mercury_32F mercuries_32F conventional_mercury conventional_mercuries Hg | 133322.3874
+mercury_60F mercuries_60F | 132946.7927
+force forces | 9.80665
+dyne dynes | 1e-05
+pond ponds | 0.00980665
+force_kilogram force_kilograms kilogram_force kilograms_force kgf | 9.80665
+force_ounce force_ounces ounce_force ounces_force ozf | 0.2780139
+force_pound force_pounds pound_force pounds_force lbf | 4.448221615
+poundal poundals | 0.138255
+gram_force grams_force force_gram force_grams gf | 0.00980665
+force_ton force_tons ton_force tons_force | 8896.443231
+kip kips | 4448.221615
+standard_atmosphere standard_atmospheres atmosphere atmospheres atm | 101325
+technical_atmosphere technical_atmospheres at | 98066.5
+cm_H2O cm_H2O cmH2O | 98.0665
+inch_H2O_39F inches_H2O_39F | 249.0819355
+inch_H2O_60F inches_H2O_60F | 248.8400702
+foot_water feet_water foot_H2O feet_H2O footH2O feetH2O ftH2O fth2o | 2989.06692
+cm_Hg cm_Hg cmHg | 1333.223874
+millimeter_Hg_0C millimeters_Hg_0C | 133.3223874
+inch_Hg_32F inches_Hg_32F | 3386.38864
+inch_Hg_60F inches_Hg_60F | 3376.848535
+millimeter_Hg millimeters_Hg torr torrs mm_Hg mm_hg mmHg mmhg | 133.3223874
+inch_Hg inches_Hg in_Hg inHg | 3386.38864
+psi psi | 6894.757293
+ksi ksi | 6894757.293
+barie baries barye baryes | 0.1
+poise poises | 0.1
+stokes stokeses St | 0.0001
+rhe rhes | 10
+erg ergs | 1e-07
+IT_Btu IT_Btus Btu Btus | 1055.055853
+EC_therm EC_therms | 105506000
+thermochemical_calorie thermochemical_calories | 4.184
+IT_calorie IT_calories calorie calories cal | 4.1868
+TNT | 4184000
+ton_TNT tons_TNT | 4184000000
+US_therm US_therms therm therms thm | 105480400
+watthour watthours | 3600
+bev bev | 1.60217733e-10
+voltampere voltamperes VA | 1
+boiler_horsepower boiler_horsepowers | 9809.5
+shaft_horsepower shaft_horsepowers horsepower horsepowers hp | 745.6999
+metric_horsepower metric_horsepowers | 735.499
+electric_horsepower electric_horsepowers | 746
+water_horsepower water_horsepowers | 746.043
+UK_horsepower UK_horsepowers | 745.7
+refrigeration_ton refrigeration_tons ton_of_refrigeration tons_of_refrigeration | 3516.852842
+clo clos | 0.155
+abampere abamperes | 10
+gilbert gilberts | 0.7957747
+statampere statamperes | 3.33564e-10
+biot biots | 10
+abfarad abfarads | 1000000000
+abhenry abhenries | 1e-09
+abmho abmhos | 1000000000
+abohm abohms | 1e-09
+abvolt abvolts | 1e-08
+e e | 1.602176487e-19
+chemical_faraday chemical_faradays | 96495.7
+physical_faraday physical_faradays | 96521.9
+C12_faraday C12_faradays faraday faradays | 96485.31
+gamma gammas | 1e-09
+gauss gausses | 0.0001
+maxwell maxwells | 1e-08
+oersted oersteds Oe | 79.57747
+statcoulomb statcoulombs | 3.33564e-10
+statfarad statfarads | 1.11265e-12
+stathenry stathenries | 8.987554e+11
+statmho statmhos | 1.11265e-12
+statohm statohms | 8.987554e+11
+statvolt statvolts | 299.7925
+unit_pole unit_poles | 1.256637e-07
+degree_rankine degrees_rankine degreeR degreesR degree_R degrees_R degR degsR deg_R degs_R °R | 0.5555555556
+fahrenheit fahrenheits degree_fahrenheit degrees_fahrenheit degreeF degreesF degree_F degrees_F degF degsF deg_F degs_F °F ℉ | 0.5555555556
+footcandle footcandles | 0.1076391
+footlambert footlamberts | 3.426259
+lambert lamberts | 3183.098862
+stilb stilbs sb | 10000
+phot phots ph | 10000
+nit nits nt | 1
+langley langleys | 41840
+blondel blondels apostilb apostilbs | 0.3183098862
+kayser kaysers | 100
+geopotential geopotentials dynamic dynamics gp | 9.80665
+work_year work_years | 7401600
+work_month work_months | 616800
+potential_vorticity_unit potential_vorticity_units PVU | 1e-06
+count counts | 1
+bit bits | 1
+octet octets byte bytes | 8
+dobson dobsons DU | 0.0004462
+molecule molecules molec molecs nucleon nucleons nuc nucs | 1.660538783e-24

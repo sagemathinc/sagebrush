@@ -1,0 +1,697 @@
+# library(units), as test/units/r-documents.txt is written: a program, ---, what it writes (errors last), ===.  The results are
+# worked out by hand or from the manual's words, not printed in a document.
+# the pressure drop of water in a pipe (Darcy-Weisbach, laminar or Blasius), and the power of its pump
+library(units)
+D <- set_units(50, mm)
+L <- set_units(120, m)
+flow <- set_units(c(3, 90, 150), L/min)
+rho <- set_units(998, kg/m^3)
+mu <- set_units(1.002, mPa*s)
+v <- set_units(flow / (pi * D^2 / 4), m/s)
+v
+Re <- drop_units(set_units(rho * v * D / mu, 1))
+Re
+f <- ifelse(Re < 2300, 64 / Re, 0.316 / Re^0.25)
+dp <- set_units(f * L / D * rho * v^2 / 2, kPa)
+data.frame(flow = flow, v = signif(v, 3), dp = signif(dp, 3))
+power <- set_units(dp * flow / 0.6, W)
+round(power, 2)
+set_units(dp[3], psi)
+---
+Units: [m/s]
+[1] 0.02546479 0.76394373 1.27323954
+[1]  1268.157 38044.703 63407.838
+         flow            v            dp
+1   3 [L/min] 0.0255 [m/s]  0.0392 [kPa]
+2  90 [L/min] 0.7640 [m/s] 15.8000 [kPa]
+3 150 [L/min] 1.2700 [m/s] 38.7000 [kPa]
+Units: [W]
+[1]   0.00  39.54 161.09
+5.607437 [psi]
+===
+# a dose by body weight, its volume, and the rate of an infusion
+library(units)
+patients <- data.frame(id = c("a", "b", "c"), weight = set_units(c(12.5, 70, 154), kg))
+patients$weight[3]
+dose <- set_units(15, mg/kg)
+patients$dose <- set_units(patients$weight * dose, mg)
+patients
+total <- set_units(patients$weight * dose, mg)
+total
+limit <- set_units(1, g)
+total > limit
+volume <- set_units(total / set_units(50, mg/mL), mL)
+volume
+rate <- set_units(volume / set_units(30, min), mL/h)
+rate
+install_unit("drop", "0.05 mL")
+set_units(rate, drop/min)
+set_units(set_units(154, lb) * dose, mg)
+---
+154 [kg]
+  id     weight        dose
+1  a  12.5 [kg]  187.5 [mg]
+2  b  70.0 [kg] 1050.0 [mg]
+3  c 154.0 [kg] 2310.0 [mg]
+Units: [mg]
+[1]  187.5 1050.0 2310.0
+[1] FALSE  TRUE  TRUE
+Units: [mL]
+[1]  3.75 21.00 46.20
+Units: [mL/h]
+[1]  7.5 42.0 92.4
+Units: [drop/min]
+[1]  2.5 14.0 30.8
+1047.798 [mg]
+===
+# an energy bill: meter readings in kW h, gas in MJ, prices per unit of energy (kW h of 3.6 MJ)
+library(units)
+install_unit("euro")
+electricity <- set_units(c(210, 185, 240), kW*h)
+gas <- set_units(c(3600, 5400, 1800), MJ)
+used <- electricity + gas
+used
+sum(used)
+bill <- set_units(0.31, euro/(kW*h)) * electricity + set_units(0.025, euro/MJ) * gas
+bill
+round(sum(bill), 2)
+set_units(sum(electricity) / set_units(92, day), W)
+set_units(sum(gas), kW*h)
+---
+Units: [kW*h]
+[1] 1210 1685  740
+3635 [kW*h]
+Units: [euro]
+[1] 155.10 192.35 119.40
+466.85 [euro]
+287.5906 [W]
+3000 [kW*h]
+===
+# adding metres to seconds
+library(units)
+set_units(3, m) + set_units(2, s)
+---
+Error: cannot convert s into m
+===
+library(units)
+set_units(3, m) + 2
+---
+Error: cannot convert 1 into m
+===
+library(units)
+x <- set_units(1:3, m)
+x < set_units(2, kg)
+---
+Error: cannot convert kg into m
+===
+# temperatures: points on a scale
+library(units)
+set_units(set_units(0, degree_Celsius), K)
+set_units(set_units(c(-40, 32, 212), degree_Fahrenheit), degree_Celsius)
+set_units(set_units(0, K), degF)
+set_units(set_units(98.6, degF), degC)
+ud_convert(c(0, 100), "degC", "degF")
+set_units(20, degC) == set_units(68, degF)
+max(set_units(20, degC), set_units(290, K))
+c(set_units(20, degC), set_units(50, degF))
+mean(set_units(c(10, 20), degC))
+---
+273.15 [K]
+Units: [°C]
+[1] -40   0 100
+-459.67 [°F]
+37 [°C]
+[1]  32 212
+[1] TRUE
+20 [°C]
+Units: [°C]
+[1] 20 10
+15 [°C]
+===
+# differences of temperatures, and degrees in a product
+library(units)
+d <- set_units(30, degC) - set_units(20, degC)
+d
+set_units(50, degF) + d
+set_units(50, degF) + 2 * d
+set_units(set_units(5, degC/m), degF/m)
+set_units(set_units(5, degC/m), K/km)
+set_units(set_units(2, J/degC), J/degF)
+seq(set_units(32, degF), set_units(50, degF), by = set_units(5, degC))
+d * set_units(3, J/degC)
+set_units(4, J/degC) * set_units(2, K)
+set_units(d, K)
+---
+10 [°C]
+68 [°F]
+86 [°F]
+9 [°F/m]
+5000 [K/km]
+1.111111 [J/°F]
+Units: [°F]
+[1] 32 41 50
+30 [J]
+8 [J*K/°C]
+Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or in K
+===
+library(units)
+set_units(20, degC) + set_units(10, K)
+---
+Error: adding or subtracting temperatures on different scales, °C and K, has no one meaning: convert them to K first
+===
+library(units)
+heat <- set_units(20, degC) * set_units(3, J/K)
+set_units(heat, J)
+---
+Error: cannot convert J*°C/K into J: it has degrees of a scale with a zero of its own (°C) beside another unit of temperature, so a temperature may have been multiplied that is not absolute; convert temperatures to K before multiplying
+===
+# the examples of the manual: arithmetic, cbind, rbind
+library(units)
+a <- as_units("kg m-3")
+b <- set_units(1, kg/m/m/m)
+a + b
+a = set_units(1:5, m)
+a %/% a
+a %/% set_units(2)
+set_units(1:5, m^2) %/% set_units(2, m)
+a %% a
+a %% set_units(2)
+a %*% a
+a %*% 1:5
+1:5 %*% a
+x <- set_units(1, m/s)
+y <- set_units(1:3, m/s)
+z <- set_units(8:10, m/s)
+(m <- cbind(x, y))
+(m <- cbind(m, z)[, c(1, 3, 2)])
+(m <- rbind(m, z))
+---
+2 [kg/m^3]
+Units: [1]
+[1] 1 1 1 1 1
+Units: [m]
+[1] 0 1 1 2 2
+Units: [m]
+[1] 0 1 1 2 2
+Units: [m]
+[1] 0 0 0 0 0
+Units: [m]
+[1] 1 0 1 0 1
+Units: [m^2]
+     [,1]
+[1,]   55
+Units: [m]
+     [,1]
+[1,]   55
+Units: [m]
+     [,1]
+[1,]   55
+Units: [m/s]
+     x y
+[1,] 1 1
+[2,] 1 2
+[3,] 1 3
+Units: [m/s]
+     x  z y
+[1,] 1  8 1
+[2,] 1  9 2
+[3,] 1 10 3
+Units: [m/s]
+  x  z  y
+  1  8  1
+  1  9  2
+  1 10  3
+z 8  9 10
+===
+# the examples of the manual: trigonometry, convert_to_base, drop_units, keep_units
+library(units)
+x <- set_units(c(0, 30, 90), degree)
+sin(x)
+cos(set_units(pi, rad))
+asin(set_units(c(0, 1), 1))
+set_units(acos(set_units(0, 1)), degree)
+x <- set_units(32, mJ/g)
+convert_to_base(x)
+convert_to_base(x, simplify=FALSE)
+x <- 1
+y <- set_units(x, m/s)
+drop_units(y)
+set_units(y, NULL)
+set_units(x, NULL)
+df <- data.frame(x=x, y=y)
+df
+drop_units(df)
+x <- set_units(1:5, m)
+keep_units(drop_units, x)
+rate <- as_units(3, "1/year")
+keep_units(function(r) 1/r, 3)
+keep_units(function(r) 1/r, rate, unit = units(1/rate))
+drop_units(1)
+---
+Units: [1]
+[1] 0.0 0.5 1.0
+-1 [1]
+Units: [rad]
+[1] 0.000000 1.570796
+90 [°]
+32 [m^2/s^2]
+32 [kg*m^2/(kg*s^2)]
+[1] 1
+[1] 1
+[1] 1
+  x       y
+1 1 1 [m/s]
+  x y
+1 1 1
+Units: [m]
+[1] 1 2 3 4 5
+[1] 0.3333333
+0.3333333 [yr]
+Warning message:
+In keep_units(function(r) 1/r, 3) : x has no units, so the result has none
+Error: drop_units(): this value has no units
+===
+# the examples of the manual: install_unit, remove_unit
+library(units)
+install_unit("fn", "2 week", "fortnight")
+year <- as_units("year")
+set_units(year, fn)
+set_units(year, fortnight)
+remove_unit("fn", "fortnight")
+install_unit("dollar")
+install_unit("euro", "1.22 dollar")
+install_unit("yen", "0.0079 euro")
+set_units(as_units("dollar"), yen)
+remove_unit(c("dollar", "euro", "yen"))
+cfu_symbols <- c("CFU", "cfu")
+cfu_names <- c("colony_forming_unit", "ColonyFormingUnit")
+install_unit("cell")
+install_unit(cfu_symbols, "3.4 cell", cfu_names)
+cell <- set_units(2.5e5, cell)
+vol <- set_units(500, ul)
+set_units(cell/vol, "cfu/ml")
+set_units(cell/vol, "CFU/ml")
+set_units(cell/vol, "colony_forming_unit/ml")
+set_units(cell/vol, "ColonyFormingUnit/ml")
+remove_unit(c("cell", cfu_symbols), cfu_names)
+install_unit("gal", "1 gallon", override = TRUE)
+set_units(set_units(1, gal), L)
+remove_unit("gal")
+set_units(set_units(1, gal), cm/s^2)
+install_unit("m", "3 ft")
+---
+26.08873 [fn]
+26.08873 [fn]
+103.756 [yen]
+147058.8 [cfu/ml]
+147058.8 [CFU/ml]
+147058.8 [CFU/ml]
+147058.8 [CFU/ml]
+3.785412 [L]
+1 [cm/s^2]
+'gal': the database's meaning is set aside until remove_unit()
+Error: 'm' is already a unit (m), override = TRUE gives it another meaning
+===
+library(units)
+install_unit("KGG", "2 kg")
+install_unit(character(0), "2 m", "KG")
+---
+Error: the name 'KG' would hide the symbol 'kg' of another unit
+===
+library(units)
+remove_unit("m")
+set_units(1, km)
+---
+1 [km]
+Warning message:
+In remove_unit("m") :
+  not installed by install_unit(), so left as it is: 'm'
+===
+# the examples of the manual: seq, ud_convert, as_units
+library(units)
+seq(to = set_units(10, m), by = set_units(1, m), length.out = 5)
+seq(set_units(10, m), by = set_units(1, m), length.out = 5)
+seq(set_units(10, m), set_units(19, m))
+seq(set_units(10, m), set_units(.1, km), set_units(10000, mm))
+ud_are_convertible(c("m", "mm"), "km")
+ud_convert(c(100, 100000), c("m", "mm"), "km")
+a <- set_units(1:3, m/s)
+ud_are_convertible(units(a), "km/h")
+ud_convert(1:3, units(a), "km/h")
+ud_are_convertible("degF", "degC")
+ud_are_convertible("degF", "foo")
+ud_convert(32, "degF", "degC")
+x1 <- x2 <- x3 <- x4 <- x5 <- x6 <- x7 <- x8 <- 1:4
+units(x1) <- "m/s^2"
+units(x2) <- "m s-2"
+units(x3) <- quote(m/s^2)
+units(x4) <- make_units(m/s^2)
+units(x5) <- as_units(quote(m/s^2))
+x6 <- set_units(x6, m/s^2)
+x7 <- set_units(x7, "m/s^2", mode = "standard")
+x8 <- set_units(x8, units(x1), mode = "standard")
+all(sapply(list(x2, x3, x4, x5, x6, x7, x8), function(x) units(x) == units(x1) && all(x == x1)))
+x8
+make_units(degree_C)
+make_units(kilogram)
+make_units(ohm)
+x <- 500 * make_units(micrograms/liter)
+y <- set_units(200, ug/l)
+x + y
+x * set_units(5, liters)
+set_units(x, grams/gallon)
+install_unit("cells")
+make_units(cells/ml)
+1:5 |> set_units(m) |> set_units(km)
+units(x) <- NULL
+x
+---
+Units: [m]
+[1]  6  7  8  9 10
+Units: [m]
+[1] 10 11 12 13 14
+Units: [m]
+ [1] 10 11 12 13 14 15 16 17 18 19
+Units: [m]
+ [1]  10  20  30  40  50  60  70  80  90 100
+[1] TRUE TRUE
+[1] 0.1 0.1
+[1] TRUE
+[1]  3.6  7.2 10.8
+[1] TRUE
+[1] FALSE
+[1] 0
+[1] TRUE
+Units: [m/s^2]
+[1] 1 2 3 4
+1 [°C]
+1 [kg]
+1 [Ω]
+700 [µg/L]
+2500 [µg]
+0.001892706 [g/gallon]
+1 [cells/ml]
+Units: [km]
+[1] 0.001 0.002 0.003 0.004 0.005
+[1] 500
+===
+# options
+library(units)
+old = units_options(sep = c("~~~", "~"), group = c("", ""))
+old
+set_units(1:2, m/s)
+units_options(sep = c("~", "~"), group = c("[", "]"), negative_power = FALSE, parse = TRUE)
+units_options("group")
+units_options(negative_power = TRUE)
+set_units(3, kg*m^2/s^2)
+units_options(negative_power = FALSE, unitless_symbol = "-", auto_convert_names_to_symbols = FALSE)
+set_units(3, 1)
+set_units(3, meter/second)
+units_options(unitless_symbol = "1", auto_convert_names_to_symbols = TRUE, simplify = TRUE)
+set_units(3, m*km/cm)
+units_options(simplify = FALSE)
+set_units(3, m) * set_units(1, m) / set_units(1, m)
+units_options(simplify = NA, set_units_mode = "standard")
+set_units(3, "m/s")
+units_options(set_units_mode = "symbols", strict_tokenizer = TRUE)
+as_units("1000 m")
+units_options(strict_tokenizer = FALSE)
+set_units(as_units("1000 m"), m)
+units_options(colour = TRUE)
+---
+$sep
+[1] "~" "~"
+
+$group
+[1] "[" "]"
+
+Units: m/s
+[1] 1 2
+[1] "[" "]"
+3 [kg*m^2*s^-2]
+3 [-]
+3 [meter/second]
+300 [km]
+3 [m^2/m]
+3 [m/s]
+1 [1000*m]
+1000 [m]
+Error: units has no option 'colour'
+===
+# mathematical functions, powers, and what isn't defined
+library(units)
+x <- set_units(c(1.44, 4, 9), m^2)
+sqrt(x)
+x^(1/2)
+x^-1
+round(x)
+floor(-x)
+diff(x)
+summary(x)
+quantile(x, c(0.5, 1))
+var(x)
+exp(set_units(1, m) / set_units(100, cm))
+exp(set_units(50, "%"))
+x %in% set_units(90000, cm^2)
+set_units(1, km) %/% set_units(300, m)
+round(set_units(1, km) %% set_units(300, m), 9)
+x[2] <- set_units(5000, cm^2)
+x
+rev(sort(x))
+unique(c(x, x))
+is.na(set_units(c(1, NA), m))
+x == set_units(4, m^2)
+set_units(2, as_units(5, "m"), mode = "standard")
+list(x[1], length = set_units(1:2, m))
+x^2.5
+---
+Units: [m]
+[1] 1.2 2.0 3.0
+Units: [m]
+[1] 1.2 2.0 3.0
+Units: [1/m^2]
+[1] 0.6944444 0.2500000 0.1111111
+Units: [m^2]
+[1] 1 4 9
+Units: [m^2]
+[1] -2 -4 -9
+Units: [m^2]
+[1] 2.56 5.00
+Units: [m^2]
+    Min.  1st Qu.   Median     Mean  3rd Qu.     Max. 
+1.440000 2.720000 4.000000 4.813333 6.500000 9.000000 
+Units: [m^2]
+ 50% 100% 
+   4    9 
+[1] 14.78453
+2.718282 [1]
+1.648721 [1]
+[1] FALSE FALSE  TRUE
+3 [1]
+0.1 [km]
+Units: [m^2]
+[1] 1.44 0.50 9.00
+Units: [m^2]
+[1] 9.00 1.44 0.50
+Units: [m^2]
+[1] 1.44 0.50 9.00
+[1] FALSE  TRUE
+[1] FALSE FALSE FALSE
+2 [m]
+[[1]]
+1.44 [m^2]
+
+$length
+Units: [m]
+[1] 1 2
+
+Error: a value in m^2 can be raised to n or 1/n for a whole number n, not to 2.5
+===
+library(units)
+sqrt(set_units(2, m))
+---
+Error: m has no root of order 2 among the units; convert the value to units whose powers divide by 2 first
+===
+library(units)
+exp(set_units(1, m))
+---
+Error: exp() needs a pure number, not a value in m: divide it by a value in the same units first
+===
+library(units)
+prod(set_units(1:3, m))
+---
+Error: prod() is not defined for values with units: each number of factors would have units of its own
+===
+library(units)
+log(set_units(1:3, m/s))
+---
+Error: the logarithm of a value in m/s has a logarithmic unit, ln(re 1 m.s-1), and Sagebrush's units have none; log(drop_units(x)) is the logarithm of the number
+===
+library(units)
+set_units(1, dBm)
+---
+Error: dBm is a logarithmic unit (a level: decibels, bels), and Sagebrush's units have none: convert the levels to ratios with 10^(x / 10) or 10^(x / 20) first
+===
+library(units)
+set_units(1, foo)
+---
+Error: 'foo' is not a unit; valid_udunits() lists the units, install_unit() defines one
+===
+library(units)
+set_units(60, mph)
+---
+Error: 'mph' is not a unit (write mi/h); valid_udunits() lists the units, install_unit() defines one
+===
+library(units)
+set_units(1, MB)
+---
+Error: MB is a logarithmic unit (a level: decibels, bels), and Sagebrush's units have none: for bytes write Mbyte
+===
+library(units)
+cbind(1:2, set_units(1:2, m))
+---
+Error: cannot convert 1 into m
+===
+library(units)
+set_units(1, kWh)
+---
+Error: 'kWh' is not a unit (watt hours are kW*h); valid_udunits() lists the units, install_unit() defines one
+===
+library(units)
+v <- "km/h"
+set_units(set_units(10, m/s), v, mode = "standard")
+set_units(1, v)
+---
+36 [km/h]
+Error: 'v' is not a unit; valid_udunits() lists the units, install_unit() defines one; for the value of the variable v, use mode = "standard"
+===
+library(units)
+mixed_units(1:2, c("m", "s"))
+---
+Error: Sagebrush's R doesn't support different units for the elements of one vector (mixed_units) yet
+===
+library(units)
+load_units_xml("a.xml")
+---
+Error: Sagebrush's R doesn't support load_units_xml() yet
+===
+library(units)
+set_units("a", m)
+---
+Error: this value is not a number, so it can't have units
+===
+library(units)
+x <- set_units(1:3, m)
+y <- set_units(c(1, 20, 300), cm)
+ifelse(x > y, x, y)
+---
+Error: Sagebrush's R doesn't support ifelse with values in different units, [cm] and [m], yet
+===
+# time: difftime, Date, times since a moment
+library(units)
+as_units(as.Date("2017-08-25") - as.Date("2017-08-20"))
+as_difftime(set_units(90, min))
+as_difftime(set_units(1, fortnight))
+t1 <- as_units(as.Date("2017-08-20"))
+set_units(t1, "hours since 2017-08-20", mode = "standard")
+set_units(as_units(as.Date("2020-03-01")), "days since 2020-02-28", mode = "standard")
+set_units(as_units(as.Date("2020-03-02")), "days since 2020-03-01", mode = "standard")
+t2 <- t1 + set_units(36, h)
+t2
+t2 - t1
+as.Date(t1 + set_units(48, h))
+t1 * 2
+---
+5 [d]
+Time difference of 90 mins
+Time difference of 1209600 secs
+0 [hours since 2017-08-20]
+2 [days since 2020-02-28]
+1 [days since 2020-03-01]
+17399.5 [days since 1970-01-01]
+1.5 [d]
+[1] "2017-08-22"
+Error: a time since a moment can't be multiplied or divided: subtract the moment first, or drop_units()
+===
+# data frames, tibbles, str
+library(units)
+d <- data.frame(id = 1:3, len = set_units(c(1.5, NA, 12), cm))
+d
+str(d)
+d[d$id > 1, ]
+d$len <- set_units(d$len, mm)
+d[["len"]][3]
+merge(d, data.frame(id = 2:3, w = set_units(c(1, 2), kg)))
+suppressPackageStartupMessages(library(dplyr))
+tibble(id = 1:3, len = d$len) |> mutate(half = len / 2)
+as_tibble(d) |> filter(id > 1)
+---
+  id       len
+1  1  1.5 [cm]
+2  2   NA [cm]
+3  3 12.0 [cm]
+'data.frame':	3 obs. of  2 variables:
+ $ id : int  1 2 3
+ $ len: Units: [cm] num  1.5 NA 12
+  id     len
+2  2 NA [cm]
+3  3 12 [cm]
+120 [mm]
+  id      len      w
+1  2  NA [mm] 1 [kg]
+2  3 120 [mm] 2 [kg]
+# A tibble: 3 × 3
+     id  len half
+  <int> [mm] [mm]
+1     1   15  7.5
+2     2   NA NA  
+3     3  120 60  
+# A tibble: 2 × 2
+     id  len
+  <int> [mm]
+1     2   NA
+2     3  120
+===
+# the units are looked for in the package, not in the program; and units() is R's own for a time difference
+library(units)
+s <- 5
+set_units(s, s)
+units(as.Date("2020-01-02") - as.Date("2020-01-01"))
+units(5)
+---
+5 [s]
+[1] "days"
+Error: this value has no units
+===
+# nothing of the package is there without library(units)
+x <- set_units(1, m)
+---
+Error in set_units(1, m) : could not find function "set_units"
+===
+# sin and the others, which R has without a package
+sin(c(a = 0, b = pi / 2))
+cos(matrix(0, 1, 2))
+atan(c(-Inf, 0, 1, NA))
+cosh(0); sinh(0); tanh(Inf)
+acosh(1); asinh(0); atanh(0)
+sapply(c(0, pi / 2), sin)
+acos(2)
+tan("a")
+---
+a b 
+0 1 
+     [,1] [,2]
+[1,]    1    1
+[1] -1.5707963  0.0000000  0.7853982         NA
+[1] 1
+[1] 0
+[1] 1
+[1] 0
+[1] 0
+[1] 0
+[1] 0 1
+[1] NaN
+Warning message:
+In acos(2) : NaNs produced
+Error in tan("a") : non-numeric argument to mathematical function
+===

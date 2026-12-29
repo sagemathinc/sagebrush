@@ -498,6 +498,10 @@
    "decision": "gated",
    "why": "Sagebrush's SVG renderer: graphics.py builds figures with it and hands them to host_display only when the host asked for figures (host_shows_figures)"
   },
+  "import:_units": {
+   "decision": "internal",
+   "why": "the table of units and its exact factors, for library(units); it computes only"
+  },
   "import:fractions": {
    "decision": "internal",
    "why": "exact arithmetic only (mean's exact sum)"

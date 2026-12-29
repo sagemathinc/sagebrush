@@ -93,3 +93,11 @@ register("tibble", lambda: _phase_d("PACKAGES", "tibble"), version="3.3.1")
 register("tidyr", lambda: _phase_d("PACKAGES", "tidyr"), version="1.3.2")
 register("tidyverse", lambda: _phase_d("PACKAGES", "tidyverse"),
          startup=lambda sess: _phase_d("STARTUP", "tidyverse")(sess), version="2.0.0")
+
+
+def _units():
+    from .parts.units import package
+    return package
+
+
+register("units", _units, version="1.1-2")

@@ -1,0 +1,1068 @@
+"""library(units): numbers with units of measurement.  What each function and method gives is what the package's reference
+manual and its two vignettes say (CRAN, units 1.1-2); where they leave something open, it is the plain right answer or a
+refusal in words (design/units.md, R).  symbols.py has the units themselves, lib/_units their sizes.
+
+A units object is a double vector (or matrix) with class "units" and the attribute "units", a symbolic_units: a list of the
+symbols above and below the line.  Every function here is called as f(sess, call, args), args with their formals' names.
+"""
+
+import fractions
+import math
+
+import _units
+
+from ...adapt import (MISSING, NULL, Force, Invisible, Lang, NotSupported, RBuiltin, RError, RList, RVector, Run, Sym,
+                      attr, chr_, deparse_name, has_class, is_df, lgl, make_df, reserve)
+from .symbols import Names, Refused, Unknown, settle, since_of, write, write_powers
+
+NONE = (), ()       # (the units of a number)
+CLOCK = {"secs": "s", "mins": "min", "hours": "h", "days": "d", "weeks": "week"}
+
+
+# ---------------------------------------------------------------- the session's units and options
+
+class State:
+    def __init__(self):
+        self.names = Names()
+        self.options = {
+            "sep": chr_(["~", "~"]), "group": chr_(["[", "]"]), "negative_power": lgl([False]), "parse": lgl([True]),
+            "set_units_mode": chr_(["symbols"]), "strict_tokenizer": lgl([False]),
+            "auto_convert_names_to_symbols": lgl([True]), "simplify": lgl([None]), "allow_mixed": lgl([False]),
+            "unitless_symbol": chr_(["1"]), "define_bel": lgl([True])}
+
+    def on(self, option):
+        return self.options[option].data[0]
+
+    def write(self, a):
+        return write(a, self.on("negative_power"), self.on("unitless_symbol"))
+
+    def shown(self, a):
+        """[m/s]"""
+        left, right = self.options["group"].data
+        return left + self.write(a) + right
+
+    def read(self, text, check=True, single=False):
+        if single:
+            return (self.names.single(text, self.on("auto_convert_names_to_symbols"), check),), ()
+        return self.names.read(text, self.on("strict_tokenizer"), self.on("auto_convert_names_to_symbols"), check)
+
+
+def state(sess):
+    if "units_state" not in sess.own:
+        sess.own["units_state"] = State()
+    return sess.own["units_state"]
+
+
+def _words(f):
+    """f, with what it can't do as an R error that names no call: "Error: cannot convert m into s"."""
+    def run(sess, call, args):
+        try:
+            out = f(sess, call, args)
+            return (yield from out) if hasattr(out, "send") else out
+        except (Refused, _units.UnitError) as e:
+            err = RError(str(e))
+            err.contextualized = True
+            raise err
+    return run
+
+
+# ---------------------------------------------------------------- values
+
+class Difference(tuple):
+    """The units of a difference of two temperatures: written °C as theirs are, but 10 °C of it are 10 K, where a
+    temperature of 10 °C is 283.15 K."""
+
+
+class _DifferenceUnits(RList):
+    __slots__ = ()
+
+
+def symbolic(a):
+    """A symbolic_units, what units(x) gives."""
+    make = _DifferenceUnits if isinstance(a, Difference) else RList
+    return make([chr_(list(a[0])), chr_(list(a[1]))],
+                {"names": chr_(["numerator", "denominator"]), "class": chr_(["symbolic_units"])})
+
+
+def is_symbolic(v):
+    return isinstance(v, RList) and has_class(v, "symbolic_units")
+
+
+def has_units(v):
+    return isinstance(v, RVector) and has_class(v, "units") and is_symbolic(v.attrs.get("units"))
+
+
+def units_of(v):
+    s = v if is_symbolic(v) else v.attrs["units"]
+    a = tuple(s.data[0].data), tuple(s.data[1].data)
+    return Difference(a) if isinstance(s, _DifferenceUnits) else a
+
+
+def numbers(v):
+    """The numbers of a units object, with their names or dim."""
+    return RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k not in ("units", "class")} or None) if has_units(v) else v
+
+
+def with_units(v, a):
+    """The numbers v in the units a."""
+    attrs = {k: w for k, w in (v.attrs or {}).items() if k not in ("units", "class")}
+    attrs["units"], attrs["class"] = symbolic(a), chr_(["units"])
+    data = v.data
+    if v.type != "double":
+        with reserve(len(data), "double"):
+            data = [None if x is None else float(x) for x in data]
+    return RVector("double", data, attrs)
+
+
+def _is_number(v):
+    return isinstance(v, RVector) and v.type in ("double", "integer", "logical") and not (v.attrs and "class" in v.attrs)
+
+
+def scaled(v, f, s=0):
+    """f*x + s for each number x of v, f a Factor and s a Fraction."""
+    q = f.rational
+    if q == 1 and not s:
+        return v
+    whole = q is not None and abs(q.numerator) < 2 ** 53 and q.denominator < 2 ** 53
+    size, first, last, up, down = float(f), 0.0, float(s), 1.0, 1.0
+    if whole:
+        up, down = float(q.numerator), float(q.denominator)
+        # (the zero is added before the size is changed where it is the shorter number there: 77 degF is (77 - 32)*5/9)
+        if s and (s / q).denominator < fractions.Fraction(s).denominator:
+            first, last = float(s / q), 0.0
+
+    def one(x):
+        if x is None or x != x:
+            return x
+        y = (x + first) * up / down + last if whole else x * size + last
+        return y if not math.isinf(y) or math.isinf(x) else (x + first) * size + last
+    with reserve(len(v.data), "double"):
+        return RVector("double", [one(x) for x in v.data], v.attrs)
+
+
+def as_quantity(sess, v, what="this value"):
+    """(numbers, units) of what as_units() takes without being told its units."""
+    if has_units(v):
+        return numbers(v), units_of(v)
+    if is_symbolic(v):
+        return RVector("double", [1.0]), units_of(v)
+    if has_class(v, "difftime"):
+        rest = {k: w for k, w in v.attrs.items() if k not in ("units", "class")}
+        return RVector(v.type, v.data, rest or None), ((CLOCK[v.attrs["units"].data[0]],), ())
+    if has_class(v, "Date"):
+        rest = {k: w for k, w in v.attrs.items() if k != "class"}
+        return RVector(v.type, v.data, rest or None), (("days since 1970-01-01",), ())
+    if _is_number(v):
+        return v, NONE
+    if isinstance(v, RVector) and has_class(v, "factor"):
+        raise Refused("%s is a factor, which has no units" % what)
+    raise Refused("%s is not a number, so it can't have units" % what)
+
+
+def _blank(v):
+    """Whether v is nothing but NA, which goes with any units."""
+    return _is_number(v) and bool(v.data) and all(x is None for x in v.data)
+
+
+def in_units(sess, v, a, difference=False):
+    """The numbers of v in the units a."""
+    if _blank(v):
+        return v
+    x, b = as_quantity(sess, v)
+    if a == b:
+        return x
+    names = state(sess).names
+    f, s = names.conversion(b, a, difference)
+    if s and not difference and (isinstance(a, Difference) or isinstance(b, Difference)):
+        raise Refused("one of these values, in %s and %s, is a difference of two temperatures: read as a temperature it is another "
+                      "value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or in K"
+                      % (write(b), write(a)))
+    return scaled(x, f, s)
+
+
+def added(sess, v, a):
+    """The numbers of v in the units a, to be added to numbers in a."""
+    if _blank(v):
+        return v
+    x, b = as_quantity(sess, v)
+    names = state(sess).names
+    if isinstance(b, Difference):
+        # (a temperature and a difference are a temperature: 20 degC + (50 degF - 41 degF) is 25 degC)
+        return scaled(x, *names.conversion(b, a, True))
+    f, s = names.conversion(b, a)       # (what can't be converted is said first)
+    if a != b and not names.same_scale(b, a):
+        raise Refused("adding or subtracting temperatures on different scales, %s and %s, has no one meaning: convert them "
+                      "to K first" % (write(a), write(b)))
+    return scaled(x, f, s)
+
+
+def product(sess, v, up, down):
+    """The numbers v in the units up/down, simplified as units_options("simplify") says."""
+    st = state(sess)
+    since_of((tuple(up), tuple(down))) if len(up) + len(down) > 1 else None
+    if st.on("simplify") is not False:
+        up, down, f = st.names.simplified(up, down)
+        v = scaled(v, f)
+    return with_units(v, (_sorted(up), _sorted(down)))
+
+
+def _sorted(symbols):
+    # (cm*km/(h*s): in the order of the letters, a letter's lower case first)
+    return tuple(sorted(symbols, key=lambda s: (s.lower(), s.swapcase())))
+
+
+def _text(v, what):
+    if isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None:
+        return v.data[0]
+    raise Refused("%s must be one string" % what)
+
+
+def _flag(v, what):
+    if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
+        return v.data[0]
+    raise Refused("%s must be TRUE or FALSE" % what)
+
+
+def _strings(v, what):
+    if v is NULL:
+        return []
+    if isinstance(v, RVector) and v.type == "character" and None not in v.data:
+        return list(v.data)
+    raise Refused("%s must be strings" % what)
+
+
+def _base(name, *args):
+    """R's own function of that name, whatever a package or the program calls so."""
+    return Run(RBuiltin(name), [a if type(a) is tuple else (None, a) for a in args])
+
+
+# ---------------------------------------------------------------- units from what a program writes
+
+def _exponent(e):
+    while isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name == "(" and len(e.args) == 1:
+        e = e.args[0][1]
+    if isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("-", "+") and len(e.args) == 1:
+        k = _exponent(e.args[0][1])
+        return -k if e.fn.name == "-" else k
+    if isinstance(e, RVector) and e.type in ("double", "integer") and len(e.data) == 1 and e.data[0] is not None and \
+            e.data[0] == e.data[0] and abs(e.data[0]) < 1e9 and e.data[0] == int(e.data[0]):
+        return int(e.data[0])
+    raise Refused("the power of a unit is a whole number, as in m^2; '%s' isn't one" % deparse_name(e))
+
+
+def _expression_parts(st, e, check):
+    """[(symbol or number, exponent)] of an R expression, m/s^2."""
+    if isinstance(e, Sym):
+        try:
+            return [(st.names.single(e.name, st.on("auto_convert_names_to_symbols"), check), 1)]
+        except Unknown:
+            if e.name == "unitless":
+                return []
+            if e.name.isidentifier():
+                raise
+            up, down = st.read(e.name)          # (`m2 s-1` between backquotes)
+            return [(s, 1) for s in up] + [(s, -1) for s in down]
+    if isinstance(e, RVector) and len(e.data) == 1:
+        if e.type == "character":
+            up, down = st.read(_text(e, "a unit"), check)
+            return [(s, 1) for s in up] + [(s, -1) for s in down]
+        if e.type in ("double", "integer") and e.data[0] is not None and 0 < e.data[0] < math.inf:
+            return [(fractions.Fraction(repr(e.data[0])), 1)]
+    if isinstance(e, Lang) and isinstance(e.fn, Sym):
+        op, sides = e.fn.name, [v for _, v in e.args]
+        if op == "(" and len(sides) == 1:
+            return _expression_parts(st, sides[0], check)
+        if op in ("*", "/") and len(sides) == 2:
+            right = _expression_parts(st, sides[1], check)
+            return _expression_parts(st, sides[0], check) + ([(s, -k) for s, k in right] if op == "/" else right)
+        if op in ("^", "**") and len(sides) == 2:
+            k = _exponent(sides[1])
+            return [(s ** k if k else fractions.Fraction(1), j) if isinstance(s, fractions.Fraction) else (s, j * k)
+                    for s, j in _expression_parts(st, sides[0], check)]
+    raise Refused("'%s' is not an expression of units, such as m/s^2; for the value of a variable or a call, use "
+                  "mode = \"standard\"" % deparse_name(e))
+
+
+def from_expression(sess, e, check=True):
+    st = state(sess)
+    return settle(_expression_parts(st, e, check), st.on("strict_tokenizer"))
+
+
+def from_value(sess, value):
+    """(units, number or None) that a value stands for: what `units<-` and as_units(x, value) are given."""
+    if isinstance(value, RVector) and value.type == "character":
+        if len(value.data) != 1:
+            raise NotSupported("different units for the elements of one vector (mixed_units)")
+        return state(sess).read(_text(value, "the unit")), None
+    if is_symbolic(value):
+        return units_of(value), None
+    if has_units(value):
+        if len(value.data) != 1:
+            raise Refused("units are taken from one value, not from %d" % len(value.data))
+        return units_of(value), value.data[0]
+    if isinstance(value, (Lang, Sym)):
+        return from_expression(sess, value), None
+    if _is_number(value) and len(value.data) == 1 and value.data[0] == 1:
+        return NONE, None
+    raise Refused("this value doesn't stand for a unit: a string, make_units(m/s) or units(x) does")
+
+
+def give(sess, x, value):
+    """`units<-`(x, value): the numbers x in these units, or x converted to them; NULL takes the units away."""
+    if value is NULL:
+        return numbers(x) if has_units(x) else x
+    a, number = from_value(sess, value)
+    if is_df(x):
+        raise Refused("a data frame has no units of its own: give them to a column")
+    if _is_number(x):
+        if number is not None and number != 1 and state(sess).on("simplify"):
+            # ("If simplify is TRUE, x is multiplied by this value")
+            x = RVector("double", [None if e is None or number is None else e * number for e in x.data], x.attrs)
+    else:
+        x = in_units(sess, x, a)
+    if state(sess).on("simplify"):
+        return product(sess, x, *a)
+    return with_units(x, a)
+
+
+# ---------------------------------------------------------------- the functions
+
+def set_units(sess, call, args):
+    given = dict(args)
+    extra = [n for n, _ in args if n not in ("x", "value", "mode")]
+    if extra:
+        raise Refused("set_units() has an argument it doesn't take%s" % ("" if extra[0] in (None, "...") else ": " + extra[0]))
+    x = yield Force(given["x"])
+    mode = _text((yield Force(given["mode"])), "mode") if "mode" in given else state(sess).on("set_units_mode")
+    if mode not in ("symbols", "standard"):
+        raise Refused("mode must be \"symbols\" or \"standard\"")
+    if "value" not in given:
+        return give(sess, x, RVector("double", [1.0]))
+    if mode == "standard":
+        return give(sess, x, (yield Force(given["value"])))
+    e = given["value"].expr
+    if e is NULL:
+        return give(sess, x, NULL)
+    try:
+        return give(sess, x, symbolic(from_expression(sess, e)))
+    except Unknown as err:
+        if err.name in sess.rill.globals:
+            raise Refused("%s; for the value of the variable %s, use mode = \"standard\"" % (err, err.name))
+        raise
+
+
+def as_units(sess, call, args):
+    x, given = args[0][1], {}
+    for name, v in args[1:]:
+        name = name if name not in (None, "...") else "value"
+        if name not in ("value", "check_is_valid", "force_single_symbol") or name in given:
+            raise Refused("as_units() has an argument it doesn't take: %s" % name)
+        given[name] = v
+    check = _flag(given["check_is_valid"], "check_is_valid") if "check_is_valid" in given else True
+    single = _flag(given["force_single_symbol"], "force_single_symbol") if "force_single_symbol" in given else False
+    if isinstance(x, RVector) and x.type == "character" and not (x.attrs and "class" in x.attrs):
+        if len(x.data) != 1:
+            raise NotSupported("different units for the elements of one vector (mixed_units)")
+        x = with_units(RVector("double", [1.0]), state(sess).read(_text(x, "the unit"), check, single))
+    elif isinstance(x, (Lang, Sym)):
+        x = with_units(RVector("double", [1.0]), from_expression(sess, x, check))
+    if "value" in given:
+        return give(sess, x, given["value"])
+    return with_units(*as_quantity(sess, x)) if not has_units(x) else x
+
+
+def make_units(sess, call, args):
+    given = dict(args)
+    check = _flag((yield Force(given["check_is_valid"])), "check_is_valid") if "check_is_valid" in given else True
+    return with_units(RVector("double", [1.0]), from_expression(sess, given["bare_expression"].expr, check))
+
+
+def units(sess, call, args):
+    x = args[0][1]
+    if is_symbolic(x):
+        return x
+    if has_units(x):
+        return x.attrs["units"]
+    if isinstance(x, RVector) and has_class(x, "difftime"):
+        return (yield _base("units", x))
+    raise Refused("this value has no units")
+
+
+def units_assign(sess, call, args):
+    given = dict(args)
+    x, value = given["x"], given["value"]
+    if isinstance(x, RVector) and has_class(x, "difftime"):
+        new = _text(value, "the unit of a time difference")
+        if new not in CLOCK:
+            raise Refused("the units of a time difference are secs, mins, hours, days or weeks")
+        return RVector("double", in_units(sess, x, ((CLOCK[new],), ())).data, dict(x.attrs, units=chr_([new])))
+    return give(sess, x, value)
+
+
+def drop_units(sess, call, args):
+    x = args[0][1]
+    if is_df(x):
+        return RList([numbers(c) for c in x.data], x.attrs)
+    if not has_units(x):
+        raise Refused("drop_units(): this value has no units")
+    return numbers(x)
+
+
+def deparse_unit(sess, call, args):
+    x = args[0][1]
+    if not has_units(x) and not is_symbolic(x):
+        raise Refused("deparse_unit(): this value has no units")
+    return chr_([write_powers(units_of(x), state(sess).on("unitless_symbol"))])
+
+
+def as_difftime(sess, call, args):
+    x = args[0][1]
+    if not has_units(x):
+        raise Refused("as_difftime() takes a value with units of time")
+    a = units_of(x)
+    name = next((k for k, s in CLOCK.items() if a == ((s,), ())), None)
+    if name is None:
+        name = "secs"
+        x = with_units(in_units(sess, x, (("s",), ())), (("s",), ()))
+    return RVector("double", x.data, dict(numbers(x).attrs or {}, **{"class": chr_(["difftime"]), "units": chr_([name])}))
+
+
+# (the database's own base units; sr is defined as rad^2 there, a bit as 1)
+LETTERS = {"L": ["m"], "M": ["kg"], "T": ["s"], "I": ["A"], "K": ["K"], "N": ["mol"], "J": ["cd"], "A": ["rad"], "S": ["rad", "rad"],
+           "D": [], "W": []}
+
+
+def _base_units(names, symbol):
+    """(above, below) of one symbol in base units."""
+    up, down = [], []
+    for key, e in ((k, e) for _, k, e in names.unit(symbol).items):
+        for k, n in names.core._row_value(names.core._of_id(key[1]))[1].items():
+            (up if n * e > 0 else down).extend(LETTERS.get(k, [k.lstrip("=").partition("~")[0]]) * abs(int(n * e)))
+    return up, down
+
+
+def convert_to_base(sess, call, args):
+    given, names = dict(args), state(sess).names
+    x = given["x"]
+    if not has_units(x):
+        raise Refused("convert_to_base() takes a value with units")
+    simplify = _flag(given["simplify"], "simplify") if "simplify" in given else True
+    fraction = _flag(given["keep_fraction"], "keep_fraction") if "keep_fraction" in given else True
+    up, down = [], []
+    for symbols, above, below in ((units_of(x)[0], up, down), (units_of(x)[1], down, up)):
+        for s in symbols:
+            a, b = _base_units(names, s)
+            above += a
+            below += b
+    if simplify or not fraction:
+        for s in tuple(down):
+            if s in up:
+                up.remove(s)
+                down.remove(s)
+    a = _sorted(up), _sorted(down)
+    return with_units(in_units(sess, x, a), a)
+
+
+def keep_units(sess, call, args):
+    from ...adapt import match_function
+    given = {n: v for n, v in args if n in ("FUN", "x", "unit")}
+    rest = [(None if n == "..." else n, v) for n, v in args if n not in ("FUN", "x", "unit")]
+    f, x = match_function(sess, given["FUN"]), given["x"]
+    unit = given.get("unit") or (x.attrs["units"] if has_units(x) else None)
+    if unit is None:
+        sess.rill.warn("x has no units, so the result has none", call)
+    own = not isinstance(f, RBuiltin) or "::" in f.name
+    out = yield Run(f, [(None, x if own else numbers(x))] + rest)
+    if unit is None:
+        return out
+    out = numbers(out)
+    if not _is_number(out):
+        raise Refused("keep_units(): the result of the function is not a number")
+    return with_units(out, from_value(sess, unit)[0])
+
+
+def _labelled(st, lab, a, sep=None, group=None):
+    space = (sep or st.options["sep"]).data[0].replace("~", " ") or " "
+    left, right = (group or st.options["group"]).data
+    return "%s%s%s%s%s" % (lab, space, left, st.write(a), right)
+
+
+def make_unit_label(sess, call, args):
+    given = dict(args)
+    # (parse = TRUE is for a plotmath expression, which Sagebrush's R doesn't draw: the same as text)
+    a = as_quantity(sess, given["u"])[1]
+    return chr_([_labelled(state(sess), _text(given["lab"], "lab"), a, given.get("sep"), given.get("group"))])
+
+
+def install_unit(sess, call, args):
+    given, st = dict(args), state(sess)
+    symbols, names = (_strings(given.get(k, NULL), k) for k in ("symbol", "name"))
+    definition = _strings(given.get("def", NULL), "def")
+    if not symbols and not names:
+        raise Refused("install_unit() needs a symbol or a name")
+    if len(definition) > 1:
+        raise Refused("a unit has one definition")
+    override = _flag(given["override"], "override") if "override" in given else False
+    taken = st.names.install(symbols, definition[0].strip() if definition else "", names, override)
+    if taken:
+        sess.err("%s: the database's meaning is set aside until remove_unit()\n" % ", ".join("'%s'" % n for n in taken))
+    return Invisible(NULL)
+
+
+def remove_unit(sess, call, args):
+    given = dict(args)
+    symbols, names = (_strings(given.get(k, NULL), k) for k in ("symbol", "name"))
+    if not symbols and not names:
+        raise Refused("remove_unit() needs a symbol or a name")
+    left = state(sess).names.remove(symbols, names)
+    if left:
+        sess.rill.warn("not installed by install_unit(), so left as it is: %s" % ", ".join("'%s'" % n for n in left), call)
+    return Invisible(NULL)
+
+
+def _option(name, v):
+    """The value an option is set to, or a refusal."""
+    if name in ("sep", "group"):
+        if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 2 and None not in v.data):
+            raise Refused("units_options(%s =) takes two strings" % name)
+    elif name in ("set_units_mode", "unitless_symbol"):
+        if _text(v, name) not in ("symbols", "standard") and name == "set_units_mode":
+            raise Refused("set_units_mode is \"symbols\" or \"standard\"")
+    elif not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and (v.data[0] is not None or name == "simplify")):
+        raise Refused("units_options(%s =) takes TRUE or FALSE" % name)
+    if name == "allow_mixed" and v.data[0]:
+        raise NotSupported("different units for the elements of one vector (mixed_units)")
+    return v
+
+
+def units_options(sess, call, args):
+    options = state(sess).options
+    named = [(n, v) for n, v in args if n in options]
+    asked = [v for n, v in args if n not in options]
+    if named:
+        if asked:
+            raise Refused("units_options() sets options or gives them, not both at once")
+        new = {n: _option(n, v) for n, v in named}
+        old = RList([options[n] for n, _ in named], {"names": chr_([n for n, _ in named])})
+        options.update(new)
+        return Invisible(old)
+    for n, _ in args:
+        if n not in (None, "..."):
+            raise Refused("units has no option '%s'" % n)
+    keys = [k for v in asked for k in _strings(v, "the names of options")] if asked else list(options)
+    for k in keys:
+        if k not in options:
+            raise Refused("units has no option '%s'" % k)
+    if len(keys) == 1:
+        return options[keys[0]]
+    return RList([options[k] for k in keys], {"names": chr_(keys)})
+
+
+def _quiet(sess, args):
+    if not (dict(args).get("quiet") and _flag(dict(args)["quiet"], "quiet")):
+        sess.err("The names of the UDUNITS-2 database, with the definitions of Sagebrush's own table of units\n")
+
+
+def _source(row):
+    """Where the size of a unit is from, in words."""
+    if row is None:
+        return ""
+    code, sources = row.source.split()[0], _units.table.SOURCES
+    return next((sources[c] for c in (code, code.partition("n")[0], code[:1]) if c in sources), code)
+
+
+def valid_udunits(sess, call, args):
+    _quiet(sess, args)
+    st = state(sess).names
+    columns = {k: [] for k in ("symbol", "symbol_aliases", "name_singular", "name_singular_aliases", "name_plural",
+                               "name_plural_aliases", "def", "definition", "comment", "dimensionless", "source_xml")}
+    rows = _units._table().rows
+    for e in st.entries:
+        if not e.symbols and not e.names:
+            continue
+        row = rows.get(e.key)
+        single, many = [a for a, _ in e.names], [b for _, b in e.names if b]
+        for k, v in (("symbol", "".join(e.symbols[:1])), ("symbol_aliases", ", ".join(e.symbols[1:])),
+                     ("name_singular", "".join(single[:1])), ("name_singular_aliases", ", ".join(single[1:])),
+                     ("name_plural", "".join(many[:1])), ("name_plural_aliases", ", ".join(many[1:])),
+                     ("def", "" if row is not None and row.text == "base" else st.described(("", e))),
+                     ("definition", row.kind if row is not None else ""),
+                     ("comment", _source(row)),
+                     ("dimensionless", not _units.Unit(st.core, [("x", ("", e.key), 1)]).dimension), ("source_xml", e.source)):
+            columns[k].append(v)
+    return make_df([lgl(v) if k == "dimensionless" else chr_(v) for k, v in columns.items()], list(columns))
+
+
+def valid_udunits_prefixes(sess, call, args):
+    _quiet(sess, args)
+    st, table = state(sess).names, _units._table().prefixes
+    rows = [(p, [s for s, q in st.prefix_symbols.items() if q == p], float(fractions.Fraction(10) ** table[p])) for p in st.prefix_names]
+    return make_df([chr_([s[0] for _, s, _ in rows]), chr_([", ".join(s[1:]) for _, s, _ in rows]), chr_([p for p, _, _ in rows]),
+                    RVector("double", [v for _, _, v in rows])], ["symbol", "symbol_aliases", "name", "value"])
+
+
+def _encodings(sess, v):
+    """The units a vector of strings or a symbolic_units gives, None for one that is no unit."""
+    if is_symbolic(v) or has_units(v):
+        return [units_of(v)]
+    out = []
+    for text in _strings(v, "units"):
+        try:
+            out.append(state(sess).read(text))
+        except Refused:
+            out.append(None)
+    return out
+
+
+def ud_are_convertible(sess, call, args):
+    given = dict(args)
+    a, b = _encodings(sess, given["from"]), _encodings(sess, given["to"])
+    n = max(len(a), len(b)) if a and b else 0
+    pairs = [(a[i % len(a)], b[i % len(b)]) for i in range(n)]
+    return lgl([p is not None and q is not None and state(sess).names.convertible(p, q) for p, q in pairs])
+
+
+def ud_convert(sess, call, args):
+    given = dict(args)
+    x, a, b = given["x"], _encodings(sess, given["from"]), _encodings(sess, given["to"])
+    if not _is_number(x):
+        raise Refused("ud_convert() takes numbers")
+    for name, some in (("from", a), ("to", b)):
+        if None in some:
+            raise state(sess).names.unknown(given[name].data[some.index(None)])
+    n = max(len(x.data), len(a), len(b)) if x.data and a and b else 0
+    names, steps = state(sess).names, {}
+    with reserve(n, "double"):
+        out = []
+        for i in range(n):
+            pair = a[i % len(a)], b[i % len(b)]
+            if pair not in steps:
+                steps[pair] = names.conversion(*pair)
+            out += scaled(RVector("double", [x.data[i % len(x.data)]]), *steps[pair]).data
+    return RVector("double", [None if e is None else float(e) for e in out])
+
+
+def mixed_units(sess, call, args):
+    raise NotSupported("different units for the elements of one vector (mixed_units)")
+
+
+def load_units_xml(sess, call, args):
+    raise NotSupported("load_units_xml()")
+
+
+# ---------------------------------------------------------------- operators
+
+_WORDS = {"&": "and", "|": "or", "!": "not"}
+
+
+def ops(op):
+    def run(sess, call, args):
+        e1, e2 = args[0][1], args[1][1] if len(args) > 1 else None
+        if op in _WORDS:
+            raise Refused("numbers with units are neither TRUE nor FALSE: %s is not defined for them" % op)
+        if e2 is None:
+            return with_units((yield _base(op, numbers(e1))), units_of(e1))
+        if op == "^":
+            return (yield from power(sess, e1, e2))
+        x, a = as_quantity(sess, e1, "the left side of %s" % op)
+        y, b = as_quantity(sess, e2, "the right side of %s" % op)
+        if op in ("*", "/", "%/%", "%%") and (since_of(a) or since_of(b)):
+            since_of((a[0] * 2, a[1])), since_of((b[0] * 2, b[1]))
+        if op in ("*", "/"):
+            up, down = b if op == "*" else b[::-1]
+            alone = a if b == NONE else b if op == "*" and a == NONE else None
+            if isinstance(alone, Difference):
+                return with_units((yield _base(op, x, y)), alone)       # (twice a difference is one)
+            return product(sess, (yield _base(op, x, y)), a[0] + up, a[1] + down)
+        if op in ("%/%", "%%"):
+            return (yield from divided(sess, op, x, a, y, b))
+        if _blank(e1) and has_units(e2):
+            a = b
+        if op in ("+", "-"):
+            moment = since_of(a), since_of(b)
+            if moment != (None, None) and not (_blank(e1) or _blank(e2)):
+                return (yield from clock(sess, op, x, a, y, b, *moment))
+            out = yield _base(op, x, added(sess, e2, a))
+            return with_units(out, sum_units(sess, op, a, b))
+        return (yield _base(op, x, in_units(sess, e2, a)))
+    return run
+
+
+def sum_units(sess, op, a, b):
+    """The units of a sum: two temperatures less one another are a difference, and so are two differences."""
+    if not state(sess).names.zero(a) or b == NONE:
+        return a
+    both = isinstance(a, Difference), isinstance(b, Difference)
+    return Difference(a) if both == (True, True) or op == "-" and both == (False, False) else tuple(a)
+
+
+def duration(sess, moment):
+    """The units of a difference of times since a moment: d for days since 1970-01-01."""
+    return state(sess).names.read(moment[0])
+
+
+def clock(sess, op, x, a, y, b, since, until):
+    """Times since a moment: a time less a time is a duration, a time and a duration are a time."""
+    if since and until and op == "-":
+        return with_units((yield _base(op, x, in_units(sess, with_units(y, b), a))), duration(sess, since))
+    if since and not until:
+        return with_units((yield _base(op, x, in_units(sess, with_units(y, b), duration(sess, since)))), a)
+    if until and not since and op == "+":
+        return with_units((yield _base(op, in_units(sess, with_units(x, a), duration(sess, until)), y)), b)
+    raise Refused("%s %s %s has no meaning: a time since a moment takes a duration" % (write(a), op, write(b)))
+
+
+def divided(sess, op, x, a, y, b):
+    """x %/% y, the whole number of times y goes into x in the simplified units of x/y, and x %% y, what is left, in
+    the units of x."""
+    up, down, f = state(sess).names.simplified(a[0] + b[1], a[1] + b[0])
+    whole = yield _base("%/%", scaled(x, f), y)
+    if op == "%/%":
+        return with_units(whole, (_sorted(up), _sorted(down)))
+    return with_units(scaled((yield _base("%%", scaled(x, f), y)), f ** -1), a)
+
+
+def _root(k):
+    """n where k is 1/n for a whole n > 1, else None."""
+    n = round(1 / k) if k else 0
+    return n if abs(n) > 1 and 1 / n == k else None
+
+
+def power(sess, e1, e2):
+    k, b = as_quantity(sess, e2, "the power")
+    k = in_units(sess, with_units(k, b), NONE)
+    if not has_units(e1):
+        # (2^x of a pure number x)
+        return with_units((yield _base("^", as_quantity(sess, e1)[0], k)), NONE)
+    x, a = numbers(e1), units_of(e1)
+    if a == NONE:
+        return with_units((yield _base("^", x, k)), NONE)
+    if len(k.data) != 1 or k.data[0] is None or k.data[0] != k.data[0] or math.isinf(k.data[0]):
+        raise Refused("a value in %s is raised to one power, a number: its units have only one" % write(a))
+    n = k.data[0]
+    since_of((a[0] * 2, a[1]))
+    if n == int(n):
+        n = int(n)
+        out = (a[0] * n, a[1] * n) if n >= 0 else (a[1] * -n, a[0] * -n)
+    else:
+        r = _root(n)
+        if r is None:
+            raise Refused("a value in %s can be raised to n or 1/n for a whole number n, not to %r" % (write(a), n))
+        out = tuple(_part(symbols, abs(r), a) for symbols in a)
+        out = out if r > 0 else out[::-1]
+    return with_units((yield _base("^", x, k)), out)
+
+
+def _part(symbols, r, a):
+    """The r-th root of a product of symbols."""
+    counts = {}
+    for s in symbols:
+        counts[s] = counts.get(s, 0) + 1
+    if any(n % r for n in counts.values()):
+        raise Refused("%s has no root of order %d among the units; convert the value to units whose powers divide by %d first"
+                      % (write(a), r, r))
+    return tuple(s for s, n in counts.items() for _ in range(n // r))
+
+
+def matrix_product(sess, call, args):
+    x, a = as_quantity(sess, args[0][1], "the left side of %*%")
+    y, b = as_quantity(sess, args[1][1], "the right side of %*%")
+    return product(sess, (yield _base("%*%", x, y)), a[0] + b[0], a[1] + b[1])
+
+
+# ---------------------------------------------------------------- mathematical functions
+
+def _rest(args):
+    return [(None if n == "..." else n, numbers(v) if v is not MISSING else v) for n, v in args[1:]]
+
+
+def same(name):
+    def run(sess, call, args):
+        x = args[0][1]
+        out = yield _base(name, numbers(x), *_rest(args))
+        a = units_of(x)
+        if name == "diff":
+            moment = since_of(a)
+            a = duration(sess, moment) if moment is not None else sum_units(sess, "-", tuple(a), tuple(a))
+        return with_units(out, a)
+    return run
+
+
+_FLAGS = "na.rm", "recursive", "use.names"
+
+
+def together(name):
+    def run(sess, call, args):
+        a = units_of(next(v for _, v in args if has_units(v)))
+        first = next((v for n, v in args if n not in _FLAGS and v is not NULL and not _blank(v)), None)
+        if first is not None:
+            a = as_quantity(sess, first)[1]
+        if name == "sum" and since_of(a):
+            raise Refused("times since a moment can't be added up")
+        into = added if name == "sum" else in_units
+        out = yield _base(name, *[(None if n == "..." else n, v if v is NULL or n in _FLAGS else into(sess, v, a)) for n, v in args])
+        return with_units(out, a)
+    return run
+
+
+def bound(name):
+    def run(sess, call, args):
+        a = units_of(next(v for _, v in args if has_units(v)))
+        given, level = [], 1
+        for i, (n, v) in enumerate(args):
+            if n == "deparse.level":
+                level = v.data[0] if _is_number(v) and v.data else 1
+                continue
+            written = call.args[i][1] if len(call.args) == len(args) else None
+            if n in (None, "...") and level and isinstance(written, Sym) and attr(v, "dim") is None:
+                n = written.name
+            given.append((None if n == "..." else n, v if v is NULL else in_units(sess, v, a)))
+        return with_units((yield _base(name, *given)), a)
+    return run
+
+
+def among(name):
+    def run(sess, call, args):
+        x, table = args[0][1], args[1][1]
+        return (yield _base(name, numbers(x), in_units(sess, table, units_of(x)), *_rest(args[1:])))
+    return run
+
+
+def angles(name):
+    def run(sess, call, args):
+        a = units_of(args[0][1])
+        if not state(sess).names.convertible(a, NONE):
+            raise Refused("%s() needs an angle or a pure number, not a value in %s" % (name, write(a)))
+        return with_units((yield _base(name, in_units(sess, args[0][1], NONE))), NONE)
+    return run
+
+
+def ratios(name):
+    def run(sess, call, args):
+        a = units_of(args[0][1])
+        if not state(sess).names.convertible(a, NONE):
+            raise Refused("%s() needs a pure number, not a value in %s: divide it by a value in the same units first" % (name, write(a)))
+        out = yield _base(name, in_units(sess, args[0][1], NONE))
+        return with_units(out, (("rad",), ()) if name in ("asin", "acos", "atan") else NONE)
+    return run
+
+
+def logarithm(name):
+    def run(sess, call, args):
+        a = units_of(args[0][1])
+        level = "%s(re 1 %s)" % ({"log2": "lb", "log10": "lg"}.get(name, "ln"), write_powers(a).replace(" ", "."))
+        raise Refused("the logarithm of a value in %s has a logarithmic unit, %s, and Sagebrush's units have none; "
+                      "%s(drop_units(x)) is the logarithm of the number" % (write(a), level, name))
+    return run
+
+
+def undefined(name):
+    def run(sess, call, args):
+        a = units_of(args[0][1])
+        if a == NONE and name in ("prod", "cumprod"):
+            return with_units((yield _base(name, *[(None if n == "..." else n, numbers(v)) for n, v in args])), NONE)
+        raise Refused("%s() is not defined for values with units%s" % (
+            name, ": each number of factors would have units of its own" if name in ("prod", "cumprod") else ""))
+    return run
+
+
+def plain_numbers(name):
+    def run(sess, call, args):
+        return (yield _base(name, *[(None if n == "..." or i == 0 and n == "x" else n, numbers(v)) for i, (n, v) in enumerate(args)]))
+    return run
+
+
+KINDS = {"ops": ops, "same": same, "together": together, "bound": bound, "among": among, "angles": angles, "ratios": ratios,
+         "logarithm": logarithm, "undefined": undefined, "numbers": plain_numbers}
+
+
+def of_kind(kind, name):
+    return _words(KINDS[kind](name))
+
+
+def square_root(sess, call, args):
+    return power(sess, args[0][1], RVector("double", [0.5]))
+
+
+def sign(sess, call, args):
+    # (the sign of a length is a number)
+    return with_units((yield _base("sign", numbers(args[0][1]))), NONE)
+
+
+def weighted_mean(sess, call, args):
+    x = args[0][1]
+    return with_units((yield _base("weighted.mean", numbers(x), *_rest(args))), units_of(x))
+
+
+def seq(sess, call, args):
+    given = {n: v for n, v in args if n != "..."}
+    first = given.get("from", given.get("to"))
+    if first is None:
+        raise Refused("seq() of values with units needs from or to")
+    if not has_units(first):
+        first = with_units(*as_quantity(sess, first))
+    a = units_of(first)
+    out = []
+    for n, v in args:
+        if n in ("from", "to"):
+            v = in_units(sess, v, a)
+        elif n == "by":
+            # (a step is a difference: 9 degF is 5 degC)
+            moment = since_of(a)
+            v = in_units(sess, v, a if moment is None else duration(sess, moment), difference=True)
+        out.append((None if n == "..." else n, v))
+    return with_units((yield _base("seq", *out)), a)
+
+
+# ---------------------------------------------------------------- parts of a value
+
+def part(name):
+    def run(sess, call, args):
+        x = args[0][1]
+        # (x[y] with y in units: a place has none)
+        return with_units((yield _base(name, numbers(x), *[(n, v if v is MISSING else numbers(v)) for n, v in args[1:]])), units_of(x))
+    return run
+
+
+def put(name):
+    def run(sess, call, args):
+        x, value = args[0][1], next(v for n, v in args if n == "value")
+        a = units_of(x)
+        rest = [(None if n == "..." else n, v if v is MISSING else numbers(v)) for n, v in args[1:] if n != "value"]
+        return with_units((yield _base(name, numbers(x), *rest, ("value", in_units(sess, value, a)))), a)
+    return run
+
+
+def as_list(sess, call, args):
+    x = args[0][1]
+    a, names = units_of(x), attr(x, "names")
+    with reserve(len(x.data), "list"):
+        return RList([with_units(RVector("double", [e]), a) for e in x.data], None if names is None else {"names": names})
+
+
+def as_date(sess, call, args):
+    x = args[0][1]
+    days = in_units(sess, x, (("days since 1970-01-01",), ()))
+    return RVector("double", days.data, dict({k: v for k, v in (days.attrs or {}).items() if k == "names"}, **{"class": chr_(["Date"])}))
+
+
+def all_equal(sess, call, args):
+    given = dict(args)
+    x, y = given["target"], given["current"]
+    if not has_units(x):
+        x = with_units(*as_quantity(sess, x))
+    try:
+        y = in_units(sess, y, units_of(x))
+    except Refused as e:
+        return chr_([str(e)])
+    return (yield _base("all.equal", numbers(x), y, *[(None if n == "..." else n, v) for n, v in args if n not in ("target", "current")]))
+
+
+# ---------------------------------------------------------------- printing
+
+def format_units(sess, call, args):
+    x = args[0][1]
+    texts = yield _base("format", numbers(x), *_rest(args))
+    shown = " " + state(sess).shown(units_of(x))
+    with reserve(len(texts.data), "character", extra_bytes=len(texts.data) * len(shown)):
+        return RVector("character", [t + shown for t in texts.data], texts.attrs)
+
+
+def column(sess, v, digits):
+    """What a data frame shows of a column: its units, and each value with them."""
+    from ...fmt import Options, format_elements
+    from ...adapt import view
+    st, options = state(view(sess)), sess.options
+    shown = st.shown(units_of(v))
+    digits = options["digits"] if digits is None else digits
+    texts = format_elements(RVector("double", v.data), False, Options(digits, options["scipen"], options["width"]))
+    with reserve(len(texts), "character", extra_bytes=len(texts) * len(shown)):
+        return shown, ["%s %s" % (t, shown) for t in texts]
+
+
+def print_units(sess, call, args):
+    x, shown = args[0][1], state(sess).shown(units_of(args[0][1]))
+    if len(x.data) == 1 and attr(x, "dim") is None:
+        texts = yield _base("format", RVector("double", list(x.data)), *_rest(args))
+        sess.out("%s %s\n" % (texts.data[0], shown))
+    else:
+        sess.out("Units: %s\n" % shown)
+        yield _base("print", numbers(x), *_rest(args))
+    return Invisible(x)
+
+
+def str_units(sess, call, args):
+    x = args[0][1]
+    sess.out(" Units: %s" % state(sess).shown(units_of(x)))
+    yield _base("str", numbers(x), *_rest(args))
+    return Invisible(NULL)
+
+
+def summary_units(sess, call, args):
+    x = args[0][1]
+    out = yield _base("summary", numbers(x), *_rest(args))
+    return with_units(RVector("double", out.data, {"names": out.attrs["names"]}), units_of(x))
+
+
+def print_symbolic(sess, call, args):
+    sess.out(state(sess).shown(units_of(args[0][1])) + "\n")
+    return Invisible(args[0][1])
+
+
+def symbolic_text(sess, call, args):
+    return chr_([state(sess).write(units_of(args[0][1]))])
+
+
+def symbolic_equal(wanted):
+    def run(sess, call, args):
+        a, b = args[0][1], args[1][1]
+        if isinstance(b, RVector) and b.type == "character":
+            a, b = b, a
+        if isinstance(a, RVector) and a.type == "character":
+            a = symbolic(state(sess).read(_text(a, "a unit")))
+        if not is_symbolic(a) or not is_symbolic(b):
+            raise Refused("units are compared with units or a string")
+        a, b = units_of(a), units_of(b)
+        same = all(sorted(p) == sorted(q) for p, q in zip(a, b))
+        return lgl([same == wanted])
+    return run
+
+
+def plot_units(sess, call, args):
+    st, given = state(sess), dict(args)
+    x, y = given["x"], given.get("y")
+    written = {}
+    rest = [e for n, e in call.args if n is None]
+    for n in ("x", "y"):
+        written[n] = next((e for m, e in call.args if m == n), None) or (rest.pop(0) if rest else None)
+
+    def label(n, v):
+        e = written[n]
+        lab = "" if e is None else deparse_name(e)
+        return chr_([_labelled(st, lab, units_of(v)) if has_units(v) else lab])
+    out = [(None, numbers(x))]
+    if y is not None:
+        out.append((None, numbers(y)))
+    sides = {"xlab": label("x", x), "ylab": label("y", y)} if y is not None else {"ylab": label("x", x)}
+    for n, v in sides.items():
+        if given.get(n, NULL) is NULL:
+            out.append((n, v))
+    out += [(None if n == "..." else n, v) for n, v in args if n not in ("x", "y") and v is not NULL]
+    yield _base("plot", *out)
+    return Invisible(NULL)
+
+
+TABLE = {name: _words(f) for name, f in {
+    "set_units": set_units, "as_units": as_units, "make_units": make_units, "units": units, "units<-": units_assign,
+    "drop_units": drop_units, "deparse_unit": deparse_unit, "as_difftime": as_difftime, "convert_to_base": convert_to_base,
+    "install_unit": install_unit, "remove_unit": remove_unit, "keep_units": keep_units, "make_unit_label": make_unit_label,
+    "mixed_units": mixed_units, "load_units_xml": load_units_xml, "ud_are_convertible": ud_are_convertible,
+    "ud_convert": ud_convert, "units_options": units_options, "valid_udunits": valid_udunits,
+    "valid_udunits_prefixes": valid_udunits_prefixes,
+    "sqrt.units": square_root, "sign.units": sign, "%*%.units": matrix_product, "weighted.mean.units": weighted_mean,
+    "seq.units": seq, "format.units": format_units, "print.units": print_units, "str.units": str_units,
+    "summary.units": summary_units, "print.symbolic_units": print_symbolic, "format.symbolic_units": symbolic_text,
+    "as.character.symbolic_units": symbolic_text, "==.symbolic_units": symbolic_equal(True), "!=.symbolic_units": symbolic_equal(False),
+    "as.list.units": as_list, "as.Date.units": as_date, "all.equal.units": all_equal, "plot.units": plot_units,
+    "[.units": part("["), "[[.units": part("[["), "[<-.units": put("[<-"), "[[<-.units": put("[[<-"),
+}.items()}
