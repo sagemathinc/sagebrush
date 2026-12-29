@@ -1,7 +1,7 @@
-"""Familiar things for 3D scenes: ground, house, tree, stairs, person.
+"""Familiar things for 3D scenes: ground, house, plant (a tree), stairs, person.
 
     from sagebrush.things import *
-    ground() + house() + tree().translate(5, 1, 0) + person().translate(2, -4, 0)
+    ground() + house() + plant().translate(5, 1, 0) + person().translate(2, -4, 0)
 
 They give a mathematical scene its scale and a place to stand.  They are scenery, drawn by a few parameters: nothing
 about them is a mathematical claim.
@@ -24,7 +24,7 @@ except ImportError:  # (the CPython package: its Sage layer finds the 3D graphic
     from . import sage as _sage  # noqa: F401
     from sage_plot3d import Graphics3d, Mesh, _rgb, _split
 
-__all__ = ["ground", "hills", "house", "tree", "stairs", "person"]
+__all__ = ["ground", "hills", "house", "plant", "stairs", "person"]
 
 _GRASS = "#9cc676"
 _EARTH = "#b58a68"
@@ -249,11 +249,11 @@ def hills(seed=1, size=20, height=1.2):
 
     EXAMPLES::
 
-        sage: from sagebrush.things import ground, hills, tree  # sagebrush only
+        sage: from sagebrush.things import ground, hills, plant  # sagebrush only
         sage: h = hills(3)  # sagebrush only
         sage: h(0, 0)  # sagebrush only
         0.0
-        sage: ground(height=h) + tree().translate(6, 5, h(6, 5))  # sagebrush only
+        sage: ground(height=h) + plant().translate(6, 5, h(6, 5))  # sagebrush only
         Graphics3d Object
     """
     chance = _Chance(_whole("hills: seed", seed))
@@ -530,8 +530,8 @@ def house(width=5, depth=4, height=4.5, roof=_ROOF, chimney=True, windows=2, doo
 
 # ------------------------------------------------------------------ tree
 
-def tree(height=5, seed=1, kind="round", color=None, **options):
-    """A tree.
+def plant(height=5, seed=1, kind="round", color=None, **options):
+    """A tree as it stands in a garden.
 
     INPUT:
 
@@ -542,15 +542,15 @@ def tree(height=5, seed=1, kind="round", color=None, **options):
 
     EXAMPLES::
 
-        sage: from sagebrush.things import tree  # sagebrush only
-        sage: tree()  # sagebrush only
+        sage: from sagebrush.things import plant  # sagebrush only
+        sage: plant()  # sagebrush only
         Graphics3d Object
-        sage: sum(tree(kind="fir", seed=k).translate(3*k, 0, 0) for k in range(4))  # sagebrush only
+        sage: sum(plant(kind="fir", seed=k).translate(3*k, 0, 0) for k in range(4))  # sagebrush only
         Graphics3d Object
     """
-    H = _number("tree: height", height)
-    chance = _Chance(_whole("tree: seed", seed))
-    _choice("tree: kind", kind, tuple(_CROWN))
+    H = _number("plant: height", height)
+    chance = _Chance(_whole("plant: seed", seed))
+    _choice("plant: kind", kind, tuple(_CROWN))
     B = _Builder("tree", H, options)
     color = _CROWN[kind] if color is None else color
     _rgb(color)  # (a wrong color is refused here)

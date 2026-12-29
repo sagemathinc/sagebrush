@@ -523,7 +523,7 @@ export function createNotebook(root, opts = {}) {
   let viewer3d = null;
   // (onFail: told when no view was shown, so a remote kernel's figure, which has no SVG of its own here, shows its
   //  picture in the isolated frame instead; a remote scene's text is refused past REMOTE_SCENE_MAX before it is parsed)
-  function mount3d(fig, sceneText, onFail = null) {
+  function mount3d(fig, sceneText, onFail = null, last = lastView(fig)) {
     viewer3d ??= import(asset("sagebrush-viewer3d.js")).then(() => {
       // (its headset mode, web/viewer3d-xr.js, where this page has it: a host that maps its own assets (a downloaded
       //  board's) offers it only if it maps that file too; the viewer shows "Enter VR" only with it)
@@ -533,7 +533,9 @@ export function createNotebook(root, opts = {}) {
       return v;
     });
     if (onFail && (typeof sceneText !== "string" || sceneText.length > REMOTE_SCENE_MAX)) return onFail();
-    const last = lastView(fig);
+    // (a plot of a rerun not on the page yet: showRerun decides whether the plot it replaces goes on with its scene)
+    const it = plotOwner(fig);
+    if (!onFail && it?.buffer && fig.parentNode === it.buffer) { fig.sbScene = sceneText; return; }
     viewer3d.then((v) => v?.mount(fig, JSON.parse(sceneText), last)).then((shown) => { if (!shown) onFail?.(); }, () => onFail?.());
   }
   // An @interact's rerun draws its 3D plots anew: each takes over the view its predecessor, the plot at the same place
@@ -549,10 +551,43 @@ export function createNotebook(root, opts = {}) {
   function keepViews(it) {
     const now = plots3d(it).map((fig) => fig.querySelector(".sb3d-view canvas")?.sagebrush ?? null);
     it.views = now.concat((it.views ?? []).slice(now.length));
+    it.figs = plots3d(it);
+  }
+  // A rerun's output takes the place of the one before. A 3D plot goes on in the view that is there, given the new
+  // scene: it stays where it is on the page, so that a finger holding it doesn't lose it, and what is new goes round it.
+  function showRerun(it) {
+    const out = it.out, stays = new Map(), mounts = [];
+    plots3d(it).forEach((fig, i) => {
+      const scene = fig.sbScene, old = it.figs?.[i];
+      if (scene === undefined) return;
+      delete fig.sbScene;
+      let taken = false;
+      if (old?.parentNode === out) {
+        try { taken = !!old.querySelector(".sb3d-view canvas")?.sagebrush.become(JSON.parse(scene)); } catch { /* a new view, which says what is wrong */ }
+      }
+      if (!taken) return void mounts.push([fig, scene, lastView(fig)]);
+      stays.set(fig, old);
+      old.sbBundle = fig.sbBundle;
+      old.sbFull = fig.sbFull;
+      const svg = fig.querySelector("svg");
+      svg.style.display = "none";
+      old.querySelector(":scope > svg").replaceWith(svg);
+    });
+    forgetInteracts(out);
+    let at = out.firstChild;
+    const until = (end) => { while (at !== end) { const next = at.nextSibling; at.remove(); at = next; } };
+    for (const n of [...it.buffer.childNodes]) {
+      const old = stays.get(n);
+      if (old) { until(old); at = old.nextSibling; } else out.insertBefore(n, at);
+    }
+    until(null);
+    it.buffer = null;
+    for (const [fig, scene, last] of mounts) mount3d(fig, scene, null, last);
   }
   // The rerun is over: whole, its output says what plots there are; cut short, the views as they are now, without
   // holding on to the plots themselves.
   function viewsDone(it, whole) {
+    it.figs = null;
     it.views = whole ? null : it.views?.map((v) => v && { start: v.start, view: v.view, spinning: v.spinning });
   }
   function lastView(fig) {
@@ -2019,9 +2054,7 @@ export function createNotebook(root, opts = {}) {
         swap = setTimeout(() => {
           if (!it.buffer || it.superseded) return;
           if (ours()) keepResult(own); // (what it has so far shows from here on)
-          forgetInteracts(it.out);
-          it.out.replaceChildren(...it.buffer.childNodes);
-          it.buffer = null;
+          showRerun(it);
           it.streaming = true;
         }, INTERACT_SWAP_MS);
       },
@@ -2038,8 +2071,7 @@ export function createNotebook(root, opts = {}) {
           end(null);
           return finish();
         }
-        if (it.buffer) { forgetInteracts(it.out); it.out.replaceChildren(...it.buffer.childNodes); }
-        it.buffer = null;
+        if (it.buffer) showRerun(it);
         viewsDone(it, !info?.interrupted);
         end(ms);
         // (a Stop: the changes made while it ran are dropped with it)

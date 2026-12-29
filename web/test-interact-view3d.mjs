@@ -36,8 +36,8 @@ const KEY = "sagebrush.notebook.cells()[0].out.querySelector('.interact').datase
 const views = () => ev(`${canvases}.map((c) => c.sagebrush.view)`);
 // (moves the control and waits for the two new plots)
 const change = async (values, count = 2) => {
-  await ev(`(() => { for (const c of ${canvases}) c.old = true; return sagebrush.notebook.setInteract(${KEY}, ${JSON.stringify(values)}).then(() => true); })()`);
-  await until(`${canvases}.length === ${count} && ${canvases}.every((c) => !c.old)`);
+  await ev(`(() => { for (const c of ${canvases}) c.old = c.sagebrush.scene; return sagebrush.notebook.setInteract(${KEY}, ${JSON.stringify(values)}).then(() => true); })()`);
+  await until(`${canvases}.length === ${count} && ${canvases}.every((c) => c.old !== c.sagebrush.scene)`);
   await sleep(150);
 };
 const near = (a, b, e = 0.02) => Math.abs(a - b) <= e * Math.max(1, Math.abs(b));
@@ -80,6 +80,26 @@ try {
   await change({ n: 7 });
   ok(same((await views())[0], turned), "so it is two moves later");
 
+  // the plots go on in the views that are there: a drag begun before the slider moves goes on after it
+  {
+    await ev(`(() => { ${canvases}.forEach((c, i) => { c.mark = i + 1; }); return true; })()`);
+    const [x, y] = await ev(`(() => { const c = ${canvases}[0]; c.scrollIntoView({ block: "center" }); const r = c.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const mouse = (type, dx) => send("Input.dispatchMouseEvent", { type, x: x + dx, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await mouse("mousePressed", 0); await mouse("mouseMoved", 20); await sleep(150);
+    const begun = (await views())[0].az;
+    await change({ n: 2 });
+    await mouse("mouseMoved", 60); await sleep(150);
+    const later = await ev(`${canvases}.map((c) => [c.mark, c.sagebrush.view.az, c.sagebrush.scene === c.old])`);
+    ok(Math.abs(later[0][1] - begun) > 15, "a drag goes on while the slider's plot comes: " + JSON.stringify([begun, later[0][1]]));
+    ok(later[0][0] === 1 && later[1][0] === 2 && !later[0][2], "in the same view, which has the new scene");
+    await sleep(200); await mouse("mouseReleased", 60);
+    const lost = await ev(`${canvases}.map((c) => { const g = c.getContext("webgl2"); return g.isContextLost() || g.getError(); })`);
+    ok(lost.every((e) => !e), "no complaint from WebGL: " + JSON.stringify(lost));
+    // (its title, picture for saving and words for readers are the new scene's)
+    const kept = await ev(`${canvases}.map((c) => { const f = c.closest("figure"), s = JSON.parse(f.sbBundle["application/vnd.sagebrush.scene3d+json"]); return [JSON.stringify(s) === JSON.stringify(c.sagebrush.scene), f.querySelectorAll(":scope > svg").length, f.querySelector(":scope > svg").style.display, f.querySelectorAll(".sb3d-view").length]; })`);
+    ok(kept.every((k) => k[0] && k[1] === 1 && k[2] === "none" && k[3] === 1), "what is saved is what is shown: " + JSON.stringify(kept));
+  }
+
   await turn(1, -60, 30, 0);
   const both = await views();
   await change({ slow: true });
@@ -88,14 +108,14 @@ try {
 
   await change({ az: 60, slow: false });
   const led = await views();
-  ok(near(led[1].az, 60) && near(led[1].el, first[1].el) && same(led[0], turned), "another azimuth from the function is what is shown, the other plot as it was: " + JSON.stringify(led));
+  ok(near(led[1].az, 60) && near(led[1].el, first[1].el) && same(led[0], both[0]), "another azimuth from the function is what is shown, the other plot as it was: " + JSON.stringify(led));
 
   // cut short: a slow rerun shows its first plot, then the slider moves again, before the second is made
   await change({ az: 0 });
   await turn(1, -60, 30, 0);
   const before = await views();
-  await ev(`(() => { for (const c of ${canvases}) c.old = true; window.__a = sagebrush.notebook.setInteract(${KEY}, { slow: true }); return true; })()`);
-  await until(`${canvases}.length === 1 && !${canvases}[0].old`);
+  await ev(`(() => { for (const c of ${canvases}) c.old = c.sagebrush.scene; window.__a = sagebrush.notebook.setInteract(${KEY}, { slow: true }); return true; })()`);
+  await until(`${canvases}.length === 1 && ${canvases}[0].old !== ${canvases}[0].sagebrush.scene`);
   await change({ slow: false, n: 4 });
   const resumed = await views();
   ok(same(resumed[0], before[0]) && same(resumed[1], before[1]), "a rerun cut short after its first plot loses neither view: " + JSON.stringify(resumed));

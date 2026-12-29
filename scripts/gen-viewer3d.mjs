@@ -1,6 +1,6 @@
 // lib/_viewer3d.py from web/viewer3d.js: the 3D viewer's source as a Python
 // string, embedded in the HTML that Jupyter shows for Graphics3d. Before that,
-// its parts (web/material3d.js, solid3d.js, glow3d.js, move3d.js, each without
+// its parts (web/material3d.js, solid3d.js, glow3d.js, move3d.js, copies3d.js, each without
 // its head comment) into their places in web/viewer3d.js, which stays one
 // plain script for all that use it.
 //   node scripts/gen-viewer3d.mjs           write it
@@ -17,7 +17,7 @@ const check = process.argv.includes("--check");
 const viewer = join(root, "web", "viewer3d.js");
 let js = lf(viewer);
 // (a tree with the viewer alone, as this script's test makes, has them in it already)
-for (const name of ["material3d.js", "solid3d.js", "glow3d.js", "move3d.js"]) {
+for (const name of ["material3d.js", "solid3d.js", "glow3d.js", "move3d.js", "copies3d.js"]) {
   const file = join(root, "web", name);
   if (!existsSync(file)) continue;
   const code = /^\(function[^]*/m.exec(lf(file))[0], at = name.replace(".", "\\.");

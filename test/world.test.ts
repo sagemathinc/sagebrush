@@ -92,6 +92,8 @@ from sagebrush import world as W
 r2 = x**2 + y**2 + z**2
 boxes = [solid(c, *more).all()[0].box for c, *more in [(r2 <= 1,), (dist((100, 0, 0)) <= 1,), (x**4 + y**4 + z**4 - r2 <= 0,), (r2 <= 1e-4,), (r2 <= 9e4,), (sum(1/dist(p) for p in [(1, 1, 1), (-1, -1, 1)]) >= 2,),
                                                           (x**2 + y**2 <= z**2, z >= 0, z <= 2)]]
+# (two ranges given, equal or not, and the third found)
+boxes += [solid(z**2 <= 1, (x, -1, 1), (y, -1, 1)).all()[0].box, solid(x**2 <= 4, (y, -1, 1), (z, -1, 1)).all()[0].box]
 said = []
 for what in (lambda: solid(x**2 + y**2 <= 1), lambda: solid(r2 <= -1), lambda: solid(0 <= z <= 1), lambda: solid(r2), lambda: solid(r2 == 1), lambda: solid(r2 <= 1, colour=3),
              lambda: solid(r2 <= 1, material='wood'), lambda: solid(), lambda: solid(3 <= 4), lambda: sheet(r2 <= 1, levels=range(17)), lambda: solid(sum(dist((k, 0, 0)) for k in range(90)) <= 1e4)):
@@ -122,6 +124,10 @@ print(json.dumps([boxes, said, wrong]))
     assert.ok(u <= a && u >= a - 0.12 * w && v >= b && v <= b + 0.12 * w, `box ${i}, axis ${k}: ${u} to ${v} for ${a} to ${b}`);
   }));
   assert.ok(boxes[6][2][0] >= -0.1 && boxes[6][2][1] >= 2);
+  for (const [box, k, r] of [[boxes[7], 2, 1], [boxes[8], 0, 2]] as [number[][], number, number][]) box.forEach(([u, v], i) => {
+    if (i !== k) return assert.deepEqual([u, v], [-1, 1]);
+    assert.ok(u <= -r && u >= -1.24 * r && v >= r && v <= 1.24 * r, `the axis left out: ${u} to ${v}`);
+  });
   const words = [/go on for ever/, /no point satisfies/, /one by one/, /conditions such as/, /implicit_plot3d/, /unexpected option 'colour'/, /material must be one of/, /needs a condition/, /conditions such as|always/, /levels must be/, /implicit_plot3d draws it/];
   assert.equal(said.length, words.length);
   words.forEach((w, i) => assert.match(said[i], w));

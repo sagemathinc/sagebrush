@@ -64,10 +64,12 @@ void main(){
     const n = size.length, p = n ? compile(gl, VS, FS) : null;
     if (!p) return null;
     const at = ["M", "P", "res", "dpr", "ground", "full", "wide"].map((k) => gl.getUniformLocation(p, k)), vao = gl.createVertexArray();
+    const buffers = [];
     gl.bindVertexArray(vao);
     for (const [name, data, k] of [["a", a, 3], ["b", b, 3], ["ca", ca, 4], ["cb", cb, 4], ["size", size, 1]]) {
       const i = gl.getAttribLocation(p, name);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      buffers.push(gl.createBuffer());
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.at(-1));
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0);
@@ -79,7 +81,7 @@ void main(){
       const l = Math.hypot(b[3 * i] - a[3 * i], b[3 * i + 1] - a[3 * i + 1], b[3 * i + 2] - a[3 * i + 2]), w = 2 * size[i] * (l ? 32 / 7 : 3.4);
       disks += w * w; bands += l * w;
     }
-    return ({ M, P, width, height, dpr, ground, full = 1, part = 1 }) => {
+    const draw = ({ M, P, width, height, dpr, ground, full = 1, part = 1 }) => {
       // (pixels to a display unit in the middle of the scene; nearer than that a part of the scene is outside the picture)
       const unit = Math.min(height / 2, height / 2 * P[5] * Math.hypot(M[0], M[1], M[2]) / (P[15] > 0.5 ? 1 : Math.max(0.02, -M[14])));
       const wide = part * bounded(disks * dpr * dpr * part * part, bands * dpr * part * unit, width, height);
@@ -101,6 +103,8 @@ void main(){
       gl.depthMask(true);
       gl.bindVertexArray(null);
     };
+    draw.free = () => { gl.deleteVertexArray(vao); buffers.forEach((b) => gl.deleteBuffer(b)); };
+    return draw;
   }
   /** A list of segments (six numbers each) for the light: pieces shorter than `least` joined with the next, as light is soft. */
   function joined(pos, least) {
