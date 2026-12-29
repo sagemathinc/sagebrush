@@ -918,12 +918,24 @@ def lift_x(a, x):
     return [(x, y) for y in ys]
 
 
+def engine_points(a, H, limit=2 ** 28):
+    """point_search_engine's points, or None where its numbers have more than 128 bits."""
+    try:
+        return point_search_engine(a, H, limit=limit)
+    except ValueError as e:
+        if "beyond 128 bits" not in str(e):
+            raise
+        return None
+
+
 def point_search(a, H, max_points=None):
     """Points with x = r/s^2, |r| <= e^H... in practice |r| <= H_r and s <= H_s:
     here H is the bound on the naive logarithmic height log max(|r|, s^2).
-    In the order of (s, r); all of them come from the engine's search."""
-    if not max_points:
-        return sorted(point_search_engine(a, H, limit=2 ** 28), key=lambda P: (P[0].denominator, P[0].numerator))
+    In the order of (s, r).  All of them come from the engine's search, for
+    coefficients that it holds; else x by x."""
+    found = None if max_points else engine_points(a, H)
+    if found is not None:
+        return sorted(found, key=lambda P: (P[0].denominator, P[0].numerator))
     a1, a2, a3, a4, a6 = a
     b2, b4, b6, b8 = _b(a)
     R = int(_m.exp(H))
@@ -1414,11 +1426,11 @@ def not_divisible(a, P, ell, aps):
     return None
 
 
-def search_generator(a, bad, H=8.0):
-    """The non-torsion point of least canonical height among the points of
-    naive height at most H, or None."""
+def search_generator(a, bad, points):
+    """The point of infinite order of least canonical height among the
+    points, with that height, or None."""
     best = None
-    for P in point_search(a, H):
+    for P in sorted(points, key=lambda P: (P[0].denominator, P[0].numerator)):
         if point_order(a, P) != 0:
             continue
         h = canonical_height(a, P, bad)

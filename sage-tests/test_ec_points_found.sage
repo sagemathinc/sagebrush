@@ -23,6 +23,17 @@ print(E.descent_assumptions(), E.analytic_rank(proof=True))
 F = EllipticCurve([0, 1, 1, -3145717, -2148521298])
 print(F.rank_bounds(), F.descent_assumptions(), F.rank(proof=True), F.descent_assumptions(), F.rank_bounds(), F.descent_assumptions())
 print([(EllipticCurve(c).rank(), EllipticCurve(c).descent_assumptions()) for c in ['11a1', '37a1', '389a1']])
+# the list is the last answer's, of one curve used again; a refusal leaves it alone
+C = EllipticCurve('37a1')
+print(C.rank_bounds(), C.descent_assumptions(), C.rank(), C.descent_assumptions())
+C = EllipticCurve([-313^2, 0])
+print(C.rank(proof=True), C.descent_assumptions(), tried(C.two_descent)[:7], C.descent_assumptions(), C.two_descent_by_two_isogeny(), C.descent_assumptions())
+C = EllipticCurve('585f7')
+print(tried(C.gens, proof=True)[:7], len(C.gens(proof=False)), C.descent_assumptions(), C.rank(), C.descent_assumptions())
+# coefficients of more than 128 bits: x by x, as far as asked
+C = EllipticCurve([-(10^36 + 1), 0])
+print(C(-1, 10^18) in C.point_search(2), EllipticCurve([0, 0, 10^18, -10^24, 0])(0, 0) in EllipticCurve([0, 0, 10^18, -10^24, 0]).point_search(2))
+print(tried(EllipticCurve([-36, 0]).gens, height_limit=0))
 # exactly GRH and finite Sha are accepted: any other name refuses, however near
 for name in ["GRH ", "grh", "finite Sha[2]", "GRH; finite Sha", "7 is prime (Baillie-PSW)"]:
     for curve in ([-1375, -21875], [0, 1, 1, -3145717, -2148521298]):

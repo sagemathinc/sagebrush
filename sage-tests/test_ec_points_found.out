@@ -10,6 +10,11 @@
 ['GRH'] 2
 (1, 2) ['GRH'] 2 ['GRH', 'finite Sha'] (1, 2) ['GRH']
 [(0, []), (1, []), (2, [])]
+(1, 1) ['GRH'] 1 []
+2 ['finite Sha'] refused ['finite Sha'] (1, 2) []
+refused 1 ['saturation at the primes up to 100 only'] 1 []
+True True
+refused: rank 1, 0 independent points found; a larger search may find one: gens(heig
 GRH  | ['refused: the rank is 2 assuming GRH  (the 2-Selmer group); proof=False accepts it', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming GRH  (the 2-Selmer group); proof=False accepts it
 GRH  | ['refused: the rank is 2 assuming GRH  (the 2-Selmer group); proof=False accepts it', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming GRH  (the 2-Selmer group); proof=False accepts it
 grh | ['refused: the rank is 2 assuming grh (the 2-Selmer group); proof=False accepts it', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming grh (the 2-Selmer group); proof=False accepts it
