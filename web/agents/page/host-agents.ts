@@ -63,6 +63,7 @@ import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn }
 import { drawLine, lineMenu, lineMenuStays, lineOf } from "../om/settings";
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
 import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
+import { archiveDialog, newNameDialog } from "../chat-archive";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
 import { freeName, nameFrom } from "../../workspace/agent-name";
@@ -455,6 +456,13 @@ function settle(words = true) {
   const was = state.current, typed = answers?.chat === was ? answers.words : [];
   answers = null;
   if (session.chat(was)) return;
+  const kept = archivedAt(was);
+  if (kept) {
+    forgetAnswers(was);
+    leave(listOf(kept.record.id)[0]);
+    if (!archiving.has(was)) toast(`That chat was archived from another browser. It's under "Archived", at the end of the chat list.`, 6000);
+    return;
+  }
   forgetAnswers(was, true);
   if (deleting.has(was)) { goOn(was); return; }
   // (what was on its way to it too: whether it went isn't known)
@@ -584,7 +592,10 @@ function listed(l: Live) {
   const there = new Set(l.chats.chats.map((c) => c.id)), was = new Map((Array.isArray(had) ? had : []).filter((c) => typeof c?.id === "string").map((c) => [c.id, c]));
   const left = [...new Set([...was.keys(), ...l.known])].filter((c) => !there.has(c));
   l.known = there;
-  const ask = left.filter((c) => !l.doubted.has(c));
+  // (one that was archived isn't gone: nothing kept of it here goes)
+  const off = new Set(l.chats.archived.map((c) => c.id));
+  for (const c of off) l.doubted.delete(c);
+  const ask = left.filter((c) => !l.doubted.has(c) && !off.has(c));
   for (const c of ask) l.doubted.set(c, was.get(c) ?? null);
   lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
   writeJson(LISTS, lists);
@@ -610,7 +621,7 @@ let cutDrawn = "";
 /** Chats missing from a host's list: once it has said so again, what's kept of them here goes (their words, pins, copies). */
 async function letGo(l: Live, ids: string[]) {
   const failed = await l.chats.refresh();
-  const sure = failed === null && live.get(l.record.id) === l ? ids.filter((c) => !l.chats.chats.some((x) => x.id === c)) : [];
+  const sure = failed === null && live.get(l.record.id) === l ? ids.filter((c) => ![...l.chats.chats, ...l.chats.archived].some((x) => x.id === c)) : [];
   for (const c of ids) l.doubted.delete(c);
   if (!sure.length) return;
   for (const c of sure) { movePane(c); dropDraft(c); forgetAnswers(c, true); cache.drop(l.record.id, c); }
@@ -1392,6 +1403,42 @@ async function clear(chat: string) {
     if (left) toast(`Cleared, but ${left} of its sensors and watches couldn't be deleted. They're in Activity.`, 6000);
   } finally { clearing.delete(id); }
 }
+/** Whether a chat was archived on its host: it's in no list, and all of it is kept, here too: what's typed in its box and
+ *  wasn't sent, its pin, its marks. */
+const archivedAt = (id: string) => [...live.values()].find((l) => l.chats.archived.some((c) => c.id === id));
+/** those being archived from this page: the person knows, and goes on with the next one */
+const archiving = new Set<string>();
+async function archive(chat: string) {
+  const id = nowId(chat), l = hostOf(id);
+  if (!l || drafts.has(id) || archiving.has(id)) return;
+  archiving.add(id);
+  try {
+    if (!(await ensure(l))) return;
+    const stops = await l.chats.archiving(id);
+    if (typeof stops === "string") { toast(`Not archived: ${stops}`, 6000); return; }
+    if (!(await archiveDialog(aboutChat(id), stops)) || !(await ensure(l)) || !(await mayEndThread(id))) return;
+    if (state.current === id && !fileMode && !(await mayLeaveThread())) return;
+    const no = await l.chats.archive(id);
+    if (no !== null) { toast(`Not archived: ${no}`, 6000); if (state.current === id) renderAll(); return; }
+    toast(`Archived. It's under "Archived", at the end of the chat list.`, 5000);
+  } finally { archiving.delete(id); }
+}
+const takingOut = new Set<string>();
+async function unarchive(id: string) {
+  const l = archivedAt(id), c = l?.chats.archived.find((x) => x.id === id);
+  if (!l || !c || takingOut.has(id)) return;
+  takingOut.add(id);
+  try {
+    if (!(await ensure(l))) return;
+    for (let name: string | undefined, r = await l.chats.unarchive(id); ; r = await l.chats.unarchive(id, name)) {
+      if ("ok" in r) { await show(id); return; }
+      if ("failed" in r) { toast(`Not taken out: ${r.failed}`, 6000); return; }
+      const got = await newNameDialog({ title: c.title || "New chat", place: `on ${l.record.name}` }, r.name, name ?? c.handle ?? "");
+      if (got === null || !(await ensure(l))) return;
+      name = got;
+    }
+  } finally { takingOut.delete(id); }
+}
 const clearable = (id: string) => !drafts.has(id) && !!summaryOf(id)?.last;
 
 /** The mode a chat goes in: its own, or, one kept from an agent before (what the host offers wasn't known then, say), the
@@ -1894,6 +1941,8 @@ const hostAgents: import("./state").HostAgents = {
   },
   create: (host, project) => create(host, project),
   ours: () => [...live.values()].map((l) => ({ id: l.record.id, name: l.record.name })).sort((a, b) => a.name.localeCompare(b.name)),
+  archived: () => [...live.values()].flatMap((l) => l.chats.archived.map((c) => ({ id: c.id, title: c.title, host: l.record.name, at: c.archived }))).sort((a, b) => b.at - a.at),
+  archive, unarchive,
   rename(chat, title) {
     const id = nowId(chat), d = drafts.get(id), l = hostOf(id);
     if (d) { d.thread.title = title; d.named = true; keepDrafts(); redraw(); for (const f of placesChanged) f(); return; }

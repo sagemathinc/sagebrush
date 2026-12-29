@@ -50,6 +50,9 @@ export type Approval = ShortApproval & { what: string; cwd?: string; why?: strin
 /** What may be chosen for an agent there (host/src/agents/modes.ts): a mode is a choice of each part, by their ids
  *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
 export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
+/** One its person archived there: since when, and what it was called. */
+export type ArchivedChat = { id: string; title: string; archived: number; handle?: string; tags?: string[] };
+const archivedIn = (l: unknown): ArchivedChat[] => (Array.isArray(l) ? l.filter((c): c is ArchivedChat => !!c && typeof c.id === "string" && typeof c.title === "string" && Number.isFinite(c.archived)) : []);
 export type ChatSummary = {
   id: string; title: string; agent: AgentKind; created: number; updated: number;
   /** its name for messages, and what it's in: its projects and tags (a host from before says neither) */
@@ -195,6 +198,8 @@ type In = { handle?: string; tags?: string[] };
 const inOf = (a: { handle?: unknown; tags?: unknown }): In => ({ ...(typeof a.handle === "string" ? { handle: a.handle } : {}), ...(Array.isArray(a.tags) ? { tags: a.tags.filter((t): t is string => typeof t === "string") } : {}) });
 export class HostChats {
   chats: ChatSummary[] = [];
+  /** those that are archived there (none from a host that has no such thing) */
+  archived: ArchivedChat[] = [];
   /** the number of the last chat.list asked for, and of the one `chats` is from */
   private listAsked = 0;
   private listGot = 0;
@@ -237,7 +242,7 @@ export class HostChats {
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {
     const p = params as { chats?: unknown; event?: unknown } | null;
-    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = this.named(p.chats as ChatSummary[]); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
+    if (method === "chat.list" && Array.isArray(p?.chats)) { this.chats = this.named(p.chats as ChatSummary[]); this.archived = archivedIn((p as { archived?: unknown }).archived); this.askNames(); for (const k of this.convs.keys()) this.endCut(k); this.on.list?.(); return; }
     if (method === "chat.event" && isEvent(p?.event)) {
       const e = p.event, c = this.convs.get(e.params.conversation as string);
       if (!c) return; // (not opened here: it's fetched when it is)
@@ -251,7 +256,7 @@ export class HostChats {
   private agents = new Map<string, In>();
   private saysNames = false;
   /** What the host says it can do for its agents, that not every host can: "rename" (one that has a name for messages gets
-   *  another), "lead" (a project's agents are told who coordinates it). */
+   *  another), "lead" (a project's agents are told who coordinates it), "archive" (one can be put aside, off). */
   can: ReadonlySet<string> = new Set();
   private named(l: ChatSummary[]): ChatSummary[] {
     if (l.some((c) => c.handle || c.tags)) this.saysNames = true;
@@ -294,6 +299,7 @@ export class HostChats {
     this.listGot = n;
     this.heardNames(a);
     this.chats = this.named((r.result as { chats?: ChatSummary[] }).chats ?? []);
+    this.archived = archivedIn((r.result as { archived?: unknown }).archived);
     const can = (r.result as { can?: unknown }).can;
     this.can = new Set(Array.isArray(can) ? can.filter((x) => typeof x === "string") : []);
     const cm = (r.result as { claudeModels?: unknown }).claudeModels;
@@ -1001,6 +1007,26 @@ export class HostChats {
   }
 
 
+
+  /** What archiving it would stop there; or why that isn't known. */
+  async archiving(conversation: string): Promise<{ turn: boolean; queued: number; watches: number; sensors: number; jobs: number } | string> {
+    const r = await this.client.call("chat.archiving", { conversation }), x = r.result as Record<string, unknown> | undefined, n = (k: string) => (Number.isSafeInteger(x?.[k]) ? (x![k] as number) : 0);
+    return x ? { turn: x.turn === true, queued: n("queued"), watches: n("watches"), sensors: n("sensors"), jobs: n("jobs") } : why(r);
+  }
+  /** It's off, and listed apart. Null, or why not. */
+  async archive(conversation: string): Promise<string | null> {
+    const r = await this.client.call("chat.archive", { conversation });
+    if ((r.result as { archived?: unknown } | undefined)?.archived !== true) return r.result ? "it's no longer there" : why(r);
+    await this.refresh();
+    return null;
+  }
+  /** …and back. `name`: why it can't have the name it had: it needs a new one (`handle`). */
+  async unarchive(conversation: string, handle?: string): Promise<{ ok: true } | { name: string } | { failed: string }> {
+    const r = await this.client.call("chat.unarchive", { conversation, ...(handle ? { handle } : {}) }), x = r.result as { unarchived?: unknown; name?: unknown } | undefined;
+    if (x?.unarchived !== true) return typeof x?.name === "string" ? { name: x.name } : { failed: x ? "it's no longer there" : why(r) };
+    await this.refresh();
+    return { ok: true };
+  }
 
   async remove(conversation: string): Promise<string | null> {
     const r = await this.change(conversation, "chat.remove", {});
