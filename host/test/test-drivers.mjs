@@ -206,6 +206,13 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   const u = a.ev.find((e) => e.type === "turn_usage")?.usage;
   ok(u?.input_tokens === 5 && u.cache_read_tokens === 4 && u.cache_write_tokens === 1 && u.output_tokens === 3, "token use: cached input counted once, as cache reads or writes", u);
   ok(limits.some(([acc, i]) => acc === "cx" && i.rateLimitType === "five_hour" && i.utilization === 0.42 && i.status === "allowed") && limits.some(([, i]) => i.rateLimitType === "seven_day"), "rate limits: the 5-hour window and the week, as the pool reads Claude's", limits);
+  {
+    const had = limits.length;
+    D.rateLimits("cx", { primary: { usedPercent: 30, windowDurationMins: 10080, resetsAt: 1800500000 }, secondary: { usedPercent: 5, windowDurationMins: 43200, resetsAt: 1801000000 } });
+    D.rateLimits("cx", { primary: { usedPercent: 30, windowDurationMins: 300, resetsAt: 1800000000 }, secondary: { usedPercent: 5, windowDurationMins: 10080, resetsAt: 1800500000 } });
+    const got = JSON.stringify(limits.splice(had).map(([, i]) => i.rateLimitType ?? null));
+    ok(got === '["seven_day",null,"five_hour","seven_day"]', "a plan with only a week, said first: the week, not the 5 hours; a month is neither; a plan with both, as said", got);
+  }
   const th = threads.get("k1");
   ok(typeof th === "string" && th.length > 0, "Codex's thread for the conversation: kept by the host");
   ok(rollouts.length === 1 && rollouts[0][2].startsWith("sessions/") && findRollout(codexHome, th) === rollouts[0][1], "the thread's rollout: reported after the turn, by its path under CODEX_HOME", rollouts);

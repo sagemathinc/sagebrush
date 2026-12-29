@@ -411,11 +411,13 @@ export class CodexDriver {
     if (s && s.changes !== me.changes.get(item)) { me.shown.delete(item); me.asks.stale(s.ask); }
   }
 
-  /** Codex's rate limits (primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
+  /** Codex's rate limits (as a rule primary: the 5-hour window, secondary: the week), in the shape the pool reads Claude's in. */
   private rateLimits(account: string, rl: any) {
     if (!rl || typeof rl !== "object") return;
-    for (const [w, type] of [[rl.primary, "five_hour"], [rl.secondary, "seven_day"]] as const) {
+    for (const [w, nth] of [[rl.primary, "five_hour"], [rl.secondary, "seven_day"]] as const) {
       if (!w || typeof w.usedPercent !== "number") continue;
+      // (some plans have only a week, said first: it goes by its length, where that's said. One of another length is neither)
+      const mins = w.windowDurationMins, type = typeof mins !== "number" ? nth : mins === 300 ? "five_hour" : mins === 10_080 ? "seven_day" : undefined;
       const used = w.usedPercent / 100;
       this.o.onRateLimit?.(account, { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type, utilization: Math.min(1, Math.max(0, used)), resetsAt: w.resetsAt });
     }
