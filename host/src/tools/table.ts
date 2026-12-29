@@ -18,7 +18,8 @@ export type ToolSpec = {
   handler: (chat: string, args: Record<string, unknown>) => ToolResult | string | Promise<ToolResult | string>;
   /** what the tool reaches beyond its conversation, for agents that get it only by the person's choice (an open model,
    *  agents/openmodel/tools.ts): "gh" (GitHub, as this host's sign-in), "chats" (the host's other conversations),
-   *  "messages" (writes to other agents), "memory" (brings in others' notes and the person's briefs), "run" (runs a
+   *  "messages" (writes to other agents), "memory" (brings in others' notes and the person's briefs), "marks" (their bookmarks and
+   *  history), "run" (runs a
    *  program). [] says it reaches nothing beyond its conversation (ask_person and the like). Absent: never
    *  offered to an open model (a forgotten tag fails closed). Claude Code and Codex get every tool, whatever it says. */
   uses?: readonly string[];
