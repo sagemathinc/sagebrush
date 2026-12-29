@@ -352,9 +352,11 @@ test("memory: with as little left throughout, the calls after one that ended as 
 
 test("memory: calls one after another under one limit, their replies kept: each is answered or ends as no_memory", { skip: noLimit }, () => {
   // (the limit before the session begins, for the last ones: it can't have its small spare then)
+  // (2.5 to 5: the primes below 3000000 were one block of 6.9 MB, larger than what was left)
   const PLANS = [[1.25, [100000, 1000000]], [1.75, [100000, 1000000]], [2.25, [100000, 400000]], [2.5, [100000, 400000]], [4.25, [100000, 400000]],
-    [40, ["zz_xgcd", 100000]], [40, ["zz_invmod", 100000]], [2.25, [100000], "cold"], [2.5, [100000], "cold"]];
-  const COUNT = { 100000: 9592, 400000: 33860, 1000000: 78498 };
+    [40, ["zz_xgcd", 100000]], [40, ["zz_invmod", 100000]], [2.25, [100000], "cold"], [2.5, [100000], "cold"],
+    ...[2.5, 3, 3.5, 4, 4.5, 5].map((more) => [more, [3000000]]), [6, [1000000, 3000000]]];
+  const COUNT = { 100000: 9592, 400000: 33860, 1000000: 78498, 3000000: 216816 };
   const got = PLANS.map(([more, calls, cold]) => limitedScenario(`${cold ? LIMITED.replace("A.init(words()", "const begin = () => A.init(words()") : LIMITED}
     const last = (d) => d + "123456789abcdef0".repeat(2 ** 17).slice(1) + "1";
     const reqs = ${JSON.stringify(calls)}.map((c) => typeof c === "number" ? JSON.stringify({ fn: "primes", start: 0, stop: c })
@@ -369,6 +371,7 @@ test("memory: calls one after another under one limit, their replies kept: each 
   const said = JSON.stringify(got);
   got.forEach((r, i) => r.forEach((e, k) => assert.ok(e === COUNT[PLANS[i][1][k]] || /^no_memory:/.test(e), said)));
   for (const i of [0, 1, 2, 3, 4, 7, 8]) assert.equal(got[i][0], COUNT[100000], `the first fits: ${said}`);
-  assert.equal(got[4][1], COUNT[400000], `and so does the second: ${said}`);
+  for (const i of [2, 3, 4]) assert.equal(got[i][1], COUNT[400000], `and so does the second: ${said}`);
+  for (const i of [11, 12, 13]) assert.equal(got[i][0], COUNT[3000000], `a reply that fits only with the session's spare given back: ${said}`);
   for (const i of [5, 6]) assert.equal(got[i][1], COUNT[100000], `the call after a gcd that didn't fit: ${said}`);
 });

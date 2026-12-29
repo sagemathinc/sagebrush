@@ -1925,8 +1925,8 @@
   {
    "file": "engine/web/tests/gcd_no_memory.rs",
    "item": "impl GlobalAlloc for Refusing",
-   "hash": "30df6479df15b35c488a577016dbf06892cccfe490e67ada220a3393f83e311d",
-   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding allocator with test-only failure injection. alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc and alloc_zeroed are the trait's own, made of these two). alloc can refuse one of this thread's allocations, the first word-aligned one of at least a set size, by returning null without calling System, which GlobalAlloc's contract allows, and may then ask for a Stop, a store to an atomic; its state is this thread's const-initialized Cells (no allocation, try_with so a thread's exit is safe). Here it checks how the integer gcd ops end when their arithmetic is refused memory."
+   "hash": "004bc8127f86177e046bb945bc71032638f710c2360781a56cef6f5c774ba88c",
+   "audit": "Can it produce or alter an Obligations, Operation, Reservation, Growth or Context (directly, generically or through a pointer)? No. Test glue: a System-forwarding allocator with test-only failure injection. alloc and dealloc pass the caller's own pointer and layout to System unchanged (realloc and alloc_zeroed are the trait's own, made of these two). alloc can refuse one of this thread's allocations, the first of at least a set size with a set alignment (of words, or of bytes), by returning null without calling System, which GlobalAlloc's contract allows, and may then ask for a Stop, a store to an atomic; its state is this thread's const-initialized Cells (no allocation, try_with so a thread's exit is safe). Here it checks how the integer gcd ops end when their arithmetic is refused memory, and a list of primes when its text is."
   },
   {
    "file": "engine/web/tests/host_handles.rs",
