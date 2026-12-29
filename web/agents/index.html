@@ -200,7 +200,7 @@
   #log .ask-here { animation: ask-here 2s; } @keyframes ask-here { from { background: light-dark(#fdf0d5, #32260a); } to { background: transparent; } }
   #host-ask.asks { flex-direction: row; align-items: center; gap: 10px; } #host-ask.asks > span { flex: 1; min-width: 0; }
   #host-ask.asks > button { flex: none; font: inherit; font-size: 13px; border: 0; border-radius: 8px; background: var(--accent2); color: light-dark(#fff, #10140f); padding: 5px 14px; cursor: pointer; }
-  .new-menu { position: relative; z-index: 30; display: flex; flex-direction: column; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.12); overflow: hidden auto; overscroll-behavior: contain; box-sizing: border-box; flex: none; }
+  .new-menu { position: relative; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-auto-rows: max-content; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.12); overflow: hidden auto; overscroll-behavior: contain; box-sizing: border-box; flex: none; }
   .new-menu button { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 8px 12px; cursor: pointer; }
   .new-menu .new-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; padding: 9px 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; } .new-menu .new-name input { min-width: 0; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; }
   .new-menu button:hover, .new-menu button:focus { background: light-dark(rgba(0,0,0,.05), rgba(255,255,255,.0675)); outline: none; }
@@ -208,6 +208,11 @@
   .new-menu button span { font-size: 12px; color: var(--muted); }
   /* (a computer's: its whole name, and under it how it is now and what can be done there) */
   .new-menu button.on-host { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; } .new-menu .on-host b { grid-column: 1 / -1; max-width: 100%; overflow-wrap: anywhere; } .new-menu .on-host > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .new-menu > * { grid-column: 1 / -1; }
+  .new-menu button:has(+ .new-other):not(:has(+ .new-other + .new-other)) { grid-column: 1; }
+  .new-menu button.on-host.new-other { grid-column: 2; align-items: center; border-left: 1px solid var(--line); }
+  .new-menu button.on-host.new-other:has(+ .new-other) { grid-column: 1; border-left: 0; }
+  .new-menu button[data-agent] > span:last-child, .new-menu .new-other b { font-weight: 600; font-size: 12px; color: var(--accent2); }
   .host-state { white-space: nowrap; } .new-menu .host-state { align-self: center; }
   .host-state .conn { display: inline-block; width: 8px; height: 8px; border-radius: 50%; box-sizing: border-box; margin-right: 5px; border: 1px solid var(--muted); } .host-state .conn.on { border: 0; background: var(--ok); } .host-state .conn.wait { border: 0; background: #e5b567; }
   /* (a project's window: agents/projects/window.ts) */

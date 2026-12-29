@@ -15,7 +15,7 @@ await rig("agents-new-where", async (K) => {
   const ROWS = `[...document.querySelectorAll(".new-menu button")].filter((b) => b.querySelector("b").textContent !== "New project…").map((b) => { const s = b.querySelector(".host-state"); return [b.querySelector("b").textContent, s ? s.textContent + "/" + s.querySelector(".conn").className.slice(5) : "", s ? b.lastElementChild.textContent : ""].join("|"); })`;
   const rows = () => P.ev(ROWS), are = (want, ms) => seen(`JSON.stringify(${ROWS}) === ${JSON.stringify(JSON.stringify(want))}`, ms);
   const tops = () => P.ev(`[...document.querySelectorAll(".new-menu button")].map((b) => Math.round(b.getBoundingClientRect().top) + " " + Math.round(b.getBoundingClientRect().height)).join()`);
-  const USE = "Claude Code or Codex", LATER = "Write now, send once it's back", REST = ["In this browser||", "Import an agent…||", "Add a host…||"];
+  const USE = "Claude Code", LATER = "Write now, send once it's back", REST = ["In this browser||", "Import an agent…||", "Add a host…||"];
   await K.press("#new");
   ok(await are([`On big-server|online/on|${USE}`, `On lite|online/on|${USE}`, ...REST]), "NW-online: each computer says that it's online, in a word and a dot", await rows());
   await K.shot("a4-online");

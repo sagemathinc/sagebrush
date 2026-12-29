@@ -114,6 +114,7 @@ try {
   const seenNote = () => ev(`(() => { const p = [...document.querySelectorAll("${page} .si-note")].find((x) => x.textContent), r = p?.getBoundingClientRect(); return !!r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + 5, r.top + r.height / 2) === p; })()`);
 
   // ---- the host's sign-ins, as this test has them
+  at["models.list"] = () => ({ result: { models: [{ id: "local", provider: "endpoint", model: "garden", name: "Garden", label: "Garden", where: "lab box", warnings: [] }] } });
   const own = (who) => ({ id: "default", signedIn: true, who, removable: false, inUse: false });
   let acc = { claude: [own("person@example.com, max")], codex: [own("ChatGPT")] }, extra = {};
   const asked = [];
@@ -304,10 +305,29 @@ try {
   extra = { managed: false };
   await open(); await until(`/ChatGPT/.test(${list})`, 5000);
   ok("HA-given", await ev(`!document.querySelector('${page} .si-acts [data-key^="claude/"]') && !!document.querySelector('${page} .si-acts [data-key^="codex/"]')`), "a program given to the host as it started: shown, with nothing to change", await rows());
-  await close(); extra = { installed: false, accounts: [] };
+  await close();
+  const programs = `[...document.querySelectorAll(".new-menu button[data-agent]")].map((b) => b.dataset.agent).sort().join()`;
+  await click("#new");
+  const both = await seen(`${programs} === "claude,codex"`, 2500);
+  if (both) await click('.new-menu button[data-agent="codex"]'); else await click("#new");
+  ok("HA-new-program", both && await seen(`/^Codex/.test(document.querySelector("#who").textContent) && !document.querySelector(".new-menu")`), "New chat offers both installed programs and one press starts a Codex chat");
+  // The last choice saved on this computer, with the installed alternatives beside it.
+  const lastOn = async (choice, expected, title) => {
+    await ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
+    await click("#new");
+    const choices = await ev(`[...document.querySelectorAll(".new-menu button[data-agent]")].map((b) => b.dataset.agent)`);
+    await click(".new-menu .on-host");
+    return choices[0] === choice.agent && choices.sort().join() === expected && await seen(`${title}.test(${who})`, 2000);
+  };
+  ok("HA-new-codex", await lastOn({ agent: "codex" }, "claude,codex", "/^Codex/"), "the computer's own button keeps a saved choice of Codex");
+  ok("HA-new-open", await lastOn({ agent: "open", model: "local" }, "claude,codex,open", "/^Open model.*Garden/"), "the computer's own button keeps an open model with both programs beside it");
+  await ev('(localStorage.removeItem("sb-host-chat-choice-v1"), true)');
+  extra = { installed: false, accounts: [] };
   await open();
   ok("HA-not-installed", await seen(`/not installed: its first chat installs it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
-  await close(); extra = {};
+  await close(); await click("#new");
+  ok("HA-new-one", await seen(`${programs} === "codex"`, 2500), "with only Codex installed the computer offers just Codex in New chat");
+  await click("#new"); extra = {};
 
   // (loaded anew, nothing of the host known here; the 20 seconds an answer may take are half a one from here on)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const f = window.setTimeout; window.setTimeout = (g, ms, ...a) => f(g, ms === 20000 ? 500 : ms, ...a); }` });

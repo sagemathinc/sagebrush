@@ -993,10 +993,10 @@ function suggested(): string {
   const had = new Set([...[...live.values()].flatMap((l) => l.chats.chats.map((c) => c.handle)), ...[...drafts.values()].map((d) => d.handle)]);
   return freeName("", (n) => !had.has(n));
 }
-async function create(host: string, project?: string, name?: string) {
+async function create(host: string, project?: string, name?: string, agent?: AgentKind) {
   if (!live.has(host)) return;
   if (delegateUi.showing() !== null) delegateUi.close();
-  const id = blankOn(host, project);
+  const id = blankOn(host, project, agent);
   restored.add(id);
   { const d = drafts.get(id); if (d) d.handle = name || d.handle; }
   await show(id);
@@ -1009,13 +1009,14 @@ function choiceOn(host: string): Choice {
   return { agent: "claude", ...(last && AGENT_NAMES[last.agent] && (last.agent !== "open" || live.get(host)?.open?.models.some((m) => m.id === last.model)) ? last : {}) };
 }
 /** A new chat for that host, not shown yet: its id. */
-function blankOn(host: string, project?: string): string {
+function blankOn(host: string, project?: string, agent?: AgentKind): string {
   // (one not written in yet, nor typed in, nor named or pinned by the person: that one)
   const pins = readJson<Pinned>(PINS, {});
-  let d = [...drafts.values()].find((x) => x.host === host && x.tags?.[0] === project && !x.making && !x.named && !x.handle && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
+  const last = choiceOn(host);
+  let d = [...drafts.values()].find((x) => x.host === host && (!agent || x.choice.agent === agent) && (agent !== "open" || x.choice.model === last.model) && x.tags?.[0] === project && !x.making && !x.named && !x.handle && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
   if (!d) {
     const id = newHostChat();
-    d = { host, key: id, thread: newThread(id, "New chat"), choice: choiceOn(host), making: false, ...(project ? { tags: [project] } : {}) };
+    d = { host, key: id, thread: newThread(id, "New chat"), choice: agent && agent !== last.agent ? { agent } : last, making: false, ...(project ? { tags: [project] } : {}) };
     drafts.set(id, d);
   }
   return d.thread.id;
@@ -2007,10 +2008,37 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   if (live.size) menu.append(el("label", { className: "new-name" }, el("span", { textContent: "Name for messages" }), name));
   // (those that can be used first; how each is changes in its place while the list is open, and none moves)
   const host = (l: Live) => {
-    const b = item(`On ${l.record.name}`, "…", () => void create(l.record.id, project, named())), sub = b.lastElementChild!;
+    const facts = factsOf(l.link), start = (agent?: AgentKind) => void create(l.record.id, project, named(), agent);
+    let first: AgentKind | undefined;
+    const others = new Map<AgentKind, HTMLButtonElement>();
+    const b = item(`On ${l.record.name}`, "…", () => start(first)), sub = b.lastElementChild!;
     b.classList.add("on-host");
     b.title = l.record.name;
-    sub.before(stateMark(l.link, (s) => { sub.textContent = s.dot === "off" ? "Write now, send once it's back" : "Claude Code or Codex"; }));
+    // Keep the computer's button and focus as the host answers. With no answer it still opens a draft there.
+    const draw = () => {
+      const off = hostState(l.link).dot === "off";
+      const programs = off ? [] : facts.programs.filter((p) => p.installed);
+      const last = choiceOn(l.record.id).agent;
+      first = !off && (last === "open" || programs.some((p) => p.agent === last)) ? last : programs[0]?.agent;
+      if (first) b.dataset.agent = first; else delete b.dataset.agent;
+      sub.textContent = off ? "Write now, send once it's back" : first ? AGENT_NAMES[first] : "Choose an agent";
+      const alternatives = programs.filter((p) => p.agent !== first);
+      for (const [agent, button] of others) if (!alternatives.some((p) => p.agent === agent)) {
+        if (document.activeElement === button) b.focus();
+        button.remove(); others.delete(agent);
+      }
+      for (const { agent, name } of alternatives.reverse()) if (!others.has(agent)) {
+        const button = item(name, "", () => start(agent));
+        button.classList.add("on-host", "new-other");
+        button.dataset.agent = agent;
+        button.setAttribute("aria-label", `${name} on ${l.record.name}`);
+        b.after(button);
+        others.set(agent, button);
+      }
+    };
+    sub.before(stateMark(l.link, draw));
+    facts.told.add(draw);
+    whenGone(b, () => facts.told.delete(draw));
   };
   const order = { on: 0, wait: 1, off: 2 }, hosts = (which = (_l: Live) => true) => { for (const l of [...live.values()].filter(which).sort((a, b) => order[hostState(a.link).dot] - order[hostState(b.link).dot] || a.record.name.localeCompare(b.record.name))) host(l); }, off = (l: Live) => hostState(l.link).dot === "off";
   hosts((l) => !off(l));
