@@ -22,10 +22,12 @@ import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
-import { replyRoom, thinkingOf } from "./facts.ts";
+import { freshFacts, replyRoom, thinkingOf } from "./facts.ts";
 import { openEnd } from "../../../../web/workspace/agent-chat/turn-end.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
+import { estimatedOpen, type OpenPrice } from "../../../../web/workspace/agent-chat/prices.ts";
+import type { ModelUse } from "../../../../web/workspace/agent-chat/usage.ts";
 import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, errText, isBatchId, NO_CREDITS, scrub, WordsError } from "./words.ts";
 
 export type OpenModelOptions = {
@@ -471,10 +473,14 @@ export class OpenModelDriver {
     const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m, m.facts?.context), strict });
     // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
     const sum = new UseSum(), at = Date.now();
-    let told = at;
+    let told = at, price: OpenPrice | null | undefined;
     const used = () => {
       told = Date.now();
-      const e = usageEvent(sum.list(), { duration_ms: told - at });
+      // (what OpenRouter didn't say the cost of: an estimate by its list, kept with the turn and the list's day, so that a
+      //  later list never changes it. One list for the whole turn: today's, which may come while it runs, else the last)
+      price ??= [m!.facts, this.o.models.get(m!.id)?.facts].find((f) => f?.price && freshFacts(f))?.price;
+      const by = price ?? m!.facts?.price;
+      const e = usageEvent(sum.list().map((x: ModelUse) => (by && x.from === "openrouter" && x.cost_usd === undefined ? estimatedOpen(x, by) : x)), { duration_ms: told - at });
       if (!e) return;
       const cost = sum.list().reduce((n: number, x: any) => n + (x.cost_usd ?? 0), 0);
       if (cost) (e.usage as any).cost_usd = cost;

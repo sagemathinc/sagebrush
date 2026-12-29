@@ -73,31 +73,31 @@ const ERR: Record<string, string> = {
 const why = (e: unknown) => { const c = String((e as any)?.code ?? "error"); return ERR[c] ? `${ERR[c]} (${c})` : c; };
 
 const CSS = `
-.hfiles { display: flex; flex-direction: column; min-height: 320px; border: 1px solid #d4d4cb; border-radius: 8px; background: #fff; color: #1f2421; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-.hfiles .hf-head { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid #e6e5de; flex-wrap: wrap; }
+.hfiles { display: flex; flex-direction: column; min-height: 320px; border: 1px solid light-dark(#d4d4cb, #424542); border-radius: 8px; background: light-dark(#fff, #1e211f); color: light-dark(#1f2421, #d7dcd9); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.hfiles .hf-head { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-bottom: 1px solid light-dark(#e6e5de, #373a37); flex-wrap: wrap; }
 .hfiles .hf-head b { margin-right: auto; }
-.hfiles .hf-path { font: 12.5px ui-monospace, monospace; color: #5d645f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
-.hfiles button { font: inherit; font-size: 13px; padding: 3px 9px; border: 1px solid #c9c9bf; border-radius: 6px; background: #fff; cursor: pointer; }
-.hfiles button:hover { background: #f1f0ea; }
+.hfiles .hf-path { font: 12.5px ui-monospace, monospace; color: light-dark(#5d645f, #a5aca7); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+.hfiles button { font: inherit; font-size: 13px; padding: 3px 9px; border: 1px solid light-dark(#c9c9bf, #4b4f4c); border-radius: 6px; background: light-dark(#fff, #1e211f); cursor: pointer; }
+.hfiles button:hover { background: light-dark(#f1f0ea, #262a27); }
 .hfiles .hf-list { overflow: auto; max-height: 60vh; }
 .hfiles .hf-row { display: flex; gap: 8px; padding: 4px 10px; cursor: pointer; align-items: center; }
-.hfiles .hf-row:hover, .hfiles .hf-row:focus-visible { background: #eef2ea; outline: none; }
+.hfiles .hf-row:hover, .hfiles .hf-row:focus-visible { background: light-dark(#eef2ea, #262a23); outline: none; }
 .hfiles .hf-row .n { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hfiles .hf-row.dim .n { color: #8a8f8b; }
-.hfiles .hf-row .s { color: #5d645f; font-size: 12px; }
-.hfiles .hf-note { padding: 12px; color: #5d645f; }
-.hfiles .hf-err { padding: 8px 10px; background: #fdecea; color: #7a2418; border-bottom: 1px solid #e0897c; }
-.hfiles .hf-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 10px; background: #fff4d6; border-bottom: 1px solid #e3c96b; }
+.hfiles .hf-row .s { color: light-dark(#5d645f, #a5aca7); font-size: 12px; }
+.hfiles .hf-note { padding: 12px; color: light-dark(#5d645f, #a5aca7); }
+.hfiles .hf-err { padding: 8px 10px; background: light-dark(#fdecea, #332423); color: light-dark(#7a2418, #faa596); border-bottom: 1px solid light-dark(#e0897c, #9a5950); }
+.hfiles .hf-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 6px 10px; background: light-dark(#fff4d6, #2c2614); border-bottom: 1px solid light-dark(#e3c96b, #5d4a00); }
 .hfiles .hf-bar[hidden], .hfiles .hf-err[hidden] { display: none; }
-.hfiles .hf-status { font-size: 12px; color: #5d645f; }
+.hfiles .hf-status { font-size: 12px; color: light-dark(#5d645f, #a5aca7); }
 .hfiles .hf-edit { position: relative; flex: 1; min-height: 50vh; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 4; overflow: hidden; }
 .hfiles .hf-edit pre, .hfiles .hf-edit textarea { margin: 0; padding: 10px 12px; font: inherit; white-space: pre; border: 0; box-sizing: border-box; width: 100%; height: 100%; tab-size: 4; }
 .hfiles .hf-edit pre { position: absolute; top: 0; left: 0; min-width: 100%; min-height: 100%; height: auto; width: auto; pointer-events: none; overflow: visible; will-change: transform; }
-.hfiles .hf-edit textarea { position: absolute; inset: 0; resize: none; outline: none; background: transparent; color: transparent; caret-color: #222; overflow: auto; }
-.hfiles .hf-edit textarea.plain { color: #222; }
-.hfiles .hf-edit textarea[readonly] { color: #222; background: #fafafa; }
-.hfiles .hc { color: #6a737d; font-style: italic; } .hfiles .hs { color: #22863a; } .hfiles .hn { color: #005cc5; }
-.hfiles .hk { color: #d73a49; font-weight: 600; } .hfiles .hb { color: #6f42c1; } .hfiles .hf { color: #6f42c1; font-weight: 600; } .hfiles .hd { color: #e36209; }
+.hfiles .hf-edit textarea { position: absolute; inset: 0; resize: none; outline: none; background: transparent; color: transparent; caret-color: light-dark(#222, #d8dcd9); overflow: auto; }
+.hfiles .hf-edit textarea.plain { color: light-dark(#222, #d8dcd9); }
+.hfiles .hf-edit textarea[readonly] { color: light-dark(#222, #d8dcd9); background: light-dark(#fafafa, #212421); }
+.hfiles .hc { color: light-dark(#6a737d, #98a0a9); font-style: italic; } .hfiles .hs { color: light-dark(#22863a, #68b573); } .hfiles .hn { color: light-dark(#005cc5, #75acfb); }
+.hfiles .hk { color: light-dark(#d73a49, #dd7576); font-weight: 600; } .hfiles .hb { color: light-dark(#6f42c1, #af97f2); } .hfiles .hf { color: light-dark(#6f42c1, #af97f2); font-weight: 600; } .hfiles .hd { color: light-dark(#e36209, #cc7143); }
 `;
 let styled = false;
 const style = () => { if (styled) return; styled = true; document.head.append(Object.assign(document.createElement("style"), { textContent: CSS })); };

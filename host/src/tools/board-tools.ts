@@ -54,7 +54,7 @@ export function registerBoardTools(t: ToolTable, board: Board, handleOf: (chat: 
       if (a.thread !== undefined) {
         const th = board.see(a.thread, scopes);
         if (!th) return err(`board_read: there's no thread ${String(a.thread).slice(0, 40)}`);
-        const r = board.render(th, a.before as string | undefined, { scopes, handle: handleOf(chat) });
+        const r = board.render(th, a.before as string | undefined, { scopes, handle: handleOf(chat), conversation: chat });
         if (!r.ok) return err(`board_read: ${r.why}`);
         if (a.before === undefined) board.hasRead(chat, th);
         return `A thread of the message board (${QUOTED}):\n${r.text}`;

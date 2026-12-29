@@ -108,12 +108,16 @@ export type ChatsOptions = {
   onLimited?: (meta: ChatMeta) => void;
   /** its agent said that it isn't signed in here */
   onSignedOut?: (meta: ChatMeta) => void;
+  /** the agent's name, and what it's in (messages.ts), for the list */
+  agentOf?: (id: string) => { handle?: string; tags?: readonly string[] };
   /** each event of every conversation, after it's logged */
   onEvent?: (e: LogEvent) => void;
   /** the list changed (a conversation made, removed, renamed, or its turn started or ended) */
   onList?: () => void;
   /** whether another host still works with this one: by its id, or (one that came before that was noted) by who it was from */
   works?: (host: string | undefined, from: string) => boolean;
+  /** a conversation was made, or its title, or its first message, has just said what it's called (messages.ts: its agent's name) */
+  onNamed?: (chat: string) => void;
   /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
    *  A failure gives the agent the message as it is. */
   augment?: (meta: ChatMeta, text: string, given: string) => string;
@@ -934,6 +938,7 @@ export class Chats {
     const id = chatId((x) => this.exists(x)), now = Date.now();
     const meta: ChatMeta = { id, title: title.slice(0, 200), agent, created: now, updated: now, log: LOG_FORMAT, session: randomUUID(), started: false, ...(key ? { key } : {}) };
     this.open(new ConversationLog(join(this.o.dir, id), meta), true);
+    this.o.onNamed?.(id);
     this.o.onList?.();
     return shown(meta);
   }
@@ -950,6 +955,7 @@ export class Chats {
     //  one would hold up everything else)
     try { this.open(new ConversationLog(to), true, asked); }
     catch (e) { this.logs.delete(meta.id); renameSync(to, from); throw e; }
+    this.o.onNamed?.(meta.id);
     this.o.onList?.();
   }
 
@@ -994,7 +1000,7 @@ export class Chats {
     return [...this.logs.values()].map((l) => {
       const open = this.questions.get(l.meta.id)!.open(), waits = this.openApprovals(l.meta.id), now = this.running.get(l.meta.id), off = now ? null : this.endings.get(l.meta.id)?.cut();
       return {
-        ...this.shown(l), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
+        ...this.shown(l), ...this.o.agentOf?.(l.meta.id), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
         ...(open.length ? { asking: open.at(-1)!.text, questions: open.map((q) => ({ id: q.id, ...(q.title ? { title: q.title } : {}), text: cut(q.text, LIST_ASK), at: q.at })) } : {}),
         ...(waits.length ? { approvals: waits.map((a) => ({ id: a.id, text: cut(`${a.what}: ${a.text.trim().split("\n")[0]}`, LIST_ASK), at: a.at })) } : {}),
         ...(off ? { cut: off } : {}), ...(now ? {} : this.stopped(l.meta.id)),
@@ -1080,7 +1086,7 @@ export class Chats {
     if (c.title !== undefined) next.title = c.title.slice(0, 200);
     if (swap) next.agent = c.agent!;
     l.saveMeta(next);
-    if (c.title !== undefined) this.names.delete(id);
+    if (c.title !== undefined) { this.names.delete(id); this.o.onNamed?.(id); }
     // (another agent for the conversation: the old one's process ends; the new one starts from what's in the log)
     if (swap) { try { this.driver(was).drop(id); } catch {} }
     // (a Claude model chosen: if Claude Code's own /model switched the running process since it started, it ends, so the
@@ -1124,11 +1130,14 @@ export class Chats {
     // (where the person is, as of the last message taken from them: what waited, and the turns they don't start, go by it too)
     const zone = m.from ? null : zoneSaid(m.zone);
     if (zone !== null && (l.meta.zone ?? "") !== zone) { l.meta.zone = zone || undefined; try { l.saveMeta(); } catch {} }
-    const r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId });
+    // (its agent's name too, before that agent reads a word)
+    if (name !== was) { this.names.set(chat, name); this.o.onNamed?.(chat); }
+    let r: SendResult;
+    try { r = this.queueOrStart(l, chat, msg, { steer: m.steer && !m.from, turnId }); } catch (e) { if (name !== was) this.names.set(chat, was); throw e; }
     // A resend can start a turn of its own. Supersede its earlier dropped
     // receipt just as when the same id is queued or steered again.
     if (resent && turnId && r === "started" && l.meta.agent === "open") this.receipt(l, { id: m.id, state: "started", turn_id: turnId });
-    if (name !== was) { this.names.set(chat, name); this.o.onList?.(); }
+    if (name !== was) this.o.onList?.();
     // (a title kept of an older page's making may be given anew by it)
     else if (l.meta.title) this.names.delete(chat);
     return r;

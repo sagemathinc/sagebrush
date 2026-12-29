@@ -25,6 +25,8 @@ export interface TurnHooks {
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
+  /** An imported answer with files resolved by its host. */
+  mdWithFiles?(src: string, attached: string[]): string;
   /** the same for a message of the person's own inside a turn, its lines kept as written; without it, md */
   said?(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, finished tool
@@ -194,7 +196,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       // (a program that couldn't be installed, tried again since: no longer what's wrong)
       if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p.linux && !turn.here ? { ...p, linux: undefined } : p, !!turn.outcome || !!turn.away, turn.started, !!h.linux)); // (Linux is this tab's: a computer's turn has none)
     } else if (p.kind === "message") {
-      parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
+      parts.push(`<div class="msg board-text" data-part="${pi}">${p.attached && h.mdWithFiles ? h.mdWithFiles(p.text, p.attached) : h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
       if (h.next && rows.has(p.call)) continue;
       rows.add(p.call);
@@ -630,9 +632,11 @@ const OLD_INSTALL = /^Couldn't start (Claude Code|Codex): \1 isn't installed her
  *  the same height from start to end, so nothing below it moves. */
 function installHtml(p: Extract<Turn["parts"][number], { kind: "prep" }>, stopped: boolean): string {
   if (stopped) return `<div class="model-prep stopped" data-prep="stopped">Stopped before ${esc(p.program!)} was installed: it didn't get your message.</div>`;
-  const mb = (n: number) => String(Math.round(n / 1e6)), frac = p.unpack ? undefined : p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : p.frac;
-  const far = p.unpack || p.done === undefined ? "" : !p.total ? `${mb(p.done)} MB` : p.done < 1e6 ? `${mb(p.total)} MB` : `${Math.floor(p.done / p.total * 100)}% · ${mb(p.done)} of ${mb(p.total)} MB`;
-  const what = `${p.unpack ? "Unpacking" : "Installing"} ${p.program}`;
+  const amount = (n: number) => n < 1000 ? `${n} B` : n < 1e6 ? `${Math.floor(n / 1000)} kB` : `${Math.round(n / 1e6)} MB`;
+  const frac = !p.unpack && p.done !== undefined && p.total ? Math.min(1, p.done / p.total) : undefined;
+  const far = p.unpack || p.done === undefined ? "" : !p.total ? amount(p.done)
+    : `${Math.floor(frac! * 100)}% · ${!p.done || p.done >= 1e6 ? Math.round(p.done / 1e6) : amount(p.done)} of ${amount(p.total)}`;
+  const what = `${p.unpack ? "Installing" : "Downloading"} ${p.program}`;
   return `<div class="model-prep install" data-prep="${p.unpack ? "unpack" : "install"}"><div class="prep-line"><b class="prep-text">${esc(what)}</b><span class="prep-far">${far}</span></div><progress aria-label="${esc(what)}"${frac === undefined ? "" : ` max="1" value="${frac.toFixed(4)}"`}></progress></div>`;
 }
 /** What a turn of Claude's or Codex's in this tab says that ended because its page did: what went on then, and after two such

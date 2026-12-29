@@ -78,7 +78,7 @@ export function registerMemoryTools(t: ToolTable, mem: Memory, checker?: Checker
         triggers: { type: "array", items: { type: "string" }, description: "a lesson's moments: a command, or edit:<part of a path>" },
         checks: { type: "array", items: { type: "object" }, description: "up to 3 checks: {kind: gh-pr, repo, number}, {kind: gh-run, repo, id}, {kind: file-exists, path: a file's address, or ~/x}; each may have expect" },
         pr: { type: "object", description: "a task's PR: {repo, number}" },
-        to: { type: "string", description: "a handoff's agent: its handle" },
+        to: { type: "string", description: "a handoff's agent: its name (list_agents)" },
         private: { type: "boolean", description: "never leaves this host" },
       },
       required: ["kind", "description"],

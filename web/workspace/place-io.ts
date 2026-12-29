@@ -2,7 +2,8 @@
 // the uploads run on any registered location (This browser, a Cloud volume, a machine) through this one adapter.
 //
 //   PlaceIO                 FileLocation
-//   list                    list (each entry's name its path's last; its Trash folder left out)
+//   list                    listing, or list (each entry's name its path's last; its Trash folder left out)
+//   listWhole               listWhole (where a list may be cut short)
 //   read → etag             read → sha256 (what writeIfUnchanged takes as its base)
 //   write(etag)             writeIfUnchanged(base = etag), with the author given (an agent's change)
 //   write(create)           create; `person` (the person's own New: made here, not brought in): createByPerson
@@ -70,9 +71,10 @@ export function placeIOOf(loc: FileLocation, o: PlaceIOOptions = {}): PlaceIO {
     writable: () => loc.writable(),
     ...(o.maxBytes ? { maxBytes: o.maxBytes } : {}),
     async list(path) {
-      const es = await loc.list(path);
-      return { entries: es.filter((e) => e.path !== trashDir).map(treeEntry) };
+      const l = loc.listing ? await loc.listing(path) : { entries: await loc.list(path) };
+      return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), ...(l.truncated ? { truncated: true } : {}) };
     },
+    ...(loc.listWhole ? { listWhole: async (path: string, x?: { live?: boolean }) => { const l = await loc.listWhole!(path, x); return { entries: l.entries.filter((e) => e.path !== trashDir).map(treeEntry), left: l.left }; } } : {}),
     async read(path) {
       const r = await loc.read(path);
       return { bytes: r.bytes, etag: r.sha256 };

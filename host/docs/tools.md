@@ -46,11 +46,14 @@ Neither puts the token on a command line. See [agents.md](agents.md), "What othe
 | `turn_meta {subject?, priority?}` | What the running turn is about, for the person's list of turns: one line, and high, normal or low. The last call wins; a turn that ended stays as it is. |
 | `latex_build {path, page?}` | Builds a .tex file with `sagebrush latex render`: whether it built, each problem by address and line, how many pages, and one page as a picture. Nothing is written beside the document. |
 | `notebook_check {path, timeout_s?}` | Runs a notebook's code cells with `sagebrush notebook run`: which failed, and why. The file isn't changed. |
+| `job {command, title?}` | Starts a bash command that goes on after the turn. The host messages the agent when it ends. See [sensors.md](sensors.md), "Jobs". |
+| `jobs {id?, lines?}` | The conversation's jobs, running and lately ended; with an id, the last lines that one printed. |
+| `job_end {id}` | Ends one of the conversation's jobs, with its process group. What the command set apart from itself (`set -m`, `setsid`) goes on. |
 | `open {path}` | Shows the person a file beside the chat, in the running turn. A file already shown is shown again. |
 
 What's open is worked out from the log (`src/chats/questions.ts`), so nothing else has to be kept in step with it. `chat.list` gives each conversation's open questions in short, `chat.questions` whole. `chat.answer` sends the person's answer as a message that quotes the question: into the running turn if it takes one, else like any message. If that message is dropped, or its turn ends before the agent did anything with it, the question is open again. `chat.dismiss` closes one without an answer and starts no turn: the agent hears it with the next message it gets.
 
-The last three are in `src/tools/check-tools.ts`, and take addresses as the file tools do, with the same rule for what can be reached. A build or check is a program of the host's, in a process group of its own: it's ended with its turn, with the host, and after 4 minutes (a build) or 9 (a check). A conversation runs one at a time, a host at most three. A notebook's code isn't run here for an agent on any mode but the default: it's told the command, and runs it by its own program's rules. Without the `sagebrush` program on the host they say so. An open model isn't offered them.
+`latex_build`, `notebook_check` and `open` are in `src/tools/check-tools.ts`, and take addresses as the file tools do, with the same rule for what can be reached. A build or check is a program of the host's, in a process group of its own: it's ended with its turn, with the host, and after 4 minutes (a build) or 9 (a check). A conversation runs one at a time, a host at most three. A notebook's code isn't run here for an agent on any mode but the default: it's told the command, and runs it by its own program's rules. Without the `sagebrush` program on the host they say so. An open model isn't offered them.
 
 A tool that keeps a path (a file watch, a note's `file-exists` check) takes the same address as the file tools (`src/files/agent-path.ts`).
 

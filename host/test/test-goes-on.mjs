@@ -31,7 +31,7 @@ const again = (H, chat) => log(H, chat).filter((e) => e.method === "chat.message
 const row = (H, chat) => H.chats.list().find((c) => c.id === chat);
 const ended = (H, chat, k) => until(() => ends(H, chat).length >= k && !H.chats.isRunning(chat), 15_000);
 /** What the agents' programs were given, in order. */
-const told = () => readFileSync(`${process.env.STUB_LOG}.told`, "utf8").trim().split("\n").map((l) => JSON.parse(l).text);
+const told = () => readFileSync(`${process.env.STUB_LOG}.told`, "utf8").split("\n").slice(0, -1).map((l) => JSON.parse(l).text);
 /** A chat whose turn was cut short with this text, the provider down, and is to go on. */
 const cut = async (H, handle, text, kind) => { const c = agent(H, handle, kind); down(); person(H, c, text); await ended(H, c, 1); up(); return c; };
 

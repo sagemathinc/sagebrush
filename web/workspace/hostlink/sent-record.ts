@@ -6,6 +6,8 @@
 //   - Before a tab sends one again by itself, or by hand, it looks here. One that isn't its own to send any more isn't sent.
 //   - One tab only gives a message back to the person, in one box: the one that gets its lock (claim), and has it till
 //     what became of the message is written. The others wait for that: a lock that's taken says nothing of the message.
+//     A tab writes the whole record, and may have read it just before that: so the one with the lock looks whether what it
+//     wrote stands, and writes it again if it doesn't (stands).
 //   - Before a page asks its host whether it ever had one, its words are here twice (keepAsked). A page from before there
 //     were these writes that it's over, or taken back, without having its words, as it hears the host say so: while the
 //     second is here, that says nothing, and the message is in doubt.
@@ -132,6 +134,19 @@ export function shareFate(m: { host: string; chat: string; id: string; text: str
   const at = Date.now(), x: KeptSent = f === "taken" ? { ...m, at, taken: true } : { host: m.host, chat: m.chat, id: m.id, text: "", at, done: f, ...(f === "back" ? marks(m.text, m.sent ?? was?.sent ?? was?.doubt) : {}), ...(f === "back" && (m.gave || was?.gave) ? { gave: true as const } : {}) };
   writeSent([...l.filter((y) => y !== was && y.id !== m.id + SECOND), x]);
 }
+/** What this page wrote of one, looked after till it has stood for as long as the others need to hear of it: another tab
+ *  that wrote the record meanwhile, from what it had read before, has it in doubt again. (Not so one that was sent again
+ *  since.) */
+function stands(id: string, then: () => void) {
+  const one = () => readSent().find((x) => x.id === id);
+  let mark = one(), since = performance.now();
+  const t = setInterval(() => {
+    const x = one();
+    if (fate(x)) mark = x;
+    else if (x && mark?.sent !== undefined && fate(mark) && (x.doubt ?? x.held ?? x.at) <= mark.sent) { writeSent([...readSent().filter((y) => y.id !== id && y.id !== id + SECOND), mark]); since = performance.now(); return; }
+    if (performance.now() - since >= HEARD_MS) { clearInterval(t); then(); }
+  }, BUSY_MS);
+}
 /** May this page give one back to the person? `how`: what became of it already; or it's "busy", for another page that's
  *  asking has had it all the while, and nothing is known. Else yes, and no other page may till `free` is called (with true:
  *  what became of it is written, and the others have surely heard a while after). Without either: the browser has no locks. */
@@ -142,7 +157,7 @@ export async function claim(id: string): Promise<Claim> {
     const was = fateOf(id);
     if (was || !locks) return { how: was };
     const free = await new Promise<((written: boolean) => void) | null | undefined>((r) => {
-      locks.request(`sb-sent:${id}`, { ifAvailable: true }, (lock) => lock ? new Promise<void>((done) => r((written) => { if (written) setTimeout(done, HEARD_MS); else done(); })) : void r(null)).catch(() => r(undefined));
+      locks.request(`sb-sent:${id}`, { ifAvailable: true }, (lock) => lock ? new Promise<void>((done) => r((written) => { if (written) stands(id, done); else done(); })) : void r(null)).catch(() => r(undefined));
     });
     if (free) { const how = fateOf(id); if (how) free(false); return how ? { how } : { free }; }
     if (free === undefined) return {};

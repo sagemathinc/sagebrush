@@ -61,7 +61,7 @@ const deviceOf = (ctx: CallContext | undefined): Device => {
 const postId = (o: Record<string, unknown>) => { const id = str(o, "post", { max: 40 }); if (!/^p[0-9a-f]{10}$/.test(id)) refused("post: a post's id"); return id; };
 const seen = (o: Record<string, unknown>) => (o.seen === undefined ? undefined : str(o, "seen", { max: 200_000 }));
 const same = (seen: string | undefined, now: string | undefined) => { if (seen !== undefined && now !== undefined && seen !== now) refused("it reads differently now than what you were shown: read it again"); };
-const to = (o: Record<string, unknown>) => { if (o.to !== undefined && !(Array.isArray(o.to) && o.to.every((h) => typeof h === "string"))) refused("to: a list of agents' handles"); return o.to as string[] | undefined; };
+const to = (o: Record<string, unknown>) => { if (o.to !== undefined && !(Array.isArray(o.to) && o.to.every((h) => typeof h === "string"))) refused("to: a list of agents' names"); return o.to as string[] | undefined; };
 const time = (o: Record<string, unknown>) => { if (o.until !== undefined && !Number.isSafeInteger(o.until)) refused("until: a time, in milliseconds"); return o.until as number | undefined; };
 const given = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 const SHOW: Record<string, readonly State[]> = { open: ["open", "claimed"], claimed: ["claimed"], done: ["done"], quiet: ["quiet"], all: ["open", "claimed", "done", "quiet"] };
