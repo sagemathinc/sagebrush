@@ -12,6 +12,7 @@ import sys as _sys
 from _parents import polynomial_member as _member
 from fractions import Fraction as _F
 from math import gcd as _gcd
+from functools import reduce as _reduce
 
 import _parents
 
@@ -136,8 +137,8 @@ def _sage_class(p):
         return "complex"
     if isinstance(p, PolynomialInexact):
         d, c, _ = _info(p._ring._base)
-        # (RR and RealField(p) polynomials are Sage's MPFR class; RDF, CC, CDF and ComplexField(p) the generic one)
-        return _SAGE_CLASSES[0] if not d and not c else _SAGE_CLASSES[1]
+        # (dense RR and RealField(p) polynomials are Sage's MPFR class; sparse ones, RDF, CC, CDF and ComplexField(p) the generic one)
+        return _SAGE_CLASSES[0] if not d and not c and not p._ring._sparse else _SAGE_CLASSES[1]
     if type(p).__name__ == "Polynomial":
         S = _sa()
         B = p.base_ring()
@@ -203,43 +204,167 @@ def _embedded_beside(B, F):
     return not B._chosen_root()._is_real()
 
 
-def _quadratic_embedding(K, F):
-    """Coefficient map for a QuadraticField, by its embedding: the square root of either sign.
+def meeting_field(B, F):
+    """The field where numbers of the number field B meet those of the inexact field F, by B's
+    embedding: F, or the complex numbers of F's precision when the embedding is not a real one;
+    None where the two do not meet. Arithmetic, evaluation and substitution all ask here, so
+    that one refuses what the others refuse.
 
     EXAMPLES::
 
-        sage: h = QuadraticField(2, 'h', embedding=-1).gen(); (polygen(h.parent(), 't') + h)(RDF(0))
-        -1.414213562373095
-        sage: i = QuadraticField(-2, 'i', embedding=CC(0, -1)).gen(); (polygen(RDF, 's') + 1)(i)
-        1.0 - 1.4142135623730951*I
+        sage: from _sage_rpoly import meeting_field
+        sage: x = polygen(QQ, 'x'); K = NumberField(x^2 - 3, 'a', embedding=CC(1.73))
+        sage: meeting_field(QuadraticField(3), RDF), meeting_field(QuadraticField(-1), RR), meeting_field(K, RR), meeting_field(K, CC)
+        (Real Double Field, Complex Field with 53 bits of precision, None, Complex Field with 53 bits of precision)
     """
-    if (not _number_field(K) or not K._emb or K._n != 2 or K._f[1]
-            or not is_inexact_field(F)):
+    if not _embedded_beside(B, F):
         return None
-    d = -K._f[0]
-    double, complex_field, prec = _info(F)
-    if not complex_field and not K._real_embedding():
-        if d > 0:
-            # (a real number, but the field was embedded in the complex numbers)
-            raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (K, F))
-        F = _field(double, True, prec)
-    root = F(d).sqrt()
-    if prec == 53:
-        # The standard embedding at double precision is the midpoint
-        # of the two enclosing floats, rounded to nearest even.
-        import math
-        r = float(abs(root))
-        if math.isfinite(r):
-            delta = _F(r)**2 - abs(d)
-            if delta:
-                s = math.nextafter(r, 0.0 if delta > 0 else math.inf)
-                if math.isfinite(s):
-                    mid = (_F(r) + _F(s))/2
-                    root = F(0, mid) if d < 0 else F(mid)
-    from _sage_nf_more import _side
-    if _side(K) < 0:
-        root = -root
-    return lambda c: F(c._c[0]) + F(c._c[1])*root
+    if _info(F)[1] or B._real_embedding():
+        return F
+    from _sage_ffmat import _complexified
+    return _complexified(F)
+
+
+def apart(A, B):
+    """Whether one of the rings A and B is an embedded number field and the other an inexact
+    field, and the two do not meet."""
+    return any(is_inexact_field(F) and _embedded(C) and meeting_field(C, F) is None for C, F in ((A, B), (B, A)))
+
+
+def image(c, F):
+    """The number of the inexact field F nearest to c, an element of an embedded number field
+    (for a field that rounds down, up or to zero: rounded that way), for an F from meeting_field.
+    Every coefficient that goes from a number field to an inexact field goes through here.
+
+    EXAMPLES::
+
+        sage: from _sage_rpoly import image
+        sage: K.<w> = QuadraticField(2)
+        sage: image(w, RR), image((w - 1)^50, RR), image(10^400*w, RDF)  # sagebrush only
+        (1.41421356237310, 7.26466735693482e-20, +infinity)
+    """
+    try:
+        return F(c) if c else F(0)
+    except OverflowError:
+        if not _info(F)[0]:
+            raise
+        # (RDF and CDF have infinities)
+        return F(_field(False, _info(F)[1], 53)(c))
+
+
+# Up to this many bits of the point's power an exact value costs less than the conversion of the
+# coefficients (value_at).
+_EXACT_VALUE_BITS = 1 << 16
+
+
+def value_at(f, b):
+    """f(b) for a polynomial f over an embedded number field K and an inexact number b (a Python
+    float in RDF, a complex in CDF); None where K and b's field do not meet.
+
+    The number b is a fraction with a power of 2 below, so that f(b) is computed in K (in K + K*I
+    for a complex b) without rounding, and rounded once: no digits are lost where the terms cancel.
+    Where the powers of b are too long for that, and for an infinity or a NaN, each coefficient is
+    rounded, and Horner's rule goes from the leading one to the constant one.
+
+    EXAMPLES::
+
+        sage: from _sage_rpoly import value_at
+        sage: K.<b> = NumberField(polygen(QQ)^3 - 2, embedding=1.26); y = K['y'].gen()
+        sage: f = 10^20*y^2 - 10^20*y + 1
+        sage: f(RR(1)), f(CDF(1)), f(RealField(20)(1)), f(1.0r)
+        (1.00000000000000, 1.0, 1.0000, 1.0)
+        sage: J.<j> = QuadraticField(-1); (J['z'].gen()^2 - j)(CC(1, 1)), (b*y + 1)(CC(0, 2))
+        (1.00000000000000*I, 1.00000000000000 + 2.51984209978975*I)
+    """
+    K = f.base_ring()
+    F = meeting_field(K, _inexact_parent(b))
+    if F is None:
+        return None
+    v = _exact_value(f._c, K, _inexact_parent(b)(b))
+    return PolynomialInexact(PolynomialRing_inexact(F, "t"), [image(c, F) for c in f._c])(b) if v is None else _rounded_sum(*v, F)
+
+
+def _exact_value(cs, K, b):
+    """(u, v) in K with u + v*I the value at the inexact number b of the polynomial with the
+    coefficients cs in K; None where value_at does not compute it so."""
+    x = []
+    for p in (b.real(), b.imag()) if _info(b.parent())[1] else (b,):
+        if p.is_infinity() or p.is_NaN():
+            return None
+        s, m, e = (int(k) for k in _field(False, False, _info(p.parent())[2])(p).sign_mantissa_exponent())
+        k = (m & -m).bit_length() - 1 if m else -e
+        x.append((s * m >> k, e + k))
+    e = min(e for _, e in x)
+    if (len(cs) - 1) * max(max(m.bit_length() + abs(k) for m, k in x), -e) > _EXACT_VALUE_BITS:
+        return None
+    # (b = (x + y*I)/q)
+    q = 1 << max(-e, 0)
+    x, y = [m << k + max(-e, 0) for m, k in x + [(0, 0)]][:2]
+    # (each coordinate by itself: b is a number of QQ or QQ(I))
+    out = [], []
+    for k in range(K._n):
+        a = [_F(c._c[k]) for c in cs]
+        d = 1
+        for c in a:
+            d = d * c.denominator // _gcd(d, c.denominator)
+        r = s = 0
+        w = 1
+        for c in reversed(a):
+            r, s = r * x - s * y + int(c * d) * w, r * y + s * x
+            w *= q
+        w = d * w // q if a else 1
+        out[0].append(_F(r, w))
+        out[1].append(_F(s, w))
+    return tuple(K._element_class(K, c) for c in out)
+
+
+def _rounded_sum(u, v, F):
+    """u + v*I in F, rounded once, for elements u and v of an embedded number field."""
+    if not v:
+        return image(u, F)
+    if u._K._real_embedding():
+        return F(image(u, F).real(), image(v, F).real())
+    # (a complex embedding mixes the parts: Re(u) - Im(v) and Im(u) + Re(v) at a growing precision, until
+    # both ends of the interval of the error are rounded to the same number)
+    d, _, p = _info(F)
+    A, W = _field(d, False, p), p + 64
+    while True:
+        a, b = image(u, _field(False, True, W)), image(v, _field(False, True, W))
+        r = [_nearest_sum(x, y, W, A, u, v) for x, y in ((a.real(), -b.imag()), (a.imag(), b.real()))]
+        if None not in r:
+            return F(*r)
+        W *= 2
+
+
+def _nearest_sum(x, y, W, A, u, v):
+    """x + y in the field A, x and y known to W bits; None if W is too small to tell. The exact sum
+    is a part of u + v*I; one closer to 0 or to the middle of two numbers of A than a number of its
+    degree and size can be is equal to it (the product of the conjugates of a nonzero algebraic
+    integer is at least 1)."""
+    def to(q):
+        try:
+            return A(_sa().QQ(q))
+        except OverflowError:
+            return A("inf" if q > 0 else "-inf")
+    x, y = (_F(_fractions(c)[0]) for c in (x, y))
+    err = (abs(x) + abs(y)) / (1 << W - 1)
+    lo, hi = to(x + y - err), to(x + y + err)
+    if lo == hi:
+        return hi
+    K = u._K
+    n = K._n
+    size = lambda q: max(q.numerator.bit_length() - q.denominator.bit_length() + 1, 0)
+    lcm = lambda qs: _reduce(lambda a, q: a * q.denominator // _gcd(a, q.denominator), qs, 1)
+    f, cs = [_F(c) for c in K._f], [_F(c) for c in (*u._c, *v._c)]
+    # (den*x + den*y is an algebraic integer, its conjugates are below 2^top)
+    den = 2 * lcm(cs) * lcm(f) ** (n - 1)
+    top = den.bit_length() + max(map(size, cs)) + (n - 1) * (max(map(size, f)) + 1) + (4 * n).bit_length()
+    degree = 2 * n if getattr(K, "_cyclotomic_order", None) else 2 * n * (n - 1)
+    m = _F(0) if abs(x + y) <= err else (_fractions(lo)[0] + _fractions(hi)[0]) / 2
+    k = m.denominator.bit_length()
+    if W < (degree - 1) * (top + k + 2) + k + den.bit_length() + size(abs(x) + abs(y)) + 2:
+        return None
+    return to(m)
 
 
 def _foreign_class(B):
@@ -292,24 +417,13 @@ def at_place(x, F):
         return x
     is_poly, B = f
     B = B if is_poly else getattr(x, "_K", B)  # (an element of an order: its field)
-    if not _embedded_beside(B, F):
+    F = meeting_field(B, F)
+    if F is None:
         return x
-    if not (_info(F)[1] or B._real_embedding()):
-        from _sage_ffmat import _complexified
-        F = _complexified(F)
-
-    def image(c):
-        try:
-            return F(c) if c else F(0)
-        except OverflowError:
-            if not _info(F)[0] or not c._is_rational():
-                raise
-            # (RDF and CDF have infinities)
-            return F(_sa().RDF("inf" if c._c[0] > 0 else "-inf"))
     if is_poly:
         P = PolynomialRing_inexact(F, x.variable_name(), x.parent().is_sparse())
-        return PolynomialInexact(P, [image(c) for c in x._c])
-    return image(x)
+        return PolynomialInexact(P, [image(c, F) for c in x._c])
+    return image(x, F)
 
 
 def _algebraic_base(x):
@@ -1034,6 +1148,14 @@ class PolynomialInexact:
         f = _foreign(other)
         return other if f is None or f[0] and other.variable_name() != self._ring._name else at_place(other, self._ring._base)
 
+    def _placed_beside(self, other, rev):
+        """_placed(other) for a fraction: refused for a sparse polynomial over an inexact field and a dense
+        one over a number field, which have no common field of fractions."""
+        o = self._placed(other)
+        if o is not other and isinstance(o, PolynomialInexact) and self._ring._sparse and not o._ring._sparse:
+            _refuse_foreign(self, other, rev, "/")
+        return o
+
     def _operands(self, other, rev, sym="=="):
         """(a, b) in a common ring, a the left operand; None if other is not one of ours."""
         R = self._ring
@@ -1112,7 +1234,9 @@ class PolynomialInexact:
         return self
 
     def __truediv__(self, other):
-        """Division by a number: by its inverse, as Sage.
+        """Division by a number: the product with its inverse, so that every coefficient is
+        multiplied by the same number and p/c is p*(1/c). An element of a number field is inverted
+        there, before it is rounded.
 
         EXAMPLES::
 
@@ -1123,9 +1247,10 @@ class PolynomialInexact:
         r = self._symbolic(other, lambda a, b: a / b, False)
         if r is not None and r is not NotImplemented:
             return r
-        o = self._placed(other)
+        o = self._placed_beside(other, False)
         if o is not other and not isinstance(o, PolynomialInexact):
-            # (by an element of a number field: times its exact inverse, as Sage; the image of a small one can be 0)
+            # (a division by a number is the product with its inverse, here the exact one: the image
+            # of a small number can be 0 and that of a big one infinite where the inverse has a value)
             return self * (1 / other)
         other = o
         if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial" or _algebraic_base(other) is not None:
@@ -1164,7 +1289,7 @@ class PolynomialInexact:
             _refuse_types(other, self)
         if type(other).__name__ == "Polynomial" and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
-        other = self._placed(other)
+        other = self._placed_beside(other, True)
         if _algebraic_base(other) is None:
             _refuse_foreign(self, other, True, "/")
         p = self._operands(other, True, "/")
@@ -1413,8 +1538,7 @@ class PolynomialInexact:
             return r
         f = _foreign(x)
         if f is not None:
-            embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
-            y = at_place(x, self._ring._base) if embed is None else embed(x)
+            y = at_place(x, self._ring._base)
             if y is x:
                 _refuse_foreign_value(self._ring._base, x, f)
             x = y

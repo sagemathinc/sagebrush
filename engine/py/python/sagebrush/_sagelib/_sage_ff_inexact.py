@@ -101,7 +101,7 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
     and b an inexact number of kind k ("py" a Python float or complex, "sage" an
     element of RR, RDF, CC, CDF, RealField(p) or ComplexField(p)): Sage's error, or
     False for ==. For a polynomial over a number field with an embedding, the result
-    by that embedding, as in Sage.
+    in _sage_rpoly.meeting_field: the embedding says which number each coefficient is.
 
     EXAMPLES::
 
@@ -117,18 +117,20 @@ def refuse(a, b, k, B, is_poly, op, rev=False):
         False
     """
     if is_poly and embedded(B) and not (op == "/" and k == "py"):
-        # (Sage refuses a polynomial's division with a Python float or complex)
+        # (a polynomial's division with a Python float or complex is refused below, only because Sage refuses it)
         import _sage_rpoly, operator as o
+        if op == "call":
+            y = _sage_rpoly.value_at(a, b)
+            if y is not None:
+                # (at a Python number a Python one; in CDF at a float when the field is complex)
+                return y if k == "sage" or type(b) is float and _sage_rpoly._info(y.parent())[1] else type(b)(y)
         F = _sage_rpoly._inexact_parent(b)
-        g = _sage_rpoly.at_place(a, F)
+        g = a if op == "call" else _sage_rpoly.at_place(a, F)
         if g is not a:
             if op == "/" and not rev:
-                # (times the inverse in b's own field, as Sage: by RDF(0) an infinity)
+                # (times the inverse in b's own field: a real b stays real beside complex coefficients, and
+                # by RDF(0) they are infinite, not NaN)
                 return g * _sage_rpoly._inverse(F, b)
-            if op == "call":
-                # (at a Python number a Python one, as in Sage; in CDF at a float when the field is complex)
-                y = g(b)
-                return y if k == "sage" or type(b) is float and g._ring._complex else type(b)(y)
             f = {"+": o.add, "-": o.sub, "*": o.mul, "/": o.truediv, "==": o.eq}[op]
             return f(b, g) if rev else f(g, b)
     if op == "==":

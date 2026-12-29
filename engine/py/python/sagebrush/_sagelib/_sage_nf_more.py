@@ -50,6 +50,13 @@ def _value_beside(a, b):
     return F(_algebraic(a))
 
 
+def _zero_remainder(b):
+    """The remainder of the division of the inexact number b by a number: 0 of b's own field for RR and
+    RealField(p), else the integer 0, as in the divmod of two such numbers."""
+    from _sage_rpoly import _info
+    return _sa().ZZ(0) if any(_info(b.parent())[:2]) else b.parent()(0)
+
+
 def _is_complex_number(b):
     import _sage_ffmat
     return type(b) is complex or type(b) is not float and _sage_ffmat._complexified(b.parent()) is b.parent()

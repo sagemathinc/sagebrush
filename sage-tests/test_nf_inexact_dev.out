@@ -23,3 +23,48 @@ A p/RR(2) | TypeError | unsupported operand parent(s) for /: 'Univariate Polynom
 A p*CC(2) | 2.82842712474619*t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 A a*t | TypeError | unsupported operand parent(s) for *: 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
 C1 p*RR(2) | TypeError | unsupported operand parent(s) for *: 'Univariate Polynomial Ring in t over Cyclotomic Field of order 1 and degree 1' and 'Real Field with 53 bits of precision'
+a*D | 7.2646673569e-20*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
+(a*u)(D) | 7.2646673569e-20*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
+D(a*u) | 7.2646673569e-20*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
+(a*u)(t) + t | t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+(a*u)(RR(1)) | 7.26466735693482e-20 | Real Field with 53 bits of precision
+t(a) | 7.26466735693482e-20 | Real Field with 53 bits of precision
+t((w-1)^40) | 4.88621515626563e-16 | Real Field with 53 bits of precision
+t(w) | 1.41421356237310 | Real Field with 53 bits of precision
+c(w) | 1.4142135623730951 | Complex Double Field
+(a*u)(1/t) | 7.26466735693482e-20/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+t(a/u) | 7.26466735693482e-20/t | Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+t(matrix) | [7.26466735693482e-20] | Full MatrixSpace of 1 by 1 dense matrices over Real Field with 53 bits of precision
+(a*u)(matrix) | [7.26466735693482e-20] | Full MatrixSpace of 1 by 1 dense matrices over Real Field with 53 bits of precision
+two variables | 7.26466735693482e-20*x | Multivariate Polynomial Ring in x, y over Real Field with 53 bits of precision
+matrix*vector | (7.26466735693482e-20) | Vector space of dimension 1 over Real Field with 53 bits of precision
+vector*matrix | (7.26466735693482e-20) | Vector space of dimension 1 over Real Field with 53 bits of precision
+B matrix*vector | (5.52169773313283e-30) | Vector space of dimension 1 over Complex Field with 53 bits of precision
+(b-1)^50 at D | 5.5216977331e-30*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision and rounding RNDD
+at sqrt(2) | 2.73432346306477e-16 | Real Field with 53 bits of precision
+at CC(0,1) | 0.000000000000000 | Complex Field with 53 bits of precision
+f(1) up | 1.0000000000 | Real Field with 40 bits of precision and rounding RNDU
+at infinity | -infinity + +infinity*I | Complex Double Field
+-q3 RDF p(c) | -0.5980762113533159 | Real Double Field
+-q3 CDF p(c) | -0.5980762113533159 | Complex Double Field
+random values that are not the nearest number: 0
+100 bits cancel | -2.71510297717741e-31 - 0.629960524947437*I | Complex Field with 53 bits of precision
+nearest | True | bool
+divmod(w, t) | (0, 1.41421356237310) | [Univariate Polynomial Ring in t over Real Field with 53 bits of precision, Univariate Polynomial Ring in t over Real Field with 53 bits of precision]
+w.quo_rem(t) | (0, 1.41421356237310) | [Univariate Polynomial Ring in t over Real Field with 53 bits of precision, Univariate Polynomial Ring in t over Real Field with 53 bits of precision]
+divmod(w, t^2) | (0, 1.41421356237310) | [Univariate Polynomial Ring in t over Real Field with 53 bits of precision, Univariate Polynomial Ring in t over Real Field with 53 bits of precision]
+divmod(j, c) | (0, I) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+divmod(w, s) | (0, 1.41421356237310) | [Univariate Polynomial Ring in s over Real Field with 53 bits of precision, Univariate Polynomial Ring in s over Real Field with 53 bits of precision]
+RR(2).quo_rem(u) | (0, 2.00000000000000) | [Univariate Polynomial Ring in t over Real Field with 53 bits of precision, Univariate Polynomial Ring in t over Real Field with 53 bits of precision]
+RR(2).quo_rem(t) | (0, 2.00000000000000) | [Univariate Polynomial Ring in t over Real Field with 53 bits of precision, Univariate Polynomial Ring in t over Real Field with 53 bits of precision]
+RDF(2).quo_rem(u) | (0, 2.0) | [Univariate Polynomial Ring in t over Real Double Field, Univariate Polynomial Ring in t over Real Double Field]
+CC(2).quo_rem(u) | (0, 2.00000000000000) | [Univariate Polynomial Ring in t over Complex Field with 53 bits of precision, Univariate Polynomial Ring in t over Complex Field with 53 bits of precision]
+CDF(2).quo_rem(u) | (0, 2.0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+R30(2).quo_rem(u) | (0, 2.0000000) | [Univariate Polynomial Ring in t over Real Field with 30 bits of precision, Univariate Polynomial Ring in t over Real Field with 30 bits of precision]
+divmod(RR(2), w) | (1.41421356237309, 0.000000000000000) | [Real Field with 53 bits of precision, Real Field with 53 bits of precision]
+divmod(n, t) | TypeError | unsupported operand parent(s) for divmod: 'Number Field in n with defining polynomial x^2 - 7' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
+A divmod(a, t) | TypeError | unsupported operand parent(s) for divmod: 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
+A u(1/t) | TypeError | no common canonical parent for objects with parents: 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Fraction Field of Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
+u // s | TypeError | unsupported operand parent(s) for //: 'Univariate Polynomial Ring in t over Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?' and 'Univariate Polynomial Ring in s over Real Field with 53 bits of precision'
+float % n[t] | TypeError | unsupported operand parent(s) for %: '<class 'float'>' and 'Univariate Polynomial Ring in t over Number Field in n with defining polynomial x^2 - 7'
+float // n[t] | TypeError | unsupported operand parent(s) for //: '<class 'float'>' and 'Univariate Polynomial Ring in t over Number Field in n with defining polynomial x^2 - 7'

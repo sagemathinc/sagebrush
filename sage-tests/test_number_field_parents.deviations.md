@@ -18,10 +18,10 @@
 | `pow(y, 0, 0)` | 1 | `ZeroDivisionError` |
 | `pow(y, 0, R(3))`, not in this file | 1, but 0 modulo `R(1)` | 0 modulo every nonzero constant |
 | `a^K(3)`, `c^N(2)`, `2^K(3)`, `A4(4)^C8(2)`: an integer of a number field as exponent | `NotImplementedError` | the power, in the field of the base |
+| `(t + h)(RDF(0))`, `(t + h)(CC(0))`, `(RR['s'].gen() + 1)(q)` for a square root `h` of 2 and `q` of 1/2, and the like in the lines `h` to `a` | `-1.414213562373095`, `-1.41421356237309`, `0.292893218813453`: the root is often the neighbor of the nearest number | `-1.4142135623730951`, `-1.41421356237310`, `0.292893218813452`: the nearest number, as `RR(h)` |
 
 Beside this file:
 
-- `RR(h)` and the values of real polynomials at elements of a number field can differ in the last digit from Sage's, which is often the neighbor of the nearest number.
 - `O(2) == K.order(2*a)(2)` is `True`, and the sum of elements of two orders is in the field; in Sage they are unequal and don't add.
 - `lcm` and `gcd` in a maximal order are determined up to a unit; the unit can be another than Sage's.
 - `K.ideal(L)` for a list `L` that contains itself: the zero ideal in Sage, a ValueError here.

@@ -556,6 +556,16 @@ class RealNumber(float):
     def __divmod__(self, o): return _rr_divlike(self, o, "divmod", False)
     def __rdivmod__(self, o): return _rr_divlike(self, o, "divmod", True)
 
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: RR(2).quo_rem(3)
+            (0.666666666666667, 0.000000000000000)
+        """
+        return divmod(self, o)
+
     # RR(2^53) == 2^53 + 1: Sagebrush's own runtime (richCompare in src/runtime/ops.ts) rounds an integer past 2^53 where
     # this is set; under CPython the methods do
     _rounds_integers = True

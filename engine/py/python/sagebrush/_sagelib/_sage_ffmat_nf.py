@@ -269,7 +269,8 @@ def _in_matrix_ring(P, x):
         try:
             return P(x._rational_())
         except TypeError:
-            return P(_sa().SR(x))
+            from _sage_rpoly import image, _embedded
+            return image(x, P) if _embedded(x._K) else P(_sa().SR(x))
     if type(x).__name__ == "NumberFieldElement" and x.parent() is not P and _ring_class(P) == "nf" and _cyclo_meet(P, x.parent()) is None:
         import _sage_nf
         q = _sage_nf._more()._quadratic_parts(x)

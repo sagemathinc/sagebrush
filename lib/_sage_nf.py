@@ -2599,9 +2599,28 @@ class NumberFieldElement(_RationalValue):
         # polynomial read in the generator.
         if _is_tower_element(other) or hasattr(other, "constant_coefficient") and hasattr(other, "monomials"):
             return NotImplemented  # (their __rdivmod__)
+        if type(other).__name__ == "PolynomialInexact" and other.degree() > 0:
+            return NotImplemented  # (rounded coefficients don't convert into the field: over the inexact field, as // and %)
         return self / self._K(other), self._K(0)
 
+    def quo_rem(self, other):
+        """divmod(self, other): in a field the quotient and 0; beside a polynomial with rounded
+        coefficients the division with remainder.
+
+        EXAMPLES::
+
+            sage: K.<w> = QuadraticField(2); w.quo_rem(w + 1), w.quo_rem(2)
+            ((-w + 2, 0), (1/2*w, 0))
+            sage: w.quo_rem(RR['t'].gen())  # sagebrush only (Sage: (1, 0))
+            (0, 1.41421356237310)
+        """
+        return divmod(self, other)
+
     def __rdivmod__(self, other):
+        if _inexact_number(other) and hasattr(other, "parent"):
+            if not self:
+                raise ZeroDivisionError("division by zero in %r" % self._K)
+            return other / self, _more()._zero_remainder(other)
         if not isinstance(other, int) or isinstance(other, bool):
             return NotImplemented
         return self._K(other) / self, self._K(0)

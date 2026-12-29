@@ -1809,12 +1809,6 @@ The coefficients of a polynomial over `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` o
 
 Pinned by `sage-tests/test_inexact_poly_gcd_dev.sage`, `test_inexact_poly_functions_dev.sage` and `test_inexact_poly_operands_dev.sage`; the answers that agree by `sage-tests/test_inexact_poly_gcd.sage`, `test_inexact_poly_functions.sage` and `test_inexact_poly_operands.sage`.
 
-## Number field elements and polynomials beside RR[t], CC[t] and their numbers
-
-A number field with an embedding meets `RR`, `CC`, `RDF`, `CDF`, `RealField(n)` and `ComplexField(n)`, and their polynomials, by that embedding, as in Sage. A coefficient is the number nearest to the exact one (`w*t` is `1.41421356237310*t` for `w = sqrt(2)`; Sage has `...309`), `//` is the quotient of the division with remainder (Sage converts it back to the number field, and `u // t` is `1/2*w*t`), and an exact zero as divisor is a `ZeroDivisionError`.
-
-The list is in `sage-tests/test_nf_inexact_dev.deviations.md`, pinned by `test_nf_inexact_dev.sage`; the answers that agree by `test_nf_inexact_div.sage`, `test_nf_inexact_kinds.sage` and `test_nf_inexact_poly.sage`.
-
 ## Rounding, norms and roots of algebraic numbers
 
 | Input | Sage 10.10 | Sagebrush |

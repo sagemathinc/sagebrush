@@ -389,6 +389,16 @@ class RealDoubleElement(float):
             return NotImplemented
         return self / o, _sa().ZZ(0)
 
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: RDF(2).quo_rem(3)
+            (0.6666666666666666, 0)
+        """
+        return divmod(self, o)
+
     def __rdivmod__(self, o):
         if type(o) in (float, bool):
             raise TypeError("unsupported operand type(s) for %%: '%s' and %s" % (type(o).__name__, self._GSL))
@@ -971,6 +981,16 @@ class ComplexDoubleElement:
     """
 
     __slots__ = ("_z",)
+
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: CDF(2).quo_rem(CDF['t'].gen())  # sagebrush only (Sage: TypeError)
+            (0, 2.0)
+        """
+        return divmod(self, o)
 
     def __format__(self, spec):
         from _sage_real import _complex_format

@@ -29,9 +29,9 @@ for kn, k in K.items():
             if on in '*/' and (kn == 'z1' or kn == 'cc3'): continue  # (test_nf_inexact_dev)
             r(n + "p " + on + " c", lambda: op(p, c))
             if on != '/': r(n + "c " + on + " p", lambda: op(c, p))
-        r(n + "p(c)", lambda: p(c)); r(n + "q(w)", lambda: q(w)); r(n + "p.quo_rem(c)", lambda: p.quo_rem(c)); r(n + "c // p", lambda: c // p)
-        if kn != 'cc3':
-            r(n + "p(q)", lambda: p(q)); r(n + "q(p)", lambda: q(p))
+        if kn != '-q3' or fn not in ('RDF', 'CDF'): r(n + "p(c)", lambda: p(c))  # (test_nf_inexact_dev)
+        r(n + "q(w)", lambda: q(w)); r(n + "p.quo_rem(c)", lambda: p.quo_rem(c)); r(n + "c // p", lambda: c // p)
+        r(n + "p(q)", lambda: p(q)); r(n + "q(p)", lambda: q(p))
 # equality in both orders, hashes, membership, fields without an embedding, other variables, substitution
 K = QuadraticField(3, 'w'); w = K.gen(); S = K['t']; u = S.gen(); R = RR['t']; t = R.gen(); N = NumberField(x^2 - 7, 'n'); n = N.gen(); v = N['t'].gen(); J = QuadraticField(-1, 'j')
 r('hash(R(2))==hash(K(2))', lambda: hash(R(2))==hash(K(2)))

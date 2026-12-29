@@ -1510,13 +1510,14 @@ def _substitution_base(B, P):
         if _is_padic_ring(B) and _is_padic_ring(S) and B.prime() == S.prime():
             return _series_pushout(S, B)
         raise TypeError("incompatible coefficient rings for substitution")
-    from _sage_ffmat import _vector_pushout, _num_kind, _complexified
-    from _sage_rpoly import is_inexact_field
+    from _sage_ffmat import _vector_pushout, _num_kind
+    from _sage_rpoly import is_inexact_field, meeting_field, _embedded
     for C, F in ((B, S), (S, B)):
-        if is_inexact_field(F) and (getattr(C, "_emb", None) and not C._chosen_root()._is_real() or (getattr(C, "_cyclotomic_order", None) or 0) > 2):
-            return _complexified(F)
-        if is_inexact_field(F) and getattr(C, "_emb", None):
-            return F
+        if is_inexact_field(F) and _embedded(C):
+            T = meeting_field(C, F)
+            if T is None:
+                raise TypeError("no common canonical parent for objects with parents: '%s' and '%s'" % (B, P))
+            return T
     if not hasattr(P, "nrows") and _num_kind(S) is not None and _num_kind(B) is not None:
         # The point is the polynomial, the original coefficients are scalars.
         from _sage_rpoly import _meet_scalar, _info
@@ -1579,7 +1580,8 @@ def _common_value(f, v):
     except NotImplementedError:
         return None
     except TypeError:
-        if f.degree() > 0 and not _over_padics(S):
+        from _sage_rpoly import apart
+        if f.degree() > 0 and not _over_padics(S) and not apart(B, base):
             return None  # (Horner's rule says it, or knows the ring)
         raise  # (a constant meets no power of v, and would hide it)
     if matrix:
@@ -1618,6 +1620,10 @@ def _common_value(f, v):
 def _substitution_entries(v, T):
     """Convert a matrix or polynomial using its chosen embedding, if needed."""
     S = v.parent().base_ring()
+    if S is not T:
+        from _sage_rpoly import is_inexact_field, image, _embedded
+        if is_inexact_field(T) and _embedded(S):
+            return [image(c, T) for c in v.list()]
     if S is not T and hasattr(S, "_as_expression"):
         try:
             return [T(S._as_expression(c)) for c in v.list()]

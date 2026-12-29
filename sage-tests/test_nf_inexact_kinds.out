@@ -457,7 +457,6 @@ q3 R40 q(p) | 1.7320508075*t + 2.5000000000 | Univariate Polynomial Ring in t ov
 -q3 RDF q == p | False | bool
 -q3 RDF p == c | False | bool
 -q3 RDF c == p | False | bool
--q3 RDF p(c) | -0.598076211353316 | Real Double Field
 -q3 RDF q(w) | -1.2320508075688772 | Real Double Field
 -q3 RDF p.quo_rem(c) | (-1.1547005383792515*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Real Double Field, Univariate Polynomial Ring in t over Real Double Field]
 -q3 RDF c // p | 0 | Univariate Polynomial Ring in t over Real Double Field
@@ -495,7 +494,6 @@ q3 R40 q(p) | 1.7320508075*t + 2.5000000000 | Univariate Polynomial Ring in t ov
 -q3 CDF q == p | False | bool
 -q3 CDF p == c | False | bool
 -q3 CDF c == p | False | bool
--q3 CDF p(c) | -0.598076211353316 | Complex Double Field
 -q3 CDF q(w) | -1.2320508075688772 | Complex Double Field
 -q3 CDF p.quo_rem(c) | (-1.1547005383792515*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
 -q3 CDF c // p | 0 | Univariate Polynomial Ring in t over Complex Double Field
@@ -1327,6 +1325,8 @@ cc3 RR p(c) | TypeError
 cc3 RR q(w) | TypeError
 cc3 RR p.quo_rem(c) | TypeError
 cc3 RR c // p | TypeError
+cc3 RR p(q) | TypeError
+cc3 RR q(p) | TypeError
 cc3 CC w + q | t + 2.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 cc3 CC q + w | t + 2.23205080756888 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 cc3 CC p + q | 2.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
@@ -1361,6 +1361,8 @@ cc3 CC p(c) | 4.59807621135332 | Complex Field with 53 bits of precision
 cc3 CC q(w) | 2.23205080756888 | Complex Field with 53 bits of precision
 cc3 CC p.quo_rem(c) | (1.15470053837925*t + 1.33333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 53 bits of precision, Univariate Polynomial Ring in t over Complex Field with 53 bits of precision]
 cc3 CC c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC p(q) | 1.73205080756888*t + 2.86602540378444 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+cc3 CC q(p) | 1.73205080756888*t + 2.50000000000000 | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
 cc3 R100 w + q | TypeError
 cc3 R100 q + w | TypeError
 cc3 R100 p + q | TypeError
@@ -1395,6 +1397,8 @@ cc3 R100 p(c) | TypeError
 cc3 R100 q(w) | TypeError
 cc3 R100 p.quo_rem(c) | TypeError
 cc3 R100 c // p | TypeError
+cc3 R100 p(q) | TypeError
+cc3 R100 q(p) | TypeError
 cc3 C100 w + q | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
 cc3 C100 q + w | t + 2.2320508075688772935274463415 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
 cc3 C100 p + q | 2.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
@@ -1429,6 +1433,8 @@ cc3 C100 p(c) | 4.5980762113533159402911695123 | Complex Field with 100 bits of 
 cc3 C100 q(w) | 2.2320508075688772935274463415 | Complex Field with 100 bits of precision
 cc3 C100 p.quo_rem(c) | (1.1547005383792515290182975610*t + 1.3333333333333333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Field with 100 bits of precision, Univariate Polynomial Ring in t over Complex Field with 100 bits of precision]
 cc3 C100 c // p | 0 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 p(q) | 1.7320508075688772935274463415*t + 2.8660254037844386467637231708 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
+cc3 C100 q(p) | 1.7320508075688772935274463415*t + 2.5000000000000000000000000000 | Univariate Polynomial Ring in t over Complex Field with 100 bits of precision
 cc3 RDF w + q | TypeError
 cc3 RDF q + w | TypeError
 cc3 RDF p + q | TypeError
@@ -1462,6 +1468,8 @@ cc3 RDF p(c) | TypeError
 cc3 RDF q(w) | TypeError
 cc3 RDF p.quo_rem(c) | TypeError
 cc3 RDF c // p | TypeError
+cc3 RDF p(q) | TypeError
+cc3 RDF q(p) | TypeError
 cc3 CDF w + q | t + 2.232050807568877 | Univariate Polynomial Ring in t over Complex Double Field
 cc3 CDF q + w | t + 2.232050807568877 | Univariate Polynomial Ring in t over Complex Double Field
 cc3 CDF p + q | 2.732050807568877*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
@@ -1495,6 +1503,8 @@ cc3 CDF p(c) | 4.598076211353316 | Complex Double Field
 cc3 CDF q(w) | 2.232050807568877 | Complex Double Field
 cc3 CDF p.quo_rem(c) | (1.1547005383792515*t + 1.3333333333333333, 0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
 cc3 CDF c // p | 0 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF p(q) | 1.7320508075688772*t + 2.8660254037844384 | Univariate Polynomial Ring in t over Complex Double Field
+cc3 CDF q(p) | 1.7320508075688772*t + 2.5 | Univariate Polynomial Ring in t over Complex Double Field
 hash(R(2))==hash(K(2)) | True | bool
 hash(K(2))==hash(RR(2)) | True | bool
 R(2)in{K(2)} | True | bool

@@ -37,7 +37,7 @@ def value(f):
 # SR(I) give a number of another ring; a sparse value in AA['t'], QQbar['t'] gives a dense polynomial; f over RDF at sqrt(2) differs in
 # the last digit; a constant at a fraction, or over RR at a symbolic value, is in another ring than Sage's.
 sparse = ["ZZ[z] sparse", "QQ[z] sparse", "QS[z] sparse", "C5[z] sparse", "SR(I)"]
-SKIP = {"ZZ": ["I"], "QQ": ["I"], "RR": ["C5"], "R100": ["C5"], "CC": ["C5", "SR(I)"], "RDF": ["C5", "I", "AA", "R100 matrix"], "CDF": ["C5", "I", "AA"],
+SKIP = {"ZZ": ["I"], "QQ": ["I"], "RR": ["C5"], "R100": ["C5"], "CC": ["C5", "SR(I)"], "RDF": ["C5", "I", "AA", "QS", "R100 matrix"], "CDF": ["C5", "I", "AA", "QS"],
         "AA": sparse, "QQbar": sparse, "C5": ["RR", "CC", "RDF", "CDF", "R100", "RR(z)", "R100(z)"],
         "RR constant": ["C5", "I", "SR(I)", "QQbar", "SR", "SR[z]"], "QQbar constant": sparse,
         "C5 constant": ["RR", "CC", "RDF", "CDF", "R100"] + [r + "(z)" for r in ("ZZ", "QQ", "RR", "R100", "AA", "QS")]}

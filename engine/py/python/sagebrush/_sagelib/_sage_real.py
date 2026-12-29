@@ -2401,6 +2401,16 @@ class RealNumberMP:
     def __divmod__(self, o): return self._divlike(o, "divmod", False)
     def __rdivmod__(self, o): return self._divlike(o, "divmod", True)
 
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: RealField(20)(2).quo_rem(3)
+            (0.66667, 0.00000)
+        """
+        return divmod(self, o)
+
     def __neg__(self):
         if self._special:
             # (a NaN's sign bit flips, as MPFR's mpfr_neg: #4628)
@@ -4888,6 +4898,16 @@ class ComplexNumberMP:
     """
 
     __slots__ = ("_C", "_re", "_im")
+
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: ComplexField(20)(2).quo_rem(RR['t'].gen())  # sagebrush only (Sage: TypeError)
+            (0, 2.0000)
+        """
+        return divmod(self, o)
 
     def __format__(self, spec):
         return _complex_format(self, spec)

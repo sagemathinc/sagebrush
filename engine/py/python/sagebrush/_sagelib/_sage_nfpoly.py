@@ -1072,7 +1072,7 @@ class Polynomial_nf:
             b = self._ring._base(b)
         if isinstance(b, Polynomial_nf) and b._ring._sparse != self._ring._sparse:
             b = self._ring._base(b)
-        # (by a real number, exactly: t // RR(1.5) is 2/3*t, over the field, as Sage)
+        # (a real number converts into the field, and the quotient by it needs no rounding: t // RR(1.5) is 2/3*t)
         b = self._coerce(b)
         return NotImplemented if b is None else self.quo_rem(b)[0]
 
@@ -1217,14 +1217,6 @@ class Polynomial_nf:
         if x is None:
             # (Sage: f(None) is f, a constant or not)
             return self
-        if _inexact_number(x) and hasattr(x, "parent"):
-            from _sage_rpoly import _quadratic_embedding
-            embed = _quadratic_embedding(self.base_ring(), x.parent())
-            if embed is not None:
-                r = embed(self.base_ring()(0))
-                for c in reversed(self._c):
-                    r = r*x + embed(c)
-                return r
         from _sage_poly import _common_value
         r = _common_value(self, x)
         if r is not None:

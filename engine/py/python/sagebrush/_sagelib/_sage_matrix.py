@@ -7948,6 +7948,16 @@ class ComplexNumber(_Element, complex):
     """
     _decline_fraction_comparison = True
 
+    def quo_rem(self, o):
+        """divmod(self, o).
+
+        EXAMPLES::
+
+            sage: CC(2).quo_rem(RR['t'].gen())  # sagebrush only (Sage: TypeError)
+            (0, 2.00000000000000)
+        """
+        return divmod(self, o)
+
     def __format__(self, spec):
         # (an empty format spec is str(self), as Python's rule and Sage's: f'{1j}' printed complex's 1j)
         if not spec:
