@@ -1246,6 +1246,8 @@ Ruling: December 22, 2026 (Sagebrush may be better than Sage). Pinned by `test/s
 | `N(integral(1/sqrt(sin(x)), x, 0, 1))` | `2.0348052978696725` | `2.0348053192075...` | $\int_0^1 dx/\sqrt{\sin x} = 2.03480531920757\ldots$; one adaptive rule loses digits at a singular end |
 | `N(integral(1/(1 + (x - 1000)^4)/(1 + log(x)), x, 1, oo))` | `2.2344166484561563e-09` | `0.28091937172...` | The peak at 1000 has area $\pi/\sqrt 2/(1 + \log 1000) \approx 0.281$; one adaptive rule passes over it |
 | `N(integrate(exp(-x^2)*log(x), x, 4, oo))` | `1.9333882383505243e-08` | `1.93338823005500...e-08` | The integral is $1.933388230055007\ldots \cdot 10^{-8}$; one adaptive rule on the half line stops after 8 digits |
+| `integrate(exp(-x^2)*log(x), x, 9, 11).n()`; from 4 to 5 | `-4.44089209850063e-16`; `1.93316631591500e-8` | `8.07801862686910e-37`; `1.93316636034285e-8` | The integrals are $8.07801862686909\ldots \cdot 10^{-37}$ and $1.93316636034284596\ldots \cdot 10^{-8}$; the two values of the antiderivative cancel |
+| `integrate(sin(sin(x)), x, 0, 2).n(100)`; `RealField(100)` of the integral | `1.247056058244003`; `1.2470560582440028962736278118` | `NotImplementedError` | The integral is $1.247056058244002924883\ldots$. An unevaluated integral is computed in doubles, so 100 bits can't be had: the second answer shows 13 digits that aren't the integral's |
 
 In one more case both answers are right: over `GF(9, 'a')` with modulus $x^2 + 1$, `multiplicative_generator()` is
 `2*a + 2` in Sage and `a + 1` in Sagebrush. Each has order 8, and a generator isn't unique.
