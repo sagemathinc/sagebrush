@@ -113,8 +113,17 @@ await rig("agents-project-drag", async (K) => {
   await choose();
   const was = await listed();
   await K.press('#threads .thost[data-key="browser"] .tnew-host'); await sleep(500);
-  const shown = await P.ev(`(() => { let e = document.querySelector("#threads .thread.on").parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key ?? ""; })()`);
+  const SHOWN = `(() => { let e = document.querySelector("#threads .thread.on")?.parentElement; while (e && !e.matches(".thost")) e = e.previousElementSibling; return e?.dataset.key ?? ""; })()`, shown = await P.ev(SHOWN);
   ok(was === `project:${C}` && shown === "browser", "PD-own-new: + under In this browser: the new chat is in no project, though the empty one before it was", [was, shown]);
+
+  // (…and by the address of a new chat, from an empty one in a project: this browser's own, and a computer's)
+  await choose(); await sleep(600);
+  const newly = async () => { await P.navigate(`${K.origin}/agents/?new&speed=20&n=${Math.random()}`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2 && !!document.querySelector("#threads .thread.on")`, 20_000); await sleep(500); return P.ev(SHOWN); };
+  const was1 = await P.ev(SHOWN), own1 = await newly();
+  await K.press(`${K.sec(C)} .tnew-host`); await P.until(`!!document.querySelector("dialog.new-where[open]")`); await K.item("On lite");
+  await seen(`${SHOWN} === "project:${C}"`); await sleep(600);
+  const was2 = await P.ev(SHOWN), own2 = await newly();
+  ok(was1 === `project:${C}` && own1 === "browser" && was2 === was1 && own2 === "browser", "PD-own-address: ?new: a chat in no project, whichever empty one was shown", [was1, own1, was2, own2]);
 
   // ---- a long list
   for (let i = 0; i < 40; i++) K.chat(H1, `Chat ${i}`);
