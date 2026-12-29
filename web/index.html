@@ -5553,7 +5553,7 @@ async function uploadHere(list, folder) {
   wsBrowser?.refresh();
   const n = (k, one) => `${k} ${one}${k === 1 ? "" : "s"}`;
   announce([r.made.length && n(r.made.length, "document") + " made", r.kept.length && n(r.kept.length, "file") + " added"].filter(Boolean).join(", ") || "Nothing added");
-  const refused = r.refused.length ? `Not added: ${r.refused.join("; ")}` : "";
+  const refused = [r.refused.length ? `Not added: ${r.refused.join("; ")}` : "", ...(r.noted.length ? [`${r.noted.join("; ")}.`] : [])].filter(Boolean).join(". ");
   if (refused) statusEl.textContent = refused;
   // (a document opened, or a file offered, only for an upload of that one file: several files are
   // kept and listed, nothing opened, the refusals said)

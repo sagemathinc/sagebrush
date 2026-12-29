@@ -1413,14 +1413,14 @@ async function uploadToWorkspace(w: Workspace, files: File[], mode: string, fold
   });
   const n = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
   const said = [r.made.length ? n(r.made.length, "document") + " made" : "", r.kept.length ? n(r.kept.length, "file") + " added" : ""].filter(Boolean).join(", ") || "Nothing added";
-  const refused = r.refused.length ? `; not added: ${r.refused.join("; ")}` : "";
+  const refused = r.refused.length ? `; not added: ${r.refused.join("; ")}` : "", noted = r.noted.length ? `. ${r.noted.join("; ")}.` : "";
   // (a document opened, or a file offered, only for an upload of that one file; what was said carried
   // to the page it opens; a board brought in waits for the person to run its code: the correctness review's CORR-4B3-1)
   const single = files.length === 1;
   if (single && r.made.length === 1 && !r.kept.length) {
     const e = r.made[0];
     if (e.kind === "board") pauseBoard(e.ref!);
-    carryNotice(refused ? said + refused : "");
+    carryNotice(refused || noted ? said + refused + noted : "");
     openEntry(e, "here");
   } else if (single && r.kept.length === 1 && !r.made.length) {
     // (a Jupytext MyST .md is a notebook by its first 4 KiB: web/notebook/myst.js)
@@ -1430,7 +1430,7 @@ async function uploadToWorkspace(w: Workspace, files: File[], mode: string, fold
       if (err) return `${said}${refused}. **"${name}" couldn't be opened as a ${as}:** ${err}`;
     }
   }
-  return said + refused;
+  return said + refused + noted;
 }
 // (a data file opened as a document: its converted copy, made beside it, opened; the original stays; why not, if not)
 async function openAsHere(w: Workspace, e: Entry, as: DocKind, mode: string): Promise<string | null> {
