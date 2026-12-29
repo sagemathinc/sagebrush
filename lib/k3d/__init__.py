@@ -205,6 +205,15 @@ class Points(Drawable):
         self.positions = _transform(_f32(positions, 3), model_matrix)
         self.colors = None if colors is None or len(colors) == 0 else np.asarray(colors).astype(np.uint32).reshape((-1,))
         self.color, self.point_size, self.shader, self.opacity = color, float(point_size), shader, float(opacity)
+        if point_sizes is None:
+            self.point_sizes = None
+        else:
+            ps = _f32(point_sizes)
+            if ps.size == 1:
+                ps = np.full(self.positions.shape[0], ps[0], dtype=np.float32)
+            if ps.size != self.positions.shape[0]:
+                raise ValueError("k3d.points: point_sizes must have one value per point")
+            self.point_sizes = ps
         self.attribute = None if attribute is None or len(attribute) == 0 else _f32(attribute)
         self.color_map, self.color_range = color_map, color_range
 
@@ -214,6 +223,8 @@ class Points(Drawable):
     def _scene(self):
         o = {"type": "points2", "positions": _b(self.positions), "color": _hex(self.color), "size": self.point_size,
              "shader": self.shader, "opacity": self.opacity}
+        if self.point_sizes is not None:
+            o["sizes"] = _b(self.point_sizes)
         if self.attribute is not None:
             o["attribute"] = _b(self.attribute)
             o["color_map"] = _cmap(self.color_map or matplotlib_color_maps.Viridis)
@@ -489,6 +500,7 @@ class Plot:
         self.camera_auto_fit, self.grid_auto_fit, self.grid_visible = camera_auto_fit, grid_auto_fit, grid_visible
         self.grid, self.axes, self.name = list(grid), list(axes), name
         self.menu_visibility, self.camera_fov, self.lighting = menu_visibility, camera_fov, lighting
+        self.label_color = 0x444444
         self.camera = []
         self.colorbar_object_id = -1
         _unsupported("k3d.plot", kw)
@@ -536,7 +548,7 @@ class Plot:
         def lift(o):
             out = {}
             for k, v in o.items():
-                if k in ("positions", "indices", "attribute", "colors", "segments", "data"):
+                if k in ("positions", "indices", "attribute", "colors", "segments", "data", "sizes"):
                     blobs.append(v)
                     out[k] = "@@BLOB%d@@" % (len(blobs) - 1)
                 else:
@@ -546,7 +558,9 @@ class Plot:
                  "frame": bool(self.grid_visible), "labels": [str(a) for a in self.axes],
                  "azimuth": -60, "elevation": 25, "description": self.description(),
                  "colorbar": {"color_map": cb["color_map"], "range": cb["color_range"]} if cb else None,
-                 "camera_fov": float(self.camera_fov), "fill": fill}
+                 "camera_fov": float(self.camera_fov), "fill": fill,
+                 "background": None if self.background_color == -1 else _hex(self.background_color),
+                 "ink": _hex(self.label_color), "lighting": float(self.lighting)}
         text = _json.dumps(scene, separators=(",", ":"))
         parts = text.split('"@@BLOB')
         out = [parts[0]]

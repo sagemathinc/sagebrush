@@ -411,7 +411,7 @@ def _label3(p):
 
 GRAPHICS3D_OPTIONS = {"frame", "axes", "aspect_ratio", "figsize", "axes_labels", "title",
                       "azimuth", "elevation", "viewer", "zoom", "frame_aspect_ratio", "online",
-                      "xmin", "xmax", "ymin", "ymax", "zmin", "zmax"}
+                      "xmin", "xmax", "ymin", "ymax", "zmin", "zmax", "projection"}
 
 
 def _split(options):
@@ -645,6 +645,10 @@ class Graphics3d:
                      "opacity": float(p.options.get("opacity", 1))}
                 if p.options.get("flat"):
                     o["flat"] = True
+                if p.options.get("lit") is False:
+                    o["lit"] = False
+                if p.options.get("offset"):
+                    o["offset"] = True
                 if col:
                     o["colors"] = col
                 objs.append(o)
@@ -653,10 +657,12 @@ class Graphics3d:
                 if pos is None:
                     pos = _segments_py(p.pts, _r)
                 objs.append({"type": "lines", "pos": pos, "color": _hex(p.color()),
-                             "width": float(p.options.get("thickness", 1.5))})
+                             "width": float(p.options.get("thickness", 1.5)),
+                             "opacity": float(p.options.get("opacity", 1))})
             elif isinstance(p, Points3):
                 objs.append({"type": "points", "pos": _significant([v for q in p.pts for v in q], 5, _r),
-                             "color": _hex(p.color()), "size": float(p.options.get("size", 6))})
+                             "color": _hex(p.color()), "size": float(p.options.get("size", 6)),
+                             "opacity": float(p.options.get("opacity", 1))})
             elif isinstance(p, Text3):
                 objs.append({"type": "text", "pos": [_r(v) for v in p.pos], "text": p.string,
                              "color": _hex(p.color()) if p.options.get("color") else None})
@@ -666,6 +672,8 @@ class Graphics3d:
                 "frame": bool(o.get("frame", True)), "axes": bool(o.get("axes", False)),
                 "labels": [str(s) for s in labels], "title": o.get("title"),
                 "azimuth": float(o.get("azimuth", -60)), "elevation": float(o.get("elevation", 25)),
+                "zoom": float(o.get("zoom", 1)),
+                "projection": o.get("projection", "perspective"),
                 "description": self.description()}
 
     def description(self):
@@ -1207,6 +1215,7 @@ def _render_svg(g, edges=None):
     top = 28 if title else 0
     m = 46
     k = min((W - 2 * m) / ((max(xs) - min(xs)) or 1), (H - top - 2 * m) / ((max(ys) - min(ys)) or 1))
+    k *= float(o.get("zoom", 1))
     cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
 
     def proj(d):
@@ -1258,8 +1267,10 @@ def _render_svg(g, edges=None):
                 continue
             col = _hex(p.color())
             th = _fmt(float(p.options.get("thickness", 1.5)) * 1.2)
+            op = float(p.options.get("opacity", 1))
             # (each point projected and written once, when a segment first needs it: its depth and "x y")
-            end = '" stroke="%s" stroke-width="%s" stroke-linecap="round"/>' % (col, th)
+            end = '" stroke="%s" stroke-width="%s" stroke-linecap="round"%s/>' % (
+                col, th, ' stroke-opacity="%s"' % _fmt(op) if op < 1 else "")
             if type(p.pts) not in (list, tuple):
                 # (a sequence of its own kind: its iteration and slicing, as the segments of the scene take them)
                 for a_, b_ in zip(p.pts, p.pts[1:]):
@@ -1283,9 +1294,11 @@ def _render_svg(g, edges=None):
         elif isinstance(p, Points3):
             col = _hex(p.color())
             r = _fmt(math.sqrt(float(p.options.get("size", 6))) * 1.2)
+            op = float(p.options.get("opacity", 1))
             for q in p.pts:
                 pq = proj(disp(q))
-                items.append((pq[2] + 1e-5, '<circle cx="%s" cy="%s" r="%s" fill="%s"/>' % (_f1(pq[0]), _f1(pq[1]), r, col)))
+                items.append((pq[2] + 1e-5, '<circle cx="%s" cy="%s" r="%s" fill="%s"%s/>' % (
+                    _f1(pq[0]), _f1(pq[1]), r, col, ' fill-opacity="%s"' % _fmt(op) if op < 1 else "")))
         elif isinstance(p, Text3):
             pq = proj(disp(p.pos))
             fill = ' fill="%s"' % _hex(p.color()) if p.options.get("color") else ""
@@ -1517,6 +1530,10 @@ def _surface(verts, faces, p, gopts, what="surface", zcolor=None):
         colors = [_cmap_rgb((z - a) / (b - a) if (z is not None and b > a) else 0.5, name) for z in vals]
     o = {"color": color, "opacity": p.pop("opacity", p.pop("alpha", 1)), "what": what,
          "legend_label": p.pop("legend_label", None)}
+    if p.pop("lit", True) is False:
+        o["lit"] = False
+    if p.pop("offset", False):
+        o["offset"] = True
     mesh = p.pop("mesh", False)
     mesh_color = p.pop("mesh_color", "black")
     if mesh:
@@ -1827,7 +1844,8 @@ def point3d(v, size=5, **options):
     if pts and not isinstance(pts[0], (list, tuple)):
         pts = [pts]
     pts = [q for q in (_finite3(q) for q in pts) if q is not None]
-    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "size": float(size) * 1.5}
+    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "size": float(size) * 1.5,
+         "opacity": float(p.pop("opacity", p.pop("alpha", 1)))}
     return Graphics3d([Points3(pts, **o)], **gopts)
 
 
@@ -1841,7 +1859,8 @@ def line3d(points, thickness=1, **options):
     """
     gopts, p = _split(options)
     pts = [_finite3(q) for q in points]
-    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "thickness": float(thickness) * 1.5}
+    o = {"color": p.pop("color", p.pop("rgbcolor", "blue")), "thickness": float(thickness) * 1.5,
+         "opacity": float(p.pop("opacity", p.pop("alpha", 1)))}
     return Graphics3d([Lines(pts, **o)], **gopts)
 
 
@@ -1988,6 +2007,10 @@ def _solid(V, radius, center, options, what):
     color = p.pop("color", p.pop("rgbcolor", "blue"))
     o = {"color": color, "opacity": float(p.pop("opacity", p.pop("alpha", 1))), "what": what, "flat": True,
          "legend_label": p.pop("legend_label", None)}
+    if p.pop("lit", True) is False:
+        o["lit"] = False
+    if p.pop("offset", False):
+        o["offset"] = True
     return Graphics3d([Mesh(verts, _hull_faces(V), None, **o)], **gopts)
 
 

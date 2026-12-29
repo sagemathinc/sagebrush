@@ -36,18 +36,18 @@
 
   // The main program: lit triangles (smooth, or flat from screen-space
   // derivatives), unlit lines, and points (discs, or shaded as spheres).
-  const VS = "attribute vec3 p;attribute vec3 n;attribute vec3 c;uniform mat4 M;uniform mat4 P;uniform float ps;uniform float psScale;" +
+  const VS = "attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute float s;uniform mat4 M;uniform mat4 P;uniform float ps;uniform float psScale;" +
     "varying vec3 vn;varying vec3 vc;varying vec3 vp;" +
     "void main(){vec4 q=M*vec4(p,1.0);vp=q.xyz;vn=(M*vec4(n,0.0)).xyz;vc=c;gl_Position=P*q;" +
-    "gl_PointSize=psScale>0.0?max(1.0,ps*psScale/max(-q.z,0.01)):ps;}";
-  const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;" +
+    "gl_PointSize=psScale>0.0?max(1.0,ps*s*psScale/max(-q.z,0.01)):ps*s;}";
+  const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;uniform float light;" +
     "void main(){vec3 col=vc;" +
     "if(pt>0.5){vec2 d=gl_PointCoord-0.5;float r2=dot(d,d);if(r2>0.25)discard;" +
     "if(pt>1.5){float z=sqrt(max(0.25-r2,0.0))*2.0;col=vc*(0.35+0.65*z)+vec3(0.25*pow(z,24.0));}}" +
     "if(lit>0.5){vec3 N=normalize(vn);\n#if FLATOK\nif(flatN>0.5)N=normalize(cross(dFdx(vp),dFdy(vp)));\n#endif\n" +
     "vec3 V=normalize(-vp);if(dot(N,V)<0.0)N=-N;" +
     "vec3 L=normalize(vec3(-0.4,0.6,1.0));float d=abs(dot(N,L));vec3 H=normalize(L+V);float s=pow(max(dot(N,H),0.0),48.0);" +
-    "col=vc*(0.3+0.62*d)+vec3(0.16*s)+0.06*(vec3(1.0)-vc);}gl_FragColor=vec4(col,alpha);}";
+    "col=vc*(0.3+0.62*d*light)+vec3(0.16*s*light)+0.06*(vec3(1.0)-vc);}gl_FragColor=vec4(col,alpha);}";
 
   // Volume rendering (WebGL2): the box's back faces start rays from the
   // eye; front-to-back compositing of the color map and opacity function.
@@ -179,16 +179,16 @@
         tris.push({ pos, nor, col, alpha: o.opacity ?? 1, lit: o.lit === false ? 0 : 1, offset: !!o.offset });
       } else if (o.type === "lines") {
         const c = hex(o.color);
-        if ((o.width ?? 1) >= 1.4) tris.push(tubes(o.pos, D, () => c, 0.0035 * o.width));
+        if ((o.width ?? 1) >= 1.4) tris.push(tubes(o.pos, D, () => c, 0.0035 * o.width, o.opacity ?? 1));
         else {
           const pos = [], col = [];
           for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
-          lines.push({ pos, col });
+          lines.push({ pos, col, alpha: o.opacity ?? 1 });
         }
       } else if (o.type === "points") {
         const pos = [], col = [], c = hex(o.color);
         for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
-        points.push({ pos, col, size: Math.max(2, Math.sqrt(o.size || 6) * 2.4) });
+        points.push({ pos, col, size: Math.max(2, Math.sqrt(o.size || 6) * 2.4), alpha: o.opacity ?? 1 });
       } else if (o.type === "text") texts.push({ at: D(o.pos, 0), text: o.text, color: o.color });
       // ---- version 2 (k3d): binary arrays
       else if (o.type === "mesh2") {
@@ -208,7 +208,8 @@
         meshes.push({ pos, idx, col, nor, alpha: o.opacity ?? 1, side: o.side || "front", flat: !!o.flat_shading, wire: !!o.wireframe });
       } else if (o.type === "points2") {
         const pos = toDisplay(arr(o, "positions", f32)), n = pos.length / 3;
-        points.push({ pos, col: vertexColors(o, n), worldSize: (o.size || 1) * sc[0], shader: o.shader, alpha: o.opacity ?? 1 });
+        points.push({ pos, col: vertexColors(o, n), worldSize: (o.size || 1) * sc[0], shader: o.shader, alpha: o.opacity ?? 1,
+          sizes: o.sizes ? arr(o, "sizes", f32) : null });
       } else if (o.type === "line2") {
         const pos = toDisplay(arr(o, "positions", f32)), seg = arr(o, "segments", u32), n = pos.length / 3;
         const col = vertexColors(o, n);
@@ -226,7 +227,7 @@
             lp.set(pos.subarray(3 * i, 3 * i + 3), 3 * k);
             lc.set(col.subarray(3 * i, 3 * i + 3), 3 * k);
           }
-          lines.push({ pos: lp, col: lc });
+          lines.push({ pos: lp, col: lc, alpha: o.opacity ?? 1 });
         }
       } else if (o.type === "marching_cubes") {
         // (the scene's budget, what its other objects left: a wireframe's
@@ -483,6 +484,7 @@
   // The bounds count what the view would draw, after expansion (a thick
   // line's tubes, a wireframe's edges, an isosurface's triangles), not
   // only what the scene holds.
+  const ZMIN = 0.3, ZMAX = 40; // the view's zoom range
   const LIMITS = {
     objects: 20000, // scene objects
     // every array build makes is charged before it is made, in vertices (a
@@ -608,7 +610,9 @@
     }
     within(scene.azimuth, -1e6, 1e6, "azimuth");
     within(scene.elevation, -1e6, 1e6, "elevation");
-    within(scene.camera_fov, 0, 180, "camera_fov");
+    within(scene.camera_fov, 1, 179, "camera_fov");
+    within(scene.zoom, ZMIN, ZMAX, "zoom");
+    within(scene.lighting, 0, 100, "lighting");
     oneOf(scene.projection, ["orthographic", "perspective"], "projection");
     optColor(scene.background, "background");
     optColor(scene.ink, "ink");
@@ -727,6 +731,12 @@
         within(o.size, 0, 1e6, "point size");
         optStr(o.shader, 32, "shader");
         colors2(o, n);
+        if (given(o.sizes)) {
+          const s = bin(o, "sizes", Float32Array);
+          if (s.length !== n) no("has sizes of the wrong length");
+          finiteArray(s, "sizes");
+          for (const v of s) if (!(v >= 0 && v <= 1e6)) no("has a malformed point size");
+        }
         spend(n, false);
       } else if (o.type === "line2") {
         const n = positions(bin(o, "positions", Float32Array), "line");
@@ -838,10 +848,11 @@
     };
     const draws = [];
     for (const t of geo.tris) draws.push({ mode: gl.TRIANGLES, n: t.pos.length / 3, p: buf(t.pos), nn: buf(t.nor), c: buf(t.col), lit: t.lit ?? 1, alpha: t.alpha, offset: t.offset });
-    for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: 1 });
+    for (const l of geo.lines) draws.push({ mode: gl.LINES, n: l.pos.length / 3, p: buf(l.pos), nn: null, c: buf(l.col), lit: 0, alpha: l.alpha ?? 1 });
     for (const q of geo.points) {
       draws.push({ mode: gl.POINTS, n: q.pos.length / 3, p: buf(q.pos), nn: null, c: buf(q.col), lit: 0, alpha: q.alpha ?? 1,
-        size: q.size, world: q.worldSize, pt: q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
+        size: q.size, world: q.worldSize, sizes: q.sizes ? buf(q.sizes) : null,
+        pt: q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
     }
     for (const m of geo.meshes) {
       let idx = m.idx;
@@ -1042,14 +1053,14 @@
     // The camera looks at the target t from the direction (az, el) at the
     // distance 5.2 / zoom; z is up.  Orbiting turns about t, looking (fly
     // mode) turns about the eye, and moving shifts both.
-    const view0 = { az: scene.azimuth ?? -60, el: scene.elevation ?? 25, zoom: 1, t: [0, 0, 0] };
+    const view0 = { az: scene.azimuth ?? -60, el: scene.elevation ?? 25, zoom: scene.zoom ?? 1, t: [0, 0, 0] };
     let view = { ...view0 }, W = 0, H = 0;
     const ink = () => {
       if (inkColor) return hex(inkColor);
       const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(getComputedStyle(container).color || "");
       return m ? [m[1] / 255, m[2] / 255, m[3] / 255] : [0, 0, 0];
     };
-    const fov = (30 * Math.PI) / 180, ZMIN = 0.3, ZMAX = 40;
+    const fov = ((scene.camera_fov ?? 30) * Math.PI) / 180;
     const dirOf = (az, el) => {
       const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
       return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
@@ -1082,7 +1093,7 @@
           e = Math.max(e, Math.abs(q[0] / q[3]), Math.abs(q[1] / q[3]));
         }
         if (!(e > 0)) return;
-        view.zoom = Math.min(12, Math.max(ZMIN, view.zoom * 0.84 / e));
+        view.zoom = Math.min(ZMAX, Math.max(ZMIN, view.zoom * 0.84 / e));
       }
       view0.zoom = view.zoom;
     }
@@ -1125,6 +1136,7 @@
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.M, false, new Float32Array(M));
       gl.uniformMatrix4fv(prog.P, false, new Float32Array(P));
+      gl.uniform1f(prog.light, scene.lighting === undefined ? 1 : scene.lighting / 1.5);
       // (pixels per display unit at distance 1: P[5] is 1/tan(fov/2) for the perspective, 1/halfH for the orthographic;
       //  times M's scale, 1 for the page's view, the plot's size in a headset)
       const pixPerUnit = (height / 2) * P[5] * Math.hypot(M[0], M[1], M[2]);
@@ -1137,6 +1149,8 @@
         gl.bindBuffer(gl.ARRAY_BUFFER, d.c);
         gl.vertexAttribPointer(prog.ac, 3, gl.FLOAT, false, 0, 0);
         gl.enableVertexAttribArray(prog.ac);
+        if (d.sizes) { gl.bindBuffer(gl.ARRAY_BUFFER, d.sizes); gl.vertexAttribPointer(prog.as, 1, gl.FLOAT, false, 0, 0); gl.enableVertexAttribArray(prog.as); }
+        else { gl.disableVertexAttribArray(prog.as); gl.vertexAttrib1f(prog.as, 1); }
         gl.uniform1f(prog.lit, d.lit);
         gl.uniform1f(prog.alpha, d.alpha);
         gl.uniform1f(prog.pt, d.mode === gl.POINTS ? d.pt || 1 : 0);
@@ -1177,6 +1191,18 @@
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         run({ mode: gl.LINES, n: framePos.length / 3, p: frameBuf, nn: null, c: frameCol, lit: 0, alpha: 0.45 });
+      }
+      if (scene.axes) {
+        // the coordinate axes through the origin (clamped into the box)
+        const o = [0, 1, 2].map((i) => toD(i, Math.min(Math.max(0, scene.lo[i]), scene.hi[i])));
+        const ax = [];
+        for (let i = 0; i < 3; i++) {
+          const p0 = o.slice(), p1 = o.slice();
+          p0[i] = toD(i, scene.lo[i]); p1[i] = toD(i, scene.hi[i]);
+          ax.push(...p0, ...p1);
+        }
+        const axBuf = buf(ax), axCol = buf(new Array(ax.length).fill(0.5));
+        run({ mode: gl.LINES, n: ax.length / 3, p: axBuf, nn: null, c: axCol, lit: 0, alpha: 1 });
       }
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -1649,7 +1675,9 @@
     if (!p) return null;
     const u = (n) => gl.getUniformLocation(p, n);
     return { p, ap: gl.getAttribLocation(p, "p"), an: gl.getAttribLocation(p, "n"), ac: gl.getAttribLocation(p, "c"),
-      M: u("M"), P: u("P"), ps: u("ps"), psScale: u("psScale"), lit: u("lit"), alpha: u("alpha"), pt: u("pt"), flatN: u("flatN") };
+      as: gl.getAttribLocation(p, "s"),
+      M: u("M"), P: u("P"), ps: u("ps"), psScale: u("psScale"), lit: u("lit"), alpha: u("alpha"), pt: u("pt"), flatN: u("flatN"),
+      light: u("light") };
   }
 
   function volumeProgram(gl) {
