@@ -106,7 +106,7 @@ export function providerFailure(who: string, status: number, body: any, tries: n
   const raw = (typeof raw0 === "string" ? raw0 : JSON.stringify(raw0)).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   const msg = String(e.message ?? body?.message ?? "").replace(/\s+/g, " ").trim();
   const what = raw || msg || `HTTP ${status}`;
-  const code = Number(e.code) || status;
+  const code = status === 401 ? 401 : Number(e.code) || status;
   const hint = code === 401 ? "" : code === 429 || /rate.?limit/i.test(`${msg} ${raw}`) ? " The provider is rate-limiting: wait a minute, or pick another model." : code >= 500 || /overloaded|provider returned error/i.test(`${msg} ${raw}`) ? " The provider is overloaded: Retry, or try another model." : "";
   return `${who}'s provider${prov ? ` (${prov})` : ""} failed: ${what.length > 300 ? what.slice(0, 299) + "…" : what}. HTTP ${code}. Tried ${tries} time${tries === 1 ? "" : "s"} over ${Math.max(1, Math.round(ms / 1000))} s.${hint}`;
 }
