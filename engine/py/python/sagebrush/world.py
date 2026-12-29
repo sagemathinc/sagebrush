@@ -208,6 +208,15 @@ def _region(c):
     raise TypeError("a solid is given by conditions such as x**2 + y**2 + z**2 <= 1, not %s" % type(c).__name__)
 
 
+class _Named(float):
+    """A number the viewer knows by a name, and changes by itself."""
+
+    def __new__(cls, v, name):
+        self = float.__new__(cls, v)
+        self.name = name
+        return self
+
+
 def _all(parts):
     f = parts[0]
     for p in parts[1:]:
@@ -230,6 +239,9 @@ def dist(p):
     q = _p3._finite3(q)
     if q is None:
         raise ValueError("dist() takes a point: two or three finite numbers")
+    names = getattr(p, "names", ())
+    if names:  # (a point in somebody's hand, sagebrush.hands)
+        q = [_Named(v, n) for v, n in zip(q, names)]
     return Formula("dist", *q)
 
 
@@ -286,7 +298,7 @@ def _tokens(f):
     if f.op == "num":
         return [f.args[0]]
     if f.op == "dist":
-        return [*f.args, "dist"]
+        return [*("$" + v.name if isinstance(v, _Named) else v for v in f.args), "dist"]
     out = []
     for a in f.args:
         out += _tokens(a)
@@ -297,7 +309,7 @@ def _checked(f):
     t = _tokens(f)
     depth = top = 0
     for w in t:
-        depth += 1 if not isinstance(w, str) or w in ("x", "y", "z") else {"dist": -2}.get(w, -1 if w in ("+", "-", "*", "/", "min", "max") else 0)
+        depth += 1 if not isinstance(w, str) or w in ("x", "y", "z") or w[0] == "$" else {"dist": -2}.get(w, -1 if w in ("+", "-", "*", "/", "min", "max") else 0)
         top = max(top, depth)
     if len(t) > _TOKENS or builtins.sum(not isinstance(w, str) for w in t) > _NUMBERS or top > _STACK:
         raise ValueError("this formula is too long to be drawn at each pixel; implicit_plot3d draws it as a mesh")
@@ -428,6 +440,11 @@ def _clear(f, boxes, work):
     return True
 
 
+def _held():
+    """Whether a hand holds a handle now: another picture comes at once, so this one may be rough."""
+    return getattr(sys.modules.get("_interact"), "_held", (False,))[0]
+
+
 def _shell(r, R):
     """The boxes around [-r, r]^3 out to R."""
     a, w = (-R, R), (-r, r)
@@ -457,15 +474,15 @@ def _extent(f, given):
         box = ((-R, R),) * 3
         size = 2 * R
         while True:  # (again in the box found while that is much smaller: a small solid far away)
-            sides = [_side(f, box, k, size / 96) for k in range(3)]
+            sides = [_side(f, box, k, size / (12 if _held() else 96)) for k in range(3)]
             if None in sides:
                 raise ValueError("no point satisfies these conditions")
             box, last, size = tuple(sides), size, max(v - u for u, v in sides)
             if size > last / 4:
                 break
-        out = []
+        out, moving = [], any(isinstance(t, str) and t[0] == "$" for t in _tokens(f))  # (room for what a hand does with it)
         for (u, v), g in zip(sides, given):
-            pad = 0.01 * max(v - u, R / 50)
+            pad = (0.15 if moving else 0.01) * max(v - u, R / 50)
             out.append(g or (u - pad, v + pad))
         return tuple(out)
     return tuple(given)
@@ -540,7 +557,7 @@ class Solid(_p3._Prim):
 
     def _picture(self):
         """A mesh of it, for the still picture."""
-        n, F = 26, self.f
+        n, F = 9 if _held() else 26, self.f
         rng = [(a - (b - a) / (2 * n), b + (b - a) / (2 * n)) for a, b in self.box]
 
         def f(*p):
@@ -566,7 +583,8 @@ class Sheet(_p3._Prim):
         return tuple(self.at[i] + s * self.u[i] + t * self.v[i] for i in range(3))
 
     def points(self):
-        return [self._place(s, t) for s in (-1, 1) for t in (-1, 1)]
+        e = self.options.get("_seen", 1)
+        return [self._place(s, t) for s in (-e, e) for t in (-e, e)]
 
     def _map(self, T):
         m = _affine(T)
@@ -668,6 +686,7 @@ def solid(*conditions, **options):
     if not all(given):
         # (without its own axes a solid stands in front of the page as an object does)
         g.setdefault("frame", False)
+    g.setdefault("aspect_ratio", 1)  # (a ball is round, however flat what's drawn is)
     return _p3.Graphics3d([Solid(f, _extent(f, given), **o)], **g)
 
 
@@ -694,11 +713,11 @@ def sheet(condition, z=0, size=None, levels=(0,), grid=True, **options):
     levels = [float(v) for v in levels]
     if not 1 <= len(levels) <= _LEVELS or not all(map(math.isfinite, levels)):
         raise ValueError("levels must be 1 to %d finite numbers" % _LEVELS)
-    z = float(z)
+    z, seen = float(z), 1
     if size is None:
         try:
             b = _extent(Formula("max", f, _call("abs", Z - z) - 1e-3), [None] * 3)
-            size = 1.35 * max(abs(v) for r in b[:2] for v in r)
+            size, seen = 1.35 * max(abs(v) for r in b[:2] for v in r), 0.75  # (beyond it only the grid, fading: no room for that)
         except ValueError:
             size = 2.0
     size = float(size)
@@ -708,15 +727,21 @@ def sheet(condition, z=0, size=None, levels=(0,), grid=True, **options):
     step = next(step * k for k in (0.1, 0.2, 0.25, 0.5, 1) if size / (step * k) <= 10)
     p = {"color": "#d98a1f", "inside": "#5b6cff", "net": "#7c8cff", **p}
     g.setdefault("frame", False)
+    g.setdefault("aspect_ratio", 1)
     return _p3.Graphics3d([Sheet(f, (0.0, 0.0, z), (size, 0.0, 0.0), (0.0, size, 0.0), levels=levels,
-                                 grid=min(1.0, step / size) if grid else 0, **p)], **g)
+                                 grid=min(1.0, step / size) if grid else 0, _seen=seen, **p)], **g)
 
 
 # ------------------------------------------------------------------ the names
 
 X, Y, Z = Formula("x"), Formula("y"), Formula("z")
 
-__all__ = ["solid", "sheet", "dist", "x", "y", "z"]
+try:
+    from .hands import handle, interval, plane  # noqa: F401
+except ImportError:
+    from sagebrush.hands import handle, interval, plane  # noqa: F401
+
+__all__ = ["solid", "sheet", "dist", "x", "y", "z", "handle", "plane", "interval"]
 if "sage_all" in sys.modules:
     # (in Sage its own symbols, so that x stays what it was)
     x, y, z = map(sys.modules["sage_all"].SR.var, "xyz")
