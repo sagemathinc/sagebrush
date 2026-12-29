@@ -147,7 +147,7 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   let kept = null; script = (b) => { kept = JSON.parse(readFileSync(join(home, "state", "chats", c6, "agent", "openmodel-session.json"), "utf8")); return JSON.stringify(b.messages.slice(1)).length > 20_000 ? { status: 400, error: { message: "context length exceeded" } } : null; };
   bs = await turn(c6, `NEW ${"n".repeat(9000)}`); was = texts(bs.at(-1)).join("|"); script = () => null;
   ok(events(c6).at(-1).outcome === "completed" && /SHORT/.test(was) && /NEW n/.test(was) && !/OLD/.test(was), "a switch to one that refuses the length: the oldest messages are left out, and it answers", [bs.length, was.length]);
-  ok(/a\/own/.test(kept.model) && kept.messages.length === 4 && /^OLD/.test(kept.messages[0].content), "what it took over is its session before it answers: a turn that's cut off loses none of it", [kept.model, kept.messages.length]);
+  ok(/a\/own/.test(kept.model) && kept.messages.length === 5 && kept.its?.at === 4 && /^OLD/.test(kept.messages[0].content) && /NEW n/.test(kept.messages[4].content), "what it took over is its session before it answers, with the message: a turn that's cut off loses none of it", [kept.model, kept.messages.length, kept.its]);
   [b] = await turn(chat(add("a/plain")));
   ok(!("reasoning" in b) && b.temperature === 0, "a model that can't think isn't asked to");
   const whole = JSON.stringify(b.messages[0]).length; [b] = await turn(chat(add("a/tiny")));
@@ -265,6 +265,11 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   W = startHost(at); await until(() => evs().filter((e) => e.type === "turn_started").length === 4, 5000); await Bun.sleep(200); const still = seen.length - n; await W.stop(); answer(); await Bun.sleep(200);
   W = startHost(at); await until(() => !W.chats.busy(), 12_000); b = await turn("CHARLIE");
   ok(its?.at === 4 && still === 0 && said(b).includes(LONG) && once(b, "ALPHA", "a short one", "DELTA", "CHARLIE"), "…also of a message that an update had cut off, given again after a switch: once", [its, still, said(b).map((x) => x.slice(-40))]);
+  // (a conversation longer than a session keeps, and an update that cuts off its next message before the model did anything)
+  id = W.chats.create("open", "t").id; W.chats.set(id, { model: own }); for (const x of ["ONE", "TWO", "THREE"]) await turn(`${x} ${"word ".repeat(12_500)}`);
+  free = undefined; script = () => new Promise((r) => (free = () => r(null))); send(`ECHO ${"word ".repeat(12_000)}`); await until(() => !!free, 4000); W.chats.paused = "restarting"; W.chats.interruptAll(); await until(() => ends() === 4, 4000); free(); script = () => null; await Bun.sleep(200); await W.stop();
+  W = startHost(at); await until(() => ends() === 5, 12_000); b = await turn("FOXTROT");
+  ok(once(b, "THREE", "ECHO", "FOXTROT") && !said(b).join().includes("ONE "), "…and in a conversation so long that its oldest messages go: once too", said(b).map((x) => [x.length, x.slice(-40)]));
   await W.stop();
 }
 {

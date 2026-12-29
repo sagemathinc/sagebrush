@@ -30,7 +30,9 @@ const { ModelStore } = await import("../src/agents/openmodel/models.ts");
 
 // ================= a model that's asked, and a host with one conversation
 let reply = null; // (words of the request, its response)
+let holds = null; // (the catalogue's answer waits for this)
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 0, async fetch(req) {
+  if (req.method === "GET") { await holds; return new Response("{}"); }
   const b = await req.json().catch(() => null);
   if (!b?.messages) return new Response("{}");
   const text = b.messages.map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join(""))).join("\n");
@@ -41,8 +43,10 @@ const words = (t) => sse({ content: t }), call = () => sse({ tool_calls: [{ inde
 const never = () => new Promise(() => {});
 
 const store = join(home, "models"); fs.mkdirSync(store);
-const models = new ModelStore(store, { openRouterBase: `http://127.0.0.1:${server.port}/api/v1`, keyInfo: async () => null });
+const newModels = () => new ModelStore(store, { openRouterBase: `http://127.0.0.1:${server.port}/api/v1`, keyInfo: async () => null });
+let models = newModels();
 const model = models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
+const another = models.add({ provider: "openrouter", model: "mistralai/mistral-5-flash", name: "B", key: KEY }).id;
 const spec = { name: "ls", args: { path: { type: "string" } }, required: ["path"], doc: "ls" };
 const NONE = { cwd: home, bin: "/nonexistent", mcp: () => "{}", system: "" };
 const openAt = (dir) => { const C = new Chats({ dir, log: (x) => /not opened|not read/.test(x) && console.log(x), claude: NONE, codex: NONE, open: { models, strict: () => true, hostName: "h", standing: "", tools: () => ({ specs: [spec], tools: { call: async () => ({ text: "a.txt" }) } }) } }); return C; };
@@ -74,6 +78,14 @@ const refused = () => new Response('{"error":{"message":"No"}}', { status: 400 }
 FIRST["refused"] = { refuses: true, asked: { 1: ["A", "B"] }, joined: ["C"], every: 5 };
 FIRST["refused, from outside"] = { refuses: true, outside: ["A"], asked: { 1: ["A"] }, joined: ["B"], every: 5 };
 FIRST["refused, from both"] = { refuses: true, outside: ["A", "B"], asked: { 1: ["A"] }, joined: ["B", "C"], every: 5 };
+// (a conversation of another model's before: the first request of this one takes it over. `holds`: what the catalogue says
+// of the model is still waited for as `then` comes)
+const update = (C) => { C.paused = "restarting"; C.interruptAll(); };
+for (const name of ["crash", "update", "update, unanswered", "stop", "answered", "fails", "queue, update", "clear"]) FIRST[`switch, ${name}`] = { ...FIRST[name], switched: true };
+FIRST["switch, update in the wait"] = { switched: true, holds: true, then: update };
+FIRST["switch, stop in the wait"] = { switched: true, holds: true, then: (C, chat) => C.interrupt(chat), stops: true };
+FIRST["switch, corrected in the wait"] = { switched: true, holds: true, then: (C, chat, send) => { send("A"); send("B"); } };
+FIRST["switch, corrected in the wait, update"] = { switched: true, holds: true, then: (C, chat, send) => { send("A"); send("B"); update(C); } };
 /** …and on the next host, up to the second kill. */
 const SECOND = {
   hangs: {},
@@ -81,11 +93,12 @@ const SECOND = {
   corrected: { asked: { 1: ["D"] } },
   "update again": { then: (C) => { C.paused = "restarting"; C.interruptAll(); } },
   cleared: { then: (C, chat) => C.clear(chat, true), stops: true },
+  "another model": { model, otherwise: () => words("Done.") },
   "stopped then": { then: (C, chat) => C.interrupt(chat), stops: true },
 };
 let outside = []; // (the letters of the scenario that another host's agent sent)
 const msgOf = (id) => ({ ...(outside.includes(id) ? { id: `ap-${id}`, from: "docs@studio" } : { id }), text: `Say-${id}` });
-const LETTERS = ["first", "A", "B", "C", "D"];
+const LETTERS = ["zero", "first", "A", "B", "C", "D"];
 
 /** Runs a host in `dir`, copying its folder after each write: the states a kill leaves. */
 async function run(dir, how, from, begin) {
@@ -110,7 +123,9 @@ async function run(dir, how, from, begin) {
   };
   const seen = []; let joined = !how.joined;
   wrote = note;
+  let go = () => {}; if (how.holds) { models = newModels(); holds = new Promise((r) => (go = r)); }
   C = openAt(dir);
+  if (how.model) C.set(chat, { model: how.model });
   C.resume();
   if (begin) send("first");
   // (till it's done, or its request hangs: not before the last request that something is to come of, however long the host takes)
@@ -120,18 +135,20 @@ async function run(dir, how, from, begin) {
     if (n < needs || !joined) { if (Date.now() > end) throw new Error(`what was to come hasn't: the model was asked ${seen}`); continue; }
     if (was === states.length + n && i > 6) break; was = states.length + n;
   }
-  if (how.then) { if (how.stops) stopped = true; how.then(C, chat); await idle(C); }
+  if (how.then) { if (how.stops) stopped = true; how.then(C, chat, send); if (how.stops || C.paused) await idle(C); }
   wrote = null;
   C.stopAll();
+  holds = null; go();
   await wait(1);
   return { states, seen, accepted, stopped };
 }
 let count = 0;
 
-/** What the model has once the host is up again, and the person says one more thing; what's wrong with that. */
-async function after(state) {
+/** What the model has once the host is up again, and the person says one more thing; what's wrong with that. `line`: how often
+ *  it's told that another model gave the answers. */
+async function after(state, line = null) {
   const dir = join(home, `s${count++}`); fs.cpSync(state.dir, dir, { recursive: true });
-  const asked = []; reply = async (its) => { asked.push(its.map((x) => x.slice(4))); return words("Done."); };
+  const asked = []; let told = 0; reply = async (its, text) => { asked.push(its.map((x) => x.slice(4))); told = text.split("[Another model gave the answers above").length - 1; return words("Done."); };
   const said = fs.readdirSync(join(dir, state.chat), { recursive: true }).filter((f) => f.endsWith(".jsonl") && !f.includes("openmodel")).sort().map((f) => fs.readFileSync(join(dir, state.chat, f), "utf8")).join("");
   const over = ['"chat.stop"', '"chat.cleared"'].some((x) => said.lastIndexOf(x) > said.lastIndexOf('"chat.message"'));
   const C = openAt(dir); C.resume(); await idle(C);
@@ -141,6 +158,7 @@ async function after(state) {
   for (const l of asked) if (new Set(l).size !== l.length) wrong ||= `twice: ${l}`;
   if (had.join() !== [...LETTERS, "N"].filter((x) => had.includes(x)).join()) wrong ||= `out of order: ${had}`;
   if (missing.length && !state.stopped) wrong ||= `lost: ${missing}`;
+  if (!said.includes('"chat.cleared"') && !(line || /^0$/).test(String(told))) wrong ||= `told ${told} times of the other model's answers`;
   // (what isn't there can be sent again; what is there, not)
   // (cleared since: what ran before that isn't)
   if (!wrong && !said.includes('"chat.cleared"')) for (const id of state.accepted) {
@@ -162,13 +180,15 @@ for (const [name, how] of Object.entries(FIRST)) {
   const C = openAt(dir), chat = C.create("open", "it").id; C.set(chat, { model });
   outside = how.outside ?? [];
   if (how.waited) { C.paused = "restarting"; for (const id of how.waited) if (C.send(chat, msgOf(id)) !== "queued") throw new Error("it didn't wait"); }
+  const before = how.waited ?? (how.switched ? ["zero"] : []);
+  if (how.switched) { reply = async () => words("Zero."); C.send(chat, msgOf("zero")); await idle(C); C.set(chat, { model: another }); }
   C.stopAll();
-  const { states, accepted } = await run(dir, how, { chat, accepted: how.waited ?? [], stopped: false }, !how.waited);
+  const { states, accepted } = await run(dir, how, { chat, accepted: before, stopped: false }, !how.waited);
   const fails = [];
   for (const [i, s] of states.entries()) {
     if (w1 && +w1 !== i) continue;
     firsts++;
-    const r = await after(s); if (r.wrong) fails.push(`${i} (${s.path}): ${r.wrong}`);
+    const r = await after(s, how.switched && /^1$/); if (r.wrong) fails.push(`${i} (${s.path}): ${r.wrong}`);
     if (one && w1 && !second) show(s, r);
     if (!s.accepted.size || process.env.ONCE) continue;
     let j = 0;
@@ -178,7 +198,7 @@ for (const [name, how] of Object.entries(FIRST)) {
       for (const [k, s2] of two.states.entries()) {
         if (second ? +w2 !== k || n2 !== second : (i * 31 + k + j++) % Math.min(every, how.every ?? every) && !(how.every && n2 === "answers" && k < 6)) continue;
         seconds++;
-        const r2 = await after(s2); if (second) show(s2, r2); if (r2.wrong) fails.push(`${i} (${s.path}), ${n2} ${k} (${s2.path}): ${r2.wrong}`);
+        const r2 = await after(s2, how.switched && (h2.model ? /^[01]$/ : /^1$/)); if (second) show(s2, r2); if (r2.wrong) fails.push(`${i} (${s.path}), ${n2} ${k} (${s2.path}): ${r2.wrong}`);
         fs.rmSync(s2.dir, { recursive: true, force: true });
       }
       fs.rmSync(d2, { recursive: true, force: true });
