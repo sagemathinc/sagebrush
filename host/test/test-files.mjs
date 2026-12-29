@@ -555,6 +555,133 @@ ok(!leaked && swaps > 0, "a search racing swaps of its folder with a link to the
   const c3 = await areason(() => R.trash(join(rd3, "work")));
   hook = () => {};
   ok(c3 === "conflict" && text(join(rd3, "work")) === "replacement" && existsSync(join(rd3, "kept", "w")) && !R.trashList().some((x) => x.path === join(rd3, "work")), "a folder replaced by a file while it's counted for the Trash: a conflict, the file untouched, nothing trashed", c3);
+  // (a checked move: the folder is the one named, empty folders and links included)
+  for (const action of ["add", "edit", "delete", "empty", "occupied", "during"]) {
+    const d = join(rd3, "compare-" + action), f = join(d, "one");
+    mkdirSync(d); writeFileSync(f, "first");
+    const sum = (await import("node:crypto")).createHash("sha256").update(JSON.stringify([["one", 5, R.stat(f).etag]])).digest("hex");
+    let during = false;
+    hook = (step) => {
+      if (step === "trash:counted") {
+        if (action === "delete") unlinkSync(f);
+        if (action === "edit") writeFileSync(f, "latest");
+        if (action === "empty") mkdirSync(join(d, "empty"));
+        if (action === "add" || action === "occupied") writeFileSync(join(d, "two"), "new");
+      }
+      if (step === "trash:checking") {
+        if (action === "occupied") writeFileSync(d, "newcomer");
+        if (action === "during") {
+          const id = readdirSync(R.trashDir).find(n => n.endsWith("-compare-during"));
+          writeFileSync(join(R.trashDir, id, "one"), "latest"); during = true;
+        }
+      }
+    };
+    const error = await R.trash(d, { files: 1, sum }).then(() => null, e => e);
+    hook = () => {};
+    const kept = R.trashList().find(x => x.path === d);
+    const restored = existsSync(d) && (action === "delete" ? !existsSync(f) : action === "empty" ? existsSync(join(d, "empty")) :
+      action === "add" ? text(join(d, "two")) === "new" : action === "occupied" ? text(d) === "newcomer" : text(f) === "latest");
+    ok(error?.reason === "conflict" && restored && (action !== "during" || during) &&
+      (action === "occupied" ? kept && error.message.includes(kept.id) && text(join(R.trashDir, kept.id, "two")) === "new" : !kept),
+      "a checked move keeps both versions after " + action, error?.message);
+  }
+  // (a host that ends during a check, and the next one on that disk)
+  const { VerbTable } = await import("../src/verbs.ts"), { registerFsVerbs } = await import("../src/verbs/fs.ts");
+  const blank = { files: 0, sum: (await import("node:crypto")).createHash("sha256").update("[]").digest("hex") };
+  const wire = (place, log) => {
+    const verbs = new VerbTable();
+    registerFsVerbs(verbs, { place, placeName: () => "test", log });
+    return verbs;
+  };
+  {
+    const path = join(rd3, "active-move");
+    mkdirSync(path);
+    let second;
+    hook = step => {
+      if (step !== "trash:checking") return;
+      const id = readdirSync(R.trashDir).find(n => n.endsWith("-active-move"));
+      const script = `import { Place } from ${JSON.stringify(new URL("../src/files/place.ts", import.meta.url).pathname)};
+        const P = new Place({home:${JSON.stringify(home)},dir:${JSON.stringify(dir)}});
+        P.recoverTrash(console.log);
+        if (P.trashList().some(x => x.id === ${JSON.stringify(id)})) process.exit(2);
+        try { P.restore(${JSON.stringify(id)}); } catch (e) { if (e.reason === "conflict") process.exit(0); }
+        process.exit(3);`;
+      second = spawnSync(process.execPath, ["-e", script], { encoding:"utf8" });
+    };
+    const moved = await R.trash(path, blank).catch(e => e);
+    hook = () => {};
+    ok(second?.status === 0 && !existsSync(path) && R.trashList().some(x => x.path === path && x.id === moved.id),
+      "one host checks a folder and the other leaves it to that host", [second?.status, second?.stdout, second?.stderr, moved.message]);
+  }
+  {
+    const path = join(rd3, "record");
+    mkdirSync(path);
+    hook = step => { if (step === "trash:sync") throw Object.assign(new Error("disk error"), {code:"EIO"}); };
+    const error = await areason(() => R.trash(path, blank));
+    hook = () => {};
+    ok(error && existsSync(path) && !readdirSync(join(dir,"trash",".meta")).some(n => n.endsWith("-record.json") || n.endsWith("-record.checking")),
+      "a move needs a record on disk", error);
+  }
+  for (const state of ["free", "busy", "parent changed"]) {
+    const parent = join(rd3, "interrupted-" + state), path = join(parent, "book");
+    mkdirSync(parent);
+    mkdirSync(path); writeFileSync(join(path, "latest"), "kept");
+    const script = `import { Place } from ${JSON.stringify(new URL("../src/files/place.ts", import.meta.url).pathname)};
+      const P = new Place({home:${JSON.stringify(home)},dir:${JSON.stringify(dir)},race: step => { if (step === "trash:checking") process.exit(37); }});
+      await P.trash(${JSON.stringify(path)}, ${JSON.stringify(blank)});`;
+    const ran = spawnSync(process.execPath, ["-e", script], { encoding:"utf8" });
+    if (state === "busy") writeFileSync(path, "another");
+    if (state === "parent changed") { renameSync(parent, parent + "-old"); mkdirSync(parent); }
+    const report = [], back = new Place({home, dir});
+    wire(back, m => report.push(m));
+    const kept = back.trashList().find(x => x.path === path);
+    const named = kept && text(join(back.trashDir, kept.id, "latest")) === "kept" && report.some(m => m.includes(kept.id));
+    ok(ran.status === 37 && (state === "free" ? text(join(path, "latest")) === "kept" && !kept :
+      named && (state === "busy" ? text(path) === "another" : !existsSync(path))),
+      "host stopped in the check, then restarted with the name " + state, [ran.status, ran.stderr, report]);
+  }
+  {
+    const path = join(rd3, "lost-page"), ac = new AbortController();
+    mkdirSync(path);
+    const verbs = wire(R);
+    hook = step => { if (step === "trash:checking") ac.abort(); };
+    const lost = await verbs.call("fs.trash", {path, expect: blank}, {peer:{kind:"browser",id:"test"}, signal:ac.signal});
+    hook = () => {};
+    ok(ac.signal.aborted && lost.error?.data?.reason === "conflict" && existsSync(path) && !R.trashList().some(x => x.path === path),
+      "the page goes away during the check: even a matching folder is put back", lost);
+  }
+  {
+    const path = join(rd3, "folder-link"), target = join(rd3, "link-target");
+    mkdirSync(target); symlinkSync("link-target", path);
+    hook = step => { if (step === "trash:counted") writeFileSync(join(target,"later"), "late"); };
+    const result = await R.trash(path, blank).catch(e => e.message);
+    hook = () => {};
+    ok(result.kind === "link" && readlinkSync(join(R.trashDir,result.id)) === "link-target" && text(join(target,"later")) === "late",
+      "a link to a folder: only the link goes, its folder and a late file stay", result);
+  }
+  // (…and one whose host ends while the link has its private name: at the next start it's back, or in the Trash)
+  for (const [state, native] of [["free", true], ["busy", true], ["free", false]]) {
+    const parent = join(rd3, `link-${state}-${native}`), path = join(parent, "book"), target = join(parent, "shelf");
+    mkdirSync(target, { recursive: true }); writeFileSync(join(target, "page"), "kept"); symlinkSync("shelf", path);
+    const script = `import { Place } from ${JSON.stringify(new URL("../src/files/place.ts", import.meta.url).pathname)};
+      import { withoutRenameNoReplace } from ${JSON.stringify(new URL("../src/files/noreplace.ts", import.meta.url).pathname)};
+      withoutRenameNoReplace(${!native});
+      const P = new Place({home:${JSON.stringify(home)},dir:${JSON.stringify(dir)},race: step => { if (step === "move:captured") process.exit(37); }});
+      await P.trash(${JSON.stringify(path)}, ${JSON.stringify(blank)});`;
+    const ran = spawnSync(process.execPath, ["-e", script], { encoding:"utf8" }), between = readdirSync(parent);
+    if (state === "busy") writeFileSync(path, "another");
+    const report = [], next = new Place({home, dir});
+    wire(next, m => report.push(m));
+    const kept = next.trashList().find(x => x.path === path), names = readdirSync(parent).sort();
+    ok(ran.status === 37 && between.some(n => n.endsWith(".moving")) && names.join() === "book,shelf" && text(join(target, "page")) === "kept" && report.length === 1 &&
+      (state === "free" ? readlinkSync(path) === "shelf" && !kept : text(path) === "another" && kept?.kind === "link" && readlinkSync(join(next.trashDir, kept.id)) === "shelf"),
+      `a link to a folder, its host stopped partway, the name ${state} at the next start${native ? "" : " (no one-step rename)"}: ${state === "free" ? "back at its name" : "in the Trash"}`, [ran.status, ran.stderr, between, names, report]);
+  }
+  // (a folder somebody else makes between the look and the making is theirs)
+  hook = step => { if (step === "mkdir:looked") mkdirSync(join(rd3, "both")); };
+  const both = R.mkdir(join(rd3, "both"));
+  hook = () => {};
+  ok(both.existed === true && R.mkdir(join(rd3, "mine-alone/in")).existed === false, "a folder made says whether it was there, also one made at that moment", both);
   // (c3b) a move told what it must move (the identity checked): something else at the name is a conflict, nothing moved
   writeFileSync(join(rd3, "id-a"), "a"); writeFileSync(join(rd3, "id-b"), "b");
   const idB = lstatSync(join(rd3, "id-b"));
