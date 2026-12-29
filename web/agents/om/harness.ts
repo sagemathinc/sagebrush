@@ -19,6 +19,28 @@ export interface Backend {
 /** The most of a tool's answer the model reads (characters): the rest is cut, said so. A tool that pages (read) fits
  *  what matters (its revision, where to read on) under it. */
 export const RESULT_MAX = 6000;
+/** …and for a model whose context is `window` tokens: more of it for one that has the room, never less than RESULT_MAX
+ *  (nor for a window that isn't known). Each answer is sent again with every later step, so it's kept to a small share. */
+export const resultMax = (window?: number) => Math.round(Math.min(20_000, Math.max(RESULT_MAX, (window || 0) / 6)));
+/** `t` in at most `max` characters: whole if it fits, else its beginning and its end (an error is said last), `left`
+ *  between them. Each is cut at a line's end where one is near, and never inside a character. */
+export function ends(t: string, max: number, left = (n: number) => `[… ${n} characters left out here …]`): string {
+  if (t.length <= max) return t;
+  const half = Math.max(0, Math.floor((max - left(t.length).length - 2) / 2));
+  let a = half, b = t.length - half;
+  const nl = t.lastIndexOf("\n", a - 1), nr = t.indexOf("\n", b);
+  if (nl > a - 200 && nl > 0) a = nl; else if (/[\uD800-\uDBFF]/.test(t.charAt(a - 1))) a--;
+  if (nr >= 0 && nr < b + 200 && nr < t.length - 1) b = nr + 1; else if (/[\uDC00-\uDFFF]/.test(t.charAt(b))) b++;
+  return `${t.slice(0, a)}\n${left(b - a)}\n${t.slice(b)}`;
+}
+/** A run's time limit, as the model gave it in seconds: in ms; none given: Infinity, as only Stop ends a run; null: not
+ *  a limit. (One longer than a timer can wait is none.) */
+export function msOf(seconds: unknown): number | null {
+  if (seconds === undefined || seconds === null || seconds === "") return Infinity;
+  const ms = Number(seconds) * 1000;
+  return !(ms > 0) ? null : ms > 2 ** 31 - 1 ? Infinity : ms;
+}
+export const BAD_SECONDS = "seconds is a number above 0 (or leave it out: there's no time limit)";
 /** A tool's answer: its text (what the model reads) and its pictures (PNG or JPEG data URLs: given to an agent that sees
  *  them (file-tools.ts `sees`), otherwise not the model's);
  *  `saved`: the addresses of the files a run kept (run_python), from the page itself, never read out of the text. */

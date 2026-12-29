@@ -19,15 +19,15 @@
 import type { RawModel } from "./model-rank";
 import { headOf, tailOf } from "./fit";
 import { capsOf, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
-import { errText, type Msg, type Step } from "./harness";
-import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
+import { BAD_SECONDS, ends, errText, msOf, resultMax, type Msg, type Step } from "./harness";
+import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, sessionMax, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
 import { blindNote, changedNote, idsIn, idsOf, idsHeld, leftLine, leftNote, picturesIn, picturesNamed, readsWith, RECENT, recalled, unblinded, withoutPictures, type Earlier, type MessageReader, type Pic, type ReadFile } from "./pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
 import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE } from "../../workspace/message-link";
-import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, withEyes, type PyFolder } from "./py-tools";
+import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, KEPT_OUTPUT, languageOf, LANGUAGES, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, withEyes, type PyFolder } from "./py-tools";
 import { MY_FILES_AT } from "../../workspace/cloud-at";
 import { PyCloud } from "./py-cloud";
 import { PAGE_READ_MAX } from "./read-format";
@@ -187,7 +187,7 @@ export const OM_SYSTEM_FILES = `You are an agent in Sagebrush, inside the person
 
 ${FILES_INSTRUCTION}
 
-run_python runs Python in this browser, in your working folder (the identity line names it): what it saves there is kept, and the person can open it (give its address to open). search finds Sagebrush's functions by what they do: use it before guessing a function's name. Set a subject for each turn with turn_meta, and priority high when it needs the person. ${FIND_RULE}
+run_python runs Python, Sage, Magma, MATLAB or R code in this browser, in your working folder (the identity line names it): what it saves there is kept, and the person can open it (give its address to open). search finds Sagebrush's functions by what they do: use it before guessing a function's name. Set a subject for each turn with turn_meta, and priority high when it needs the person. ${FIND_RULE}
 
 ${CONTEXT_RULE}
 
@@ -259,10 +259,10 @@ const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkE
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
 const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
-const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#") && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
+const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !/^(#|%|\/\/)/.test(x) && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
 export function toolRow(tool: string, args: Record<string, unknown> | undefined): { name: string; summary: string } {
   const p = typeof args?.path === "string" ? args.path.slice(0, 300) : "";
-  if (tool === "run_python") return { name: TOOL_WORDS[tool], summary: codeLine(args?.code) };
+  if (tool === "run_python") { const l = languageOf(args?.language); return { name: l && l !== "python" ? `Ran ${LANGUAGES[l]}` : TOOL_WORDS[tool], summary: codeLine(args?.code) }; }
   if (tool === "search") return { name: TOOL_WORDS[tool], summary: String(args?.query ?? "").slice(0, 120) };
   if (tool === "find_message") return { name: TOOL_WORDS[tool], summary: [args?.words, args?.at, args?.link].filter((x) => typeof x === "string").join(" · ").slice(0, 120) };
   if (tool === "turn_meta") return { name: TOOL_WORDS[tool], summary: [typeof args?.subject === "string" ? args.subject : "", typeof args?.priority === "string" ? `(${args.priority})` : ""].filter(Boolean).join(" ").slice(0, 120) };
@@ -708,6 +708,7 @@ export function openModels(d: OMDeps) {
       // (a file the agent opens goes to this turn's chat, whichever chat is shown when the call answers; who its changes
       //  are by, in the files' history (S6): this chat's model as the person configured it, in this browser, for the
       //  signed-in person; never anything the model says)
+      const window = local ? undefined : m.context ?? m.caps?.window, most = resultMax(window);
       const files: FileToolsDeps | null = d.files && m.tools !== false ? {
         ...d.files, ...d.places?.(chat), seen: seenOf(`${chat}\u0000${modelKey(m)}`),
         author: () => authorFor(m, d.files?.person?.() ?? null),
@@ -715,6 +716,7 @@ export function openModels(d: OMDeps) {
         ...(d.files.open ? { open: (loc, e, shown) => d.files!.open!(loc, e, shown, chat) } : {}),
         // (notebook_check's code cells: run on a copy, in this browser's Python)
         runCells: d.files.runCells ?? runCells,
+        resultMax: most,
         get sees() { return eyes(); }, seesPlots: true,
       } : null;
       const ft = files ? fileTools(files) : null;
@@ -730,7 +732,8 @@ export function openModels(d: OMDeps) {
           const out: Awaited<ReturnType<PyFolder["files"]>> = [];
           let total = 0, given = 0;
           const walk = async (dir: string, depth: number) => {
-            const es = await orStop(loc.list(dir)).catch(() => []);
+            // (long outputs kept from earlier runs last: they never take the room of a file the person or a run made)
+            const es = [...await orStop(loc.list(dir)).catch(() => [])].sort((a, b) => Number(KEPT_OUTPUT.test(a.path)) - Number(KEPT_OUTPUT.test(b.path)));
             for (const e of es) {
               // (stopped: no other file is asked for)
               if (ac.signal.aborted) return;
@@ -756,7 +759,12 @@ export function openModels(d: OMDeps) {
       // (every tool's answer without a key in it, before the model reads it)
       const call = async (name: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolOut> => {
         if (!ft) return { text: `no tool ${name}`, isError: true };
-        if (name === "run_python") return runPython(pyFolder, String(args.code ?? ""), signal);
+        if (name === "run_python") {
+          const mode = languageOf(args.language), ms = msOf(args.seconds);
+          if (!mode) return { text: `language is one of ${Object.keys(LANGUAGES).join(", ")}`, isError: true };
+          if (ms === null) return { text: BAD_SECONDS, isError: true };
+          return runPython(pyFolder, String(args.code ?? ""), signal, ms, undefined, { mode, max: most });
+        }
         if (name === "search") return search(args.query);
         if (name === "find_message") return findMessage(d.thread(chat), args);
         if (name === "turn_meta") {
@@ -790,7 +798,7 @@ export function openModels(d: OMDeps) {
       const run = async (msg: string, session: AgentMessage[] | undefined, pictures: Pic[] = []) => {
         runs++;
         const r = await runAgentPi(spec, tools, msg, {
-          pictures,
+          pictures, resultMax: most,
           maxSteps: stepCap(m), maxTokens: roomOf(m), temperature: temperatureOf(m), signal: ac.signal,
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
@@ -816,7 +824,9 @@ export function openModels(d: OMDeps) {
             if (rid && s.result) {
               rowOf.delete(s);
               const body = s.result.text;
-              emit({ type: "tool_call_finished", call: rid, status: s.result.isError ? "error" : "ok", duration_ms: s.toolMs ?? Date.now() - (startOf.get(s) ?? Date.now()), body: body.slice(0, 8000), ...(body.length > 8000 ? { body_cut: true as const } : {}), ...(s.tool === "run_python" ? { saved: s.result.saved ?? [] } : {}) });
+              emit({ type: "tool_call_finished", call: rid, status: s.result.isError ? "error" : "ok", duration_ms: s.toolMs ?? Date.now() - (startOf.get(s) ?? Date.now()),
+                // (a run's output: its beginning and its end, where its error is)
+                ...(s.tool === "run_python" ? { body: ends(body, 8000) } : { body: body.slice(0, 8000) }), ...(s.tool !== "run_python" && body.length > 8000 ? { body_cut: true as const } : {}), ...(s.tool === "run_python" ? { saved: s.result.saved ?? [] } : {}) });
               if (s.result.isError && s.tool) { const k = callWords(s.tool, s.args ?? {}), f = fails.get(k) ?? { n: 0, err: "", what: k }; f.n++; f.err = body.replace(/^Error: /, "").split("\n")[0].slice(0, 300); fails.set(k, f); }
             }
             if (s.tool !== "final") return;
@@ -845,7 +855,7 @@ export function openModels(d: OMDeps) {
         if (!still || modelKey(still) !== modelKey(m)) return;
         if ((cut || r.stop !== "error") && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
-          const whole = withoutPictures(withoutThought(asSent(r.session))), messages = trimSession(whole);
+          const whole = withoutPictures(withoutThought(asSent(r.session))), messages = trimSession(whole, sessionMax(window));
           t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}) }; d.save();
         }
       };

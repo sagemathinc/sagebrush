@@ -2,11 +2,12 @@
 // spike-local/tools.ts onto the production locations:
 //   - run_python runs Python on Sagebrush's own engine in this browser (sagebrush-worker.js, as a notebook runs it), in a
 //     Web Worker of its own made at the first run, Sage's functions in its namespace (one quiet run in Sage mode), the
-//     model's code then run as plain Python (Python's / and **). At most RUN_MS a run, then interrupted (and the
-//     interpreter restarted if that doesn't stop it); Stop interrupts it too, and ends one still starting (START_MS at
-//     most) or waiting for another's. One run at a time in this page; its
-//     variables last from one run to the next of the same chat, never into another chat's (a chat's first run after
-//     another's starts a fresh interpreter).
+//     model's code then run as plain Python (Python's / and **), or in the language it names (Sage, Magma, MATLAB, R). A run
+//     has no time limit but one the model gives it (then interrupted, and the interpreter restarted if that doesn't stop
+//     it); Stop interrupts it, and ends one still starting (START_MS at most) or waiting for another's. One run at a time
+//     in a chat, each chat on an interpreter of its own, so a long run in one holds up no other; its variables last from
+//     one run to the next, until another chat runs something (an interpreter with nothing to do is closed then).
+//   - The model reads a long output's beginning and end; all of it is kept in the working folder (output-1.txt, …).
 //   - Its working folder is the chat's own in this browser, browser:/Agents/<chat>/ (open-model.ts names it): its files
 //     are given to the interpreter before each run (and only that chat's), and what the run made or changed there is
 //     saved back through the file tools (file-tools.ts save: the same rules as write, so who it's by is the page's
@@ -19,7 +20,7 @@
 // in a scratch folder, its files never saved.
 import { WorkerKernel } from "../../notebook/worker-kernel.js";
 import { RELAY_STATUS, writeAnswer } from "../../file-relay";
-import type { ToolOut, ToolSpec } from "./harness";
+import { ends, RESULT_MAX, type ToolOut, type ToolSpec } from "./harness";
 import type { CellRun } from "./file-tools";
 import { CALL_MAX, fileId, plotOf, plotPicture, shaOf } from "./pictures";
 import { searchFunctions } from "./search";
@@ -27,14 +28,24 @@ import { CLOUD_ROOT, MY_FILES_AT } from "../../workspace/cloud-at";
 import type { PyCloud } from "./py-cloud";
 
 const S = { type: "string" };
-/** run_python's limit (ms), and how much of its output the model reads. */
-export const RUN_MS = 20_000, OUT_MAX = 4000;
+/** The languages run_python runs, by the kernel's mode, as the person knows them. */
+export const LANGUAGES = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB", r: "R" };
+export type Language = keyof typeof LANGUAGES;
+/** The language a call names (none: Python), or null for one there isn't. */
+export function languageOf(x: unknown): Language | null {
+  const l = String(x ?? "").trim().toLowerCase() || "python";
+  return Object.hasOwn(LANGUAGES, l) ? (l as Language) : null;
+}
+/** What the lines after a run's output (what it saved, …) have of the model's answer (characters). */
+const NOTES_ROOM = 1500;
+/** The most kept of an output's beginning, and of its end (characters: both, saved, are under what a file may hold). */
+export const OUT_HALF = 1_300_000;
+/** A long output's file in the working folder. */
+export const KEPT_OUTPUT = /\/output-\d+\.txt$/;
 /** The most an interpreter may take to start and load its language, before the run's own limit counts (ms). */
 export const START_MS = 60_000;
 /** How long a file a run made may still take to be saved once Stop is pressed (ms; less than open-model.ts's STOP_MS). */
 const SAVE_STOP_MS = 3000;
-/** notebook_check's limits: each cell, and all of them. */
-export const CELL_MS = 20_000, CHECK_MS = 60_000;
 /** The most of a cell's error that's said (characters). */
 const ERROR_MAX = 600;
 /** What else plots are saved as, which a model isn't shown (an SVG only if it's too large). */
@@ -43,14 +54,15 @@ const UNSHOWN = /\.(svgz?|pdf|eps|ps|tiff?|bmp)$/i;
  *  PAGE_READ_MAX), and how deep its folders go. */
 export const FOLDER_FILES = 200, FOLDER_MAX = 24 << 20, FOLDER_DEPTH = 16;
 
+const RUN_ARGS = { code: S, language: { type: "string", enum: Object.keys(LANGUAGES) }, seconds: { type: "number" } };
 const NO_ADDRESSES = "Addresses (browser:/…) don't work inside Python: use names relative to the working folder.";
 export const PY_TOOLS: ToolSpec[] = [
-  { name: "run_python", changes: true, args: { code: S }, required: ["code"], doc: `Run Python in this browser (** for powers) with Sage's functions built in (prime_pi, factor, EllipticCurve, ...), numpy and a subset of matplotlib; no installs. print() what you need. It runs in your working folder (the identity line says its address): open("data.csv"), plt.savefig("plot.png"); what it saves there is kept (the result says [saved: …]) and the person can open it. ${NO_ADDRESSES} ${RUN_MS / 1000} s limit.` },
+  { name: "run_python", changes: true, args: RUN_ARGS, required: ["code"], doc: `Run Python in this browser (** for powers) with Sage's functions built in (prime_pi, factor, EllipticCurve, ...), numpy and a subset of matplotlib; no installs. print() what you need. It runs in your working folder (the identity line says its address): open("data.csv"), plt.savefig("plot.png"); what it saves there is kept (the result says [saved: …]) and the person can open it. ${NO_ADDRESSES} Your variables stay for your next call. language: sage (2^3, R.<x> = QQ[]), magma, matlab or r runs code in that language instead. There's no time limit: give seconds for one of your own when a computation may not end. You see a long output's beginning and end; the whole is kept in a file.` },
   { name: "search", args: { query: S }, required: ["query"], doc: `Find Sagebrush's functions by what they do ("count primes", "plot a curve"): each one's call, what it does and an example. Use it before guessing a function's name.` },
 ];
 /** The same tools in a few words each (a model with a small context): the same names and arguments. */
 export const PY_TOOLS_LEAN: ToolSpec[] = [
-  { ...PY_TOOLS[0], doc: `run Python with Sage's functions, numpy and matplotlib in your working folder; print() what you need; plt.savefig("x.png") keeps a file; ${RUN_MS / 1000} s` },
+  { ...PY_TOOLS[0], doc: `run Python with Sage's functions, numpy and matplotlib in your working folder; print() what you need; plt.savefig("x.png") keeps a file; language: sage, magma, matlab or r for code in those; seconds: a time limit, if you want one` },
   { ...PY_TOOLS[1], doc: "find Sagebrush's functions by what they do" },
 ];
 
@@ -82,11 +94,26 @@ export type PyFolder = {
 };
 type Plot = { png?: string; svg?: string };
 
-type Sink = { out: string; images: number; plots: Plot[]; failed: { text: string; name: string; message: string } | null; wrote: Map<string, Uint8Array | null> | null };
+/** What a run prints, however much: its beginning and its end, what's between them counted. */
+export class Output {
+  private head = ""; private tail = ""; n = 0;
+  add(t: string) {
+    this.n += t.length;
+    const room = OUT_HALF - this.head.length;
+    if (room > 0) { this.head += t.slice(0, room); t = t.slice(room); }
+    if (t) { this.tail += t; if (this.tail.length > 2 * OUT_HALF) this.tail = this.tail.slice(-OUT_HALF); }
+  }
+  clear(t = "") { this.head = this.tail = ""; this.n = 0; this.add(t); }
+  text() {
+    const tail = this.tail.slice(-OUT_HALF), left = this.n - this.head.length - tail.length;
+    return this.head + (left ? `\n[… ${left} characters left out here: the run printed more than is kept …]\n` : "") + tail;
+  }
+}
+type Sink = { out: Output; images: number; plots: Plot[]; failed: { text: string; name: string; message: string } | null; wrote: Map<string, Uint8Array | null> | null };
 const defaultWorker = () => new Worker(new URL("../sagebrush-worker.js", import.meta.url), { type: "module", name: "sagebrush-agents-python" });
 let makeWorker: () => Worker = defaultWorker;
 /** A test's stand-in for the engine's worker (the same messages web/worker.ts speaks); none: the site's. */
-export function setPythonWorker(f: (() => Worker) | null) { makeWorker = f ?? defaultWorker; engine?.close(); engine = null; }
+export function setPythonWorker(f: (() => Worker) | null) { makeWorker = f ?? defaultWorker; for (const e of engines.values()) e.py.close(); engines.clear(); }
 
 /** (`failed`: the exception that ended it, its text as printed, its name and its message) */
 type Ran = { text: string; error: boolean; failed?: Sink["failed"]; images: number; plots?: Plot[]; stopped: boolean };
@@ -162,57 +189,64 @@ class Interp {
         done(_ms: number, o: { error?: boolean } = {}) { if (o.error) failed(); else end(null); }, stopped: failed, skipped: () => failed(), input: (_p: string, r: (s: null) => void) => r(null) });
     });
   }
-  /** Runs `code`, at most `ms` once the interpreter has started (`startMs` for that): its output, figures and error. */
-  async exec(code: string, ms: number, signal?: AbortSignal, wrote: Map<string, Uint8Array | null> | null = null, startMs = START_MS): Promise<Ran> {
+  /** Runs `code` (in `mode`), at most `ms` once the interpreter has started (Infinity: no limit; `startMs` for the start):
+   *  its output, figures and error. */
+  async exec(code: string, ms: number, signal?: AbortSignal, wrote: Map<string, Uint8Array | null> | null = null, startMs = START_MS, mode = this.mode): Promise<Ran> {
     const k = this.kernel();
     const why = this.primed !== k.generation ? await this.begin(k, startMs, signal) : null;
     if (why !== null || signal?.aborted) return { text: why ?? NOT_RUN, error: true, images: 0, stopped: true };
     return new Promise((resolve) => {
       const sees = this.sees;
-      const sink: Sink = { out: "", images: 0, plots: [], failed: null, wrote };
+      const sink: Sink = { out: new Output(), images: 0, plots: [], failed: null, wrote };
       this.sink = sink;
       let settled = false, stopped = false, limit = "";
-      const finish = (error: boolean) => { if (settled) return; settled = true; this.sink = null; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); resolve({ text: sink.out, error, failed: sink.failed, images: sink.images, plots: sink.plots, stopped }); };
-      const timer = setTimeout(() => { stopped = true; sink.out += (limit = `\n[stopped: the ${ms / 1000} s limit]`); k.interrupt(); }, ms);
+      const finish = (error: boolean) => { if (settled) return; settled = true; this.sink = null; clearTimeout(timer); signal?.removeEventListener("abort", onAbort); resolve({ text: sink.out.text(), error, failed: sink.failed, images: sink.images, plots: sink.plots, stopped }); };
+      // (setTimeout takes Infinity for no wait at all)
+      const timer = ms === Infinity ? undefined : setTimeout(() => { stopped = true; sink.out.add(limit = `\n[stopped: the ${ms / 1000} s limit]`); k.interrupt(); }, ms);
       const onAbort = () => { stopped = true; k.interrupt(); };
       signal?.addEventListener("abort", onAbort);
-      k.execute(code, { mode: this.mode }, {
+      k.execute(code, { mode }, {
         start() {},
-        out(t: string, _err?: boolean, is?: { exception?: { ename?: unknown; evalue?: unknown } }) { sink.out += t; if (is?.exception) sink.failed = { text: t, name: String(is.exception.ename ?? ""), message: String(is.exception.evalue ?? "") }; },
+        out(t: string, _err?: boolean, is?: { exception?: { ename?: unknown; evalue?: unknown } }) { sink.out.add(t); if (is?.exception) sink.failed = { text: t, name: String(is.exception.ename ?? ""), message: String(is.exception.evalue ?? "") }; },
         display(bundle: Record<string, unknown>) {
           const raster = bundle?.["image/png"] ?? bundle?.["image/jpeg"];
           if (typeof raster === "string" || typeof bundle?.["image/svg+xml"] === "string") {
             sink.images++;
             const seen = sees && sink.plots.length < CALL_MAX;
             if (seen) sink.plots.push(typeof raster === "string" ? { png: raster } : { svg: String(bundle["image/svg+xml"]) });
-            sink.out += `[figure ${sink.images}: ${seen ? "the person doesn't see it, and it's " : sees ? `not shown to you (at most ${CALL_MAX} a run), and ` : ""}not kept. To keep one, run it again: plt.savefig("name.png") before plt.show(), or for a plot of Sage's G = plot(...), then G.save("name.png")]\n`;
+            sink.out.add(`[figure ${sink.images}: ${seen ? "the person doesn't see it, and it's " : sees ? `not shown to you (at most ${CALL_MAX} a run), and ` : ""}not kept${mode === "python" || mode === "sage" ? `. To keep one, run it again: plt.savefig("name.png") before plt.show(), or for a plot of Sage's G = plot(...), then G.save("name.png")` : ""}]\n`);
             return;
           }
           const p = bundle?.["text/plain"];
-          sink.out += typeof p === "string" ? p + "\n" : "[a display: " + Object.keys(bundle ?? {}).join(", ") + "]\n";
+          sink.out.add(typeof p === "string" ? p + "\n" : "[a display: " + Object.keys(bundle ?? {}).join(", ") + "]\n");
         },
-        interact() { sink.out += "[an interact: not shown here]\n"; },
+        interact() { sink.out.add("[an interact: not shown here]\n"); },
         // (clear_output(): what was shown so far is gone, as in a notebook; what we said of the limit stays)
-        clear() { sink.out = limit; sink.images = 0; sink.plots = []; },
-        input(_p: string, reply: (s: string | null) => void) { sink.out += "[input() isn't available here]\n"; reply(null); },
+        clear() { sink.out.clear(limit); sink.images = 0; sink.plots = []; },
+        input(_p: string, reply: (s: string | null) => void) { sink.out.add("[input() isn't available here]\n"); reply(null); },
         done(_ms: number, o: { error?: boolean } = {}) { finish(!!o.error); },
-        stopped(m: string) { stopped = true; sink.out += m; finish(true); },
-        skipped() { sink.out += "(not run)"; finish(true); },
+        stopped(m: string) { stopped = true; sink.out.add(m); finish(true); },
+        skipped() { sink.out.add("(not run)"); finish(true); },
       });
     });
   }
   close() { try { this.k?.close?.(); } catch {} this.k = null; this.held.clear(); this.dir = ""; this.primed = -1; }
 }
-let engine: Interp | null = null, owner = "";
-/** The interpreter for a chat's runs (by its working folder): the one it had, or a fresh one if another chat ran since. */
-const engineFor = (chat: string) => { if (engine && owner !== chat) { engine.close(); engine = null; } owner = chat; return (engine ??= new Interp("sage", "python")); };
-/** One run (or check) at a time in this page; one stopped while it waits its turn answers `stopped` at once. */
-let queue: Promise<unknown> = Promise.resolve();
-const serial = <T>(f: () => Promise<T>, signal: AbortSignal | undefined, stopped: T): Promise<T> => {
-  let begun = false;
-  const go = () => { begun = true; return signal?.aborted ? Promise.resolve(stopped) : f(); };
-  const p = queue.then(go, go);
-  queue = p.catch(() => {});
+/** Each chat's interpreter (by its working folder), its runs in order (`queue`), and how many it has to do (`n`). */
+type Engine = { py: Interp; queue: Promise<unknown>; n: number };
+const engines = new Map<string, Engine>();
+/** The interpreters of the other chats that have nothing to do, closed: each takes a lot of memory. */
+const closeIdle = (but: string) => { for (const [chat, e] of engines) if (chat !== but && !e.n) { e.py.close(); engines.delete(chat); } };
+/** One run at a time in a chat, on its own interpreter (the one it had, or a fresh one if it was closed since); one
+ *  stopped while it waits its turn answers `stopped` at once. */
+const serial = <T>(chat: string, f: (py: Interp) => Promise<T>, signal: AbortSignal | undefined, stopped: T): Promise<T> => {
+  let begun = false, e = engines.get(chat)!;
+  if (!e) engines.set(chat, (e = { py: new Interp("sage", "python"), queue: Promise.resolve(), n: 0 }));
+  e.n++;
+  closeIdle(chat);
+  const go = () => { begun = true; return signal?.aborted ? Promise.resolve(stopped) : f(e.py); };
+  const p = e.queue.then(go, go).finally(() => { e.n--; closeIdle(chat); });
+  e.queue = p.catch(() => {});
   if (!signal) return p;
   return new Promise<T>((res, rej) => {
     const onAbort = () => { if (!begun) res(stopped); };
@@ -221,8 +255,6 @@ const serial = <T>(f: () => Promise<T>, signal: AbortSignal | undefined, stopped
   });
 };
 
-/** What the model reads of a run's output: as printed, its spaces too, without the last line's end. */
-const clip = (t: string) => (t.length > OUT_MAX ? t.slice(0, OUT_MAX) + `\n[... cut: ${t.length - OUT_MAX} more characters]` : t.replace(/\n$/, ""));
 /** What ended a cell, in a few words: from its exception's own line on (its name, a message of several lines, its notes);
  *  else (another kind of error) the last line it printed. */
 function endOf(r: Ran): string {
@@ -253,21 +285,22 @@ function soonOnceStopped<T>(p: Promise<T>, signal: AbortSignal | undefined, else
   });
 }
 /** run_python: `code` in the chat's working folder, what it saved there kept (by the file tools' rules; `saved`: those
- *  files' addresses, as the page knows them, whatever the code printed). */
-export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, ms = RUN_MS, startMs = START_MS): Promise<ToolOut> {
-  return serial<ToolOut>(async () => {
+ *  files' addresses, as the page knows them, whatever the code printed). `ms`: its time limit, none by default. `mode`: the
+ *  language it's in. An answer over `max` characters says the output's beginning and end, and which file has all of it. */
+export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, ms = Infinity, startMs = START_MS, { mode = "python", max = RESULT_MAX }: { mode?: Language; max?: number } = {}): Promise<ToolOut> {
+  return serial<ToolOut>(folder.path, async (py) => {
     // (its folder's files now: given to the interpreter, each one's sha256 kept as the base of a change to it)
     const all = await folder.files().catch((): Awaited<ReturnType<PyFolder["files"]>> => []);
     if (signal?.aborted) return { text: NOT_RUN, isError: true };
     const files = all.filter((f): f is typeof f & { bytes: Uint8Array } => !!f.bytes), pre = folder.path.replace(/\/$/, "") + "/";
     const left = all.filter((f) => !f.bytes).map((f) => (f.path.startsWith(pre) ? f.path.slice(pre.length) : f.path));
     const base = new Map<string, string>(files.map((f) => [f.path, f.sha256]));
-    const py = engineFor(folder.path), cloud = canAsk() ? folder.cloud?.() ?? null : null;
+    const cloud = canAsk() ? folder.cloud?.() ?? null : null;
     py.cloud = cloud;
     py.sees = !!folder.sees?.();
     py.sync(folder.path, files);
     const wrote = new Map<string, Uint8Array | null>();
-    const r = await py.exec(code, ms, signal, wrote, startMs).finally(() => { py.cloud = null; });
+    const r = await py.exec(code, ms, signal, wrote, startMs, mode).finally(() => { py.cloud = null; });
     // (what it made or changed in its working folder, saved there; a delete, or a file elsewhere, isn't kept)
     const saved: string[] = [], failed: string[] = [], elsewhere: string[] = [], drawn: { shown: string; bytes: Uint8Array; p: NonNullable<ReturnType<typeof plotOf>> }[] = [], other: string[] = [];
     for (const [p, bytes] of wrote) {
@@ -305,7 +338,25 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     }
     // (a run that saved a picture isn't told how to save one)
     if (drawn.length) r.text = r.text.replace(/^(\[figure \d+: .*?)not kept\. To keep one, .*\]$/gm, "$1a display, not a file]");
-    const text = [r.error ? hintFor(clip(r.text), folder.address, !!cloud) : clip(r.text),
+    // (as printed, its spaces too, without the last line's end; one too long for the model kept whole in the folder, under
+    //  the next free name: said where, or why not)
+    let out = r.text.replace(/\n$/, "");
+    if (out.length > max - NOTES_ROOM) {
+      let where = "";
+      if (!signal?.aborted) {
+        const taken = new Set([...all.map((f) => f.path), ...wrote.keys()]);
+        let n = 1;
+        const next = () => { while (taken.has(`${pre}output-${n}.txt`)) n++; return `${pre}output-${n++}.txt`; };
+        // (a name taken since by another tab of this chat: the one after it)
+        for (let i = 0, kept = false; i < 3 && !kept && !signal?.aborted; i++) {
+          const s = await soonOnceStopped(folder.save(next(), new TextEncoder().encode(out), null, signal), signal, { shown: "", ok: false, why: "stopped" }).catch((e) => ({ shown: "", ok: false, why: String((e as Error)?.message ?? e) }));
+          kept = s.ok;
+          where = s.ok ? ` the whole output is in ${s.shown}` : ` the whole output couldn't be kept (${s.why ?? "not saved"})`;
+        }
+      }
+      out = ends(out, max - NOTES_ROOM, (left) => `[… ${left} characters left out here${where ? `;${where}` : ""} …]`);
+    }
+    const text = [r.error ? hintFor(out, folder.address, !!cloud) : out,
       saved.length ? `[saved: ${saved.join(", ")}]` : "",
       given.length ? `[pictures after this, in this order: ${given.join(", ")}]` : "",
       unseen.length ? `[couldn't be shown to you: ${unseen.join("; ")}]` : "",
@@ -318,24 +369,22 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
 
 /** notebook_check's code cells, run in order on a fresh interpreter in the notebook's language (`mode`: "python",
  *  "sage", "magma", "matlab" or "r"; as the notebook runs them, nothing more loaded) in a scratch folder: each cell's
- *  result; its files never kept; at most CELL_MS a cell and CHECK_MS for all (the rest said not run). */
-export function runCells(cells: string[], signal?: AbortSignal, mode = "python"): Promise<CellRun[]> {
-  return serial<CellRun[]>(async () => {
-    const py = new Interp(mode);
-    try {
-      py.sync("/check", []);
-      const out: CellRun[] = [];
-      const t0 = Date.now();
-      for (const code of cells) {
-        const left = CHECK_MS - (Date.now() - t0);
-        if (signal?.aborted || left <= 0) { out.push({ ok: false, error: signal?.aborted ? "not run: stopped" : `not run: the check's ${CHECK_MS / 1000} s limit` }); continue; }
-        if (!code.trim()) { out.push({ ok: true }); continue; }
-        const r = await py.exec(code, Math.min(CELL_MS, left), signal, null, Math.min(START_MS, left));
-        out.push(r.error ? { ok: false, error: endOf(r) } : { ok: true });
-      }
-      return out;
-    } finally { py.close(); }
-  }, signal, cells.map(() => ({ ok: false, error: "not run: stopped" })));
+ *  result; its files never kept; at most `ms` for all of them (none by default; the rest said not run). */
+export async function runCells(cells: string[], signal?: AbortSignal, mode = "python", ms = Infinity): Promise<CellRun[]> {
+  const out: CellRun[] = [], t0 = Date.now(), limit = `the ${ms / 1000} s limit`;
+  if (signal?.aborted) return cells.map(() => ({ ok: false, error: "not run: stopped" }));
+  const py = new Interp(mode);
+  try {
+    py.sync("/check", []);
+    for (const code of cells) {
+      const left = ms - (Date.now() - t0);
+      if (signal?.aborted || left <= 0) { out.push({ ok: false, error: `not run: ${signal?.aborted ? "stopped" : limit}` }); continue; }
+      if (!code.trim()) { out.push({ ok: true }); continue; }
+      const r = await py.exec(code, left, signal, null, Math.min(START_MS, left));
+      out.push(!r.error ? { ok: true } : { ok: false, error: r.stopped && !signal?.aborted && Date.now() - t0 >= ms ? `stopped: ${limit}` : endOf(r) });
+    }
+    return out;
+  } finally { py.close(); }
 }
 
 /** search: Sagebrush's functions by what they do. */

@@ -5,7 +5,8 @@
 // - a run's working folder is the chat's own (browser:/Agents/<name> <id>/): its files given to Python, only that
 //   chat's; what the run saved there kept through the file tools' rules (the chat's model as its author; a file the run
 //   was given replaced only if it's still that version; a notebook never saved from bytes; nothing outside the folder);
-// - its output, an error's next step (search), the time limit and Stop (the interpreter restarted, nothing saved);
+// - its output, an error's next step (search), a time limit the model gives and Stop (the interpreter restarted,
+//   nothing saved); no limit otherwise; a long output's beginning and end, all of it kept; Sage, Magma, MATLAB and R;
 // - notebook_check's code cells run in order on a fresh interpreter, each failure said;
 // - search: "count primes" finds prime_pi in the function index;
 // - a turn of an endpoint's model (native tool calls, streamed) that calls run_python, search and turn_meta: the rows
@@ -93,6 +94,7 @@ function browserLoc(files = {}) {
     async create(p, bytes, by) { if (f.has(p)) throw Object.assign(new Error(`${p} exists`), { code: "exists" }); f.set(p, { bytes: bytes.slice(), v: ++gen }); L.by.push({ op: "create", path: p, author: by?.author }); return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: String(gen) }; },
     async rename() { throw new Error("no"); }, async trash() { throw new Error("no"); }, async mkdir() { throw new Error("no"); }, async unlink() {},
     theirs(p, t) { const x = f.get(p); if (x) { x.bytes = enc.encode(t); x.v = ++gen; } else f.set(p, { bytes: enc.encode(t), v: ++gen }); },
+    drop: (p) => f.delete(p),
     bytes: (p) => f.get(p)?.bytes ?? null,
     now: (p) => (f.has(p) ? dec.decode(f.get(p).bytes) : null),
   };
@@ -217,6 +219,75 @@ const sig = () => new AbortController().signal;
   const n = await Promise.race([runPython(folder("/Agents/c 1"), 'print("next")', sig()), sleep(1000).then(() => null)]);
   ok(n?.text === "next", "…and the next run has a fresh interpreter", n);
   setPythonWorker(() => new PyWorker());
+}
+
+// ---- no time limit of ours, each chat's runs on their own, long outputs' beginning and end, and other languages
+{
+  // (timers of 5 s and more go 100 times as fast: "sleep 60" is 600 ms, and a limit of 20 s would be 200)
+  const real = globalThis.setTimeout, waits = [];
+  class Timed extends PyWorker {
+    run(m) { const x = /^sleep (\d+)$/.exec(m.code); if (!x) return super.run(m); this.runs.push({ code: m.code }); this.send({ id: m.id, start: true }); real(() => { this.send({ id: m.id, stream: "stdout", text: "slept\n" }); this.send({ id: m.id, done: true, ms: 1 }); }, Number(x[1]) * 10); }
+  }
+  setPythonWorker(() => new Timed());
+  globalThis.setTimeout = (f, ms, ...a) => { waits.push(ms); return real(f, ms >= 5000 ? ms / 100 : ms, ...a); };
+  try {
+    const r = await runPython(folder("/Agents/c 1"), "sleep 60", sig());
+    ok(!r.isError && r.text === "slept" && !waits.includes(Infinity), "a run of a minute ends by itself: no time limit of ours", { text: r.text, waits });
+    const c = await runCells(["sleep 90", 'print("x")'], sig());
+    ok(c.every((x) => x.ok), "…nor for notebook_check's cells", c);
+  } finally { globalThis.setTimeout = real; }
+  const c = await runCells(["pass", "sleep forever", 'print("x")'], sig(), "python", 200);
+  ok(c[0].ok && c[1].error === "stopped: the 0.2 s limit" && c[2].error === "not run: the 0.2 s limit", "notebook_check with a limit the model gave: said of the cell it stopped and those after it", c);
+  // (two chats: a long run in one doesn't hold the other's; the idle interpreter of another chat is closed, a busy one not)
+  setPythonWorker(() => new PyWorker());
+  const stop = new AbortController(), long = runPython(folder("/Agents/c 1"), "sleep forever", stop.signal);
+  await sleep(60);
+  const busy = PyWorker.all.at(-1), t0 = Date.now();
+  const other = await Promise.race([runPython(folder("/Agents/d 2"), 'print("other chat")', sig()), sleep(2000).then(() => null)]);
+  ok(other?.text === "other chat" && !busy.dead, "a run in one chat goes on while another chat's runs, each on its own interpreter", { other, ms: Date.now() - t0, dead: busy.dead });
+  const second = runPython(folder("/Agents/c 1"), 'print("second")', sig());
+  ok((await Promise.race([second.then(() => "ran"), sleep(80).then(() => "waits")])) === "waits", "…and in one chat, one at a time");
+  stop.abort(); await long; await second;
+  ok(PyWorker.all.filter((w) => !w.dead).length === 1, "…and once nothing runs, one interpreter is kept", PyWorker.all.filter((w) => !w.dead).length);
+}
+{
+  // (a long output: its error is at its end)
+  class Long extends PyWorker { run(m) { const x = /^long (\d+)$/.exec(m.code); if (!x) return super.run(m); this.runs.push({ code: m.code }); this.send({ id: m.id, start: true }); for (let i = 1; i <= Number(x[1]); i++) this.send({ id: m.id, stream: "stdout", text: `line ${i} é\n` }); this.send({ id: m.id, stream: "stderr", text: "NameError: name 'prime_count' is not defined\n" }); this.send({ id: m.id, done: true, ms: 1, error: true }); } }
+  setPythonWorker(() => new Long());
+  const lines = (n) => Array.from({ length: n }, (_, i) => `line ${i + 1} é\n`).join("") + "NameError: name 'prime_count' is not defined";
+  const r = await runPython(folder("/Agents/c 1"), "long 2000", sig());
+  ok(r.isError && r.text.length <= 6000 && /^line 1 é\nline 2 é\n/.test(r.text) && /\nline 2000 é\nNameError: name 'prime_count' is not defined\nTry search\("prime_count"\)/.test(r.text), "a long output: the model reads its beginning and its end, with the error's next step", { n: r.text.length, tail: r.text.slice(-300) });
+  ok(/\n\[… \d+ characters left out here; the whole output is in browser:\/Agents\/c 1\/output-1\.txt …\]\nline \d+ é\n/.test(r.text) && B.now("/Agents/c 1/output-1.txt") === lines(2000), "…and all of it is kept in the working folder, said where, cut at the lines' ends", r.text.slice(2000, 3200));
+  ok(!(r.saved ?? []).length && !/\[saved:/.test(r.text), "…which isn't one of the files the run made", r.saved);
+  const two = await runPython(folder("/Agents/c 1"), "long 2000", sig());
+  ok(/output-2\.txt/.test(two.text) && B.now("/Agents/c 1/output-1.txt") === lines(2000), "…the next one under the next name, the first left as it was");
+  const more = await runPython(folder("/Agents/c 1"), "long 2000", sig(), undefined, undefined, { max: 20000 });
+  ok(more.text.length > 15000 && more.text.length <= 20000 && /output-3\.txt/.test(more.text), "a model with more room reads more of it", more.text.length);
+  const raced = await runPython({ ...folder("/Agents/c 1"), files: async () => [] }, "long 1000", sig());
+  ok(/the whole output couldn't be kept/.test(raced.text) && B.now("/Agents/c 1/output-1.txt") === lines(2000), "names taken by another tab since: never written over", raced.text.slice(2000, 3200));
+  B.drop("/Agents/c 1/output-3.txt");
+  const after = await runPython({ ...folder("/Agents/c 1"), files: async () => [] }, "long 1000", sig());
+  ok(/the whole output is in browser:\/Agents\/c 1\/output-3\.txt/.test(after.text) && B.now("/Agents/c 1/output-3.txt") === lines(1000), "…the next free one is taken", after.text.slice(2000, 3200));
+  const no = await runPython({ ...folder("/Agents/c 1"), save: async (p) => ({ shown: p, ok: false, why: "no room" }) }, "long 2000", sig());
+  ok(/characters left out here; the whole output couldn't be kept \(no room\) …\]/.test(no.text) && /NameError/.test(no.text), "…and said when it can't be kept", no.text.slice(2000, 3200));
+  // (however much is printed, only so much of it is held)
+  const { Output, OUT_HALF } = await import("./py-tools.ts");
+  const o = new Output(), part = "0123456789".repeat(1000);
+  o.add("first\n"); for (let i = 0; i < 600; i++) o.add(part); o.add("last");
+  const kept = o.text();
+  ok(kept.startsWith("first\n0123") && kept.endsWith("89last") && kept.length < 2 * OUT_HALF + 200 && new RegExp(`\\[… ${6 + 6e6 + 4 - 2 * OUT_HALF} characters left out here`).test(kept), "a run that prints without end: its beginning and its end are held, what's between counted", kept.length);
+  o.clear(); o.add("anew");
+  ok(o.text() === "anew", "…and cleared");
+}
+{
+  const { ends, msOf, resultMax } = await import("./harness.ts");
+  const { sessionMax } = await import("./pi-harness.ts");
+  const e = ends("😀".repeat(5000), 1001);
+  ok(e.length <= 1001 && e.isWellFormed() && ends("short", 100) === "short", "a text cut in the middle: never inside a character", e.length);
+  ok([undefined, 0, 8192, 32000].every((w) => resultMax(w) === 6000) && resultMax(65536) === 10923 && resultMax(1e6) === 20000, "how much of an answer a model reads goes by its context", [resultMax(65536), resultMax(1e6)]);
+  ok([undefined, 8192, 40000].every((w) => sessionMax(w) === 60000) && sessionMax(128000) === 192000 && sessionMax(2e6) === 400000, "…and how much of a chat is kept for its next turn");
+  ok(msOf(undefined) === Infinity && msOf(2) === 2000 && msOf("30") === 30000 && msOf(1e9) === Infinity && [0, -1, "soon", NaN].every((x) => msOf(x) === null), "a limit in seconds: none given or longer than a timer can wait, no limit");
+  ok([...PY_TOOLS, ...PY_TOOLS_LEAN, ...FILE_TOOLS].every((t) => !/\d+ s( limit)?\b|5,000 characters/.test(t.doc)), "the tools' words name no limit there isn't");
 }
 
 // ---- notebook_check's code cells: a fresh interpreter each check, run in order, failures said
@@ -398,6 +469,31 @@ const turnOf = async (script, { L = browserLoc(), id = "t1", more = {}, deps = {
   const x = await turnOf([words, "done"], { L });
   await sleep(100);
   ok(x.answer === words && L.now("/Agents/Plot t1/report.txt") === "old" && L.by.length === 0 && Object.keys(x.turn.tools).length === 0, "a run_python call written as text: shown as the reply, never run, the file as it was", { answer: x.answer, now: L.now("/Agents/Plot t1/report.txt") });
+}
+{
+  // (Sage, Magma, MATLAB and R beside Python: each run in the language its call names, the row saying which)
+  const modes = [];
+  class Lang extends PyWorker { run(m) { modes.push([m.code.split("\n")[0], m.sage ? "sage" : m.magma ? "magma" : m.matlab ? "matlab" : m.r ? "r" : "python"]); super.run(m); } }
+  setPythonWorker(() => new Lang());
+  const made = PyWorker.made;
+  const x = await turnOf([{ run_python: { code: "2^3", language: "sage" } }, { run_python: { code: "// by hand\nFactorization(12);", language: "magma" } }, { run_python: { code: "% by hand\nA = [1 2]", language: "matlab" } }, { run_python: { code: "show()", language: "r" } }, { run_python: { code: "2**3" } }, { run_python: { code: "x", language: "fortran" } }, { run_python: { code: "sleep forever", seconds: 0.2 } }, { run_python: { code: "x", seconds: -1 } }, { notebook_check: { path: "browser:/n.ipynb", seconds: "soon" } }, "done"]);
+  ok(modes.filter(([c]) => c !== "pass").map((m) => m[1]).join() === "sage,magma,matlab,r,python,python" && PyWorker.made <= made + 2, "a call's language: Sage, Magma, MATLAB, R or Python, on the chat's one interpreter", modes);
+  ok(Object.values(x.turn.tools).map((t) => `${t.name}: ${t.summary}`).slice(0, 5).join("|") === "Ran Sage: 2^3|Ran Magma: Factorization(12);|Ran MATLAB: A = [1 2]|Ran R: show()|Ran Python: 2**3", "…said on its row, with its first line of code", Object.values(x.turn.tools).map((t) => [t.name, t.summary]));
+  ok(x.results[3] === "[figure 1: not kept]" && /language: expected one of \["python","sage","magma","matlab","r"\]/.test(x.results[5]), "…a figure of R's isn't told Python's way to keep it; a language there isn't is refused", [x.results[3], x.results[5]]);
+  ok(/\[stopped: the 0\.2 s limit\]/.test(x.results[6]) && /seconds is a number above 0/.test(x.results[7]) && /seconds: expected number/.test(x.results[8]), "a limit the model gives stops its run; one that isn't a time is said", x.results.slice(6));
+  // (what the model reads goes by its context; the person sees both ends of a long output)
+  class Long extends PyWorker { run(m) { if (m.code !== "long") return super.run(m); this.send({ id: m.id, start: true }); this.send({ id: m.id, stream: "stdout", text: Array.from({ length: 4000 }, (_, i) => `line ${i + 1}\n`).join("") }); this.send({ id: m.id, done: true, ms: 1 }); } }
+  setPythonWorker(() => new Long());
+  const long = (context) => turnOf([{ run_python: { code: "long" } }, "done"], context ? { more: { context } } : {});
+  const small = await long(), large = await long(200000), row = Object.values(large.turn.tools)[0];
+  ok(small.results[0].length <= 6000 && large.results[0].length > 15000 && large.results[0].length <= 20000 && [small, large].every((y) => /^line 1\n/.test(y.results[0]) && /\nline 4000$/.test(y.results[0])), "a model with a large context reads more of a long output, both its ends either way", [small.results[0].length, large.results[0].length]);
+  ok(row.output.length <= 8000 && /^line 1\n/.test(row.output) && /\nline 4000$/.test(row.output) && !row.body_cut, "the person sees a long output's beginning and end too", { n: row.output?.length, tail: row.output?.slice(-60) });
+  // (its files: a long output kept earlier never takes the room of the others)
+  const big = new Uint8Array(9 << 20).fill(65), dir = "/Agents/Plot t1/";
+  const L = browserLoc({ [`${dir}output-1.txt`]: new Uint8Array(7 << 20).fill(65), [`${dir}output-2.txt`]: new Uint8Array(7 << 20).fill(65), [`${dir}x1.bin`]: big.slice(0, 7 << 20), [`${dir}x2.bin`]: big.slice(0, 7 << 20) });
+  const z = await turnOf([{ run_python: { code: "pass" } }, "done"], { L });
+  ok(/not given to Python[^\]]*: output-2\.txt\]/.test(z.results[0]), "the folder's own files are given to Python before long outputs kept there", z.results);
+  setPythonWorker(() => new PyWorker());
 }
 {
   // (a file a run saved, as large as is kept: the next run has it; one that's over all that's given is said, never lost)

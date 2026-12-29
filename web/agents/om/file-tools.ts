@@ -37,7 +37,7 @@ import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf, verifyH
 import { locations, type ChangeBy, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { authorOf, missedNotice, type Author } from "../../workspace/author";
 import { kindOf } from "../../workspace/paths";
-import { RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
+import { BAD_SECONDS, msOf, RESULT_MAX, type ToolOut, type ToolSpec, type Tools } from "./harness";
 import { markdownLines } from "./nb-check";
 import { cellsOfText, looksLikeJson, notebookFromText, NotebookTextError, notebookPlots, notebookText, preservesOutputComments, roundTrips, sameCells } from "./nb-text";
 import { formatRead, PAGE_READ_MAX } from "./read-format";
@@ -82,8 +82,10 @@ export type FileToolsDeps = {
   seesPlots?: boolean;
   /** notebook_check's code cells run on a copy, in order, in the notebook's language (`mode`, as nbformat.js modeOf has
    *  it; a fresh interpreter in this browser): each cell's result, or null if they can't be run here; none: code cells
-   *  aren't run */
-  runCells?(cells: string[], signal?: AbortSignal, mode?: string): Promise<CellRun[] | null>;
+   *  aren't run; `ms`: the limit the model gave, none otherwise */
+  runCells?(cells: string[], signal?: AbortSignal, mode?: string, ms?: number): Promise<CellRun[] | null>;
+  /** the most of an answer the model reads, in characters (harness.ts resultMax; none: RESULT_MAX) */
+  resultMax?: number;
   /** the places Files shows that this chat may not read, by their labels, and how the person opens them to it */
   closed?(): { labels: string[]; how: string };
 };
@@ -100,11 +102,11 @@ const CLOUD_MOUNTS = "/Cloud";
 export const FILE_TOOLS: ToolSpec[] = [
   { name: "volumes", args: {}, required: [], doc: "The places you can reach (this browser, each Cloud volume), each with its address, whether you can change files there, and its state. Start here when you need to find a file." },
   { name: "ls", args: { path: S }, required: ["path"], doc: `What's in a folder, by its address. Give ${ADDR}.` },
-  { name: "read", args: { path: S, offset: I, limit: I, column: I }, required: ["path"], doc: `A file's text by its address: its revision (sha256:…) first, then numbered lines, as many as one answer holds (about 5,000 characters); it says where to read on (offset, and column for the rest of a long line). A line range as browser:/x.tex:10-40. A picture (PNG, JPEG, GIF, WebP) comes as an image, if you can see images, after a line with its type and size in pixels; other binary files are refused with their size. Give ${ADDR}. ${NB_FORM}` },
+  { name: "read", args: { path: S, offset: I, limit: I, column: I }, required: ["path"], doc: `A file's text by its address: its revision (sha256:…) first, then numbered lines, as many as one answer holds; it says where to read on (offset, and column for the rest of a long line). A line range as browser:/x.tex:10-40. A picture (PNG, JPEG, GIF, WebP) comes as an image, if you can see images, after a line with its type and size in pixels; other binary files are refused with their size. Give ${ADDR}. ${NB_FORM}` },
   { name: "write", changes: true, args: { path: S, content: S, expected_revision: S }, required: ["path", "content"], doc: `A whole file, by its address: a new file, or (with expected_revision, the revision read gave) a replacement of the version you read; without it, a file that's there already is refused, never overwritten. For a change to part of a file use edit. ${REVISION_HELP} ${NB_FORM}` },
   { name: "edit", changes: true, args: { path: S, old_string: S, new_string: S, replace_all: { type: "boolean" }, expected_revision: S }, required: ["path", "old_string", "new_string", "expected_revision"], doc: `Change part of a file where it is: old_string replaced by new_string, which must match exactly (whitespace too) and be unique in the file, unless replace_all is true. All of it or nothing. expected_revision is required: the revision read gave. ${REVISION_HELP} A notebook is edited in its Markdown text, as read shows it. Keep each +++ id= line with its cell.` },
   { name: "open", changes: true, args: { path: S }, required: ["path"], doc: `Show a file to the person, beside this chat, by its address. Never tell the person to run a command to open a file: use this.` },
-  { name: "notebook_check", args: { path: S }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: its code cells run in order on a copy (the person's notebook isn't changed; not those of a notebook set to standard Python, GNU R or GNU Octave: the answer says so), each failure said with its error; each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). After you change a notebook, check it and tell the person what it said.` },
+  { name: "notebook_check", args: { path: S, seconds: { type: "number" } }, required: ["path"], doc: `Check a notebook (.ipynb) by its address: its code cells run in order on a copy (the person's notebook isn't changed; not those of a notebook set to standard Python, GNU R or GNU Octave: the answer says so), each failure said with its error; each Markdown cell's math typeset, and the marks a lost or doubled escape leaves (a "\\n" written out, a command without its backslash). There's no time limit but one you give (seconds, for all its cells). After you change a notebook, check it and tell the person what it said.` },
 ];
 /** The same tools for a model with a small context (this browser's GPU: every prompt token is prefill time on a laptop),
  *  each said in a few words: the same names, arguments and required ones as FILE_TOOLS (the same executor, so the same
@@ -148,8 +150,6 @@ const shaRev = (sha256: string) => revisionOf(sha256);
 const MAX_LIST = 500;
 /** The runtimes notebook_check doesn't run, by mode, as the person knows them. */
 const OTHER_RUNTIMES: Record<string, string> = Object.fromEntries(Object.keys(FALLBACK_BASE).map((m) => [m, ({ cpython: "standard Python (CPython)", gnur: "GNU R", octave: "GNU Octave" } as Record<string, string>)[m] ?? m]));
-/** What notebook_check's answer holds of its lines (characters), under what the model reads of an answer. */
-const CHECK_TEXT_MAX = RESULT_MAX - 800;
 /** A notebook document's fields the page keeps beside what its .ipynb holds (its run settings: autorun, seed, …; a
  *  cell's own flags), taken over from the document as it was: the .ipynb round trip doesn't carry them. */
 const NB_CELL_OWN = new Set(["id", "type", "code", "outputs", "n", "ms", "metadata", "attachments"]);
@@ -367,7 +367,7 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       //  never cut off. The file's address without the lines asked for (formatRead adds the lines it gives); what's
       //  said around the lines (the address up to three times) taken from the room for them)
       const head = `(revision ${now.rev})`;
-      const shown = formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, RESULT_MAX - head.length - 3 * addr.length - (plots.length ? 1000 : 400));
+      const shown = formatRead(addr, enc.encode(text), { offset: a.offset, limit: a.limit, lines: r.a.lines, column: a.column }, false, (d.resultMax ?? RESULT_MAX) - head.length - 3 * addr.length - (plots.length ? 1000 : 400));
       if (!plots.length) return `${head}\n${shown}`;
       // (the plots of the cells that begin in these lines, the first few)
       const lines = new Set(shown.split("\n").map((l) => l.replace(/^ *\d+\t/, ""))), { images, kept, note } = await show(plots.filter((x) => lines.has(`+++ id=${x.cell}`)), "in these lines");
@@ -457,7 +457,8 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       return `Shown beside the chat: ${r.shown}.`;
     },
     async notebook_check(a, signal) {
-      const r = await where(arg(a, "path"));
+      const r = await where(arg(a, "path")), limit = msOf(a.seconds);
+      if (limit === null) throw new EditError(BAD_SECONDS);
       if (!isNotebook(r.path)) throw new EditError(`${r.shown} isn't a notebook (.ipynb)`);
       const now = await current(r);
       if (!now) throw new EditError(`${r.shown} isn't there`);
@@ -470,17 +471,17 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       // (its code cells run in order on a copy, where the page can: the failures said, a line each; a notebook of a
       //  runtime that isn't Sagebrush's (standard Python, R or Octave) isn't run in Sagebrush's: it may differ there)
       const other = Object.hasOwn(OTHER_RUNTIMES, mode) ? OTHER_RUNTIMES[mode] : null;
-      const ran = code && d.runCells && !other ? await d.runCells(codeCells, signal, mode).catch(() => null) : null;
+      const ran = code && d.runCells && !other ? await d.runCells(codeCells, signal, mode, limit).catch(() => null) : null;
       const failed = ran ? ran.map((x, i) => ({ ...x, n: i + 1 })).filter((x) => !x.ok) : [];
       const runWords = !code ? "" : ran ? `; code cells run on a copy: ${failed.length ? `${failed.length} failed` : "none failed"}` : other ? `; code cells NOT run: the notebook is set to ${other}, which this check doesn't run, so its code is unchecked` : "; code cells aren't run here, so its code is unchecked";
       const runLines = failed.slice(0, 20).map((x) => `code cell ${x.n}: ${(x.error || "failed").replace(/[^\S\n]+/g, " ").replace(/\s*\n\s*/g, "\n  ")}`);
       const lines = [...runLines, ...mdLines];
       // (what fits in one answer: the rest counted, never cut off mid-line)
-      const shown: string[] = [];
+      const shown: string[] = [], most = (d.resultMax ?? RESULT_MAX) - 800;
       let size = 0;
       for (const l of lines) {
         // (a line longer than the room left: its start, said cut, when nothing else is shown yet; never no line at all)
-        if (size + l.length + 1 > CHECK_TEXT_MAX) { if (!shown.length) { const t = l.slice(0, CHECK_TEXT_MAX - 40) + " … (cut)"; shown.push(t); size += t.length + 1; } break; }
+        if (size + l.length + 1 > most) { if (!shown.length) { const t = l.slice(0, most - 40) + " … (cut)"; shown.push(t); size += t.length + 1; } break; }
         shown.push(l); size += l.length + 1;
       }
       if (shown.length < lines.length) shown.push(`(${lines.length - shown.length} more lines not shown: fix these, then check again)`);

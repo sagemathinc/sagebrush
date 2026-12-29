@@ -20,7 +20,7 @@ import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamF
 import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTools, type AssistantMessage, type Model, type ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { withoutTime } from "../../workspace/person-time";
-import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
+import { ends, errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { fitter, tooLong, type Opening } from "./fit";
 import { newestPictures, toolPictures, withPictures, type Pic } from "./pictures";
 import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
@@ -258,7 +258,6 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
 /** A ToolSpec (as our harness tells the model a tool) as a JSON Schema for a native tool call. */
 const paramsOf = (t: ToolSpec) => ({ type: "object", properties: t.args, required: t.required, additionalProperties: false });
 const textOf = (m: AssistantMessage) => m.content.filter((c): c is { type: "text"; text: string } => c.type === "text").map((c) => c.text).join("").trim();
-const clip = (s: string) => (s.length > RESULT_MAX ? s.slice(0, RESULT_MAX) + `\n[... cut: ${s.length - RESULT_MAX} more characters]` : s);
 /** What an empty reply is answered with, once. */
 export const EMPTY_NUDGE = "Your last reply was empty. Reply to the person now: call a tool if you still need one, or give your answer.";
 export const ONE_LEFT = "You have one reply left: give your final answer now.";
@@ -282,6 +281,8 @@ export function textToolCall(text: string, names: Set<string>): { name: string; 
 export type PiRunOpts = Omit<RunOpts, "steer"> & {
   /** the pictures of the person's message (none for a model that can't see) */
   pictures?: Pic[];
+  /** the most of a tool's answer it reads, in characters (harness.ts resultMax; none: RESULT_MAX) */
+  resultMax?: number;
   /** what the person added since the last step, each with its pictures */
   steer?: () => Added[] | Promise<Added[]>;
   /** each piece of the model's text as it streams (the chat's message), by the model turn it is in */
@@ -346,7 +347,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e): ToolOut => ({ text: errText(e), isError: true }));
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
       const seen = r.images?.length && spec.model.input.includes("image") ? toolPictures(r.images, typeof params?.path === "string" ? params.path : undefined, r.kept) : [];
-      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }, ...seen], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
+      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (ends(r.text, o.resultMax ?? RESULT_MAX) || "(no output)") }, ...seen], details: { images: r.images ?? [], ...(r.saved ? { saved: r.saved } : {}) }, ...(r.isError ? { isError: true } : {}) };
     },
   }));
   const msgOf = (role: "user" | "assistant", text: string): AgentMessage => role === "user" ? { role: "user", content: text, timestamp: Date.now() } as AgentMessage
@@ -385,7 +386,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
         let timer: ReturnType<typeof setTimeout> | undefined;
         await Promise.race([done, new Promise<void>((r) => { timer = setTimeout(r, TEXT_RUN_MS); })]).finally(() => clearTimeout(timer));
         const r = s.result, seen = r?.images?.length && spec.model.input.includes("image") ? toolPictures(r.images, typeof tc.args.path === "string" ? tc.args.path : undefined, r.kept) : [];
-        const words = `${TEXT_CALL_NUDGE}\n${r ? `Its result${r.isError ? " (an error)" : ""}:\n${clip(r.text) || "(no output)"}` : "It hasn't answered yet, so you don't have its result: never guess it. Call the tool the proper way if you need it."}`;
+        const words = `${TEXT_CALL_NUDGE}\n${r ? `Its result${r.isError ? " (an error)" : ""}:\n${ends(r.text, o.resultMax ?? RESULT_MAX) || "(no output)"}` : "It hasn't answered yet, so you don't have its result: never guess it. Call the tool the proper way if you need it."}`;
         agent.steer({ role: "user", content: seen.length ? withPictures(words, seen) : words, timestamp: Date.now() } as AgentMessage);
         return { action: "continue" };
       }
@@ -510,6 +511,9 @@ export const isSteer = (t: string) => t.startsWith(STEER);
 export const isOurs = (t: string) => NOT_A_START.has(t);
 /** Whether a message is where an exchange starts: the person's, no steer and no nudge of ours. */
 export const startsExchange = (m: AgentMessage) => { const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); };
+/** How much of a chat's transcript is kept for its next turn, in characters, for a model whose context is `window` tokens:
+ *  about half of it, never less than 60,000 (nor for one that isn't known), and never so much that keeping it is slow. */
+export const sessionMax = (window?: number) => Math.round(Math.min(400_000, Math.max(60_000, (window || 0) * 1.5)));
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {
   let out = s;
   while (JSON.stringify(out).length > chars) {

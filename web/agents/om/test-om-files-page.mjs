@@ -47,6 +47,8 @@ const SCRIPTS = {
   OPENLATE: [{ open: { path: "browser:/other.md" } }],
   SPIRAL: [{ run_python: { code: SPIRAL } }, { read: { path: "@FOLDER@spiral.png" } }],
   CLEARIT: [{ run_python: { code: 'import matplotlib.pyplot as plt\nfrom IPython.display import clear_output\nprint("first")\nclear_output()\nplt.plot([1, 2])\nplt.show()\nprint("  second  ")' } }, { run_python: { code: 'import os\nplt.figure()\nplt.savefig("blank.png")\nplt.close()\nplt.plot([1, 2])\nplt.savefig("name.png")\nplt.show()\nG = plot(x**2, (x, 0, 1))\nG.save("curve.png")\nprint([os.path.getsize(f) > 1.2 * os.path.getsize("blank.png") for f in ("name.png", "curve.png")])' } }],
+  LANGS: [{ run_python: { code: "v = 5" } }, { run_python: { language: "sage", code: "R.<x> = QQ[]\nprint(factor(x^2 - 1), 2^3)" } }, { run_python: { language: "magma", code: "// by hand\nFactorization(12);" } }, { run_python: { language: "matlab", code: "A = [1 2; 3 5];\ndisp(det(A))" } },
+    { run_python: { language: "r", code: 'cat(sum(1:10), "\\n")' } }, { run_python: { code: "print(v**2, 7 / 2)\nfor i in range(3000): print('line', i)\nraise ValueError('at the end')" } }, { run_python: { code: "print(open('output-1.txt').read().count('line'))" } }],
   NBLINES: [{ write: { path: "browser:/lines.ipynb", content: '```{code-cell} python\nraise ValueError("a\\nb")\n```\n' } }, { notebook_check: { path: "browser:/lines.ipynb" } }],
   HOLDIT: [],
   KEEPIT: [{ write: { path: "@FOLDER@kept.txt", content: "kept\n" } }, { open: { path: "@FOLDER@kept.txt" } }],
@@ -238,6 +240,12 @@ try {
   await say("CLEARIT", `/done CLEARIT after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 60000);
   ok("F-py-cleared", /^\[figure 1: not kept\. To keep one, [^\n]*plt\.savefig\("name\.png"\) before plt\.show\(\)[^\n]*G\.save\("name\.png"\)\]\n {2}second {2}$/.test(results.at(-2) ?? ""), "real Python: output cleared isn't the model's to read, spaces are", results.at(-2));
   ok("F-py-figure-kept", /\[True, True\]/.test(results.at(-1) ?? "") && /name\.png/.test(results.at(-1)) && /curve\.png/.test(results.at(-1)) && !/Error/.test(results.at(-1)), "…a figure and a plot of Sage's, saved as the tool says: the picture, not a blank one", results.at(-1));
+  // (Sage, Magma, MATLAB and R by the same tool, Python's variables still there after them; a long output's end read,
+  //  all of it in a file the next run opens)
+  await say("LANGS", `/done LANGS after 7 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 180000);
+  const langs = results.slice(-7);
+  ok("F-py-languages", /^\(x - 1\) \* \(x \+ 1\) 8$/.test(langs[1]) && /<2, 2>, <3, 1>/.test(langs[2]) && /^\s*-1(\.0+)?\s*$/.test(langs[3]) && /^55\s*$/.test(langs[4]), "code in Sage, Magma, MATLAB and R runs in its language, on the real engine", langs.slice(0, 5));
+  ok("F-py-long", /^Error: 25 3\.5\nline 0\n/.test(langs[5]) && /characters left out here; the whole output is in browser:\/Agents\/[^\n]*\/output-1\.txt …\]/.test(langs[5]) && /ValueError: at the end/.test(langs[5].slice(-200)) && langs[6] === "3001", "a long output: its beginning, its error at the end, and all of it in a file the next run reads", { head: langs[5]?.slice(0, 200), tail: langs[5]?.slice(-300), n: langs[6] });
   await say("NBLINES", `/done NBLINES after 2 tool calls/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`, 60000);
   ok("F-nb-check-lines", /code cell 1: ValueError: a\n {2}b\n/.test((results.at(-1) ?? "") + "\n"), "an error whose message has two lines: notebook_check says both", results.at(-1));
   const tabs = () => ev(`[...document.querySelectorAll('#artifacts [data-tab]')].map((b) => b.dataset.tab)`);
