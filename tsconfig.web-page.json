@@ -30,6 +30,7 @@
     "web/agents/settings/view.ts",
     "web/agents/usage/view.ts",
     "web/agents/bookmarks/view.ts",
+    "web/agents/projects/window.ts",
     "web/agents/global/index.ts",
     "web/agents/page/host-agent-file.ts",
     "web/agents/page/older-files.ts",

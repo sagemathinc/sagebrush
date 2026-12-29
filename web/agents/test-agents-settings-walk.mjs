@@ -26,11 +26,11 @@ const WANT = {
   "Works with your other hosts": { is: /^Its agents share notes and the board with your other hosts/ }, "Paired browsers": { is: /\(this browser\)/ }, "Forget this host": { is: /^Forget this host$/ },
   "Sign-ins": { in: /^Sign-ins on lab box/ }, "Version and updates": { in: /^Version on lab box/ }, "Memory": { in: /Memory/ },
   "Agent and model": { in: /^Agent and model/ }, "Model settings": { in: /^Model settings/ }, "What it may do": { in: /^What it may do/ }, "What it may use": { in: /^What it may use/ },
-  "Rename this chat": { is: /^Chat name/ }, "Name and tags": { in: /^Name and tags/ }, "Import an agent": { in: /^Import an agent/ },
+  "Rename this chat": { is: /^Chat name/ }, "Name and project": { in: /^Name and project/ }, "Project": { in: /^Project/ }, "Import an agent": { in: /^Import an agent/ },
   "Account": { is: /^Account…$/ }, "Sync and storage": { is: /^Sync and storage…$/ }, "Browsers and recovery": { is: /^Browsers and recovery…$/ }, "Sign out everywhere": { is: /^Sign out everywhere…$/ }, "Sign out": { is: /^Sign out$/ }, "Delete account": { is: /^Delete account…$/ },
   "Add a host": { in: /host/i }, "Usage and cost": { in: /Usage/ }, "Activity": { in: /Activity/ },
 };
-const OF_CHAT = ["Agent and model", "Model settings", "What it may do", "What it may use", "Rename this chat", "Name and tags"];
+const OF_CHAT = ["Agent and model", "Model settings", "What it may do", "What it may use", "Rename this chat", "Name and project", "Project"];
 
 let dist;
 const port = await startServe(() => (dist = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
@@ -123,7 +123,7 @@ async function walk(W, HT) {
       ok(right(want, r), `${id}: “${n}” (${w}): Enter puts the keyboard on it, in sight`, r);
       if (process.env.SHOTS && !right(want, r)) writeFileSync(join(process.env.SHOTS, `${where}-${W}-${n.replace(/\W+/g, "-")}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64"));
     }
-    const its4 = { chat: ["Agent and model", "What it may do", "Rename this chat", "Name and tags"], new: ["Agent and model"], browser: ["What it may use", "Rename this chat"], home: [], bookmarks: [] };
+    const its4 = { chat: ["Agent and model", "What it may do", "Rename this chat", "Name and project"], new: ["Agent and model"], browser: ["What it may use", "Rename this chat", "Project"], home: [], bookmarks: [] };
     for (const where of ["chat", "new", "browser", "home", "bookmarks"]) {
       await start(where); await open("");
       const all = await entries(), names = all.map(([n]) => n), of = names.filter((n) => OF_CHAT.includes(n));
