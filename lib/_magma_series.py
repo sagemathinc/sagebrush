@@ -258,7 +258,7 @@ class ComplexField(_m._MAnalyticRing):
         import _sage_real
         if prec <= 0:
             _refuse("this complex precision")
-        self.prec, self.name, self.renamed = prec, None, False
+        self.prec, self.name, self.held = prec, None, False
         self.field = _sage_real._complex_mp_field(_m._bits(prec))
 
     def __repr__(self):
@@ -267,9 +267,10 @@ class ComplexField(_m._MAnalyticRing):
     def _magma_names(self, names):
         if len(names) != 1:
             _refuse("this complex generator list")
-        if self.name is not None and self.name != names[0]:
-            self.renamed = True
         self.name = names[0]
+
+    def _magma_assigned(self, name):
+        self.held = True
 
     def _magma_contains(self, x):
         return _int(x) or super()._magma_contains(x)
@@ -280,13 +281,19 @@ class ComplexField(_m._MAnalyticRing):
         return Complex(self, self.field(0, 1))
 
     def _magma_coerce(self, x):
-        if isinstance(x, Complex) and x.R is self:
-            return x
+        if isinstance(x, Complex):
+            if x.R is self:
+                return x
+            return Complex(self, self.field(*(_m.MReal.of(x.part(v), self.prec).frac() for v in (x.value.real(), x.value.imag()))))
         if not _m._real_ok(x):
             _refuse("this complex coercion")
         return Complex(self, self.field(_m.MReal.of(x, self.prec).frac()))
 
     def binary(self, op, a, b):
+        # (two numbers meet at the lower precision, as Magma's, a real one too)
+        low = min(x.R.prec if isinstance(x, Complex) else x.prec if isinstance(x, _m.MReal) else self.prec for x in (a, b))
+        if low < self.prec:
+            return _m.ComplexField(low).binary(op, a, b)
         z = self._magma_coerce(a).value
         if op == "^":
             if not _int(b):
@@ -331,10 +338,17 @@ class Complex(_m._MAnalytic):
         return self.part(abs(self.value))
 
     def __repr__(self):
+        # (a part that is zero is left out, as Magma 2.18-5's; a generator without a name prints by its field's name,
+        # D.1: refused, or $.1 for a field without one)
         a, b = self.value.real(), self.value.imag()
-        if self.R.renamed or not self.R.name or a.is_zero() or b <= 0:
+        if b.is_zero():
+            return str(self.part(a))
+        if not self.R.name and self.R.held:
             _refuse("printing this complex value")
-        return "%s + %s*%s" % (self.part(a), self.part(b), self.R.name)
+        i = self.R.name or "$.1"
+        if a.is_zero():
+            return "%s*%s" % (self.part(b), i)
+        return "%s %s %s*%s" % (self.part(a), "-" if b < 0 else "+", self.part(abs(b)), i)
 
 
 _m._MSeries, _m._MSeriesRing = Series, SeriesRing
