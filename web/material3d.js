@@ -58,7 +58,7 @@ vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
   }
   if(m==5){ // crystal: like glass, clearer, its lights harder (its edges are the solid's: web/solid3d.js)
     vec3 v=c*(.22+.35*e)+room(r)*(.16+.6*fr)+vec3(1.)*pow(s,500.)*1.6;
-    return vec4(v,clamp(alpha*(.08+.5*pow(e,2.4)+.35*glow(r.y-.35,.12))+pow(s,500.),0.,1.));
+    return vec4(v,clamp(alpha*(.06+.5*pow(e,2.4)+.35*glow(r.y-.35,.12))+pow(s,500.),0.,1.));
   }
   float sp=pow(s,48.);
   return vec4(c*(.3+.62*abs(d))+vec3(.16*sp)+.06*(vec3(1.)-c),alpha);

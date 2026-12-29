@@ -88,7 +88,7 @@ vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
   }
   if(m==5){ // crystal: like glass, clearer, its lights harder (its edges are the solid's: web/solid3d.js)
     vec3 v=c*(.22+.35*e)+room(r)*(.16+.6*fr)+vec3(1.)*pow(s,500.)*1.6;
-    return vec4(v,clamp(alpha*(.08+.5*pow(e,2.4)+.35*glow(r.y-.35,.12))+pow(s,500.),0.,1.));
+    return vec4(v,clamp(alpha*(.06+.5*pow(e,2.4)+.35*glow(r.y-.35,.12))+pow(s,500.),0.,1.));
   }
   float sp=pow(s,48.);
   return vec4(c*(.3+.62*abs(d))+vec3(.16*sp)+.06*(vec3(1.)-c),alpha);
@@ -230,11 +230,19 @@ vec4 through(vec4 c,vec3 O,vec3 dir,float t,float end){
   float k=1.-exp(-1.5*s),a=1.-(1.-c.a)*(1.-k*alpha);
   return vec4(mix(color*color*.9,c.rgb,c.a/max(c.a+k*alpha*(1.-c.a),1e-6)),a);
 }
-// crystal: its edges are bright, where the normal turns within a few pixels of the point; the edges behind too
+// crystal: its edges are bright, where the normal turns within a few pixels of the point (e: how much of a small ring
+// around it lies past the edge, so the light falls off softly); the edges behind too
 float edgeAt(vec3 D,float w){
-  vec4 v=value(D/sc+mid);vec3 n=normalize(v.xyz/sc+vec3(0.,0.,1e-20)),a=normalize(cross(n,abs(n.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)))*w*1.6,b=cross(n,a);float e=0.;
-  for(int i=0;i<8;i++){float s=float(i)*.7853982;vec4 q=value((D+a*cos(s)+b*sin(s))/sc+mid);e=max(e,1.-dot(n,normalize(q.xyz/sc+vec3(0.,0.,1e-20))));}
-  return smoothstep(.03,.12,e);
+  vec4 v=value(D/sc+mid);vec3 n=normalize(v.xyz/sc+vec3(0.,0.,1e-20)),a=normalize(cross(n,abs(n.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)))*w*2.2,b=cross(n,a);float e=0.;
+  for(int i=0;i<12;i++){float s=float(i)*.5235988;vec4 q=value((D+a*cos(s)+b*sin(s))/sc+mid);e+=smoothstep(.02,.1,1.-dot(n,normalize(q.xyz/sc+vec3(0.,0.,1e-20))));}
+  return smoothstep(0.,.42,e/12.);
+}
+// the light that comes through: bent at the face it leaves by and at the one in front, or thrown back inside (that makes
+// the sparkle), each colour a little differently. Only light: what stands in the crystal or behind it stays in its place
+vec3 lightThrough(vec3 D,vec3 nf,vec3 nb,float k){
+  vec3 q=refract(D,nf,1./k);if(dot(q,q)<.5)return room(reflect(D,nf));
+  vec3 o=refract(q,-nb,k);
+  return room(dot(o,o)<.5?reflect(q,nb):o);
 }
 vec4 crystal(vec4 c,vec3 O,vec3 dir,float t,float end,float w){
   float g=(end-t)/40.,out_=t;
@@ -242,9 +250,14 @@ vec4 crystal(vec4 c,vec3 O,vec3 dir,float t,float end,float w){
   float a=out_,b=min(out_+g,end);
   for(int i=0;i<12;i++){float m=.5*(a+b);if(value((O+dir*m)/sc+mid).w<0.)a=m;else b=m;}
   float deep=1.-exp(-.55*(out_-t)),front=edgeAt(O+dir*t,w),back=edgeAt(O+dir*a,w)*.45;
-  vec4 v=vec4(mix(color*color*.6,c.rgb,c.a/max(c.a+deep*(1.-c.a),1e-6)),1.-(1.-c.a)*(1.-deep*.55*alpha));
-  vec3 r=normalize(mat3(M)*(value((O+dir*a)/sc+mid).xyz/sc)+vec3(0.,0.,1e-9));
-  v.rgb+=room(reflect(normalize(mat3(M)*dir),r))*.16*color;
+  vec4 v=vec4(mix(color*color*.6,c.rgb,c.a/max(c.a+deep*(1.-c.a),1e-6)),1.-(1.-c.a)*(1.-deep*.42*alpha));
+  vec3 D=normalize(mat3(M)*dir),nf=normalize(mat3(M)*(value((O+dir*t)/sc+mid).xyz/sc)+vec3(0.,0.,1e-9)),nb=normalize(mat3(M)*(value((O+dir*a)/sc+mid).xyz/sc)+vec3(0.,0.,1e-9));
+  if(dot(nf,D)>0.)nf=-nf;if(dot(nb,D)<0.)nb=-nb;
+  vec3 l=vec3(lightThrough(D,nf,nb,1.44).r,lightThrough(D,nf,nb,1.47).g,lightThrough(D,nf,nb,1.51).b);
+  l=max(l-.2,0.);l=l/(1.+1.1*l)*mix(vec3(1.),color,.6+.3*deep);
+  // (light is added to what is seen through, not laid over it: its part of the opacity is small)
+  float la=clamp(max(l.r,max(l.g,l.b))*.4,0.,.3)*alpha;
+  v=vec4((v.rgb*v.a+l*.55*alpha)/max(v.a+la*(1.-v.a),1e-6),v.a+la*(1.-v.a));
   float e=max(front,back);
   return vec4(mix(v.rgb,mix(color,vec3(1.),.72),e),max(v.a,e*.95*alpha));
 }
@@ -276,8 +289,12 @@ void main(){
     if(mat==3)c=through(c,O,dir,t,end);
     if(mat==5)c=crystal(c,O,dir,t,end,ortho>.5?px:px*t);
   }
+  // (the point passed close by is the face it then hit, a little before it: nothing of its own)
+  if(hit&&near<1.){vec4 v=value((O+dir*nt)/sc+mid);float r=-dot(v.xyz/sc,dir);if(r>0.&&v.w<=r*(t-nt+(ortho>.5?px:px*t))*1.5)near=1.;}
   if(near<1.){
-    vec4 e=look(O+dir*nt,dir,vec3(0.));e.a*=1.-near;
+    vec4 e=look(O+dir*nt,dir,vec3(0.));
+    if(mat==5){float k=edgeAt(O+dir*nt,ortho>.5?px:px*nt);e=vec4(mix(e.rgb,mix(color,vec3(1.),.72),k),max(e.a,k*.95*alpha));}
+    e.a*=1.-near;
     float a=e.a+c.a*(1.-e.a);c=vec4((e.rgb*e.a+c.rgb*c.a*(1.-e.a))/max(a,1e-6),a);
     if(!hit)t=nt;
   }

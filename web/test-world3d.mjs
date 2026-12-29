@@ -2,7 +2,7 @@
 // Solids given by a formula and the light of points and lines, as pictures, in headless Chrome:
 //   node web/test-world3d.mjs             (CHROME=...; it needs no build and no server)
 // A solid's outline is where the sphere's is (by the camera's own arithmetic), smooth, in both projections, and its depth is
-// right among other things; every material draws without a complaint of WebGL; a picture at rest, under the layer that
+// right among other things; every material draws without a complaint of WebGL, and a clear flat face is even; a picture at rest, under the layer that
 // breathes, is the moving one to the pixel; the light breathes and a point answers the pointer or a finger; what the light costs is bounded; with reduced motion, or
 // alive: false, nothing of that; a plot without solids or light has none of it.
 import { spawn } from "node:child_process";
@@ -59,6 +59,15 @@ try {
     const [shown, error] = await mount(scene([ball(1, { material })]));
     const [lit, colours] = await ev(`(() => { const [w, h, p] = ${PIXELS}; let n = 0; const s = new Set(); for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 8) { n++; s.add(p[i] >> 3 << 10 | p[i + 1] >> 3 << 5 | p[i + 2] >> 3); } return [n, s.size]; })()`);
     ok(shown && !error && lit > 20000 && colours > 25, `${material}: drawn (${lit} pixels, ${colours} shades)`);
+  }
+
+  // a flat clear face is even: no speckle where a ray passed close by the face before it met it
+  for (const material of ["glass", "crystal"]) {
+    await mount(scene([ball(1, { material, f: ["x", "abs", "y", "abs", "max", "z", "abs", "max", 0.8, "-"] })], { background: "#070813", alive: false, elevation: 22 }));
+    const [rough, all] = await ev(`(() => { const [w, h, p] = ${PIXELS}; let n = 0, all = 0; const at = (x, y) => p[4 * (y * w + x) + 1];
+      for (let y = 0; y < h; y++) for (let x = 2; x < w - 2; x++) if ([-2, -1, 0, 1, 2].every((i) => at(x + i, y) > 24)) { all++; const l = at(x - 1, y), m = at(x, y), r = at(x + 1, y); if ((m > l + 1 && m > r + 1) || (m < l - 1 && m < r - 1)) n++; }
+      return [n, all]; })()`);
+    ok(all > 20000 && rough < all / 50, `${material}: a flat face is even (${rough} of ${all} pixels stand out from both beside them)`);
   }
 
   // a view that goes on with another scene shows what a new one would, to the pixel, and can do so again and again
