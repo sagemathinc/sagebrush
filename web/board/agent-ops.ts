@@ -26,8 +26,13 @@ const has = (n: Json, k: string) => typeof n[k] === "string" && n[k].trim() !== 
 /** Numbers as the file writes them, where JavaScript would write another text (9007199254740993, 1.0, 1e400): by the object
  *  or list that holds them. In the board itself they are plain numbers, for all that reads it; textOf writes them back. */
 const asWritten = new WeakMap<object, Map<string, string>>();
-/** A mark that starts no text in `texts`. */
-const freeMark = (...texts: string[]) => { let k = 0; while (texts.some((t) => t.includes(`#n${k}:`))) k++; return `#n${k}:`; };
+/** A mark that isn't in `texts`: by chance, so that no board can be written to make this look for long. */
+function freeMark(...texts: string[]): string {
+  for (;;) {
+    const mark = `#n${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("")}:`;
+    if (!texts.some((t) => t.includes(mark))) return mark;
+  }
+}
 /** Every object and list in `d`. */
 function* within(d: unknown): Generator<Json> {
   const left: any[] = [d];

@@ -227,7 +227,7 @@ const B = "lite:/s.board.json";
     let t0 = performance.now();
     const l = lookAtBoard(long, katexLib), ms = performance.now() - t0;
     t0 = performance.now();
-    const step = lookAtStep(long, small, katexLib, { page: 0, id: "log" }), ms2 = performance.now() - t0;
+    const step = lookAtStep(long, small, katexLib, [{ page: 0, id: "log" }]), ms2 = performance.now() - t0;
     ok(!l.refused && /\(item "f"\): math error/.test(l.told) && /\nnodes\[2\]\.text \(item "log"\) has more than 10,000 lines, so its formulas weren't checked\.$/.test(l.told) && ms < 5000, `${what} of 60,000 lines: said that its formulas weren't checked, the other items' were`, { ...l, ms });
     ok(step === "\n[log], text has more than 10,000 lines, so its formulas weren't checked." && ms2 < 5000, "…and at a step", { step, ms2 });
     t0 = performance.now();
@@ -240,7 +240,7 @@ const B = "lite:/s.board.json";
   const beside = (...l) => board([circle("o", cut), ...l.map((text, i) => ({ id: "l" + i, text, x: 300, y: i * 100 }))]);
   for (const [what, text, says] of [["one odd text of 60,000 characters beside it", beside(odd(10_000)), 1], ["ten of 9,900 beside it", beside(...Array(10).fill(odd(1650))), 1], ["an ordinary note of 120,000 characters beside it", beside("words ".repeat(20_000)), 1],
     ["in a group", board([{ id: "g", kind: "group", children: [circle("o", cut), { id: "l", text: odd(10_000) }] }]), 1], ["ten circles of 9,900", board(Array.from({ length: 10 }, (_, i) => circle("c" + i, odd(1650)))), 0], ["a circle of 9,900 before one", board([circle("c", odd(1650)), circle("o", cut)]), 1], ["one whose text is a list, before one", board([circle("c", [odd(4000)]), circle("o", cut)]), 1], ["two hundred ordinary circles", board(Array.from({ length: 200 }, (_, i) => circle("c" + i, cut))), 200]]) {
-    let t = performance.now(); const { told } = lookAtBoard(text, null), a = performance.now() - t; t = performance.now(); const step = lookAtStep(text.replace('"title":"Sums"', '"title":"Other"'), text, null, { page: 0, id: "zz" }), b = performance.now() - t;
+    let t = performance.now(); const { told } = lookAtBoard(text, null), a = performance.now() - t; t = performance.now(); const step = lookAtStep(text.replace('"title":"Sums"', '"title":"Other"'), text, null, [{ page: 0, id: "zz" }]), b = performance.now() - t;
     const n = (told.match(/circle's text doesn't fit/g) ?? []).length + Number(/and (\d+) more/.exec(told)?.[1] ?? 0);
     ok(n === says && step === "" && a < 1500 && b < 3000, `a circle of a given size: ${what}`, { n, step, a, b, told: told.slice(0, 200) });
   }
@@ -255,6 +255,15 @@ const B = "lite:/s.board.json";
   // (a problem of before isn't told as new because its nearest name is now said, or no longer)
   const some = (n) => JSON.stringify({ ...JSON.parse(board(nodes.slice(0, 40))), edges: edges.slice(25 - n, 25) });
   ok(lookAtStep(some(19), some(25), katexLib) === "", "fewer wrong arrows than before: nothing new", lookAtStep(some(19), some(25), katexLib));
+}
+// ---- …and on one made so that a counted mark for its numbers would be looked for again and again
+{
+  const { parseBoard, textOf } = await import("../../board/agent-ops.ts");
+  let text = ""; for (let i = 0; text.length < 2e6; i++) text += `#n${i}:`;
+  const was = board([{ id: "a", text, x: 10, y: 0 }]).replace(/"x":\s*10\b/, `"x":1.0`);
+  const t0 = performance.now(), back = textOf(parseBoard(was)), ms = performance.now() - t0;
+  console.log(`2 MB of "#n0:#n1:…" read and written: ${Math.round(ms)} ms`);
+  ok(/"x":\s*1\.0\b/.test(was) && /"x":\s*1\.0\b/.test(back) && back.includes(text) && ms < 1000, "a board full of marks: read and written in under a second", { ms, was: was.slice(0, 80) });
 }
 console.log(`${checks - fails}/${checks} checks`);
 process.exit(fails ? 1 : 0);
