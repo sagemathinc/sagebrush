@@ -117,6 +117,8 @@ try {
   await make("/Left.ipynb", doc("l = 1"));
   await show(P, "Left.ipynb");
   await share(P);
+  // (off until its files are listed: a press before that does nothing)
+  await P.until(`!${DLG}.querySelector("#shareupload").disabled`, 15000);
   await P.ev(`(() => { const f = window.fetch; window.fetch = (u, i) => (/share\\/(check|blob)/.test(String(u)) ? new Promise(() => {}) : f(u, i)); ${DLG}.querySelector("#shareupload").click(); return true; })()`);
   for (let i = 0; i < 50 && !(await records(P)).length; i++) await sleep(100);
   const going = await records(P);
