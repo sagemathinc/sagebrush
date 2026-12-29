@@ -3,15 +3,27 @@
 // here that has the files open: never put over the notebook it was typed in, which may have been changed meanwhile.
 // Nothing here may keep a page from starting: the storage may be blocked, and Web Locks need https.
 
-import { filesLocked, othersSinceKept, pageSeen, type Seen } from "../workspace/signed-in";
+import { awayFrom, filesLocked, firstAccountHere, othersSinceKept, pageSeen, sameTurn, signedInHere, SIGNED_IN_EVENT, SIGNED_IN_KEY, turnNow, type Seen } from "../workspace/signed-in";
 
 const KEY = "sagebrush-typed";
-/** `seen`: the account signed in as its page began. `apart`: the files here were closed while it was typed, an account's that
- * wasn't signed in */
-type Kept = { id: string; doc: any; seen?: Seen; apart?: boolean };
+/** `seen`: the last account that had been signed in as its page began. `whose`: the account signed in all the while that page
+ * was there; "" if nobody was for some of it, or another. `apart`: the files here were closed for some of it, an account's
+ * that wasn't signed in. (An older page wrote no `whose`, one before it no `apart` either, and the first no `seen`.) */
+type Kept = { id: string; doc: any; seen?: Seen; apart?: boolean; whose?: string };
 const read = (at: Storage): Kept[] => { try { const l = JSON.parse(at.getItem(KEY) ?? "[]"); return Array.isArray(l) ? l.filter((k) => typeof k?.id === "string" && k.doc?.cells?.length) : []; } catch { return []; } };
 const write = (at: Storage, l: Kept[]) => (l.length ? at.setItem(KEY, JSON.stringify(l)) : at.removeItem(KEY));
-const closedAtLoad = filesLocked();
+let whose = signedInHere() ?? "", closed = filesLocked();
+const turn = turnNow();
+// (a frozen tab hears late that somebody went, when they may be in again: by what the event says, and by whose turn it is, for
+// one that heard nothing)
+const look = (ev?: Event) => {
+  const e = ev?.type === "storage" ? (ev as StorageEvent) : null, other = e?.key === SIGNED_IN_KEY && (e.oldValue !== whose || e.newValue !== whose);
+  if (other || signedInHere() !== whose || !sameTurn(turn)) whose = "";
+  closed ||= filesLocked();
+};
+if (typeof addEventListener === "function") for (const e of ["storage", SIGNED_IN_EVENT]) addEventListener(e, look);
+/** Whether `k` doesn't say that it was typed as `owner`, whose the files here are (null: nobody's): then the person is asked. */
+const unsure = (k: Kept, owner: string | null) => k.apart === true || (owner !== null && !(k.apart === false && k.whose === owner) && !firstAccountHere(owner, k.seen));
 const storage = (): Storage | null => { try { return sessionStorage; } catch { return null; } };
 /** Without what a run or a picture put there: every cell's own text */
 const texts = ({ doc, ...k }: Kept): Kept => ({ ...k, doc: { ...doc, cells: doc.cells.map(({ outputs: _o, attachments: _a, ...c }: any) => c) } });
@@ -35,7 +47,8 @@ export function keepTyped(doc: () => any) {
       const now = written(d);
       if (last !== undefined && last !== now) id = newId();
       last = now;
-      const kept = [...others(), { id, doc: d, seen: pageSeen(), apart: closedAtLoad || filesLocked() }];
+      look();
+      const kept = [...others(), { id, doc: d, seen: pageSeen(), apart: closed, whose }];
       // (too large: without any's outputs and pictures.  Too large even so: what is kept already stays as it is, and for
       // this one the browser has asked before leaving)
       try { write(at, kept); } catch { write(at, kept.map(texts)); }
@@ -47,24 +60,31 @@ export function keepTyped(doc: () => any) {
 /** Each kept document given to `make`, the oldest first, and let go once that has resolved; one that can't be made stays
  * for the next page.  One page at a time: another of this tab (a frame), or a tab opened from it, whose storage begins as
  * a copy of this one's, may have the same; `make` is told each one's `id`, to make it once.  `owner`: the account whose
- * the files are, if one's: what was typed with another in since its page began stays where it is, and `left` is told.
- * `ask`, if given, is told of what was typed while these files were closed, which stays where it is too: `take` is then the
- * person's word that it is made here, as the others are. */
-export async function typedKept(make: (doc: any, id: string) => Promise<unknown>, owner: string | null = null, left: () => void = () => {}, ask?: (doc: any, take: () => Promise<void>) => void) {
+ * the files are, if one's: what was typed with another in since its page began stays where it is, and `left` is told (so for
+ * one that doesn't say, where another was ever in).
+ * `ask` is told of what doesn't say that it's that account's, which stays where it is too: `said`, the words for it, and
+ * `take`, the person's word that it is made here, as the others are. If that fails, it's told of it again, in other words. */
+export async function typedKept(make: (doc: any, id: string) => Promise<unknown>, owner: string | null, left: () => void, ask: (said: string, take: () => Promise<void>) => void) {
   const at = storage();
   if (!at || !read(at).length) return;
   const locked = (f: () => Promise<void>) => (navigator.locks ? navigator.locks.request("sagebrush-typed", f) : f());
-  const one = async (k: Kept) => {
+  const one = async (k: Kept): Promise<boolean> => {
     try {
       await make(k.doc, k.id);
       write(at, read(at).filter((x) => x.id !== k.id));
-    } catch (e) { console.warn("typed text:", e); }
+      return true;
+    } catch (e) { console.warn("typed text:", e); return false; }
   };
+  const nameOf = (k: Kept) => `"${String(k.doc.name || "Untitled").slice(0, 200)}"`;
+  const asking = (k: Kept, said: string) => ask(said, async () => {
+    let made = false;
+    await locked(async () => { made = await one(k); });
+    if (!made) asking(k, `${nameOf(k)} couldn't be added to your files. It's still kept in this tab.`);
+  });
   await locked(async () => {
     for (const k of read(at)) {
-      if (owner && (!k.seen || othersSinceKept(k.seen, owner))) left();
-      // (kept before `apart` was: nobody was signed in then)
-      else if (ask && (k.apart ?? !!(owner && k.seen?.out))) ask(k.doc, () => locked(() => one(k)));
+      if (owner && (k.seen ? othersSinceKept(k.seen, owner) : awayFrom(owner, null))) left();
+      else if (unsure(k, owner)) asking(k, `${nameOf(k)} was changed in this tab${k.apart || k.seen?.out ? " while you were signed out" : ", and that couldn't be saved"}. It isn't in your files.`);
       else await one(k);
     }
   });

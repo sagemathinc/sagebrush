@@ -22,6 +22,7 @@
 // time: opening a talk stops the notebook's, and leaving it disposes the talk's.  Elsewhere a talk is a download.
 import { notebookPage } from "../notebook-page";
 import { preloadSoon, preloadState, preloadStop, type PreloadTable } from "../preload";
+import { downloadName } from "../workspace/download-name";
 import { createNotebook, fromFile, MemoryStore, RunnerWorker, toIpynb, WorkerKernel } from "../notebook/index.js";
 import { RUNNER_BROWSER } from "../notebook/runner-browser.js";
 // (the workspace is web/share-client/copy.ts, a chunk fetched on the first need: types only here)
@@ -217,7 +218,7 @@ async function main() {
     } else li.append(el("span", gh ? f.path.slice(ghDir(gh).length) : f.path));
     li.append(el("span", size(f.size), { class: "size" }));
     // (a GitHub file's download is GitHub's own, a click away from the banner's link)
-    if (!gh) li.append(el("a", "download", { href: fileUrl(f), class: "dl", download: f.path.split("/").pop()! }));
+    if (!gh) li.append(el("a", "download", { href: fileUrl(f), class: "dl", download: downloadName(f.path.split("/").pop()!) }));
     list.append(li);
   }
 
@@ -832,7 +833,7 @@ async function main() {
   $("#stop").onclick = () => nb?.interrupt();
   $("#download").onclick = () => {
     if (!nb || !current) return;
-    const a = el("a", "", { href: URL.createObjectURL(new Blob([toIpynb(nb.snapshot())], { type: "application/x-ipynb+json" })), download: current.path.split("/").pop()!.replace(/\.(py|sage)$/i, ".ipynb") });
+    const a = el("a", "", { href: URL.createObjectURL(new Blob([toIpynb(nb.snapshot())], { type: "application/x-ipynb+json" })), download: downloadName(current.path.split("/").pop()!.replace(/\.(py|sage)$/i, ".ipynb")) });
     a.click();
     URL.revokeObjectURL(a.getAttribute("href")!);
   };
