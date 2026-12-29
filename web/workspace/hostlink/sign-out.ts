@@ -67,6 +67,8 @@ export const HOST_ANSWERS = "sb-host-answers-v1";
 /** What's written for the computers' message boards and not posted, in the tab's storage, by computer and thread
  *  ("<host>/<thread>"; agents/board/view.ts). */
 export const BOARD_DRAFTS = "sb-host-board-drafts-v1";
+/** The last page of each host whiteboard in this tab, by place and path. */
+export const BOARD_PAGES = "sb-board-pages-v1";
 /** Where the person was reading in each chat, in the tab's storage: a list of [chat, place] (agents/page/read-place.ts). */
 export const READ_PLACES = "sb-read-places-v1";
 /** File in front by chat, in this tab (agents/page/pane-tab.ts). */
@@ -103,6 +105,12 @@ export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1"
 export const FILES_AT_KEY = "sb-files-at-v1";
 /** The Agents page as it was last shown, for its first paint (agents/first-paint.js, page/first-paint.ts): goes whole. */
 export const FIRST_PAINT_KEY = "sb-first-paint-v1";
+/** What the person's projects are called (agents/project-names.ts), as the page's copy of the global records last said:
+ *  goes at a sign-out, with that copy. */
+export const PROJECTS_KEY = "sb-projects-v1";
+/** The order the person gave the agents in each part of the chat list (agents/page/agent-order.ts): of projects and hosts as
+ *  that copy last said, which goes at a sign-out as it does; of this browser's own chats only here. */
+export const AGENT_ORDER_KEY = "sb-agent-order-v1";
 /** A new chat for a host, not made there yet: its id. */
 export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 export const isNewHostChat = (id: string) => id.startsWith("host-");
@@ -131,6 +139,7 @@ function forgetFiles(host: string | undefined, edit: Edit) {
   edit(FILES_KEEP_KEY, (v) => (v.lists && typeof v.lists === "object" ? { ...v, lists: without(v.lists, its) } : v));
   edit(FILES_BIG_KEY, (v) => without(v, its));
   edit(HOST_KERNELS, (v) => without(v, its));
+  edit(BOARD_PAGES, (v) => without(v, its), () => sessionStorage);
   edit(FILES_AT_KEY, (v) => (its(v.key) ? {} : v), () => sessionStorage);
   // (at a sign-out the kept versions of what was moved are still to follow it: those stay, for the account that made them)
   edit(FILES_MOVED, (v) => (Array.isArray(v) ? v.flatMap((x) => (!at(x?.from?.place) && !at(x?.to?.place) ? [x] : host === undefined && Array.isArray(x.left) && x.left.includes("histories") ? [{ ...x, left: ["histories"] }] : [])) : v));
@@ -178,9 +187,12 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     return { ...v, tabs, ...(tabs.some((t: any) => t?.id === v.open) ? {} : { open: null }) };
   });
   forgetFiles(host, edit);
-  const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
+  if (host === undefined && !tab) try { localStorage.removeItem(PROJECTS_KEY); } catch {}
+  const section = (k: unknown) => typeof k === "string" && (host === undefined ? /^(host|project):/.test(k) : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
+  // ("was:<part>": the order a part had before)
+  edit(AGENT_ORDER_KEY, (v) => without(v, (k) => { const part = k.replace(/^was:/, ""); return host === undefined ? part !== "browser" : section(part); }));
   // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)
   if (host === undefined) edit(FILES_RECENT_KEY, (v) => (Array.isArray(v) ? v.filter((x) => /^(browser|cloud):/.test(String(x))) : v));
   // (…but what's kept of such text for after its tab is closed goes with a host forgotten too; `of`: an account's, of its
@@ -354,16 +366,41 @@ export const deleteDb = (name: string, sure = false): Promise<boolean> => within
   } catch { done(false); }
 }), 3000, false);
 
+/** The kinds of records that nobody wrote: what was opened, and in which order things are listed. Nobody is asked whose those are. */
+export const BY_ITSELF: ReadonlySet<string> = new Set(["seen", "order"]);
+const localOnly = (x: Copied) => !x.from && !x.there && !x.rec?.data?.linked;
+/** What was opened here, noted by itself: nobody is asked about that. (That they removed something of it is a change.) */
+const onlySeen = (x: Copied) => x.rec?.kind === "seen" && Array.isArray(x.rec.data?.items) && !x.rec.data.items.some((y) => y?.kind === "gone");
+
 /** Whether something the person or this page's agents wrote for all their agents (agents/global/db.ts) is in this browser
  *  only, as no host has it: a sign-out deletes it for good. Null: that can't be told, as the browser doesn't answer in 3 s
  *  or can't read what it has; then the person is asked too. (Not that a host works with the others: this page said that by
  *  itself, and says it again.) */
-export const onlyHere = (): Promise<boolean | null> => anyKept((x) => !x.from && !x.there && !x.rec?.data?.linked);
+export const onlyHere = (): Promise<boolean | null> => anyKept((x) => localOnly(x) && !onlySeen(x));
+
+/** What an explicit sign-out would lose. Count across all batches in one read, without keeping any titles or text.
+ *  The copy replaces old marks (global/copy.ts, tidy). Count a bookmark once per address, and an unsent removal
+ *  as a change, not a bookmark. If the read stops, don't show a partial count. */
+export async function lossAtSignOut(): Promise<{ bookmarks: number; other: boolean } | null> {
+  const marks = new Set<string>();
+  let other = false;
+  const how = await through("readonly", (rows) => {
+    for (const x of rows) {
+      if (!localOnly(x)) continue;
+      if (x.rec?.kind === "mark" && !x.rec.data?.gone) marks.add(x.rec.of ?? x.id);
+      else if (onlySeen(x)) continue;
+      else other = true;
+    }
+    return true;
+  });
+  return how === "stopped" ? null : { bookmarks: marks.size, other };
+}
+
 /** Whether this browser has any of what all the person's agents share (which hosts work together isn't that). Null: as above. */
 export const copyKept = (): Promise<boolean | null> => anyKept((x) => x.rec?.kind !== "host");
 /** Made without its tables, as a page before this one could leave it: it holds nothing, and nothing can be kept in it. */
 const hollow = (db: IDBDatabase): boolean => !db.objectStoreNames.contains("records");
-type Copied = { id: string; from?: unknown; there?: unknown; rec?: { kind?: unknown; data?: { linked?: unknown } } };
+type Copied = { id: string; from?: unknown; there?: unknown; rec?: { kind?: unknown; of?: string; data?: { linked?: unknown; gone?: unknown; items?: { kind?: unknown }[] } } };
 /** The copy's records, gone through a lot at a time (a full one is 20,000): `lot` is given each, and whether it's the first, and
  *  says whether to go on. To change them, each lot is a transaction of its own, so nobody waits long for theirs, and what's
  *  done stays done where the rest isn't. "none": there is no copy. "stopped": the browser gave no answer for 3 s, or can't
@@ -418,7 +455,7 @@ const anyKept = async (is: (x: Copied) => unknown): Promise<boolean | null> => {
  *  time goes on with. With them goes what this browser's chats were told of the board. */
 const keepOnlyHere = async (turn: AbortSignal): Promise<boolean> => (await through("readwrite", (l, t, first) => {
   if (first) t.objectStore("meta").delete("told");
-  for (const x of l) if (x.from || x.there || x.rec?.data?.linked) t.objectStore("records").delete(x.id);
+  for (const x of l) if (!localOnly(x)) t.objectStore("records").delete(x.id);
   return true;
 }, turn)) !== "stopped";
 

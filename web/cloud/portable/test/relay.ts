@@ -612,7 +612,8 @@ ok(warned.filter((w) => /X-Forwarded-For/.test(w) && !w.includes("203.0.113.9"))
 s = await start({ accounts: [bob.email], limits: { HOST_RELAY_PREAUTH: [6, 60], HOST_RELAY_REG: [2, 60] } });
 {
   ok((await me(bobC)).body.relay === "self" && !("relay" in (await me(annC)).body), "accounts named: only theirs are told of the relay");
-  ok((await post("/api/relay/v1/tokens", { label: "x" }, annC)).status === 403, "…another account makes no token");
+  const not = await post("/api/relay/v1/tokens", { label: "x" }, annC);
+  ok(not.status === 403 && !("invitation" in (await not.json())), "…another account makes no token, and no invitation is spoken of");
   ok(!(await register(newHost(), annT.token)).ok, "…and the token it has registers nothing");
   const k = newHost(), h = await register(k, bobT.token);
   ok(h.ok && (await pipe(k, h.c, { cookie: bobC })).open, "…a named one's host and browser work");

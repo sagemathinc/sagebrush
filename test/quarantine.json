@@ -132,9 +132,12 @@
     "suite": "web",
     "name": "web/workspace/test-sync-client-ref.mjs",
     "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
+    "since": "2026-12-29",
+    "expires": "2027-01-05",
     "evidence": [
+      52413853347,
+      52416336981,
+      52415375988,
       49088329459,
       48920580646,
       48152044357,
@@ -155,16 +158,6 @@
       48258263323,
       48254180116,
       48007033374
-    ]
-  },
-  {
-    "suite": "web",
-    "name": "web/workspace/test-workspace-sync-d11.mjs",
-    "issue": 14392,
-    "since": "2026-12-21",
-    "expires": "2026-12-28",
-    "evidence": [
-      48423610380
     ]
   },
   {

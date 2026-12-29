@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#AE472A">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 fill=%22%23AE472A%22/%3E%3Cpath fill=%22%23FADEB6%22 d=%22M4.4 30.8 L7.4 30.8 L10.6 30.6 L13.7 30.2 L16.7 29.6 L19.3 28.8 L21.6 27.7 L23.3 25.9 L23.9 23.4 L22.9 21.3 L21.2 20.1 L19.5 19.4 L17.7 18.9 L16.1 18.4 L14.9 18.0 L14.4 17.6 L14.2 17.1 L14.3 16.8 L14.5 16.4 L14.8 16.1 L15.4 15.6 L16.0 15.2 L16.7 14.8 L17.4 14.3 L18.0 13.7 L18.3 13.3 L18.4 12.8 L18.3 12.4 L18.1 12.0 L17.7 11.7 L17.2 11.6 L16.8 11.7 L16.4 11.9 L15.9 12.3 L15.4 12.6 L14.7 13.0 L13.9 13.5 L13.1 14.0 L12.3 14.8 L11.7 15.8 L11.4 17.3 L11.9 19.2 L13.3 20.5 L14.9 21.4 L16.6 22.0 L18.3 22.6 L19.5 23.2 L20.1 23.7 L20.1 23.8 L20.1 23.9 L19.5 24.3 L18.0 24.9 L15.8 25.4 L13.2 25.7 L10.3 25.8 L7.4 25.8 L4.6 25.6 L3.6 25.8 L2.7 26.3 L2.1 27.1 L1.9 28.1 L2.1 29.1 L2.6 30.0 L3.4 30.6 Z%22/%3E%3Cpath fill=%22%23BAC49E%22 d=%22M16.4 13.8C13.6 8.6 17.6 4.2 28.4 3C28.2 10.4 24 15 16.4 13.8Z%22/%3E%3C/svg%3E">
-<script>try { const q = new URLSearchParams(location.search), t = q.has("tex") && q.get("embed") === "1" && parent !== window ? "light" : localStorage.getItem("sagebrush-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
+<script>try { const q = new URLSearchParams(location.search), t = q.has("tex") && q.get("embed") === "1" && parent !== window && !parent.document.documentElement.classList.contains("themed") ? "light" : localStorage.getItem("sagebrush-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch {}</script>
 <script>/* (the cross-document view transition only between the pages that ask for it, this one and the board's (/ and
   /board/): to any other page (one without the rule, /agents/, a share) it is skipped here, before the page goes, or the
   page that comes rejects it unhandled; and a transition skipped (another navigation, a hidden page) rejects its
@@ -227,7 +227,7 @@
   #docresults li.area .sum { -webkit-line-clamp: 4; }
   #docresults .none { color: var(--muted); font-size: 13px; cursor: default; }
   /* a catalog entry's status, and the requests (Partly and Not yet, and a search with no match) */
-  .badge.st-works { border-color: #2e7d32; color: #2e7d32; } .badge.st-partly { border-color: #9a6b00; color: #9a6b00; } .badge.st-not-yet { border-color: #b3261e; color: #b3261e; }
+  .badge.st-works { border-color: currentColor; color: light-dark(#2e7d32, #7cc487); } .badge.st-partly { border-color: currentColor; color: light-dark(#9a6b00, #f5c574); } .badge.st-not-yet { border-color: currentColor; color: light-dark(#b3261e, #ff8a80); }
   #docresults .req a, #docrequest { font-size: 13px; }
   .badge { font: 11px system-ui, sans-serif; border: 1px solid var(--accent2); color: var(--accent2); border-radius: 4px; padding: 0 4px; margin-left: 6px; white-space: nowrap; }
   #docdlg { border: 1px solid var(--line); border-radius: 10px; background: var(--cell); color: var(--fg); padding: 14px 16px; width: min(780px, 94vw); }
@@ -761,7 +761,7 @@ the Agents pane's frame of the LaTeX editor, /?tex=&embed=1, which is the editor
         <button type="button" id="sharecardmore" aria-label="More" aria-haspopup="menu" aria-expanded="false" hidden>⋯</button>
       </div>
       <div id="sharecardmenu" class="sharemenu" role="menu" hidden><button type="button" role="menuitem" id="shareversionlink">Copy a link to this version only</button></div>
-      <p class="note" id="sharewho">Anyone with the link can view, run and copy it. <a class="learn" id="sharelearn" href="/docs/sharing" target="_blank" rel="noopener">Learn more</a></p>
+      <p class="note" id="sharewho">Anyone with the link can view, run and copy it, and Sagebrush can read it. <a class="learn" id="sharelearn" href="/docs/sharing" target="_blank" rel="noopener">Learn more</a></p>
     </div>
     <div class="sharestaterow"><p class="sharestate" id="sharestate" aria-live="polite"></p><div class="shareaction"><button class="primary" id="shareupload">Publish link</button> <span id="shareprogress" class="note"></span></div></div>
     <div class="result" id="shareresult" aria-live="polite"></div>
@@ -2539,16 +2539,31 @@ $("#closeconsole").onclick = () => toggleConsole(false);
 }
 
 // ------------------------------------------------------------ theme, mode, toolbar
-function setTheme(t) {
+function showTheme(t) {
   themeEl.value = t;
   $("#sbcorner").dataset.theme = t;
   if (t === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = t;
-  try { localStorage.setItem("sagebrush-theme", t); } catch {}
   consoleUi?.setTheme();
 }
-themeEl.onchange = () => setTheme(themeEl.value);
+// Only a choice made here writes the setting. An event from another tab may already be out of date.
+themeEl.onchange = () => {
+  const t = themeEl.value;
+  try { localStorage.setItem("sagebrush-theme", t); } catch {}
+  showTheme(t);
+};
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { consoleUi?.setTheme(); });
+// (the site's one setting: chosen in another tab, or in the page around this frame, it's followed at once; not in the Agents
+//  page's classic form, which is light)
+addEventListener("storage", (e) => {
+  if (e.key !== null && e.key !== "sagebrush-theme") return;
+  let t;
+  try {
+    if (parent !== window && !parent.document.documentElement.classList.contains("themed")) return;
+    t = localStorage.getItem("sagebrush-theme");
+  } catch { return; }
+  showTheme(t === "light" || t === "dark" ? t : "system");
+});
 themeEl.value = $("#sbcorner").dataset.theme = document.documentElement.dataset.theme || "system";
 // (full screen, beside it: where the browser has it (not an iPhone's); its button says which way it goes)
 {
@@ -3183,11 +3198,16 @@ function fbCurrent(req) {
 for (const id of ["fballow", "fbonce", "fbdeny", "fbperms"]) {
   const b = $("#" + id);
   // (a press: this button, this request, this revision; let go of on cancel, leaving the button, losing focus)
-  const press = () => { if (fbReq?.open) fbReq.pressed = { id, req: fbReq.id, rev: revOf(fbReq.doc) }; };
+  let lifted = false;
+  const press = () => { lifted = false; if (fbReq?.open) fbReq.pressed = { id, req: fbReq.id, rev: revOf(fbReq.doc) }; };
   const release = () => { if (fbReq?.pressed?.id === id) fbReq.pressed = null; };
   b.addEventListener("pointerdown", (e) => { if (fbReq && e.isTrusted && performance.now() >= fbReq.armedAt) press(); });
   b.addEventListener("keydown", (e) => { if (fbReq && e.isTrusted && !e.repeat && (e.key === "Enter" || e.key === " ") && performance.now() >= fbReq.armedAt) press(); });
-  for (const ev of ["pointercancel", "pointerleave", "blur"]) b.addEventListener(ev, release);
+  // (a finger leaves the button as it's lifted, before the click comes, and one that moved off it is lifted there still)
+  // (where it was lifted is asked of the browser, as it decides the click: at the edges and round corners the box says another thing)
+  b.addEventListener("pointerup", (e) => { if (b.contains(document.elementFromPoint(e.clientX, e.clientY))) lifted = true; else release(); });
+  b.addEventListener("pointerleave", () => { if (!lifted) release(); });
+  for (const ev of ["pointercancel", "blur"]) b.addEventListener(ev, release);
   b.addEventListener("click", (e) => {
     const req = fbReq, p = req?.pressed;
     if (!req || !e.isTrusted || !p || p.id !== id || p.req !== req.id || p.rev !== revOf(req.doc)) return;

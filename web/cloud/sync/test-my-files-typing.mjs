@@ -204,18 +204,17 @@ try {
   await a.until(`${CELLS}.map((t) => t.value).join() === "a = 1,b = 2"`, 20000);
   // (open a while, its bar at rest: what opening it says of itself isn't a change)
   await new Promise((r) => setTimeout(r, 1500));
-  // (the notebook put under another name, as the sync does with both of two versions of one)
+  // (the notebook put under another name, as the sync does with both of two versions of one: it goes along as it is, no press)
+  await a.ev(`(window.cell0 = ${CELLS}[0], true)`);
   await a.ev(`${W}.rename("/calc.ipynb", "/calc (conflict, elsewhere).ipynb").then(() => true)`);
   const BAR = `[...document.querySelectorAll("#artifacts .pane-bar")].find((x) => !x.hidden && x.checkVisibility())`;
-  await a.until(`/is now calc \\(conflict, elsewhere\\)\\.ipynb\\. Open it to go on\\./.test(${BAR}?.textContent ?? "")`, 10000).catch(() => {});
-  const bar = await a.ev(`${BAR}?.textContent ?? ""`);
-  await a.ev(`([...(${BAR})?.querySelectorAll("button") ?? []].find((x) => x.textContent === "Open it")?.click(), true)`);
-  await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2`, 20000).catch(() => {});
+  const titled = await a.until(`[...document.querySelectorAll("#artifacts .place-head")].filter(${VIS}).some((x) => x.textContent.startsWith("calc (conflict, elsewhere).ipynb")) && ${CELLS}.length === 2`, 20000).then(() => true, () => false);
   await clickAt(a, `${CELLS}[0]`);
   await end(a);
   await keys(a, "0");
   const went = await a.until(`${W}.read("/calc (conflict, elsewhere).ipynb").then((r) => r.content.cells[0].code === "a = 10")`, 10000).then(() => true, () => false);
-  ok(/is now calc/.test(bar) && went, "an open notebook the sync put under another name says so, and is opened there with one press", { bar, went });
+  const same = await a.ev(`window.cell0.isConnected && !window.cell0.readOnly && ${CELLS}[0] === window.cell0`), old = await a.ev(`${W}.stat("/calc.ipynb").then((e) => !!e)`);
+  ok(titled && same && went && !old, "an open notebook the sync put under another name goes along: its tab says the new name, and what is typed goes on there", { titled, same, went, old });
 
   // (a notebook given another name on the other browser: the one with its cells that came is offered, no more than that)
   await a.ev(`${W}.create("/sheet.ipynb", { content: { mode: "python", cells: [{ code: "s = 1" }, { code: "t = 2" }] } }).then(() => true)`);

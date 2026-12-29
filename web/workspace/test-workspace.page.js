@@ -566,6 +566,58 @@ async function versions() {
   w2.close();
 }
 
+async function codeVersions() {
+  // what a program saves many times pushes out what it wrote itself, never a person's text; and the other way round
+  const rawAll = (db, store) => new Promise((ok, no) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  let clock = 1000;
+  const name = `ws-test-code-${++n}`, w = await W.Workspace.open({ name, mainName: name + "-main", now: () => ++clock, limits: { ...W.LIMITS, maxVersions: 4 } });
+  const p = "/log.txt", code = (t) => w.write(p, t, { code: true }), all = async () => { const h = await w.history(p), out = []; for (let i = 0; i < h.length; i++) out.push(dec(await w.version(p, i))); return out.join(" "); };
+  await w.create(p, { content: "mine1" });
+  for (let i = 1; i <= 9; i++) await code("c" + i);
+  check((await all()) === "mine1 c5 c6 c7 c8", "a file that code saves nine times keeps what the person wrote, and the latest that the code did: " + (await all()));
+  await w.write(p, "mine2");
+  for (let i = 10; i <= 19; i++) await code("c" + i);
+  check((await all()) === "mine1 mine2 c15 c16 c17 c18", "…again after a change of the person's: " + (await all()));
+  for (let i = 3; i <= 9; i++) await w.write(p, "mine" + i);
+  check((await all()) === "c16 c17 c18 c19 mine5 mine6 mine7 mine8", "…and what the person writes pushes out none of the code's, only their own oldest: " + (await all()));
+  // (bytes put there in another way, by sync say, aren't the code's any more, though the entry still names those)
+  await code("c20"); await w.write(p, "c20");
+  const e = await w.stat(p);
+  check(e.code === e.sha256, "the same bytes again change nothing");
+  await new Promise((ok, no) => { const t = w.ws.transaction(["entries", "fileBytes"], "readwrite"); t.objectStore("fileBytes").put(enc("theirs"), e.fid); t.oncomplete = ok; t.onerror = () => no(t.error); });
+  await new Promise((ok, no) => { const t = w.ws.transaction("entries", "readwrite"); t.objectStore("entries").put({ ...e, sha256: "0".repeat(64), rev: e.rev }); t.oncomplete = ok; t.onerror = () => no(t.error); });
+  await w.write(p, "mine10");
+  const v = (await rawAll(w.ws, "versions")).at(-1);
+  check(!v.code && v.size === 6, "bytes that came another way count as a person's: " + JSON.stringify(v));
+  // (every way a program or an agent writes counts as one: what a person wrote stays; and so does the first version it made)
+  const by = { agent: (q, t) => w.forAgent("agent:x").write(q, t), run: (q, t) => w.runHost("agent:x", () => null).putFile(q, enc(t), () => {}), code: (q, t) => w.putFile(q, enc(t), { code: true }) };
+  for (const [k, put] of Object.entries(by)) {
+    const q = `/w-${k}.txt`, texts = async () => { const h = await w.history(q), out = []; for (let i = 0; i < h.length; i++) out.push(dec(await w.version(q, i))); return out.join(" "); };
+    await w.create(q, { content: "mine" });
+    for (let i = 1; i <= 6; i++) await put(q, "c" + i);
+    check((await texts()) === "mine c2 c3 c4 c5", `${k}: many saves keep what the person wrote: ` + (await texts()));
+    const m = `/m-${k}.txt`, made = k === "agent" ? (await w.forAgent("agent:x").create(m, { content: "c0" })) : (await put(m, "c0"), await w.stat(m));
+    check((await w.stat(m)).code === (await w.stat(m)).sha256 && !!made, `${k}: a file it makes is its own`);
+    for (let i = 1; i <= 6; i++) await w.write(m, "p" + i);
+    const h = await w.history(m), out = []; for (let i = 0; i < h.length; i++) out.push(dec(await w.version(m, i)));
+    check(out.join(" ") === "c0 p2 p3 p4 p5", `${k}: …and stays as the person saves many: ` + out.join(" "));
+  }
+  // (many at once, as sync lets them go: the cleanup keeps as many of each)
+  await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "prunable", "meta"], "readwrite"), vs = t.objectStore("versions"); for (let i = 0; i < 40; i++) { const x = { fid: e.fid, t: ++clock, size: 0, sha256: "0", by: "person", device: "d", ...(i % 3 ? { code: true } : {}) }, r = vs.add(x); r.onsuccess = () => t.objectStore("prunable").put({ fid: e.fid, id: r.result, t: x.t, size: 0, ...(x.code ? { code: true } : {}) }); } t.objectStore("meta").put(1, "versions:due:" + e.fid); t.oncomplete = ok; t.onerror = () => no(t.error); });
+  for (let i = 0; i < 20; i++) { let more = false; await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "versionBytes", "prunable", "meta"], "readwrite"); w.versionsSlice(t, 400).then((m) => { more = m; }, no); t.oncomplete = ok; t.onerror = () => no(t.error); }); if (!more) break; }
+  const left = (await rawAll(w.ws, "prunable")).filter((x) => x.fid === e.fid), due = (await rawKeys(w.ws, "meta")).some((k) => String(k).startsWith("versions:due"));
+  check(left.filter((x) => x.code).length === 4 && left.filter((x) => !x.code).length === 4 && !due, "the cleanup leaves the latest of each, and ends: " + JSON.stringify([left.length, due]));
+  // (an older group of one kind under a newer one of the other, longer than one look: each comes down to its count)
+  for (const [older, newer] of [[25, 17], [5, 16], [40, 200]]) for (const flip of [false, true]) {
+    await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "prunable", "meta"], "readwrite"), vs = t.objectStore("versions"); t.objectStore("prunable").clear(); vs.clear(); for (let i = 0; i < older + newer; i++) { const c = (i >= older) !== flip ? { code: true } : {}, r = vs.add({ fid: e.fid, t: ++clock, size: 0, sha256: "0", by: "person", device: "d", ...c }); r.onsuccess = () => t.objectStore("prunable").put({ fid: e.fid, id: r.result, t: clock, size: 0, ...c }); } t.objectStore("meta").put(1, "versions:due:" + e.fid); t.oncomplete = ok; t.onerror = () => no(t.error); });
+    let turns = 0;
+    for (; turns < 40; turns++) { let more = false; await new Promise((ok, no) => { const t = w.ws.transaction(["versions", "versionBytes", "prunable", "meta"], "readwrite"); w.versionsSlice(t, 400).then((m) => { more = m; }, no); t.oncomplete = ok; t.onerror = () => no(t.error); }); if (!more) break; }
+    const l = await rawAll(w.ws, "prunable"), still = (await rawKeys(w.ws, "meta")).some((k) => String(k).startsWith("versions:due"));
+    check(l.filter((y) => y.code).length === 4 && l.filter((y) => !y.code).length === 4 && !still && turns < 40, `${older} of one kind under ${newer} of the other: 4 of each stay: ` + JSON.stringify([l.length, still, turns]));
+  }
+  w.close();
+}
+
 async function folderLimit() {
   // a folder holds at most maxFolderEntries of its own (LIMIT-094-1); folders apart don't share it
   const w = await fresh({ ...W.LIMITS, maxFolderEntries: 3 });
@@ -3197,7 +3249,7 @@ async function syncLineOff() {
 }
 
 export async function run() {
-  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityOlderFound, durabilityWitnessBack, durabilityImportCut, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
+  for (const t of [rowWords, syncLineOff, storageUse, versionActions, fences, intents, paths_, createAndRead, writeCas, nbformatWrites, renames, trash, duplicates, limits, opsAndWatch, concurrent, versions, migration, migrationProvenance, recovery, recoveryConflict, edges, noLocks, rollback, dropping, emptying, codeVersions, folderLimit, migrationFull, recent, migrateV1, migrateOnWrite, writeGuard, pathOfFile_, migratePaused, migrateTargetFails, migrateCrashBetween, olderTabWrite, migrateCandidatePass, migrateOneTab, closedByUpgrade, migrateUndersized, staleChanged, migrateQueuedAndBounded, generationMonotonic, folderIds, folderIdsMigrated, upgradeFromV2, provenance, lookalikes, lookalikesAtScale, durabilityDecide, durabilityFirstSave, durabilityOlderFound, durabilityWitnessBack, durabilityImportCut, durabilityConfirmed, durabilitySuspected, durabilityWitnesses, durabilityDenied, durabilityTwoTabs, durabilityTabs, durabilityPurge, durabilityPurgePending, durabilityPurgeLocal, durabilityPurgeLocalSparse, durabilityResetManySmall, durabilityResetBounds, durabilityNotices, durabilityDeliberate, durabilityReset, durabilityAstraProbes, durabilityAstraProbes99, durabilityAstraProbes0ee, durabilityAstraProbes28f, durabilityAdmission, durabilityOwnership, deniedBundle, deniedMeta, primaryRollback, currentPending, durabilityAuthority, () => historyOrder("clear"), () => historyOrder("drop"), historyOutcomes, purgeMarks, durabilityLockOrder, notebookStays]) {
     console.log(`test: ${t.name || t}`);
     try { await t(); } catch (e) { results.push([false, `${t.name} threw: ${e?.stack ?? e}`]); }
   }

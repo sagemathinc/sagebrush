@@ -1,4 +1,5 @@
 // The Agents page (web/agents/page.ts): the artifact pane, its tabs and its hosts' lives.
+import { notebookPage } from "../../notebook-page";
 import { goingToTrash, paneTab, pickTab, tabKey } from "./pane-tab";
 import type { Thread } from "../../workspace/agent-chat/events";
 import { artifactIcon, artifactIconName, artifactLabel } from "../../workspace/agent-chat/view";
@@ -7,6 +8,7 @@ import type { DownloadFile } from "../notebook-whole";
 import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
 import { icon as panelIcon } from "../../workspace/files-toggle";
+import { fileMark } from "./bookmark-files";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import type { Leaving } from "../../workspace/my-files";
@@ -53,14 +55,18 @@ export type Host = {
   unsaved?: () => boolean;
   /** Closing: saved, or kept as a copy, or (false) neither, and then it stays (ART-C2/C4 r3). */
   release?: () => Promise<Released>;
-  /** Its view ended, nothing written. Text the person hasn't answered for stays kept, for the file's next view, unless
-   *  `letGo`: they said to close without keeping it, or it's a sign-out. */
-  dispose?: (letGo?: true) => Promise<void>;
+  /** Its view ended. Text the person hasn't answered for stays kept, for the file's next view, unless `unkept`: they said
+   *  to close without keeping it, or it's a sign-out. */
+  dispose?: (unkept?: boolean) => Promise<void>;
   /** Its file is about to be renamed or moved (`to`: its path then, in the same place): everything typed written first,
    *  and no write of it left on its way; rejects, saying why, where something of it would be lost. */
   settle?: (to?: string) => Promise<void>;
   /** …and it wasn't, after all: written in again. */
   stay?: () => void;
+  /** Its file is about to be moved, not by the person, who may be typing in it: it goes on there (`moved`), as it is. */
+  along?: () => void;
+  /** Its file was moved in another tab: whether it can go on there as it is, what is typed in it too (`moved` is next). */
+  goesAlong?: () => boolean;
   /** Its file is at `path` of the same place now: it stays, as it is, and says so (a notebook with a kernel started: its
    *  variables and the cells that run); false: it doesn't, and is opened anew there. */
   moved?: (path: string) => boolean;
@@ -310,6 +316,18 @@ async function closePaneOf(threadId: string) {
   setOpenArtifact(null);
   setFullscreen(false);
   renderArtifacts();
+}
+
+/** The pane put away where it lies over the chat (a narrow window, or a file in full screen), for something in the chat that
+ *  the person asked to see. Nothing is closed: its files stay among the tabs, with what was typed in them. The caller draws. */
+export function uncoverChat(): boolean {
+  const narrow = matchMedia("(max-width: 900px)").matches;
+  if (fileMode || openArtifact === null || !(narrow || fullscreen)) return false;
+  // (what was just typed is written now: a phone may put the page to sleep at any moment)
+  void shownHost()?.flush?.().catch(() => {});
+  if (narrow) setOpenArtifact(null);
+  setFullscreen(false);
+  return true;
 }
 
 /** The bar of the host shown: its own state, its actions only while it is still that host (ART-C5). */
@@ -605,17 +623,23 @@ export function renderArtifacts(liveOnly = false) {
     //  and ✕; each file's own head under it has Copy address, and its view its own File menu)
     // (more tabs than fit: the bar stays as it was scrolled, and a tab newly shown is all in sight, its ✕ too)
     const along = head.querySelector(".tabs")?.scrollLeft ?? 0, shownWas = head.querySelector<HTMLElement>(".tab.on")?.dataset.tab;
+    // Reserve Open's width before scrolling the selected tab into view, while stat is pending.
+    const localNotebook = a.kind === "notebook" && a.path && !a.location;
+    const openLink = `<a class="open-full${localNotebook ? " notebook-link" : ""}" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>`;
     head.innerHTML = uiNext()
       ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
-        `<div class="tabs">${tabs}</div>` +
+        `<div class="tabs">${tabs}</div><span id="mark-file"></span>` +
+        (localNotebook ? openLink : "") +
         (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
         `<button class="icon" id="close" title="Close">✕</button>`
       : `<div class="tabs">${tabs}</div>` +
         `<button class="icon" id="all-arts" title="All artifacts in this chat">☰</button>` +
-        `<a class="open-full" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>` +
+        openLink +
         `<button class="icon" id="copy" title="Copy">⧉</button>` +
         full +
         `<button class="icon" id="close" title="Close">✕</button>`;
+    const mark = head.querySelector("#mark-file"), markB = mark && fileMark(a);
+    if (markB) mark.replaceWith(markB); else mark?.remove();
     const bar = head.querySelector<HTMLElement>(".tabs"), shown = bar?.querySelector<HTMLElement>(".tab-wrap.on");
     if (bar && shown && bar.scrollWidth > bar.clientWidth) {
       const from = shown.offsetLeft - bar.offsetLeft;
@@ -659,14 +683,40 @@ export function renderArtifacts(liveOnly = false) {
     //  with no page of its own, #1614)
     const open = head.querySelector<HTMLAnchorElement>("#open-main");
     // (a file of another place (a.location) has no page of its own here: no Open, never the workspace file at that path)
-    if (open && a.path && !a.location && workspace)
-      void workspace.stat(a.path).then((e) => {
+    if (open && a.path && !a.location && workspace) {
+      const ws = workspace;
+      void ws.stat(a.path).then((e) => {
         const url = e && entryUrl(e);
-        if (url && open.isConnected) {
-          Object.assign(open, { href: url, hidden: false });
-          open.setAttribute("aria-label", `Open ${a.title} in Sagebrush (a new tab)`);
+        if (!e || !url || !open.isConnected || workspace !== ws) return;
+        // On the site / is now Home, which opens ?nb in this same pane. The notebook
+        // page lives at /notebook there and at / on builds with /agents/ separate.
+        const local = a.kind === "notebook";
+        if (local && (e.kind !== "notebook" || !e.ref)) return;
+        const href = local ? notebookPage(e.ref!) : url;
+        Object.assign(open, { href, hidden: false });
+        open.setAttribute("aria-label", `Open ${a.title} in Sagebrush (a new tab)`);
+        if (local) {
+          const go = async (event: MouseEvent) => {
+            if (event.type === "auxclick" && event.button !== 1) return;
+            event.preventDefault();
+            const nb = shownHost()?.nb;
+            if (!nb || nb.reference() !== e.ref) return toast("This notebook isn't ready to open. Check that it's still in your files.");
+            // Reserve the tab in the click. Send nothing through its address but the usual
+            // reference, and only after this notebook's own editor has saved what is shown.
+            const tab = window.open("about:blank", "_blank");
+            if (!tab) return toast("Allow pop-ups for this site to open the notebook in a new tab.");
+            tab.opener = null;
+            if (!(await nb.saved().catch(() => false)) || nb.reference() !== e.ref || workspace !== ws || ws.closed || ws.others) {
+              tab.close();
+              return toast("The notebook couldn't be opened with your latest changes. Check that it's saved.");
+            }
+            if (!tab.closed) tab.location.replace(new URL(href, location.href).href);
+          };
+          open.onclick = go;
+          open.onauxclick = go;
         }
       }, () => {});
+    }
     head.querySelector<HTMLButtonElement>("#full")?.addEventListener("click", () => ((setFullscreen(!fullscreen)), renderArtifacts()));
     $("#close", head).onclick = async () => {
       if (!(await mayClosePane(thread.id)) || paneOf().id !== thread.id) return;
