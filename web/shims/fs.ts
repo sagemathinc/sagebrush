@@ -295,6 +295,8 @@ export function resolve(p: string): string {
   }
   return "/" + out.join("/");
 }
+/** (no links here) */
+export const realpathSync = resolve;
 const parent = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 const bytes = (data: any): Uint8Array =>
   typeof data === "string" ? new TextEncoder().encode(data) : data instanceof Uint8Array ? data.slice() : new Uint8Array(data);
