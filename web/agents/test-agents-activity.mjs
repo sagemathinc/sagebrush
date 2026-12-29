@@ -45,7 +45,7 @@ process.env.STUB_HOLD = join(home, "hold");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
 // (what the test does before one of the page's calls is answered)
 const before = {}, after = {}, gone = new Set(), call0 = VerbTable.prototype.call;
-VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); const a = await call0.call(this, gone.has(name) ? "none.such" : name, raw, ctx); return after[name]?.(a) ?? a; };
+VerbTable.prototype.call = async function (name, raw, ctx) { await before[name]?.(raw); const a = await call0.call(this, gone.has(name) ? "none.such" : name, raw, ctx); return after[name]?.(a, raw) ?? a; };
 let H = startHost({ ...hostOpts, port: 0 });
 writeFileSync(join(home, "held.txt"), "one\n");
 const home2 = mkdtempSync(join(tmpdir(), "sb-agents-acthome2-"));
@@ -592,12 +592,12 @@ try {
   // ---- what woke the agents in the last 24 hours: a picture, and one agent asked to look through it
   {
     const Q = 900_000, last = Math.floor(Date.now() / Q), one = `${D}[data-host="${ID}"] `, lane = (c) => `${one}.wk-lane[data-key="lane ${ID}/${c}"]`;
-    const wakes = { from: last - 90, sources: ["jobs", "board", ping], chats: { [docs.id]: [[4, 30, 0, 24, 1, 6], [88, 2, 1, 2], [90, 1, 0, 1]], [nightly.id]: [[40, 3, 2, 3]] } };
-    const many = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`c${String(i).padStart(8, "0")}`, [[i * 3, 1, 0, 1]]]));
+    const wakes = { from: last - 90, sources: ["end:jobs", "news:board", `script:${ping}`], chats: { [docs.id]: [[4, [24, 0], [6, 1]], [88, [2, 1]], [90, [1, 0]]], [nightly.id]: [[40, [3, 2]]] } };
+    const many = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`c${String(i).padStart(8, "0")}`, [[i * 3, [1, 0]]]]));
     const has24 = (x) => { after["sensor.list"] = (r) => (r.result?.items.some((i) => i.conversation === far.id) ? r : { ...r, result: { ...r.result, wakes: x } }); };
     has24(wakes); await verb(c1, "sensor.pause", { paused: true }); await verb(c1, "sensor.pause", { paused: false });
     await wide();
-    ok("A-day", await has(one + ".wk-say", /^36 wakes in the last 24 hours, about 2 an hour\. About two thirds are commands that ended\.$/) && await ev(`[...document.querySelectorAll(${JSON.stringify(one + ".wk-n")})].map((e) => e.textContent).join() === "33,3" && [...document.querySelectorAll(${JSON.stringify(one + ".wk-name")})].map((e) => e.textContent).join() === "docs,nightly"`), "a lane for each agent, the busiest first, with commands that ended counted, and one sentence over it", await text(one));
+    ok("A-day", await has(one + ".wk-say", /^36 wakes in the last 24 hours, about 2 an hour\. About two thirds are commands that ended or went quiet\.$/) && await ev(`[...document.querySelectorAll(${JSON.stringify(one + ".wk-n")})].map((e) => e.textContent).join() === "33,3" && [...document.querySelectorAll(${JSON.stringify(one + ".wk-name")})].map((e) => e.textContent).join() === "docs,nightly"`), "a lane for each agent, the busiest first, with commands that ended counted, and one sentence over it", await text(one));
     ok("A-day-one-number", await ev(`document.querySelector(${JSON.stringify(one + ".act-wakes")}).textContent === "at most 3,000 in 24 hours"`), "how many there were is said once, over the picture; beside the name, how many there may be", await text(one + ".act-h"));
     await shot("day-wide"); await wide();
     const over = async (q, part) => { const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r[0] + r[2] * part, y: r[1] + r[3] / 2 }); };
@@ -620,22 +620,49 @@ try {
     if (shots) {
       // (a busy day, for a picture: the same one each time)
       let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647, names = (await verb(c1, "chat.list")).chats.map((c) => c.id);
-      has24({ ...wakes, chats: Object.fromEntries(names.map((id, k) => [id, Array.from({ length: 91 }, (_, q) => { const n = rnd() < 0.75 - k * 0.12 ? 1 + Math.floor(rnd() * 5) : 0, j = Math.round(n * rnd()); return n ? [q, n, ...(j ? [0, j] : []), ...(n - j ? [1, n - j] : [])] : null; }).filter(Boolean)])) });
+      has24({ ...wakes, chats: Object.fromEntries(names.map((id, k) => [id, Array.from({ length: 91 }, (_, q) => { const n = rnd() < 0.75 - k * 0.12 ? 1 + Math.floor(rnd() * 5) : 0, j = Math.round(n * rnd()); return n ? [q, ...(j ? [[j, 0]] : []), ...(n - j ? [[n - j, 1]] : [])] : null; }).filter(Boolean)])) });
       await activityAgain(); await shot("day-busy"); await shot("day-busy-phone", 390, 844, true);
       await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] }); await shot("day-busy-dark"); await send("Emulation.setEmulatedMedia", { features: [] });
     }
     await wide(); has24(wakes); await activityAgain(); await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 2`);
+    // (one more than there's room for: behind the fold)
+    has24({ ...wakes, chats: { ...wakes.chats, ...Object.fromEntries(Object.entries(many).slice(0, 19)) } }); await activityAgain();
+    ok("A-day-21", await has(one, /1 more agent, 1 wake/) && await ev(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 20 && document.querySelector(${JSON.stringify(key("lanes " + ID))}).getAttribute("aria-expanded") === "false"`), "twenty-one agents: twenty, and one behind the fold", await text(one));
+    // (a chat that nothing but commands woke, renamed)
+    const plain = await agent(H, c1, "plain", []);
+    has24({ ...wakes, chats: { [plain.id]: [[90, [1, 0]]] } }); await activityAgain(); await has(one + ".wk-name", /plain/);
+    await verb(c1, "chat.set", { conversation: plain.id, title: "renamed one" });
+    ok("A-day-renamed", await has(one + ".wk-name", /^renamed one$/), "an agent only commands woke, renamed: by its new name", await text(one + ".wk-name"));
+    await verb(c1, "chat.remove", { conversation: plain.id });
+    // (a tap on one lane, then on another, on a phone)
+    has24(wakes); await activityAgain(); await seen(`document.querySelectorAll(${JSON.stringify(one + ".wk-lane")}).length === 2`);
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await send("Emulation.setTouchEmulationEnabled", { enabled: true }); await sleep(300);
+    const tap = async (q, part) => { const r = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const b = e.getBoundingClientRect(); return [b.x + b.width * ${part}, b.y + b.height / 2]; })()`); await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: r[0], y: r[1] }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(400); return text(one + ".wk-tip"); };
+    const taps = [await tap(lane(docs.id), 10.5 / 97), await tap(lane(nightly.id), 46.5 / 97), await tap(lane(docs.id), 10.5 / 97)];
+    ok("A-day-tap", /^30 wakes /.test(taps[0]) && /^3 wakes /.test(taps[1]) && /^30 wakes /.test(taps[2]), "a tap on another lane: its words stay", taps);
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false }); await wide();
     has24(undefined);
     await activityAgain();
-    ok("A-day-old", await has(one, /by watches, scripts and schedules in the last 24 hours\. This computer's host program is too old|can wake it|failing|paused/), "an older host: what it has, and what isn't in it", await text(one));
+    ok("A-day-old", await has(one + ".wk-say", /^What is known of the last 24 hours: [^]*too old to say more: commands, messages and what was deleted since are missing\.$/), "an older host: what it has, and what isn't in it", await text(one));
+    after["sensor.list"] = (r) => (r.result?.items.some((i) => i.conversation === far.id) ? r : { ...r, result: { ...r.result, items: [], wakes: undefined, budget: { ...r.result.budget, used: 1 } } }); await activityAgain();
+    ok("A-day-old-command", await has(one + ".wk-say", /too old to say what that wake came from, or when: a command, a message/) && !/Nothing here wakes/.test(await text(one)), "…and where only a command woke one", await text(one));
     has24(wakes); await activityAgain();
     await press(`chat ${ID}/${docs.id}`);
     ok("A-day-chat", await has(D + ".win-title", /docs/), "an agent's name opens its own list", await text(D + ".win-title"));
     await press("all");
+    // (of very many, how some turns ended isn't read: said)
+    has24({ ...wakes, chats: { ...wakes.chats, ...many } }); await activityAgain(); await press(`check ${ID}`); await press(`check-read ${ID}`);
+    ok("A-check-some", await has(one + ".wk-check pre", /How turns ended was read for the busiest 20 of 26 chats that were woken, not for the others\./) && await has(one + ".wk-check .act-note", /the last words of the busiest 20 agents\./), "whose last words it doesn't get is said, to the person and in the file", (await text(one + ".wk-check pre")).slice(0, 900));
+    await press(`check-no ${ID}`); has24(wakes); await activityAgain();
     // (asked for: nothing is sent before the person does)
     const sent = () => H.chats.get(docs.id).last, before0 = sent();
+    // (one of them has a long turn that runs, which wrote its last 1,000 events; its computer gives at most 150 at once)
+    const log = [["turn.event", { turn_id: "t1", event: { type: "text_delta", message: "m", text: "All is well." } }], ["turn.event", { turn_id: "t1", event: { type: "turn_finished", outcome: "completed" } }], ...Array.from({ length: 1000 }, () => ["turn.event", { turn_id: "t2", event: { type: "text_delta", message: "n", text: "x" } }])].map(([method, params], i) => ({ seq: i + 1, t: 0, method, params }));
+    after["chat.events"] = (r, raw) => (raw?.conversation === nightly.id ? { ...r, result: { events: log.filter((e) => e.seq > raw.after).slice(0, Math.min(raw.max, 150)), last: log.length } } : r);
     await press(`check ${ID}`); await press(`check-read ${ID}`);
-    ok("A-check-read", await has(one + ".wk-check pre", /# What woke the agents on lab box[^]*commands that ended[^]*By source:\n- jobs: 25/) && await has(one + ".wk-check pre", /How its last turns ended:\n- completed/) && await ev(`document.querySelector(${JSON.stringify(one + ".wk-check pre")}).innerHTML.indexOf("<b>") < 0`), "all that it gets can be read first, as text", await text(one + ".wk-check pre"));
+    ok("A-check-read", await has(one + ".wk-check pre", /# What woke the agents on lab box[^]*commands that ended or went quiet[^]*By source:\n- "A command that ended": 25/) && await has(one + ".wk-check pre", /How its last turns ended:\n- completed/) && await ev(`document.querySelector(${JSON.stringify(one + ".wk-check pre")}).innerHTML.indexOf("<b>") < 0`), "all that it gets can be read first, as text", await text(one + ".wk-check pre"));
+    ok("A-check-long", /"nightly"[^]*How its last turns ended:\n- completed; its last words: "All is well\."/.test(await text(one + ".wk-check pre")), "how a turn ended is found also before a long one that runs", (await text(one + ".wk-check pre")).slice(-900));
+    delete after["chat.events"];
     await shot("day-check"); await wide();
     const offered = await ev(`[...document.querySelector(${JSON.stringify(one + ".wk-check select")}).options].map((x) => x.textContent)`);
     ok("A-check-who", offered[0] === "A new chat" && offered.includes("docs") && offered.includes("nightly") && !offered.includes("faraway"), "that computer's chats to choose from, a new one first", offered);

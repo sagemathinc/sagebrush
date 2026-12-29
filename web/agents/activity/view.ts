@@ -251,9 +251,9 @@ export function mountActivity(o: ViewOptions): View {
     return el("section", `act-host${h.on ? "" : " off"}`, { "data-host": h.id },
       el("div", "act-h", {}, el("h4", "", {}, h.name), h.has && (h.on && h.budget ? button(budgetWords(h), `wakes ${h.id}`, () => limit(h), "act-sub act-wakes", { title: `Change how many a day, in the window of ${h.name}` }) : el("span", "act-sub", {}, budgetWords(h))), h.has && h.on && woken.size > 0 && wakes.askButton(h), h.has && h.on && menuOf(h)),
       ...top(h), ...fails.map(({ conversation, n }) => el("div", "act-held holds", {}, el("span", "", {}, `“${cut(titleOf(h.id, conversation), 60)}”: ${n} of what can wake it ${n === 1 ? "fails" : "fail"}.`), button("Look", `fails ${h.id}/${conversation}`, () => go({ host: h.id, conversation })))),
-      h.has && wakes.askBox(h), ...(woken.size ? wakes.picture(h) : []), woken.size > 0 && seen.length > 0 && el("div", "act-cap", {}, "Not woken in the last 24 hours"), ...seen,
-      woken.size > 0 && (rest > 0 || shownAll.has(fold)) && button(rest > 0 ? `${plural(rest, "more agent")} that can be woken, and ${rest === 1 ? "wasn't" : "weren't"}` : "Show fewer", fold, () => { if (!shownAll.delete(fold)) shownAll.add(fold); draw(); }, "act-more-of", { "aria-expanded": String(!rest) }),
-      h.has && !rows.length && !woken.size && h.on && el("p", "act-none", {}, "Nothing here wakes an agent by itself."));
+      h.has && wakes.askBox(h), ...(woken.size || wakes.dark(h) ? wakes.picture(h) : []), woken.size > 0 && seen.length > 0 && el("div", "act-cap", {}, wakes.whole(h) ? "Not woken in the last 24 hours" : "Others that can be woken"), ...seen,
+      woken.size > 0 && (rest > 0 || shownAll.has(fold)) && button(rest > 0 ? `${plural(rest, "more agent")} that can be woken${wakes.whole(h) ? `, and ${rest === 1 ? "wasn't" : "weren't"}` : ""}` : "Show fewer", fold, () => { if (!shownAll.delete(fold)) shownAll.add(fold); draw(); }, "act-more-of", { "aria-expanded": String(!rest) }),
+      h.has && !rows.length && !woken.size && !wakes.dark(h) && h.on && el("p", "act-none", {}, "Nothing here wakes an agent by itself."));
   }
 
   // ---- one chat's
@@ -378,7 +378,7 @@ export function mountActivity(o: ViewOptions): View {
       const shown = (x: Read | null) => x && [x.key, x.what, x.runs, x.approved, x.no];
       const names = hosts.flatMap((h) => [...h.items, ...h.proposals, ...h.jobs].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
-      return JSON.stringify([where, filter, reading, opened, sure, menu, said, [...busy], hosts, o.running(), where ? [] : o.things(), [...shownAll], wakes.state(), names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
+      return JSON.stringify([where, filter, reading, opened, sure, menu, said, [...busy], hosts, o.running(), where ? [] : o.things(), [...shownAll], wakes.state(), where ? [] : hosts.map((h) => wakes.names(h)), names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
     title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
     body() {

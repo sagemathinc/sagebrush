@@ -13,6 +13,8 @@ export type Item = {
   id: string; source: "watch" | "sensor" | "schedule"; kind: string; conversation: string; what: string; state: string;
   created: number; until: number | null; next: number | null; last: { at: number; what: string } | null; wakes24h: number;
   checked: { at: number; ok: boolean; error?: string } | null;
+  /** a script's or a schedule's: the approved version it is now, as the wakes of the last 24 hours name theirs (an older host doesn't say) */
+  version?: string;
 };
 export type Spec =
   | { kind: "script"; title: string; purpose: string; language: string; script: string; schedule: Schedule; timeout_seconds: number; fresh?: Fresh }
