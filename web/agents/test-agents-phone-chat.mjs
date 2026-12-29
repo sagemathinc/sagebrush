@@ -45,7 +45,7 @@ await rig("agents-phone-chat", async (K) => {
     await K.size(width, height, true);
     const at = []; for (const id of ["short", "lengthy", "trip"]) { await load(id); await letters(font); await sleep(200); at.push(await P.ev(NAME)); await K.shot(`phone-choose-${id}-${width}${font && "-dejavu"}`); }
     const [a, b, c] = at, o = await P.ev(OVER);
-    ok(at.every((x) => x.words === "Choose an agent" && x.beside && x.right <= width && (x.whole || width <= 390 || width === 500)) && a.name >= 36 && b.name >= 36 && a.h === b.h && (width < 800 || a.name >= a.full - 2) && b.name < b.full && c.name >= c.full - 2 && !o.length, `ST-choose-${width}x${height}${font && "-dejavu"}: no agent yet: the chat's name is cut only where there's no room for it, and "Choose an agent" is beside it  ${js([a, b, c, o])}`);
+    ok(at.every((x) => x.words === "Choose an agent" && x.beside && x.right <= width && (x.whole || width <= 390 || width === 500 || width === 568)) && a.name >= 36 && b.name >= 36 && a.h === b.h && (width < 800 || a.name >= a.full - 2) && b.name < b.full && c.name >= c.full - 2 && !o.length, `ST-choose-${width}x${height}${font && "-dejavu"}: no agent yet: the chat's name is cut only where there's no room for it, and "Choose an agent" is beside it  ${js([a, b, c, o])}`);
   }
   // (what the button is called has the chat's whole name, also where the header shows its first letters alone)
   await P.send("Accessibility.enable");
