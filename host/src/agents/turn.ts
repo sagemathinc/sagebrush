@@ -5,6 +5,7 @@
 
 import { chmodSync, copyFileSync, renameSync, statSync, utimesSync } from "node:fs";
 
+import type { EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 import { agentName } from "./programs.ts";
 
 export type Emit = (event: Record<string, unknown>) => void;
@@ -37,7 +38,7 @@ export function copyRecord(from: string, to: string, mode?: number) {
  *  never left recorded as on its way). `read`, of a steer: called once the agent is known to have it (the model has
  *  answered a request made with it in); until then the agent may be going on with what it was doing, and a turn ended
  *  before that never had it. */
-export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void, /** false: they aren't the person's words (another agent's) */ person?: boolean): boolean; interrupt(): void; done: Promise<string> };
+export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void, /** false: they aren't the person's words (another agent's) */ person?: boolean, ids?: string[]): boolean; interrupt(): void; done: Promise<string> };
 
 /** Who ended a turn that didn't complete, and why, as its last event says (chats/endings.ts). */
 export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "disk" | "memory" | "signal" | "exit" };
@@ -52,7 +53,7 @@ export type Account = { id: string; configDir?: string };
  *  with the sign-in it was (`agent`, `account`), in the host's words. The program's own ("Please run /login") name a way
  *  that isn't here. */
 export const NOT_SIGNED_IN = "host_not_signed_in";
-export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account });
+export const notSignedIn = (agent: "claude" | "codex", account: string) => ({ type: "turn_error", code: NOT_SIGNED_IN, message: `${agentName(agent)} isn't signed in on this host.`, agent, account, kind: "signin" as EndKind });
 
 /** A tool call's body as the page shows it opened: its input, then its output, each capped. */
 export const TOOL_INPUT_CAP = 4096, TOOL_OUTPUT_CAP = 16384;

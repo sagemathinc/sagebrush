@@ -19,6 +19,13 @@ const ROUNDS = Number(process.env.ROUNDS ?? 400), first = Number(process.env.SEE
 const MOVED = [438540085, 1612003390];
 /** …and one in which a file is moved away as it is listed, and its old name is let go of, then asked for */
 const AWAY = 314102156;
+/** …and a round that is run every time */
+const LATE = 495287770;
+/** …and two more of those */
+const BETWEEN = 502349735;
+const TAKEN = 502400576;
+/** …and one in which a file is fetched just as a sync takes it off, which is cut off then, and is put back elsewhere */
+const OFF = 930002369;
 /** …and of the rounds with little else than that (`BACK` of them are run, from there on) */
 const BACK = Number(process.env.BACK ?? 100), BACKS = [70, 4000383, 8000041, 8000335, 11000117, 12000258, 23001030, 24000372, 30000609, 30000648, 54000572, 91004847, 92002223, 94000977, 312000509];
 const run = async (M, seed, rounds, count, back) => {
@@ -31,7 +38,7 @@ const run = async (M, seed, rounds, count, back) => {
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
 if (!process.argv.includes("--plant")) {
-  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
+  const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
     console.log(`FAIL seed ${bad.seed} (round ${bad.rounds}): ${bad.what}\n${JSON.stringify(bad.settings)}`);
@@ -108,14 +115,30 @@ const PLANTS = [
   ["…or for what makes way for a file with its folder's name", "&& !await wasMoved(q)", "", 1, /file d$/],
   ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
   ["…or by what this sync made", "ident === undefined ? ids : [ident]", "ident === undefined ? ids : []", 1, /of its own$/],
-  ["…or by what it wrote into a file that was there", "isHome(p, is, ids, undefined, now);", "", 1, /of its own$/],
+  ["…or by what it wrote into a file that was there", "isHome(p, is, ids, now);", "", 1, /of its own$/],
   ["…or by what it found there", "whose.set(p, [sha, id]);\n            isHome(p, sha, ids);", "whose.set(p, [sha, id]);", 1, /^b moved x to w$/],
   ["…or, where files have no identity, by what it put there", "for (const key of this.files.which ? ids : [sha])", "for (const key of ids)", 1, /^b moved x to w and made another x, a's first sync, with w of its own, without identities$/],
   ["…or by what a sync that was cut short had put there", "if (journal.did.size)", "if (false)", 1, /^b moved x to w and made another x, a's first sync, with w of its own, closed$/],
+  ["…or by what it put aside", "isHome(copy, sha, whose.has(p) ? [whose.get(p)[1]] : []);", "void 0;", 1],
+  ["…or by the copy it wrote", "isHome(copy, sha, ident === undefined ? [] : [ident], was);", "", 1],
+  ["…or by where a sync that was cut short had made it", 'isHome(q, "", [ident]);', "void 0;", 1],
+  ["…or, where files have no identity, by where those contents were", "if (q !== p && await this.files.sha(q) !== id)", "if (false)", 1, /with w and other of its own, without identities$/],
+  ["another file with the same contents, at that name before the sync, is taken for the volume's", "unsure.add(p);\n      journal.settle(p, [STRANGER], []);", "", 1],
+  ["…or one put there since it was listed", "return !!x && x[0] === local.get(p) && !!this.files.which &&", "return false &&", 1],
   ["one that the volume has and no file here stands for is taken for deleted here", "if (agree && headSnap && this.moves.get(p)?.sent && !by.has(p))", "if (false)", 328405103, "together"],
   ["…or by its mark", "if (m.id && !m.trashed && !m.mark.out)", "if (false)", 1],
-  // (that a file gone from there again as it is asked which it is counts by what was listed: planted, no round of 700,000 showed it any more)
-  ["…or though it is that name's own by now", "if (base?.idents?.[p]?.[1] === id && p in baseFiles)", "if (false)", 1],
+  ["…or for that name's own, though its removal at the other is still to be sent", "return at.some((q) => q !== p && ours.has(q) && (q in baseFiles) && !offThere.has(q));", "return false;", 1, /^then b deleted w$/],
+  ["…or stays though each of its two names was deleted there", "&& !offThere.has(q)", "", 1],
+  ["a file that a sync took off as it was fetched, and was cut off, counts as deleted by the person", "await journal.change(path, [sha], null, () => this.files.remove(path, sha, is), (r) => r);", "await this.files.remove(path, sha, is);", 930002369],
+  ["…or one of them that the person put back goes once more", "this.taking([[path, is]]);", "", 1],
+  ["…or though another version was put at the other name there", "gone.has(p) || changed.has(p)", "gone.has(p)", 1],
+  ["the journal isn't asked for a sent file's old name", "if (was !== null && files[p] === undefined && !Object.hasOwn(landed.sent.files, p))", "if (false)", 502349735],
+  ["…or a file in Trash is looked at without what the journal says", "if (q === undefined && was.at(-1) === null)", "if (false)", 502400576],
+  ["…or goes where another file is put at its old name", "ours.has(q) && (q in baseFiles)", "ours.get(q) === null && (q in baseFiles)", 1],
+  ["of the names a file was moved and copied to only the last is known", "[...moved.get(from) ?? [], c.path]", "[c.path]", 1],
+  ["what a page that was closed had read for an earlier version stays", "past = true;\n  looks()", "past = false;\n  looks()", 1],
+  ["…or for one listed here without its contents", "if (id && await isFrom(p, id))", "if (false)", 1, /^then b deleted w, and a had let go of it$/],
+  ["an older version that the person put back is taken for one that the volume's follows", "wasAway.has(p) || !baseSnap || !await this.held(baseSnap.id, p)", "true", 1],
   ["…or for good by where a sync before had it", "this.homes.clear();", "", 1],
 ];
 const span = Number(process.env.SPAN ?? 3000);
