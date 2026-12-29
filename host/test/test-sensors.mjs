@@ -273,7 +273,7 @@ const due = async (ss) => { ss.tick(); await ss.idle(); await settle(); };
     }
     ok((await client.call("sensor.end", { id: pend[0].id })).result.ended === true, "sensor.end: the person ends a sensor too");
     ok(H.tools.using("gh").sort().join() === "memory_read,watch", "the tools that read through the host's GitHub sign-in are tagged (an open model's list leaves them out)", H.tools.using("gh"));
-    ok(H.tools.using("run").join() === "sensor_propose,sensor_test" && ["sensors", "sensor_pause", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose and sensor_test are tagged run (an open model gets them only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
+    ok(H.tools.using("run").sort().join() === "job,job_end,jobs,sensor_propose,sensor_test" && ["sensors", "sensor_pause", "sensor_delete", "sensor_log"].every((n) => H.tools.uses(n)?.length === 0), "sensor_propose, sensor_test and the job tools are tagged run (an open model gets them only where running is allowed for it); every sensor tool says what it reaches", H.tools.using("run"));
   } finally { H.stop(); }
 }
 // ---- hardening

@@ -32,6 +32,8 @@ _viewer3d.py
 "
 pairs=()
 for src in lib/sage*.py lib/_sage*.py; do
+  case $src in lib/_sage_integers.py) pairs+=("$src:$DEST/_integers.py"); continue ;; esac  # (sagebrush.sage's own, under its old name)
+  case $src in lib/_sage_python.py) continue ;; esac  # (the runtime's `import sage`: under CPython a real Sage may be installed)
   case $src in lib/_sage_lazy_fixture.py) continue ;; esac  # (a test's module: not in the package)
   pairs+=("$src:$DEST/_sagelib/${src#lib/}")
 done

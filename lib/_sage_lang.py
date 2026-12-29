@@ -1124,7 +1124,10 @@ def _literal_identity(x, o, unit):
     if isinstance(o, bool) or amb is not None:
         return x
     if isinstance(sage_all.Integer, type):
-        return None if isinstance(o, sage_all.Integer) else x
+        if isinstance(o, sage_all.Integer):
+            return None
+        if _ints_apart():
+            return x
     if hasattr(x, "_ambiguous_copy"):
         return x._ambiguous_copy()
     r = _RealLiteral(float(x)) if not isinstance(x, _RealBig) else _rr_from_mp(x._mp)
@@ -2414,10 +2417,38 @@ def _install_int_methods(sa):
         import _sbengine
     except ImportError:
         return _integer_class(sa, methods)
+    if _sbengine.python_layer():  # (a Python program: its own ints stay Python's)
+        return _integer_class(sa, methods)
+    _extend_int()
+
+
+_extended = False  # (whether ints have them)
+
+
+def _ints_apart():
+    """Whether a plain int is Python's and Sage's Integer another type: under CPython, and in a Python program that imports
+    sage until a Sage cell has run, where a whole number typed in is an int."""
+    import sage_all
+    return isinstance(sage_all.Integer, type) and not _extended
+
+
+def _extend_int():
+    """Gives Python's ints Sage's Integer methods, for Sage mode: (12).factor()."""
+    global _extended
+    import _sage_integer
+    import _sbengine
+    _extended = True
     _sbengine.extend_type(int, "numerator", property(lambda n: _CallableInt(n)))
     _sbengine.extend_type(int, "denominator", property(lambda n: _CallableInt(1)))
-    for name, f in methods.items():
+    for name, f in _sage_integer.METHODS.items():
         _sbengine.extend_type(int, name, f)
+
+
+try:
+    import _sbengine as _engine
+    _IN_CPYTHON = False
+except ImportError:  # (CPython)
+    _IN_CPYTHON = True
 
 
 def _integer_class(sa, methods):
@@ -2470,7 +2501,15 @@ def _integer_class(sa, methods):
                 # (a whole number of QQ or SR as exponent or modulus)
                 whole = all(isinstance(n, (int, sa.Rational)) or _is_expression(n) for n in (other, mod))
                 return sa._power_of_index(self, other, mod) if whole else NotImplemented
-            r = int.__pow__(self, other, mod)
+            if mod is not None:
+                # (a power itself modulo 0, and modulo -m what it is modulo m, as in Sage)
+                if mod == 0:
+                    return self ** other
+                try:
+                    return wrap(int.__pow__(self, other, abs(int(mod))))
+                except ValueError:
+                    raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (self, abs(int(mod)))) from None
+            r = int.__pow__(self, other)
             return wrap(r) if r is not NotImplemented else r
 
     for op in ("add", "sub", "mul", "floordiv", "mod", "lshift", "rshift", "and", "or", "xor"):
@@ -2493,15 +2532,15 @@ def _integer_class(sa, methods):
     # asked with the integer first, as Sage answers by the operand order
     # at unequal precisions
     import operator
-    for name in ("__lt__", "__le__", "__gt__", "__ge__"):
+    _OPS = {"__lt__": "<", "__le__": "<=", "__gt__": ">", "__ge__": ">="}
+    for name in _OPS:
         def c(a, b, _g=getattr(int, name), _n=name, _op=getattr(operator, name)):
             v = sa._scalar_cmp_left(a, b)
             if v is not None:
                 return _op(v, 0)
             r = _g(a, b)
             if r is NotImplemented and type(b).__name__ == "Expression":
-                from _sage_expr import _expr
-                return getattr(_expr(int(a)), _n)(b)
+                return b._rel(_OPS[_n], int(a), True)  # (0 < x, with b's own rules: -1 < I^2 is False)
             return r
         c.__name__ = name
         setattr(Integer, name, c)
@@ -2526,7 +2565,7 @@ def _integer_class(sa, methods):
             continue
         setattr(Integer, name, method(f))
     Integer.str = int_str
-    Integer.__module__ = "sagebrush.sage"
+    Integer.__module__ = "sagebrush.sage" if _IN_CPYTHON else "sage.rings.integer"  # (where pickle finds it)
     Integer.__qualname__ = Integer.__name__ = "Integer"
     return Integer
 

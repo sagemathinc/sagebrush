@@ -15,7 +15,7 @@ from math import gcd as _gcd
 import _sage_ff as _ff
 from fractions import Fraction as _F
 from _parents import _is_expression
-from _sage_matrix import _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders, _not_equal, _numpy_array, _ToNumPy, _of_numpy
+from _sage_matrix import _HEAP_SHARE, _frozen, _meet_symbolic, _symbolic_entry, _symbolic_equal, _integer_order, _integer_orders, _not_equal, _numpy_array, _ToNumPy, _of_numpy
 
 
 def _sa():
@@ -90,18 +90,6 @@ def _field(base):
 
 
 # ------------------------------------------------------------------ memory
-
-# One matrix may use at most this share of the old generation the process
-# can grow to (sys._sagebrush_heap_limit, from the host: --max-old-space-size
-# when given; V8's heap_size_limit, which adds a young generation of a size
-# that varies by Node version, gave GitHub's Node 24 half again the budget
-# the VMs had, and its test admitted a matrix the VMs refused).  The admitted
-# matrix, the operands of the operation that made it and that operation's
-# working copies then fit together: a 512 x 512 matrix over AA ran V8 out
-# of memory in a 96 MiB heap instead of being refused (the hardening review's
-# HARD-F4E-1).
-_HEAP_SHARE = 4
-
 
 def _heap_limit():
     # (pyjs: its heap limit; CPython: the machine's total; _capacity, D0)
@@ -394,13 +382,6 @@ def _nf_divide(A, B):
         return None
     C, D = _nf()._nf_view(A), _nf()._nf_view(B)
     return None if C is A and D is B else C / D
-
-
-def _frozen(v):
-    """v made immutable: the vectors Sage hands out so (a matrix's rows() and
-    columns() and M[i], a space's basis and zero), which go into sets."""
-    v._immutable = True
-    return v
 
 
 def _immutable(f):
@@ -904,7 +885,7 @@ def _entries_equal(rows, others):
     """Whether two vectors agree entry by entry in the entries' own comparison, a fraction with denominator 1 as
     its numerator.  A Laurent series takes the other side's entry, whichever side it is on."""
     flat = lambda x: x.numerator() if type(x).__name__ == "FractionFieldElement" and x.denominator() == 1 else x
-    return all(bool(flat(v) == flat(u) if getattr(v.parent(), "_laurent", False) else flat(u) == flat(v))
+    return all(bool(flat(v) == flat(u) if getattr(_sa().parent(v), "_laurent", False) else flat(u) == flat(v))
                for u, v in zip(_entries(rows), _entries(others)))
 
 
@@ -2621,6 +2602,12 @@ class FFVector(_ToNumPy):
                 # or not o's class has its own __rtruediv__: Sage 10.10 never calls it)
                 raise TypeError("unsupported operand parent(s) for /: '%r' and '%r'" % (self.parent(), type(o)))
         return self * inv
+
+    def __rtruediv__(self, o):
+        if isinstance(o, int) and o == 0:
+            from _sage_matrix import _zero_over
+            return _zero_over(self)
+        return NotImplemented
 
     def dot_product(self, o):
         """The dot product, in the ring where the two base rings meet.
@@ -4372,12 +4359,14 @@ class FFMatrix(_ToNumPy):
             R = PolynomialRing_nf(self._base, var)
         else:
             R = _ff.PolynomialRing_ff(self._base, var)
-        if n == 2 and self._base is _sa().RDF:
-            # Evaluate the constant via Cayley-Hamilton in the last
-            # diagonal entry, preserving the rounding of the trace.
-            (a, b), (c, d) = self._rows
-            trace = a + d
-            return _own_poly(R([d * trace - (b * c + d * d), -trace, self._base.one()]))
+        if n and getattr(K, "_numeric", False):
+            import _sage_realmat
+            c = _sage_realmat.charpoly(self) if _sage_realmat._numeric_field(K) else None
+            if c is not None and None not in c:
+                return _own_poly(R(c))
+            old = self._field_charpoly(R)
+            # (the coefficients found exactly, and the others in the field's arithmetic)
+            return old if c is None else _own_poly(R([y if x is None else x for x, y in zip(c, old.list())]))
         p = _engine_prime(self._base)
         if p and 0 < n <= _ENGINE_CHARPOLY_MAX_N:
             # in Rust (engine/arith nmod_mat: Krylov or Hessenberg)
@@ -4389,6 +4378,17 @@ class FFMatrix(_ToNumPy):
             # (not every pivot has an inverse)
             from _sagebrush_lib import linalg
             return R([self._base(int(t)) for t in linalg.charpoly([[int(x) for x in r] for r in self._rows])])
+        return self._field_charpoly(R)
+
+    def _field_charpoly(self, R):
+        """The characteristic polynomial in R, in the arithmetic of the field."""
+        n = self.nrows()
+        if n == 2 and self._base is _sa().RDF:
+            # Evaluate the constant via Cayley-Hamilton in the last
+            # diagonal entry, preserving the rounding of the trace.
+            (a, b), (c, d) = self._rows
+            trace = a + d
+            return _own_poly(R([d * trace - (b * c + d * d), -trace, self._base.one()]))
         h = _hessenberg([list(r) for r in self._rows], self._base)
         # p_k(x) = (x - h_kk) p_{k-1} - sum_i h_ik (prod h_{j+1,j}) p_{i-1}
         x = R.gen()

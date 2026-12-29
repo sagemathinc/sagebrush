@@ -29,7 +29,7 @@ try {
   await P.send("Input.insertText", { text: "words of mine" });
   await sleep(1500);
   const all = part("PAGES")[KEY];
-  ok(all.includes(SCRIPT) && (await Promise.all(all.map((f) => kept(f)))).every((v) => v === VERSION), "all of it: its script, its parts and the notebook with it", all);
+  ok(all.includes(SCRIPT) && all.includes("agents/bookmarks.js") && (await Promise.all(all.map((f) => kept(f)))).every((v) => v === VERSION), "all of it: its script, its parts and the notebook with it", all);
   ok(PYTHON.length === 5 && (await Promise.all(PYTHON.map((f) => keptBy(f, VERSION)))).every(Boolean), "…and what every Python cell needs", PYTHON);
 
   // ---- the server gone

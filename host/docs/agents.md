@@ -135,9 +135,9 @@ Code, Codex, open models), quoted as ever and said to be that agent's, not the p
 way before it's given. Several can be on their way, in the order they were sent, up to 56,000 characters; the rest wait,
 and go in as those are read. None goes in while the agent waits for the person's permission, or before the turn takes
 words: they go in once it does. What still waits as the turn ends begins the next. A turn that ends before its agent is
-known to have read one marks it `unread` and gives it to the next, which says that it may have come already; so does a host
-that stopped, or was killed, meanwhile. The person's Stop drops it, as it drops what waits. It's the same for one from
-another host.
+known to have read one marks it `unread` and gives it to the next, which says that it may have come already. After a host that stopped, or was killed,
+meanwhile, its next start looks in the agent's own record whether it has it ([chats.md](chats.md)). The person's Stop drops
+what the agent hasn't read, as it drops what waits. It's the same for one from another host.
 
 **Isolation:** agents run as the person's own user, so any of them can end every other agent's program, and the host
 itself (one careless `pkill` is enough). Only an isolation profile (agents as separate users, in containers, or in
@@ -223,7 +223,7 @@ left in its place.
 
 Codex is told about the host's MCP server with `-c` overrides, which are on its argv, so they carry no secret:
 - the overrides name the server's program and list the variables it inherits **by name only**
-  (`mcp_servers.sagebrush.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
+  (`mcp_servers.sagebrush_host.env_vars=["SB_HOST_URL","SB_HOST_TOKEN"]`);
 - the values are in Codex's own environment (the driver's `env` option), which other users can't read
   (`/proc/<pid>/environ` is the process owner's only);
 - `test/test-tools.mjs` checks that no element of Codex's argv contains the token.

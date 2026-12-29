@@ -678,7 +678,7 @@ def _tower_meet(t, o):
     EXAMPLES::
 
         sage: R.<x,y> = QQ[]; t = QQ['x']['y'].gen() + 1; x/y + t, t*(1/x), (x*t).parent() is R
-        ((y^2 + x + y)/y, 1/x*y + 1/x, True)
+        ((y^2 + x + y)/y, (y + 1)/x, True)
         sage: z = ZZ['x,y'].gen(); (z + t).parent() is t.parent(), t in ZZ['x,y'], z/2*t == t*x/2
         (True, True, True)
         sage: t + 1/GF(7)['x,y'].gen()
