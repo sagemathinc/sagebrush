@@ -1420,7 +1420,7 @@ class Generator:
         # (NumPy's draws: a shuffled index along axis, then taken)
         idx = _np.arange(arr.shape[ax])
         self.shuffle(idx)
-        return arr.take(idx, axis=ax)
+        return arr[(slice(None),) * ax + (idx,)]
 
     def permuted(self, x, axis=None, out=None):
         return _more().permuted(self, x, axis, out)
