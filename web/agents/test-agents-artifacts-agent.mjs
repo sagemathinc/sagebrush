@@ -1497,9 +1497,12 @@ await suite(async () => {
       const run = runIn(P, t);
       await answer(how);
       const r = await run, now = await kept();
-      ok(r?.ok === false && r.saved === "saved" && JSON.stringify(r.cells?.map((c) => [c.n, c.status])) === JSON.stringify([[1, "ok"], [2, "ok"], [3, "skipped"], [4, "skipped"]]) && /DENIED/.test(r.cells[1].out) && r.reason === "code cells 3, 4 not run: the change to prompt.csv wasn't allowed" && JSON.stringify(now) === want4,
+      ok(r?.ok === false && r.saved === "saved" && JSON.stringify(r.cells?.map((c) => [c.n, c.status])) === JSON.stringify([[1, "ok"], [2, "ok"], [3, "skipped"], [4, "skipped"]]) && /DENIED/.test(r.cells[1].out) && r.reason === "code cells 3, 4 not run: the change to prompt.csv wasn't allowed" && JSON.stringify(r.refused) === '{"paths":["/notes/prompt.csv"]}' && JSON.stringify(now) === want4,
         `${name}: run_notebook, ${how}: the same, and its result says which cells weren't run, and why`, { r, now });
     }
+    // (not allowed: not asked again till the page is closed. The program's error is its own then; the result names the file)
+    const r4 = await runIn(P, t), now4 = await kept();
+    ok(r4?.ok === true && !r4.reason && r4.cells.every((c) => c.status === "ok") && JSON.stringify(r4.refused) === '{"paths":["/notes/prompt.csv"]}' && now4[3] === "LAST\n", "NO4: run once more: every cell runs, and its result names the file that wasn't changed", { r4, now4 });
     event(t, { type: "turn_finished", outcome: "completed" });
   }
 });

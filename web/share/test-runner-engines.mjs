@@ -626,7 +626,7 @@ try {
       const s = await all(p), can = await shares(p), said = await p.evaluate(() => [[...document.querySelectorAll(".cell .time")].at(-1).title, [...window.__said].some((t) => /^Not allowed: .*out\.csv.* stays as it is, and nothing after this cell is run$/.test(t)), !!document.querySelector("#filesbar[open]")]);
       const kept = (x) => J(x.slice(2)) === J(["OLD-2", "OLD-3"]), file = await reopened(p, 4);
       ok(mid.outs[0] === "11" && kept(mid.outs) && s.outs[0] === "11" && /^began/.test(s.outs[1]) && (caught ? /caught$/ : /PermissionError/).test(s.outs[1]) && kept(s.outs) && kept(file) && file[1].startsWith("began"), `${what}: the later cells keep their output, in the file too: ${J([mid.outs, s.outs, file])}`);
-      ok(s.times[3] === "not run" && /the change to .*out\.csv.* wasn't allowed/.test(said[0]) && (said[1] || !can) && !said[2], "...and it is said, once and beside the cell: " + J([s.times, said]));
+      ok(s.times[3] === "not run" && (can ? /the change to .*out\.csv.* wasn't allowed/ : /the change to .*out\.csv.* isn't allowed yet/).test(said[0]) && (said[1] || !can) && !said[2], "...and it is said, once and beside the cell: " + J([s.times, said]));
       await until(p, (s) => s.ready, 60000);
       await press(p);
       await p.waitForSelector("#filesbar[open]", { timeout: 20000 }).then(async () => { await wait(1000); await p.click("#fbdeny"); }, () => {});
@@ -636,6 +636,22 @@ try {
       ok(n === 1 && again.outs[3] === "44", "...and the last one pressed by itself runs: " + J(again.outs));
     }));
   }
+  // (a no is kept for its folder till the page is closed: not asked again, as any other error, and said each time)
+  for (const reactive of [true, false]) rows.push(row(`Run all, ${reactive ? "reactive" : "not reactive"}, a file question answered before`, [], async (p, ctx) => {
+    await several(p, ctx, reactive, ["print(11)", "print('began')\nopen('/box/out.csv', 'w').close()", "print(33)", "print(44)"]);
+    await p.evaluate(() => window.sagebrush.workspace.create("/box/there.txt", { content: new TextEncoder().encode("there") }).then(() => 1));
+    await until(p, (s) => s.ready, 60000);
+    const runs = [];
+    for (const no of [true, false, false]) {
+      await press(p);
+      if (no) { await p.waitForSelector("#filesbar[open]", { timeout: 60000 }); await wait(1000); await p.click("#fbdeny"); }
+      await wait(300);
+      const s = await allDone(p, 60000);
+      runs.push([s.outs.slice(2), await p.evaluate(() => /^The change to out\.csv wasn't made: you didn't allow this notebook to change files in \/box\. File > Permissions… changes that\.$/.test(document.querySelector("#status").textContent)), await p.evaluate(() => !!document.querySelector("#filesbar[open]"))]);
+    }
+    const then = [["33", "44"], true, false];
+    ok(J(runs) === J([[["OLD-2", "OLD-3"], false, false], then, then]), `Run all, ${reactive ? "reactive" : "not reactive"}, after Don't allow: not asked again, the later cells run, and it says why the file isn't there: ${J(runs)}`);
+  }));
   // (another notebook shown while the cell before the change still runs: nobody can be asked, so the same, and said on return)
   for (const reactive of [true, false]) rows.push(row(`Run all, ${reactive ? "reactive" : "not reactive"}, a file question with another notebook shown`, [], async (p, ctx) => {
     await several(p, ctx, reactive, ["print(11)", "import time\nprint('WAIT')\nfor _ in range(50): time.sleep(0.1)\nopen('late.csv', 'w').close()", "", "print(44)"]);
@@ -649,8 +665,10 @@ try {
     const asked = await p.evaluate(() => !!document.querySelector("#filesbar[open]"));
     await p.evaluate((id) => window.sagebrush.open(id), id);
     await p.waitForFunction((id) => localStorage.getItem("sagebrush-current") === id && document.querySelectorAll(".cell .out").length === 4, id, { timeout: 30000 });
-    const said = await p.evaluate(() => document.querySelector("#status").textContent);
+    // (its interpreter may start anew on return: said all the same once that is ready)
+    await until(p, (s) => s.ready, 60000);
     await wait(1500);
+    const said = await p.evaluate(() => document.querySelector("#status").textContent);
     const s = await allDone(p), file = await reopened(p, 4);
     ok(!asked && [s.outs, file].every((x) => x[0] === "11" && J(x.slice(2)) === J(["OLD-2", "OLD-3"])), `Run all, ${reactive ? "reactive" : "not reactive"}, another notebook shown when a file is to change: the later cells keep their output, in the file too: ${J([asked, s.outs, file])}`);
     ok(said === "The change to late.csv wasn't made: another notebook was shown, so you couldn't be asked", "...and it is said on return: " + J(said));

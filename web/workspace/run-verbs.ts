@@ -135,7 +135,7 @@ export type PageRun = {
   inputs(): Promise<{ mode: string; cells: { id: string; type: string; code: string }[] } | null | "fallback">;
   /** still this generation: the same notebook shown, not switched or reloaded since */
   current(): boolean;
-  cell(id: string, out: Kept): Promise<{ status: "ok" | "error" | "stopped"; images: { count: number; bytes: number }; /** why nothing after it is to run, though it may have ended well */ ends?: string }>;
+  cell(id: string, out: Kept): Promise<{ status: "ok" | "error" | "stopped"; images: { count: number; bytes: number }; /** why nothing after it is to run, though it may have ended well */ ends?: string; /** the files its code wasn't let change */ refused?: string[] }>;
   /** the outputs saved as after the person's Run all: true once saved, this generation still shown */
   save(): Promise<boolean>;
   /** interrupts the cell running, if any */
@@ -1020,6 +1020,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
       await host.hold?.("page");
       const cellsOut: any[] = [];
       doc.cells.forEach((c, i) => { if ((c.type ?? "code") === "code") cellsOut.push({ index: i, n: cellsOut.length + 1, status: "skipped", id: c.id }); });
+      const refused = new Refused((p) => inGrant(p, g.folders));
       let failed = false, resultLeft = RUN_LIMITS.result, resultCut = 0;
       for (const co of cellsOut) {
         lapsed();
@@ -1032,6 +1033,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
         co.status = r.status === "stopped" ? "skipped" : r.status;
         const o = out.text(), n = enc.encode(JSON.stringify({ index: co.index, n: co.n, status: co.status, out: o, images: r.images })).length;
         if (n <= resultLeft) { co.out = o; co.images = r.images; resultLeft -= n; } else resultCut++;
+        for (const p of r.refused ?? []) refused.add(p);
         if (r.status !== "ok") failed = true;
         // (ended after this cell, as by a file change the person didn't allow: said, with the cells that weren't run)
         if (r.ends) {
@@ -1053,7 +1055,7 @@ function runInPage(params: { timeout_s?: number }, ctx: RunCtx, host: RunHost, h
       clearTimeout(deadline);
       holder.hide();
       if (cause === "revoked") return { ok: false, ended: "revoked", reason };
-      const base: Record<string, unknown> = { ok: cause === "done", ended: cause, ms: Math.round(performance.now() - t0), inputHash: hash, ...(reason ? { reason } : {}), refused: { paths: [] } };
+      const base: Record<string, unknown> = { ok: cause === "done", ended: cause, ms: Math.round(performance.now() - t0), inputHash: hash, ...(reason ? { reason } : {}), refused: refused.out() };
       // (an end by Stop, the deadline, the page hidden or another notebook shown: its cause, nothing of what ran)
       if (stopped) return base;
       const cells = cellsOut.map(({ id: _id, ...x }) => x);
