@@ -34,7 +34,7 @@
 .win .act-cap { color: var(--muted); font-size: 13px; margin-top: 8px; }
 .win .win-code .hk { color: #8a3b8f; } .win .win-code .hb { color: #2a6fb0; } .win .win-code .hs { color: #975200; } .win .win-code .hn { color: #0b7a52; } .win .win-code .hc { color: #5f665f; font-style: italic; } .win .win-code .hf { color: #2350a8; }
 .win .act-held { display: flex; align-items: center; gap: 10px; margin: 4px 0; padding: 6px 10px; border-radius: 8px; background: var(--side); font-size: 13.5px; }
-.win .act-held > span { flex: 1; }
+.win .act-held > span { flex: 1; } .win .act-held.holds > span { color: light-dark(#9a4a07, #e5b567); }
 .win .act-daily { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
 .win .act-daily input { width: 84px; font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
 .win .act-find { width: 100%; font: inherit; padding: 6px 10px; margin: 4px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; }
