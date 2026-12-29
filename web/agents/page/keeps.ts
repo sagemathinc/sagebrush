@@ -35,13 +35,15 @@ function keeps(id: string, kinds: readonly Kind[]): "yes" | "no" | "open" {
 export function askKeeps(l: HostLink): Promise<void> {
   const id = l.record.id, was = known.get(id), gen = l.gen;
   if (was?.gen === gen) return was.run;
-  const k: Known = { gen, lacks: was?.lacks ?? new Set(), all: was?.all ?? false, run: Promise.resolve() };
+  // (it may have been updated since it said that it can't: not known, until it answers)
+  const anew = !!was?.lacks.size, k: Known = { gen, lacks: new Set(), all: !!was?.all && !anew, run: Promise.resolve() };
   known.set(id, k);
+  if (anew) tell();
   k.run = (async () => {
     const r = await callerOf(l).call("global.give", { records: KINDS.map((x) => ASKS[x]), ages: [0, 0, 0] }, 30_000).catch((): Reply => ({})), said = refusedIn(r);
     if (known.get(id) !== k) return;
     // (no answer: asked again as it connects again; what it said before stands)
-    if (r.error?.code !== NO_METHOD && said.length !== KINDS.length) { if (!r.error) k.gen = -1; return; }
+    if (r.error?.code !== NO_METHOD && said.length !== KINDS.length) { if (!r.error) k.gen = -1; if (anew) { k.lacks = new Set([...was.lacks, ...k.lacks]); k.all = was.all; tell(); } return; }
     k.lacks = new Set(KINDS.filter((_, at) => !said.length || said.find((x) => x?.at === at)?.why === UNREAD)); k.all = true;
     tell();
   })();
@@ -68,17 +70,18 @@ export function keepers(...kinds: Kind[]): { yes: string[]; no: string[]; open: 
   return all;
 }
 /** Something was made while a connected host hadn't said whether it keeps it: `say` is told the words of it when
- *  one of those says that it can't. */
-export function saidLater(kind: Kind, what: string, say: (words: string) => void): void {
+ *  one of those says that it can't. Called before it's made, as being given it may be what one refuses; what it answers with
+ *  ends it, if it wasn't made. */
+export function saidLater(kind: Kind, what: string, say: (words: string) => void): () => void {
   const ids = (ourHosts() ?? []).filter((h) => linkOf(h).client && keeps(h.id, [kind]) === "open").map((h) => h.id);
-  if (!ids.length) return;
   let told = 0;
   const heard = () => {
     const lack = ids.filter((id) => keeps(id, [kind]) === "no").length, left = ids.some((id) => keeps(id, [kind]) === "open" && (ourHosts() ?? []).some((h) => h.id === id));
     if (!left) onKeeps.delete(heard);
     if (lack > told) { told = lack; say(notKept(keepers(kind), what)); }
   };
-  onKeeps.add(heard);
+  if (ids.length) onKeeps.add(heard);
+  return () => { onKeeps.delete(heard); };
 }
 /** …once those that are connected have said, or after a while. */
 export async function keepersNow(...kinds: Kind[]) {

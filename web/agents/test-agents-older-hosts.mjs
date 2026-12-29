@@ -116,7 +116,20 @@ await rig("agents-older-hosts", async (K) => {
   await make("Night owl"); const t0 = Date.now(), done = await seen(`!${DLG}`, 8000), took = Date.now() - t0, quiet = await P.ev(`document.querySelector("#toast").hidden || !/older/.test(document.querySelector("#toast").innerText)`);
   answer();
   ok(done && took > 1500 && took < 6000 && quiet && await soon("Night owl") && await said(/run older host programs, which can't keep projects\. Update them there\. Until then projects are kept in this browser only\./), "no answer within three seconds: it's made, and the words come by themselves with the answer", [done, took, quiet, await K.said()]);
-  await hush(); old.delete(h2); slowAll = false;
+  // (the window closed, or another name typed, while it waits)
+  answer = gate(h1, h2); await K.open(); await go(sums); await hush();
+  await make("Gone wren"); await sleep(600); await P.ev(`([...${DLG}.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(), true)`);
+  await sleep(3200); const cancelled = !(await made("Gone wren"));
+  await make("Grey wren"); await sleep(400); await P.send("Input.insertText", { text: " two" });
+  const changed = await seen(`/^Not made yet: something here was changed meanwhile/.test(${NO})`, 6000) && !(await made("Grey wren"));
+  ok(cancelled && changed, "Cancel while it waits: nothing is made; nor with another name typed meanwhile, till the next press", [cancelled, changed, await P.ev(NO)]);
+  await shut(); answer(); await hush();
+  // (one is known to be too old, the other hasn't answered)
+  answer = gate(h2); await K.open(); await go(sums); await K.press("#new"); await K.item("New project…"); await seen(`${KEPT}.includes("lite runs")`);
+  await P.send("Input.insertText", { text: "Mixed finch" }); const part = await P.ev(KEPT); await go2(); await sleep(600); const early = await made("Mixed finch");
+  answer();
+  ok(part.endsWith(NOT_YET) && !early && await seen(`/^Not made yet: .*press Make it again/.test(${NO}) && ${KEPT}.includes("run older host programs")`) && !(await made("Mixed finch")), "one known to be too old, one still to answer: Make it waits for that one too", [part, early, await P.ev(NO), await P.ev(KEPT)]);
+  await shut(); await hush(); old.delete(h2); slowAll = false;
 
   // ---- two computers of one name
   await P.ev(`(() => { const k = "sb-hosts-v1", l = JSON.parse(localStorage.getItem(k)); l.forEach((r, i) => { r.name = "desk"; r.paired = Date.UTC(2026, 10, 3 + i, 12); }); localStorage.setItem(k, JSON.stringify(l)); return true; })()`);
@@ -135,6 +148,20 @@ await rig("agents-older-hosts", async (K) => {
   ok(await P.ev(`!!${DLG}.querySelector(".prj-kept[hidden]")`), "New project: no such line"); await shut();
   const askedOnes = (H) => [...H.global.all()].some((r) => js(r.rec.data).includes("asks"));
   ok(!askedOnes(H1) && !askedOnes(H2), "what the hosts were asked with is on neither");
+
+  // ---- an older one is updated, and slow to answer as it's back
+  old.add(h1); old.add(h2); await K.open(); await marksPage();
+  const before = await where(/in this browser only\. .* run older host programs/), port = H2.transport.loopbackPort, online = (is) => P.until(`document.querySelector('#threads .thost[data-key="host:${h2}"] .conn')?.classList.contains("on") === ${is}`, 60_000);
+  await K.stop(H2); await online(false); const gone = await P.ev(WHERE);
+  old.delete(h2); answer = gate(h2);
+  const again = K.start("big-server", port);
+  try {
+    await online(true);
+    const waits2 = await where(/^Your bookmarks and your history are kept in this browser\. Whether big-server keeps them isn't known yet\. lite runs/), words = await P.ev(WHERE);
+    answer();
+    ok(before && / only\b/.test(gone) && waits2 && await where(/also kept on big-server, /), "an older one, updated and back: what it said before isn't said of it, and its answer is", [before, gone, words, await P.ev(WHERE)]);
+  } finally { await again.stop(); }
+
   ok(recordOk({ v: 2 }).why === "not a record this version reads", "a host's words to what it doesn't know are the ones the page looks for");
   ok(!P.errors?.length, "no error in the page", P.errors);
 });

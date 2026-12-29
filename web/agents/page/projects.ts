@@ -142,13 +142,12 @@ export function projectWindow(chat: string, to?: string, why?: string) {
   draw();
   form(d, "Save", async () => {
     if (pick.value === "new") {
-      const wait = await line.first("Save");
-      if (wait) return wait;
-      const p = await globalPart(true);
+      const ready = line.pressed("Save", () => JSON.stringify([pick.value, fresh.value, name.value, tags.value, [...also]])), p = await globalPart(true);
       if (!p) return LOST;
-      const r = await p.projects.create(fresh.value);
-      if ("why" in r) return r.why;
-      line.after();
+      const wait = await ready();
+      if (wait !== null) return wait;
+      const quiet = line.later(), r = await p.projects.create(fresh.value);
+      if ("why" in r) { quiet(); return r.why; }
       // (there from now on: a computer that refuses the rest is asked again with it chosen)
       options(r.id); draw();
     }
@@ -280,35 +279,41 @@ function keptLine() {
   queueMicrotask(() => p.closest("dialog")?.addEventListener("close", () => onKeeps.delete(draw)));
   return {
     el: p,
-    /** Before one is made, pressed while nothing was said: the computers' answers are waited for, a few seconds at most. If
-     *  there's something to say then, it isn't made: why not, and the next press makes it. */
-    async first(label: string): Promise<string | null> {
-      if (!p.hidden) return null;
-      await keepersNow("project"); draw();
-      return p.hidden ? null : `Not made yet: read the line above, and press ${label} again to make it all the same.`;
+    /** Make it or Save was pressed: what to await right before one is made. The computers that haven't answered are waited
+     *  for, a few seconds at most. null: go on. Not if the window was closed or changed meanwhile, nor if there's more to
+     *  say then than there was at the press: the next one makes it. */
+    pressed(label: string, read: () => string): () => Promise<string | null> {
+      const had = keepers("project").no, was = read();
+      return async () => {
+        const { no } = await keepersNow("project"), again = `press ${label} again`;
+        draw();
+        if (!p.closest<HTMLDialogElement>("dialog")?.open) return "";
+        if (no.some((x) => !had.includes(x))) return `Not made yet: read the line above, and ${again} to make it all the same.`;
+        return read() === was ? null : `Not made yet: something here was changed meanwhile. To make it as it is now, ${again}.`;
+      };
     },
-    /** One was made: an answer that comes only now is said. */
-    after() { saidLater("project", "projects", (words) => toast(words, 12_000)); },
+    /** One is being made: an answer that comes only now is said. */
+    later: () => saidLater("project", "projects", (words) => toast(words, 12_000)),
   };
 }
 /** A project's name, for a new one or another one. */
-function nameWindow(title: string, value: string, label: string, run: (name: string, line: ReturnType<typeof keptLine>) => Promise<string | null>) {
+function nameWindow(title: string, value: string, label: string, run: (name: () => string, line: ReturnType<typeof keptLine>) => Promise<string | null>) {
   const name = el("input", { type: "text", maxLength: 60, value, placeholder: "Its name" });
   name.setAttribute("aria-label", "The project's name");
   const line = keptLine();
-  form(dialog(title, el("div", { className: "hcs" }, row("Name", name)), line.el), label, () => run(name.value, line));
+  form(dialog(title, el("div", { className: "hcs" }, row("Name", name)), line.el), label, () => run(() => name.value, line));
   name.select();
 }
 export const newProject = () => nameWindow("New project", "", "Make it", async (n, line) => {
-  const wait = n.trim() ? await line.first("Make it") : null;
-  if (wait) return wait;
-  const p = await globalPart(true), r = p && (await p.projects.create(n));
-  if (!r) return LOST;
-  if ("why" in r) return r.why;
-  line.after();
+  const ready = line.pressed("Make it", n), p = await globalPart(true);
+  if (!p) return LOST;
+  const wait = n().trim() ? await ready() : null;
+  if (wait !== null) return wait;
+  const quiet = line.later(), r = await p.projects.create(n());
+  if ("why" in r) { quiet(); return r.why; }
   return null;
 });
-export const rename = (id: string) => nameWindow("Rename project", calledTag(id), "Rename", async (n) => { const p = await globalPart(true), r = p && (await p.projects.rename(id, n)); return !r ? LOST : "why" in r ? r.why : null; });
+export const rename = (id: string) => nameWindow("Rename project", calledTag(id), "Rename", async (n) => { const p = await globalPart(true), r = p && (await p.projects.rename(id, n())); return !r ? LOST : "why" in r ? r.why : null; });
 
 /** The sidebar lists a chat only once. Its other projects still have it in their windows. */
 export const emptyProject = (id: string, hosts?: ReturnType<NonNullable<typeof hostAgents>["hosts"]>) => !state.threads.some((t) => t.project === id) && !where([id], hosts).length;
