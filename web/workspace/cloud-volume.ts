@@ -309,6 +309,8 @@ function withMarks(base: Base | null, marks: Iterable<Marked>, moves: Moves, her
 const size = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`);
 /** Why nothing more goes up, for the status line. */
 function fullWords({ what, max, again_ms }: Full, deletions: boolean): string {
+  // (none at all, whatever is there)
+  if (what === "stored" && max === 0) return `this account has no room in Cloud now: what is there stays, to open, download or delete, and what changes here stays here. Nothing was lost${deletions ? ". What you delete here isn't deleted in Cloud yet" : ""}`;
   if (what === "stored") return `the ${size(max)} this account has in Cloud are used up: what changes here stays here. Nothing was lost. ${deletions ? "What you delete here isn't deleted in Cloud either" : "What you delete is deleted in Cloud too, unless it may be a file you renamed, but that makes no room yet: Cloud keeps earlier versions"}`;
   const hours = Math.max(1, Math.ceil((again_ms ?? 0) / 3600_000));
   return `this account has sent as much to Cloud as it may in a day (${what === "day" ? size(max) : `${max.toLocaleString("en-US")} times`}): the rest goes up in ${hours === 1 ? "an hour at most" : `${hours} hours`}. Nothing was lost`;
