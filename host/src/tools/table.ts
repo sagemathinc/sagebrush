@@ -45,13 +45,19 @@ const TYPES: Record<string, (v: unknown) => boolean> = {
   string: (v) => typeof v === "string", number: (v) => typeof v === "number" && Number.isFinite(v), integer: (v) => Number.isInteger(v),
   boolean: (v) => typeof v === "boolean", object: (v) => !!v && typeof v === "object" && !Array.isArray(v), array: Array.isArray, null: (v) => v === null,
 };
-/** Whether the arguments fit the tool's schema, as far as a tool's own schema says (its top level): why not, or null. */
-export function argsProblem(schema: Record<string, any>, a: Record<string, unknown>): string | null {
+/** Whether the arguments fit the tool's schema, as far as a tool's own schema says (its top level): why not, or null.
+ *  `told`: the schema as this caller was told it, for the arguments that are named to it. */
+export function argsProblem(schema: Record<string, any>, a: Record<string, unknown>, told: () => Record<string, any> = () => schema): string | null {
   const props: Record<string, any> = schema?.properties && typeof schema.properties === "object" ? schema.properties : {};
+  // (first of all: a required one may be there by another name)
+  for (const k of Object.keys(a)) if (schema?.additionalProperties === false && !Object.hasOwn(props, k)) {
+    const names = Object.keys(told()?.properties ?? {});
+    return `there's no argument ${k.slice(0, 64)}, and nothing was done; ${names.length ? `it takes ${names.join(", ")}` : "it takes none"}`;
+  }
   for (const r of Array.isArray(schema?.required) ? schema.required : []) if (!(typeof r === "string" && Object.hasOwn(a, r))) return `the argument ${String(r).slice(0, 64)} is required`;
   for (const [k, v] of Object.entries(a)) {
     const p = Object.hasOwn(props, k) ? props[k] : undefined;
-    if (!p) { if (schema?.additionalProperties === false) return `there's no argument ${k.slice(0, 64)}, and nothing was done; ${Object.keys(props).length ? `it takes ${Object.keys(props).join(", ")}` : "it takes none"}`; continue; }
+    if (!p) continue;
     const types = typeof p.type === "string" ? [p.type] : Array.isArray(p.type) ? p.type : [];
     if (types.length && !types.some((t: string) => TYPES[t]?.(v))) return `the argument ${k.slice(0, 64)} must be ${types.join(" or ")}`;
   }
@@ -85,7 +91,7 @@ export class ToolTable {
     // (no arguments at all is an empty object; anything else must be one)
     const a = args === undefined ? {} : args;
     if (!a || typeof a !== "object" || Array.isArray(a)) return { text: `${t.name}: its arguments must be an object.`, isError: true };
-    const bad = argsProblem(t.inputSchema, a as Record<string, unknown>);
+    const bad = argsProblem(t.inputSchema, a as Record<string, unknown>, () => { try { return t.told?.(chat).inputSchema ?? t.inputSchema; } catch { return t.inputSchema; } });
     if (bad) return { text: `${t.name}: ${bad}.`, isError: true };
     try {
       const r = await t.handler(chat, a as Record<string, unknown>);

@@ -192,7 +192,8 @@ try {
     H.memory.change(d3, { approve: true }, by);
     const notThere = (await H.tools.call(c2, "memory_brief", { name: "dingoes" })).text, ne = (await H.tools.call(c2, "memory_search", { query: " " })).text;
     ok(/no brief "dingoes"\. The briefs there are: .*"dingo"/.test(notThere), "a brief's name that isn't one: those there are", notThere);
-    ok(ne.startsWith("(No words to look for: the latest notes, not a search.)\nNotes") && !(await find("dingo")).includes("No words"), "a search for nothing: says what it gives", ne.slice(0, 200));
+    const NO = "(No words to search by in that: the latest notes, not a search.)\nNotes", none2 = await Promise.all(["!!!", "the"].map((query) => H.tools.call(c2, "memory_search", { query })));
+    ok(ne.startsWith(NO) && none2.every((r) => r.text.startsWith(NO)) && !(await find("dingo")).includes("No words"), "a search with no word to go by (blank, signs, a word every text has): says what it gives", [ne.slice(0, 200), ...none2.map((r) => r.text.slice(0, 100))]);
     const w3 = await find("dingo"), b3 = (await H.tools.call(c2, "memory_brief", { name: "dingo" })).text;
     ok(!w3.includes(`[${d1}]`) && w3.includes(`[${d3}]`) && !/waits/.test(w3) && /Sunday/.test(b3), "an agent's new version, approved: only that one is current", [w3, b3]);
     mkdirSync(join(home, "beyond"), { recursive: true }); symlinkSync(join(home, "beyond"), join(home, "work", "way-out"));

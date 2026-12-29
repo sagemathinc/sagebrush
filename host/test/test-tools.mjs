@@ -48,6 +48,8 @@ ok((await T.call("c1", "echo", undefined)).text === "c1:", "no arguments at all:
 const st = await T.call("c1", "strict", { question: "continue?", tag: "demo" });
 ok(st.isError && /no argument tag, and nothing was done; it takes [a-z_]+(, [a-z_]+)*\.$/.test(st.text), "an argument the schema doesn't list (additionalProperties false): refused, with those there are", st);
 ok((await T.call("c1", "strict", {})).isError && (await T.call("c1", "strict", { question: 5 })).isError && (await T.call("c1", "strict", { question: "q", n: 1.5 })).isError, "a required argument missing, or one of the wrong type: refused");
+const mis = await T.call("c1", "strict", { q: "continue?" });
+ok(mis.isError && /no argument q, and nothing was done; it takes question, /.test(mis.text), "a required argument by a wrong name: that name is refused, with those there are", mis);
 ok((await T.call("c1", "strict", { question: "q", n: 2 })).text === "ok:q", "…and arguments that fit: the handler runs");
 const od = await T.call("c1", "odd", {});
 ok(od.isError && /^odd failed: /.test(od.text) && !/\n/.test(od.text), "a handler throwing something with no string form: still one line, never a throw", od);

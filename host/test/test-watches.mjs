@@ -81,12 +81,24 @@ await part("the tools' answers", async () => {
   ok(/^Watching: /.test(yes) && !/can't be seen/.test(yes), "one that is there: nothing of it", yes);
   const t0 = Date.now(), slow = await call("watch", { kind: "pr", repo: "a/b", number: 99 });
   ok(/^Watching: /.test(slow) && !/can't be seen/.test(slow) && Date.now() - t0 < 10_000, "GitHub that doesn't answer: the watch is set all the same, and the answer waits only so long", [slow, Date.now() - t0]);
+  // (over by the time it's answered: never said to be armed)
+  gh({ prs: { 7: pr({ state: "MERGED" }) } });
+  const over = await call("watch", { kind: "pr", repo: "a/b", number: 7 });
+  ok(/^Not watching any more: w[0-9a-f]{8}: .*; ended \(/.test(over) && / What it saw comes to you as a message\.$/.test(over) && !/armed/.test(over), "a pull request merged already: its watch is over, and that's said", over);
+  ok(await until(() => delivered.some((d) => d.text.includes(id(over))), 5000), "…and its message comes", delivered);
+  const p99 = call("watch", { kind: "pr", repo: "a/b", number: 99 }), w99 = ws.list("c1").at(-1).id; ws.cancel(null, w99); const cut = await p99;
+  ok(cut.startsWith(`Not watching any more: ${w99}: `) && !/armed/.test(cut), "…one the person ended meanwhile too", cut);
+  gh({});
   // (what a watch saw before it was ended still comes: said)
   const f = join(home, "work", "tools.log"); mkdirSync(join(home, "work"), { recursive: true }); writeFileSync(f, "a\n");
   const w = id(await call("watch", { kind: "file", path: "tools.log" })); appendFileSync(f, "b\n"); ws.tick();
   const e1 = await call("unwatch", { id: w }), e2 = await call("unwatch", { id: id(yes) });
   ok(e1 === `Ended ${w}. What it saw before this still comes to you as a message.` && e2 === `Ended ${id(yes)}.`, "unwatch: says whether a message of it is still to come", [e1, e2]);
   ok(await until(() => delivered.some((d) => d.text.includes(w)), 5000), "…and it comes", delivered);
+  const now0 = id(await call("watch", { kind: "time", in_minutes: 0, note: "now" })); ws.tick();
+  const e3 = await call("unwatch", { id: now0 }), e4 = await call("unwatch", { id: now0 }, "c2");
+  ok(e3 === `${now0} had ended already. What it saw before this still comes to you as a message.` && e4 === `No live watch ${now0} of this conversation.`, "one that ended by itself, its message still to come: both said, to its own conversation", [e3, e4]);
+  ok(await until(() => delivered.some((d) => d.text.includes(now0)), 5000) && /^No live watch/.test(await call("unwatch", { id: now0 })), "…once it has come, there's none", delivered);
   // (the context cleared: the agent doesn't know these)
   ws.cleared("c1"); const after = id(await call("watch", { kind: "time", every_minutes: 60 })), all = (await call("watches", {})).split("\n");
   ok(all.every((l) => l.startsWith("- (set before the context was cleared) ") === !l.includes(after)) && all.length >= 5, "after a clear: those from before are listed as such", all);

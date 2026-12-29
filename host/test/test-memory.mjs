@@ -242,6 +242,8 @@ for (const key of ["samplexy", "vn3-wt8slr5-hd1"]) {
     mk("trips"); mk("health", { private: true, scope: "host" }); M.write({ kind: "brief", name: "draft", description: "d", body: "b" }, A);
     const why = (o) => M.brief("nope", G, { conversation: "c", open: o }).why;
     ok(/"trips"/.test(why(false)) && /"health"/.test(why(false)) && !/"draft"/.test(why(false)) && /"trips"/.test(why(true)) && !/health/.test(why(true)), "a brief that isn't there: the approved ones are named, to an open model without the private", [why(false), why(true)]);
+    const again = M.write({ kind: "brief", name: "trips", description: "newer", body: "c" }, P);
+    ok(again.ok && M.brief("trips", G).ok && /"trips"/.test(why(false)), "…also while a newer draft of one waits: it's still given", [again, why(false)]);
   }
   {
     // (a name is checked as it's kept)
