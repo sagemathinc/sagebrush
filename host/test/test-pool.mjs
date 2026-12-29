@@ -150,6 +150,28 @@ ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week c
   ok(held(p, now) === now + 5 * H && p.resetAt(p.members[0], now) === undefined, "one with no reset said: held for five hours, and that's no word of when it's free", p.members[0]);
   p.report("a", { status: "allowed", rateLimitType: five, resetsAt: s(now + 5 * H), utilization: 0.1 }, now + 1000);
   ok(held(p, now + 1000) === 0, "…and the 5 hours' \"allowed\" clears it", p.members[0]);
+  // (that guess goes no further than what isn't known: beside a window that is refused, with its reset, there's none)
+  for (const [type, long] of [[week, 4 * D], [five, 3 * H]]) for (const first of [true, false]) {
+    p = new Pool(null, ["a"]); const m = p.members[0], guess = (t) => p.report("a", { status: "rejected" }, t), order = first ? "before it" : "after it";
+    if (first) guess(now);
+    say(p, five, type, 1, now + long, now + 1000);
+    if (!first) guess(now + 2000);
+    ok(p.resetAt(m, now + 3000) === sec(now + long) && held(p, now + 3000) === sec(now + long), `${type} used up, and a refusal ${order} that says nothing: free at the reset that was said`, m);
+    say(p, five, type, 0, now + long + 5 * H, now + H);
+    ok(held(p, now + H) === 0, "…and begun anew early: free at once", m);
+  }
+  p = new Pool(null, ["a"]);
+  p.report("a", { status: "rejected", rateLimitType: week }, now); p.report("a", { status: "rejected" }, now + 1000);
+  say(p, five, week, 0, now + 7 * D, now + H);
+  ok(held(p, now + H) === 0, "the only window known to be refused has room again: so has the sign-in, whatever was guessed", p.members[0]);
+  for (const first of [true, false]) {
+    p = new Pool(null, ["a"]); const say2 = [{ status: "rejected" }, { status: "rejected", resetsAt: s(now + 2 * H) }];
+    for (const x of first ? say2 : say2.reverse()) p.report("a", x, now);
+    ok(held(p, now) === sec(now + 2 * H) && p.resetAt(p.members[0], now) === sec(now + 2 * H), `a refusal with a reset and no name, and one ${first ? "before" : "after"} it that says nothing: free at that reset`, p.members[0]);
+  }
+  p = new Pool(f("guess"), ["a"]); say(p, five, week, 1, now + 4 * D);
+  p = new Pool(f("guess"), ["a"]); p.report("a", { status: "rejected" }, now + H); say(p, five, week, 0, now + 9 * D, now + 2 * H);
+  ok(held(p, now + 2 * H) === 0, "the week used up, a restart, a refusal that says nothing, a new week: free", p.members[0]);
 }
 // ---- what's shown is what the picker goes by, and no more than the program said
 {

@@ -206,6 +206,8 @@ export class Pool {
     const get = (k: string) => (isSlot(k) ? m[k] : others[k]);
     const put = (k: string, w?: Window) => { if (isSlot(k)) { if (w) m[k] = w; else delete m[k]; } else if (w) others[k] = w; else delete others[k]; };
     const free = (k: string) => { delete limited[k]; guessed.delete(k); };
+    /** (with the last window known to be refused goes what was guessed) */
+    const allowed = (k: string) => { const was = !!limited[k]; free(k); if (was && Object.keys(limited).every((x) => x === "guess")) free("guess"); };
     const drop = (k: string) => { put(k); free(k); };
 
     const type = String(info.rateLimitType), place: string | undefined = isSlot(info.place) ? info.place : undefined;
@@ -230,13 +232,17 @@ export class Pool {
     if (info.status === "rejected") {
       // (as the program says it, to the second; what it doesn't say is a guess)
       const ahead = okAt && at * 1000 > now, k = model ?? name ?? (okAt ? "unknown" : "guess"), until = ahead ? at * 1000 : now + (okAt ? 60_000 : FIVE_HOURS_MS);
-      if (k !== "unknown" || until >= (limited[k] ?? 0)) { limited[k] = until; if (ahead) guessed.delete(k); else guessed.add(k); }
+      // (a guess is for want of anything said: none beside a limit whose reset was)
+      if (k === "guess" ? !Object.keys(limited).some((x) => !guessed.has(x) && limited[x] > now) : k !== "unknown" || until >= (limited[k] ?? 0)) {
+        limited[k] = until;
+        if (ahead) { guessed.delete(k); free("guess"); } else guessed.add(k);
+      }
       if (name && okAt) put(name, { utilization: 1, resets_at: at });
     } else if (model) {
-      if (/^allowed/.test(String(info.status))) free(model);
+      if (/^allowed/.test(String(info.status))) allowed(model);
     } else if (name) {
       if (/^allowed/.test(String(info.status))) {
-        free(name);
+        allowed(name);
         if (name === "five_hour") free("guess");
       }
       const old = get(name);
