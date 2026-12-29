@@ -42,6 +42,13 @@ export class AccountLists {
   constructor(private path: string) { this.f = readState(path, LISTS); }
   /** The account's browsers by the last list taken here, or null when none ever was. */
   last(account: string | undefined): ReadonlySet<string> | null { const l = this.f.lists.find((l) => l.account === account); return l ? new Set(l.now) : null; }
+  /** Whether the browser `identity` is on the last list taken of its account (`account`; undefined: this host doesn't know it,
+   *  so of any), and `me` isn't on that one. `list`: one looked at now, which is the last of its account then. */
+  guards(identity: string, account: string | undefined, me: string | undefined, list?: { account: string; now: ReadonlySet<string> } | null): boolean {
+    const all = [...this.f.lists.filter((l) => l.account !== list?.account).map((l) => ({ account: l.account, now: new Set(l.now) as ReadonlySet<string> })), ...(list ? [list] : [])];
+    const on = all.filter((l) => (account === undefined || l.account === account) && l.now.has(identity));
+    return on.length > 0 && !on.some((l) => me !== undefined && l.now.has(me));
+  }
   /** Look at the list `entries` of the account `of` (`account`: accountOf) from its browser `me` (`byCode`: let in by a code
    *  typed at the host, and never refused there): its browsers now, or null when it isn't one to go by. Nothing is
    *  changed by that: `keep`, called before anything else may run, takes it as the last one. */

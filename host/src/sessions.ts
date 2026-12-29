@@ -152,6 +152,8 @@ export type SessionsOptions = {
   beforeRemove?: () => void;
 };
 
+/** AccountLists.guards */
+type Guards = (identity: string, account: string | undefined, me: string | undefined) => boolean;
 export class DeviceError extends Error {}
 
 // (said to a device that isn't paired, so never this host's real paths or user name)
@@ -422,6 +424,8 @@ export class Sessions {
   private unask(gone: Device[]) { for (const [k, p] of this.pending) if (gone.some((d) => d.key === p.by || d.was?.includes(p.by))) this.pending.delete(k); }
   /** The one that had this channel key before the one it has, or had when it left. */
   private hadBy(key: string): Device | undefined { for (const d of [...this.devices.values(), ...this.left.values()]) if (d.key !== key && d.was?.includes(key)) return d; }
+  /** The one, here or left, that has this channel key or had it. */
+  private known(key: string): Device | undefined { return this.devices.get(key) ?? this.left.get(key) ?? this.hadBy(key); }
   /** Whether a channel key is refused for good: removed, or one that a browser had before. */
   private old(key: string): boolean { return this.removed.has(key) || (!this.devices.has(key) && !this.left.has(key) && !!this.hadBy(key)); }
   /** Whether a device is one of this host's now, by its channel key or one it had before. */
@@ -500,13 +504,20 @@ export class Sessions {
   }
 
   /** Forget a device, by its channel key or one it had before, and refuse those from then on, and its identity, except to
-   *  `forget` this host itself: then that browser may be let in again. True if it was one of this host's (or had left, or waited to be added). */
-  remove(by: string, key: string, o: { forget?: boolean } = {}): boolean { this.mustBe(by); return this.removeHere(key, o); }
+   *  `forget` this host itself: then that browser may be let in again. True if it was one of this host's (or had left, or waited to be added).
+   *  `guards`: whether a browser is on the last list taken of its account and another isn't (link/account-lists.ts): then it
+   *  can't be removed by that one. */
+  remove(by: string, key: string, o: { forget?: boolean; guards?: Guards } = {}): boolean {
+    this.mustBe(by);
+    const me = this.devices.get(by)!, d = this.known(key);
+    if (d !== me && d?.identity && o.guards?.(d.identity, d.account, me.identity)) throw new DeviceError("only a browser that this host knows as one of the same account can remove that one: do it there, or on the host itself (its browsers command)");
+    return this.removeHere(key, o);
+  }
   /** …asked for on the host itself (release/browsers.ts), where no device needs to be left that could ask. */
   removeHere(key: string, o: { forget?: boolean } = {}): boolean {
     if (!KEY_RE.test(key)) throw new DeviceError("key: a device key, 32 bytes in base64url");
     // (whoever asks may have seen it before it came back with another key)
-    const d = this.devices.get(key) ?? this.left.get(key) ?? this.hadBy(key), its = d?.key ?? key, was = !!d || this.pending.has(key);
+    const d = this.known(key), its = d?.key ?? key, was = !!d || this.pending.has(key);
     const devices = new Map(this.devices); devices.delete(its);
     const removed = new Set(this.removed), identity = o.forget || !d?.identity ? [] : [d.identity];
     for (const k of [...(d?.was ?? []), its, ...identity]) { removed.delete(k); removed.add(k); }
@@ -519,7 +530,7 @@ export class Sessions {
 
   /** The ones still here, or left, that this one let in, at any remove: by its channel key, or one it had. */
   letIn(key: string): (Device | Left)[] {
-    const d = this.devices.get(key) ?? this.left.get(key) ?? this.hadBy(key);
+    const d = this.known(key);
     return d ? this.letInFrom([d], []).out : [];
   }
 
@@ -529,16 +540,19 @@ export class Sessions {
    *  (`last`). While none was ever taken here, all that they let in stays. A device that never said who it is goes only by a list checked now, as only then this host knows which are
    *  the person's; and by one, a browser that's still on it isn't refused. `stay`: those of either kind that stay, but for
    *  the one that asks.
+   *  One that's on the last list of its account stays, also when it's named, unless the one that asks is on that list too
+   *  (`guards`); a list checked now is the last.
    *  One that went without being named itself isn't refused by its identity: another browser of the account can let it in
    *  again. `ask`: only what it would come to; nothing is changed. */
-  refuse(by: string, identities: string[], o: { account?: ReadonlySet<string> | null; last?: ReadonlySet<string> | null; ask?: boolean } = {}): { removed: number; gone: Device[]; also: Device[]; stay: Device[] } {
+  refuse(by: string, identities: string[], o: { account?: ReadonlySet<string> | null; last?: ReadonlySet<string> | null; guards?: Guards; ask?: boolean } = {}): { removed: number; gone: Device[]; also: Device[]; stay: Device[] } {
     this.mustBe(by);
     if (!identities.every((k) => KEY_RE.test(k))) throw new DeviceError("identities: browsers' keys, 32 bytes in base64url");
     if (identities.includes(this.devices.get(by)!.identity ?? "")) throw new DeviceError("a browser can't refuse itself");
     const here = [...this.devices.values(), ...this.left.values()], known = (ids: ReadonlySet<string>) => here.filter((d) => d.identity && ids.has(d.identity));
-    const all = new Set(identities.filter((k) => !o.account?.has(k))), its = o.account ?? o.last;
+    const me = this.devices.get(by)!.identity, guarded = (k: string | undefined) => k !== undefined && !!o.guards?.(k, here.find((d) => d.identity === k)?.account, me);
+    const all = new Set(identities.filter((k) => !o.account?.has(k) && !guarded(k))), its = o.account ?? o.last;
     const gone = known(all), fresh = [...all].filter((k) => !this.removed.has(k));
-    const { out: letIn, kept } = this.letInFrom(gone, all, (k) => k === this.devices.get(by)!.identity || (!!its?.has(k) && !all.has(k)), by);
+    const { out: letIn, kept } = this.letInFrom(gone, all, (k) => k === me || guarded(k) || (!!its?.has(k) && !all.has(k)), by);
     const also = letIn.filter((d) => o.account || (its && d.identity)), stay = [...known(new Set(identities.filter((k) => !all.has(k)))), ...letIn.filter((d) => !also.includes(d))];
     for (const d of kept) if (d.key !== by && !stay.includes(d)) stay.push(d);
     // (said at every connection: written only when it says something new)

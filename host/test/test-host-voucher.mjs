@@ -522,13 +522,13 @@ async function account(id = id26()) {
   x.remove = async (by, d) => put(await E.sealEntry(by.dev.signer, E.nextBody(x.state, ctx, "remove", { remove: d.dev.id, epoch: await epoch() }), by.dev.sign));
   return x;
 }
-/** At a host that never took a list: A let in by code, B by A, C and M (not on the list) by B; `now` has B removed, `cut` is
+/** At a host that never took a list: A let in by code, B by A, C and M (not on the list) by B, F (nor it) by C; `now` has B removed, `cut` is
  *  as true, and older. */
-async function firstList(of, { A, B, C, M }, now, cut) {
-  const dir = join(home, "first"), port = await freePort(), start = () => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "first" }, loopback: { port, origins: ["https://sagebrush.example"] }, log: () => {} });
+async function firstList(X, { A, B, C, D, F, M }, now, cut) {
+  const of = X.of, dir = join(home, "first"), port = await freePort(), start = () => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "first" }, loopback: { port, origins: ["https://sagebrush.example"] }, log: () => {} });
   let L = start();
   const me = { id: L.keys.id, key: b64u(L.keys.noise.raw) }, v = (x, y) => vouch(x, y, { of, host: me.id, hostKey: me.key, at: Date.now() });
-  const come = async (b, o = {}) => { const device = o.device ?? newDevice(), r = await pairedClient({ url: `ws://127.0.0.1:${L.loopbackPort}/sagebrush`, hostId: L.keys.id, hostKey: L.keys.noise.raw, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { of, host: me, voucher: o.voucher }) }); return { ...r.client, reply: r.reply, device }; };
+  const come = async (b, o = {}) => { const device = o.device ?? newDevice(), r = await pairedClient({ url: `ws://127.0.0.1:${L.loopbackPort}/sagebrush`, hostId: L.keys.id, hostKey: L.keys.noise.raw, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { of: o.of ?? of, host: me, voucher: o.voucher }) }); return { ...r.client, reply: r.reply, device }; };
   const a = await come(A, { code: L.pairing().code }), b = await come(B, { voucher: v(A, B) }), c = await come(C, { voucher: v(B, C) }), m = await come(M, { voucher: v(B, M) });
   const names = (l) => l?.map((x) => x.name).sort().join(), took = () => { try { return JSON.parse(readFileSync(join(dir, "account-lists.json"), "utf8")).data.lists.length; } catch (e) { return e.code === "ENOENT" ? 0 : e; } };
   const refuse = async (by, chain) => (await by.call("device.refuse", { identities: [B.id], list: { of, chain } })).result;
@@ -552,7 +552,54 @@ async function firstList(of, { A, B, C, M }, now, cut) {
   a2.close(); c3.close(); await L.stop(); L = start();
   const m3 = await come(M, { device: m.device });
   ok(m3.reply.error?.data?.reason === "removed", "started again: that one stays out", m3.reply);
-  m3.close(); await L.stop();
+  // ---- device.remove, once a list was taken
+  const a4 = await come(A, { device: a.device }), c4 = await come(C, { device: c3.device }), m4 = await come(M, { voucher: v(A, M) }), plain = keyOf(newDevice());
+  await m4.call("device.add", { key: plain, name: "says nothing" }); await m4.call("device.add", { key: plain, confirm: fingerprint(plain) });
+  const out = (by, x, o = {}) => by.call("device.remove", { key: typeof x === "string" ? x : keyOf(x.device), ...o });
+  for (const o of [{}, { forget: true }]) {
+    const no = await out(m4, c4, o);
+    ok(no.error?.code === ERR.NOT_ALLOWED && /only a browser that this host knows as one of the same account/.test(no.error.message) && !c4.closeInfo && !!(await c4.call("ping", {})).result, `one that isn't on the last list can't remove one that is${o.forget ? ", nor forget it" : ""}`, no);
+  }
+  ok((await out(m4, plain)).result?.removed === true, "…one that isn't on it either, it can");
+  await c4.call("device.leave", {}); await within(c4.closed);
+  ok((await out(m4, c4)).error?.code === ERR.NOT_ALLOWED, "…nor one on it that signed out");
+  const c5 = await come(C);
+  ok((await out(m4, c4)).error?.code === ERR.NOT_ALLOWED && !c5.closeInfo, "…nor by a key it had before");
+  const keys = (l) => l?.map((x) => x.key).join(), c5key = keyOf(c5.device);
+  // …and device.refuse, by one that isn't on the last list
+  const fd = newDevice(), fk = keyOf(fd);
+  await c5.call("device.add", { key: fk, name: "F" }); await c5.call("device.add", { key: fk, confirm: fingerprint(fk) });
+  const f5 = await come(F, { device: fd }), refusedNow = () => { const d = JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data; return [...d.removed, ...(d.refused ?? [])]; };
+  const other = await account(), y = await other.dev("Y"), x = await other.dev("X"); await other.start(y); await other.add(y, x);
+  const y5 = await come(y, { code: L.pairing().code, of: other.of });
+  ok(!!f5.reply.result && !!y5.reply.result && !!m4.reply.result, "(they are in, one let in by it too)", [f5.reply, y5.reply, m4.reply]);
+  for (const [what, by, list] of [["no list", m4], ["one that doesn't hold", m4, { of, chain: cut }], ["its own account's, another one", y5, { of: other.of, chain: other.chain }]]) {
+    const r = (await by.call("device.refuse", { identities: [C.id], ...(list ? { list } : {}) })).result;
+    ok(r?.removed === 0 && !r.gone.length && !r.also.length && keys(r.stay) === c5key && r.checked === (by === y5) && !c5.closeInfo && !f5.closeInfo && !!(await c5.call("ping", {})).result && !!(await f5.call("ping", {})).result && !refusedNow().includes(C.id), `one that isn't on the last list names one that is, with ${what}: it stays, and so does what it let in`, r);
+  }
+  const far = (await m4.call("device.refuse", { identities: [D.id] })).result;
+  ok(far?.removed === 0 && !refusedNow().includes(D.id), "…also one on it that never came here: not refused", far);
+  // (another account's list has it as well: its own account's counts)
+  await other.add(y, M); await y5.call("device.refuse", { identities: [], list: { of: other.of, chain: other.chain } });
+  const mm = (await a4.call("device.refuse", { identities: [M.id], ask: true })).result;
+  ok(names(mm?.gone) === "made up", "one that isn't on its own account's list goes, though another account has it on its own", mm);
+  const dd = newDevice(), dk = keyOf(dd);
+  await m4.call("device.add", { key: dk, name: "D" }); await m4.call("device.add", { key: dk, confirm: fingerprint(dk) });
+  const d5 = await come(D, { device: dd }), byY = (await y5.call("device.refuse", { identities: [M.id], ask: true })).result;
+  ok(!!d5.reply.result && names(byY?.gone) === "made up" && !byY.also.length, "…and what it let in stays, being on its account's last list, also when one of another account asks", byY);
+  const same = (await a4.call("device.refuse", { identities: [C.id], ask: true })).result;
+  ok(keys(same?.gone) === c5key && !same.stay.length, "the same call from one that's on the list: it would go", same);
+  ok((await out(a4, m4)).result?.removed === true, "one on it can remove one that isn't");
+  // (a newer list, brought by one that wasn't on the last)
+  const N = await X.dev("N"), n5 = await come(N, { voucher: v(A, N) });
+  await X.add(A, N); await X.remove(A, C);
+  const first = (await n5.call("device.refuse", { identities: [C.id], list: { of, chain: X.chain }, ask: true })).result;
+  ok(first?.checked === true && keys(first.gone) === c5key && names(first.also) === "F" && !first.stay.length && !c5.closeInfo, "asked with a newer list that hasn't it any more, from one that wasn't on the last: it says what would come of it", first);
+  const newer = (await n5.call("device.refuse", { identities: [C.id], list: { of, chain: X.chain } })).result;
+  ok(newer?.checked === true && keys(newer.gone) === c5key && names(newer.also) === "F" && !newer.stay.length && (await within(c5.closed)).code === 4403 && (await within(f5.closed)).code === 4403 && refusedNow().includes(C.id), "a newer list that hasn't it any more, from one that is on it: it goes, with what it let in", newer);
+  ok((await out(n5, y5)).error?.code === ERR.NOT_ALLOWED && (await out(a4, n5)).result?.removed === true, "one on the list can remove another on it, and none of another account's list");
+  ok((await out(a4, a4)).result?.removed === true, "…and itself");
+  await L.stop();
 }
 async function lists() {
   const dir = join(home, "lists"), port = await freePort(), start = () => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "lists" }, loopback: { port, origins: ["https://sagebrush.example"] }, log: () => {} });
@@ -581,7 +628,7 @@ async function lists() {
   ok(r?.checked === true && r.removed === 0 && !r.also.length && r.stay.length === 2 && (await here()) === all, "a list that holds, and the browsers named are still on it: nobody goes, and they're named as staying", r);
   await X.remove(A, B);
   const now = [...X.chain], cut = now.slice(0, 3);
-  await firstList(X.of, { A, B, C, M }, now, cut);
+  await firstList(X, { A, B, C, D, F: await X.dev("F"), M }, now, cut);
   // the lists that say nothing: each would leave C out, or is older, and C was let in by B
   const evil = await account(), eA = await evil.dev("A"); await evil.start(eA);
   const bent = [...now.slice(0, -1), now.at(-1).replace(/"sig(s)?":/, (x) => x) .replace(/[A-Za-z0-9_-]{86}/, (x) => (x[9] === "A" ? `${x.slice(0, 9)}B${x.slice(10)}` : `${x.slice(0, 9)}A${x.slice(10)}`))];

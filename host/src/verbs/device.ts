@@ -26,6 +26,8 @@
 //                                                 (letIn: what it let in here, at any remove, which stays till it's removed too.
 //                                                 One that has no way in any more is said with lastUsed, and out: since when it's
 //                                                 signed out, or idle: let go as it wasn't used. So are those device.refuse names)
+//                                                 Once this host took a list of an account (device.refuse), one that's on the
+//                                                 last of them can be removed only by one that is too, or by itself
 //   device.refuse {identities, list?, ask?}    -> {removed: how many were known, gone, also, stay: [{key, fingerprint, name, kind}], checked}:
 //                                                 browsers the account has removed, by the word of the one that calls (gone:
 //                                                 those that were known). What they let in here goes with them, at any remove
@@ -37,6 +39,8 @@
 //                                                 it never took one of that account, all that they let in stays; and the
 //                                                 first is taken only from a browser let in by a code typed at
 //                                                 the host, and never refused there.
+//                                                 One that's on the last list of its account stays, though it's named,
+//                                                 unless the caller is on that list too.
 //                                                 stay: those that stay though they were named, or let in by one that went,
 //                                                 the account's browsers too; the caller, which stays always, isn't named.
 //                                                 ask: the same answer, and nothing is changed: what a page says before the
@@ -139,7 +143,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
     },
     handler: (p, ctx) => asVerbError(() => {
       const me = by(ctx), its = p.forget ? [] : d.sessions.letIn(p.key).filter((x) => x.key !== me && x.key !== p.key);
-      return { removed: d.sessions.remove(me, p.key, { forget: p.forget }), ...(its.length ? { letIn: its.map(shownAs) } : {}) };
+      return { removed: d.sessions.remove(me, p.key, { forget: p.forget, guards: (k, of, me) => d.lists.guards(k, of, me) }), ...(its.length ? { letIn: its.map(shownAs) } : {}) };
     }),
   });
   t.register({
@@ -157,10 +161,11 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
       const me = by(ctx), own = d.sessions.accountOf(me);
       const list = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.look(p.list.of, own.account, own, p.list.chain) : null, account = list?.now;
       return asVerbError(() => {
+        const o = { account, last: d.lists.last(own?.account), guards: (k: string, of: string | undefined, me: string | undefined) => d.lists.guards(k, of, me, list && own && { account: own.account, now: list.now }) };
         // (what it comes to first: one that's asked only, or refused, leaves the last list as it is)
-        const would = d.sessions.refuse(by(ctx), p.identities, { account, last: d.lists.last(own?.account), ask: true });
+        const would = d.sessions.refuse(by(ctx), p.identities, { ...o, ask: true });
         if (!p.ask) list?.keep();
-        const r = p.ask ? would : d.sessions.refuse(by(ctx), p.identities, { account, last: d.lists.last(own?.account) });
+        const r = p.ask ? would : d.sessions.refuse(by(ctx), p.identities, o);
         return { removed: r.removed, gone: r.gone.map(shownAs), also: r.also.map(shownAs), stay: r.stay.map(shownAs), checked: !!account };
       });
     },
