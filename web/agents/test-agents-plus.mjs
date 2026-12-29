@@ -183,6 +183,13 @@ try {
   await useModel();
   const chatId = () => ev(`document.querySelector('#threads [data-thread].on').dataset.thread`);
   const chat = await chatId();
+  // (a notebook dropped on the chat: brought in, as an upload, never "made by the person": what it may read is
+  //  asked, notebook/page-kernel.ts)
+  await ev(`(() => { const dt = new DataTransfer(); dt.items.add(new File([JSON.stringify({ cells: [], metadata: {}, nbformat: 4, nbformat_minor: 5 })], "sent.ipynb")); document.querySelector("main").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); return true; })()`);
+  const SENT = `window.__pageFiles.w.list("/", { recursive: true }).then((l) => l.find((e) => /sent.*\\.ipynb$/.test(e.path))?.made ?? null)`;
+  const brought = await until(`${SENT}.then((m) => !!m)`, 10000).then(() => ev(SENT), () => null);
+  ok("AP-dropped", brought === "elsewhere", "a notebook dropped on the chat is kept as one from elsewhere", brought);
+  await ev(`document.querySelector("#log")?.click()`);
   const key = async (k, code = k, vk = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk, ...(type === "keyDown" && k === "Enter" ? { text: "\r" } : type === "keyDown" && k === " " ? { text: " " } : {}) }); };
   const items = () => ev(`[...document.querySelectorAll('#plus-menu [role=menuitem]')].map((b) => [...b.children].map((c) => c.textContent))`);
   const sheetRows = () => ev(`[...document.querySelectorAll('dialog.use-dlg fieldset')].map((f) => ({ name: f.querySelector('legend').textContent, on: f.querySelector('input:checked')?.value ?? null, no: [...f.querySelectorAll('input:disabled')].map((i) => i.value) }))`);
