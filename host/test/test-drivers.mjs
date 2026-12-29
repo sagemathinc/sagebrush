@@ -21,7 +21,7 @@ process.env.STUB_LOG = STUB_LOG;
 Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "claude"), CODEX_HOME: join(home, "codex") });
 // (the host's own secrets in its environment: never passed on to an agent; its other settings are)
 process.env.SB_RELAY_TOKEN = "relay-secret"; process.env.SAGEBRUSH_API_KEY = "api-secret"; process.env.SB_HOST_NAME = "test host";
-const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const logLines = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const within = (p, ms = 15_000) => Promise.race([p, sleep(ms).then(() => "timeout")]);
 const collect = () => { const ev = []; return { ev, emit: (e) => ev.push(e), types: () => ev.map((e) => e.type) }; };
@@ -241,14 +241,14 @@ const textOf = (ev) => { const by = new Map(); for (const e of ev) if (e.type ==
   // (a new process for the conversation resumes its thread)
   D.stopAll();
   const D2 = mk();
-  await within(D2.turn("k1", "t6", "after restart", collect().emit, acct).done);
-  const resumes = logLines().filter((l) => l.method === "thread/resume");
-  ok(resumes.length === 1 && resumes[0].params.threadId === th && threads.get("k1") === th, "a new process: thread/resume of the conversation's own thread");
+  const c6 = collect(), end6 = await within(D2.turn("k1", "t6", "after restart", c6.emit, acct).done);
+  const resumes = logLines().filter((l) => l.method === "thread/resume"), asked = () => logLines().map((l) => l.method).filter(Boolean).slice(-12);
+  ok(resumes.length === 1 && resumes[0].params.threadId === th && threads.get("k1") === th, "a new process: thread/resume of the conversation's own thread", [end6, c6.ev.filter((e) => e.type === "turn_error"), asked()]);
   process.env.STUB_NO_RESUME = "1";
   D2.stopAll();
   const D3 = mk();
-  await within(D3.turn("k1", "t7", "thread gone", collect().emit, acct).done);
-  ok(threads.get("k1") !== th && logLines().filter((l) => l.method === "thread/start").length === 2, "a thread Codex no longer has: a new thread started, and kept");
+  const c7 = collect(), end7 = await within(D3.turn("k1", "t7", "thread gone", c7.emit, acct).done);
+  ok(threads.get("k1") !== th && logLines().filter((l) => l.method === "thread/start").length === 2, "a thread Codex no longer has: a new thread started, and kept", [end7, c7.ev.filter((e) => e.type === "turn_error"), asked()]);
   delete process.env.STUB_NO_RESUME;
   D3.stopAll();
 }

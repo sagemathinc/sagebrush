@@ -214,6 +214,17 @@ const partWay = async (H, id) => ok(await until(() => prep(H, id).some((e) => e.
   ok(times("after an update") === 1 && !prep(H, c).some((e) => e.code), "a program that only gets a newer version isn't asked about again"); H.stop();
 }
 {
+  // (the yes that comes with another agent chosen for a chat)
+  fresh();
+  const H = unasked("h0e", { port: 0 }), p = H.pairingLink();
+  const { client } = await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: p.code });
+  const c = H.chats.create("codex").id, r = await client.call("chat.set", { conversation: c, agent: "claude", install: true });
+  ok(r.result?.conversation?.agent === "claude" && R.asked.length === 0, "another agent chosen for a chat with its size before the person: nothing is downloaded yet", [r, R.asked]);
+  H.chats.send(c, { id: "e1", text: "chosen in the header" }); await until(() => !H.chats.isRunning(c), 10_000);
+  ok(times("chosen in the header") === 1 && !prep(H, c).some((e) => e.code) && R.asked.map((x) => x.name).join() === "claude", "…the first message installs that one, with no more questions", [prep(H, c).at(-1), R.asked]);
+  H.stop(); client.close?.();
+}
+{
   fresh(); R.limit = 1_500_000;
   const H = start("h1");
   ok(!H.programs.find("claude") && !H.programs.find("codex"), "(neither program is there)");
