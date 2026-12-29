@@ -230,7 +230,7 @@ for (const share of [3, 2]) {
   const later = (ms = 60) => new Promise((r) => setTimeout(r, ms)), n = (id, x = {}) => ({ id, kind: "fact", scope: "host", description: id, body: "", created: 1, updated: 1_000_000, version: 1, author: { by: "agent", host: "h" }, provenance: "agent", ...x });
   // (each one's memory.list, answered when `held` is let go, with what it had when it was asked)
   const place = (notes) => {
-    const l = { client: null, gen: 0, down: undefined, state: new Set(), notify: new Set() }, p = { l, notes, asked: [], held: null };
+    const l = { client: null, gen: 0, down: undefined, state: new Set(), notify: new Set(), tried: new Set() }, p = { l, notes, asked: [], held: null };
     p.on = () => { l.gen++; l.client = { call: async (_m, q) => { p.asked.push(q.since ?? 0); const all = structuredClone(p.notes), notes = all.filter((x) => x.updated >= (q.since ?? 0)); await p.held; return { result: { notes, more: false, count: all.length, versions: all.reduce((s, x) => s + x.version, 0) } }; } }; l.state.forEach((f) => f()); };
     p.off = (why) => { l.client = null; l.down = why; l.state.forEach((f) => f()); };
     return p;

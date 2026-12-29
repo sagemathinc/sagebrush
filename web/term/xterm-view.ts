@@ -18,6 +18,7 @@ export { FitAddon } from "@xterm/addon-fit";
 // Ported from CoCalc packages/frontend/frame-editors/terminal-editor/mobile-terminal-toolbar.tsx (SageMath, Inc.; relicensed by the copyright owner, Nov 7 2026)
 // (KEYS, lines 35-44, and TOOLBAR_STYLE and BUTTON_STYLE, lines 16-33 @2265acac, as CSS)
 export const KEYS: { label: string; title: string; data: string }[] = [
+  { label: "Enter", title: "Enter", data: "\r" },
   { label: "Esc", title: "Escape", data: "\x1b" },
   { label: "Tab", title: "Tab", data: "\x09" },
   { label: "^C", title: "Control+C", data: "\x03" },
@@ -64,25 +65,134 @@ export function webLinksIn(line: string): { start: number; text: string }[] {
   return out;
 }
 
+/** Where the row's Paste puts its field, and what it gives. */
+export interface PasteTo {
+  /** the terminal's element: the field opens above it, where a phone's keyboard never covers it */
+  above: HTMLElement;
+  /** takes the text, as pasted; false: it can't now, and the text stays in the field */
+  paste: (text: string) => boolean;
+  /** several lines pasted here don't run by themselves (else they wait in the field for Send) */
+  lines?: boolean;
+}
+/** `closePaste`: the field gone, and a clipboard still awaited let go; true: there was something in it, or awaited */
+export type KeysRow = HTMLElement & { closePaste?: () => boolean };
+
 /**
- * The extra-keys row (Esc, Tab, ^C, `, arrows) on a touch screen or the phone layout, else null.  `send` gets a key's
- * bytes; `refocus` gives the focus back to the terminal.
+ * The extra-keys row (Enter, Esc, Tab, ^C, `, arrows) on a touch screen or the phone layout, else null.  `send` gets a
+ * key's bytes; `refocus` gives the focus back to the terminal.  With `to`, on a touch screen, a Paste button before the
+ * keys (pasteField); the caller calls `closePaste` as the terminal goes from sight or ends.
  */
-export function extraKeysRow(className: string, send: (data: string) => void, refocus: () => void): HTMLElement | null {
-  if (!(matchMedia("(pointer: coarse)").matches || document.documentElement.classList.contains("phone"))) return null;
-  const row = Object.assign(document.createElement("div"), { className });
+export function extraKeysRow(className: string, send: (data: string) => void, refocus: () => void, to?: PasteTo): KeysRow | null {
+  const touch = matchMedia("(pointer: coarse)").matches;
+  if (!(touch || document.documentElement.classList.contains("phone"))) return null;
+  const row: KeysRow = Object.assign(document.createElement("div"), { className });
   row.setAttribute("role", "toolbar");
   row.setAttribute("aria-label", "Extra keys");
   for (const k of KEYS) {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: k.label, title: k.title });
     b.setAttribute("aria-label", k.title);
     b.dataset.key = k.title;
-    // (the button never takes the focus from the terminal, so a phone's keyboard stays up)
-    b.addEventListener("pointerdown", (e: Event) => e.preventDefault());
+    keepFocus(b);
     b.addEventListener("click", () => { send(k.data); refocus(); });
     row.append(b);
   }
+  if (to && touch) pasteField(row, refocus, to);
   return row;
+}
+
+// (a button that never takes the focus, so a phone's keyboard stays up.  Not at pointerdown: WebKit then gives a tap no click)
+const keepFocus = (b: HTMLElement) => b.addEventListener("mousedown", (e) => e.preventDefault());
+
+// (16px: under that an iPhone zooms the page in as the field is tapped; 44px: a thumb's)
+const PASTE_CSS = "flex: none; display: flex; align-items: center; gap: 6px; padding: 4px 6px;";
+const FIELD_CSS = "flex: 1; min-width: 0; box-sizing: border-box; height: 44px; margin: 0; padding: 10px; font: 16px/20px system-ui, sans-serif; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 8px; resize: none;";
+const PASTE_BUTTON_CSS = "flex: none; min-width: 44px; height: 44px; padding: 0 8px; font: 16px system-ui, sans-serif;";
+
+/**
+ * Pasting on a touch screen, where a long press on xterm offers no Paste (xterm.js issue 3727).  The row's Paste asks the
+ * browser for the clipboard, on that press only (Safari shows its own small Paste to confirm), and the text goes to the
+ * terminal.  Where the browser refuses, can't, or has no text there, an ordinary text field opens, where a long press does
+ * offer it; so it does with several lines a terminal would run, which go with Send.  No control characters but tab and
+ * new line go, so nothing in the text passes for keys, and no new line at its end: the person's own Enter runs it.  The
+ * text is kept nowhere: the field is made as it opens, and emptied and taken away as it closes.  What the terminal doesn't
+ * take stays in the field.
+ */
+function pasteField(row: KeysRow, refocus: () => void, to: PasteTo): void {
+  const button = (textContent: string, cssText: string) => {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent });
+    b.style.cssText = cssText;
+    keepFocus(b);
+    return b;
+  };
+  const open = button("Paste", "");
+  open.dataset.key = "Paste";
+  open.setAttribute("aria-expanded", "false");
+  row.prepend(open);
+  let close: (() => boolean) | null = null;
+  // (the press whose clipboard is awaited: one that comes after the terminal went from sight, or after another press, is let go)
+  let asked = 0, waits = false;
+  row.closePaste = () => { const had = waits; asked++; waits = false; return !!close?.() || had; };
+  const clean = (t: string) => t.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").replace(/\n+$/, "");
+  const runs = (text: string) => !to.lines && text.includes("\n");
+  const give = (text: string) => {
+    if (!text || !to.paste(text)) return false;
+    close?.();
+    refocus();
+    return true;
+  };
+  open.addEventListener("click", async () => {
+    if (close) { close(); refocus(); return; }
+    const mine = ++asked, from = document.activeElement;
+    let text = "";
+    // (pressed again while the browser hasn't answered: the field)
+    if (!waits) {
+      waits = true;
+      // (the person going on meanwhile: a key or text anywhere, also where they were, or another of the row's keys)
+      let wrote = false;
+      const over = new AbortController();
+      for (const t of ["keydown", "beforeinput", "input", "paste", "compositionstart", "click"]) addEventListener(t, (e) => { if (e.isTrusted && (t !== "click" || row.contains(e.target as Node))) wrote = true; }, { capture: true, signal: over.signal });
+      try { text = clean((await navigator.clipboard.readText()) ?? ""); } catch {}
+      over.abort();
+      if (mine !== asked) return;
+      waits = false;
+      // (they write elsewhere by now, which on an iPhone also puts Safari's Paste away: nothing, and the keyboard stays there)
+      const now = document.activeElement;
+      if (wrote || (now !== from && now && now !== document.body && !to.above.contains(now))) return;
+    }
+    waits = false;
+    if (runs(text) || !give(text)) show(text);
+  });
+  const show = (text: string) => {
+    const bar = Object.assign(document.createElement("div"), { className: "term-paste" });
+    bar.style.cssText = PASTE_CSS;
+    const field = Object.assign(document.createElement("textarea"), { rows: 1, placeholder: "Hold here to paste", autocomplete: "off", autocapitalize: "none", spellcheck: false });
+    field.style.cssText = FIELD_CSS;
+    field.setAttribute("autocorrect", "off");
+    field.setAttribute("aria-label", "Text for the terminal");
+    const send = button("Send", PASTE_BUTTON_CSS), cancel = button("Cancel", PASTE_BUTTON_CSS);
+    close = () => { const had = !!field.value; close = null; field.value = ""; bar.remove(); open.setAttribute("aria-expanded", "false"); return had; };
+    const label = () => { const n = to.lines ? 1 : clean(field.value).split("\n").length; send.textContent = n > 1 ? `Send ${n} lines` : "Send"; };
+    send.addEventListener("click", () => { if (!give(clean(field.value))) field.focus(); });
+    cancel.addEventListener("click", () => { close?.(); refocus(); });
+    field.addEventListener("input", label);
+    // (into the empty field: on its way with no Send, and never put in the field too)
+    field.addEventListener("paste", (e) => {
+      const text = clean(e.clipboardData?.getData("text/plain") ?? "");
+      if (!field.value && !runs(text) && give(text)) e.preventDefault();
+    });
+    field.addEventListener("keydown", (e) => {
+      if (e.isComposing) return;
+      if (e.key === "Enter") { e.preventDefault(); give(clean(field.value)); } else if (e.key === "Escape") { e.preventDefault(); cancel.click(); }
+    });
+    // (the page's own keys and pastes aren't for what is written here)
+    for (const t of ["keydown", "keypress", "keyup", "beforeinput", "input", "paste"]) bar.addEventListener(t, (e) => e.stopPropagation());
+    bar.append(field, send, cancel);
+    to.above.before(bar);
+    open.setAttribute("aria-expanded", "true");
+    field.value = text;
+    label();
+    field.focus();
+  };
 }
 
 /**
