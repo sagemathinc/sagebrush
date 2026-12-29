@@ -248,6 +248,8 @@ await part("a sensor, and a paid model's reminders", async () => {
 
 const REQ = join(home, "req.log"), LOG = join(home, "stub.log");
 Object.assign(process.env, { STUB_REQUESTS: REQ, STUB_LOG: LOG, CLAUDE_CONFIG_DIR: join(home, "cc") });
+/** A turn that began with "… till NAME" goes on (stubs/): the row says when, however long the machine takes over the rest. */
+const goOn = (name) => writeFileSync(join(home, name), "");
 /** a host's chats and watches in a folder, and a conversation in it whose file is watched */
 function open(name, hooks = {}) {
   const root = join(home, name), log = join(work, `${name}.log`);
@@ -260,6 +262,8 @@ function open(name, hooks = {}) {
   C.resume(); // (as a host does once it's up: what never ran before it ended runs now)
   h.watch = (id) => W.add(id, { kind: "file", path: hooks.log ?? log });
   h.says = async (s) => { appendFileSync(hooks.log ?? log, `${s}\n`); W.tick(); await nap(60); W.tick(); };
+  /** …into the turn that runs, which is held meanwhile. */
+  h.goesIn = async (id, s, n = 1) => { await h.says(s); await until(() => { W.tick(); return h.wakes(id).length >= n; }, 20_000); };
   h.evs = (id) => C.get(id).after(0, 1e9);
   h.idle = (id) => until(() => { W.tick(); return !C.isRunning(id); }, 20_000);
   h.turns = (id) => h.evs(id).filter((e) => e.params.event?.type === "turn_started").length;
@@ -272,12 +276,13 @@ for (const agent of ["claude", "codex"]) {
   await part(`${agent}: into its turn`, async () => {
     const h = open(`into-${agent}`), id = h.C.create(agent, "k").id;
     h.watch(id);
-    h.C.send(id, { id: "m1", text: "hold the build" });
+    h.C.send(id, { id: "m1", text: `hold the build till built-${agent}` });
     await until(() => h.evs(id).some((e) => e.params.event?.type === "tool_call" || e.params.event?.type === "tool_started" || e.params.event?.type === "tool_use") || h.C.running.get(id)?.canSteer());
     await nap(100);
-    await h.says("built");
+    await h.goesIn(id, "built"); await until(() => h.states(id, h.wakes(id)[0].id).includes("delivered"), 20_000);
     const w = h.wakes(id);
     ok(w.length === 1 && w[0].steer === true && !w[0].turn_id && h.C.isRunning(id) && /"built"/.test(w[0].text), "a line in a watched file while it works: in the conversation, into that turn", w);
+    goOn(`built-${agent}`);
     await h.idle(id); await nap(100); await h.idle(id);
     ok(h.turns(id) === 1 && h.states(id, w[0]?.id) === "dispatching,delivered,read" && h.wakes(id).length === 1, "…read in the same turn, and no other turn begins", [h.turns(id), h.states(id, w[0]?.id)]);
     ok(!h.W.held().length, "…nothing is held any more", h.W.held());
@@ -289,12 +294,12 @@ for (const agent of ["claude", "codex"]) {
   await part(`${agent}: stopped before it was read`, async () => {
     const h = open(`stop-${agent}`), id = h.C.create(agent, "k").id;
     h.watch(id);
-    h.C.send(id, { id: "m1", text: "slower work" });
+    h.C.send(id, { id: "m1", text: `slow work till stopped-${agent}` });
     await until(() => h.C.takesWake(id)); await nap(300);
-    await h.says("late news");
+    await h.goesIn(id, "late news"); await until(() => h.states(id, h.wakes(id)[0].id).includes("delivered"), 20_000);
     const first = h.wakes(id)[0];
     ok(first?.steer && h.states(id, first.id) === "dispatching,delivered", "it went into the turn, not read yet", h.states(id, first?.id));
-    h.C.interrupt(id);
+    h.C.interrupt(id); goOn(`stopped-${agent}`);
     await until(() => { h.W.tick(); return h.wakes(id).length === 2; }); await h.idle(id);
     const w = h.wakes(id);
     ok(h.states(id, first?.id) === "dispatching,delivered,unread" && w.length === 2 && w[1].turn_id && /"late news"/.test(w[1].text) && MAYBE.test(w[1].text), "the person's Stop, before it was read: it starts the next turn, which says it may have come already", w.map((x) => x.text));
@@ -322,17 +327,17 @@ await part("the person's permission", async () => {
 await part("a message of the person's waits", async () => {
   const h = open("mixed"), id = h.C.create("claude", "k").id;
   h.watch(id);
-  h.C.send(id, { id: "m1", text: "hold it" }); h.C.send(id, { id: "m2", text: "and then this" });
-  await nap(500); await h.says("news");
-  const first = h.wakes(id)[0];
+  h.C.send(id, { id: "m1", text: "hold it till waits" }); h.C.send(id, { id: "m2", text: "and then this" });
+  await nap(500); await h.goesIn(id, "news");
+  const first = h.wakes(id)[0]; goOn("waits");
   await until(() => h.turns(id) === 2); await h.idle(id);
   ok(first?.steer && h.states(id, "m2").startsWith("queued,started") && h.wakes(id).length === 1, "a message of theirs that waits keeps its place, and its own turn", [h.states(id, "m2"), h.wakes(id).length]);
   // (a log that can't be written: it isn't given, and goes later)
-  h.C.send(id, { id: "m3", text: "slow work" }); await until(() => h.C.takesWake(id));
+  h.C.send(id, { id: "m3", text: "slow work till disk" }); await until(() => h.C.takesWake(id));
   const l = h.C.get(id), append = l.append;
   l.append = (m, ...r) => { if (m === "chat.receipt" && r[0].state === "dispatching") throw new Error("the disk is full"); return append.call(l, m, ...r); };
   await h.says("unwritten");
-  l.append = append;
+  l.append = append; goOn("disk");
   const reqs = jsonl(REQ).filter((r) => /unwritten/.test(r.text)).length;
   ok(reqs === 0 && h.W.held()[0]?.n === 1, "its line \"on its way\" can't be written: the agent isn't given it, and it's kept", { reqs, held: h.W.held() });
   h.stop();
@@ -354,11 +359,11 @@ await part("the host killed around it", async () => {
     const name = `kill${k}`; let cut = false;
     const h = open(name, { event: (root, e) => { if (!cut && at(e)) { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); } } }), id = h.C.create("claude", "k").id;
     h.watch(id);
-    h.C.send(id, { id: "m1", text: then === "never" ? "hold the build" : "slower work" });
+    h.C.send(id, { id: "m1", text: `${then === "never" ? "hold the build" : "slow work"} till read-${name}` });
     await until(() => h.C.takesWake(id)); await nap(300);
-    await h.says("news");
-    await until(() => cut, 10_000);
-    h.stop();
+    await h.goesIn(id, "news"); if (then === "never") goOn(`read-${name}`);
+    await until(() => cut, 20_000);
+    h.stop(); goOn(`read-${name}`);
     const b = open(`${name}-after`, { log: join(work, `${name}.log`), ...(blind ? { alone: false } : {}) });
     await nap(100); b.W.tick(); await nap(100); await b.idle(id); b.W.tick(); await nap(100); await b.idle(id);
     // (the turn that was cut off isn't run again; so each one more is the wake's)
@@ -409,12 +414,12 @@ await part("what the agent has seen itself, on the assembled host", async () => 
       const wakes = () => evs().filter((e) => e.method === "chat.message" && e.params.author === "host").map((e) => e.params);
       const mine = () => H.watches.held().find((x) => x.conversation === id)?.n ?? 0;
       writeFileSync(join(w, `${id}.log`), ""); await call("watch", { kind: "file", path: `${id}.log` });
-      H.chats.send(id, { id: "m1", text: "slower work" }); await until(() => H.chats.takesWake(id));
+      H.chats.send(id, { id: "m1", text: `slow work till looks-${looks}` }); await until(() => H.chats.takesWake(id));
       await call("job", { command: "echo first" }); await until(() => { H.watches.tick(); return wakes().length === 1; }, 5000);
       await call("job", { command: "echo second; exit 4", title: "second" }); await until(() => mine() === 1, 3000);
       appendFileSync(join(w, `${id}.log`), "news of the file\n"); await until(() => { H.watches.tick(); return mine() === 2; }, 3000);
       const said = looks ? [await call("jobs"), await call("watches"), await call("watches")] : [], left = mine();
-      const running = H.chats.isRunning(id);
+      const running = H.chats.isRunning(id); goOn(`looks-${looks}`);
       await until(() => !H.chats.isRunning(id), 15_000); H.watches.tick(); await nap(400); if (!looks) await until(() => { H.watches.tick(); return wakes().length === 2; }, 10_000); H.watches.tick(); await until(() => !H.chats.isRunning(id), 15_000);
       const read = (m) => evs().some((e) => e.method === "chat.receipt" && e.params.id === m && e.params.state === "read");
       return { said, left, running, turns: turns(), wakes: wakes(), read: wakes().map((x) => read(x.id)) };
@@ -456,10 +461,10 @@ await part("one after another, on the assembled host", async () => {
   const H = startHost({ dir: join(home, "rstate"), name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, watches: { every }, log: () => {} });
   try {
     const id = H.chats.create("claude", "r").id, evs = () => H.chats.get(id).after(0, 1e9), wakes = () => evs().filter((e) => e.method === "chat.message" && e.params.author === "host").map((e) => e.params), read = (m) => evs().some((e) => e.method === "chat.receipt" && e.params.id === m && e.params.state === "read");
-    H.chats.send(id, { id: "m1", text: "hold the build" }); await until(() => H.chats.takesWake(id)); await nap(100);
+    H.chats.send(id, { id: "m1", text: "hold the build till second" }); await until(() => H.chats.takesWake(id)); await nap(100);
     H.watches.wakeSaved(id, "first of all", "a1", undefined, undefined, true); await until(() => wakes().length === 1);
     H.watches.wakeSaved(id, "second of all", "a2", undefined, undefined, true); H.watches.wakeSaved(id, "third of all", "a3", undefined, undefined, true); await nap(60);
-    const before = read(wakes()[0].id) ? -1 : wakes().length;
+    const before = read(wakes()[0].id) ? -1 : wakes().length; goOn("second");
     // (nothing ticks here: it's its reading that sends the next)
     await until(() => wakes().length === 2, 10_000); const running = H.chats.isRunning(id); rmSync(hold); await until(() => !H.chats.isRunning(id), 15_000);
     ok(before === 1 && running && wakes().length === 2 && /second of all\nthird of all$/.test(wakes()[1].text) && evs().filter((e) => e.params.event?.type === "turn_started").length === 1 && read(wakes()[1].id), "what comes before one was read goes in as it is read, in the same turn, with nothing else to set it off", { before, running, w: wakes().map((x) => x.text) });
@@ -520,10 +525,10 @@ await part("asked for, and the host started again right after, on the assembled 
   const mk = () => startHost({ dir, name: "lab", home, work: w, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, watches: { every }, log: () => {} });
   let H = mk(); const id = H.chats.create("claude", "r").id, turns = () => H.chats.get(id).after(0, 1e9).filter((e) => e.params.event?.type === "turn_started").length;
   try {
-    H.chats.send(id, { id: "m0", text: "slow work" }); await until(() => H.chats.takesWake(id)); await H.tools.call(id, "watch", { kind: "file", path: "r.log" });
+    H.chats.send(id, { id: "m0", text: "slow work till asked" }); await until(() => H.chats.takesWake(id)); await H.tools.call(id, "watch", { kind: "file", path: "r.log" });
     // (held, so that asking shows it)
     H.chats.takesMore = () => false; appendFileSync(join(w, "r.log"), "green\n"); H.watches.tick(); await nap(60);
-    const said = (await H.tools.call(id, "watches", {})).text; await until(() => !H.chats.isRunning(id), 10_000);
+    const said = (await H.tools.call(id, "watches", {})).text; goOn("asked"); await until(() => !H.chats.isRunning(id), 10_000);
     await H.stop(); H = mk(); H.watches.tick(); await nap(300); H.watches.tick(); await until(() => !H.chats.isRunning(id), 10_000);
     ok(/"green"/.test(said) && turns() === 1, "its turn ended well, and no look of the host's in between: it isn't told again", [said, turns()]);
   } finally { await H.stop(); }
@@ -564,8 +569,9 @@ await part("the wake budget used up: told which watch used it", async () => {
   const words = (h, id) => h.wakes(id).filter((m) => m.id.startsWith("word-")), given = () => readFileSync(LOG, "utf8").split("\n").filter(Boolean).flatMap((l) => { const x = JSON.parse(l); return (x.turnStart ?? x.turnSteer)?.text ?? []; });
   const known = (x) => given().filter((g) => g.includes("nothing more wakes you by itself") && g.includes(x)).length;
   const h = open("used", { budget }), id = h.C.create("codex", "k").id;
+  const steps = process.env.STUB_STEPS_HOLD = join(home, "steps-wait"); writeFileSync(steps, ""); writeFileSync(`${steps}.on`, "");
   h.watch(id); h.C.send(id, { id: "m1", text: "steps on" }); await until(() => h.C.takesWake(id)); await nap(300);
-  await h.says("one"); await until(() => h.states(id, h.wakes(id)[0]?.id).endsWith("read")); await h.says("two"); await until(() => { h.W.tick(); return words(h, id).length; }, 3000);
+  await h.goesIn(id, "one"); rmSync(steps); await until(() => h.states(id, h.wakes(id)[0]?.id).endsWith("read")); await h.says("two"); await until(() => { h.W.tick(); return words(h, id).length; }, 10_000); await until(() => h.states(id, words(h, id)[0].id).includes("delivered")); rmSync(`${steps}.on`);
   const notice = h.evs(id).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
   ok(notice.length === 1 && /Of this chat's 1, 1 came from the watch w[0-9a-f]{8} \(new lines in ".*used\.log"\)/.test(notice[0]) && words(h, id).length === 1 && words(h, id)[0].steer && h.W.held()[0]?.n === 1, "past it while the agent works: a line for the person, and the agent hears in that turn; the wake waits", [notice, words(h, id), h.W.held()]);
   await h.idle(id); await nap(200);
@@ -574,13 +580,15 @@ await part("the wake budget used up: told which watch used it", async () => {
   // (its program ends with the host: one that went on would take the word into its record yet)
   for (const [name, when, at] of [["cut-said", "once it's written down, not yet as on its way", (e) => e.method === "chat.message"], ["cut", "before the agent is known to have it", (e) => e.method === "chat.receipt" && e.params.state === "dispatching"]]) {
     let cut = false; const hooks = { budget, event: (root, e) => { if (!cut && at(e) && e.params.id.startsWith("word-")) { cut = true; cpSync(root, join(home, `${name}-after`), { recursive: true }); try { process.kill(hooks.pid, "SIGKILL"); } catch {} queueMicrotask(() => x.stop()); } } };
-    const x = open(name, hooks), i3 = x.C.create("codex", "k").id, log = `${name}.log`; x.watch(i3); x.C.send(i3, { id: "m1", text: "steps on" }); await until(() => x.C.takesWake(i3)); await nap(300);
-    await x.says("one"); await until(() => x.states(i3, x.wakes(i3)[0]?.id).endsWith("read")); await x.says("two"); await until(() => cut, 5000);
+    const x = open(name, hooks), i3 = x.C.create("codex", "k").id, log = `${name}.log`; x.watch(i3); for (const f of [steps, `${steps}.on`]) writeFileSync(f, "");
+    x.C.send(i3, { id: "m1", text: "steps on" }); await until(() => x.C.takesWake(i3)); await nap(300);
+    await x.goesIn(i3, "one"); rmSync(steps); await until(() => x.states(i3, x.wakes(i3)[0]?.id).endsWith("read")); await x.says("two"); await until(() => { x.W.tick(); return cut; }, 10_000); rmSync(`${steps}.on`);
     const k = open(`${name}-after`, { budget }); await k.idle(i3); const n0 = known(log);
     k.C.send(i3, { id: "m9", text: "go on" }); await k.idle(i3); const n1 = known(log); k.C.send(i3, { id: "m10", text: "and on" }); await k.idle(i3);
     ok(cut && n0 === 0 && n1 === 1 && known(log) === 1, `the host killed ${when}: with its next turn, once`, [cut, n0, n1, known(log)]);
     k.stop();
   }
+  delete process.env.STUB_STEPS_HOLD;
   const q = open("used-idle", { budget }), i2 = q.C.create("codex", "k").id; q.watch(i2); await q.says("one"); await until(() => q.turns(i2) === 1); await q.idle(i2); await q.says("two"); await nap(200); q.W.tick();
   ok(q.turns(i2) === 1 && !words(q, i2).length && q.evs(i2).some((e) => e.method === "chat.note" && /came from the watch w/.test(e.params.text)), "no turn running: it's kept for the next", q.turns(i2));
   q.stop();
