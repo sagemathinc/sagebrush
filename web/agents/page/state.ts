@@ -149,9 +149,10 @@ export type HostAgents = {
     whole(): import("../chat-search-ui").WholeChat | null;
     state(): { chat: string; from: number; to: number; last: number; latest: boolean; shown: boolean } | null;
   };
-  /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
+  /** the chat list's sections: each host's chats (`row` draws one; `all`: also the empty ones, which it doesn't list), and
+   *  how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(all?: boolean): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; created: number; tags?: string[]; /** its name for messages */ handle?: string; /** when it was last written in (one not made yet: Infinity) */ updated: number; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */
@@ -159,8 +160,10 @@ export type HostAgents = {
   /** the host's own window, at its sign-ins or its updates if that's what was pressed */
   panel(host: string, view?: "main" | "signins" | "updates" | "agents"): void;
   /** a chat on a host (one not made yet too), as the dialogs about it say it */
-  agentIn(id: string): { title: string; host: string } | null;
-  create(host: string): void;
+  agentIn(id: string): { title: string; host: string; handle?: string; tags: string[] } | null;
+  /** its name for messages, or what it's in, said to its host: only what's given here changes. null once it's so, or why not */
+  putIn(id: string, a: { handle?: string; tags?: string[] }): Promise<string | null>;
+  create(host: string, project?: string): void;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];
   rename(id: string, title: string): void;

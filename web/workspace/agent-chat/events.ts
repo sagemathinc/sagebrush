@@ -288,6 +288,8 @@ export interface Thread extends RunPlace {
   made?: string;
   /** pinned by the person: listed under Pinned, above the recent chats */
   pinned?: boolean;
+  /** the project it's listed in (agents/page/projects.ts), by its id */
+  project?: string;
   entries: (UserEntry | Turn)[];
   artifacts: Artifact[];
   applied_seq: number;

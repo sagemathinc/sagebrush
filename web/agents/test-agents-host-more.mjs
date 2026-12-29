@@ -131,30 +131,27 @@ try {
   await say("the first chat");
   const A = await made();
 
-  // ---- Name and tags…: what agents there write to it by, and who may; and, in the host's window, what holds for all of them
+  // ---- Name and project…: what agents there write to it by, and its tags; and, in the host's window, what holds for all of
+  //  them there
   {
     const box = (label) => `[...(${dlg}?.querySelectorAll("label.hcs-row") ?? [])].find((l) => l.firstChild.textContent === ${JSON.stringify(label)})?.querySelector("input")`, tick = (i) => `document.querySelectorAll("dialog[open] .hp-agents input")[${i}]`;
-    const open = async () => { await menu(A, "Name and tags…"); return seen(`!!${dlg}?.querySelector(".primary:not(:disabled)")`, 8000); };
-    const fill = (label, v) => ev(`(Object.assign(${box(label)}, { value: ${JSON.stringify(v)} }), true)`), save = () => ev(`(${dlg}.querySelector(".primary").click(), true)`), closed = () => seen(`!${dlg}`, 8000);
-    const mine = () => H.messages.directory().find((x) => x.conversation === A), B = H.chats.create("codex", "Other one").id;
+    const open = async () => { await menu(A, "Name and project…"); return seen(`!!${dlg}?.querySelector(".primary:not(:disabled)")`, 8000); };
+    const fill = (label, v) => ev(`(() => { const i = ${box(label)}; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`), save = () => ev(`(${dlg}.querySelector(".primary").click(), true)`), closed = () => seen(`!${dlg}`, 8000);
+    const mine = () => H.messages.directory().find((x) => x.conversation === A), B = H.chats.create("codex", "Other one").id, was = mine()?.handle;
     H.messages.setAgent(B, { handle: "builder", tags: ["paper"] });
-    ok("HM-names-open", await open() && (await ev(`${box("Name for messages")}.value + ${box("Tags")}.value`)) === "" && (await ev(`/^Name and tags the first chat on .+$/.test(${dlg}.querySelector("h3").textContent)`)), "a chat's menu: Name and tags…: whose they are, and none yet", await ev(`${dlg}?.innerText`));
-    // (the link to the host's window, with something typed: it's there when this one is opened again; Cancel lets it go)
-    const typed = () => ev(`[${box("Name for messages")}.value, ${box("Tags")}.value].join("|")`), hosts = async () => { await ev(`(${dlg}.querySelector(".hn-all button").click(), true)`); await seen(`!!document.querySelector("dialog.host-page-dlg[open]")`); await ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`); };
-    await fill("Name for messages", "drafter"); await fill("Tags", "ideas"); await hosts(); await open();
-    ok("HM-names-typed", (await typed()) === "drafter|ideas" && await ev(`/isn't saved yet/.test(${dlg}.innerText)`) && !mine(), "typed, then the link to the host's own window: there when it's opened again, and said not to be saved", await typed());
-    await ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(), true)`); await open();
-    ok("HM-names-let-go", (await typed()) === "|", "…Cancel lets it go", await typed());
+    ok("HM-names-open", await open() && (await ev(`${box("Name for messages")}.value`)) === "" && (await ev(`${box("Tags")}.value`)) === "", "a chat's menu: Name and project…: no name yet, and no tags", [was, await ev(`${dlg}?.innerText`)]);
+    ok("HM-names-whose", await ev(`/^Name and project .+ on .+$/.test(${dlg}.querySelector("h3").textContent)`), "…it says whose", await ev(`${dlg}.querySelector("h3").textContent`));
     await fill("Name for messages", "builder"); await fill("Tags", "Paper, #data data"); await save();
-    ok("HM-names-taken", await seen(`/Not saved: .*@builder is taken/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a handle another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
+    ok("HM-names-taken", await seen(`/@builder is taken/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a name another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
     await fill("Name for messages", "@writer"); await save();
     ok("HM-names-saved", await closed() && mine()?.handle === "writer" && mine().tags.join() === "paper,data", "saved on the host, the tags as they're meant", mine());
     ok("HM-names-write", !(await H.tools.call(A, "send_message", { to: "builder", text: "hello builder" })).isError, "…and its agent can write to the one with a tag in common");
+    ok("HM-names-list", await seen(`document.querySelector('#threads .thread[data-thread="${A}"] .tas')?.textContent === "@writer"`), "where its name isn't its title, the list says it beside that");
     await open();
-    ok("HM-names-kept", await ev(`${box("Name for messages")}.value === "writer" && ${box("Name for messages")}.disabled && getComputedStyle(${box("Name for messages")}).opacity < 0.7 && ${box("Tags")}.value === "paper, data"`), "opened again: the handle is there for good, and looks it; the tags can change");
+    ok("HM-names-kept", await ev(`${box("Name for messages")}.value === "writer" && ${box("Tags")}.value === "paper, data" && ${dlg}.querySelector("details").open`), "opened again: its name and its tags");
     await fill("Tags", ""); await save();
-    ok("HM-names-none", await closed() && !mine().tags.length, "no tag any more", mine());
-    await open(); await ev(`(${dlg}.querySelector(".hn-all button").click(), true)`);
+    ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "writer", "no tag any more, and the name stays", mine());
+    await open(); await ev(`(${dlg}.querySelector("details").open = true, ${dlg}.querySelector(".pj-all button").click(), true)`);
     ok("HM-all-open", await seen(`!!document.querySelector("dialog.host-page-dlg[open] .hp-details[open]") && ${tick(0)}?.disabled === false && ${tick(0)}.checked && !${tick(1)}.checked`, 8000), "from there to the host's window: its agents may read each other's chats, and their messages go", await ev(`document.querySelector("dialog[open]")?.innerText`));
     await ev(`(${tick(0)}.click(), true)`); await seen(`!${tick(1)}.disabled && !${tick(0)}.checked`); await ev(`(${tick(1)}.click(), true)`);
     ok("HM-all-saved", await seen(`!${tick(1)}.disabled && ${tick(1)}.checked`) && H.messages.isPaused() && !H.xchat.settings().agents, "no reading of each other's chats, their messages held: each saved as it's pressed", [H.messages.isPaused(), H.xchat.settings()]);
@@ -181,7 +178,7 @@ try {
     const was = H.chats.get(A).title, long = "The chat about the long and winding proof of the theorem that has no name yet, with all of its lemmas and their proofs";
     H.chats.set(A, { title: long }); await seen(`document.querySelector('#threads .thread[data-thread="${A}"]')?.textContent.includes("winding")`);
     const got = {};
-    for (const [label, what] of [["Agent and model…", "Agent and model"], ["Clear context…", "Clear context"], ["Clone…", "Clone"], ["Name and tags…", "Name and tags"]]) {
+    for (const [label, what] of [["Agent and model…", "Agent and model"], ["Clear context…", "Clear context"], ["Clone…", "Clone"], ["Name and project…", "Name and project"]]) {
       await menu(A, label); await seen(`!!document.querySelector("dialog[open] h3.dh, .cl-dlg h2.dh")`, 8000);
       got[label] = await ev(`(() => { const h = document.querySelector("dialog[open] h3.dh, .cl-dlg h2.dh"), t = h?.querySelector(".dh-title"), p = h?.querySelector(".dh-place"), d = h?.closest("dialog, .cl-box"); if (!h) return null; const r = (e) => e.getBoundingClientRect(); return { what: h.querySelector(".dh-what").textContent === ${JSON.stringify(what)}, whole: h.title.startsWith(${JSON.stringify(long)}), cut: t.scrollWidth > t.clientWidth && t.clientWidth > 60, place: p.textContent, seen: p.scrollWidth <= p.clientWidth + 1 && r(p).right <= r(d).right }; })()`);
       await ev(`(document.querySelector("dialog[open]")?.close(), document.querySelector(".cl-foot button")?.click(), true)`); await seen(`!document.querySelector("dialog[open], .cl-dlg")`);

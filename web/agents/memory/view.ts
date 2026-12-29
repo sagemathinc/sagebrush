@@ -15,6 +15,7 @@ import type { Answer } from "../window/computers";
 import { approvedNow, checksOf, current, type Entry, EVERY, type Host, inPage, type Memory, type Note, replaced, waits } from "./data";
 import { tooLong } from "../../../host/src/memory/budget.ts";
 import { sameTriggers } from "../../../host/src/memory/read";
+import { calledScope } from "../project-names";
 import css from "./memory.css" with { type: "text" };
 import { openUpload } from "./upload";
 import { Editor } from "../../mdedit/editor";
@@ -26,7 +27,7 @@ export type ViewOptions = { memory: Memory; /** the key of the tab's storage for
   /** the formulas in it (.math[data-tex]) drawn */ typeset: (e: Element) => void };
 /** Words of the person's to keep: from a message of theirs, or none yet. */
 export type Fresh = { host: string; text: string };
-export type View = { open(where?: { host?: string; fresh?: Fresh }): void; changed(): void; gone(): void; shown(): boolean };
+export type View = { open(where?: { host?: string; fresh?: Fresh; /** only what is for those agents */ scope?: string }): void; changed(): void; gone(): void; shown(): boolean };
 
 const KINDS: [string, string, string][] = [["decision", "decision", "Decisions"], ["profile", "about you", "About you"], ["fact", "fact", "Facts"], ["lesson", "lesson", "Lessons"], ["procedure", "how-to", "How-tos"], ["task", "task", "Tasks"], ["handoff", "handoff", "Handoffs"], ["brief", "brief", "Briefs"]];
 const kindOf = (k: string) => KINDS.find((x) => x[0] === k)?.[1] ?? k;
@@ -62,7 +63,8 @@ const DRAFT_MAX = 64 * 1024, DRAFTS_MAX = 256 * 1024, bytes = (s: string) => new
 export function mountMemory(o: ViewOptions): View {
   const { memory } = o;
   if (!document.getElementById("memory-css")) document.head.append(el("style", "", { id: "memory-css" }, editorCss + css));
-  let query = "", kind = "", only = "", old = false, opened = "", edits: "note" | "new" | "" = "", log = false, said = "", more = SHOWN, freshOn = "";
+  const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+  let query = "", kind = "", only = "", about = "", old = false, opened = "", edits: "note" | "new" | "" = "", log = false, said = "", more = SHOWN, freshOn = "";
   /** what's typed: a note's new words by "<computer>/<id>", a new one's by "new <computer>" */
   const drafts = new Map<string, Draft>(), busy = new Set<string>(), tags = new Map<string, string[]>(), asking = new Set<string>(), logged = new Set<string>();
   /** whom a new note is for, before the person says */
@@ -119,7 +121,7 @@ export function mountMemory(o: ViewOptions): View {
     draw();
     return r;
   }
-  const scopeWords = (h: Host, s: string) => (s === "global" ? "every agent on every host" : s === "host" ? h.name : s.startsWith("group:") ? `group ${s.slice(6)} on ${h.name}` : s);
+  const scopeWords = (h: Host, s: string) => (s === "global" ? "every agent on every host" : s === "host" ? h.name : s.startsWith("group:") ? `${calledScope(s)} on ${h.name}` : s);
   const who = (n: Note) => (n.untrusted ? "not written by its host" : n.author.by === "person" ? "you" : n.from ? `@${n.from}` : "an agent");
   const field = (label: string, input: HTMLElement) => el("label", "mem-field", {}, el("span", "", {}, label), input);
 
@@ -362,7 +364,7 @@ export function mountMemory(o: ViewOptions): View {
       el("div", "mem-picks", {},
         field("What it is", pick("kind new", d.kind!, [["decision", "A decision of mine"], ["profile", "About me"], ["fact", "A fact"]], (v) => { d.kind = v; d.replaces = ""; })),
         h.id !== EVERY && (hosts.length > 2 || old) && field("Host", pick("host new", h.id, hosts.filter((x) => x.id !== EVERY).map((x) => [x.id, x.has === false ? `${x.name} (needs an update)` : x.name]), moveTo)),
-        field("For", pick("scope new", d.scope!, h.id === EVERY ? [["global", "Every agent on every host"], ...hosts.filter((x) => x.id !== EVERY && x.has).map((x): [string, string] => [`to ${x.id}`, `Every agent on ${x.name}`])] : [...(memory.get(EVERY) ? [[`to ${EVERY}`, "Every agent on every host"] as [string, string]] : []), ["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, `Group ${t}`]), ...(was ? [[d.scope!, `Group ${was} (no agent is in it now)`] as [string, string]] : [])], (v) => { if (v.startsWith("to ")) moveTo(v.slice(3)); else { d.scope = v; d.replaces = ""; } })),
+        field("For", pick("scope new", d.scope!, h.id === EVERY ? [["global", "Every agent on every host"], ...hosts.filter((x) => x.id !== EVERY && x.has).map((x): [string, string] => [`to ${x.id}`, `Every agent on ${x.name}`])] : [...(memory.get(EVERY) ? [[`to ${EVERY}`, "Every agent on every host"] as [string, string]] : []), ["host", `Every agent on ${h.name}`], ...groupsThere.map((t): [string, string] => [`group:${t}`, cap(calledScope(`group:${t}`)!)]), ...(was ? [[d.scope!, `${cap(calledScope(d.scope!)!)} (no agent is in it now)`] as [string, string]] : [])], (v) => { if (v.startsWith("to ")) moveTo(v.slice(3)); else { d.scope = v; d.replaces = ""; } })),
         // (there from the start, so that Remember doesn't move away under a click as the notes come)
         field("Instead of", pick("replaces new", d.replaces!, [["", "Nothing: it's new"], ...(d.replaces && !mine.some((n) => n.id === d.replaces) ? [[d.replaces, "The note you chose (its words aren't here yet)"] as [string, string]] : []), ...mine.map((n): [string, string] => [n.id, written(cut(n.description, 80)).map((x) => x.text).join("")])], (v) => { d.replaces = v; }))),
       el("div", "mem-acts", {}, button("Remember", "keep new", save, "btn primary", { disabled: old || saving }), button("Cancel", "drop new", () => { drafts.delete(key); keep(key); edits = ""; draw(); }, "btn", { disabled: saving })));
@@ -379,7 +381,7 @@ export function mountMemory(o: ViewOptions): View {
   function found(): { h: Host; n: Note }[] {
     const w = query.toLowerCase().split(/\s+/).filter(Boolean);
     return memory.all().filter((h) => !only || h.id === only).flatMap((h) => [...h.notes.values()].map((n) => ({ h, n })))
-      .filter(({ h, n }) => (!kind || n.kind === kind) && (old || current(h, n) || yours(`${h.id}/${n.id}`, n)) && (!w.length || (() => { const t = `${n.description}\n${n.body}\n${n.scope}\n${n.name ?? ""}\n${n.id}`.toLowerCase(); return w.every((x) => t.includes(x)); })()))
+      .filter(({ h, n }) => (!about || n.scope === about) && (!kind || n.kind === kind) && (old || current(h, n) || yours(`${h.id}/${n.id}`, n)) && (!w.length || (() => { const t = `${n.description}\n${n.body}\n${n.scope}\n${n.name ?? ""}\n${n.id}`.toLowerCase(); return w.every((x) => t.includes(x)); })()))
       .sort((a, b) => Number(!!b.n.pinned) - Number(!!a.n.pinned) || b.n.updated - a.n.updated);
   }
   /** The notes as a file of the person's own: a backup, or to take to another site. Everything of them, the replaced and
@@ -440,11 +442,12 @@ export function mountMemory(o: ViewOptions): View {
         ...begun.map((h) => button(`Draft: ${firstLine(fresh(h.id)!)}${hosts.length > 1 ? ` (${h.name})` : ""}`, `go ${h.id}`, () => begin(h.id))),
         button("Download all", "download all", () => download(false)), button("Download recent", "download recent", () => download(true), "btn", { title: "Notes made or changed in the last 7 days" }), button("Upload…", "upload", () => upload.choose(only), "btn", { title: "Notes from a file that Download made" }),
         button("What changed", "log", () => { log = true; said = ""; more = SHOWN; logged.clear(); readLogs(); draw(); win.top(); })),
+      about && el("div", "mem-acts", {}, el("span", "", { style: "align-self: center" }, `Only what is for ${calledScope(about) ?? "all"}`), button("Show all notes", "all of them", () => { about = ""; draw(); win.find('[data-key="find"]')?.focus(); })),
       ...say, ...memory.extra(),
       asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks.map(({ h, n }) => row(h, n))),
       rest.length > 0 && el("section", "", {}, asks.length > 0 && el("h4", "", {}, "Kept"), ...rest.slice(0, more).map(({ h, n }) => row(h, n))),
       showMore(rest.length),
-      !all.length && hosts.some((h) => h.has) && el("p", "mem-none", {}, query || kind || only ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
+      !all.length && hosts.some((h) => h.has) && el("p", "mem-none", {}, about && !query && !kind && !only ? "No notes for it yet. Its agents keep them as they work." : query || kind || only || about ? "No note matches." : "No notes yet. Agents keep them as they work; Remember on one of your messages keeps your own words."),
       ...memory.foot(),
     ];
   }
@@ -477,7 +480,7 @@ export function mountMemory(o: ViewOptions): View {
   }
   const win = makeWindow({
     label: "Memory",
-    sig: () => { left(); return JSON.stringify([query, kind, only, old, opened, edits, log, said, more, freshOn, [...drafts].map(([k, d]) => [k, d.kind, d.scope, d.replaces]), [...busy], [...tags], Math.floor(Date.now() / 60_000), memory.extra().map((e) => e.textContent), upload.sig(),
+    sig: () => { left(); return JSON.stringify([query, kind, only, about, old, opened, edits, log, said, more, freshOn, [...drafts].map(([k, d]) => [k, d.kind, d.scope, d.replaces]), [...busy], [...tags], Math.floor(Date.now() / 60_000), memory.extra().map((e) => e.textContent), upload.sig(),
       memory.all().map((h) => [h.id, h.name, h.on, h.has, h.failed, h.logFailed, h.log?.map((e) => [e.id, e.undone]), [...h.notes.values()].map((n) => `${n.id} ${n.version}`)])]); },
     title: () => (log || edits === "new" ? [button("‹ All", "all", () => { log = false; edits = ""; said = ""; more = SHOWN; draw(); win.find("[data-key='find']")?.focus(); }, "win-back", { "aria-label": "All notes" }), el("span", "", {}, log ? "What changed" : "Remember")] : upload.on() ? ["Upload notes"] : ["Memory"]),
     body, said: () => said,
@@ -496,7 +499,7 @@ export function mountMemory(o: ViewOptions): View {
   return {
     shown: () => win.shown,
     open(w) {
-      only = w?.host ?? ""; log = false; said = ""; query = kind = ""; old = false; more = SHOWN; edits = "";
+      only = w?.host ?? ""; about = w?.scope ?? ""; log = false; said = ""; query = kind = ""; old = false; more = SHOWN; edits = "";
       memory.sync(true);
       if (w?.fresh) { upload.close(); start(w.fresh.host, w.fresh.text); }
       win.open();

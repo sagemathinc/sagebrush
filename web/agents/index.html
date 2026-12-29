@@ -72,17 +72,25 @@
   body.ui-next #threads .trow:focus-within .thread-more { visibility: inherit; }
   @media (hover: none), (pointer: coarse) { body.ui-next #threads .trow .thread-more { visibility: inherit; } }
   #threads .trow .thread-more:hover { background: #e2ded2; color: var(--ink); }
-  #threads .tpin { font-size: 11px; opacity: .6; }
+  #threads .tpin { flex: none; font-size: 11px; opacity: .6; }
   #threads .tgroup { font-size: 12px; color: var(--muted); padding: 8px 9px 2px; }
   /* (the next UI: a section for each paired host, and this browser's own; page/sidebar.ts) */
   #threads .thost { display: flex; align-items: center; padding: 8px 4px 3px 5px; font-size: 13px; }
   #threads .thost[draggable="true"] { cursor: grab; } #threads .thost.dragging { opacity: .4; } #threads .thost.dropto { box-shadow: 0 -2px 0 var(--accent, #3d6e3e) inset; } #threads .thost.dropto.up { box-shadow: 0 2px 0 var(--accent, #3d6e3e) inset; }
-  #threads .thost .thost-name { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 3px 0; display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; }
+  /* (a chat dragged: the part of the list it would land in, whole, and what that does) */
+  #threads { position: relative; } #threads .trow.dragging { opacity: .4; }
+  html.row-drags, html.row-drags * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+  .row-dragged { position: fixed; left: 0; top: 0; z-index: 60; max-width: 240px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .92; box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; }
+  #threads .drop-here { position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; box-sizing: border-box; border: 2px solid var(--accent2, #1a73e8); border-radius: 8px; background: color-mix(in srgb, var(--accent2, #1a73e8) 10%, transparent); }
+  #threads .drop-line { position: absolute; left: 2px; right: 2px; z-index: 2; height: 3px; margin-top: -1.5px; border-radius: 2px; pointer-events: none; background: var(--accent2, #1a73e8); }
+  #threads .drop-here::after { content: attr(data-says); position: absolute; top: 6px; right: 6px; padding: 2px 8px; border-radius: 6px; background: var(--accent2, #1a73e8); color: light-dark(#fff, #10140f); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  dialog.project-dlg > input { box-sizing: border-box; width: 100%; font: inherit; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; } dialog.project-dlg > input:focus-visible { outline: 2px solid var(--accent2); outline-offset: -1px; }
+  #threads .thost .thost-name { flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; cursor: pointer; padding: 3px 0; display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #threads .thost .thost-name:hover { color: var(--ink); }
-  #threads .thost .conn { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); box-sizing: border-box; }
+  #threads .thost .conn { display: inline-block; vertical-align: middle; margin-right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); box-sizing: border-box; }
   #threads .thost .conn.on { background: var(--ok); } #threads .thost .conn.wait { background: #e5b567; } #threads .thost .conn.off { background: transparent; border: 1px solid var(--muted); }
   #threads .tcaret { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; padding: 3px 0; width: 17px; flex: none; }
-  #threads .tcount { font-size: 12px; padding: 0 6px; }
+  #threads .tcount { flex: none; font-size: 12px; padding: 0 6px; font-variant-numeric: tabular-nums; }
   #threads .twaits { flex: none; min-width: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 12px; line-height: 18px; padding: 0 5px; margin: 0 6px; cursor: pointer; }
   #threads .twaits:hover { background: #e8e5db; }
   #threads .tnew-host { flex: none; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; line-height: 20px; width: 26px; padding: 0; cursor: pointer; }
@@ -98,6 +106,33 @@
   .ic { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none; } .artifact-card .ic { width: 20px; height: 20px; } .composer #mic .ic { width: 19px; height: 19px; }
   #threads .thost button:focus-visible { outline: 2px solid var(--accent2); outline-offset: 1px; border-radius: 6px; }
   #threads .tnone { font-size: 13px; color: var(--muted); padding: 2px 9px 6px 22px; }
+  /* (projects: a closed one says what's inside, and a chat of one of several places where it is, quietly) */
+  #threads .tmore-room { flex: none; width: 29px; }
+  #threads .thost .thread-more { flex: none; box-sizing: border-box; width: 29px; opacity: 0; border: 0; background: none; cursor: pointer; padding: 3px 0; text-align: center; border-radius: 6px; color: var(--muted); font-size: 15px; line-height: 18px; }
+  /* A closed project window can return focus to ⋯ even with the pointer away. */
+  #threads .thost:hover .thread-more, #threads .thost:focus-within .thread-more { opacity: 1; }
+  #threads .thost .tasks { flex: none; min-width: 17px; height: 17px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; margin-left: 4px; }
+  /* (as wide as the most it can say, also when it says nothing: data-most) */
+  #threads .truns { flex: none; margin: 0 -3px 0 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); } #threads .truns::after { content: attr(data-most) " of"; display: block; height: 0; padding-left: 12px; visibility: hidden; } #threads .truns i { font-style: normal; white-space: pre; }
+  #threads .truns > span { display: flex; align-items: center; justify-content: flex-end; } #threads .truns > span::before { content: ""; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: var(--ok); }
+  /* (a narrow panel: "1/11", so that the name has room too) */
+  #threads .thost { container-type: inline-size; }
+  @container (max-width: 215px) {
+    #threads .truns { margin: 0 0 0 4px; } #threads .truns::after { content: attr(data-most) "/"; padding-left: 9px; } #threads .truns > span::before { margin-right: 2px; } #threads .truns i { font-size: 0; } #threads .truns i::after { content: "/"; font-size: 12px; }
+    #threads .thost > .tcount { padding: 0 3px 0 0; } #threads .thost > :is(.thread-more, .tmore-room) { width: 22px; }
+    #threads .tmarks :is(i, * + .twait) { display: none; }
+  }
+  /* (what waits or stopped in a closed one: over the end of its name, which keeps its width) */
+  #threads .tmarks { flex: none; align-self: stretch; position: relative; width: 0; } #threads .tmarks > span { position: absolute; right: 0; top: 0; bottom: 0; display: flex; align-items: center; background: var(--side); } #threads .tmarks i { font-style: normal; }
+  #threads .tplace { flex: none; margin-left: auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
+  #in-project { border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 4px 8px; border-radius: 8px; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #in-project:hover { background: light-dark(rgba(0, 0, 0, .06), rgba(255,255,255,.081)); color: var(--ink); } #in-project[hidden] { display: none; }
+  @media (max-width: 700px) { #in-project { padding: 4px 0; } #in-project span:not(.ip-as) { display: none; } #in-project:not(:has(.ip-as)) { display: none; } }
+  /* (its name for messages beside its title, where the two differ: in the same line, cut before the title is gone) */
+  #threads .thread:has(.tas) .tname { flex-shrink: 1000; min-width: 40px; } #threads .tas { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 12px; font-weight: 400; }
+  /* (when it goes on, beside it, whole: the chat's name gives way, its name for messages is in the tip) */
+  #threads .thread:has(.tagain) .tas { display: none; } #threads .thread:has(.tagain) .tname { flex-shrink: 1000; min-width: 40px; } #threads .tplace.tagain { flex: 0 1 auto; min-width: 0; max-width: none; }
+  dialog.project-dlg.host-chat-dlg .hcs-row { grid-template-columns: 145px 1fr; } dialog.project-dlg .pj-also { display: grid; grid-template-columns: 145px 1fr; gap: 10px; margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-also[hidden] { display: none; } dialog.project-dlg .muted { color: var(--muted); font-size: 13px; } button.linkish { border: 0; padding: 0; background: none; font: inherit; color: var(--accent2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; border-radius: 3px; } @media (max-width: 480px) { dialog.project-dlg.host-chat-dlg :is(.hcs-row, .pj-also) { grid-template-columns: 1fr; gap: 4px; } } dialog.project-dlg .hcs-row[hidden] { display: none; } dialog.project-dlg p { margin: 8px 0; font-size: 14px; } dialog.project-dlg .pj-says { min-height: 2.9em; color: var(--muted); } dialog.project-dlg .pj-no { color: light-dark(#b3261e, #f08779); } dialog.project-dlg .pj-no:empty { display: none; }
+  dialog.project-dlg .pj-others { display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow-y: auto; font-size: 14px; } dialog.project-dlg .pj-others label { display: flex; gap: 8px; align-items: center; } dialog.project-dlg summary { cursor: pointer; font-size: 14px; }
   .thread .twait { flex: none; width: 17px; height: 17px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; line-height: 17px; text-align: center; }
   /* (the agents waiting for the person, over the chats) */
   #threads .asks-h { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: #b45309; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 5px 3px; cursor: pointer; text-align: left; }
@@ -150,9 +185,28 @@
   #host-ask.asks > button { flex: none; font: inherit; font-size: 13px; border: 0; border-radius: 8px; background: var(--accent2); color: #fff; padding: 5px 14px; cursor: pointer; }
   .new-menu { position: relative; z-index: 30; display: flex; flex-direction: column; margin: 4px 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); box-shadow: 0 6px 20px rgba(0,0,0,.12); overflow: hidden; flex: none; }
   .new-menu button { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; padding: 8px 12px; cursor: pointer; }
+  .new-menu .new-name { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 8px; align-items: center; padding: 9px 12px 8px; border-bottom: 1px solid var(--line); font-size: 13px; } .new-menu .new-name input { min-width: 0; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; } .new-menu .new-name small { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
   .new-menu button:hover, .new-menu button:focus { background: rgba(0,0,0,.05); outline: none; }
   .new-menu button:disabled { color: var(--muted); cursor: default; background: transparent; }
   .new-menu button span { font-size: 12px; color: var(--muted); }
+  /* (a project's window: page/project-page.ts) */
+  dialog.project-page p { font-size: 13px; } .project-page h4 { margin: 0; font-size: 13px; font-weight: 600; } .pp-what { margin-bottom: 12px !important; color: var(--muted); } .pp-h { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; } .pp-h .hp-v { color: var(--muted); }
+  .pp-list { max-height: 34dvh; overflow-y: auto; margin: 0 -8px 12px; } .project-page .muted { margin-bottom: 12px; }
+  .pp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-rows: repeat(3, 1.45em); gap: 1px 8px; align-items: center; width: 100%; box-sizing: border-box; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .pp-row:hover { background: var(--side); }
+  .pp-item { position: relative; } .pp-edit { position: absolute; right: 8px; bottom: 6px; border: 0; background: var(--card); padding: 1px 6px; border-radius: 6px; font: inherit; font-size: 12px; color: var(--accent2); cursor: pointer; opacity: 0; } .pp-item:hover .pp-edit, .pp-edit:focus-visible { opacity: 1; } @media (hover: none), (pointer: coarse) { .pp-edit { opacity: 1; } }
+  .pp-naming { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 4px 8px; background: var(--card); border-radius: 8px; } .pp-naming > div { display: flex; align-items: center; gap: 6px; } .pp-naming input { flex: 1; min-width: 0; font: inherit; padding: 4px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; } .pp-naming button { flex: none; border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 8px; padding: 4px 10px; font: inherit; cursor: pointer; } .pp-naming button.primary { background: var(--accent2); border-color: var(--accent2); color: light-dark(#fff, #10140f); } .pp-naming small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); } .pp-naming small.pj-no { color: light-dark(#b3261e, #f08779); }
+  .pp-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pp-as, .pp-at { color: var(--muted); font-size: 12px; }
+  .pp-name { font-weight: 600; } .pp-at { max-width: 14ch; } .pp-as { justify-self: end; max-width: 100%; }
+  .pp-now { grid-area: 2 / 1 / 3 / 4; }
+  .pp-line { grid-area: 3 / 1 / 4 / 4; color: var(--muted); }
+  .pp-now .dot, .pp-ask { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+  .pp-ask { background: #b45309; }
+  dialog.host-chat-dlg .pp-lead h4 { margin: 0; } .pp-lead[hidden] { display: none; } .pp-lead { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; } .pp-lead select { flex: 1; min-width: 0; max-width: 320px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font: inherit; line-height: 1.4; padding: 5px 8px; } .pp-lead-says { min-height: 2lh; margin-bottom: 12px !important; color: var(--muted); line-height: 1.45; } dialog.project-dlg .pp-lead-says.pj-no { color: var(--bad); }
+  .tlead { flex: none; display: inline-flex; margin-left: 6px; color: var(--accent2); font-size: 13px; } .pp-as .tlead { margin-left: 2px; vertical-align: -2px; }
+  .pp-says { margin-bottom: 10px; } .pp-says ul { margin: 2px 0 0; padding-left: 18px; line-height: 1.45; } .project-page > .row { margin-top: 14px; }
+  @media (max-width: 480px) { .pp-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .pp-now { grid-area: 2 / 1; } .pp-at { grid-area: 2 / 2; justify-self: end; max-width: 100%; } .pp-line { grid-area: 3 / 1 / 4 / 3; } }
   #host-ask { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; padding: 8px 12px; border: 1px solid #e5b567; border-radius: 10px; background: var(--card); overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
   /* (a host's own window, page/host-page.ts: every line one line high from the start, whatever comes to be in it; its top
      stays where it is when its details are opened) */
@@ -201,13 +255,15 @@
   .tmenu { position: fixed; z-index: 60; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px #0000002a; padding: 4px; display: flex; flex-direction: column; min-width: 140px; }
   .tmenu button { border: 0; background: none; text-align: left; padding: 7px 10px; border-radius: 7px; font: inherit; cursor: pointer; }
   .tmenu button:hover { background: var(--side); }
+  .tmenu button[aria-checked]::after { content: "✓"; float: right; margin-left: 12px; } .tmenu button[aria-checked="false"]::after { visibility: hidden; }
   .tmenu button.danger { color: #b3261e; }
   #host-clones { max-width: 760px; margin: 0 auto; max-height: 50vh; overflow-y: auto; } .clq input { accent-color: var(--accent2); }
   .clq { margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); font-size: 14px; overflow-wrap: anywhere; } .clq p { margin: 0 0 4px; } .clq .clq-ask { font-weight: 600; } .clq .clq-why { white-space: pre-line; max-height: 6em; overflow-y: auto; } .clq .clq-facts, .clq summary, .clq dt, .clq-tick small { color: var(--muted); font-size: 13px; }
   .clq-tick { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; } .clq-tick small { display: block; font-size: 12px; } .clq-tick small, .clq .clq-facts, .clq dd { white-space: pre-wrap; } .clq-note:not(:empty) { color: var(--bad); font-size: 13px; }
   .clq summary { cursor: pointer; width: max-content; } .clq dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; margin: 6px 0; font-size: 13px; } .clq dd { margin: 0; }
   .clq-row button:disabled { opacity: .5; } .clq-row { display: flex; gap: 8px; justify-content: flex-end; } .clq-row button { font: inherit; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; padding: 5px 14px; cursor: pointer; } .clq-row button.primary { background: var(--accent2); border-color: var(--accent2); color: #fff; }
-  .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-left: auto; flex: none; animation: pulse 1.2s infinite; }
+  .thread .tend { display: flex; flex: none; width: 7px; margin-left: auto; } .thread .tplace + .tend { margin-left: 0; }
+  .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }
   /* (the files, one big button at the foot of the chat list: a person who came here from an agent's link finds them
@@ -1259,6 +1315,7 @@
   @media (pointer: coarse) and (min-height: 600px) {
     body.ui-next nav.side button, body.ui-next nav.side .side-sec .sec-hrow .sec-h { min-height: 36px; min-width: 36px; box-sizing: border-box; }
     body.ui-next #threads .thost { padding-left: 0; }
+    body.ui-next #threads .thost > :is(.thread-more, .tmore-room) { width: 36px; }
     body.ui-next nav.side .ft-row { min-height: 36px; }
     body.ui-next nav.side .ft-place .ft-act:not(.ft-plus, .ft-more) { display: none; } /* (New folder and Upload: in the + menu) */
   }

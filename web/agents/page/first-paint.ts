@@ -365,7 +365,7 @@ function listShape() {
     else if (e.matches(".asks-row")) asks!++;
     else if (e.matches(".thost")) {
       const key = (e as HTMLElement).dataset.key ?? "";
-      host = key.startsWith("host:") ? ["host", key.slice(5), 0, e.querySelector(".tcaret")?.getAttribute("aria-expanded") === "false"] : null;
+      host = /^(host|project):/.test(key) ? ["host", key.startsWith("host:") ? key.slice(5) : key, 0, e.querySelector(".tcaret")?.getAttribute("aria-expanded") === "false"] : null;
       out.push(host ?? shape(e, -1e9, 1e9));
     } else if (host) { if (e.matches(".trow")) (host[2] as number)++; } else {
       const id = e.querySelector<HTMLElement>(".thread")?.dataset.thread;

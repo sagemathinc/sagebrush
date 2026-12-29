@@ -29,6 +29,11 @@ export const GLOBAL = "global";
 const record = { id: GLOBAL, name: "Every host" } as HostRecord;
 const link: HostLink = { record, client: null, gen: 0, notify: new Set(), state: new Set(), tried: new Set(), opening: null, tries: 0, since: 0, lost: 0, stopped: false, refused: false, removed: false, letGo: new Set(), quiet: false, missed: false, answers: new Set(), way: null, port: null, direct: null, left: new Set(), dropped: false, skipped: false };
 const BOARD = new Set(["post", "claim", "done", "decide"]);
+/** Told with the copy as it's opened, as a project or whose word is the person's changes in it, and with null as it goes. */
+export const onProjects = new Set<(p: GlobalPart | null) => void>();
+const tellProjects = () => { for (const f of [...onProjects]) { try { f(here()); } catch (e) { console.warn("global:", e); } } };
+/** Told as the order of a project's or a host's agents changes in it (of the copy itself: onProjects). */
+export const onOrders = new Set<() => void>();
 /** The copy, where it may be used now: everything of this page that shows or gives something of it takes it from here, and
  *  the copy's own readers ask once more (global/gate.ts). */
 const here = (): GlobalPart | null => (part?.open() ? part : null);
@@ -37,6 +42,8 @@ const shut = () => copyHidden() || (!!part && !part.open());
 /** Something of the copy changed: the board's threads one by one, anything else all of it. */
 function news(ids: string[]) {
   const p = here(), l = ids.map((id) => p?.copy.get(id)?.rec);
+  if (l.some((r) => r?.kind === "order")) { tell(onOrders); if (l.every((r) => r?.kind === "order")) return; }
+  if (!l.length || l.some((r) => !r || r.kind === "project" || r.kind === "browser")) tellProjects();
   if (!l.length || l.some((r) => !r || !BOARD.has(r.kind))) return changed();
   for (const thread of new Set(l.map((r) => r!.of))) for (const f of [...link.notify]) { try { f("board.changed", { thread }); } catch (e) { console.warn("global:", e); } }
 }

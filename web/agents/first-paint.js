@@ -76,7 +76,7 @@
 
   // ---- a node of the record: ["p", "classes", {sizes}?, ...children], or its text
   const TAGS = new Set("div span p b strong i em code pre ul ol li blockquote h1 h2 h3 h4 h5 h6 table thead tbody tr th td br hr del s sup sub kbd small button details summary".split(" "));
-  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg link-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
+  const CLASSES = new Set(("thread on trow tgroup thost thost-name tcaret tcount tnew-host thost-upd tnone tpin tend tmore-room thread-more dot conn user sent queued note steer inline-steer bubble copy-msg remember-msg link-msg board-text tag answers turn who who-info avatar demo live msg math display code " +
     "tool ok error running unknown other steps thinking meta ti bad told in out diff status done retried retry-row retry turn-error attention approved denied open closed expired att-title att-state artifact-card ai marker speed cost model-prep prep-line prep-text ready stopped failed " +
     "hk hb hs hn hc hp hd hf sb-chip chip-name chip-place chip-dir chip-lines first-link first-bar first-gap").split(" "));
   let left = 8000;
@@ -112,7 +112,8 @@
   F.askRows = (n) => (n === null ? [] : [el("div", "asks-h first-host", "\u200b", bar(1)), ...Array.from({ length: Math.min(n, 20) }, (_, i) => el("div", "asks-row first-host", el("span", "", "\u200b", bar(i)), el("small", "", "\u200b", bar(i + 1))))]);
   /** Each host section of the record, whose host this browser still has. */
   const known = new Set((() => { try { const l = JSON.parse(get("sb-hosts-v1") ?? "[]"); return Array.isArray(l) ? l.map((h) => h?.id) : []; } catch { return []; } })());
-  const hostOf = (x) => (Array.isArray(x) && x[0] === "host" && typeof x[1] === "string" && known.has(x[1]) && Number.isInteger(num(x[2], 0, 1000)) ? { key: `host:${x[1]}`, n: x[2], shut: x[3] === true } : null);
+  const projects = new Set((() => { try { const l = JSON.parse(get("sb-projects-v1") ?? "[]"); return Array.isArray(l) ? l.map((p) => `project:${p?.id}`) : []; } catch { return []; } })());
+  const hostOf = (x) => (Array.isArray(x) && x[0] === "host" && typeof x[1] === "string" && (known.has(x[1]) || projects.has(x[1])) && Number.isInteger(num(x[2], 0, 1000)) ? { key: known.has(x[1]) ? `host:${x[1]}` : x[1], n: x[2], shut: x[3] === true } : null);
 
   // ---- drawn once the page's elements are there (index.html, right after them)
   F.draw = () => {
