@@ -5,8 +5,8 @@
 
 export const OPENROUTER = "https://openrouter.ai/api/v1";
 
-export const CREDIT_LIMIT = "This key's credit limit is used up: raise it on OpenRouter, or add a new key";
-export const NO_CREDITS = "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key";
+export const CREDIT_LIMIT = "This key's own credit limit is used up. Your OpenRouter account may still have credit: raise the key's limit there, or use another key";
+export const NO_CREDITS = "Your OpenRouter account is low on credits: what's left doesn't cover this request. This isn't the key's limit. Add credits on OpenRouter";
 /** What OpenRouter's answer (HTTP 402, or 403 at a key's limit) says is used up: the key's own limit or the account's credits, only
  *  if it says so, by `limit_source`, by the page of its own it points to, or in so many words; else "either". `theirs`: the words are a provider's behind it, whose bill isn't the person's. Null: another error. */
 export function creditOf(status: number, source: string, said: string, theirs = false): "key" | "account" | "either" | null {
@@ -21,7 +21,7 @@ export function creditOf(status: number, source: string, said: string, theirs = 
 /** …and where it doesn't say which: its own words, after these. */
 export const CREDIT_SAID = "OpenRouter says: ";
 /** The credit left is set aside for requests that run, or just ran: a passing state (waited out, CREDIT_WAITS). */
-export const CREDIT_BUSY = "OpenRouter says your credit doesn't cover this request together with those still running. Try again when they're done, or add credits on OpenRouter";
+export const CREDIT_BUSY = "Your OpenRouter account is low on credits: what's left doesn't cover this request together with those still running. This isn't the key's limit. Add credits on OpenRouter, or try again when the others are done";
 /** How long that's waited for, in units of retryMs (a second): one wait after the other, the first (and any) as long as
  *  Retry-After says; and at most so long in all. */
 export const CREDIT_WAITS = [5, 10, 20, 30], CREDIT_WAIT_MAX = 75;
@@ -65,8 +65,11 @@ export function providerFailure(who: string, status: number, body: any, tries: n
 export type Privacy = { allowCollection?: boolean; zdr?: boolean };
 export const providerOf = (p: Privacy) => ({ data_collection: p.allowCollection ? "allow" : "deny", ...(p.zdr ? { zdr: true } : {}) });
 
-/** OpenRouter's key endpoint (GET {base}/key with the key): its credit limit, what's left, its expiry. Not a secret. */
-export type KeyInfo = { limit: number | null; remaining: number | null; usage: number | null; expires: string | null; at: number };
+/** OpenRouter's key endpoint (GET {base}/key with the key): its credit limit, what's left, when that starts again,
+ *  its expiry, and its name in OpenRouter's list: its ends, "sk-or-v1-ac8...123" (never anything longer, whatever comes).
+ *  Not a secret. */
+export type KeyInfo = { limit: number | null; remaining: number | null; usage: number | null; reset?: string; expires: string | null; label?: string; at: number };
+const KEY_ENDS = /^[\w-]{1,20}\.\.\.[\w-]{1,6}$/;
 export async function keyInfoOf(base: string, key: string, signal?: AbortSignal): Promise<KeyInfo | null> {
   if (!key) return null;
   const r = await fetch(base.replace(/\/+$/, "") + "/key", { signal, headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
@@ -74,7 +77,7 @@ export async function keyInfoOf(base: string, key: string, signal?: AbortSignal)
   const d = (await r.json().catch(() => null))?.data;
   if (!d || typeof d !== "object") return null;
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
-  return { limit: num(d.limit), remaining: num(d.limit_remaining), usage: num(d.usage), expires: typeof d.expires_at === "string" ? d.expires_at.slice(0, 40) : null, at: Date.now() };
+  return { limit: num(d.limit), remaining: num(d.limit_remaining), usage: num(d.usage), expires: typeof d.expires_at === "string" ? d.expires_at.slice(0, 40) : null, ...(typeof d.limit_reset === "string" && /^[a-z_]{1,20}$/i.test(d.limit_reset) ? { reset: d.limit_reset } : {}), ...(typeof d.label === "string" && KEY_ENDS.test(d.label) ? { label: d.label } : {}), at: Date.now() };
 }
 
 /** Keys by their providers' formats (OpenRouter's, Anthropic's, OpenAI's, GitHub's): never shown to a model or a page. */
