@@ -135,7 +135,7 @@ const start = (dir) => { mkdirSync(join(home, dir)); return join(home, dir); };
   back(dir, chats, { tags: { c: [P, Q] } });
   h = open(dir, chats);
   const to = (scope) => h.M.handOffTo(id("c"), "tests", scope), sent = await h.M.send(id("c"), "tests", "hello");
-  ok(/two agents you share a tag with are called @tests/.test(sent) && to("host") === undefined && to(`group:${P}`) === id("a") && to(`group:${Q}`) === id("b") && to("group:three") === undefined, "a handoff is for the one of that name in its group, and for neither where that isn't said", [sent, to("host"), to(`group:${P}`), to(`group:${Q}`)]);
+  ok(/two agents you share a project or tag with are called @tests/.test(sent) && to("host") === undefined && to(`group:${P}`) === id("a") && to(`group:${Q}`) === id("b") && to("group:three") === undefined, "a handoff is for the one of that name in its group, and for neither where that isn't said", [sent, to("host"), to(`group:${P}`), to(`group:${Q}`)]);
   h.stop();
 }
 { // ================= the person's posts on the board: one for an agent, and a released host reads all of them
