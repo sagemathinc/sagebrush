@@ -90,7 +90,7 @@ export function openImport(o: {
   }
   clean(true);
   const drop = (id: string) => { const p = pending.get(id); if (!p) return; clearTimeout(p.timer); pending.delete(id); rmSync(join(root, id), { recursive: true, force: true }); };
-  const taken = (h: string) => !HANDLE_RE.test(h) || !o.messages.handleFree(h) || o.messages.directory().some((x) => x.handle === h);
+  const taken = (h: string) => !HANDLE_RE.test(h) || !o.messages.handleFree(h) || o.messages.directory(true).some((x) => x.handle === h);
   /** The name asked for, or the next free one after it (support, support-2). */
   function handle(want: string, moved: boolean): string | null {
     const h = want.toLowerCase().replace(/^@/, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);

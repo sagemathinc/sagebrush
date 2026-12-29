@@ -1016,6 +1016,16 @@ await part("a file watch's reach", async () => {
     ok(!/UNSAID/.test(all(delivered)) && /isn't sent/.test(delivered.at(-1).text) && !readFileSync(join(dir, "watches.json"), "utf8").includes("UNSAID"), "lines that waited: let go, not sent, nor kept on disk", all(delivered).slice(-300));
     ws.stop();
   }
+  {
+    // (a line that waits while a turn runs)
+    const f = file("top/r.log"), { ws, who } = setup("reach-archived", open, { deliver: () => "busy" });
+    ws.add("c1", { kind: "file", path: "/top/r.log" });
+    appendFileSync(f, "UNSAID held\n"); ws.tick(); await settle();
+    ok(ws.stops("c1").watches.length === 1 && /1 new line in/.test(ws.stops("c1").wakes.join()), "what archiving its conversation stops: the watch, and what waits", ws.stops("c1"));
+    who.now = strict;
+    ok(!/UNSAID/.test(JSON.stringify(ws.stops("c1"))) && !ws.stops("c1").watches.length, "…but not what its agent may no longer read", ws.stops("c1"));
+    ws.stop();
+  }
   for (const restart of [false, true]) {
     // (a wake held while a turn runs; the other wakes of the conversation go)
     let busy = true;

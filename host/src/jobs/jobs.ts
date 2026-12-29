@@ -273,6 +273,10 @@ export function openJobs(o: JobsOptions) {
     running(chat?: string): JobView[] {
       return st.jobs.filter((j) => live.has(j.id) && (chat === undefined || j.chat === chat)).map((j) => { const x = live.get(j.id)!; return { id: j.id, conversation: j.chat, title: j.title, command: j.command, started: j.started, last: lastOf(j), heard: x.heard, quiet: now() - x.heard >= L.quietMs }; });
     },
+    /** A conversation is archived: its jobs end, as when its person ends them, and what they printed stays. Its agent isn't told. */
+    halt(chat: string) {
+      for (const j of st.jobs) if (j.chat === chat && live.has(j.id)) { safely("a job's end couldn't be noted", () => put(j.id, { told: true })); end(j.id, "person"); }
+    },
     /** A conversation was removed: its jobs end, and nothing of them is kept. */
     forget(chat: string) {
       for (const j of st.jobs) if (j.chat === chat) { const x = live.get(j.id); if (x) { x.asked = "agent"; signal(x, "SIGTERM"); const pid = setTimeout(() => signal(x, "SIGKILL"), L.graceMs); x.p.on("exit", () => clearTimeout(pid)); } }

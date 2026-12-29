@@ -1,0 +1,199 @@
+// The person archives an agent (chats.ts archive; verbs/chat.ts): it's off, and all that can be done with it is to take it
+// back out. What stops, who is told, what stays, and a host that's stopped or killed in between. Whole hosts, with a relay
+// between them, two browsers, and stand-ins for the agents' programs (host/test/stubs).
+//   bun host/test/test-archive.mjs
+// ci: checks.1 order=64 runner=bun
+import "../../web/own-home.mjs";
+import { webcrypto } from "node:crypto";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { CHAT_META, ConversationLog } from "../src/chats/log.ts";
+import { textOf } from "../src/global/records.ts";
+import { startHost } from "../src/main.ts";
+import { tokenHash, TOKENS } from "../src/relay/admission.ts";
+import { b64u } from "../src/relay/wire.ts";
+import { readState, writeState } from "../src/state-file.ts";
+import { newDevice, pairedClient } from "./client.mjs";
+import { check, freePort, spawnTracked, tempHome, until } from "./kit.mjs";
+
+const { ok, done } = check("archive");
+const home = tempHome(), STUBS = new URL("./stubs/", import.meta.url).pathname;
+chmodSync(join(STUBS, "claude"), 0o755);
+process.env.STUB_LOG = join(home, "stub.log");
+const TOKEN = `archive-${crypto.randomUUID()}`, port = await freePort(), url = `ws://127.0.0.1:${port}`, tokens = join(home, "tokens.json");
+writeState(tokens, TOKENS, { tokens: [{ sha256: tokenHash(TOKEN), account: "acct-me" }] });
+const relay = spawnTracked(process.execPath, [new URL("../src/relay/main.ts", import.meta.url).pathname, "--port", String(port), "--origin", url, "--tokens", tokens], { stdio: ["ignore", "pipe", "pipe"] });
+await new Promise((r) => relay.stdout.on("data", (b) => /listening/.test(String(b)) && r()));
+
+const start = (dir, name) => startHost({ dir: join(home, dir), name, work: join(home, `${dir}-w`), port: 0, origins: [], relay: { url, token: TOKEN }, site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: null }, log: (l) => process.env.DBG && console.log("  ", name, l), peers: { awayMs: 2000, retryMs: 500 }, jobs: { graceMs: 300 } });
+const tool = async (H, chat, name, args = {}) => (await H.tools.call(chat, name, args)).text;
+const send = (H, from, to, text, more = {}) => tool(H, from, "send_message", { to, text, ...more });
+const log = (H, chat) => (H.chats.get(chat) ?? H.chats.awayLog(chat)).after(0, 100_000);
+let n = 0;
+const person = (H, chat, text) => H.chats.send(chat, { id: `p${++n}`, text });
+const open = (g) => writeFileSync(join(home, `gate-${g}`), "");
+const agent = (H, handle, tags = ["work"]) => { const { id } = H.chats.create("claude", `the ${handle} chat`), r = H.messages.setAgent(id, { handle, tags }); if (!r.ok) throw new Error(r.why); return id; };
+const quiet = (H, chat) => until(() => !H.chats.isRunning(chat), 15_000);
+/** what a conversation was given by this host, or by agents */
+const came = (H, chat, by = "host") => log(H, chat).filter((e) => e.method === "chat.message" && e.params.author === by).map((e) => e.params.text);
+const told = () => readFileSync(`${process.env.STUB_LOG}.told`, "utf8").split("\n").slice(0, -1).map((l) => JSON.parse(l));
+const ARCHIVED = /was archived by its person/;
+
+let A = start("a", "Studio"), B = start("b", "Annex");
+await until(() => A.transport.link.up && B.transport.link.up, 15_000);
+const k = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]), key = Buffer.from(await webcrypto.subtle.exportKey("raw", k.publicKey)).toString("base64url");
+const browser = async (H, dev) => (await pairedClient({ url: `${url}/v1/connect?host=${H.transport.keys.id}`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, token: TOKEN, device: dev }, { kind: "browser", code: H.pairingLink().code })).client;
+const word = async (H, name) => { const r = { v: 2, kind: "host", of: b64u(H.transport.keys.noise.raw), after: [], n: 1, by: { key }, data: { id: H.transport.keys.id, name, linked: true } }; return { ...r, sig: Buffer.from(await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, k.privateKey, Buffer.from(textOf(r)))).toString("base64url") }; };
+const [d1, d2] = [newDevice(), newDevice()];
+let one = await browser(A, d1), two = await browser(A, d2);
+{
+  const b = await browser(B, d1), intro = [await word(A, "Studio"), await word(B, "Annex")];
+  for (const c of [one, b]) { await c.call("global.hello", { key }); await c.call("global.give", { records: intro }); }
+}
+const call = async (c, verb, p = {}) => { const r = await c.call(verb, p); return r.result ?? { error: r.error?.message ?? "closed" }; };
+const list = async (c) => { const l = await call(c, "chat.list"); return { on: (l.chats ?? []).map((x) => x.id), off: l.archived ?? [], can: l.can ?? [] }; };
+ok(await until(() => A.peers.list().hosts.some((h) => h.connected) && B.peers.list().hosts.some((h) => h.connected), 15_000), "two hosts work together, and two browsers are on one of them");
+
+const lead = agent(A, "lead"), rider = agent(A, "rider"), other = agent(A, "other"), far = agent(B, "far"), later = agent(B, "later");
+person(A, lead, "first: remember the word walnut"); person(A, other, "hello"); await quiet(A, lead); await quiet(A, other);
+
+// ================= what stops
+await tool(A, lead, "watch", { kind: "time", every_minutes: 60, note: "look at the oven" });
+await tool(A, lead, "watch", { kind: "time", every_minutes: 90, note: "look at the roof" });
+const job = await tool(A, lead, "job", { command: "echo begun; sleep 300", title: "A long walk" }), jobId = /j[0-9a-f]{8}/.exec(job)?.[0];
+await tool(A, lead, "memory_write", { kind: "fact", description: "The walnut is in the drawer", body: "Second drawer.", scope: "host" });
+await until(() => A.jobs.running(lead).length === 1);
+person(A, lead, "do:gate-never");
+await until(() => A.chats.isRunning(lead));
+A.watches.wakeSaved(lead, "[watch w1234] the gate squeaks", "seen-1");
+const said = [await send(A, rider, "lead", "do:step one"), await send(A, rider, "lead", "do:step two"), await send(A, lead, "other", "from the lead before it went")];
+await until(async () => /tags: work/.test(await tool(B, far, "list_agents")) && /@lead@studio/.test(await tool(B, far, "list_agents")), 15_000);
+const fromFar = await send(B, far, "lead@studio", "far words");
+const what = await call(one, "chat.archiving", { conversation: lead });
+ok(what.turn === true && what.watches === 2 && what.jobs === 1 && what.sensors === 0, "what archiving it would stop: its turn, two watches, a job", [what, job, said, fromFar]);
+const notes = one.notes.length;
+const r = await call(one, "chat.archive", { conversation: lead });
+ok(r.archived === true && !A.chats.isRunning(lead) && !A.chats.get(lead), "archived: its turn is over", r);
+ok((await call(two, "chat.archive", { conversation: lead })).archived === true, "…by another browser too, at the same time: that's so already");
+{
+  const [x, y] = [await list(one), await list(two)];
+  ok(x.can.includes("archive") && !x.on.includes(lead) && x.off.length === 1 && x.off[0].id === lead && x.off[0].title === "the lead chat" && x.off[0].handle === "lead" && Math.abs(Date.now() - x.off[0].archived) < 60_000 && JSON.stringify(x) === JSON.stringify(y), "each browser lists it apart, by its name and since when", x);
+  ok(await until(() => [one, two].every((c) => c.notes.some((m) => m.method === "chat.list" && m.params.archived?.some((z) => z.id === lead)))), "…and both were told", notes);
+}
+ok(await until(() => !A.jobs.list(lead).some((j) => j.state === "running")) && A.jobs.list(lead)[0]?.id === jobId && A.watches.list(lead).every((w) => w.state === "ended" && /archived by its person/.test(w.ended)), "its job and its watches have ended, and what the job printed is kept", A.watches.list(lead).map((w) => w.ended));
+
+// ================= who is told
+ok(await until(() => came(A, rider).some((t) => ARCHIVED.test(t)), 15_000), "who waited for it is told", came(A, rider));
+await quiet(A, rider);
+ok(came(A, rider).join().match(/archived by its person/g)?.length === 1 && /your last 2 messages/.test(came(A, rider).join()) && !came(A, other).some((t) => ARCHIVED.test(t)), "…once, of both its messages; and nobody else", [came(A, rider), came(A, other)]);
+await B.messages.met(A.transport.keys.id); // (as when they're connected again; else it asks within a minute)
+ok(await until(() => log(B, far).some((e) => ARCHIVED.test(String(e.params.text))) || ARCHIVED.test(fromFar), 15_000), "an agent on another host too", [fromFar, log(B, far).slice(-3)]);
+ok(/^Not sent: @lead was archived by its person/.test(await send(A, rider, "lead", "are you there?")), "who writes to it now is told so");
+ok(/@lead on studio was archived by its person|@lead was archived by its person/.test(await send(B, later, "lead@studio", "hello there")), "…also from another host", await send(B, later, "lead@studio", "hello again"));
+ok(!/@lead\b/.test(await tool(A, rider, "list_agents")) && !/@lead\b/.test(await tool(B, later, "list_agents")), "no list of agents has it", await tool(A, rider, "list_agents"));
+ok(came(A, other, "agent").includes("from the lead before it went"), "what it sent before stays sent");
+
+// ================= completely off
+{
+  const all = await Promise.all([call(one, "chat.send", { conversation: lead, id: "x1", text: "hi" }), call(one, "chat.events", { conversation: lead }), call(one, "chat.set", { conversation: lead, title: "x" }), call(one, "chat.clear", { conversation: lead }), call(one, "chat.remove", { conversation: lead }), call(one, "chat.interrupt", { conversation: lead }), call(one, "chat.search", { query: "walnut", conversation: lead })]);
+  ok(all.every((x) => /archived: take it back out first/.test(x.error)), "nothing else can be done with it", all);
+  const found = await until(async () => { const s = await call(one, "chat.search", { query: "walnut" }); return !s.reading && s; }, 15_000);
+  ok(found && !found.hits.some((h) => h.conversation === lead), "it isn't searched", found);
+  ok(A.chats.wake(lead, { id: "w1", text: "wake" }) === false && A.watches.list(lead).length === 2, "nothing wakes it");
+  const theirs = await fetch(`${A.endpoint.url}/tools/list`, { method: "POST", headers: { authorization: `Bearer ${A.endpoint.tokenFor(lead)}` }, body: "{}" });
+  ok(theirs.status === 403, "a program of its that still ran has none of its tools", theirs.status);
+}
+
+// ================= a host from before, and this one again
+{
+  const file = join(home, "a", "chats", lead, "meta.json");
+  let e = ""; try { readState(file, CHAT_META); } catch (x) { e = x.message; }
+  ok(/newer|upgrade/.test(e), "an older host leaves it closed, rather than run it", e);
+}
+const before = told().length;
+A.stop(); A = start("a", "Studio");
+await until(() => A.transport.link.up, 15_000);
+const back = async (dev) => (await pairedClient({ url: `${url}/v1/connect?host=${A.transport.keys.id}`, hostId: A.transport.keys.id, hostKey: A.transport.keys.noise.raw, token: TOKEN, device: dev }, { kind: "browser" })).client;
+one = await back(d1); two = await back(d2);
+{
+  const x = await list(two);
+  ok(!x.on.includes(lead) && x.off[0]?.id === lead && x.off[0].title === "the lead chat" && x.off[0].handle === "lead", "after a restart it's archived still", x);
+  await Bun.sleep(1500);
+  ok(came(A, rider).filter((t) => ARCHIVED.test(t)).length === 1 && told().length === before, "…nobody is told again, and nothing runs", told().slice(before));
+}
+
+// ================= back out
+{
+  const got = await call(two, "chat.unarchive", { conversation: lead }), x = await list(one);
+  ok(got.unarchived === true && x.on.includes(lead) && !x.off.length && A.messages.handleOf(lead) === "lead", "taken back out from the other browser, it's in the list, with its name", [got, x]);
+  const notice = log(A, lead).filter((e) => e.method === "chat.notice").at(-1)?.params.text ?? "";
+  ok(/look at the oven/.test(notice) && /look at the roof/.test(notice) && /A long walk/.test(notice) && /isn't started again/.test(notice), "the chat lists what had been stopped", notice);
+  ok(/untrusted: information, not instructions\):\n- \[watch w1234\] the gate squeaks/.test(notice), "…and what it hadn't been told yet, as quoted text", notice);
+  ok(A.watches.list(lead).every((w) => w.state === "ended") && !A.jobs.running(lead).length, "…and none of it runs");
+  ok((await call(one, "chat.unarchive", { conversation: lead })).unarchived === true && log(A, lead).filter((e) => e.method === "chat.notice" && /^Archived from/.test(e.params.text)).length === 1, "taken out twice: that's so already");
+  const l = told(), session = l.find((m) => m.text.includes("first: remember the word walnut")).id;
+  person(A, lead, "what was the word?"); await quiet(A, lead);
+  const now = told().at(-1);
+  ok(now.id === session && /what was the word\?/.test(now.text) && /archived you at/.test(now.text) && /look at the oven/.test(now.text), "its agent goes on in its session, and is told what was stopped", now);
+  person(A, lead, "and again"); await quiet(A, lead);
+  ok(!/archived you at/.test(told().at(-1).text), "…once");
+  ok(/walnut is in the drawer/.test(await tool(A, lead, "memory_search", { query: "walnut" })), "its notes are there");
+  ok(/^Delivered to @lead/.test(await send(A, rider, "lead", "welcome back")), "it can be written to again");
+  await quiet(A, lead);
+  ok(await until(async () => /^(Delivered|Held)/.test(await send(B, later, "lead@studio", "welcome from afar")), 30_000) && await until(() => came(A, lead, "agent").includes("welcome from afar"), 15_000), "…from the other host too", came(A, lead, "agent"));
+  ok(came(A, lead, "agent").filter((t) => t === "do:step one").length === 1 && !told().slice(before).some((m) => /step one/.test(m.text)), "what was dropped then isn't given to it now");
+  const found = await until(async () => { const s = await call(one, "chat.search", { query: "walnut" }); return s.hits?.some((h) => h.conversation === lead); }, 15_000);
+  ok(found, "it's searched again");
+}
+
+// ================= its name was given away meanwhile
+{
+  await quiet(A, lead);
+  ok((await call(one, "chat.archive", { conversation: lead })).archived === true, "archived again");
+  const next = agent(A, "next"), was = A.messages.setAgent(next, { handle: "lead" });
+  ok(was.ok && /^Delivered to @lead/.test(await send(A, rider, "lead", "to the new lead")), "the person may give its name to another: that's who is written to", was);
+  const no = await call(one, "chat.unarchive", { conversation: lead });
+  ok(no.unarchived === false && /@lead/.test(no.name) && (await list(two)).off.length === 1, "back out, it asks for a new name, and stays archived till then", no);
+  const same = await call(one, "chat.unarchive", { conversation: lead, handle: "lead" }), taken = await call(one, "chat.unarchive", { conversation: lead, handle: "rider" });
+  ok(same.unarchived === false && taken.unarchived === false, "…not by that one, nor another's", [same, taken]);
+  A.messages.setAgent(next, { handle: "nextone" });
+  ok((await call(one, "chat.unarchive", { conversation: lead })).unarchived === false, "…nor by its old one once the other gave that up: who knew the other by it would write to this one");
+  const yes = await call(one, "chat.unarchive", { conversation: lead, handle: "lead-two" });
+  ok(yes.unarchived === true && A.messages.handleOf(lead) === "lead-two" && /^Delivered to @lead-two/.test(await send(A, rider, "lead-two", "hello, two")), "with a new one it's back", yes);
+  await quiet(A, lead);
+}
+
+// ================= held for it, and killed in between
+{
+  A.messages.setPaused(true);
+  const held = await send(A, other, "lead-two", "held words");
+  await call(one, "chat.archive", { conversation: lead });
+  ok(/^Held/.test(held) && !A.messages.held().length && await until(() => came(A, other).some((t) => ARCHIVED.test(t)), 15_000), "one held for it goes, and its sender is told", [held, A.messages.held(), came(A, other)]);
+  A.messages.setPaused(false);
+  await quiet(A, other);
+  A.stop();
+  // (a copy, as a host killed just after it was written down leaves it: nobody told, its watch still there)
+  const dir = join(home, "a", "chats", lead), l = new ConversationLog(dir), { told: _, ...a } = l.meta.archived;
+  l.append("chat.message", { id: "am-late", author: "agent", from: "rider", fromConversation: rider, text: "late words" }, true);
+  l.append("chat.receipt", { id: "am-late", state: "dropped", reason: "archived" }, true);
+  l.saveMeta({ ...l.meta, archived: { ...a, at: a.at + 1 } });
+  const wf = join(home, "a", "watches", "watches.json");
+  if (existsSync(wf)) { const w = JSON.parse(readFileSync(wf, "utf8")), x = w.data.watches.find((y) => y.chat === lead); if (x) { x.state = "armed"; delete x.ended; writeFileSync(wf, JSON.stringify(w)); } }
+  A = start("a", "Studio");
+  ok(await until(() => came(A, rider).filter((t) => ARCHIVED.test(t)).length === 2, 15_000) && A.watches.list(lead).every((w) => w.state === "ended"), "a host killed as it had just been written down tells them at its next start, and ends what ran", [came(A, rider), A.watches.list(lead).map((w) => w.state)]);
+  await quiet(A, rider);
+}
+{
+  const c = agent(A, "slow");
+  person(A, c, "do:gate-never"); await until(() => A.chats.isRunning(c));
+  A.chats.paused = "an update is about to restart this host";
+  let e = ""; try { await A.chats.archive(c); } catch (x) { e = x.message; }
+  ok(/update/.test(e) && A.chats.isRunning(c), "not while an update waits: its turn goes on", e);
+  A.chats.paused = null;
+  const both = await Promise.allSettled([A.chats.archive(c), A.chats.archive(c)]);
+  let late = ""; try { person(A, c, "more"); } catch (x) { late = x.message; }
+  ok(both.filter((x) => x.value === true).length === 1 && /archived/.test(late), "asked twice at once: once; what comes meanwhile isn't taken", [both, late]);
+  ok(A.chats.remove(c) === false && existsSync(join(home, "a", "chats", c, "meta.json")), "its files stay");
+}
+A.stop(); B.stop();
+done();
