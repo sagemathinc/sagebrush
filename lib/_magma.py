@@ -766,12 +766,36 @@ class Ref1:
 
 class _Kept:
     """A variable's own value v, written into in place by Append(~S, x) or S cat:= T: nothing else holds it (_mine), so
-    that putting it back in the variable copies nothing (_own)."""
+    that putting it back in the variable copies nothing (_own).  more: what is still to
+    be put at the end of v, a part of the variable (_append_part, _cat_part): only when everything that holds the part has
+    taken the assignment (_assign_path), so that a refused one changes nothing, and the part's index, S[#S[1]], is
+    evaluated before."""
 
-    __slots__ = ("v",)
+    __slots__ = ("v", "more")
 
-    def __init__(self, v):
+    def __init__(self, v, more=None):
         self.v = v
+        self.more = more
+
+    def grown(self):
+        """v with all that belongs to it."""
+        v, more = self.v, self.more
+        if more is not None:
+            self.more = None
+            if type(v) is MSeq:
+                was = _rows_level(v)
+                v.extend(more)
+                _settle(v)
+                _row_written(v, -1, was)
+            else:
+                v.extend(more)
+        return v
+
+    def apart(self):
+        """The same as a new sequence, v left as it is."""
+        t = _apart(self.v)
+        t.extend(self.more or ())
+        return t
 
 
 class RefK:
@@ -3123,12 +3147,20 @@ def _by_value(x):
 # _read, which ends that: the next Append copies S first.  (S[i], #S and x in S keep nothing of S itself;
 # an element or a field of one that may be kept, r`a := S[i], is a copy, _elt.)
 _INPUT = [0]
+# The same for a part of a variable, Append(~S[1], x), S[1] cat:= T: written into in place when _part made it and since then
+# no new input has begun and no value with parts was read where it may be kept (_read): a universe or the domain of a map
+# keeps the very part, [S[1] | ], map<S -> ...>.  Its _mine is -_GIVEN[0], which both change.
+_GIVEN = [1]
 
 
 def _read(v):
     """v, a variable's value, read where it may be kept."""
-    if type(v) in _GROWN and getattr(v, "_mine", None):
+    t = type(v)
+    if t in _GROWN and getattr(v, "_mine", None):
         v._mine = 0
+    if t is MRec or isinstance(v, _AssocBase) or t is MSeq and len(v) and (v[0] is _UNDEF or type(v[0]) not in _SCALARS) \
+            or (t is MList or t is MTuple) and not _SCALARS.issuperset(map(type, v)):
+        _GIVEN[0] += 1
     return v
 
 
@@ -3144,6 +3176,16 @@ def _mine(s):
         s = _own(s)
         s._mine = _INPUT[0]
     return s
+
+
+def _part(s):
+    """The part s of a variable, a sequence or list, to write into: s itself when only the variable holds it and no running
+    loop goes through it (_cow), or a copy."""
+    t = _cow(s)
+    if t is s and getattr(s, "_mine", 0) != -_GIVEN[0]:
+        t = _fresh(_apart(s))
+    t._mine = -_GIVEN[0]
+    return t
 
 
 def _target(f, s, adds=False, x=None):
@@ -3267,7 +3309,7 @@ def _own(v, name=None, depth=0, cat=False):
     if type(v) is MTuple and _never_written(v):
         return v
     if not _is_copied(v):
-        return v.v if type(v) is _Kept else v
+        return v.grown() if type(v) is _Kept else v
     # (a field's sequence is scanned one by one still, though it holds none: with copies of it that nearly fill the
     # heap, a loop that makes them faster leaves V8's collector behind, and the process ends out of memory)
     flat = not any(_is_copied(x) for x in v) if field_seq else _holds_none(v)
@@ -3296,7 +3338,7 @@ def _own(v, name=None, depth=0, cat=False):
         return MList(list(v) if flat else [_own(x, None, depth + 1) for x in v])
     if isinstance(v, (MRec, _AssocBase)):
         return v._copy(depth)
-    return v.v if type(v) is _Kept else v
+    return v.grown() if type(v) is _Kept else v
 
 
 def _keep_inf(t, v, first):
@@ -3449,8 +3491,9 @@ def _keep_wit(t, s):
 
 
 # The collections running for statements iterate over, innermost last: [the collection, the ids of the
-# writable containers in it, found at the first write any loop body makes, else None]. _assign_path copies such a
-# container before writing into it (_cow), so the loop goes on seeing the value it started with.
+# writable containers in it, found at the first write any loop body makes, else None, and where those aren't all of
+# them the ids of the copies made since, else None]. _assign_path copies such a container before writing into it
+# (_cow), so the loop goes on seeing the value it started with.
 _ACTIVE = []
 # Universes whose elements are never containers: their sequences' elements need no look.
 _PLAIN_UNIVERSES = ()
@@ -3458,9 +3501,10 @@ _WRITABLE = ()  # (MSeq, MList, MRec): the containers _assign_path writes into i
 
 
 # How many containers a loop's collection lists for _cow, at most: the levels of the collection are listed whole,
-# outermost first, while they fit. A deeper level is not, so a write reaching one of its containers by another
-# name is seen by the loop (a collection of more than this many writable containers below its first levels).
+# outermost first, while they fit. Where a deeper level doesn't, any container is copied before the first write
+# into it that isn't a copy made since (_cow).
 _WRITABLE_BUDGET = 1 << 14
+_LISTED_ALL = [1]  # (whether _writable_in listed every level, the last time)
 
 
 def _parts_to_look_at(x):
@@ -3484,6 +3528,7 @@ def _writable_in(v):
     # Use the visited set itself for the result. On a large level, a separate result and another set
     # for the next level can exhaust a small heap while the previous collection's listing is still cached.
     seen, skip, level = {id(v)}, [], [v]
+    _LISTED_ALL[0] = 1
     while level:
         room = _WRITABLE_BUDGET - len(seen)
         nxt = []
@@ -3497,6 +3542,7 @@ def _writable_in(v):
                     if len(nxt) == room:
                         # This level does not fit. Undo just its additions, leaving all earlier levels intact.
                         seen.difference_update(skip, (id(z) for z in nxt))
+                        _LISTED_ALL[0] = 0
                         return seen
                     seen.add(key)
                     nxt.append(y)
@@ -3512,7 +3558,7 @@ def _loop_iter(s, line=None, col=None):
     if not _is_copied(s):
         yield from _iter(s, line, col)
         return
-    entry = [s, None]
+    entry = [s, None, None]
     _ACTIVE.append(entry)
     try:
         yield from _iter(s, line, col)
@@ -3523,7 +3569,7 @@ def _loop_iter(s, line=None, col=None):
                 break
 
 
-# The last collection listed by _writable_in, as [its id, its writable ids], or nothing. A loop entered again over
+# The last collection listed by _writable_in, as [its id, its writable ids, whether they are all], or nothing. A loop entered again over
 # the same collection (an inner loop, each pass of an outer one) reuses its list. It goes when a write lands in
 # place in one of its listed containers (_listed_write), the only way what it lists can change, and before another
 # collection is listed: no more than one listing is ever held, the one being made included.
@@ -3532,17 +3578,18 @@ _LISTED = []
 
 def _listing(v):
     """_writable_in(v), from _LISTED when v was the last collection listed and nothing listed in it has been written
-    into since."""
+    into since (_LISTED_ALL as it was then)."""
     # The runtime gives objects monotonically increasing ids (src/runtime/ops.ts). Holding v itself here
     # would keep whole temporary collections alive after their loops. Elsewhere ids may be reused.
     if _sys.implementation.name != "pyjs":
         return _writable_in(v)
     key = id(v)
     if _LISTED and _LISTED[0][0] == key:
+        _LISTED_ALL[0] = _LISTED[0][2]
         return _LISTED[0][1]
     _LISTED.clear()  # (before the new listing is made: one at a time)
     ids = _writable_in(v)
-    _LISTED.append([key, ids])
+    _LISTED.append([key, ids, _LISTED_ALL[0]])
     return ids
 
 
@@ -3565,11 +3612,25 @@ def _cow(obj):
     for entry in _ACTIVE:
         if entry[1] is None:
             entry[1] = _listing(entry[0])
-        if id(obj) in entry[1]:
+            entry[2] = None if _LISTED_ALL[0] else set()
+        if id(obj) in entry[1] or entry[2] is not None and id(obj) not in entry[2]:
             break
     else:
         _listed_write(obj)
         return obj
+    return _fresh(_apart(obj))
+
+
+def _fresh(t):
+    """t, a copy just made for the variable: the running loops know that it is none of theirs."""
+    for entry in _ACTIVE:
+        if entry[2] is not None:
+            entry[2].add(id(t))
+    return t
+
+
+def _apart(obj):
+    """_cow's copy of obj."""
     if isinstance(obj, MList):
         return MList(list(obj))
     if isinstance(obj, MSeq):
@@ -3577,9 +3638,7 @@ def _cow(obj):
         _keep_inf(t, obj, obj[0] if len(obj) else _UNDEF)
         copy = getattr(type(obj), "_table_copy", None)
         return copy(obj, t) if copy is not None else t
-    if isinstance(obj, (MRec, _AssocBase)):
-        return _own(obj)
-    return obj
+    return _own(obj)
 
 
 def _defined(s):
@@ -4306,7 +4365,13 @@ def _assign_path(obj, path, val):
         # (everything is checked, and the deeper parts assigned, before obj
         # grows or changes: a refused write leaves the whole path as it
         # was, CORR-BCFD-1)
-        if len(path) == 1:
+        if type(val) is _Kept and len(path) == 1 and obj.universe is not None:
+            val = val.apart()  # (it must be in the universe that obj was given, [{[1], [1,2]} | [1]])
+        if type(val) is _Kept and len(path) == 1:
+            # (the element itself, grown in place, its universe as it was: _append_part, _cat_part)
+            was = _row_depth(val.v)
+            new = val.grown()
+        elif len(path) == 1:
             if i > len(obj):
                 if isinstance(obj.universe, _MMRing):
                     obj.universe.admit_length(i)
@@ -4340,7 +4405,7 @@ def _assign_path(obj, path, val):
         if _int(i) and not 1 <= i <= len(l):
             raise MagmaError("Tuple index out of range", ":=", False, pos)
         _check_index(len(l), i)
-        if len(path) == 1 and val is not _DELETE and not type(l[i - 1]) is type(val) is int:
+        if len(path) == 1 and val is not _DELETE and type(val) is not _Kept and not type(l[i - 1]) is type(val) is int:
             val = _more().tuple_component(l[i - 1], val, pos)
         l[i - 1] = _assign_path(l[i - 1], path[1:], val)
         return MTuple(l)
@@ -4348,6 +4413,8 @@ def _assign_path(obj, path, val):
         return _matrix_assign(obj, path, val, pos)
     if isinstance(obj, _MFFMat):
         return _ffmat_assign(obj, path, val, pos)
+    if isinstance(obj, MSet) and obj.kind == "indexed":
+        raise MagmaError("Bad attribute type", ":=", False, pos)
     raise MagmaError("cannot assign into %s" % _str(obj))
 
 
@@ -4449,6 +4516,7 @@ def _session(g):
     its globals g from one input to the next; each input's `from _magma import *` binds the library's names again
     first, so one the session assigned (GrpPC := 9) is given its value back here."""
     _INPUT[0] += 1
+    _GIVEN[0] += 1
     s = g.get("_magma_session")
     if not isinstance(s, dict):
         s = g["_magma_session"] = {}
@@ -8690,13 +8758,21 @@ def _same_plain(U, V):
     return U is V or _udesc(U) == ("Str",) == _udesc(V)
 
 
-def _cat_own(a, b, pos=None):
-    """a cat:= b for a variable's own a.  Integers, rationals, strings and tuples of them that are in a's universe as they
-    stand are put into it in place, and so is what a list b holds into a list a; every other pair goes through _cat."""
+def _cat_part(a, b, pos=None):
+    """S[1] cat:= b, r`a cat:= b, a the part: in place as Append(~S[1], x) (_append_part)."""
+    return _cat_own(a, b, pos, _part)
+
+
+def _cat_own(a, b, pos=None, own=None):
+    """a cat:= b for a variable's own a (own: what gives the collection to write into, _mine).  Integers, rationals, strings
+    and tuples of them that are in a's universe as they stand are put into it in place, and so is what a list b holds into a
+    list a; every other pair goes through _cat."""
     if type(a) is MList and type(b) is MList:
         # (as Append(~H, x) does: a list has no universe, and what it holds isn't copied again for each cat:=)
         b = _own(b)  # (all of it at once, so that _own asks for room for all of it; and H cat:= H)
-        a = _mine(a)
+        a = (own or _mine)(a)
+        if own is not None:
+            return _Kept(a, b)
         a.extend(b)
         return _Kept(a)
     if type(a) is MSeq and (type(b) is MSeq or type(b) is MRange and _fixed_universe(a) is _ZZ) and len(a) and len(b):
@@ -8716,8 +8792,10 @@ def _cat_own(a, b, pos=None):
                 fits = fits or kinds is not None and kinds == _tuple_kinds(b)
             if fits:
                 b = list(b)  # (S cat:= S)
-                a = _mine(a)
+                a = (own or _mine)(a)
                 a._kinds = kinds
+                if own is not None:
+                    return _Kept(a, b)
                 a.extend(b)
                 return _Kept(a)
     return _cat(a, b, pos, replacing=True)
@@ -8740,6 +8818,8 @@ def _opassign(f, a, b, pos, name):
             return _cat(a, b, pos, replacing=True)
         if f is _cat_own:
             return _cat_own(a, b, pos)
+        if f is _cat_part:
+            return _cat_part(a, b, pos)
         if name in ("div:=", "mod:=") and _apart_as_polynomials(a, b):
             # (f div g goes to a ring that holds both; the assignment doesn't change f's ring)
             raise MagmaError("Arguments are not compatible\nArgument types given: %s ~, %s" % (_ext_type(a), _ext_type(b)), "'%s'" % name, True, pos)
@@ -11728,6 +11808,8 @@ class _MPolyVariable:
 # for the procedures that check them (AssignNames).
 _REFCALL = [None]
 _VAR = (0,)
+# The same for a part, Append(~S[1], x): its sequence is written into in place, as S[1][k] := x writes into it.
+_PART = tuple([0])
 # (the intrinsics that check a variable without a value themselves: Sort(~S, ~p) gives p its first, and for the others
 # Magma says which argument has none)
 _CHECKED_REFS = frozenset(("Sort ParallelSort Prune Include Exclude SwapRows SwapColumns AddRow AddColumn MultiplyRow MultiplyColumn "
@@ -11788,6 +11870,8 @@ def _refcall(*args, **kw):
             s = _mine(s)
             s.append(x)
             return _done(s)
+        if refs is _PART and f is Append and len(args) == 2:
+            return _append_part(*args)
         return f(*args, **kw)
     except Exception as e:
         if to is not None:
@@ -16127,15 +16211,20 @@ def Append(s, x):
     return _fact_settle(_append(s, x, lambda s: _own(s) if isinstance(s, MSeq) else _as_seq(s)))
 
 
-def _append(s, x, copy):
-    """x put at the end of copy(s), s a sequence: converted into its universe first, so that one that doesn't go in leaves s
-    as it was."""
+def _to_append(s, x):
+    """x converted into the universe of the sequence s, for Append."""
     try:
-        x = _put(_lift("Append", s, x, "Cannot coerce element into the universe"))
+        return _put(_lift("Append", s, x, "Cannot coerce element into the universe"))
     except MagmaError as e:
         if e.pos is None and e.where == "'Append'":
             e.pos = _call_pos("Append")
         raise
+
+
+def _append(s, x, copy):
+    """x put at the end of copy(s), s a sequence: converted into its universe first, so that one that doesn't go in leaves s
+    as it was."""
+    x = _to_append(s, x)
     s = copy(s)
     if type(s) is MSeq:
         s._kinds = None
@@ -16144,6 +16233,21 @@ def _append(s, x, copy):
     _settle(s)
     _row_written(s, -1, was)
     return s
+
+
+def _append_part(s, x):
+    """Append(~S[1], x), Append(~r`a, x): s is the part.  Written into in place (_part) when s says its universe already and x, one value,
+    leaves it as it is; else a new sequence, which S takes as any other value."""
+    if type(s) is MSeq and len(s) and not isinstance(x, (MSeq, MRange, MSet, MTuple, MList, MRec)):
+        U = _fixed_universe(s)
+        if U is not None or type(x) is str and type(s[0]) is str:
+            x = _to_append(s, x)
+            s = _part(s)
+            s._kinds = None
+            return _Kept(s, [x])
+    elif type(s) is MList:
+        return _Kept(_part(s), [_put(x)])
+    return Append(s, x)
 
 
 def _into(x, d, ring):

@@ -46,6 +46,15 @@ so the limits below are the whole of what it can do outside its own Linux.
   asks the site who is signed in right before each message goes to an agent, at each opening of its terminal, and every
   5 minutes; from a click on Sign out on, the page has it give nothing new to an agent. With somebody else signed in,
   its Linux ends, and nothing begins in that frame again.
+- **One Linux in a browser:** one tab at a time has the account's disk, by a lock on the Linux origin that is held until that
+  Linux has ended. No tab runs one on a copy. Another tab gets it only when the person says "Use it here" there: the first tab
+  writes its disk, ends its Linux and lets go of the disk, in that order (`web/agents/page/linux-tab.ts`). A tab that doesn't
+  answer, or can't write its disk, keeps it. A page script on the app origin could ask for the same; it could end that
+  Linux by closing the page's frame anyway, and gets nothing of what is on the disk.
+- **Signing out of an agent in this browser** (`forget`): the page names an agent, or all of Linux, and hears only that it's gone, or
+  why not. The frame ends that agent's processes, removes its sign-in's files and looks that they are gone; for all of
+  Linux it deletes every account's disk once no tab holds one. Where a phone's earlier disk (IndexedDB) was passed over for one in
+  the file storage, the sign-in on the earlier one isn't reached: the answer is then "earlier", never that it's done.
 - **The network:** only through the relay. The relay connects only to an allow list of hosts, on port 443, with no IP
   literals or private addresses. The page's policy (`connect-src`) names one relay, the deployment's own
   (`deployments.ts`), and the frame refuses any other address the site gives it.

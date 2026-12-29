@@ -1179,7 +1179,7 @@ export class MyFiles {
           if (paths.length) { this.onCopied?.(paths); this.post({ t: "copied", paths }); }
         }
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined, full: undefined, stored: s.stored && Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)), unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost });
+        this.set({ state: "saved", message: undefined, quota: undefined, full: undefined, stored: s.stored?.max ? Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)) : undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent)
         this.pastNow(this.askedAt);
         if (accountStill(this.me, this.askedAt)) this.kick(0);

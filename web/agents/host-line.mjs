@@ -34,7 +34,7 @@ const PAGE = `(() => {
   }
   try { if (localStorage.getItem("__held") !== "1") return; } catch { return; }
   const later = window.setTimeout.bind(window), every = window.setInterval.bind(window), drop = window.clearTimeout.bind(window);
-  const wall = Date.now(), steady = performance.now(), held = new Map(), tries = (window.__tries = []);
+  const wall = Date.now() + Number(localStorage.getItem("__ahead") ?? 0), steady = performance.now(), held = new Map(), tries = (window.__tries = []);
   let t = 0, slept = 0, n = 1e9, last = null;
   Date.now = () => wall + t + slept;
   performance.now = () => steady + t;
@@ -128,6 +128,18 @@ export async function withHostLine(run, { site = "127.0.0.1" } = {}) {
         await P.send("Storage.clearDataForOrigin", { origin, storageTypes: "indexeddb" });
         await P.navigate(`${origin}/agents/`);
         await P.ev(`(localStorage.removeItem("sb-hosts-v1"), true)`);
+      },
+      /** the page loaded again, `ms` later (this one's clock stays as it is till it's gone) */
+      async later(ms, q = "") {
+        await P.ev(`(localStorage.setItem("__ahead", String(Number(localStorage.getItem("__ahead") ?? 0) + ${ms})), true)`);
+        await P.navigate(`${origin}/agents/${q}`);
+      },
+      /** another tab of the same browser, on the same clock */
+      async tab(q = "") {
+        const Q = await B.tab();
+        await Q.send("Page.addScriptToEvaluateOnNewDocument", { source: PAGE });
+        await Q.navigate(`${origin}/agents/${q}`);
+        return Object.assign(Q, { close: () => B.send("Target.closeTarget", { targetId: Q.targetId }) });
       },
       load: (q = "") => P.navigate(`${origin}/agents/${q}`),
       look: (on) => P.ev(`__look(${on})`),
