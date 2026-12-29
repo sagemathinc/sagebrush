@@ -144,7 +144,7 @@ try {
   await fUntil(`__f.seen.some((m) => m.turn)`);
   const first = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
   const grantMsg = first[0], turnMsg = first.find((m) => m.turn);
-  ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && !!first[1].look && first.slice(2, first.indexOf(turnMsg)).every((m) => m.clear), "the grant first, then the look; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed)", first.map((m) => Object.keys(m)[0]));
+  ok("LF-order", !!grantMsg?.grant && first.indexOf(turnMsg) > 0 && !!first[1].look && first.slice(2, first.indexOf(turnMsg)).every((m) => m.clear || m.hold) && first.slice(0, first.indexOf(turnMsg)).findLast((m) => m.hold)?.hold.on !== true, "the grant first, then the look; anything else before the turn only the chat's queued clear (its agent chosen before the frame existed), and a hold that is over (till this tab has Linux)", first.map((m) => Object.keys(m)[0]));
   const names = grantMsg?.grant?.tools?.map((t) => t.name) ?? [];
   ok("LF-grant", JSON.stringify(names) === JSON.stringify(["volumes", "ls", "read", "write", "edit", "open", "notebook_check", "find_message", "run_notebook", "run_file", "latex_build", "memory_index", "memory_search", "memory_read", "memory_brief", "memory_write", "memory_archive", "board_read", "board_search", "board_post", "board_reply", "board_claim", "board_done"]) && /by address/.test(grantMsg.grant.instructions), "the grant, first: exactly the address file tools, find_message, the three run verbs and those of the memory and the board, and their instructions", names);
   const T = turnMsg?.turn;
@@ -332,9 +332,36 @@ try {
   await ev(`(document.getElementById('lp-term-btn').click(), true)`);
   await sleep(200);
   ok("LF-terminal", await ev(`!document.querySelector('#host-term').hidden && !document.querySelector('.lp-panel').closest('[inert]') && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'true'`) && await fe(`__f.seen.some((m) => m.terminal)`), ">_ shows the frame's panel and asks it for the terminal");
+  // (the memory of that Linux: a line under its terminal, with a frame that knows of sizes)
+  const memNow = () => ev(`(() => { const m = document.querySelector('.lp-mem'), s = m.querySelector('select'), f = document.querySelector('.lp-panel iframe').getBoundingClientRect(), p = document.querySelector('.lp-panel').getBoundingClientRect(); return { there: m.checkVisibility(), offers: s && [...s.options].map((o) => o.text), on: s?.value, says: m.querySelector('[role=status]')?.textContent, bar: Math.round(m.getBoundingClientRect().height), left: Math.round(p.height - f.height), kept: localStorage.getItem('lp-linux-memory') }; })()`);
+  const pickMem = async (v) => { await ev(`(() => { const s = document.querySelector('.lp-mem select'); s.focus(); s.value = '${v}'; s.dispatchEvent(new Event('change')); dispatchEvent(new Event('focus')); })()`); await sleep(150); };
+  const memSent = () => fe(`JSON.stringify(__f.seen.filter((m) => m.memory).map((m) => m.memory.mib))`);
+  let mm = await memNow();
+  ok("LF-mem-older", !mm.there && mm.left === 0, "a frame that says nothing of sizes: no line about Linux's memory, the terminal has the whole panel", mm);
+  await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 0, runs: null } }), true)`); await sleep(200);
+  mm = await memNow();
+  ok("LF-mem", mm.there && JSON.stringify(mm.offers) === JSON.stringify(["Right for this device", "512 MB", "1,024 MB", "2,048 MB"]) && mm.on === "0" && mm.says === "" && mm.left === mm.bar && mm.bar < 40, "one that does: the sizes, the device's own chosen, in a low line under the terminal", mm);
+  await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 0, runs: 2048 } }), true)`); await sleep(200);
+  const ran = (await memNow()).says;
+  await pickMem("1024"); mm = await memNow();
+  ok("LF-mem-chosen", ran === "Linux runs with 2,048 MB." && mm.says === "Linux runs with 2,048 MB. To use the new size, reload this page." && mm.kept === "1024" && (await memSent()) === "[1024]" && await ev(`document.activeElement === document.querySelector('.lp-mem select')`), "a size chosen: kept, told to the frame, and that it takes a reload; the keyboard stays there", [ran, mm, await memSent()]);
+  await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 1024, runs: 512 } }), true)`); await sleep(200);
+  ok("LF-mem-less", (await memNow()).says === "Linux runs with 512 MB: this browser didn't give it more.", "less than was asked for: said", await memNow());
+  await pickMem("0"); mm = await memNow();
+  ok("LF-mem-auto", mm.kept === null && (await memSent()) === "[1024,0]", "back to the device's own: nothing kept", [mm, await memSent()]);
+  // (a sign-in, asked for while the person has the terminal open: the words on trust above it, and no line under it)
+  const trustThere = () => ev(`document.querySelector('.lp-trust').checkVisibility()`);
+  const status = async (short) => { await fe(`(__f.send({ status: { text: ${JSON.stringify(short)}, frac: null, short: ${JSON.stringify(short)} } }), true)`); await sleep(200); };
+  await status("Claude Code: sign in");
+  const during = [await trustThere(), (await memNow()).there];
+  await status("Claude Code ready");
+  ok("LF-mem-trust", JSON.stringify([during, [await trustThere(), (await memNow()).there]]) === "[[true,false],[false,true]]", "during a sign-in the words on trust are there and the memory line isn't; after it, the other way round", during);
   await fe(`(__f.send({ show: { on: false } }), true)`);
   await sleep(200);
   ok("LF-hide", await ev(`document.querySelector('#host-term').hidden && document.getElementById('lp-term-btn').getAttribute('aria-pressed') === 'false'`), "the frame's Hide hides the panel");
+  await fe(`(__f.send({ show: { on: true } }), true)`); await sleep(200);
+  ok("LF-mem-sign-in", await ev(`!document.querySelector('#host-term').hidden`) && !(await memNow()).there, "shown by itself, for a sign-in: the terminal has all the room, no line about memory", await memNow());
+  await fe(`(__f.send({ show: { on: false } }), true)`); await sleep(200);
 
   // ---- handoff: the chat switched to Codex, given the conversation so far; Codex's menus from its catalog
   await fe(`(__f.send({ catalog: { codex: [{ slug: "gpt-5.6-codex", name: "GPT-5.6 Codex", efforts: ["low", "medium", "high"], isDefault: true, defaultEffort: "medium" }] } }), true)`);
@@ -455,7 +482,7 @@ try {
   await until(`!!document.querySelector('.lp-panel iframe')`);
   F = await frameSession();
   await fUntil(`__f.seen.some((m) => m.turn)`);
-  const afterClear = JSON.parse(await fe(`JSON.stringify(__f.seen)`));
+  const afterClear = JSON.parse(await fe(`JSON.stringify(__f.seen)`)).filter((m) => !m.hold);
   ok("LF-clear-reload", JSON.stringify(afterClear.map((m) => Object.keys(m)[0]).slice(0, 4)) === JSON.stringify(["grant", "look", "clear", "turn"]) && afterClear[2].clear.chat === chatB && afterClear[3].turn.chat === chatB, "after two reloads: the grant and the look, the chat's clear, then its turn", afterClear.map((m) => Object.keys(m)[0]));
   const t8 = afterClear.find((m) => m.turn).turn;
   await fe(`(__f.send({ event: { turn: ${t8.id}, draft: { type: "turn_finished", outcome: "completed" } } }), true)`);
@@ -533,13 +560,14 @@ try {
     ok(`LF-back-chooser-${step}`, await ev(`!document.querySelector('.lp-dlg') && localStorage.getItem('lp-chat-${chatC}') === ${JSON.stringify(kept)}`), `Back to another chat with the chooser open (step ${step}): it goes, nothing changed`);
     await showChat(chatC);
   }
-  // ---- into the back/forward cache with an agent at work, and back: it's stopped as the page goes, and the page loads
+  // ---- into the back/forward cache with an agent at work, and back: it's ended as the page goes, and the page loads
   //      afresh without the browser's "Leave site?", though the frame hasn't said the turn ended
   const before = (await turnsNow()).length;
   await say("work on");
   await fUntil(`__f.seen.filter((m) => m.turn).length > ${before}`);
   await ev(`(window.__same = true, dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })), true)`);
-  await fUntil(`__f.seen.some((m) => m.interrupt)`);
+  // (its Linux with it: page/linux-tab.ts)
+  ok("LF-left-ended", await until(`!document.querySelector('.lp-panel iframe')`), "left with an agent at work: the frame is gone, and its Linux and the agent with it");
   dialogs = 0;
   await ev(`(dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true)`).catch(notYet);
   let again = false;

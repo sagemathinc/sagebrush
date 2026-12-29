@@ -17,6 +17,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { withoutTime } from "../../../../web/workspace/person-time.ts";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
@@ -24,7 +25,7 @@ import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentP
 import { replyRoom, thinkingOf } from "./facts.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
-import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, errText, isBatchId, NO_CREDITS, scrub, WordsError } from "./words.ts";
+import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, errText, isBatchId, NO_CREDITS, scrub, WordsError } from "./words.ts";
 
 export type OpenModelOptions = {
   models: ModelStore;
@@ -99,6 +100,9 @@ const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote"
 
 const HANDOVER_HEAD = "[Earlier in this conversation (another model), for context only: answer only the new message below.\n";
 const HANDOVER_SPLIT = "\n\nThe person's new message:\n";
+/** A note of the person's time where the host puts one: a paragraph of its own at the end of a message (several that came
+ *  together each have theirs). One quoted within a line is the person's own words. */
+const TIME_NOTE = /\n\n(\[Sagebrush: The person's local time: [^\]\n]{1,160}\])(?=\n\n|\s*$)/g;
 const FILES_LINE = /\n\nFiles created or changed in this conversation: ([^\n]*)\]$/;
 
 /** A transcript handed to another model: the person's messages (their steers too), the final answers, and the files its
@@ -109,12 +113,16 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
   const lines: string[] = [], files = new Set<string>();
   const ok = new Set(msgs.filter((m: any) => m?.role === "toolResult" && !m.isError).map((m: any) => m.toolCallId));
   const list = msgs as any[];
+  // (the person's time was for the turn it came with: not in their words, nor where the model repeated one it was given)
+  const notes = new Set<string>();
+  const ofPerson = (s: string) => s.replace(TIME_NOTE, (all, note) => (withoutTime(note) ? all : (notes.add(note), "")));
+  const ofAgent = (s: string) => { for (const n of notes) s = s.replaceAll(n, ""); return s; };
   let joining = false;
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
     if (m?.role === "user") {
-      // (the host's line on the turn before it was for that moment)
-      const t = withoutCutLine(textOfMsg(m));
+      // (the host's line on the turn before it was for that moment, and so was the person's time)
+      const t = withoutCutLine(ofPerson(textOfMsg(m)).trim());
       if (t === CUT_NUDGE) { joining = lines.at(-1)?.startsWith("Agent: ") ?? false; continue; }
       if (t && t !== EMPTY_NUDGE) joining = false;
       if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
@@ -149,8 +157,8 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
         continue;
       }
       // The split can be inside a word or on either side of a space.
-      if (joining) lines[lines.length - 1] = (lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
-      else lines.push(`Agent: ${rawTextOfMsg(m).trimStart().slice(0, 4000)}`);
+      if (joining) lines[lines.length - 1] = ofAgent(lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
+      else lines.push(`Agent: ${ofAgent(rawTextOfMsg(m)).trimStart().slice(0, 4000)}`);
       joining = false;
     }
   }
@@ -455,7 +463,7 @@ export class OpenModelDriver {
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
         if (r.stop === "error") {
           const why = r.errors.at(-1) ?? "the model didn't answer";
-          const code = why === CREDIT_BUSY ? "credit_busy" : why === CREDIT_LIMIT || why === NO_CREDITS || (m.provider === "openrouter" && /credit limit|out of credits/.test(why)) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
+          const or = m.provider === "openrouter", code = or && why.includes(CREDIT_BUSY) ? "credit_busy" : or && why.includes(NO_CREDITS) ? "no_credits" : or && why.includes(CREDIT_LIMIT) ? "credit_limit" : or && why.includes(CREDIT_SAID) ? "credit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
           return t.end("error", code, why);
         }
         if (r.answer === null) {

@@ -38,7 +38,7 @@ export type ModelView = Omit<ModelEntry, "key" | "run" | "readChats" | "ghReads"
   /** the thinking levels a conversation on it may choose (chat.set's effort), the least first, and the one that runs when
    *  none is chosen; its context in tokens. Only what the catalogue said: none for an endpoint of the person's own */
   levels?: string[]; level?: string; context?: number;
-  key: string | null; where: string; label: string; web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[] };
+  key: string | null; /** the first model here with the same key: two keys are told apart by it, and nothing of a key goes out for that */ keyAs?: string; where: string; label: string; web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[] };
 /** Said wherever a switch is on for a model: the person turned it on knowing this. */
 export const RUN_WARNING = "Run is on: on a shared host, this model's commands run as you and can read this host's keys and the stored model keys; text the model reads (web pages, files) could steer it.";
 export const CHATS_WARNING = "Reading chats is on: this model can read and search this host's other conversations (not private ones); what it reads there could steer it.";
@@ -108,7 +108,7 @@ export class ModelStore {
     const { key, ...rest } = m;
     const { run, readChats, ghReads, facts, ...shown } = rest, levels = levelsOf(facts), level = usualLevel(facts);
     const warnings = [...(run === true ? [RUN_WARNING] : []), ...(readChats === true ? [CHATS_WARNING] : []), ...(ghReads === true ? [GH_WARNING] : [])];
-    return { ...shown, ...(levels.length ? { levels } : {}), ...(level ? { level } : {}), ...(facts?.context ? { context: facts.context } : {}), key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, where: where(m), label: modelLabel(m), web: m.web !== false, run: run === true, readChats: readChats === true, ghReads: ghReads === true, warnings };
+    return { ...shown, ...(levels.length ? { levels } : {}), ...(level ? { level } : {}), ...(facts?.context ? { context: facts.context } : {}), key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, ...(key ? { keyAs: this.all.find((x) => x.key === key)?.id ?? m.id } : {}), where: where(m), label: modelLabel(m), web: m.web !== false, run: run === true, readChats: readChats === true, ghReads: ghReads === true, warnings };
   }
   list(): ModelView[] { return this.all.map((m) => this.view(m)); }
   private raw(id: string) { return this.all.find((x) => x.id === id) ?? null; }

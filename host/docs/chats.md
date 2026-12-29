@@ -31,7 +31,7 @@ A log whose format is newer than this host reads is not opened, and this is said
 conversations open as usual.
 
 **Events:**
-- `chat.message`: a message, the person's or an agent's. One that starts a turn of its own names it (`turn_id`).
+- `chat.message`: a message, the person's or an agent's. One that starts a turn of its own names it (`turn_id`). One of the person's has `by`, the device it came from (its kind, name, fingerprint and account, from the connection). One of an agent's that names the person's messages has `word`, what the host showed of them ([memory.md](memory.md), The person's own words).
 - `chat.receipt`: what became of a message sent while a turn ran: `dispatching` (a steer, recorded before the agent
   is given it), `delivered` into it, `queued` for the next turn (`reason` `update`: the host is about to update, and it
   begins once that's done), `started` (a queued message, when its turn begins),
