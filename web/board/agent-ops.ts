@@ -10,8 +10,15 @@ export class BoardToolError extends Error {}
 const no = (why: string): never => { throw new BoardToolError(why); };
 type Json = Record<string, any>;
 export type Args = Record<string, unknown>;
-/** `own`: the items and arrows whose text the call gave (agent-check.ts lookAtStep). */
-export type Done = { said: string; wrote: Stamp[]; own: { page: number; id: string }[]; targetsArrow?: boolean };
+/** An item or arrow whose text a call gave (agent-check.ts lookAtStep), and which of its texts (none: all). */
+export type Own = { page: number; id: string; arrow?: boolean; fields?: string[] };
+export type Done = { said: string; wrote: Stamp[]; own: Own[]; targetsArrow?: boolean };
+/** Whether what a call gave has a formula, to be typeset. */
+export function ownMath(d: Json, own: Own[]): boolean {
+  const pages = pagesOf(d), at = (page: number, arrow: boolean, id: string) => JSON.stringify([page, arrow, id]), mine = new Map(own.map((o) => [at(o.page, !!o.arrow, o.id), o]));
+  const math = (n: Json, k: string) => { const o = mine.get(k); return !!o && (o.fields ?? ["title", "text", "label"]).some((f) => typeof n[f] === "string" && /\$|\\[([]/.test(n[f])); };
+  return [...new Set(own.map((o) => o.page))].some((i) => [...items(pages[i], i)].some(({ n }) => math(n, at(i, false, String(n.id)))) || arrows(pages[i]).some(({ e, id }) => math(e, at(i, true, id))));
+}
 
 const TEXTS = ["title", "text", "code", "detail", "label"], PREFIX: Json = { note: "n", formula: "n", code: "c", frame: "g" };
 /** How much of one item's text a whole page shows. */
@@ -355,7 +362,7 @@ function covers(d: Json, page: number, ids: string[]): Map<string, string> {
   return said;
 }
 /** One step of a call: what it says, and what it made or changed. `placed`: at a place it was given; `own`: its text given. */
-type Step = { said: string; page: number; id?: string; title?: number; arrow?: boolean; placed?: boolean; own?: boolean; opens?: boolean };
+type Step = { said: string; page: number; id?: string; title?: number; arrow?: boolean; placed?: boolean; own?: boolean | string[]; opens?: boolean };
 /** A call's steps on the board, all or none: one (the call's own fields), or each of its `items`. Then, once for the whole:
  *  that it opens, what covers what, and the items as the agent knows them now. */
 function steps(d: Json, a: Args, one: (d: Json, a: Args) => Step): Done {
@@ -384,7 +391,7 @@ function steps(d: Json, a: Args, one: (d: Json, a: Args) => Step): Done {
   let n = 0, size = 0;
   while (n < lines.length && (n === 0 || size + lines[n].length < SAID_MAX)) size += lines[n++].length + 1;
   return { said: lines.slice(0, n).join("\n") + (n < lines.length ? `\n(and ${lines.length - n} more, done too: whiteboard_read shows them)` : ""), wrote,
-    own: done.flatMap((x) => (x.own && x.id !== undefined ? [{ page: x.page, id: x.id }] : [])), targetsArrow: done.some((x) => x.arrow && x.opens === false) };
+    own: done.flatMap((x) => (x.own && x.id !== undefined ? [{ page: x.page, id: x.id, ...(x.arrow ? { arrow: true } : {}), ...(x.own === true ? {} : { fields: x.own }) }] : [])), targetsArrow: done.some((x) => x.arrow && x.opens === false) };
 }
 const taken = (d: Json) => new Set(pagesOf(d).flatMap((p, i) => [...items(p, i)].map((x) => String(x.n.id))));
 // (as the editor's own: random, so that one the person hasn't saved yet, or one brought back by an undo, is never another's)
@@ -519,7 +526,7 @@ function changeOne(d: Json, a: Args, seen: Seen, max: number): Step {
   if (h !== undefined) n.h = h;
   if (w !== undefined || h !== undefined) did.push("size");
   if (!did.length) no(`nothing to change: [${f.id}] is like that already, or no field was given (text, title, color, x, y, w, h, in)`);
-  return { said: `Changed ${kind} [${f.id}]${pageSaid(d, f.page)}: ${did.join(", ")}.`, id: f.id, page: f.page, placed: did.includes("place"), own: given("text") || given("title") };
+  return { said: `Changed ${kind} [${f.id}]${pageSaid(d, f.page)}: ${did.join(", ")}.`, id: f.id, page: f.page, placed: did.includes("place"), own: ["title", "text"].filter(given) };
 }
 
 export function deleteFrom(d: Json, a: Args, seen: Seen, max: number): Done {

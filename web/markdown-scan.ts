@@ -319,6 +319,15 @@ export function equations(s: Source, o: Reading = {}): Equation[] {
   }
 }
 
+/** The parts of `s` that aren't code or raw HTML, a paragraph, a cell or the like each, from the start of its first line with
+ *  a character that matters to an equation to its last such character; null where `blocksOf` tells nothing (one block). */
+export function proseOf(s: string): { from: number; to: number }[] | null {
+  const b = blocksOf(s), out: { from: number; to: number }[] = [];
+  if (!b) return null;
+  for (let i = 0; i < b.n; i += 3) if (b.get(i) === BLOCK || b.get(i) === ROW || b.get(i) === HARD_CELL || b.get(i) === MAYBE_CELL) out.push({ from: b.get(i + 1), to: b.get(i + 2) });
+  return out;
+}
+
 // ---- a text's blocks, found by the characters in them that can matter to an equation
 const MATTERS = /[$`~\\{}<]/g;
 const BLOCK = 0, ROW = 1, HARD_CELL = 2, MAYBE_CELL = 3, FENCED = 4, AS_WRITTEN = 5, AN_ITEM = 6, A_TABLE = 7;
