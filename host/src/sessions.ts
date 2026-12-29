@@ -18,8 +18,10 @@
 //     for this host and that identity, both of one account, at most voucherTtlMs ago. No new right: a device could add another before
 //     (device.add); this one needn't be connected at the same time. A voucher counts only while its signer is known here.
 //   - Refusing identities (device.refuse): a paired browser says which ones the account has removed. They're gone here,
-//     and refused, also with a voucher. So does what they let in go, at any remove (letInBy), but for those that the call
-//     says are the account's, and the one that calls. device.remove takes only the one named, and answers with the ones it
+//     and refused, also with a voucher; what they signed for others counts for nothing from then on, also if this host's
+//     code lets one of them in again. What they let in goes too, at any remove (letInBy), but for the one that calls and
+//     the account's browsers. Which those are this host knows by the account's own signed list alone
+//     (link/account-lists.ts), never by the caller's word. device.remove takes only the one named, and answers with the ones it
 //     let in that are still here. device.remove refuses the removed browser's identity too, except to forget the
 //     host itself (`forget`). Only the host's own one-time code lets a refused identity in again.
 //   - Leaving (device.leave): a browser that is signed out says so itself. It has no way in from then on, and stays in the
@@ -55,7 +57,9 @@ export type Device = { key: string; kind: ClientKind; name: string; via: "pair" 
   /** the identity of the device that let it in, if that one had one */
   letInBy?: string;
   /** the channel keys it had here before, the newest last */
-  was?: string[] };
+  was?: string[];
+  /** it was refused, and let in again by this host's code: its vouchers count for nothing */
+  mute?: true };
 /** One with no way in any more, that nobody removed: since when, and whether it was let go as idle. */
 export type Left = Device & { left: number; idle?: true };
 type SessionsFile = { devices: Device[]; removed: string[]; /** which of `removed` are identities (none said: any may be) */ refused?: string[]; left?: Left[]; /** every signing key a device here has had */ signed?: string[] };
@@ -64,13 +68,13 @@ const KEY_RE = /^[A-Za-z0-9_-]{43}$/, SIGNER_RE = /^B[A-Za-z0-9_-]{86}$/;
 /** a device's earlier channel keys kept */
 const WAS = 20;
 const isDevice = (d: any): d is Device => !!d && KEY_RE.test(d.key) && CLIENT_KINDS.includes(d.kind) && typeof d.name === "string" && d.name.length <= 80 && (d.via === "pair" || d.via === "device") && Number.isSafeInteger(d.added) && Number.isSafeInteger(d.lastUsed) && (d.addedBy === undefined || typeof d.addedBy === "string") && (d.signer === undefined || (typeof d.signer === "string" && SIGNER_RE.test(d.signer))) && (d.before === undefined || (Array.isArray(d.before) && d.before.every((k: unknown) => typeof k === "string" && SIGNER_RE.test(k))))
-  && [d.identity, d.account, d.letInBy].every((k) => k === undefined || KEY_RE.test(k)) && (d.was === undefined || (Array.isArray(d.was) && d.was.every((k: unknown) => typeof k === "string" && KEY_RE.test(k))));
+  && [d.identity, d.account, d.letInBy].every((k) => k === undefined || KEY_RE.test(k)) && (d.mute === undefined || d.mute === true) && (d.was === undefined || (Array.isArray(d.was) && d.was.every((k: unknown) => typeof k === "string" && KEY_RE.test(k))));
 
 /** A name as it's kept, at most 80 as isDevice counts, never half a character. */
 const shortName = (s: string) => s.slice(0, 80).replace(/[\ud800-\udbff]$/, "");
 
 /** Which account a browser says it's of, in one word: SHA-256 of its site, its id there and its key chain's generation. */
-const accountOf = (a: AccountNamed) => createHash("sha256").update(`sagebrush-host-account/1 ${JSON.stringify([a.site, a.account, a.generation])}`).digest("base64url");
+export const accountOf = (a: AccountNamed) => createHash("sha256").update(`sagebrush-host-account/1 ${JSON.stringify([a.site, a.account, a.generation])}`).digest("base64url");
 
 export const SESSIONS: StateFormat<SessionsFile> = {
   name: "sessions",
@@ -304,7 +308,7 @@ export class Sessions {
     // (at the cap: refused, saying why; the code stays usable once a device is removed)
     if (this.devices.size >= this.o.maxDevices) return no("full");
     const now = this.now();
-    const dev: Device = { ...this.sameAs(id && this.leftAs(id.key), {}), key, kind: o.kind, name: (o.name ?? "").slice(0, 80), via: "pair", added: now, lastUsed: now, ...(id ? { identity: id.key, account: accountOf(id.of) } : {}) };
+    const dev: Device = { ...this.sameAs(id && this.leftAs(id.key), {}), key, kind: o.kind, name: (o.name ?? "").slice(0, 80), via: "pair", added: now, lastUsed: now, ...(id ? { identity: id.key, account: accountOf(id.of) } : {}), ...(id && this.removed.has(id.key) ? { mute: true as const } : {}) };
     // (the code is from the host's own terminal: it lets in again a browser that was refused)
     const removed = new Set(this.removed);
     if (id) removed.delete(id.key);
@@ -328,6 +332,7 @@ export class Sessions {
   /** `d`, with what's kept of the same browser as this host knew it before: its earlier channel keys, and signing keys. */
   private sameAs<T extends Partial<Device>>(was: Device | undefined, d: T): T {
     if (!was) return d;
+    if (was.mute) d = { ...d, mute: true };
     const before = [...(was.before ?? []), ...(was.signer ? [was.signer] : []), ...(d.before ?? [])].filter((k) => k !== d.signer);
     return { ...d, was: [...(was.was ?? []), was.key, ...(d.was ?? [])].slice(-WAS), ...(before.length ? { before: [...new Set(before)].slice(-8) } : {}) };
   }
@@ -353,7 +358,7 @@ export class Sessions {
     // (who signed it is looked up before the signature is: a stranger's costs nothing. And both are the same answer)
     // (one that signed out since is still the person's, until it's removed; one that lapsed isn't)
     const out = this.leftAs(v.by), by = this.byIdentity(v.by) ?? (out && this.lapsed(out) ? undefined : out), raw = unb64u(v.by, 32), host = this.o.host!, account = accountOf(id.of);
-    if (!by || !raw || by.account !== account || !sameAccount(v.of, id.of) || v.host !== host.id || v.hostKey !== host.key || v.identity !== id.key || v.kind !== kind || !verifySig(raw, voucherText(v), v.sig)) return no("voucher");
+    if (!by || by.mute || !raw || by.account !== account || !sameAccount(v.of, id.of) || v.host !== host.id || v.hostKey !== host.key || v.identity !== id.key || v.kind !== kind || !verifySig(raw, voucherText(v), v.sig)) return no("voucher");
     const now = this.now();
     if (now - v.at > this.o.voucherTtlMs || v.at - now > DEFAULTS.voucherAheadMs) return no("voucher-old");
     if (this.devices.size >= this.o.maxDevices) return no("full");
@@ -371,6 +376,8 @@ export class Sessions {
     for (const k of [...gone.flatMap((d) => [...(d.was ?? []), d.key]), ...identities]) { removed.delete(k); removed.add(k); }
     this.o.beforeRemove?.();
     this.commit(devices, removed, left, identities);
+    // (what they asked to add waits for nobody any more)
+    for (const [k, p] of this.pending) if (gone.some((d) => d.key === p.by)) this.pending.delete(k);
     for (const d of gone) this.emit({ type: "removed", key: d.key, was: d.was });
   }
   /** The one that had this channel key before the one it has, or had when it left. */
@@ -476,21 +483,28 @@ export class Sessions {
     return d ? this.letInFrom([d], []) : [];
   }
 
-  /** The account has removed these browsers: refused from now on, and gone if they're known here (`removed`: how many were).
-   *  With them goes what they let in, at any remove (`also`), but for the one that asks, and the account's browsers now
-   *  (`account`, by their identities) with what those let in. One that went so isn't refused by its identity: another
-   *  browser of the account can let it in again. */
-  refuse(by: string, identities: string[], account: string[] = []): { removed: number; also: Device[] } {
+  /** These browsers are refused from now on, and gone if they're known here (`removed`: how many were). With them goes what
+   *  they let in, at any remove (`also`), but for the one that asks and the account's browsers, with what those let in: the
+   *  ones on the list checked now (`account`, their identities; link/account-lists.ts), or else on the last one taken here
+   *  (`last`). A device that never said who it is goes only by a list checked now, as only then this host knows which are
+   *  the person's; and by one, a browser that's still on it isn't refused. `stay`: those of either kind that stay.
+   *  One that went without being named itself isn't refused by its identity: another browser of the account can let it in
+   *  again. `ask`: only what it would come to; nothing is changed. */
+  refuse(by: string, identities: string[], o: { account?: ReadonlySet<string> | null; last?: ReadonlySet<string>; ask?: boolean } = {}): { removed: number; gone: Device[]; also: Device[]; stay: Device[] } {
     this.mustBe(by);
-    if (![...identities, ...account].every((k) => KEY_RE.test(k))) throw new DeviceError("identities, account: browsers' keys, 32 bytes in base64url");
-    const all = new Set(identities);
-    if (all.has(this.devices.get(by)!.identity ?? "")) throw new DeviceError("a browser can't refuse itself");
-    const gone = [...this.devices.values(), ...this.left.values()].filter((d) => d.identity && all.has(d.identity)), fresh = [...all].filter((k) => !this.removed.has(k));
-    const its = new Set(account.filter((k) => !all.has(k))), also = this.letInFrom(gone, all, (d) => d.key === by || (!!d.identity && its.has(d.identity)));
+    if (!identities.every((k) => KEY_RE.test(k))) throw new DeviceError("identities: browsers' keys, 32 bytes in base64url");
+    if (identities.includes(this.devices.get(by)!.identity ?? "")) throw new DeviceError("a browser can't refuse itself");
+    const here = [...this.devices.values(), ...this.left.values()], known = (ids: ReadonlySet<string>) => here.filter((d) => d.identity && ids.has(d.identity));
+    const all = new Set(identities.filter((k) => !o.account?.has(k))), its = o.account ?? o.last ?? new Set<string>();
+    const gone = known(all), fresh = [...all].filter((k) => !this.removed.has(k));
+    const letIn = this.letInFrom(gone, all, (d) => d.key === by || (!!d.identity && its.has(d.identity) && !all.has(d.identity)));
+    const also = letIn.filter((d) => o.account || d.identity), stay = [...known(new Set(identities.filter((k) => !all.has(k)))), ...letIn.filter((d) => !also.includes(d))];
     // (said at every connection: written only when it says something new)
-    if (gone.length || also.length || fresh.length) this.drop([...gone, ...also], fresh);
-    return { removed: gone.length, also };
+    if (!o.ask && (gone.length || also.length || fresh.length)) this.drop([...gone, ...also], fresh);
+    return { removed: gone.length, gone, also, stay };
   }
+  /** Which account a device said it's of (accountOf). */
+  accountOf(key: string): { account: string; identity: string } | null { const d = this.devices.get(key); return d?.identity && d.account ? { account: d.account, identity: d.identity } : null; }
 
   list(): { devices: (Device & { fingerprint: string })[]; left: (Left & { fingerprint: string })[]; waiting: { key: string; fingerprint: string; name: string; kind: ClientKind; expires: number }[] } {
     this.prune();

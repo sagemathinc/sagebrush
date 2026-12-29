@@ -121,6 +121,7 @@ encrypted:
 | `src/link/pair-link.ts` | the pairing link for the host's own terminal or panel: the site's Agents page, the pairing in the URL's fragment (never its query), its relay the base URL the host dials |
 | `src/sessions.ts` | the person's devices: the one-time pairing code, adding with a fingerprint confirmation, removal, the idle limit |
 | `src/link/vouch.ts` | what a browser signs for a host: whose its channel key is, and a voucher for another browser |
+| `src/link/account-lists.ts` | the list of an account's browsers as one of them brings it: checked against the account's key chain, the last one kept |
 | `src/verbs/device.ts` | `hello`, `device.identify`, `ping`, `device.add`, `device.remove`, `device.refuse`, `device.list` |
 | `src/beat.ts` | the host's time, by which a client says until when a call may be begun; one held up in a frozen connection is refused |
 | `src/transport.ts` | the glue: JSON-RPC on each connection, hello first, every call checked against the device list |
@@ -152,8 +153,12 @@ local (on a shared computer every agent and every user is local).
   browsers and the app can vouch or be vouched for.
 - **Browsers removed from the account** are said by the remaining ones (`device.refuse`) and refused from then on, also
   with a voucher; `device.remove` does the same for that browser, unless the host itself is being forgotten (`forget`).
-  What such a browser let in here goes with it, at any remove, but for the account's other browsers, which the caller
-  names (`account`), and the caller itself; another of the account's browsers can vouch for one that went so.
+  What such a browser let in here goes with it, at any remove, but for the caller and the account's browsers. The host
+  knows those by the account's signed list (`list`), which it checks by itself: every signature from the first entry on,
+  for the account the caller is of, and never an older one than it took before (`account-lists.json`). By a list that
+  doesn't hold, or without one, nobody else goes, a device that never said who it is stays, and the last list taken still
+  counts. The answer names those that went and those that stay; with `ask` it only says what would go. Another of the
+  account's browsers can vouch for one that went so. One that was refused and is let in again by a link vouches for nobody.
   `device.remove` takes only the one named, and says what it had let in; so does `browsers remove`.
   A new link from the host lets one in again.
 - **Older hosts and pages:** a host from before this reads past `identity` and has no `device.refuse` (unknown method);

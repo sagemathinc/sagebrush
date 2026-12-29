@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { checkPublicKey } from "../../web/workspace/fleet/core/ed25519.mjs";
 import { parse, signedBytes, TYPES } from "../../web/workspace/e2e/core/envelope.mjs";
 import { LABELS } from "../../web/workspace/e2e/labels.ts";
+import { AccountLists } from "../src/link/account-lists.ts";
 import { CHANNEL_LABEL, channelText, readIdentity, readVoucher, VOUCHER_LABEL, voucherText } from "../src/link/vouch.ts";
 import { ERR } from "../src/protocol.ts";
 import { b32lower, b64u, signer, unb64u, verifySig } from "../src/relay/wire.ts";
@@ -18,6 +19,10 @@ import { DeviceError, fingerprint, Sessions } from "../src/sessions.ts";
 import { startTransport } from "../src/transport.ts";
 import { VerbTable } from "../src/verbs.ts";
 import { connectClient, keyOf, newDevice, pairedClient } from "./client.mjs";
+import { b64 as fleetB64 } from "../../web/workspace/fleet/core/bytes.mjs";
+import { keyFromSeed } from "../../web/workspace/fleet/core/ed25519.mjs";
+import { e2eCore } from "../../web/workspace/e2e/core-ready.ts";
+import { hpkeDouble } from "../../web/workspace/e2e/hpke-double.mjs";
 import { check, freePort, tempHome, until } from "./kit.mjs";
 import { sleep, watchdog } from "./relay-kit.mjs";
 
@@ -297,16 +302,16 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   const term = add(chB, "a terminal", "cli"), under = add(rD.ch, "one more"), mine = add(chA, "A's own", "cli"), kept = add(rE.ch, "E's own");
   s.leave(rD.ch); // (signed out: it could come back by itself)
   events.length = 0;
-  const r = s.refuse(chA, [B.id], [A.id, E.id]);
+  const r = s.refuse(chA, [B.id], { account: new Set([A.id, E.id]) });
   ok(r.removed === 1 && r.also.map((d) => d.name).sort().join() === "C,D,a terminal,one more", "device.refuse: with a browser the account removed goes what it let in, by a voucher or by hand, and what those did", r);
   ok([chB, rC.ch, rD.ch, term, under].every((k) => s.allowed(k) === null) && [rC.ch, term, under].every((k) => events.some((e) => e.type === "removed" && e.key === k)) && s.list().left.length === 0, "…none may call, their connections end, and one that had signed out is gone too", events);
   ok([chA, rE.ch, rF.ch, mine, kept].every((k) => s.allowed(k) !== null), "…the account's browsers stay, with what they let in, and so does the rest", names());
   refused(enter(s, D), "unknown", "one of them with a new key: not known");
   refused(enter(s, D, vouch(C, D)), "voucher", "…nor by a voucher of another that went");
   refused(s.hello(rC.ch, { kind: "browser", identity: says(C, rC.ch) }), "removed", "…and its old key is refused");
-  const file = () => `${statSync(s.o.path).ino} ${readFileSync(s.o.path, "utf8")}`, before = file(), again = s.refuse(chA, [B.id], [A.id, E.id]);
+  const file = () => `${statSync(s.o.path).ino} ${readFileSync(s.o.path, "utf8")}`, before = file(), again = s.refuse(chA, [B.id], { account: new Set([A.id, E.id]) });
   ok(again.removed === 0 && !again.also.length && file() === before, "said again: nothing changes, nothing is written", again);
-  ok(enter(s, C, vouch(A, C)).ok && s.refuse(chA, [B.id], [A.id, E.id]).also.length === 0 && names().includes("C"), "another browser of the account can let one in again, and then it stays");
+  ok(enter(s, C, vouch(A, C)).ok && s.refuse(chA, [B.id], { account: new Set([A.id, E.id]) }).also.length === 0 && names().includes("C"), "another browser of the account can let one in again, and then it stays");
 }
 {
   const s = S(), A = browser("A"), B = browser("B"), C = browser("C"), chB = pair(s, B), rA = enter(s, A, vouch(B, A)), rC = enter(s, C, vouch(A, C)), x = enter(s, browser("X"), undefined);
@@ -322,7 +327,7 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   const chB2 = enter(s, B).ch, rC = enter(s, C, vouch(B, C));
   ok(s.letIn(chB2).map((d) => d.name).sort().join() === "C,added", "what a browser let in, also before it said who it is, and under an earlier key", s.letIn(chB2));
   ok(s.remove(chA, chB2) && s.allowed(k) !== null && s.allowed(rC.ch) !== null, "device.remove takes only the one named");
-  const s2 = new Sessions({ path: s.o.path, now, host: H }), r = s2.refuse(chA, [B.id], [A.id]);
+  const s2 = new Sessions({ path: s.o.path, now, host: H }), r = s2.refuse(chA, [B.id], { account: new Set([A.id]) });
   ok(r.removed === 0 && r.also.map((d) => d.name).sort().join() === "C,added" && s2.allowed(k) === null, "…and what it let in goes once the account says that it was removed, also after a restart", r);
 }
 {
@@ -339,6 +344,31 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   s3.refuse(a3, [B.id]);
   refused(s3.hello(old, { kind: "browser", identity: says(B, old) }), "browser-removed", "a paired device that says it's a refused browser: refused");
   ok(s3.allowed(old) === null, "…and gone");
+}
+{
+  // (nothing says which are the person's: a device with no name for itself stays, and what it let in goes)
+  const s = S(), [A, B, C, D] = ["A", "B", "C", "D"].map(browser), chA = pair(s, A), chB = pair(s, B);
+  const add = (by, name) => { const k = key(); s.requestAdd(by, k, { name }); s.confirmAdd(by, k, fingerprint(k)); return k; };
+  const plain = add(chB, "says nothing"), rC = enter(s, C, vouch(B, C)), rD = enter(s, D, vouch(C, D)), waits = key(); s.requestAdd(rC.ch, waits, { name: "asked for" });
+  const asked = s.refuse(chA, [B.id], { ask: true });
+  ok(asked.removed === 1 && asked.gone[0].identity === B.id && asked.also.map((d) => d.name).join() === "C,D" && asked.stay.map((d) => d.name).join() === "says nothing" && [chB, plain, rC.ch, rD.ch].every((k) => s.allowed(k)), "asked only: who would go and who would stay, and all of them are still here", asked);
+  const r = s.refuse(chA, [B.id]);
+  ok(JSON.stringify(r) === JSON.stringify(asked) && [chB, rC.ch, rD.ch].every((k) => !s.allowed(k)) && s.allowed(plain), "without a checked list: the refused one and those it let in go, at any remove; one that never said who it is stays, and is named", r);
+  ok(s.requestAdd(chA, waits, {}).fingerprint === fingerprint(waits), "what one that went had asked to add waits for nobody: another can ask for it");
+  ok(s.refuse(chA, [B.id], { account: new Set([A.id]) }).also.map((d) => d.name).join() === "says nothing" && !s.allowed(plain), "with a checked list it goes too, also when that comes later");
+}
+{
+  // (what a refused one signed before counts for nothing, also once this host's code lets it in again)
+  const s = S(), [A, B, C] = ["A", "B", "C"].map(browser), chA = pair(s, A); pair(s, B);
+  const old = vouch(B, C), late = vouch(B, C, { at: t + DAY / 2 });
+  s.refuse(chA, [B.id]);
+  refused(enter(s, C, old), "voucher", "a voucher that a refused browser signed before: refused");
+  let chB = pair(s, B);
+  ok(s.allowed(chB) !== null, "the host's own code lets the refused one in again");
+  const all = (s, what) => { for (const v of [old, late, vouch(B, C)]) refused(enter(s, C, v), "voucher", `…and its vouchers count for nothing${what}`); };
+  all(s, ""); all(new Sessions({ path: s.o.path, now, host: H }), ", also after a restart");
+  chB = enter(s, B).ch; all(s, ", nor with a new key"); s.leave(chB); all(s, ", nor signed out"); pair(s, B); all(s, ", nor paired once more");
+  ok(enter(s, C, vouch(A, C)).ok, "(another browser's does)");
 }
 // ---- removed by a key it had before: whoever asks may have seen the list before it came back with a new one
 {
@@ -412,6 +442,71 @@ const T = startTransport({ stateDir: join(home, "state"), verbs, host: { name: "
 const at = { url: `ws://127.0.0.1:${T.loopbackPort}/sagebrush`, hostId: T.keys.id, hostKey: T.keys.noise.raw }, real = { id: T.keys.id, key: b64u(T.keys.noise.raw) };
 const within = (p, ms = 5000) => Promise.race([p, sleep(ms).then(() => ({ code: "timeout" }))]);
 const come = async (b, o = {}) => { const device = o.device ?? newDevice(); return { device, ...(await pairedClient({ ...at, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { host: real, voucher: o.voucher }) })) }; };
+// ---- the account's signed list, as its browsers make it (web/workspace/e2e)
+async function account(id = id26()) {
+  const E = e2eCore(), ctx = { aud: "https://sagebrush.space", account: id }, text = (b) => new TextDecoder().decode(b);
+  const dev = async (name) => { const seed = randomBytes(32), id = id26(), sign = await keyFromSeed(new Uint8Array(seed)), kem = await E.newKem(), s = signer(seed); return { name, id: b64u(s.pub), sign: s.sign, dev: { id, sign, kem, rec: { id, name, kind: "browser", sign: fleetB64(sign.raw), kem: fleetB64(kem.publicRaw) }, signer: E.deviceSigner(id, sign) } }; };
+  const x = { ctx, dev, chain: [], secrets: new Map(), state: null };
+  const put = async (bytes) => { x.state = (await E.applyChainEntry(x.state, bytes, ctx)).state; x.chain.push(text(bytes)); };
+  const epoch = async () => { const n = x.state ? x.state.epoch.n + 1 : 0, S = E.newEpochSecret(), commit = await E.epochCommit(S, ctx.account, n); let keyring = null; if (n) { const ring = await E.sealKeyring({ S, account: ctx.account, meta: { epoch: n, generation: x.state.generation, suite: 1, prev: x.state.head, prev_ring: x.state.epoch.keyring?.hash ?? "" }, secret: x.secrets.get(n - 1) }); keyring = { hash: ring.hash }; } x.secrets.set(n, S); return { n, suite: 1, commit, keyring }; };
+  x.start = async (d) => { const rec = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud); await put(await E.sealEntry(d.dev.signer, E.nextBody(null, ctx, "genesis", { device: d.dev.rec, recovery: { sign: fleetB64(rec.sign.raw), kem: fleetB64(rec.kem.publicRaw) }, epoch: await epoch() }), d.dev.sign, { recovery: rec.sign })); x.of = { site: ctx.aud, account: ctx.account, generation: x.state.generation }; };
+  x.add = async (by, d) => { const draft = E.nextBody(x.state, ctx, "add", { device: d.dev.rec, pop: null }), pre = await E.preEntryHash(draft), ch = await E.challenge(hpkeDouble, d.dev.kem.publicRaw, pre), mac = await E.respond(hpkeDouble, d.dev.kem, ch.enc, pre); await put(await E.sealEntry(by.dev.signer, { ...draft, pop: { enc: fleetB64(ch.enc), mac: fleetB64(mac) } }, by.dev.sign, { device: d.dev.sign })); };
+  x.remove = async (by, d) => put(await E.sealEntry(by.dev.signer, E.nextBody(x.state, ctx, "remove", { remove: d.dev.id, epoch: await epoch() }), by.dev.sign));
+  return x;
+}
+async function lists() {
+  const dir = join(home, "lists"), port = await freePort(), start = () => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "lists" }, loopback: { port, origins: ["https://sagebrush.example"] }, log: () => {} });
+  let L = start();
+  const at = () => ({ url: `ws://127.0.0.1:${L.loopbackPort}/sagebrush`, hostId: L.keys.id, hostKey: L.keys.noise.raw }), me = { id: L.keys.id, key: b64u(L.keys.noise.raw) };
+  const X = await account(), [A, B, C, D, M] = await Promise.all(["A", "B", "C", "D", "made up"].map(X.dev));
+  await X.start(A); for (const d of [B, C, D]) await X.add(A, d);
+  const full = [...X.chain];
+  const come = async (b, o = {}) => { const device = newDevice(), r = await pairedClient({ ...at(), device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { of: o.of ?? X.of, host: me, voucher: o.voucher }) }); if (!r.reply.result) throw new Error(JSON.stringify(r.reply)); return { ...r.client, key: keyOf(device) }; };
+  const v = (a, b) => vouch(a, b, { of: X.of, host: me.id, hostKey: me.key, at: Date.now() });
+  const a = await come(A, { code: L.pairing().code }), b = await come(B, { voucher: v(A, B) }), c = await come(C, { voucher: v(B, C) }), m = await come(M, { voucher: v(B, M) });
+  const plain = keyOf(newDevice()); await b.call("device.add", { key: plain, name: "says nothing" }); await b.call("device.add", { key: plain, confirm: fingerprint(plain) });
+  const here = async (by = a) => (await by.call("device.list", {})).result.devices.map((d) => d.name || "A").sort().join(), refuse = async (by, ids, chain, o = {}) => (await by.call("device.refuse", { identities: ids, ...(chain ? { list: { of: o.of ?? X.of, chain } } : {}), ...(o.ask ? { ask: true } : {}) })).result, names = (l) => l.map((x) => x.name).sort().join();
+  const all = await here();
+  // (C asks: the person's own list has A and B on it still, so naming them throws nobody out)
+  let r = await refuse(c, [A.id, B.id], full);
+  ok(r?.checked === true && r.removed === 0 && !r.also.length && r.stay.length === 2 && (await here()) === all, "a list that holds, and the browsers named are still on it: nobody goes, and they're named as staying", r);
+  await X.remove(A, B);
+  const now = [...X.chain], cut = now.slice(0, 3);
+  // the lists that say nothing: each would leave C out, or is older, and C was let in by B
+  const evil = await account(), eA = await evil.dev("A"); await evil.start(eA);
+  const bent = [...now.slice(0, -1), now.at(-1).replace(/"sig(s)?":/, (x) => x) .replace(/[A-Za-z0-9_-]{86}/, (x) => (x[9] === "A" ? `${x.slice(0, 9)}B${x.slice(10)}` : `${x.slice(0, 9)}A${x.slice(10)}`))];
+  for (const [what, l, o] of [["none", undefined], ["an older one, without C", cut], ["one whose last signature doesn't hold", bent], ["one that nobody signed", ["{}"]], ["another account's, in this one's name", evil.chain], ["another account's, in its own", evil.chain, { of: evil.of }], ["one without its first entry", now.slice(1)]]) {
+    const x = await refuse(a, [B.id], l, { ...o, ask: true });
+    ok(x?.checked === false && names(x.gone) === "B" && names(x.also) === "made up" && names(x.stay) === "says nothing", `the list brought is ${what}: it isn't gone by; the person's others stay, by the last one that held`, x);
+  }
+  // …and at a host that never took one
+  const fresh = new Sessions({ path: join(home, "nolist.json"), host: H }), pl = (x) => { const ch = key(), r = fresh.hello(ch, { kind: "browser", code: fresh.newCode().code, identity: says(x, ch) }); return r.ok && ch; }, f1 = pl(A), f2 = pl(B), f3 = pl(C);
+  ok(fresh.refuse(f1, [B.id]).removed === 1 && fresh.allowed(f3) && !fresh.allowed(f2), "a host that has no list yet: those that the refused one didn't let in stay");
+  const L2 = new AccountLists(join(home, "nolist-lists.json")), own = await account(X.ctx.account), word = key();
+  await own.start(C);
+  ok((await L2.take(X.of, word, C.id, own.chain)) === null && (await L2.take(X.of, word, C.id, now))?.size === 3, "…and a list that one browser made up by itself, rightly signed, for the same account: it doesn't begin with the account's first entry, so it isn't taken; the account's own is");
+  // the same list, by one that isn't on it
+  r = await refuse(m, [C.id], now, { ask: true });
+  ok(r?.checked === false, "a list that holds, from a browser that isn't on it: it isn't gone by", r);
+  ok((await here()) === all, "(nothing has changed so far)");
+  const file = () => JSON.parse(readFileSync(join(dir, "account-lists.json"), "utf8")), sess = () => JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data;
+  ok(file().v === 1 && file().data.lists.length === 1 && file().data.lists[0].seq === full.length - 1 && (statSync(join(dir, "account-lists.json")).mode & 0o777) === 0o600, "the last list taken is kept in a file of its own, with its version");
+  const ask = await refuse(a, [B.id], now, { ask: true });
+  ok(ask.checked && names(ask.gone) === "B" && names(ask.also) === "made up,says nothing" && !ask.stay.length && (await here()) === all && !m.closeInfo, "asked with the list as it is now: what would go is named, and all are still here", ask);
+  r = await refuse(a, [B.id], now);
+  const written = sess().devices.map((d) => d.name || "A").sort().join();
+  ok(JSON.stringify(r) === JSON.stringify(ask) && (await here()) === "A,C" && written === "A,C", "then for good: the same ones go, also one that never said who it is, and it's in the file as the answer comes", [r, written]);
+  ok((await within(b.closed)).code === 4403 && (await within(m.closed)).code === 4403 && !c.closeInfo && !a.closeInfo, "their open connections end, the others' don't");
+  // (a host started again)
+  a.close(); c.close(); await L.stop(); L = start();
+  const a2 = await come(A), c2 = await come(C);
+  const no = async (b, o = {}) => { try { await come(b, o); return "in"; } catch (e) { return JSON.parse(e.message).error?.data?.reason; } };
+  ok((await no(B)) === "browser-removed" && (await no(M)) === "unknown" && (await no(D, { voucher: v(B, D) })) === "voucher" && (await no(D, { voucher: v(M, D) })) === "voucher", "started again: the refused one and what it let in stay out, and their vouchers count for nothing");
+  r = await refuse(c2, [A.id], full);
+  ok(r?.checked === false && r.removed === 1, "…and the older list is still an older one", r);
+  ok((await no(A)) === "browser-removed" && !!(await come(A, { code: L.pairing().code })).key, "one that was thrown out comes back by a code from the host itself");
+  void a2; await L.stop();
+}
 const vouchReal = (a, b, o = {}) => vouch(a, b, { host: real.id, hostKey: real.key, at: Date.now(), ...o });
 {
   const A = browser("A"), B = browser("Firefox on Linux");
@@ -445,9 +540,10 @@ const vouchReal = (a, b, o = {}) => vouch(a, b, { host: real.id, hostKey: real.k
   ok(seenF?.letIn?.join() === fingerprint(keyOf(g.device)), "device.list says whom each let in, so that it can be said before it's removed", seenF);
   const r2 = await a3.client.call("device.remove", { key: keyOf(f.device) });
   ok(r2.result?.removed === true && r2.result.letIn?.length === 1 && r2.result.letIn[0].name === "G" && r2.result.letIn[0].fingerprint === fingerprint(keyOf(g.device)) && !g.client.closeInfo, "device.remove says what that one let in, which stays", r2);
-  const r3 = await a3.client.call("device.refuse", { identities: [F.id], account: [A.id] });
+  const r3 = await a3.client.call("device.refuse", { identities: [F.id] });
   ok(r3.result?.removed === 0 && r3.result.also.map((x) => x.name).join() === "G" && (await within(g.client.closed)).code === 4403, "device.refuse: what it let in goes, its live connection ends, and the answer names it", r3);
-  for (const [what, m, p] of [["an identity of another form", "device.refuse", { identities: ["x"] }], ["more than 200", "device.refuse", { identities: Array.from({ length: 201 }, key) }], ["no list", "device.refuse", {}], ["an account that is no list", "device.refuse", { identities: [], account: "x" }], ["more than 200 in the account", "device.refuse", { identities: [], account: Array.from({ length: 201 }, key) }], ["forget that isn't yes or no", "device.remove", { key: key(), forget: "yes" }]])
+  await lists();
+  for (const [what, m, p] of [["an identity of another form", "device.refuse", { identities: ["x"] }], ["more than 200", "device.refuse", { identities: Array.from({ length: 201 }, key) }], ["no list", "device.refuse", {}], ["a list that is none", "device.refuse", { identities: [], list: "x" }], ["a list of no account", "device.refuse", { identities: [], list: { of: { site: "x" }, chain: ["x"] } }], ["a list with no entry", "device.refuse", { identities: [], list: { of: OF, chain: [] } }], ["an ask that is neither", "device.refuse", { identities: [], ask: 1 }], ["forget that isn't yes or no", "device.remove", { key: key(), forget: "yes" }]])
     ok((await a3.client.call(m, p)).error?.code === ERR.BAD_PARAMS, `${m} with ${what}: refused`);
   const d = newDevice(), bad = await pairedClient({ ...at, device: d }, { identity: { key: "x" } });
   ok(bad.reply.error?.code === ERR.BAD_PARAMS, "a hello whose identity isn't one: refused, never read as none", bad.reply);
