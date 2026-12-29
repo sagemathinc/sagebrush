@@ -1280,6 +1280,7 @@ def _print_list(sess, v, opts):
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
     with the longest tag (§8.5).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
+    from .frames import is_df
     write = sess.write_out
     strings = extra = tag_chars = 0
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
@@ -1290,7 +1291,10 @@ def _print_list(sess, v, opts):
         for i, e in enumerate(x.data):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
-            if isinstance(e, RList):
+            if isinstance(e, RList) and is_df(e):
+                # (printed as one: it reserves what it takes)
+                pass
+            elif isinstance(e, RList):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
                 pass
@@ -1342,6 +1346,7 @@ def _list_tag(nm, i):
 
 
 def _write_list(v, write, opts, sess):
+    from .frames import is_df
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -1354,6 +1359,10 @@ def _write_list(v, write, opts, sess):
         tag = prefix + _list_tag(names.data[i] if names is not None else "", i)
         write(tag + "\n")
         e = x.data[i]
+        if isinstance(e, RList) and is_df(e):
+            print_value(sess, e, opts.digits)
+            write("\n")
+            continue
         if isinstance(e, RList) and e.data:
             frames.append((e, tag, 0))
             continue
