@@ -19,7 +19,7 @@ globalThis.__sbRetryMs = 1;
 const { catalogue, earlierOf, endpointBase, filesMade, keyFor, localBudget, LOCAL_MAX_TOKENS, OM_SYSTEM_LEAN_TOOLS, openModels, ownTranscript, scrubKeys, setKey } = await import("./open-model.ts");
 const { contextNote } = await import("./context-note.ts");
 const { fitMsgs, NEW_MESSAGE, SUMMARY_END } = await import("./pi-harness.ts");
-const { scrubSecrets } = await import("./core-backends.ts");
+const { capsOf, levelFor, levelsOf, reasoningOf, scrubSecrets } = await import("./core-backends.ts");
 const { piOpenAI, runAgentPi, trimSession, withoutReasoning } = await import("./pi-harness.ts");
 const { bestRows, stepCost, stepWords } = await import("./picker.ts");
 
@@ -52,6 +52,167 @@ const runFor = async (spec, session, ms) => {
   try { return await runAgentPi(spec, { async call() { return { text: "" }; } }, "again", { maxSteps: 50, maxTokens: 100, temperature: 0, signal: ac.signal, specs: [], system: "s", session }); }
   finally { clearTimeout(t); }
 };
+
+// ---- a model that thinks is asked to, high at first, and may answer at its own full length
+{
+  const row = (reasoning, max = 943718) => ({ id: "m", supported_parameters: ["reasoning", "tools"], reasoning, top_provider: { max_completion_tokens: max }, context_length: 1048576 });
+  const asked = (c, want) => reasoningOf(c, levelFor(levelsOf(c), want));
+  const glm = capsOf(row({ mandatory: true, supported_efforts: ["max", "high", "low"] })), ds = capsOf(row({ mandatory: false, supported_efforts: ["max", "high", "low", "none"] })), plain = capsOf(row({ mandatory: false })), any = capsOf(row({ mandatory: false, supported_efforts: null })), must = capsOf(row({ mandatory: true })), old = capsOf({ supported_parameters: ["tools"] });
+  ok(levelsOf(glm).join() === "low,high,max" && levelsOf(ds).join() === "none,low,high,max" && levelsOf(plain).join() === "none,on" && levelsOf(any).join() === "none,minimal,low,medium,high,xhigh,max" && levelsOf(must).join() === "on" && !levelsOf(old).length, "the levels a model has, as the catalogue lists them: no \"Off\" for one that always thinks", [glm, ds, plain, any, must, old].map(levelsOf));
+  ok(JSON.stringify([glm, ds, plain, must, old].map((c) => asked(c, "high") ?? null)) === JSON.stringify([{ effort: "high" }, { effort: "high" }, { enabled: true }, { enabled: true }, null]), "high, asked of each");
+  ok(JSON.stringify([glm, ds, plain, must].map((c) => asked(c, "none"))) === JSON.stringify([{ effort: "low" }, { effort: "none" }, { enabled: false }, { enabled: true }]) && asked(glm, "medium").effort === "high", "off where it can be, else the least; a level it hasn't: the nearest", [glm, ds, plain, must].map((c) => asked(c, "none")));
+  ok(glm.room === 943718 && glm.window === 1048576, "its longest reply and its context, from the catalogue", glm);
+}
+const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta: d.end ? {} : d, finish_reason: d.end ?? null }] })}\n\n`).join("") + "data: [DONE]\n\n" });
+{
+  // (the whole turn, as a chat sends it: OpenRouter's stand-in)
+  const cat = { data: [{ id: "deep/think", name: "Deep: Think", context_length: 1048576, pricing: { prompt: "0.000001", completion: "0.000002" }, supported_parameters: ["tools", "reasoning"], reasoning: { mandatory: false, supported_efforts: ["max", "high", "low", "none"] }, top_provider: { max_completion_tokens: 200000 }, is_open_weight: true }] };
+  let answer = () => sse({ role: "assistant", reasoning: "First, 23 is prime. " }, { reasoning: "So h = 3." }, { content: "The class number is 3." }, { end: "stop" });
+  const chats = [], s = await stand((n, req, b) => (/models$/.test(req.url) ? { status: 200, body: cat } : /key$/.test(req.url) ? { status: 200, body: { data: {} } } : (chats.push(JSON.parse(b)), answer(chats.length))));
+  fresh(); mem.set("sb-open-model-openrouter", s.base); setKey("openrouter", "sk-or-v1-fakefakefakefakefake", true);
+  const [row] = await catalogue(s.base);
+  const t = { id: "c", events: [], artifacts: [], turns: [], entries: [], messages: [], queue: [], openModel: { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false } };
+  const om = openModels({ thread: () => t, save() {} });
+  const turn = async (text) => { const ev = [], h = om.turn(text, (d) => ev.push(d), "c"); await h.done; return ev; };
+  const words = (ev, type) => ev.filter((e) => e.type === type).map((e) => e.text).join("");
+  let ev = await turn("What is the class number of Q(sqrt(-23))?");
+  ok(chats[0]?.reasoning?.effort === "high" && chats[0].max_tokens === 65536 && /^[0-9a-f]{32}$/.test(chats[0].session_id) && !("temperature" in chats[0]), "a chat that chose nothing: thinking high, a long reply, its own temperature, a name for the chat", { ...chats[0], messages: 0, tools: 0 });
+  ok(words(ev, "thinking_delta") === "First, 23 is prime. So h = 3." && words(ev, "text_delta") === "The class number is 3." && ev.find((e) => e.type === "turn_info")?.effort === "high", "what it thinks is shown as that, beside its answer, and the level it ran with", ev.map((e) => [e.type, e.text]));
+  ok(t.omSession?.messages.length === 2 && !/prime/.test(JSON.stringify(t.omSession)) && /class number is 3/.test(JSON.stringify(t.omSession)), "the transcript kept for the next turn holds the answer, not the thinking", t.omSession);
+  t.openModel.think = "none"; await turn("again");
+  ok(chats.at(-1).reasoning?.effort === "none" && chats.at(-1).temperature === 0, "switched off for the chat: asked for none", chats.at(-1).reasoning);
+  // (a choice saved before models were let think)
+  t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: { json: "none", stop: true, reasoning: { effort: "none" } }, tools: false };
+  const { normalizeSaved } = await import("./label.ts");
+  normalizeSaved(t.openModel); const guessed = levelsOf(t.openModel.caps).join(); await turn("again");
+  ok(guessed === "none,on" && chats.at(-1).reasoning?.effort === "high" && chats.at(-1).max_tokens === 65536 && levelsOf(t.openModel.caps).join() === "none,low,high,max", "a chat whose model was kept from before: it thinks now too, at the levels the catalogue says it has", [guessed, chats.at(-1).reasoning, t.openModel.caps]);
+  t.openModel = { provider: "openrouter", model: "gone/from-it", name: "Gone", caps: { json: "none", stop: true, reasoning: { enabled: false } }, tools: false }; normalizeSaved(t.openModel); await turn("again");
+  ok(chats.at(-1).reasoning?.enabled === true && !chats.at(-1).reasoning.effort && t.openModel.caps.guess, "…one the catalogue doesn't have: asked to think, at no level it may not have", chats.at(-1).reasoning);
+  // (what it thought, in a transcript kept from before that was left out; and in parts alone, as some providers say it)
+  t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false };
+  t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: [{ role: "user", content: [{ type: "text", text: "q1" }], timestamp: 1 }, { role: "assistant", content: [{ type: "thinking", thinking: "proofdraft", thinkingSignature: "reasoning" }, { type: "text", text: "answer1" }], api: "openai-completions", provider: "openrouter", model: row.id, usage: usage0, stopReason: "stop", timestamp: 2 }] };
+  answer = () => sse({ role: "assistant", reasoning_details: [{ type: "reasoning.text", text: "in ", signature: null, id: "r1", index: 0 }] }, { reasoning_details: [{ type: "reasoning.summary", summary: "parts" }] }, { reasoning: "plain", reasoning_details: [{ type: "reasoning.text", text: "plain" }] }, { content: "ok" }, { end: "stop" });
+  const parts = await turn("again"), kept = JSON.stringify(chats.at(-1).messages);
+  ok(kept.includes("answer1") && !kept.includes("proofdraft"), "a transcript from before: its answer goes with the next message, not what it thought", kept);
+  ok(words(parts, "thinking_delta") === "in partsplain" && words(parts, "text_delta") === "ok", "what it thinks, said in parts alone, is shown, and once where it's said both ways", words(parts, "thinking_delta"));
+  await turn("again"); ok(!/reasoning/.test(JSON.stringify(chats.at(-1).messages.filter((x) => x.role === "assistant"))), "…nor sent again with the next message", chats.at(-1).messages);
+  // (how much one chat thinks is its own from its first turn on)
+  t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false }; mem.set("sb-open-model-think", "none");
+  await turn("again"); mem.set("sb-open-model-think", "max"); await turn("again");
+  ok(chats.at(-1).reasoning?.effort === "none", "another chat's later choice doesn't change this one's", chats.at(-1).reasoning); mem.delete("sb-open-model-think");
+  ok(chats.at(-1).session_id === chats.at(-2).session_id && chats.at(-1).session_id !== chats[0].session_id, "one name for one chat's requests");
+  { const name = chats.at(-1).session_id, { chatName: _n, ...again } = t.openModel; om.set(t, again); await turn("again"); const kept = chats.at(-1).session_id;
+    om.set(t, { ...again, model: "other/model" }); await turn("again"); ok(kept === name && !!chats.at(-1).session_id && chats.at(-1).session_id !== name, "the same model chosen again keeps it; another has its own", [name, kept, chats.at(-1).session_id]); om.set(t, again); }
+  // (credit held by other requests that still run: waited for, said, and what was done stays)
+  {
+    const busy = { status: 402, body: { error: { code: 402, message: "This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle." } } }, was = process.env.SB_OPENMODEL_RETRY_MS;
+    process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined;
+    let from = chats.length; answer = (n) => (n - from <= 2 ? busy : sse({ role: "assistant", content: "It is 7." }, { end: "stop" }));
+    let ev = await turn("again"); const held = ev.findIndex((e) => e.type === "turn_speed" && e.phase === "credit");
+    ok(chats.length - from === 3 && words(ev, "text_delta") === "It is 7." && held >= 0 && ev.slice(held).some((e) => e.type === "turn_speed" && e.phase === "waiting") && ev.at(-1).outcome === "completed", "credit held by requests that still run: waited for, which the turn says, then answered", [chats.length - from, ev.at(-1)]);
+    t.omSession = undefined; from = chats.length;
+    answer = (n) => (n - from === 1 ? sse({ role: "assistant", content: "WORK-DONE", tool_calls: [{ index: 0, id: "c1", type: "function", function: { name: "ls", arguments: "{}" } }] }, { end: "tool_calls" }) : busy);
+    const t0 = Date.now(); ev = await turn("Prove it"); const e = ev.find((x) => x.type === "turn_error"), kept = JSON.stringify(t.omSession?.messages ?? []);
+    ok(chats.length - from === 6 && Date.now() - t0 >= 640 && e?.code === "credit_busy" && /doesn't cover this request together with those still running/.test(e.message) && !/used up|out of credits/.test(e.message), "still held after about a minute (four waits: 5, 10, 20 and 30 seconds): the true reason", [chats.length - from, Date.now() - t0, e]);
+    ok(/WORK-DONE/.test(kept) && !/"stopReason":"error"/.test(kept), "what it did till then stays with the chat", kept);
+    answer = () => sse({ role: "assistant", content: "Proved." }, { end: "stop" }); await turn("Prove it"); ok(/WORK-DONE/.test(JSON.stringify(chats.at(-1).messages)) && chats.at(-1).messages.filter((m) => m.role === "tool").length === 1, "…and goes with the next try", chats.at(-1).messages);
+    from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "1" } });
+    const evs = [], h = om.turn("again", (d) => evs.push(d), "c"), t1 = Date.now(); while (!evs.some((x) => x.phase === "credit") && Date.now() - t1 < 5000) await new Promise((r) => setTimeout(r, 5)); const t2 = Date.now(); h.interrupt(); await h.done;
+    ok(Date.now() - t2 < 500 && evs.at(-1).outcome === "interrupted" && chats.length - from === 1, "Stop ends the wait at once", [Date.now() - t2, evs.at(-1)]);
+    from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "Insufficient credits. Add more using https://openrouter.ai/settings/credits" } } });
+    ev = await turn("again"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && /out of credits/.test(ev.find((x) => x.type === "turn_error").message), "no credit at all: said at once", ev.find((x) => x.type === "turn_error"));
+    // (said by its limit alone, whatever the status; and an endpoint of one's own that says as much isn't OpenRouter)
+    process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined;
+    for (const status of [402, 403, 429]) {
+      from = chats.length; answer = (n) => (n - from === 1 ? { status, body: { error: { code: status, message: "Provider budget", metadata: { limit_source: "openrouter_in_flight_budget" } } } } : sse({ role: "assistant", content: "It is 7." }, { end: "stop" }));
+      ev = await turn("again"); ok(chats.length - from === 2 && ev.some((x) => x.phase === "credit") && words(ev, "text_delta") === "It is 7.", `credit held, said by HTTP ${status} and its limit: waited for`, [chats.length - from, ev.at(-1), ev.find((x) => x.type === "turn_error")]);
+    }
+    { const or = t.openModel; t.openModel = { provider: "endpoint", base: s.base, model: "m", name: "m", tools: false }; t.omSession = undefined;
+      from = chats.length; answer = () => ({ status: 402, body: { error: { message: "Too many in-flight requests on your plan" } } });
+      ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && e?.code !== "credit_busy" && /Too many in-flight requests on your plan/.test(e?.message) && !/OpenRouter/.test(e.message), "an endpoint of one's own: asked once, its own words, nothing of OpenRouter's credit", [chats.length - from, e]);
+      t.openModel = or; t.omSession = undefined; }
+    // (told "in a moment" each time: the first time as it says, then no sooner than these)
+    process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined; from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "0.02" } });
+    const t3 = Date.now(); ev = await turn("again"); ok(chats.length - from === 5 && Date.now() - t3 >= 600 && ev.some((x) => x.code === "credit_busy"), "told each time to try in a moment: the waits grow all the same", [chats.length - from, Date.now() - t3]);
+    if (was === undefined) delete process.env.SB_OPENMODEL_RETRY_MS; else process.env.SB_OPENMODEL_RETRY_MS = was; t.omSession = undefined;
+  }
+  // (credit for less than the longest reply)
+  t.openModel = { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false };
+  let from = chats.length;
+  answer = (n) => (n - from === 1 ? { status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 200000 tokens, but can only afford 61234. To increase, visit https://openrouter.ai/settings/credits" } } } : sse({ role: "assistant", content: "paid" }, { end: "stop" }));
+  ev = await turn("again");
+  ok(chats.slice(from).map((c) => c.max_tokens).join() === "65536,61234" && words(ev, "text_delta") === "paid", "credit for less than that: asked for what it pays for", chats.slice(from).map((c) => c.max_tokens));
+  from = chats.length;
+  answer = () => ({ status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 200000 tokens, but can only afford 12." } } });
+  ev = await turn("again");
+  ok(chats.length - from === 1 && ev.some((e) => e.code === "credit_limit"), "…for no reply at all: said at once", ev.at(-2));
+  // (a provider that takes less than the catalogue says; one that refuses whatever it's asked)
+  from = chats.length;
+  answer = () => (chats.at(-1).max_tokens > 20000 ? { status: 400, body: { error: { message: "max_tokens is too large: this model's maximum output is 16384" } } } : sse({ role: "assistant", content: "fits" }, { end: "stop" }));
+  ev = await turn("again");
+  ok(chats.slice(from).map((c) => c.max_tokens).join() === "65536,32000,16384" && words(ev, "text_delta") === "fits", "refused as too long: less, till it's taken", chats.slice(from).map((c) => c.max_tokens));
+  // (the same, said inside "Provider returned error"; and credit and a short context one after the other, whichever first)
+  const wrap = (text, status = 400) => ({ status, body: { error: { code: status, message: "Provider returned error", metadata: { provider_name: "P", raw: JSON.stringify({ error: { message: text } }) } } } });
+  from = chats.length;
+  answer = () => (chats.at(-1).max_tokens > 8192 ? wrap("max_tokens must be at most 8192") : sse({ role: "assistant", content: "fits" }, { end: "stop" }));
+  ev = await turn("again");
+  ok(chats.slice(from).map((c) => c.max_tokens).join() === "65536,32000,16384,8192" && words(ev, "text_delta") === "fits", "the provider's own words, inside OpenRouter's: read too", chats.slice(from).map((c) => c.max_tokens));
+  const poor = (n) => ({ status: 402, body: { error: { code: 402, message: `This request requires more credits, or fewer max_tokens. You requested up to 1 tokens, but can only afford ${n}.` } } });
+  from = chats.length;
+  answer = () => (chats.at(-1).max_tokens > 50000 ? poor(50000) : chats.at(-1).max_tokens > 1500 ? { status: 400, body: { error: { message: "maximum context length exceeded" } } } : sse({ role: "assistant", content: "fits" }, { end: "stop" }));
+  ev = await turn("again");
+  ok(chats.slice(from).map((c) => c.max_tokens).join() === "65536,50000,32000,16384,8192,4096,2048,1024" && words(ev, "text_delta") === "fits", "credit for less, then a context for much less", chats.slice(from).map((c) => c.max_tokens));
+  from = chats.length;
+  answer = () => (chats.at(-1).max_tokens > 8192 ? wrap("max_tokens must be at most 8192") : chats.at(-1).max_tokens > 5000 ? poor(5000) : sse({ role: "assistant", content: "fits" }, { end: "stop" }));
+  ev = await turn("again");
+  ok(chats.at(-1).max_tokens === 5000 && words(ev, "text_delta") === "fits", "…and the other way round", chats.slice(from).map((c) => c.max_tokens));
+  t.openModel.think = "none"; from = chats.length;
+  answer = () => (chats.at(-1).max_tokens > 400 ? poor(400) : sse({ role: "assistant", content: "short" }, { end: "stop" }));
+  ok(words(await turn("again"), "text_delta") === "short", "with no thinking, credit for a short reply is enough for one"); t.openModel.think = "high";
+  from = chats.length;
+  answer = () => ({ status: 400, body: { error: { message: "maximum context length exceeded" } } });
+  ev = await turn("again");
+  ok(chats.length - from <= 9 && ev.some((e) => e.type === "turn_error" && /context length/.test(e.message)), "refused whatever the length: a few tries, then its words", { n: chats.length - from, e: ev.at(-2) });
+  // (a reply that ran out of room is said to have)
+  answer = () => sse({ role: "assistant", content: "half a pro" }, { end: "length" });
+  ok(/longest one reply may be/.test(words(await turn("again"), "text_delta")), "an answer that ended at its longest says so");
+  answer = () => sse({ role: "assistant", reasoning: "on and on" }, { end: "length" });
+  ok(/for thinking alone/.test(words(await turn("again"), "text_delta")), "…and one that was all thinking");
+  from = chats.length;
+  answer = () => (chats.length - from === 1 ? sse({ role: "assistant", reasoning: "on and on" }, { end: "length" }) : poor(12));
+  ev = await turn("again");
+  ok(chats.length - from === 1 && /for thinking alone/.test(words(ev, "text_delta")), "…with no second request, paid for, that would end the same way", chats.length - from);
+  answer = () => sse({ role: "assistant", reasoning: "x".repeat(40000) }, { content: "done" }, { end: "stop" });
+  ok(words(await turn("again"), "thinking_delta") === "x".repeat(40000), "all of it shown: nothing said of more");
+  // (a very long answer that ended at its longest, and "go on": the question and the end of the answer go with it)
+  t.entries = [{ kind: "user", id: "u1", text: "Prove it.", mode: "sent", time: 1 }, { kind: "turn", turn_id: "t1", state: "completed", outcome: "completed", here: true, answers: "u1", started: 1, tools: {}, attention: {}, parts: [{ kind: "message", id: "m", revision: 1, text: `${"Lemma. ".repeat(9145)}so finally QED-NEXT` }] }];
+  delete t.omSession; answer = () => sse({ role: "assistant", content: "on it goes" }, { end: "stop" });
+  await turn("go on");
+  const went = JSON.stringify(chats.at(-1).messages); ok(/Prove it\./.test(went) && /QED-NEXT/.test(went) && went.length < 40000, "asked to go on after a very long answer: it has the question and how the answer ended", went.slice(0, 500));
+  // (what fits goes whole: a pasted question of ordinary length, changed to another model; and what doesn't keeps how both begin and end)
+  const lastWent = async (question, reply) => {
+    t.entries = [{ kind: "user", id: "u1", text: question, mode: "sent", time: 1 }, { kind: "turn", turn_id: "t1", state: "completed", outcome: "completed", here: true, answers: "u1", started: 1, tools: {}, attention: {}, parts: [{ kind: "message", id: "m", revision: 1, text: reply }] }];
+    delete t.omSession; answer = () => sse({ role: "assistant", content: "yes" }, { end: "stop" }); await turn("Are you sure?");
+    return JSON.stringify(chats.at(-1).messages.filter((m) => m.role !== "system"));
+  };
+  const readings = Array.from({ length: 400 }, (_, i) => `r${i}=${(i * 37) % 1000}`), pasted = `Here are my readings:\n${readings.join(", ")}\nWhich of them is the largest, and use only the first 200.`;
+  const whole = await lastWent(pasted, "It is r27."); ok(pasted.length > 3500 && readings.every((x) => whole.includes(x)) && /use only the first 200\./.test(whole) && /It is r27\./.test(whole) && !/left out/.test(whole), "another model gets a pasted question whole: every reading and its last sentence", [pasted.length, whole.slice(-300)]);
+  const near = await lastWent(`BEGIN ${"q".repeat(7900)} ASKED-END`, `ANSWER-BEGIN ${"a".repeat(7900)} ANSWER-END`); ok(/BEGIN q/.test(near) && /ASKED-END/.test(near) && /ANSWER-BEGIN/.test(near) && /ANSWER-END/.test(near) && !/left out/.test(near), "a conversation just under the budget: whole", near.length);
+  const past = await lastWent(`BEGIN ${"q".repeat(7900)} ASKED-END`, `ANSWER-BEGIN ${"a".repeat(8100)} ANSWER-END`); ok(past.includes(`BEGIN ${"q".repeat(7900)} ASKED-END`) && !/ANSWER-BEGIN/.test(past) && past.includes(`${"a".repeat(7800)} ANSWER-END`), "just over it: the question whole, the answer without its first words", past.length);
+  const over = await lastWent(`BEGIN ${"q".repeat(20000)} use only the first 200.`, `ANSWER-BEGIN ${"\\alpha\n".repeat(5000)} QED-END`); ok(over.includes(`BEGIN ${"q".repeat(20000)} use only the first 200.`) && /QED-END/.test(over) && !/ANSWER-BEGIN/.test(over) && over.length < 40000, "the last question is never shortened, however long; its answer is", [over.length, over.slice(-300)]);
+  {
+    const talk = (asked, said, n = 4) => { t.entries = Array.from({ length: n }, (_, i) => [{ kind: "user", id: `u${i}`, text: `Q${i}-BEGIN ${"q".repeat(asked)} Q${i}-END`, mode: "sent", time: 1 }, { kind: "turn", turn_id: `t${i}`, state: "completed", outcome: "completed", here: true, answers: `u${i}`, started: 1, tools: {}, attention: {}, parts: [{ kind: "message", id: "m", revision: 1, text: `A${i}-BEGIN ${"a".repeat(said)} A${i}-END` }] }]).flat(); delete t.omSession; };
+    const has = async () => { answer = () => sse({ role: "assistant", content: "yes" }, { end: "stop" }); await turn("Are you sure?"); const w = JSON.stringify(chats.at(-1).messages.filter((m) => m.role !== "system")); return Object.fromEntries(["Q", "A"].map((k) => [k, [0, 1, 2, 3].map((i) => (w.includes(`${k}${i}-BEGIN`) ? "b" : "") + (w.includes(`${k}${i}-END`) ? "e" : "")).join()])); };
+    talk(1000, 2700); const under = await has(); talk(1000, 3200); const some = await has(); talk(3000, 3200); const most = await has();
+    ok(JSON.stringify([under, some, most]) === JSON.stringify([{ Q: "be,be,be,be", A: "be,be,be,be" }, { Q: "be,be,be,be", A: "e,be,be,be" }, { Q: "be,be,be,be", A: "e,e,e,be" }]), "several exchanges: whole while they fit, then the oldest answers are shortened first", [under, some, most]);
+    talk(4200, 3000); const asks = await has(), w = JSON.stringify(chats.at(-1).messages); ok(asks.Q === "be,be,be,be" && asks.A === "e,e,e,be" && /Q0-BEGIN q+\\n\(its middle left out\)\\nq+ Q0-END/.test(w) && w.includes(`Q3-BEGIN ${"q".repeat(4200)} Q3-END`), "…then the older questions; the last one is whole", [asks]);
+  }
+  const alone = await lastWent("Prove it for n = 7.", `${"\\alpha\n".repeat(5000)} QED-END`); ok(/Prove it for n = 7\./.test(alone) && /QED-END/.test(alone), "a short question with a very long answer: whole", alone.slice(0, 300)); t.entries = [];
+  answer = () => sse({ role: "assistant", reasoning: "x".repeat(50000) }, { content: "done" }, { end: "stop" });
+  const long = words(await turn("again"), "thinking_delta");
+  ok(long.length < 40200 && /no more of it is shown/.test(long), "very long thinking is shown up to a bound", long.length);
+  s.close(); fresh();
+}
 
 // ---- a refused request naming "reasoning": asked once more without any reasoning field, then its error stands
 {
@@ -229,6 +390,10 @@ const FAKE = "sk-fake-" + "0a1b2c3d4e5f".repeat(4);
     raw: { id: "qwen/qwen3-8b", name: "Qwen: Qwen3 8B", context_length: 32768, pricing: { prompt: "0.000001", completion: "0.000001" }, supported_parameters: ["tools"], is_open_weight: true, endpoints: ["/api/v1/chat/completions"], architecture: { output_modalities: ["text"] } } };
   const row = stepWords(stepCost(m)), why = bestRows([m])[0]?.why ?? "";
   const said = [...why.matchAll(/≈(\$[\d.]+|<\$[\d.]+|free)/g)].map((x) => x[1]);
+  // (an older version's: how many times it the newer one costs, of the prices shown beside it)
+  const of = (v, i, o, think) => ({ id: `made/thing-${v}`, name: `Made: Thing ${v}`, context: 200000, inPerM: i, outPerM: o, tools: true, open: true, caps: capsOf({ supported_parameters: think ? ["tools", "reasoning"] : ["tools"], ...(think ? { reasoning: { mandatory: true, supported_efforts: ["high"] } } : {}) }), raw: { id: `made/thing-${v}`, name: `Made: Thing ${v}`, created: 1760000000 + Number(v) * 1e6, context_length: 200000, pricing: { prompt: String(i / 1e6), completion: String(o / 1e6) }, supported_parameters: ["tools"], is_open_weight: true, endpoints: ["/api/v1/chat/completions"], architecture: { output_modalities: ["text"] } } });
+  const older = bestRows([of("1", 0.1, 1, true), of("2", 0.4, 4, false)]).flatMap((x) => [x, ...x.more]).find((x) => /× the price/.test(x.why))?.why ?? "";
+  ok(/, 1\.6× the price/.test(older), "the newer one's price beside an older one's: of the figures shown", older);
   ok(row === "$0.011" && said.length > 0 && said.every((x) => x === row), "$1 per million tokens in and out: the row and its tooltip both say $0.011 a step", { row, why });
 }
 
