@@ -1,4 +1,4 @@
-// ci: web-sync.10 order=49 chrome
+// ci: web-sync.14 order=10 chrome
 // My files (web/workspace/my-files.ts, my-files-ws.ts, my-files-bind.ts): this browser's workspace as the local copy of
 // the account's own volume, against the REAL /api/cloud/v1 in Miniflare (test-harness.mjs startCloud, cloud on), from
 // headless Chromiums (cloud-devices.mjs), each its own profile and session, with the Wasm core when it's here
