@@ -400,6 +400,9 @@ esac`);
     if (r.code === 0 && exe !== v1) r = await inst(exe, ["install"]);
     s = await st();
     if (r.code !== 0 || !link || s?.version !== (exe === v1 ? "0.1.1" : "0.1.2")) throw new Error(`the host this part begins with didn't start: ${whyNot(r.out)}\n${r.out}`);
+    // (a version just put on is on trial for a moment: what goes wrong then is put down to it, and the version before runs.
+    //  On a slow machine that isn't over by itself when the part goes on)
+    if (!(await until(() => !readPending(D), 60_000, 50))) throw new Error("the version this part begins with is still on trial after a minute");
     return { link, port: port() };
   };
   // (what each part's commands printed)
@@ -749,7 +752,7 @@ esac`);
     r = await go;
     atExit = () => {};
     s = await until(async () => { const x = await st(); return x && !x.waiting && x; }, 10000, 100);
-    ok(waited && r.code === 1 && /NOT STARTED: the host didn't come up/.test(r.out) && /it runs again/.test(r.out) && !/^NOT STARTED: port/m.test(r.out) && files() === F && s?.port === P2 && s.pid !== p, "its port free again as the new process waits, which then can't start: the options from before are put back, and the host runs", { out: r.out, s, waited });
+    ok(waited && r.code === 1 && /NOT STARTED: the host didn't come up/.test(r.out) && /it runs again/.test(r.out) && !/^NOT STARTED: port/m.test(r.out) && files() === F && s?.port === P2 && s.pid !== p, "its port free again as the new process waits, which then can't start: the options from before are put back, and the host runs", { waited, code: r.code, same: files() === F, port: s?.port, P2, version: s?.version, why: whyNot(r.out), end: r.out.slice(-300) });
     rmSync(odd);
     if (had) renameSync(`${odd}.aside`, odd);
   }
