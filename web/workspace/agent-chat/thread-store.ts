@@ -313,9 +313,9 @@ function legacyArtifacts(t: Thread, had: Thread): Thread["artifacts"] {
 }
 /** A chat as changed since the record this tab last read or wrote (its journal's copy): its own fields; the keys of all
  *  its entries, in order; only the entries that changed or are new (of a turn, only the tool calls that changed, with
- *  `toolsDelta`); its tabs only if they changed. The rest is the record's, put back at load (fromDelta): a chat with a
+ *  `toolsDelta`); its tabs only if they changed, and an open model's transcript too (`asWas`: large, and the record's). The rest is the record's, put back at load (fromDelta): a chat with a
  *  large tool output, a note added just before the page left, fits in localStorage (its whole copy wouldn't). */
-type Delta = Omit<Thread, "entries" | "artifacts"> & { entries: (Entry & { toolsDelta?: true })[]; order: string[]; artifacts?: Thread["artifacts"] };
+type Delta = Omit<Thread, "entries" | "artifacts"> & { entries: (Entry & { toolsDelta?: true })[]; order: string[]; artifacts?: Thread["artifacts"]; asWas?: true };
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 function deltaOf(t: Thread, base: Thread, arts: boolean): Delta {
   const by = new Map(base.entries.map((e) => [entryKey(e), e]));
@@ -331,15 +331,17 @@ function deltaOf(t: Thread, base: Thread, arts: boolean): Delta {
       entries.push({ ...e, tools: tools as Turn["tools"], toolsDelta: true });
     } else entries.push(e);
   }
-  const { entries: _e, artifacts, ...rest } = t;
-  return { ...rest, entries, order: t.entries.map(entryKey), ...(arts ? { artifacts } : {}) };
+  const { entries: _e, artifacts, ...rest } = t, its = rest as { omSession?: unknown }, asWas = its.omSession !== undefined && same(its.omSession, (base as typeof its).omSession);
+  if (asWas) delete its.omSession;
+  return { ...rest, ...(asWas ? { asWas } : {}), entries, order: t.entries.map(entryKey), ...(arts ? { artifacts } : {}) };
 }
 /** A journal's Delta made a whole chat again, from `had` (the record as stored now, which has every entry the delta
  *  left out, as far on or further). Anything else as it is. */
 function fromDelta(d: unknown, had: Thread | undefined): unknown {
   const x = d as Delta | null;
   if (!x || typeof x !== "object" || !Array.isArray(x.entries) || !Array.isArray(x.order)) return d;
-  const { order, ...rest } = x;
+  const { order, asWas, ...rest } = x, was = (had as { omSession?: unknown } | undefined)?.omSession;
+  if (asWas && was !== undefined) (rest as { omSession?: unknown }).omSession = was;
   // (its record gone (site data partly cleared): whole only if it holds every entry, whole, and its tabs; else
   //  nothing, never a partial chat)
   if (!had && !(Array.isArray(x.artifacts) && !x.entries.some((e) => !e || (e as { toolsDelta?: true }).toolsDelta) && order.every((k) => x.entries.some((e) => entryKey(e) === k)))) return null;
@@ -1143,7 +1145,9 @@ export class ChatStore {
       const b = this.base.get(t.id), bt = b ? (JSON.parse(b.json) as Thread) : null, { by: times, pieces } = this.changes(t), of = { born: this.born.get(t.id) ?? now, rev: b?.rev ?? 0, times: keptBy(times, pieces) };
       if (!bt) return { ...of, thread: t };
       const arts = Object.keys(times).some((k) => k.startsWith("a:")) || !same(t.artifacts, bt.artifacts);
-      return { ...of, base: fieldsOf(bt), ...(arts ? { arts: Object.fromEntries((bt.artifacts ?? []).map((a) => [a.id, artOf(a)])) } : {}), delta: true, thread: deltaOf(t, bt, arts) };
+      const thread = deltaOf(t, bt, arts), base = fieldsOf(bt);
+      if (thread.asWas) delete (base as { omSession?: unknown }).omSession;
+      return { ...of, base, ...(arts ? { arts: Object.fromEntries((bt.artifacts ?? []).map((a) => [a.id, artOf(a)])) } : {}), delta: true, thread };
     });
     const j: Journal = { at: now, tab: this.tab, seq: this.seq, items, deleted: gone.map((id) => ({ id, at: Math.max(this.over?.at ?? now, this.born.get(id) ?? 0) })) };
     try { local.setItem(JOURNAL_PREFIX + this.tab, JSON.stringify(j)); this.journaled = true; return true; } catch { return false; }

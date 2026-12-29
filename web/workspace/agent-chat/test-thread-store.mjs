@@ -264,6 +264,27 @@ const storedThread = async (env, id) => { const r = await stored(env, id); retur
 }
 
 {
+  // An open model's transcript, large: in a tab's journal only if that tab changed it; the next page has it either way,
+  // and the one another tab wrote since stays
+  const session = (c) => ({ model: "m", clears: 0, turns: [], messages: [{ role: "user", content: c.repeat(400_000) }] }), of = (t) => t?.omSession?.messages[0].content[0];
+  const left = async (change, meanwhile) => {
+    const env = { backend: memoryBackend(), bus: bus(), local: kv() }, A = await tab(env);
+    A.state.threads.push(thread("S", [user("s1", "one")], { omSession: session("a") }));
+    await A.store.flush();
+    if (meanwhile) { const o = await tab(env, { channel: null }); meanwhile(o.x("S")); await o.store.flush(); }
+    A.x("S").entries.push(user("s2", "two")); change?.(A.x("S")); A.store.save(A.state);
+    const fresh = memoryBackend(); for (const [k, v] of env.backend.recs) fresh.recs.set(k, v);
+    env.backend.update = async () => { throw new Error("page gone"); };
+    A.store.pagehide(); await sleep(10);
+    const size = Math.max(...[...env.local.m].filter(([k]) => k.startsWith(JOURNAL_PREFIX)).map(([, v]) => v.length)), B = await tab({ ...env, backend: fresh });
+    return { size, said: texts(B.x("S")).join(), has: of(B.x("S")) };
+  };
+  const same = await left(), new1 = await left((t) => (t.omSession = session("b"))), other = await left(null, (t) => (t.omSession = session("c"))), none = await left((t) => delete t.omSession);
+  check(same.size < 5000 && same.said === "one,two" && same.has === "a", "an open model's transcript that didn't change: not in the journal, there for the next page", same);
+  check(new1.has === "b" && other.has === "c" && other.size < 5000 && other.said === "one,two" && none.has === undefined, "…changed as the page left: the new one; changed by another tab: that one; let go: gone", { new1, other, none });
+}
+
+{
   // A host chat's tab offline (it heard nothing) writes its old copy late, after the other wrote many times
   const env = { backend: memoryBackend(), bus: bus(), local: kv() };
   const A = await tab(env);
