@@ -1116,9 +1116,9 @@ export class Reactive {
     return out;
   }
 
-  /** The stale cells, in run order, and their predicted time. */
-  staleSummary(): { cells: string[]; ms: number; untimed: number } {
-    const cells = this.graph.order(this.stale);
+  /** The stale cells (those `counts` says yes to), in run order, and their predicted time. */
+  staleSummary(counts?: (id: string) => boolean): { cells: string[]; ms: number; untimed: number } {
+    const cells = this.graph.order(this.stale).filter((id) => !counts || counts(id));
     // (`untimed`: cells never timed, not counted in ms)
     return { cells, ms: cells.reduce((s, id) => s + (this.times.get(id) ?? 0), 0), untimed: cells.filter((id) => !this.times.has(id)).length };
   }

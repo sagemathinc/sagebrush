@@ -1086,6 +1086,15 @@ export function createNotebook(root, opts = {}) {
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
+  /** Whether there's nothing of the cell's to be out of date: no output, and it never ran, or is empty. (A reactive
+   *  notebook's prompt is the cell's place, not a run's number.) */
+  const nothingYet = (cell) => !cell.out.childNodes.length && (!cell.ta.value.trim() || !cell.ranHere && cell.ms == null && !kernel?.ran?.has(cell.id) && (reactive() || !/\d/.test(cell.n.textContent)));
+  /** The stale cells, as Run stale counts and runs them (null: no scheduler). */
+  const staleNow = () => {
+    if (!kernel?.reactive) return null;
+    const by = new Map(cells().map((c) => [c.id, c]));
+    return kernel.reactive.staleSummary((id) => { const c = by.get(id); return !!c && !nothingYet(c); });
+  };
   const freshen = (cell) => { cell.excluded = false; cell.el.classList.remove("stale"); cell.time.title = ""; };
   function clearTiming(cell) {
     cell.stoppedAfter = cell.stoppedTitle = cell.ms = null;
@@ -2899,12 +2908,19 @@ export function createNotebook(root, opts = {}) {
       if (over && over.at === cell.out.firstChild) { cell.out.textContent = ""; loadOutputs(cell.out, over.outputs); }
       const ms = kernel?.reactive?.times.get(cell.id);
       const why = { module: st.note?.trim() || "an imported module changed", budget: `not rerun automatically${ms ? ` (it takes about ${secs(ms)})` : ""}`, manual: "a manual cell: run it yourself", ancestor: "a cell it depends on is stale", raised: "a cell above it raised an error, so it wasn't run after it", interrupted: "interrupted", loaded: "not computed in this session", restart: "the interpreter restarted", approval: st.note?.trim() || "not run on the remote kernel: run it to approve it", changed: st.note ?? "it, or a cell it depends on, changed since it last ran" }[st.why] ?? "";
-      cls.add("stale");
+      const nothing = nothingYet(cell);
+      cls.toggle("stale", !nothing);
       cell.staleWhy = st.why;
       // (with how long it took last time, if known)
       const est = ms != null && ms > 0 && st.why !== "budget" ? ` (~${secs(ms)})` : "";
       cell.time.textContent = st.why === "changed" && st.note ? why : "stale" + (st.why === "budget" || st.why === "manual" || (st.why === "module" && st.note) ? ": " + why : "") + est;
       cell.time.title = `Stale: ${why}. Run the cell to update it.`;
+      // (never stale before it has run: only why a Run left it out)
+      if (nothing) {
+        const left = cell.ta.value.trim() && ["manual", "module", "raised", "interrupted", "approval"].includes(st.why);
+        if (!(st.why === "changed" && st.note)) cell.time.textContent = left ? "not run" : "";
+        cell.time.title = cell.time.textContent ? `Not run: ${why}` : "";
+      }
       // (the cell the restart stopped says so, not merely stale)
       if (cell.stoppedAfter != null) {
         cell.time.textContent = stoppedText(cell.stoppedAfter);
@@ -3027,7 +3043,7 @@ export function createNotebook(root, opts = {}) {
     cell.el.classList.toggle("manual", on);
     cell.runb.title = on ? "A manual cell: it runs only when you run it (Shift+Enter)" : cell.type === "code" ? "Run (Shift+Enter)" : cell.runb.title;
     // (the mark gone: a cell stale for it says so no longer)
-    if (!on && cell.type === "code" && cell.staleWhy === "manual" && cell.el.classList.contains("stale")) showStatus(cell, { state: "stale", why: "changed" });
+    if (!on && cell.type === "code" && cell.staleWhy === "manual" && (cell.el.classList.contains("stale") || cell.time.textContent === "not run")) showStatus(cell, { state: "stale", why: "changed" });
   }
   // A cell whose code differs from what last ran ("edited": its output and
   // what other cells see are the old code's)
@@ -5870,6 +5886,7 @@ export function createNotebook(root, opts = {}) {
     setMode, setType, setInput, renderMd, select, edit, figures, setFigures,
     /** X1: load the language's environment now, for the user's choice of it (index.html's menu). */
     warm,
+    staleNow,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
     load, snapshot, storeSnapshot, applyRemote, replace, takeBack, adopt, flush, saved,

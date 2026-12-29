@@ -247,6 +247,38 @@ try {
   const fz = await ev("sagebrush.notebook.cells()[0].out.querySelector('.definer button')?.textContent ?? null");
   ok(JSON.stringify(rb?.ran) === "[0]" && /NameError: name 'z' is not defined/.test(await out(0)) && fz === "Run the cell that defines z", `a name defined only below: not run first; the NameError offers its cell (${JSON.stringify([rb, fz])})`);
 
+  // stale is a result that may be out of date: a cell that never ran, or an empty one, has none
+  {
+    const say = (i) => ev(`(() => { const c = sagebrush.notebook.cells()[${i}]; return [c.el.classList.contains("stale"), c.time.textContent]; })()`);
+    const bar = () => sleep(300).then(() => ev(`(() => { const b = document.querySelector("#runstale"); return b.hidden ? null : b.textContent.replace(/ \\(.*/, ""); })()`));
+    await fresh("python", ["a = 1", "print(a)", "", "print(a + 5)"]);
+    const s0 = await Promise.all([0, 1, 2, 3].map(say)), b0 = await bar();
+    ok(s0.every(([s, t]) => !s && t === "") && b0 === null, `cells typed and never run, and an empty one: none is stale, and there's no Run stale (${JSON.stringify([s0, b0])})`);
+    await run(0); await run(1); await until("sagebrush.notebook.cells()[1].out.textContent.trim() === '1'");
+    await ev("(sagebrush.notebook.setBudget?.(0), 1)");
+    await set(["a = 2"]); await run(0); await sleep(400);
+    const s1 = await Promise.all([0, 1, 2, 3].map(say)), b1 = await bar();
+    ok(!s1[0][0] && s1[1][0] && !s1[2][0] && !s1[3][0] && b1 === "Run 1 stale", `one that ran, and what it read changed: stale, and the only one counted (${JSON.stringify([s1, b1])})`);
+    await ev("(document.querySelector('#runstale').click(), 1)"); await until("sagebrush.notebook.cells()[1].out.textContent.trim() === '2'"); await sleep(300);
+    const b2 = await bar();
+    ok((await out(3)) === "" && b2 === null, `Run stale runs that one alone (${JSON.stringify([await out(3), b2])})`);
+    await ev("(sagebrush.notebook.restart(), 1)"); await sleep(600); await until("sagebrush.kernel?.ready"); await sleep(400);
+    const s3 = await Promise.all([0, 1, 2, 3].map(say)), b3 = await bar();
+    ok(s3[0][0] && s3[1][0] && !s3[2][0] && !s3[3][0] && b3 === "Run 2 stale", `the interpreter started again: those that ran are stale, with no output (a = 2) too (${JSON.stringify([s3, b3])})`);
+    // (a saved notebook opened: each cell shows its place, [1], [2], which is no run's number)
+    await fresh("python", ["a = 1", "print(a)"]);
+    await ev("(sagebrush.notebook.load(sagebrush.notebook.snapshot()), 1)"); await sleep(500);
+    const s4 = await Promise.all([0, 1].map(say)), b4 = await bar();
+    ok(s4.every(([s, t]) => !s && t === "") && b4 === null, `a saved notebook opened whose cells never ran: none is stale (${JSON.stringify([s4, b4])})`);
+    // (a wave, all of whose cells are prepared at once, stopped in its first: the others never began)
+    await fresh("python", ["a = 1", "b = 2", "c = 3"]);
+    await ev(`(() => { const k = sagebrush.kernel; k.reactive = null; k.executeWave = async ({ entries }) => { window.__wave = entries.length; return { kept: true, decisions: entries.map((e, i) => { if (!i) { e.sink.start(); e.sink.done(1, { error: false }); return { kind: "run" }; } e.sink?.skipped({ notRun: "skip" }); return { kind: "stale", why: "interrupted" }; }) }; }; return 1; })()`);
+    await ev("Promise.resolve(sagebrush.notebook.runAll()).then(() => 1)"); await sleep(400);
+    const w = await ev("window.__wave"), s5 = await Promise.all([0, 1, 2].map(say)), b5 = await bar();
+    ok(w === 3 && s5.every(([s]) => !s) && b5 === null, `a Run all stopped in its first cell: those that never began aren't stale (${JSON.stringify([w, s5, b5])})`);
+    await ev("(delete sagebrush.kernel.executeWave, sagebrush.kernel.reactive = null, 1)");
+  }
+
   // a name several cells define, as a run from the top reads it: each use, its nearest definition above. A helper
   // pasted twice with IPython's magic lines (the same code, then different), the data defined again between uses
   const H = "%reload_ext autoreload\n%autoreload 2\nimport math\ndef helper(p, e):\n    return len(p) * 10 + len(e)";

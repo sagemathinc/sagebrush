@@ -4,6 +4,10 @@
    "owner": "phase-2",
    "role": "host"
   },
+  "web/notebook/notebook.js :: nothingYet :: const nothingYet = (cell) => !cell.out.childNodes.length && (!cell.ta.value.trim() || !cell.ranHere && cell.ms == null && !kernel?.ran?.has(cell.id) && (reactive() || !/\\d/.test(cell.n.textContent))); #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
   "web/notebook/notebook.js :: offerDefiner :: if (opts.readOnly || cell.out.querySelector(\".definer\")) return; #0": {
    "owner": "phase-2",
    "role": "host"
