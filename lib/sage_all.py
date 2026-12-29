@@ -2952,7 +2952,7 @@ def _QQ_exact(x, d=None):
 
 
 from _sage_lang import (RealNumber, ellipsis_range, ellipsis_iter, symbolic_expression,
-                        SymbolicFunction, _install_int_methods, _CallableInt, ints_apart as _ints_apart)
+                        SymbolicFunction, _install_int_methods, _CallableInt, _ints_apart)
 
 
 from _sage_lang import _RealField, _RealBig

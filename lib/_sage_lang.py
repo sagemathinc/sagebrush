@@ -1126,7 +1126,7 @@ def _literal_identity(x, o, unit):
     if isinstance(sage_all.Integer, type):
         if isinstance(o, sage_all.Integer):
             return None
-        if ints_apart():
+        if _ints_apart():
             return x
     if hasattr(x, "_ambiguous_copy"):
         return x._ambiguous_copy()
@@ -2423,7 +2423,7 @@ def _install_int_methods(sa):
 _extended = False  # (whether ints have them)
 
 
-def ints_apart():
+def _ints_apart():
     """Whether a plain int is Python's and Sage's Integer another type: under CPython, and in a Python program that imports
     sage until a Sage cell has run, where a whole number typed in is an int."""
     import sage_all
