@@ -144,6 +144,11 @@ export function nativeHost(g: any = globalThis): boolean {
   const p = g.process;
   return !!p?.versions?.node && typeof p.getBuiltinModule === "function" && !p.versions.bun && !p.versions.deno;
 }
+/** Stops this thread for ms milliseconds, a second at most, and gives the time it goes on. */
+export function pause(ms: number): number {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(1000, ms));
+  return performance.now();
+}
 export function heapLimit(): number {
   return (cached ||= readHeapLimit());
 }

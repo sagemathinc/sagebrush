@@ -65,6 +65,9 @@ export type OwnTerminal = {
   shown?(on: boolean): void;
   /** the button beside its words was pressed */
   again?(): void;
+  /** the least height it needs now, at the width it has (0: any): the panel is at least that high while it's shown, and
+   *  the size that is kept stays the person's */
+  least?(): number;
 };
 export type OwnTab = {
   /** `asked`: by the person. One that comes by itself takes neither the keyboard from where they are typing, nor the
@@ -73,6 +76,8 @@ export type OwnTab = {
   /** gone from sight: back to the tab it took the place of, or the panel hidden */
   hide(): void;
   readonly shown: boolean;
+  /** its least height is another now */
+  placed(): void;
   /** what the panel says beside its tabs, and a button there */
   say(words: string, again?: string | null): void;
   /** taken out of the panel for good, and its element with it */
@@ -586,7 +591,10 @@ function makeDock() {
   const place = (b?: Box, save = false) => {
     if (!b) { try { const k = JSON.parse(get(PLACE) ?? "null"); if (k && [k.x, k.y, k.w, k.h].every(Number.isFinite)) b = k as Box; } catch {} }
     b ??= first();
-    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth)), h = Math.max(Math.min(MIN_H, innerHeight), Math.min(b.h, innerHeight));
+    const w = Math.max(Math.min(MIN_W, innerWidth), Math.min(b.w, innerWidth));
+    root.style.width = `${w}px`;
+    const its = !root.hidden && shown instanceof Own ? shown.o.least?.() ?? 0 : 0, least = its && its + root.offsetHeight - stage.offsetHeight;
+    const h = Math.max(Math.min(Math.max(MIN_H, least), innerHeight), Math.min(b.h, innerHeight));
     const x = Math.max(0, Math.min(b.x, innerWidth - w)), y = Math.max(0, Math.min(b.y, innerHeight - h));
     Object.assign(root.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
     if (save) set(PLACE, JSON.stringify({ x, y, w, h }));
@@ -636,7 +644,7 @@ function makeDock() {
     { const u = its && !its.over && !root.hidden ? { host: its.record.id, up: its.key, ...(root.classList.contains("full") ? { full: true } : {}) } : null; if (u || !wanted) keepUp(u); }
     again.hidden = !held && !shown?.again; again.textContent = held ? "Type again" : shown?.again ?? "";
   };
-  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
+  const show = (s: Session | Own, focus = true) => { shown = s; if (s instanceof Own) s.listed = true; draw(); if (!root.hidden) place(); s.tab.scrollIntoView({ block: "nearest", inline: "nearest" }); s.fit(); if (focus) s.term?.focus(); };
   const hideIt = () => {
     wanted = undefined;
     root.hidden = true; root.classList.remove("full"); dress(); hidden++;
@@ -749,6 +757,7 @@ function makeDock() {
         },
         hide() { s.tab.classList.remove("asks"); if (root.hidden || shown !== s) return; const b = before; before = null; if (b && sessions.includes(b)) show(b, false); else hideIt(); },
         get shown() { return !root.hidden && shown === s; },
+        placed() { if (!root.hidden && shown === s) place(); },
         say(words, again = null) { if (s.words === words && s.again === again) return; s.words = words; s.again = again; draw(); },
         gone() { if (!sessions.includes(s)) return; off.abort(); remove(s); root.classList.toggle("keeps", sessions.some((x) => x instanceof Own)); },
       };
