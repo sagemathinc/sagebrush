@@ -270,6 +270,43 @@ try {
     await ev("(sagebrush.notebook.load(sagebrush.notebook.snapshot()), 1)"); await sleep(500);
     const s4 = await Promise.all([0, 1].map(say)), b4 = await bar();
     ok(s4.every(([s, t]) => !s && t === "") && b4 === null, `a saved notebook opened whose cells never ran: none is stale (${JSON.stringify([s4, b4])})`);
+    const again = async () => { await ev("(sagebrush.notebook.restart(), 1)"); await sleep(600); await until("sagebrush.kernel?.ready"); await sleep(400); };
+    const press = async () => { await ev("(document.querySelector('#runstale').click(), 1)"); await sleep(900); };
+    // (an earlier cell erased, or written anew: its text by now is what counts)
+    await fresh("python", ["a = 1", "print(a)"]); await run(0); await run(1); await again();
+    await set([""]);
+    const e1 = [await say(0), await bar()]; await press();
+    ok(!e1[0][0] && e1[0][1] === "" && e1[1] === "Run 1 stale" && /NameError: name 'a'/.test(await out(1)), `a stale cell erased: not stale, not counted, and its old text isn't run (${JSON.stringify([e1, await out(1)])})`);
+    await fresh("python", ["a = 1", "print(a)"]); await run(0); await run(1); await again();
+    await set([""]); await set(["a = 7"]);
+    const e2 = [await say(0), await bar()]; await press();
+    ok(e2[0][0] && e2[1] === "Run 2 stale" && (await out(1)) === "7", `erased and written in again: stale again, and run by its new text (${JSON.stringify([e2, await out(1)])})`);
+    await fresh("python", ["a = 1"]); await run(0); await set([""]); await again();
+    const e3 = [await say(0), await bar()];
+    ok(!e3[0][0] && e3[1] === null, `erased, then the interpreter started again: nothing is stale (${JSON.stringify(e3)})`);
+    // (a saved notebook: a cell that never ran, and one with a result that needs it)
+    await fresh("python", ["a = 1", "print(a)"]);
+    await ev("(() => { const s = sagebrush.notebook.snapshot(); s.cells[1].outputs = [{ output_type: 'stream', name: 'stdout', text: '9\\n' }]; sagebrush.kernel.reactive = null; sagebrush.notebook.load(s); return 1; })()"); await sleep(800);
+    const n1 = await bar(); await set(["a = 2"]); await press();
+    const n2 = [await say(0), await say(1), await out(1)];
+    ok(n1 === "Run 1 stale" && !n2[0][0] && n2[1][0] && n2[1][1] === "not run: cell 1, which it needs, never ran" && n2[2] === "9", `a result that needs a cell that never ran: neither runs, and it's said (${JSON.stringify([n1, n2])})`);
+    // (one not run since what it needs failed: that is said in its place, and is no result)
+    await fresh("python", ["a = 1/0", "print(a)"]);
+    await ev("Promise.resolve(sagebrush.notebook.runAll()).then(() => 1)"); await sleep(400);
+    const d0 = await out(1); await again();
+    const d1 = [await say(0), await say(1), await bar()];
+    ok(/^Not run: /.test(d0) && d1[0][0] && !d1[1][0] && d1[2] === "Run 1 stale", `not run after an error above it: only the cell that failed is stale later (${JSON.stringify([d0, d1])})`);
+    // (Auto off: those a Run left out say so)
+    await fresh("python", ["a = 1", "b = a + 1", "print(b)"]);
+    await ev("(sagebrush.notebook.setBudget?.(0), sagebrush.kernel.reactive = null, sagebrush.notebook.load(sagebrush.notebook.snapshot()), 1)"); await sleep(500); await run(0); await sleep(300);
+    const l1 = [await say(1), await say(2)];
+    ok(l1.every(([st, t]) => !st && t === "not run"), `Auto off, cells below one that ran: "not run" (${JSON.stringify(l1)})`);
+    // (no longer reactive: no Run stale)
+    await fresh("python", ["a = 1"]); await run(0); await again();
+    const c1 = await ev("(sagebrush.notebook.setReactive(false), [sagebrush.notebook.staleNow(), document.querySelector('#runstale').click()][0])"); await sleep(400);
+    const c2 = [await bar(), await ev("!!sagebrush.notebook.cells()[0].el.querySelector('.time')?.textContent.match(/ms|s$/)")];
+    ok(c1 === null && !c2[1], `made not reactive: there's nothing for Run stale (${JSON.stringify([c1, c2])})`);
+    await ev("(sagebrush.notebook.setReactive(true), 1)");
     // (a wave, all of whose cells are prepared at once, stopped in its first: the others never began)
     await fresh("python", ["a = 1", "b = 2", "c = 3"]);
     await ev(`(() => { const k = sagebrush.kernel; k.reactive = null; k.executeWave = async ({ entries }) => { window.__wave = entries.length; return { kept: true, decisions: entries.map((e, i) => { if (!i) { e.sink.start(); e.sink.done(1, { error: false }); return { kind: "run" }; } e.sink?.skipped({ notRun: "skip" }); return { kind: "stale", why: "interrupted" }; }) }; }; return 1; })()`);

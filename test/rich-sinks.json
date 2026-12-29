@@ -4,7 +4,11 @@
    "owner": "phase-2",
    "role": "host"
   },
-  "web/notebook/notebook.js :: nothingYet :: const nothingYet = (cell) => !cell.out.childNodes.length && (!cell.ta.value.trim() || !cell.ranHere && cell.ms == null && !kernel?.ran?.has(cell.id) && (reactive() || !/\\d/.test(cell.n.textContent))); #0": {
+  "web/notebook/notebook.js :: nothingYet :: const nothingYet = (cell) => !cell.ta.value.trim() || (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && cell.saidNotRun === cell.out.firstChild) #0": {
+   "owner": "phase-2",
+   "role": "host"
+  },
+  "web/notebook/notebook.js :: drawnOver :: cell.saidNotRun = cell.out.firstChild; #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -61,10 +65,6 @@
    "role": "host"
   },
   "web/notebook/notebook.js :: markEdited :: cell.el.classList.toggle(\"edited\", cell.type === \"code\" && !!cell.out.firstChild && cell.ranText != null && cell.ta.value != cell.ranText); #0": {
-   "owner": "phase-2",
-   "role": "host"
-  },
-  "web/notebook/notebook.js :: markStale :: if (cell.type !== \"code\" || (!cell.out.childNodes.length && !ran)) return; #0": {
    "owner": "phase-2",
    "role": "host"
   },

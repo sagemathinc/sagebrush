@@ -1073,8 +1073,7 @@ export function createNotebook(root, opts = {}) {
   const stoppedText = (ms) => `stopped after ${secs(ms)}; the interpreter restarted`;
   const STOPPED_TITLE = "It did not stop when interrupted, so the interpreter was restarted: run the cells you need again";
   function markStale(cell) {
-    const ran = reactive() ? cell.ms != null : /\d/.test(cell.n.textContent);
-    if (cell.type !== "code" || (!cell.out.childNodes.length && !ran)) return;
+    if (cell.type !== "code" || nothingYet(cell)) return;
     cell.el.classList.add("stale");
     // (the cell the restart stopped keeps saying so, UI-D1D-1)
     if (cell.stoppedAfter != null) {
@@ -1086,15 +1085,24 @@ export function createNotebook(root, opts = {}) {
     cell.time.textContent = "stale";
     cell.time.title = "Not computed by the current interpreter: run the cell to update it";
   }
-  /** Whether there's nothing of the cell's to be out of date: no output, and it never ran, or is empty. (A reactive
-   *  notebook's prompt is the cell's place, not a run's number.) */
-  const nothingYet = (cell) => !cell.out.childNodes.length && (!cell.ta.value.trim() || !cell.ranHere && cell.ms == null && !kernel?.ran?.has(cell.id) && (reactive() || !/\d/.test(cell.n.textContent)));
-  /** The stale cells, as Run stale counts and runs them (null: no scheduler). */
+  /** Whether there's nothing of the cell's to be out of date: it's empty, or it never ran and has no output (that it wasn't
+   *  run, said in its place, is none). (A reactive notebook's prompt is the cell's place, not a run's number.) */
+  const nothingYet = (cell) => !cell.ta.value.trim() || (!cell.out.childNodes.length || cell.out.childNodes.length === 1 && cell.saidNotRun === cell.out.firstChild)
+    && !cell.ranHere && cell.ms == null && !kernel?.ran?.has(cell.id) && (reactive() || !/\d/.test(cell.n.textContent));
+  /** The stale cells, as Run stale counts and runs them (null: not a reactive notebook). */
   const staleNow = () => {
-    if (!kernel?.reactive) return null;
+    if (!reactive() || !kernel.reactive) return null;
     const by = new Map(cells().map((c) => [c.id, c]));
     return kernel.reactive.staleSummary((id) => { const c = by.get(id); return !!c && !nothingYet(c); });
   };
+  /** Run stale: those counted, each cell by its text now. One that never ran isn't run, nor what needs it, which says so. */
+  function runStale(o = {}) {
+    const s = staleNow();
+    if (!s?.cells.length) return Promise.resolve(null);
+    const r = kernel.reactive, counted = new Set(s.cells), all = r.staleSummary().cells;
+    const typed = cells().filter((c) => c.type === "code" && c.ta.value.trim() && r.submitted(c.id) === undefined && nothingYet(c)).map((c) => c.id);
+    return api.runCells(all, { budget: Infinity, ...o, pending: typed, leave: [...all.filter((id) => !counted.has(id)), ...typed] });
+  }
   const freshen = (cell) => { cell.excluded = false; cell.el.classList.remove("stale"); cell.time.title = ""; };
   function clearTiming(cell) {
     cell.stoppedAfter = cell.stoppedTitle = cell.ms = null;
@@ -2917,7 +2925,7 @@ export function createNotebook(root, opts = {}) {
       cell.time.title = `Stale: ${why}. Run the cell to update it.`;
       // (never stale before it has run: only why a Run left it out)
       if (nothing) {
-        const left = cell.ta.value.trim() && ["manual", "module", "raised", "interrupted", "approval"].includes(st.why);
+        const left = cell.ta.value.trim() && ["manual", "module", "raised", "interrupted", "approval", "budget", "ancestor"].includes(st.why);
         if (!(st.why === "changed" && st.note)) cell.time.textContent = left ? "not run" : "";
         cell.time.title = cell.time.textContent ? `Not run: ${why}` : "";
       }
@@ -2956,6 +2964,7 @@ export function createNotebook(root, opts = {}) {
       cls.add("cancelled");
       const what = { exception: "raised an error", error: "has an error", interrupted: "was interrupted" }[st.why];
       diagnostic(cell, () => `Not run: ${label(st.by)}, which this cell depends on, ${what}.`);
+      cell.saidNotRun = cell.out.firstChild;
       drawnOver();
     } else if (st.state === "error") {
       // (its output is now this error)
@@ -3059,6 +3068,13 @@ export function createNotebook(root, opts = {}) {
     // (or never ran, with code)
     cell.el.classList.toggle("edited", reactive() && cell.type === "code" && (sub !== undefined ? sub !== cell.ta.value : cell.ta.value.trim() !== ""));
     if (cell.problem) sayProblem(cell);
+    // (all of a stale cell erased: nothing of it is stale; and written in again)
+    if (!r?.stale.has(cell.id)) cell.erased = false;
+    else if (cell.erased ? cell.ta.value.trim() : cell.el.classList.contains("stale") && !cell.ta.value.trim()) {
+      cell.erased = !cell.erased;
+      showStatus(cell, { state: "stale", why: cell.staleWhy ?? "changed" });
+      emit("status", cell.id, { state: "stale" });
+    }
   }
   // The page changed outside the scheduler (cells moved, deleted elsewhere, a document loaded).
   // (`hold`: by nobody here, where that may run nothing (opts.holdRemote: its code has a host's files): what it
@@ -5886,7 +5902,7 @@ export function createNotebook(root, opts = {}) {
     setMode, setType, setInput, renderMd, select, edit, figures, setFigures,
     /** X1: load the language's environment now, for the user's choice of it (index.html's menu). */
     warm,
-    staleNow,
+    staleNow, runStale,
     /** Measure every editor again now (after the notebook was hidden). */
     resize() { cellsEl.querySelectorAll(".ed textarea").forEach(autosize); },
     load, snapshot, storeSnapshot, applyRemote, replace, takeBack, adopt, flush, saved,

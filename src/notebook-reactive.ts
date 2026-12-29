@@ -537,8 +537,10 @@ export class Reactive {
    * action: then their stale ancestors, and their descendants within the
    * budget.  `budget` overrides the notebook's for this action (an agent
    * wanting everything up to date: Infinity).
+   * `leave`: of these and of `pending`, the ones submitted as they are now
+   * and not run (they never ran): what needs one isn't run either, and says so.
    */
-  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; seen?: Seen; stale?: boolean; goesOn?: GoesOn; first?: (ids: string[]) => void } = {}): Promise<RunReport> {
+  run(ids: string[], opts: { remove?: string[]; budget?: number; all?: boolean; consent?: unknown; pending?: string[]; seen?: Seen; stale?: boolean; leave?: string[]; goesOn?: GoesOn; first?: (ids: string[]) => void } = {}): Promise<RunReport> {
     // Collect the output of a run already on the host against the notebook that opened.
     // A file update queued behind it can even introduce a cycle in the new notebook.
     const back = opts.goesOn ? { ids: new Set(ids), opened: this.host.cells().map((c) => ({ ...c })), ...opts.goesOn } : null;
@@ -548,7 +550,7 @@ export class Reactive {
       this.goesOn = back;
       this.first = opts.first ? { asked: ids, tell: opts.first } : null;
       try {
-        return await this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], { seen, refresh: !!opts.stale });
+        return await this.mutateAndRun(ids, opts.remove ?? [], opts.budget ?? this.budget, !!opts.all, opts.consent, opts.pending ?? [], { seen, refresh: !!opts.stale, leave: opts.leave });
       } finally {
         this.goesOn = this.first = null;
       }
@@ -612,10 +614,16 @@ export class Reactive {
   // (…and those that may show a value, by the text pressed or the one there now: a `_` below one isn't known)
   private mayShow = new Set<string>();
   private leaving: object = {};
+  // (of the cells left as they never ran, one that `id` needs)
+  private needsNever(id: string): string | undefined {
+    return [...this.never].find((p) => this.graph.closure([p]).has(id));
+  }
   // A cell the action leaves alone (`written`: its own text is another; else that of one it needs), and why, said of it.
   private leaveAlone(id: string, written: boolean, now: string | undefined): string {
     const here = written ? this.typed.has(id) : !this.inFile.has(id);
-    const note = `not run: ${written ? "" : "a cell it needs "}changed ${here ? "" : "in the file "}after you pressed Run`;
+    const never = written || this.inFile.has(id) ? undefined : this.needsNever(id);
+    const note = never !== undefined ? `not run: cell ${this.host.cells().findIndex((c) => c.id === never) + 1}, which it needs, never ran`
+      : `not run: ${written ? "" : "a cell it needs "}changed ${here ? "" : "in the file "}after you pressed Run`;
     this.leave.set(id, note);
     // (its Run was asked for with a text it isn't registered with: a Run that needs it later runs that text first, not
     // the older one; with the text it has run, its value is still good)
@@ -1139,6 +1147,7 @@ export class Reactive {
       this.action++;
       this.halted = false;
       this.leave = new Map();
+      this.never = new Set();
       this.theirs = new Set();
       this.typed = new Set();
       this.orphans = new Set();
@@ -1347,7 +1356,7 @@ export class Reactive {
   }
 
   // (refresh: Run stale's action, the person's "run everything stale")
-  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], { hold = false, seen, refresh = false }: { hold?: boolean; seen?: Seen; refresh?: boolean } = {}): Promise<RunReport> {
+  private async mutateAndRun(ids: string[], remove: string[], budget: number, all: boolean, consent?: unknown, pending: string[] = [], { hold = false, seen, refresh = false, leave = [] }: { hold?: boolean; seen?: Seen; refresh?: boolean; leave?: string[] } = {}): Promise<RunReport> {
     if (this.actionSession !== this.session) return this.report([], [], [], []);
     // (a person's consent: checked first, before anything is registered; the host keeps its state)
     this.consent = consent;
@@ -1519,6 +1528,11 @@ export class Reactive {
       const a = this.registered.get(id)?.analysis;
       for (const n of [...(a?.mutations ?? []), ...(a?.deleted ?? []), ...(a?.unbinds ?? [])]) oldMutations.add(n);
     }
+    for (const id of leave) if (inGraph.has(id) && !errors.has(id) && !this.leave.has(id)) {
+      this.never.add(id);
+      this.leave.set(id, "");
+      if (!this.stale.has(id)) this.markStale(id, "changed");
+    }
     const roots = new Set(ids.filter((id) => !errors.has(id)));
     const auto = new Set<string>([...oldChildren, ...noLongerErrors, ...rescoped]);
     for (const id of transitioned) for (const c of this.graph.children(id)) if (!errors.has(c)) auto.add(c);
@@ -1575,7 +1589,10 @@ export class Reactive {
         else if (this.stale.has(id)) this.markStale(id, byHand.get(id)!, this.leave.get(id));
       }
       const plan = this.refreshPlan(want, cells);
-      for (const [id, w] of plan.why) this.markStale(id, "module", w);
+      for (const [id, w] of plan.why) {
+        if (this.needsNever(id) === undefined) this.markStale(id, "module", w);
+        else this.markStale(id, "changed", this.leaveAlone(id, false, this.registered.get(id)?.source));
+      }
       this.planned = plan.why;
       required.clear();
       for (const id of plan.run) required.add(id);
@@ -1626,6 +1643,8 @@ export class Reactive {
 
   // (the cells this action leaves alone (unseen), with what is said of each: no round of it runs one)
   private leave = new Map<string, string>();
+  // (…of these, the ones that never ran: run's `leave`)
+  private never = new Set<string>();
   private withLeft(report: RunReport): RunReport {
     const notRun = [...this.leave.keys()];
     return notRun.length ? { ...report, stale: [...new Set([...report.stale, ...notRun.filter((id) => this.stale.has(id))])], notRun } : report;
