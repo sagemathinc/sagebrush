@@ -263,7 +263,8 @@ try {
   await openMenu(); await item("Add another model…"); await pickIt("tiny/deep-d");
   await settled(() => H.models.get(meta(deep).model)?.model === "tiny/deep-d"); const r8 = await turn(deep, "And one more");
   ok("ML-add-keeps", r8[0]?.model === "tiny/deep-d" && r8[0].reasoning?.effort === "low" && await lineIs("/Deep D.* low$/"), "a model added from the menu that has the level chosen keeps it, though its host hears of that later", [meta(deep), r8[0]?.model, r8[0]?.reasoning, await line()]);
-  await openMenu(); await item("Model settings…"); await button("Add another…"); await pickIt("tiny/deep-e");
+  // (pressed once the key's facts are there: they come in above the button, which moves)
+  await openMenu(); await item("Model settings…"); await until(`/asked just now/.test(document.querySelector("${D}")?.innerText ?? "")`, 10000); await button("Add another…"); await pickIt("tiny/deep-e");
   await until(`!!document.querySelector('${D} [data-k="Thinking"]')`, 15000); const kept9 = await row("Thinking"); await button("Save"); await closed();
   await settled(() => H.models.get(meta(deep).model)?.model === "tiny/deep-e"); const r9 = await turn(deep, "And the last"); slowList = 0;
   ok("ML-add-keeps-window", kept9?.value === "low" && r9[0]?.model === "tiny/deep-e" && r9[0].reasoning?.effort === "low", "…and one added from the settings window", [kept9, meta(deep), r9[0]?.reasoning]);
