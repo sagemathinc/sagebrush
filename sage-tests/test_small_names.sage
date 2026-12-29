@@ -24,7 +24,7 @@ for M in matrix(QQ, 2, 3, range(6)), matrix(GF(7), 2, 3, range(6)):
             M.delete_columns(bad)
         except IndexError as e:
             print(e)
-print(matrix(ZZ, [[2, 3]]).apply_map(lambda z: ~z), vector([2, 3]).apply_map(lambda z: ~z), matrix(ZZ, [[2, 4]]).apply_map(lambda z: z.is_prime()))
+print(matrix(ZZ, [[2, 3]]).apply_map(lambda z: 1/z), vector([2, 3]).apply_map(lambda z: 1/z), matrix(ZZ, [[2, 4]]).apply_map(lambda z: z.is_prime()))
 print([X.apply_map(lambda z: z, QQ).base_ring() for X in (matrix(ZZ, 0, 2), matrix(GF(5), 2, 0), vector(ZZ, []), vector(GF(5), []))])
 for R, S in (ZZ, QQ), (GF(7), ZZ), (RR, CC), (ZZ, ZZ['x']):
     print([vector(R, v).pairwise_product(vector(S, v)).base_ring() for v in ([], [1])])
@@ -34,8 +34,8 @@ for v in [], [1]:
     except TypeError as e:
         print(e)
 s = QuadraticField(5, 's').gen(); c = continued_fraction(s)
-print(~c.period()[0], ~c.preperiod()[0], parent(c.period_length()), ~product([]), parent(product(iter([]))), product([2, 3], z=7))
-k = var('k'); print(product(k, k, 1, 3, algorithm='maxima'), ~product(k, k, 1, 3))
+print(1/c.period()[0], 1/c.preperiod()[0], parent(c.period_length()), 1/product([]), parent(product(iter([]))), product([2, 3], z=7))
+k = var('k'); print(product(k, k, 1, 3, algorithm='maxima'), 1/product(k, k, 1, 3))
 try:
     product(k, k, 1, 3, algorithm='bogus')
 except ValueError as e:
