@@ -670,13 +670,17 @@ class Graphics3d:
                 pos = _segments(p.pts, 5, _r)
                 if pos is None:
                     pos = _segments_py(p.pts, _r)
-                objs.append({"type": "lines", "pos": pos, "color": _hex(p.color()),
-                             "width": float(p.options.get("thickness", 1.5)),
-                             "opacity": float(p.options.get("opacity", 1)), **glow(p)})
+                o = {"type": "lines", "pos": pos, "color": _hex(p.color()),
+                     "width": float(p.options.get("thickness", 1.5)), **glow(p)}
+                if float(p.options.get("opacity", 1)) != 1:
+                    o["opacity"] = float(p.options.get("opacity", 1))
+                objs.append(o)
             elif isinstance(p, Points3):
-                objs.append({"type": "points", "pos": _significant([v for q in p.pts for v in q], 5, _r),
-                             "color": _hex(p.color()), "size": float(p.options.get("size", 6)),
-                             "opacity": float(p.options.get("opacity", 1)), **glow(p)})
+                o = {"type": "points", "pos": _significant([v for q in p.pts for v in q], 5, _r),
+                     "color": _hex(p.color()), "size": float(p.options.get("size", 6)), **glow(p)}
+                if float(p.options.get("opacity", 1)) != 1:
+                    o["opacity"] = float(p.options.get("opacity", 1))
+                objs.append(o)
             elif isinstance(p, Text3):
                 objs.append({"type": "text", "pos": [_r(v) for v in p.pos], "text": p.string,
                              "color": _hex(p.color()) if p.options.get("color") else None})
@@ -684,14 +688,17 @@ class Graphics3d:
                 objs.append(p._object())
         o = self._options
         labels = o.get("axes_labels") or ["x", "y", "z"]
-        return {"version": 1, "lo": list(lo), "hi": list(hi), "scale": scale, "objects": objs,
-                **({"background": ground, "ink": ink} if ground else {}), **({} if o.get("alive", True) else {"alive": False}),
-                "frame": bool(o.get("frame", True)), "axes": bool(o.get("axes", False)),
-                "labels": [str(s) for s in labels], "title": o.get("title"),
-                "azimuth": float(o.get("azimuth", -60)), "elevation": float(o.get("elevation", 25)),
-                "zoom": float(o.get("zoom", 1)),
-                "projection": o.get("projection", "perspective"),
-                "description": self.description()}
+        d = {"version": 1, "lo": list(lo), "hi": list(hi), "scale": scale, "objects": objs,
+             **({"background": ground, "ink": ink} if ground else {}), **({} if o.get("alive", True) else {"alive": False}),
+             "frame": bool(o.get("frame", True)), "axes": bool(o.get("axes", False)),
+             "labels": [str(s) for s in labels], "title": o.get("title"),
+             "azimuth": float(o.get("azimuth", -60)), "elevation": float(o.get("elevation", 25)),
+             "description": self.description()}
+        if float(o.get("zoom", 1)) != 1:
+            d["zoom"] = float(o.get("zoom", 1))
+        if o.get("projection", "perspective") != "perspective":
+            d["projection"] = o.get("projection", "perspective")
+        return d
 
     def description(self):
         """A text description of the scene (for screen readers and AI agents).
