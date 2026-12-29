@@ -126,6 +126,10 @@ export type HostAgents = {
   retry(id: string, turn: import("../../workspace/agent-chat/events").Turn): Promise<void>;
   /** the agent or model chosen for the chat since that turn, which has its message: its name, and what installing it there
    *  first downloads; null: still the turn's own */
+  /** the chat's open model isn't on its host any more */
+  modelGone(id: string, turn?: import("../../workspace/agent-chat/events").Turn): boolean;
+  /** another key for the open model whose key that turn's error says was refused, there; null: the chat has another model now */
+  newKey(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => void) | null;
   insteadOf(id: string, turn: import("../../workspace/agent-chat/events").Turn): { name: string; size?: number } | null;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;

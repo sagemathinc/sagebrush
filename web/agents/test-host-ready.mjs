@@ -30,6 +30,8 @@ eq("HR-none: nothing is ready: the last used, which says what it lacks", offerOf
 eq("HR-none-ever: nothing is ready, nothing used: Claude Code", offerOf(there(GONE, GONE, []), undefined, []), { agent: "claude" });
 eq("HR-unknown: a program that didn't say isn't passed over for an open model", offerOf(there({ accounts: [acc({ unknown: true })] }, GONE, [model("a")]), undefined, []), { agent: "claude" });
 eq("HR-asking: nor one its host still asks", offerOf(there({ asking: true, installed: false }, null, [model("a")]), undefined, []), { agent: "claude" });
+{ const t = there(IN, {}, [model("a")]);
+  eq("HR-gone", [standingOf(t, { agent: "open", model: "b" }), lackWords(standingOf(t, { agent: "open", model: "b" })), lackWords(standingOf(t, { agent: "open" })), lackWords(standingOf(there(IN, null), { agent: "open", model: "b" }))], [{ lacks: "model", gone: true }, "model removed", "", ""], "a model that was taken off its host is said to be; none chosen, or a host that hasn't said, isn't"); }
 { const t = there(GONE, {}, [model("a", { key: null })]), w = (c, sized) => lackWords(standingOf(t, c), sized);
   eq("HR-words", [w({ agent: "claude" }), w({ agent: "claude" }, true), w({ agent: "codex" }, true), w({ agent: "open", model: "a" }), lackWords(standingOf(there(IN, null), { agent: "claude" }), true), lackWords(standingOf(there({ installed: false }, null), { agent: "claude" }), true)], ["not installed here", "not installed here (166 MB)", "not signed in", "no key", "", "not installed here"]); }
 { const t = there(IN, IN, [model("a")]), w = (c) => lackWords(standingOf(t, c));
