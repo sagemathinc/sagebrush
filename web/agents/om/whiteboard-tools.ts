@@ -4,7 +4,7 @@
 // A change is a small step ("this item, these fields"), made in the board as it is right then: if the person or another
 // agent saved it in between, the step is made again in what is there now, never a whole board written over theirs. Its
 // TimeTravel has the version before and the result, with the agent's name (workspace/api.ts authored).
-import { addTo, BoardToolError, changeIn, deleteFrom, ownText, parseBoard, readBoard, remember, runOf, type Done, type Seen } from "../../board/agent-ops";
+import { addTo, BoardToolError, changeIn, deleteFrom, ownMath, ownText, parseBoard, readBoard, remember, runOf, type Done, type Seen } from "../../board/agent-ops";
 import { lookAtBoard, lookAtStep } from "../../board/agent-check";
 import { boardText, formatError, isBoard, LANGUAGE_NAMES } from "../../board/doc";
 import type { Resolved } from "../../workspace/address";
@@ -18,7 +18,8 @@ export { lookAtBoard, parseBoard };
 // (for file-tools.ts notebook_check, which reads formulas by the same reader)
 export { markdownLines } from "./nb-check";
 export function opensAsBoard(text: string) {
-  try { const d = JSON.parse(text); return isBoard(d) && !formatError(d); } catch { return false; }
+  // (past a byte order mark, as the page opens a file)
+  try { const d = JSON.parse(text.replace(/^\ufeff/, "")); return isBoard(d) && !formatError(d); } catch { return false; }
 }
 
 // The file tools share a set only within a chat and model. Keep the last
@@ -91,11 +92,11 @@ export async function whiteboardTool(name: string, a: Record<string, unknown>, f
       f.d.wrote?.(r.shown, "edited");
       if (w.late) f.d.missed?.(r.shown, w.late);
       const gone = name === "whiteboard_delete" ? " The person can bring it back: TimeTravel has the version before." : "";
-      const katex = [a.text, a.title, a.code].some((x) => typeof x === "string" && /[\\$]/.test(x)) ? (await f.d.katex?.().catch(() => null)) ?? null : null;
+      const own = ownText(a, done), math = ownMath(board, own), katex = math ? (await f.d.katex?.().catch(() => null)) ?? null : null;
       // (written already: a look that fails says nothing, and is no failure of the change)
       let look = "";
-      try { look = lookAtStep(dec.decode(bytes), text, katex, ownText(a, done)); } catch (e) { console.warn("board: the look at an agent's change failed:", e); }
-      return `${done.said}${w.late ? ` Note: ${w.late}.` : ""}${gone}${look}`;
+      try { look = lookAtStep(dec.decode(bytes), text, katex, own); } catch (e) { console.warn("board: the look at an agent's change failed:", e); }
+      return `${done.said}${w.late ? ` Note: ${w.late}.` : ""}${gone}${look}${math && !katex ? " (Its formulas weren't typeset to check them: KaTeX couldn't be loaded.)" : ""}`;
     }
   } catch (e) {
     if (e instanceof BoardToolError) throw new EditError(`${r.shown}: ${e.message}.${changes ? " Nothing was changed." : ""}`);

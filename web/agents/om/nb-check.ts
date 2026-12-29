@@ -5,7 +5,7 @@
 // math a command's name without its backslash (fracN_p, simC_E, logx, mathrmrank). One line a Markdown cell: ok, or
 // what was found.
 
-import { mathIn } from "../../markdown-scan";
+import { mathIn, proseOf } from "../../markdown-scan";
 
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 
@@ -30,25 +30,32 @@ function withoutCode(md: string): string {
 /** A Markdown text's math as the page draws it (web/markdown-scan.ts): never code, and `$…$` within its block (a list's
  *  item, a table's cell), so a price's "$" pairs with no formula's after it. \(…\) and \[…\] with one backslash too. */
 export const mathSpans = (md: string): { tex: string; display: boolean }[] => mathIn(md, { texParens: true }).math;
-/** The text with that math out of it, a mark in the place of each. */
-export function besideMath(md: string): string {
-  const { s, math } = mathIn(md, { texParens: true });
-  let out = "", from = 0;
-  for (const e of math) { out += s.slice(from, e.at) + "\ufffc"; from = e.end; }
-  return out + s.slice(from);
+/** The text with that math and its code out of it (a mark in the place of each character), by its blocks: a paragraph, a list's
+ *  item, a table's cell. */
+export function besideMath(md: string): string[] {
+  const { s, math } = mathIn(md, { texParens: true }), hide = (x: string) => x.replace(/[^\n]/g, "\ufffc");
+  let t = "", from = 0;
+  for (const e of math) { t += s.slice(from, e.at) + hide(s.slice(e.at, e.end)); from = e.end; }
+  t += s.slice(from);
+  return (proseOf(s)?.map((b) => t.slice(b.from, b.to)) ?? [t]).map(withoutCode);
 }
-/** Formulas the page leaves as text because a brace isn't closed in them (`$\frac{1}{2$`, `$x^{2$`): with a command, or a
- *  brace after ^ or _, between dollars on one line (in a table, in one cell), $$…$$, \(…\) or \[…\]. */
+/** Formulas the page leaves as text because a brace isn't closed in them (`$\frac{1}{2$`, `$x+{y$`): between dollars in one
+ *  block, $$…$$, \(…\) or \[…\]. */
 function unclosed(md: string): { tex: string; display: boolean }[] {
-  const TEX = /\\[A-Za-z]|[_^]\s*\{/;
-  if (!TEX.test(md)) return [];
   const out: { tex: string; display: boolean }[] = [];
-  for (const m of withoutCode(besideMath(md)).replace(/^ {0,3}\|.*$/gm, (row) => row.replace(/(?<!\\)\|/g, "\n")).matchAll(/\\\$|\$\$([^$]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)/g)) {
-    const tex = m[1] ?? m[2] ?? m[3] ?? m[4];
-    if (tex === undefined || !TEX.test(tex)) continue;
-    let open = 0;
-    for (const b of tex.matchAll(/\\[\s\S]|[{}]/g)) open += b[0] === "{" ? 1 : b[0] === "}" ? -1 : 0;
-    if (open) out.push({ tex, display: m[3] === undefined && m[4] === undefined });
+  if (!/[{}]/.test(md)) return out;
+  const open = (tex: string) => { let n = 0; for (const b of tex.matchAll(/\\[\s\S]|[{}]/g)) n += b[0] === "{" ? 1 : b[0] === "}" ? -1 : 0; return n !== 0; };
+  for (const block of besideMath(md)) {
+    if (!/[{}]/.test(block)) continue;
+    const rest = block.replace(/\$\$([^$]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)/g, (m, a, b, c) => { const tex = a ?? b ?? c; if (open(tex)) out.push({ tex, display: c === undefined }); return " ".repeat(m.length); });
+    // (a "$" that opens none, a price's, may stand before one that does: each is tried with the next)
+    const at = [...rest.matchAll(/\\[\s\S]|\$/g)].filter((m) => m[0] === "$").map((m) => m.index!);
+    for (let i = 0; i + 1 < at.length; i++) {
+      const tex = rest.slice(at[i] + 1, at[i + 1]);
+      if (!tex || /^\s|\s$/.test(tex) || /\d/.test(rest[at[i + 1] + 1] ?? "") || !open(tex)) continue;
+      out.push({ tex, display: false });
+      i++;
+    }
   }
   return out;
 }

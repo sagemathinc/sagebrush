@@ -46,10 +46,12 @@ export function tooDeep(v: unknown, max: number): boolean {
 }
 
 /** The problems of a board's text, without running it. `cuts`: of which round items it is said that their text is
- *  cut (all by default; a formula's size is known only with `math`). */
-export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any) => boolean } & Reader = {}): { problems: Problem[]; doc: any } {
+ *  cut (all by default; a formula's size is known only with `math`). `every`: the format's problems not cut short at 200. */
+export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any) => boolean; every?: boolean } & Reader = {}): { problems: Problem[]; doc: any } {
   const problems: Problem[] = [];
+  // (the nearest name for the first few alone: it is looked for among all the items or pictures)
   let missing = 0;
+  const near = (name: string, known: () => Iterable<string>) => (++missing > 20 ? "" : nearest(name, [...known()]));
   const err = (path: string, message: string) => problems.push({ level: "error", path, message });
   const warn = (path: string, message: string) => problems.push({ level: "warning", path, message });
   let d: any;
@@ -76,7 +78,7 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
   if (fe && !/two (items|pages)/.test(fe)) { err(/version/.test(fe) ? "version" : "format", fe); return { problems, doc: d }; }
 
   // the format, field by field
-  for (const p of new SchemaValidator(BOARD_SCHEMA as any).validate(d)) err(p.path, p.message);
+  for (const p of new SchemaValidator(BOARD_SCHEMA as any).validate(d, o.every ? Infinity : undefined)) err(p.path, p.message);
 
   // what a schema can't say, page by page
   const pages: { page: any; path: string; index: number }[] = Array.isArray(d.pages) ? d.pages.map((page: any, index: number) => ({ page, path: `pages[${index}]`, index })) : [{ page: d, path: "", index: 0 }];
@@ -126,7 +128,7 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
         else if (n.kind === "sticker") { if (typeof n.emoji === "string" && !oneEmoji(n.emoji)) err(step(p, "emoji"), `${show(n.emoji)} is not one emoji: a sticker shows one (a single character such as 🌵), else it is left out`); }
         else if (n.kind !== "ink") {
           if (typeof n.image === "string" && !used.has(n.image)) used.set(n.image, step(p, "image"));
-          if (typeof n.image === "string" && !hasImage(n.image)) err(step(p, "image"), `no picture named ${show(n.image)} in \`images\`${near(n.image, Object.keys(images))}`);
+          if (typeof n.image === "string" && !hasImage(n.image)) err(step(p, "image"), `no picture named ${show(n.image)} in \`images\`${near(n.image, () => Object.keys(images))}`);
           if (n.preview !== undefined && n.code !== undefined && !cleanPreview(n.preview)) warn(step(p, "preview"), "not a preview the board can show (it is left out): previews are written by `sagebrush board run --store-previews`");
         }
       });
@@ -149,15 +151,15 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
     // (where a checked answer sends the reader: an item of its page)
     for (const [q, p] of asks) for (const k of ["right", "wrong"] as const) {
       const to = q.next?.[k];
-      if (to !== undefined && !ids.has(to)) err(step(step(p, "next"), k), `no item ${show(to)} on this page${near(to, [...ids.keys()])}: \`next\` names the item the reader is sent to`);
+      if (to !== undefined && !ids.has(to)) err(step(step(p, "next"), k), `no item ${show(to)} on this page${near(to, () => ids.keys())}: \`next\` names the item the reader is sent to`);
     }
     for (const [q, p] of asks) (q.decide ?? []).forEach((o, k) => {
-      if (o.next !== undefined && !ids.has(o.next)) err(step(step(step(p, "decide"), k), "next"), `no item ${show(o.next)} on this page${near(o.next, [...ids.keys()])}: \`next\` names the item the reader is sent to`);
+      if (o.next !== undefined && !ids.has(o.next)) err(step(step(step(p, "decide"), k), "next"), `no item ${show(o.next)} on this page${near(o.next, () => ids.keys())}: \`next\` names the item the reader is sent to`);
     });
     const bg = page.background;
     if (isObj(bg) && typeof bg.image === "string") {
       if (!used.has(bg.image)) used.set(bg.image, step(step(path, "background"), "image"));
-      if (!hasImage(bg.image)) err(step(step(path, "background"), "image"), `no picture named ${show(bg.image)} in \`images\`${near(bg.image, Object.keys(images))}`);
+      if (!hasImage(bg.image)) err(step(step(path, "background"), "image"), `no picture named ${show(bg.image)} in \`images\`${near(bg.image, () => Object.keys(images))}`);
     }
     // a page made from a template
     if (Array.isArray(d.pages)) {
@@ -165,7 +167,7 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
       if (page.uses != null) {
         const t = templates.get(String(page.uses));
         if (page.template === true) warn(step(path, "uses"), "a template page is not made from another (its `uses` is left aside)");
-        else if (t === undefined || t === index) err(step(path, "uses"), `no template page has the id ${show(String(page.uses))}${near(String(page.uses), [...templates.keys()])}; a template page has "template": true and an \`id\``);
+        else if (t === undefined || t === index) err(step(path, "uses"), `no template page has the id ${show(String(page.uses))}${near(String(page.uses), () => templates.keys())}; a template page has "template": true and an \`id\``);
       }
     }
   }
@@ -175,13 +177,12 @@ export function checkText(text: string, o: { math?: MathRenderer; cuts?: (n: any
     const ids = idsOf.get(index)!;
     const t = page.uses != null ? templates.get(String(page.uses)) : undefined;
     const tids = t !== undefined && t !== index ? idsOf.get(t) : undefined;
-    // (the nearest name for the first few alone: it is looked for among all the items)
     const ref = (v: unknown, at: string, what: string) => {
       if (typeof v !== "string" && typeof v !== "number") return;
       const id = String(v);
       if (ids.has(id)) return;
       const onTemplate = tids?.has(id) ? `: it is an item of the template page, which an edge or a step of this page can't name` : "";
-      err(at, `${what}: no item on ${pages.length > 1 ? "this page" : "the board"} has the id ${show(id)}${onTemplate || (++missing > 20 ? "" : near(id, [...ids.keys()]))}`);
+      err(at, `${what}: no item on ${pages.length > 1 ? "this page" : "the board"} has the id ${show(id)}${onTemplate || near(id, () => ids.keys())}`);
     };
     if (Array.isArray(page.edges)) page.edges.forEach((e: any, i: number) => { if (isObj(e)) { ref(e.from, step(step(step(path, "edges"), i), "from"), "an edge's start"); ref(e.to, step(step(step(path, "edges"), i), "to"), "an edge's end"); } });
     if (Array.isArray(page.steps)) page.steps.forEach((s: any, i: number) => {
@@ -263,7 +264,7 @@ export function jsonErrorAt(t: string): number {
   return t.length;
 }
 
-function near(name: string, known: string[]) {
+function nearest(name: string, known: string[]) {
   const m = didYouMean(name, known);
   return m ? ` (did you mean ${show(m)}?)` : "";
 }

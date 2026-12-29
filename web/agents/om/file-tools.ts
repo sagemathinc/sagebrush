@@ -312,7 +312,8 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     // (a look that fails says nothing: it stops no write of a board that opens)
     let look: ReturnType<typeof tools.lookAtBoard> = { refused: null, told: "" };
     try { look = tools.lookAtBoard(text, katex); } catch (e) { console.warn("board: the look at an agent's whiteboard failed:", e); }
-    if (look.refused ?? why) throw new EditError(`${r.shown}: ${look.refused ?? why}. Nothing was written.${form}`);
+    // (what opens is written, whatever the look says)
+    if (why) throw new EditError(`${r.shown}: ${look.refused ?? why}. Nothing was written.${form}`);
     return look.told + (math && !katex ? " (Its formulas weren't typeset to check them: KaTeX couldn't be loaded.)" : "");
   };
   /** An edit made to the text as the file has it, or, where read shows a compact JSON file laid out, to what read showed,
