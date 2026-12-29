@@ -13277,6 +13277,9 @@ async function scaleRebuild() {
 }
 const SCALE = { scaleRebuild };
 
+/** Every case's name, in their order (the runner's PART=K/N). */
+export const caseNames = () => Object.keys(CASES);
+
 export async function run(only = "", skip = "") {
   // (3b: diagnostic only when the page has budgets and the front answers the proof route's quiet; otherwise the loop
   // below, as it was, with only window.__report.mode added)
