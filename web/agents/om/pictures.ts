@@ -210,11 +210,11 @@ export async function recalled(s: AgentMessage[], starts: (m: AgentMessage) => b
   }
   return s.map((m, i) => swap(m, (p) => { const h = recent(i, p) && p.id ? held.get(p.id) : null; return h ? { ...p, ...h } : words(p); }));
 }
-/** Whether this is something the model said or called: a reply that failed, or came back empty, is no sign that it has seen
- *  what its request had. */
+/** Whether this is something the model said or called: a reply that failed, came back empty, or is only thinking (which
+ *  isn't kept for it as an answer), is no sign that it has seen what its request had. */
 function replied(m: AgentMessage): boolean {
   const x = m as { role?: string; stopReason?: string };
-  return x.role === "assistant" && x.stopReason !== "error" && x.stopReason !== "aborted" && (blocks(m) as { type?: string; text?: string }[]).some((b) => b.type !== "text" || !!b.text?.trim());
+  return x.role === "assistant" && x.stopReason !== "error" && x.stopReason !== "aborted" && (blocks(m) as { type?: string; text?: string }[]).some((b) => b.type === "toolCall" || (b.type === "text" && !!b.text?.trim()));
 }
 /** What each request of a run is given of its transcript: its newest pictures without a gap, REQUEST_MAX at most (one too
  *  heavy ends it: a smaller one before it stays out too). As it begins, no more are left out than must be; later in it a few

@@ -282,12 +282,13 @@ const says = (j) => { const w = wordsOf(j); return { pics: picsOf(j).join(), not
 {
   // (sent with a request that failed, or came back empty: no reply has seen them; a real reply has)
   const im = (id) => ({ role: "user", content: [{ type: "image", id, at: `browser:/${id}.png`, data: "x", mimeType: "image/png" }] }), reply = (text, stopReason = "stop") => ({ role: "assistant", content: text ? [{ type: "text", text }] : [], stopReason });
+  const thought = (stopReason, ...more) => ({ role: "assistant", content: [{ type: "thinking", thinking: "a cat, I think" }, ...more], stopReason });
   const said = (r) => { const m = newestPictures()([im("first"), r, ...Array.from({ length: 16 }, (_, i) => im(`n${i}`))])[0].content[0]; return m.text.includes(NOT) ? "not" : m.text.includes(WAS) ? "was" : m.type; };
-  const each = [reply("a cat"), reply("", "error"), reply("a c", "error"), reply("", "aborted"), reply(""), reply(" \n")].map(said);
-  ok(each.join() === "was,not,not,not,not,not", "a picture counts as shown only once a real reply came after it: none that failed, was stopped or is empty", each);
+  const each = [reply("a cat"), reply("", "error"), reply("a c", "error"), reply("", "aborted"), reply(""), reply(" \n"), thought("length"), thought("stop"), thought("stop", { type: "text", text: " " }), thought("stop", { type: "text", text: "a cat" }), thought("toolUse", { type: "toolCall", id: "c1", name: "ls", arguments: {} })].map(said);
+  ok(each.join() === "was,not,not,not,not,not,not,not,not,was,was", "a picture counts as shown only once a real reply came after it, words or a call: none that failed, was stopped, is empty or only thinking", each);
   // (one it hadn't seen in an earlier turn, sent again: an empty reply is no sign of it, words are)
   const later = (r) => { const old = { ...im("old"), content: [{ ...im("old").content[0], unseen: true }] }, fit = newestPictures(), s = [old, reply("no picture came"), im("new")]; fit(s); s.push(r); fit.over(s); return [old, s[2]].map((m) => !!m.content[0].unseen).join(); };
-  ok(later(reply("")) === "true,true" && later(reply("", "error")) === "true,true" && later(reply("two cats")) === "false,false", "…the same of one from an earlier turn, sent again", [later(reply("")), later(reply("", "error")), later(reply("two cats"))]);
+  ok(later(reply("")) === "true,true" && later(reply("", "error")) === "true,true" && later(thought("length")) === "true,true" && later(reply("two cats")) === "false,false", "…the same of one from an earlier turn, sent again", [later(reply("")), later(reply("", "error")), later(reply("two cats"))]);
   for (const reload of [false, true]) {
     const w = (from) => Array.from({ length: 8 }, (_, i) => from + i), c = chat(or("s/eye"), browserLoc(attached(...w(421), ...w(431), ...w(441))));
     mute = true; const a = await c.ask(`SAY ${w(421).map(shot).join(" ")}`); await c.ask(`SAY ${w(431).map(shot).join(" ")}`); mute = false; if (reload) c.reload();
