@@ -330,6 +330,25 @@ try {
   ok("HC-answer-away", await seen(`!!${mark}`, 15000), "answered while the page was closed: marked as it's back", [await ev(side), await ev(`localStorage.getItem("sb-host-answered-v1")`)]);
   await click(`#threads .thread[data-thread="${id}"]`); await until(turns(shownTurns + 3), 8000);
   ok("HC-answer-gone", await seen(`!${mark}`, 3000), "…and gone once it's opened");
+  // (behind the board, or as another row is being renamed, it isn't seen either; one the person stopped has no news)
+  const there = `#threads .thread[data-thread="${id}"]`, ran = async () => { for (let i = 0; i < 100 && !onHost()?.running; i++) await sleep(50); for (let i = 0; i < 200 && onHost()?.running; i++) await sleep(50); await sleep(400); };
+  await other(); await say("one here"); await sleep(300); const here = await ev(`document.querySelector("#threads .thread.on").dataset.thread`); await click(there); await until(turns(shownTurns + 3), 8000);
+  await say("slow behind the board"); await until(dot, 5000); await click("#side-board"); await until(`document.body.classList.contains("board-on")`, 5000); await ran();
+  const behind = await seen(`!!${mark}`, 3000); await click(`#threads .thread[data-thread="${here}"]`); await until(`!document.body.classList.contains("board-on")`, 5000); await sleep(400);
+  ok("HC-answer-board", behind && await ev(`!!${mark}`), "answered behind the board, then another chat opened: still marked", [behind, await ev(side)]);
+  await click(there); await until(`!${mark}`, 5000);
+  await say("slow behind the board again"); await until(dot, 5000); await click("#side-board"); await until(`document.body.classList.contains("board-on")`, 5000); await ran(); await until(`!!${mark}`, 3000); await click(there);
+  ok("HC-answer-board-gone", await seen(`!document.body.classList.contains("board-on") && !${mark}`, 5000), "…and gone once the chat is in front again");
+  await say("slow as one is renamed"); await until(dot, 5000); await other();
+  await ev(`(document.querySelector('#threads .thread.on').closest(".trow").querySelector(".thread-more").click(), true)`); await until(`!!document.querySelector(".tmenu")`, 3000); await ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent.trim() === "Rename").click(), true)`); await until(`!!document.querySelector("input.trename")`, 3000);
+  await ran(); await ev(`(document.querySelector("input.trename").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
+  ok("HC-answer-rename", await seen(`!document.querySelector("input.trename") && !!${mark}`, 5000), "answered while another row was being renamed: marked", await ev(side));
+  H.stop(); await until(`!document.querySelector("#threads .thost .conn.on")`, 15000); const off = await ev(`!!${mark}`); await go(`${origin}/agents/?speed=20&n=new3`);
+  ok("HC-answer-offline", off && await seen(`!!${mark}`, 8000), "its host offline, and after a reload too: still marked", [off, await ev(side)]);
+  H = startHost({ ...hostOpts, port: hostPort }); await until(`!!document.querySelector("#threads .thost .conn.on")`, 40000); await sleep(300);
+  await click(there); await until(`!${mark} && ${turns(shownTurns + 6)}`, 8000);
+  await say("slower and stopped"); await until(dot, 5000); await other(); H.chats.interrupt(id); await ran();
+  ok("HC-answer-stopped", !(await ev(`!!${mark}`)) && !(await ev(dot)), "stopped by the person: no answer to see", await ev(side));
   }
 
   // ---- Claude and Codex offered in this tab too, Codex chosen last there: its version and menus stand under this
