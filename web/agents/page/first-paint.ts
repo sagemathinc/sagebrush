@@ -273,11 +273,22 @@ export async function firstDone(offered: Promise<unknown> | null, settled: () =>
   settling = false;
   settled();
   // (the room kept for what comes under the box, and the header's: theirs from here on)
-  for (const e of [$("#editor"), $(".composer-wrap")]) e.style.minHeight = "";
+  $("#editor").style.minHeight = "";
+  letUnder();
   void letTop();
   void sendOnce(tried);
   ready = true;
   soon();
+}
+
+/** …under the box of a host's chat once its line is there (it comes with the host's chats, page/host-agents.ts), another
+ *  chat is shown, or it doesn't come: the box doesn't go down and up again meanwhile. */
+function letUnder() {
+  const id = state.current, opts = $("#agent-opts"), go = () => { seen.disconnect(); clearTimeout(late); $(".composer-wrap").style.minHeight = ""; document.body.classList.remove("line-room"); };
+  const seen = new MutationObserver(() => { if (!opts.hidden) go(); }), late = setTimeout(go, 5000);
+  if (!isHostChat(id) || !opts.hidden) return go();
+  seen.observe(opts, { attributes: true, attributeFilter: ["hidden"], childList: true });
+  hooks.headerRender.push(() => { if (state.current !== id) go(); });
 }
 
 async function sendOnce(tried: Promise<boolean>) {
@@ -365,7 +376,7 @@ function listShape() {
     else if (e.matches(".asks-row")) asks!++;
     else if (e.matches(".thost")) {
       const key = (e as HTMLElement).dataset.key ?? "";
-      host = key.startsWith("host:") ? ["host", key.slice(5), 0, e.querySelector(".tcaret")?.getAttribute("aria-expanded") === "false"] : null;
+      host = /^(host|project):/.test(key) ? ["host", key.startsWith("host:") ? key.slice(5) : key, 0, e.querySelector(".tcaret")?.getAttribute("aria-expanded") === "false"] : null;
       out.push(host ?? shape(e, -1e9, 1e9));
     } else if (host) { if (e.matches(".trow")) (host[2] as number)++; } else {
       const id = e.querySelector<HTMLElement>(".thread")?.dataset.thread;

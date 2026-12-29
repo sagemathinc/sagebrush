@@ -907,6 +907,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const bd = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "board", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "board.js", target: "browser", format: "esm", minify: true });
   if (!bd.success) { for (const l of bd.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's message board (agents/board.js)", bd]);
+  // (a project's window: as the board)
+  const pw = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "projects", "window.ts")], outdir: join(DIST, ".agents-om"), naming: "project-window.js", target: "browser", format: "esm", minify: true });
+  if (!pw.success) { for (const l of pw.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's window of a project (agents/project-window.js)", pw]);
   // (the person's bookmarks, the next UI's: as the board)
   const bm = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "bookmarks", "view.ts")], outdir: join(DIST, ".agents-om"), naming: "bookmarks.js", target: "browser", format: "esm", minify: true });
   if (!bm.success) { for (const l of bm.logs) console.error(l); process.exit(1); }
@@ -931,6 +935,10 @@ const SHIPPED_BOARDS = JSON.stringify(Object.fromEntries(boardFiles().filter(([f
   const gl = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "global", "index.ts")], outdir: join(DIST, ".agents-om"), naming: "global.js", target: "browser", format: "esm", minify: true });
   if (!gl.success) { for (const l of gl.logs) console.error(l); process.exit(1); }
   builds.push(["the Agents page's global memory (agents/global.js)", gl]);
+  // (importing and exporting an agent, only on request)
+  const af = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page", "host-agent-file.ts")], outdir: join(DIST, ".agents-om"), naming: "agent-file.js", target: "browser", format: "esm", minify: true });
+  if (!af.success) { for (const l of af.logs) console.error(l); process.exit(1); }
+  builds.push(["the Agents page's agent files (agents/agent-file.js)", af]);
   // (what this browser kept before the page's files were listed, or while they were closed: page/older-files.ts)
   const of = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "agents", "page", "older-files.ts")], outdir: join(DIST, ".agents-om"), naming: "older-files.js", target: "browser", format: "esm", minify: true });
   if (!of.success) { for (const l of of.logs) console.error(l); process.exit(1); }
@@ -1193,11 +1201,13 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
   copyFileSync(join(DIST, ".agents-om", "webllm-worker.js"), join(DIST, "agents", "webllm-worker.js"));
   copyFileSync(join(DIST, ".agents-om", "board.js"), join(DIST, "agents", "board.js"));
   copyFileSync(join(DIST, ".agents-om", "bookmarks.js"), join(DIST, "agents", "bookmarks.js"));
+  copyFileSync(join(DIST, ".agents-om", "project-window.js"), join(DIST, "agents", "project-window.js"));
   copyFileSync(join(DIST, ".agents-om", "activity.js"), join(DIST, "agents", "activity.js"));
   copyFileSync(join(DIST, ".agents-om", "usage.js"), join(DIST, "agents", "usage.js"));
   copyFileSync(join(DIST, ".agents-om", "settings.js"), join(DIST, "agents", "settings.js"));
   copyFileSync(join(DIST, ".agents-om", "memory.js"), join(DIST, "agents", "memory.js"));
   copyFileSync(join(DIST, ".agents-om", "global.js"), join(DIST, "agents", "global.js"));
+  copyFileSync(join(DIST, ".agents-om", "agent-file.js"), join(DIST, "agents", "agent-file.js"));
   copyFileSync(join(DIST, ".agents-om", "older-files.js"), join(DIST, "agents", "older-files.js"));
   rmSync(join(DIST, ".agents-om"), { recursive: true, force: true });
   // (and "How to connect your agent to Sagebrush", a static page with no inline script: /agents/connect/, a directory's
@@ -1245,7 +1255,7 @@ if (hasSite) rmSync(join(siteDir, "public", "agents"), { recursive: true, force:
     mkdirSync(join(siteDir, "public", "agents", "fleet"), { recursive: true });
     // (the Agents page itself is the site's first page: SITE_MOVED)
     rmSync(join(siteDir, "public", "agents", "index.html"), { force: true });
-    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
+    for (const f of ["agents.js", agentsNamed, notebookSync, "build.json", "chats-early.js", "md-editor.js", "open-models.js", "webllm-worker.js", "board.js", "bookmarks.js", "project-window.js", "activity.js", "usage.js", "settings.js", "memory.js", "global.js", "agent-file.js", "older-files.js", "connect/index.html", "connect/copy.js", "connect.md", "fleet/index.html", "fleet/fleet.js", "fleet/host.js"]) copyFileSync(join(DIST, "agents", f), join(siteDir, "public", "agents", f));
   }
 }
 // The site's own pages at other addresses than here in web/dist, whose first page is the notebook page (the CLI, the apps and

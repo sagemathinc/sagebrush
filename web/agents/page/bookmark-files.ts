@@ -19,7 +19,10 @@ import { globalNow } from "./global";
 import { hooks } from "./hooks";
 import { hereName, onMyFiles } from "./my-files";
 import { fileOf, shownHost } from "./pane";
-import { hosts } from "./state";
+import { PROJECT_TAG } from "../project-names";
+import { fileMode } from "./home";
+import { current } from "./session";
+import { hostAgents, hosts } from "./state";
 import { toast } from "./dom";
 import { uiNext } from "./ui-flag";
 
@@ -60,7 +63,8 @@ export function fileThing(place: string | undefined, path: string, text = ""): T
   const loc = locOf(place), to = fileTo(place, path);
   if (!loc || !to) return null;
   const board = isBoard(path), lines = board ? boardWords(text) : text;
-  return { kind: board ? "board" : "file", to, title: path.split("/").pop() || path, where: folderOf(loc, path), ...(lines.trim() ? { lines } : {}) };
+  const t = fileMode ? null : current(), project = !t ? undefined : (hostAgents?.agentIn(t.id)?.tags.find((x) => PROJECT_TAG.test(x)) ?? t.project);
+  return { kind: board ? "board" : "file", to, title: path.split("/").pop() || path, where: folderOf(loc, path), ...(lines.trim() ? { lines } : {}), ...(project && PROJECT_TAG.test(project) ? { project } : {}) };
 }
 /** The icon of the file a pane shows, in its head; null: it's no file with an address. */
 export function fileMark(a: Artifact): HTMLButtonElement | null {
