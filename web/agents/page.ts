@@ -94,7 +94,7 @@ import { startPageSync } from "../workspace/page-sync";
 import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { loadOlder } from "./page/locked";
 import { openLaunched } from "./page/launched";
-import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, placeMoves, shownFile, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
 import { mountSettings } from "./page/settings";
 import { followTheme } from "../workspace/theme";
@@ -116,7 +116,7 @@ import "./page/message-links";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
 import { startsIn } from "./page/projects";
-import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
+import { lastIn, renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
@@ -387,7 +387,7 @@ const delegateUi = mountDelegate({
   agent: agentName,
   mayRun: () => pairing?.grant?.run === true,
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
-  openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
+  openPath: () => { const a = current().artifacts.find((x) => x.id === shownFile()); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
   onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
@@ -441,6 +441,19 @@ $("#files-big").onclick = () => void toFiles();
 $("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
 const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
 setNewHere(newHere);
+// (the + in a phone's header, on Home and over a file: where the person last worked, at once; asked where there are several
+//  computers, or it isn't known yet whose they are)
+document.addEventListener("click", (e) => {
+  const b = (e.target as Element | null)?.closest?.<HTMLElement>(".new-top");
+  if (!b) return;
+  const all = hostAgents?.hosts() ?? [];
+  if (all.length !== 1 && newChatMenu(b, () => newHere())) return;
+  const its = all[0]?.chats ?? [], used = state.threads.filter((t) => t.entries.length), last = (l: number[]) => Math.max(0, ...l);
+  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.updated)) >= last(used.map(lastIn))));
+  // (under the finger, before anything is waited for: a phone brings its keyboard up only then)
+  if (!fileMode) editor.focus();
+  if (there) hostAgents!.create(all[0].id); else newHere();
+});
 async function newInBrowser(): Promise<boolean> {
   if (!(await leaveFiles())) return false;
   if (delegateUi.showing() !== null) delegateUi.close();

@@ -20,3 +20,30 @@ export function rawParse(source: string, mode: "exec" | "eval" | "single" = "exe
   const { sage, file, ...rest } = opts;
   return sage ? lowerSage(parseSage(source, mode, { ...rest, file }), { plainIntegers: true }) : parse(source, mode, rest);
 }
+
+/** The names that the var() of each `f(x, y) = e` under `node` binds: x and y, as globals, also inside a function. */
+export function argumentNames(node: any): Set<string> {
+  const out = new Set<string>();
+  const walk = (n: any): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    // (statements only: such a form is one, and an expression can be deep)
+    if (n._type === "Expr") { if (n.silent) for (const name of n.value.args[0].value.split(",")) out.add(name); return; }
+    for (const k of ["body", "orelse", "finalbody", "handlers", "cases"]) if (Array.isArray(n[k])) walk(n[k]);
+  };
+  walk(node);
+  return out;
+}
+
+/** The assignments under `node` that `f(x, y) = e` stands for, each with its x and y.  In it they are the definition's own;
+ *  outside it, as in a default of the function around it, x is any other x. */
+export function symbolicDefinitions(node: any): Map<any, Set<string>> {
+  const out = new Map<any, Set<string>>();
+  const walk = (n: any): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach((s, i) => { if (s?.silent) out.set(n[i + 1], argumentNames(s)); else walk(s); });
+    for (const k of ["body", "orelse", "finalbody", "handlers", "cases"]) if (Array.isArray(n[k])) walk(n[k]);
+  };
+  walk(node);
+  return out;
+}

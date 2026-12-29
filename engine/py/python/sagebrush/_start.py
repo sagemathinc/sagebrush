@@ -152,10 +152,11 @@ def _where(file):
     return "", False
 
 
-def folder_last():
-    """In a process started so, when it is ready for the person's code."""
+def folder_last(here=None):
+    """In a process started so, when it is ready for the person's code. `here`: the folder of the program it runs (the
+    `sagebrush` command), else the working folder."""
     try:
-        here = os.getcwd()
+        here = here or os.getcwd()
     except OSError:
         return  # (the folder is gone)
     global _FOLDERS

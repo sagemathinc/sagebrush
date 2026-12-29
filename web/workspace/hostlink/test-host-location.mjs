@@ -464,6 +464,9 @@ try {
     ok(await until(() => C.copied() !== null && toldC > 0, 3000) && C.copied().time === time, "the host off: that a copy stands in is found by itself, told, with when it was saved");
     ok(C.status() === "offline" && !C.writable(), "…still offline, and nothing is written from here");
     ok((await C.list("/")).map((e) => e.path).join() === "/cc" && (await C.list("/cc")).map((e) => e.path).join() === "/cc/a.txt,/cc/b.txt", "its folders are listed from the copy");
+    const source = placeIOOf(C);
+    const liveOnly = await reason(source.read("/cc/a.txt", { live: true }));
+    ok(liveOnly === "offline" && source.saved(), "a live read refuses a saved copy when the host goes away", liveOnly);
     const ra = await C.read("/cc/a.txt");
     ok(dec(ra.bytes) === "a, saved\n" && ra.version === v && C.copied("/cc/a.txt"), "a file is read from it, and said to be");
     ok((await C.versions(["/cc/a.txt"]))[0].version === v, "a file read from the copy is compared with the copy");
@@ -610,6 +613,43 @@ try {
     const soon3 = await Promise.race([r3, new Promise((r) => setTimeout(r, 1000, "still waiting"))]);
     ok(soon3 === "stopped", "\u2026and while the host is being reached: at once", soon3);
     up(false); L1.close(); L2.close(); L3.close();
+  }
+
+  // The page asks for the comparison even if the host predates the checked reply.
+  {
+    const d = "/checked", one = join(home, d, "one");
+    mkdirSync(join(home, d, "empty"), { recursive: true }); writeFileSync(one, "one");
+    symlinkSync("one", join(home, d, "inside")); symlinkSync("../notes.md", join(home, d, "outside")); symlinkSync("gone", join(home, d, "gone"));
+    const io = placeIOOf(L), l = await io.listWhole(d, { live: true });
+    const rows = [["empty", -1, ""], ...["gone", "inside"].map(n => [n,-2,l.links?.get(n)]), ["one", 3, (await io.read(d + "/one")).etag], ["outside", -2, l.links?.get("outside")]];
+    const folder = { files: 1, sum: createHash("sha256").update(JSON.stringify(rows)).digest("hex") };
+    const sent = [], original = conn.call;
+    conn.call = async (...args) => { const r = await original(...args); if (args[0] === "fs.trash") sent.push([args[1],r.result]); return r; };
+    const undo = await io.trash(d, { folder }).catch(e => e.message);
+    conn.call = original;
+    ok(typeof undo === "function" && l.links?.size === 3 && sent[0]?.[0].expect?.sum === folder.sum && sent[0][1]?.checked === true, "the host checks files, empty folders and relative links in the Trash", [sent, String(undo)]);
+    if (typeof undo === "function") await undo();
+    writeFileSync(one,"newer");
+    const why = await reason(io.trash(d, {folder}));
+    ok(why === "conflict" && existsSync(one) && readFileSync(one, "utf8") === "newer", "a changed original is restored and the conflict reaches the page", why);
+    // (its time over, the host at it still: the word the Files tree says "may be in the Trash" by; the host finishes)
+    {
+      const now = await io.listWhole(d, { live: true });
+      const rows2 = rows.map(([p, n, v]) => (p === "one" ? [p, 5, now.entries.find((e) => e.name === "one").version] : [p, n, v]));
+      const folder2 = { files: 1, sum: createHash("sha256").update(JSON.stringify(rows2)).digest("hex") };
+      let done; conn.call = (...args) => { const r = original(...args); if (args[0] !== "fs.trash") return r; done = r; return Promise.resolve({ timeout: true }); };
+      const code = await io.trash(d, { folder: folder2 }).then(() => null, (e) => e.code); conn.call = original;
+      const r = await done;
+      ok(code === "offline" && r.result?.checked === true && !existsSync(join(home, d)), "no answer to a checked folder in time: the page has no answer to go by, and the host finishes", [code, r]);
+    }
+    let asked = 0, got;
+    const old = hostLocation({ ...conn, call: async (m,p) => {
+      if (m === "fs.trash") { asked++; got = p.expect; return {result:{id:"old", path:p.path}}; }
+      return {result:m === "fs.home" ? {home:"/old"} : {items:[]}};
+    } }, { id:"old",label:"old",place:"old" });
+    const did = await placeIOOf(old).trash("/folder", {folder});
+    ok(asked === 1 && got?.sum === folder.sum && typeof did === "function", "older host without checked accepts one request and the page does not repeat it");
+    old.close();
   }
 
   // ---- a folder of more files than the host gives at once: its list says it isn't whole; the whole one has every file, or is refused
