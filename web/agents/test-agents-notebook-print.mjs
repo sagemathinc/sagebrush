@@ -49,7 +49,7 @@ try {
   await P.ev(`(${row}.click(), true)`);
   await P.until(`!!${PANE} && ${ART}?.querySelectorAll(".cell").length === 41 && ${PANE}.querySelector(".hnb-saved")?.textContent === "Saved"`, 20000);
   await sleep(600);
-  const was = await now();
+  let was = await now();
   await begin();
   const p = await paper();
   ok("PR-alone", !p.other.length && p.runb === 0, "printed: the notebook, and nothing of the app around it, nor its buttons", p);
@@ -58,6 +58,18 @@ try {
   await end();
   const again = async () => { for (let i = 0; i < 40 && (await now()) !== was; i++) await sleep(50); return (await now()) === was; };
   ok("PR-back", await again(), "over: the page is as it was", [was, await now()]);
+  // ---- the list of chats drawn anew while it prints, the chat shown renamed then
+  await P.ev(`(document.querySelector("#threads .thread-more")?.click(), true)`);
+  await P.ev(`([...document.querySelectorAll("button")].filter((b) => b.textContent === "Rename" && !b.closest("#threads")).at(-1)?.click(), true)`);
+  const naming = await P.until(`!!document.querySelector("#threads input.trename")`, 5000).then(() => true, () => false);
+  await begin();
+  await P.ev(`((i) => { if (i) { i.value = "Renamed meanwhile"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); } return true; })(document.querySelector("#threads input.trename"))`);
+  const drawn1 = await P.ev(`({ rows: document.querySelector("#threads").textContent, title: document.title })`);
+  await end();
+  const after = await P.until(`document.title === "Renamed meanwhile · Sagebrush"`, 5000).then(() => true, () => false);
+  ok("PR-title", naming && /Renamed meanwhile/.test(drawn1.rows) && drawn1.title === "My work", "the list of chats drawn anew while it prints: the PDF still has the notebook's name", { naming, drawn1 });
+  ok("PR-title-back", after, "…and after it the tab has the chat's name as it is by then", await P.ev(`document.title`));
+  was = await now();
   const many = await pages();
   ok("PR-pages", many > 3, "a long one is on as many pages as it needs", many);
   ok("PR-back-pdf", await again(), "…and the page is as it was after a real one", [was, await now()]);
