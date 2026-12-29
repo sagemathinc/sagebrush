@@ -293,8 +293,8 @@ export function openMessages(o: MessagesOptions) {
   /** stand-ins that no agent and no other host was given yet, since this host started */
   const unknown = new Set<string>();
   /** A name of the host's making for a conversation: its title's, or a stand-in; no other agent's here, now or before. */
-  function made(conversation: string, used = usedBut(conversation)): { handle: string; auto: "title" | "plain" } {
-    const known = o.known?.() ?? [], free = (h: string) => !used.has(h) && !inName([h], known);
+  function made(conversation: string, used = usedBut(conversation), known = o.known?.() ?? []): { handle: string; auto: "title" | "plain" } {
+    const free = (h: string) => !used.has(h) && !inName([h], known);
     let title = "";
     try { title = o.chats.titleOf(conversation, (s) => scrubCredentials(s, known)); } catch (e) { log(`[messages] ${conversation}: its title couldn't be read (${(e as Error).message})`); }
     const base = hasCredential(title, known) ? "" : nameFrom(title);
@@ -314,8 +314,9 @@ export function openMessages(o: MessagesOptions) {
   }
   // (those from before every agent had one, together; also one whose name couldn't be written as it was made)
   {
-    const without = [...new Set([...(o.chats.ids?.() ?? []), ...Object.keys(st.agents)])].filter((c) => !entry(c)?.handle).map((c) => [o.chats.get(c)?.meta.created ?? 0, c] as const).sort((x, y) => x[0] - y[0]).map(([, c]) => c), used = usedBut(""), agents = { ...st.agents };
-    for (const c of without) { const n = made(c, used); used.add(n.handle); agents[c] = { ...n, tags: agents[c]?.tags ?? [] }; }
+    const without = [...new Set([...(o.chats.ids?.() ?? []), ...Object.keys(st.agents)])].filter((c) => !entry(c)?.handle).map((c) => [o.chats.get(c)?.meta.created ?? 0, c] as const).sort((x, y) => x[0] - y[0]).map(([, c]) => c), used = usedBut(""), agents = { ...st.agents }, known = without.length ? o.known?.() ?? [] : [];
+    // (the keys this host knows are read once for all of them: with a thousand chats that's most of what a first start takes)
+    for (const c of without) { const n = made(c, used, known); used.add(n.handle); agents[c] = { ...n, tags: agents[c]?.tags ?? [] }; }
     if (without.length) try { commit({ ...st, agents }); log(`[messages] ${without.length} agent${without.length === 1 ? " was" : "s were"} given a name`); } catch (e) { log(`[messages] agents couldn't be given their names: ${(e as Error).message}`); }
     if (kept.newer()) try { commit(st); } catch (e) { log(`[messages] the agents' names couldn't be written so that an older host can come next: ${(e as Error).message}`); }
   }
