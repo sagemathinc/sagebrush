@@ -1557,8 +1557,8 @@ class Vector(_FixedLength, _ToNumPy):
             ((1/2, 1), Rational Field)
         """
         if not len(self):
-            return self if R is None else vector(R, [])
-        entries = [phi(e) for e in self]
+            return self  # (R isn't looked at, as in Sage)
+        entries = [phi(_given(self.base_ring(), e)) for e in self]
         return vector(entries) if R is None else vector(R, entries)
 
     def pairwise_product(self, right):
@@ -1569,9 +1569,7 @@ class Vector(_FixedLength, _ToNumPy):
             sage: vector([1, 2]).pairwise_product(vector(QQ, [1/2, 4]))
             (1/2, 8)
         """
-        if len(self) != len(right):
-            raise ArithmeticError("degrees (%d and %d) must be the same" % (len(self), len(right)))
-        return vector([a * b for a, b in zip(self, right)]) if len(self) else self
+        return _pairwise(self, right)
 
     def inner_product(self, right):
         """The sum of the products of the entries at the same place.
@@ -4448,8 +4446,8 @@ class Matrix(_ToNumPy):
         if R is None and self._base is _sa().SR:
             return self._symbolic("apply_map").entrywise(self, phi)
         if not self._rows or not self.ncols():
-            return self.__copy__() if R is None else self.change_ring(R)
-        rows = [[phi(e) for e in r] for r in self.rows()]
+            return self.__copy__()  # (R isn't looked at, as in Sage)
+        rows = [[phi(_given(self._base, e)) for e in r] for r in self.rows()]
         return _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
 
     def variables(self):
@@ -4720,12 +4718,16 @@ class Matrix(_ToNumPy):
         if self._base is not sa.QQ:
             out = _smith_uv(self._integer_rows(), self._nc)
         elif integral is None or integral is False or integral is sa.QQ:
-            out = self._smith_field()
+            # (one entry is its own Smith form, as Sage gives it)
+            out = (self, sa.identity_matrix(sa.QQ, 1), sa.identity_matrix(sa.QQ, 1)) if self.nrows() == self.ncols() == 1 else self._smith_field()
         elif integral is True or integral is sa.ZZ:
             # (over ZZ, of the matrix times its denominator)
-            d = self.denominator()
-            D, U, V = (d * self).change_ring(sa.ZZ).smith_form()
-            out = D.change_ring(sa.QQ) / d, U.change_ring(sa.QQ), V.change_ring(sa.QQ)
+            if self.nrows() == self.ncols() == 1:
+                out = self, sa.identity_matrix(sa.ZZ, 1), sa.identity_matrix(sa.ZZ, 1)
+            else:
+                d = self.denominator()
+                D, U, V = (d * self).change_ring(sa.ZZ).smith_form()
+                out = D.change_ring(sa.QQ) / d, U, V
         else:
             raise NotImplementedError("smith_form(integral=%r) is not available in Sagebrush yet" % (integral,))
         return out if transformation else out[0]
@@ -6312,12 +6314,38 @@ def _submatrix(A, row, col, nrows, ncols):
 
 def _without(n, drop, check=True):
     """The indices 0, ..., n - 1 that aren't in drop."""
-    drop = [_operator.index(i) for i in drop]
-    wrong = sorted({i for i in drop if not 0 <= i < n})
+    drop = set(drop)  # (by value: 1.0 is the index 1, and 1/2 no index)
+    wrong = drop.difference(range(n))
     if check and wrong:
+        try:
+            wrong = sorted(wrong)
+        except TypeError:
+            wrong = list(wrong)
         raise IndexError("%s contains invalid indices" % (wrong,))
-    drop = set(drop)
     return [i for i in range(n) if i not in drop]
+
+
+def _given(ring, e):
+    """An entry as a function of the user's takes it: where the library holds an int, Sage's Integer or Rational."""
+    return ring(e) if type(e) is int else e
+
+
+def _pairwise(a, b):
+    """The vector of the products of the entries of a and b, over the ring where the two meet."""
+    if not callable(getattr(b, "base_ring", None)) or not callable(getattr(b, "dot_product", None)):
+        raise TypeError("right must be a free module element")
+    if len(a) != len(b):
+        raise _no_common(a, b)
+    R, S = a.base_ring(), b.base_ring()
+    try:
+        ring = R if R is S or R == S else _sa().parent(R(0) * S(0))
+        return vector(ring, [x * y for x, y in zip(a, b)])
+    except (TypeError, ValueError):
+        raise _no_common(a, b) from None
+
+
+def _no_common(a, b):
+    return TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (a.parent(), b.parent()))
 
 
 def _swapped(n, i, j, what):
@@ -6337,7 +6365,15 @@ def _numerical(A, prec, digits):
     if prec is None:
         prec = 53 if digits is None else digits_to_prec(digits)
     R = RealField(prec)
-    rows = [[sa.n(e, prec=prec) for e in r] for r in A.rows()]
+    C = sa.ComplexField(prec)
+
+    def value(e):
+        try:
+            return sa.n(e, prec=prec)
+        except TypeError:
+            # (more digits of an inexact number: its own value; an element of a finite field that is an integer)
+            return C(sa.ZZ(e) if sa.parent(e).characteristic() else e)
+    rows = [[value(e) for e in r] for r in A.rows()]
     if not rows or not rows[0]:
         return sa.matrix(R, len(rows), A.ncols(), [])
     entries = [e for r in rows for e in r]

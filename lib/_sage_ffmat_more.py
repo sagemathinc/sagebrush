@@ -82,7 +82,7 @@ class FFMatrixMethods:
             ([1 4], [2.414213562373095?])
         """
         if not self._rows or not self._ncols:
-            return self if R is None else FFMatrix.change_ring(self, R)
+            return self  # (R isn't looked at, as in Sage)
         rows = [[phi(e) for e in r] for r in self._rows]
         return _sa().matrix(rows) if R is None else _sa().matrix(R, rows)
 
@@ -1441,7 +1441,7 @@ class FFVectorMethods:
         """
         from _sage_matrix import vector
         if not len(self):
-            return self if R is None else vector(R, [])
+            return self  # (R isn't looked at, as in Sage)
         entries = [phi(e) for e in self]
         return vector(entries) if R is None else vector(R, entries)
 
@@ -1492,12 +1492,12 @@ class FFVectorMethods:
 
         EXAMPLES::
 
-            sage: vector(GF(101), [1, 0, 3]).pairwise_product(vector(GF(101), [2, 5, 7]))
-            (2, 0, 21)
+            sage: vector(GF(101), [1, 0, 3]).pairwise_product(vector(GF(101), [2, 5, 7])), vector(GF(7), [3]).pairwise_product(vector([4]))
+            ((2, 0, 21), (5))
         """
-        o = _vec_base(other)
-        if o is not self._base or len(other) != len(self):
-            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self.parent(), other.parent()))
+        if _vec_base(other) is not self._base or len(other) != len(self):
+            from _sage_matrix import _pairwise
+            return _pairwise(self, other)
         return FFVector(self._base, [a * b for a, b in zip(self._e, other)])
 
     def outer_product(self, other):

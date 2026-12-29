@@ -2283,11 +2283,16 @@ class NumberFieldElement(_RationalValue):
             IndexError: index must be between 0 and degree minus 1
         """
         import operator
-        i, n = operator.index(i), self._K.degree()
-        if n == 2 and -2 <= i < 0:
-            i += 2  # (as Sage: for quadratic fields only)
+        n = self._K.degree()
+        if n == 2 and not self._K._f[1] and type(self) is NumberFieldElement:
+            # (Sage: in the field of a square root the pair of coordinates, with its negative indices and slices)
+            try:
+                return tuple(self.list())[i if isinstance(i, slice) else operator.index(i)]
+            except IndexError:
+                raise IndexError("index must be either 0 or 1") from None
+        i = operator.index(i)
         if not 0 <= i < n:
-            raise IndexError("index must be between 0 and degree minus 1" if n != 2 else "index must be either 0 or 1")
+            raise IndexError("index must be between 0 and degree minus 1")
         return self.list()[i]
 
     def vector(self):
@@ -2341,7 +2346,7 @@ class NumberFieldElement(_RationalValue):
         if type(other).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
             return NotImplemented  # (compared in QQbar, through the field's embedding; without one, unequal)
         ideals = _sys.modules.get("_sage_nf_ideal")
-        if ideals is not None and isinstance(other, ideals.NumberFieldIdeal):
+        if ideals is not None and isinstance(other, (ideals.NumberFieldIdeal, ideals.OrderIdeal)):
             return NotImplemented
         if _is_container(other) or _is_nf_polynomial(other):
             return NotImplemented  # let the larger parent compare scalars

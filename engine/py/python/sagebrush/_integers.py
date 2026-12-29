@@ -44,7 +44,7 @@ METHODS = {
         "FactorizationOrder": "expand prod unit value",
     },
     "_sage_cf": {
-        "Periodic": "period:* preperiod:*",
+        "Periodic": "period:* period_length preperiod:* preperiod_length",
     },
     "_sage_coding": {
         "LinearCodeInformationSetDecoder": "decoding_interval:*",
@@ -182,8 +182,8 @@ METHODS = {
         "Integer": "__divmod__:0,1 __rdivmod__:0,1 __round__ __rpow__ as_integer_ratio:0,1 conjugate divisors:* factor:*0,*1 nth_root:,0"
                    " quo_rem:0,1 xgcd:0,1,2",
         "Rational": "__mod__ __rmod__ __round__ as_integer_ratio:0,1 ceil factor:*0 floor",
-        "_ContinuedFraction": "__getitem__ __iter__:* preperiod:* quotient",
-        "_ContinuedFractionReal": "__getitem__ __iter__:* quotient",
+        "_ContinuedFraction": "__getitem__ __iter__:* preperiod:* preperiod_length quotient",
+        "_ContinuedFractionReal": "__getitem__ __iter__:* period:* period_length preperiod:* preperiod_length quotient",
     },
     "sage_permgroup": {
         "AlternatingGroup": "cardinality order",
@@ -585,7 +585,7 @@ def _reader(f, name):
     """sum and prod. The library adds up ints also where the user sees Integers: the result is an Integer if the elements
     are, whatever the start is; of no elements it is the start as it was given, and an empty product without one is an
     Integer 1."""
-    product, first = name in ("prod", "mul"), _argument(f)
+    product, first = name in ("prod", "mul", "product"), _argument(f)
 
     @_functools.wraps(f)
     def w(*args, **kwds):
@@ -598,7 +598,11 @@ def _reader(f, name):
             else:
                 kwds = {k: _read(x, seen) if v is x else v for k, v in kwds.items()}
         r = f(*args, **kwds)
-        if type(r) is not int or len(args) > 3:  # (sum(f, k, a, b) is symbolic)
+        if type(r) is not int:
+            return r
+        if name == "product" and (len(args) > 3 or "b" in kwds):
+            return _integer(r)
+        if len(args) > 3:  # (sum(f, k, a, b) is symbolic)
             return r
         kind = _first(x) if seen is None else seen[0] if seen else None
         if kind is None:

@@ -144,10 +144,25 @@
   "owner": "number fields",
   "reason": "The mathematical word for the full ring of integers, or a doctest; no size is refused."
  },
+ "lib/_sage_nf_ideal.py :: OrderIdeal :: is_maximal = is_prime #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The mathematical word for the full ring of integers, or a type error's text; no size is refused."
+ },
  "lib/_sage_nf_ideal.py :: OrderIdeal :: sage: x = polygen(QQ, 'x'); K.<w> = NumberField(x^3 + x^2 - 2*x - 1); O = K.maximal_order(); O.ideal(7) #0": {
   "class": "none",
   "owner": "number fields",
   "reason": "The mathematical word for the full ring of integers, or a doctest; no size is refused."
+ },
+ "lib/_sage_nf_ideal.py :: OrderIdeal.__add__ :: sage: K.<s> = QuadraticField(5); A = K.maximal_order(); B = K.order(s); J, T = A.ideal(2), B.ideal(2) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The mathematical word for the full ring of integers, or a type error's text; no size is refused."
+ },
+ "lib/_sage_nf_ideal.py :: OrderIdeal.__sub__ :: raise TypeError(\"unsupported operand type(s) for -: ideals have sums, no differences\") #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The mathematical word for the full ring of integers, or a type error's text; no size is refused."
  },
  "lib/_sage_nf_ideal.py :: OrderIdeal._in_field :: \"\"\"The same ideal among the fractional ideals of the field, for a maximal order.\"\"\" #0": {
   "class": "none",
@@ -163,6 +178,11 @@
   "class": "coverage",
   "owner": "number fields",
   "reason": "Not implemented yet for ideals of an order that isn't maximal, or for this ring."
+ },
+ "lib/_sage_nf_ideal.py :: OrderIdeal._other :: \"\"\"x as an ideal of the same order, or None: a fractional ideal of the field only for the maximal order (an ideal #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "The mathematical word for the full ring of integers, or a type error's text; no size is refused."
  },
  "lib/_sage_nf_ideal.py :: OrderIdeal._other :: if x._K is not self._O._K or not self._O.is_maximal() or not x.is_integral(): #0": {
   "class": "none",

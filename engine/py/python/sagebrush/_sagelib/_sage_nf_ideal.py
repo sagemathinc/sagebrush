@@ -483,7 +483,7 @@ class Order:
     @staticmethod
     def _scalar(x):
         from _sage_nf import NumberFieldElement
-        return isinstance(x, (int, NumberFieldElement))
+        return isinstance(x, (int, NumberFieldElement, _F, _sa().Rational))
 
 
 class OrderIdeal:
@@ -553,7 +553,9 @@ class OrderIdeal:
         """
         return self._O
 
-    base_ring = ring
+    def base_ring(self):
+        """ZZ, the ring that the order is over."""
+        return _sa().ZZ
 
     def norm(self):
         """The index in the order; infinite for the zero ideal.
@@ -575,7 +577,8 @@ class OrderIdeal:
         return "Ideal (%s) of %r" % (", ".join(repr(g) for g in self.gens()), self._O)
 
     def _other(self, x):
-        """x as an ideal of the same order, or None."""
+        """x as an ideal of the same order, or None: a fractional ideal of the field only for the maximal order (an ideal
+        of the field has many sets of generators, and in a smaller order each gives an ideal of its own)."""
         if isinstance(x, OrderIdeal):
             return x if x._O == self._O else None
         if isinstance(x, NumberFieldIdeal):
@@ -584,20 +587,49 @@ class OrderIdeal:
             return self._spanned(x._rows())
         return OrderIdeal(self._O, x) if Order._scalar(x) and x in self._O else None
 
+    def _extended(self):
+        """The fractional ideal of the field that this ideal generates."""
+        return self._O._K.ideal(self._elements() or 0)
+
+    def _pair(self, x):
+        """Two ideals to compare self with x by: both of the order, or both of the field; None if x is neither an ideal
+        there nor an element of the order itself."""
+        if isinstance(x, NumberFieldIdeal):
+            return (self._extended(), x) if x._K is self._O._K else None
+        if isinstance(x, OrderIdeal):
+            return (self, x) if x._O == self._O else None
+        if isinstance(x, int) or isinstance(x, _OrderElement) and x.parent() == self._O:
+            return self, OrderIdeal(self._O, x)
+        return None
+
     def __eq__(self, other):
-        x = self._other(other)
-        return x is not None and self._rows == x._rows
+        p = self._pair(other)
+        if p is None:
+            return False
+        return p[0]._rows == p[1]._rows if p[0] is self else p[0] == p[1]
 
     def __hash__(self):
-        return hash(("order ideal", self._rows))
+        return hash(self._extended())
+
+    def _within(self, other, swap=False, strict=False):
+        # whether self is contained in other (swap: other in self)
+        p = self._pair(other)
+        if p is None:
+            return NotImplemented
+        a, b = p[::-1] if swap else p
+        return a + b == b and not (strict and a == b)
 
     def __le__(self, other):
-        x = self._other(other)
-        return NotImplemented if x is None else self + x == x
+        return self._within(other)
 
     def __ge__(self, other):
-        x = self._other(other)
-        return NotImplemented if x is None else x <= self
+        return self._within(other, True)
+
+    def __lt__(self, other):
+        return self._within(other, False, True)
+
+    def __gt__(self, other):
+        return self._within(other, True, True)
 
     def __bool__(self):
         return bool(self._rows)
@@ -609,10 +641,30 @@ class OrderIdeal:
         return not x or bool(self._rows) and _denominator([_coordinates(x, self._elements())]) == 1
 
     def __add__(self, other):
+        """The sum; with an ideal of another order of the field, the ideal of the first one's order that both generate.
+
+        EXAMPLES::
+
+            sage: K.<s> = QuadraticField(5); A = K.maximal_order(); B = K.order(s); J, T = A.ideal(2), B.ideal(2)
+            sage: (J + T).norm(), (T + J).norm(), (T + K.ideal(4)).norm(), T + K.ideal(2) == K.ideal(2)
+            (4, 2, 4, True)
+        """
         x = self._other(other)
+        if x is None and isinstance(other, OrderIdeal) and other._O._K is self._O._K:
+            if not all(e in self._O for e in other._elements()):
+                raise TypeError("unable to convert the ideal's generators to elements of %r" % (self._O,))
+            x = OrderIdeal(self._O, other._elements())
         return NotImplemented if x is None else self._spanned(self._elements() + x._elements())
 
     __radd__ = __add__
+
+    def __truediv__(self, other):
+        return self._extended() / other if isinstance(other, NumberFieldIdeal) else NotImplemented
+
+    def __sub__(self, other):
+        raise TypeError("unsupported operand type(s) for -: ideals have sums, no differences")
+
+    __rsub__ = __sub__
 
     def __mul__(self, other):
         if Order._scalar(other):
@@ -662,11 +714,13 @@ class OrderIdeal:
         """The same ideal among the fractional ideals of the field, for a maximal order."""
         if not self._O.is_maximal():
             raise NotImplementedError("%s of an ideal of an order that isn't maximal is not available in Sagebrush yet" % what)
-        return self._O._K.ideal(list(self._elements()) or 0)
+        return self._extended()
 
     def is_prime(self):
         """Whether this is a prime ideal (of a maximal order)."""
         return self._in_field("is_prime()").is_prime()
+
+    is_maximal = is_prime
 
     def is_principal(self, *args, **kwds):
         """Whether one element generates it (ideals of a maximal order)."""
@@ -674,7 +728,7 @@ class OrderIdeal:
 
     def gens_reduced(self):
         """Few small generators (ideals of a maximal order)."""
-        return self._in_field("gens_reduced()").gens_reduced()
+        return tuple(self._O(g) for g in self._in_field("gens_reduced()").gens_reduced())
 
     def factor(self):
         """The factorization into prime ideals (of a maximal order).
@@ -880,6 +934,10 @@ class NumberFieldIdeal:
             if self._K is not other._K:
                 raise TypeError("ideals belong to different number fields")
             return other
+        if isinstance(other, OrderIdeal):
+            if self._K is not other._O._K:
+                raise TypeError("ideals belong to different number fields")
+            return other._extended()
         return self._K.ideal(other)
 
     def __add__(self, other):

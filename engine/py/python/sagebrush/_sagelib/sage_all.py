@@ -6523,9 +6523,17 @@ def product(x, *args, **kwds):
         k
         (5, 1)
     """
-    if len(args) < 3:
-        return prod(x, *args, **kwds)
-    v, a, b = args
+    if len(args) < 3 and "b" not in kwds:
+        return prod(x, *args)  # (Sage: a start only by its place)
+    return _symbolic_product(x, *args, **kwds)
+
+
+def _symbolic_product(f, k, a, b, algorithm="maxima", hold=False):
+    if algorithm not in ("maxima", "giac", "sympy", "mathematica"):
+        raise ValueError("unknown algorithm: %s" % (algorithm,))
+    if hold:
+        raise NotImplementedError("product(hold=True), a product that stays unevaluated, is not available in Sagebrush yet")
+    x, v = f, k
     try:
         a, b = _index_value(a), _index_value(b)
     except (TypeError, ValueError):
