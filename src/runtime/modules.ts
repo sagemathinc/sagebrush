@@ -32,7 +32,8 @@ export const loader: {
   // or importlib; undefined for the runtime's own)
   load: (name: string, from?: any) => any | null;
   /** Plain Python: an import by one of the library's files searches the program's folder too, as Python's does. In the
-   * other languages it does not (src/compile.ts keptOut), as their programs never named the library's Python files. */
+   * other languages it does not (src/compile.ts searched), as their programs never named the library's Python files.
+   * False until a Python program or cell runs: what comes before (a warm-up, a completion) is the library's own. */
   plain: boolean;
   /** The program's or session's folder, as given to sys.path; null if there is none. */
   folder: string | null;
@@ -52,7 +53,7 @@ export const loader: {
   nsPath: (m: any) => any;
 } = {
   load: () => null,
-  plain: true,
+  plain: false,
   folder: null,
   exec: () => null,
   localNames: () => new Set(),

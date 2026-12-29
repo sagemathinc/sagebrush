@@ -111,6 +111,77 @@ test("a folder's files don't replace the library's: a notebook session", async (
   }
 });
 
+// Each request before the first cell (check, completion, warm-up and its reading ahead), in each language, and a request
+// after a plain Python cell: a request has its own language's order, not the last one's.
+const sessionRun = async (dir: string, requests: any[]) => {
+  const w = new Worker(join(__dirname, "..", "src", "cli.js"), { workerData: { sagebrushNotebook: { dir } } });
+  try {
+    const got: any[] = [];
+    let woken = () => {};
+    w.on("message", (m) => { got.push(m); woken(); });
+    const until = async (is: (m: any) => boolean) => { while (!got.some(is)) await new Promise<void>((r) => (woken = r)); };
+    await until((m) => m.ready === true);
+    for (const [i, m] of requests.entries()) {
+      w.postMessage({ id: i + 1, ...m });
+      await until((r) => r.id === i + 1 && (m.code !== undefined ? r.done === true : r.modeReady !== undefined));
+    }
+    assert.deepEqual(got.filter((m) => m.error !== undefined || m.modeReady === false), []);
+    return got;
+  } finally {
+    await w.terminate();
+  }
+};
+const ASKS: [string, any[]][] = [["a check", [{ check: "x = 1" }]], ["a completion", [{ complete: "pri" }]], ["a warm-up", [{ warm: true }, { warm: true, ahead: true }, { warm: true, ahead: true }]]];
+for (const mode of ["sage", "magma", "matlab", "r", "python"]) {
+  const flag = mode === "python" ? {} : { [mode]: true };
+  for (const [what, asks] of ASKS) {
+    test(`a folder's files don't replace the library's: ${what} before the first cell, ${mode}`, async () => {
+      const f = folder();
+      await sessionRun(f.dir, asks.map((m) => ({ ...m, ...flag })));
+      assert.equal(f.ran(), "");
+    });
+  }
+  test(`a folder's files don't replace the library's: requests after a plain Python cell, ${mode}`, async () => {
+    const f = folder();
+    await sessionRun(f.dir, [{ code: "print(1)" }, ...ASKS.flatMap(([, asks]) => asks).map((m) => ({ ...m, ...flag }))]);
+    assert.equal(f.ran(), "");
+  });
+  test(`a folder's files don't replace the library's: the Jupyter kernel's check and completion before the first cell, ${mode}`, async () => {
+    for (const first of ["check", "completion"]) {
+      const f = folder();
+      const k = await startKernel([], {}, f.dir, { kernel: (conn) => [join(__dirname, "..", "src", "cli.js"), "--jupyter-kernel", conn, "--mode", mode] });
+      try {
+        const r = first === "check" ? await k.isComplete("x = 1") : await k.complete("pri", 3);
+        assert.ok(r !== undefined);
+        assert.equal(f.ran(), "", first);
+      } finally {
+        k.close();
+        await k.stop();
+      }
+    }
+  });
+}
+// (tabulate looks for wcwidth, which Sagebrush doesn't have: in a Python cell it finds the folder's, as in Python)
+test("a plain Python cell after a Sage request has Python's order, and a Sage cell after it Sage's", async () => {
+  const f = folder(), g = folder();
+  await sessionRun(f.dir, [{ warm: true, sage: true }, { code: "import tabulate" }]);
+  assert.equal(f.ran(), "wcwidth\n");
+  await sessionRun(g.dir, [{ code: "print(1)" }, { code: "import tabulate", sage: true }]);
+  assert.equal(g.ran(), "");
+});
+
+test("a package Sagebrush carries comes before the folder's file of its name, but for plain Python", async () => {
+  const f = folder(["mpmath"]);
+  const r = await run(f.dir, ["--sage", "-c", "import mpmath, own\nprint(mpmath.mpf(2) ** 3, own.v)"]);
+  assert.deepEqual([r.code, r.out, f.ran()], [0, "8.0 7\n", ""], r.err);
+  await run(f.dir, ["-c", "import mpmath"]);
+  assert.equal(f.ran(), "mpmath\n");
+  // (a folder the program puts first itself is searched first)
+  const g = folder(["mpmath"]);
+  await run(g.dir, ["--sage", "-c", "import sys\nsys.path.insert(0, '.')\nimport mpmath"]);
+  assert.equal(g.ran(), "mpmath\n");
+});
+
 test("a folder's files don't replace the library's: warnings, imported before the program", async () => {
   const f = folder();
   const r = await run(f.dir, ["--sage", "-c", "print(1)"], "", { PYTHONWARNINGS: "ignore" });
