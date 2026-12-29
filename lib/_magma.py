@@ -7328,12 +7328,11 @@ def _in(x, s, pos=None, op="in"):
     if _MCoeffPoly and isinstance(x, _MCoeffPoly) and isinstance(x.R.base, _NFField) and isinstance(s, MRange):
         c = _rational(x.cs[0]) if len(x.cs) == 1 else None if x.cs else 0
         return _int(c) and _in_range(c, s)
-    if isinstance(x, (MReal, _MComplex, MTuple, MSeq, MSet)) and isinstance(s, (MSeq, MRange, MSet)) and _more().number_apart(x, s, True):
+    if isinstance(x, (MReal, _MComplex, MTuple, MSeq, MSet)) and isinstance(s, (MSeq, MRange, MSet)) and _more().number_apart(x, s):
         return False
     if isinstance(s, (MSeq, MSet)) and (_int(x) or _is_ff(x) or isinstance(x, (_smat.Matrix, _MFFMat))):
         U = _fixed_universe(s)
-        y = _witness_elt(s) if type(x) is int and x == 0 else None
-        if isinstance(y, (_smat.Matrix, _MFFMat)) and not y.is_square():
+        if type(x) is int and x == 0 and _matalg().not_square(U, _witness_elt(s)):
             # (0 is the zero matrix among matrices of any ring that aren't square)
             return any(z is not _UNDEF and all(_cmpeq(v, 0) for r in (z.M._rows if isinstance(z, _MFFMat) else z._rows) for v in r)
                        for z in (s.items if isinstance(s, MSet) else s))

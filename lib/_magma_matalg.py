@@ -447,6 +447,14 @@ def space_of(x, s):
     return Parent(y)
 
 
+def not_square(U, y):
+    """Whether a collection with the universe U, or None, and the element y holds matrices that aren't square."""
+    if isinstance(U, (_smat.MatrixSpace_, _MFFMatSpace)):
+        _, m, n = _matrix_space_data(U)
+        return m != n
+    return isinstance(y, (_smat.Matrix, _MFFMat)) and not y.is_square()
+
+
 def _by_value(x, U):
     """The matrix x over the ring of U's matrices, where one of the two rings is a finite field or x is rational and
     U's matrices are integral: each entry goes over by value (one of GF(p) becomes an integer 0 .. p - 1, so 2 over
@@ -1119,11 +1127,8 @@ def beside_scalar(op, a, b, pos):
             if K.p != M.F.p or _m._ff_unrelated(M.F, K):
                 return _bad(op, a, b, pos)
             if M.F.n % K.n:
-                if o == "/":
-                    o, c = "*", 1 / c
-                z = K.K(0)
-                c = _m._ffm_new(K, [[c if i == j else z for j in range(M.ncols())] for i in range(M.nrows())])
-                return _combine(o, M, c, first, pos)
+                M = _over(M, K, pos)
+                return _combine(o, M, _ff_into(M.F, c), first, pos)
         k = _ff_into(M.F, c) if K.p == M.F.p else None
         if K.p != M.F.p:
             raise apart
@@ -1132,10 +1137,9 @@ def beside_scalar(op, a, b, pos):
                 raise apart
             if o == "/":
                 raise _no_quotient("FldFin", pos)
-            z = K.K(0)
-            c = _m._ffm_new(K, [[c if i == j else z for j in range(M.ncols())] for i in range(M.nrows())])
-        else:
-            c = k
+            M = _over(M, K, pos)
+            k = _ff_into(M.F, c)
+        c = k
         return _combine(o, M, c, first, pos)
     mutate = op.endswith(":=") and algebra
     if not first and o == "/":
@@ -1203,6 +1207,11 @@ def _diagonal(R, rows, M, k, o, first):
         else:
             rows = [[-v for v in r] for r in rows]
     return _m._MMatrix(R, [[v + k if i == j else v for j, v in enumerate(r)] for i, r in enumerate(rows)], M.ncols())
+
+
+def _over(M, K, pos):
+    """The matrix M over the least field that holds its own and the field K."""
+    return _m._add(M, _m._ffm_new(K, [[K.K(0)] * M.ncols() for _ in range(M.nrows())]), pos)
 
 
 def _combine(o, M, c, first, pos):

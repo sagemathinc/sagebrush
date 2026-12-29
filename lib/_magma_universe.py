@@ -1607,21 +1607,50 @@ def same_slots(x, y):
     return d is None or e is None or d == e
 
 
-def number_apart(x, y, member=False):
-    """Whether x is in no collection with y's universe since a real or complex number of x has no place in it, as Magma
-    2.18-5 has it: 1.0 is in {1} and not in {1/1}, a complex 1 in neither.  y: an element, a ring or, with member, the
-    collection itself."""
-    if member:
-        w = _universe(y, fixed=True)
-        if w is None:
-            return False
-        y = w[1]
+def number_apart(x, s):
+    """Whether x is in no collection with the universe of s, a sequence or set, since a real or complex number of x has no
+    place in it, as Magma 2.18-5 has it: 1.0 is in {1} and not in {1/1}, a complex 1 in neither."""
+    return _no_place(x, lambda: _slot([s]))
+
+
+def _slot(ss):
+    """The elements of the collections ss, or the declared universe of one."""
+    for s in ss:
+        u = _ZZ if isinstance(s, MRange) else getattr(s, "universe", None)
+        if u is not None and not isinstance(u, (MSeq, MSet)):
+            yield u
+        else:
+            for v in (s.items if isinstance(s, MSet) else s):
+                if v is not _UNDEF:
+                    yield v
+                    if type(v) is int or isinstance(v, _Fraction):
+                        break  # (numbers are all of one ring already)
+
+
+def _no_place(x, slot):
+    """number_apart for the part x of an element, slot() the parts of the collection's elements at its place."""
     if isinstance(x, (MReal, _m._MComplex)):
-        return (y is _QQ or isinstance(y, (_Fraction, _MPolyRingZQ, _sp.Polynomial))
-                or not isinstance(x, MReal) and (y is _ZZ or type(y) is int))
+        if not _not_among(x, next(slot(), None)):
+            return False
+        # (elements not made of one ring yet, [[1/1], [2.0]]: a real or complex one is at home there)
+        return not any(isinstance(y, (MReal, _m._MComplex, RealField_, _m._MComplexField)) for y in slot())
     if isinstance(x, MTuple):
-        return isinstance(y, MTuple) and len(x) == len(y) and any(map(number_apart, x, y))
-    if isinstance(x, (MSeq, MSet)) and isinstance(y, (MSeq, MSet)):
+        def part(i):
+            # (or the rings of the tuples' places)
+            ys = lambda: (y.rings if isinstance(y, _MPairUniverse) else y for y in slot() if isinstance(y, (MTuple, _MPairUniverse)))
+            return lambda: (y[i] for y in ys() if len(y) == len(x))
+        return any(_no_place(v, part(i)) for i, v in enumerate(x) if isinstance(v, (MReal, _m._MComplex, MTuple, MSeq, MSet)))
+    if isinstance(x, (MSeq, MSet)):
+        kind = (MSeq, MRange) if isinstance(x, MSeq) else MSet
         v = next((v for v in (x.items if isinstance(x, MSet) else x) if v is not _UNDEF), None)
-        return v is not None and number_apart(v, y, True)
+        return v is not None and _no_place(v, lambda: _slot(y for y in slot() if isinstance(y, kind)))
     return False
+
+
+def _not_among(x, y):
+    """Whether the real or complex number x is never among elements like y, an element or a ring."""
+    # (among polynomials as among their coefficients)
+    if isinstance(y, (_MPolyRingZQ, _sp.Polynomial)):
+        y = (y if isinstance(y, _MPolyRingZQ) else y.parent()).base_ring()
+        y = _QQ if y is _sa.QQ else _ZZ if y is _sa.ZZ else y
+    return y is _QQ or isinstance(y, _Fraction) or not isinstance(x, MReal) and (y is _ZZ or type(y) is int)
