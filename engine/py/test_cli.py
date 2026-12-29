@@ -53,7 +53,24 @@ def test_the_command_runs_programs():
         assert (r.returncode, r.stdout) == (3, "2 * 1013 8 7\n"), (r.returncode, r.stdout, r.stderr[-400:])
         r = command(["-c", "print(factor(2^128 + 1))"], cwd=other)
         assert (r.returncode, r.stdout) == (0, "59649589127497217 * 5704689200685129054721\n"), (r.returncode, r.stdout, r.stderr[-400:])
+        # (as Python has it: __file__, the encoding a file names, and a link's modules beside the file it names)
+        for name in ("f.py", "f.sage"):
+            r = command([put(name, "print(__file__)\n")], cwd=other)
+            assert (r.returncode, r.stdout) == (0, os.path.join(d, name) + "\n"), (r.returncode, r.stdout, r.stderr[-400:])
+            with open(os.path.join(d, name), "wb") as f:
+                f.write("# coding: latin-1\nprint(len('\u00e0'), len('caf\u00e9'))\n".encode("latin-1").replace(b"'\xe0'", b"'\xc3\xa0'"))
+            r = command([os.path.join(d, name)], cwd=other)
+            assert (r.returncode, r.stdout) == (0, "2 4\n"), (r.returncode, r.stdout, r.stderr[-400:])
+        if os.name == "posix":
+            os.symlink(os.path.join(d, "b.py"), os.path.join(other, "link.py"))
+            with open(os.path.join(other, "beside.py"), "w") as f:
+                f.write("seven = 8\n")
+            os.mkdir(os.path.join(other, "empty"))
+            r = command([os.path.join(other, "link.py")], cwd=os.path.join(other, "empty"))
+            assert (r.returncode, r.stdout) == (3, "2 * 1013 8 7\n"), (r.returncode, r.stdout, r.stderr[-400:])
         put("c.m", "x := 1;\n")
+        r = subprocess.run([sys.executable, "-m", "sagebrush", os.path.join(d, "c.m")], capture_output=True, text=True, timeout=60)
+        assert r.returncode == 2 and "a .m file is Magma or MATLAB" in r.stderr, (r.returncode, r.stderr[-400:])
         for argv, said in ((["nothing.sage"], "can't open 'nothing.sage'"), (["-c"], "-c needs"), (["c.m"], "--magma c.m, or sagebrush --matlab c.m")):
             r = command(argv, cwd=d)
             assert r.returncode == 2 and said in r.stderr and "Traceback" not in r.stderr and not r.stdout, (argv, r.returncode, r.stdout, r.stderr)
@@ -100,6 +117,10 @@ def test_the_npm_commands_modes():
         with open(npx, "w") as f:
             f.write("#!%s\nimport sys\nprint(sys.argv[1:])\nsys.exit(5)\n" % sys.executable)
         os.chmod(npx, 0o755)
+        # (npx without node: as without both)
+        r = subprocess.run([sys.executable, "-c", release, "--magma", "a file.m"], capture_output=True, text=True, timeout=60, env={**os.environ, "PATH": d})
+        assert (r.returncode, r.stdout) == (2, "") and r.stderr.endswith("run npx sagebrush@1.2.3 --magma 'a file.m'\n"), (r.returncode, r.stdout, r.stderr)
+        shutil.copy(npx, os.path.join(d, "node"))
         r = subprocess.run([sys.executable, "-c", release, "--magma", "a file.m", "x"], capture_output=True, text=True, timeout=60, env={**os.environ, "PATH": d})
         assert (r.returncode, r.stdout) == (5, "['sagebrush@1.2.3', '--magma', 'a file.m', 'x']\n"), (r.returncode, r.stdout, r.stderr)
         assert r.stderr == "Magma mode is in the npm package: running npx sagebrush@1.2.3 --magma 'a file.m' x\n", r.stderr

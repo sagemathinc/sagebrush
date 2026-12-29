@@ -13,6 +13,7 @@ installed in the same Python is not used by this command.
 
 import os
 import sys
+import tokenize
 import types
 
 
@@ -29,6 +30,9 @@ def main(argv=None):
         # (not a file to open: the npm package's command runs them)
         from sagebrush.cli import npm_mode
         return npm_mode(argv)
+    if argv[0].endswith(".m"):
+        from sagebrush.cli import which_language
+        return which_language(argv[0])
     from sagebrush import sage as S  # sets up the library's import paths
     from sagebrush.preparse import preparse
     import _sage_shim
@@ -45,22 +49,26 @@ def main(argv=None):
     else:
         name = argv[0]
         try:
-            with open(name, encoding="utf-8") as f:
+            # (read as Python reads a program: UTF-8, or what a "# coding:" line says)
+            with tokenize.open(name) as f:
                 src = f.read()
         except OSError as e:
             print(f"sagebrush: can't open {name!r}: {e.strerror}", file=sys.stderr)
             return 2
-        sage_syntax = not name.endswith(".py")
+        sage_syntax, file = not name.endswith(".py"), os.path.abspath(name)
         sys.argv = argv
-    # what the program can import: the modules beside it, after this package's and Python's own
+    # what the program can import: the modules beside it (a link's: beside the file it names, as in Python), after this
+    # package's and Python's own
     from sagebrush import _start
-    _start.folder_last(None if name == "<string>" else os.path.dirname(os.path.abspath(name)))
+    _start.folder_last(None if name == "<string>" else os.path.dirname(os.path.realpath(name)))
     main_mod = types.ModuleType("__main__")
     sys.modules["__main__"] = main_mod
     ns = main_mod.__dict__
     ns.update({k: getattr(S, k) for k in S.__all__})
     ns["sage"] = _sage_pkg
     ns["preparse"] = preparse
+    if name != "<string>":
+        ns["__file__"] = file
     code = preparse(src) if sage_syntax else src
     exec(compile(code, name, "exec"), ns)
     return 0

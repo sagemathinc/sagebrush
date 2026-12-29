@@ -44,11 +44,11 @@ WINDOWS = os.name == "nt"
 
 
 def find_npx():
-    """What starts npx, from one of the PATH's own folders, or None. On Windows node.exe with npm's npx-cli.js, never
-    npx.cmd: cmd.exe would read the & and % of a file's name as its own."""
+    """What starts npx, from one of the PATH's own folders, or None without Node.js. On Windows node.exe with
+    npm's npx-cli.js, never npx.cmd: cmd.exe would read the & and % of a file's name as its own."""
     if not WINDOWS:
         npx = shutil.which("npx")
-        return npx and [npx]
+        return [npx] if npx and shutil.which("node") else None
     folders = [d for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.isabs(d)]
 
     def first(*path):
@@ -82,6 +82,12 @@ def npm_mode(argv):
         return 130
 
 
+def which_language(name):
+    print("sagebrush: a .m file is Magma or MATLAB; say which: sagebrush --magma %s, or sagebrush --matlab %s"
+          % (shown([name]), shown([name])), file=sys.stderr)
+    return 2
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] in (["--version"], ["-V"]):
@@ -97,10 +103,6 @@ def main(argv=None):
     if argv and argv[0] in NPM_MODES:
         return npm_mode(argv)
     if argv and (argv[0] == "-c" or not argv[0].startswith("-")):
-        if argv[0].endswith(".m"):
-            print("sagebrush: a .m file is Magma or MATLAB; say which: sagebrush --magma %s, or sagebrush --matlab %s"
-                  % (shown(argv[:1]), shown(argv[:1])), file=sys.stderr)
-            return 2
         from .__main__ import main as run
 
         return run(argv)
