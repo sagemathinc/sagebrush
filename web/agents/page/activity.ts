@@ -56,10 +56,10 @@ async function write(host: string, chat: string, prompt: string, name: string, t
   const agents = hostAgents;
   if (!agents) return;
   leaveBoard(chat === state.current && !fileMode);
-  await (chat ? agents.open(chat) : agents.create(host));
-  // (the person stayed where they were: what they write there wasn't let go)
-  const id = state.current, put = (!chat || agents.nowId(chat) === agents.nowId(id)) && agents.agentIn(id) ? agents.attach(id) : null;
-  if (!put) { toast("The chat didn't open, so nothing was written.", 5000); return; }
+  if (chat) await agents.open(chat);
+  // (the person stayed where they were, or the computer is gone: nothing is written there, nor into the chat they see)
+  const id = chat ? agents.nowId(chat) : await agents.create(host), put = id && agents.nowId(id) === agents.nowId(state.current) ? agents.attach(id) : null;
+  if (!id || !put) { toast("The chat didn't open, so nothing was written.", 5000); return; }
   agents.attaching(id, true);
   try { const path = await put(name, new TextEncoder().encode(text)); addUnsent(agents.nowId(id), `${prompt}\n\nFile: \`${path}\``); }
   catch (e) { toast(`Not written: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }

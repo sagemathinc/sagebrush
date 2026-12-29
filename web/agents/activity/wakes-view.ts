@@ -4,7 +4,7 @@
 // and find the message in that chat's box; nothing goes to any agent before they press Send there.
 import type { Host } from "./data";
 import { auditText, CAUSES, colWords, COLUMNS, dayOf, dayWords, type Day, endsOf, hoursOf, type Lane, type Mark, promptFor, totals, whyOf } from "./wakes";
-import { cut, el, type Kid, plural, type Props } from "../window/window";
+import { cut, el, type Kid, plural, type Props, whole } from "../window/window";
 import type { Answer } from "../window/computers";
 
 const MOST = 20, TALL = 22, MARK = 4.4, NEAR = 12;
@@ -122,8 +122,8 @@ export function wakesPicture(o: WakesOptions) {
     pick.onchange = () => { a.chat = pick.value; };
     return el("div", "act-ask wk-check", {},
       el("div", "act-line", {}, el("span", "", {}, "Who looks through it?"), pick),
-      el("p", "act-note", {}, "Its message box opens with a question you can change and a file of what woke them. Nothing goes to it before you press Send."),
-      a.shown && a.text !== null && el("pre", "win-code", { tabIndex: 0, "data-scroll": `check ${h.id}`, "aria-label": "All that it gets" }, a.text),
+      el("p", "act-note", {}, `Its message box opens with a question you can change and a file of what woke them. The file is saved on ${h.name} as the message is written, even if you never send it. Nothing goes to the agent before you press Send.`),
+      a.shown && a.text !== null && el("pre", "win-code", { tabIndex: 0, "data-scroll": `check ${h.id}`, "aria-label": "All that it gets" }, ...whole([["", a.text]])),
       el("div", "act-acts", {},
         o.button(a.text === null ? "Gathering it…" : "Write the message", `check-go ${h.id}`, () => { const text = a.text!; asking = null; o.write(h.id, a.chat, promptFor(h.name), text); }, "btn", { disabled: a.text === null || !h.on }),
         o.button(a.shown ? "Hide what it gets" : "Read what it gets", `check-read ${h.id}`, () => { a.shown = !a.shown; o.draw(); }, "btn", { disabled: a.text === null, "aria-expanded": String(a.shown) }),

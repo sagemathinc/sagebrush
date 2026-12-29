@@ -228,7 +228,7 @@ export function mountActivity(o: ViewOptions): View {
   const wakes = wakesPicture({
     button, draw: () => draw(), titleOf: (host, chat) => titleOf(host, chat), open: (host, conversation) => go({ host, conversation }), chats: o.chats,
     about: (h, chat) => about(h, itsOf(h, chat)), call: activity.call,
-    write: (host, chat, prompt, text) => { win.close(); o.write(host, chat, prompt, "wakes.md", text); },
+    write: (host, chat, prompt, text) => { win.close(); o.write(host, chat, prompt, "wakes.txt", text); },
   });
   /** The overview's part for a computer: what needs the person, then the picture of its last 24 hours (wakes-view.ts), then
    *  the chats that something can wake and nothing did, folded if there's a picture. */

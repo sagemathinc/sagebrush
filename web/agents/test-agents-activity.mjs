@@ -611,17 +611,26 @@ try {
     // (asked for: nothing is sent before the person does)
     const sent = () => H.chats.get(docs.id).last, before0 = sent();
     await press(`check ${ID}`); await press(`check-read ${ID}`);
-    ok("A-check-read", await has(one + ".wk-check pre", /# What woke the agents on lab box[^]*commands that ended[^]*By source:\n- jobs: 25/) && await has(one + ".wk-check pre", /How its last turns ended:\n- completed/) && await ev(`document.querySelector(${JSON.stringify(one + ".wk-check pre")}).children.length === 0`), "all that it gets can be read first, as text", await text(one + ".wk-check pre"));
+    ok("A-check-read", await has(one + ".wk-check pre", /# What woke the agents on lab box[^]*commands that ended[^]*By source:\n- jobs: 25/) && await has(one + ".wk-check pre", /How its last turns ended:\n- completed/) && await ev(`document.querySelector(${JSON.stringify(one + ".wk-check pre")}).innerHTML.indexOf("<b>") < 0`), "all that it gets can be read first, as text", await text(one + ".wk-check pre"));
     await shot("day-check"); await wide();
     const offered = await ev(`[...document.querySelector(${JSON.stringify(one + ".wk-check select")}).options].map((x) => x.textContent)`);
     ok("A-check-who", offered[0] === "A new chat" && offered.includes("docs") && offered.includes("nightly") && !offered.includes("faraway"), "that computer's chats to choose from, a new one first", offered);
     await ev(`(() => { const e = document.querySelector(${JSON.stringify(one + ".wk-check select")}); e.value = ${JSON.stringify(docs.id)}; e.dispatchEvent(new Event("change")); return true; })()`);
     await press(`check-go ${ID}`);
     const inBox = `(document.querySelector("#editor")?.innerText ?? "")`;
-    ok("A-check-write", await seen(`!document.querySelector("dialog.win") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)} && /Look through what woke my agents on lab box[^]*Change nothing yet\.[^]*wakes\.md/.test(${inBox})`, 15000), "that chat, with the question and the file in its box", await ev(inBox));
-    const file = readdirSync(join(home, "work"), { recursive: true }).concat(readdirSync(home, { recursive: true })).map(String).filter((f) => /Attachments\/wakes\.md$/.test(f));
+    ok("A-check-write", await seen(`!document.querySelector("dialog.win") && document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(docs.id)} && /Look through what woke my agents on lab box[^]*Change nothing yet\.[^]*wakes\.txt/.test(${inBox})`, 15000), "that chat, with the question and the file in its box", await ev(inBox));
+    const file = readdirSync(join(home, "work"), { recursive: true }).concat(readdirSync(home, { recursive: true })).map(String).filter((f) => /Attachments\/wakes\.txt$/.test(f));
     ok("A-check-unsent", sent() === before0 && !H.chats.isRunning(docs.id) && file.length > 0, "nothing is sent: that's for the person to press", [before0, sent(), file]);
     await shot("day-written"); await wide();
+    // (the new chat doesn't open, as that computer was forgotten at that moment: the chat shown, on another, gets nothing)
+    await ev(`(document.querySelector('#threads [data-thread="${far.id}"]').click(), true)`); await until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${JSON.stringify(far.id)}`);
+    await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`); await press(`check ${ID}`);
+    await until(`document.querySelector(${JSON.stringify(key("check-go " + ID))})?.disabled === false`);
+    await ev(`(() => { const k = "sb-hosts-v1", now = () => dispatchEvent(new StorageEvent("storage", { key: k })), l = window.hosts0 = localStorage.getItem(k), v = JSON.parse(l), b = document.querySelector(${JSON.stringify(key("check-go " + ID))});
+      localStorage.setItem(k, JSON.stringify(Array.isArray(v) ? v.filter((h) => h.id !== ${JSON.stringify(ID)}) : { ...v, hosts: v.hosts.filter((h) => h.id !== ${JSON.stringify(ID)}) })); now(); b.click(); return true; })()`);
+    ok("A-check-stays", await has("#toast", /didn't open, so nothing was written/) && !/Look through/.test(await ev(inBox)) && !readdirSync(home2, { recursive: true }).some((f) => /wakes/.test(String(f))), "the new chat didn't open: nothing is written into the chat that is shown, nor on its computer", [await text("#toast"), await ev(inBox)]);
+    await ev(`(localStorage.setItem("sb-hosts-v1", window.hosts0), dispatchEvent(new StorageEvent("storage", { key: "sb-hosts-v1" })), true)`);
+    await until(`!!document.querySelector('#threads [data-thread="${docs.id}"]')`, 15000);
     delete after["sensor.list"];
     await mouse("#activity-btn"); await until(`!!document.querySelector("dialog.win")`);
     await press(`check ${ID}`); await press(`check-go ${ID}`);

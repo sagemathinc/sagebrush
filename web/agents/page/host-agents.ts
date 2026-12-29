@@ -902,15 +902,18 @@ async function show(id: string) {
 const lastChoice = (host: string): Choice | undefined => { const c = readJson<Record<string, Choice>>(LAST, {})[host]; return c && ((({ mode: _, folder: __, kept: ___, ...rest }) => rest)(c)); };
 function keepChoice(host: string, { mode: _, folder: __, kept: ___, ...c }: Choice) { const all = readJson<Record<string, Choice>>(LAST, {}); all[host] = c; writeJson(LAST, all); }
 
-async function create(host: string) {
-  if (!live.has(host)) return;
+/** A new chat there, shown: its id. Null if it isn't: the person stayed where they were, or that computer is gone. */
+async function create(host: string): Promise<string | null> {
+  if (!live.has(host)) return null;
   if (delegateUi.showing() !== null) delegateUi.close();
   const id = blankOn(host);
   restored.add(id);
   await show(id);
   restored.delete(id);
   keepDrafts();
-  if (state.current === id) editor.focus();
+  if (state.current !== id || fileMode) return null;
+  editor.focus();
+  return id;
 }
 /** A new chat for that host, not shown yet: its id. */
 function blankOn(host: string): string {

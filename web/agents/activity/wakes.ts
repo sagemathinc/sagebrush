@@ -117,8 +117,8 @@ export function endsOf(events: { method: string; params: Record<string, any> }[]
     turns.set(id, t);
     if (ev.type === "message_revised") t.words.set(String(ev.message), "");
     else if (ev.type === "text_delta") t.words.set(String(ev.message), (t.words.get(String(ev.message)) ?? "") + String(ev.text));
-    else if (ev.type === "turn_error") t.how = `error: ${String(ev.message).slice(0, 200)}`;
-    else if (ev.type === "turn_finished") t.how ||= String(ev.outcome);
+    else if (ev.type === "turn_error") t.how = `error: ${JSON.stringify(cut(String(ev.message), 200))}`;
+    else if (ev.type === "turn_finished") t.how ||= /^\w{1,20}$/.test(String(ev.outcome)) ? String(ev.outcome) : "ended";
   }
   return [...turns.values()].filter((t) => t.how).slice(-3).map((t) => {
     const said = [...t.words.values()].filter((x) => x.trim()).at(-1)?.replace(/\s+/g, " ").trim() ?? "";
