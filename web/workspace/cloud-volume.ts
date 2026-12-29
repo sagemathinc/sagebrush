@@ -1209,9 +1209,11 @@ export class VolumeSync {
       for (const x of l) out.push(skips(pathOf(x)) ? false : (await f([x]).catch((e) => { throw no(e, pathOf(x)); }))[0]);
       return out;
     };
-    return new Proxy(files, {
-      get: (t, k) => {
-        const v = Reflect.get(t, k, t);
+    // (of nothing, not of `files`: a proxy may not give another function for one that is read-only there)
+    return new Proxy({} as Files, {
+      set: (_, k, v) => Reflect.set(files, k, v), // (a method put in another's place, as the tests do)
+      get: (_, k) => {
+        const t = files, v = Reflect.get(t, k, t);
         if (typeof v !== "function") return v;
         if (k === "mark") return each("mark", (c: { was: Marked }) => c.was.path);
         if (k === "place") return each("place", (c: { path: string }) => c.path);

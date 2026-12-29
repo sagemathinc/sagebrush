@@ -305,7 +305,7 @@ const FOLDERS = {
 };
 /** A folder that is an account's copy of its My files (my-files-ws.ts, as the sync sees it): files that aren't the
  *  volume's (`held`), changes another account made to its files (`theirs`, each its own, forgotten once a sync that began
- *  after it is done; `under`: what the account had there; `turns`: the times another account was in, forgotten likewise, and
+ *  after it is done, and left no file out; `under`: what the account had there; `turns`: the times another account was in, forgotten likewise, and
  *  `trashed`: the turn each file in Trash, by its identity, was put there in), contents it can't read (they begin with `later`) and a name it refuses. A file a sync makes is the volume's only
  *  a moment after it's there (write's `between`). Each file has an identity (`id`), kept when it is edited or renamed; one
  *  that isn't the account's and has the bytes of one that is, is in `twins`, by it. */
@@ -680,12 +680,13 @@ async function races(seed, count, mine = false) {
       return edit(from, changes, ...rest);
     };
     // (My files unlocks its volume once it is there: setRepo)
-    t.sync = new VolumeSync(files, { vid, client, ...(mine ? {} : { repo }), device: "dev-" + d.name, store: d.store, ...(d.rows ? { record: (key) => new RecordStore(key, null, d.idb.page({ gone: () => gone })) } : {}), now: () => ++clock });
+    // (one with an error of its own is tried again by the next sync, or, in every other four rounds, only once all is at rest)
+    t.sync = new VolumeSync(files, { vid, client, ...(mine ? {} : { repo }), pause: () => (seed & 4 ? 1e9 : 0), device: "dev-" + d.name, store: d.store, ...(d.rows ? { record: (key) => new RecordStore(key, null, d.idb.page({ gone: () => gone })) } : {}), now: () => ++clock });
     void t.closed.then(() => { gone = true; });
     if (mine) t.sync.setRepo(repo);
     // (another account's turn is forgotten once a sync that began after it is done, and none that began before it runs on:
     // one tab of My files syncs at a time)
-    if (mine) { let before = []; t.sync.onState((s) => { if (s.state === "pulling") before = [...d.f.turns]; else if (s.state === "idle" && d.tabs.every((x) => x === t || !x.running)) for (const turn of before) { d.f.turns.delete(turn); for (const [p, of] of d.f.theirs) if (of === turn) d.f.theirs.delete(p); } }); }
+    if (mine) { let before = []; t.sync.onState((s) => { if (s.state === "pulling") before = [...d.f.turns]; else if (s.state === "idle" && !s.trouble && d.tabs.every((x) => x === t || !x.running)) for (const turn of before) { d.f.turns.delete(turn); for (const [p, of] of d.f.theirs) if (of === turn) d.f.theirs.delete(p); } }); }
     return t;
   };
   const go = async (t) => {
@@ -747,6 +748,7 @@ async function races(seed, count, mine = false) {
     await go(pick(d.tabs));
   }
   quiet = true;
+  for (const d of devices) for (const t of d.tabs) for (const x of t.sync.trouble.values()) x.at = 0;
   while (flying.length) await flying.shift()();
   for (const d of devices) download(d, true);
   // (some have room again in the end, some don't)
@@ -4114,7 +4116,7 @@ try {
     await new VolumeSync(other, { vid, client: base, repo, device: "dev-b", store: memStore() }).sync();
     // (y can't be written yet, so the base stays where it was)
     await new Promise((cut) => { d.sync.write = async (...a) => { await write(...a); cut(); await new Promise(() => {}); }; void open().sync(); });
-    d.sync.write = (p, ...a) => (p === "y" ? Promise.reject(new Error("the disk failed")) : write(p, ...a));
+    d.sync.write = (p, ...a) => (p === "y" ? Promise.reject(new DOMException("the disk failed", "AbortError")) : write(p, ...a));
     const lastSaid = () => line.trim().split("\n").findLast((l) => l.startsWith('["x"')) ?? ""; // (a later line of x stands for those before it)
     const before = lastSaid().includes(d.id("x")), s = await open().sync(), after = !!JSON.parse(lastSaid())[3]?.includes(d.id("x")); // (the fifth part says only what it was made as)
     d.sync.write = write;
@@ -4212,7 +4214,7 @@ try {
     const { d, other, open, sb } = await twoOf({ a: "one", b: "two" }), write = d.sync.write;
     d.keep("a", "one");
     d.keep("b", "someone else's"); // (in the way of b, so b is written after a is looked at)
-    d.sync.write = (p, ...x) => (p === "b" ? Promise.reject(new Error("the disk failed")) : write(p, ...x));
+    d.sync.write = (p, ...x) => (p === "b" ? Promise.reject(new DOMException("the disk failed", "AbortError")) : write(p, ...x));
     const first = await open().sync();
     d.sync.write = write;
     d.del("a");
@@ -4251,7 +4253,7 @@ try {
     ["replaced by another with its bytes", (d) => { d.del("x"); d.keep("x", "one"); }, { here: "x=one", held: "x", there: "x=one" }],
   ]) {
     const { d, other, open, sb } = await twoOf({ x: "one" }), write = d.sync.write;
-    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { throw new Error("the disk failed"); });
+    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { throw new DOMException("the disk failed", "AbortError"); });
     const first = await open().sync(), made = d.text("x"), held = d.held.has("x");
     d.sync.write = write;
     then(d);
@@ -4265,11 +4267,11 @@ try {
   // (…another account's by the time the next sync looks, which sets it aside and is cut off too: never the account's again)
   {
     const { d, other, open, sb } = await twoOf({ x: "one", z: "two" }), write = d.sync.write;
-    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { throw new Error("the disk failed"); });
+    d.sync.write = (p, b, sha, ident) => write(p, b, sha, ident, async () => { throw new DOMException("the disk failed", "AbortError"); });
     await open().sync();
     d.edit("x", "someone else's");
     d.theirs.set("x", {});
-    d.sync.write = (p, ...x) => (p === "z" ? Promise.reject(new Error("the disk failed")) : write(p, ...x));
+    d.sync.write = (p, ...x) => (p === "z" ? Promise.reject(new DOMException("the disk failed", "AbortError")) : write(p, ...x));
     const first = await open().sync(), copy = "x (conflict, dev-a)", held = d.held.has(copy);
     d.sync.write = write;
     const s = await open().sync();
@@ -4356,7 +4358,7 @@ try {
       const { remove, create, write } = ws;
       ws.write = async (path, ...a) => { await write(path, ...a); const entry = { ...ws.entries.get(path) }; return { entry, rev: entry.rev }; };
       ws.remove = async (path, ...a) => { const was = [...ws.entries].filter(([p]) => p === path || p.startsWith(path + "/")); await remove(path, ...a); for (const [p, e] of was) ws.entries.set(p, e); d.bin(path); };
-      ws.create = async (path, o) => { if (path === d.cut) { d.cut = null; await create(path, o); not.add(ws.entries.get(path).fid); throw new Error("the page closed"); } if (path === d.refuse) { d.refuse = null; throw new Error("the disk failed"); } return create(path, o); };
+      ws.create = async (path, o) => { if (path === d.cut) { d.cut = null; await create(path, o); not.add(ws.entries.get(path).fid); throw new DOMException("the page closed", "AbortError"); } if (path === d.refuse) { d.refuse = null; throw new DOMException("the disk failed", "AbortError"); } return create(path, o); };
       const commit = async (...a) => { if (d.fail) { d.fail = false; throw new CloudError(503, "unavailable", "injected"); } if (!d.lose) return client.commit(...a); d.lose = false; d.late = () => client.commit(...a); throw new CloudError(503, "unavailable", "timed out"); };
       const files = myFilesFiles(ws, { scope: vid, store, owned: async () => (e) => !not.has(e.fid), adopt: async (e) => void (e && not.delete(e.fid)), disown: async (e) => void not.add(e.fid), away: async (at) => !!d.turn && (at === null || (at >= d.turn[0] && at <= d.turn[1])) });
       // (two changes of a file named "both" are put together by its lines, and of one named "both, and a copy" mine is kept too)
