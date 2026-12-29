@@ -3614,6 +3614,8 @@ class Matrix(_ToNumPy):
         return _as_held(self, Matrix(self._base, [[-a for a in r] for r in self._rows], self.ncols()))
 
     def __mul__(self, other):
+        if hasattr(type(other), "_sdp_matrix_product"):  # (a linear function of a SemidefiniteProgram)
+            return other._sdp_matrix_product(self)
         if type(other).__name__ == "PadicMatrix":
             return NotImplemented  # (its product: over the p-adics)
         if _is_symbolic_function(other) and other._vec:

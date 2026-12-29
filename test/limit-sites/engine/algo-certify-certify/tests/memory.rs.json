@@ -1,0 +1,7 @@
+{
+ "engine/algo-certify-certify/tests/memory.rs :: nothing_grows_as_rows_times_bits :: let small = Ctl { limits: Limits { max_bits: 20_000_000 }, ..Ctl::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

@@ -1,0 +1,27 @@
+{
+ "engine/algo-certify-certify/src/lift.rs :: part :: if j != u32::MAX { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/src/lift.rs :: part :: let mut at = vec![u32::MAX; order]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/src/lift.rs :: reconstruct :: let Some((a, b)) = ratrecon(&v, &m, &bound, &(&dmax / &den), &mut tick)? else { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/src/lift.rs :: reconstruct :: let bound = (&m - BigInt::one()) / (&dmax + &dmax); // 2 bound dmax < m #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-certify-certify/src/lift.rs :: reconstruct :: let dmax = BigInt::one() << usize::try_from(dbits).map_err(|_| Error::TooLarge(\"lifting steps\"))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

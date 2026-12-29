@@ -899,10 +899,47 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-bounded"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-bounded-nnls-bvls",
+]
+
+[[package]]
+name = "sagebrush-algos-bounded-nnls-bvls"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-bounded-nnls-bvls-check",
+]
+
+[[package]]
+name = "sagebrush-algos-bounded-nnls-bvls-check"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-causal"
 version = "0.1.0"
 dependencies = [
  "algohost",
+]
+
+[[package]]
+name = "sagebrush-algos-certify"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-certify-certify",
+]
+
+[[package]]
+name = "sagebrush-algos-certify-certify"
+version = "0.1.0"
+dependencies = [
+ "num-integer",
+ "num-traits",
+ "sagebrush-bigint",
+ "sagebrush-interrupt",
 ]
 
 [[package]]
@@ -969,7 +1006,20 @@ name = "sagebrush-algos-cones"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-cones-sdp-ipm",
+ "sagebrush-algos-cones-socp-ipm",
 ]
+
+[[package]]
+name = "sagebrush-algos-cones-sdp-ipm"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-cones-socp-ipm"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-contour"
@@ -990,7 +1040,12 @@ name = "sagebrush-algos-convex"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-convex-transport",
 ]
+
+[[package]]
+name = "sagebrush-algos-convex-transport"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-counts"
@@ -1094,6 +1149,7 @@ version = "0.1.0"
 dependencies = [
  "algohost",
  "sagebrush-algos-descent-curve-fit",
+ "sagebrush-algos-descent-derivative-free",
  "sagebrush-algos-descent-large-unconstrained",
 ]
 
@@ -1103,6 +1159,10 @@ version = "0.1.0"
 dependencies = [
  "sagebrush-algos-special-tails",
 ]
+
+[[package]]
+name = "sagebrush-algos-descent-derivative-free"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-descent-large-unconstrained"
@@ -1248,6 +1308,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "sagebrush-algos-interior"
+version = "0.1.0"
+dependencies = [
+ "algohost",
+ "sagebrush-algos-interior-interior-filter",
+]
+
+[[package]]
+name = "sagebrush-algos-interior-interior-filter"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-interior-interior-filter-check",
+]
+
+[[package]]
+name = "sagebrush-algos-interior-interior-filter-check"
+version = "0.1.0"
+
+[[package]]
 name = "sagebrush-algos-interpolate"
 version = "0.1.0"
 dependencies = [
@@ -1335,7 +1414,24 @@ name = "sagebrush-algos-linprog"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-linprog-basis-lu",
+ "sagebrush-algos-linprog-dual-simplex",
 ]
+
+[[package]]
+name = "sagebrush-algos-linprog-basis-lu"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-linprog-dual-simplex"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linprog-dual-simplex-check",
+]
+
+[[package]]
+name = "sagebrush-algos-linprog-dual-simplex-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-logits"
@@ -1414,9 +1510,21 @@ name = "sagebrush-algos-metrics"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-metrics-calibration",
  "sagebrush-algos-metrics-cluster-metrics",
  "sagebrush-algos-metrics-rank-metrics",
 ]
+
+[[package]]
+name = "sagebrush-algos-metrics-calibration"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-metrics-calibration-check",
+]
+
+[[package]]
+name = "sagebrush-algos-metrics-calibration-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-metrics-cluster-metrics"
@@ -1431,6 +1539,27 @@ name = "sagebrush-algos-mip"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-mip-mip-branch-bound",
+ "sagebrush-algos-mip-ranging",
+]
+
+[[package]]
+name = "sagebrush-algos-mip-mip-branch-bound"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linprog-dual-simplex",
+ "sagebrush-algos-mip-mip-branch-bound-check",
+]
+
+[[package]]
+name = "sagebrush-algos-mip-mip-branch-bound-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-mip-ranging"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-bigint",
 ]
 
 [[package]]
@@ -1497,6 +1626,14 @@ name = "sagebrush-algos-nonlinear"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-nonlinear-sqp-filter",
+]
+
+[[package]]
+name = "sagebrush-algos-nonlinear-sqp-filter"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadprog-active-set",
 ]
 
 [[package]]
@@ -1709,7 +1846,27 @@ name = "sagebrush-algos-quadprog"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-quadprog-active-set",
+ "sagebrush-algos-quadprog-ipm",
 ]
+
+[[package]]
+name = "sagebrush-algos-quadprog-active-set"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-quadprog-ipm"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-quadprog-ipm-check",
+]
+
+[[package]]
+name = "sagebrush-algos-quadprog-ipm-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-quadrature"
@@ -1952,7 +2109,12 @@ name = "sagebrush-algos-solvers"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-solvers-nonlinear-systems",
 ]
+
+[[package]]
+name = "sagebrush-algos-solvers-nonlinear-systems"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-sparse"

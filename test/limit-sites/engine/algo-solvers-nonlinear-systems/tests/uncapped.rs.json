@@ -1,0 +1,42 @@
+{
+ "engine/algo-solvers-nonlinear-systems/tests/uncapped.rs :: a_long_krylov_space_solves_what_a_short_one_does_not :: let o = Options { method: Method::NewtonKrylov, gmres_m, gmres_cycles: 1, max_iter: 40, tol_f: 1e-9, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/uncapped.rs :: accepted :: const ALL: [Method; 5] = [Method::NewtonLineSearch, Method::NewtonDogleg, Method::Broyden, Method::BroydenLimited, Method::NewtonKrylov]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/uncapped.rs :: anderson_with_more_than_twenty_differences :: assert_eq!((run(40).status, run(5).status), (Status::Converged, Status::IterationLimit)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/uncapped.rs :: anderson_with_more_than_twenty_differences :: assert_eq!(run(usize::MAX).x, run(40).x); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/uncapped.rs :: anderson_with_more_than_twenty_differences :: let o = FixedPointOptions { memory, tol_f: 1e-9, max_iter: 60, max_condition: 1e14, ..Default::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/uncapped.rs :: every_step_is_reported_and_can_be_the_last :: let mut p = new(usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/uncapped.rs :: long_loops_ask :: assert_eq!((s.status, calls.get()), (Status::EvaluationLimit, 302)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ },
+ "engine/algo-solvers-nonlinear-systems/tests/uncapped.rs :: long_loops_ask :: let o = Options { method: Method::NewtonKrylov, gmres_m: 300, gmres_cycles: 1, max_evals: 302, eta0: 1e-12, ..Options::default() }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "ranges of indices and of the arithmetic, thresholds in the mathematics, the caller's own options (maxiter, maxfun, tol, node limits) and tests about them; no cap of Sagebrush's on what a person computes"
+ }
+}

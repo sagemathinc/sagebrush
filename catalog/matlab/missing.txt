@@ -292,7 +292,6 @@ loglog
 logm
 logspace
 lower
-lsqnonneg
 lt
 lu
 magic
