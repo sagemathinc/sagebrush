@@ -47,6 +47,7 @@ const fileDeps = {
   open: (loc: FileLocation, e: LocationEntry, _shown: string, chat?: string) => openLocationFile(loc, e, chat),
   person: personName,
   cloud: () => { const v = myFilesView(); return !!v && v.state !== "other-account"; },
+  boardCheck: () => import(new URL("./board-check.js", import.meta.url).href) as Promise<typeof import("../../board/agent-check")>,
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
 };

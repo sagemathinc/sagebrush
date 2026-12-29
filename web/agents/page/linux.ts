@@ -77,6 +77,7 @@ function filesFor(c: FrameCall): FileToolsDeps {
     ...placesFor(c.chat),
     open: (loc, e, _shown) => openLocationFile(loc, e, c.chat),
     person: personName,
+    boardCheck: () => import(new URL("./board-check.js", import.meta.url).href) as Promise<typeof import("../../board/agent-check")>,
     katex,
     author: () => authorOf({ kind: "agent", actor: c.actor, label: NAMES[c.actor] ?? "An agent in your browser", place: "this browser", person: personName() || null }),
     seen: seenOf(`${c.chat}\u0000${c.actor}`),
