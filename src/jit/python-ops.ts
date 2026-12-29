@@ -9,7 +9,7 @@ import { type Ty, type Inst, type Value, type Op, type Block, arr, tyKey } from 
 import { PYTHON, PY_BOOL, PY_FLOAT, PY_INT, NP_BOOL, NP_FLOAT, NP_INT, NP_F32, NP_I32 } from "./contract-python";
 import { plain, refuse } from "./infer";
 import { arrayFunction, elementwise, select as masked } from "./arrays";
-import { asked, type Ctx, bail, bitsOf, box, typeOf, unbox, H, INTR } from "./rt";
+import { asked, type Ctx, bail, bitsOf, box, typeOf, unbox, H, POLL } from "./rt";
 import { fast } from "./state";
 
 export type Resolution = { ty: Ty; op?: Op; imm?: unknown };
@@ -159,7 +159,7 @@ export function wholeArray(kind: string, value: any, ts: Ty[]): Resolution {
     if (fn === "prod" || fn === "std" || fn === "var") return asked(() => ask(a));
     let best = d[a.offset], at = 0;
     for (let k = 0, row = 0; k < n; row++) {
-      if (INTR[0] & 17) H.intr(c);
+      if (POLL() & 17) H.intr(c);
       let p = a.offset + row * down;
       for (let j = 0; j < wide; j++, k++, p += step) {
         const v = d[p];
@@ -299,7 +299,7 @@ export function randomDraw(kind: string, value: any, n: number): Resolution {
     if (!dims) return draw();
     const size = args[n - 1], a = H.alloc(int ? "i64:np" : "f64:np", [size]);
     for (let k = 0; k < size; k++) {
-      if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
+      if ((k & 0xffff) === 0 && POLL() & 17) H.intr(c);
       a.data[k] = draw();
     }
     return a;
@@ -355,7 +355,7 @@ export function sample(c: Ctx, state: any, a: NDArray, lo: number, hi: number, n
   if (lo >= 0 && hi <= len && width > 0 && width <= 0xffffffff) {
     const mask = mask32(width);
     for (let k = 0; k < n; k++) {
-      if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
+      if ((k & 0xffff) === 0 && POLL() & 17) H.intr(c);
       let ix: number;
       do { ix = (g.next32() & mask) >>> 0; } while (ix > width);
       dest[k] = d[off + (lo + ix) * stride];
@@ -363,7 +363,7 @@ export function sample(c: Ctx, state: any, a: NDArray, lo: number, hi: number, n
     return out;
   }
   for (let k = 0; k < n; k++) {
-    if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
+    if ((k & 0xffff) === 0 && POLL() & 17) H.intr(c);
     const ix = lo + maskedBounded(g, width);
     dest[k] = d[off + H.wrap(ix, len) * stride];
   }
@@ -373,7 +373,7 @@ export function sample(c: Ctx, state: any, a: NDArray, lo: number, hi: number, n
 export function gather(c: Ctx, a: NDArray, idx: NDArray) {
   const n = idx.size, out = empty([n], a.dt), from = bitsOf(a.data), to = bitsOf(out.data);
   for (let k = 0; k < n; k++) {
-    if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
+    if ((k & 0xffff) === 0 && POLL() & 17) H.intr(c);
     const v = idx.data[idx.offset + k * idx.strides[0]];
     to[k] = from[a.offset + H.wrap(v, a.size) * a.strides[0]];
   }
@@ -391,7 +391,7 @@ export function median(c: Ctx, a: NDArray, inplace: boolean): number {
   if (inplace) {
     for (let i = 0; i < n; i++) if (buf[i] !== buf[i]) bail("NaN in a median");
   } else for (let k = 0; k < n; k++) {
-    if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
+    if ((k & 0xffff) === 0 && POLL() & 17) H.intr(c);
     const p = a.ndim === 1 ? k * stride : Math.floor(k / a.shape[1]) * stride + k % a.shape[1] * a.strides[1];
     const v = data[a.offset + p];
     if (v !== v) bail("NaN in a median");
@@ -408,7 +408,7 @@ export function median(c: Ctx, a: NDArray, inplace: boolean): number {
 }
 function select(ctx: Ctx, buf: Float64Array, lo: number, hi: number, k: number): void {
   while (hi > lo) {
-    if (INTR[0] & 17) H.intr(ctx);
+    if (POLL() & 17) H.intr(ctx);
     if (hi - lo < 16) {
       for (let i = lo + 1; i <= hi; i++) {
         const v = buf[i];
