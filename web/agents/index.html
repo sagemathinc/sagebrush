@@ -1622,7 +1622,7 @@
     body.ui-next.box-open #editor { padding: 0 8px; }
     body.ui-next.box-open .composer .row { margin-top: 0; }
     /* (the model, in the same row, between the box's own buttons; one that isn't signed in says so on a line of its own, at rest too) */
-    body.ui-next.box-open .composer:not(:has(#stop:not([hidden]))) + #agent-opts:not([hidden], :has(.om-l-warn)) { position: relative; z-index: 1; box-sizing: border-box; height: 44px; margin: -45px 82px 0 100px; align-items: center; overflow: hidden; pointer-events: none; }
+    body.ui-next.box-open .composer:not(:has(#stop:not([hidden]))) + #agent-opts:not([hidden], :has(.om-l-warn)) { position: relative; z-index: 1; box-sizing: border-box; height: 44px; --by: max(0px, (100% - 760px) / 2); max-width: none; margin: -45px calc(var(--by) + 90px) 0 calc(var(--by) + 100px); align-items: center; overflow: hidden; pointer-events: none; }
     body.ui-next.box-open .composer + #agent-opts > * { pointer-events: auto; }
     /* (while a turn runs, with Stop in that row: above the box. Below it, they came under the finger that had just sent) */
     body.ui-next.box-open .composer-wrap:has(#stop:not([hidden])) { display: flex; flex-direction: column; align-items: stretch; }

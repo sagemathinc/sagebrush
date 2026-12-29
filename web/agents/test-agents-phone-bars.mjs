@@ -24,7 +24,7 @@ await rig("agents-phone-bars", async (K) => {
   const swipe = async (dy) => { let y = 200; await touch("touchStart", [{ x: 150, y }]); for (let i = 0; i < 10; i++) { y += dy / 10; await touch("touchMove", [{ x: 150, y }]); await sleep(16); } await touch("touchEnd", []); await sleep(500); };
   const blur = async () => { await P.ev("(document.activeElement?.blur?.(), true)"); await sleep(350); };
   const type = async (text) => { await P.send("Input.insertText", { text }); await sleep(250); };
-  const M = async () => P.ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), h = r("main > .top"), l = r("#log"), c = r(".composer-wrap"), log = document.querySelector("#log"); return { h: innerHeight, head: Math.max(0, Math.round(h.bottom - Math.max(0, h.top))), box: Math.round(c.height), low: Math.round(c.bottom), chat: Math.round(l.bottom - Math.max(l.top, h.bottom)), under: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), wide: document.documentElement.scrollWidth - innerWidth }; })()`);
+  const M = async () => P.ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), h = r("main > .top"), l = r("#log"), c = r(".composer-wrap"), log = document.querySelector("#log"); return { h: innerHeight, head: Math.max(0, Math.round(h.bottom - Math.max(0, h.top))), box: Math.round(c.height), low: Math.round(c.bottom), chat: Math.round(l.bottom - Math.max(l.top, h.bottom)), under: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), wide: document.documentElement.scrollWidth - innerWidth, over: ((o, m) => o.width && m.width && o.right > m.left && o.top < m.bottom && o.bottom > m.top ? Math.round(o.right - m.left) : 0)(r("#agent-opts"), r("#send-mode")) }; })()`);
 
   // ---- a wide window is as it was
   await K.size(1280, 900); await load();
@@ -44,7 +44,7 @@ await rig("agents-phone-bars", async (K) => {
     await P.ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await sleep(200);
     await tap("#editor"); await K.size(w, kb, true); await sleep(400);
     const d = await M(); await K.shot(`bars-${w}x${h}-keyboard`);
-    ok(d.head === 0 && d.box <= 100 && d.low === kb && d.chat / kb >= .5 && d.under <= 1, `PB-keys-${w}x${h}: over the keyboard: no header, the box with its options, half the room or more still the chat's, at its end  ${js(d)}`);
+    ok(d.head === 0 && d.box <= 100 && d.low === kb && d.chat / kb >= .5 && d.under <= 1 && !d.over, `PB-keys-${w}x${h}: over the keyboard: no header, the box with its options, none over another, half the room or more still the chat's, at its end  ${js(d)}`);
     await blur(); await K.size(w, h, true); await sleep(400);
     const e = await M();
     ok(e.box <= 52 && e.under <= 1, `PB-end-${w}x${h}: left again: one line, and the chat at its end still  ${js(e)}`);
