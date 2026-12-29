@@ -171,12 +171,11 @@ export function joinLeft(l: Left, now: BoardDoc): BoardDoc | null {
         back: (_, p) => p.edges?.[(at = edgeBack(p, e))] ?? null,
       };
     });
-    // (put there before: what is there stands)
-    const there = opens.map((o) => o.of(now, page(now)));
-    const has = opens.flatMap((o, i) => [...o.texts.keys()].flatMap((k) => {
-      const n = there[i], all = opens.filter((_, j) => there[j] === n);
-      return n && all.every((x) => x.texts.get(k)?.has(n[k]) ?? true) ? [{ o, k, v: n[k] }] : [];
-    }));
+    // (the board says the very same already: that stands; else whether it was put there before is known by its save, page.ts)
+    const has = opens.flatMap((o) => {
+      const n = o.of(now, page(now)), was = o.of(l.doc, page(l.doc));
+      return n && was ? [...o.texts.keys()].flatMap((k) => ((n[k] ?? "") === (was[k] ?? "") ? [{ o, k, v: n[k] }] : [])) : [];
+    });
     for (const { o, k } of has) o.texts.delete(k);
     d = joinOpen(opens, l.doc, l.base, now, d, page)?.doc ?? d;
     for (const { o, k, v } of has) { const n = o.of(d, page(d)); if (n) put(n, k, v); }

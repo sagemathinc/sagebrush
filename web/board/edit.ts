@@ -18,7 +18,7 @@ import type { DocEntry } from "../docsearch";
 import { answerOnly } from "./answer-only";
 import { carry } from "./take";
 import { canon } from "./merge";
-import { Typing, type Going } from "./typing";
+import { Due, Typing, type Going } from "./typing";
 import { pageId, type TypedCode } from "./typed-code";
 import { SharedText, type Texts } from "./shared-text";
 import { atStake, DELETED, edgeBack, edgeIn, find, itemBack, itemOf, joinOpen, leftOpen, put, stillLeft, without, type LeftOpen, type Open } from "./open";
@@ -321,7 +321,7 @@ export class Editor {
     return () => { const d = this.first && of(this.first) === now ? this.older?.at((d) => !!of(d)) ?? this.first : null; return !d || of(d) !== now; };
   }
   /** What is typed and not kept yet (typing.ts). */
-  readonly due = new Set<Typing>();
+  readonly due = new Due();
   /** The document as it is typed, for the host to keep: nothing is drawn (mount.ts). `aside`: only given to the store. */
   onTyped: (d: BoardDoc, aside: boolean) => void = () => {};
   // (something kept as it was typed isn't drawn yet; the change being drawn)
@@ -538,6 +538,8 @@ export class Editor {
   get leftOpen(): LeftOpen[] { const d = this.doc(); this.left(); return d ? leftOpen(this.opens, d, this.pg(d)) : []; }
   /** Whether an arrow's label is open, or something was just left. */
   get labelling() { return !!this.edge || this.lately.length > 0; }
+  /** Whether an item or an arrow's label is open now. */
+  get within() { return !!this.inplace || !!this.edge; }
   /** …and its arrow, of the page shown, is on that one (the board has one canvas again). */
   labelIn(was: BoardPage, page: BoardPage) { return !!this.edge && !this.inplace && this.edgeSel !== null && edgeIn(was, page, this.edgeSel) >= 0; }
   /** Whether something of an item or an arrow open here is the person's still, for a change made of `base`. */
@@ -1251,7 +1253,7 @@ export class Editor {
     }, this.due);
     const other = () => $<HTMLSelectElement>(".be-arrow").value !== (e.arrow ?? "") || $<HTMLSelectElement>(".be-line").value !== (e.line ?? "") || reversed;
     let composing = false;
-    field.addEventListener("compositionstart", () => { typing.now(); typing.stop(); composing = true; });
+    field.addEventListener("compositionstart", () => { typing.now(); typing.stop(); typing.key(); composing = true; });
     field.addEventListener("compositionend", () => { composing = false; typing.touch(); });
     field.addEventListener("input", () => { if (!composing) typing.touch(); });
     const open: Open = (this.edge = {

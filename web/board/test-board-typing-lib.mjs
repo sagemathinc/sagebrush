@@ -35,10 +35,11 @@ async function alone(run) {
   const port = await devtoolsPort(profile, 60_000, { child: chrome });
   async function tab() {
     const t = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })).json();
-    const errors = [];
+    const errors = [], paused = [];
     let c = null;
     c = await connectCDP(t.webSocketDebuggerUrl, { onEvent: (m) => {
       if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? "?");
+      if (m.method === "Fetch.requestPaused") paused.push(m.params.requestId);
       // (asked whether to leave: yes)
       if (m.method === "Page.javascriptDialogOpening") c.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
     } });
@@ -46,7 +47,7 @@ async function alone(run) {
     const ev = async (expression) => { const r = await c.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(J(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
     const until = async (expr, ms = 15000) => { const s = Date.now(); while (Date.now() - s < ms) { if (await ev(expr).catch(() => false)) return true; await sleep(50); } return false; };
     const close = () => fetch(`http://127.0.0.1:${port}/json/close/${t.id}`).catch(() => {});
-    return { ...c, ev, until, errors, close, front: () => c.send("Page.bringToFront"), go: (url) => c.send("Page.navigate", { url }) };
+    return { ...c, ev, until, errors, paused, close, front: () => c.send("Page.bringToFront"), go: (url) => c.send("Page.navigate", { url }) };
   }
   const errors = [];
   try {
@@ -71,6 +72,23 @@ async function alone(run) {
     const boards = () => B.ev(`${W}.list("/").then((l) => l.filter((e) => e.kind === "board").map((e) => e.path))`);
     const node = (d, k) => { let f; const walk = (ns) => { for (const n of ns ?? []) { if (n.id === k) f = n; walk(n.children); } }; walk(d.nodes); return f; };
     const has = (k, p = "true") => `(() => { const n = ${S}.doc.nodes.find((n) => n.id === ${J(k)}); return !!n && (${p}); })()`;
+    // (what a board from elsewhere needs to be drawn, held back: KaTeX's file, or a picture's bytes; `wait`: it is asked for,
+    //  `go`: it comes)
+    const held = {
+      KaTeX: {
+        put: `n.text = (n.text ?? "") + " $x^2$";`,
+        // (asked of the server, not of the site's service worker, which is another target)
+        hold: async () => { await A.send("Network.enable"); await A.send("Network.setBypassServiceWorker", { bypass: true }); await A.send("Fetch.enable", { patterns: [{ urlPattern: "*sagebrush-math*" }] }); },
+        wait: () => near(async () => at.paused.length > 0),
+        go: async () => { for (const requestId of at.paused.splice(0)) await A.send("Fetch.continueRequest", { requestId }); await A.send("Fetch.disable"); },
+      },
+      "a picture": {
+        put: `n.image = "img-0123456789abcdef"; (d.images ??= {})[n.image] = { w: 40, h: 30 };`,
+        hold: () => A.ev(`(() => { const get = IDBObjectStore.prototype.get; window.__held = []; IDBObjectStore.prototype.get = function (k) { return window.__held && k === "img-0123456789abcdef" ? { set onsuccess(f) { window.__held.push(f); } } : get.call(this, k); }; return 1; })()`),
+        wait: () => A.until("window.__held.length > 0"),
+        go: () => A.ev("(() => { const l = window.__held; window.__held = null; for (const f of l) f(); return 1; })()"),
+      },
+    };
     const inFile = (f, ms = 3000) => near(async () => f(await file()), ms);
     const mouse = (t, type, x, y, clickCount = 1) => t.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
     const twice = async (t, p) => { for (const n of [1, 2]) { await mouse(t, "mousePressed", p.x, p.y, n); await mouse(t, "mouseReleased", p.x, p.y, n); } };
@@ -108,6 +126,8 @@ async function alone(run) {
         if (await t.until(`!!document.querySelector(".board-editing")`, 4000)) break;
         if (i > 1) throw new Error(`${k} isn't being written in: ` + J([p, await t.ev(`[document.elementFromPoint(${p.x}, ${p.y})?.outerHTML.slice(0, 200), ${S}.items.map((i) => [i.id, i.y, i.h])]`)]));
       }
+      // (the new editor's file, the first time, on a busy machine a while later: its field takes the place of the first one)
+      await t.until(`!!document.querySelector(".board-editing .me")`);
       await sleep(120);
       await press("End", 2, t);
     };
@@ -124,7 +144,7 @@ async function alone(run) {
     };
     const TITLE = '[data-sbb="title"]';
     const title = async () => { await A.ev(`document.querySelector(${J(TITLE)}).click(), 1`); if (!await A.until(`!!document.querySelector(${J(TITLE + " input")})`, 3000)) throw new Error("the title isn't being written"); };
-    await run({ A, B, id, origin, tab, errors, check, agent, file, boards, node, has, inFile, twice, press, type, saved, opened, start, again, spot, write, FIELD, mark, same, label, TITLE, title, where });
+    await run({ A, B, id, origin, tab, errors, check, agent, file, boards, node, has, held, inFile, twice, press, type, saved, opened, start, again, spot, write, FIELD, mark, same, label, TITLE, title, where });
     const thrown = errors.flat();
     check(!thrown.length, "no error on any page", thrown.slice(0, 3));
   } catch (e) { fails.push("threw: " + (e?.stack ?? e)); }

@@ -53,6 +53,16 @@ for (const [what, field, was, steps, want] of [
   ["…all of it written anew", "text", "Plan", ["Plan\nWe shoud meet", ...Array(3).fill(["Plan\nWe should meet"])], "Plan\nWe shoud meet\n\nWe should meet"],
   ["…and typed on", "text", "Plan", ["Plan\nWe shoud meet", ["Plan\nWe should meet"], "Plan\nWe shoud meet at 9", [(t) => t.replace("shoud", "should")]], "Plan\nWe shoud meet at 9\n\nWe should meet at 9"],
   ["…both corrected", "text", "Plan", ["Plan\nWe shoud meet", ["Plan\nWe should meet"], [(t) => t.replaceAll("meet", "eat")]], "Plan\nWe shoud meet\n\nWe should eat"],
+  // (…and corrected here to the very same: once, until one of them goes on)
+  ["corrected there, then here to the same", "text", N, ["We shoud meet", ["We should meet"], "We should meet"], "We should meet"],
+  ["…in an empty note", "text", undefined, ["We shoud meet", ["We should meet"], "We should meet"], "We should meet"],
+  ["…one line of two", "text", "Plan", ["Plan\nWe shoud meet", ["Plan\nWe should meet"], "Plan\nWe should meet"], "Plan\nWe should meet"],
+  ["…a label", "label", "then", ["We shoud meet", ["We should meet"], "We should meet"], "We should meet"],
+  ["…code", "code", "x = 1", ["rate = 2", ["rate = 3"], "rate = 3"], "rate = 3"],
+  ["…a letter at a time", "text", N, ["We shoud meet", ["We should meet"], "We shou meet", "We shoul meet", "We should meet"], "We should meet"],
+  ["…typed on", "text", N, ["We shoud meet", ["We should meet"], "We should meet", "We should meet at 9"], "We should meet at 9\n\nWe should meet"],
+  ["…changed there again", "text", N, ["We shoud meet", ["We should meet"], "We should meet", ["We should eat"]], "We should meet\n\nWe should eat"],
+  ["…taken back", "text", N, ["We shoud meet", ["We should meet"], "We should meet", N], "We should meet"],
   // (…and written once more over that, before this page's own was saved)
   ["…written again as they have it", "text", N, ["We shoud", ["We should"], ["We should\n\nWe should"], ["We should\n\nWe should", "We should\n\nWe should"]], "We shoud\n\nWe should"],
   ["…with more", "text", N, ["We shoud", ["We should"], ["We should\n\nWe should"], ["We should\n\nWe should\n\nat 9", "We should\n\nWe should"]], "We shoud\n\nWe should\n\nat 9"],
@@ -117,19 +127,28 @@ for (const [what, field, was, steps, want] of [
   is([x.now, x.mine, x.stood], [T, false, true], "theirs stands");
   t.keep(M + " MORE");
   is(t.settled(M + " MORE"), false, "typed on");
-  // (what a page left, there already: once)
-  const D = (text) => ({ nodes: text === null ? [] : [{ id: "b", kind: "text", text }] }), of = itemOf("b");
-  const left = (was, typed) => {
+  // (what a page left as it ended: `saved` is what the board had of it, `now` what it says)
+  const D = (text) => ({ nodes: [{ id: "b", kind: "text", text }] }), of = itemOf("b");
+  const left = (was, typed, saved = was) => {
     const t = new SharedText("text", was, was);
-    t.keep(typed);
-    return JSON.parse(JSON.stringify({ doc: D(typed), base: D(was), open: leftOpen([{ texts: new Map([["text", t]]), here: (d) => of(d, d), of, any: (d) => d.nodes, where: () => ({ item: "b" }) }], D(typed), D(typed)) }));
+    for (const x of typed) t.keep(x);
+    const d = D(typed.at(-1));
+    return JSON.parse(JSON.stringify({ doc: d, base: D(saved), open: leftOpen([{ texts: new Map([["text", t]]), here: (d) => of(d, d), of, any: (d) => d.nodes, where: () => ({ item: "b" }) }], d, d) }));
   };
-  for (const [was, typed, now, want] of [["N", "N MINE", "N MINE"], ["N", "N MINE", "N MINE LATER"], ["a list\n- one", "a list\n- one\n- two", "a list\n- one\n- two\n- three"], ["x", "x y x y", "x y x y"], ["at 9", "at 10", "at 10 sharp"], ["N", "N MINE", "N THEIRS", "N MINE THEIRS"], ["N MINE", "N", "N MINE", "N"]]) {
-    const l = left(was, typed);
-    let d = D(now);
+  // (there already, word for word: once)
+  for (const [was, typed] of [["N", "N MINE"], ["a list\n- one", "a list\n- one\n- two"], ["x", "x y x y"], ["at 9", "at 10"], ["N MINE", "N"]]) {
+    const l = left(was, [typed]);
+    let d = D(typed);
     for (let i = 0; i < 3; i++) d = joinLeft(l, d);
-    is(d.nodes[0].text, want ?? now, `left: ${typed}, there: ${now}, three times`);
+    is(d.nodes[0].text, typed, `left: ${typed}, there already, three times`);
   }
+  // (typed twice, the second time words that are in it: there, whoever else has written them)
+  for (const [was, first, typed, now, want] of [
+    [N, "MY " + N, "MY " + N + "\nnote"], [N, "MY " + N, "MY " + N + " note"], ["call Bob", "please call Bob", "please call Bob\nBob"], ["call Bob", "please call Bob", "please call Bob\ncall Bob"],
+    ["milk ok", "yes milk ok", "yes milk ok\nok"], ["- milk\n- eggs", "- bread\n- milk\n- eggs", "- bread\n- milk\n- eggs\n- eggs"], ["very good", "It is very good", "It is very very good"],
+    ["call Bob", "please call Bob", "please call Bob\nBob", "Bob asks\n\nplease call Bob", "Bob asks\n\nplease call Bob\nBob"],
+    ["call Bob", "please call Bob", "please call Bob\nBob", "please call Bob\n\nBob asks", "please call Bob\nBob\n\nBob asks"],
+  ]) is(joinLeft(left(was, [first, typed], first), D(now ?? first)).nodes[0].text, want ?? typed, `left: ${JSON.stringify(typed)}, ${JSON.stringify(now ?? first)} saved`);
 }
 
 const rounds = Number(process.env.ROUNDS ?? 3000), seed0 = Number(process.env.SEED ?? 1);
@@ -302,6 +321,19 @@ for (let k = 0; k < rounds; k++) {
   else is(got, want, `random ${k}: pages opened, left and ended: ${JSON.stringify(log)}`);
 }
 is(twice <= rounds / 1000, true, `both whole in few rounds (${twice} of ${rounds})`);
+// ---- a page that ended, some of what was typed on it saved, others' additions to that: each word is there as often as it was typed
+for (let k = 0; k < rounds; k++) {
+  const rand = random(seed0 * 8e6 + k), V = "tea milk ok ok ok yes a the tea bread".split(" "), some = () => Array.from({ length: 1 + rand(3) }, () => V[rand(V.length)]).join(" "), D = (text) => ({ nodes: [{ id: "b", kind: "text", text }] }), of = itemOf("b");
+  const more = (t) => { const L = t.split("\n"), i = rand(L.length), op = rand(4); if (op === 0) L.splice(i + 1, 0, some()); else if (op === 1) L[i] += " " + some(); else if (op === 2) L[i] = some() + " " + L[i]; else L.push("", some()); return L.join("\n"); };
+  const was = [some(), some()].slice(rand(2)).join("\n"), t = new SharedText("text", was, was), log = [was];
+  let typed = was, saved = was;
+  for (let i = 1 + rand(3); i > 0; i--) { t.keep((typed = more(typed))); if (rand(2)) saved = typed; log.push(typed); }
+  let there = saved;
+  for (let i = rand(3); i > 0; i--) there = more(there);
+  const l = JSON.parse(JSON.stringify({ doc: D(typed), base: D(saved), open: leftOpen([{ texts: new Map([["text", t]]), here: (d) => of(d, d), of, any: (d) => d.nodes, where: () => ({ item: "b" }) }], D(typed), D(typed)) }));
+  const got = joinLeft(l, D(there)).nodes[0].text, count = (t) => { const m = {}; for (const w of t.split(/\s+/)) if (w) m[w] = (m[w] ?? 0) + 1; return m; }, [T, W, G] = [typed, was, got].map(count);
+  is(Object.keys(T).filter((w) => T[w] > (W[w] ?? 0) && (G[w] ?? 0) < T[w]), [], `random ${k}: left as its page ended: ${JSON.stringify(log)}, saved ${JSON.stringify(saved)}, there ${JSON.stringify(there)} → ${JSON.stringify(got)}`);
+}
 // ---- texts that hold one another by chance, of few short words: another writer writes one of their own, or adds to what is
 // there. Whatever is in it: what is typed here is there in one piece as typed, or with theirs around and between it as they
 // put it; so is theirs; no word is made of two; nothing is there more often than there were changes to tell apart

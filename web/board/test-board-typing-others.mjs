@@ -94,7 +94,7 @@ async function replaced(x) {
 }
 // ==== …or as its page goes; only looked at; texts that hold one another by chance
 async function ended(x) {
-  const { A, agent, node, press, type, saved, start, again, write, label, KEPT, LATER, text, left, escape, view, is, shown, M, all, remove, reload } = tools(x);
+  const { A, check, agent, node, press, type, saved, start, again, write, label, KEPT, LATER, text, left, escape, view, is, shown, M, all, remove, reload } = tools(x);
   // ---- only looked at
   for (const [what, open, gone, of, want] of [
     ["an arrow", label, `d.edges = []`, (d) => d.edges ?? [], []],
@@ -121,6 +121,23 @@ async function ended(x) {
     await is(text, [M], `a note typed in and kept, ${gone ? `deleted elsewhere, and ${what} ${ms} ms later` : `left, and deleted elsewhere ${ms} ms later`}: it is there`);
     await again();
     await is(text, [M], "…and at the next opening");
+  }
+  // ---- words the note has already typed once more, after something else was typed in it, as the page ends
+  for (const [how, ends] of [["reloaded", () => A.send("Page.reload")], ["closed", () => A.replace()]]) for (const ms of [0, 200, 400]) {
+    await start();
+    await write("b");
+    for (let i = 0; i < 13; i++) await press("ArrowLeft");
+    await type("MY ");
+    await sleep(KEPT);
+    await press("End", 2);
+    await type("\nnote");
+    await sleep(ms);
+    await ends();
+    await sleep(300);
+    const got = node(await again(), "b").text;
+    await saved();
+    check(got === "MY a second note\nnote", `a line of a word that is there already, the page ${how} ${ms} ms later: it is there`, got);
+    await is(text, ["MY a second note\nnote"], "…and in the file");
   }
   // ---- texts that hold one another by chance: never one made of two
   for (const [mine, theirs, more, want] of [["10", "Budget 100 USD", "5", "105\n\nBudget 100 USD"], ["red", "credit card", " paint", "red paint\n\ncredit card"], ["10", "costs 10 USD", "5", "105\n\ncosts 10 USD"]]) {
@@ -253,7 +270,10 @@ async function tabs(x) {
   for (const i of [0, 1]) for (const [t, w] of [[A, " A"], [C, " C"]]) { await t.front(); await type(w + i, t); await sleep(950); }
   await escape();
   await escape(C);
-  await is((d) => text(d)[0].split("\n\n").sort(), ["a second note A0 A1", "a second note C0 C1"], "two tabs write in one note in turn: both texts, each once, and no draft of either");
+  // (a machine so busy that both are kept at one moment: one after the other, on the line)
+  const turns = [["a second note A0 A1", "a second note C0 C1"], ["a second note A0 A1 C0 C1"], ["a second note C0 C1 A0 A1"]].map((l) => J(l));
+  let said;
+  check(await near(async () => turns.includes(J((said = text(await file())[0].split("\n\n").sort()))), 3000), "two tabs write in one note in turn: both texts, each once, and no draft of either", said);
   await start();
   await both();
   await write("k");
@@ -337,6 +357,19 @@ async function after(x) {
     await leave();
     await is(says, "We should meet up at noon", "…its caret where it was: typed on there");
   }
+  // ---- corrected elsewhere, then here to the very same words: once
+  for (const what of ["a note", "an arrow's label"]) {
+    const [open, of, says, leave] = items[what];
+    await start();
+    await open();
+    await all(W0);
+    await sleep(KEPT);
+    await agent(fix(of));
+    await sleep(300);
+    await all(W1);
+    await leave();
+    await is(says, W1, `${what} corrected elsewhere, then here to the same words: once`);
+  }
   // ---- the same, taken away
   const says = (t) => A.until(`document.body.innerText.includes(${J(t)})`, 3000), GONE = "What you had open was deleted elsewhere.";
   for (const [what, open, edit, of, want, closes] of [
@@ -392,6 +425,80 @@ async function after(x) {
     await is((d) => node(d, "b").text, want(t), `a note replaced here, ${what} elsewhere, corrected here ${times === 1 ? "once" : "three times"}: as corrected, with theirs`);
     const now = node(await again(), "b").text;
     check(now === want(t), "…and as it is opened again", now);
+  }
+}
+// ==== typed as what others wrote waits for its pictures, or for KaTeX, to be drawn
+async function meanwhile(x) {
+  const { A, check, agent, node, held, press, type, start, write, label, title, KEPT, text, left, escape, enter, is, all } = tools(x);
+  const QUIET = 4500; // (kept, and nothing typed for 3 s)
+  const W0 = "We shoud meet", W1 = "We should meet", fix = (of) => `${of} = ${of}.replaceAll("shoud", "should");`;
+  // (an agent's change, with another item that needs what is held back; `then` is done in the wait)
+  const waiting = async (how, edit, then) => {
+    const h = held[how];
+    await h.hold();
+    await agent(`(d) => { ${edit} { const n = (d.pages?.at(-1) ?? d).nodes.find((n) => n.id === "c"); ${h.put} } }`);
+    check(await h.wait(), `(${how} is held back)`);
+    await then();
+    await h.go();
+    await sleep(300);
+  };
+  const items = {
+    "a note": [() => write("b"), `d.nodes.find((n) => n.id === "b").text`, (d) => node(d, "b")?.text, escape, W0 + " up\n\n" + W1],
+    "an arrow's label": [label, "d.edges[0].label", (d) => d.edges[0]?.label, enter, W0 + " up / " + W1],
+    "the title": [title, "d.title", (d) => d.title, enter, W0 + " up"],
+  };
+  for (const how of Object.keys(held)) for (const what of Object.keys(items)) {
+    const [open, of, says, leave, want] = items[what];
+    await start();
+    await open();
+    await all(W0);
+    await sleep(QUIET);
+    await waiting(how, fix(of), async () => { await type(" u"); await type("p"); });
+    await leave();
+    await is(says, want, `${what} kept, corrected elsewhere 4 s later, typed on while ${how} is waited for: nothing typed is lost`);
+  }
+  for (const what of Object.keys(items)) {
+    const [open, of, says, leave, want] = items[what];
+    await start();
+    await open();
+    await all(W0);
+    await sleep(QUIET);
+    await waiting("KaTeX", fix(of), () => A.send("Input.imeSetComposition", { text: " up", selectionStart: 3, selectionEnd: 3 }));
+    await type(" up");
+    await leave();
+    await is(says, want, `…${what}, an input method at work in the wait`);
+    await start();
+    await open();
+    await waiting("KaTeX", `${of} = "by the other writer";`, async () => { await all("MINE"); });
+    await leave();
+    await is(says, what === "the title" ? "MINE" : what === "a note" ? "MINE\n\nby the other writer" : "MINE / by the other writer", `…${what} only opened, typed in first in the wait`);
+    await start();
+    await open();
+    await all(W0);
+    await sleep(QUIET);
+    await waiting("KaTeX", fix(of), async () => {});
+    await leave();
+    await is(says, W1, `…${what}, nothing typed in the wait: as corrected`);
+  }
+  for (const [what, open, edit, want, leave] of [
+    ["a note", () => write("b"), `d.nodes = d.nodes.filter((n) => n.id !== "b"); d.edges = [];`, "a second note MINE up", escape],
+    ["an arrow", label, "d.edges = [];", "then MINE up", enter],
+  ]) for (const first of [" MINE", ""]) {
+    await start();
+    await open();
+    if (first) { await type(first); await sleep(QUIET); }
+    await waiting("KaTeX", edit, () => type(first ? " up" : " MINE up"));
+    await leave();
+    await is(what === "a note" ? text : (d) => [d.edges?.[0]?.label], [want], `${what} ${first ? "typed in and kept" : "only opened"}, deleted elsewhere${first ? " 4 s later" : ""}, typed in while KaTeX is waited for: it stays, with all of it`);
+  }
+  for (const [what, first, want] of [["nothing open", "", "a second note up"], ["a note typed in and kept", " MINE", "a second note MINE up"]]) {
+    await start();
+    await agent(`(d) => { d.pages = [{ id: "one", nodes: d.nodes, edges: d.edges }, { id: "two", nodes: [{ id: "c", text: "unrelated", x: 0, y: 0 }] }]; delete d.nodes; delete d.edges; }`);
+    await A.until(`${S}.doc.pages?.length === 2`);
+    if (first) { await write("b"); await type(first); await sleep(QUIET); }
+    await waiting("KaTeX", `d.pages.shift();`, async () => { await A.until("!document.querySelector('.board-editing')", 3000); await write("b"); await type(" up"); });
+    await escape();
+    await is((d) => d.pages?.map((p) => node(p, "b")?.text ?? null), [want, null], `${what}, its page deleted elsewhere${first ? " 4 s later" : ""}, a note opened there and typed in while KaTeX is waited for: the page stays, with all of it`);
   }
 }
 // ==== at random
@@ -532,4 +639,4 @@ async function atRandom(x) {
   }
   check(!bad2.length, `at random, words that hold one another (seed ${seed}), in ${chance} rounds: every text there, in one piece`, bad2);
 }
-await typing("what is typed on a board while others change it is there once, and so is theirs", replaced, ended, back, tabs, after, atRandom);
+await typing("what is typed on a board while others change it is there once, and so is theirs", replaced, ended, back, tabs, after, meanwhile, atRandom);

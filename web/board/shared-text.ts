@@ -150,16 +150,7 @@ export class SharedText {
 
   /** Whether a text is known here: the document had it. */
   knows(text: Val) { return !!(this.at(text) ?? this.told(text)); }
-  /** Whether a text has what was typed here already, as one it was put into before. */
-  has(text: Val): boolean {
-    const x = this.last;
-    if (same(text, x.text)) return true;
-    if (!this.texts(text, x.text, x.typed) || same(x.typed, this.was)) return false;
-    const W = this.of(this.was), N = this.of(text), here = align(W, this.of(x.typed)), there = align(W, N), kept = new Set(here);
-    if (W.some((p, i) => word(p) && here[i] < 0 && there[i] >= 0)) return false;
-    return this.of(x.typed).some((p, i) => word(p) && !kept.has(i)) && same(this.follow(x, text).text, text);
-  }
-  /** …the first */
+  /** The first the document had. */
   get opened(): Val { return this.seen[0].text; }
   /** The same field was left and is open again as `later`: what is put there now is made of what was typed here. False: the
    * person changed that itself. */
@@ -232,6 +223,9 @@ export class SharedText {
     // (begun when the others had more already than the field said: a text of its own beside theirs, unless lines apart)
     const begun = since && same(x.typed, this.was) && !this.fresh() && this.field !== "code" && !("text" in lineMerge3(String(this.was ?? ""), String(typed ?? ""), String(x.other ?? ""), { left: 20_000_000 }));
     if (begun) return this.beside(typed, x.other, x.was);
+    // (corrected here to what they made of it, all of theirs being lines of it now: once, until one of them goes on)
+    const { end } = this;
+    if (x.apart && x.theirs && (end + typed + end).includes(end + x.theirs + end)) return { ...this.alone(typed, x), sure: false, at: this.of(typed).map(() => -1), lacks: x.lacks };
     // (changed where they put something between: theirs after it)
     return this.on(x, typed) ?? (x.sure ? this.beside(typed, this.rid(this.of(x.text), x.at), undefined, true) : this.beside(typed, x.theirs, x.there, x.lacks));
   }

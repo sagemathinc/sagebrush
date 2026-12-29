@@ -1669,15 +1669,16 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (from?.instead) closeTimeTravel(false);
       // (what is typed here so far: in the document it is put into)
       editor.keepDue();
+      const { keys } = editor.due;
       const before = pageOf(doc, pageIx), were = !!doc.pages?.length;
       // (the page shown, in another version of the board; gone from it: none of what it holds is this page's)
       const its = (d: BoardDoc): BoardPage => { const p = pageOf(d, d === doc ? pageIx : pageAfter(d).index); return were && d.pages?.length && p.id !== before.id ? { id: "", nodes: [] } : p; };
       // A note id is local to its page. Finish there before the page disappears
       // so the merge sees the typing, even if another page has a note of that id.
       // (…and is the person's: the page stays with it, as with anything one side changed and the other took away)
-      if (!gone && (editor.writing || editor.labelling) && doc.pages?.length && (!before.id || !given.pages?.some(p => p.id === before.id)) && !(!given.pages?.length && editor.labelIn(before, pageOf(given, 0)))) {
+      if ((gone ? editor.within : editor.writing || editor.labelling) && doc.pages?.length && (!before.id || !given.pages?.some(p => p.id === before.id)) && !(!given.pages?.length && editor.labelIn(before, pageOf(given, 0)))) {
         gone = true;
-        if (editor.atStake((from?.with ? from.with(doc)?.base : null) ?? doc, its)) without = editor.without(its);
+        if (editor.atStake((from?.with ? from.with(doc)?.base : null) ?? doc, its)) { const was = without, now = editor.without(its); without = was ? (d) => now(was(d)) : now; }
         await editor.keepWriting();
         return "again";
       }
@@ -1698,11 +1699,12 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         paused = true;
         $("runpaused").title = "This board was changed elsewhere: its new and changed code hasn't run yet";
       }
-      const fence = from?.with ? () => doc === prev && editor.isStill : undefined;
+      // (typed in while its pictures or KaTeX came: what stands is asked again, with that kept)
+      const fence = () => editor.due.keys === keys && (!from?.with || (doc === prev && editor.isStill));
       if (!(await show(d, false, fence, "elsewhere", from?.asRead ?? given))) {
         paused = wasPaused;
         $("runpaused").title = wasTitle;
-        return from?.with && !destroyed ? "again" : false;
+        return destroyed ? false : "again";
       }
       from?.shown?.();
       if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, bare(m.base ?? prev), bare(m.theirs ?? (own ? m.doc : doc!)), !!stays);
@@ -1751,7 +1753,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
         if (text().mine && text().now !== text().text(typed())) typing.wait();
       },
     });
-    input.addEventListener("compositionstart", () => { typing.now(); typing.stop(); composing = true; });
+    input.addEventListener("compositionstart", () => { typing.now(); typing.stop(); typing.key(); composing = true; });
     input.addEventListener("compositionend", () => { composing = false; typing.touch(); });
     input.addEventListener("input", () => { if (!composing) typing.touch(); });
     const finish = (keep: boolean) => {

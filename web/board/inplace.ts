@@ -26,7 +26,7 @@ import { COLORS } from "./colors";
 import { mdWanted } from "../mdedit/option";
 import { SharedText, type Texts } from "./shared-text";
 import { atStake } from "./open";
-import { Typing, type Going } from "./typing";
+import { Typing, type Due, type Going } from "./typing";
 import { placesIn } from "../workspace/text-place";
 
 /** What a note uses of the new Markdown editor (web/notebook/md-editor.ts). By itself: that file's own types would bring
@@ -71,7 +71,7 @@ export interface InPlaceHost {
   /** keep the item's code as it is typed, beside the board (typed-code.ts); null: there is none but what the board has */
   keepCode(code: string | null): void;
   /** those with something typed and not kept yet */
-  due: Set<Typing>;
+  due: Due;
   remove(d: BoardDoc, id: string): void;
   /** whether some of the item's `field`, as it is now, was written lately (edit.ts `fresh`) */
   fresh(id: string, field: string): () => boolean;
@@ -920,7 +920,8 @@ export class InPlace {
     for (const t of ["compositionstart", "compositionend"]) on(this.el, t, () => {
       this.composing = t === "compositionstart";
       this.before = this.composing ? this.fields() : null;
-      if (!this.composing) { this.typing.touch(); setTimeout(() => this.takeOver(), 0); }
+      if (this.composing) this.typing.key();
+      else { this.typing.touch(); setTimeout(() => this.takeOver(), 0); }
     }, t === "compositionstart");
     const vv = window.visualViewport;
     if (vv) for (const t of ["resize", "scroll"]) on(vv, t, () => { this.place(); this.reveal(); });
@@ -1000,8 +1001,8 @@ export class InPlace {
     }
   }
   private fields() { const o: any = {}; this.fill({} as BoardDoc, o); return o; }
-  /** Whether something was typed or changed in it that isn't kept yet. */
-  get typed() { const f = this.fields(); return [...this.texts].some(([k, t]) => (f[k] ?? "") !== (t.said ?? "")); }
+  /** Whether something was typed or changed in it that isn't kept yet, or is being composed. */
+  get typed() { const f = this.fields(); return this.composing || [...this.texts].some(([k, t]) => (f[k] ?? "") !== (t.said ?? "")); }
   /** Whether something of it, kept or not, is this person's. */
   get mine() { return this.typed || [...this.texts.values()].some((t) => t.mine); }
   /** …still, for a change made elsewhere of `base`, the item then (open.ts). */
