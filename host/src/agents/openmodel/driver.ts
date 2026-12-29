@@ -455,7 +455,9 @@ export class OpenModelDriver {
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
         if (r.stop === "error") {
           const why = r.errors.at(-1) ?? "the model didn't answer";
-          const code = why === CREDIT_BUSY ? "credit_busy" : why === CREDIT_LIMIT || why === NO_CREDITS || (m.provider === "openrouter" && /credit limit|out of credits/.test(why)) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
+          const code = why === CREDIT_BUSY ? "credit_busy" : why === NO_CREDITS ? "no_credits" : why === CREDIT_LIMIT || (m.provider === "openrouter" && /credit limit|out of credits/.test(why)) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
+          // (what's left on its key is asked again: a client that looks next has the figure of now)
+          if (/^(?:credit_limit|credit_busy|no_credits)$/.test(code)) void this.o.models.refreshKey(m.id);
           return t.end("error", code, why);
         }
         if (r.answer === null) {

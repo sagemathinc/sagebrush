@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { ModelStore, baseOf, RUN_WARNING, CHATS_WARNING, GH_WARNING } from "../src/agents/openmodel/models.ts";
 import { pathFor, openTools, toolSpecs } from "../src/agents/openmodel/tools.ts";
 import { STEER_PREFIX, TOLD_PREFIX, textToolCall, trimSession, WEB_TOOL, TEXT_CALL_NUDGE, CUT_NUDGE, REPEAT_STOP } from "../src/agents/openmodel/pi.ts";
-import { scrub, isBatchId, BATCH_ONLY } from "../src/agents/openmodel/words.ts";
+import { scrub, isBatchId, BATCH_ONLY, keyInfoOf } from "../src/agents/openmodel/words.ts";
 import { isSmall, systemFor } from "../src/agents/openmodel/prompt.ts";
 import { notebookFromText, notebookText } from "../src/agents/openmodel/notebook-text.ts";
 import { handoverOf } from "../src/agents/openmodel/driver.ts";
@@ -55,6 +55,16 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   ok(told.includes("Not the person: [A message from @alpha]\n> look here") && !/Person: [^\n]*alpha/.test(told), "…and says of another agent's message that it isn't the person's", told);
   const cut = handoverOf([{ role: "user", content: "count" }, { role: "assistant", content: [{ type: "text", text: "one, two," }] }, { role: "user", content: CUT_NUDGE }, { role: "assistant", content: [{ type: "text", text: "three" }] }]);
   ok(cut.includes("Person: count") && cut.includes("one, two,") && cut.includes("three") && !cut.includes("cut off"), "…nor the host's own word that a reply was cut off at its length", cut);
+}
+
+// ================= what OpenRouter says of a key
+{
+  let data; const srv = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => Response.json({ data }) }), ask = (d) => { data = d; return keyInfoOf(`http://127.0.0.1:${srv.port}`, KEY); };
+  const a = await ask({ label: "sk-or-v1-ac8...123", limit: 20, limit_remaining: 15.5, usage: 4.5, limit_reset: "monthly", expires_at: null });
+  ok(a.label === "sk-or-v1-ac8...123" && a.reset === "monthly" && a.limit === 20 && a.remaining === 15.5, "a key's name as OpenRouter's list has it, and when its limit starts again", a);
+  const odd = []; for (const label of [KEY, `${KEY}...x`, `sk...${KEY.slice(3)}`, 5, "my key"]) odd.push(await ask({ label, limit: null, limit_reset: null }));
+  ok(odd.every((x) => x && !("label" in x) && !("reset" in x)) && !JSON.stringify(odd).includes(KEY.slice(9, 30)), "…never a whole key, or any other form", odd);
+  srv.stop(true);
 }
 
 // ================= the model store: keys stay here
@@ -791,7 +801,13 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   H.chats.send(b.id, { id: "k1", text: "hi" });
   ok(await until(() => finished(b.L).length === 1), "(a key at its limit)");
   const ce = events(b.L).find((e) => e.type === "turn_error");
-  ok(ce?.code === "credit_limit" && /credit limit is used up/.test(ce.message) && seen.length - n0 === 1, "a key's credit limit: said in words, code credit_limit, never retried", ce);
+  ok(ce?.code === "credit_limit" && /key's own credit limit is used up/.test(ce.message) && seen.length - n0 === 1, "a key's credit limit: said in words, code credit_limit, never retried", ce);
+  // (the account's balance is told apart from the key's limit)
+  script = () => ({ status: 402, error: { error: { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } } } });
+  const asksK = H.models.refreshKey, askedK = []; H.models.refreshKey = async (id) => { askedK.push(id); };
+  const b2 = newChat("balance"); H.chats.send(b2.id, { id: "k2", text: "hi" }); await until(() => finished(b2.L).length === 1); H.models.refreshKey = asksK;
+  const ne = events(b2.L).find((e) => e.type === "turn_error");
+  ok(ne?.code === "no_credits" && /account is low on credits/.test(ne.message) && /isn't the key's limit/.test(ne.message) && askedK.length === 1, "an account low on credits: said in words of its own, code no_credits, and what's left is asked again", [ne, askedK]);
   script = () => ({ status: 404, error: { error: { message: "No endpoints found matching your data policy (Paid model training)." } } });
   const c = newChat("policy");
   H.chats.send(c.id, { id: "p1", text: "hi" });
@@ -1247,6 +1263,13 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const list = await client.call("models.list", {});
   const bad = await client.call("models.add", { provider: "openrouter", model: "x/y:batch", key: KEY });
   ok(add.result?.model?.key === "…" + KEY.slice(-4) && !JSON.stringify(list).includes(KEY) && list.result.strict === false && /Batch API/.test(bad.error?.message ?? ""), "models.add and models.list: the key goes in once and never comes back; a :batch model refused", { add, bad });
+  const same = await client.call("models.add", { provider: "openrouter", model: "mistralai/other", keyOf: add.result.model.id });
+  ok(list.result.keyOf === true && H.models.get(same.result?.model?.id)?.key === KEY && !JSON.stringify(same).includes(KEY) && same.result.model.run === false, "models.add with keyOf: another OpenRouter model with the key of one that is there; the key isn't told", same);
+  const own = await client.call("models.add", { provider: "endpoint", base: "http://127.0.0.1:9/v1", model: "own", key: "own-key-123456" });
+  const noKey = [{ provider: "endpoint", base: "https://elsewhere.example/v1", model: "x/y", keyOf: add.result.model.id }, { provider: "openrouter", model: "x/y", keyOf: own.result.model.id }, { provider: "openrouter", model: "x/y", keyOf: add.result.model.id, key: KEY }, { provider: "openrouter", model: "x/y", keyOf: "om00000000" }];
+  const refused = []; for (const p of noKey) refused.push((await client.call("models.add", p)).error?.message);
+  ok(refused.every((x) => /keyOf/.test(x ?? "")) && !H.models.list().some((x) => x.model === "x/y"), "…never to an endpoint, nor an endpoint's, nor beside a key, nor one that isn't there", refused);
+  for (const x of [same, own]) await client.call("models.remove", { id: x.result.model.id });
   const setOn = await client.call("models.set", { id: add.result.model.id, run: true });
   const badRun = await client.call("models.set", { id: add.result.model.id, run: "yes" });
   ok(add.result.model.run === false && setOn.result?.model?.run === true && setOn.result.model.warnings[0] === RUN_WARNING && /run: true or false/.test(badRun.error?.message ?? ""), "models.set run: the person's per-model choice; turned on, its reply carries the plain warning", setOn);
