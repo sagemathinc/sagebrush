@@ -368,6 +368,34 @@ try {
   ok("O-no-answer", await has(S + ".hcs-no", /^No answer from lab box: it may have done it, or not\.$/) && await ev(`!document.querySelector("dialog.host-chat-dlg .hcs").inert`), "no answer: said as that, and they work again", await text(S));
   await button("Cancel");
 
+  // (an endpoint's key refused: another one for it, from the error; for the model that was refused, and no other)
+  {
+    const NAME = "DevelopmentAssistantPrototype", KEY3 = "sk-or-v1-" + "5c6d7e8f".repeat(8), last = `[...document.querySelectorAll("#log .turn")].at(-1)`, key = `${last}?.querySelector('[data-retry="key"]')`;
+    const ep = H.models.add({ provider: "endpoint", base: OR0, model: "ep-7b", name: NAME, key: KEY3 }).id, base0 = H.models.get(ep).base;
+    await c1.call("chat.set", { conversation: chat, model: ep }); refuse = KEY3; await c1.call("chat.send", { conversation: chat, id: "m-ep-0001", text: "are you there, endpoint" });
+    const there = await seen(`!!(${key}) && /the endpoint: the key was refused/.test(${last}.innerText)`, 20000);
+    await c1.call("chat.set", { conversation: chat, model: om }); const away = await seen(`!(${key}) && !!${last}.querySelector('[data-retry="same"]')`, 8000);
+    ok("O-refused-other", there && away, "the chat on another model since: no other key is offered under the old one's error", [there, away, await ev(`${last}.innerText`)]);
+    await c1.call("chat.set", { conversation: chat, model: ep }); await seen(`!!(${key})`, 8000);
+    await ev(`(${last}.querySelector('[data-retry="key"]').id = "the-ep-key", true)`); await mouse("#the-ep-key"); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
+    const alone = await text(".om-dlg h2") === `Another key for ${NAME} on lab box` && await ev(`!document.querySelector(".om-dlg .om-url") && !document.querySelector(".om-dlg .om-list") && !document.querySelector(".om-dlg .om-tabs")`);
+    await typeKey(".om-dlg .om-key", KEY); await pick(".om-dlg .om-use"); await until(`!document.querySelector(".om-dlg")`); for (let i = 0; i < 60 && H.models.get(ep).key !== KEY; i++) await sleep(50);
+    ok("O-ep-key", alone && H.models.get(ep).key === KEY && H.models.get(ep).name === NAME && H.models.get(ep).base === base0 && H.models.get(om).key === KEY, "it asks for the key alone, and the endpoint's model is otherwise as it was", [alone, { ...models().find((m) => m.id === ep), key: 0 }]);
+    refuse = "";
+    // (added again: it's there, by its name, also on a narrow screen, and the name stays)
+    await settings(); await pick(box("add")); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`, 15000); await ev(`document.querySelector('.om-dlg [data-tab="endpoint"]').click()`);
+    await typeKey(".om-dlg .om-url", OR0); await typeKey(".om-dlg .om-model", "ep-7b"); const says = await text(".om-dlg .om-chosen");
+    await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true }); await sleep(200);
+    const seenAll = await ev(`[".om-chosen", ".om-foot button", ".om-use"].every((q) => { const r = document.querySelector(".om-dlg " + q).getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= 320; })`), rect = await ev(`JSON.stringify(document.querySelector(".om-dlg .om-chosen").getBoundingClientRect())`); await wide();
+    ok("O-ep-there", says.endsWith(`lab box has it already, as ${NAME}. Another key here is for every chat there that uses it`) && seenAll, "an endpoint's model that's there already: said, by its name, and readable at 320 pixels", [says, rect]);
+    await pick(".om-dlg .om-use"); await until(`!document.querySelector(".om-dlg")`); await seen(`!!document.querySelector("dialog.host-chat-dlg")`); await sleep(200);
+    ok("O-ep-name", H.models.get(ep).name === NAME && models().filter((m) => m.model === "ep-7b").length === 1, "added again, it keeps its name", H.models.get(ep).name);
+    await button("Cancel");
+    // (removed elsewhere, the page not told: the turn says it, and so do the header and its button)
+    H.models.remove(ep); await c1.call("chat.send", { conversation: chat, id: "m-ep-0002", text: "and now?" });
+    ok("O-gone-elsewhere", await seen(`${last}?.querySelector('[data-retry="same"]')?.textContent === "Choose another model…"`, 15000) && await has("#who", /Open model · model removed/), "a model removed elsewhere: its turn offers another one, with no visit to the settings", [await ev(`${last}?.innerText`), await text("#who")]);
+    await c1.call("chat.set", { conversation: chat, model: om }); await seen(`!/model removed/.test(document.querySelector("#who").textContent)`, 8000);
+  }
   // (the chat's own model removed elsewhere: Save changes nothing, and another is never put in its place)
   const other = H.models.add({ provider: "endpoint", base: OR0, model: "other-7b" }).id;
   H.models.remove(om); await settings();

@@ -16,7 +16,7 @@
 import { Agent, type AgentEvent, type AgentMessage, type AgentTool, type StreamFn } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Model, ToolCall } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CREDIT_WAIT_MAX, CREDIT_WAITS, creditInStream, creditOf, errText, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
+import { CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CREDIT_WAIT_MAX, CREDIT_WAITS, creditOf, errText, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, MAX_RETRIES, NO_CREDITS, NO_PROVIDER, OPENROUTER, providerFailure, providerOf, retryMs, WordsError, type Privacy } from "./words.ts";
 import { chargedOf } from "../../../../web/workspace/agent-chat/prices.ts";
 
 /** A tool as the model is told it (its arguments as JSON Schema properties). */
@@ -234,7 +234,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       // (…and what it says elsewhere, in plain words too)
       const words = (x: unknown): string => (typeof x === "string" ? x : Array.isArray(x) ? x.map((y) => words(y?.msg ?? y)).filter(Boolean).join("; ") : "");
       const says = [j?.error, j?.detail, j === null ? raw : j].map(words).find((x) => x.trim());
-      const src = String(j?.error?.metadata?.limit_source ?? "");
+      // (…of a provider's behind OpenRouter: its bill isn't the person's)
+      const src = String(j?.error?.metadata?.limit_source ?? ""), theirs = (j?.error?.metadata?.raw ?? null) !== null || !!j?.error?.metadata?.provider_name;
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
@@ -242,7 +243,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const after = retryAfterMs(r.headers.get("retry-after"));
       // (the credit is set aside for requests that run beside this one, or have just run: a passing state, whatever else
       //  the words say. The longest reply is set aside while a request runs: several at once ask for less each, after the wait)
-      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && /in[- ]flight/i.test(msg)))) {
+      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && !theirs && /in[- ]flight/i.test(msg)))) {
         if (askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); }
         const least = CREDIT_WAITS[creditTries]! * retryMs(), wait = after !== null && creditTries === 0 ? after : Math.max(after ?? 0, least);
         if (creditTries >= CREDIT_WAITS.length || creditWaited + wait > CREDIT_WAIT_MAX * retryMs()) fail(new WordsError("credit_busy", CREDIT_BUSY));
@@ -254,7 +255,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       // (credits or a key's limit that don't pay for the longest reply can pay for the usual one: that's known by asking)
       if (attempts < MAX_ATTEMPTS && askedRoom() > ROOM && (r.status === 402 || r.status === 403) && (src === "openrouter_credits" || src === "openrouter_key_limit" || (r.status === 402 && !src))) { original ||= askedRoom(); setRoom(ROOM); continue; }
       // (another endpoint's 402 is its own error, in its own words)
-      const spent = isOR ? creditOf(r.status, src, msg, (j?.error?.metadata?.raw ?? null) !== null || !!j?.error?.metadata?.provider_name) : null;
+      const spent = isOR ? creditOf(r.status, src, msg, theirs) : null;
       if (spent) fail(spent === "key" ? new WordsError("credit_limit", CREDIT_LIMIT) : spent === "account" ? new WordsError("no_credits", NO_CREDITS) : new WordsError("credit", CREDIT_SAID + msg));
       if (r.status === 401) fail(new WordsError("key_refused", `${isOR ? "OpenRouter" : "the endpoint"}: the key was refused (401)`));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
@@ -341,8 +342,8 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {}, o.plain,
     (body) => {
-      const web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
-      return !isOR ? web : (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); last = (ev?.error && creditInStream(ev)) || last; };
+      const at = performance.now(), web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
+      return !isOR ? web : (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); last = (ev?.error && failedInStream(ev, o.name ?? o.model, performance.now() - at)) || last; };
     });
   const spec: PiSpec = {
     model, failure: () => last, webTurn: () => { turnSearches = 0; },

@@ -873,7 +873,7 @@ export function openModels(d: OMDeps) {
             return finish("error", { code: "credit_busy", message: `${CREDIT_BUSY}. Retry in a moment, or add credits on OpenRouter` });
           }
           // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
-          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /: the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
+          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
@@ -952,7 +952,9 @@ export function openModels(d: OMDeps) {
     if (or) {
       const kw = Object.assign(document.createElement("p"), { className: "om-set-val om-keyinfo", textContent: "Asking OpenRouter…" });
       const paintKey = (i: KeyInfo | null) => { const w = keyInfoWords(i); const lw = lineWarnings({ keyInfo: i }); kw.textContent = `${w.text || "OpenRouter didn't say."}${lw.length ? ` · ${lw.map((x) => x.replace(/^key /, "")).join(", ")}` : ""}`; kw.classList.toggle("om-warn", w.warn || lw.length > 0); };
-      if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey);
+      // (and whenever it's asked again, while they're open: the line under the composer says the same)
+      const again = () => { if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey); };
+      again(); creditOpen = () => { if (kw.isConnected) again(); else creditOpen = null; };
       sections.push({ title: "Key", cls: "om-set-key", body: [kw, note("Your OpenRouter key is kept in this browser only. To use another, choose Change… above.")] });
       // (whether its providers may store or train on the prompts, for this chat; zero data retention, for this chat)
       sections.push({ title: "Privacy", cls: "om-set-priv", body: [
@@ -1015,15 +1017,16 @@ export function askCredit(key: string, show: (i: KeyInfo | null) => void): void 
   if (!q) {
     const asked = (q = keyInfoOf(openRouterBase(), key).catch(() => null));
     void asked.then((i) => { if (keyInfos.get(key) === asked) keyInfosGot.set(key, i); });
-    queueMicrotask(() => creditLine?.());
+    queueMicrotask(creditAgain);
     keyInfos.set(key, asked); setTimeout(() => { keyInfos.delete(key); keyInfosGot.delete(key); }, 600_000);
   }
   void q.then((i) => { if (whoseNow() === now) show(i); });
 }
 /** The line under the composer, which says what's left too: whenever that is asked again, wherever, it says the same. */
-let creditLine: (() => void) | null = null;
+let creditLine: (() => void) | null = null, /** …and the settings, while they're open */ creditOpen: (() => void) | null = null;
+const creditAgain = () => { creditLine?.(); creditOpen?.(); };
 /** What was heard of a key is past: asked anew, for that line, or the next time. */
-export const forgetCredit = (key: string) => { keyInfos.delete(key); keyInfosGot.delete(key); creditLine?.(); };
+export const forgetCredit = (key: string) => { keyInfos.delete(key); keyInfosGot.delete(key); creditAgain(); };
 /** A key's info if it has already come (askCredit), else null. */
 export const keyInfoKnown = (key: string): KeyInfo | null => (key ? keyInfosGot.get(key) ?? null : null);
 /** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */

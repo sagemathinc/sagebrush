@@ -20,7 +20,7 @@ import { leftWords, lineWarnings } from "./settings";
 import { rankModels, signalSources, type Ranked } from "./model-rank";
 import { fitOf, gpuInfo, theEngine, withEngine, WEBLLM_MODELS } from "./webllm/engine";
 import { cacheState, items, totalBytes } from "./webllm/pins";
-import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, notAKey, openRouterBase, setKey, shortName, thinkOf, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
+import { askCredit, catalogue, endpointBase, forgetKey, unbatch, keyFor, keyAllowed, keyInfoWords, keyRemembered, keySlot, KEY_MIN, loopbackOverride, NOT_A_KEY, notAKey, openRouterBase, setKey, shortName, thinkOf, UNKNOWN, type CatModel, type OpenModel, type Provider } from "./open-model";
 
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string | null)[]): HTMLElementTagNameMap[K] { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids.filter((k): k is Node | string => k !== null)); return e; }
@@ -101,6 +101,7 @@ function style() {
   .om-badge.unlikely, .om-badge.no { background: light-dark(#fdecec, #322424); border-color: light-dark(#c55, #da726f); color: light-dark(#a33, #f08780); }
   .om-foot { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 10px; }
   .om-foot .om-chosen { margin-right: auto; font-size: 13px; color: var(--muted, #666); }
+  .om-foot .om-chosen { min-width: 0; overflow-wrap: anywhere; } @media (max-width: 520px) { .om-foot { flex-wrap: wrap; } .om-foot .om-chosen:not(:empty) { flex: 1 0 100%; } }
   .om-foot button { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; font: inherit; cursor: pointer; }
   .om-foot button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: light-dark(#fff, #10140f); }
   .om-foot button:disabled { opacity: .5; cursor: default; }
@@ -143,7 +144,7 @@ let cat: CatModel[] | null = null, catFor = "";
 export type HostKey = { id: string; key: string; models: string[]; info?: KeyFacts | null };
 /** The host the picker is for. `has`: OpenRouter's models it has; `ask`: what's left on a key, asked now (undefined: no answer);
  *  `lends`: a new model there can use a key it has. `other`: it's for another key for the model it opens with. */
-export type ToHost = { host: string; gone: AbortSignal; has?: string[]; keys?: HostKey[]; ask?: (id: string) => Promise<KeyFacts | null | undefined>; lends?: boolean; other?: boolean; /** those models' names there */ names?: Record<string, string> };
+export type ToHost = { host: string; gone: AbortSignal; has?: string[]; keys?: HostKey[]; ask?: (id: string) => Promise<KeyFacts | null | undefined>; lends?: boolean; other?: boolean; /** those models' names there */ names?: Record<string, string>; /** the endpoints' models it has */ ends?: { base: string; model: string; name: string }[] };
 type Picked = OpenModel & { _key?: string; _keyOf?: string; _allow?: "chat" | "model" };
 /** A free model (its providers, OpenRouter's free ones, may store or train on prompts): shown on request, chosen with
  *  one inline yes (for this chat, or for this model always). */
@@ -186,7 +187,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
     const close = (v: OpenModel | null) => { off(); left?.removeEventListener("abort", gone); dlg.remove(); if (to || v === null) for (const k of dlg.querySelectorAll<HTMLInputElement>(".om-key")) k.value = ""; focusBack(() => from, { preventScroll: true }); done(v); };
     left?.addEventListener("abort", gone, { once: true });
     const box = el("div", { className: "om-box" });
-    const tabs: [Provider, string][] = other ? [[to ? "openrouter" : now!.provider, "OpenRouter"]] : [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
+    const tabs: [Provider, string][] = other ? [[now!.provider, "OpenRouter"]] : [["openrouter", "OpenRouter"], ...(toHost ? [] : [["webllm", "This browser (WebLLM)"] as [Provider, string]]), ["endpoint", "Your endpoint"]];
     let tab: Provider = now?.provider ?? ((() => { try { return localStorage.getItem(LAST) as Provider | null; } catch { return null; } })() ?? "openrouter");
     if (!tabs.some(([k]) => k === tab)) tab = tabs[0][0];
     const tabBar = el("div", { className: "om-tabs", role: "tablist" });
@@ -218,7 +219,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
       detBody.replaceChildren(para(about, "om-about"));
       const go = () => { if (live()) use.click(); };
       if (!toHost) where.textContent = tab === "openrouter" ? "The model runs at OpenRouter. Your key is kept in this browser and sent only there." : tab === "webllm" ? "The model runs on this computer, in this browser." : "The model runs at your endpoint. Your key is kept in this browser and sent only there.";
-      row = other && !to ? drawKey(pane, now!, sp) : tab === "openrouter" ? drawOpenRouter(pane, now, sp, go, det, to) : tab === "endpoint" ? drawEndpoint(pane, now, sp, det, toHost) : null;
+      row = other && (!to || tab === "endpoint") ? drawKey(pane, now!, sp, toHost) : tab === "openrouter" ? drawOpenRouter(pane, now, sp, go, det, to) : tab === "endpoint" ? drawEndpoint(pane, now, sp, det, toHost, to?.ends) : null;
       if (tab === "webllm") drawWebLLM(pane, now, sp, det);
       box.scrollTop = pane.scrollTop = 0; // (another tab begins at its top)
     };
@@ -441,12 +442,12 @@ export function sortBy(ms: CatModel[], by: string, query = ""): CatModel[] {
 }
 (globalThis as any).__sbOmSort = { stepCost, stepWords, sortBy, bestRows };
 
-/** Another key for the model this browser's chat has: its field alone. The one there is stays till then. */
-function drawKey(pane: HTMLElement, now: OpenModel, setPick: (f: (() => Picked | null) | null, w?: string) => void) {
-  const or = now.provider === "openrouter", slot = keySlot(now), key = keyRow(slot, or ? "Your OpenRouter key" : "Key", or ? "OpenRouter (openrouter.ai)" : "that endpoint", false, undefined, or);
+/** Another key for the model this browser's chat has, or an endpoint's on a host (`toHost`): its field alone. The one there is stays till then. */
+function drawKey(pane: HTMLElement, now: OpenModel, setPick: (f: (() => Picked | null) | null, w?: string) => void, toHost?: string) {
+  const or = now.provider === "openrouter", slot = keySlot(now), key = keyRow(slot, or ? "Your OpenRouter key" : "Key", or ? "OpenRouter (openrouter.ai)" : "that endpoint", false, toHost, or);
   key.anew();
-  pane.replaceChildren(key.row, el("p", { className: "om-note", textContent: "Every chat in this browser that uses this key goes on with the new one." }));
-  setPick(() => { if (!key.ok()) return null; if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter the other key first"; return null; } return key.keep(slot) ? { ...now } : null; });
+  pane.replaceChildren(key.row, el("p", { className: "om-note", textContent: toHost ? `Every chat on ${toHost} with this model goes on with the new one.` : "Every chat in this browser that uses this key goes on with the new one." }));
+  setPick(() => { if (!key.ok()) return null; if (!key.value()) { key.input.focus(); key.input.placeholder = "Enter the other key first"; return null; } return key.keep(slot) ? { ...now, ...(toHost ? { _key: key.value() } : {}) } : null; });
   setTimeout(() => key.input.focus(), 0);
   return key;
 }
@@ -462,7 +463,10 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   // (no key yet: where to make one, in a few words (the advice in Details))
   const noKey = () => { if (whoseNow() === null) return; kinfo.classList.remove("om-warn"); kinfo.replaceChildren(...(toHost || offered().keys.includes("openrouter") ? [] : ["No key yet: ", el("a", { href: "https://openrouter.ai/settings/keys", target: "_blank", rel: "noopener noreferrer", className: "om-make-key", textContent: "Make a key" }), " (with a credit limit)."])); };
   let kt = 0;
-  const askInfo = () => { clearTimeout(kt); kinfo.hidden = key.saved(); if (toHost || key.saved()) return; kt = window.setTimeout(() => { const k = key.input.value.trim(); if (!k) { noKey(); return; } askCredit(k, (i) => { if (key.input.value.trim() !== k) return; const w = keyInfoWords(i); kinfo.textContent = w.text; kinfo.classList.toggle("om-warn", w.warn); }); }, 400); };
+  const askInfo = () => { clearTimeout(kt); kinfo.hidden = key.saved(); if (toHost || key.saved()) return; kt = window.setTimeout(() => { const k = key.input.value.trim(); if (!k) { noKey(); return; }
+    // (one that can't be a key is told, and sent nowhere)
+    if (!keyAllowed("openrouter", k)) { const w = notAKey(k); kinfo.textContent = w === NOT_A_KEY ? "" : w; kinfo.classList.add("om-warn"); return; }
+    askCredit(k, (i) => { if (key.input.value.trim() !== k) return; const w = keyInfoWords(i); kinfo.textContent = w.text; kinfo.classList.toggle("om-warn", w.warn); }); }, 400); };
   key.input.addEventListener("input", askInfo); key.onShow(askInfo); askInfo();
   const q = el("input", { type: "text", placeholder: "Filter: a name or id (qwen, llama, 3b…)", spellcheck: false });
   q.setAttribute("aria-label", "Filter models");
@@ -667,7 +671,7 @@ function drawWebLLM(pane: HTMLElement, now: OpenModel | null | undefined, setPic
   });
 }
 
-function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, det: Det, toHost?: string) {
+function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setPick: (f: (() => Picked | null) | null, w?: string) => void, det: Det, toHost?: string, ends?: ToHost["ends"]) {
   const was = now?.provider === "endpoint" ? now : null;
   const url = el("input", { type: "url", placeholder: "http://localhost:11434/v1", value: was?.base ?? "", spellcheck: false });
   url.setAttribute("aria-label", "Endpoint URL");
@@ -683,7 +687,7 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
     const okBase = endpointBase(url.value);
     err.textContent = url.value.trim() && !okBase ? `The URL is the endpoint's base: https://, or http:// only to ${toHost ? `${toHost} itself` : "this computer"} or a private address (ending in /v1 as a rule).` : "";
     if (!okBase || !model.value.trim()) return setPick(null);
-    const base = okBase, id = model.value.trim().slice(0, 128);
+    const base = okBase, id = model.value.trim().slice(0, 128), there = ends?.find((x) => x.base === base && x.model === id);
     setPick(() => {
       const m: Picked = { provider: "endpoint", base, model: id, name: id.split("/").pop()!.slice(0, 60), ...(sees?.checked ? { sees: true } : {}) };
       // (the key row is of the endpoint shown: a key for any other is never given or kept for this one)
@@ -691,7 +695,7 @@ function drawEndpoint(pane: HTMLElement, now: OpenModel | null | undefined, setP
       if (!key.ok()) return null;
       if (toHost && key.value()) m._key = key.value();
       return key.keep(keySlot(m)) ? m : null;
-    }, `${id} at ${new URL(base).host}`);
+    }, `${id} at ${new URL(base).host}${there ? `. ${toHost} has it already${there.name !== id.split("/").pop() ? `, as ${there.name}` : ""}. Another key here is for every chat there that uses it` : ""}`);
   };
   // (a key belongs to the endpoint it was typed or kept for: the key row follows the URL's endpoint (its kept key shown
   //  as kept, never put in the field); a key typed for one endpoint is cleared when the URL names another; a URL that

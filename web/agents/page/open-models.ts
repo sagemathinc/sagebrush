@@ -147,6 +147,8 @@ export async function chooseOpenModel(t = current()): Promise<{ was: OpenModel |
   return before;
 }
 
+/** Whether the model whose key was refused in that turn is the chat's still: another key is for that one, never for the one chosen since. */
+export const refusedNow = (id: string, turn: { info?: { model?: string } }) => { const m = modelOf(id); return !!m && m.provider !== "webllm" && m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128) === turn.info?.model; };
 /** Another key for the open model of a chat, once its provider refused the one it has: the model stays. */
 export async function otherKey(t = current()): Promise<void> {
   const now = modelOf(t.id);

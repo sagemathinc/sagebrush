@@ -16,7 +16,7 @@ import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
 import { offerLinuxClaude } from "./linux";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
-export { otherKey } from "./open-models";
+export { otherKey, refusedNow } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
 import { agentName, current, isRunning, save, session, state } from "./session";
@@ -78,7 +78,7 @@ export function retryableOf(t: Thread, turn: Turn, again = false): ReturnType<No
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || (asksIt(e) && !(again && e.mode === "queued")))) return null;
   // (its open model was taken off its host: tried again, it would only say so again)
-  if (onHost && hostAgents!.modelGone(t.id)) return { other: false, words: "Choose another model…" };
+  if (onHost && hostAgents!.modelGone(t.id, turn)) return { other: false, words: "Choose another model…" };
   return { other: !onHost && hasOpenModel(t.id) };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its

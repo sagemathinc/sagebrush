@@ -52,7 +52,7 @@ const stub = createServer((req, res) => {
     const last = (users.at(-1) ?? "").replace(/\n\n\[Sagebrush: [\s\S]*\]$/, "");
     notes.push(/\[Sagebrush: [\s\S]*\]$/.exec(users.at(-1) ?? "")?.[0] ?? "");
     if (refuse && req.headers.authorization === `Bearer ${refuse}`) { res.writeHead(401, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 401, message: "User not found." } })); }
-    if (/CREDIT$/.test(last)) { left = 0; res.writeHead(403, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" } })); }
+    if (/CREDIT$/.test(last)) { if (/LATER/.test(last)) await sleep(2500); left = 0; res.writeHead(403, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" } })); }
     if (/HALFWAY$/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", error: { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (/CUT/.test(last)) { res.write(chunk({ role: "assistant", content: "half of an" })); await sleep(300); return void res.destroy(); }
@@ -170,6 +170,23 @@ try {
   ok("CP-new", await soon(`!document.querySelector('.om-dlg')`) && await ev(`Object.values(localStorage).join().includes(${JSON.stringify(KEY2)}) && !Object.values(localStorage).join().includes(${JSON.stringify(KEY)})`) && await ev(`document.getElementById('who').textContent`) === before && /\$1\.25 left/.test((await soon(`/left/.test(document.querySelector('#agent-opts .om-line').textContent)`), await line())), "the new one is kept in its place, the model is as it was, and the line is of the new one", [await ev(`document.getElementById('who').textContent`), await line()]);
   await press('[data-retry="same"]');
   ok("CP-goes", await soon(`/hello: are you there/.test(${last}.innerText)`) && seen.at(-1).auth === `Bearer ${KEY2}`, "Retry: answered, asked with it", await turn());
+
+  // ---- the settings open while the credit runs out
+  await say("LATER CREDIT"); await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`);
+  const had = await soon(`/\\$1\\.25 left/.test(document.querySelector('.om-keyinfo')?.textContent ?? "")`, 2000);
+  ok("CP-open", await soon(`/\\$0(\\.00)? left/.test(document.querySelector('.om-keyinfo')?.textContent ?? "")`) && had && /\$0\.00 left/.test(await line()), "the settings, open meanwhile, say what the line says", [had, await ev(`document.querySelector('.om-keyinfo')?.textContent`), await line()]);
+
+  // ---- a key that can't be one, typed in the picker: told, and asked of nobody
+  await ev(`(document.querySelector('.om-change').click(), true)`); await until(`!!document.querySelector('.om-dlg .om-key-replace')`); await ev(`(document.querySelector('.om-dlg .om-key-replace').click(), true)`);
+  const n0 = seen.length; await ev(`(document.querySelector('.om-dlg .om-key').focus(), true)`); await send("Input.insertText", { text: `${"A".repeat(12)} ${"B".repeat(12)}` });
+  ok("CP-typed", await soon(`/There's a space or a line break in that key/.test(document.querySelector('.om-dlg .om-keyinfo')?.textContent ?? "")`, 3000) && !seen.slice(n0).some((x) => x.url === "/api/v1/key"), "a key with a space in it, only typed: said, and asked of nobody", [await ev(`document.querySelector('.om-dlg .om-keyinfo')?.textContent`), seen.slice(n0).map((x) => x.url)]);
+  await ev(`([...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === "Cancel").click(), true)`); await until(`!document.querySelector('.om-dlg')`); await ev(`(document.querySelector('.om-set-x')?.click(), true)`);
+
+  // ---- refused, and another model chosen since: its key isn't the one that error is about
+  refuse = KEY2; await say("refused again", `${over} && /the key was refused/.test(${last}.innerText)`); const offered = await ev(`!!${last}.querySelector('[data-retry="key"]')`);
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-change')`); await ev(`(document.querySelector('.om-change').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-item[data-id="open/coder-7b"]')`); await ev(`(document.querySelector('.om-dlg .om-item[data-id="open/coder-7b"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`);
+  ok("CP-other-model", offered && await soon(`/Coder 7B/.test(document.getElementById('who').textContent) && !document.querySelector('#log [data-retry="key"]')`), "another model chosen since: no other key is asked for under the old one's error", [offered, await ev(`document.getElementById('who').textContent`), await turn()]);
   ok("CP-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;
