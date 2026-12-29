@@ -153,6 +153,14 @@ try {
     b = await view();
     ok(b.zoom > 1.3 && near(before, [320, 90]) && near(await ev(q), before), `the wheel zooms and keeps the point under the pointer (${ortho ? "parallel" : "perspective"})`, [b, before, await ev(q)]);
   }
+  for (const ortho of [false, true]) {
+    await fresh(`{ ortho: ${ortho} }`);
+    await ev("document.getElementById('c').focus()");
+    await wheel(200, 150, -200);
+    await drag(90, 0);
+    b = await view();
+    ok(b.zoom > 1.3 && near(b.t, [0, 0, 0]) && near(await ev(`project([0, 0, 0], move, ${ortho})`), [200, 150]), `zoomed at its middle and then turned, the drawing stays in the middle (${ortho ? "parallel" : "perspective"})`, b);
+  }
   await fresh();
   await wheel(200, 150, -200);
   ok((await view()).zoom === 1, "without the focus the wheel is the page's");
