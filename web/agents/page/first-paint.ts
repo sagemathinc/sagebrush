@@ -92,6 +92,8 @@ export const NOT_SENT = "Your message wasn't sent: it's in the box.";
 let said = "";
 /** Whether the page says now that a message sent as it opened wasn't: nothing said after it may leave that out. */
 export const unsentShown = () => !!said && !$("#toast").hidden && $("#toast").textContent === said;
+/** Which buttons ask for a new chat: the list's, the header's and Home's (first-paint.js too). */
+const isNewButton = (id?: string) => ["new", "new-top", "home-new"].includes(id ?? "");
 /** The words typed in the first box, its caret and focus, into the page's own; the click made meanwhile, done. */
 function takeBox() {
   const ta = F!.box;
@@ -116,7 +118,7 @@ function takeBox() {
     }
   }
   ta.remove();
-  if (focused) { editor.focus(); if (!last?.chat && last?.id !== "new") place(); }
+  if (focused) { editor.focus(); if (!last?.chat && !isNewButton(last?.id)) place(); }
   void act(focused);
 }
 /** Whether these words are a chat's that's there: not a new one's, nor of an address that names none. */
@@ -154,7 +156,7 @@ async function act(focused: boolean) {
   F!.asked = null;
   const press = (sel: string) => document.querySelector<HTMLElement>(sel)?.click(), row = (id: string) => `#threads .thread[data-thread="${CSS.escape(id)}"]`;
   // (New chat, and something else after it: the new one first, if there are words for it)
-  if (F!.news && a?.id !== "new" && (fresh || !a?.chat)) {
+  if (F!.news && !isNewButton(a?.id) && (fresh || !a?.chat)) {
     press("#new");
     if (a?.chat) {
       for (let i = 0; i < 80 && fresh && !document.querySelector(".new-menu"); i++) await new Promise((r) => setTimeout(r, 25));
