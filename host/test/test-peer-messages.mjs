@@ -172,6 +172,8 @@ ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000) && !A
   ok(/already waits in its queue/.test(await send("allow")) && B.chats.openApprovals(tests).length === 1, "(its agent still waits for the person, and three messages wait there)", came(B, tests).slice(-4));
   B.stop(); B = start("b", "Big server");
   ok(await until(() => had(B, tests).length === n + 3, 25_000) && had(B, tests).slice(n).join() === "allow,yes,Allow it" && !told().some((x) => /"yes"/.test(x)), "its host stops while they wait: they go again as it's back, once each, in their order", [had(B, tests).slice(n), told()]);
+  // (its own queue goes before the two hosts are connected again: what's sent below is to arrive, not to be held)
+  ok(await until(() => on(A) === "Big server" && on(B) === "Studio", 15_000), "(connected again)", [A.peers.list(), B.peers.list()]);
   await until(() => !B.chats.busy());
   B.chats.send(tests, { id: "from-the-person-2", text: "ask touch approved.txt" });
   await until(() => B.chats.openApprovals(tests).length === 1, 20_000);
