@@ -213,9 +213,13 @@ function drawForChat(t: { id: string }) {
 
 const lookedUp = new Set<string>();
 let blindSoon: ReturnType<typeof setTimeout> | undefined;
-/** …as it's typed: a moment after the last key (a long message takes a while to read), at once while it shows none. */
+let blindAt = "";
+/** …as it's typed: at once when a file comes into it or goes, else a moment after the last key (a long message takes a while
+ *  to read). */
 function blindTyped() {
-  if (!editor?.value.includes("/Attachments/")) return drawBlind();
+  const at = editor?.value.match(/\/Attachments\/[^\n`">)]*/g)?.join("\n") ?? "";
+  if (at !== blindAt) { blindAt = at; return drawBlind(); }
+  if (!at) return;
   clearTimeout(blindSoon);
   blindSoon = setTimeout(drawBlind, 200);
 }

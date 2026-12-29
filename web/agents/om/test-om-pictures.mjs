@@ -403,6 +403,36 @@ for (const [what, second] of [["with a picture of its own", `SAY second ${shot(8
   await c.ask(`SAY ${shot(861)}`); c.t.openModel.sees = false; await c.ask("SAY off"); c.t.openModel.sees = true;
   ok(picsOf((await c.ask("SAY on")).sent[0]).join() === "861", "ticked, unticked, ticked: its picture once");
 }
+// ---- ticked, or unticked, while the reply is being written: what the transcript has is what was sent
+{
+  const during = async (c, words, f) => {
+    let go; hold = new Promise((r) => (go = r));
+    const at = asked.length, h = c.start(words); while (asked.length === at) await new Promise((r) => setTimeout(r, 2));
+    f(h); hold = null; go(); await h.done; return c.result(at);
+  };
+  /** Words added to the turn that runs, with their entry in the chat, as the session has it. */
+  const steer = (c, h, text) => { const id = `u${++n}`; c.t.entries.push({ kind: "user", id, text, mode: "steer", time: 1 }); c.t.entries.findLast((e) => e.kind === "turn").parts.push({ kind: "steer", id }); h.steer(text, []); };
+  const mine = (sees) => ({ provider: "endpoint", base: BASE, model: "mine", name: "mine", tools: true, sees });
+  for (const reload of [false, true]) {
+    const c = chat(mine(false), browserLoc(attached(871)));
+    const a = await during(c, `SAY look ${shot(871)}`, () => { c.t.openModel.sees = true; });
+    if (reload) c.reload();
+    const r = await c.ask("SAY now?"), s = await c.ask("SAY more");
+    ok(picsOf(a.sent[0]).length === 0 && picsOf(r.sent[0]).join() === "871" && !/You can't see pictures/.test(wordsOf(r.sent[0])) && picsOf(s.sent[0]).join() === "871", `ticked during the reply${reload ? ", then a reload" : ""}: the next message brings the picture, and it isn't told that it can't see`, [picsOf(r.sent[0]), wordsOf(r.sent[0]).slice(-500)]);
+  }
+  const b = chat(mine(false), browserLoc({ ...attached(872), "/pic.png": png(873) }));
+  const t1 = await during(b, `SAY look ${calls(["read", { path: "browser:/pic.png" }])}`, (h) => { b.t.openModel.sees = true; steer(b, h, `also ${shot(872)}`); });
+  const t2 = await b.ask("SAY now?");
+  ok(t1.sent.every((j) => !picsOf(j).length && !/image omitted/.test(JSON.stringify(j))) && /was asked before/.test(t1.said) && picsOf(t2.sent[0]).join() === "872" && !/You can't see pictures/.test(wordsOf(t2.sent[0])), "…a picture added, and one read, after the tick in the same turn: told in words then, there with the next message", [t1.sent.map(picsOf), t1.said, picsOf(t2.sent[0])]);
+  const c = chat(mine(true), browserLoc(attached(875, 876)));
+  await during(c, `SAY look ${shot(875)}`, () => { c.t.openModel.sees = false; });
+  const off = await c.ask("SAY off"); c.t.openModel.sees = true; const on = await c.ask("SAY on");
+  ok(!/image_url/.test(JSON.stringify(off.sent)) && picsOf(on.sent[0]).join() === "875" && !/You can't see pictures/.test(wordsOf(on.sent[0])), "unticked during the reply: none with the next message; ticked again: once", [picsOf(off.sent[0]), picsOf(on.sent[0])]);
+  const e = chat(mine(true), browserLoc(attached(877, 878)));
+  const u = await during(e, `SAY look ${shot(877)}`, (h) => { e.t.openModel.sees = false; steer(e, h, `also ${shot(878)}`); });
+  e.t.openModel.sees = true; const v = await e.ask("SAY on");
+  ok(u.sent.every((j) => !picsOf(j).includes(878)) && [...picsOf(v.sent[0])].sort().join() === "877,878" && !/You can't see pictures/.test(wordsOf(v.sent[0])), "…a picture added after that: not sent; ticked again: both, each once", [u.sent.map(picsOf), picsOf(v.sent[0])]);
+}
 // ---- more plots than one answer shows
 {
   const c = chat(or("s/eye"), browserLoc({ "/nb.ipynb": book(cell("five", ...[751, 752, 753, 754, 755].map(P)), cell("j", { "image/jpeg": b64(png(756)) })) }));

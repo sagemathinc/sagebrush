@@ -150,8 +150,12 @@ try {
   // ---- a model that can't see: said before the message goes; the draft outlives a change of model
   await typed("ASK what is this? ");
   ok("P-quiet", (await blind()) === "", "no picture in the message: nothing said");
+  // (said as the picture comes, before a quick Send could go by it)
+  await ev(`(() => { window.__late = null; let at = 0; const see = () => { const t = performance.now(); if (!at && /Attachments/.test((document.querySelector('#editor textarea')?.value ?? '') + document.getElementById('editor').innerHTML)) at = t; if (at && document.getElementById('om-blind')) window.__late = t - at; else requestAnimationFrame(see); }; see(); })()`);
   await paste(3000, 1500, "#c00000");
   await until(`!!document.getElementById('om-blind')`);
+  const late = await ev(`window.__late`);
+  ok("P-at-once", late !== null && late < 100, "a picture pasted for it: said with the picture, not a while after", late);
   ok("P-before", /words-9b can't see pictures: it will be told only that one is there\. Change the model…/.test(await blind()), "a picture pasted for a model that can't see: said by the message box before it's sent", await blind());
   // (read again a moment after the last key, not at each; at Send at once)
   await field(); await ev(`document.getElementById('om-blind').remove()`);

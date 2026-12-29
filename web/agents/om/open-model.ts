@@ -264,12 +264,12 @@ export function toolRow(tool: string, args: Record<string, unknown> | undefined)
 
 /** A chat's model as the loop drives it: OpenRouter's or an endpoint's, through pi-ai's OpenAI-compatible API (its
  *  OpenAI SDK; our error words and retries; OpenRouter's privacy routing and web search). */
-export function piSpecOf(m: OpenModel, by: Sender): PiSpec {
+export function piSpecOf(m: OpenModel, by: Sender, sees = seesOf(m) === true): PiSpec {
   if (m.provider === "webllm") throw new Error("A model on this browser's GPU runs through its own backend.");
   const base = m.provider === "openrouter" ? openRouterBase() : endpointBase(String(m.base ?? ""));
   if (!base) throw new Error("This chat's endpoint URL isn't allowed (https, or http only to this computer or a private address): choose its model again.");
   const slot = keySlot(m);
-  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, think: thinkOf(m), name: m.name, label: labelOf(m), chat: m.chatName, context: m.context, sees: seesOf(m) === true, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
+  return piOpenAI({ base, key: keyForTurn(slot, by), model: m.model, caps: m.caps ?? DEFAULT_CAPS, think: thinkOf(m), name: m.name, label: labelOf(m), chat: m.chatName, context: m.context, sees, openrouter: m.provider === "openrouter", ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: mayTrain(m), zdr: m.zdr }), web: () => webOn(m) } : {}) });
 }
 /** Models chosen before it was kept whether they take pictures (or by an id typed): asked of the catalogue once, and kept with
  *  the chat. One it can't be asked of now, or that isn't in it, stays unknown. */
@@ -289,6 +289,7 @@ async function lookSees(m: OpenModel, signal: AbortSignal): Promise<boolean> {
 export function blindLine(m: OpenModel, names: string[]): string {
   const one = names.length === 1, n = `${names.slice(0, 8).map((x) => `\`${x.replace(/`/g, "'")}\``).join(", ")}${names.length > 8 ? ", …" : ""}`;
   const told = `it was told only that ${one ? "a picture is" : "pictures are"} there (${n})`;
+  if (seesOf(m)) return `_${m.name} was asked before it was said to see pictures, so ${told}. Ask again once this turn is over._`;
   if (seesOf(m) === null) return `_It isn't known whether ${m.name} sees pictures, so ${told}._`;
   if (m.provider === "endpoint") return `_${m.name} isn't set to see pictures, so ${told}. If it sees them, tick "It sees pictures" in its settings (the line under the composer) and ask again._`;
   return `_${m.name} can't see pictures: ${told}. To have ${one ? "it" : "them"} looked at, change to a model that sees pictures and ask again._`;
@@ -521,7 +522,10 @@ export function openModels(d: OMDeps) {
       const noteOf = (files: OpenItem[] | undefined) => (withTools && files ? contextNote(files.filter((o) => !leftOut(t, o.address))) : "");
       let noted = noteOf(opened);
       // (the pictures a message shows: sent to a model that sees them; another is told they're there, and so is the person)
-      const eyes = () => seesOf(m) === true;
+      // (as it is when the turn begins, for all its requests: ticked while it runs, from the next message on; unticked, nothing
+      //  more is shown from there on. `sees`, kept with the transcript, is thus whether all there was to see was sent)
+      let sees = false;
+      const eyes = () => (sees &&= seesOf(m) === true);
       const readOwn: ReadFile = async (path) => {
         const loc = (d.files?.locations ?? allLocations)().find((l) => l.kind === "browser" && l.place?.name === BROWSER_PLACE);
         if (!loc) throw new Error("this browser's files aren't open");
@@ -548,6 +552,7 @@ export function openModels(d: OMDeps) {
         const saw = !!t.omSession?.saw, before = kept && saw ? [] : earlierPictures(t);
         // (asked only where a picture may come of it)
         if ((withTools || [prompt, ...before.map((x) => x.text)].some((x) => picturesNamed(x).length)) && await orStop(lookSees(m, ac.signal))) d.save();
+        sees = seesOf(m) === true;
         own = kept && await orStop(recalled(eyes() && !saw ? unblinded(kept) : kept, startsExchange, readOwn, withTools ? (p) => fileTools({ ...d.files, ...d.places?.(chat) }).picture(p, ac.signal) : undefined));
         mine = await seen(prompt, before, own && idsHeld(own));
       } catch (e) { return finish(ac.signal.aborted ? "interrupted" : "error", ac.signal.aborted ? undefined : { code: "harness", message: errText(e) }); }
@@ -596,7 +601,7 @@ export function openModels(d: OMDeps) {
       try {
         spec = local
           ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: localBudget(ctxTokens, m.maxTokens ?? LOCAL_MAX_TOKENS) })
-          : piSpecOf(m, by);
+          : piSpecOf(m, by, sees);
       } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
       // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)
       spec.webTurn?.();
@@ -774,7 +779,7 @@ export function openModels(d: OMDeps) {
         if ((cut || r.stop !== "error") && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
           const whole = withoutPictures(withoutThought(r.session)), messages = trimSession(whole);
-          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(eyes() ? { saw: true } : {}) }; d.save();
+          t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}) }; d.save();
         }
       };
       used = () => {
@@ -808,6 +813,7 @@ export function openModels(d: OMDeps) {
             const go = await ask(`paid-${++asks}`, FREE_LIMITED(labelOf(m).split(" · ")[0]), `Its paid version, ${base}, isn't rate-limited this way: about ${words} a step, from your key. Allow: use it for this chat.`);
             if (go && !ac.signal.aborted) {
               m.model = base; m.name = paid.name ? shortName(paid.name, base) : base; delete m.free; allowTraining(m, false); m.caps = paid.caps; m.tools = paid.tools;
+              sees = seesOf(m) === true;
               d.save();
               try { spec = piSpecOf(m, by); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
               spec.webTurn?.(); spec.onWeb = onWeb; spec.onHold = (on) => setPhase(on ? "credit" : "waiting");
