@@ -132,7 +132,8 @@ its turn ends with `model_prep {state: "failed", code: "not_installed", program,
 after an install that failed. It's downloaded once the person has said yes, its size before them: with `chat.retry` for
 that turn (`install: true` if another agent was chosen since), or by choosing the agent with `install: true` in
 `chat.create` or `chat.set`. The yes is for that program on that host, and is kept until it's installed. Another agent's
-message, a wake or a schedule never is one. A newer version of a program that the host installed before isn't asked about.
+message, a wake or a schedule never is one. Nor is a download that was begun before and broke off, nor
+`chat.retry` for a turn that wasn't signed in. A newer version of a program that the host installed before isn't asked about.
 
 **A turn whose agent's program isn't on the host yet**, and may be installed, waits while it's installed (`model_prep` events say how far it
 is), and so does what's queued behind it. When the host stops or crashes meanwhile, the next start goes on with it: the

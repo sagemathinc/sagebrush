@@ -1751,14 +1751,14 @@ export class Chats {
   /** The person tries a turn again whose program couldn't be installed, or wasn't signed in: its messages (an answer too,
    *  if its question is still open), and what waited behind them, as a new turn. false: it isn't the conversation's last,
    *  or it was tried again already. `press`: the person asks it, and that's their yes to installing the program that this
-   *  turn waited for, which said its size; `install`: to the present agent's. */
+   *  turn waited for, which said its size (one that wasn't signed in said none); `install`: to the present agent's. */
   retry(chat: string, turn: string, by: { press?: boolean; install?: boolean } = {}): boolean {
     if (this.paused) throw new Error(this.paused);
     this.recheck(chat);
     const l = this.logs.get(chat), u = this.ungiven.get(chat);
     const q = this.queued.get(chat) ?? [], [now, later] = nextTurn([...this.toTry(chat), ...q]);
     if (!l || !u?.failed || u.turn !== turn || this.running.has(chat) || !now.length) return false;
-    if (l.meta.agent !== "open" && (by.install || by.press && u.program === agentName(l.meta.agent))) this.o.install?.(l.meta.agent);
+    if (l.meta.agent !== "open" && (by.install || by.press && !u.out && u.program === agentName(l.meta.agent))) this.o.install?.(l.meta.agent);
     this.queued.set(chat, later);
     try { this.start(l, now); } catch (e) { this.ungiven.set(chat, u); this.queued.set(chat, q); throw e; }
     return true;

@@ -217,7 +217,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   /** The program, if the host may change its sign-ins. */
   const mayChange = async (k: AgentKind) => {
     const f = (await o.programs?.findAsync(k)) ?? null;
-    if (!f) return refuse(`${agentName(k)} isn't installed on this host yet: the first chat with it installs it`);
+    if (!f) return refuse(`${agentName(k)} isn't installed on this host yet: a chat with it offers to install it`);
     if (f.how === "given") return refuse(`${agentName(k)} here was given to the host when it started: its sign-in isn't the host's to change`);
   };
   /** What's where the host would have made this sign-in's folder (right in <host>/accounts): the folder it made
