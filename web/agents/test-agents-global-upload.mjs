@@ -37,7 +37,7 @@ const chat = "aaaaaaaaaaaaaaaa";
 
 // ---- many notes, or many confirmed, take several calls: signed out in between, none of the rest goes to who's here next
 {
-  const A = await browser(), B = await browser(), link = { client: null, gen: 1, state: new Set(), notify: new Set() }, sent = [];
+  const A = await browser(), B = await browser(), link = { client: null, gen: 1, state: new Set(), notify: new Set(), tried: new Set() }, sent = [];
   let next = null; // (after how many calls the other person is here)
   const of = (who, P) => ({ call: async (m, p) => { if (m === "memory.list") return { result: { notes: [], count: 0 } }; sent.push(who); const r = await P.call(m, p); if (sent.length === next) link.client = b; return r; } }), a = of("a", A), b = of("b", B);
   const M = openMemory({ hosts: () => [{ id: EVERY, name: "Every host" }], link: () => link, open: async () => true, changed: () => {}, shown: () => false });

@@ -24,7 +24,7 @@ const proposal = (id, conversation) => ({ id, conversation, replaces: false, sha
 function computer(id) {
   const said = [], c = {
     r: { id, name: id }, said, items: [], proposals: [], answer: null,
-    link: { client: null, gen: 0, down: "off", state: new Set(), notify: new Set() },
+    link: { client: null, gen: 0, down: "off", state: new Set(), notify: new Set(), tried: new Set() },
     on() {
       c.link.client = { call: async (m, p) => { said.push(m); const its = { "sensor.list": { items: c.items, paused: false, held: [], budget: { limit: 50, used: 1, daily: null, formula: "" } }, "sensor.pending": { proposals: c.proposals } }[m]; const r = (await c.answer?.(m, p)) ?? { result: its ?? {} }; await sleep(2); return r; } };
       c.link.gen++; for (const f of [...c.link.state]) f();
