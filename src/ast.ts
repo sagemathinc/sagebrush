@@ -3,7 +3,8 @@
 
 export type Expr =
   // (alt: a reactive notebook's, src/dataflow.ts: read in a class's body, the global's name when the class hasn't bound id)
-  | { k: "Name"; line: number; id: string; alt?: string }
+  // (sage: read in code written in Sage, one of src/frontend.ts SAGE_FORMS)
+  | { k: "Name"; line: number; id: string; alt?: string; sage?: true }
   | { k: "Const"; line: number; value: Constant }
   | { k: "FString"; line: number; parts: FPart[] }
   // (sage: which operand's int is one of Sage's Integers, 1 the left, 2 the right, 3 both; sage-invert.ts)
@@ -13,7 +14,7 @@ export type Expr =
   | { k: "Compare"; line: number; left: Expr; ops: string[]; comparators: Expr[] }
   | { k: "IfExp"; line: number; test: Expr; body: Expr; orelse: Expr }
   | { k: "Call"; line: number; func: Expr; args: Expr[]; keywords: Keyword[]; future?: number }
-  | { k: "Attribute"; line: number; value: Expr; attr: string }
+  | { k: "Attribute"; line: number; value: Expr; attr: string; sage?: true }
   | { k: "Subscript"; line: number; value: Expr; index: Expr }
   | { k: "Slice"; line: number; lower: Expr | null; upper: Expr | null; step: Expr | null }
   | { k: "List"; line: number; elts: Expr[] }
@@ -91,6 +92,7 @@ export interface ExceptHandler {
 export interface Alias {
   name: string; // dotted
   asname: string | null;
+  sage?: true; // (imported by another name in code written in Sage, one of src/frontend.ts SAGE_FORMS)
 }
 
 export type Stmt =

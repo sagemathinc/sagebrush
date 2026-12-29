@@ -39,7 +39,7 @@ import { authorOf, plainName, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
-import { batchOnly, labelOf, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
+import { addressOf, batchOnly, labelOf, modelKey, modelMark, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, seesOf, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
@@ -101,17 +101,21 @@ export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string |
 
 // ---- keys: the person's, in this browser only
 /** A key's slot: "openrouter", or an endpoint's base URL (its origin and path, no query). */
-export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : (() => { try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return String(m.base ?? ""); } })());
+export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : addressOf(m));
 /** The shortest key kept or sent: anything shorter isn't a key (and every key kept is then long enough to be found in
  *  a provider's words and scrubbed). The one exception: a server on this computer (Ollama, LM Studio, llama.cpp) often
  *  takes a placeholder ("ollama", "local"): a shorter key is taken for an endpoint at localhost, 127.0.0.1 or ::1, kept
  *  for this tab only (never in the browser's storage, Remember or not); a provider's words are still scrubbed of it. */
 export const KEY_MIN = 8;
 export const NOT_A_KEY = `That's not a key: a key is at least ${KEY_MIN} characters.`;
+/** What a key can't have in it: a space, a line break, or a character no key has, as a mail program puts in one. */
+const NO_KEYS = /[^\x21-\x7e]/;
+/** Why what was typed can't be one, in words. */
+export const notAKey = (key: string) => { const x = NO_KEYS.exec(key.trim())?.[0]; return x === undefined ? NOT_A_KEY : /[\s\u200b-\u200d\ufeff]/.test(x) ? "There's a space or a line break in that key: copy it again." : `There's a character in that key that no key has (${x}): copy it again.`; };
 /** A key slot that's an endpoint on this computer: localhost, 127.0.0.1 or [::1]. */
 export const loopbackSlot = (slot: string) => { if (slot === "openrouter") return false; try { return ["localhost", "127.0.0.1", "[::1]"].includes(new URL(slot).hostname); } catch { return false; } };
 /** Whether `key` may be kept and sent for `slot`: KEY_MIN characters or more, or (an endpoint on this computer) any. */
-export const keyAllowed = (slot: string, key: string) => key.trim().length >= KEY_MIN || (!!key.trim() && loopbackSlot(slot));
+export const keyAllowed = (slot: string, key: string) => !NO_KEYS.test(key.trim()) && (key.trim().length >= KEY_MIN || (!!key.trim() && loopbackSlot(slot)));
 /** The key whoever is signed in here now keeps for a slot, or "" (kept-for.ts: never another account's). */
 export function keyFor(slot: string): string {
   const k = theirKey(slot);
@@ -308,8 +312,6 @@ export function ownTranscript(kept: { model: string; clears: number; messages: u
 }
 /** The turns answered since the last "Context cleared" line (a failed or stopped one has no answer to know of). */
 const answeredIn = (t: Thread): string[] => sinceClear(t.entries).flatMap((e) => (e.kind === "turn" && e.outcome === "completed" ? [e.turn_id] : []));
-/** Which model a transcript is of. */
-export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
 
 // ---- a chat's conversation so far, as the model's own turns (its answers as the final calls it made)
@@ -494,7 +496,7 @@ export function openModels(d: OMDeps) {
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       const level = thinkOf(m);
-      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128), ...(level ? { effort: level } : {}) });
+      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128), of: modelMark(m), ...(level ? { effort: level } : {}) });
       // (whose keys may go with it: before the site has said who is signed in here, it waits for that. A model on this
       //  browser's GPU needs none)
       if (m.provider !== "webllm") {
@@ -916,7 +918,7 @@ export function openModels(d: OMDeps) {
         if (r.stop === "error") {
           const m0 = r.errors.at(-1)?.replace(/^turn \d+: /, "") ?? "the model didn't answer";
           // (told by the request itself, for OpenRouter's alone: no other provider's error is one of its credit)
-          const or = m.provider === "openrouter", said = or ? m0.indexOf(CREDIT_SAID) : -1, credit = !or ? undefined : m0.includes(CREDIT_LIMIT) ? { code: "credit_limit", message: CREDIT_LIMIT } : m0.includes(NO_CREDITS) ? { code: "no_credits", message: NO_CREDITS } : said >= 0 ? { code: "credit", message: m0.slice(said) } : undefined, busy = or && m0.includes(CREDIT_BUSY);
+          const or = m.provider === "openrouter", said = or ? (m0.startsWith(CREDIT_SAID) ? 0 : -1) : -1, credit = !or ? undefined : m0.startsWith(CREDIT_LIMIT) ? { code: "credit_limit", message: CREDIT_LIMIT } : m0.startsWith(NO_CREDITS) ? { code: "no_credits", message: NO_CREDITS } : said >= 0 ? { code: "credit", message: m0.slice(said) } : undefined, busy = or && m0.startsWith(CREDIT_BUSY);
           // (what was known of the key's credit is past: asked again)
           if (credit || busy) forgetCredit(keyFor("openrouter"));
           if (busy) {
@@ -925,7 +927,7 @@ export function openModels(d: OMDeps) {
             return finish("error", { code: "credit_busy", message: `${CREDIT_BUSY}. Retry in a moment, or add credits on OpenRouter` });
           }
           // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
-          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: "model", message: m0 }));
+          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
@@ -960,7 +962,8 @@ export function openModels(d: OMDeps) {
     if (m.caps?.guess) void factsOf(m).then((got) => { if (got && lineOf(box, chat) && of(chat) === m) drawOptions(box, chat, change); });
     // (an OpenRouter key's limit: asked of OpenRouter with the key, which stays in this browser; the line repainted if
     //  it's still this chat's)
-    if (key) askCredit(key, (i) => { if (lineOf(box, chat) && of(chat) === m && keyFor("openrouter") === key) paint(i); });
+    const again = () => { if (key) askCredit(key, (i) => { if (lineOf(box, chat) && of(chat) === m && keyFor("openrouter") === key) paint(i); }); };
+    again(); creditLine = again;
   }
   /** The dialog: the model (Change…), its temperature, its step cap, web search, its key's limit and OpenRouter's
    *  privacy routing (per chat's model, off by default each); every change kept at once and the line redrawn. */
@@ -1003,7 +1006,9 @@ export function openModels(d: OMDeps) {
     if (or) {
       const kw = Object.assign(document.createElement("p"), { className: "om-set-val om-keyinfo", textContent: "Asking OpenRouter…" });
       const paintKey = (i: KeyInfo | null) => { const w = keyInfoWords(i); const lw = lineWarnings({ keyInfo: i }); kw.textContent = `${w.text || "OpenRouter didn't say."}${lw.length ? ` · ${lw.map((x) => x.replace(/^key /, "")).join(", ")}` : ""}`; kw.classList.toggle("om-warn", w.warn || lw.length > 0); };
-      if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey);
+      // (and whenever it's asked again, while they're open: the line under the composer says the same)
+      const again = () => { if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey); };
+      again(); creditOpen = () => { if (kw.isConnected) again(); else creditOpen = null; };
       sections.push({ title: "Key", cls: "om-set-key", body: [kw, note("Your OpenRouter key is kept in this browser only. To use another, choose Change… above.")] });
       // (whether its providers may store or train on the prompts, for this chat; zero data retention, for this chat)
       sections.push({ title: "Privacy", cls: "om-set-priv", body: [
@@ -1066,12 +1071,16 @@ export function askCredit(key: string, show: (i: KeyInfo | null) => void): void 
   if (!q) {
     const asked = (q = keyInfoOf(openRouterBase(), key).catch(() => null));
     void asked.then((i) => { if (keyInfos.get(key) === asked) keyInfosGot.set(key, i); });
+    queueMicrotask(creditAgain);
     keyInfos.set(key, asked); setTimeout(() => { keyInfos.delete(key); keyInfosGot.delete(key); }, 600_000);
   }
   void q.then((i) => { if (whoseNow() === now) show(i); });
 }
-/** What was heard of a key is past: asked anew the next time. */
-export const forgetCredit = (key: string) => { keyInfos.delete(key); keyInfosGot.delete(key); };
+/** The line under the composer, which says what's left too: whenever that is asked again, wherever, it says the same. */
+let creditLine: (() => void) | null = null, /** …and the settings, while they're open */ creditOpen: (() => void) | null = null;
+const creditAgain = () => { creditLine?.(); creditOpen?.(); };
+/** What was heard of a key is past: asked anew, for that line, or the next time. */
+export const forgetCredit = (key: string) => { keyInfos.delete(key); keyInfosGot.delete(key); creditAgain(); };
 /** A key's info if it has already come (askCredit), else null. */
 export const keyInfoKnown = (key: string): KeyInfo | null => (key ? keyInfosGot.get(key) ?? null : null);
 /** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */

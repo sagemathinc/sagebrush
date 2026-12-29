@@ -522,6 +522,8 @@ const pyEntry: (code: any, g: any, R: any, state: typeof frameState, info: Scrip
 // whatever its code does with it, aliases included, even if it then raises,
 // the module is already known as what it is: execFile's optional-set tag)
 let moduleRuns = 0;
+// (the Sage layer's modules, whose own calls are the plain ones: src/runtime/object.ts sageLayer)
+const SAGE_LAYER = /^(_?sage(_\w+)?|_padic|_parents|_special|_figures|_erh)\.py$/;
 // (keys: the sys.modules names it is kept under, `name` unless given; pkg: its __package__, which relative imports read,
 // when that isn't its name's: the library's own sagebrush package, libraryPackage; `-m`'s __main__, runpy's)
 export function execModule(source: Source, filename: string, name: string, isPackage = false, sage = filename.endsWith(".sage"), made?: (m: any) => void, keys: string[] = [name], pkg?: string, m: any = R.newModule(name)): any {
@@ -553,7 +555,7 @@ export function execModule(source: Source, filename: string, name: string, isPac
   const fn = script.runInThisContext();
   try {
     if (sage) R.loader.exec("import _sage_lazy as _sage_lazy_; _sage_lazy_.session(globals()); del _sage_lazy_\n", m, "exec", "<sage>");
-    pyEntry(fn, m, R, frameState, info);
+    pyEntry(fn, m, SAGE_LAYER.test(libRelPath(filename) ?? "") ? R.plainRuntime : R, frameState, info);
   } catch (e) {
     for (const k of keys) dictDelete(R.sysModules, k);
     throw e;
