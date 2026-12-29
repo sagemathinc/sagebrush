@@ -13,7 +13,7 @@ import { linuxOpen, STORE, agentCellsByPath, demoStill, hostAgents, linuxClaude,
 import { uiNext } from "./ui-flag";
 import { zoneHere } from "../../workspace/person-time";
 import { over } from "./left";
-import { fileMode } from "./home";
+import { fileMode, readsFile } from "./home";
 import { closedElsewhere } from "./pane";
 import { chatStoreNow, keepsNothing, openChatStore, type ChatStore } from "../../workspace/agent-chat/thread-store";
 
@@ -123,7 +123,8 @@ export const session = new ChatSession({
       // (shown: its tab back if the person had closed it, #1792, as renderArtifacts does for any artifact shown)
       // (the next UI: never while Home is shown, whose tab it would take: the chat shows it when it is shown again)
       // (nor a panel the person closed: the header's count has it)
-      if (!replayed && !fileMode && !paneShut(thread.id)) setOpenArtifact((d as { id: string }).id);
+      // (nor in place of the one they read on a phone)
+      if (!replayed && !fileMode && !paneShut(thread.id) && !readsFile()) setOpenArtifact((d as { id: string }).id);
       // (a notebook the agent wrote: which cells, as it wrote them, for the written-by label)
       const art = d as { kind?: string; path?: string };
       if (art.kind === "notebook" && art.path && workspace) {

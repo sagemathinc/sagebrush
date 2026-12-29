@@ -219,6 +219,8 @@ let backing = false; // (a file closed by its own ✕: its entry being left)
 export const fileBehind = () => uiNext() && !fileMode && NARROW.matches && front !== state.current;
 /** The file the person sees: none while the chat is in front of it (openArtifact is then the one a wide window has). */
 export const shownFile = () => (fileBehind() ? null : openArtifact);
+/** The person reads a file they opened where there's room for it alone: one the agent writes meanwhile waits under Artifacts. */
+export const readsFile = () => uiNext() && !fileMode && NARROW.matches && front === state.current && openArtifact !== null;
 /** The person opened a file of this chat, or has to see one: in front. */
 export function toFront(chat: string, file?: string) {
   if (!uiNext() || chat === FILES.id) return;

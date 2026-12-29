@@ -97,6 +97,13 @@ await rig("agents-phone-steps", async (K) => {
   await say(relay, "tool relay-three.md");
   ok(await seen(`/\\(3\\)/.test(document.querySelector("#arts-top").innerText)`) && await is(relay, ""), `ST-agent: the agent writes a file while the chat is read: the chat stays, Artifacts counts it  ${await said()}`);
 
+  // ---- …and while one of its files is read
+  await arts(0); const r0 = await is(relay, "relay-one.md");
+  await say(relay, "tool relay-four.md");
+  const r1 = await seen(`/\\(4\\)/.test(document.querySelector("#arts-top").textContent)`) && await is(relay, "relay-one.md"), r2 = await said();
+  await arts(3); const r3 = await is(relay, "relay-four.md"); await back();
+  ok(r0 && r1 && r3 && await is(relay, ""), `ST-reads: the agent writes a file while another is read: the one read stays, the new one opens from Artifacts, and Back is the chat  ${js([r0, r1, r3])} ${r2}`);
+
   // ---- what its agent is told is shown: a file that is, never one behind the chat (codex-2's reading)
   const told = () => readFileSync(`${process.env.STUB_LOG}.told`, "utf8").trim().split("\n").map((l) => JSON.parse(l).text);
   const shownTo = async (msg) => {
