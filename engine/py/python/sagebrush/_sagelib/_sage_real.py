@@ -5138,8 +5138,8 @@ class ComplexNumberMP:
             return NotImplemented  # (the array answers for each of its values)
         if type(o).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement"):
             return NotImplemented  # (the element knows its embedding: C(3) == K(3) as K(3) == C(3))
-        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "MPolynomial", "PolynomialInexact"):
-            return NotImplemented  # the polynomial compares its constant
+        if type(o).__name__ in ("Polynomial", "Polynomial_nf", "MPolynomial", "PolynomialInexact", "_TowerPolynomial", "FractionFieldElement", "MFraction"):
+            return NotImplemented  # the polynomial or fraction compares its constant
         if isinstance(o, (str, bytes)):
             # (a string is never a number in a comparison: ComplexField(54)(1) == "1" is False, as Sage's, though
             # ComplexField(54)("1") reads it, B1931)

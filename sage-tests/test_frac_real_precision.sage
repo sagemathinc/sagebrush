@@ -1,14 +1,14 @@
 # The field of a result between nested rings over real and complex fields, and quotients of constants in their rings
-def numbers(f):
+R20, R100, R200, C100 = RealField(20), RealField(100), RealField(200), ComplexField(100)
+def numbers(f):  # (the field itself: the base ring of CC is RR)
     B = f.parent()
-    while B.base_ring() is not B: B = B.base_ring()
+    while B not in (QQ, AA, QQbar, RR, CC, RDF, CDF, R20, R100, R200, C100): B = B.base_ring()
     return B
 def show(f):
     try: r = f()
     except (TypeError, ValueError, ArithmeticError, NotImplementedError) as e: r = type(e).__name__
     print(r, end=' | ')
 # no more bits than the less precise operand has, and complex where one of the two is
-R100, C100 = RealField(100), ComplexField(100)
 third = lambda K: K(1)/3 if K is not ZZ else K(3)
 for K, others in (R100, (RR, CC, RDF, CDF, C100, RealField(200), QQ, ZZ, AA, QQbar)), (C100, (RR, CC, AA)), (RR, (CC, RealField(20), R100, QQbar)), (QQ, (RR, CC, R100)), (AA, (RR, CC)):
     for inner in 'x', 'x,z':
@@ -32,3 +32,60 @@ for K in RR, CC, RDF, CDF, R100:
             f = f(); print(f, end=' : ')
             for S in B, R, K, CC, RR, QQ, ZZ, K['z,w,t'], K['w,z'], K['z'], K['t'], K['z']['w'], QQ['z,w'], R.fraction_field(): show(lambda: f in S)
             show(lambda: B(f)); show(lambda: K(f)); print('.')
+# numbers beside fractions in several variables, on both sides, and two and three deep
+def field(f):  # R53 for RR and RDF, C53 for CC and CDF
+    B = numbers(f)
+    return ('C' if B in (CC, CDF, C100) else 'R') + str(B.precision())
+y = QQ['x']['y'].gen(); z = R100['y,z'].gen(1); f = 1/y + z
+print(3*(f*RR(1/3)) == f, 3*(f*CC(1/3)) == f, f*RR(1/3))
+w = RDF['x','w']['y'].gen(); v = R100['x','y']['z'].gen(); print(0/w == 0*v, 0*v == 0/w, 1/w == v, C100(0) == 0/w, C100(0) == 1/w)
+sums = [('1/y + z', f), ('1/z*(1/y)', 1/R100['x','y']['z'].gen()*(1/y)), ('1/y over fractions', 1/Frac(R100['x'])['y'].gen()), ('1/y + v', 1/y + R100['x','y']['v'].gen())]
+for name, f in sums:
+    for L in RR, CC, RDF, CDF, R20, R200, C100:
+        c = L(1/3); print(name, L, sep=' : ', end=' : ')
+        for g in (lambda: f + c), (lambda: c + f), (lambda: f - c), (lambda: c - f), (lambda: f*c), (lambda: c*f), (lambda: f/c), (lambda: c/f): show(lambda: field(g()))
+        show(lambda: f == c); show(lambda: c == f); show(lambda: f*c/c - f == 0); show(lambda: c*(1/f)*f == c); print('.')
+    for a, b, c in (RR, R20, R200), (R200, CC, R20), (CDF, R200, RR), (RDF, R200, QQ):
+        a, b, c = a(1/3), b(1/3), c(1/3)
+        for g in (lambda: f*a + b), (lambda: b/(f - a)), (lambda: (f*a + b)/c), (lambda: c - b*(a + f)), (lambda: (f + a)*(b*f - c)): show(lambda: field(g()))
+        print('.')
+# a zero, and a zero fraction, is over the common field too
+K = [('RR', RR), ('CC', CC), ('RDF', RDF), ('CDF', CDF), ('R100', R100), ('C100', C100)]
+def fractions(v): return v/(v + 1), v/(v + 1) - v/(v + 1), 0/v
+for one, two in (('x,y', 'z'), ('x', 'y')), (('z', 'x'), ('x,z', 'y')), (('x', 'y'), ('x', 'y')), (('x', 'y'), ('y,z',)), (('x,y',), ('x', 'y')), (('x,y',), ('x,y',)):
+    for k, A in K:
+        for l, B in K:
+            if k == l: continue
+            for n in one: A = A[n]
+            for n in two: B = B[n]
+            print(one, k, two, l, end=' : ')
+            u, v = fractions(A.gen()), fractions(B.gen())
+            for a, b in (u[0], v[1]), (u[0], v[2]), (u[1], v[0]), (u[1], v[2]):
+                for g in (lambda: a + b), (lambda: b - a), (lambda: a*b), (lambda: b*a), (lambda: a/b), (lambda: b/a): show(lambda: field(g()))
+            print('.'); A = dict(K)[k]
+    for k, A in K:
+        for n in one: A = A[n]
+        a = fractions(A.gen()); print(one, k, end=' : ')
+        for l, B in K:
+            for g in (lambda: a[0]*B(0)), (lambda: B(0)/a[0]), (lambda: a[1] + B(0)), (lambda: B(2) - a[2]), (lambda: a[1]*B(2)), (lambda: a[2]/B(2)), (lambda: a[1] == B(0)), (lambda: B(0) == a[2]): show(lambda: field(g()) if type(g()) is not type(True) else g())
+        print('.')
+# over fractions, beside a fraction in x alone; and no common ring for a zero either
+for k, A in K + [('QQ', QQ)]:
+    y = Frac(A['x'])['y'].gen(); print('Frac', k, end=' : ')
+    for l, B in K + [('QQ', QQ)]:
+        x = B['x'].gen()
+        if 'QQ' not in (k, l):
+            for g in (lambda: 1/y*(0/x)), (lambda: 0/x + 1/y), (lambda: 0/y - 1/x), (lambda: (0/x)/y), (lambda: y*(0/x)), (lambda: 0/x - y), (lambda: (0/y)*x): show(lambda: field(g()))
+        elif k != l: show(lambda: field(0/y + 1/x if l == 'QQ' else 1/y + 0/x))
+    print('.')
+a, b = 1/RR['x','y']['z'].gen(), 0/CC['x','z']['y'].gen()
+for g in (lambda: a + b), (lambda: b - a), (lambda: a*b), (lambda: b/a), (lambda: 0*a + b): show(g)
+print('.')
+# zero fractions are compared as others: equal where the rings have a common one; and a ring that only the names give is the zero's too
+for k, A in K:
+    t, v, x = A['w']['y'].gen(), A['x','y']['z'].gen(), A['z']['x'].gen(); print('zeros', k, end=' : ')
+    for l, B in K:
+        y, w = B['x']['y'].gen(), B['x','z']['y'].gen()
+        for g in (lambda: 0/y == 0/t), (lambda: 0/t != 0/y), (lambda: 0/w == 0/v), (lambda: 0/v == 0/w), (lambda: 0/y == 0/v), (lambda: 0/y == t - t): show(g)
+        for g in (lambda: 0/x + 1/y), (lambda: 1/y - 0/x), (lambda: 1/x*(0/y)), (lambda: (0/y)/(1/x)), (lambda: 0/y - 1/x): show(lambda: field(g()))
+    print('.')

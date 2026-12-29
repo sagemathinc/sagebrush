@@ -635,6 +635,13 @@ class _TowerPolynomial:
 
         Explicit univariate conversion can rename generators. Arithmetic
         requires compatible variables and a common coefficient domain.
+
+        EXAMPLES::
+
+            sage: f = 1/QQ['x']['y'].gen() + RealField(100)['y,z'].gen(1); g = f*RR(1/3); g, 3*g == f, 3*(f*CC(1/3)) == f
+            (0.333333333333333*z + 0.333333333333333/y, True, True)
+            sage: 1/Frac(RealField(100)['x'])['y'].gen()*RR(1/3)
+            0.333333333333333/y
         """
         R = self._ring
         if _parents.in_no_ring(other) or other is None or isinstance(other, (str, bytes, list, tuple, dict)):
@@ -695,7 +702,7 @@ class _TowerPolynomial:
                 if C is None:
                     raise TypeError("no common parent of %r and %r" % (R, P))
                 C = _multi._float_base(A.base_ring(), P, C, tuple(A.variable_names()))
-                if C != A.base_ring() and not (R._field and _multi._ring_kind(C) in ("real", "complex")):
+                if C != A.base_ring():
                     B = A.change_ring(C)
                     R = ring(B.fraction_field() if R._field else B, R._name)
                 return R(self), R(other)

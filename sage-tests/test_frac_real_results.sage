@@ -79,8 +79,8 @@ for v in y, 2*y, y + 1, ZZ['x']['y'].gen(), QQ['y'].gen(), QQ['x']['t'].gen(), C
 for w in y, 0.5*y^2 + y, 1/y + 0.5, 0.5*y/y: show(lambda: w.valuation(RR['y'].gen()))
 print('.')
 # a quotient of two rings of three variables, and a fraction that is a number in another field of fractions
-def numbers(B):
-    while B.base_ring() is not B: B = B.base_ring()
+def numbers(B):  # (the field itself: the base ring of CC is RR)
+    while B not in (QQ, RR, CC, RealField(100)): B = B.base_ring()
     return B
 X = QQ['t']['x'].gen()
 for f in 1/y*(0.5/X), 1/y + 0.5/X, (0.5/X)/(1/y), 1/y - 0.5/X, 1/X*((y^2 + 0.3)/y): print(numbers(f.parent()), sage_eval(str(f), locals=dict(x=2, y=4)))

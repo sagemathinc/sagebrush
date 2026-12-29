@@ -572,15 +572,59 @@ def _common_pair(a, b, op, reverse=False):
             return _converted(a, b) or _converted(b, a) or (a, None)
         if t[0] is not a and _tower(t[0]) and _sys.modules["_sage_mpoly"]._twice(t[0]) or t[1] is None and (reverse or op == "==" or type(b) is FractionFieldElement):
             return _met(a, b, op, reverse) or t[1] is None and _converted(a, b) or t
-        if t[1] is b and op != "==" and type(b) is FractionFieldElement and _tower(a) and _tower(b):
-            try:
-                a._den._pair(b._den, op)
-            except TypeError:
-                return _rounded_names(a, b, op, reverse) or t
-            except NotImplementedError:
-                pass
+        if t[1] is b and op != "==" and type(b) is FractionFieldElement:
+            u = _zero_meet(a, b, op, reverse)
+            if u:
+                return u
+            if _tower(a) and _tower(b):
+                try:
+                    a._den._pair(b._den, op)
+                except TypeError:
+                    return _rounded_names(a, b, op, reverse) or t
+                except NotImplementedError:
+                    pass
         return t
     return _paired(a, b, op, reverse)
+
+
+def _zero_meet(a, b, op, reverse=False):
+    """The fractions a and b of two rings, one of them nested, one of the two 0 and one with real or complex coefficients,
+    in the field where their denominators meet; None for others, which meet when they are multiplied.
+
+    EXAMPLES::
+
+        sage: x = RR['z']['x'].gen(); y = CC['x,z']['y'].gen(); f = 1/x + 0/y; f, f.parent()
+        (1.00000000000000/x, Fraction Field of Univariate Polynomial Ring in y over Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision)
+        sage: (1/RealField(100)['x,y']['z'].gen()*(0/CC['x']['y'].gen())).parent().base_ring().base_ring()
+        Complex Field with 53 bits of precision
+        sage: (0/Frac(RR['x'])['y'].gen() + 1/QQ['x'].gen()).parent()
+        Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+    """
+    if a and b:
+        return None
+    kind, nested = _sys.modules["_sage_mpoly"]._ring_kind, [v for v in (a, b) if type(v._num).__name__ == "_TowerPolynomial"]
+    if not nested or not any(kind(_numbers_of(v)) in ("real", "complex") for v in (a, b)):
+        return None
+    f = nested[0]
+    g = b if f is a else a
+    try:
+        n, m = f._den._pair(g._den, op)
+        if type(n) is not type(m):
+            return None
+        one = n.parent().one()
+        t = FractionFieldElement(f._num * one, n, False), FractionFieldElement(g._num * one, m, False)
+    except NotImplementedError:
+        return None
+    except TypeError:
+        t = _rounded_names(a, b, op, reverse)
+        if t:
+            return t
+        # (in the field of the one whose ring has all the variables)
+        f = max(nested, key=lambda v: len(v._num.parent()._inner.variable_names()))
+        t = _converted(f, b if f is a else a)
+        if t is None:
+            raise  # (as for the others: the rings decide, not the values)
+    return t if f is a else t[::-1]
 
 
 def _rounded_names(a, b, op, reverse=False):
@@ -1065,7 +1109,7 @@ def _paired(a, b, op, reverse=False):
                 return _beside_real(a, b, op, reverse)
             return a, a._coerce(b)
         T = n.parent()
-        if type(n).__name__ == type(m).__name__ == "_TowerPolynomial" and getattr(T._inner, "is_integral_domain", bool)():
+        if type(n).__name__ == type(m).__name__ == "_TowerPolynomial" and (T._field or getattr(T._inner, "is_integral_domain", bool)()):
             return (a if T is a._num.parent() else FractionFieldElement(n, T(a._den))), FractionFieldElement(m, T(1), False)
         t = _met(a, b, op, reverse)
         if t is not None:
@@ -2098,7 +2142,7 @@ class FractionFieldElement:
             try:
                 t = _within(self, o, "==")
             except TypeError:
-                return False
+                return _cancels(self, o)
             if t:
                 a, b = t
                 return a._c == b._c if type(a) is type(b) and hasattr(a, "_c") and a.parent() == b.parent() else _cancels(self, o)
