@@ -1134,6 +1134,12 @@ await part("chats without a title", async () => {
   C.send(r.id, { id: "r2", text: "Accepted idea" });
   ok(title(r) === "Accepted idea", "…the first one taken does", title(r));
 
+  // (the list says of one that was written in that nothing is in it now)
+  const e = C.create("claude"), hollow = (x) => C.list().find((y) => y.id === x.id).empty, was0 = hollow(e);
+  C.paused = "upgrading"; C.send(e.id, { id: "e1", text: "Never mind" }); const e1 = hollow(e); C.withdraw(e.id, "e1"); const e2 = hollow(e);
+  C.send(e.id, { id: "e3", text: "This one stays" }); const e3 = hollow(e); C.withdraw(e.id, "e3"); const e4 = hollow(e); C.paused = null;
+  ok(was0 === undefined && e1 === undefined && e2 === true && e3 === undefined && e4 === true && hollow(r) === undefined, "each message of a conversation taken back: the list says that nothing is in it, till the next one", [was0, e1, e2, e3, e4, hollow(r)]);
+
   // (a conversation from a host before this one, its messages in its log and its title never given)
   delete process.env.STUB_HOLD; C.interrupt(w.id); for (const c of [u, t, w, r]) await idle(c); C.stopAll();
   const o = { ...C.get(w.id).meta, id: "oldchatoldchatol", title: "", session: randomUUID(), started: false }, l = new ConversationLog(join(dir, o.id), o);

@@ -938,6 +938,26 @@ export class Chats {
     this.names.set(l.meta.id, n);
     return n;
   }
+  /** Whether a conversation that was written in has nothing in it now: each message was taken back before an agent had it. */
+  private emptied(l: ConversationLog): boolean {
+    // (such a log is short: one that ran, or has more in it than that, isn't read for this)
+    if (!l.last || l.last > 100 || l.meta.started) return false;
+    const was = this.emptyAt.get(l);
+    if (was?.last === l.last) return was.empty;
+    const stand = new Set<string>();
+    let empty = true;
+    try {
+      for (const { method, params: p } of l.after(0, Number.MAX_SAFE_INTEGER)) {
+        if (method === "chat.message") stand.add(String(p.id));
+        else if (method !== "chat.receipt") { empty = false; break; }
+        else if (p.state === "dropped" && p.reason === "withdrawn") stand.delete(String(p.id));
+      }
+    } catch { empty = false; }
+    empty &&= !stand.size;
+    this.emptyAt.set(l, { last: l.last, empty });
+    return empty;
+  }
+  private emptyAt = new WeakMap<ConversationLog, { last: number; empty: boolean }>();
   private shown(l: ConversationLog): ChatMeta { return { ...shown(l.meta), title: this.titleOf(l.meta.id) }; }
 
   /** Every conversation, the most recently used first, with whether a turn runs, how many messages wait, and its
@@ -946,7 +966,7 @@ export class Chats {
     return [...this.logs.values()].map((l) => {
       const open = this.questions.get(l.meta.id)!.open(), waits = this.openApprovals(l.meta.id), now = this.running.get(l.meta.id), off = now ? null : this.endings.get(l.meta.id)?.cut();
       return {
-        ...this.shown(l), ...this.o.agentOf?.(l.meta.id), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
+        ...this.shown(l), ...this.o.agentOf?.(l.meta.id), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0, ...(!now && this.emptied(l) ? { empty: true as const } : {}),
         ...(open.length ? { asking: open.at(-1)!.text, questions: open.map((q) => ({ id: q.id, ...(q.title ? { title: q.title } : {}), text: cut(q.text, LIST_ASK), at: q.at })) } : {}),
         ...(waits.length ? { approvals: waits.map((a) => ({ id: a.id, text: cut(`${a.what}: ${a.text.trim().split("\n")[0]}`, LIST_ASK), at: a.at })) } : {}),
         ...(off ? { cut: off } : {}),

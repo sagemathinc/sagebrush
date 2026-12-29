@@ -56,7 +56,7 @@ export type ChatSummary = {
   model?: string; effort?: string; asking?: string; questions?: ShortQuestion[];
   /** its mode, if not its agent's default, and the folder the person chose for it; what its agent waits to be allowed */
   mode?: string; folder?: string; approvals?: ShortApproval[];
-  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number;
+  running?: boolean; /** the turn that runs (a host from before doesn't say) */ turn?: string; queued?: number; last?: number; /** nothing is in it, though something was: all of it was taken back (a host from before doesn't say) */ empty?: true;
   /** its last turn, if it was cut off and none has run since, and who by (a host from before says nothing) */
   cut?: { turn: string; by: string; why?: string };
 };
@@ -362,6 +362,8 @@ export class HostChats {
   /** The conversations opened here. */
   opened(): string[] { return [...this.convs.keys()]; }
   thread(conversation: string): Thread | undefined { return this.convs.get(conversation)?.thread; }
+  /** Whether its events are being read now. */
+  reading(conversation: string): boolean { return !!this.convs.get(conversation)?.loading; }
   /** Why the conversation's history couldn't all be read, if it couldn't. */
   problem(conversation: string): string | undefined { return this.convs.get(conversation)?.problem; }
   /** The questions of the conversation's agent that wait for the person, in short, in the order asked. */

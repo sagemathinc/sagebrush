@@ -183,7 +183,7 @@ conversation. While the index is still being made it reads the conversations ins
 
 ```
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
-chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, cut?], claudeModels}
+chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, empty?, cut?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
@@ -198,6 +198,9 @@ chat.set {conversation, title?, model?, effort?, mode?, from?, folder?, agent?} 
 chat.clear {conversation, stop?}                            -> {cleared}
 chat.remove {conversation}                                  -> {removed}
 ```
+
+`empty`: nothing is in the conversation though something was: each message was taken back before an agent had it. (One never
+written in has `last` 0.)
 
 `chat.clear` starts the conversation's agent afresh: its next turn begins a new session (Claude Code), a new thread
 (Codex) or an empty history (an open model), and what memory and the host told it before is told again. The log keeps
