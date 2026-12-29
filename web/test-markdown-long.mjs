@@ -51,6 +51,10 @@ if (process.argv[2] === "deep") {
 // (emphasis in emphasis, most of the text in the innermost; and one long run: how long this lexer and Marked's take)
 const NEST = "**".repeat(400), full = `${NEST}x ${"*a* ".repeat(4000)}x${NEST}`;
 if (process.argv[2] === "full") { newLexer({ gfm: true }).lex(full); process.exit(0); }
+if (process.argv[2] === "page") {
+  const { render } = await import("./markdown"), c = process.argv[3];
+  process.exit((render(c.repeat(4000) + "x" + c.repeat(4000)).match(/<strong>/g) ?? []).length === 2000 ? 0 : 1);
+}
 if (process.argv[2] === "run") {
   const s = `hello ${process.argv[3].repeat(12000)} end`, took = { ours: Infinity, theirs: Infinity };
   for (let k = 0; k < 5; k++) for (const [who, l] of [["theirs", new Lexer({ gfm: true })], ["ours", newLexer({ gfm: true })]]) { const t = performance.now(); l.lex(s); took[who] = Math.min(took[who], performance.now() - t); }
@@ -150,6 +154,7 @@ try {
   const small = await new Promise((done) => execFile("node", ["--max-old-space-size=64", join(dir, "long.mjs"), "full"], { encoding: "utf8" }, (e) => done(!e)));
   ok(small, "emphasis in emphasis, 400 deep, with thousands of short ones in the innermost: read with little memory");
   for (const c of ["*", "_"]) {
+    ok(await new Promise((done) => execFile("node", [join(dir, "long.mjs"), "page", c], { encoding: "utf8" }, (e) => done(!e))), `emphasis nested 2000 deep with ${c}, on a page: shown`);
     const took = await new Promise((done) => execFile("node", [join(dir, "long.mjs"), "run", c], { encoding: "utf8" }, (e, out) => done(e ? { ours: Infinity, theirs: 0 } : JSON.parse(out))));
     ok(took.ours <= took.theirs * 1.4, `one long run of ${c}: no slower than Marked's lexer (${Math.round(took.ours)} ms, ${Math.round(took.theirs)} ms)`);
   }

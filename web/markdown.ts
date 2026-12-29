@@ -141,8 +141,6 @@ export function render(src: string, opts: Options = {}): string {
         const text = trimAscii(marks.open(underlinedRule(this).exec(src)![1]!));
         return text === t.text ? t : { ...t, text, tokens: this.lexer.inline(text) };
       },
-      del,
-      emStrong,
       // (text ends where Markdown may begin: where that's within such a word, it goes on to the word's end)
       inlineText(src: string) {
         const t = Tokenizer.prototype.inlineText.call(this, src);
@@ -229,6 +227,8 @@ export function render(src: string, opts: Options = {}): string {
       },
     },
   });
+  // (as they are: a method given to `use` is called through one of Marked's, which takes room on the stack at each level)
+  Object.assign(md.defaults.tokenizer!, { del, emStrong });
   // (a list item's text is a paragraph's; all other text is left to the renderer above)
   md.use({ renderer: { text(t: Tokens.Text | Tokens.Escape) { return math && "tokens" in t && t.tokens ? math.paragraph(this.parser.parseInline(t.tokens), false) : false; } } });
   if (opts.myst) {
