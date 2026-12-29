@@ -1,0 +1,53 @@
+quadratic 0.33529443 -0.3465513 1.4752411 -1.6247783 2.036351 -2.1536162 2.2279087 -2.4498494
+   condition 10.1097 10.0519 1.2922 1.22324 0.701238 0.860935 0.785521 0.581251
+roots 1 2 3 4
+   condition 5.52896 19.1917 22.459 8.9281
+linear -0.31155122 0.53350341 0.7578028 -0.97831795
+   condition 5.62114 10.9483 7.77051 3.92409
+cubic -0.67158318 0.74947106-0.22105512j 0.74947106+0.22105512j 0.12074396-0.91370053j 0.12074396+0.91370053j -0.90204606-1.1608532j -0.90204606+1.1608532j 0.30993033-1.5239123j 0.30993033+1.5239123j
+   condition 0.75856 1.20039 1.20039 0.934974 0.934974 0.860853 0.860853 0.884581 0.884581
+complex 0.064730303-0.34391529j -0.069152676+0.45084454j 0.91689197+0.067040513j -0.99763353-0.072405322j -1.8760878-1.1482193j -0.055165167+2.5930539j
+   condition 2.78515 3.05009 1.21662 1.94281 1.91127 1.4348
+ends 0 -0.48799498 -1.360366 1.5172497 20.069207 inf
+   condition 1.56566 1.62997 2.59621 1.89226 1.14254 2.4004
+far apart 5.9622443e-15 -1.821942e-14 -9.9695855e-15-2.5785121e-14j -9.9695855e-15+2.5785121e-14j 2.9716909e-14-2.8148973e-14j 2.9716909e-14+2.8148973e-14j
+   condition 6.71991e-14 4.50439e-14 2.52422e-14 2.52422e-14 9.00199e-14 9.00199e-14
+damped -1e-09 -2e-09 -1e+09 -1e+09
+   condition 2.64575e-09 3.60555e-09 2e-09 2e-09
+residual True True (4, 8) True (False, True, False)
+pairs 4 True None
+inputs True True True
+empty [(0,), (0, 0), (0,)]
+singular True
+blind True
+ValueError all coefficient matrices are zero, so every number is an eigenvalue
+ValueError the input must not contain Inf or NaN
+ValueError the input must not contain Inf or NaN
+ValueError the sizes of the coefficient matrices are too far apart for double precision
+refused after the start: 0
+   double (2, 2) -0.85065081 0.52573111 0.52573111 0.85065081
+   double (2, 1) 1.381966 3.618034
+   double (2, 1) 1.4908648 0.45543744
+   double (2, 2) 0.82456484 -0.56576746 0.41597356 0.90937671
+   double (2, 1) -0.37228132 5.3722813
+   double (2, 1) 4.905368 0.31836734
+   double (2, 2) 0.70710678 0+0.70710678j 0.70710678 0-0.70710678j
+   double (2, 1) 0+1j 0-1j
+   double (2, 1) 1 1
+   double (2, 2) 1 0 0.70710678 0.70710678
+   double (2, 1) 1 3
+   double (2, 1) 2.8284271 0.8
+Hermitian double float64 True
+   single (1, 2) 1 1
+   single (2, 1) 2 3
+   double (0, 0)
+   double (0, 1)
+   double (0, 1)
+error: Not enough input arguments.
+error: Too many output arguments.
+error: polyeig: the coefficient matrices must be square and of the same size.
+error: polyeig: the coefficient matrices must be square and of the same size.
+error: polyeig: the input must not contain Inf or NaN.
+error: polyeig: all coefficient matrices are zero, so every number is an eigenvalue.
+error: polyeig: the input must be of class double or single, not logical.
+Sagebrush:polyeig:singular

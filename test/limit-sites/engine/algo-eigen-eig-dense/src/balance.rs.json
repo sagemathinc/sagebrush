@@ -1,0 +1,27 @@
+{
+ "engine/algo-eigen-eig-dense/src/balance.rs :: gebal :: if f > 1.0 && scale[i] > 1.0 && scale[i] >= sfmax1 / f { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/balance.rs :: gebal :: let sfmax1 = 1.0 / sfmin1; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/balance.rs :: gebal :: let sfmax2 = 1.0 / sfmin2; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/balance.rs :: gebal :: while c < g && f.max(c).max(ca) < sfmax2 && r.min(g).min(ra) > sfmin2 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/balance.rs :: gebal :: while g >= r && r.max(ra) < sfmax2 && f.min(c).min(g).min(ca) > sfmin2 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

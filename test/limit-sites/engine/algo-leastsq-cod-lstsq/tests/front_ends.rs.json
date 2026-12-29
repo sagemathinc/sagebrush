@@ -1,0 +1,27 @@
+{
+ "engine/algo-leastsq-cod-lstsq/tests/front_ends.rs :: cancel_inside_the_svd_path :: let (r, total) = run(usize::MAX - 1); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/front_ends.rs :: r_cancelled_at_each_question :: assert_eq!(run(usize::MAX - 1), Ok(if n > 40 { 50 } else { 30 })); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/front_ends.rs :: r_final_order_is_cancelled :: assert_eq!(run(n + 2, usize::MAX - 1), Ok(1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/front_ends.rs :: r_final_order_is_cancelled :: assert_eq!(run(n, usize::MAX - 1), Ok(1)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/front_ends.rs :: r_limited_pivoting :: fn r_limited_pivoting() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

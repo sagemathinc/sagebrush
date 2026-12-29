@@ -1,0 +1,162 @@
+{
+ "engine/algo-eigen-eig-dense/src/tridiag.rs ::  :: const MAXIT: usize = 30; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs ::  :: use crate::types::{cancelled, finite_out, Cancel, EigError, MAX_N}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: laed4_last :: for iter in 0..MAXIT { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: laed4_mid :: for iter in 0..MAXIT { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: laed6 :: const MAXIT6: usize = 40; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: laed6 :: for _ in 1..MAXIT6 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: merge :: if rho * zmax <= tol { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: merge :: let dmax = d.iter().fold(0.0f64, |m, &x| m.max(x.abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: merge :: let tol = 8.0 * EPS * dmax.max(zmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: merge :: let zmax = zv.iter().fold(0.0f64, |m, &x| m.max(x.abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: if anorm > ssfmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: if jtot == nmaxit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: if jtot == nmaxit { #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: if jtot >= nmaxit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: lascl(&mut d[l..=lend], anorm, ssfmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: lascl(&mut d[lsv..=lendsv], ssfmax, anorm); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: lascl(&mut e[l..lend], anorm, ssfmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: lascl(&mut e[lsv..lendsv], ssfmax, anorm); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: let nmaxit = n * MAXIT; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: let safmax = 1.0 / SAFMIN; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: steqr :: let ssfmax = safmax.sqrt() / 3.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: if anorm > ssfmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: if jtot == nmaxit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: if jtot == nmaxit { #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: if jtot >= nmaxit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: lascl(&mut d[l..=lend], anorm, ssfmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: lascl(&mut d[lsv..=lendsv], ssfmax, anorm); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: lascl(&mut e[l..lend], anorm, ssfmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: let nmaxit = n * MAXIT; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: let safmax = 1.0 / SAFMIN; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: sterf :: let ssfmax = safmax.sqrt() / 3.0; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/tridiag.rs :: tridiag_eig :: if want_z && n > MAX_N { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

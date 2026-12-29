@@ -1,0 +1,32 @@
+{
+ "engine/algo-eigen-banded/src/num.rs :: norm1_estimate :: let argmax = |v: &[f64]| (0..v.len()).fold(0, |m, i| if v[i].abs() > v[m].abs() { i } else { m }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/src/num.rs :: refine :: const SOLVE_LIMIT: f64 = 9.094947017729282e-13; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/src/num.rs :: solve_checked :: if refine(a, solve, &b, x, 16.0 * f64::EPSILON, trans, cancel)?.0 <= SOLVE_LIMIT { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/src/num.rs :: solve_checked :: if worst > SOLVE_LIMIT { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/src/num.rs :: solve_checked :: let size = s[i] * xmax + b[i].abs(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/src/num.rs :: solve_checked :: let xmax = x.iter().fold(0.0f64, |m, v| m.max(v.abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

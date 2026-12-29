@@ -1,0 +1,22 @@
+{
+ "engine/algo-spectra-polyeig/tests/fixed.rs :: refined :: assert!(s.refined == 0 && r.refined == large.len() && r.worst <= limit, \"{case}: {large:?} {} {:e} {:e}\", r.refined, s.worst, r.worst); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/fixed.rs :: refined :: let large: Vec<usize> = (0..2 * n).filter(|j| s.eta[*j].max(s.eta_left[*j]) > limit).collect(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/fixed.rs :: refined :: let limit = (10.0 + (2.0 * n as f64).sqrt()) * 2f64.powi(-52); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/fixed.rs :: the_limit_of_the_misfit :: fn the_limit_of_the_misfit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

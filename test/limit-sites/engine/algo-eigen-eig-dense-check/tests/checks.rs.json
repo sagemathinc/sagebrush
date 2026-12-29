@@ -1,0 +1,27 @@
+{
+ "engine/algo-eigen-eig-dense-check/tests/checks.rs :: backward_error_problem :: delta * m[j + i * n] / nm // E = delta M^T/||M||_F maximizes tr(M E) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense-check/tests/checks.rs :: real_eigvals_refuses_wrong_values_and_layout :: assert!(real_eigvals(&a, MAX_N + 1, &wr, &wi).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense-check/tests/checks.rs :: real_schur_eigs_refuses_wrong_order_values_and_structure :: assert!(real_schur_eigs(&t, MAX_N + 1, &[0.0; 8], &[0.0; 8]).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense-check/tests/checks.rs :: real_schur_refuses_bad_input_without_panic :: assert_err(real_schur(&a, MAX_N + 1, &t, &z), \"MAX_N\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense-check/tests/checks.rs :: short_buffers_are_errors_not_panics :: assert!(sym_eig(&[], usize::MAX, true, &[], None).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

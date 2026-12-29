@@ -12,6 +12,11 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+la_subspace = { path = "../algo-linear-subspace", package = "sagebrush-algos-linear-subspace" }
+ldl_bk = { path = "../algo-linear-ldl-bk", package = "sagebrush-algos-linear-ldl-bk" }
+qz = { path = "../algo-linear-qz", package = "sagebrush-algos-linear-qz" }
+schur_reorder = { path = "../algo-linear-schur-reorder", package = "sagebrush-algos-linear-schur-reorder" }
+svd_dense = { path = "../algo-linear-svd-dense", package = "sagebrush-algos-linear-svd-dense" }
 
 [lints]
 workspace = true

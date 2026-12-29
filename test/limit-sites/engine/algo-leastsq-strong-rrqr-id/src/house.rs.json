@@ -1,0 +1,17 @@
+{
+ "engine/algo-leastsq-strong-rrqr-id/src/house.rs ::  :: use crate::scalar::{amax1, axpy, dotc, nrm2, scale2, Ctx, Scalar}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/house.rs :: largest :: let v = amax1(q[l]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/house.rs :: largest :: m = m.max(amax1(*v)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

@@ -1,0 +1,17 @@
+{
+ "engine/algo-leastsq-strong-rrqr-id-check/src/lib.rs :: bounded :: let limit = f * (1.0 + pow2(-34)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id-check/src/lib.rs :: bounded :: need(c.strong == (c.rho <= limit), || format!(\"strong is {}, rho {:e}, f {f:e}\", c.strong, c.rho))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id-check/src/lib.rs :: claim :: need(near(c.fro, n, slack), || format!(\"the error is {:e} of A, claimed {:e}\", n.over(na), t(c.fro.abs().min(f64::MAX)).over(na)))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

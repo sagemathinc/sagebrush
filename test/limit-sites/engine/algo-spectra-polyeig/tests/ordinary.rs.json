@@ -1,0 +1,42 @@
+{
+ "engine/algo-spectra-polyeig/tests/ordinary.rs :: good :: judge(p, n, r, real, limit).unwrap_or_else(|e| panic!(\"{what}: {e}; {:?}\", r.regularity)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/ordinary.rs :: good :: let limit = (20.0 + 3.0 * (r.z.len() as f64).sqrt()) * f64::EPSILON; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/ordinary.rs :: joined :: for (nmax, dmax, seed, kind, case, real) in [(14, 5, 12, 6, 2886, true), (5, 4, 11, 14, 8982, true), (5, 4, 11, 14, 19239, true)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/ordinary.rs :: joined :: let (n, d) = (1 + r.below(nmax), 1 + r.below(dmax)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/ordinary.rs :: right_or_marked :: for (nmax, dmax, s, kind, case, real) in [(5, 4, 51, 6, 8674, true), (12, 5, 52, 14, 77, false), (3, 6, 53, 6, 7817, true), (3, 6, 53, 14, 385, true), (3, 6, 53, 14, 10225, false)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/ordinary.rs :: right_or_marked :: let (n, d) = (1 + r.below(nmax), 1 + r.below(dmax)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/ordinary.rs :: without_refinement :: judge(&p, n, &x, real, limit).unwrap_or_else(|e| panic!(\"{} {i}: {e}; {:?}\", NAMES[kind], x.regularity)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/ordinary.rs :: without_refinement :: let limit = 100.0 * f64::EPSILON * (1.0 + 1e-3 / x.regularity.distance); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

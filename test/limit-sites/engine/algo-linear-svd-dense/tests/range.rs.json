@@ -1,0 +1,7 @@
+{
+ "engine/algo-linear-svd-dense/tests/range.rs :: a_power_of_two_changes_nothing :: assert_eq!(singular_values(&Mat::new(1, 1, vec![-f64::MAX]).unwrap(), &never), Ok(vec![f64::MAX])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

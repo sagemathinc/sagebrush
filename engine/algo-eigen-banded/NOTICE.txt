@@ -1,0 +1,3 @@
+`BandLu` of dgbtf2.f and dgbtrs.f, `TriLu` and `batch_solve` of dgttrf.f and dgtts2.f, `norm1_estimate` of dlacn2.f and the stopping rule of
+`refine` of dgbrfs.f (LAPACK 3.2), `BandChol::new` of dpbtf2.f, `SpdTri` of dpttrf.f and `Scaled::count` of dlaebz.f (LAPACK 3.3.1),
+rewritten in Rust (modified BSD licence, `LICENSE-LAPACK.txt`); PROVENANCE.md lists each.

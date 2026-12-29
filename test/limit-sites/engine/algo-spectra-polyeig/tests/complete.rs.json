@@ -1,0 +1,12 @@
+{
+ "engine/algo-spectra-polyeig/tests/complete.rs :: counts :: let top = norms.iter().enumerate().map(|(i, c)| c + (i as f64) * l as f64).fold(f64::NEG_INFINITY, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/complete.rs :: stated_limits :: fn stated_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

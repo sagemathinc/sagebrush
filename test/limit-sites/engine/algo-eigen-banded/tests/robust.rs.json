@@ -1,0 +1,77 @@
+{
+ "engine/algo-eigen-banded/tests/robust.rs :: one :: let _ = (a.to_dia(&[isize::MIN, isize::MAX]), a.to_matlab(&[isize::MIN, isize::MAX, 0])); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: assert!(MatView::new(&[1.0], usize::MAX, usize::MAX, usize::MAX, isize::MIN, isize::MAX).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: assert_eq!(BandMatrix::from_dia(usize::MAX, 1, &[isize::MIN], &v, Unused::Ignore).err(), Some(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: assert_eq!(BandMatrix::from_matlab(usize::MAX, 1, &[isize::MIN], &v, Unused::Ignore).err(), Some(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: assert_eq!(BandMatrix::zeros(1 << 20, 1 << 20, usize::MAX, usize::MAX).err(), Some(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: assert_eq!(CyclicBand::new(5, usize::MAX, 1, vec![]).err(), Some(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: assert_eq!(ToeplitzTri::new(usize::MAX, 0., 1., 0., &no_cancel).err(), Some(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: assert_eq!(batch_solve(usize::MAX, 3, &mut [], &mut [], &mut [], &mut [], &no_cancel).err(), Some(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: assert_eq!(toeplitz_eigenvalues(usize::MAX, 1., 1., 1., Corner::Plain).err(), Some(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: for (m, n) in [(0, usize::MAX), (0, 1 << 40), (usize::MAX, 0), (1 << 40, 0)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: let b = AbdBlock { nrows: usize::MAX, ncols: 0, shift: 0, data: vec![] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: let v = MatView::new(&[1.0], 1, usize::MAX, 0, 0, 0).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: sizes :: let v = MatView::new(&[1.0], usize::MAX, usize::MAX, 0, 0, 0).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: x :: 8 => f64::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/robust.rs :: x :: _ => (self.next() as f64 / u64::MAX as f64 - 0.5) * 8.0, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

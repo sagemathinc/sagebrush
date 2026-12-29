@@ -1,0 +1,107 @@
+{
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: balanced_coords :: kmax = kmax.max(k); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: balanced_coords :: let k = (0..n).max_by(|&a, &b| out[a + j * n].hypot(out[a + (j + 1) * n]).total_cmp(&out[b + j * n].hypot(out[b + (j + 1) * n]))).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: balanced_coords :: let mut kmax = i32::MIN; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: balanced_coords :: out[c + jj * n] = if x == 0.0 { 0.0 } else { ldexp_t(x * tv.signum(), k - kmax) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: complex_graded_near_overflow_is_balanced :: assert!(best <= 1e-9 * lmax, \"case {case} n={n}: eigenvalue {w:?} missed by {best:e} (max |λ| {lmax:e})\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: complex_graded_near_overflow_is_balanced :: if gmax == 0.0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: complex_graded_near_overflow_is_balanced :: if lmax == 0.0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: complex_graded_near_overflow_is_balanced :: if sep < 1e-3 * lmax { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: complex_graded_near_overflow_is_balanced :: let gmax = g.iter().fold(0.0f64, |a, z| a.max(z.re.abs()).max(z.im.abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: complex_graded_near_overflow_is_balanced :: let k = 1021 - exp2_of(gmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: complex_graded_near_overflow_is_balanced :: let lmax = want.iter().fold(0.0f64, |a, z| a.max(z.abs())); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: poll_gaps :: let gap = s.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: power_of_two_scaling_gives_identical_results :: diffs.push(format!(\"matrix {idx} (n={n}) a={a:?} k={k} [wr wi vr vl t z] ok = {flags:?} cmax={cmax:e} vr0={:?} vr={:?}\", e0.vr, e.vr)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: power_of_two_scaling_gives_identical_results :: let cmax = condeig(a, n, &never).expect(\"condeig\").c.iter().fold(0.0f64, |m, &c| m.max(c)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: power_of_two_scaling_gives_identical_results :: let lmax = e0.wr.iter().chain(&e0.wi).fold(0.0f64, |m, x| m.max(x.abs())).max(1.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: power_of_two_scaling_gives_identical_results :: let repeated = (0..n).any(|i| (0..i).any(|j| (e0.wr[i] - e0.wr[j]).hypot(e0.wi[i] - e0.wi[j]) <= 1e-6 * lmax)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: power_of_two_scaling_gives_identical_results :: let vec_tol = if cmax < 1e6 && !repeated { 1e-10 } else { f64::INFINITY }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: zbalanced_coords :: kmax = kmax.max(exp2_of(m) + if left { exp2_of(tv) } else { -exp2_of(tv) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: zbalanced_coords :: let k = (0..n).max_by(|&a, &b| (col[a].re.hypot(col[a].im)).total_cmp(&col[b].re.hypot(col[b].im))).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: zbalanced_coords :: let k = (if left { exp2_of(tv) } else { -exp2_of(tv) }) - kmax; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/round2.rs :: zbalanced_coords :: let mut kmax = i32::MIN; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

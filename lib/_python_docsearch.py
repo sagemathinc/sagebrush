@@ -25,6 +25,7 @@ MODULES = [
     ("scipy.constants", "scipy.constants", ""), ("scipy.fft", "scipy.fft", ""),
     ("scipy.integrate", "scipy.integrate", ""), ("scipy.io", "scipy.io", ""),
     ("scipy.io.wavfile", "scipy.io.wavfile", ""), ("scipy.linalg", "scipy.linalg", ""),
+    ("scipy.linalg.interpolative", "scipy.linalg.interpolative", ""),
     ("scipy.datasets", "scipy.datasets", ""), ("scipy.ndimage", "scipy.ndimage", ""), ("scipy.signal", "scipy.signal", ""),
     ("scipy.signal.windows", "scipy.signal.windows", ""),
     ("scipy.sparse", "scipy.sparse", ""), ("scipy.sparse.csgraph", "scipy.sparse.csgraph", ""),

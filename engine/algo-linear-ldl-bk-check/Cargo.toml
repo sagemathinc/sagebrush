@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-linear-ldl-bk-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Independent check of symmetric indefinite factorizations: structure, residual, inertia"
+
+[lib]
+name = "ldl_check"
+
+[lints]
+workspace = true

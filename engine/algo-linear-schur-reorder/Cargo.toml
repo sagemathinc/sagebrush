@@ -1,0 +1,19 @@
+[package]
+name = "sagebrush-algos-linear-schur-reorder"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Reordering of real and complex Schur forms (ordschur, schur with sort), eigenvalue clusters, invariant subspaces and their condition estimates"
+
+[lib]
+name = "schur_reorder"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+eig_dense = { path = "../algo-eigen-eig-dense", package = "sagebrush-algos-eigen-eig-dense" }
+
+[dev-dependencies]
+reorder_check = { path = "../algo-linear-schur-reorder-check", package = "sagebrush-algos-linear-schur-reorder-check" }
+
+[lints]
+workspace = true

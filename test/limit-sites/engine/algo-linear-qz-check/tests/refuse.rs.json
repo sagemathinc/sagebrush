@@ -1,0 +1,7 @@
+{
+ "engine/algo-linear-qz-check/tests/refuse.rs :: eigenvectors :: let ok = |m: &Mat, max: bool| vectors(&a, &b, &al, &be, m, false, max, TOL).is_ok(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

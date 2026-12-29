@@ -1,0 +1,42 @@
+{
+ "engine/algo-eigen-eig-dense/tests/sym_tests.rs ::  :: use eig_dense::{eigh, never, tridiag_eig, zeigh, EigError, Uplo, C64, MAX_N}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/sym_tests.rs :: adversarial :: fn adversarial(seed: u64, trials: usize, nmax: usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/sym_tests.rs :: adversarial :: let n = 1 + (trial % nmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/sym_tests.rs :: cancel_stops :: count.get() > limit #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/sym_tests.rs :: cancel_stops :: for limit in [3usize, 10, 40] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/sym_tests.rs :: sizes_and_lengths :: assert_eq!(eigh(&[1.0], MAX_N + 1, Uplo::Lower, true, &never), Err(EigError::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/sym_tests.rs :: sizes_and_lengths :: assert_eq!(zeigh(&[C64::ONE], MAX_N + 1, Uplo::Lower, true, &never).map(|_| ()), Err(EigError::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/sym_tests.rs :: weird :: 8 => u * f64::MAX * 0.5, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

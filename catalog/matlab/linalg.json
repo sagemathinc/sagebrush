@@ -31,9 +31,9 @@
   {
     "name": "eig",
     "kind": "function",
-    "signature": "e = eig(A)\n[V, D] = eig(A)\n[V, D, W] = eig(A)\ne = eig(A, B)\n[V, D] = eig(A, B)\n___ = eig(___, outputForm)",
+    "signature": "e = eig(A)\n[V, D] = eig(A)\n[V, D, W] = eig(A)\ne = eig(A, B)\n[V, D] = eig(A, B)\n___ = eig(A, B, algorithm)\n___ = eig(___, outputForm)",
     "summary": "The eigenvalues of a square matrix, with right and left eigenvectors, or of the generalized problem A v = lambda B v.",
-    "doc": "`outputForm` is `'vector'` or `'matrix'`. `'nobalance'` is accepted. A real symmetric matrix gives real eigenvalues in ascending order.",
+    "doc": "`outputForm` is `'vector'` or `'matrix'`. `'nobalance'` is accepted. A singular B has infinite eigenvalues; `eig(A, B, 'qz')` asks for the QZ algorithm where the Cholesky factorization of B would do. A real symmetric or complex Hermitian matrix gives real eigenvalues in ascending order.",
     "examples": [
       {
         "code": "eig([2 0; 0 3])",
@@ -46,9 +46,8 @@
     ],
     "differs": [
       "Eigenvectors are normalized as MATLAB's are, but their signs (and the phase of complex ones) can differ.",
-      "The 'qz' algorithm option is refused ('chol' is accepted).",
-      "It refuses some inputs Octave accepts, e.g. eig(1 + 2i).",
-      "Found by a probe of edge values against GNU Octave 8.4.0 (scripts/catalog-probe-matlab.py; catalog/matlab/probes/octave.json)."
+      "'chol' is refused where A isn't symmetric (Hermitian) or B not positive definite.",
+      "A pencil (A, B) that cannot be told from a singular one, for which every number is an eigenvalue, gives a warning."
     ],
     "status": "partial",
     "see_also": [
@@ -119,9 +118,9 @@
   {
     "name": "qr",
     "kind": "function",
-    "signature": "[Q, R] = qr(A)",
-    "summary": "An orthogonal-triangular factorization A = Q*R, with Q unitary and R upper triangular.",
-    "doc": "With one output, `qr(A)` is R. `[Q, R] = qr(A)` gives both factors, so that `Q*R` reproduces A. With `\"econ\"` (or 0) and a matrix of more rows than columns, Q keeps only as many columns, and R as many rows, as A has columns. `[C, R] = qr(A, B)` gives `C = Q'*B`, from which `R\\C` is the least-squares solution of `A*x = B`. Single input gives single output.",
+    "signature": "[Q, R] = qr(A)\n[Q, R, P] = qr(A)\n[Q, R, P] = qr(A, \"econ\", outputForm)",
+    "summary": "An orthogonal-triangular factorization A = Q*R, with Q unitary and R upper triangular, or A*P = Q*R with column pivoting.",
+    "doc": "With one output, `qr(A)` is R. `[Q, R] = qr(A)` gives both factors, so that `Q*R` reproduces A. With `\"econ\"` (or 0) and a matrix of more rows than columns, Q keeps only as many columns, and R as many rows, as A has columns. `[C, R] = qr(A, B)` gives `C = Q'*B`, from which `R\\C` is the least-squares solution of `A*x = B`. Single input gives single output. `[Q, R, P] = qr(A)` permutes the columns so that `A*P = Q*R` and `abs(diag(R))` decreases; P is a matrix, or with `\"vector\"` (or `qr(A, 0)`) a row vector with `A(:,P) = Q*R`.",
     "examples": [
       {
         "code": "A = [3 1; 4 2];\n[Q, R] = qr(A);\nnorm(Q*R - A) < 1e-12",
@@ -134,11 +133,15 @@
       {
         "code": "[Q, R] = qr([3 1; 4 2]);\nabs(R)",
         "expected": "\nans =\n\n    5.0000    2.2000\n         0    0.4000\n\n"
+      },
+      {
+        "code": "A = [1 2; 3 4; 5 6];\n[Q, R, p] = qr(A, \"vector\");\np\nnorm(Q*R - A(:,p)) < 1e-12",
+        "expected": "\np =\n\n     2     1\n\n\nans =\n\n  logical\n\n   1\n\n"
       }
     ],
     "differs": [
       "The signs of Q's columns and R's rows can differ from MATLAB's. Where a column is already zero below the diagonal, Sagebrush still reflects it: qr(eye(2)) gives R = -eye(2), where MATLAB gives eye(2). Both are valid factorizations.",
-      "The column permutation, [Q, R, P] = qr(A), and its outputForm option are refused."
+      "The column permutation P is refused for a sparse A, for a matrix with Inf or NaN, and in [C, R, P] = qr(S, B). P itself can differ from MATLAB's where columns' norms are equal to rounding: the first of them is taken."
     ],
     "status": "partial",
     "see_also": [
@@ -199,9 +202,9 @@
       }
     ],
     "differs": [
-      "Complex matrices are refused (\"complex matrices are not supported by sagebrush's numpy.linalg yet\").",
       "Any second argument gives the economy-size factors. MATLAB gives the full-size ones for svd(A,0) when A has more columns than rows, and for outputForm 'vector' or 'matrix' alone.",
-      "With three outputs, outputForm 'vector' is ignored: S is always the diagonal matrix."
+      "With three outputs, outputForm 'vector' is ignored: S is always the diagonal matrix.",
+      "The vectors of a complex matrix need WebAssembly, and in a page a connection at their first use; some have other signs or phases than MATLAB's."
     ],
     "status": "partial",
     "see_also": [
@@ -466,6 +469,434 @@
     "status": "partial",
     "see_also": [
       "expm"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "schur",
+    "kind": "function",
+    "signature": "T = schur(A)\n[U, T] = schur(A)\n___ = schur(A, mode)",
+    "summary": "The Schur form of a square matrix: A = U*T*U' with U unitary and T upper triangular.",
+    "doc": "`mode` is `'real'` (the default for a real matrix: a pair of complex eigenvalues is a 2-by-2 block on T's diagonal) or `'complex'` (T is triangular).",
+    "examples": [
+      {
+        "code": "schur([2 1; 0 3])",
+        "expected": "\nans =\n\n     2     1\n     0     3\n\n"
+      },
+      {
+        "code": "A = [1 2; 3 4];\n[U, T] = schur(A);\nnorm(U*T*U' - A) < 1e-12",
+        "expected": "\nans =\n\n  logical\n\n   1\n\n"
+      }
+    ],
+    "differs": [
+      "The columns of U can differ from MATLAB's in sign (or phase).",
+      "Checked against its documentation page and by the identities the factors must meet, not against MATLAB itself."
+    ],
+    "status": "partial",
+    "see_also": [
+      "eig",
+      "hess"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "hess",
+    "kind": "function",
+    "signature": "H = hess(A)\n[P, H] = hess(A)",
+    "summary": "The Hessenberg form of a square matrix: A = P*H*P' with P unitary and H zero below the first subdiagonal.",
+    "doc": "",
+    "examples": [
+      {
+        "code": "round(hess([1 2 3; 4 5 6; 7 8 9]) * 1000) / 1000",
+        "expected": "\nans =\n\n    1.0000   -3.5970   -0.2480\n   -8.0620   14.0460    2.8310\n         0    0.8310   -0.0460\n\n"
+      }
+    ],
+    "differs": [
+      "The columns of P can differ from MATLAB's in sign (or phase).",
+      "Checked against its documentation page and by the identities the factors must meet, not against MATLAB itself."
+    ],
+    "status": "partial",
+    "see_also": [
+      "schur",
+      "eig"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "balance",
+    "kind": "function",
+    "signature": "B = balance(A)\n[T, B] = balance(A)\n[S, P, B] = balance(A)\n___ = balance(A, 'noperm')",
+    "summary": "Scale a square matrix, by powers of 2 and a permutation, so that its rows and columns have about the same norm: B = T\\A*T.",
+    "doc": "`'noperm'` scales without permuting. The eigenvalues of B are those of A, and often more accurate.",
+    "examples": [
+      {
+        "code": "balance([1 100; 0.01 1])",
+        "expected": "\nans =\n\n    1.0000    1.5625\n    0.6400    1.0000\n\n"
+      },
+      {
+        "code": "[T, B] = balance([1 100; 0.01 1]);\nT",
+        "expected": "\nT =\n\n   16.0000         0\n         0    0.2500\n\n"
+      }
+    ],
+    "differs": [
+      "T can differ from MATLAB's by a common factor, which leaves B the same.",
+      "Checked against its documentation page and by the identities the factors must meet, not against MATLAB itself."
+    ],
+    "status": "partial",
+    "see_also": [
+      "eig",
+      "condeig"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "condeig",
+    "kind": "function",
+    "signature": "c = condeig(A)\n[V, D, s] = condeig(A)",
+    "summary": "The condition number of each eigenvalue of a square matrix.",
+    "doc": "It is the reciprocal of the cosine of the angle between the left and the right eigenvector: 1 for a symmetric matrix, large where a small change of A moves the eigenvalue far.",
+    "examples": [
+      {
+        "code": "condeig([2 0; 0 3])",
+        "expected": "\nans =\n\n     1\n     1\n\n"
+      },
+      {
+        "code": "round(condeig([1 1; 0 2]) * 1000) / 1000",
+        "expected": "\nans =\n\n    1.4140\n    1.4140\n\n"
+      }
+    ],
+    "differs": [
+      "Checked against its documentation page and by the identities the factors must meet, not against MATLAB itself."
+    ],
+    "status": "partial",
+    "see_also": [
+      "eig",
+      "balance",
+      "cond"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "qz",
+    "kind": "function",
+    "signature": "[AA, BB, Q, Z] = qz(A, B)\n[AA, BB, Q, Z, V, W] = qz(A, B)\n[___] = qz(A, B, mode)",
+    "summary": "The QZ factorization of two square matrices: Q*A*Z = AA and Q*B*Z = BB, both triangular.",
+    "doc": "Q and Z are unitary. `diag(AA)./diag(BB)` are the generalized eigenvalues. `mode` is `'complex'` (the default) or `'real'`, which keeps real matrices real: AA then has a 2-by-2 block for each complex pair. V and W have the right and left eigenvectors in their columns; in the `'real'` mode a pair takes two columns, the real and the imaginary part.",
+    "examples": [
+      {
+        "code": "A = [10 -7; -3 2]; B = [7 3; 12 9];\n[AA, BB, Q, Z] = qz(A, B);\n[norm(Q*A*Z - AA) < 1e-13, norm(Q*B*Z - BB) < 1e-13, istriu(AA)]",
+        "expected": "\nans =\n\n  1×3 logical array\n\n   1   1   1\n\n"
+      },
+      {
+        "code": "% B is singular: one eigenvalue is infinite\n[AA, BB] = qz([1 2; 3 4], [1 2; 2 4]);\nsort(diag(AA) ./ diag(BB))",
+        "expected": "\nans =\n\n     1\n   Inf\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the eigenvalues, and the signs (or phases) of the columns, can differ from MATLAB's.",
+      "Matrices with an Inf or NaN are refused.",
+      "A pencil (A, B) that cannot be told from a singular one, for which every number is an eigenvalue, gives a warning."
+    ],
+    "status": "full",
+    "see_also": [
+      "ordqz",
+      "ordeig",
+      "eig"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "ordqz",
+    "kind": "function",
+    "signature": "[AAS, BBS, QS, ZS] = ordqz(AA, BB, Q, Z, select)\n[___] = ordqz(AA, BB, Q, Z, keyword)\n[___] = ordqz(AA, BB, Q, Z, clusters)",
+    "summary": "The factors of qz with chosen eigenvalues in the leading blocks.",
+    "doc": "`select` is a logical vector, one element for each eigenvalue in the order of `ordeig(AA, BB)`. `keyword` is `'lhp'` (real part < 0), `'rhp'` (>= 0), `'udi'` (inside the unit circle) or `'udo'` (on it or outside). `clusters` are positive integers: the highest goes to the top left. Of a complex pair both have the larger number. `QS*A*ZS = AAS` and `QS*B*ZS = BBS`.",
+    "examples": [
+      {
+        "code": "[AA, BB, Q, Z] = qz(diag([1 -2 3]), eye(3));\n[AAS, BBS] = ordqz(AA, BB, Q, Z, 'lhp');\nround(ordeig(AAS, BBS), 10)'",
+        "expected": "\nans =\n\n    -2     1     3\n\n"
+      }
+    ],
+    "differs": [
+      "Matrices that aren't the factors of a qz, and an order that rounding errors would spoil, are errors: MATLAB returns wrong results for the first."
+    ],
+    "status": "full",
+    "see_also": [
+      "qz",
+      "ordeig"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "ordeig",
+    "kind": "function",
+    "signature": "E = ordeig(T)\nE = ordeig(AA, BB)",
+    "summary": "The eigenvalues of a quasitriangular matrix or pair, in the order of its diagonal.",
+    "doc": "A column. For the factors of `qz` these are the generalized eigenvalues in the order `ordqz` takes them.",
+    "examples": [
+      {
+        "code": "ordeig(diag([1 -1 3 -5 2]))'",
+        "expected": "\nans =\n\n     1    -1     3    -5     2\n\n"
+      },
+      {
+        "code": "ordeig([1 2; 0 3], [2 0; 0 0])",
+        "expected": "\nans =\n\n    0.5000\n       Inf\n\n"
+      }
+    ],
+    "differs": [
+      "A matrix that isn't quasitriangular is an error."
+    ],
+    "status": "full",
+    "see_also": [
+      "qz",
+      "ordqz",
+      "eig"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "ordschur",
+    "kind": "function",
+    "signature": "[US, TS] = ordschur(U, T, select)\n[US, TS] = ordschur(U, T, keyword)\n[US, TS] = ordschur(U, T, clusters)",
+    "summary": "Reorder a Schur form: chosen eigenvalues or clusters first.",
+    "doc": "`U*T*U'` stays the same matrix. `select` is a logical vector in the order of `ordeig(T)`; `keyword` is 'lhp', 'rhp', 'udi' or 'udo' (left and right half plane, inside and outside of the unit disk); `clusters` has a number for each eigenvalue, the largest come first. The first columns of `US` span the invariant subspace of the first group.",
+    "examples": [
+      {
+        "code": "[US, TS] = ordschur(eye(2), [0 1; 0 -3], 'lhp');\nTS",
+        "expected": "\nTS =\n\n    -3     1\n     0     0\n\n"
+      }
+    ],
+    "differs": [
+      "Signs of the columns of US can differ from MATLAB's.",
+      "A T that is no Schur form, a U that isn't orthogonal, or a swap that can't be made accurately is an error."
+    ],
+    "status": "full",
+    "see_also": [
+      "ordeig"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "ldl",
+    "kind": "function",
+    "signature": "L = ldl(A)\n[L, D] = ldl(A)\n[L, D, P] = ldl(A)\n[U, D, P] = ldl(A, \"upper\")\n[L, D, p] = ldl(___, \"vector\")",
+    "summary": "The factorization P'*A*P = L*D*L' of a symmetric or Hermitian matrix, definite or not.",
+    "doc": "`D` is block diagonal with blocks of 1 by 1 and 2 by 2, `L` unit lower triangular and `P` a permutation matrix, or with `\"vector\"` a row vector with `A(p,p) = L*D*L'`. With one or two outputs the permutation is folded into `L`, so that `A = L*D*L'`. Only the lower triangle is read; with `\"upper\"` only the upper one, and `P'*A*P = U'*D*U`. A is double or single, real or complex; a complex A is taken to be Hermitian.",
+    "examples": [
+      {
+        "code": "[L, D] = ldl([2 -1 0; -1 2 -1; 0 -1 1]);\ndiag(D)'",
+        "expected": "\nans =\n\n    2.0000    1.5000    0.3333\n\n"
+      },
+      {
+        "code": "[L, D, p] = ldl([0 1; 1 0], \"vector\")",
+        "expected": "\nL =\n\n     1     0\n     0     1\n\n\nD =\n\n     0     1\n     1     0\n\n\np =\n\n     1     2\n\n"
+      }
+    ],
+    "differs": [
+      "MATLAB doesn't document how it chooses the pivots; Sagebrush uses rook pivoting, which keeps every entry of L below 2.79. Where several choices are valid, L, D and P can differ from MATLAB's.",
+      "A sparse A is factored as a full one, with sparse results; the pivot tolerance THRESH and the scaling S for sparse matrices are refused.",
+      "A NaN or Inf in the triangle that is read is an error."
+    ],
+    "status": "partial",
+    "see_also": [
+      "det",
+      "eig",
+      "mldivide"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "subspace",
+    "kind": "function",
+    "signature": "theta = subspace(A,B)",
+    "summary": "The angle between two subspaces given by the columns of matrices.",
+    "doc": "The largest principal angle, in radians; the two subspaces may have different dimensions. Dependent columns count once.",
+    "examples": [
+      {
+        "code": "subspace([1 0; 0 1; 0 0], [0; 0; 1])",
+        "expected": "\nans =\n\n    1.5708\n\n"
+      },
+      {
+        "code": "subspace([1; 0], [1; 1])",
+        "expected": "\nans =\n\n    0.7854\n\n"
+      }
+    ],
+    "differs": [
+      "MATLAB's page states no tolerance for dependent columns; here a direction counts if its singular value is over max(size(A))*eps*norm(A)."
+    ],
+    "status": "full",
+    "see_also": [
+      "orth"
+    ],
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "sylvester",
+    "kind": "function",
+    "signature": "X = sylvester(A, B, C)",
+    "summary": "Solve the Sylvester equation A*X + X*B = C.",
+    "doc": "`A` and `B` are square; `C` has as many rows as `A` and as many columns as `B`. There is one solution exactly when no eigenvalue of `A` is the negative of one of `B`; otherwise it is an error.",
+    "examples": [
+      {
+        "code": "sylvester([1 0; 0 2], 1, [2; 6])",
+        "expected": "\nans =\n\n     1\n     2\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "icare",
+    "kind": "function",
+    "signature": "[X, K, L] = icare(A, B, Q, R, S, E, G)\n[X, K, L, info] = icare(___)\n___ = icare(___, 'noscaling')\n___ = icare(___, 'anti')",
+    "summary": "The stabilizing solution of the continuous-time Riccati equation A'*X*E + E'*X*A + E'*X*G*X*E - (E'*X*B + S)*(R\\(B'*X*E + S')) + Q = 0.",
+    "doc": "K is the gain `R\\(B'*X*E + S')` and L the eigenvalues of `A + G*X*E - B*K` relative to E, all in the left half-plane; with `'anti'` in the right one. Omitted or empty, `B`, `S` and `G` are 0, `R` and `E` the identity; a number for `Q`, `R` or `G` is that multiple of the identity. X and K are empty where there is no such solution. `info.Report` is 0 for an accurate solution, 1 for a poor one, 2 where none is finite, 3 where eigenvalues lie on the imaginary axis and 4 where `[B; S; R]` hasn't full column rank.",
+    "examples": [
+      {
+        "code": "[X, K, L] = icare(0, 1, 1, 1)",
+        "expected": "\nX =\n\n     1\n\n\nK =\n\n     1\n\n\nL =\n\n    -1\n\n"
+      }
+    ],
+    "differs": [
+      "`info.U`, `V` and `W` are a basis of the same subspace as MATLAB's but another one (U is the identity), and `Sx` and `Sr` are ones: Sagebrush scales inside its solver.",
+      "`Report` is 1 where Sagebrush's bound for the error of X is above 1e-6; a solution not known to three digits is an error.",
+      "The order of L can differ.",
+      "Checked against the examples of its documentation page and by the equation itself, not against MATLAB."
+    ],
+    "status": "partial",
+    "see_also": [
+      "idare",
+      "sylvester",
+      "eig"
+    ],
+    "tags": [
+      "linear algebra",
+      "control"
+    ]
+  },
+  {
+    "name": "idare",
+    "kind": "function",
+    "signature": "[X, K, L] = idare(A, B, Q, R, S, E)\n[X, K, L, info] = idare(___)\n___ = idare(___, 'noscaling')\n___ = idare(___, 'anti')",
+    "summary": "The stabilizing solution of the discrete-time Riccati equation A'*X*A - E'*X*E - (A'*X*B + S)*((B'*X*B + R)\\(A'*X*B + S)') + Q = 0.",
+    "doc": "K is the gain `(B'*X*B + R)\\(B'*X*A + S')` and L the eigenvalues of `A - B*K` relative to E, all inside the unit circle; with `'anti'` all outside. Omitted or empty, `S` is 0, `R` and `E` the identity; a number for `Q` or `R` is that multiple of the identity. X and K are empty where there is no such solution, and `info.Report` says why, as for `icare`.",
+    "examples": [
+      {
+        "code": "A = [-0.9 -0.3; 0.7 0.1]; B = [1; 1];\n[X, K] = idare(A, B, [1 0; 0 3], 0.1)",
+        "expected": "\nX =\n\n    4.7687    0.9438\n    0.9438    3.2369\n\n\nK =\n\n   -0.2216   -0.1297\n\n"
+      }
+    ],
+    "differs": [
+      "`info.U`, `V` and `W` are a basis of the same subspace as MATLAB's but another one (U is the identity), and `Sx` and `Sr` are ones: Sagebrush scales inside its solver.",
+      "`'anti'` is an error where no solution is known to three digits, as for an A that is nearly singular.",
+      "`Report` is 1 where Sagebrush's bound for the error of X is above 1e-6; a solution not known to three digits is an error.",
+      "The order of L can differ.",
+      "Checked against the examples of its documentation page and by the equation itself, not against MATLAB."
+    ],
+    "status": "partial",
+    "see_also": [
+      "icare",
+      "sylvester",
+      "eig"
+    ],
+    "tags": [
+      "linear algebra",
+      "control"
+    ]
+  },
+  {
+    "name": "lsqminnorm",
+    "kind": "function",
+    "signature": "X = lsqminnorm(A, B)\nX = lsqminnorm(A, B, tol)\nX = lsqminnorm(___, rankWarn)\nX = lsqminnorm(___, RegularizationFactor=alpha)",
+    "summary": "The least-squares solution of A*X = B of least norm, by a complete orthogonal decomposition.",
+    "doc": "Of all X that make `norm(A*X - B)` least it gives the one with the least `norm(X)`, where `A\\B` gives one with few nonzero elements. The rank of A is the number of diagonal elements of R in `[Q, R, p] = qr(A, 0)` over `tol` in absolute value. `rankWarn` is `\"warn\"` or `\"nowarn\"` (the default). With `RegularizationFactor=alpha` it makes `norm(A*X - B)^2 + alpha^2*norm(X)^2` least.",
+    "examples": [
+      {
+        "code": "lsqminnorm([2 3], 8)",
+        "expected": "\nans =\n\n    1.2308\n    1.8462\n\n"
+      },
+      {
+        "code": "A = [1 2 3; 4 5 9; 6 7 13];\nx = lsqminnorm(A, A(:,2), \"warn\")",
+        "expected": "Warning: Rank deficient, rank = 2, tol =  1.072041e-14.\n\nx =\n\n   -0.3333\n    0.6667\n    0.3333\n\n"
+      },
+      {
+        "code": "lsqminnorm([1 1; 1 1], [1; 3], RegularizationFactor=1)",
+        "expected": "\nans =\n\n    0.8000\n    0.8000\n\n"
+      }
+    ],
+    "differs": [
+      "Sparse input is refused: use full(A) and full(B).",
+      "Inf or NaN in A or B is refused.",
+      "A tolerance together with RegularizationFactor is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "mldivide",
+      "pinv",
+      "qr",
+      "lsqnonneg"
+    ],
+    "tags": [
+      "linear algebra",
+      "least squares"
+    ]
+  },
+  {
+    "name": "polyeig",
+    "kind": "function",
+    "signature": "e = polyeig(A0, A1, ..., Ap)\n[X, e] = polyeig(A0, A1, ..., Ap)\n[X, e, s] = polyeig(A0, A1, ..., Ap)",
+    "summary": "The eigenvalues x of (A0 + x*A1 + ... + x^p*Ap)*v = 0, with their vectors and condition numbers.",
+    "doc": "The coefficients are square matrices of one size n, real or complex; there are `p*n` eigenvalues, `Inf` among them where `Ap` is singular. The columns of `X` are the vectors `v`. `polyeig(K, C, M)` solves a quadratic problem of vibrations; `polyeig(A)` is `eig(A)`; `polyeig(A, B)` is `eig(A, -B)`; scalars give the roots of a polynomial. Eigenvalues are in ascending order of `abs(e)`, infinite ones last. A warning says so when they are arbitrary (`det(A0 + x*A1 + ...)` is 0 for every `x`), or when some may be missing or inaccurate.",
+    "examples": [
+      {
+        "code": "polyeig(6, -5, 1)",
+        "expected": "\nans =\n\n     2\n     3\n\n"
+      },
+      {
+        "code": "[X, e] = polyeig([1 2; 3 4], [1 0; 0 0])",
+        "expected": "\nX =\n\n    0.8000   -0.0000\n   -0.6000    1.0000\n\n\ne =\n\n    0.5000\n       Inf\n\n"
+      },
+      {
+        "code": "K = [2 -1; -1 2]; C = [0.1 0; 0 0.1]; M = eye(2);\n[X, e, s] = polyeig(K, C, M); s'",
+        "expected": "\nans =\n\n    0.8678    0.8678    0.3824    0.3824\n\n"
+      }
+    ],
+    "differs": [
+      "The order of the eigenvalues can differ, and so can the scale of the columns of X: here each has 2-norm 1, and the first of its largest entries is real and positive.",
+      "`s` agrees with the values printed in MATLAB's documentation; it is also given where A0 and Ap are both singular.",
+      "Inputs with Inf or NaN, integer classes, and coefficients that are all zero are refused.",
+      "Single inputs are computed in double."
+    ],
+    "status": "full",
+    "see_also": [
+      "eig",
+      "eigs",
+      "roots"
     ],
     "tags": [
       "linear algebra"

@@ -1,0 +1,17 @@
+{
+ "engine/algo-mateq-mateq/src/trisyl.rs ::  :: use crate::dense::{flip_cols, flip_ct, flip_rows, fro, max_abs, scaled, sub_mul}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/trisyl.rs :: new :: let (a, b) = (max_abs(&r), max_abs(&s)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/trisyl.rs :: solve_any :: let e = crate::dense::exponent(max_abs(f)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

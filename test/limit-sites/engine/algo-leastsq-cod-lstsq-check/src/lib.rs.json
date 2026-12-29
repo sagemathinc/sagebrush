@@ -1,0 +1,7 @@
+{
+ "engine/algo-leastsq-cod-lstsq-check/src/lib.rs :: rank :: need(hi.times(t(tau)).at_most(lo.times(t(loose))) && lo > Ext::ZERO, || format!(\"rank {rank} is too large: 1 / cond is {:e}, the tolerance {tau:e}\", lo.over(hi)))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

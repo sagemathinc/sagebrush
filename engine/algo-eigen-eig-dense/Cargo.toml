@@ -1,0 +1,24 @@
+[package]
+name = "sagebrush-algos-eigen-eig-dense"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Dense eigenproblems: balancing, Hessenberg, Francis QR with AED, real/complex Schur, eigenvectors, symmetric/Hermitian divide and conquer, eigenvalue condition numbers"
+
+[lib]
+name = "eig_dense"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[features]
+# development counters (sweeps, AED calls); off by default
+stats = []
+# development phase hooks of the symmetric solver (src/sym.rs `internals`); never on in a build that ships
+prof = []
+
+[dev-dependencies]
+eig_check = { path = "../algo-eigen-eig-dense-check", package = "sagebrush-algos-eigen-eig-dense-check" }
+
+[lints]
+workspace = true

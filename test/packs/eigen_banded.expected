@@ -1,0 +1,108 @@
+small ndarray float64 (3,) 0.178571 0.285714 0.678571
+loaded: False
+100000 rows ndarray bool (2,) 1 1
+solve 1 1 9 float ndarray float64 (9,) 0.189317 -0.545639 -0.90568 0.0157193 0.00193074 0.881696 -1.59506
+solve 0 0 4 float ndarray float64 (4, 2) -0.545455 -0.818182 -0.333333 -1.5 -0.555556 -0.666667 -1
+solve 2 1 9 float ndarray float64 (9, 3) -0.028039 -0.307916 -0.145495 0.138314 -0.0774149 0.279911 -0.0254744
+solve 0 3 9 complex ndarray complex128 (9,) -0.252718 -0.833531 0.401353 0.572297 -0.535508 0.399464 -0.0232487 + i 0.194072 0.323159 -0.0195975 0.0338242 0.0437582 0.0362255 -0.0821645
+solve 2 2 6 complex ndarray complex128 (6, 2) -0.801039 0.497013 -0.208656 -0.14024 0.207291 0.112739 -0.0750339 + i -0.0900724 0.140166 0.0491751 0.0805796 0.0784777 -0.154219 -0.0194566
+solve 1 1 5 complex ndarray complex128 (5,) -0.373293 0.153266 -0.943016 -0.13373 -0.24701 + i -0.021068 -0.0956952 0.159944 -0.175781 0.125877
+solve 4 5 3 float ndarray float64 (3,) -0.137631 -0.29798 0.408391
+solve 1 2 8 float32 ndarray float32 (8,) -0.5512 0.4245 0.1211 0.213 0.1639 0.6919 0.2116
+solve 1 1 7 int ndarray float64 (7, 1) -0.333996 0.329523 1.69558 1.50955 1.11323 0.413699 0.784475
+solve 1 1 6 float ndarray float64 (6, 0)
+complex b ndarray complex128 (8, 2) -1.193 0.199966 -0.346285 0.833385 0.533681 -0.400582 -0.614837 + i -0.666733 0.184549 0.183563 0.475083 0.564753 -0.374104 0.124419
+lists ndarray float64 (8, 2) -1.193 0.199966 -0.346285 0.833385 0.533681 -0.400582 -0.614837
+strides ndarray float64 (8, 2) -0.666733 0.184549 0.183563 0.475083 0.564753 -0.374104 0.124419
+junk in unused places ndarray float64 (8, 2) -1.193 0.199966 -0.346285 0.833385 0.533681 -0.400582 -0.614837
+NaN ValueError: array must not contain infs or NaNs
+NaN in b ndarray float64 (3,) 1 nan 0.5
+overflow ndarray float64 (2,) inf 1
+pivoting ndarray float64 (4,) -2 1 4 2
+one ndarray float64 (1,) 2
+none ndarray float64 (0,)
+singular LinAlgError: singular matrix
+singular tridiagonal LinAlgError: singular matrix
+rows of ab ValueError: invalid values for the number of lower and upper diagonals: l+u+1 (3) does not equal ab.shape[0] (2)
+rows of b ValueError: shapes of ab and b are not compatible.
+stack ndarray float64 (2, 4) 0.05 0.0729323 -0.043609 0.156391 0.05 0.0729323 -0.043609
+empty stack ValueError: `_solve_banded` does not support zero-size batches.
+solveh 1 8 float False ndarray float64 (8, 2) 0.0523134 -0.16065 0.241456 0.329427 -0.111642 0.154011 -0.169278
+cholesky 1 8 float False ndarray float64 (2, 8) 6 0.371391 -1.48911 -0.19323 0.929075 -1.13113 0.949662
+cho_solve 1 8 float False ndarray float64 (8, 2) 0.0523134 -0.16065 0.241456 0.329427 -0.111642 0.154011 -0.169278
+solveh 1 8 float True ndarray float64 (8, 2) -0.00681383 -0.251181 0.065867 0.0947481 0.277575 -0.248538 0.0347927
+cholesky 1 8 float True ndarray float64 (2, 8) 5.38516 5.35627 5.33313 5.11392 5.08947 5.37081 5.37227
+cho_solve 1 8 float True ndarray float64 (8, 2) -0.00681383 -0.251181 0.065867 0.0947481 0.277575 -0.248538 0.0347927
+solveh 3 8 float False ndarray float64 (8, 2) -0.0298701 -0.0656082 -0.122819 -0.0651176 0.0671673 -0.107179 -0.10517
+cholesky 3 8 float False ndarray float64 (4, 8) 4 6 -4 -0.120386 1.08393 -0.964083 0.482891
+cho_solve 3 8 float False ndarray float64 (8, 2) -0.0298701 -0.0656082 -0.122819 -0.0651176 0.0671673 -0.107179 -0.10517
+solveh 3 8 float True ndarray float64 (8, 2) 0.0456206 -0.153708 0.0290429 -0.0294614 0.124288 -0.143071 0.0172587
+cholesky 3 8 float True ndarray float64 (4, 8) 8.30662 8.27516 8.18178 8.20047 8.23973 8.21044 8.2425
+cho_solve 3 8 float True ndarray float64 (8, 2) 0.0456206 -0.153708 0.0290429 -0.0294614 0.124288 -0.143071 0.0172587
+solveh 0 4 float False ndarray float64 (4, 2) 1 0.555556 0.888889 0.777778 0.777778 -0.444444 0.888889
+cholesky 0 4 float False ndarray float64 (1, 4) 3 3 3 3
+cho_solve 0 4 float False ndarray float64 (4, 2) 1 0.555556 0.888889 0.777778 0.777778 -0.444444 0.888889
+solveh 0 4 float True ndarray float64 (4, 2) -0.222222 -1 0.888889 0.111111 0.777778 0 -1
+cholesky 0 4 float True ndarray float64 (1, 4) 3 3 3 3
+cho_solve 0 4 float True ndarray float64 (4, 2) -0.222222 -1 0.888889 0.111111 0.777778 0 -1
+solveh 4 3 float False ndarray float64 (3, 2) -0.107683 -0.0983945 -0.0220183 0.0801605 0.0673165 -0.0358945
+cholesky 4 3 float False ndarray float64 (5, 3) 9 3 9 -9 3 4 7
+cho_solve 4 3 float False ndarray float64 (3, 2) -0.107683 -0.0983945 -0.0220183 0.0801605 0.0673165 -0.0358945
+solveh 4 3 float True ndarray float64 (3, 2) 0.0235176 -0.0479145 0.0780005 -0.0430337 -0.0256164 0.043538
+cholesky 4 3 float True ndarray float64 (5, 3) 9.43398 9.38562 9.36774 0.953998 0.72547 0 -0.847998
+cho_solve 4 3 float True ndarray float64 (3, 2) 0.0235176 -0.0479145 0.0780005 -0.0430337 -0.0256164 0.043538
+solveh 1 6 complex False ndarray complex128 (6, 2) -0.0642207 0.329947 -0.0950823 0.170718 0.0268181 -0.16056 -0.0554735 + i -0.00552397 0.0068082 0.00332995 -0.0159998 -0.00744349 0.00432217 0.0113314
+cholesky 1 6 complex False ndarray complex128 (2, 6) -8 -1.67126 1.17514 0.761654 0.375402 -0.372524 5.38516 + i -3 -0.371391 0.195857 -0.190413 -0.187701 -0.558786 0
+cho_solve 1 6 complex False ndarray complex128 (6, 2) -0.0642207 0.329947 -0.0950823 0.170718 0.0268181 -0.16056 -0.0554735 + i -0.00552397 0.0068082 0.00332995 -0.0159998 -0.00744349 0.00432217 0.0113314
+solveh 1 6 complex True ndarray complex128 (6, 2) 0.268988 -0.0413389 -0.160774 0.434161 -0.357093 0.388431 -0.45164 + i -0.0153018 0.0322576 -0.0611019 0.0335748 -0.0146772 -0.0376463 0.0155996
+cholesky 1 6 complex True ndarray complex128 (2, 6) 5.38516 5.35949 5.08594 5.25068 5.21406 5.08659 -0.371391 + i 0 0 0 0 0 0 0.371391
+cho_solve 1 6 complex True ndarray complex128 (6, 2) 0.268988 -0.0413389 -0.160774 0.434161 -0.357093 0.388431 -0.45164 + i -0.0153018 0.0322576 -0.0611019 0.0335748 -0.0146772 -0.0376463 0.0155996
+solveh 2 7 complex False ndarray complex128 (7, 2) -0.000166776 0.135997 -0.122122 0.114606 0.0177313 -0.151166 0.0600507 + i 0.00803407 0.00387147 -0.0022724 0.0213602 -0.0192805 0.0139 0.000418031
+cholesky 2 7 complex False ndarray complex128 (3, 7) 7 6 0.714286 0.144615 -0.879747 -1.00134 -0.579407 + i -1 -2 0.428571 -0.144615 0.439874 -0.286098 -0.144852
+cho_solve 2 7 complex False ndarray complex128 (7, 2) -0.000166776 0.135997 -0.122122 0.114606 0.0177313 -0.151166 0.0600507 + i 0.00803407 0.00387147 -0.0022724 0.0213602 -0.0192805 0.0139 0.000418031
+solveh 2 7 complex True ndarray complex128 (7, 2) 0.149015 -0.106075 0.0664776 -0.0513301 -0.12595 0.143992 0.00192375 + i 0.00275995 -0.00187523 -0.00960426 0.0112309 -0.00656951 -0.00528134 -0.0108122
+cholesky 2 7 complex True ndarray complex128 (3, 7) 7 6.93409 6.98622 6.93366 6.80114 6.84734 6.97667 + i 0 0 0 0 0 0 0
+cho_solve 2 7 complex True ndarray complex128 (7, 2) 0.149015 -0.106075 0.0664776 -0.0513301 -0.12595 0.143992 0.00192375 + i 0.00275995 -0.00187523 -0.00960426 0.0112309 -0.00656951 -0.00528134 -0.0108122
+solveh 2 6 float32 False ndarray float32 (6, 2) 0.125 -0.1428 0.1363 -0.0429 -0.0735 -0.0364 0.0643
+cholesky 2 6 float32 False ndarray float32 (3, 6) -2 1 0.8571 0.8616 -0.7265 -0.7259 -4
+cho_solve 2 6 float32 False ndarray float32 (6, 2) 0.125 -0.1428 0.1363 -0.0429 -0.0735 -0.0364 0.0643
+solveh 2 6 float32 True ndarray float32 (6, 2) -0.088 -0.0202 -0.203 -0.0289 -0.0315 0.0615 -0.0961
+cholesky 2 6 float32 True ndarray float32 (3, 6) 7 6.9473 6.9829 6.9285 6.86 6.8695 -0.8571
+cho_solve 2 6 float32 True ndarray float32 (6, 2) -0.088 -0.0202 -0.203 -0.0289 -0.0315 0.0615 -0.0961
+not definite LinAlgError: 4th leading minor not positive definite
+not definite LinAlgError: 4-th leading minor not positive definite
+not definite LinAlgError: 4th leading minor not positive definite
+not definite LinAlgError: 4-th leading minor not positive definite
+not definite, tridiagonal LinAlgError: 4th leading minor not positive definite
+unused places kept ndarray float64 (3, 3) 7 8 0.5 9 0.5 0.387298 2
+one-dimensional ndarray float64 (2,) 4 2
+a factor with 0 ndarray float64 (3,) -inf inf -inf
+a complex diagonal ndarray complex128 (2,) 0.15 0.45 + i -0.2 0.1
+a complex diagonal ndarray complex128 (2,) 0.15 0.45 + i 0.2 -0.1
+NaN in b ndarray float64 (3,) 1 nan 0.125
+shapes ValueError: shapes of cb and b are not compatible.
+empty ndarray float64 (0,)
+all ndarray float64 (40,) -3.20927 -3.19208 -3.17445 -2.75356 -2.43227 -2.36249 -2.32788
+sum, sum of squares ndarray float64 (2,) 0 0
+(min, max] ndarray float64 (3,) 2 2 3
+by value ndarray float64 (8,) -0.887201 -0.824676 -0.776344 -0.393543 0 0.108728 0.115928
+numbers 0 to 0 ndarray float64 (1,) -3.20927
+numbers 3 to 9 ndarray float64 (7,) -2.75356 -2.43227 -2.36249 -2.32788 -2.32617 -2.14218 -1.85224
+numbers 39 to 39 ndarray float64 (1,) 4.59614
+numbers 0 to 39 ndarray float64 (40,) -3.20927 -3.19208 -3.17445 -2.75356 -2.43227 -2.36249 -2.32788
+zeros ndarray float64 (2,) 0 0
+equal ones ndarray float64 (2,) 2 2
+some of a zero matrix ndarray float64 (2,) 0 0
+some of equal ones ndarray float64 (3,) 1 1 2
+float32 ndarray float32 (40,) -3.2093 -3.1921 -3.1745 -2.7536 -2.4323 -2.3625 -2.3279
+one ndarray int64 (1,) 5
+shape ValueError: d (40) must have one more element than e (40)
+complex TypeError: Only real arrays currently supported
+select ValueError: invalid argument for select
+range ValueError: select_range out of bounds
+order ValueError: select_range must be a 2-element array-like in nondecreasing order
+whole ValueError: when using select="i", select_range must contain integers, got dtype float64 (d)
+empty ValueError: illegal value in argument 5 of internal stebz (eigh_tridiagonal)
+driver ValueError: lapack_driver must be one of ('auto', 'stemr', 'sterf', 'stebz', 'stev', 'stevd'), got x
+driver ValueError: stev can only be used when select == "a"
+refused after the start: 0

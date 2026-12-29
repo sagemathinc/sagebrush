@@ -1,0 +1,7 @@
+{
+ "engine/algo-eigen-eig-dense/src/zutil.rs :: max_abs :: pub(crate) fn max_abs(a: &[C64]) -> f64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

@@ -1,0 +1,4 @@
+The singular value decomposition, the QR factorization, the inverse and the test by Cholesky's factorization: adapted
+from LAPACK 3.2 to 3.12.1 (`dbdsqr`, `dbdsdc`, `dlasd0` to `dlasd4`, `dgebrd`, `dgesdd`, `dgesvj`, `dgeqrf`, `dormqr`, `dgetrf`,
+`dtrtri`, `dgetri`, `dpotrf` and the routines under them; modified BSD licence, engine/algo-linear-subspace/LICENSE-LAPACK.txt).
+`polar` and `subspace_angles` of SciPy 1.18.1 (BSD 3-Clause): their conventions, checks and messages, in `lib/_packs/linear_subspace.py`.

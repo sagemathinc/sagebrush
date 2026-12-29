@@ -4,7 +4,8 @@ Single precision inputs use double precision work arrays; where that shows
 a pivot of lu_factor to be 0 to single precision, it is given back as 0,
 with LinAlgWarning, also where SciPy's rounding hides it. Factorizations
 can differ from LAPACK in rounding, eigenvalue order and choice of bases.
-Overwrite flags permit storage reuse. Banded systems use dense workspace.
+Overwrite flags permit storage reuse. Banded systems and the eigenvalues of
+tridiagonal matrices are computed by a compiled kernel (engine/algo-eigen-banded).
 expm is the scaling and squaring method with Pade approximants (N. J. Higham,
 SIAM J. Matrix Anal. Appl. 26, 2005; A. H. Al-Mohy and N. J. Higham, ibid.
 31, 2009), its degree and scaling chosen as SciPy's
@@ -19,24 +20,28 @@ import math as _math
 import warnings as _warnings
 import numpy as np
 from numpy.linalg import LinAlgError
+from operator import index as _index
+
+# (scipy.linalg.interpolative and scipy.linalg.lapack are files of their own, in the folder beside this one)
+__path__ = [__file__[:-len(".py")]]
 
 __all__ = ["LinAlgError", "LinAlgWarning", "eigvals", "eig", "eigh", "eigvalsh", "inv", "solve", "det", "norm",
            "lstsq", "svd", "svdvals", "cholesky", "lu", "lu_factor", "lu_solve", "qr", "expm", "solve_triangular",
            "solve_banded", "solveh_banded", "pinv", "pinvh", "diagsvd", "cho_factor", "cho_solve", "rq", "schur",
            "rsf2csf", "hessenberg", "qz", "ordqz", "logm", "sqrtm", "funm", "sinm", "cosm", "tanm", "null_space", "orth",
-           "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion", "dft"]
+           "block_diag", "toeplitz", "circulant", "hankel", "hilbert", "invhilbert", "companion", "dft",
+           "matrix_balance", "eigh_tridiagonal", "eigvalsh_tridiagonal", "cholesky_banded", "cho_solve_banded", "ldl",
+           "subspace_angles", "polar", "solve_sylvester", "solve_continuous_lyapunov", "solve_discrete_lyapunov",
+           "solve_lyapunov", "solve_continuous_are", "solve_discrete_are"]
 
 # scipy.linalg's other public names: listed by dir(), as SciPy's are, but each a miss (the _not_yet module's
 # AttributeError, which says it is not in Sagebrush yet), so hasattr() answers False rather than raising
-_NOT_YET = ("bandwidth", "cdf2rdf", "cho_solve_banded", "cholesky_banded", "clarkson_woodruff_transform",
-            "convolution_matrix", "coshm", "cossin", "eig_banded", "eigh_tridiagonal", "eigvals_banded",
-            "eigvalsh_tridiagonal", "expm_cond", "expm_frechet", "fiedler", "fiedler_companion",
+_NOT_YET = ("bandwidth", "cdf2rdf", "clarkson_woodruff_transform", "convolution_matrix", "coshm", "cossin", "eig_banded",
+            "eigvals_banded", "expm_cond", "expm_frechet", "fiedler", "fiedler_companion",
             "fractional_matrix_power", "hadamard", "helmert", "invpascal", "ishermitian", "issymmetric",
-            "khatri_rao", "ldl", "leslie", "matmul_toeplitz", "matrix_balance", "orthogonal_procrustes",
-            "pascal", "polar", "qr_delete", "qr_insert", "qr_multiply", "qr_update", "signm", "sinhm",
-            "solve_circulant", "solve_continuous_are", "solve_continuous_lyapunov", "solve_discrete_are",
-            "solve_discrete_lyapunov", "solve_lyapunov", "solve_sylvester", "solve_toeplitz", "subspace_angles",
-            "tanhm")
+            "khatri_rao", "leslie", "matmul_toeplitz", "orthogonal_procrustes",
+            "pascal", "qr_delete", "qr_insert", "qr_multiply", "qr_update", "signm", "sinhm",
+            "solve_circulant", "solve_toeplitz", "tanhm")
 
 # (an argument not given)
 _NO_VALUE = object()
@@ -47,6 +52,10 @@ class LinAlgWarning(RuntimeWarning):
 
 
 def __getattr__(name):
+    if name in ("lapack", "interpolative"):
+        # (both are there after `import scipy.linalg`, as in SciPy)
+        import importlib
+        return importlib.import_module("scipy.linalg." + name)
     msg = "module 'scipy.linalg' has no attribute %r" % name
     raise _missing(msg, name, __name__)
 
@@ -325,6 +334,21 @@ def _warn_ill_conditioned(rconds, single):
         _warnings.warn("An ill-conditioned matrix detected: %s." % ",".join(bad), LinAlgWarning, stacklevel=3)
 
 
+def _indefinite_solve(a, b, lower, kind):
+    """(x, a's reciprocal condition number) with a @ x = b by the Bunch-Kaufman factorization of a's triangle
+    (engine/algo-linear-ldl-bk), as SciPy solves for assume_a "sym" and "her"; LinAlgError for a singular a.  None where LU
+    does it instead: many real right-hand sides, for which it is faster, a matrix with NaN, a solution out of range, no
+    kernels at hand"""
+    n, columns = b.shape
+    if a.dtype.kind != "c" and b.dtype.kind != "c" and n >= 250 and 8 * columns > n:
+        return None
+    try:
+        from _packs import linear_ldl_bk as _side
+        return _side.solve(a, b, bool(lower), kind == "her")
+    except (ImportError, RuntimeError, MemoryError):
+        return None
+
+
 # ---------------------------------------------------------------- eigenvalues
 
 def _in_range(a):
@@ -585,6 +609,63 @@ def _real_diagonal_pair(a, b):
     return w, alpha, beta, vl / norm(vl, axis=0), vr / norm(vr, axis=0)
 
 
+def _left_vectors(m, w):
+    """the left eigenvectors of m for its eigenvalues w"""
+    import _nplinalg
+    u, vl = _eig_both(_adj(m))
+    return vl[:, _nplinalg.pair_spectra(u.astype(np.complex128), w.conj().astype(np.complex128))] if len(w) else vl
+
+
+def _pencil_by_solve(a, b, left):
+    """`_pencil`'s result from the eigenproblem of b^-1 a, and the largest `np.linalg._pencil_error` of its vectors (infinity where b is
+    singular or b^-1 a leaves the range of numbers)"""
+    try:
+        m = _dense_solve(b, a)
+        w, vr = _eig_both(m)
+        error, vl = np.linalg._pencil_error(a, b, w, vr), None
+        if left:
+            vl = _dense_solve(_adj(b), _left_vectors(m, w))
+            vl /= norm(vl, axis=0)
+            error = np.maximum(error, np.linalg._pencil_error(_adj(a), _adj(b), w.conj(), vl))
+        return (w, w, np.ones_like(w), vl, vr), error
+    except (LinAlgError, ValueError):
+        return None, np.inf
+
+
+def _pencil(a, b, left, right, homogeneous):
+    """(w, alpha, beta, left vectors, right vectors) of a pencil, both matrices in double precision.
+
+    By the QZ algorithm (engine/algo-linear-qz), or for a real pencil by the eigenproblem of b^-1 a where its vectors show
+    that the result is as good: that is faster for large matrices, in LAPACK's order more often, and needs no kernel."""
+    if a.dtype != b.dtype:
+        a, b = a.astype(np.complex128), b.astype(np.complex128)
+    # (by b^-1 a complex pencils take a thousand times longer, and left vectors ten times)
+    solve = not (homogeneous or a.dtype.kind == "c" or left and len(a) > 30)
+    found, error = _pencil_by_solve(a, b, left) if solve else (None, np.inf)
+    if error <= 4 * len(a) * 2.**-52:
+        return found
+    try:
+        from _packs import linear_qz as qz
+        try:
+            alpha, beta, w, vl, vr, singular = qz.eig(a, b, left, right)
+        except qz.QZError as e:
+            if e.code == qz.NO_CONVERGENCE:
+                raise LinAlgError("generalized eig algorithm (ggev) did not converge (LAPACK info=%d)" % len(a)) from None
+            raise LinAlgError("generalized eigenvalue problem: %s" % e) from None
+    except (ImportError, RuntimeError):
+        # (the kernel can't be had, without a connection say: b^-1 a's, unless half of the digits are lost)
+        if not (solve or homogeneous):
+            found, error = _pencil_by_solve(a, b, left)
+        if error <= 2.**-26:
+            return found
+        raise
+    if singular:
+        import warnings
+        warnings.warn("The pencil (a, b) can't be told from a singular one, for which every number is an eigenvalue: the "
+                      "eigenvalues returned are arbitrary.", LinAlgWarning, stacklevel=3)
+    return w, alpha, beta.astype(np.complex128), vl, vr
+
+
 def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False, check_finite=True,
         homogeneous_eigvals=False):
     """Eigenvalues and optional normalized left and right eigenvectors."""
@@ -613,7 +694,7 @@ def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False,
             return (w, *vectors) if vectors else w
         return _batch(lambda *xs: eig(*xs, left=left, right=right, check_finite=False,
                                       homogeneous_eigvals=homogeneous_eigvals), *args)
-    single = _single(a) if b is None else _single_pair(a, b)
+    single = _single(a) and (b is None or _single(b)) or b is not None and _single_pair(a, b)
     m = _work(a)
     diagonal = b is not None and not (m - np.diag(np.diag(m))).any() and not (b - np.diag(np.diag(b))).any()
     pair = _real_diagonal_pair(m, _work(b)) if b is not None and not diagonal else None
@@ -635,23 +716,18 @@ def eig(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False,
         for i in range(len(m)):
             if beta[i] == 0:
                 w[i] = complex(np.inf) if alpha[i] else complex(np.nan)
+    elif b is not None and not (homogeneous_eigvals and b[0, 0] and np.array_equal(b, b[0, 0] * np.eye(len(b)))):
+        w, alpha, beta, vl, vr = _pencil(m, _work(b), left, right, homogeneous_eigvals)
     else:
         if b is not None:
-            if homogeneous_eigvals and not np.array_equal(b, b[0, 0] * np.eye(len(b))):
-                raise _unsupported("homogeneous generalized eigenvalues for this pencil")
-            try:
-                m = _dense_solve(_work(b), m)
-            except LinAlgError:
-                raise _unsupported("a nondiagonal pencil with singular b") from None
+            m = _dense_solve(_work(b), m)
         w, vr = _eig_both(m)
         alpha, beta = w, np.ones_like(w)
-        if b is not None and homogeneous_eigvals:
+        if b is not None:
             beta *= abs(b[0, 0])
             alpha = w * beta
         if left:
-            import _nplinalg
-            u, vl = _eig_both(_adj(m))
-            vl = vl[:, _nplinalg.pair_spectra(u.astype(np.complex128), w.conj().astype(np.complex128))] if len(w) else vl
+            vl = _left_vectors(m, w)
             if b is not None:
                 vl = _dense_solve(_adj(_work(b)), vl)
                 vl /= norm(vl, axis=0)
@@ -700,8 +776,23 @@ def _symmetric_pair(a, b, c):
     return v[:, ::-1] if a+c >= 0 else v
 
 
-def _eigh_complex(a):
-    """eigh of the full Hermitian matrix a, from its Schur form"""
+def _kernel(name, size, least, *args):
+    """a function of the dense eigenproblems' kernel for a matrix of order `size`; None where the code here is sooner done
+    than the kernel is loaded (`least`: fixed, so that a matrix has one result), or where it can't be (without a connection)"""
+    if size < least:
+        return None
+    try:
+        import _packs.eigen_eig_dense as kernels
+        return getattr(kernels, name)(*args)
+    except (ImportError, RuntimeError):
+        return None
+
+
+def _eigh_complex(a, vectors=True):
+    """eigh of the full Hermitian matrix a, from its Schur form if it is small"""
+    got = _kernel("eigh", len(a), 10, a, False, vectors)
+    if got:
+        return got if vectors else (*got, None)
     t, v = schur(a)
     ix = np.argsort(np.diag(t).real)
     return np.diag(t).real[ix], v[:, ix]
@@ -832,7 +923,7 @@ def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwr
     if b is None and _graded(graded):
         w, v = _eigh_uneven(graded, lower)
     elif m.dtype.kind == "c":
-        w, v = _eigh_complex(_structured(m, "her", lower))
+        w, v = _eigh_complex(_structured(m, "her", lower), not eigvals_only)
     else:
         w, v = np.linalg.eigh(m, UPLO="L" if lower else "U")
         if n == 2 and not eigvals_only and subset_by_value is None and subset_by_index is None:
@@ -840,10 +931,10 @@ def eigh(a, b=None, *, lower=True, eigvals_only=False, overwrite_a=False, overwr
             if off or (b is None and driver in (None, "evr")):
                 v = _symmetric_pair(float(m[0, 0]), float(off), float(m[1, 1]))
     if subset_by_index is not None:
-        w, v = w[lo:hi+1], v[:, lo:hi+1]
+        w, v = w[lo:hi+1], v[:, lo:hi+1] if v is not None else v
     if subset_by_value is not None:
         keep = (w > lo) & (w <= hi)
-        w, v = w[keep], v[:, keep]
+        w, v = w[keep], v[:, keep] if v is not None else v
     if eigvals_only:
         return _back(w, single)
     if b is not None:
@@ -871,15 +962,18 @@ def inv(a, overwrite_a=False, check_finite=True, *, assume_a=None, lower=False):
         raise KeyError(assume_a)
     if not a.size:
         return np.empty(a.shape, dtype=_lapack_dtype(a))
+    kind = _STRUCTURES.get(assume_a)
     m = _structured(a, assume_a, lower)
     try:
-        r = _batch(_inverse, (m, 2))
+        found = (_indefinite_solve(a, np.eye(len(a)), lower, kind)
+                 if kind in ("sym", "her") and a.ndim == 2 and a.dtype.kind == "c" else None)
+        r = found[0] if found else _batch(_inverse, (m, 2))
     except LinAlgError:
         raise _singular() from None
     # (the inverse is here, so its norm needs no estimate)
     pairs = [(m, r)] if m.ndim == 2 else zip(m.reshape((-1,) + m.shape[-2:]), r.reshape((-1,) + r.shape[-2:]))
     with np.errstate(all="ignore"):
-        rconds = [(x, _ratio(_norm1(_work(x)), _norm1(y)), _STRUCTURES.get(assume_a) == "gen") for x, y in pairs]
+        rconds = [(x, _ratio(_norm1(_work(x)), _norm1(y)), kind == "gen") for x, y in pairs]
     _warn_ill_conditioned(rconds, _single(a))
     if assume_a == "diagonal":
         # SciPy inverts only the diagonal in the input copy.
@@ -993,6 +1087,17 @@ def _solve(a, b, lower=False, overwrite_a=False, overwrite_b=False, check_finite
             return _reuse(b1, _back(x, single), overwrite_b)
         lead = np.broadcast_shapes(a1.shape[:-2], b2.shape[:-2])
         return np.empty(lead + (b1.shape if b1.ndim < 2 else b2.shape[-2:]), dtype=_lapack_dtype(a1, b1))
+    if _STRUCTURES.get(assume_a) in ("sym", "her") and a1.ndim == b2.ndim == 2:
+        # (transposed: the same system, as both are real then)
+        try:
+            found = _indefinite_solve(a1, b2, lower, _STRUCTURES[assume_a])
+        except LinAlgError:
+            raise _singular() from None
+        if found:
+            x, rc = found
+            if rconds is not None:
+                rconds.append((_structured(a1, assume_a, lower), rc))
+            return _reuse(b1, _back(x.reshape(-1) if b1.ndim < 2 else x, single), overwrite_b)
     m = _structured(a1, assume_a, lower)
     if m.dtype.kind == "c" and not single:
         # (a complex64 matrix beside a float64 right-hand side: a system in double precision)
@@ -1079,7 +1184,8 @@ def solve_triangular(a, b, trans=0, lower=False, unit_diagonal=False, overwrite_
 def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
     ab, b = _validated(ab, check_finite), _validated(b, check_finite)
     if ab.ndim > 2 or b.ndim > 2:
-        return _batch(lambda a, x: _banded(a, x, bands, lower, False), (ab, 2), (b, min(b.ndim, 2)))
+        return _batch(lambda a, x: _banded(a, x, bands, lower, False), (ab, 2), (b, min(b.ndim, 2)),
+                      wrapped="_solve_banded" if bands is not None else "solveh_banded")
     ab = np.atleast_2d(ab)
     rows, n = ab.shape
     if not b.ndim or n != b.shape[0]:
@@ -1087,6 +1193,8 @@ def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
     if bands is None:
         if n == 1 and rows == 2:
             raise ValueError("unexpected array size: new_size=1, got array with arr_size=0\n")
+        if not rows and n:
+            raise ValueError("illegal value in 3th argument of internal pbsv")
         l, u = (rows - 1, 0) if lower else (0, rows - 1)
     else:
         l, u = bands
@@ -1095,6 +1203,10 @@ def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
                              "l+u+1 (%d) does not equal ab.shape[0] (%d)" % (l + u + 1, rows))
         if min(l, u) < 0:
             raise ValueError("negative bandwidth")
+        bands = l, u = (1, 1) if l == u == 1 else (_index(l), _index(u))
+    x = _by_kernel(ab, b, bands, lower, n)
+    if x is not None:
+        return _reuse(b, _back(x, _single_pair(ab, b)), overwrite_b)
     a = np.zeros((n, n), dtype=ab.dtype)
     for j in range(n):
         start, stop = max(j - u, 0), min(j + l + 1, n)
@@ -1113,6 +1225,25 @@ def _banded(ab, b, bands, lower, check_finite, overwrite_b=False):
         raise LinAlgError("singular matrix") from None
 
 
+def _by_kernel(ab, b, bands, lower, n):
+    """the solution of a banded system by its kernel, or None: for small systems, which take a few ms as full matrices
+    (the kernel's first call takes some 150), where the kernel can't be had, and for NaN, infinities and results too large
+    for a double, which it leaves to the full matrix"""
+    if n < 100 or not b.size:
+        return None
+    try:
+        from _packs import eigen_banded as _side
+    except ImportError:
+        return None
+    try:
+        return _side.solve_definite(ab, b, lower) if bands is None else _side.solve(ab, b, *bands)
+    except _side.Unsuitable:
+        return None
+    except LinAlgError as e:
+        k = e.args[0]
+        raise LinAlgError("%dth leading minor not positive definite" % k if type(k) is int else k) from None
+
+
 def solve_banded(l_and_u, ab, b, overwrite_ab=False, overwrite_b=False, check_finite=True):
     """Solve with ab[u + i - j, j] storing a[i, j]."""
     return _banded(ab, b, l_and_u, False, check_finite, overwrite_b)
@@ -1121,6 +1252,42 @@ def solve_banded(l_and_u, ab, b, overwrite_ab=False, overwrite_b=False, check_fi
 def solveh_banded(ab, b, overwrite_ab=False, overwrite_b=False, lower=False, check_finite=True):
     """Solve a positive definite Hermitian system given one band triangle."""
     return _banded(ab, b, None, lower, check_finite, overwrite_b)
+
+
+def cholesky_banded(ab, overwrite_ab=False, lower=False, check_finite=True):
+    """The Cholesky factor of a positive definite Hermitian band matrix, given one band triangle, in the same places."""
+    ab = _validated(ab, check_finite)
+    if ab.ndim > 2:
+        return _batch(lambda a: cholesky_banded(a, lower=lower, check_finite=False), (ab, 2), wrapped="cholesky_banded")
+    a = ab if ab.ndim == 2 else ab.reshape(-1, 1)
+    if not a.size:
+        return np.empty(ab.shape, _lapack_dtype(ab))
+    from _packs import eigen_banded as _side
+    try:
+        c = _side.cholesky(a, lower)
+    except _side.Unsuitable:
+        raise ValueError("array must not contain infs or NaNs") from None
+    except LinAlgError as e:
+        raise LinAlgError("%d-th leading minor not positive definite" % e.args[0]) from None
+    return _reuse(ab, _back(c, _single(ab)).reshape(ab.shape), overwrite_ab)
+
+
+def cho_solve_banded(cb_and_lower, b, overwrite_b=False, check_finite=True):
+    """Solve a @ x = b given cholesky_banded's factor of a and its `lower`."""
+    cb, lower = cb_and_lower
+    cb, b = _validated(cb, check_finite), _validated(b, check_finite)
+    if cb.ndim > 2 or b.ndim > 2:
+        return _batch(lambda c, x: cho_solve_banded((c, lower), x, check_finite=False), (np.atleast_2d(cb), 2),
+                      (b, min(b.ndim, 2)), wrapped="_cho_solve_banded")
+    cb = np.atleast_2d(cb)
+    if not b.ndim or cb.shape[-1] != b.shape[0]:
+        raise ValueError("shapes of cb and b are not compatible.")
+    if not b.size:
+        return np.empty(b.shape, _lapack_dtype(cb, b))
+    if not len(cb):
+        raise ValueError("illegal value in 3th argument of internal pbtrs")
+    from _packs import eigen_banded as _side
+    return _reuse(b, _back(_side.cho_solve(cb, b, lower), _single_pair(cb, b)), overwrite_b)
 
 
 def _chol(a, upper=False):
@@ -1169,6 +1336,28 @@ def cho_solve(c_and_lower, b, overwrite_b=False, check_finite=True):
     # A supplied factor is trusted, even when singular (potrs).
     y = _tri_solve(l, b.astype(np.result_type(_work(c), b)), True)
     return _reuse(b, _back(_tri_solve(_adj(l), y, False), _single_pair(c, b)), overwrite_b)
+
+
+def ldl(A, lower=True, hermitian=True, overwrite_a=False, check_finite=True):
+    """The factorization a = lu @ d @ lu.conj().T of a symmetric or Hermitian matrix, or, for a complex one with
+    hermitian=False, a = lu @ d @ lu.T, as (lu, d, perm): lu[perm] is unit lower (upper) triangular, d has blocks of 1 x 1
+    and 2 x 2 on its diagonal.  Only the triangle that lower says is read.  LinAlgError where SciPy has inf or nan in the
+    factors: an entry beyond the largest number."""
+    a = _validated(A, check_finite)
+    a = a.reshape((1,) * (2 - a.ndim) + a.shape)
+    if a.ndim > 2:
+        return _batch(lambda m: ldl(m, lower, hermitian, check_finite=False), (a, 2), wrapped="ldl")
+    if a.shape[0] != a.shape[1]:
+        raise ValueError('The input array "a" should be square.')
+    if a.size == 0:
+        return np.empty_like(a), np.empty_like(a), np.array([], dtype=int)
+    if lower is not None and lower not in (0, 1):
+        raise ValueError("lower must be True or False, not %r" % (lower,))
+    if a.dtype.kind == "c" and hermitian and np.diag(a).imag.any():
+        _warnings.warn("scipy.linalg.ldl():\nThe imaginary parts of the diagonalare ignored. Use \"hermitian=False\" for "
+                       "factorization ofcomplex symmetric arrays.", np.exceptions.ComplexWarning, stacklevel=2)
+    from _packs import linear_ldl_bk as _side
+    return _side.ldl(_work(a), bool(lower), bool(hermitian), _single(a))
 
 
 def det(a, overwrite_a=False, check_finite=True):
@@ -1286,6 +1475,21 @@ def _qr_rank(r, rcond):
     return min(r.shape)
 
 
+def _gelsy(a, b, rcond):
+    """(x, rank) for matrices a and b: what `lstsq` does with small ones, and without the kernel's files"""
+    # Rank-revealing QR followed by the minimum-norm solution of the
+    # retained rows. Estimate conditioning on the leading triangular blocks.
+    q, r, p = qr(a, mode="economic", pivoting=True)
+    rank = _qr_rank(r, rcond)
+    target = _adj(q[:, :rank]) @ b
+    if rank == a.shape[1]:
+        # (as in LAPACK: no second factorization, whose rounding errors are as large as x's largest entry)
+        return solve_triangular(r, target)[np.argsort(p)], rank
+    basis, tri = qr(_adj(r[:rank]), mode="economic")
+    y = solve_triangular(tri, target, trans=2)
+    return (basis @ y)[np.argsort(p)], rank
+
+
 def lstsq(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=True, lapack_driver=None):
     """The least-squares solution x of a @ x = b, as (x, residues, rank, s):
     residues the squared 2-norms of b - a @ x's columns for tall systems
@@ -1300,6 +1504,8 @@ def lstsq(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=Tr
             raise AttributeError("'%s' object has no attribute 'shape'" % type(a).__name__)
         raise ValueError("Input array a should be at least 2D, got {a.shape = }")
     dt = _lapack_dtype(a1, b1)
+    if b1.ndim == 0:
+        b1 = b1.reshape(1)
     if a1.ndim > 2 or b1.ndim > 2:
         lead = np.broadcast_shapes(a1.shape[:-2], b1.shape[:-2])
         if not all(lead):
@@ -1324,23 +1530,30 @@ def lstsq(a, b, cond=None, overwrite_a=False, overwrite_b=False, check_finite=Tr
         _, _, rank, s = lstsq(a1, np.zeros(m), cond, lapack_driver="gelss")
         return x, np.empty(0, dtype=dt), rank, s
     if m == 0 or n == 0:
-        dt = np.result_type(_work(a1), _work(b1))
-        res = (abs(b1)**2).sum(axis=0) if m > n else np.empty(0)
+        res = (abs(_work(b1))**2).sum(axis=0).astype(np.float32 if dt in (np.float32, np.complex64) else np.float64) if n == 0 else np.empty(0)
         return np.zeros((n,) + b1.shape[1:], dtype=dt), res, 0, np.empty(0)
+    cond = None if cond is None else float(cond)
     if cond is not None and cond < 0:
         raise ValueError("Expected rcond >= 0.")
     single = _single_pair(a1, b1)
     # (the default cutoff is the machine epsilon of the precision SciPy solves in)
     rcond = cond if cond is not None else np.finfo(np.float32 if single else np.float64).eps
     if lapack_driver == "gelsy":
-        # Rank-revealing QR followed by the minimum-norm solution of the
-        # retained rows. Estimate conditioning on the leading triangular blocks.
-        q, r, p = qr(_work(a1), mode="economic", pivoting=True)
-        rank = _qr_rank(r, rcond)
-        target = _adj(q[:, :rank]) @ _work(b1)
-        basis, tri = qr(_adj(r[:rank]), mode="economic")
-        y = solve_triangular(tri, target, trans=2)
-        x = (basis @ y)[np.argsort(p)]
+        if cond is None and not single:
+            # (that is no more than the rounding errors that a dependent column leaves: a quarter of the constant 2 x 2
+            # matrices would get rank 2, and x of 1e15.  max(m, n) eps is NumPy's cutoff)
+            rcond *= max(m, n)
+        matrix, columns = _work(a1), _work(b1).reshape((m, -1))
+        gelsy = _gelsy
+        if min(m, n) >= 20 or m * n >= 5000 or not (rcond < 1 and np.isfinite(matrix).all() and np.isfinite(columns).all()):
+            # (the same rules in a kernel, where it saves more than it takes to load; without its file the code above)
+            try:
+                import _algos
+                from _packs.leastsq_cod_lstsq import gelsy
+            except ImportError:
+                pass
+        x, rank = gelsy(matrix, columns, rcond)
+        x = np.ascontiguousarray(x).reshape((n,) + b1.shape[1:])
         return _back(x, single), np.empty(0, dtype=dt), np.int64(rank), None
     x, res, rank, s = np.linalg.lstsq(_work(a1), _work(b1), rcond=rcond)
     if lapack_driver == "gelss" and rcond >= 1:
@@ -1367,6 +1580,19 @@ def _lapack_scale(a):
     if size > 1 / small:
         return size * small
     return 1.
+
+
+def _svd_kernel(w, full, driver):
+    """u, s and vh by the packs' kernel, or None: for the sizes from which it saves more than its first call takes to load,
+    about 0.1 s, and where it is there (a page without a connection may not have it)."""
+    k, l = sorted(w.shape)
+    if (k < 35 if w.dtype.kind == "c" else l * k * (l if full else k) < 1e7):
+        return None
+    try:
+        from _packs import linear_svd_dense as _side
+        return _side.decompose(w, _side.FULL if full else _side.THIN, driver == "gesvd" or None)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
 
 
 def _svd_vectors(a, full):
@@ -1436,6 +1662,9 @@ def svd(a, full_matrices=True, compute_uv=True, overwrite_a=False, check_finite=
         return _batch(lambda x: svd(x, full_matrices, compute_uv, check_finite=False,
                                     lapack_driver=lapack_driver), (a, 2))
     w = _work(a)
+    found = _svd_kernel(w, full_matrices, lapack_driver) if compute_uv else None
+    if found is not None:
+        return tuple(_back(x, single) for x in found)
     scale = _lapack_scale(w)
     if not compute_uv and a.dtype.kind != "c" and np.isfinite(w).all():
         return _back(np.linalg.svd(w / scale, compute_uv=False) * scale, single)
@@ -1519,6 +1748,18 @@ def null_space(A, rcond=None, *, overwrite_a=False, check_finite=True, lapack_dr
                       (a, 2), wrapped="null_space")
     u, s, vh = svd(a, check_finite=False, lapack_driver=lapack_driver)
     return _adj(vh[_subspace_rank(s, a.shape, rcond):])
+
+
+def subspace_angles(A, B):
+    """The angles between the column spaces of A and B, in radians, descending."""
+    from _packs import linear_subspace  # (a kernel, fetched when it is needed)
+    return linear_subspace.subspace_angles(A, B)
+
+
+def polar(a, side="right"):
+    """The polar decomposition: u and p with a = u @ p, or a = p @ u for side='left'."""
+    from _packs import linear_subspace
+    return linear_subspace.polar(a, side)
 
 
 def svdvals(a, overwrite_a=False, check_finite=True):
@@ -1850,6 +2091,17 @@ def qr(a, overwrite_a=False, lwork=_NO_VALUE, mode="full", pivoting=False, check
         if pivoting and not a.size:
             return result[:-1] + (np.arange(n, dtype=np.int32),)
         return result
+    if pivoting and mode != "raw" and (m * n * k >= 8000000 or m * n >= 40000):
+        # (the factors from a kernel, where it saves more than it takes to load, though of columns whose norms are equal it can
+        # take another one first than LAPACK; without its file the code below)
+        try:
+            from _packs import leastsq_cod_lstsq as _side
+            f = _side.scipy_qr(_work(a), mode)
+        except ImportError:
+            f = None
+        if f is not None:
+            dt = _qr_dtype(a)
+            return tuple(np.ascontiguousarray(x.astype(dt)) for x in f[:2] if x is not None) + (f[2],)
     import _nplinalg
     h, taus, p, q = _nplinalg.scipy_qr(a.astype(_qr_dtype(a)), False, mode, pivoting)
     r = np.triu(h[:k] if mode in ("economic", "raw") else h)
@@ -2541,6 +2793,10 @@ def hessenberg(a, calc_q=False, overwrite_a=False, check_finite=True):
     if n <= 2:
         return (a, np.eye(n)) if calc_q else a
     h = _work(a)
+    got = _kernel("hessenberg", n, 48, h, bool(calc_q))
+    if got:
+        got = tuple(_back(x, _single(a)) for x in got)
+        return got if calc_q else got[0]
     q = np.eye(n, dtype=h.dtype) if calc_q else None
     for i in range(1, n):
         beta, tau, v = _reflector(h[i:, i-1])
@@ -2599,16 +2855,60 @@ def _order_schur(t, z, sort):
             return abs(w) > 1
         raise ValueError("'sort' parameter must either be 'None', or a callable, or one of ('lhp','rhp','iuc','ouc')")
 
+    # What moves: whole blocks, a pair if one of its eigenvalues is selected.
+    def chosen(t):
+        i, out = 0, []
+        while i < len(t):
+            k = 2 if real and i+1 < len(t) and t[i+1, i] != 0 else 1
+            w = complex(t[i, i])
+            if k == 2:
+                w += 1j * _math.sqrt(abs(t[i, i+1])) * _math.sqrt(abs(t[i+1, i]))
+            out += [bool(selected(w) or (k == 2 and selected(w.conjugate())))] * k
+            i += k
+        return out
+
+    keys = chosen(t)
+    count = sum(keys)
+    if all(keys[:count]):
+        return t, z, count
+    # A few exchanges of single eigenvalues take less than loading the kernel, and give the same (the Python loop needs
+    # some 0.4 ms for each).  Pairs always go to it: it tests each exchange, and has LAPACK's signs.
+    behind = np.cumsum(np.logical_not(keys))
+    if (behind[np.array(keys)].sum() < 200
+            and not (real and np.diag(t, -1).any()) and 1e-290 < abs(t).max() < 1e290):
+        _exchange(t, z, keys)
+    else:
+        try:
+            from _packs import linear_schur_reorder as _side
+            t, z, _, _ = _side.reorder(t, z, keys)
+        except (ImportError, MemoryError, RuntimeError):
+            # (without the kernels' files, or the room for them)
+            t0, z0 = t.copy(), z.copy()
+            _exchange(t, z, keys)
+            if real:
+                _standardize(t, z)
+            w = _adj(z0) @ z
+            if not norm(t0 @ w - w @ t) <= 100 * len(t) * 2.**-53 * norm(t0):
+                raise LinAlgError("Eigenvalues could not be separated for reordering.") from None
+        except _side.Failed as e:
+            raise LinAlgError("Eigenvalues could not be separated for reordering." if e.error == _side.REFUSED else
+                              "schur: %s" % e) from None
+    # (rounding may have moved an eigenvalue across the border)
+    keys = chosen(t)
+    if not all(keys[:count]) or any(keys[count:]):
+        raise LinAlgError("Leading eigenvalues do not satisfy sort condition.")
+    return t, z, count
+
+
+def _exchange(t, z, keys):
     # Exchange adjacent blocks A, B by orthogonalizing the invariant
     # subspace [X; I] of B, A X - X B = -C. Each block has order 1 or 2.
-    i = count = 0
+    real = t.dtype.kind != "c"
+    i = 0
     skipped = []
     while i < len(t):
         k = 2 if real and i+1 < len(t) and t[i+1, i] != 0 else 1
-        w = complex(t[i, i])
-        if k == 2:
-            w += 1j * _math.sqrt(abs(t[i, i+1])) * _math.sqrt(abs(t[i+1, i]))
-        if selected(w) or (k == 2 and selected(w.conjugate())):
+        if keys[i]:
             j = i
             for m in reversed(skipped):
                 a, b, c = t[j-m:j, j-m:j], t[j:j+k, j:j+k], t[j-m:j, j:j+k]
@@ -2626,13 +2926,9 @@ def _order_schur(t, z, sort):
                 _similarity(t, z, j-m, q)
                 j -= m
                 t[j+k:j+k+m, j:j+k] = 0
-            count += k
         else:
             skipped.append(k)
         i += k
-    if real:
-        _standardize(t, z)
-    return count
 
 
 def schur(a, output="real", lwork=None, overwrite_a=False, sort=None, check_finite=True):
@@ -2660,16 +2956,25 @@ def schur(a, output="real", lwork=None, overwrite_a=False, sort=None, check_fini
         _numpy._admit_work(128 * a.size, "schur")
         if not np.isfinite(a).all():
             raise LinAlgError("Schur form not found. Possibly ill-conditioned.")
-        t, z = _ceigvals1(a.astype(complex).tolist(), len(a), True, schur=True)
+        t, z = (_kernel("schur", len(a), 10, a.astype(complex))
+                or _ceigvals1(a.astype(complex).tolist(), len(a), True, schur=True))
     else:
         import _nplinalg
         w = _work(a)
-        scale = _lapack_scale(w)
-        t, z = _nplinalg.real_schur(w / scale)
-        _standardize(t, z)
-        t *= scale
-    count = _order_schur(t, z, sort) if sort is not None else None
-    pair = _reuse(a, _back(t, _single(a)), overwrite_a), _back(z, _single(a))
+        got = _kernel("schur", len(a), 160, w)
+        if got:
+            t, z = got
+        else:
+            scale = _lapack_scale(w)
+            t, z = _nplinalg.real_schur(w / scale)
+            _standardize(t, z)
+            t *= scale
+    count = None
+    if sort is not None:
+        t, z, count = _order_schur(t, z, sort)
+    # (in Fortran order, as LAPACK's are)
+    t, z = (np.asfortranarray(_back(x, _single(a))) for x in (t, z))
+    pair = _reuse(a, t, overwrite_a), z
     return pair if count is None else pair + (count,)
 
 
@@ -2695,6 +3000,42 @@ def rsf2csf(T, Z, check_finite=True):
         _similarity(t, z, i, np.array([[c, -s.conjugate()], [s, c.conjugate()]]))
         t[j, i] = 0
     return _back(t, single), _back(z, single)
+
+
+def matrix_balance(A, permute=True, scale=True, separate=False, overwrite_a=False):
+    """A diagonal similarity that evens out the norms of A's rows and columns, after a permutation that isolates eigenvalues."""
+    A = np.atleast_2d(_validated(A))
+    _square_or_raise(A, "The data matrix for balancing should be square.")
+    from _packs.eigen_eig_dense import matrix_balance as balance
+
+    def one(a):
+        return balance(a, bool(permute), bool(scale), separate, _single(a))
+    if A.ndim == 2:
+        return one(A)
+    # (a stack's factors and orders are in one array, as in SciPy)
+    return _batch(lambda a: (lambda b, t: (b, np.stack(t) if separate else t))(*one(a)), (A, 2), wrapped="matrix_balance")
+
+
+def eigh_tridiagonal(d, e, eigvals_only=False, select="a", select_range=None, check_finite=True, tol=0.0,
+                     lapack_driver="auto"):
+    """Eigenvalues, ascending, and optionally vectors of the real symmetric tridiagonal matrix with diagonal d and off-diagonal e."""
+    return _tridiagonal("eigh_tridiagonal", d, e, eigvals_only, select, select_range, check_finite, tol, lapack_driver)
+
+
+def _tridiagonal(name, d, e, eigvals_only, select, select_range, check_finite, tol, lapack_driver):
+    d, e = _validated(d, check_finite), _validated(e, check_finite)
+    from _packs.eigen_eig_dense import eigh_tridiagonal as solve
+
+    def one(d, e):
+        return solve(d, e, eigvals_only, select, select_range, tol, lapack_driver, _single(d) and _single(e))
+    if d.ndim < 2 and e.ndim < 2:
+        return one(d, e)
+    return _batch(one, (d, 1), (e, 1), wrapped=name)
+
+
+def eigvalsh_tridiagonal(d, e, select="a", select_range=None, check_finite=True, tol=0.0, lapack_driver="auto"):
+    """Eigenvalues, ascending, of the real symmetric tridiagonal matrix with diagonal d and off-diagonal e."""
+    return _tridiagonal("eigvalsh_tridiagonal", d, e, True, select, select_range, check_finite, tol, lapack_driver)
 
 
 # ---------------------------------------------------------------- generalized Schur form
@@ -3143,7 +3484,55 @@ def companion(a):
     return m
 
 
+def solve_sylvester(a, b, q):
+    """The solution X of the Sylvester equation a X + X b = q.
+
+    LinAlgError if the equation is singular to working precision (a and -b
+    share an eigenvalue), where SciPy returns numbers; LinAlgWarning if it is
+    so nearly singular that the result may not be accurate."""
+    from _packs import mateq_mateq
+    return mateq_mateq.solve_sylvester(a, b, q)
+
+
+def solve_continuous_lyapunov(a, q):
+    """The solution X of the continuous Lyapunov equation a X + X a^H = q
+    (exactly Hermitian if q is). Errors as in solve_sylvester."""
+    from _packs import mateq_mateq
+    return mateq_mateq.solve_continuous_lyapunov(a, q)
+
+
+solve_lyapunov = solve_continuous_lyapunov
+
+
+def solve_discrete_lyapunov(a, q, method=None):
+    """The solution X of the discrete Lyapunov equation a X a^H - X + q = 0
+    (exactly Hermitian if q is). method, "direct" or "bilinear", is checked,
+    but changes nothing: one method does both. Errors as in solve_sylvester."""
+    from _packs import mateq_mateq
+    return mateq_mateq.solve_discrete_lyapunov(a, q, method)
+
+
+def solve_continuous_are(a, b, q, r, e=None, s=None, balanced=True):
+    """The stabilizing solution X of the continuous-time algebraic Riccati
+    equation a^H X e + e^H X a - (e^H X b + s) r^-1 (b^H X e + s^H) + q = 0.
+
+    An X is returned only if it was found to stabilize and its error to be
+    small. LinAlgError otherwise: there is no stabilizing solution, or none
+    was found that is known to three digits (as for a strongly unstable a with
+    few inputs, or X = 0 with q or s not 0)."""
+    from _packs import mateq_mateq
+    return mateq_mateq.solve_are(False, a, b, q, r, e, s, balanced)
+
+
+def solve_discrete_are(a, b, q, r, e=None, s=None, balanced=True):
+    """The stabilizing solution X of the discrete-time algebraic Riccati
+    equation a^H X a - e^H X e - (a^H X b + s) (r + b^H X b)^-1 (b^H X a + s^H)
+    + q = 0; r may be singular. Errors as in solve_continuous_are."""
+    from _packs import mateq_mateq
+    return mateq_mateq.solve_are(True, a, b, q, r, e, s, balanced)
+
+
 try:
-    __import__("_not_yet").install(__name__)
+    __import__("_not_yet").install(__name__, "interpolative")
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass

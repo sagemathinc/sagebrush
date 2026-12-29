@@ -1,0 +1,22 @@
+{
+ "engine/algo-linear-ldl-bk/tests/fixed.rs :: factors :: close(f.factor_max(), l.data().iter().map(|x| x.re().hypot(x.im())).fold(0.0, f64::max), T); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/fixed.rs :: ill_conditioned_limit :: fn ill_conditioned_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/fixed.rs :: pivot_tests_at_their_limits :: fn pivot_tests_at_their_limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/fixed.rs :: small_types :: (LdlError::TooLarge, \"the matrix is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

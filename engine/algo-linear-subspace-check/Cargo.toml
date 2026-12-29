@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-linear-subspace-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "subspace_check"
+
+[features]
+# (src/dd.rs asks for it: f64::sqrt)
+default = ["std"]
+std = []
+
+[lints]
+workspace = true

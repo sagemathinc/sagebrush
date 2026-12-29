@@ -216,7 +216,8 @@ pass, and CI runs them.
 - `.npz` archives and the pickle format (`np.save`/`np.load` handle `.npy`
   files of numbers and booleans, and `np.load` reads string arrays;
   `savetxt`, `loadtxt` and `genfromtxt` exist);
-- complex `linalg` (other than `eigvals` and `lstsq`);
+- complex `linalg` (other than `eig`, `eigvals`, `eigh`, `eigvalsh`,
+  `svd`, `svdvals`, `pinv`, `cond`, `matrix_rank` and `lstsq`);
 - int64 and uint64 are exact only up to 2^53, since they are stored as
   doubles;
 - float16 (half) and longdouble: using them raises NotImplementedError, as

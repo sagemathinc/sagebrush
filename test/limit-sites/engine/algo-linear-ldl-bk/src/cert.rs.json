@@ -1,0 +1,17 @@
+{
+ "engine/algo-linear-ldl-bk/src/cert.rs :: error :: let e = row_max(&r, n, cx)? + 1.02 * (gamma(depth::<T>(n)) * (norm + g) + gamma(16) * g) + tiny(n) * (1.0 + top(&lt)) * (1.0 + lmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/src/cert.rs :: error :: let lmax = row_max(l, n, cx)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/src/cert.rs :: row_max :: fn row_max<T: Scalar>(x: &[T], n: usize, cx: &Ctx) -> Result<f64, LdlError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

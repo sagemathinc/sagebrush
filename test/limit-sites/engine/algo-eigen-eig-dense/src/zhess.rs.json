@@ -1,0 +1,12 @@
+{
+ "engine/algo-eigen-eig-dense/src/zhess.rs ::  :: use crate::zutil::{larfg, max_abs, range_scale, zgemm, Op, ONE, ZERO}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/zhess.rs :: zhessenberg :: let f = range_scale(max_abs(&h)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

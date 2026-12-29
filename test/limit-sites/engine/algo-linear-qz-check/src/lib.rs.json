@@ -1,0 +1,22 @@
+{
+ "engine/algo-linear-qz-check/src/lib.rs :: smallest :: let p = (k..n).max_by(|&i, &j| size(m[i][k]).total_cmp(&size(m[j][k]))).unwrap_or(k); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz-check/src/lib.rs :: vectors :: if !((if max { big } else { len }) - 1.0).abs().le(&1e-12) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz-check/src/lib.rs :: vectors :: pub fn vectors(a: &Mat, b: &Mat, alpha: &[Z], beta: &[f64], v: &Mat, left: bool, max: bool, tol: f64) -> Result<f64, String> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz-check/src/lib.rs :: verdict :: let best = [0.31, 0.93, 1.44, 2.05, 2.71, 0.04, 0.02, 1.53, 1.61, 3.1, 3.13].into_iter().map(|x| smallest(a, b, x)).fold(0.0f64, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

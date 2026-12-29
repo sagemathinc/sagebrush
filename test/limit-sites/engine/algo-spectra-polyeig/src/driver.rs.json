@@ -1,0 +1,12 @@
+{
+ "engine/algo-spectra-polyeig/src/driver.rs :: polyeig :: if degree.checked_mul(n).and_then(|k| k.checked_mul(k)?.checked_mul(32)).is_none_or(|k| k > isize::MAX as usize) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/src/driver.rs :: scaled :: let top = self.log.iter().enumerate().map(|(i, l)| l + i as f64 * g as f64).fold(f64::NEG_INFINITY, f64::max).round() as i32; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

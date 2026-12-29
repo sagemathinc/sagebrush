@@ -1,0 +1,32 @@
+{
+ "engine/algo-eigen-eig-dense/tests/extreme.rs :: complex_division_and_sqrt_over_the_range :: 1.2e308, 1.7e308, f64::MAX, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/extreme.rs :: complex_division_and_sqrt_over_the_range :: for &x in &[1e-308, 2.2250738585072014e-308, 1.7e308, f64::MAX / 2.0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/extreme.rs :: complex_division_and_sqrt_over_the_range :: let (lo, hi) = ((f64::MIN_POSITIVE).ln() + 1.0, f64::MAX.ln() - 1.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/extreme.rs :: match_eigs :: assert!(best.1 != usize::MAX, \"{name}: no eigenvalue left for {i}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/extreme.rs :: match_eigs :: let mut best = (f64::INFINITY, usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/tests/extreme.rs :: near_overflow_is_ok_or_an_error :: for &m in &[f64::MAX / 4.0, f64::MAX / 2.0, f64::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

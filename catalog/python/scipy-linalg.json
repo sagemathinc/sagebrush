@@ -4,7 +4,7 @@
     "kind": "function",
     "signature": "(a, b=None, overwrite_a=False, overwrite_b=False, check_finite=True, homogeneous_eigvals=False)",
     "summary": "The eigenvalues of a square matrix, always as complex numbers.",
-    "doc": "Unlike `numpy.linalg.eigvals`, the result is complex even when every eigenvalue is real. A stack of matrices gives one row of eigenvalues per matrix. An Inf or NaN raises ValueError unless `check_finite=False`.",
+    "doc": "Unlike `numpy.linalg.eigvals`, the result is complex even when every eigenvalue is real. A stack of matrices gives one row of eigenvalues per matrix. An Inf or NaN raises ValueError unless `check_finite=False`. With `b` they are the $\\lambda$ of $a x = \\lambda b x$: infinite ones for a singular `b`, or with `homogeneous_eigvals=True` pairs (alpha, beta) with $\\lambda = \\alpha / \\beta$.",
     "examples": [
       {
         "code": "from scipy import linalg\nlinalg.eigvals([[2, 0], [0, 3]])",
@@ -13,10 +13,16 @@
       {
         "code": "from scipy import linalg\nlinalg.eigvals([[0, 1], [-1, 0]])",
         "expected": "array([0.+1.j, 0.-1.j])\n"
+      },
+      {
+        "code": "from scipy import linalg\n# b is singular: one eigenvalue is infinite\nw = linalg.eigvals([[1, 2], [3, 4]], [[1, 2], [2, 4]])\nsorted(np.round(w.real, 12).tolist())",
+        "expected": "[1.0, inf]\n"
       }
     ],
     "differs": [
-      "General pencils use a solve with b. A singular b or homogeneous generalized eigenvalues are supported only for selected diagonal and two-by-two problems. Order and vector phases can differ from LAPACK.",
+      "The order of a pencil's eigenvalues, the scale of a homogeneous pair (alpha, beta) and the phases of vectors can differ from LAPACK's.",
+      "A pencil that can't be told from a singular one, for which every number is an eigenvalue, gives a LinAlgWarning: SciPy returns its arbitrary eigenvalues without a word.",
+      "An Inf or NaN in a pencil raises LinAlgError with `check_finite=False`.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
       "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
@@ -35,7 +41,7 @@
     "kind": "function",
     "signature": "(a, b=None, left=False, right=True, overwrite_a=False, overwrite_b=False, check_finite=True, homogeneous_eigvals=False)",
     "summary": "The eigenvalues (always complex) and right eigenvectors of a square matrix, as (w, vr).",
-    "doc": "`a @ vr[:, i] == w[i] * vr[:, i]`. The eigenvectors are real when every eigenvalue is real, complex otherwise; each has unit 2-norm. Use `left=True` for left eigenvectors, `right=False` to omit right eigenvectors.",
+    "doc": "`a @ vr[:, i] == w[i] * vr[:, i]`. The eigenvectors are real when every eigenvalue is real, complex otherwise; each has unit 2-norm. Use `left=True` for left eigenvectors, `right=False` to omit right eigenvectors. With `b` it is the problem `a @ x = w * b @ x`; a singular `b` has infinite eigenvalues.",
     "examples": [
       {
         "code": "from scipy import linalg\nw, v = linalg.eig([[2, 0], [0, 3]])\nw",
@@ -47,7 +53,9 @@
       }
     ],
     "differs": [
-      "General pencils use a solve with b. A singular b or homogeneous generalized eigenvalues are supported only for selected diagonal and two-by-two problems. Order and vector phases can differ from LAPACK.",
+      "The order of a pencil's eigenvalues, the scale of a homogeneous pair (alpha, beta) and the phases of vectors can differ from LAPACK's.",
+      "A pencil that can't be told from a singular one, for which every number is an eigenvalue, gives a LinAlgWarning: SciPy returns its arbitrary eigenvalues without a word.",
+      "An Inf or NaN in a pencil raises LinAlgError with `check_finite=False`.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
       "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
     ],
@@ -247,7 +255,8 @@
       }
     ],
     "differs": [
-      "gelsy estimates the rank from pivoted QR blocks. gelss and gelsd use the same SVD solver.",
+      "gelss and gelsd use the same SVD solver. gelsy estimates the rank by LAPACK's method, but with cond=None in double precision its cutoff is max(m, n)*eps, where SciPy's is eps: at eps rounding alone often gives a singular matrix too high a rank, and x entries of 1e15.",
+      "With check_finite=False and gelsy, a value of b that isn't finite makes its column of x NaN, and one of a makes all of x NaN.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
       "A float32 system (a and b both single precision) is computed in float64 and returned as float32; with a float64 or int64 b the result is float64, as SciPy's."
     ],
@@ -273,7 +282,7 @@
       }
     ],
     "differs": [
-      "gesdd and gesvd share a bidiagonal QR solver.",
+      "gesdd is divide and conquer, as in LAPACK, for large matrices (from about 215 x 215, complex ones from 35 x 35); below, and without WebAssembly or a connection, it is gesvd's QR iteration.",
       "Singular vectors can differ from SciPy's in sign.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
       "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
@@ -437,7 +446,8 @@
     "differs": [
       "Q's columns and R's rows can differ from SciPy's in sign.",
       "Matched to SciPy 1.18.1 by behaviour, on Sagebrush's numpy.linalg: from about 3 x 3 on, last bits can differ from SciPy's LAPACK results.",
-      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32.",
+      "With pivoting, of columns whose norms are equal SciPy can take another one first, so that p differs where a has such ties."
     ],
     "status": "partial",
     "see_also": [
@@ -526,12 +536,18 @@
       }
     ],
     "differs": [
-      "Expands the band into a dense matrix."
+      "A single equation with a zero coefficient raises LinAlgError, where SciPy returns inf.",
+      "float32 input is computed in float64 and returned as float32.",
+      "Systems of fewer than 100 equations are solved as full matrices; so are those with NaN, or with solutions too large for a double, where memory allows."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
     "tags": [
       "linear algebra"
+    ],
+    "doc": "`a[i, j]` is stored at `ab[u + i - j, j]`, for `l_and_u = (l, u)`. LU factorization with partial pivoting inside the band, so memory and time grow with the number of rows, not with its square or cube: a tridiagonal system of a million equations takes about 0.1 s. A complex system is solved as a real one of twice the size.",
+    "see_also": [
+      "scipy.linalg.solveh_banded"
     ]
   },
   {
@@ -546,12 +562,18 @@
       }
     ],
     "differs": [
-      "Uses a dense Cholesky factorization."
+      "float32 input is computed in float64 and returned as float32.",
+      "Systems of fewer than 100 equations are solved as full matrices; so are those with NaN, or with solutions too large for a double, where memory allows."
     ],
     "status": "partial",
     "upstream_version": "SciPy 1.18.1",
     "tags": [
       "linear algebra"
+    ],
+    "doc": "`ab` holds one triangle by diagonals: the upper one, `a[i, j]` at `ab[u + i - j, j]`, or with `lower=True` the lower one, at `ab[i - j, j]`. Cholesky factorization inside the band.",
+    "see_also": [
+      "scipy.linalg.solve_banded",
+      "scipy.linalg.cholesky_banded"
     ]
   },
   {
@@ -1115,5 +1137,737 @@
     "differs": [],
     "status": "full",
     "upstream_version": "SciPy 1.18.1"
+  },
+  {
+    "name": "scipy.linalg.matrix_balance",
+    "kind": "function",
+    "signature": "(A, permute=True, scale=True, separate=False, overwrite_a=False)",
+    "summary": "Scale and permute a square matrix so that its rows and columns have about the same norm.",
+    "doc": "Returns `B, T` with `B = inv(T) @ A @ T`, or with `separate=1` `B, (scale, perm)`.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.matrix_balance([[1, 100], [0.01, 1]])[0]",
+        "expected": "array([[1.    , 1.5625],\n       [0.64  , 1.    ]])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.matrix_balance([[1, 100], [0.01, 1]], separate=1)[1]",
+        "expected": "(array([16.  ,  0.25]), array([0, 1]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against SciPy 1.18.1's results by tests, not reviewed line by line."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.eig",
+      "scipy.linalg.schur"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.eigh_tridiagonal",
+    "kind": "function",
+    "signature": "(d, e, eigvals_only=False, select='a', select_range=None, check_finite=True, tol=0.0, lapack_driver='auto')",
+    "summary": "Eigenvalues and eigenvectors of a real symmetric tridiagonal matrix, from its diagonal and off-diagonal.",
+    "doc": "`select` is `'a'` (all), `'v'` (values in the half-open interval `(min, max]` of `select_range`) or `'i'` (the indices from min to max).",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.eigh_tridiagonal([2., 2., 2.], [-1., -1.], eigvals_only=True).round(6)",
+        "expected": "array([0.585786, 2.      , 3.414214])\n"
+      },
+      {
+        "code": "from scipy import linalg\nw, v = linalg.eigh_tridiagonal([2., 2., 2.], [-1., -1.], select='i', select_range=(0, 0))\nabs(v[:, 0]).round(6)",
+        "expected": "array([0.5     , 0.707107, 0.5     ])\n"
+      }
+    ],
+    "differs": [
+      "The signs of the eigenvectors can differ from LAPACK's.",
+      "`lapack_driver` is checked but every driver runs the same method, and `tol` is not used: the eigenvalues are always computed to full accuracy.",
+      "With `select` and eigenvectors, all of them are computed and the wanted ones kept, so it takes as long as `select='a'`."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.eigvalsh_tridiagonal",
+      "scipy.linalg.eigh"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.eigvalsh_tridiagonal",
+    "kind": "function",
+    "signature": "(d, e, select='a', select_range=None, check_finite=True, tol=0.0, lapack_driver='auto')",
+    "summary": "Eigenvalues of a real symmetric tridiagonal matrix, from its diagonal and off-diagonal.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.eigvalsh_tridiagonal([2., 2., 2.], [-1., -1.], select='v', select_range=(1, 4)).round(6)",
+        "expected": "array([2.      , 3.414214])\n"
+      }
+    ],
+    "differs": [
+      "`lapack_driver` is checked but every driver runs the same method, and `tol` is not used: the eigenvalues are always computed to full accuracy."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.eigh_tridiagonal",
+      "scipy.linalg.eigvalsh"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.cholesky_banded",
+    "kind": "function",
+    "signature": "(ab, overwrite_ab=False, lower=False, check_finite=True)",
+    "summary": "The Cholesky factor of a positive definite band matrix, given one triangle of it by diagonals.",
+    "doc": "The factor comes in the same places as the triangle given: the upper factor for the upper triangle, the lower one with `lower=True`. Places outside the matrix keep what `ab` has there. `cho_solve_banded` solves systems with it.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.cholesky_banded([[0, 2], [4, 5]])",
+        "expected": "array([[0., 1.],\n       [2., 2.]])\n"
+      }
+    ],
+    "differs": [
+      "float32 input is computed in float64 and returned as float32.",
+      "An object array raises ValueError; SciPy 1.18 still takes it, with a DeprecationWarning.",
+      "With `check_finite=False` a NaN inside the matrix raises ValueError."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.cho_solve_banded",
+      "scipy.linalg.solveh_banded"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.cho_solve_banded",
+    "kind": "function",
+    "signature": "(cb_and_lower, b, overwrite_b=False, check_finite=True)",
+    "summary": "Solve a x = b given the factor of a from cholesky_banded.",
+    "doc": "The first argument is the pair (factor, lower), lower being what `cholesky_banded` was given.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nc = linalg.cholesky_banded([[0, 2], [4, 5]])\nlinalg.cho_solve_banded((c, False), [8, 14])",
+        "expected": "array([0.75, 2.5 ])\n"
+      }
+    ],
+    "differs": [
+      "float32 input is computed in float64 and returned as float32.",
+      "A factor with one dimension is taken as a diagonal; SciPy reads outside it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.cholesky_banded"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lapack.dtrsen",
+    "kind": "function",
+    "signature": "(select, t, q, job='B', wantq=1, lwork=None, liwork=None, overwrite_t=0, overwrite_q=0)",
+    "summary": "Reorder a real Schur form of type float64: the selected eigenvalues first.",
+    "doc": "Returns `ts, qs, wr, wi, m, s, sep, info`: the Schur form `qs @ ts @ qs*` of the same matrix, its eigenvalues, how many are first (`m`), the reciprocal condition number `s` of their mean (`job` 'E' or 'B') and an estimate `sep` of their separation from the others ('V' or 'B'). Of a complex pair both move if one is selected. `lwork` and `liwork` must be at least what `dtrsen_lwork` says for 'E', 'V' and 'B', else `info` is negative and nothing is done.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lapack\nr = lapack.dtrsen([0, 1], [[1., 2.], [0., 3.]], np.eye(2), 'N')\nr[-4], r[-1]",
+        "expected": "(1, 0)\n"
+      }
+    ],
+    "differs": [
+      "A t that is no square Schur form, or has infs or NaNs, is a ValueError; LAPACK returns numbers without a meaning.",
+      "If a swap is refused (info = 1), t and q come back unchanged, not partly reordered.",
+      "sep is never above the last pivots of the equation it is estimated from; LAPACK's estimate can be far too large where the two groups have a common eigenvalue."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.schur",
+      "scipy.linalg.lapack.dtrsen_lwork"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lapack.dtrsen_lwork",
+    "kind": "function",
+    "signature": "(select, t, job='B')",
+    "summary": "The work space that dtrsen asks for.",
+    "doc": "Returns `work, iwork, info`.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lapack\nlapack.dtrsen_lwork([0, 1], [[1., 2.], [0., 3.]])",
+        "expected": "(2.0, 1, 0)\n"
+      }
+    ],
+    "differs": [
+      "A t that isn't square is a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.lapack.dtrsen"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lapack.strsen",
+    "kind": "function",
+    "signature": "(select, t, q, job='B', wantq=1, lwork=None, liwork=None, overwrite_t=0, overwrite_q=0)",
+    "summary": "Reorder a real Schur form of type float32: the selected eigenvalues first.",
+    "doc": "Returns `ts, qs, wr, wi, m, s, sep, info`: the Schur form `qs @ ts @ qs*` of the same matrix, its eigenvalues, how many are first (`m`), the reciprocal condition number `s` of their mean (`job` 'E' or 'B') and an estimate `sep` of their separation from the others ('V' or 'B'). Of a complex pair both move if one is selected. `lwork` and `liwork` must be at least what `strsen_lwork` says for 'E', 'V' and 'B', else `info` is negative and nothing is done.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lapack\nr = lapack.strsen([0, 1], [[1., 2.], [0., 3.]], np.eye(2), 'N')\nr[-4], r[-1]",
+        "expected": "(1, 0)\n"
+      }
+    ],
+    "differs": [
+      "A t that is no square Schur form, or has infs or NaNs, is a ValueError; LAPACK returns numbers without a meaning.",
+      "If a swap is refused (info = 1), t and q come back unchanged, not partly reordered.",
+      "sep is never above the last pivots of the equation it is estimated from; LAPACK's estimate can be far too large where the two groups have a common eigenvalue.",
+      "It computes in double precision and rounds the results."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.schur",
+      "scipy.linalg.lapack.strsen_lwork"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lapack.strsen_lwork",
+    "kind": "function",
+    "signature": "(select, t, job='B')",
+    "summary": "The work space that strsen asks for.",
+    "doc": "Returns `work, iwork, info`.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lapack\nlapack.strsen_lwork([0, 1], [[1., 2.], [0., 3.]])",
+        "expected": "(2.0, 1, 0)\n"
+      }
+    ],
+    "differs": [
+      "A t that isn't square is a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.lapack.strsen"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lapack.ztrsen",
+    "kind": "function",
+    "signature": "(select, t, q, job='B', wantq=1, lwork=None, overwrite_t=0, overwrite_q=0)",
+    "summary": "Reorder a complex Schur form of type complex128: the selected eigenvalues first.",
+    "doc": "Returns `ts, qs, w, m, s, sep, info`: the Schur form `qs @ ts @ qs*` of the same matrix, its eigenvalues, how many are first (`m`), the reciprocal condition number `s` of their mean (`job` 'E' or 'B') and an estimate `sep` of their separation from the others ('V' or 'B'). `lwork` must be at least what `ztrsen_lwork` says for 'E', 'V' and 'B', else `info` is negative and nothing is done.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lapack\nr = lapack.ztrsen([0, 1], [[1., 2.], [0., 3.]], np.eye(2), 'N')\nr[-4], r[-1]",
+        "expected": "(1, 0)\n"
+      }
+    ],
+    "differs": [
+      "A t that is no square Schur form, or has infs or NaNs, is a ValueError; LAPACK returns numbers without a meaning.",
+      "If a swap is refused (info = 1), t and q come back unchanged, not partly reordered.",
+      "sep is never above the last pivots of the equation it is estimated from; LAPACK's estimate can be far too large where the two groups have a common eigenvalue."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.schur",
+      "scipy.linalg.lapack.ztrsen_lwork"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lapack.ztrsen_lwork",
+    "kind": "function",
+    "signature": "(select, t, job='B')",
+    "summary": "The work space that ztrsen asks for.",
+    "doc": "Returns `work, info`.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lapack\nlapack.ztrsen_lwork([0, 1], [[1., 2.], [0., 3.]])",
+        "expected": "((2+0j), 0)\n"
+      }
+    ],
+    "differs": [
+      "A t that isn't square is a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.lapack.ztrsen"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lapack.ctrsen",
+    "kind": "function",
+    "signature": "(select, t, q, job='B', wantq=1, lwork=None, overwrite_t=0, overwrite_q=0)",
+    "summary": "Reorder a complex Schur form of type complex64: the selected eigenvalues first.",
+    "doc": "Returns `ts, qs, w, m, s, sep, info`: the Schur form `qs @ ts @ qs*` of the same matrix, its eigenvalues, how many are first (`m`), the reciprocal condition number `s` of their mean (`job` 'E' or 'B') and an estimate `sep` of their separation from the others ('V' or 'B'). `lwork` must be at least what `ctrsen_lwork` says for 'E', 'V' and 'B', else `info` is negative and nothing is done.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lapack\nr = lapack.ctrsen([0, 1], [[1., 2.], [0., 3.]], np.eye(2), 'N')\nr[-4], r[-1]",
+        "expected": "(1, 0)\n"
+      }
+    ],
+    "differs": [
+      "A t that is no square Schur form, or has infs or NaNs, is a ValueError; LAPACK returns numbers without a meaning.",
+      "If a swap is refused (info = 1), t and q come back unchanged, not partly reordered.",
+      "sep is never above the last pivots of the equation it is estimated from; LAPACK's estimate can be far too large where the two groups have a common eigenvalue.",
+      "It computes in double precision and rounds the results."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.schur",
+      "scipy.linalg.lapack.ctrsen_lwork"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.lapack.ctrsen_lwork",
+    "kind": "function",
+    "signature": "(select, t, job='B')",
+    "summary": "The work space that ctrsen asks for.",
+    "doc": "Returns `work, info`.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import lapack\nlapack.ctrsen_lwork([0, 1], [[1., 2.], [0., 3.]])",
+        "expected": "((2+0j), 0)\n"
+      }
+    ],
+    "differs": [
+      "A t that isn't square is a ValueError."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.lapack.ctrsen"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.ldl",
+    "kind": "function",
+    "signature": "(A, lower=True, hermitian=True, overwrite_a=False, check_finite=True)",
+    "summary": "The factorization a = lu @ d @ lu.conj().T of a symmetric or Hermitian matrix, definite or not, as (lu, d, perm).",
+    "doc": "`d` is block diagonal with blocks of 1 x 1 and 2 x 2, and `lu[perm]` is unit lower triangular (`lower=False`: unit upper triangular). Only the triangle that `lower` names is read. A complex matrix is taken to be Hermitian; with `hermitian=False` it is symmetric, and `a = lu @ d @ lu.T`. The pivots are chosen by the Bunch-Kaufman rule. A stack of matrices gives stacks.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlu, d, perm = linalg.ldl([[2, -1, 3], [0, 2, 0], [0, 0, 1]], lower=False)\nd, perm",
+        "expected": "(array([[-5. ,  0. ,  0. ],\n       [ 0. ,  1.5,  0. ],\n       [ 0. ,  0. ,  2. ]]), array([2, 1, 0]))\n"
+      },
+      {
+        "code": "from scipy import linalg\nlu, d, perm = linalg.ldl([[0, 1], [1, 0]])\n(lu @ d @ lu.T).tolist(), d.tolist()",
+        "expected": "([[0.0, 1.0], [1.0, 0.0]], [[0.0, 1.0], [1.0, 0.0]])\n"
+      },
+      {
+        "code": "from scipy import linalg\nlinalg.ldl([[1, 2]])",
+        "expected": "ValueError: The input array \"a\" should be square.\n"
+      }
+    ],
+    "differs": [
+      "LinAlgError where SciPy has inf or nan in the factors: an entry is beyond the largest number.",
+      "With `check_finite=False`, a NaN or an infinity in the triangle that is read is a ValueError; in the other one it is ignored, as in SciPy.",
+      "Where candidates for a pivot are equal but for rounding (matrices of very low rank, small integers), the permutation can differ from SciPy's, and last bits elsewhere.",
+      "float32 input, and integers of 8 or 16 bits, are computed in float64 and returned as float32."
+    ],
+    "status": "partial",
+    "see_also": [
+      "scipy.linalg.solve",
+      "scipy.linalg.cho_factor",
+      "scipy.linalg.lu"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.subspace_angles",
+    "kind": "function",
+    "signature": "(A, B)",
+    "summary": "The angles between the column spaces of two matrices, in radians, descending.",
+    "doc": "As many as the smaller of the two spaces has dimensions; a dimension counts if its singular value is over max(M, N) times eps times the largest. The first angle is MATLAB's `subspace`. Arrays of more than two dimensions are batches.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.subspace_angles([[1.], [0.]], [[1.], [1.]]).round(12).tolist()",
+        "expected": "[0.785398163397]\n"
+      }
+    ],
+    "differs": [
+      "A small angle beside one over pi/4 keeps its digits, where SciPy 1.18.1 can lose half of them.",
+      "Columns with norms over the largest double span their space, where SciPy finds none."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.orth"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.polar",
+    "kind": "function",
+    "signature": "(a, side='right')",
+    "summary": "The polar decomposition a = u p, or a = p u for side='left'.",
+    "doc": "u has orthonormal columns or rows, whichever are fewer, and p is Hermitian and positive semidefinite. Arrays of more than two dimensions are batches.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nu, p = linalg.polar([[0., -2.], [3., 0.]])\n(u.round(12) + 0.).tolist(), (p.round(12) + 0.).tolist()",
+        "expected": "([[0.0, -1.0], [1.0, 0.0]], [[3.0, 0.0], [0.0, 2.0]])\n"
+      }
+    ],
+    "differs": [
+      "For a singular a, u is one of many, and can be another than SciPy's.",
+      "p is exactly Hermitian, and infinite, not NaN, where an entry is over the largest double."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.svd"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.solve_sylvester",
+    "kind": "function",
+    "signature": "(a, b, q)",
+    "summary": "Solve the Sylvester equation a x + x b = q.",
+    "doc": "By Schur forms (Bartels and Stewart), then refined with residuals in twice the precision. There is one solution exactly when no eigenvalue of `a` is the negative of one of `b`.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.solve_sylvester([[1.0, 0.0], [0.0, 2.0]], [[1.0]], [[2.0], [6.0]])",
+        "expected": "array([[1.],\n       [2.]])\n"
+      }
+    ],
+    "differs": [
+      "An equation that is singular to working precision raises `LinAlgError`; SciPy returns numbers of 1e15 and more. `LinAlgWarning` is given when the reciprocal condition number is below 1e-12.",
+      "A complex `a` with a real `b` that has complex eigenvalues is solved; SciPy 1.18.1 returns a wrong matrix."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.solve_continuous_lyapunov"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra",
+      "control"
+    ]
+  },
+  {
+    "name": "scipy.linalg.solve_continuous_lyapunov",
+    "kind": "function",
+    "signature": "(a, q)",
+    "summary": "Solve the continuous Lyapunov equation a x + x a^H = q.",
+    "doc": "Computed as `solve_sylvester` is. A Hermitian `q` gives an exactly Hermitian `x`. `solve_lyapunov` is the same function.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.solve_continuous_lyapunov([[1.0, 0.0], [0.0, 3.0]], [[2.0, 4.0], [4.0, 6.0]])",
+        "expected": "array([[1., 1.],\n       [1., 1.]])\n"
+      }
+    ],
+    "differs": [
+      "An equation that is singular to working precision raises `LinAlgError`; SciPy returns numbers of 1e15 and more. `LinAlgWarning` is given when the reciprocal condition number is below 1e-12."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.solve_discrete_lyapunov",
+      "scipy.linalg.solve_sylvester"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra",
+      "control"
+    ]
+  },
+  {
+    "name": "scipy.linalg.solve_lyapunov",
+    "kind": "function",
+    "signature": "(a, q)",
+    "summary": "Another name of `solve_continuous_lyapunov`: solve a x + x a^H = q.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.solve_lyapunov([[2.0]], [[8.0]])",
+        "expected": "array([[2.]])\n"
+      }
+    ],
+    "differs": [
+      "An equation that is singular to working precision raises `LinAlgError`; SciPy returns numbers of 1e15 and more. `LinAlgWarning` is given when the reciprocal condition number is below 1e-12."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.solve_continuous_lyapunov"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra",
+      "control"
+    ]
+  },
+  {
+    "name": "scipy.linalg.solve_discrete_lyapunov",
+    "kind": "function",
+    "signature": "(a, q, method=None)",
+    "summary": "Solve the discrete Lyapunov equation a x a^H - x + q = 0.",
+    "doc": "There is one solution exactly when no product of an eigenvalue of `a` and the conjugate of another is 1.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.solve_discrete_lyapunov([[0.5, 0.0], [0.0, 0.0]], [[3.0, 1.0], [1.0, 2.0]])",
+        "expected": "array([[4., 1.],\n       [1., 2.]])\n"
+      }
+    ],
+    "differs": [
+      "`method` is checked and changes nothing: both names use one method, on Schur forms, in O(n^3) time and O(n^2) memory.",
+      "An equation that is singular to working precision raises `LinAlgError`; SciPy returns numbers of 1e15 and more. `LinAlgWarning` is given when the reciprocal condition number is below 1e-12."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.solve_continuous_lyapunov"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra",
+      "control"
+    ]
+  },
+  {
+    "name": "scipy.linalg.solve_continuous_are",
+    "kind": "function",
+    "signature": "(a, b, q, r, e=None, s=None, balanced=True)",
+    "summary": "The stabilizing solution of the continuous-time algebraic Riccati equation.",
+    "doc": "Solves a^H x e + e^H x a - (e^H x b + s) r^-1 (b^H x e + s^H) + q = 0 for the Hermitian x that makes the closed loop stable. The answer is refined and its error bounded before it is returned.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.solve_continuous_are(0.0, 1.0, 4.0, 1.0)",
+        "expected": "array([[2.]])\n"
+      }
+    ],
+    "differs": [
+      "An equation whose stabilizing solution doesn't exist or can't be known to three digits raises `LinAlgError`; SciPy sometimes returns numbers that solve nothing. That includes the solution 0 where `q` or `s` isn't 0.",
+      "A badly scaled but invertible `r` is accepted, and integers of 8 bits are computed as numbers, not modulo 256."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.solve_discrete_are"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra",
+      "control"
+    ]
+  },
+  {
+    "name": "scipy.linalg.solve_discrete_are",
+    "kind": "function",
+    "signature": "(a, b, q, r, e=None, s=None, balanced=True)",
+    "summary": "The stabilizing solution of the discrete-time algebraic Riccati equation.",
+    "doc": "Solves a^H x a - e^H x e - (a^H x b + s) (r + b^H x b)^-1 (b^H x a + s^H) + q = 0 for the Hermitian x that makes the closed loop stable. The answer is refined and its error bounded before it is returned.",
+    "examples": [
+      {
+        "code": "from scipy import linalg\nlinalg.solve_discrete_are(0.0, 1.0, 3.0, 1.0)",
+        "expected": "array([[3.]])\n"
+      }
+    ],
+    "differs": [
+      "An equation whose stabilizing solution doesn't exist or can't be known to three digits raises `LinAlgError`; SciPy sometimes returns numbers that solve nothing. That includes the solution 0 where `q` or `s` isn't 0.",
+      "A badly scaled but invertible `r` is accepted, and integers of 8 bits are computed as numbers, not modulo 256."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.solve_continuous_are"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra",
+      "control"
+    ]
+  },
+  {
+    "name": "scipy.linalg.interpolative.interp_decomp",
+    "kind": "function",
+    "signature": "(A, eps_or_k, rand=True, rng=None)",
+    "summary": "Interpolative decomposition: a few columns of A and the coefficients that give the others.",
+    "doc": "For a rank `eps_or_k >= 1` the result is `(idx, proj)`, for a precision `eps_or_k < 1` it is `(k, idx, proj)`. `A[:, idx[k:]]` is about `A[:, idx[:k]] @ proj`. k is the number of diagonal entries of the column-pivoted QR factorization with `|R_ii| > eps |R_11|`, so the precision is relative to the longest column and is no bound on the norm of the error. As in SciPy, the matrix must be a float64 or complex128 array or a LinearOperator; a list raises TypeError and another dtype ValueError.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import interpolative as sli\nA = np.array([[1., 2, 3], [2, 4, 6], [0, 1, 1]])\nk, idx, proj = sli.interp_decomp(A, 1e-10)\nprint(k, idx)\nprint(np.allclose(A[:, idx[:k]] @ proj, A[:, idx[k:]]))",
+        "expected": "2 [2 0 1]\nTrue\n"
+      },
+      {
+        "code": "from scipy.linalg import interpolative as sli\nidx, proj = sli.interp_decomp(np.diag([1., 5, 3]), 2, rand=False)\nidx",
+        "expected": "array([1, 2, 0])\n"
+      }
+    ],
+    "differs": [
+      "Every entry of `proj` is at most 2 (Gu and Eisenstat's strong rank-revealing QR); SciPy's can be large. Where plain column pivoting would exceed that, other columns are chosen.",
+      "`rand` and `rng` are accepted and change nothing: the matrix itself is used, never a random sketch.",
+      "A rank over min(A.shape), a negative precision and a NaN or an infinity in the matrix raise ValueError; for a matrix of zeros a precision gives k = 0 and a rank gives coefficients 0, where SciPy returns NaN.",
+      "A LinearOperator is made into its matrix first, by its products with the unit vectors."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.interpolative.reconstruct_matrix_from_id",
+      "scipy.linalg.interpolative.estimate_rank"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.interpolative.estimate_rank",
+    "kind": "function",
+    "signature": "(A, eps, rng=None)",
+    "summary": "The numerical rank of A to the relative precision eps.",
+    "doc": "The number of diagonal entries of the column-pivoted QR factorization with `|R_ii| > eps |R_11|`, which is the k that `interp_decomp(A, eps)` finds. As in SciPy, the matrix must be a float64 or complex128 array or a LinearOperator; a list raises TypeError and another dtype ValueError.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import interpolative as sli\nsli.estimate_rank(np.diag([1., 1e-3, 1e-9]), 1e-6)",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "The count is exact and not random; SciPy's estimate from a sketch is typically about 8 higher. It is slower than SciPy's for a large matrix of small rank.",
+      "A NaN or an infinity in the matrix raises ValueError; SciPy returns NaN or a wrong count. A negative or NaN `eps` raises ValueError.",
+      "A LinearOperator is made into its matrix first, by its products with the unit vectors."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.interpolative.interp_decomp"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.interpolative.estimate_spectral_norm",
+    "kind": "function",
+    "signature": "(A, its=20, rng=None)",
+    "summary": "The 2-norm of a matrix or LinearOperator, from below, by the randomized power method.",
+    "doc": "`its` steps, each a product with A and one with its adjoint. The result is never over the norm but for rounding.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import interpolative as sli\nround(sli.estimate_spectral_norm(np.diag([3., 1, 2]), rng=1), 6)",
+        "expected": "3.0\n"
+      }
+    ],
+    "differs": [
+      "The random numbers for a given `rng` are not SciPy's.",
+      "The norm of a matrix with entries near 1e300 or 1e-300 is right; SciPy gives NaN or 0."
+    ],
+    "status": "full",
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.interpolative.reconstruct_skel_matrix",
+    "kind": "function",
+    "signature": "(A, k, idx)",
+    "summary": "The chosen columns of an interpolative decomposition, `A[:, idx[:k]]`.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import interpolative as sli\nA = np.array([[1., 2, 3], [2, 4, 6], [0, 1, 1]])\nsli.reconstruct_skel_matrix(A, 2, [2, 1, 0])",
+        "expected": "array([[3., 2.],\n       [6., 4.],\n       [1., 1.]])\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.interpolative.interp_decomp"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.interpolative.reconstruct_interp_matrix",
+    "kind": "function",
+    "signature": "(idx, proj)",
+    "summary": "The k x n matrix P of an interpolative decomposition, with A about `A[:, idx[:k]] @ P`.",
+    "doc": "`proj` is a float64 or complex128 array.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import interpolative as sli\nsli.reconstruct_interp_matrix([2, 0, 1], np.array([[0.5], [0.25]]))",
+        "expected": "array([[0.  , 0.5 , 1.  ],\n       [1.  , 0.25, 0.  ]])\n"
+      }
+    ],
+    "differs": [
+      "An `idx` that is no permutation of the column numbers raises ValueError; SciPy leaves columns out."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.interpolative.interp_decomp"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
+  },
+  {
+    "name": "scipy.linalg.interpolative.reconstruct_matrix_from_id",
+    "kind": "function",
+    "signature": "(B, idx, proj)",
+    "summary": "The matrix of an interpolative decomposition, from its chosen columns B and the coefficients.",
+    "examples": [
+      {
+        "code": "from scipy.linalg import interpolative as sli\nsli.reconstruct_matrix_from_id(np.array([[2., 0], [0, 4]]), [2, 0, 1], np.array([[0.5], [0.25]]))",
+        "expected": "array([[0., 1., 2.],\n       [4., 1., 0.]])\n"
+      }
+    ],
+    "differs": [
+      "An `idx` that is no permutation of the column numbers raises ValueError; SciPy leaves columns out.",
+      "A real B with a complex `proj` gives a complex matrix; SciPy drops the imaginary part."
+    ],
+    "status": "full",
+    "see_also": [
+      "scipy.linalg.interpolative.interp_decomp"
+    ],
+    "upstream_version": "SciPy 1.18.1",
+    "tags": [
+      "linear algebra"
+    ]
   }
 ]

@@ -1,0 +1,2 @@
+LAPACK 3.12.1's DHGEQZ, ZHGEQZ, DLAG2, DTGEX2 and ZTGEX2, parts of them rewritten in Rust, and the first column and the exceptional
+shifts of DLAHQR: see the section LAPACK (`engine/algo-linear-qz/LICENSE-LAPACK.txt`).

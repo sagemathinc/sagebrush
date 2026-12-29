@@ -1,0 +1,12 @@
+{
+ "engine/algo-mateq-mateq/tests/riccati_eq.rs :: extreme_scaling_of_the_cost :: for v in [1e300, f64::MAX, 5e-324, 1e-300] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/tests/riccati_eq.rs :: input_checks :: assert_eq!(care(&inp(usize::MAX, 1, &i, &b, &i, &[1.0]), &never), Err(Error::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

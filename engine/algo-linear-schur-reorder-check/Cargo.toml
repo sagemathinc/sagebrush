@@ -1,0 +1,15 @@
+[package]
+name = "sagebrush-algos-linear-schur-reorder-check"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "reorder_check"
+
+[features]
+default = ["std"]
+std = []
+
+[lints]
+workspace = true

@@ -1,0 +1,32 @@
+{
+ "engine/algo-leastsq-strong-rrqr-id/tests/arguments.rs :: cancel_is_asked_at_every_interchange :: let (none, all) = (asked(0), asked(usize::MAX)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/arguments.rs :: cancel_is_asked_at_every_interchange :: let asked = |max| { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/arguments.rs :: cancel_is_asked_at_every_interchange :: let x = strong_rrqr(&a, Pick::Rank(30), Options { f: 1.0, max_swaps: Some(max) }, &|| { n.set(n.get() + 1); false }).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/arguments.rs :: one_long_row_is_asked_about :: let (short, long) = (asked(64), if full(true, false) { asked(1 << 22) } else { (usize::MAX, usize::MAX) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/arguments.rs :: shapes :: assert_eq!(Mat::<f64>::new(usize::MAX, 2, vec![]).err(), Some(RqError::Shape)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/arguments.rs :: tolerances_ranks_and_f :: for k in [k + 1, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

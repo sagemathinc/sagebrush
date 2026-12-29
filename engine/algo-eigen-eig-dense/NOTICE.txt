@@ -1,0 +1,4 @@
+LAPACK 3.12.0's dgeev, dgees, dgehrd, dsyevd, their complex counterparts and most of what they call (`SRC/`, modified
+BSD, `LICENSE-LAPACK.txt`), rewritten in Rust; the 2-norms follow `dnrm2` and `dznrm2` of LAPACK 3.7.1 (same licence).
+PROVENANCE.md names the file for each function. See the section LAPACK 3.12. `lib/_packs/eigen_eig_dense.py` adapts the
+checks of matrix_balance and eigh_tridiagonal in SciPy 1.18.1's `scipy/linalg/_basic.py` and `_decomp.py` (BSD 3-Clause).

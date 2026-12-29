@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-linear-ldl-bk"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Symmetric, Hermitian and complex symmetric indefinite factorization P^T A P = L D L^T with Bunch-Kaufman and rook pivoting: inertia, solves, determinant, condition estimate"
+
+[lib]
+name = "ldl_bk"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[dev-dependencies]
+ldl_check = { path = "../algo-linear-ldl-bk-check", package = "sagebrush-algos-linear-ldl-bk-check" }
+
+[lints]
+workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-leastsq-strong-rrqr-id"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Strong rank-revealing QR (Gu and Eisenstat), interpolative and CUR decompositions; real and complex"
+
+[lib]
+name = "strong_rrqr"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[dev-dependencies]
+rrqr_check = { path = "../algo-leastsq-strong-rrqr-id-check", package = "sagebrush-algos-leastsq-strong-rrqr-id-check" }
+
+[lints]
+workspace = true

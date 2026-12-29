@@ -1,0 +1,17 @@
+{
+ "engine/algo-linear-qz/src/front.rs :: a_nan_is_not_lost_in_the_maximum :: fn a_nan_is_not_lost_in_the_maximum() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/src/front.rs :: residual_of_a_vector_by_hand :: let e = vectors_from(&w, EigOpts { left: true, right: true, normalize: Normalize::Max }, ok, &never).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/src/front.rs :: vectors_from :: if opts.normalize == Normalize::Max && n > 0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

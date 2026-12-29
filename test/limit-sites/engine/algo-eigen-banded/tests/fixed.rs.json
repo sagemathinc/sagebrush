@@ -1,0 +1,12 @@
+{
+ "engine/algo-eigen-banded/tests/fixed.rs :: eigenvalues :: assert_eq!(MAX_ELEMENTS, 1 << 31); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-banded/tests/fixed.rs :: products_and_norms :: let n = [Norm::One, Norm::Inf, Norm::Max, Norm::Frobenius].map(|w| a.norm(w).unwrap()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

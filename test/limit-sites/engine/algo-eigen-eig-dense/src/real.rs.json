@@ -1,0 +1,12 @@
+{
+ "engine/algo-eigen-eig-dense/src/real.rs ::  :: use crate::types::{check_square, exponent, finite_out, finite_out_c, scale_max_to_one, BalanceJob, Balanced, Cancel, EigError, EigOpts, C64}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-eigen-eig-dense/src/real.rs :: eig_full :: scale_max_to_one(&mut x[j0 * n..(j0 + cnt) * n]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

@@ -1,0 +1,7 @@
+{
+ "engine/algo-linear-subspace/tests/polar.rs :: rcond_and_the_limit_of_newton :: fn rcond_and_the_limit_of_newton() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

@@ -1,0 +1,22 @@
+{
+ "engine/algo-linear-ldl-bk/tests/solving.rs :: errors :: assert_eq!(Mat::<f64>::new(usize::MAX, 2, vec![]).err(), Some(LdlError::Shape)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/solving.rs :: norm1 :: x.chunks(n).map(|c| c.iter().map(|x| abs(*x)).sum()).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/solving.rs :: run :: let norm = |m: &Mat<T>| m.data().chunks(n).map(|c| c.iter().map(|x| x.re().hypot(x.im())).sum::<f64>()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/solving.rs :: run :: println!(\"{near} nearly singular, rcond at most {worst} times too large\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

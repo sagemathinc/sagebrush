@@ -1,0 +1,17 @@
+{
+ "engine/algo-linear-svd-dense/src/bddc.rs :: near_the_identity :: assert!((usv - a[j * n + i]).abs() <= limit, \"{seed}: {i} {j}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/src/bddc.rs :: near_the_identity :: assert!((uu - one).abs() <= limit && (vv - one).abs() <= limit, \"{seed}: {i} {j} {uu} {vv}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/src/bddc.rs :: near_the_identity :: let limit = 60.0 * (n as f64 + 4.0) * EPS; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

@@ -1530,14 +1530,7 @@ def _qr_solve(A, B, ka=0, near=False):
     0, by lib/_matlab_rank.py: the diagonal entries of R above max(m,n) eps |R(1,1)|. That is Sagebrush's rule; the
     values printed on MathWorks' pages are the evidence.
 
-    near: A's values are single, a[j] = t[j] + e[j] with |e[j]| <= u |a[j]| in each entry, u = eps('single')/2, and the
-    elimination is in double. If the exact column t[k] is the combination sum c[j] t[j] of the columns chosen before,
-    then a[k] - sum c[j] a[j] = e[k] - sum c[j] e[j], so a[k]'s distance from their span, its norm below row j here,
-    is at most u (|a[k]| + sum |c[j]| |a[j]|), in 2-norms of A's own columns (below 2^-126 an entry's rounding is up to
-    2^-150, half the spacing there, whatever its size): neither the number of rows nor the
-    largest column enters. A column within that can't be told from a dependent one: it is left out, its variable 0,
-    and the others go on. Any other column is independent of them, as the ones of a straight-line fit through 10000
-    points are, however long and large their neighbours. Double's own cutoff holds too"""
+    near: A's values are single, and the cutoff is each column's own (lib/_matlab_rank.py says why)"""
     m, n = A.shape
     cplx = A.dtype.kind == "c" or B.dtype.kind == "c"
     dt = np.complex128 if cplx else np.float64
@@ -1546,6 +1539,8 @@ def _qr_solve(A, B, ka=0, near=False):
         # plausible zero)
         return np.full((n, B.shape[1]), _math.nan, dtype=dt)
     import _matlab_rank
+    if not near and (r := _matlab_rank.by_kernel(A, B, dt, ka)) is not None:
+        return r
     R = np.array(A, dtype=dt)
     Y = np.array(B, dtype=dt)
     perm = np.arange(n)
@@ -15450,7 +15445,9 @@ _lazy_family("_matlab_random", ("rand", "randn", "randperm", "rng"))
 _lazy_family("_matlab_str2num", ("str2num",))
 # (lib/_matlab_linalg.py and lib/_matlab_poly.py: the factorizations, and the polynomial, interpolation and counting
 # functions, in the chunk matlab-numeric)
-_lazy_family("_matlab_linalg", ("cross", "pinv", "det", "eig", "svd", "lu", "qr", "chol", "null"))
+_lazy_family("_matlab_linalg", ("cross", "pinv", "det", "eig", "svd", "lu", "qr", "chol", "null",
+                                "schur", "hess", "balance", "condeig", "ordschur", "ordeig", "qz", "ordqz", "polyeig",
+                                "ldl", "lsqminnorm", "icare", "idare"))
 _lazy_family("_matlab_poly", ("nchoosek", "rat", "mode", "polyval", "polyfit", "roots", "conv", "deconv", "magic",
                               "histc", "trapz", "accumarray", "interp1", "factor"))
 _lazy_family("_matlab_arrays", ("anynan", "issorted", "setxor", "typecast", "height", "width", "repelem", "meshgrid",

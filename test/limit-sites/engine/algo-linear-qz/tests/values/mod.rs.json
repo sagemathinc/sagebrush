@@ -1,0 +1,22 @@
+{
+ "engine/algo-linear-qz/tests/values/mod.rs ::  :: pub const C_VL_MAX: [[f64; 2]; 4] = [[0.849926969240827, 0.0], [0.3097312214658828, -0.6902687785341173], [0.8890093677345511, 0.0], [-0.24733492893857845, 0.7526650710614216]]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/values/mod.rs ::  :: pub const C_VR_MAX: [[f64; 2]; 4] = [[1.0, 0.0], [-0.0472208932961743, -0.5939118121893279], [0.8423603780489102, 0.0], [-0.3246148394024975, 0.6753851605975025]]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/values/mod.rs ::  :: pub const R_VL_MAX: [[f64; 2]; 9] = [[1.0, 0.0], [0.031741361761321425, 0.0], [-0.3394765958755652, 0.0], [1.0, 0.0], [-0.45115678442289503, -0.049823824274765775], [-0.15825897726657706, -0.1979034707040895], [1.0, 0.0], [-0.45115678442289503, 0.049823824274765775], [-0.15825897726657706, 0.1979034707040895]]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/values/mod.rs ::  :: pub const R_VR_MAX: [[f64; 2]; 9] = [[-0.9632347316007797, 0.0], [1.0, 0.0], [0.3144555153055462, 0.0], [0.7856556514809993, 0.0], [-0.4933418229010718, 0.5066581770989282], [0.009680987745172431, -0.21644590376133088], [0.7856556514809993, 0.0], [-0.4933418229010718, -0.5066581770989282], [0.009680987745172431, 0.21644590376133088]]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

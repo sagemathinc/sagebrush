@@ -1,0 +1,182 @@
+{
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs ::  :: use crate::scalar::{amax1, axpy, dotc, exponent, ldexp, nrm2, nrm2_asked, scale2, sq, Ctx, Scalar, PIECE}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs ::  :: use crate::types::{size, zeros, Mat, RqError, MAX_ELEMS}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: check_arguments :: _ if m > 0 && n > 0 && m.saturating_add(n) > MAX_ELEMS - 48 => Err(RqError::TooLarge), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: default :: Options { f: 2.0, max_swaps: None } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: diagonal :: pub max_swaps: Option<usize>, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: factor :: let max = opts.max_swaps.unwrap_or(usize::MAX); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: factor :: let r = w.settle(cx, opts.f, max, &mut swaps)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: fresh :: d.iter_mut().enumerate().for_each(|(i, d)| *d = -exponent(amax1(self.r11[i * k + i]).max(f64::MIN_POSITIVE))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: fresh :: let least = (0..k).map(|i| amax1(self.r11[i * k + i])).fold(f64::MAX, f64::min); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: growing_takes_the_longest_column :: assert!(nrm2(&c[k + 1..]) < 1e-14 * long.0 && amax1(c[k] - w.r11[k * (k + 1) + k]) < 1e-14 * long.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: next :: fn next(&self, k: usize, limit: f64) -> Next { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: next :: if cmax > 0.0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: next :: if let Some(i) = self.r.iter().rposition(|r| !(r * cmax).is_finite()) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: next :: if rho > limit { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: next :: let (jmax, cmax) = self.c.iter().enumerate().fold((0, 0.0), |a, (j, c)| if *c > a.1 { (j, *c) } else { a }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: next :: let rmax = self.r.iter().fold(0.0f64, |a, r| a.max(*r)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: next :: let size = if cmax > 0.0 { top.max(rmax * cmax) } else { top }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: next :: return Next::Wild(i, jmax); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: rotation :: let big = amax1(a).max(amax1(b)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: rotation :: let ph = scale2(a, -exponent(amax1(a))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: rotations :: assert!(amax1(z) <= 1e-15 * nrm2(&[a, b]) + 1e-323, \"{e} {d}: {z:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: row_norms :: let y = amax1(*v); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: settle :: Next::Pair(..) | Next::Wild(..) if *swaps >= max || lost >= LOST => { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: settle :: Next::Pair(i, j, _) if since > 0 && self.stale(i, j, limit)? => break, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: settle :: fn settle(&mut self, cx: &mut Ctx, f: f64, max: usize, swaps: &mut usize) -> Result<(State<T>, f64, bool), RqError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: settle :: let limit = f * (1.0 + SLACK); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: settle :: let next = st.next(self.k, limit); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: settle :: return match st.next(self.k, limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: stale :: Ok(rho.is_nan() || rho <= limit) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: stale :: fn stale(&self, i: usize, j: usize, limit: f64) -> Result<bool, RqError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: the_next_pair :: let go = |w: [f64; 6], r: [f64; 2], c: [f64; 3], limit: f64| match (State { w: w.to_vec(), x: vec![0.0; 4], e: 0, r: r.to_vec(), c: c.to_vec() }).next(2, limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: too_long_at_once :: assert!(check_arguments(0, usize::MAX, Pick::Rank(0), Options::default()).is_ok()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: too_long_at_once :: let n = MAX_ELEMS - 49; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: updates :: assert!(st.w.iter().zip(&new.w).all(|(a, b)| amax1(*a - *b) < 1e-10 * (1.0 + amax1(*b)))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: updates :: assert!(st.x.iter().zip(&new.x).all(|(a, b)| amax1(a.scale(f) - *b) < 1e-10)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/src/core.rs :: with_f :: Options { f, max_swaps: None } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

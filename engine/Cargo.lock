@@ -1306,7 +1306,25 @@ name = "sagebrush-algos-eigen"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-eigen-banded",
+ "sagebrush-algos-eigen-eig-dense",
 ]
+
+[[package]]
+name = "sagebrush-algos-eigen-banded"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-eigen-eig-dense"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-eigen-eig-dense-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-eigen-eig-dense-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-eigs"
@@ -1658,7 +1676,33 @@ name = "sagebrush-algos-leastsq"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-leastsq-cod-lstsq",
+ "sagebrush-algos-leastsq-strong-rrqr-id",
 ]
+
+[[package]]
+name = "sagebrush-algos-leastsq-cod-lstsq"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-leastsq-cod-lstsq-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-leastsq-cod-lstsq-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-leastsq-strong-rrqr-id"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-leastsq-strong-rrqr-id-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-leastsq-strong-rrqr-id-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-legendre"
@@ -1681,7 +1725,74 @@ name = "sagebrush-algos-linear"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-linear-ldl-bk",
+ "sagebrush-algos-linear-qz",
+ "sagebrush-algos-linear-schur-reorder",
+ "sagebrush-algos-linear-subspace",
+ "sagebrush-algos-linear-svd-dense",
 ]
+
+[[package]]
+name = "sagebrush-algos-linear-ldl-bk"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linear-ldl-bk-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-linear-ldl-bk-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-linear-qz"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linear-qz-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-linear-qz-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-linear-schur-reorder"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-eigen-eig-dense",
+ "sagebrush-algos-linear-schur-reorder-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-linear-schur-reorder-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-linear-subspace"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linear-subspace-check",
+ "sagebrush-algos-linear-svd-dense",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-linear-subspace-check"
+version = "0.1.0"
+
+[[package]]
+name = "sagebrush-algos-linear-svd-dense"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linear-svd-dense-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-linear-svd-dense-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-linkage"
@@ -1752,7 +1863,21 @@ name = "sagebrush-algos-mateq"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-mateq-mateq",
 ]
+
+[[package]]
+name = "sagebrush-algos-mateq-mateq"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-eigen-eig-dense",
+ "sagebrush-algos-mateq-mateq-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-mateq-mateq-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-matfun"
@@ -2590,7 +2715,22 @@ name = "sagebrush-algos-spectra"
 version = "0.1.0"
 dependencies = [
  "algohost",
+ "sagebrush-algos-spectra-polyeig",
 ]
+
+[[package]]
+name = "sagebrush-algos-spectra-polyeig"
+version = "0.1.0"
+dependencies = [
+ "sagebrush-algos-linear-qz",
+ "sagebrush-algos-linear-svd-dense",
+ "sagebrush-algos-spectra-polyeig-check",
+ "sagebrush-nd",
+]
+
+[[package]]
+name = "sagebrush-algos-spectra-polyeig-check"
+version = "0.1.0"
 
 [[package]]
 name = "sagebrush-algos-spectrum"

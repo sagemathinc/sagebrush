@@ -1,0 +1,27 @@
+{
+ "engine/algo-linear-ldl-bk/tests/scales.rs :: run :: let norm = |m: &Mat<T>| m.data().chunks(n).map(|c| c.iter().map(|x| x.re().hypot(x.im())).sum::<f64>()).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/scales.rs :: run :: let w = x.data().iter().zip(&y).map(|(x, y)| (x.re() * 512.0 - y.re()).hypot(x.im() * 512.0 - y.im())).fold(0.0, f64::max); assert!(w < 1e-13 * n as f64 / q, \"{w:e} {q:e} {o:?} {a:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/scales.rs :: small_entries_count :: (vec![f64::MAX, 5e-324, f64::MIN], (2, 1, 0)), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/scales.rs :: small_entries_count :: let f = ldl(&build(3, Hermitian, |i, j| if i == 2 { if j == 2 { 5e-324 } else { 0.0 } } else if (i, j) == (1, 1) { -f64::MAX } else { f64::MAX }), &Options::default(), &go).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/tests/scales.rs :: strict :: let unit = |k: f64| if big > 0.0 { k * 2f64.powi(-74) / (big * 2f64.powi(1000)).min(f64::MAX) } else { 0.0 }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

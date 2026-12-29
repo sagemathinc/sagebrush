@@ -1,0 +1,97 @@
+{
+ "engine/algo-mateq-mateq/src/riccati.rs ::  :: add, all_finite, cholesky, ct, ctmul, exponent, flip_ct, flip_rows, fro, herm_norm, hermitize, identity, inverse, ldexp, max_abs, mul, norm1, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: acceptable :: self.error() <= MAX_ERROR #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: at :: let exact = max_abs(&x.h) == 0.0 && max_abs(&res) == 0.0 && allow.iter().all(|&v| v == 0.0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: at :: let mut last = max_abs(&ka.h); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: at :: let step = max_abs(&dk); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: error :: if self.gain <= MAX_ERROR { self.out.error_bound } else { f64::INFINITY } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: finish :: Ok(Candidate { out, x: ev.x, scaling: self.scaling.clone(), lost: shaky || relative(loss, size) > 0.5 * MAX_ERROR, gain: if shaky { f64::INFINITY } else { gain } }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: finish :: if max_abs(&self.b) > 0.0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: finish :: let residual = if max_abs(&ev.x.l) == 0.0 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: finish :: let shaky = moved > 0.0 && !(ev.beta * moved * 2.0 * (1.0 + fro(&ev.f) + moved) <= MAX_ERROR); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: hermitian_enough :: let e = exponent(max_abs(a)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: new :: if n > 0 && e.as_ref().is_some_and(|e| max_abs(e) == 0.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: new :: let ef = if discrete { exponent(max_abs(f)).max(0) } else { exponent(max_abs(f)) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: newton :: for step in 0..MAX_STEPS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: newton :: let done = eta1 <= ENOUGH * U * max_abs(&x.h) && (!pair || kappa <= SMALL_KAPPA || eta1 <= eta2); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: size_exponent :: let m = max_abs(a); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: widen :: const MAX_ERROR: f64 = 1e-3; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: widen :: const MAX_STEPS: usize = 20; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq/src/riccati.rs :: zero_is_solution :: max_abs(&self.given.q) == 0.0 && max_abs(&self.given.s) == 0.0 #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

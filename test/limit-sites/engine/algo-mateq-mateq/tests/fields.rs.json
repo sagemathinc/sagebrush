@@ -1,0 +1,7 @@
+{
+ "engine/algo-mateq-mateq/tests/fields.rs :: the_texts_of_the_errors :: (Error::TooLarge, \"matrix order too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

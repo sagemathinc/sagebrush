@@ -371,6 +371,54 @@ for f in (lambda: UnivariateSpline(x, y), lambda: make_smoothing_spline(x, y), l
   assert.equal(got, "[3.041593, 6.183185, 9.324778, 12.466371] 13 0.9127637\n156 5 13\n" + "ImportError\n".repeat(6));
 });
 
+test("without the packs dense linear algebra does what it did before them; what needs a kernel says that it isn't there", () => {
+  const got = execFileSync(process.execPath, [join(DIST, "src/cli.js"), "-c", `
+import sys
+sys.modules["_algos"] = None
+sys.modules["_packs"] = None
+import numpy as np, warnings
+from numpy.linalg import norm
+from scipy import linalg as la
+import _matlab as M
+r = np.random.default_rng(5)
+a, tall, wide = r.normal(size=(24, 24)), r.normal(size=(260, 3)), r.normal(size=(330, 330))
+z, s, p = a + 1j * a[::-1], a + a.T, a @ a.T + np.eye(24)
+band = np.full((3, 150), 4.0)
+band[0] = band[2] = 1
+full = np.diag(np.full(150, 4.0)) + np.eye(150, k=1) + np.eye(150, k=-1)
+def near(x, y): return bool(norm(x - y) < 1e-10 * norm(y))
+def usv(u, s, vh): return (u[:, :len(s)] * s) @ vh[:len(s)]
+print([near(usv(*f(x)), x) for x in (tall, tall.T, wide) for f in (np.linalg.svd, la.svd)], near(np.linalg.svdvals(wide), la.svdvals(wide)), near(usv(*la.svd(z)), z))
+w, v = np.linalg.eig(z)
+print(near(z @ v, v * w), near(np.linalg.eigvals(z), w), near(np.linalg.pinv(a) @ a, np.eye(24)), np.linalg.matrix_rank(z), round(np.linalg.cond(z) / np.linalg.cond(z.T), 6))
+for out, x in (("real", a), ("complex", z)):
+    t, q = la.schur(x, out)
+    h, k = la.hessenberg(x, calc_q=True)
+    t2, q2, n = la.schur(x, out, sort="lhp")
+    print(near(q @ t @ q.conj().T, x), near(k @ h @ k.conj().T, x), near(q2 @ t2 @ q2.conj().T, x), n == (la.eigvals(x).real < 0).sum(), all(t2[i, i] == t2[i+1, i+1] for i in np.flatnonzero(np.diag(t2, -1))))
+aa, bb, q, k = la.qz(a, p)
+w, v = la.eig(a, p)
+print(near(q @ aa @ k.T, a), near(q @ bb @ k.T, p), near(a @ v, p @ v * w), near(la.solve(s, a, assume_a="sym"), la.solve(s, a)), near(la.inv(s + 1j * p, assume_a="sym"), la.inv(s + 1j * p)))
+b = np.arange(150.0)
+print(near(full @ la.solve_banded((1, 1), band, b), b), near(full @ la.solveh_banded(band[:2], b), b))
+q, t, k = la.qr(tall, pivoting=True)
+print(near(q @ t, tall[:, k]), near(la.lstsq(tall, tall[:, :2], lapack_driver="gelsy")[0], np.eye(3, 2)))
+A, B = M._unmat(a), M._unmat(p)
+V, D = (M._mat(x) for x in M._B["eig"].call(2, [A, B]))
+print(near(a @ V, p @ V @ D), near(M._mat(M._B["pinv"].call(1, [B])) @ p, np.eye(24)))
+eye = np.eye(2)
+for f in (lambda: np.linalg.eigh(eye + 0j), lambda: np.linalg.svd(eye + 0j), lambda: la.matrix_balance(eye), lambda: la.eigh_tridiagonal([1, 2], [1]), lambda: la.cholesky_banded([[0, 1], [2, 3]]),
+          lambda: la.eigvals(eye, [[1, 0], [1, 0]]), lambda: la.ldl(eye), lambda: la.polar(eye), lambda: la.solve_sylvester(eye, eye, eye), lambda: la.solve_continuous_are(eye, eye, eye, eye),
+          lambda: la.interpolative.interp_decomp(eye, 1), lambda: la.lapack.dtrsen([1, 0], eye, eye), lambda: M._B["polyeig"].call(1, [1.0, 2.0]), lambda: M._B["lsqminnorm"].call(1, [2.0, 8.0]),
+          lambda: M._B["icare"].call(1, [1.0, 1.0, 1.0])):
+    try:
+        f()
+    except ImportError:
+        print("ImportError")
+`], { encoding: "utf8" });
+  assert.equal(got, "[True, True, True, True, True, True] True True\nTrue True True 24 1.0\n" + "True True True True True\n".repeat(2) + "True True True True True\nTrue True\nTrue True\nTrue True\n" + "ImportError\n".repeat(15));
+});
+
 test("a call after smaller ones of other sizes: the idle instance's free pieces are not taken for one", () => {
   run(`
 rng = np.random.default_rng(0)

@@ -1,0 +1,2 @@
+`dlaexc`, `dlanv2`, `dlarfg`, `dlasy2`, `ztrexc`, `dlacn2`, `zlacn2` and the calling conventions of `dtrsen` of LAPACK 3.12.0 (modified BSD
+License), rewritten in Rust with changes; which function follows which file: engine/algo-linear-schur-reorder/PROVENANCE.md.

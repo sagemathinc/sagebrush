@@ -1,5 +1,5 @@
-"""numpy.linalg's eig and eigvals for complex matrices (LAPACK's zlahqr algorithm) and lstsq (complex ones as an
-equivalent real problem). Its own module, imported by numpy.linalg on the first complex eigvals or the first
+"""numpy.linalg's eig and eigvals for complex matrices (LAPACK's zlahqr algorithm), svd for them, and lstsq (complex ones
+as an equivalent real problem). Its own module, imported by numpy.linalg on the first complex eigvals or svd or the first
 lstsq, so that numpy's start doesn't load it."""
 
 import cmath as _cmath
@@ -7,7 +7,53 @@ import math as _math
 
 import _numpy as _array_core
 import numpy as _np
-from numpy.linalg import LinAlgError, _float, _ldexp, _square, svd
+from numpy.linalg import LinAlgError, SVDResult, _complex_svals, _float, _ldexp, _square, svd
+
+
+def csvd(a, full_matrices, compute_uv, hermitian):
+    """numpy.linalg.svd of complex matrices (complex64 for complex64): the vectors by the packs' kernel
+    (engine/algo-linear-svd-dense), the values alone as matrix_rank reads them.  Where a matrix has an infinity NumPy
+    gives NaN for the values, and so does this; with vectors, where NumPy's factors are NaN, this is a LinAlgError."""
+    if hermitian:
+        _square(a)
+    if a.ndim < 2:
+        raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
+    if not compute_uv:
+        if a.size == 0:
+            return _np.zeros(a.shape[:-2] + (min(a.shape[-2:]),), dtype=a.real.dtype)
+        return _complex_svals(a, bool(hermitian))
+    m, n = a.shape[-2:]
+    k, lead = min(m, n), a.shape[:-2]
+    rows, cols = (m, n) if full_matrices else (k, k)
+    if a.size == 0:
+        u, vh = _np.zeros(lead + (m, rows), dtype=a.dtype), _np.zeros(lead + (cols, n), dtype=a.dtype)
+        # (an empty matrix: bases of the whole spaces)
+        u[..., :, :] = _np.eye(m, rows)
+        vh[..., :, :] = _np.eye(cols, n)
+        return SVDResult(u, _np.zeros(lead + (k,), dtype=a.real.dtype), vh)
+    if hermitian:
+        # (the matrix of the lower triangle, as NumPy's: neither the entries above the diagonal nor its imaginary part are read)
+        low, diagonal = _np.tril(a, -1), _np.diagonal(a, axis1=-2, axis2=-1).real
+        a = low + _np.conj(_np.swapaxes(low, -1, -2)) + _np.where(_np.eye(n, dtype=bool), diagonal[..., :, _np.newaxis], 0)
+    from _packs import linear_svd_dense as _side
+    found = _side.decompose(a, _side.FULL if full_matrices else _side.THIN)
+    if found is None:
+        raise LinAlgError("SVD did not converge")
+    if a.dtype.name == "complex64":
+        found = [x.astype(t) for x, t in zip(found, (_np.complex64, _np.float32, _np.complex64))]
+    return SVDResult(*found)
+
+
+def _by_kernel(flat, vectors):
+    """[(w, v) or (w,)] of a stack of complex matrices by the compiled kernel, which gives LAPACK's results too; None
+    where the loops below are sooner done than it is loaded, or where it can't be (without a connection)"""
+    if len(flat) * flat.shape[-1] ** 3 < (1000 if vectors else 2000):
+        return None
+    try:
+        from _packs.eigen_eig_dense import eig
+        return [eig(m, right=vectors) for m in flat]
+    except (ImportError, RuntimeError):
+        return None
 
 
 def ceigvals(a):
@@ -26,7 +72,11 @@ def ceigvals(a):
         return _np.zeros(lead + (n,), dtype=t)
     flat = a.reshape((-1, n, n))
     out = _np.empty((flat.shape[0], n), dtype=_np.complex128)
+    got = _by_kernel(flat, False)
     for i in range(flat.shape[0]):
+        if got:
+            out[i], = got[i]
+            continue
         out[i] = _ceigvals1([[complex(z) for z in row] for row in flat[i].tolist()], n)
     return out.reshape(lead + (n,)).astype(t)
 
@@ -53,7 +103,11 @@ def ceig(a):
     flat = a.reshape((-1, n, n))
     w = _np.empty((flat.shape[0], n), dtype=_np.complex128)
     v = _np.empty((flat.shape[0], n, n), dtype=_np.complex128)
+    got = _by_kernel(flat, True)
     for i in range(flat.shape[0]):
+        if got:
+            w[i], v[i] = got[i]
+            continue
         w[i], vi = _ceigvals1([[complex(z) for z in row] for row in flat[i].tolist()], n, True)
         v[i] = _np.array(vi, dtype=_np.complex128)
     return w.reshape(lead + (n,)).astype(t), v.reshape(lead + (n, n)).astype(t)

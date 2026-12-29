@@ -1,0 +1,296 @@
+sylvester 1 1 ndarray float64 (1, 1) True True -0.00533969
+lyapunov 1 ndarray float64 (1, 1) True True 0.016298684
+discrete 1 None ndarray float64 (1, 1) True True 1.346688
+discrete 1 direct ndarray float64 (1, 1) True True 1.346688
+discrete 1 BiLinear ndarray float64 (1, 1) True True 1.346688
+True
+solve_continuous_are 1 1 ndarray float64 (1, 1) True True 1.534794
+  s ndarray float64 (1, 1) True True 1.5398342
+  e ndarray float64 (1, 1) True True 0.76739702
+solve_discrete_are 1 1 ndarray float64 (1, 1) True True 1.5412434
+  s ndarray float64 (1, 1) True True 1.5389605
+  e ndarray float64 (1, 1) True True 0.33659386
+sylvester 3 2 ndarray float64 (3, 2) True True -0.005586578 0.015422719 0.020378131 -0.015356747
+lyapunov 3 ndarray float64 (3, 3) True True 0.02145047 0.004379018 -0.007791642 0.004379018
+discrete 3 None ndarray float64 (3, 3) True True 1.7127251 0.35788889 -0.62106606 0.35788889
+discrete 3 direct ndarray float64 (3, 3) True True 1.7127251 0.35788889 -0.62106606 0.35788889
+discrete 3 BiLinear ndarray float64 (3, 3) True True 1.7127251 0.35788889 -0.62106606 0.35788889
+True
+solve_continuous_are 3 2 ndarray float64 (3, 3) True True 23.898939 18.844339 13.933418 18.844339
+  s ndarray float64 (3, 3) True True 23.378896 18.380189 13.46169 18.380189
+  e ndarray float64 (3, 3) True True 11.949469 9.4221696 6.9667089 9.4221696
+solve_discrete_are 3 2 ndarray float64 (3, 3) True True 1.8788009 0.42780759 -0.5065922 0.42780759
+  s ndarray float64 (3, 3) True True 1.8601133 0.43923591 -0.51400196 0.43923591
+  e ndarray float64 (3, 3) True True 0.43960759 0.095278681 -0.14438176 0.095278681
+sylvester 6 1 ndarray float64 (6, 1) True True -0.005716448 0.02079012 -0.012951813 -0.009350514
+lyapunov 6 ndarray float64 (6, 6) True True 0.033380681 0.013648406 0.003098945 -0.002721158
+discrete 6 None ndarray float64 (6, 6) True True 2.6690298 1.0756478 0.25200087 -0.20839745
+discrete 6 direct ndarray float64 (6, 6) True True 2.6690298 1.0756478 0.25200087 -0.20839745
+discrete 6 BiLinear ndarray float64 (6, 6) True True 2.6690298 1.0756478 0.25200087 -0.20839745
+True
+solve_continuous_are 6 1 ndarray float64 (6, 6) True True 2605.8591 4111.5698 -4222.1935 4518.7738
+  s ndarray float64 (6, 6) True True 2611.1349 4119.845 -4230.7388 4527.9847
+  e ndarray float64 (6, 6) True True 1302.9295 2055.7849 -2111.0967 2259.3869
+solve_discrete_are 6 1 ndarray float64 (6, 6) True True 2.7454759 1.1631473 0.32131619 -0.25742558
+  s ndarray float64 (6, 6) True True 2.7471994 1.1625754 0.32325986 -0.26176882
+  e ndarray float64 (6, 6) True True 0.66483907 0.28027074 0.069921371 -0.05273164
+sylvester 30 26 ndarray float64 (30, 26) True True -0.005171195 0.016004889 0.008140112 0.021250668
+lyapunov 30 ndarray float64 (30, 30) True True 0.12980218 0.007446003 -0.006161113 -0.005025591
+discrete 30 None ndarray float64 (30, 30) True True 10.271372 0.56176698 -0.37469019 -0.42203377
+True
+solve_continuous_are 30 26 ndarray float64 (30, 30) True True 15.181431 7.0032989 -0.07336398 0.89378575
+  s ndarray float64 (30, 30) True True 15.193079 6.9193467 -0.02470467 0.96703502
+  e ndarray float64 (30, 30) True True 7.5907153 3.5016495 -0.03668199 0.44689287
+solve_discrete_are 30 26 ndarray float64 (30, 30) True True 10.260176 0.57042616 -0.36705075 -0.41863763
+  s ndarray float64 (30, 30) True True 10.258804 0.56620835 -0.36730818 -0.41687906
+  e ndarray float64 (30, 30) True True 2.5621449 0.14112301 -0.091908201 -0.10415841
+sylvester 1 1 ndarray complex128 (1, 1) True True -0.005240944+0.008594187j
+lyapunov 1 ndarray complex128 (1, 1) True True 0.023001272+0j
+discrete 1 None ndarray complex128 (1, 1) True True 1.9009187+0j
+discrete 1 direct ndarray complex128 (1, 1) True True 1.9009187+0j
+discrete 1 BiLinear ndarray complex128 (1, 1) True True 1.9009187+0j
+True
+solve_continuous_are 1 1 ndarray complex128 (1, 1) True True 1.9632501+0j
+  s ndarray complex128 (1, 1) True True 1.9686516+0j
+  e ndarray complex128 (1, 1) True True 0.98162503+0j
+solve_discrete_are 1 1 ndarray complex128 (1, 1) True True 2.1411166+0j
+  s ndarray complex128 (1, 1) True True 2.1386575+0j
+  e ndarray complex128 (1, 1) True True 0.47468604+0j
+sylvester 3 2 ndarray complex128 (3, 2) True True -0.005956497+0.009117137j 0.015073707-0.005470405j 0.019858349+0.000315438j -0.015679868-0.007292647j
+lyapunov 3 ndarray complex128 (3, 3) True True 0.039709665+0j 0.012664692+0.007033511j -0.017855879-0.000631681j 0.012664692-0.007033511j
+discrete 3 None ndarray complex128 (3, 3) True True 3.3233253+0j 1.1282867+0.4827248j -1.488103-0.095316715j 1.1282867-0.4827248j
+discrete 3 direct ndarray complex128 (3, 3) True True 3.3233253+0j 1.1282867+0.4827248j -1.488103-0.095316715j 1.1282867-0.4827248j
+discrete 3 BiLinear ndarray complex128 (3, 3) True True 3.3233253+0j 1.1282867+0.4827248j -1.488103-0.095316715j 1.1282867-0.4827248j
+True
+solve_continuous_are 3 2 ndarray complex128 (3, 3) True True 5.4283625+0j 3.3170251-2.3246578j -0.038683367+0.33277845j 3.3170251+2.3246578j
+  s ndarray complex128 (3, 3) True True 5.4294489+0j 3.2489305-2.2930067j -0.067842078+0.34743277j 3.2489305+2.2930067j
+  e ndarray complex128 (3, 3) True True 2.7141813+0j 1.6585126-1.1623289j -0.019341684+0.16638923j 1.6585126+1.1623289j
+solve_discrete_are 3 2 ndarray complex128 (3, 3) True True 3.4816049+0j 1.2150346+0.93536895j -1.5087041-0.086468623j 1.2150346-0.93536895j
+  s ndarray complex128 (3, 3) True True 3.4735966+0j 1.2151833+0.9531958j -1.5170939-0.088732891j 1.2151833-0.9531958j
+  e ndarray complex128 (3, 3) True True 0.81540945+0j 0.27302204+0.17155519j -0.35094286-0.009281683j 0.27302204-0.17155519j
+sylvester 6 1 ndarray complex128 (6, 1) True True -0.006028417+0.008835425j 0.020258498+0.000563231j -0.013199381-0.019850684j -0.009704985-0.002897235j
+lyapunov 6 ndarray complex128 (6, 6) True True 0.069696216+0j 0.006754391-0.011252294j 0.008312372+0.002902769j -0.010246387+0.016878535j
+discrete 6 None ndarray complex128 (6, 6) True True 5.6908119+0j 0.51358225-0.91277818j 0.62829978+0.3187657j -0.78476665+1.330534j
+discrete 6 direct ndarray complex128 (6, 6) True True 5.6908119+0j 0.51358225-0.91277818j 0.62829978+0.3187657j -0.78476665+1.330534j
+discrete 6 BiLinear ndarray complex128 (6, 6) True True 5.6908119+0j 0.51358225-0.91277818j 0.62829978+0.3187657j -0.78476665+1.330534j
+True
+solve_continuous_are 6 1 ndarray complex128 (6, 6) True True 33675.203+0j 16125.789-15015.194j 736.79305+10938.942j 26304.285+15114.23j
+  s ndarray complex128 (6, 6) True True 33608.3+0j 16099.023-14983.088j 735.78503+10920.369j 26250.743+15080.605j
+  e ndarray complex128 (6, 6) True True 16837.601+0j 8062.8946-7507.5968j 368.39653+5469.4712j 13152.143+7557.115j
+solve_discrete_are 6 1 ndarray complex128 (6, 6) True True 5.8621054+0j 0.83820479-0.70458636j 0.68125125+0.1383203j -0.8097456+1.4409096j
+  s ndarray complex128 (6, 6) True True 5.8638823+0j 0.83881435-0.70320048j 0.68329435+0.13604373j -0.81307839+1.4406914j
+  e ndarray complex128 (6, 6) True True 1.3975709+0j 0.16653026-0.21290327j 0.176062+0.055419688j -0.18547421+0.32762758j
+sylvester 30 26 ndarray complex128 (30, 26) True True -0.00617976+0.01109292j 0.014829441-0.005436475j 0.006045283+0.001036008j 0.022716095-0.02205143j
+lyapunov 30 ndarray complex128 (30, 30) True True 0.25689139+0j 0.003825446-0.045245899j -0.008579867+0.028612341j -0.014098271-0.021272651j
+discrete 30 None ndarray complex128 (30, 30) True True 20.490973+0j 0.44674224-3.7494149j -0.69236004+2.6552394j -0.62964406-1.6733962j
+True
+solve_continuous_are 30 26 ndarray complex128 (30, 30) True True 15.69264+0j 5.4247626+0.12507835j 3.1713629-1.4736755j -2.9635244-3.8869722j
+  s ndarray complex128 (30, 30) True True 15.554915+0j 5.334329+0.12269889j 3.130241-1.4547466j -2.8813592-3.8096446j
+  e ndarray complex128 (30, 30) True True 7.84632+0j 2.7123813+0.062539175j 1.5856815-0.73683775j -1.4817622-1.9434861j
+solve_discrete_are 30 26 ndarray complex128 (30, 30) True True 20.401301+0j 0.45182601-3.7315694j -0.65578249+2.6642862j -0.58469369-1.6938408j
+  s ndarray complex128 (30, 30) True True 20.407198+0j 0.45643218-3.7275229j -0.65999755+2.6600452j -0.58172558-1.6889554j
+  e ndarray complex128 (30, 30) True True 5.0969543+0j 0.11348011-0.9327186j -0.16506425+0.66509785j -0.14651058-0.42281866j
+solve_continuous_lyapunov ndarray float64 (4, 4) True True 1.2613723 2.2755461 -2.601877 2.0450584
+solve_discrete_lyapunov ndarray float64 (4, 4) True True 2.2084157 0.067333156 -1.6205943 -0.51326992
+solve_continuous_are ndarray float64 (4, 4) True True 81.331198 30.93458 -47.454715 91.368398
+solve_discrete_are ndarray float64 (4, 4) True True 3.794743 0.83190596 0.33443086 -1.2062105
+solve_continuous_lyapunov ndarray float64 (4, 4) True True 1.0373339 0.45669966 -2.472859 0.13702666
+solve_discrete_lyapunov ndarray float64 (4, 4) True True 1.4876618 0.7888371 -3.7329169 1.0712986
+solve_continuous_are ndarray float64 (4, 4) True True 29.73795 7.3214531 -23.414416 39.060269
+solve_discrete_are ndarray float64 (4, 4) True True 40.820481 -10.246912 15.845647 -14.940719
+solve_continuous_lyapunov ndarray float64 (4, 4) True True 1.2613723 2.2755461 -2.601877 2.0450584
+solve_discrete_lyapunov ndarray float64 (4, 4) True True 2.2084157 0.067333156 -1.6205943 -0.51326992
+solve_continuous_are ndarray float64 (4, 4) True True 81.331198 30.93458 -47.454715 91.368398
+solve_discrete_are ndarray float64 (4, 4) True True 3.794743 0.83190596 0.33443086 -1.2062105
+solve_continuous_lyapunov ndarray float64 (4, 4) True True 1.2613723 2.2755461 -2.601877 2.0450584
+solve_discrete_lyapunov ndarray float64 (4, 4) True True 2.2084157 0.067333156 -1.6205943 -0.51326992
+solve_continuous_are ndarray float64 (4, 4) True True 81.331198 30.93458 -47.454715 91.368398
+solve_discrete_are ndarray float64 (4, 4) True True 3.794743 0.83190596 0.33443086 -1.2062105
+solve_continuous_lyapunov ndarray float64 (4, 4) True True 1.2613723 2.2755461 -2.601877 2.0450584
+solve_discrete_lyapunov ndarray float64 (4, 4) True True 2.2084157 0.067333156 -1.6205943 -0.51326992
+solve_continuous_are ndarray float64 (4, 4) True True 81.331198 30.93458 -47.454715 91.368398
+solve_discrete_are ndarray float64 (4, 4) True True 3.794743 0.83190596 0.33443086 -1.2062105
+solve_continuous_lyapunov ndarray float64 (4, 4) True True 1.2613723 2.2755461 -2.601877 2.0450584
+solve_discrete_lyapunov ndarray float64 (4, 4) True True 2.2084157 0.067333156 -1.6205943 -0.51326992
+solve_continuous_are ndarray float64 (4, 4) True True 81.331198 30.93458 -47.454715 91.368398
+solve_discrete_are ndarray float64 (4, 4) True True 3.794743 0.83190596 0.33443086 -1.2062105
+solve_continuous_lyapunov ndarray float64 (2, 4, 4) True True 1.2613723 2.2755461 -2.601877 2.0450584
+solve_discrete_lyapunov ndarray float64 (2, 4, 4) True True 2.2084157 0.067333156 -1.6205943 -0.51326992
+solve_continuous_are ndarray float64 (2, 4, 4) True True 81.331198 30.93458 -47.454715 91.368398
+solve_discrete_are ndarray float64 (2, 4, 4) True True 3.794743 0.83190596 0.33443086 -1.2062105
+True True
+i1 ['float64', 'float64', 'float64', 'complex128', 'float64', 'float64', 'float64', 'complex128'] ['float64', 'float64', 'float64', 'float64', 'float64', 'float64', 'complex128', 'complex128', 'complex128'] ['float64', 'float64']
+i2 ['float64', 'float64', 'float64', 'complex128', 'float64', 'float64', 'float64', 'complex128'] ['float64', 'float64', 'float64', 'float64', 'float64', 'float64', 'complex128', 'complex128', 'complex128'] ['float64', 'float64']
+i8 ['float64', 'float64', 'float64', 'complex128', 'float64', 'float64', 'float64', 'complex128'] ['float64', 'float64', 'float64', 'float64', 'float64', 'float64', 'complex128', 'complex128', 'complex128'] ['float64', 'float64']
+f4 ['float32', 'float32', 'float64', 'complex64', 'float64', 'float64', 'float64', 'complex128'] ['float64', 'float64', 'float64', 'float32', 'float32', 'float64', 'complex64', 'complex64', 'complex128'] ['float64', 'float64']
+f8 ['float64', 'float64', 'float64', 'complex128', 'float64', 'float64', 'float64', 'complex128'] ['float64', 'float64', 'float64', 'float64', 'float64', 'float64', 'complex128', 'complex128', 'complex128'] ['float64', 'float64']
+c8 ['complex64', 'complex64', 'complex128', 'complex64', 'complex128', 'complex128', 'complex128', 'complex128'] ['complex128', 'complex128', 'complex128', 'complex64', 'complex64', 'complex128', 'complex64', 'complex64', 'complex128'] ['complex128', 'complex128']
+c16 ['complex128', 'complex128', 'complex128', 'complex128', 'complex128', 'complex128', 'complex128', 'complex128'] ['complex128', 'complex128', 'complex128', 'complex128', 'complex128', 'complex128', 'complex128', 'complex128', 'complex128'] ['complex128', 'complex128']
+small ndarray float64 (0, 2) True True
+small ndarray float64 (2, 0) True True
+small ndarray float32 (0, 0) True True
+small ndarray float64 (0, 0) True True
+small ndarray float64 (1, 1) True True 1
+small ndarray float64 (0, 0) True True
+small ndarray float64 (1, 1) True True 2.4142136
+small ndarray float64 (1, 1) True True 1.618034
+error ValueError expected square matrix
+error ValueError expected square matrix
+error ValueError array must not contain infs or NaNs
+error ValueError array must not contain infs or NaNs
+error ndarray float64 (2, 2) True True nan nan nan nan
+error ValueError expected square matrix
+error ValueError `solve_sylvester` does not support zero-size batches.
+error TypeError solve_sylvester() missing 1 required positional argument: 'q'
+error ValueError Matrix a should be square.
+error ValueError Matrix q should be square.
+error ValueError Matrix a and q should have the same shape.
+error ValueError array must not contain infs or NaNs
+error ValueError array must not contain infs or NaNs
+error ValueError object arrays are not supported
+error ValueError Unknown solver other
+error ValueError array must not contain infs or NaNs
+error ValueError array must not contain infs or NaNs
+solve_continuous_are ValueError Matrix a should be square.
+solve_continuous_are ValueError Matrix q should be square.
+solve_continuous_are ValueError Matrix r should be square.
+solve_continuous_are ValueError Matrix a and b should have the same number of rows.
+solve_continuous_are ValueError Matrix a and q should have the same shape.
+solve_continuous_are ValueError Matrix b and r should have the same number of cols.
+solve_continuous_are ValueError Matrix q should be symmetric/hermitian.
+solve_continuous_are ValueError Matrix r should be symmetric/hermitian.
+solve_continuous_are ValueError array must not contain infs or NaNs
+solve_continuous_are ValueError array must not contain infs or NaNs
+solve_continuous_are ValueError Matrix e should be square.
+solve_continuous_are ValueError Matrix a and e should have the same shape.
+solve_continuous_are ValueError Matrix e is numerically singular.
+solve_continuous_are ValueError Matrix e is numerically singular.
+solve_continuous_are ValueError array must not contain infs or NaNs
+solve_continuous_are ValueError Matrix b and s should have the same shape.
+solve_continuous_are LinAlgError Failed to find a finite solution.
+solve_continuous_are ValueError object arrays are not supported
+solve_continuous_are ValueError `_solve_continuous_are` does not support zero-size batches.
+solve_continuous_are TypeError solve_continuous_are() missing 1 required positional argument: 'r'
+solve_discrete_are ValueError Matrix a should be square.
+solve_discrete_are ValueError Matrix q should be square.
+solve_discrete_are ValueError Matrix r should be square.
+solve_discrete_are ValueError Matrix a and b should have the same number of rows.
+solve_discrete_are ValueError Matrix a and q should have the same shape.
+solve_discrete_are ValueError Matrix b and r should have the same number of cols.
+solve_discrete_are ValueError Matrix q should be symmetric/hermitian.
+solve_discrete_are ValueError Matrix r should be symmetric/hermitian.
+solve_discrete_are ValueError array must not contain infs or NaNs
+solve_discrete_are ValueError array must not contain infs or NaNs
+solve_discrete_are ValueError Matrix e should be square.
+solve_discrete_are ValueError Matrix a and e should have the same shape.
+solve_discrete_are ValueError Matrix e is numerically singular.
+solve_discrete_are ValueError Matrix e is numerically singular.
+solve_discrete_are ValueError array must not contain infs or NaNs
+solve_discrete_are ValueError Matrix b and s should have the same shape.
+solve_discrete_are LinAlgError Failed to find a finite solution.
+solve_discrete_are ValueError object arrays are not supported
+solve_discrete_are ValueError `_solve_discrete_are` does not support zero-size batches.
+solve_discrete_are TypeError solve_discrete_are() missing 1 required positional argument: 'r'
+q 1e-14 ndarray float64 (2, 2) True True 4.0686624 0.84890285 0.84890285 6.3131812
+r 1e-14 ndarray float64 (2, 2) True True 3.9364917 2.9364917 2.9364917 6.9364917
+q 1e-14 ndarray float64 (2, 2) True True 4.1395988 2.3403471 2.3403471 10.164229
+r 1e-14 ndarray float64 (2, 2) True True 4.1569964 4.1361634 4.1361634 12.622125
+q 1e-13 ValueError Matrix q should be symmetric/hermitian.
+r 1e-13 ValueError Matrix r should be symmetric/hermitian.
+q 1e-13 ValueError Matrix q should be symmetric/hermitian.
+r 1e-13 ValueError Matrix r should be symmetric/hermitian.
+singular r ValueError Matrix r is numerically singular.
+singular r ndarray float64 (2, 2) True True 4.0517847 6.1035695 6.1035695 13.207139
+r = 0 ndarray float64 (2, 2) True True 1 0 0 1
+True True
+---
+singular LinAlgError The matrix equation is singular to working precision: it has no solution, or more than one.
+singular LinAlgError The matrix equation is singular to working precision: it has no solution, or more than one.
+singular LinAlgError The matrix equation is singular to working precision: it has no solution, or more than one.
+singular LinAlgError The matrix equation is singular to working precision: it has no solution, or more than one.
+singular ndarray float64 (1, 1) True True 4.3980465e+12
+    LinAlgWarning Ill-conditioned matrix equation (rcond=1.13687e-13): result may not be accurate.
+singular ndarray float64 (1, 1) True True 1.0737418e+09
+solve_discrete_are LinAlgError Failed to find a finite solution.
+solve_discrete_are LinAlgError Failed to find a finite solution.
+solve_discrete_are ndarray float64 (2, 2) True True 0 0 0 0
+solve_discrete_are LinAlgError The associated symplectic pencil has eigenvalues too close to the unit circle, or the equation is too ill-conditioned.
+solve_continuous_are LinAlgError Failed to find a finite solution.
+solve_continuous_are LinAlgError Failed to find a solution that is known to three digits (nor is that known of a solution 0 with q or s not 0).
+solve_continuous_are ndarray float64 (0, 0) True True
+solve_continuous_are ndarray float64 (2, 2) True True 4.103556 0.75832197 0.75832197 6.3078077
+[[False, True], [False, False]]
+True True
+[True, True, True] True
+True [0.331724681, 0.331724681] True
+calls 30 refused after the start: 0
+X =
+15.3201 4.2369 17.0090
+4.2369 2.6252 4.4123
+17.0090 4.4123 19.0374
+ans =
+0 3
+L =
+-76.9693 -10.1191 -3.2139
+ans =
+logical
+1
+K =
+-17.0406 6.0501 -21.7435
+-7.0000 8.0000 -9.0000
+info =
+struct with fields:
+Sx: [3×1 double]
+Sr: [2×1 double]
+U: [3×3 double]
+V: [3×3 double]
+W: [2×3 double]
+Report: 0
+X =
+-18.0978 10.9090 -1.8466
+10.9090 -6.7195 1.4354
+-1.8466 1.4354 -0.9426
+K =
+-12.1085 4.1803 5.9774
+-7.0000 8.0000 -9.0000
+L =
+3.2139 10.1191 76.9693
+X =
+4.7687 0.9438
+0.9438 3.2369
+K =
+-0.2216 -0.1297
+L =
+-0.4460 -0.0027
+ans =
+0
+X =
+-0.5423 0.4996
+0.4996 -0.5569
+K =
+-118.0177 490.9023
+L =
+-371.4426 -2.2420
+0 0 0 0 0 3
+0 0 1 3
+0 0 0 0 1 3
+0 0 0 0 -5.3723 -0.3723 2.0000
+0 0 0 0 NaN NaN 4
+0 0 0 0 0 1
+single single
+2.4142 2.4142
+icare: R must be invertible, and this one is numerically singular.
+icare: E must be invertible, and this one is numerically singular.
+icare: Q must be symmetric (Hermitian).
+Not enough input arguments.
+icare: B must be 2-by-1.
+icare: the matrices must not contain NaN or Inf.
+Too many input arguments.
+icare: the options are 'noscaling' and 'anti'.
+icare: Q must be a number or a matrix of order 2.
+0 0 0 0 2
+1 1 1 1 1 1
+96
+1 1 1 0
+0 0 1 1
+idare: Failed to find a solution that is known to three digits (nor is that known of a solution 0 with q or s not 0).

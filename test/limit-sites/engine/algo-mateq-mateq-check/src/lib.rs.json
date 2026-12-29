@@ -1,0 +1,12 @@
+{
+ "engine/algo-mateq-mateq-check/src/lib.rs :: riccati :: for squarings in 0..=MAX_SQUARINGS { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-mateq-mateq-check/src/lib.rs :: verdict :: const MAX_SQUARINGS: usize = 60; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

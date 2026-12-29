@@ -1,0 +1,17 @@
+{
+ "engine/algo-spectra-polyeig-check/src/lib.rs :: verify :: if !(e <= limit) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig-check/src/lib.rs :: verify :: if a.iter().any(|a| a.len() != n * n) || !(limit > 0.0 && limit < 1.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig-check/src/lib.rs :: verify :: pub fn verify(a: &[Vec<C>], n: usize, c: &Claim, limit: f64) -> Result<Report, String> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

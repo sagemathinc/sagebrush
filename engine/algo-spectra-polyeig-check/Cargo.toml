@@ -1,0 +1,16 @@
+[package]
+name = "sagebrush-algos-spectra-polyeig-check"
+version = "0.1.0"
+edition = "2021"
+description = "Independent check of eigenvalues and eigenvectors of matrix polynomials"
+license = "MIT OR Apache-2.0"
+
+[lib]
+name = "polyeig_check"
+
+[features]
+default = ["std"]
+std = []
+
+[lints]
+workspace = true

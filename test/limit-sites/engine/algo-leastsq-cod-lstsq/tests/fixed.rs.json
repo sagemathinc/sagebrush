@@ -1,0 +1,27 @@
+{
+ "engine/algo-leastsq-cod-lstsq/tests/fixed.rs :: decompositions :: near(&[rk.smax, rk.smin], ends, &format!(\"{what}, {rule:?}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/fixed.rs :: estimates_at_other_scales :: near(&[common::two(r.smax, -e), common::two(r.smin, -e)], want, &format!(\"2^{e}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/fixed.rs :: limits :: fn limits() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/fixed.rs :: values_and_their_arithmetic :: \"the shapes don't fit\", \"the matrix is too large\", \"a NaN or an infinity in the data\", \"cancelled\", \"the tolerance is NaN or out of its range\", \"singular matrix\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/fixed.rs :: values_and_their_arithmetic :: assert_eq!(Mat::<f64>::new(usize::MAX, 2, vec![]), Err(LsError::Shape)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

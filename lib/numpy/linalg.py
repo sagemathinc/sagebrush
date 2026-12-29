@@ -351,6 +351,26 @@ def _eig(a, balance=True):
     return _stacked(lambda m: _L.eig(m, nobalance), a, empty=lambda m, n, dt: [((n,), dt), ((n, n), dt)])
 
 
+def _pencil_error(a, b, w, v):
+    """The largest ||a x - w b x|| / ((||a|| + |w| ||b||) ||x||) of the eigenvectors x, the columns of v, of 2-norm 1: how far
+    the pencil is, relatively, from one that has this eigenvalue and vector. NaN if the squares in it leave the range of numbers."""
+    with _np.errstate(all="ignore"):
+        size = _np.sqrt((a.real**2).sum() + (a.imag**2).sum()) + abs(w) * _np.sqrt((b.real**2).sum() + (b.imag**2).sum())
+        if a.dtype.kind == "c" or v.dtype.kind != "c":
+            r = a @ v - b @ (v * w if v.dtype.kind == "c" else v * w.real)
+            r = (r.real**2).sum(axis=0) + (r.imag**2).sum(axis=0) if r.dtype.kind == "c" else (r**2).sum(axis=0)
+        else:
+            # (real products: of a x = w b x the real and the imaginary part, and of a pair one vector)
+            keep = w.imag >= 0
+            x, y, p, q = v.real[:, keep], v.imag[:, keep], w.real[keep], w.imag[keep]
+            size, some = size[keep], q != 0
+            r = (a @ x - b @ (x * p - y * q))**2
+            r = r.sum(axis=0)
+            y, q = y[:, some], q[some]
+            r[some] += ((a @ y - b @ (y * p[some] + x[:, some] * q))**2).sum(axis=0)
+        return (_np.sqrt(r) / _np.where(size > 2.**-450, size, _np.nan)).max()
+
+
 def _eigvals(a, balance=True):
     """_eig's eigenvalues, the same bits, without the eigenvectors' work"""
     a = _float(a)
@@ -388,10 +408,15 @@ def eigh(a, UPLO="L"):
     return _single_out(_eigh(a, UPLO), a)
 
 
-def _eigh(a, UPLO="L"):
+def _eigh(a, UPLO="L", vectors=True):
     UPLO = UPLO.upper()
     if UPLO not in ("L", "U"):
         raise ValueError("UPLO argument must be 'L' or 'U'")
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        _square(a)
+        from _packs.eigen_eig_dense import stacked_eigh
+        return EighResult(*stacked_eigh(a, UPLO == "U", vectors))
     a = _float(a)
     _square(a)
     w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
@@ -399,10 +424,49 @@ def _eigh(a, UPLO="L"):
 
 
 def eigvalsh(a, UPLO="L"):
-    return eigh(a, UPLO)[0]
+    return _single_out(_eigh(a, UPLO, False)[0], a)
+
+
+def _svd_kernel(m, full, uv):
+    """The decomposition by the packs' kernel, or None where the engine's own does as well: from the sizes on where the
+    kernel saves more than its first call takes to load, about 0.1 s (and it isn't there without a connection).  Never the
+    values of 50 rows or columns and fewer (complex: 25, the engine's real matrix has twice as many), of which the engine
+    proves the small ones; nor values that span 2^30 by divide and conquer, which loses the small ones."""
+    k, l = sorted(m.shape[-2:])
+    if m.dtype.kind == "c":
+        large = k > 25 and l * k * k >= 5e6
+    elif uv and full and k < l:
+        large = k > 0 and l >= 250  # (the engine completes the bases in l^3 steps)
+    else:
+        large = k > 50 and l * k * k >= (1.25e8 if uv else 3e7)
+    if not large:
+        return None
+    try:
+        from _packs import linear_svd_dense as _side
+        if not uv:
+            return _side.decompose(m, _side.NONE)
+        found = _side.decompose(m, _side.FULL if full else _side.THIN, False)
+        if found is None or not _side.graded(found[1]):
+            return found
+        if k == l or not full:
+            return None
+        if k > 50:
+            return _side.decompose(m, _side.FULL, True)
+        # (the engine's thin factors, and the kernel's for the rest of the basis)
+        u, s, vh = _svd1(m, False, True)
+        tall = m.shape[0] > k
+        basis = _np.asarray(u if tall else vh.T)
+        rest = _side.decompose(basis, _side.FULL)[0][:, k:]
+        basis = _np.hstack([basis, rest])
+        return (basis, s, vh) if tall else (u, s, basis.T)
+    except (ImportError, MemoryError, RuntimeError):
+        return None
 
 
 def _svd1(m, full, uv, hermitian=False, nan_kept=False):
+    found = None if hermitian else _svd_kernel(m, full, uv)
+    if found is not None:
+        return found
     # (bool: for the runtime a np.bool_ is an object, so true)
     m, k, full, hermitian = *_scaled(m), bool(full), bool(hermitian)
     if not uv:
@@ -414,6 +478,11 @@ def _svd1(m, full, uv, hermitian=False, nan_kept=False):
 def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
     """The singular value decomposition, as NumPy's. Of a matrix with at most 50 rows or 50 columns, small singular values
     that NumPy's method loses are looked for too, and given where they are proved; above that size the result is LAPACK's."""
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
+        # (its vectors are the packs' kernel's; its values alone need no kernel)
+        from numpy._linalg_complex import csvd
+        return csvd(a, full_matrices, compute_uv, hermitian)
     return _single_out(_svd(a, full_matrices, compute_uv, hermitian), a)
 
 
@@ -513,9 +582,14 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         # an empty stack of nonempty matrices takes the ordinary path, as NumPy's)
         m, n = a.shape[-2:]
         return _np.zeros(a.shape[:-2] + (n, m), dtype=dtype)
-    u, s, vt = _svd(a, False, True, hermitian, True)
-    rt = _real_t(a)
-    u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
+    if a.dtype.kind == "c":
+        # (of the conjugate, so that the transposes below are A's adjoints)
+        u, s, vt = svd(_np.conj(a), False, True, hermitian)
+        rt = s.dtype
+    else:
+        u, s, vt = _svd(a, False, True, hermitian, True)
+        rt = _real_t(a)
+        u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
     s0 = s
     cutoff = rcond[..., _np.newaxis] * _np.amax(s, axis=-1, keepdims=True)
     large = s > cutoff
@@ -571,9 +645,12 @@ def _complex_svals(A, hermitian=False):
             raise LinAlgError("SVD did not converge")
         nonfinite = _np.asarray(_np.any(bad, axis=(-2, -1)))  # (an array for one matrix too, to index below)
         re, im = _np.where(bad, 0.0, re), _np.where(bad, 0.0, im)
-    top = _np.concatenate([re, -im], axis=-1)
-    bottom = _np.concatenate([im, re], axis=-1)
-    S = _svd(_np.concatenate([top, bottom], axis=-2), False, False, hermitian)[..., ::2]
+        A = _np.where(bad, 0.0, A)
+    S = _svd_kernel(A, False, False) if not hermitian and A.size and _np.all(_np.isfinite(A)) else None
+    if S is None:
+        top = _np.concatenate([re, -im], axis=-1)
+        bottom = _np.concatenate([im, re], axis=-1)
+        S = _svd(_np.concatenate([top, bottom], axis=-2), False, False, hermitian)[..., ::2]
     if nonfinite is not None:
         S = _np.where(nonfinite[..., _np.newaxis], _np.nan, S)
     return _to(S, t)
@@ -910,7 +987,7 @@ def cond(x, p=None):
 
 def _cond(x, p=None):
     x0 = _np.asarray(x)
-    x = _float(x)
+    x = x0 if x0.dtype.kind == "c" and (p is None or p in (2, -2)) else _float(x)
     if x.size == 0 and 0 in x.shape[-2:]:
         raise LinAlgError("cond is not defined on empty arrays")
     # (NumPy's cast points: the singular values in the result's precision, then divided; else the input's norm in

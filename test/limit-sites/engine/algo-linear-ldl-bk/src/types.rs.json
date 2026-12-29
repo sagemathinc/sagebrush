@@ -1,0 +1,12 @@
+{
+ "engine/algo-linear-ldl-bk/src/types.rs :: fmt :: LdlError::TooLarge => f.write_str(\"the matrix is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-ldl-bk/src/types.rs :: refused_by_the_allocator_only :: assert_eq!(zeros::<f64>(usize::MAX / 8), Err(LdlError::TooLarge)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "sagebrush-algos-eigen-banded"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Banded, tridiagonal, cyclic, bordered, block-tridiagonal and almost block diagonal linear systems"
+
+[lib]
+name = "sagebrush_la_banded"
+
+[lints]
+workspace = true

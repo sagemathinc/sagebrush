@@ -1,0 +1,19 @@
+[package]
+name = "sagebrush-algos-linear-subspace"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Principal angles and distances between subspaces, and the polar decomposition"
+
+[lib]
+name = "la_subspace"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+svd_dense = { path = "../algo-linear-svd-dense", package = "sagebrush-algos-linear-svd-dense" }
+
+[dev-dependencies]
+subspace_check = { path = "../algo-linear-subspace-check", package = "sagebrush-algos-linear-subspace-check" }
+
+[lints]
+workspace = true

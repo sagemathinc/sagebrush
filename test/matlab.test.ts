@@ -658,11 +658,11 @@ test("qr(S, B) gives C = Q'*B for least squares, as documented (the corpus's spa
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "S = sprand(500, 20, 0.1); b = ones(500, 1); [C, R] = qr(S, b, 'econ'); x = R\\C;",
     "t1 = norm(S*x - b)^2/norm(b)^2; t2 = norm(C)^2/norm(b)^2; disp(abs(t1 + t2 - 1) < 1e-12); disp(norm(x - full(S)\\b) < 1e-10);",
-    "try, [Q, R, P] = qr(magic(3)); catch e, disp(e.message), end",
+    "try, [C, R, P] = qr(magic(3), ones(3, 1)); catch e, disp(e.message), end",
     "try, C = qr(S, b); catch e, disp(e.message), end",
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), ["1", "1",
-    "qr: the column permutation P is not supported in Sagebrush.", "qr(S, B) returns C and R: call it with two outputs."]);
+    "qr: the column permutation P of [C, R, P] = qr(S, B) is not supported in Sagebrush.", "qr(S, B) returns C and R: call it with two outputs."]);
 });
 
 test("grouped bars by Sagebrush's rule (a group 0.8 of the spacing, BarWidth of each slot), and pie's labels as Octave's", () => {
@@ -697,7 +697,7 @@ test("contour's automatic levels: round multiples of a step near a seventh of th
   ]);
 });
 
-test("deconv and qr validate as documented: RegularizationFactor one real number, an empty h for 'same' and 'valid', qr's scalar B and refused outputForm", () => {
+test("deconv and qr validate as documented: RegularizationFactor one real number, an empty h for 'same' and 'valid', qr's scalar B and an outputForm without P", () => {
   const { execFileSync } = require("node:child_process");
   const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
     "try, deconv([1 2 3], [1 1], Method='least-squares', RegularizationFactor=[1 2]), catch e, disp(e.message), end",
@@ -713,7 +713,7 @@ test("deconv and qr validate as documented: RegularizationFactor one real number
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
     "RegularizationFactor must be a real number.", "RegularizationFactor must be a real number.",
     "[0 0 0]", "[1 2 3]", "[0 0 0]", "[false true]", "[true true]", "[false true true]",
-    "qr: the outputForm argument needs the column permutation P, which is not supported in Sagebrush.",
+    "qr: the outputForm argument needs three outputs, [Q, R, P] = qr(...).",
   ]);
 });
 
@@ -1384,14 +1384,15 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
     "A = [1/sqrt(2) 0; 0 1]; B = [0 1; -1/sqrt(2) 0]; [V,D] = eig(A,B); disp(mat2str(round(imag(diag(D))'))); disp(max(max(abs(A*V - B*V*D))) < 1e-12);",
     "T = [2 -1 0; -1 2 -1; 0 -1 2]; Bs = [4 1 0; 1 4 1; 0 1 4]; [V, D, W] = eig(T, Bs); disp(max(max(abs(V'*Bs*V - eye(3)))) < 1e-12); disp(isequal(V, W));",
     "disp(mat2str(size(eig(T, 'matrix')))); [V, D] = eig(T, 'vector'); disp(mat2str(size(D)));",
-    "try, eig(eye(2), [3 6; 4 8]), catch e, disp(e.message), end",
-    "try, eig(eye(2), eye(2), 'qz'), catch e, disp(e.message), end",
-    "try, eig([1 1i; 2 3]), catch e, disp(e.message), end",
+    "disp(round(sort(eig(eye(2), [3 6; 4 8]))' * 1e10) / 1e10);",
+    "[V,D] = eig(Bs, T, 'qz'); disp(max(max(abs(Bs*V - T*V*D))) < 1e-12); disp(max(abs(sort(diag(D)) - eig(Bs, T))) < 1e-12);",
+    // (complex: 2 -+ sqrt(1 + 2i))
+    "disp(mat2str(round(sort(eig([1 1i; 2 3])) * 1e4) / 1e4));",
     "try, eig(eye(2), 'bogus'), catch e, disp(e.message), end",
     "try, eig(eye(2), 'chol'), catch e, disp(e.message), end",
     // (one output: NaN for each eigenvalue, the page's result for an Inf or NaN since R2021b; eigenvectors are refused)
     "disp(mat2str(eig([1 NaN; 0 1]))); disp(mat2str(eig([Inf 0; 0 1])));", "try, [V, D] = eig([1 NaN; 0 1]); catch e, disp(e.message), end",
-    "try, eig([1 2;3 4],[1 1;1 1+1e-12]), catch e, disp(e.message), end",
+    "A = [1 2;3 4]; B = [1 1;1 1+2^-40]; [V,D] = eig(A, B); disp(max(max(abs(A*V/D - B*V))) < 1e-14);",
     // (single inputs give single outputs; a symmetric but indefinite pencil's W is not V)
     "disp(class(eig(single([1 2;3 4])))); disp(class(eig(single([1 0;0 2]), single(eye(2)))));",
     "[V,D,W] = eig(single([1 2;3 4])); disp([class(V) ' ' class(D) ' ' class(W)]);",
@@ -1402,14 +1403,64 @@ test("eig uses B, its options and the left eigenvectors as documented, and refus
   ].join("\n")], { encoding: "utf8" });
   assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim()), [
     "[-7.9759 -0.5789 25.5548]", "1", "[1 -1]", "1", "1", "1", "[3 3]", "[3 1]",
-    "eig: B is singular, so the pencil may have infinite eigenvalues, which need the QZ algorithm; it is not supported in Sagebrush.",
-    "eig: the QZ algorithm is not supported in Sagebrush.",
-    "eig: complex matrices are not supported in Sagebrush.",
+    "0.0909       Inf", "1", "1",
+    "[0.728-0.7862i;3.272+0.7862i]",
     "eig: invalid option 'bogus'.", "eig: invalid option 'chol'.",
     "[NaN;NaN]", "[NaN;NaN]", "eig: the input must not contain Inf or NaN.",
-    "eig: B is badly conditioned (cond(B)*eps > 1e-8, Sagebrush's limit for solving through B \\ A), and the QZ algorithm it needs is not supported in Sagebrush.",
+    "1",
     "single", "single", "single single single", "0", "1",
     ...Array(2).fill("eig: the \"chol\" algorithm needs a symmetric A and a symmetric positive definite B; Sagebrush does not fall back to another algorithm when it is asked for."),
+  ]);
+});
+
+test("qz, ordqz and ordeig: the factors, both modes, the vectors, each kind of order, and what is refused", () => {
+  const { execFileSync } = require("node:child_process");
+  const out = execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", [
+    // (the page's examples)
+    "A = [10 -7; -3 2]; B = [7 3; 12 9]; [AA,BB,Q,Z,V,W] = qz(A, B); disp(round(abs(V)*1e4)/1e4), disp(round(abs(W)*1e4)/1e4)",
+    "a = diag(AA); b = diag(BB); disp([norm(Q*A*Z-AA) norm(Q*B*Z-BB) norm(A*V*diag(b)-B*V*diag(a))/10 norm(diag(b)*W'*A-diag(a)*W'*B)/10] < 1e-13)",
+    "A = [1/sqrt(2) 1 0; 0 1 1; 0 1/sqrt(2) 1]; B = [0 1 1; -1/sqrt(2) 0 1; 1 -1/sqrt(2) 0];",
+    "[AA,BB,Q,Z] = qz(A, B); disp([isreal(AA) istriu(AA) istriu(BB) norm(Q*A*Z-AA) < 1e-13])",
+    "[AA,BB,Q,Z,V,W] = qz(A, B, 'real'); disp([isreal(AA) istriu(AA) isreal(V) norm(Q*B*Z-BB) < 1e-13]), e = ordeig(AA, BB); disp(round(sort(real(e))'*1e4)/1e4)",
+    "for i = 1:2, if AA(i+1,i) ~= 0, V(:,i:i+1) = V(:,i:i+1)*[1 1;1i -1i]; W(:,i:i+1) = W(:,i:i+1)*[1 1;1i -1i]; end, end",
+    "disp([norm(A*V-B*V*diag(e)) norm(W'*A-diag(e)*W'*B)] < 1e-13)",
+    // (each order: the leading eigenvalues; a singular B's infinite one counts to 'rhp' and 'udo', one on the circle to 'udo')
+    "D = diag([3 -2 0.5 -0.25 1 7]); E = diag([1 1 1 1 1 0]); [AA,BB,Q,Z] = qz(D, E); e = ordeig(AA, BB);",
+    "for k = {'lhp','rhp','udi','udo'}, [S,T,U,X] = ordqz(AA,BB,Q,Z,k{1}); disp(mat2str(ordeig(S,T)')), disp(norm(U*D*X-S) < 1e-13), end",
+    "[S,T] = ordqz(AA,BB,Q,Z,[1 2 3 1 2 3]); disp(mat2str(ordeig(S,T)')); [S,T] = ordqz(AA,BB,Q,Z,e == 1); f = ordeig(S,T); disp(f(1))",
+    "disp(class(qz(single(A), B))); disp(mat2str(ordeig([1 2;0 3])))",
+    "try, ordeig([1 2;3 4;5 6]), catch e, disp(e.message), end", "try, ordeig(magic(3)), catch e, disp(e.message), end",
+    "try, qz([1 NaN;0 1], eye(2)), catch e, disp(e.message), end", "try, qz(eye(2), eye(2), 'x'), catch e, disp(e.message), end",
+    "try, ordqz(AA,BB,Q,Z,[1 2]), catch e, disp(e.message), end", "try, ordqz(AA,BB,2*Q,Z,'lhp'), catch e, disp(e.message), end",
+  ].join("\n")], { encoding: "utf8" });
+  assert.deepEqual(out.trim().split("\n").map((s: string) => s.trim().replace(/ +/g, " ")), [
+    "0.7031 0.6960",
+    "1.0000 1.0000",
+    "1.0000 0.2929",
+    "0.4537 1.0000",
+    "1 1 1 1",
+    "0 1 1 1",
+    "1 0 1 1",
+    "0.1381 0.5000 0.5000",
+    "1 1",
+    "[-2 -0.25 3 0.5 1 Inf]",
+    "1",
+    "[3 0.5 1 Inf -2 -0.25]",
+    "1",
+    "[0.5 -0.25 3 -2 1 Inf]",
+    "1",
+    "[3 -2 1 Inf 0.5 -0.25]",
+    "1",
+    "[0.5 Inf -2 1 3 -0.25]",
+    "1",
+    "single",
+    "[1;3]",
+    "ordeig: the Schur form must be a square matrix.",
+    "ordeig: T is not a Schur form (upper triangular; for a real one, with 2-by-2 blocks on the diagonal).",
+    "qz: the matrices must not contain infs or NaNs.",
+    "qz: the mode must be 'complex' or 'real'.",
+    "ordqz: select or clusters must have an element for each eigenvalue.",
+    "ordqz: the matrices are no factors of a qz decomposition.",
   ]);
 });
 

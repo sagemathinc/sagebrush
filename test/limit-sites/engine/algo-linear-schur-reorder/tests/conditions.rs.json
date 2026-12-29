@@ -1,0 +1,12 @@
+{
+ "engine/algo-linear-schur-reorder/tests/conditions.rs :: by_hand :: for m in [1, 3, 5, usize::MAX] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder/tests/conditions.rs :: exact_values :: println!(\"{seen} estimates, {below} not exact, at most {most} times too large\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

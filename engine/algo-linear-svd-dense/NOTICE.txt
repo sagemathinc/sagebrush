@@ -1,0 +1,4 @@
+`dgesdd`, `dgebrd`, `dgebd2`, `dlabrd`, `dbdsdc`, `dlasd0` to `dlasd4`, `dlasdq`, `dlasdt`, `dbdsqr`, `dlasv2`, `dlas2`, `dlartg`, `dlarfg`,
+`dlarft`, `dlarfb`, `dormqr`, `dgeqrf`, `dgeqr2`, `dlaqp2` and `dgesvj` of LAPACK, versions 3.2 to 3.12.1 (modified BSD licence), rewritten in Rust;
+the crossover for complex matrices from its `zgesdd`; `engine/algo-linear-svd-dense-check` counts singular values as its `dlaebz` does.
+The licence is whole in `engine/algo-linear-svd-dense/LICENSE-LAPACK.txt`.

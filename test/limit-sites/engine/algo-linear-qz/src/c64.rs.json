@@ -1,0 +1,7 @@
+{
+ "engine/algo-linear-qz/src/c64.rs :: sqrt :: if mx.is_finite() && (mx > f64::MAX * 0.125 || mx < 1e-300) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

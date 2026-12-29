@@ -1,0 +1,42 @@
+{
+ "engine/algo-linear-qz/tests/fixed.rs :: look :: Want { w: &C_W, two: [&C_VR_TWO, &C_VL_TWO], max: [&C_VR_MAX, &C_VL_MAX], condition: &C_CONDITION, distance: C_DISTANCE[0] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/fixed.rs :: look :: Want { w: &R_W, two: [&R_VR_TWO, &R_VL_TWO], max: [&R_VR_MAX, &R_VL_MAX], condition: &R_CONDITION, distance: R_DISTANCE[0] }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/fixed.rs :: look :: for normalize in [Normalize::Two, Normalize::Max] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/fixed.rs :: look :: let v = if normalize == Normalize::Two { want.two } else { want.max }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/fixed.rs :: pairs_scaled_into_the_range :: let m = f64::MAX; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/fixed.rs :: small_public_things :: assert_eq!(text(QzError::Inaccurate), \"the residual of the result is too large\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/fixed.rs :: small_public_things :: assert_eq!(text(QzError::TooLarge), \"matrix order exceeds the address space\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/fixed.rs :: vectors_and_condition_numbers :: max: [&'a [[f64; 2]]; 2], #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

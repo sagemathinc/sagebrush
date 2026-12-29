@@ -1,0 +1,17 @@
+{
+ "engine/algo-linear-qz/tests/common.rs :: check_eig :: let max = o.normalize == qz::Normalize::Max; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/common.rs :: check_eig :: qz_check::vectors(a, b, &al, &e.beta, &zmat(n, &e.vl), true, max, tol(n))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-qz/tests/common.rs :: check_eig :: qz_check::vectors(a, b, &al, &e.beta, &zmat(n, &e.vr), false, max, tol(n))?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

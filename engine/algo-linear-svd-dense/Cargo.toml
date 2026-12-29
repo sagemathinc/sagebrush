@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-linear-svd-dense"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Dense singular value decomposition: blocked bidiagonalization, implicit zero-shift QR, divide and conquer, one-sided Jacobi; real and complex"
+
+[lib]
+name = "svd_dense"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[dev-dependencies]
+svd_check = { path = "../algo-linear-svd-dense-check", package = "sagebrush-algos-linear-svd-dense-check" }
+
+[lints]
+workspace = true

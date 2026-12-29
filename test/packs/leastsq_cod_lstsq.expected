@@ -1,0 +1,84 @@
+scipy
+tall float64 (4, 2) float64 (0,) int64 4 None [[-0.71652103, -0.00276703311], [0.128545186, 0.528491769], [0.495279504, 0.0852966191], [-0.675358029, -0.798397826]]
+wide float64 (7,) float64 (0,) int64 4 None [-0.404094439, 1.1313353, 0.166597062, 0.789086079, 0.47961438, 0.809406301, -0.012364298]
+low rank float64 (5,) float64 (0,) int64 2 None [0.0160275432, -0.00211004654, -0.00730362819, -0.00137951946, -0.0229251405]
+low rank, wide float64 (6, 3) float64 (0,) int64 2 None [[-0.0807329549, -0.113619797, 0.0440409124], [-0.0153114739, -0.0268864681, 0.00817167207], [0.0198017998, 0.0511134465, -0.0100141712], [-0.041444096, -0.0564324257, 0.0226725171], [0.0458444959, 0.0677909694, -0.0248978885], [-0.069821881, -0.0980918727, 0.0380946117]]
+complex complex128 (4, 2) complex128 (0,) int64 4 None [[[-0.421142132, 0.173271032], [0.162258009, 0.149799469]], [[-0.0290502971, -0.163176049], [0.185095015, 0.0956605255]], [[0.24109757, 0.128582595], [-0.158367062, -0.0957334791]], [[-0.186795549, -0.303267349], [-0.0685222523, 0.223308566]]]
+complex b complex128 (4, 2) complex128 (0,) int64 4 None [[[-0.71652103, 1.43304206], [-0.00276703311, 0.00553406623]], [[0.128545186, -0.257090371], [0.528491769, -1.05698354]], [[0.495279504, -0.990559008], [0.0852966191, -0.170593238]], [[-0.675358029, 1.35071606], [-0.798397826, 1.59679565]]]
+single float32 (1,) float32 (0,) int64 1 None [1.0]
+single and double float64 (1,) float64 (0,) int64 1 None [1.0]
+integers float64 (2,) float64 (0,) int64 2 None [-1.78571429, 1.5]
+a cutoff drops a column float64 (3,) float64 (0,) int64 2 None [0.25, 0.5, 0.0]
+scaled float64 (4, 2) float64 (0,) int64 4 None [[-7.1652103e-151, -2.76703311e-153], [0.128545186, 0.528491769], [4.95279504e+149, 8.52966191e+148], [-6.75358029e+299, -7.98397826e+299]]
+steps and a read-only b float64 (4,) float64 (0,) int64 4 None [-0.71652103, 0.128545186, 0.495279504, -0.675358029]
+large float64 (60,) float64 (0,) int64 60 None [6.99857998, 0.0316992421]
+0 x 3 float64 (3, 2) float64 (0,) int 0 [] [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+3 x 0 float64 (0, 2) float64 (2,) int 0 [] []
+0 x 0 float64 (0, 2) float64 (2,) int 0 [] []
+wrong shapes ValueError Shape mismatch: a and b should have the same number of rows (7 != 3).
+one axis ValueError Input array a should be at least 2D, got {a.shape = }
+NaN ValueError array must not contain infs or NaNs
+text for cond ValueError could not convert string to float: 'x'
+qr real full ('float64', (90, 90)) ('float64', (90, 60)) ('int32', (60,)) [12, 45, 18, 33, 35, 48, 41, 5, 53] 1808.65053 True
+qr real economic ('float64', (90, 60)) ('float64', (60, 60)) ('int32', (60,)) [12, 45, 18, 33, 35, 48, 41, 5, 53] 1808.65053 True
+qr real r ('float64', (90, 60)) ('int32', (60,)) [12, 45, 18, 33, 35, 48, 41, 5, 53] 1808.65053 True
+qr wide full ('float64', (60, 60)) ('float64', (60, 90)) ('int32', (90,)) [89, 32, 0, 27, 15, 68, 76, 84, 33] 3013.06992 True
+qr wide economic ('float64', (60, 60)) ('float64', (60, 90)) ('int32', (90,)) [89, 32, 0, 27, 15, 68, 76, 84, 33] 3013.06992 True
+qr wide r ('float64', (60, 90)) ('int32', (90,)) [89, 32, 0, 27, 15, 68, 76, 84, 33] 3013.06992 True
+qr complex full ('complex128', (90, 90)) ('complex128', (90, 60)) ('int32', (60,)) [48, 53, 33, 12, 18, 6, 7, 45, 38] 2781.25838 True
+qr complex economic ('complex128', (90, 60)) ('complex128', (60, 60)) ('int32', (60,)) [48, 53, 33, 12, 18, 6, 7, 45, 38] 2781.25838 True
+qr complex r ('complex128', (90, 60)) ('int32', (60,)) [48, 53, 33, 12, 18, 6, 7, 45, 38] 2781.25838 True
+qr single full ('float32', (90, 90)) ('float32', (90, 60)) ('int32', (60,)) [12, 45, 18, 33, 35, 48, 41, 5, 53] 1808.7 True
+qr single economic ('float32', (90, 60)) ('float32', (60, 60)) ('int32', (60,)) [12, 45, 18, 33, 35, 48, 41, 5, 53] 1808.7 True
+qr single r ('float32', (90, 60)) ('int32', (60,)) [12, 45, 18, 33, 35, 48, 41, 5, 53] 1808.7 True
+ranks
+constant: {1} True rank 2: {2}
+NaN in one column of b: [[nan, 1.0, 1.0], [nan, 1.0, 1.0], [nan, 1.0, 1.0]] 3
+NaN in a: [nan, nan, nan]
+over the largest double: [[inf, 1e+200]]
+matlab
+x =
+0
+2.6667
+x =
+1.2308
+1.8462
+Warning: Rank deficient, rank = 2, tol = 1.072041e-14.
+x =
+-0.3333
+0.6667
+0.3333
+R =
+-200.7112 -55.5026 -167.6040 -84.7237 -168.7997
+0 -192.1053 -40.3557 -152.4040 -39.2814
+0 0 101.3180 -89.4254 96.0172
+0 0 0 41.0248 -14.9083
+0 0 0 0 24.6386
+p =
+3 1 5 2 4
+1 1 10 10 10 5 1
+single double
+3 1 5 2 4
+1
+Warning: Rank deficient, rank = 3, tol = 1.882938e-13.
+x =
+3.0000
+4.0000
+0
+0
+1.0000
+0
+Warning: Rank deficient, rank = 3, tol = 5.954374e-12.
+3 1
+1 1
+Warning: Rank deficient, rank = 3, tol = 5.954374e-12.
+3 1
+1 1
+x =
+0.8000
+0.8000
+single
+lsqminnorm of values that include Inf or NaN is not supported in Sagebrush: its result for them is not certified. Solve with finite values.
+Matrix dimensions must agree.
+qr: the column permutation P of a sparse matrix is not supported in Sagebrush.
+refused after the start: 0

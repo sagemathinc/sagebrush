@@ -1,0 +1,7 @@
+{
+ "engine/algo-leastsq-strong-rrqr-id-check/tests/refuses.rs :: ranks_and_singular_values :: assert_eq!(integer_rank(&vec![vec![i64::MAX, 1, 2], vec![3, i64::MAX, 5], vec![7, 8, i64::MAX]]), None); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

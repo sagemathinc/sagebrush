@@ -1,0 +1,3 @@
+LAPACK 3.3.1's `dgeqp3.f`, `dlaqps.f`, `dlarfg.f` and `dlarft.f` and LAPACK 3.12.1's `dlarfb.f` and `dormqr.f` (modified BSD), in
+`src/qrcp.rs` and `src/house.rs`: see the section LAPACK and LICENSE-LAPACK.txt. The rest of the pack is its own, from the papers that
+its PROVENANCE.md names; `src/rng.rs` has the form of Sebastiano Vigna's public-domain splitmix64.c.

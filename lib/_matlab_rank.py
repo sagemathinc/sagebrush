@@ -29,6 +29,20 @@ Rule for the solution (solve)
     "a basic solution with at most m nonzero components"), not the solution of
     minimum norm.
 
+Rule for single A (near=True in lib/_matlab.py's _qr_solve)
+    A's values are single, a[j] = t[j] + e[j] with |e[j]| <= u |a[j]| in each
+    entry, u = eps('single')/2, and the elimination is in double. If the exact
+    column t[k] is the combination sum c[j] t[j] of the columns chosen before,
+    then a[k] - sum c[j] a[j] = e[k] - sum c[j] e[j], so a[k]'s distance from
+    their span, its norm below row j here, is at most u (|a[k]| + sum |c[j]|
+    |a[j]|), in 2-norms of A's own columns (below 2^-126 an entry's rounding
+    is up to 2^-150, half the spacing there, whatever its size): neither the
+    number of rows nor the largest column enters. A column within that can't
+    be told from a dependent one: it is left out, its variable 0, and the
+    others go on. Any other column is independent of them, as the ones of a
+    straight-line fit through 10000 points are, however long and large their
+    neighbours. Double's own cutoff holds too.
+
 Sagebrush's own additions: the stop at the first small entry (R(1:r,1:r) would
 hold a negligible pivot otherwise), the floor for subnormal R(1,1), where
 rounding errors stop shrinking, rank >= 1 for a nonzero matrix, the scaling by
@@ -36,11 +50,13 @@ powers of two, the substitution in numbers of unbounded range for data of very
 wide range, and ValueError for NaN and Inf.
 """
 
+import math
+
 import numpy as np
 
 import _matlab_pow2 as _pow2
 
-__all__ = ["tolerance", "rank", "solve"]
+__all__ = ["tolerance", "rank", "solve", "by_kernel"]
 
 
 def _array(M, name):
@@ -295,3 +311,23 @@ def solve(R, perm, C, r):
         with np.errstate(over="ignore", under="ignore"):
             X = X.astype(np.complex64 if dtype.kind == "c" else np.float32)
     return X[:, 0] if vector else X
+
+
+def by_kernel(A, B, dt, ka):
+    """A\\B by the same rules in compiled code, where it saves more than it takes to load; None for a small A, without
+    the kernel's file, or for a B that isn't finite: _qr_solve's own loop then. ka: A was scaled by 2**ka, for the
+    warning's tol."""
+    m, n = A.shape
+    if min(m, n) < 25 and m * n * min(m, n) < 100000:
+        return None
+    try:
+        from _packs import leastsq_cod_lstsq as side
+        r = side.mldivide(np.asarray(A, dtype=dt), np.asarray(B, dtype=dt))
+    except ImportError:
+        return None
+    if r is None:
+        return None
+    if r[1] is not None:
+        from _matlab import warning_
+        warning_("Rank deficient, rank = %d, tol =  %e." % (r[1][0], math.ldexp(r[1][1], -ka)))
+    return np.ascontiguousarray(r[0])

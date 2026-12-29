@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+cod_lstsq = { path = "../algo-leastsq-cod-lstsq", package = "sagebrush-algos-leastsq-cod-lstsq" }
+strong_rrqr = { path = "../algo-leastsq-strong-rrqr-id", package = "sagebrush-algos-leastsq-strong-rrqr-id" }
 
 [lints]
 workspace = true

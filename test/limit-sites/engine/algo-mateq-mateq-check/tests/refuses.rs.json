@@ -1,0 +1,7 @@
+{
+ "engine/algo-mateq-mateq-check/tests/refuses.rs :: absurd_orders :: assert!(linear(Eq::Stein, &e, 0, &e, usize::MAX, &e, &e, false, 1e-10).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

@@ -1,0 +1,61 @@
+huge 1
+1 d lhp 0 int float64 float64 True True True True
+1 d rhp 1 int float64 float64 True True True True
+1 d iuc 1 int float64 float64 True True True True
+1 d ouc 0 int float64 float64 True True True True
+2 d lhp 1 int float64 float64 True True True True
+2 d rhp 1 int float64 float64 True True True True
+2 d iuc 2 int float64 float64 True True True True
+2 d ouc 0 int float64 float64 True True True True
+4 d lhp 2 int float64 float64 True True True True
+4 d rhp 2 int float64 float64 True True True True
+4 d iuc 3 int float64 float64 True True True True
+4 d ouc 1 int float64 float64 True True True True
+7 z lhp 4 int complex128 complex128 True True True True
+7 z rhp 3 int complex128 complex128 True True True True
+7 z iuc 3 int complex128 complex128 True True True True
+7 z ouc 4 int complex128 complex128 True True True True
+9 s lhp 5 int float32 float32 True True True True
+9 s rhp 4 int float32 float32 True True True True
+9 s iuc 4 int float32 float32 True True True True
+9 s ouc 5 int float32 float32 True True True True
+12 sym lhp 6 int float64 float64 True True True True
+12 sym rhp 6 int float64 float64 True True True True
+12 sym iuc 3 int float64 float64 True True True True
+12 sym ouc 9 int float64 float64 True True True True
+12 list lhp 9 int float64 float64 True True True True
+12 list rhp 3 int float64 float64 True True True True
+12 list iuc 4 int float64 float64 True True True True
+12 list ouc 8 int float64 float64 True True True True
+70 d lhp 34 int float64 float64 True True True True
+half a pair 2 2 1
+nothing 0 empty 0
+LinAlgError: Leading eigenvalues do not satisfy sort condition.
+ValueError: 'sort' parameter must either be 'None', or a callable, or one of ('lhp','rhp','iuc','ouc')
+ZeroDivisionError: division by zero
+dtrsen B (8.0, 4, 0) 4 [0.4865, 0.50795] 0 True ['ndarray', 'ndarray', 'int', 'float', 'float', 'int'] float64
+   [(-1.53375+0.96825j), (-1.53375-0.96825j), (1.7484+0.96825j), (1.7484-0.96825j), (0.56135+0j)]
+dtrsen E (7.0, 1, 0) 7 [0.22973, 0.0] 0 True ['ndarray', 'ndarray', 'int', 'float', 'float', 'int'] float64
+   [(-0.7202+0.96825j), (-0.7202-0.96825j), (0.88853+0.96825j), (0.88853-0.96825j), (-1.38306+0j), (-1.01618+0.96825j), (-1.01618-0.96825j), (0.5472+0j)]
+ztrsen B ((18+0j), 0) 3 [0.03146, 0.0319] 0 True ['ndarray', 'int', 'float', 'float', 'int'] complex128
+   [(1.78726-1.20144j), (-1.76282+0.55432j), (-0.21447+0.2506j), (-0.38132-0.96963j), (-0.57395+0.31979j), (0.5395+0.83308j)]
+   [(1.7873-1.2014j), (0.3717-0.0882j), (-1.4407-1.0282j), (1.36+0.6197j), (1.2061+0.2437j), (0.0027+1.6258j)]
+ztrsen V ((8+0j), 0) 2 [0.0, 1.38657] 0 True ['ndarray', 'int', 'float', 'float', 'int'] complex128
+   [(0.5589-2.27067j), (1.15401+1.57273j), (-0.10335-0.65043j), (-1.49794+0.33152j)]
+   [(0.5589-2.2707j), (-0.3864+0.4259j), (0.9294-2.3257j), (1.2303+0.7837j)]
+dtrsen N (3.0, 1, 0) 2 [0.0, 0.0] 0 True ['ndarray', 'ndarray', 'int', 'float', 'float', 'int'] float64
+   [(-1.32872+0.96825j), (-1.32872-0.96825j), (0.03503+0j)]
+strsen B (10.0, 5, 0) 5 [0.81, 0.33] 0 True ['ndarray', 'ndarray', 'int', 'float', 'float', 'int'] float32
+ctrsen B ((12+0j), 0) 2 [0.29, 0.59] 0 True ['ndarray', 'int', 'float', 'float', 'int'] complex64
+too little work space (2, 0.0, 0.0, -15) -17
+another q True
+no q True
+ValueError: _flapack._flapack.dtrsen: failed to create array from the 1st argument `select` -- 0-th dimension must be fixed to 4 but got 2
+error: (job=='N'||job=='E'||job=='V'||job=='B') failed for 1st keyword job: dtrsen:job='X'
+a common eigenvalue: sep 0 to rounding True
+a swap that can't be made: 1 True 0.0 0.0
+no Schur form ValueError: T is not a Schur form (upper triangular; for a real one, with 2-by-2 blocks on the diagonal)
+clusters [3.0, 4.0, 2.0, 1.0] True
+with and without the kernel True True
+MATLAB [-1.0, -3.0, 1.0, 2.0] [2.0, 1.0, -1.0, -3.0] True [1.0, -1.0, 2.0, -3.0]
+memory: 12 ran where they were just let start, refused after the start 0

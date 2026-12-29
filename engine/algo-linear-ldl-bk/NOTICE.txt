@@ -1,0 +1,3 @@
+The pivoting rules, the panel factorization, the solves and the estimate of the condition number follow LAPACK 3.5.0's `dsytf2.f`,
+`dsytf2_rook.f`, `dlasyf.f`, `dsytrs.f`, `dsyconv.f`, `dlacn2.f`, `zhetf2.f`, `zlahef.f`, `zhetrf.f`, `zsytf2_rook.f` and
+`zhetf2_rook.f` (modified BSD licence, LICENSE-LAPACK.txt), written anew in Rust.

@@ -61,7 +61,7 @@ _MATLAB_PLOT = set(("plot plot3 scatter scatter3 bar barh hist histogram histogr
                     "ellipsoid peaks slice").split())
 _MATLAB_LINALG = set(("inv det eig eigs svd svds qr lu chol norm normest rank null orth pinv kron trace expm logm sqrtm funm "
                       "linsolve mldivide mrdivide cond rcond condest lsqnonneg lsqminnorm schur hess balance cross dot "
-                      "triu tril diag mtimes mpower vecnorm subspace gsvd qz ordschur rref").split())
+                      "triu tril diag mtimes mpower vecnorm subspace gsvd qz ordschur rref sylvester icare idare ldl polyeig ordqz ordeig condeig").split())
 _MATLAB_NUMERIC = set(("dde23 ddeset ddeget ode45 ode23 ode113 ode15s ode23s ode23t ode23tb ode15i odeset odeget deval integral integral2 integral3 "
                        "quad quadgk quadl quadv trapz cumtrapz fzero fminsearch fminbnd optimset optimget interp1 interp2 interp3 "
                        "interpn spline pchip ppval mkpp unmkpp polyfit polyval polyder polyint roots poly conv deconv residue "

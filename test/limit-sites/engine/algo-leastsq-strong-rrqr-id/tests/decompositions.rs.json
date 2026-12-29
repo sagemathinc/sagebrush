@@ -1,0 +1,7 @@
+{
+ "engine/algo-leastsq-strong-rrqr-id/tests/decompositions.rs :: one :: let worst = (0..6).map(|j| e.cols_at(&[j]).norm().over(am.cols_at(&[x.perm()[j]]).norm()) / u).fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

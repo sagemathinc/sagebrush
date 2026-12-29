@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-leastsq-cod-lstsq"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "QR with column pivoting, the complete orthogonal decomposition and minimum-norm least squares; real and complex"
+
+[lib]
+name = "cod_lstsq"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[dev-dependencies]
+lstsq_check = { path = "../algo-leastsq-cod-lstsq-check", package = "sagebrush-algos-leastsq-cod-lstsq-check" }
+
+[lints]
+workspace = true

@@ -1,0 +1,12 @@
+{
+ "engine/algo-linear-schur-reorder/tests/values.rs :: messages :: (Error::Inaccurate { backward_error: 0.5, orthogonality: 0.25 }, \"the reordered form is inaccurate: backward error 5e-1, orthogonality 2.5e-1 (which a Q given near its own limit can cause)\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder/tests/values.rs :: messages :: (Error::TooLarge, \"the matrix is too large\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

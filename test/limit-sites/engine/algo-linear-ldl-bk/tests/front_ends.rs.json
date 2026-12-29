@@ -1,0 +1,7 @@
+{
+ "engine/algo-linear-ldl-bk/tests/front_ends.rs :: run :: for p in [vec![0; 5], vec![1, 2, 3, 4, 6], vec![1, 1, 2, 3, 4], vec![usize::MAX; 5], vec![1, 2, 3, 4, 0]] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

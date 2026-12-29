@@ -1226,7 +1226,14 @@ distributions: nothing.
 
 dynamics: nothing.
 
-eigen: nothing.
+eigen:
+- `engine/algo-eigen-banded`: `BandLu` of dgbtf2.f and dgbtrs.f, `TriLu` and `batch_solve` of dgttrf.f and dgtts2.f, `norm1_estimate` of dlacn2.f and the stopping rule of
+  `refine` of dgbrfs.f (LAPACK 3.2), `BandChol::new` of dpbtf2.f, `SpdTri` of dpttrf.f and `Scaled::count` of dlaebz.f (LAPACK 3.3.1),
+  rewritten in Rust (modified BSD licence, `LICENSE-LAPACK.txt`); PROVENANCE.md lists each.
+- `engine/algo-eigen-eig-dense`: LAPACK 3.12.0's dgeev, dgees, dgehrd, dsyevd, their complex counterparts and most of what they call (`SRC/`, modified
+  BSD, `LICENSE-LAPACK.txt`), rewritten in Rust; the 2-norms follow `dnrm2` and `dznrm2` of LAPACK 3.7.1 (same licence).
+  PROVENANCE.md names the file for each function. See the section LAPACK 3.12. `lib/_packs/eigen_eig_dense.py` adapts the
+  checks of matrix_balance and eigh_tridiagonal in SciPy 1.18.1's `scipy/linalg/_basic.py` and `_decomp.py` (BSD 3-Clause).
 
 eigs: nothing.
 
@@ -1295,11 +1302,32 @@ latent: nothing.
 
 layout: nothing.
 
-leastsq: nothing.
+leastsq:
+- `engine/algo-leastsq-cod-lstsq`: LAPACK 3.3.1's and 3.12.1's `dgeqp3`, `dlaqps`, `zlaic1`, `dgelsy`, `dtzrzf`, `dlatrz`, `dlarzt`, `dlarzb`, `dlarfg`, `dlarft`, `dlarfb`
+  and `dormqr`, rewritten in Rust for real and complex entries (modified BSD License, LICENSE-LAPACK.txt); which function here comes from
+  which file, and what was changed, is in PROVENANCE.md. See also the section LAPACK.
+- `engine/algo-leastsq-strong-rrqr-id`: LAPACK 3.3.1's `dgeqp3.f`, `dlaqps.f`, `dlarfg.f` and `dlarft.f` and LAPACK 3.12.1's `dlarfb.f` and `dormqr.f` (modified BSD), in
+  `src/qrcp.rs` and `src/house.rs`: see the section LAPACK and LICENSE-LAPACK.txt. The rest of the pack is its own, from the papers that
+  its PROVENANCE.md names; `src/rng.rs` has the form of Sebastiano Vigna's public-domain splitmix64.c.
 
 legendre: nothing.
 
-linear: nothing.
+linear:
+- `engine/algo-linear-ldl-bk`: The pivoting rules, the panel factorization, the solves and the estimate of the condition number follow LAPACK 3.5.0's `dsytf2.f`,
+  `dsytf2_rook.f`, `dlasyf.f`, `dsytrs.f`, `dsyconv.f`, `dlacn2.f`, `zhetf2.f`, `zlahef.f`, `zhetrf.f`, `zsytf2_rook.f` and
+  `zhetf2_rook.f` (modified BSD licence, LICENSE-LAPACK.txt), written anew in Rust.
+- `engine/algo-linear-qz`: LAPACK 3.12.1's DHGEQZ, ZHGEQZ, DLAG2, DTGEX2 and ZTGEX2, parts of them rewritten in Rust, and the first column and the exceptional
+  shifts of DLAHQR: see the section LAPACK (`engine/algo-linear-qz/LICENSE-LAPACK.txt`).
+- `engine/algo-linear-schur-reorder`: `dlaexc`, `dlanv2`, `dlarfg`, `dlasy2`, `ztrexc`, `dlacn2`, `zlacn2` and the calling conventions of `dtrsen` of LAPACK 3.12.0 (modified BSD
+  License), rewritten in Rust with changes; which function follows which file: engine/algo-linear-schur-reorder/PROVENANCE.md.
+- `engine/algo-linear-subspace`: The singular value decomposition, the QR factorization, the inverse and the test by Cholesky's factorization: adapted
+  from LAPACK 3.2 to 3.12.1 (`dbdsqr`, `dbdsdc`, `dlasd0` to `dlasd4`, `dgebrd`, `dgesdd`, `dgesvj`, `dgeqrf`, `dormqr`, `dgetrf`,
+  `dtrtri`, `dgetri`, `dpotrf` and the routines under them; modified BSD licence, engine/algo-linear-subspace/LICENSE-LAPACK.txt).
+  `polar` and `subspace_angles` of SciPy 1.18.1 (BSD 3-Clause): their conventions, checks and messages, in `lib/_packs/linear_subspace.py`.
+- `engine/algo-linear-svd-dense`: `dgesdd`, `dgebrd`, `dgebd2`, `dlabrd`, `dbdsdc`, `dlasd0` to `dlasd4`, `dlasdq`, `dlasdt`, `dbdsqr`, `dlasv2`, `dlas2`, `dlartg`, `dlarfg`,
+  `dlarft`, `dlarfb`, `dormqr`, `dgeqrf`, `dgeqr2`, `dlaqp2` and `dgesvj` of LAPACK, versions 3.2 to 3.12.1 (modified BSD licence), rewritten in Rust;
+  the crossover for complex matrices from its `zgesdd`; `engine/algo-linear-svd-dense-check` counts singular values as its `dlaebz` does.
+  The licence is whole in `engine/algo-linear-svd-dense/LICENSE-LAPACK.txt`.
 
 linkage: nothing.
 
@@ -1316,7 +1344,11 @@ loops: nothing.
 
 manifold: nothing.
 
-mateq: nothing.
+mateq:
+- `engine/algo-mateq-mateq`: Small triangular solves, the swap and reordering of Schur blocks, and dense factorizations after `dtrsyl.f`, `dlasy2.f`,
+  `dlaexc.f`, `dtrsen.f`, `dtrexc.f`, `dgetrf.f`, `dgetf2.f`, `dgetrs.f` and `dpotf2.f` of LAPACK 3.12.0 (modified BSD License);
+  the scaling and the symmetry test of `solve_continuous_are` in SciPy 1.18.1's `scipy/linalg/_solvers.py` (BSD 3-Clause
+  License), rewritten in Rust; `lib/_packs/mateq_mateq.py` has that file's checks of arguments and their messages.
 
 matfun: nothing.
 

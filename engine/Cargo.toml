@@ -120,6 +120,9 @@ members = [
     "algo-dynamics-exponential",
     # eigen
     "algos-eigen",
+    "algo-eigen-banded",
+    "algo-eigen-eig-dense",
+    "algo-eigen-eig-dense-check",
     # eigs
     "algos-eigs",
     # elliptic
@@ -196,11 +199,25 @@ members = [
     "algos-layout",
     # leastsq
     "algos-leastsq",
+    "algo-leastsq-cod-lstsq",
+    "algo-leastsq-cod-lstsq-check",
+    "algo-leastsq-strong-rrqr-id",
+    "algo-leastsq-strong-rrqr-id-check",
     # legendre
     "algos-legendre",
     "algo-legendre-legendre",
     # linear
     "algos-linear",
+    "algo-linear-ldl-bk",
+    "algo-linear-ldl-bk-check",
+    "algo-linear-qz",
+    "algo-linear-qz-check",
+    "algo-linear-schur-reorder",
+    "algo-linear-schur-reorder-check",
+    "algo-linear-subspace",
+    "algo-linear-subspace-check",
+    "algo-linear-svd-dense",
+    "algo-linear-svd-dense-check",
     # linkage
     "algos-linkage",
     "algo-linkage-check",
@@ -220,6 +237,8 @@ members = [
     "algos-manifold",
     # mateq
     "algos-mateq",
+    "algo-mateq-mateq",
+    "algo-mateq-mateq-check",
     # matfun
     "algos-matfun",
     # mathieu
@@ -399,6 +418,8 @@ members = [
     "algo-special-tails-check",
     # spectra
     "algos-spectra",
+    "algo-spectra-polyeig",
+    "algo-spectra-polyeig-check",
     # spectrum
     "algos-spectrum",
     # spheroidal

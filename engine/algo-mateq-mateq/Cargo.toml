@@ -1,0 +1,19 @@
+[package]
+name = "sagebrush-algos-mateq-mateq"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Matrix equations: Sylvester, Stein, continuous and discrete Lyapunov, and the algebraic Riccati equations CARE and DARE"
+
+[lib]
+name = "mateq"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+eig_dense = { path = "../algo-eigen-eig-dense", package = "sagebrush-algos-eigen-eig-dense" }
+
+[dev-dependencies]
+mateq_check = { path = "../algo-mateq-mateq-check", package = "sagebrush-algos-mateq-mateq-check" }
+
+[lints]
+workspace = true

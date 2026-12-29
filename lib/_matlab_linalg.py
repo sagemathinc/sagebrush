@@ -1,10 +1,13 @@
 """MATLAB's matrix factorizations and what is computed from them, for
-lib/_matlab.py: eig, svd, qr, lu, chol, det, pinv, null and cross.  Not
-imported by MATLAB mode's start: the first call of one of them loads this
+lib/_matlab.py: eig, polyeig, svd, qr, lu, chol, ldl, det, pinv, null, cross,
+schur, hess, balance, condeig, ordschur, ordeig, qz, ordqz, lsqminnorm,
+icare and idare.
+Not imported by MATLAB mode's start: the first call of one of them loads this
 file (its own chunk, matlab-numeric, web/lib-chunks.mts).
 """
 
 import math as _math
+from contextlib import contextmanager as _contextmanager
 
 import numpy as np
 
@@ -170,29 +173,28 @@ def _det_factors(M):
 def eig_(nargout, x, *args):
     """eig as its documentation page describes it: e = eig(A), [V, D] and
     [V, D, W] (W's columns the left eigenvectors, W'*A = D*W'), eig(A, B)
-    for A*V = B*V*D (and W'*A = D*W'*B), the balanceOption, the algorithm
-    "chol" and the outputForm "vector" or "matrix".  Real matrices: the
-    symmetric eigenproblem (tred2 and tql2, from JAMA) or the general one
-    (LAPACK's dgeev), in Sagebrush's numpy; the general one balances A first,
+    for A*V = B*V*D (and W'*A = D*W'*B), the balanceOption, the algorithms
+    "chol" and "qz", and the outputForm "vector" or "matrix".  Real matrices:
+    the symmetric eigenproblem (tred2 and tql2, from JAMA) or the general one
+    (LAPACK's dgeev), in Sagebrush's numpy; complex ones:
+    engine/algo-eigen-eig-dense.  The general one balances A first,
     as the page's default "balance" does, and "nobalance" turns it off.  eig(A, B) with a
     symmetric A and a symmetric positive definite B is the page's "chol"
     algorithm: the symmetric problem of L^-1 A L^-T, B = L L', V B-normalized
-    as the page says.  Otherwise, for lack of QZ, it is the eigenproblem of
-    B \\ A.  W comes from the transposed problem, each vector matched to its
+    as the page says.  Otherwise, and for "qz", it is the QZ algorithm
+    (engine/algo-linear-qz), or for real matrices the eigenproblem of B \\ A
+    where the vectors show that its result is as good, which is faster for
+    large ones.  W comes from the transposed problem, each vector matched to its
     eigenvalue; W = V for the real symmetric standard problem and on the
     Cholesky path.  Single inputs give single outputs, computed in double.
 
     Sagebrush's own choices: W for the standard nonsymmetric problem, and V
-    and W from B \\ A, have columns of 2-norm 1 (the page leaves the
-    generalized ones' norms open), while the Cholesky path has W = V with
+    and W of the generalized one, have columns of 2-norm 1 (the page leaves
+    their norms open), while the Cholesky path has W = V with
     V'*B*V = I; "chol" is refused unless A and B are symmetric and B is
     positive definite (chol(B) succeeds), rather than falling back to
-    B \\ A when it was asked for; "qz" is refused; a singular B is
-    refused, since its pencil may have infinite eigenvalues, which need QZ;
-    a nonsingular but badly
-    conditioned B is refused too, for accuracy, by Sagebrush's rule
-    cond(B)*eps > 1e-8; complex matrices are refused, Sagebrush's numpy
-    having no complex eigenvalue routines yet"""
+    QZ when it was asked for; a pencil that can't be told from a singular
+    one, for which every number is an eigenvalue, gives a warning"""
     _m._need_float(x, "eig")
     A = _mat(x)
     _m._square(A)
@@ -220,64 +222,63 @@ def eig_(nargout, x, *args):
         # (NaN for each eigenvalue, the page's result for an Inf or NaN in the input since R2021b)
         w = np.full((A.shape[0], 1), np.nan)
         return _finish(_farr(_unmat(np.diag(w[:, 0]) if form == "matrix" else w)), "single" if class_(x) == "single" else "double")
-    if A.dtype.kind == "c" or (B is not None and B.dtype.kind == "c"):
-        raise _err("eig: complex matrices are not supported in Sagebrush.")
+    whole = A.dtype.kind == "c" or (B is not None and B.dtype.kind == "c")
     if A.size and not np.all(np.isfinite(A)) or (B is not None and B.size and not np.all(np.isfinite(B))):
         raise _err("eig: the input must not contain Inf or NaN.")
     single = class_(x) == "single" or any(_isnumlike(a) and not _istext(a) and class_(a) == "single" for a in args)
-    A = A.astype(float)
-    n = A.shape[0]
+    A = A.astype(complex if whole else float)
     W = None
     # (squares of values must neither overflow nor underflow: A, and B, scaled by a power of two when the largest entry
     # is past LAPACK's bounds for it, 2^459 and 2^-459 (dgeev, dggev) or for a symmetric A 2^485 and 2^-485 (dsyev);
     # the eigenvalues are scaled back. B's power is even, for the vectors with V'*B*V = I)
     lim = 485 if B is None and np.array_equal(A, A.T) else 459
-    ka = _m._extreme(A, -lim, lim)
+    ka = 0 if whole and B is None else _m._extreme(A, -lim, lim)
     if ka:
         A = _m._scale2(A, ka)
     kb = 0
     if B is not None:
-        B = B.astype(float)
+        B = B.astype(A.dtype)
         kb = _m._extreme(B, -459, 459)
         kb -= kb % 2
         if kb:
             B = _m._scale2(B, kb)
-    if B is None:
+    if whole and B is None:
+        w, V, W = _eig_complex(A, nargout, algo != "nobalance")
+    elif B is None:
         if np.array_equal(A, A.T):
             w, V = np.linalg.eigh(A)
             W = V
         else:
             w, V = np.linalg._eig(A, algo != "nobalance") if nargout > 1 else (np.linalg._eigvals(A, algo != "nobalance"), A)
     else:
-        if algo == "qz":
-            raise _err("eig: the QZ algorithm is not supported in Sagebrush.")
         L = None
-        if np.array_equal(A, A.T) and np.array_equal(B, B.T):
+        if algo != "qz" and np.array_equal(A, np.conj(A.T)) and np.array_equal(B, np.conj(B.T)):
             try:
-                L = np.linalg._chol(B, False, False)
+                if whole:
+                    from scipy.linalg import cholesky
+                    L = cholesky(B, lower=True)
+                else:
+                    L = np.linalg._chol(B, False, False)
             except Exception:
                 L = None
         if algo == "chol" and L is None:
             raise _err("eig: the \"chol\" algorithm needs a symmetric A and a symmetric positive definite B; "
                        "Sagebrush does not fall back to another algorithm when it is asked for.")
         if L is not None:
-            Li = np.linalg.inv(L)
-            C = Li @ A @ Li.T
-            w, Y = np.linalg.eigh((C + C.T) / 2)
-            V = _m._scale2(Li.T @ Y, kb // 2)
+            if whole:
+                from scipy.linalg import solve_triangular
+                Li = solve_triangular(L, np.eye(len(L)), lower=True)
+            else:
+                Li = np.linalg.inv(L)
+            C = Li @ A @ np.conj(Li.T)
+            w, Y = np.linalg.eigh((C + np.conj(C.T)) / 2)
+            V = _m._scale2(np.conj(Li.T) @ Y, kb // 2)
             W = V
         else:
-            c = np.linalg.cond(B) if n else 1.0
-            if n and not _math.isfinite(c):
-                raise _err("eig: B is singular, so the pencil may have infinite eigenvalues, which need the QZ "
-                           "algorithm; it is not supported in Sagebrush.")
-            if n and c * _EPS_D > 1e-8:
-                raise _err("eig: B is badly conditioned (cond(B)*eps > 1e-8, Sagebrush's limit for solving through "
-                           "B \\ A), and the QZ algorithm it needs is not supported in Sagebrush.")
-            w, V = np.linalg._eig(np.linalg.solve(B, A) if n else A)
+            w, V, W = _pencil(A, B, nargout == 3, algo)
     if np.iscomplexobj(w) and not np.any(np.imag(w)):
         w = np.real(w)
-        V = np.real(V)
+        V = V if whole else np.real(V)
     if nargout == 3 and W is None:
         W = _left_vectors(A, B, w, algo != "nobalance")
     if ka != kb:
@@ -299,6 +300,210 @@ def eig_(nargout, x, *args):
 _EPS_D = 2.220446049250313e-16
 
 
+def _eig_complex(A, nargout, balance):
+    """the eigenvalues of a complex matrix, V and W, as far as nargout asks for them; for a Hermitian one the
+    eigenvalues are real and ascending and W is V"""
+    from _packs.eigen_eig_dense import eig, eigh
+    vectors = nargout > 1
+    if np.array_equal(A, np.conj(A.T)):
+        w, *V = eigh(A, vectors=vectors)
+        return w, V[0] if V else None, V[0] if V else None
+    w, *VW = eig(A, balance=balance, left=nargout == 3, right=vectors)
+    return w, VW[-1] if VW else None, VW[0] if nargout == 3 else None
+
+
+def _square_finite(x, name):
+    """x as a square matrix, float64 or complex128, with no Inf or NaN"""
+    _m._need_float(x, name)
+    A = _mat(x)
+    _m._square(A)
+    if not np.all(np.isfinite(A)):
+        raise _err("%s: the input must not contain Inf or NaN." % name)
+    return A.astype(np.complex128 if A.dtype.kind == "c" else np.float64)
+
+
+def _outputs(name, nargout, most):
+    if nargout > most:
+        raise _err("Too many output arguments.")
+
+
+@_bi("schur")
+def schur_(nargout, x, mode="real"):
+    """schur as its page describes it: T = schur(A), [U, T] = schur(A) with A = U*T*U', and the mode of a real A:
+    "real" (T with a 2-by-2 block for a pair of complex eigenvalues) or "complex" (T triangular, and complex if an
+    eigenvalue is)"""
+    from scipy.linalg import rsf2csf, schur
+    _outputs("schur", nargout, 2)
+    mode = _text(mode).lower() if _istext(mode) else mode
+    if mode not in ("real", "complex"):
+        raise _err("schur: the mode must be 'real' or 'complex'.")
+    T, U = schur(_square_finite(x, "schur"))
+    if mode == "complex" and T.dtype.kind != "c" and np.any(np.diag(T, -1)):
+        T, U = rsf2csf(T, U)
+    return [_unmat(U), _unmat(T)] if nargout > 1 else _unmat(T)
+
+
+@_bi("hess")
+def hess_(nargout, x):
+    """H = hess(A) and [P, H] = hess(A), A = P*H*P' (hess(A, B) isn't there)"""
+    from scipy.linalg import hessenberg
+    _outputs("hess", nargout, 2)
+    H, P = hessenberg(_square_finite(x, "hess"), calc_q=True)
+    return [_unmat(P), _unmat(H)] if nargout > 1 else _unmat(H)
+
+
+@_bi("balance")
+def balance_(nargout, x, option=None):
+    """B = balance(A), [T, B] = balance(A) with B = T\\A*T, [S, P, B] = balance(A) with T(:,P) = diag(S), and
+    balance(A, "noperm"), without the permutation"""
+    from _packs.eigen_eig_dense import balance
+    _outputs("balance", nargout, 3)
+    if option is not None and not (_istext(option) and _text(option).lower() == "noperm"):
+        raise _err("balance: the option must be 'noperm'.")
+    T, B, S, P = balance(_square_finite(x, "balance"), option is None)
+    return [_unmat(S), _unmat(P), _unmat(B)] if nargout == 3 else [_unmat(T), _unmat(B)] if nargout == 2 else _unmat(B)
+
+
+@_bi("condeig")
+def condeig_(nargout, x):
+    """c = condeig(A), the condition numbers of A's eigenvalues, and [V, D, s] = condeig(A)"""
+    from _packs.eigen_eig_dense import condeig
+    _outputs("condeig", nargout, 3)
+    V, w, c = condeig(_square_finite(x, "condeig"))
+    if not np.any(w.imag):
+        w = w.real
+    return [_unmat(V), _unmat(np.diag(w)), _unmat(c)][:nargout] if nargout > 1 else _unmat(c)
+
+
+def _pencil(A, B, left, algo):
+    """(w, V, W or None) of A V = B V diag(w), columns of 2-norm 1; algo "qz": by the QZ algorithm in any case"""
+    found, error = None, np.inf
+    if algo != "qz" and A.dtype.kind != "c":
+        try:
+            w, V = np.linalg._eig(np.linalg.solve(B, A) if len(A) else A)
+            w, V = np.asarray(w), np.asarray(V)
+            W = _left_vectors(A, B, w) if left else None
+            error = np.linalg._pencil_error(A, B, w.astype(complex), V) if len(A) else 0.0
+            if left and len(A):
+                error = np.maximum(error, np.linalg._pencil_error(A.T, B.T, np.conj(w).astype(complex), W))
+            found = w, V, W
+        except (np.linalg.LinAlgError, ValueError):
+            # (B is singular, or B \\ A leaves the range of numbers)
+            pass
+        if error <= 4 * len(A) * _EPS_D:
+            return found
+    try:
+        qz = _qz_side()
+        with _qz_errors("eig"):
+            _, _, w, W, V, singular = qz.eig(A, B, left, True)
+    except (ImportError, RuntimeError):
+        # (the kernel can't be had, without a connection say: B \\ A's, unless half of the digits are lost)
+        if error <= 2.0 ** -26:
+            return found
+        raise
+    if singular:
+        _singular_pencil("eig")
+    return w, V, W
+
+
+def _qz_side():
+    from _packs import linear_qz
+    return linear_qz
+
+
+@_contextmanager
+def _qz_errors(name):
+    """an error of the kernel as one of a MATLAB function"""
+    qz = _qz_side()
+    try:
+        yield
+    except qz.QZError as e:
+        if e.code == qz.NOT_SCHUR:
+            raise _err("%s: the matrices are no factors of a qz decomposition." % name) from None
+        raise _err("%s: %s." % (name, e)) from None
+
+
+def _singular_pencil(name):
+    _m.warning_("%s: the pencil (A, B) cannot be told from a singular one, for which every number is an eigenvalue: the "
+                "eigenvalues are arbitrary." % name, "Sagebrush:qz:singularPencil")
+
+
+@_bi("polyeig")
+def polyeig_(nargout, *coefficients):
+    """polyeig as its documentation page describes it: e = polyeig(A0, A1, ..., Ap), the p*n eigenvalues x of
+    (A0 + x*A1 + ... + x^p*Ap)*v = 0; [X, e] = polyeig(...) with the vectors v as X's columns, and [X, e, s] with
+    the eigenvalues' condition numbers.  polyeig(A) is eig(A).  Real or complex, double or single (computed in
+    double), dense.
+
+    Sagebrush's own choices, where the page says nothing: the eigenvalues are in ascending order of abs(e), then of
+    their angle, infinite ones last (polyeig(A): eig's order); X's columns have 2-norm 1, their first largest entry real
+    and positive; s is the condition number of e as a point (alpha, beta), e = alpha/beta, for changes of each
+    coefficient relative to its Frobenius norm, so it is a number for e = 0 and Inf too, and also where A0 and Ap are
+    both singular.  A warning says so when the eigenvalues are arbitrary (det(A0 + x*A1 + ...) = 0 for every x), when
+    some may be missing, or when they are inaccurate."""
+    if not coefficients:
+        raise _err("Not enough input arguments.", "MATLAB:minrhs")
+    if nargout > 3:
+        raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
+    for a in coefficients:
+        _m._need_float(a, "polyeig")
+    A = [_mat(a) for a in coefficients]
+    if any(a.shape != A[0].shape or a.shape[0] != a.shape[1] for a in A):
+        raise _err("polyeig: the coefficient matrices must be square and of the same size.")
+    if not all(np.all(np.isfinite(a)) for a in A):
+        raise _err("polyeig: the input must not contain Inf or NaN.")
+    single = any(class_(a) == "single" for a in coefficients)
+
+    def out(a):
+        return _finish(_farr(_unmat(a)), "single" if single else "double")
+    if len(A) == 1 and not (A[0].dtype.kind == "c" and np.any(A[0].imag)):
+        A = A[0].real
+        if nargout <= 1:
+            return out(_mat(eig_(1, _unmat(A))))
+        V, e = (_mat(v) for v in eig_(2, _unmat(A), _m.Char("vector")))
+        return [out(V), out(e)] + ([out(_eig_condition(A, V, e))] if nargout == 3 else [])
+    hermitian = len(A) == 1 and np.array_equal(A[0], np.conj(A[0].T))
+    if len(A) == 1:
+        A.append(-np.eye(len(A[0])))
+    from _packs import spectra_polyeig as _pack
+    try:
+        r = _pack.solve(A, nargout == 3)
+    except ValueError as e:
+        raise _err("polyeig: %s." % e)
+    n, z = len(A[0]), r.z.real if hermitian else r.z
+    if r.singular:
+        _m.warning_("polyeig: the matrix polynomial is singular, or too close to a singular one to tell: its eigenvalues are "
+                    "not well determined, and these may be arbitrary.", "Sagebrush:polyeig:singular")
+    elif not r.complete:
+        _m.warning_("polyeig: these eigenvalues do not fit the determinant of the matrix polynomial: some may be missing or "
+                    "inaccurate.", "Sagebrush:polyeig:incomplete")
+    elif r.error > max(1e-13, 100 * n * _EPS_D):
+        _m.warning_("polyeig: some eigenvalues are inaccurate: the largest relative backward error is %.1e." % r.error,
+                    "Sagebrush:polyeig:inaccurate")
+    elif r.blind:
+        _m.warning_("polyeig: at some sizes of x the matrix polynomial is singular to working precision, so it could not be "
+                    "checked that no eigenvalue is missing there.", note=True)
+    if nargout <= 1:
+        return out(z)
+    return [out(r.x), out(z)] + ([out(r.condition)] if nargout == 3 else [])
+
+
+def _eig_condition(A, V, e):
+    """the condition numbers of polyeig(A)'s eigenvalues, defined as for more coefficients: with the left vectors y
+    from V's inverse (y'*v = 1), norm(y)*sqrt(norm(A,'fro')^2 + abs(e)^2*n)/(1 + abs(e)^2)"""
+    e, n = np.abs(e).reshape(-1), len(A)
+    with np.errstate(all="ignore"):
+        inverse = _m._lu_solve_through(V.astype(np.complex128), np.eye(n, dtype=np.complex128)) if n else np.zeros((0, 0))
+        y = np.sqrt(np.sum(np.abs(inverse) ** 2, axis=1))
+    if not np.all(np.isfinite(y)):
+        # (parallel vectors: only the eigenvalues they belong to have no finite condition number)
+        W = _left_vectors(A, None, _mat(eig_(1, _unmat(A))).reshape(-1))
+        with np.errstate(divide="ignore"):
+            y = 1 / np.abs(np.sum(np.conj(W) * V, axis=0))
+    h = np.hypot(1.0, e)
+    return y * np.hypot(np.linalg.norm(A) / h, e / h * _math.sqrt(n)) / h
+
+
 def _left_vectors(A, B, w, balance=True):
     """left eigenvectors: for each eigenvalue w(k), a vector u with
     u' A = w(k) u' B (B the identity when None), from the eigenvectors of
@@ -318,6 +523,121 @@ def _left_vectors(A, B, w, balance=True):
     if np.iscomplexobj(U) and not np.any(np.imag(U)):
         U = np.real(U)
     return U
+
+
+def _qz_matrices(name, *xs):
+    """the arguments as square matrices of one size, all complex if one is"""
+    ms = []
+    for x in xs:
+        if not _isnumlike(x) or _istext(x):
+            raise _err("%s: the matrices must be of class double or single, not %s." % (name, class_(x)))
+        _m._need_float(x, name)
+        M = _mat(x)
+        _m._square(M)
+        if ms and M.shape != ms[0].shape:
+            raise _err("%s: the matrices must be of the same size." % name)
+        ms.append(M)
+    dt = complex if any(M.dtype.kind == "c" for M in ms) else float
+    return [M.astype(dt) for M in ms]
+
+
+@_bi("qz")
+def qz_(nargout, *args):
+    """[AA, BB, Q, Z, V, W] = qz(A, B, mode): Q*A*Z = AA and Q*B*Z = BB, Q and Z unitary, BB upper triangular with a
+    diagonal >= 0, as the page describes it.  AA is upper triangular in the "complex" mode, the default (real for real
+    matrices with real eigenvalues), and quasitriangular in the "real" one.  V and W have the right and the left
+    eigenvectors, the largest |re| + |im| of each 1; in the "real" mode a pair has the real and the imaginary part of the one
+    whose eigenvalue has the positive imaginary part.  The order of the eigenvalues can differ from MATLAB's."""
+    if len(args) not in (2, 3):
+        raise _err("Not enough input arguments." if len(args) < 2 else "Too many input arguments.",
+                   "MATLAB:minrhs" if len(args) < 2 else "MATLAB:maxrhs")
+    if nargout > 6:
+        raise _err("Too many output arguments.")
+    mode = _text(args[2]).lower() if len(args) == 3 and _istext(args[2]) else "complex" if len(args) == 2 else None
+    if mode not in ("complex", "real"):
+        raise _err("qz: the mode must be 'complex' or 'real'.")
+    A, B = _qz_matrices("qz", *args[:2])
+    if mode == "real" and A.dtype.kind == "c":
+        raise _err("qz: the mode 'real' is for real matrices.")
+    side = _qz_side()
+    with _qz_errors("qz"):
+        form, _, _, w, singular = side.schur(A, B)
+        if mode == "complex" and np.any(w.imag):
+            A, B = A.astype(complex), B.astype(complex)
+            form, _, _, w, singular = side.schur(A, B)
+        if singular:
+            _singular_pencil("qz")
+        S, T, Q, Z = form
+        out = [S, T, np.conj(Q.T), Z]
+        if nargout > 4:
+            _, _, u, W, V, _ = side.eig(A, B, nargout > 5, True)
+            # (the same steps, so the same order)
+            if not np.allclose(u, w, rtol=1e-6, atol=0, equal_nan=True):
+                raise _err("qz: the eigenvectors could not be matched to the eigenvalues.")
+            pair = np.nonzero(w.imag > 0)[0] if mode == "real" else []
+            for X in ([V, W] if nargout > 5 else [V]):
+                X = X / (np.abs(X.real) + np.abs(X.imag)).max(axis=0, initial=0)
+                if len(pair):
+                    X[:, pair + 1] = X[:, pair].imag
+                    X = X.real
+                out.append(X)
+    out = [_unmat(X) for X in out[:max(nargout, 1)]]
+    return out if nargout > 1 else out[0]
+
+
+@_bi("ordqz")
+def ordqz_(nargout, *args):
+    """[AAS, BBS, QS, ZS] = ordqz(AA, BB, Q, Z, select), keyword or clusters: the factors of qz with the chosen eigenvalues in the
+    leading blocks, or the clusters in descending order, as the page describes it; of a pair both have the larger number.
+    Refused, with an error: factors that aren't qz's, and an exchange that rounding errors would spoil."""
+    if len(args) != 5:
+        raise _err("Not enough input arguments." if len(args) < 5 else "Too many input arguments.",
+                   "MATLAB:minrhs" if len(args) < 5 else "MATLAB:maxrhs")
+    if nargout > 4:
+        raise _err("Too many output arguments.")
+    S, T, Q, Z = _qz_matrices("ordqz", *args[:4])
+    side, order = _qz_side(), args[4]
+    with _qz_errors("ordqz"):
+        if _istext(order):
+            alpha, beta, _ = side.ordeig(S, T)
+            size, finite, known = np.abs(alpha), beta != 0, (beta != 0) | (alpha != 0)
+            region = {"lhp": finite & (alpha.real < 0), "rhp": np.where(finite, alpha.real >= 0, known),
+                      "udi": size < beta, "udo": known & (size >= beta)}
+            if _text(order) not in region:
+                raise _err("ordqz: the keyword must be 'lhp', 'rhp', 'udi' or 'udo'.")
+            clusters = region[_text(order)]
+        else:
+            clusters = _farr(order).reshape(-1) if _isnumlike(order) else np.zeros(0)
+            if len(clusters) != len(S) or not _isnumlike(order):
+                raise _err("ordqz: select or clusters must have an element for each eigenvalue.")
+            if type(order) is not bool and class_(order) != "logical" and (
+                    clusters.dtype.kind == "c" or not np.all((clusters >= 1) & (clusters == np.floor(clusters)) & np.isfinite(clusters))):
+                raise _err("ordqz: clusters must be positive integers, and select a logical vector.")
+        ranks = np.unique(clusters, return_inverse=True)[1].reshape(-1)
+        (S, T, Q, Z), _, _, _, _, refused = side.reorder(S, T, np.conj(Q.T), Z, ranks)
+    if refused:
+        raise _err("ordqz: the eigenvalues could not be reordered: two of them are too close to exchange them in "
+                   "double precision.")
+    out = [_unmat(X) for X in (S, T, np.conj(Q.T), Z)[:max(nargout, 1)]]
+    return out if nargout > 1 else out[0]
+
+
+@_bi("ordeig")
+def ordeig_(nargout, *args):
+    """E = ordeig(T) or ordeig(AA, BB): the eigenvalues of a quasitriangular matrix or pair in the order of its diagonal, a
+    column; of a pair the one with positive imaginary part first.  A matrix that is not quasitriangular is refused."""
+    if len(args) not in (1, 2):
+        raise _err("Not enough input arguments." if not args else "Too many input arguments.",
+                   "MATLAB:minrhs" if not args else "MATLAB:maxrhs")
+    if nargout > 1:
+        raise _err("Too many output arguments.")
+    if len(args) == 1:
+        from _packs import linear_schur_reorder
+        return linear_schur_reorder.matlab_ordeig(args[0])
+    S, T = _qz_matrices("ordeig", *args)
+    with _qz_errors("ordeig"):
+        w = _qz_side().ordeig(S, T)[2]
+    return _unmat(w.reshape((-1, 1)))
 
 
 @_bi("svd")
@@ -442,25 +762,34 @@ def qr_(nargout, x, *args):
     """qr as documented: R = qr(A), [Q, R] = qr(A) with A = Q*R, "econ" (or
     0) for the first n columns of Q and rows of R when m > n, and
     [C, R] = qr(S, B) with C = Q'*B, from which X = R\\C solves S*X = B in
-    the least-squares sense.  The column permutation P is refused."""
+    the least-squares sense.  [Q, R, P] = qr(A) of a full A has A*P = Q*R
+    and abs(diag(R)) decreasing; P is a vector, A(:,P) = Q*R, with "vector"
+    or 0.  A sparse A's P, or that of qr(S, B), is refused."""
     args = list(args)
     B = None
     if args and not _istext(args[0]) and not _m._qr_econ_flag(args[0]):
         B = args.pop(0)
-    econ = False
+    econ, form = False, None
     for o in args:
         if _istext(o) and _text(o).lower() == "econ":
             econ = True
         elif _istext(o) and _text(o).lower() in ("vector", "matrix"):
-            # (the form of the permutation P, which is refused)
-            raise _err("qr: the outputForm argument needs the column permutation P, which is not supported in Sagebrush.")
+            if nargout < 3:
+                raise _err("qr: the outputForm argument needs three outputs, [Q, R, P] = qr(...).")
+            form = _text(o).lower()
         elif _m._qr_econ_flag(o):
-            econ = True
+            # (qr(A, 0) is qr(A, "econ", "vector"))
+            econ, form = True, form or "vector"
         else:
             raise _err("qr: the option is not supported in Sagebrush.")
-    if nargout >= 3:
-        raise _err("qr: the column permutation P is not supported in Sagebrush.")
+    if nargout > 3:
+        raise _err("Too many output arguments.", "MATLAB:maxlhs")
+    if nargout == 3 and B is not None:
+        raise _err("qr: the column permutation P of [C, R, P] = qr(S, B) is not supported in Sagebrush.")
     M = _mat(x)
+    if nargout == 3:
+        from _packs.leastsq_cod_lstsq import matlab_qr
+        return matlab_qr(M, econ, form == "vector")
     if B is not None and nargout >= 2:
         # (C = Q'*B by applying qr's reflectors to B's columns, never forming Q, when that is less work
         # than forming Q: B with fewer columns than Q would have. The same factorization; C agrees with
@@ -484,6 +813,16 @@ def qr_(nargout, x, *args):
     if nargout <= 1:
         return _unmat(R)
     return [_unmat(Q), _unmat(R)]
+
+
+@_bs("lsqminnorm")
+def lsqminnorm_(a, b, *args):
+    """lsqminnorm(A, B[, tol][, "warn"][, RegularizationFactor=alpha]): of
+    all X for which norm(A*X-B) is least the one of least norm, by the
+    complete orthogonal decomposition; the rank is the number of diagonal
+    elements of R in [Q, R, p] = qr(A, 0) over tol in absolute value"""
+    from _packs.leastsq_cod_lstsq import matlab_lsqminnorm
+    return matlab_lsqminnorm(a, b, args)
 
 
 @_bi("chol")
@@ -519,6 +858,60 @@ def chol_(nargout, x, *args):
     return [_unmat(L if lower else np.conj(L.T)), float(flag)]
 
 
+@_bi("ldl")
+def ldl_(nargout, x, *args):
+    """ldl as documented for a full matrix, taken to be Hermitian from its lower triangle or, with 'upper', its upper one:
+    [L, D, P] with P'*A*P = L*D*L' (U'*D*U), [L, D] with P folded in, so that A = L*D*L', L alone, and with 'vector' P as
+    the vector with A(P,P) = L*D*L'.  The pivots are those of rook pivoting, which keeps L bounded."""
+    lower, vector = True, False
+    for o in args:
+        t = _text(o).lower() if _istext(o) else None
+        if t in ("lower", "upper"):
+            lower = t == "lower"
+        elif t == "vector":
+            vector = True
+        else:
+            raise _err("ldl: the options are 'upper', 'lower' and 'vector'; the pivot tolerance THRESH, for sparse matrices, is not "
+                       "supported in Sagebrush.")
+    if nargout > 3:
+        raise _err("ldl: the scaling S, for sparse matrices, is not supported in Sagebrush.")
+    _m._need_float(x, "ldl")
+    M = _mat(x)
+    if M.shape[0] != M.shape[1]:
+        raise _err("ldl: input matrix must be square.")
+    n = M.shape[0]
+    if not np.isfinite(np.tril(M) if lower else np.triu(M)).all():
+        raise _err("ldl: the matrix must not contain NaN or Inf.")
+    from _packs import linear_ldl_bk as _side
+    try:
+        L, D, p = _side.matlab_ldl(np.tril(M) if lower else np.triu(M), lower)
+    except np.linalg.LinAlgError as e:
+        raise _err("ldl: %s." % e)
+    if nargout < 3:
+        F = np.zeros_like(L)
+        if lower:
+            F[p, :] = L
+        else:
+            F[:, p] = L
+        return _unmat(F) if nargout < 2 else [_unmat(F), _unmat(D)]
+    P = _box((p + 1.0).reshape((n, 1))) if vector else _unmat(np.eye(n)[:, p])
+    return [_unmat(L), _unmat(D), P]
+
+
+@_bi("icare")
+def icare_(nargout, *args):
+    """[X, K, L, info] = icare(A, B, Q, R, S, E, G): the stabilizing solution of the continuous-time Riccati equation"""
+    from _packs.mateq_mateq import matlab_riccati
+    return matlab_riccati(False, nargout, args)
+
+
+@_bi("idare")
+def idare_(nargout, *args):
+    """[X, K, L, info] = idare(A, B, Q, R, S, E): the stabilizing solution of the discrete-time Riccati equation"""
+    from _packs.mateq_mateq import matlab_riccati
+    return matlab_riccati(True, nargout, args)
+
+
 @_bs("null")
 def null_(x, tol=None):
     M = _m._svd_finite(_mat(x), "null")
@@ -549,7 +942,8 @@ _m._keep_single("det")
 _m._keep_single("svd")
 
 
-_m._keep_single("qr")
+# (P is double)
+_m._keep_single("qr", keep=(2,))
 
 
 _m._keep_single("pinv")
@@ -561,12 +955,34 @@ _m._keep_single("cross", data=(0, 1))
 _m._keep_single("eig", data=(0, 1))
 
 
+for _n in ("schur", "hess", "balance", "condeig"):
+    _m._keep_single(_n)
+
+
+for _n, _d in (("qz", (0, 1)), ("ordqz", (0, 1, 2, 3)), ("ordeig", (0, 1))):
+    _m._keep_single(_n, data=_d)
+
+
 # (chol's failure index p stays double)
 _m._keep_single("chol", keep=(1,))
 
 
+_m._keep_single("ldl", keep=(2,))
+
+
 # (lu's permutation P stays double, as Octave gives it: lu's page does not give P's class)
 _m._keep_single("lu", keep=(2,))
+
+
+@_bi("ordschur")
+def ordschur_(nargout, U, T, order):
+    """[US, TS] = ordschur(U, T, select), ordschur(U, T, keyword) and ordschur(U, T, clusters): the Schur form
+    U*T*U' with the selected eigenvalues, or the clusters with the largest numbers, first"""
+    from _packs import linear_schur_reorder as _side
+    return _side.matlab_ordschur(nargout, U, T, order)
+
+
+_m._keep_single("ordschur", data=(0, 1))
 
 
 # (loaded lazily: wrapped for sparse arguments as the start's built-ins are, if sparse matrices are already active)

@@ -1,0 +1,4 @@
+Small triangular solves, the swap and reordering of Schur blocks, and dense factorizations after `dtrsyl.f`, `dlasy2.f`,
+`dlaexc.f`, `dtrsen.f`, `dtrexc.f`, `dgetrf.f`, `dgetf2.f`, `dgetrs.f` and `dpotf2.f` of LAPACK 3.12.0 (modified BSD License);
+the scaling and the symmetry test of `solve_continuous_are` in SciPy 1.18.1's `scipy/linalg/_solvers.py` (BSD 3-Clause
+License), rewritten in Rust; `lib/_packs/mateq_mateq.py` has that file's checks of arguments and their messages.

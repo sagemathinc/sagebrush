@@ -1,0 +1,52 @@
+{
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs ::  :: use crate::scalar::{amax1, ask, exponent, greater, ldexp, nrm2, scale2, Ctx, Scalar}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: apart :: let k = exponent(amax1(x)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: count :: Rank { rank: r, smax: hi, smin: if r == 0 { 0.0 } else { lo } } #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: default_for :: pub smax: f64, #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: new :: let least = (i..qr.n).filter(|j| amax1(qr.a[i + j * qr.m]) > 0.0).map(|j| exponent(amax1(qr.a[i + j * qr.m])) + qr.e[j] - x).min().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: qr_limited :: let (tau, perm, r) = crate::limited::qr_dependent_last(&mut Ctx::new(cancel), &mut w, m, n, tol)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: qr_limited :: pub(crate) fn qr_limited(a: &Mat<f64>, tol: f64, cancel: &dyn Fn() -> bool) -> Result<(PivotedQr<f64>, usize), LsError> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: rank_by_condition :: Ok(Rank { rank, smax: ldexp(smax, u), smin: ldexp(smin, u) }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: rank_by_condition :: let Estimate { rank, smax, smin } = estimate(&self.a, self.m, k, &up, |lo, hi, i| !greater(hi * t, et, lo, 0) && (lo > 0.0 || tau == 0.0) && self.a[i + i * self.m] != zero)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/cod.rs :: where_scaling_begins :: for (big, e) in [(0.0, 0), (1.0, 0), (two(1000), 0), (below(two(1001)), 0), (two(1001), 41), (f64::MAX, 63), (two(-700), 0), (below(two(-700)), -701), (5e-324, -1074)] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

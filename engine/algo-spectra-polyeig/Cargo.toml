@@ -1,0 +1,20 @@
+[package]
+name = "sagebrush-algos-spectra-polyeig"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Polynomial and quadratic eigenvalue problems: scaling, deflation of zero and infinite eigenvalues, QZ, backward errors, condition numbers, refinement"
+
+[lib]
+name = "polyeig"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+qz = { path = "../algo-linear-qz", package = "sagebrush-algos-linear-qz" }
+svd_dense = { path = "../algo-linear-svd-dense", package = "sagebrush-algos-linear-svd-dense" }
+
+[dev-dependencies]
+polyeig_check = { path = "../algo-spectra-polyeig-check", package = "sagebrush-algos-spectra-polyeig-check" }
+
+[lints]
+workspace = true

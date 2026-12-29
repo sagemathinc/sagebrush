@@ -192,6 +192,13 @@ def sqrtm_(nargout, x):
     return sqrtm(nargout, x)
 
 
+@_bs("sylvester")
+def sylvester_(a, b, c):
+    """X = sylvester(A, B, C), the solution of A*X + X*B = C"""
+    from _packs.mateq_mateq import matlab_sylvester
+    return matlab_sylvester(a, b, c)
+
+
 @_bi("logm")
 def logm_(nargout, x):
     """L = logm(A), the principal logarithm, and [L, exitflag] = logm(A): by A's eigenvectors
@@ -237,6 +244,13 @@ def orth_(x, tol=None):
     U, s, _ = np.linalg.svd(A, full_matrices=False)
     r = _m._svd_count(s, A.shape, cls, tol)
     return _m._finish(np.array(U[:, :r].T), cls)
+
+
+@_bs("subspace")
+def subspace_(a, b):
+    """the largest angle between the column spaces of a and b, their dimensions counted with max(size(A))*eps*norm(A)"""
+    from _packs import linear_subspace
+    return linear_subspace.matlab_subspace(a, b)
 
 
 @_bs("rcond")

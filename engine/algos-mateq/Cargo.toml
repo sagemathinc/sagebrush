@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+mateq = { path = "../algo-mateq-mateq", package = "sagebrush-algos-mateq-mateq" }
 
 [lints]
 workspace = true

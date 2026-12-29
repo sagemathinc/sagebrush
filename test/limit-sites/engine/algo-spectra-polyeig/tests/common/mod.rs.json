@@ -1,0 +1,12 @@
+{
+ "engine/algo-spectra-polyeig/tests/common/mod.rs :: judge :: pub fn judge(a: &[M], n: usize, r: &Polyeig, real: bool, limit: f64) -> Result<Report, String> { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-spectra-polyeig/tests/common/mod.rs :: judge :: verify(&a, n, &c, limit) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

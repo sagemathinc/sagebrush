@@ -1,0 +1,18 @@
+[package]
+name = "sagebrush-algos-linear-qz"
+version = "0.1.0"
+edition = "2021"
+license = "(MIT OR Apache-2.0) AND BSD-3-Clause"
+description = "Generalized eigenproblem A x = lambda B x: QZ algorithm, real and complex generalized Schur form, eigenvectors, reordering"
+
+[lib]
+name = "qz"
+
+[dependencies]
+sagebrush-nd = { path = "../nd", features = ["library"] }
+
+[dev-dependencies]
+qz_check = { path = "../algo-linear-qz-check", package = "sagebrush-algos-linear-qz-check" }
+
+[lints]
+workspace = true

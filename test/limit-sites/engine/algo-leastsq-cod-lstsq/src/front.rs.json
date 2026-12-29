@@ -1,0 +1,12 @@
+{
+ "engine/algo-leastsq-cod-lstsq/src/front.rs ::  :: use crate::cod::{cod, qr_limited, qr_with_ties, Cod, PivotedQr, RankRule, Solution}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/src/front.rs :: r_qr :: let (qr, rank) = qr_limited(x, tol, cancel)?; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

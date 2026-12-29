@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 # (wasm32 only: elsewhere the crate is empty)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 algohost = { path = "../algo-host" }
+eig_dense = { path = "../algo-eigen-eig-dense", package = "sagebrush-algos-eigen-eig-dense" }
+sagebrush_la_banded = { path = "../algo-eigen-banded", package = "sagebrush-algos-eigen-banded" }
 
 [lints]
 workspace = true

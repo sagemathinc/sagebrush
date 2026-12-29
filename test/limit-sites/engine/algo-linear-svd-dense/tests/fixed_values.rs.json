@@ -1,0 +1,27 @@
+{
+ "engine/algo-linear-svd-dense/tests/fixed_values.rs :: pairs :: assert!((f.re().hypot(f.im()) - 1.0).abs() <= limit, \"{name}: u[{i}]\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/tests/fixed_values.rs :: pairs :: assert!(d.re().hypot(d.im()) <= 2.0 * limit, \"{name}: {what}[{r}, {i}] = {x:?}, not {:?}\", *y * f); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/tests/fixed_values.rs :: pairs :: assert!(limit < 1e-6, \"{name}: the test's own case is too close\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/tests/fixed_values.rs :: pairs :: let limit = tol * s[0] / gap; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/tests/fixed_values.rs :: what_the_errors_say :: assert_eq!(said, [\"the shape doesn't fit the data\", \"the matrix is too large\", \"the matrix has a NaN or an infinity\", \"the SVD did not converge\", \"cancelled\", \"not defined for an empty matrix\", \"the entries are too far apart in size\"]); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

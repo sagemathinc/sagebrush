@@ -750,21 +750,8 @@
   },
   "eig": {
    "calls": 38,
-   "differ": 1,
-   "first": [
-    {
-     "args": "1 + 2i",
-     "kind": "refuses",
-     "octave": {
-      "printed": "",
-      "value": "double 1x1 1+2i"
-     },
-     "sagebrush": {
-      "error": "eig: complex matrices are not supported in Sagebrush.",
-      "printed": ""
-     }
-    }
-   ],
+   "differ": 0,
+   "first": [],
    "no_oracle": 2,
    "octave_differs": [
     {

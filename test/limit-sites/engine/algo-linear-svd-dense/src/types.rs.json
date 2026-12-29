@@ -1,0 +1,32 @@
+{
+ "engine/algo-linear-svd-dense/src/types.rs :: fmt :: SvdError::TooLarge => \"the matrix is too large\", #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/src/types.rs :: size :: Some(n) if n <= isize::MAX as usize / std::mem::size_of::<T>().max(1) => Ok(n), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/src/types.rs :: the_limit_is_the_address_space :: assert_eq!((size::<f64>(most + 1, 1), size::<C64>(most / 2 + 1, 1), size::<f64>(usize::MAX, 2)), (no, no, no)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/src/types.rs :: the_limit_is_the_address_space :: assert_eq!((size::<f64>(most, 1), size::<C64>(most / 2, 1), size::<f64>(0, usize::MAX)), (Ok(most), Ok(most / 2), Ok(0))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/src/types.rs :: the_limit_is_the_address_space :: fn the_limit_is_the_address_space() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-svd-dense/src/types.rs :: the_limit_is_the_address_space :: let most = isize::MAX as usize / 8; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

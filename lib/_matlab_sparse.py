@@ -1364,7 +1364,7 @@ _SPARSE_OUT = {
     "blkdiag": (0,), "sort": (0,), "unique": (0,), "sum": (0,), "any": (0,), "all": (0,), "mean": (0,),
     "diag": (0,), "tril": (0,), "triu": (0,), "repmat": (0,), "reshape": (0,),
     "sortrows": (0,), "repelem": (0,), "fftshift": (0,), "ifftshift": (0,), "bounds": (0, 1),
-    "inv": (0,), "lu": (0, 1, 2), "chol": (0,), "qr": (0, 1),
+    "inv": (0,), "lu": (0, 1, 2), "ldl": (0, 1, 2), "chol": (0,), "qr": (0, 1),
 }
 _SPARSE_OUT_FN = {}
 # (of these, the ones _matlab_sparse_large computes on the stored elements)
@@ -1421,12 +1421,14 @@ def _sparse_out(name):
         r = _on_stored(name, f, nargout, args) if name in _STORED else None
         if r is not None:
             return r
+        if name == "qr" and nargout >= 3:
+            raise _err("qr: the column permutation P of a sparse matrix is not supported in Sagebrush.")
         r = f(nargout, *[full(a) if type(a) is Sparse else a for a in args])
         if name == "chol" and type(r) is list and len(r) == 2 and float(r[1]) > 0:
             lower = len(args) > 1 and _m._istext(args[1]) and _m._text(args[1]) == "lower"
             r = [_chol_partial_rows(r[0], args[0], int(float(r[1])) - 1, lower), r[1]]
         keep = which
-        if name == "lu" and any(_m._istext(a) and _m._text(a).lower() == "vector" for a in args):
+        if name in ("lu", "ldl") and any(_m._istext(a) and _m._text(a).lower() == "vector" for a in args):
             keep = (0, 1)  # (a permutation vector is full)
         elif name == "qr" and len(args) > 1 and type(args[1]) is not Sparse and not _m._istext(args[1]) \
                 and not _m._qr_econ_flag(args[1]):

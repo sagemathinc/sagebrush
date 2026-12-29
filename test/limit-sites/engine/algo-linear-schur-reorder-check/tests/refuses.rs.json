@@ -1,0 +1,152 @@
+{
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: accepts :: let r = reordered(4, &t0, None, &KEY, &t1, &q1, LIMIT).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: accepts :: reordered(4, &t0, Some(&id), &KEY, &t1, &q1, LIMIT).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: accepts :: sorted(4, &t0, &t1, &q1, 1, &|x, _| x == 2.0 * s, LIMIT).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: condition_numbers :: assert!(exact::<f64>(usize::MAX, &[], 1).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: condition_numbers :: assert!(reordered::<f64>(usize::MAX, &[], None, &[], &[], &[], LIMIT).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: condition_numbers :: assert!(sorted::<f64>(usize::MAX, &[], &[], &[], 0, &|_, _| true, LIMIT).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: good :: const LIMIT: f64 = 1e-14; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: assert!(reordered(4, &t0, None, &KEY, &t1, &q1, limit).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: assert!(sorted(4, &t0, &t1, &q1, 0, &f, LIMIT).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: assert!(sorted(4, &t0, &t1, &q1, 1, &|x, _| x == 2.0, limit).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: assert!(sorted(4, &t0, &t1, &q1, 1, &|x, _| x == s, LIMIT).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: assert!(sorted(4, &t0, &t1, &q1, 2, &f, LIMIT).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: assert!(sorted(4, &t0, &t1, &with(&q1, 5, 0.7), 1, &f, LIMIT).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: assert!(sorted(4, &t1, &t1, &(0..16).map(|i| (i % 5 == 0) as u8 as f64).collect::<Vec<_>>(), 0, &|_, y| y < 0.0, LIMIT).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: assert!(sorted(4, &t1, &t1, &q1, 1, &f, LIMIT).is_err()); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: for limit in [0.0, -1.0, f64::NAN, f64::INFINITY, 1.0] { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_broken_results :: let r = reordered(4, t0, None, key, t1, q1, LIMIT); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_pairs_in_the_wrong_order :: assert!(reordered(6, &t, None, &[2.0, 2.0, 0.0, 0.0, 1.0, 1.0], &t, &id(6), LIMIT).unwrap_err().contains(\"wrong order\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_pairs_in_the_wrong_order :: assert_eq!(reordered(4, &t, None, &[0.0, 0.0, 1.0, 1.0], &t, &id(4), LIMIT).is_err(), q.1 != 1.0 + 1e-9, \"{p:?} {q:?}\"); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_pairs_in_the_wrong_order :: let e = reordered(4, &t, None, &[0.0, 0.0, 1.0, 1.0], &t, &id(4), LIMIT).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_pairs_in_the_wrong_order :: reordered(4, &t, None, &[0.0, 0.0, 1.0, 1.0], &t, &id(4), LIMIT).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_pairs_in_the_wrong_order :: reordered(4, &t, None, &[0.0, 0.0, 1.0, 1.0], &t, &id(4), LIMIT).unwrap(); #1": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_pairs_in_the_wrong_order :: reordered(4, &t, None, &[1.0, 0.0, 0.0, 0.5], &t, &id(4), LIMIT).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: refuses_pairs_in_the_wrong_order :: reordered(6, &t, None, &[2.0, 2.0, 1.0, 1.0, 0.0, 0.0], &t, &id(6), LIMIT).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: wild :: [0.0, 0.0, 0.0, -0.0, 1.0, -1.0, 2.0, 0.5, 5e-324, -5e-324, 2.2250738585072014e-308, 1e-160, 1e160, f64::MAX, f64::NAN, f64::INFINITY]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: wild :: let limit = [1e-14, 1e-3, 0.0, f64::NAN, -1.0][[0, 0, 0, 1, 2, 3, 4][below(7)]]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: wild :: let m = [below(n + 2), n, usize::MAX][[0, 0, 0, 1, 2][below(5)]]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: wild :: let r = [reordered(n, &t0, q, &key, &t1, &q1, limit), sorted(n, &t0, &t1, &q1, m, &|x, _| x == 0.0 || x.is_nan() || below_one(x), limit)]; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: zero :: let r = reordered(n, &t, None, &vec![1.0; n], &t, &q, LIMIT).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder-check/tests/refuses.rs :: zero :: let r = sorted(n, &t, &t, &q, n, &|x, _| x == 0.0, LIMIT).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

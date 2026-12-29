@@ -1,0 +1,27 @@
+{
+ "engine/algo-leastsq-strong-rrqr-id/tests/strong.rs :: the_limit :: assert!(rrqr(&a, Pick::Rank(59), Options { f: 1.0, max_swaps: Some(need) }, true).quality().strong); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/strong.rs :: the_limit :: fn the_limit() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/strong.rs :: the_limit :: let x = rrqr(&a, Pick::Rank(59), Options { f: 1.0, max_swaps: Some(l) }, false); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/strong.rs :: the_limit_keeps_what_was_done :: fn the_limit_keeps_what_was_done() { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/strong.rs :: the_limit_keeps_what_was_done :: let go = |l| rrqr(&a, Pick::Rank(4), Options { f: 1.0, max_swaps: Some(l) }, false); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

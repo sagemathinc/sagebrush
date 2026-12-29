@@ -1,0 +1,27 @@
+{
+ "engine/algo-leastsq-cod-lstsq/tests/common/mod.rs :: judge_rank :: if !max_ok || !min_ok { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/common/mod.rs :: judge_rank :: if z != want || (z > 0 && (got.smax, got.smin) != ends) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/common/mod.rs :: judge_rank :: if z == 0 && (got.smax, got.smin) != (0.0, 0.0) { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/common/mod.rs :: judge_rank :: let max_ok = if got.smax.is_infinite() { hi.plus(e) >= ck::Ext::new(1.0, 1023) } else { x(got.smax).at_most(hi.plus(e)) && hi.at_most(x(got.smax).times(x(8.0)).plus(e)) }; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-cod-lstsq/tests/common/mod.rs :: judge_rank :: return Err(format!(\"the rank {z} is too large at {tau:e}: from {hi:?} to {lo:?}\")); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

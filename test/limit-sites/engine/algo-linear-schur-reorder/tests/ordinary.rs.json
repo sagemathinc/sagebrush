@@ -1,0 +1,37 @@
+{
+ "engine/algo-linear-schur-reorder/tests/ordinary.rs :: across_product_blocks :: let c = reordered(n, &t, None, &keys, &x.t, &x.q, limit(n)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder/tests/ordinary.rs :: every_selection_of_a_small_form :: let c = reordered(n, &t, None, &keys, &x.t, &x.q, limit(n)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder/tests/ordinary.rs :: limit :: fn limit(n: usize) -> f64 { #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder/tests/ordinary.rs :: one :: assert!((c.backward - x.backward_error).abs() <= 2.0 * c.orthogonality + limit(n)); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder/tests/ordinary.rs :: one :: assert!((c.orthogonality - x.orthogonality).abs() <= limit(n), \"{} {}\", c.orthogonality, x.orthogonality); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder/tests/ordinary.rs :: one :: let c = reordered(n, &plain(&t), qp.as_deref(), &keys, &plain(&x.t), &plain(&x.q), limit(n) + if with_q { 20.0 * n as f64 * U } else { 0.0 }) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-schur-reorder/tests/ordinary.rs :: pairs_with_a_part_in_common :: reordered(n, &t, None, &keys, &x.t, &x.q, limit(n)).unwrap(); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

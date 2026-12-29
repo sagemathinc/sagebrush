@@ -1,0 +1,17 @@
+{
+ "engine/algo-linear-subspace/src/angles.rs ::  :: use svd_dense::parts::{amax1, apply_q, exponent, geqrf, largest, scale2, size, svd_scaled, zeros, Ctx, Reflectors}; #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-subspace/src/angles.rs :: basis :: let top = a.iter().fold(0.0f64, |t, v| t.max(amax1(*v))); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-linear-subspace/src/angles.rs :: norm :: let big = x.clone().fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

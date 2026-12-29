@@ -1,0 +1,67 @@
+complex 1 x 1 complex128 float64 complex128 (1, 1) (1,) (1, 1) True ['1.5482'] [-1.0]
+ thin complex128 float64 complex128 (1, 1) (1,) (1, 1) True ['1.5482'] [-1.0]
+ values ['1.5482'] 1 1 True
+complex 1 x 4 complex128 float64 complex128 (1, 1) (1,) (4, 4) True ['2.3865'] [1.0]
+ thin complex128 float64 complex128 (1, 1) (1,) (1, 4) True ['2.3865'] [1.0]
+ values ['2.3865'] 1 1 True
+complex 4 x 1 complex128 float64 complex128 (4, 4) (1,) (1, 1) True ['3.0782'] [1.0]
+ thin complex128 float64 complex128 (4, 1) (1,) (1, 1) True ['3.0782'] [1.0]
+ values ['3.0782'] 1 1 True
+complex 2 x 2 complex128 float64 complex128 (2, 2) (2,) (2, 2) True ['1.3935', '0.84567'] [-1.0, 1.0]
+ thin complex128 float64 complex128 (2, 2) (2,) (2, 2) True ['1.3935', '0.84567'] [-1.0, 1.0]
+ values ['1.3935', '0.84567'] 1.6478 0.60686 True
+complex 5 x 3 complex128 float64 complex128 (5, 5) (3,) (3, 3) True ['3.9829', '2.8977', '1.7166'] [-1.0, -1.0, -1.0]
+ thin complex128 float64 complex128 (5, 3) (3,) (3, 3) True ['3.9829', '2.8977', '1.7166'] [-1.0, -1.0, -1.0]
+ values ['3.9829', '2.8977', '1.7166'] 2.3202 0.431 True
+complex 3 x 5 complex128 float64 complex128 (3, 3) (3,) (5, 5) True ['3.9972', '2.9476', '1.1815'] [-1.0, 1.0, 1.0]
+ thin complex128 float64 complex128 (3, 3) (3,) (3, 5) True ['3.9972', '2.9476', '1.1815'] [-1.0, 1.0, 1.0]
+ values ['3.9972', '2.9476', '1.1815'] 3.3832 0.29558 True
+complex 7 x 3 complex128 float64 complex128 (7, 7) (3,) (3, 3) True ['4.0052', '3.3659', '2.2161'] [1.0, -1.0, -1.0]
+ thin complex128 float64 complex128 (7, 3) (3,) (3, 3) True ['4.0052', '3.3659', '2.2161'] [1.0, -1.0, -1.0]
+ values ['4.0052', '3.3659', '2.2161'] 1.8073 0.55331 True
+complex 30 x 30 complex128 float64 complex128 (30, 30) (30,) (30, 30) True ['14.647', '13.169', '12.655', '12.059'] [-1.0, 1.0, 1.0, 1.0]
+ thin complex128 float64 complex128 (30, 30) (30,) (30, 30) True ['14.647', '13.169', '12.655', '12.059'] [-1.0, 1.0, 1.0, 1.0]
+ values ['14.647', '13.169', '12.655'] 592.2 0.0016886 True
+complex 45 x 20 complex128 float64 complex128 (45, 45) (20,) (20, 20) True ['14.669', '13.793', '13.33', '12.627'] [1.0, -1.0, -1.0, -1.0]
+ thin complex128 float64 complex128 (45, 20) (20,) (20, 20) True ['14.669', '13.793', '13.33', '12.627'] [1.0, -1.0, -1.0, -1.0]
+ values ['14.669', '13.793', '13.33'] 3.8232 0.26156 True
+complex64 complex64 float32 complex64 (4, 4) (3,) (3, 3) True ['3.0202', '1.8646', '0.90731'] [1.0, 1.0, 1.0]
+Fortran order complex128 float64 complex128 (4, 4) (3,) (3, 3) True ['3.0202', '1.8646', '0.90731'] [1.0, 1.0, 1.0]
+strided complex128 float64 complex128 (4, 4) (3,) (3, 3) True ['3.0202', '1.8646', '0.90731'] [1.0, -1.0, -1.0]
+list complex128 float64 complex128 (2, 2) (2,) (2, 2) True ['5.3059', '1.3591'] [-1.0, 1.0]
+stack complex128 float64 complex128 (2, 3, 4, 4) (2, 3, 2) (2, 3, 2, 2) True ['3.6647', '2.3945', '2.8247', '1.0031'] [-1.0, 1.0, -1.0, -1.0]
+huge complex128 float64 complex128 (4, 4) (3,) (3, 3) True ['3.0202e+300', '1.8646e+300', '9.0731e+299'] [1.0, 1.0, 1.0]
+small complex128 float64 complex128 (4, 4) (3,) (3, 3) True ['3.0202e-300', '1.8646e-300', '9.0731e-301'] [1.0, 1.0, 1.0]
+graded complex128 float64 complex128 (4, 4) (3,) (3, 3) True ['1.725', '1.5226e-08', '0'] [-1.0, -1.0]
+rank one complex128 float64 complex128 (4, 4) (3,) (3, 3) True ['2.8444', '0', '0'] [-1.0]
+empty (3, 0) complex128 float64 complex128 (3, 3) (0,) (0, 0) True [] []
+ thin complex128 float64 complex128 (3, 0) (0,) (0, 0) True [] []
+empty (0, 2) complex128 float64 complex128 (0, 0) (0,) (2, 2) True [] []
+ thin complex128 float64 complex128 (0, 0) (0,) (0, 2) True [] []
+empty (0, 2, 3) complex128 float64 complex128 (0, 2, 2) (0, 2) (0, 3, 3) True [] []
+ thin complex128 float64 complex128 (0, 2, 2) (0, 2) (0, 2, 3) True [] []
+empty (2, 0, 3) complex128 float64 complex128 (2, 0, 0) (2, 0) (2, 3, 3) True [] []
+ thin complex128 float64 complex128 (2, 0, 0) (2, 0) (2, 0, 3) True [] []
+hermitian True ['4.811', '3.805', '1.5497', '1.2736']
+one dimension LinAlgError 1-dimensional array given. Array must be at least two-dimensional
+not square LinAlgError Last 2 dimensions of the array must be square
+NaN LinAlgError SVD did not converge
+infinity, values [nan nan]
+260 x 4 float64 float64 float64 (260, 260) (4,) (4, 4) True ['17.473', '16.806', '16.708', '15.107'] [-1.0, 1.0, -1.0, -1.0]
+4 x 260 float64 float64 float64 (4, 4) (4,) (260, 260) True ['17.621', '17.124', '15.128', '14.996'] [-1.0, 1.0, -1.0, 1.0]
+float32 float32 float32 float32 (255, 255) (3,) (3, 3) True ['17.524', '16.984', '14.621'] [1.0, 1.0, -1.0]
+integers float64 float64 float64 (3, 3) (3,) (250, 250) True ['85.611', '81.264', '75.577'] [-1.0, 1.0, -1.0]
+values ['35.060285', '34.483612', '0.35542375']
+gesdd float64 float64 float64 (300, 300) (120,) (120, 120) True ['28.257', '27.6', '27.36', '27.132'] [1.0, -1.0, 1.0, -1.0]
+gesdd complex complex128 float64 complex128 (36, 36) (36,) (36, 40) True ['16.628', '15.081', '14.634', '14.286'] [1.0, -1.0, 1.0, -1.0]
+gesvd float64 float64 float64 (300, 300) (120,) (120, 120) True ['28.067', '27.392', '26.648', '26.443'] [1.0, -1.0, 1.0, -1.0]
+gesvd complex complex128 float64 complex128 (36, 36) (36,) (36, 40) True ['17.447', '15.408', '14.616', '14.11'] [1.0, 1.0, 1.0, -1.0]
+large, NaN LinAlgError SVD did not converge
+small (400, 400) ['7.07106781187e-21', '7.07106781187e-21', '7.07106781187e-21', '7.07106781187e-21'] 7.07106781187e-21 True True True
+small (120, 300) ['0', '0', '0', '0'] 0 True True True
+small (300, 20) ['7.07106781187e-21', '7.07106781187e-21', '7.07106781187e-21', '7.07106781187e-21'] 7.07106781187e-21 True True True
+small (520, 520) ['7.07106781187e-21', '7.07106781187e-21', '7.07106781187e-21', '7.07106781187e-21'] 7.07106781187e-21 True True True
+small, complex 1
+hermitian reads the lower triangle: True True
+refused after the start: 0
+the kernel is asked: [True, True, True, False, False]

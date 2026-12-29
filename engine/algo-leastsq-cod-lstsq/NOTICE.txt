@@ -1,0 +1,3 @@
+LAPACK 3.3.1's and 3.12.1's `dgeqp3`, `dlaqps`, `zlaic1`, `dgelsy`, `dtzrzf`, `dlatrz`, `dlarzt`, `dlarzb`, `dlarfg`, `dlarft`, `dlarfb`
+and `dormqr`, rewritten in Rust for real and complex entries (modified BSD License, LICENSE-LAPACK.txt); which function here comes from
+which file, and what was changed, is in PROVENANCE.md. See also the section LAPACK.

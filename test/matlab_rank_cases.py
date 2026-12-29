@@ -331,6 +331,7 @@ for A in (np.eye(120, 100), np.eye(120, 100)[::-1], np.diag(np.arange(1., 121))[
     x = mm._qr_solve(A, b)
     # (one count for all columns at the start, and one column a step)
     ok(cells <= 3 * A.size, "cells", cells)
-    ok(np.allclose(A @ x, np.where(np.any(A != 0, axis=1)[:, None], b, 0), rtol=1e-15, atol=0))
+    # (blocked reflections: some units of the last place of b's largest entries)
+    ok(np.allclose(A @ x, np.where(np.any(A != 0, axis=1)[:, None], b, 0), rtol=0, atol=4e-15))
 rr.solve, mm._col_norms = plain_solve, plain_norms
 print(count, "checks passed")

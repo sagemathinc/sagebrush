@@ -1,0 +1,17 @@
+{
+ "engine/algo-leastsq-strong-rrqr-id/tests/fixed.rs :: factorizations :: strong(&format!(\"a.stop{l}\"), &a, Pick::Rank(4), Options { f: 1.0, max_swaps: Some(l) }); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/fixed.rs :: matrices_numbers_and_names :: (RqError::Shape, \"shapes\"), (RqError::TooLarge, \"too large\"), (RqError::NotFinite, \"infinity in the matrix\"), (RqError::Cancelled, \"cancelled\"), (RqError::Tolerance, \"tolerance\"), #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "engine/algo-leastsq-strong-rrqr-id/tests/fixed.rs :: matrices_numbers_and_names :: assert!(Options::default() == Options { f: 2.0, max_swaps: None } && Options::with_f(3.0) == Options { f: 3.0, max_swaps: None } && MAX_ELEMS == 2147483646); #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ }
+}

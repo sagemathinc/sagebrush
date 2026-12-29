@@ -111,17 +111,24 @@
   {
     "name": "numpy.linalg.svd",
     "kind": "function",
-    "signature": "(a, full_matrices=True, compute_uv=True)",
+    "signature": "(a, full_matrices=True, compute_uv=True, hermitian=False)",
     "summary": "The singular value decomposition u s vh.",
     "examples": [
       {
         "code": "np.linalg.svd([[3.0, 0.0], [0.0, 4.0]], compute_uv=False)",
         "expected": "array([4., 3.])\n"
+      },
+      {
+        "code": "u, s, vh = np.linalg.svd([[1j, 2], [3, 4]])\nnp.round(abs(u @ np.diag(s) @ vh), 10)",
+        "expected": "array([[1., 2.],\n       [3., 4.]])\n"
       }
     ],
     "differs": [
       "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line.",
+      "Singular vectors can have other signs than NumPy's. Those of large matrices (from 250 rows or columns with full matrices, about 500 x 500 without) and of complex ones usually have NumPy's.",
+      "An infinity in the matrix is LinAlgError, where NumPy gives NaN for the values or the vectors; for the values of a complex matrix alone it is NaN, as in NumPy.",
+      "The vectors of a complex matrix: needs WebAssembly, and in a page a connection at its first use."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -251,7 +258,8 @@
     ],
     "differs": [
       "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line.",
+      "A complex matrix: needs WebAssembly, and in a page a connection at its first use."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -269,7 +277,8 @@
     ],
     "differs": [
       "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line.",
+      "Complex matrices for p None, 2 and -2 only."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"

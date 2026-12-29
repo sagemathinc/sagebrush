@@ -1,7 +1,27 @@
 {
- "lib/_matlab_linalg.py :: eig_ :: raise _err(\"eig: B is badly conditioned (cond(B)*eps > 1e-8, Sagebrush's limit for solving through \" #0": {
-  "class": "coverage",
-  "owner": "MATLAB front end",
-  "reason": "eig(A,B) with a badly conditioned B isn't computed: moved from lib/_matlab.py"
+ "lib/_matlab_linalg.py :: _pencil :: error = np.maximum(error, np.linalg._pencil_error(A.T, B.T, np.conj(w).astype(complex), W)) #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "lib/_matlab_linalg.py :: ordeig_ :: \"MATLAB:minrhs\" if not args else \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "lib/_matlab_linalg.py :: ordqz_ :: \"MATLAB:minrhs\" if len(args) < 5 else \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "lib/_matlab_linalg.py :: qr_ :: raise _err(\"Too many output arguments.\", \"MATLAB:maxlhs\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
+ },
+ "lib/_matlab_linalg.py :: qz_ :: \"MATLAB:minrhs\" if len(args) < 2 else \"MATLAB:maxrhs\") #0": {
+  "class": "none",
+  "owner": "the packs' kernels",
+  "reason": "bounds of the address space and of floating point, tolerances and convergence tests of the published algorithms (a matrix that doesn't converge is refused in words), greatest values and tests' numbers; no cap of Sagebrush's on size or time"
  }
 }
