@@ -26,7 +26,7 @@
 //   mode(what)    told that "fly", "turntable", "speed" or "lock" (the mouse held or let go) changed
 //
 // What it returns:
-//   view          { az, el, zoom, t } now, a copy
+//   view, start   { az, el, zoom, t } now, and at home: copies, there after release() too
 //   set(view)     be there at once (any of the four); doesn't draw
 //   glide(view, ms)  go there smoothly; focus(point) goes to look at a point, home() home
 //   camera()      { eye, dist, d, f, r, u }: the eye, its distance to t, and unit vectors: d from t to the eye, f
@@ -298,7 +298,8 @@
       [el.style.cursor, el.style.touchAction] = before;
       if (before[2] === null) el.removeAttribute("tabindex");
     }
-    return { get view() { return { ...view, t: [...view.t] }; }, set, glide, focus, home, camera, ray, redraw, release,
+    const copy = (v) => ({ ...v, t: [...v.t] });
+    return { get view() { return copy(view); }, get start() { return copy(homeView()); }, set, glide, focus, home, camera, ray, redraw, release,
       get fly() { return fly; }, setFly, get turntable() { return auto; }, setTurntable, get speed() { return speed; }, get locked() { return locked(); } };
   }
 
