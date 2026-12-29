@@ -88,6 +88,12 @@ function two(name, more = {}) {
   clock += 60_000; w.here.M.setPaused(true); await w.here.send("b", "checks@far", "too late for you"); w.there.set("a", "gone", "elsewhere"); w.there.set("d", "checks", Q); clock += 20_000; w.here.M.setPaused(false); await w.settle();
   ok(w.T.sent.length === 1 && !w.here.M.held().length, "one for an agent that shares no tag any more, whose name another has: neither gets it", w.T.sent); w.stop();
 }
+// (…also one that was removed there; and where this host's list of a moment ago still says that the old one has the name)
+for (const [how, gone, wait] of [["removed", (w) => { w.there.M.forget(id("a")); w.T.titles.delete(id("a")); }, 20_000], ["gone from the group, as this host's list doesn't say yet", (w) => w.there.set("a", "gone", "elsewhere"), 0]]) {
+  const w = two(`taken-${wait}`); w.there.set("a", "tests", P); await w.here.M.reachableAway(id("b")); w.here.M.setPaused(true);
+  const r = await w.here.send("b", "tests@far", "for the first one only"); gone(w); const took = w.there.set("d", "tests", Q); clock += wait; w.here.M.setPaused(false); await w.settle();
+  ok(/^Held/.test(r) && took === "ok" && !w.T.sent.length && !w.here.M.held().length, `one for an agent that's ${how}, and another there has its name by now: it isn't given to that one, and doesn't wait on`, [r, took, w.T.sent, w.here.M.held()]); w.stop();
+}
 {
   const w = two("retry"); w.there.set("a", "tests", P); const r = await w.here.send("b", "tests@far", "please look"); w.there.set("a", "checks", P);
   const r2 = await w.here.send("b", "checks@far", "please look");
