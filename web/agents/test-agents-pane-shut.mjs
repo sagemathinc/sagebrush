@@ -85,4 +85,22 @@ await rig("agents-pane-shut", async (K) => {
   ok(await isOpen(true), "PS-tabs-own: closed in the other tab: this one keeps its own");
   await load(relay);
   ok(await isOpen(false), "PS-tabs-last: …and loaded again it goes by what was done last");
+  // (closed in one tab, and another file opened by the person in the other, which had it open all along)
+  await again(); await isOpen(true); await load(relay, Q); await isOpen(true, Q); await shut(Q);
+  await click("#artifacts .tab-wrap:not(.on) .tab"); await sleep(400);
+  await load(relay);
+  ok(await isOpen(true), `PS-tabs-opened: closed in the other tab, then another file pressed in this one: loaded again, it's open  ${JSON.stringify(await now())}`);
+  await load(relay, Q);
+  ok(await isOpen(true, Q), "PS-tabs-opened-new: …and so in the other, loaded again");
+
+  // ---- signed out: which panels were closed goes with what else is the person's, of this browser's own chats too
+  await load("mine"); if (!(await isOpen(true))) { await again(); await isOpen(true); } await shut();
+  await P.send("Page.bringToFront"); await K.signed(null);
+  // (the page loads again as it notices: the button of the page that stays)
+  const OUT = `document.readyState === "complete" && !!document.querySelector("#signed-out .so-remove")`;
+  await seen(OUT, 10_000); await sleep(1500); const asked = await seen(OUT, 10_000);
+  await P.ev(`(document.querySelector("#signed-out .so-remove")?.click(), true)`);
+  const left = await seen(`!Object.keys(JSON.parse(localStorage.getItem("sb-pane-shut-v1") ?? "{}")).length`, 8000);
+  await load("mine");
+  ok(asked && left && await isOpen(true), `PS-signed-out: signed out: the panel beside a chat of this browser that was closed is as it was at first  ${JSON.stringify([asked, left, await now()])}`);
 });

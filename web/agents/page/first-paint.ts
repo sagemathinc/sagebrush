@@ -121,6 +121,8 @@ function takeBox() {
 }
 /** Whether these words are a chat's that's there: not a new one's, nor of an address that names none. */
 const inChat = (id: string) => !!id && ((isHostChat(id) && (ourHosts() === null || onHosts()(id))) || isNewHostChat(id) || !!hostAgents?.has(id) || state.threads.some((t) => t.id === id));
+/** Whether the person wrote in the message box before the page was there. */
+export const typedFirst = () => !!F?.words.size;
 let caret: { text: string; a: number; b: number } | null = null;
 /** The caret where it was in the first box, if its words are the ones in the page's. */
 function place() {

@@ -33,7 +33,7 @@ import { locations } from "../../workspace/locations";
 import { NOT_SENT, unsentShown } from "./first-paint";
 import { kindOf } from "../../workspace/paths";
 import { hooks, saysWaits } from "./hooks";
-import { bringChat, fileMode, leaveFiles, overPlace, placeMoves, shownFile, syncPlaceUrl, toHomeUnsaved } from "./home";
+import { bringChat, comesYet, fileMode, leaveFiles, moveFront, overPlace, placeMoves, shownFile, syncPlaceUrl, toHomeUnsaved } from "./home";
 import { over, ran } from "./left";
 import { CLAUDE_MODELS } from "./linux-frame";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
@@ -709,6 +709,7 @@ function openedAs(id: string) {
   // (this browser hasn't heard of it, or it's gone)
   if (id !== state.current) return;
   if (live.size && mayCome(id) && !words.trim()) {
+    comesYet(id);
     leave();
     want(id);
     if (elsewhere.has(id)) toast(ELSEWHERE, 5000);
@@ -1286,7 +1287,7 @@ async function first(d: Draft, text: string) {
     putDraft(was, "", true);
     became.set(was, made.id);
     chatMade(was, made.id);
-    movePane(was, made.id); nowCalled(was, made.id);
+    movePane(was, made.id); moveFront(was, made.id); nowCalled(was, made.id);
     drafts.delete(was);
     // (called by the message meanwhile, till its host says)
     const name = (title: string) => { const c = summaryOf(made.id); if (c) c.title = title; };
@@ -1711,6 +1712,7 @@ const hostAgents: import("./state").HostAgents = {
     const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort }, at = stateOf(l), on = runsThere(l, c, id), rest = restOf(l, c, on);
     return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: on.model, effort: rest && !on.model && l.room !== undefined ? "" : on.effort, rest, late: l.room === undefined, host: l.record.name, state: at === "off" ? "" : at, words: words(l) };
   },
+  awaited,
   keptUnread: (id) => opening?.id === id || (!!hostOf(id) && !read.has(id)),
   lost(id) {
     const l = drafts.has(id) ? undefined : hostOf(id);

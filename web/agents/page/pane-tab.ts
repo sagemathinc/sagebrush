@@ -1,5 +1,6 @@
 import type { Artifact } from "../../workspace/agent-chat/events";
 import type { TreeAddr } from "../../workspace/files-tree";
+import { hooks } from "./hooks";
 import { HOSTS_FORGOTTEN, PANE_SHUT, PANE_TAB } from "../../workspace/hostlink/sign-out";
 
 const MOST = 500;
@@ -76,6 +77,8 @@ export function openedPane(chat: string, id: string) {
   own.set(chat, false);
   forget(chat);
 }
+// (opened by the person, not only drawn again: also where another tab has closed it since)
+hooks.fileOpened.push((t) => forget(t.id));
 /** The host gave this chat its id, or the chat was deleted. */
 export function movePane(chat: string, to?: string) {
   if (to !== undefined && paneShut(chat)) shutPane(to);

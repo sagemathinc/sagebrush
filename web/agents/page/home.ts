@@ -11,7 +11,7 @@ import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { artsHeld } from "./first-paint";
+import { artsHeld, typedFirst } from "./first-paint";
 import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts, shownHost } from "./pane";
 import { keepPlace, toPlace } from "./read-place";
 import { renderAll } from "./render";
@@ -213,7 +213,7 @@ let front: string | null = null; // (the chat whose file is in front, or was ope
 let step = false; // (…by an entry of its own)
 /** A file to be in front once its chat is shown. `entry`: the address says it already (Back, Forward, a page loaded). */
 let due: { chat: string; file: string; entry: boolean; shown?: boolean } | null = null;
-let gone = false; // (the person went to something in a chat before the page's start was done: the address's file isn't due any more)
+let gone = false; // (the person went to something in a chat, or wrote in it, before the page's start was done: the address's file isn't due any more)
 let backing = false; // (a file closed by its own ✕: its entry being left)
 /** The chat's file isn't shown: the chat is in front of it (its card and "☰ Artifacts" open it). */
 export const fileBehind = () => uiNext() && !fileMode && NARROW.matches && front !== state.current;
@@ -239,23 +239,33 @@ export function toBack(): boolean {
   front = null; step = false;
   return was;
 }
-function dueSoon(d: { chat: string; file: string; entry: boolean }) {
-  // (a host's chat has its files once it's read, on a slow line in a while: given up a moment after that, or once the
-  //  person goes elsewhere, writes something, or does anything in the chat after the first seconds)
+/** Chat `was` is called `now` from here on (its host made it): its file is as much in front as it was. */
+export function moveFront(was: string, now: string) {
+  if (due?.chat === was) due.chat = now;
+  if (front !== was) return;
+  front = now;
+  // (the file's entry stays the same step)
+  if (placePushed === `chat:${was}${FILE}`) placePushed = `chat:${now}${FILE}`;
+}
+/** Another chat is shown till this one comes: its file is still due. */
+export const comesYet = (chat: string) => { if (due?.chat === chat) due.shown = false; };
+function dueSoon(d: { chat: string; file: string; entry: boolean; shown?: boolean }) {
+  // (a host's chat has its files once it's listed and read, on a slow line in a while: given up a moment after that, or
+  //  once the person goes elsewhere, writes, or presses anything; never for the time alone)
   const mine = (due = d);
-  let here = false, last = false;
+  let last = false;
   const acts = ["pointerdown", "keydown", "input"], over = () => {
-    clearTimeout(timer); for (const t of acts) removeEventListener(t, over, true);
+    clearTimeout(timer); for (const t of acts) removeEventListener(t, on, true);
     if (due === mine) { due = null; syncPlaceUrl(); }
   };
+  const on = (e: Event) => { if (!(e instanceof KeyboardEvent && ["Shift", "Control", "Alt", "Meta"].includes(e.key))) over(); };
   const look = () => {
-    here ||= state.current === d.chat;
-    if (due !== mine || last || (here && state.current !== d.chat) || !isHostChat(d.chat)) { over(); return; }
-    last = !!hostAgents && (hostAgents.whole(d.chat) || !(hostAgents.has(d.chat) || hostAgents.keptUnread(d.chat)));
+    if (due !== mine || last || (d.shown && state.current !== d.chat) || !isHostChat(d.chat)) { over(); return; }
+    last = !!hostAgents && (hostAgents.whole(d.chat) || !(hostAgents.has(d.chat) || hostAgents.keptUnread(d.chat) || hostAgents.awaited(d.chat)));
     timer = window.setTimeout(look, 500);
   };
-  addEventListener("input", over, { capture: true, passive: true });
-  let timer = window.setTimeout(() => { for (const t of acts) addEventListener(t, over, { capture: true, passive: true }); look(); }, 5000);
+  for (const t of acts) addEventListener(t, on, { capture: true, passive: true });
+  let timer = window.setTimeout(look, 5000);
 }
 /** As the pane is drawn: what is due is put in front, and nothing is of a chat that was left, or with no file open. */
 export function takeFront() {
@@ -350,7 +360,8 @@ function onPopState() {
     void goHome(false, f ? homeTab(f) ?? undefined : null);
     return;
   }
-  const id = q.get("chat");
+  // (a new chat's entry from before its host made it: the same chat)
+  const said = q.get("chat"), id = said && (hostAgents?.nowId(said) ?? said);
   // (a chat deleted since: the place shown stays, and the address says that one)
   if (!id || !session.chat(id)) { placePushed = placeKey(); syncPlaceUrl(); return; }
   leaveTask();
@@ -361,7 +372,8 @@ function onPopState() {
     step = false;
     // (made wide since: the file is beside its chat, and was no step there)
     if (!NARROW.matches) { history.back(); return; }
-    front = null;
+    // (nor is it in full screen: made wide, it's beside its chat)
+    front = null; setFullscreen(false);
   }
   if (same) renderArtifacts();
   const row = [...document.querySelectorAll<HTMLButtonElement>("#threads .thread")].find((b) => b.dataset.thread === id);
@@ -540,7 +552,7 @@ export function mountHome() {
   }
   addEventListener("popstate", onPopState);
   // (the person writes in the chat: it stays, and the address is its own)
-  $("#editor").addEventListener("input", () => { if (!awaited) return; awaited = null; placePushed = placeKey(); syncPlaceUrl(); });
+  $("#editor").addEventListener("input", () => { gone ||= !placeReady; if (!awaited) return; awaited = null; placePushed = placeKey(); syncPlaceUrl(); });
 }
 
 /** The place the address names, as the page's first full draw shows it (after the chat it names is made current):
@@ -551,7 +563,7 @@ export function startPlace() {
   if (startHome !== null && fileMode) {
     setOpenArtifact(homeTab(startHome) ?? homeTab(homeOpen));
   }
-  else if (!gone && startQ.has("chat") && startQ.has("file") && !startQ.has("task")) dueSoon({ chat: startQ.get("chat")!, file: startQ.get("file")!, entry: true });
+  else if (!gone && !typedFirst() && startQ.has("chat") && startQ.has("file") && !startQ.has("task")) dueSoon({ chat: startQ.get("chat")!, file: startQ.get("file")!, entry: true });
   placeReady = true;
   // (the address names a task over this chat, and the agent isn't connected yet)
   const task = startQ.get("task");
