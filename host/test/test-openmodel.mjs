@@ -91,6 +91,22 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   ok(off.run === false && off.warnings.length === 0 && new ModelStore(dir).get(v.id).run === undefined, "turning run back off persists; the warning goes", off);
 }
 
+{
+  // (what's left on a key: the last asked holds, for every model with that key, and never for another key)
+  mkdirSync(join(home, "store-keys"), { recursive: true });
+  const dir = join(home, "store-keys"), K2 = KEY.slice(0, -6) + "zzzzzz", asks = [], S = new ModelStore(dir, { keyInfo: (_, key) => new Promise((r) => asks.push({ key, says: (remaining) => r({ limit: 10, remaining, usage: 0, expires: null, at: remaining }) })) });
+  const left = (T = S) => T.list().map((x) => x.keyInfo?.remaining), a = S.add({ provider: "openrouter", model: "a/one", key: KEY });
+  let p = S.refreshKey(a.id); asks[0].says(9); await p;
+  S.add({ provider: "openrouter", model: "a/two", keyOf: a.id });
+  ok(left().join() === "9,9", "a model that takes another's key has what's known of that key at once", left());
+  const early = S.refreshKey(a.id), late = S.refreshKey(a.id); asks[2].says(2); await late; asks[1].says(5); await early;
+  ok(left().join() === "2,2" && left(new ModelStore(dir)).join() === "2,2", "what's left on a key: the answer to the last asking holds, and for each model with that key", left());
+  const old = S.refreshKey(a.id); S.add({ provider: "openrouter", model: "a/one", key: K2 }); p = S.refreshKey(a.id); asks[4].says(8); await p; asks[3].says(1); await old;
+  const by = Object.fromEntries(S.list().map((x) => [x.model, x.keyInfo?.remaining]));
+  ok(asks[4].key === K2 && by["a/one"] === 8 && by["a/two"] === 1, "…and an answer about a key that was replaced meanwhile isn't the new one's", by);
+  const slow = S.refreshKey(a.id), t0 = performance.now(); await S.keysAsked(50); const ms = performance.now() - t0; asks[5].says(7); await slow;
+  ok(ms >= 45 && ms < 1500, "…waited for no longer than said", ms);
+}
 
 // ================= the pre-review's findings, each a row
 {
@@ -808,6 +824,21 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const b2 = newChat("balance"); H.chats.send(b2.id, { id: "k2", text: "hi" }); await until(() => finished(b2.L).length === 1); H.models.refreshKey = asksK;
   const ne = events(b2.L).find((e) => e.type === "turn_error");
   ok(ne?.code === "no_credits" && /account is low on credits/.test(ne.message) && /isn't the key's limit/.test(ne.message) && askedK.length === 1, "an account low on credits: said in words of its own, code no_credits, and what's left is asked again", [ne, askedK]);
+  // (which it is, only if OpenRouter says so; and another provider's 402 is none of OpenRouter's credit)
+  const own = H.models.add({ provider: "endpoint", base: H.models.get(m.id).base, model: "own-7b" }).id, afford = "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12.";
+  let i402 = 0;
+  for (const [message, code, on, limit_source, raw, behind] of [[`${afford} To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit`, "credit_limit"], [`${afford} To increase, visit https://openrouter.ai/settings/credits and add more credits`, "no_credits"], ["Something", "no_credits", "", "openrouter_credits"], ["Your account is out of credits", "no_credits"], ["This request exceeds the in-flight budget", "no_credits", "", "openrouter_credits"],
+    [afford, "credit"], ["Your account or API key has insufficient credits", "credit"], ["Insufficient credits on your plan", "open_model", own], ["This key's credit limit is used up: see https://openrouter.ai/settings/keys", "open_model", own], ["Provider returned error", "open_model", "", "", "Insufficient Balance"], ["Insufficient balance", "open_model", "", "", "", "Acme"]]) {
+    script = () => ({ status: 402, error: { error: { code: 402, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } });
+    const n1 = seen.length, x = newChat(`credit${++i402}`, on || undefined); H.chats.send(x.id, { id: `kk${i402}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
+    const e = events(x.L).find((v) => v.type === "turn_error");
+    if (/in-flight/.test(message)) ok(seen.length - n1 === 1 && !events(x.L).some((v) => v.phase === "credit"), "one request over the whole budget: not waited for, nor asked again", seen.length - n1);
+    ok(e?.code === code && (!/^(credit|open_model)$/.test(code) || e.message.includes(raw || message)), `HTTP 402 "${message.slice(-60)}"${on ? " from an endpoint of the person's own" : ""}: ${code}`, e);
+  }
+  { // (which models have the same key, said without a word of any key)
+    const twin = `${KEY.slice(0, -12)}ABCDEFGH${KEY.slice(-4)}`, a1 = H.models.add({ provider: "openrouter", model: "twin/one", key: twin }), a2 = H.models.add({ provider: "openrouter", model: "twin/two", key: twin }), v = (id) => H.models.list().find((x) => x.id === id);
+    ok(v(m.id).key === a1.key && v(m.id).keyAs !== v(a1.id).keyAs && v(a2.id).keyAs === a1.id && v(own).keyAs === undefined && !JSON.stringify(H.models.list()).includes(twin.slice(-8)), "two keys with the same last four characters are told apart, and one key's models known as that", H.models.list().map((x) => [x.model, x.key, x.keyAs]));
+    for (const id of [a1.id, a2.id, own]) H.models.remove(id); }
   script = () => ({ status: 404, error: { error: { message: "No endpoints found matching your data policy (Paid model training)." } } });
   const c = newChat("policy");
   H.chats.send(c.id, { id: "p1", text: "hi" });
@@ -1269,6 +1300,14 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const noKey = [{ provider: "endpoint", base: "https://elsewhere.example/v1", model: "x/y", keyOf: add.result.model.id }, { provider: "openrouter", model: "x/y", keyOf: own.result.model.id }, { provider: "openrouter", model: "x/y", keyOf: add.result.model.id, key: KEY }, { provider: "openrouter", model: "x/y", keyOf: "om00000000" }];
   const refused = []; for (const p of noKey) refused.push((await client.call("models.add", p)).error?.message);
   ok(refused.every((x) => /keyOf/.test(x ?? "")) && !H.models.list().some((x) => x.model === "x/y"), "…never to an endpoint, nor an endpoint's, nor beside a key, nor one that isn't there", refused);
+  {
+    // (a turn ends for want of credit: the first list after it has what's left now, for both models with that key)
+    const opt = H.models.o, was = opt.keyInfo; opt.keyInfo = () => new Promise((r) => setTimeout(() => r({ limit: 9, remaining: 0, usage: 9, expires: null, at: Date.now() }), 300));
+    script = () => ({ status: 403, error: { error: { code: 403, message: "Key limit exceeded", metadata: { limit_source: "openrouter_key_limit" } } } });
+    const x = newChat("the last of it", same.result.model.id); H.chats.send(x.id, { id: "last", text: "hi" }); await until(() => finished(x.L).length === 1);
+    const l = (await client.call("models.list", {})).result.models, two = [add, same].map((y) => l.find((z) => z.id === y.result.model.id)?.keyInfo?.remaining); opt.keyInfo = was;
+    ok(two.join() === "0,0", "a key at its limit: the next list says what's left on it now, for each model with it", two);
+  }
   for (const x of [same, own]) await client.call("models.remove", { id: x.result.model.id });
   const setOn = await client.call("models.set", { id: add.result.model.id, run: true });
   const badRun = await client.call("models.set", { id: add.result.model.id, run: "yes" });

@@ -4,7 +4,9 @@
 //   models.list {fresh?: id}                                             -> {models: [view], strict, keyOf: true}
 //                                                                        (fresh: that one's key asked about first: what's
 //                                                                         left on it now, or after 8 s what was known;
-//                                                                         keyOf: this host's models.add knows that field)
+//                                                                         keyOf: this host's models.add knows that field;
+//                                                                         what's being asked about a key now is waited for,
+//                                                                         2 s at most)
 //                                                                        (a view's levels and level: what chat.set's
 //                                                                         effort may be, and what runs without one)
 //   models.add {provider: "openrouter"|"endpoint", model, base?, name?, key? | keyOf?: id, allowCollection?, zdr?, web?,
@@ -36,7 +38,7 @@ const idOf = (o: Record<string, unknown>) => {
 const plain = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
 export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict: () => boolean; log?: (s: string) => void }) {
-  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { const facts = d.models.refreshFacts(p.fresh ? (d.models.get(p.fresh)?.model ?? "") : undefined); if (p.fresh) await Promise.all([d.models.refreshKey(p.fresh), Promise.race([facts, new Promise((r) => setTimeout(r, 8000))])]); return { models: d.models.list(), strict: d.strict(), keyOf: true }; } });
+  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { const facts = d.models.refreshFacts(p.fresh ? (d.models.get(p.fresh)?.model ?? "") : undefined); if (p.fresh) await Promise.all([d.models.refreshKey(p.fresh), Promise.race([facts, new Promise((r) => setTimeout(r, 8000))])]); await d.models.keysAsked(2000); return { models: d.models.list(), strict: d.strict(), keyOf: true }; } });
   t.register({
     name: "models.add",
     params: (raw) => {

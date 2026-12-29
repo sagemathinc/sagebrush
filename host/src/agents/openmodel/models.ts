@@ -38,7 +38,7 @@ export type ModelView = Omit<ModelEntry, "key" | "run" | "readChats" | "ghReads"
   /** the thinking levels a conversation on it may choose (chat.set's effort), the least first, and the one that runs when
    *  none is chosen; its context in tokens. Only what the catalogue said: none for an endpoint of the person's own */
   levels?: string[]; level?: string; context?: number;
-  key: string | null; where: string; label: string; web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[] };
+  key: string | null; /** the first model here with the same key: two keys are told apart by it, and nothing of a key goes out for that */ keyAs?: string; where: string; label: string; web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[] };
 /** Said wherever a switch is on for a model: the person turned it on knowing this. */
 export const RUN_WARNING = "Run is on: on a shared host, this model's commands run as you and can read this host's keys and the stored model keys; text the model reads (web pages, files) could steer it.";
 export const CHATS_WARNING = "Reading chats is on: this model can read and search this host's other conversations (not private ones); what it reads there could steer it.";
@@ -108,7 +108,7 @@ export class ModelStore {
     const { key, ...rest } = m;
     const { run, readChats, ghReads, facts, ...shown } = rest, levels = levelsOf(facts), level = usualLevel(facts);
     const warnings = [...(run === true ? [RUN_WARNING] : []), ...(readChats === true ? [CHATS_WARNING] : []), ...(ghReads === true ? [GH_WARNING] : [])];
-    return { ...shown, ...(levels.length ? { levels } : {}), ...(level ? { level } : {}), ...(facts?.context ? { context: facts.context } : {}), key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, where: where(m), label: modelLabel(m), web: m.web !== false, run: run === true, readChats: readChats === true, ghReads: ghReads === true, warnings };
+    return { ...shown, ...(levels.length ? { levels } : {}), ...(level ? { level } : {}), ...(facts?.context ? { context: facts.context } : {}), key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, ...(key ? { keyAs: this.all.find((x) => x.key === key)?.id ?? m.id } : {}), where: where(m), label: modelLabel(m), web: m.web !== false, run: run === true, readChats: readChats === true, ghReads: ghReads === true, warnings };
   }
   list(): ModelView[] { return this.all.map((m) => this.view(m)); }
   private raw(id: string) { return this.all.find((x) => x.id === id) ?? null; }
@@ -140,7 +140,7 @@ export class ModelStore {
       ...((p.run ?? was?.run) === true ? { run: true } : {}),
       ...((p.readChats ?? was?.readChats) === true ? { readChats: true } : {}),
       ...((p.ghReads ?? was?.ghReads) === true ? { ghReads: true } : {}),
-      ...(p.reasoning ?? was?.reasoning ? { reasoning: p.reasoning ?? was!.reasoning } : {}), ...(p.maxTokens ?? was?.maxTokens ? { maxTokens: p.maxTokens ?? was!.maxTokens } : {}), ...(was?.facts ? { facts: was.facts } : {}),
+      ...(p.reasoning ?? was?.reasoning ? { reasoning: p.reasoning ?? was!.reasoning } : {}), ...(p.maxTokens ?? was?.maxTokens ? { maxTokens: p.maxTokens ?? was!.maxTokens } : {}), ...(was?.facts ? { facts: was.facts } : {}), ...(from?.keyInfo ? { keyInfo: from.keyInfo } : {}),
     };
     this.save([...this.all.filter((x) => x !== was), m]);
     return this.view(m);
@@ -206,12 +206,26 @@ export class ModelStore {
     }
     this.told(facts);
   }
-  /** Its key's limit and usage, asked of OpenRouter now (kept with the model; not a secret). Never throws. */
+  /** The keys asked about now, each its last asking; and the asking whose answer each one's facts are. */
+  private keyAsks = new Map<string, Promise<void>>(); private heard = new Map<string, number>(); private asks = 0;
+  /** Its key's limit and usage, asked of OpenRouter now (kept with every model that has this key; not a secret). An answer
+   *  that comes after a later asking's is dropped, and so is one about a key that was replaced meanwhile. Never throws. */
   async refreshKey(id: string): Promise<void> {
-    const m = this.raw(id);
-    if (!m || m.provider !== "openrouter" || !m.key) return;
-    const info = await Promise.race([(this.o.keyInfo ?? keyInfoOf)(this.o.openRouterBase ?? OPENROUTER, m.key), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
-    const now = this.raw(id);
-    if (info && now) { try { this.save(this.all.map((x) => (x === now ? { ...now, keyInfo: info } : x))); } catch {} }
+    const m = this.raw(id), key = m?.key;
+    if (!m || m.provider !== "openrouter" || !key) return;
+    const n = ++this.asks, has = (x: ModelEntry) => x.provider === "openrouter" && x.key === key;
+    const run = (async () => {
+      const info = await Promise.race([(this.o.keyInfo ?? keyInfoOf)(this.o.openRouterBase ?? OPENROUTER, key), new Promise<null>((r) => setTimeout(() => r(null), 8000))]).catch(() => null);
+      if (!info || n < (this.heard.get(key) ?? 0) || !this.all.some(has)) return;
+      this.heard.set(key, n);
+      try { this.save(this.all.map((x) => (has(x) ? { ...x, keyInfo: info } : x))); } catch {}
+    })();
+    this.keyAsks.set(key, run);
+    await run;
+    if (this.keyAsks.get(key) === run) this.keyAsks.delete(key);
+  }
+  /** Until what's asked of keys now has come, `ms` at most. */
+  async keysAsked(ms: number): Promise<void> {
+    if (this.keyAsks.size) await Promise.race([Promise.all(this.keyAsks.values()), new Promise((r) => setTimeout(r, ms))]);
   }
 }
