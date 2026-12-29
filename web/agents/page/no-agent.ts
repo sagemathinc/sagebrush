@@ -10,11 +10,11 @@ import { hostsOffered, openHostsDialog } from "./hosts";
 import { chooseOpenModel } from "./open-models";
 import { session } from "./session";
 import { LINUX_PROTO, connectedHere, pageAgent } from "./state";
-import { DEMO, uiNext } from "./ui-flag";
+import { DEMO } from "./demo";
 
 // (not one Claude or Codex in this browser was in, which waits for that one: connection.ts goneHere)
 export const noAgent = (t: Thread): boolean =>
-  uiNext() && !DEMO && !LINUX_PROTO && !goneHere(t) && inert(t) && !pageAgent?.has(t.id) && !session.marked(t) && !connectedHere && !otherTabLive;
+  !DEMO && !LINUX_PROTO && !goneHere(t) && inert(t) && !pageAgent?.has(t.id) && !session.marked(t) && !connectedHere && !otherTabLive;
 
 /** The ways to an agent for this chat: the header's popover, opened (never closed) here. */
 export function showWays() {

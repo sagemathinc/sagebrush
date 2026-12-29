@@ -48,7 +48,7 @@ export async function editNotebook(e: NotebookEdit, may: () => boolean, hold?: (
   if (from !== undefined && from !== turn.turn_id) throw new AgentError("busy", "the turn this edit came from is no longer running in this chat: nothing changed");
   // (a chat that isn't the one shown has no pane here: its notebook isn't opened over the person's view)
   if (thread.id !== current().id) throw new AgentError("busy", "the person is looking at another chat: this one's notebook isn't open, so it isn't changed (ask them to open this chat)");
-  // (the next UI's Home shown: the chat isn't, so neither is its pane)
+  // (the page's Home shown: the chat isn't, so neither is its pane)
   if (fileMode) throw new AgentError("busy", "the person is in Home, their files, not in this chat: its notebook isn't open, so it isn't changed (ask them to open this chat)");
   // (the authority the host checks right before the change: the pairing's grant, and THIS turn still the running one)
   const turnId = turn.turn_id;
@@ -157,7 +157,7 @@ function hiddenHost(threadId: string, a: Artifact) {
   el.className = "pane-host";
   el.hidden = true;
   body.append(el);
-  const h: Host = { key, el, body: "", copy: () => a.body, running: false, bar: null };
+  const h: Host = { key, el, body: "", running: false, bar: null };
   hosts.set(key, h);
   mountHost(threadId, a, h);
 }

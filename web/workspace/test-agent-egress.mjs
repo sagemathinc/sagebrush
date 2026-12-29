@@ -172,7 +172,7 @@ const D = (tool, input, id) => permissionDigest({ child: "ch", conversation: "co
   apply(t, { seq: 2, turn_id: "t1", ...v });
   // (no DOM here: the node's HTML as written; the browser row clicks the real one)
   const shown = globalThis.document;
-  globalThis.document = { createElement: () => ({ innerHTML: "", className: "", querySelectorAll: () => [] }) };
+  globalThis.document = { createElement: () => ({ innerHTML: "", className: "", querySelector: () => null, querySelectorAll: () => [] }) };
   let html = "";
   try { html = turnNode(t, t.entries.find((e) => e.kind === "turn"), { answer() {}, openArtifact() {}, md: (s) => s }).innerHTML; }
   finally { globalThis.document = shown; }
@@ -192,7 +192,7 @@ for (const [which, want] of [["turn", "allow_turn"], ["1", "allow"], ["0", "deny
   apply(t, { seq: 1, turn_id: "t1", type: "turn_started" });
   apply(t, { seq: 2, turn_id: "t1", ...cards.view("conv", "t1", card("b-" + which, FETCH, TURN)) });
   const shown = globalThis.document, buttons = [];
-  globalThis.document = { createElement: () => { const el = { innerHTML: "", className: "", querySelectorAll: (sel) => {
+  globalThis.document = { createElement: () => { const el = { innerHTML: "", className: "", querySelector: () => null, querySelectorAll: (sel) => {
     if (sel !== "[data-approve]") return [];
     const card = /data-attention="([^"]*)" data-instance="([^"]*)"/.exec(el.innerHTML);
     for (const m of el.innerHTML.matchAll(/data-approve="([^"]*)"/g)) buttons.push({ dataset: { approve: m[1] }, closest: () => ({ dataset: { attention: card[1], instance: card[2] } }) });

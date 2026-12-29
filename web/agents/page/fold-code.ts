@@ -1,10 +1,9 @@
-// The Agents page (web/agents/page.ts), the next UI: a long code block in a chat's message, the person's or the agent's,
+// The Agents page (web/agents/page.ts): a long code block in a chat's message, the person's or the agent's,
 // shows its first lines and "Show all N lines". A tool's output has its own scrolling box already. What was opened stays
 // open while the page is, a message being drawn again as its turn goes on; and after a reload in this tab, so what was
 // read in it, such as a match found there, is still in sight (read-place.ts keeps both).
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { hooks } from "./hooks";
-import { uiNext } from "./ui-flag";
 
 /** More lines than this are folded. */
 export const FOLD_LINES = 20;
@@ -22,7 +21,6 @@ export const shutIn = (which: (id: string) => boolean) => { for (const k of [...
 const mark = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return (h >>> 0).toString(36); };
 
 export function mountFoldCode() {
-  if (!uiNext()) return;
   hooks.entryNode.push((node: HTMLElement, t: Thread, e: UserEntry | Turn) => {
     const turn = e.kind === "user" ? null : e.turn_id, seen = new Map<string, number>();
     for (const pre of node.querySelectorAll<HTMLElement>(".bubble pre, .msg pre")) {

@@ -4,7 +4,7 @@
 // The person chooses a model from the header's popover; the chat's messages go to it, streamed into the chat; its key
 // goes only to that endpoint, in the Authorization header, and is in no chat; OpenRouter's web search is offered and
 // its pages shown as a row; Stop ends a turn at once; a key's used-up credit is said plainly; a reload keeps the chat's
-// model and gives the next turn the conversation; the classic UI (the default) shows none of it and asks nothing.
+// model and gives the next turn the conversation.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/om/test-om-page.mjs
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -134,7 +134,7 @@ try {
     await sleep(500); // (the chats' save, 300 ms after the last change)
   };
   const logText = () => ev(`document.getElementById('log').innerText`);
-  // (the chats as stored: the next UI keeps them in IndexedDB (agent-chat/thread-store.ts), the classic page in localStorage)
+  // (the chats as stored: in IndexedDB, agent-chat/thread-store.ts)
   const store = () => ev(`(async () => { if (window.__sbChatStore) { await window.__sbChatStore.flush(); const r = await window.__sbChatStore.read(); return JSON.stringify({ current: r.current, threads: r.threads }); } return localStorage.getItem(${JSON.stringify(STORE)}) ?? ""; })()`);
   const SETUP = `localStorage.setItem('sb-open-model-openrouter', ${JSON.stringify(`${STUB}/api/v1`)}); localStorage.setItem('sb-open-model-keys-v2', JSON.stringify({ '': { openrouter: ${JSON.stringify(KEY)} } }));`;
 
@@ -487,11 +487,6 @@ try {
     const again = await ev(`(() => { const e = document.querySelector('.om-dlg .om-item[data-id="deep/think"] .om-step'); return [e.textContent, e.title]; })()`);
     ok("OM-think-price-own", again[0].includes("$0.028") && /about 8k of thinking/.test(again[1]), "the picker opened for a chat that thinks its highest: priced so", again);
   }
-
-  // ---- the classic UI (the default): none of it, and nothing asked of the endpoint
-  const before3 = seen.length;
-  await open("&ui=classic", SETUP);
-  ok("OM-classic", (await ev(`(document.getElementById('who').click(), !document.querySelector('.om-who-use') && !document.querySelector('#agent-opts .om-line'))`)) && seen.length === before3, "the classic UI: no open model offered, nothing fetched");
 
   // ---- the key never left for anywhere else
   ok("OM-key-only-there", seen.filter((s) => s.auth.includes(KEY)).every((s) => s.url === "/api/v1/chat/completions" || s.url === "/api/v1/key"), "the key went only to the model's endpoint and its key-limit query");

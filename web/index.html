@@ -914,7 +914,6 @@ import { createShareDialog } from "./share-client/dialog.ts";
 import { docsHref } from "./docs-link.ts";
 import { createDownloadDialog } from "./share-client/download.ts";
 import { missedNotice, pairedAuthor, versionLine } from "./workspace/author.ts";
-import { uiNextOn } from "./workspace/ui-next-read.ts";
 import { installAgentHistory, takeMissed, Workspace, D11, migrate, freePath, safeName, splitExt, nameOf, parentOf, LIMITS, askToKeep, startMigrator, showReloadNotice, showLossNotice, showBusyNotice, SyncOwner, askAboutNewBrowsers, registerJournalWriter, DocSync, pageDocKeys, readJournal, docSyncAllowed, untilAllowed, enableDocSync, docSyncChannel, DOC_SYNC_RELOAD } from "./workspace/index.ts";
 import { mountBrowser } from "./workspace/browser.ts";
 import { followFiles, mountAccount } from "./workspace/account.ts";
@@ -2260,9 +2259,9 @@ function ttShowVersion() {
   $("#ttprev").disabled = !v || v.index === 0;
   $("#ttnext").disabled = !v || v.index === vs.length - 1;
   if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory ? "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); return; }
-  // (the next UI: a version an agent's change kept says who made it, and whether it is the state before the change or
+  // (a version an agent's change kept says who made it, and whether it is the state before the change or
   // its result (S6); an author that isn't one (a synced patch's, say) shows the version without it)
-  const by = uiNextOn() && nbHistory.metaOf ? versionLine(vs.map((x) => nbHistory.metaOf(x.time)), v.index) : null;
+  const by = nbHistory.metaOf ? versionLine(vs.map((x) => nbHistory.metaOf(x.time)), v.index) : null;
   $("#ttinfo").textContent = `Version ${v.index + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString()}${by ? ` · ${by}` : ""}`;
   const doc = nbHistory.docAt(v.time);
   const firstView = !ttView;
@@ -6733,7 +6732,7 @@ function wsSections() {
   // (the Agents page's chats: the list its store keeps (agent-chat/thread-store.ts INDEX_KEY), which has the old key's
   //  too; the old key itself for the old page, or where the new one hasn't been opened yet)
   let threads = [];
-  try { threads = JSON.parse((uiNextOn() && localStorage.getItem("sagebrush-agents-index-v1")) || localStorage.getItem("sagebrush-agents-preview-v1") || "{}").threads ?? []; } catch {}
+  try { threads = JSON.parse(localStorage.getItem("sagebrush-agents-index-v1") || localStorage.getItem("sagebrush-agents-preview-v1") || "{}").threads ?? []; } catch {}
   if (!Array.isArray(threads)) threads = [];
   const list = el("div", { className: "ws-threads" });
   // (Pinned, then Recent, as the Agents page lists them)

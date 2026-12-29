@@ -1,7 +1,6 @@
-// The Agents page's next UI (?ui=next): find in this chat (Ctrl/Cmd+F, or the header's search icon), Search chats
+// The Agents page: find in this chat (Ctrl/Cmd+F, or the header's search icon), Search chats
 // (Ctrl/Cmd+Shift+F, or the Agents heading's search icon) and the chat's Turns view (the header's Turns | Chat), from
-// chat-search-ui.ts and agent-chat/reader.ts. It registers itself through page/hooks.ts; in the classic UI nothing here
-// runs.
+// chat-search-ui.ts and agent-chat/reader.ts. It registers itself through page/hooks.ts.
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
 import { $, toast } from "./dom";
@@ -13,7 +12,6 @@ import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
 import { delegateUi, editor, hostAgents, setOpenArtifact } from "./state";
-import { uiNext } from "./ui-flag";
 
 let findBar: FindBar | null = null;
 let chatsSearch: ChatsSearch | null = null;
@@ -125,9 +123,7 @@ function start({ headerTools }: PageSlots) {
   (window as unknown as { __sbFind: unknown }).__sbFind = { state: () => findBar!.state(), search: () => chatsSearch!.state(), openTurn: () => reader!.openId(), past: () => hostAgents?.past.state() ?? null, kept: () => hostAgents?.keptHere() ?? 0 };
 }
 
-if (uiNext()) {
-  hooks.start.push(start);
-  hooks.threadEntries.push(() => reader?.paint() ?? null);
-  hooks.sent.push(() => reader?.sent());
-  hooks.threadRender.push(() => findBar?.refresh());
-}
+hooks.start.push(start);
+hooks.threadEntries.push(() => reader?.paint() ?? null);
+hooks.sent.push(() => reader?.sent());
+hooks.threadRender.push(() => findBar?.refresh());

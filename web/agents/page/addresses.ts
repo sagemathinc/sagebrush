@@ -1,10 +1,9 @@
-// The Agents page's next UI (?ui=next, page landing N6b): file addresses in chat. An address (browser:/…, cloud:/…,
+// The Agents page (page landing N6b): file addresses in chat. An address (browser:/…, cloud:/…,
 // <machine>:~/…) in a message, the person's or an agent's, or in a tool's row, is a chip (chips.ts), and a click (or
 // Enter) on it opens that file beside the chat, as the Files tree opens it; in the composer an address is marked as
 // it's typed and a chip once written; @ in the composer opens the files menu (at-menu.ts). The places are the
 // registered Files locations (locations.ts) and the address is production's (web/workspace/address.ts: the host's
-// parser): an address whose place isn't one of them stays plain text. It registers itself through page/hooks.ts; in
-// the classic UI nothing here runs.
+// parser): an address whose place isn't one of them stays plain text. It registers itself through page/hooks.ts.
 import { addressable, addressOf, BROWSER_PLACE, CLOUD_PLACE, format, homeOf, HOME_MOVED, HomeUnknown, isHomePath, names, ofSameHome, OutsideHome, placeNames, resolve, resolveSoon, tryParse, type Address } from "../../workspace/address";
 import { locations, onLocations, type FileLocation, type LocationEntry } from "../../workspace/locations";
 import { changeRecent, noteRecent, recentFiles } from "../../workspace/files-tree";
@@ -24,7 +23,6 @@ import { openInto, stillThere } from "./tabs";
 import { current } from "./session";
 import { wantLines } from "./to-line";
 import { hostAgents, workspace } from "./state";
-import { uiNext } from "./ui-flag";
 
 /** The locations an address's place names, reachable by address. */
 const locsOf = (place: string): FileLocation[] => addressable(locations()).ok.filter((x) => x.loc.place!.name === place).map((x) => x.loc);
@@ -241,9 +239,7 @@ function start() {
   });
   addEventListener(CLOSE_MENUS, () => atMenu?.shut());
 }
-if (uiNext()) {
-  hooks.composerExtras.push(start);
-  // (each entry of the chat as it's drawn: its addresses made chips, the person's message, the agent's text and its tool
-  //  rows alike)
-  hooks.entryNode.push((node, t) => { attached(node, t.id); if (node instanceof Element && node.matches(".marker")) chipQuoted(node, chipPlaces); chipify(node, chipPlaces); });
-}
+hooks.composerExtras.push(start);
+// (each entry of the chat as it's drawn: its addresses made chips, the person's message, the agent's text and its tool
+//  rows alike)
+hooks.entryNode.push((node, t) => { attached(node, t.id); if (node instanceof Element && node.matches(".marker")) chipQuoted(node, chipPlaces); chipify(node, chipPlaces); });

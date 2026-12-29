@@ -5,8 +5,7 @@
 // machine's as the pane's location file); an address of no place here stays text. The composer: @ opens the files menu
 // (the open and recent files first, then what the places list, matched fuzzily), ↑↓ and Enter choose, the address
 // written in is marked as it's typed and a chip once written, and sent it's a chip in the message; Escape closes the
-// menu and never stops the turn running. Markup in an address-like string is text, everywhere. The classic UI (the
-// default) has none of it.
+// menu and never stops the turn running. Markup in an address-like string is text, everywhere.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-addresses.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -638,16 +637,6 @@ try {
   await maybe(`document.querySelector('#stop').hidden`, 5000);
   ok("ESC-then-stop", await interrupted(), "a second Escape, in the composer with nothing open: the turn stops, as before");
   ok("ESC-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
-
-  // ==== the classic UI: none of it
-  await fresh({ query: "&ui=classic", threads: kept });
-  await until(`document.querySelectorAll('#log .turn').length === 2`, 10000).catch(() => {});
-  await field();
-  await type("@");
-  await sleep(300);
-  const classic = await ev(`({ chips: document.querySelectorAll('.sb-chip').length, menu: !!document.querySelector('.at-menu'), text: document.querySelector('#log .turn .msg')?.textContent ?? '' })`);
-  ok("CL-classic", classic.chips === 0 && !classic.menu && /testbox:\/home\/u\/fit\.py/.test(classic.text), "classic: addresses stay text, no @ menu", classic);
-  ok("CL-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

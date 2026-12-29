@@ -1,4 +1,4 @@
-// A chat on a host, far back (the next UI): a result of Search chats, or a match of find in this chat, that this browser
+// A chat on a host, far back: a result of Search chats, or a match of find in this chat, that this browser
 // hasn't loaded opens with only the events around it, and scrolling on loads more, up and down. It's a view of its own,
 // drawn in place of the chat's live end, which it never touches: that goes on as it was (host-agents.ts), or, in a chat
 // never opened here, isn't loaded at all until the person goes there. Messages that arrive meanwhile, the agent's
@@ -18,7 +18,6 @@ import { $, toast } from "./dom";
 import { hooks } from "./hooks";
 import { drawnThread, renderAll, renderThread, renderedNode, scrollToEnd } from "./render";
 import { state } from "./session";
-import { uiNext } from "./ui-flag";
 
 /** the events around a result, before it and from it on; and how many more at a time */
 const BEFORE = 150, AFTER = 250, MORE = 400;
@@ -305,13 +304,10 @@ export function hostPast(g: PastGlue) {
     };
   };
 
-  // (hosts' chats are in the next UI only: the classic page stays as it was)
-  if (uiNext()) {
-    hooks.threadInstead.push((t) => { const v = shown(); return v && v.chat === t.id ? drawnOf(v) : null; });
-    hooks.threadRender.push(() => { if (view && view.chat !== state.current) view = null; if (view || jump) button(); });
-    hooks.sent.push(() => void latest());
-    hooks.start.push(() => { log().addEventListener("scroll", look, { passive: true }); addEventListener("resize", look); });
-  }
+  hooks.threadInstead.push((t) => { const v = shown(); return v && v.chat === t.id ? drawnOf(v) : null; });
+  hooks.threadRender.push(() => { if (view && view.chat !== state.current) view = null; if (view || jump) button(); });
+  hooks.sent.push(() => void latest());
+  hooks.start.push(() => { log().addEventListener("scroll", look, { passive: true }); addEventListener("resize", look); });
 
   return {
     /** Ready to show a chat at one of its events: with only what's around it, unless the chat is here that far, or nearly

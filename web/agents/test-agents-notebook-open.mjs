@@ -1,5 +1,5 @@
 // ci: web-artifacts.2 order=12 runner=bun chrome
-// A workspace notebook in the classic pane, opened on its own page in another tab.
+// A workspace notebook in the pane, opened on its own page in another tab.
 //   CHROME=google-chrome bun web/agents/test-agents-notebook-open.mjs
 import { call, cellJs, converse, docFor, ev, lockWorkspace, ok, openNotebook, pair, refOf, send, sleep, suite, until } from "./test-artifacts-kit.mjs";
 

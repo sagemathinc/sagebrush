@@ -1,5 +1,4 @@
-// The Agents page (web/agents/page.ts): open models as a chat's agent, in this browser (the next UI, ?ui=next; in the
-// classic UI nothing here runs). A chat may be answered by a model on OpenRouter or the person's own OpenAI-compatible
+// The Agents page (web/agents/page.ts): open models as a chat's agent, in this browser (nothing here runs before one is chosen). A chat may be answered by a model on OpenRouter or the person's own OpenAI-compatible
 // endpoint (om/open-model.ts, Pi's loop in this tab); the person chooses it in the header's popover ("Use an open model
 // in this browser…") and changes its settings from the quiet line under the composer (om/settings.ts). Such a chat's
 // messages go to its model whatever else is connected (page/state.ts pageAgent, read by the chat session).
@@ -21,7 +20,6 @@ import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { editor, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
 import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
-import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
 import { knowOwner } from "../../workspace/account";
@@ -50,8 +48,8 @@ const fileDeps = {
   katex: () => (import(new URL("../sagebrush-math.js", import.meta.url).href) as Promise<{ renderToString?: (tex: string, o: Record<string, unknown>) => string }>)
     .then((m) => (typeof m.renderToString === "function" ? { renderToString: m.renderToString } : null), () => null),
 };
-/** Whether a chat is answered by an open model in this browser (the next UI only): its composer takes any file. */
-export const hasOpenModel = (chat: string) => uiNext() && !!modelOf(chat);
+/** Whether a chat is answered by an open model in this browser: its composer takes any file. */
+export const hasOpenModel = (chat: string) => !!modelOf(chat);
 /** The files open beside a chat (its tabs of files: this browser's, or another location's; not one whose tab the person
  *  closed, unless it's shown again; nor one of a working folder from before the last "Context cleared" line, until the
  *  person opens it again), by address, the one shown marked when the chat is the one shown: its open model's
@@ -250,18 +248,16 @@ function drawBlind() {
   b.style.cssText = "all:unset;cursor:pointer;text-decoration:underline";
   p.replaceChildren(words, b);
 }
-if (uiNext()) {
-  hooks.draftChange.push(blindTyped); hooks.headerRender.push(drawBlind); hooks.sent.push(() => queueMicrotask(drawBlind));
-  setPageAgent({
-    has: (chat) => !!modelOf(chat),
-    name: (chat) => { const m = modelOf(chat); return m ? `${labelOf(m)} in browser` : null; },
-    label: (chat) => { const m = modelOf(chat); return m ? labelOf(m) : null; },
-    turn,
-    opened: openFiles,
-    sender,
-  });
-  // (who is here can be told while the page still loads, before there is a chat to draw it for)
-  let drawn = false;
-  hooks.headerRender.push((t) => { drawn = true; drawForChat(t); }, (t) => { if (picking && picking.chat !== t.id) picking.gone.abort(); });
-  watchModelKeys(() => { if (drawn) drawForChat(current()); });
-}
+hooks.draftChange.push(blindTyped); hooks.headerRender.push(drawBlind); hooks.sent.push(() => queueMicrotask(drawBlind));
+setPageAgent({
+  has: (chat) => !!modelOf(chat),
+  name: (chat) => { const m = modelOf(chat); return m ? `${labelOf(m)} in browser` : null; },
+  label: (chat) => { const m = modelOf(chat); return m ? labelOf(m) : null; },
+  turn,
+  opened: openFiles,
+  sender,
+});
+// (who is here can be told while the page still loads, before there is a chat to draw it for)
+let drawn = false;
+hooks.headerRender.push((t) => { drawn = true; drawForChat(t); }, (t) => { if (picking && picking.chat !== t.id) picking.gone.abort(); });
+watchModelKeys(() => { if (drawn) drawForChat(current()); });

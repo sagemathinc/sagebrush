@@ -1691,7 +1691,7 @@ export class ChatSession {
     // (a message that waited for such a turn, in a chat whose agent runs in this page, waits for nothing now)
     for (const thread of [...this.state.threads]) if (this.host.inPage?.(thread)) this.goOn(thread); else this.ended(thread);
     // (kept now, as other tabs are told that nothing of the agent's runs here any more; an attempt to connect that failed
-    //  changes nothing and writes nothing: in the classic page a write is every chat, over what another tab wrote)
+    //  changes nothing and writes nothing: without the database a write is every chat, over what another tab wrote)
     if (ran) this.save();
   }
 }

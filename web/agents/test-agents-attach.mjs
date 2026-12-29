@@ -1,6 +1,6 @@
 // ci: web-artifacts-files.1 order=51 runner=bun chrome
 // An image pasted or dropped into the Agents page's composer (#1791 step 2), in the real page: saved in this browser's
-// workspace in the chat's own folder, its path in that chat's draft; text pastes as before; the help line says the
+// workspace in the chat's own folder, its path in that chat's draft (in the plain box, ?editor=plain); text pastes as before; the help line says the
 // agent can see images only when its hello says workspace.image; and such an agent reads the saved file as an image.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-attach.mjs
 import { spawn } from "node:child_process";
@@ -31,7 +31,7 @@ const paste = (P, { text = "", files = 1, drop = false } = {}) => P.ev(`(() => {
   return e.defaultPrevented;
 })()`);
 const draftOfChat = (P, id) => P.ev(`JSON.parse(localStorage.getItem('sagebrush-agents-drafts-v1') ?? '{}')[${JSON.stringify(id)}] ?? ''`);
-const chatId = (P) => P.ev(`JSON.parse(localStorage.getItem('sagebrush-agents-preview-v1') ?? 'null')?.current ?? null`);
+const chatId = (P) => P.ev(`document.querySelector('#threads .thread.on')?.dataset.thread ?? null`);
 /** A new chat shown, its composer empty and written in: its id. */
 const fresh = async (P, text = "") => { await P.ev(`(document.querySelector('#new').click(), true)`); await sleep(400); await P.draft(text); await sleep(400); return chatId(P); };
 /** The chat's draft once it has `n` image lines (its draft as kept: what the composer holds, as Markdown). */
@@ -47,7 +47,7 @@ const pathIn = (s) => /Image: `(\/Attachments\/[^`]+)`/.exec(s ?? "")?.[1] ?? nu
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(56).fill(7)];
 try {
   const P = await B.tab();
-  await P.navigate(`${site}/agents/?ui=old&speed=20`);
+  await P.navigate(`${site}/agents/?chat&speed=20&editor=plain`);
   await sleep(1500);
 
   // ---- T1: the help line, no agent
@@ -299,7 +299,7 @@ try {
     }
     const F = "```\nx=4\ny=2\n```", X = "x=4\ny=2";
     ok(JSON.stringify(got) === JSON.stringify([`${X}\n\n${F}`, `${X}\n\n${X}`, `intro\n\n${F}`, `intro\n\n${X}`]), "T16: a paste made a code block with all selected: the paste, not the same words before it; Undo takes that back", got);
-    await S.ev(`(["sb-ui", "sb-agents-editor"].forEach((k) => localStorage.removeItem(k)), true)`);
+    await S.ev(`(localStorage.removeItem("sb-agents-editor"), true)`);
     await S.send("Page.close"); await P.send("Page.bringToFront"); await sleep(200);
   }
 

@@ -1,5 +1,4 @@
-// The Agents page (web/agents/page.ts): the message board of all the person's agents, on their computers and here (the next UI
-// only), a place of its own
+// The Agents page (web/agents/page.ts): the message board of all the person's agents, on their computers and here, a place of its own
 // like Home: the sidebar's Board row, with how many threads need the person, its address (?board, or ?board=<computer>/<thread>)
 // and the board itself, a file fetched when it's first opened (agents/board.js, board/view.ts).
 import { BOARD_DRAFTS, HOSTS_FORGOTTEN } from "../../workspace/hostlink/sign-out";
@@ -16,7 +15,6 @@ import { md, renderThread, typeset } from "./render";
 import { state } from "./session";
 import { sayTitle } from "./sidebar";
 import { delegateUi, openArtifact } from "./state";
-import { uiNext } from "./ui-flag";
 
 type View = import("../board/view").View;
 let view: View | null = null, opening: Promise<View | null> | null = null, at = "";
@@ -110,7 +108,6 @@ boardPlace.pop = (q) => {
 boardPlace.moved = () => { if (openArtifact !== under) hide(false); };
 
 export function mountBoardPlace() {
-  if (!uiNext()) return;
   row().onclick = () => { if (boardPlace.on && !at) document.body.classList.remove("nav-open"); else void show(); };
   // (whatever opens a chat or a file from the sidebar leaves the board, also the one that is shown behind it)
   $("nav.side").addEventListener("click", (e) => {

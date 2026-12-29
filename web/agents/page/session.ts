@@ -9,7 +9,6 @@ import { speed } from "./send";
 import { renderSidebar } from "./sidebar";
 import { hooks } from "./hooks";
 import { linuxOpen, STORE, agentCellsByPath, demoStill, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
-import { uiNext } from "./ui-flag";
 import { zoneHere } from "../../workspace/person-time";
 import { over } from "./left";
 import { fileMode } from "./home";
@@ -23,7 +22,7 @@ import { chatStoreNow, keepsNothing, openChatStore, type ChatStore } from "../..
 let storeFullSaid = 0;
 let saveTimer = 0;
 export let storeWaiting = false;
-/** The classic page's last save was refused (storage full): its chats are as they are in this page alone. */
+/** The last save made without the database was refused (storage full): its chats are as they are in this page alone. */
 export let storeFailed = false;
 /** This document is over (page/left.ts), its chats written: a save waiting here, or one a late change asks for (store,
  * below), would undo a later page's newer ones. And the turns this page runs itself are stopped, no queued one begun: a
@@ -34,12 +33,11 @@ export function stopSession() {
   session.end();
 }
 
-// The next UI (?ui=next): the chats kept in this browser's IndexedDB, one record per chat (no 5 MB cap), each write
+// The chats kept in this browser's IndexedDB, one record per chat (no 5 MB cap), each write
 // merged with what another tab wrote, never over it, the other tabs told and merging it in (agent-chat/thread-store.ts).
-// Read before the session starts, so it starts from them. keepLegacy: the classic page (?ui=classic) reads only the old
-// single key, so it's merged in and left as it is, and going back to the classic page loses nothing (it doesn't see the
-// next UI's newer chats until the next UI is on again; they're kept in the store).
-export const chatStore: ChatStore | null = uiNext() ? chatStoreNow({ keepLegacy: true }) ?? (await openChatStore({ keepLegacy: true }).catch(() => null)) : null;
+// Read before the session starts, so it starts from them. keepLegacy: what the page before this one kept, all in one
+// key, is merged in and left as it is (a tab of it may still be open).
+export const chatStore: ChatStore | null = chatStoreNow({ keepLegacy: true }) ?? (await openChatStore({ keepLegacy: true }).catch(() => null));
 /** The turns this tab runs now (its agents', in it), and their chats: running here, not merely shown as running. */
 function liveTurns(threads: Thread[]): string[] {
   const out: string[] = [];
@@ -73,7 +71,7 @@ export const session = new ChatSession({
   preface: (thread) => hooks.preface?.(thread) ?? null,
   prefaceEnd: (key, ok) => hooks.prefaceEnd?.(key, ok),
   load() {
-    // (the next UI: the chats as the store has them, null for none)
+    // (the chats as the store has them, null for none)
     if (chatStore) return chatStore.loaded;
     try {
       return JSON.parse(localStorage.getItem(STORE) ?? "");
@@ -83,7 +81,7 @@ export const session = new ChatSession({
   },
   store(s) {
     if (over) return;
-    // (the next UI: written a moment after the change, merged with what another tab wrote; and the turns this tab runs
+    // (written a moment after the change, merged with what another tab wrote; and the turns this tab runs
     //  said to the other tabs, so one opened meanwhile doesn't end them as interrupted)
     if (chatStore) { chatStore.setLive(liveTurns(s.threads)); return chatStore.save(s); }
     clearTimeout(saveTimer);
@@ -101,11 +99,11 @@ export const session = new ChatSession({
     }, 300);
   },
   pairing: () => pairing,
-  // (the next UI: a chat on one of the person's hosts is that host's)
+  // (a chat on one of the person's hosts is that host's)
   hosted: (id) => hostAgents?.thread(id) ?? null,
   remote: (t) => hostAgents?.remote(t) ?? null,
   // (the /linux/ prototype on localhost:41959: a chat goes to Claude Code running in this tab's own Linux, linux-proto)
-  // (a chat whose agent runs in this page (an open model, the next UI): to it, whatever else is connected)
+  // (a chat whose agent runs in this page (an open model): to it, whatever else is connected)
   zone: zoneHere,
   demo: (prompt, emit, chat, opened, by, zone) => (chat && pageAgent?.has(chat) ? pageAgent.turn(prompt, emit, chat, opened, by, zone) : linuxClaude && chat && linuxFor(chat) ? linuxClaude.turn(prompt, emit, chat, zone) : startFakeTurn(prompt, emit, speed())),
   inPage: (t) => !!pageAgent?.has(t.id),
@@ -120,7 +118,7 @@ export const session = new ChatSession({
     if (d.type === "artifact") {
       // (one replayed from the agent's log after a reconnect is recorded, but never moves the pane)
       // (shown: its tab back if the person had closed it, #1792, as renderArtifacts does for any artifact shown)
-      // (the next UI: never while Home is shown, whose tab it would take: the chat shows it when it is shown again)
+      // (never while Home is shown, whose tab it would take: the chat shows it when it is shown again)
       if (!replayed && !fileMode) setOpenArtifact((d as { id: string }).id);
       // (a notebook the agent wrote: which cells, as it wrote them, for the written-by label)
       const art = d as { kind?: string; path?: string };

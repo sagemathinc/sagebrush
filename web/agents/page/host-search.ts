@@ -1,4 +1,4 @@
-// The person's hosts as places to search (the next UI's Search chats, ../chat-search-ui.ts): what this browser keeps of
+// The person's hosts as places to search (the page's Search chats, ../chat-search-ui.ts): what this browser keeps of
 // their chats, searched at once as they type, whether the host can be reached or not; then the host's own search
 // (chat.search, host/src/chats/search-index.ts), which has all of them. A chat open here is searched as
 // it is now; the others' kept copies (hostlink/chat-cache.ts) are read into memory once, as the search box opens, only

@@ -1,4 +1,4 @@
-// What the agents of a chat in this browser may use of the person's files (the next UI's + ▸ What it may use…,
+// What the agents of a chat in this browser may use of the person's files (the page's + ▸ What it may use…,
 // page/plus-menu.ts draws it): each place in Files (this browser's files, each Cloud volume, each host) is off, read, or
 // read and write. Kept per chat, in this browser, by the person's hand alone: nothing an agent says or calls, no message
 // and no link sets it. It is read again at each tool call (page/linux.ts, page/open-models.ts), so a change made while a
@@ -13,7 +13,7 @@ import { locations } from "../../workspace/locations";
 export type Level = "off" | "read" | "write";
 export const LEVELS: readonly Level[] = ["off", "read", "write"];
 /** `all`: every place, new ones too; else each by its location's id; one not named: this browser's files read and
- *  written, any other read if `others` says so (the classic page's checkbox), else off. */
+ *  written, any other read if `others` says so (once a checkbox of its own), else off. */
 export type Places = { all: Level } | { at: Record<string, Level>; others?: "read" };
 /** This browser's files: their location's id. */
 export const MINE = "browser";
@@ -114,20 +114,8 @@ export function openMounts(chat: string, volumes: readonly string[]): string[] {
 /** The Cloud volume a path of this browser's files is in, or null. */
 export const mountOf = (path: string): string | null => (path.startsWith(`${MOUNTS}/`) ? path.slice(MOUNTS.length + 1).split("/")[0] || null : null);
 
-/** The classic page's one choice, a checkbox by the message box: the person's hosts and Cloud read too, whichever there
- *  are and will be, or this browser's files alone (which stay as they are). */
-export function readsOthers(chat: string, known: readonly string[]): boolean {
-  const p = placesOf(chat);
-  return !!p && (("all" in p ? p.all : p.others ?? "off") !== "off" || known.some((k) => k !== MINE && chosen(p, k) !== "off"));
-}
-export function setOthers(chat: string, on: boolean): boolean {
-  const ok = put(KEY + chat, { at: { [MINE]: chosen(placesOf(chat), MINE) }, ...(on ? { others: "read" as const } : {}) });
-  tell();
-  return ok;
-}
-
 /** What an agent is told of a place that isn't open to its chat, or is only read. */
-export const ask = () => (typeof document !== "undefined" && document.body?.classList?.contains("ui-classic") ? "Ask the person to allow it: \"Also read my computers and Cloud\" under the message box." : "Ask the person to allow it: the + under the message box, then \"What it may use\".");
+export const ask = () => "Ask the person to allow it: the + under the message box, then \"What it may use\".";
 /** The file tools' side of it, for a chat (om/file-tools.ts FileToolsDeps). */
 export function placesFor(chat: string, all: () => FileLocation[] = locations) {
   return {

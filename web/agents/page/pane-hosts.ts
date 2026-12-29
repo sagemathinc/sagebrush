@@ -10,7 +10,6 @@ import { locations } from "../../workspace/locations";
 import { mountPlaceTexFrame, nameHeads, placeAddress, placeHead } from "./place-views";
 import { openingOver } from "./place-board";
 import { mountSpaceView } from "./space-view";
-import { uiNext } from "./ui-flag";
 import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, goAlong, mountFile, renamedElsewhere } from "./files";
@@ -24,11 +23,10 @@ import { md, typeset } from "./render";
 import { agentName } from "./session";
 import { FILES } from "./home";
 
-/** The next UI: a file of this browser's, its head as every place's file has it (its name, This browser, or My files where
+/** A file of this browser's, its head as every place's file has it (its name, This browser, or My files where
  *  it's on, as Files says, and its folder,
- *  how it is, Copy address: page/place-views.ts), in place of the path line. Null in the classic UI. */
+ *  how it is, Copy address: page/place-views.ts), in place of the path line. Null without that place. */
 function browserHead(path: string, place: string | (() => string) = hereName) {
-  if (!uiNext()) return null;
   const loc = locations().find((l) => l.id === "browser");
   return placeHead({ name: path.split("/").pop() || path, place, path, address: loc ? placeAddress(loc, path) : null });
 }
@@ -79,14 +77,14 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   // (drawn while this browser's files are still being opened, as the page starts: once they are)
   if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
   // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
-  if (a.path && uiNext()) offerLeft(h, a.path);
+  if (a.path) offerLeft(h, a.path);
   if (a.path && workspace) void comesLater(a.path, h);
   if (a.kind === "notebook" && a.path && workspace) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span> </div><div class="file-body"></div>`;
     const saved = $(".saved", h.el);
-    // (the next UI: the notebook page's toolbar above it, its line saying where it runs and whether it's saved)
+    // (the notebook page's toolbar above it, its line saying where it runs and whether it's saved)
     let chrome: NotebookChrome | null = null;
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
@@ -113,7 +111,6 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
     const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);
     h.nb = nb;
-    h.copy = nb.copyText;
     h.flush = nb.flush;
     h.leave = nb.leave;
     h.saved = nb.saved;
@@ -177,9 +174,6 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
         return { ok: false, why: `${name}: the board's last changes aren't saved yet, or it didn't answer within 30 seconds.` };
       };
     });
-    let json: string | null = null;
-    void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
-    h.copy = () => json ?? "";
     keepFocus();
     return;
   }
@@ -209,10 +203,6 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       if (!src.hidden) { src.hidden = true; view.textContent = "View source"; return; }
       void ws.read(path).then((r) => { src.textContent = JSON.stringify(r.content, null, 2); src.hidden = false; view.textContent = "Hide source"; }, (e) => toast(`Couldn't read ${name}: ${String(e?.message ?? e)}`, 6000));
     };
-    // (Copy: the board's JSON, read now, as View source shows it; what View source shows if that read failed)
-    let json: string | null = null;
-    void ws.read(path).then((r) => { json = JSON.stringify(r.content, null, 2); }, () => {});
-    h.copy = () => json ?? src.textContent ?? "";
     keepFocus();
     return;
   }
@@ -238,7 +228,6 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     //  connected agent made (created, or built) runs once by itself: the editor asks the pairing, workspace/agent-made-tex.ts)
     const ws = workspace, path = a.path, loc = locations().find((l) => l.id === "browser") ?? browserLocation(ws, "This browser");
     const f = mountPlaceTexFrame(body, { loc, path, address: placeAddress(loc, path) ?? path, edited: () => pinHost(h, a), ws, renamed: (from, to) => renamedElsewhere(h, from, to) });
-    h.copy = f.text;
     h.settle = f.settle;
     h.stay = f.stay;
     h.flush = f.flush;
@@ -265,7 +254,6 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el), (from, to) => renamedElsewhere(h, from, to));
     h.leave = f.leave;
     h.unsaved = f.unsaved;
-    h.copy = f.text;
     h.flush = f.flush;
     h.release = f.release;
     h.dispose = f.dispose;
@@ -291,7 +279,6 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   else if (a.kind === "diff") {
     const d = JSON.parse(a.body) as { before: string; after: string };
     h.el.innerHTML = diffHtml(d.before, d.after);
-    h.copy = () => d.after;
   } else h.el.innerHTML = `<pre class="code">${esc(a.body)}</pre>`;
   typeset(h.el);
 }
