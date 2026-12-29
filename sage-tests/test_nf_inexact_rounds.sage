@@ -89,6 +89,14 @@ for name, K, root, (a, b) in fields:
     g = K.gen(); e = a + b*g; v = E(a) + E(b)*root; z = QQbar(g)
     for k in (1000, 1500): big('(%s + %s*%s)^%s' % (a, b, name, k), e^k, v^k, (a + b*z)^k); big('(%s + %s*%s)^-%s' % (a, b, name, k), (1/e)^k, 1/v^k, (1/(a + b*z))^k)
     for p, q in ((1, QQ(10)^-330), (0, QQ(10)^-315), (QQ(10)^-315, 1/3), (QQ(10)^400, 1), (1/3, QQ(2)^1024), (QQ(2)^-1074, -QQ(10)^-309)): big('%s: p + q*g' % name, p + q*g, E(H(p)) + E(H(q))*root, QQbar(p) + q*z)
+# terms that cancel to a number beside the middle of two, past the doubles: the digits that say "infinite" or "0" don't say which is nearer
+root = E(0.6, 1.1)
+for k in range(14): root -= (root^4 + root + 3)/(4*root^3 + 1)
+for name, K, root in (('zeta7', CyclotomicField(7), E((2*H.pi()/7).cos(), (2*H.pi()/7).sin())), ('x^4+x+3', NumberField(x^4 + x + 3, 'q', embedding=CC(root)), root)):
+    g = K.gen() - (root.real()*2^2000).floor()/2^2000
+    for m in (1100, -1200):
+        bad = [(k, d) for k in (60, 90, 120, 135, 150, 200) for d in (1, -1) if CC((2^53 + 1 + d*QQ(2)^-30 + 2^k*g)*QQ(2)^m).real() != (2^53 + 1 + d)*RR(2)^m]
+        print('%s: beside a middle, times 2^%s' % (name, m), 'wrong:', bad, flush=True)
 # parts of very different size at more bits: no root to thousands of digits (10 seconds for 10^-400)
 _sage_qqbar._roots = count_roots
 for F in (QuadraticField(-3, 'w'), QuadraticField(-1, 'w'), NumberField(x^2 - x + 5, 'w', embedding=CC(1/2, -2))):
