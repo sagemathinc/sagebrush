@@ -45,6 +45,34 @@ allowed is no permission here. Their messages are marked as theirs, also for you
 `--theirs --as-mine` goes on from all that agent knew, as if you had said it. Do that only if you trust whoever made the file:
 what they told the agent then counts as said by you. It still asks before it changes anything.
 
+## In the Agents page
+
+**Export…** is in the ⋯ menu of a chat on a host. **Import an agent…** is in ＋ New chat, and on a host's own page (click
+its name) under Details: it shows what's in the file, and you say who made it, before anything is taken in. The page's requests
+(`src/verbs/agentfile.ts`) do what the commands do, with the file in pieces: it stands in `<host folder>/incoming`
+until it's fetched or taken in, for an hour at most.
+
+## From CoCalc
+
+In the CoCalc project where the chat is:
+
+    sagebrush-host agent from-cocalc CHAT                  the chat's threads, with their ids
+    sagebrush-host agent from-cocalc CHAT --thread ID      that one, as TITLE.sbagent.zip
+
+`--name` gives the agent its name, `--out` the file its own, `--no-pictures` leaves pictures out. With no host in that
+project, the same is one script for its Node (22 or later):
+
+    bun build host/src/agentfile/cocalc-to-sagebrush.ts --target node --outfile cocalc-to-sagebrush.mjs
+    node cocalc-to-sagebrush.mjs CHAT --thread ID
+
+It takes the messages from `cocalc export chat`, with Codex's context; Claude Code's comes from the one session file the
+thread names. It opens no sign-in, key or settings file. Pictures come only from CoCalc's own address: a picture anywhere
+else stays a link, and a redirect isn't followed. What looks like a key becomes `[key]`, but a password in ordinary words
+can't be recognised. At the end it says what was left out: tool calls and thinking as the chat showed them, sensors, watches
+and schedules, networks, notes, approvals, running commands and the project's files.
+
+Stop the old agent before making the file if the new one is to go on in its place (`--moved`).
+
 ## Taking one in
 
 **What a person gets.** The chat as it was, with its times and files, and an agent that goes on from its last summary. It
@@ -53,7 +81,7 @@ told what it is now, where, and that things mentioned earlier may not be here.
 
 **The file** is a zip (`src/agentfile/format.ts`): `manifest.json`, `log.jsonl`, `context/claude.jsonl` or
 `context/codex.jsonl`, `files/…` and, for people, `transcript.md`. It has a version: a host refuses one newer than it knows,
-in words. `src/agentfile/write.ts` writes one, for `src/agentfile/make.ts`.
+in words. `src/agentfile/write.ts` writes one, for `src/agentfile/make.ts` and `src/agentfile/from-cocalc.ts`.
 
 **It's read as a stranger's**, whoever made it:
 - only those names, no hidden file, nothing outside its folder; each part must have the size and SHA-256 the manifest says,

@@ -21,7 +21,7 @@ import { state } from "./session";
 /** What this needs of the page's hosts (host-agents.ts). */
 export interface Cloner {
   /** a chat's host, and its name there (null: not a chat on a host, or not made there yet) */
-  of(chat: string): { record: HostRecord; link: HostLink; title: string } | null;
+  of(chat: string): { record: HostRecord; link: HostLink; title: string; agent: AgentKind } | null;
   /** what a chat with these choices runs on there, by name ("": not known) */
   runs(host: string, agent: AgentKind, model?: string, effort?: string): { model: string; effort: string };
   /** a mode's name there, as its program has it ("": not known) */
