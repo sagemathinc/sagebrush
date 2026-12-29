@@ -10,9 +10,8 @@ import { openGallery } from "../../examples/open";
 import { freePath } from "../../workspace/paths";
 import { mergeList3 } from "../../workspace/agent-chat/thread-merge";
 import { $, toast } from "./dom";
-import { earlyWords } from "./early-words";
 import { hooks } from "./hooks";
-import { artsHeld } from "./first-paint";
+import { artsHeld, notebookWords } from "./first-paint";
 import { artifactBrowser, hostKey, lastOpen, leaveHosts, leaving, mayClosePane, mayLeaveThread, moveHost, renderArtifacts, shownHost } from "./pane";
 import { keepPlace, toPlace } from "./read-place";
 import { renderAll } from "./render";
@@ -387,7 +386,7 @@ async function filesOpen() {
   return workspace;
 }
 async function newHere(base: string, ext: string, content?: string) {
-  const early = ext === ".ipynb" ? earlyWords("New notebook") : null;
+  const early = ext === ".ipynb" ? notebookWords() : null;
   const ws = await filesOpen();
   if (!ws) { toast("Your files aren't open yet in this browser.", 4000); early?.lost(); return; }
   try {

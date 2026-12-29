@@ -22,9 +22,25 @@ try {
   const START = `getComputedStyle(document.querySelector("#home")).display !== "none" && !!document.querySelector("#home [data-home=latex]")?.getClientRects().length`;
   const FILE = `document.body.classList.contains("has-artifact") && !!document.querySelector("#artifacts [data-tab]")`;
   const click = (q) => P.ev(`(document.querySelector(${JSON.stringify(q)}).click(), true)`);
+  const first = `document.querySelector("#artifacts .pane-host:not([hidden]) .file-body:not(.nb-opening) .nb-root .cell .ed textarea")`;
+  const leave = '!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))';
+  const notebook = "#home [data-home=notebook]", box = 'document.activeElement.matches("textarea.vh")';
+  const middle = () => P.ev('document.querySelector("#artifacts .tab-wrap.on [data-tab]").dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }))');
+  // Home can be pressed before the page's program has arrived.
+  await P.send("Network.enable"); await P.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }] });
+  await P.send("Page.navigate", { url: origin + "/agents/?home&slow" });
+  await P.until('location.search.endsWith("slow") && !!window.__sbFirst && !__sbFirst.over && !!document.querySelector("#home [data-home=notebook]")');
+  await click(notebook);
+  await P.send("Input.insertText", { text: "x=42" });
+  ok(await P.ev(leave), "before the page has loaded: reloading would lose the words, so it asks");
+  await P.send("Fetch.disable"); await P.send("Network.setCacheDisabled", { cacheDisabled: false });
+  await P.until(`!!${first} && !document.querySelector("textarea.vh")`, 20_000);
+  ok(await P.ev(`${first}.value === "x=42" && document.activeElement === ${first} && ${first}.selectionStart === 4`), "New notebook before the program came: what was typed and the cursor are in the first cell");
+  await middle();
+  await P.until(START);
   await click("#home [data-home=notebook]");
   await P.until(FILE, 20_000);
-  const first = `document.querySelector("#artifacts .pane-host:not([hidden]) .file-body:not(.nb-opening) .nb-root .cell .ed textarea")`;
   await P.until(`!!${first}`, 20_000);
   await P.send("Input.insertText", { text: "x = 1" });
   ok(await P.ev(`document.activeElement === ${first} && ${first}.value === "x = 1"`), "New notebook: typing goes straight into its first cell", await P.ev("document.activeElement.tagName"));
@@ -119,18 +135,51 @@ try {
     await new Promise((r) => setTimeout(r, 1000));
     ok(await P.ev(`document.activeElement === ${row(other)}`), "one that was there, opened from the tree: the cursor stays on its row", { other, at: await P.ev(`document.activeElement.outerHTML.slice(0, 120)`) });
   }
+  // The new cell isn't there yet. Tab and Enter indent as they do in it.
+  await click("#brand"); await P.until(START);
+  await P.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await click(notebook);
+  await P.send("Input.insertText", { text: "if x:" });
+  ok(await P.ev(`${box} && ${leave}`), "reloading with words still waiting for the notebook asks first");
+  for (const [key, code] of [["Enter", 13], ["Tab", 9]]) {
+    for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" && type === "keyDown" ? { text: "\r" } : {}) });
+    const want = key === "Enter" ? "if x:\n    " : "if x:\n        ";
+    ok(await P.ev(`${box} && document.activeElement.value === ${JSON.stringify(want)}`), key + " indents even before the first cell shows");
+  }
+  await P.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await P.until(`!!${first} && !document.querySelector("textarea.vh")`);
+  await click("#brand"); await P.until(START);
+  // The cell was there when the handoff started, but is gone by the time the input method finishes.
+  const prior = await P.ev(tabs);
+  await click(notebook);
+  await P.send("Input.insertText", { text: "code = " });
+  await P.send("Input.imeSetComposition", { text: "ni", selectionStart: 2, selectionEnd: 2 });
+  await P.until(`${tabs} > ${prior} && !!${first} && ${box}`);
+  await middle();
+  await P.until(`${tabs} === ${prior}`);
+  await P.send("Input.insertText", { text: "ni" });
+  ok(await seen('!document.querySelector("textarea.vh") && document.querySelector("#kept-said:not([hidden])")?.textContent.includes("code =")', 3000), "tab closed during a composition: the earlier words are offered");
+  await P.ev('document.querySelector("#kept-said .toast-x")?.click()');
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
   // ---- no room for the notebook: what was typed is offered to copy, as it was, its spaces and line ends too
   {
     await click("#brand"); await seen(START, 5000);
     const sent = "    x = 5\n    print(x)\n";
-    await P.ev(`(Object.defineProperty(navigator.clipboard, "writeText", { value: async (s) => { window.__copy = s; } }), ["add", "put"].forEach((k) => { IDBObjectStore.prototype[k] = () => { throw new DOMException("Full", "QuotaExceededError"); }; }), true)`);
+    await P.ev(`(Object.defineProperty(navigator.clipboard, "writeText", { writable: true, value: async (s) => { window.__copy = s; } }), ["add", "put"].forEach((k) => { IDBObjectStore.prototype[k] = () => { throw new DOMException("Full", "QuotaExceededError"); }; }), true)`);
     await click("#home [data-home=notebook]");
     await P.send("Input.insertText", { text: sent });
-    const copy = `[...document.querySelectorAll("button")].find((b) => b.textContent === "Copy it")`;
+    const copy = `[...document.querySelectorAll("#kept-said:not([hidden]) button")].find((b) => b.textContent === "Copy it")`;
     await seen(`!!${copy}`, 15_000);
     await P.ev(`(${copy}?.click(), true)`);
     ok(await seen(`window.__copy === ${JSON.stringify(sent)}`, 2000), "it couldn't be made: what was typed is offered to copy, exactly as it was", await P.ev("window.__copy"));
+    for (const text of ["    \n", "    x = 5\n".repeat(20)]) {
+      await click(notebook);
+      await P.send("Input.insertText", { text });
+      if (text.trim()) await P.ev('navigator.clipboard.writeText = async () => { throw new DOMException("Denied", "NotAllowedError"); }');
+      if (await seen(`!!${copy}`, 3000)) await P.ev(`${copy}.click()`);
+      if (!text.trim()) ok(await P.ev(`window.__copy === ${JSON.stringify(text)}`), "even spaces and a line end alone can be copied");
+      else ok(await seen(`document.querySelector("#kept-said:not([hidden]) textarea")?.value === ${JSON.stringify(text)}`, 2000), "copying failed: all the text stays in a field to select and copy");
+    }
   }
 } catch (e) {
   ok(false, "stopped", String(e?.stack ?? e).slice(0, 500));
