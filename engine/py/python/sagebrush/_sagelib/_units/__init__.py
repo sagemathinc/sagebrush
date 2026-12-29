@@ -375,6 +375,10 @@ class Factor:
         return t ** 0.5
 
     def __repr__(self):
+        return self._text()
+
+    def _text(self, mark=""):
+        """mark: "@" before a measured constant, as the reader takes it (a bare G is the gauss)."""
         n = self.n
         plain = n == 1 and self._size() < 4000
         if self._size(n) < 4000:
@@ -382,7 +386,7 @@ class Factor:
         else:
             q = "*".join(_power(str(b) if b.denominator == 1 else "(%s)" % b, e) for b, e in self.powers())
         parts = [] if q == "1" and self._c else [q]
-        q = "*".join(parts + [_power(k, e) for k, e in self._c])
+        q = "*".join(parts + [_power(k if k == "pi" else mark + k, e) for k, e in self._c])
         # (-2^2 is 4 to the reader)
         return q if self.sign > 0 else "-" + q if plain and parts else "-1*" + q
 
@@ -614,12 +618,15 @@ class Unit:
     # --- writing
     def text(self, style="expression", symbols=False):
         """style "expression": kg*m^2/s^2; "exponents": kg.m2.s-2.  symbols: the table's symbols (kg), not the names as written;
-        a unit whose symbol would be read as another one keeps its name (gigabarn: Gb is the gilbert)."""
-        it = [(self.units.symbol_of(k) if symbols else s, e) for s, k, e in self.items]
-        t = _write_exponents(it) if style == "exponents" else _write(it)
+        a unit whose symbol would be read as another one keeps its name (gigabarn: Gb is the gilbert).
+
+        parse() reads every text as the unit it was written from.  (Where this Units lacks the table's symbols, or a unit
+        that came from another one, it can refuse a text, but never reads it as something else.)"""
+        it = [(self.units.symbol_of(k) if symbols else self.units._readable(k, s), e) for s, k, e in self.items]
+        t = _write_exponents(it, self.units) if style == "exponents" else _write(it)
         if self.scale == 1:
             return t or "1"
-        q = repr(self.scale)
+        q = self.scale._text("@")
         return q if not self.items else (q + ("." if style == "exponents" else "*") + t if not t.startswith("1/") else q + t[1:])
 
     def __str__(self):
@@ -641,9 +648,9 @@ def _write(items):
     return ("*".join(up) or "1") + "/" + (down[0] if len(down) == 1 else "(%s)" % "*".join(down))
 
 
-def _write_exponents(items):
-    # (a name that ends in a digit, or a power that isn't whole, keeps its ^)
-    return ".".join(s if e == 1 else "%s%s%s" % (s, "^" if s[-1:].isdecimal() or e.denominator != 1 else "", e if e.denominator == 1 else "(%s)" % e) for s, e in items)
+def _write_exponents(items, units):
+    # (the ^ is only left out after a letter: °2 is 2 degrees; and not where the name with the digits is a unit itself)
+    return ".".join(_power(s, e) if e == 1 or e.denominator != 1 or not s[-1:].isalpha() or units.lookup("%s%s" % (s, e)) else "%s%s" % (s, e) for s, e in items)
 
 
 # ------------------------------------------------------------------ a language's units
@@ -743,15 +750,29 @@ class Units:
         prefix, name = key
         row = self._of_id(name)
         for symbol in row.symbols if not prefix else [p + s for s in row.symbols[:1] for p in self._prefix_symbols(prefix)]:
-            # (a language without the table's symbols: as the table reads it)
-            for units in (self,) if self._plain else (self, _plain_units()):
-                try:
-                    u = units.parse(symbol)
-                    if u.scale == 1 and [(k, e) for _, k, e in u.items] == [(key, 1)]:
-                        return symbol
-                except UnitError:
-                    pass
-        return prefix + self._shown(name)
+            # (a language without the table's symbols: as the table reads it, if the symbol means nothing in the language)
+            k = self._key_of(symbol)
+            if k == key or k is None and _plain_units()._key_of(symbol) == key:
+                return symbol
+        return self._readable(key, prefix + self._shown(name))
+
+    def _key_of(self, text):
+        """The key of the one unit that text is read as; False if it is read as anything else, None if it can't be read."""
+        try:
+            u = self.parse(text)
+        except UnitError:
+            return None
+        return u.items[0][1] if u.scale == 1 and [e for _, _, e in u.items] == [1] else False
+
+    def _readable(self, key, name):
+        """name if it is read as the key; else another name of the unit that is; else one that isn't read at all."""
+        if self._key_of(name) == key:
+            return name
+        prefix, unit = key
+        row = _table().rows.get(unit)
+        names = [name] + [prefix + n for n in (self._shown(unit), unit.lstrip("=")) + (row.aliases if row else ())]
+        kinds = [self._key_of(n) for n in names]
+        return next((n for want in (key, None) for n, k in zip(names, kinds) if k == want), "=" + name)
 
     def _prefix_symbols(self, prefix):
         t, own = _table(), self._prefixes if isinstance(self._prefixes, dict) else {}
@@ -838,7 +859,7 @@ class Units:
                     # (a definition of the table or of a language is in the table's units, a user's in the language's)
                     ours = bool(row.source) or row.kind == "language"
                     body, _, zero = row.text.partition("@") if "@ " in row.text else (row.text, "", "0")
-                    u = (_plain_units() if ours else self).parse(body, constants=ours)
+                    u = (_plain_units() if ours else self).parse(body)
                     try:
                         zero = _fraction(zero.strip())
                     except UnitError:
@@ -866,7 +887,9 @@ class Units:
                 for j, x in self._equate[k].items():
                     d[j] = d.get(j, 0) + x * e
         if prefix:
-            n = self._prefixes[prefix] if isinstance(self._prefixes, dict) else _table().prefixes[prefix]
+            n = (self._prefixes if isinstance(self._prefixes, dict) else _table().prefixes).get(prefix)
+            if n is None:
+                raise UnitError("the prefix %s of %s%s is not one of this set of units" % (prefix, prefix, name.lstrip("=")))
             f, zero = f * Factor(10) ** n, zero and zero / Fraction(10) ** n
         return f, d, zero
 
@@ -875,13 +898,13 @@ class Units:
         return _table().constants[name]
 
     # --- reading
-    def parse(self, text, constants=False):
+    def parse(self, text):
         """A unit expression as a Unit: m/s^2, kg.m2.s-2, kg m²/s², km/h, 1/2 ft, J per mol, m^(1/2).
 
         Products: *, ·, ., × or a space; quotients: / or per, which divide by the next factor alone, and everything goes
         from left to right (J/kg/K, or J/(kg K); J/kg K is (J/kg)*K).  A power is ^2, **2, ², or whole digits right
-        after a symbol.  Numbers are read exactly; pi is a number."""
-        return _Reader(self, text, constants).read()
+        after a symbol.  Numbers are read exactly; pi is a number, and @m_u is a measured constant of the table."""
+        return _Reader(self, text).read()
 
     # --- systems of units
     def express(self, unit, basis):
@@ -928,8 +951,8 @@ _TIMES = "*·⋅×."
 
 
 class _Reader:
-    def __init__(self, units, text, constants):
-        self.u, self.s, self.i, self.constants = units, text, 0, constants
+    def __init__(self, units, text):
+        self.u, self.s, self.i = units, text, 0
 
     def fail(self, what="cannot read the unit"):
         raise UnitError("%s %r at character %d" % (what, self.s, self.i + 1))
@@ -1032,8 +1055,10 @@ class _Reader:
         if c == "-" and not s[:i].strip():
             self.i += 1     # (-1 degree)
             return self.number() * -1 if s[i + 1:i + 2].isdecimal() else self.fail()
-        if c == "@" and self.constants:
+        if c == "@":
             j = self.word(i + 1)
+            if s[i + 1:j] not in _table().constants:
+                self.fail()
             self.i = j
             return Unit(self.u, (), Factor(1, 1, {s[i + 1:j]: 1}))
         if c in _SIGNS and c:

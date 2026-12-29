@@ -57,6 +57,10 @@ print((pi*foot).convert(foot), (2*pi*foot).convert(foot), (x^2*foot/second).conv
 print((foot/pi).convert(foot), (2*x/second).convert(1/second), (-foot/second).convert(foot/second), latex((x*foot).convert(foot + inch)))
 print(diff(x^2*meter, x), integrate(x*meter, x), (foot^2 - inch^2).factor())
 print(latex(foot.convert()), latex((foot^3).convert(acre*inch)))
+import pickle
+from copy import copy, deepcopy
+t = (foot^3).convert(acre*inch)
+print([(repr(copy(q)), repr(deepcopy([q])[0]), repr(pickle.loads(pickle.dumps(q))), bool(copy(q) == q)) for q in (t, 20*units.temperature.celsius, foot, (foot/second).convert(meter/second))])
 print(vector([foot, 2*inch]), bool(foot.convert(inch) == 12*inch), hash(meter) == hash(var('meter')))
 
 # exact stays exact, a decimal keeps its precision, a number times a converted quantity
@@ -77,3 +81,13 @@ for u in scales:
 print((20.5*units.temperature.celsius).convert(units.temperature.fahrenheit), (1/3*units.temperature.celsius).convert())
 refused(lambda: (units.temperature.celsius - units.temperature.kelvin).convert())
 refused(lambda: (units.energy.joule/units.temperature.celsius).convert())
+
+# the size of every unit, name by name, but for those whose value differs (test_measurement_units_deviations) and the four
+# prefixes of 2022, which Sage 10.10 lacks; the candela is candle in Sage
+other = """amu atomic_mass_unit dalton solar_mass slug geepound elementary_charge faraday electron_volt ev rydberg elementary_entity
+bohr_magneton nuclear_magneton astronomical_unit parsec x_unit inch_mercury millimeter_mercury mmhg gravity roentgen rontgen
+hefnerkerze sidereal_year tropical_year sidereal_day sidereal_second drachma mina obol talent quecto quetta ronna ronto""".split()
+for kind in sorted(str(units).partition(": ")[2].split()):
+    if kind != "temperature":
+        k = getattr(units, kind)
+        print(kind, [(n, str(getattr(k, n).convert()).replace("candela", "candle")) for n in sorted(str(k).partition(": ")[2].split()) if n not in other and n != "1/second"])

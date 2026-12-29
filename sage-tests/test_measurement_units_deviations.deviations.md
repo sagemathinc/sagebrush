@@ -62,6 +62,19 @@ its source in lib/_units/table.py; Sage's are values of 1998 to 2006, or decimal
 | k/2 C in F | `KeyError: 1` | `[311/10*fahrenheit, 32*fahrenheit, 329/10*fahrenheit]` | the same |
 | 0 K in 2 R | `KeyError: 1` | `0` | the absolute zero |
 | 0 K in m | `0*meter` | `ValueError: Incompatible units` | a temperature is no length |
+| 0 C, a symbolic 0 | `0` | `273.150000000000*kelvin` | every number that is 0 |
+| 0 C foot in K | `KeyError: 1` | `ValueError: cannot convert: 0 doesn't say of which temperature scale it is` | times a unit it is a plain 0: refused in words |
+| 0 in K | `KeyError: 1` | `ValueError: cannot convert: 0 doesn't say of which temperature scale it is` | the same |
+| sqrt((x + 1) acre) in foot | `ValueError: Incompatible units` | `foot*(66*sqrt(10)*sqrt(x + 1))` | the dimension is a length |
+| 20 K in C^2/K | `KeyError: 'celsius^2/kelvin'` | `ValueError: cannot convert` | a compound of celsius |
+| 20 C in 2 K | `KeyError: '2*kelvin'` | `146.575000000000*(2*kelvin)` | a multiple of a scale is a target too |
+| foot in 0 | `ZeroDivisionError: symbolic division by zero` | `ValueError: cannot convert to 0` | refused in words |
+| foot^x in (2 m)^x | `(2*meter)^x*((381/1250)^x/2^x)` | `(2*meter)^x*(2^(-x)*(381/1250)^x)` | the same value |
+| (x + 1)^2 foot in inch | `(12*x^2 + 24*x + 12)*inch` | `inch*(12*x^2 + 24*x + 12)` | the order of the two factors is ours |
+| a copy of 0 C | `(0, 0)` | `(0, 273.150000000000*kelvin)` | a copy keeps the scale |
+| a deep copy of [0 C, 20 C] | `[0, 293.150000000000*kelvin]` | `[273.150000000000*kelvin, 293.150000000000*kelvin]` | the same |
+| 0 C out of a pickle | `0` | `273.150000000000*kelvin` | the same |
+| a deep copy of 32 F in C | `0` | `273.150000000000*kelvin` | the same |
 | 20 C - 20 C | `0` | `0` | a plain 0: the difference has no scale |
 | (-3 foot)^x | `(1143/1250)^x*meter^x` | `meter^x*((381/1250)^x*(-3)^x)` | Sage loses the sign; the order of the two factors is ours |
 | 2 (2 pi foot) | `2*(2*pi)*foot` | `foot*(4*pi)` | a number times a converted quantity keeps its form |
@@ -70,8 +83,18 @@ its source in lib/_units/table.py; Sage's are values of 1998 to 2006, or decimal
 | foot^2.0 | `0.0929030400000000*meter^2.00000000000000` | `0.0929030400000000*meter^2` | the same; a whole exponent is written whole |
 | foot^0.5 in m^0.5 | `0.552086949673690*sqrt(meter)` | `0.552086949673690*meter^0.500000000000000` | a decimal exponent makes the whole answer a decimal |
 | foot^x foot^0.5 | `(sqrt(meter)*meter^x)*(0.552086949673690*(381/1250)^x)` | `(381/1250)^(x + 0.500000000000000)*meter^(x + 0.500000000000000)` | the same value, one power |
+| cal^(1/3) cal^0.5 in btu^(1/3) J^0.5 | `(btu^(1/3)*sqrt(joule))*((3.12578950464645e-7)*(52752792631/50)^(2/3))` | `0.323949038990156*(btu^(1/3)*joule^0.500000000000000)` | the same value: a decimal exponent makes the whole answer a decimal |
+| foot^0.1 foot^0.2 in m^0.3 | `ValueError: Incompatible units` | `0.700171596200376*meter^0.300000000000000` | the exponents' sum is the double 0.30000000000000004: decimal exponents are equal to 1e-14 |
+| foot^1.1/foot in m^0.1 | `ValueError: Incompatible units` | `0.887976548649697*meter^0.100000000000000` | the same |
+| foot^(1/3) foot^0.5 + m^(5/6) | `ValueError: Incompatible units` | `1.37154589627915*meter^(5/6)` | the same |
+| cal^0.8333 in btu^(1/3) J^0.5 | `ValueError: Incompatible units` | `ValueError: Incompatible units` | 0.8333 is not 5/6 |
+| cal^(5/6) in J^0.8333333333333 | `ValueError: Incompatible units` | `ValueError: Incompatible units` | nor is that |
+| foot s^(1/10^16) m^0.5 in m^1.5 | `ValueError: Incompatible units` | `ValueError: Incompatible units` | a small power of its own is no rounding |
+| foot^(1/3 + 1/10^16) in m^(1/3) | `ValueError: Incompatible units` | `ValueError: Incompatible units` | exact exponents are compared exactly |
 | dalton^20 | `(2.54085838700281e-536)*kilogram^20` | `NotImplementedError: 2.54086716757804e-536, an element of RR past the double range, has no symbolic form in sagebrush yet` | a number so small is refused, not rounded to 0 |
-| the meter's text, the dyne's text | Sage's own, with their definitions in words | the unit's kind, size and source | our help texts are our own |
+| sqrt(foot) in m^0.5 | `sqrt(meter)*(1/25*sqrt(381/2))` | `0.552086949673690*meter^0.500000000000000` | a decimal exponent makes the whole answer a decimal |
+| foot^2 in foot^2.0 + inch^2.0 | `0.993103448275862*(foot^2.00000000000000 + inch^2.00000000000000)` | `0.993103448275862*(foot^2 + inch^2)` | a whole exponent is written whole |
+| the meter's text, fahrenheit's text, the dyne's text | Sage's own, with their definitions in words | the unit's kind, size and source | our help texts are our own |
 | no such unit | `AttributeError without a text` | `AttributeError: no unit metre in units.length; similar: meter` | names the unit, and similar ones |
 | another kind's | `AttributeError without a text` | `AttributeError: no unit mole in units.length; there is units.amount_of_substance.mole` | names where it is |
 | no such kind | `AttributeError:` | `AttributeError: no kind of units lenght in units; similar: length, talent` | names the kind, and similar ones |

@@ -136,7 +136,7 @@ class _Zero(Expression):
         self._scale = scale
 
     def __reduce__(self):
-        return (_zero, (self._scale, SR(self._s)))
+        return (_zero, (self._scale, self._s))
 
     def _bin(self, op, other, rev=False):
         r = super()._bin(op, other, rev)
@@ -213,8 +213,9 @@ for _c in (_Zero, _Converted):
 _ONE = Expression("n1/1;")   # (SR(1), which would load more at this module's start)
 
 
-def _zero(scale, value=0):
-    return _Zero(scale, value)
+def _zero(scale, s):
+    # (s is the engine's text of the 0: SR(s) would read it as typed input)
+    return _Zero(scale, Expression(s))
 
 
 def _converted(c, target):
@@ -300,6 +301,23 @@ def _exponent(p):
         return None
 
 
+def _factor(u, v, decimal):
+    """The factor from u to v, two units of the core; None if they are of different kinds.
+
+    decimal: in an answer that is a decimal, exponents are equal if they differ by less than 1e-14 of the powers they are
+    made of: calorie^(1/3)*calorie^0.5 is calorie^0.8333333333333333, a double, and no longer exactly 5/6."""
+    if u.convertible(v):
+        return u.factor(v)
+    if not decimal:
+        return None
+    a, b, size = u.dimension, v.dimension, {}
+    for w in (u, v):
+        for name, _, x in w.items:
+            for k, y in _units().unit(name).dimension.items():
+                size[k] = size.get(k, 0) + abs(x * y)
+    return u.si / v.si if all(abs(a.get(k, 0) - b.get(k, 0)) * 10 ** 14 < size[k] for k in size) else None
+
+
 def _walk(e, decimal=False):
     """The quantity e as (number, unit): an Expression free of units, and a unit of the core."""
     U = _units()
@@ -319,9 +337,10 @@ def _walk(e, decimal=False):
         c, u = _walk(parts[0], decimal)
         for p in parts[1:]:
             a, b = _walk(p, decimal)
-            if not b.convertible(u):
+            f = _factor(b, u, decimal)
+            if f is None:
                 raise _Mixed
-            c = c + a * _number(b.factor(u), decimal)
+            c = c + a * _number(f, decimal)
         return c, u
     if tag == "pow":
         c, u = _walk(parts[0], decimal)
@@ -527,9 +546,10 @@ def convert(expr, target=None):
         return e
     if tc.is_zero():
         raise ValueError("cannot convert to 0")
-    if not u.convertible(tu):
+    f = _factor(u, tu, decimal)
+    if f is None:
         raise ValueError("Incompatible units")
-    f = _number(u.factor(tu), decimal)
+    f = _number(f, decimal)
     # (a product with 1 takes seconds for a number of a million digits)
     c = f if c._s == _ONE._s else c * f
     c = c if tc._s == _ONE._s else c / tc

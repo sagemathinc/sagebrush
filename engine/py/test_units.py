@@ -7,6 +7,7 @@ import os
 import pickle
 import subprocess
 import sys
+from copy import deepcopy
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CASES = os.path.join(ROOT, "test", "units")
@@ -44,6 +45,8 @@ for got, want in (
         (solve(foot * x == 3 * meter, x)[0], "x == 3*meter/foot"),
         (u.power, "Collection of units of power: cheval_vapeur horsepower watt"),
         (pickle.loads(pickle.dumps(meter)).convert(foot), "1250/381*foot"),
+        (pickle.loads(pickle.dumps(0 * C)).convert(), "273.150000000000*kelvin"),
+        ([t.convert() for t in deepcopy([0 * C, (32 * F).convert(C)])], "[273.150000000000*kelvin, 273.150000000000*kelvin]"),
         (u.force.dyne.__doc__, repr("Unit of force.\nEqual to 1/100000*kilogram*meter/second^2.\nSource: NIST SP 811 (2008), appendix B.8.")),
         (type(meter).__doc__.split("\n")[0], repr("A unit of measurement, as a symbolic variable; its help text says what it is.")),
         (dir(u.velocity), "['knot']")):

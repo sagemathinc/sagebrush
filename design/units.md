@@ -73,13 +73,18 @@ q^(1/n) times its constants; a negative one has q < 0 and is -(-q)^(1/n).
 `u.items` are `(as written, key, exponent)`; the key names the unit whatever
 word was used, which is what simplification (km/m) goes by.
 
-`text(symbols=True)` is read back as the same unit: where a prefix and a symbol
-would be read as another one (m°C, Gb), the name is written. A user's name or
+Every text is read back as the same unit, in both styles, with names and with
+symbols: where a prefix and a symbol would be read as another one (m°C, Gb), or
+a language gives a symbol another meaning, a name is written; a power keeps its
+`^` after a sign (`°^2`, since `°2` is 2 degrees); a measured constant in a
+number is `@m_u`. In a language without the table's symbols (`plain=False`)
+`text(symbols=True)` writes them all the same, and the language can refuse to
+read one, but never reads it as something else. A user's name or
 symbol that already means something is refused, and so is one that couldn't be
 read ("per", "2x"). A unit defined from another one keeps the size it was given,
 also when that one is removed or defined anew. Two `Units` may each have a unit
 `pace`: `==` compares what they mean, and a product of two different ones is
-refused.
+refused; so is one with a prefix that the first `Units` lacks.
 
 A language makes a `Units` of its own, once:
 
@@ -117,8 +122,10 @@ its source says so (`SAGE`).
 test/units/core.py runs in Sagebrush and in CPython (test/units.test.ts):
 `cases.txt`, pairs with their exact factor, every unit at least once; `sp811.txt`,
 424 factors as NIST prints them; the constants against scipy.constants; random
-products, roots and signs against the exponents of the primes; every unit with
-every prefix written and read back. `sage.sage` runs the
+products, roots and signs against the exponents of the primes; every unit
+under each of its names and symbols, with every prefix, to eight powers, in every
+format, written and read back (all of it in CPython, a quarter in Sagebrush, which
+is slower). `sage.sage` runs the
 cases through Sage's `.convert()`, and every unit of Sage there and back; `sage_before_after.sage` holds that no
 answer of solve() or assume() changes once the units were used;
 engine/py/test_units.py does both in the CPython package. A front end adds a test that runs `cases.txt` through its own conversion, by the names

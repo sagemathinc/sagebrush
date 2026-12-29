@@ -271,16 +271,45 @@ for _ in range(1500):
 check(hash(M.Factor(F(-7, 3))) == hash(F(-7, 3)) and hash(M.Factor(2 ** 61 - 1)) == hash(2 ** 61 - 1) and hash(M.Factor(F(1, 2 ** 61 - 1))) == hash(F(1, 2 ** 61 - 1)) and hash(M.Factor(-1)) == hash(-1), "hashes of whole numbers and fractions")
 check(M.Factor(-2) * M.Factor(2, 2) == M.Factor(8, 2) * -1 and float(M.Factor(-2) * M.Factor(2, 2)) == -8 ** .5 and U.parse("-1 ft^(1/2)").factor(U.parse("m^(1/2)")) == M.Factor(F(381, 1250), 2) * -1, "a negative number beside a root")
 
-# every unit with every prefix, by name and by symbol, is read back as itself
+# every unit under each of its names and symbols, with every prefix it takes, to eight powers, in every format: read back
+# as itself; and products of several units with a number.  (All of it in CPython, 130000 texts in 14 seconds; Sagebrush is
+# slower and gets every name with two of the powers.)
+POWERS, FULL = (1, 2, 3, -1, -2, F(1, 2), F(-3, 2), 10), len(sys.argv) > 1
+FORMATS = [(style, symbols) for style in ("expression", "exponents") for symbols in (False, True)]
+
+
+def back(V, u, seen={}):
+    """u's texts are read by V as u"""
+    for f in FORMATS:
+        t = u.text(*f)
+        try:
+            if (V, t) not in seen:
+                seen[V, t] = V.parse(t)
+            check(seen[V, t] == u, "written as another unit:", u, f, t, seen[V, t])
+        except M.UnitError as x:
+            check(False, "not read back:", u, f, t, x)
+
+
+asked, every = 0, []
 for name, row in T.rows.items():
-    for p in [""] + (list(T.prefixes) if row.prefixes else []):
-        u = U.unit(p + name)
-        for t in (u.text(), u.text(symbols=True), u.text("exponents", True), (u ** 2).text(symbols=True), (u ** -1).text("exponents", True)):
-            try:
-                v = U.parse(t)
-                check(v in (u, u ** 2, u ** -1), "written as another unit:", p + name, t, v)
-            except M.UnitError as x:
-                check(False, "not read back:", p + name, t, x)
+    for words, prefixes in (((name,) + row.aliases, T.prefixes), (row.symbols, T.prefix_symbols)):
+        for w in [p + n for n in words for p in ([""] + list(prefixes) if row.prefixes else [""])]:
+            if w != "dB":
+                u = U.unit(w)
+                every.append(w)
+                for e in POWERS if FULL else POWERS[len(every) % 4::4]:
+                    back(U, u ** e)
+                    asked += len(FORMATS)
+check(set(meaning) <= set(every) and asked > (130000 if FULL else 32000), "every name was asked:", asked)
+for _ in range(3000 if FULL else 500):
+    u = U.parse(rnd.choice(("", "", "3", "1/7", "-2/3", "1e40", "pi", "2^(1/3)", "1/pi", "3 pi^2")))
+    for w in rnd.sample(every, rnd.randrange(1, 4)):
+        u = u * U.unit(w) ** rnd.choice((1, 1, 2, 3, -1, -2, F(1, 2)))
+    back(U, u)
+    back(U, u * M.Factor(1, 1, {rnd.choice([k for k in T.constants if k != "pi"]): rnd.choice((1, 2, -1, F(1, 2)))}))
+check([U.parse("degree^2").text("exponents", True), U.parse("percent^3 m^2").text("exponents", True), U.parse("℃^2").text("exponents")] == ["°^2", "%^3.m2", "℃^2"], "a power of a sign")
+check((U.parse("m") * M.Factor(1, 1, {"G": 1})).text() == "@G*m" and U.parse("@m_u kg").same_size(U.unit("dalton")), "a measured constant is no unit")
+refused(lambda: U.parse("@foot m"), M.UnitError, "character 1")
 for t, symbols in (("dekameter", "dam"), ("decameter", "dam"), ("millicelsius", "millidegree_celsius"), ("gigabarn", "gigabarn"), ("micrometer", "µm"), ("celsius", "°C"), ("kilogram", "kg")):
     check(U.parse(t).text(symbols=True) == symbols, "the symbol of", t, U.parse(t).text(symbols=True))
 check(U.parse("dekameter") == U.parse("decameter") and not U.is_unit("dB") and U.unit("decibyte").si == F(1, 10) * U.unit("byte").si, "deka is deca; dB is no tenth of a byte")
@@ -298,6 +327,22 @@ Q = M.Units(prefixes={"k": 3, "kilo": 3, "u": -6, "myria": 4})
 check([Q.parse(t).text(symbols=True) for t in ("kilom", "um", "umeter", "myriam")] == ["km", "um", "um", "myriam"] and Q.parse("kmeter") == Q.parse("kilom"), "the symbols of a language's prefixes")
 A = M.Units(prefixes="all")
 check(all(A.parse(A.unit(p + n).text(symbols=True)) == A.unit(p + n) for n in ("barn", "celsius", "day", "foot", "inch", "minute", "year_julian") for p in T.prefixes), "a prefix on every unit, read back")
+kilo = M.Units(prefixes={"k": 3})
+for f in (lambda: kilo.parse("km") * U.parse("km"), lambda: U.parse("km/s") / kilo.parse("km")):
+    refused(f, M.UnitError, "the prefix k", "is not one of this set of units")
+check(kilo.parse("km") != U.parse("km") and kilo.parse("km").factor(U.parse("km")) == 1 and (kilo.parse("km") * U.parse("s")).si == 1000, "a prefix of another set of units")
+# names and symbols with another meaning in a language: never written for the unit that has them in the table
+N = M.Units({"coulomb": "coulomb", "C": "celsius", "meter": "foot", "q": "3 joule", "q2": "5 joule", "min": "1/60 degree"}, plain=False)
+for t, text, symbols in (("coulomb", "coulomb", "coulomb"), ("coulomb^2/C", "coulomb2.C-1", "coulomb2.°C-1"), ("q^2", "q^2", "q^2"), ("q^3 q2^2", "q3.q2^2", "q3.q2^2"), ("meter^2", "meter2", "ft2")):
+    u = N.parse(t)
+    check((u.text("exponents"), u.text("exponents", True)) == (text, symbols), "in a language of its own:", t, u.text("exponents"), u.text("exponents", True))
+    check(all(N.parse(u.text(style)) == u for style in ("expression", "exponents")), "not read back in a language of its own:", t)
+for u, text, symbols in ((N.parse("meter").base()[1], "metre", "m"), (N.parse("C^2") * U.parse("C min"), "C^2*coulomb*minute", "°C^2*coulomb*minute"),
+                         (N.parse("q") * M.Units({"q": "joule"}, plain=False).parse("q"), "q*joule", "q*J"), (M.Units({"C": "celsius"}).parse("coulomb"), "coulomb", "coulomb"),
+                         (U.parse("s") * M.Units({"m2": "meter"}).parse("m2"), "s*meter", "s*m")):
+    check((u.text(), u.text(symbols=True)) == (text, symbols), "a unit of another set of units:", u.text(), u.text(symbols=True), text)
+B = M.Units({"b": "barn"})
+check([B.parse(t).text(symbols=True) for t in ("Gb", "gigabarn", "kb")] == ["Gb", "gigabarn", "kb"], "a prefix with a name of the language's")
 V = M.Units()
 smoot = V.define("smoot", "67 inch", symbols=("smt",))
 check(V.parse("smt").factor(V.parse("ft")) == F(67, 12) and V.parse("smt") == smoot, "a user's unit")
