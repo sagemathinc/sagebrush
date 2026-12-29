@@ -4,7 +4,7 @@
 import type { Clones } from "../clones/clones.ts";
 import type { ToolTable } from "./table.ts";
 
-export function registerCloneTools(t: ToolTable, clones: Clones) {
+export function registerCloneTools(t: Pick<ToolTable, "register">, clones: Clones) {
   t.register({
     name: "clone_agent",
     description: [

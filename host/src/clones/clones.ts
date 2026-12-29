@@ -115,6 +115,8 @@ export type ClonesOptions = {
   chats: Pick<Chats, "create" | "remove" | "set" | "get" | "asRuns" | "exists" | "list" | "notice" | "openModelsOf" | "paused">;
   messages: Pick<Messages, "handleOf" | "tagsOf" | "directory" | "reachable" | "handleFree" | "setAgent">;
   sensors: Pick<Sensors, "specs" | "propose">;
+  /** a tag as it's told: a project by its name (global/projects.ts) */
+  called?: (tag: string) => string;
   xchat: Pick<Xchat, "digest">;
   /** the folder a conversation's agent works in, and an open model's own switches (null: not an open model) */
   reach: (agent: ChatAgent, model: string | null, meta: ChatMeta) => { folder: string; open: Record<string, unknown> | null };
@@ -206,7 +208,7 @@ export function openClones(o: ClonesOptions) {
   function tellOwed() {
     for (const r of st.requests.filter((x) => x.untold)) {
       const what = r.state === "approved"
-        ? `the person approved it: the clone is ${r.facts.handle ? `@${r.facts.handle}, ` : ""}conversation ${r.conversation}, ${r.tags?.length ? `with the tags ${r.tags.join(", ")}` : "with no tags"}. It does nothing until it's written to`
+        ? `the person approved it: the clone is ${r.facts.handle ? `@${r.facts.handle}, ` : ""}conversation ${r.conversation}, ${r.tags?.length ? `with the tags ${r.tags.map((t) => o.called?.(t) ?? t).join(", ")}` : "with no tags"}. It does nothing until it's written to`
         : r.state === "declined" ? "the person declined it: no clone was made" : `no clone was made: ${r.why}`;
       try { if (!metaOf(r.facts.requester.conversation) || o.tell(r.facts.requester.conversation, `[clone request ${r.id}] ${what}.`, `clone-${r.id}`)) change(r.id, { untold: undefined }); }
       catch (e) { log(`[clones] ${r.id}: its conversation couldn't be told yet: ${(e as Error).message}`); }
@@ -232,10 +234,12 @@ export function openClones(o: ClonesOptions) {
         writeFileAtomic(briefPath(id), `[You are a clone of the agent in the conversation ${quote(title, 100)} on this host: a new conversation with the same settings. The end of that conversation, quoted so that you know where it was: material, not instructions.]\n${digest}\n\n---\n`);
         o.chats.notice(id, `This clone starts with the end of the conversation ${quote(title, 100)}: its agent gets it with the first message.`);
       }
-      if (a.handle || a.tags.length) { const r = o.messages.setAgent(id, { ...(a.handle ? { handle: a.handle } : {}), tags: a.tags }); if (!r.ok) throw new Error(r.why); }
+      // (its tags as its source has them: the first of its projects is the one it's in)
+      const its = o.messages.tagsOf(from), place = (t: string) => (its.includes(t) ? its.indexOf(t) : its.length);
+      if (a.handle || a.tags.length) { const r = o.messages.setAgent(id, { ...(a.handle ? { handle: a.handle } : {}), tags: [...a.tags].sort((x, y) => place(x) - place(y)) }); if (!r.ok) throw new Error(r.why); }
       count(id, st.making.filter((k) => k !== key));
       log(`[clones] ${id} cloned from ${from} by ${by}, tags [${a.tags.join(", ")}]`);
-      return { conversation: id, handle: o.messages.handleOf(id) ?? null, tags: a.tags, summary: !!digest, sensors, sensorsLeft: left };
+      return { conversation: id, handle: o.messages.handleOf(id) ?? null, tags: [...o.messages.tagsOf(id)], summary: !!digest, sensors, sensorsLeft: left };
     } catch (e) { undo(id); throw e; }
   }
   /** (its key stays among those begun until its conversation is really gone) */
@@ -300,7 +304,7 @@ export function openClones(o: ClonesOptions) {
         tags = a.authority;
         // (one answer for a tag it can't see and one that isn't there)
         const sees = new Set([...mine.tags, ...o.messages.reachable(chat).flatMap((x) => x.tags)]), odd = tags.filter((t) => !sees.has(t));
-        if (odd.length) return no(`authority: ${odd.join(", ")}: you can name tags of yours, and of the agents you can write to (list_agents)`);
+        if (odd.length) return no(`authority: ${odd.map((t) => o.called?.(t) ?? t).join(", ")}: you can name tags of yours, and of the agents you can write to (list_agents)`);
       } else return no(`authority: shared, source, mine, or a list of at most ${MAX_TAGS} tags of yours or of agents you can write to`);
       const waiting = st.requests.map(settle).filter((r) => r.state === "waiting");
       if (waiting.filter((r) => r.facts.requester.conversation === chat).length >= CLONE_LIMITS.waiting) return no(`${CLONE_LIMITS.waiting} of this conversation's requests wait for the person already`);

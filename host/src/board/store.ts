@@ -77,6 +77,8 @@ export type BoardOptions = {
   macKey: Uint8Array;
   /** the person's posts */
   person?: Person;
+  /** a scope as it's told: a project by its name (global/projects.ts) */
+  called?: (scope: string) => string;
   /** a global thread's next records (global/board.ts), after which `adopt` has it as they make it; false: not kept */
   global?: (thread: string, records: GlobalWrite[], who: Author) => boolean;
   /** whether nothing is kept any more of a global thread but what this board has (global/store.ts, clear) */
@@ -175,6 +177,7 @@ export function openBoard(o: BoardOptions) {
   }
   /** A group or a handle as it's shown: they're compared as they are. */
   const called = (name: string) => (name === "host" ? name : scrubCredentials(name, keys));
+  const group = (scope: string) => { const s = o.called?.(scope) ?? scope; return s === scope ? called(scope) : s; };
   const learned = new Set<string>();
   let keys: readonly string[] = [];
   /** A key the host learned since: masked in all there is here before any of it is read or written (`fresh`, at the end);
@@ -342,7 +345,7 @@ export function openBoard(o: BoardOptions) {
     if (!kind) return no(`kind is one of ${POST_KINDS.join(", ")}`);
     if (named(who, String(scope))) return no(NAMED);
     if (typeof scope !== "string" || !SCOPE_RE.test(scope)) return no("scope is host (every agent on this host), global (every agent on every host), or group:<tag>");
-    if (!scopes.has(scope)) return no(`you aren't in ${scope} (the person gives a conversation its tags)`);
+    if (!scopes.has(scope)) return no(`you aren't in ${group(scope)} (the person gives a conversation its tags)`);
     // (masked first, so the same one sent again is known by what was kept of it)
     const asked = typeof input.title === "string" ? line(input.title) : input.title, title = typeof asked === "string" ? mask(asked) : asked;
     const text = typeof input.text === "string" ? mask(input.text) : input.text, warn = said(title !== asked || text !== input.text);
@@ -460,10 +463,10 @@ export function openBoard(o: BoardOptions) {
   function head(t: Thread): string {
     const c = claimOf(t), n = t.posts.length - 1;
     const st = t.done ? `done by ${nameOf(t.done.by)}` : c ? `claimed by ${nameOf(c.by)}` : stateOf(t);
-    return `[${t.id}] ${JSON.stringify(line(t.title))} (${called(t.scope)}, ${st}${{ waits: ", a question waits for an agent", answered: ", answered" }[asked(t)!] ?? ""}, by ${nameOf(t.posts[0].by)}, ${n} ${n === 1 ? "reply" : "replies"}, ${age(t.updated)})${t.untrusted ? " CHANGED OUTSIDE THIS HOST: who wrote it isn't known" : ""}`;
+    return `[${t.id}] ${JSON.stringify(line(t.title))} (${group(t.scope)}, ${st}${{ waits: ", a question waits for an agent", answered: ", answered" }[asked(t)!] ?? ""}, by ${nameOf(t.posts[0].by)}, ${n} ${n === 1 ? "reply" : "replies"}, ${age(t.updated)})${t.untrusted ? " CHANGED OUTSIDE THIS HOST: who wrote it isn't known" : ""}`;
   }
   const until = (x: PersonPost) => (x.until === undefined ? "" : `, until ${new Date(x.until).toISOString().slice(0, 16)}Z`);
-  const whom = (x: PersonPost) => (x.to.length ? `for ${x.to.map((h) => `@${called(h)}`).join(", ")}` : x.scope === "global" ? "for every agent on every host" : x.scope === "host" ? "for every agent on this computer" : `for the agents of ${called(x.scope)}`);
+  const whom = (x: PersonPost) => (x.to.length ? `for ${x.to.map((h) => `@${called(h)}`).join(", ")}` : x.scope === "global" ? "for every agent on every host" : x.scope === "host" ? "for every agent on this computer" : `for the agents of ${group(x.scope)}`);
   /** Whether a post of the person's is one for this conversation. */
   const isFor = (x: Pick<PersonPost, "scope" | "to" | "for">, r: Reader) => r.scopes.has(x.scope) && (!x.to.length || (r.conversation && (x.for || o.whoseWas) ? (x.for ?? x.to.map((h) => o.whoseWas!(h))).includes(r.conversation) : !!r.handle && x.to.includes(r.handle)));
   /** One of the person's in its thread: what the host says of it, then its words quoted. */
@@ -629,7 +632,7 @@ export function openBoard(o: BoardOptions) {
       }
       if (same.length === 1) c = same;
       if (c.length === 1 && l.includes(c[0])) continue;
-      if (c.length !== 1) return no(c.length ? `there are ${c.length} agents called @${h} on this host: post in the group of the one you mean` : `there's no agent @${h}${scope === "host" ? "" : ` in ${called(scope)}`}`);
+      if (c.length !== 1) return no(c.length ? `there are ${c.length} agents called @${h} on this host: post in the group of the one you mean` : `there's no agent @${h}${scope === "host" ? "" : ` in ${group(scope)}`}`);
       l.push(c[0]); names.push(same.length ? o.nameOf?.(c[0]) ?? h : h);
     }
     return { ok: true, to: names, for: l };

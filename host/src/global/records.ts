@@ -194,7 +194,7 @@ export function tips(l: Kept[], all = l): Kept[] {
   return inOrder(l, all).filter((k) => !before.has(k.id));
 }
 /** The ids of all that those come after, by way of what is in `all`. */
-function beforeThem(l: Kept[], all: Kept[]): Set<string> {
+export function beforeThem(l: Kept[], all: Kept[]): Set<string> {
   const by = new Map(all.map((k) => [k.id, k])), before = new Set<string>(), todo = l.flatMap((k) => k.rec.after);
   for (let id = todo.pop(); id !== undefined; id = todo.pop()) if (!before.has(id)) { before.add(id); todo.push(...(by.get(id)?.rec.after ?? [])); }
   return before;

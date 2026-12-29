@@ -45,7 +45,7 @@ try {
   ok(/You are @lite-docs/.test(la.text) && la.text.includes("@lite-tests") && !la.text.includes("lone-wolf"), "list_agents: who shares a tag, never the others", la.text);
 
   // ---- sending
-  ok(/share no tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
+  ok(/share no project or tag/.test((await tool(a, "send_message", { to: "@lone-wolf", text: "hello" })).text), "no shared tag: not sent");
   ok(/no agent @nobody/.test((await tool(a, "send_message", { to: "nobody", text: "hello" })).text) && /That's you/.test((await tool(a, "send_message", { to: "lite-docs", text: "x" })).text), "an unknown handle, or itself: not sent");
   ok(/credential/.test((await tool(a, "send_message", { to: "lite-tests", text: "use ghp_" + "a".repeat(36) })).text), "what looks like a credential: never sent");
   const creds = ["sk-or-v1-" + "ab-cd_EF".repeat(4), "sbr_" + "x".repeat(24), "Authorization: Bearer " + "a1.b2-c3".repeat(4), H.endpoint.tokenFor(a)];
@@ -117,7 +117,7 @@ try {
   ok(notices.length === 1 && /were stopped: more than 30 messages in a minute/.test(notices[0].params.text), "…the person is told in the sender's conversation (a notice, never given to the agent), once per window", notices);
 
   // ---- handoffs in memory
-  ok(/share no tag/.test((await tool(c, "memory_write", { kind: "handoff", to: "lite-tests", description: "from the loner" })).text), "a handoff to an agent it shares no tag with: refused (the same rule as a message)");
+  ok(/share no project or tag/.test((await tool(c, "memory_write", { kind: "handoff", to: "lite-tests", description: "from the loner" })).text), "a handoff to an agent it shares no tag with: refused (the same rule as a message)");
   const hw = await tool(a, "memory_write", { kind: "handoff", to: "@lite-tests", description: "Finish the quokka rerun", body: "it's half done" });
   const hid = /Kept as (\S+?) /.exec(hw.text)?.[1];
   ok(hid && H.memory.get(hid)?.to === "lite-tests", "a handoff for an agent by its handle", hw.text);
@@ -290,6 +290,17 @@ try {
   ok(MM.forTurn(g, "x", lab, { handle: "gamma" }).includes(h4.id), "…that turn didn't start: given again to the next one");
   MM.startedTurn(g, true);
   ok(!MM.forTurn(g, "x", lab, { handle: "gamma" }).includes(h4.id), "…once a turn started with it: not again");
+
+  // a post for those in a project, to one that isn't in it, or leaves it while that's held: both are told the project's name
+  { const cp = mkChats(), never = [], P = pair("part-project", cp, { called: (x) => (x === "pj-one" ? 'project "Sagebrush"' : x), never: (id, why) => never.push([id, why]) }), as = (id, tag) => ({ id, words: "please look", tag });
+    P.setAgent(A1, { tags: ["t", "pj-one", "qa"] });
+    const no = await P.sendOne(A1, "beta", "please look", as("bp-p1", "pj-one")), group = await P.sendOne(A1, "beta", "please look", as("bp-p2", "qa"));
+    ok(no.is === "no" && /you and @beta aren't both in project "Sagebrush"/.test(no.say) && /aren't both in group qa/.test(group.say) && !cp.sent.length, "a post for a project, to an agent that isn't in it: refused with the project's name; one for a tag, with that", [no, group]);
+    P.setAgent(B1, { tags: ["t", "pj-one"] }); P.setPaused(true);
+    const held = await P.sendOne(A1, "beta", "please look", as("bp-p3", "pj-one"));
+    P.setAgent(B1, { tags: ["t"] }); P.setPaused(false);
+    ok(held.is === "held" && !cp.sent.length && JSON.stringify(never) === JSON.stringify([["bp-p3", 'you two aren\'t both in project "Sagebrush" any more']]), "…and one that left it while the post was held isn't given it: said with the project's name", [held, never]);
+    P.stop(); }
 
   // 5, 8: held duplicates
   const c5 = mkChats();

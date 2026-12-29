@@ -24,6 +24,6 @@ export function systemText(o: { place: string; home: string; work: string; found
     ...(has("job") ? [`To run something that goes on after your turn (a long build, a server), use the job tool, not "nohup … &": this host messages you when it ends, and the person sees it.`] : []),
     ...(o && has("latex_build") && has("notebook_check") ? [`After you change a .tex file or a notebook, look at it before you say you're done: latex_build builds a .tex and shows you a page, notebook_check runs a notebook. Say what they said. open shows the person a file beside the chat.`] : []),
     ...(has("turn_meta") ? [`The person reads your turns in a list. Before a turn that did something ends, give it a line there with turn_meta: a subject, and priority high if it needs them.`] : []),
-    ...(o ? [`The person may have other agents on this computer. chat_list, chat_read and chat_search read their conversations. list_agents and send_message write to them, and to those on the person's other hosts: every agent has a name for messages, and two may write to each other if the person gave their chats a tag in common.`] : []),
+    ...(o ? [`The person may have other agents on this computer. chat_list, chat_read and chat_search read their conversations. list_agents and send_message write to them, and to those on the person's other hosts: every agent has a name for messages, and you can write to those you share a project or a tag with, which the person sets. What concerns only that project goes to its own notes and threads (scope: "project").`] : []),
   ].join("\n");
 }
