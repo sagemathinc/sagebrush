@@ -517,8 +517,9 @@ async function account(id = id26()) {
   const x = { ctx, dev, chain: [], secrets: new Map(), state: null };
   const put = async (bytes) => { x.state = (await E.applyChainEntry(x.state, bytes, ctx)).state; x.chain.push(text(bytes)); };
   const epoch = async () => { const n = x.state ? x.state.epoch.n + 1 : 0, S = E.newEpochSecret(), commit = await E.epochCommit(S, ctx.account, n); let keyring = null; if (n) { const ring = await E.sealKeyring({ S, account: ctx.account, meta: { epoch: n, generation: x.state.generation, suite: 1, prev: x.state.head, prev_ring: x.state.epoch.keyring?.hash ?? "" }, secret: x.secrets.get(n - 1) }); keyring = { hash: ring.hash }; } x.secrets.set(n, S); return { n, suite: 1, commit, keyring }; };
-  x.start = async (d) => { const rec = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud); await put(await E.sealEntry(d.dev.signer, E.nextBody(null, ctx, "genesis", { device: d.dev.rec, recovery: { sign: fleetB64(rec.sign.raw), kem: fleetB64(rec.kem.publicRaw) }, epoch: await epoch() }), d.dev.sign, { recovery: rec.sign })); x.of = { site: ctx.aud, account: ctx.account, generation: x.state.generation }; };
+  x.start = async (d) => { const rec = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud); x.recovery = b64u(rec.sign.raw); await put(await E.sealEntry(d.dev.signer, E.nextBody(null, ctx, "genesis", { device: d.dev.rec, recovery: { sign: fleetB64(rec.sign.raw), kem: fleetB64(rec.kem.publicRaw) }, epoch: await epoch() }), d.dev.sign, { recovery: rec.sign })); x.of = { site: ctx.aud, account: ctx.account, generation: x.state.generation }; };
   x.add = async (by, d) => { const draft = E.nextBody(x.state, ctx, "add", { device: d.dev.rec, pop: null }), pre = await E.preEntryHash(draft), ch = await E.challenge(hpkeDouble, d.dev.kem.publicRaw, pre), mac = await E.respond(hpkeDouble, d.dev.kem, ch.enc, pre); await put(await E.sealEntry(by.dev.signer, { ...draft, pop: { enc: fleetB64(ch.enc), mac: fleetB64(mac) } }, by.dev.sign, { device: d.dev.sign })); };
+  x.newCode = async (by) => { const rec = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud), draft = E.nextBody(x.state, ctx, "replace-recovery", { recovery: { sign: fleetB64(rec.sign.raw), kem: fleetB64(rec.kem.publicRaw) }, pop: null }), pre = await E.preEntryHash(draft), ch = await E.challenge(hpkeDouble, rec.kem.publicRaw, pre), mac = await E.respond(hpkeDouble, rec.kem, ch.enc, pre); await put(await E.sealEntry(by.dev.signer, { ...draft, pop: { enc: fleetB64(ch.enc), mac: fleetB64(mac) } }, by.dev.sign, { recovery: rec.sign })); x.recovery = b64u(rec.sign.raw); };
   x.remove = async (by, d) => put(await E.sealEntry(by.dev.signer, E.nextBody(x.state, ctx, "remove", { remove: d.dev.id, epoch: await epoch() }), by.dev.sign));
   return x;
 }
@@ -596,6 +597,21 @@ async function lists() {
   await own.start(C);
   const byCode = { identity: C.id, byCode: true };
   ok((await L2.look(X.of, word, byCode, own.chain)) === null && (await L2.look(X.of, word, byCode, now))?.now.size === 3, "…and a list that one browser made up by itself, rightly signed, for the same account: it doesn't begin with the account's first entry, so it isn't taken; the account's own is");
+  // the account's recovery key, as the last list taken has it
+  const Y = await account(), y = await Y.dev("Y"), yl = join(home, "code-lists.json"), L3 = new AccountLists(yl), take = async () => (await L3.look(Y.of, word, { identity: y.id, byCode: true }, Y.chain))?.keep(), codeIn = () => JSON.parse(readFileSync(yl, "utf8")).data.lists[0].recovery;
+  await Y.start(y); await take();
+  const code1 = Y.recovery, kept1 = codeIn();
+  await Y.newCode(y); await take();
+  ok(kept1 === code1 && Y.recovery !== code1 && codeIn() === Y.recovery && !!new AccountLists(yl).last(word), "the public half of the account's recovery key is kept with its list, and the new one once the account has another", [kept1, codeIn()]);
+  // two whose looks have both ended before either is kept, in both orders
+  for (const newerFirst of [true, false]) {
+    const p = join(home, `two-${newerFirst}.json`), T2 = new AccountLists(p), at = (n) => T2.look(Y.of, word, { identity: y.id, byCode: true }, Y.chain.slice(0, n));
+    const [older, newer] = await Promise.all([at(1), at(2)]), before = [older.goesOn(), newer.goesOn()];
+    for (const x of newerFirst ? [newer, older] : [older, newer]) x.keep();
+    const l = JSON.parse(readFileSync(p, "utf8")).data.lists;
+    ok(before.join() === "true,true" && l.length === 1 && l[0].seq === 1 && !older.goesOn() && newer.goesOn(), `two lists of one account, both looked at, then the ${newerFirst ? "newer" : "older"} one kept first: the newer one is the only one there, and the older is gone by no more`, [before, l]);
+  }
+  { const d = JSON.parse(readFileSync(yl, "utf8")); delete d.data.lists[0].recovery; writeFileSync(yl, JSON.stringify(d)); ok(!!new AccountLists(yl).last(word), "a list kept without the recovery key still counts"); }
   // the same list, by one that isn't on it
   r = await refuse(m, [C.id], now, { ask: true });
   ok(r?.checked === false, "a list that holds, from a browser that isn't on it: it isn't gone by", r);

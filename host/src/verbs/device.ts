@@ -155,7 +155,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
     },
     handler: async (p, ctx) => {
       const me = by(ctx), own = d.sessions.accountOf(me);
-      const list = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.look(p.list.of, own.account, own, p.list.chain) : null, account = list?.now;
+      const looked = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.look(p.list.of, own.account, own, p.list.chain) : null, list = looked?.goesOn() ? looked : null, account = list?.now;
       return asVerbError(() => {
         // (what it comes to first: one that's asked only, or refused, leaves the last list as it is)
         const would = d.sessions.refuse(by(ctx), p.identities, { account, last: d.lists.last(own?.account), ask: true });
