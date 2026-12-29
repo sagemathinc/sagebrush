@@ -51,10 +51,14 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 - **The wake budget** (`watches/budget.ts`, `sensor.budget`):
   - 2,000 wakes a day, or the person's own number, or +1,000 for 24 hours;
   - once half of it is used, a conversation that had 3× its share waits;
-  - past either limit, wakes are held, with the reason shown, and sent once there's room;
+  - each chat using a paid OpenRouter model also has a limit of 100 wakes in a rolling 24 hours. In Activity, the host's ⋯ menu, **Paid OpenRouter wakes per chat** sets it for each such chat on that host (`paidDaily`, 100 to 100,000). Raising the host's budget leaves it unchanged;
+  - reminders for a paid OpenRouter chat are at least five minutes apart: nearby ones wait and go together. Free models and a person's own servers keep their usual schedules;
+  - past a limit, wakes are held, with the reason shown, and sent once there's room;
+  - the person (a line in the chat) and the agent (with its next turn) are told of a limit reached, once a day for each, and which watch or sensor most of that chat's wakes came from;
   - every wake is counted, however big the budget (a conversation's wakes within a minute are kept as one count, for 24 hours after the last of them, so no 24 hours ever have more than the budget);
   - never dropped.
 - **Ending:** the person can end any watch (`sensor.end`). An agent can end only its own conversation's (`unwatch`).
+- **Why a wake waits** (`watches/held.ts`): each conversation's held wakes say how many, since when, and the reason as data: the turn that runs, the host's restart, a reminder's time, the pause, a limit (which, used, of how many), or a delivery that failed (since when, and what went wrong).
 - **One overview** (`sensor.list`): everything that can wake the person's agents, from every source (watches, and sensors and schedules as they register), with its conversation, what it watches, its state, its last wake and when it was last checked.
 - **The backstop:** 2,000 watches and sensors on a host together, against a runaway agent. It's not a quota.
 

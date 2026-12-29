@@ -54,7 +54,7 @@ function harness(name, extra = {}) {
   const delivered = [];
   const checker = new Checker({ resolvePath: hostPath, inside: () => true, gh: () => GH, cacheMs: 0 });
   const budget = extra.budget ?? null;
-  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
+  const ws = openWatches({ dir, checker, hostPath: extra.hostPath ?? hostPath, inside: extra.inside, fdDir: extra.fdDir, reach: extra.reach, waits: extra.waits, now: extra.now ?? now, budget: budget ?? undefined, every: { pr: 3_600_000, repo: 3_600_000, tick: 3_600_000, batch: 30, read: 0, ...extra.every }, deliver: extra.deliver ?? ((chat, id, text) => { delivered.push({ chat, id, text }); return true; }), others: extra.others });
   return { ws, delivered, dir, checker };
 }
 function killHost(name, kind) {
@@ -168,7 +168,7 @@ await part("validation, PRs, repos, files", async () => {
     t += 10_000;
     ws.tick();
     const retry = ws.held()[0];
-    ok(retry?.n === 1 && retry.oldest === start && /sav.*try/i.test(retry.why) && !delivered.length, "tried again while it still can't be saved: held as it was, and still said", retry);
+    ok(retry?.reason === "failing" && retry.since === start && /save.*delivery/.test(retry.error), "the retry keeps the first failure time and identifies the unsaved delivery record", retry);
     renameSync(dir + "-away", dir);
     t += 60_000;
     ws.tick(); await settle();
@@ -269,6 +269,74 @@ await part("validation, PRs, repos, files", async () => {
     ws.stop();
   }
 
+});
+await part("paid OpenRouter chats", async () => {
+  const notices = [], file = join(home, "paid.json");
+  let paid = true;
+  const open = () => new WakeBudget({ file, now, active: () => ["a", "b"], costs: (chat) => paid && chat !== "free", notice: (chat, text) => notices.push([chat, text]) });
+  const b = open();
+  for (let i = 0; i < 99; i++) b.record("a", "a" + i);
+  ok(b.room("a") && b.view().paidDaily === 100, "the hundredth wake fits");
+  const { ws, delivered } = harness("paid", { budget: b });
+  ws.wake("a", "hundred"); await settle();
+  ws.wake("a", "held"); ws.wake("b", "another chat"); await settle(); ws.tick();
+  ok(delivered.length === 2 && b.used() === 101 && /100.*24 hours/.test(b.spent("a").why) && notices.length === 1 &&
+    notices[0][0] === "a" && /Activity/.test(notices[0][1]), "at 100 a paid chat waits, told once where to change it, another chat goes", notices);
+  ws.stop();
+  const again = open(), next = harness("paid", { budget: again });
+  again.set({ raise: true }); next.ws.tick();
+  ok(!again.room("a") && notices.length === 1 && !next.delivered.length, "restart and host raise neither repeat the notice nor lift the per-chat limit");
+  again.set({ paidDaily: 101 }); next.ws.tick(); await settle();
+  ok(open().view().paidDaily === 101 && next.delivered.length === 1 && /held/.test(next.delivered[0].text) && !again.room("a"), "raising the paid limit releases the held wake once, saved across restart");
+  paid = false;
+  ok(again.room("a"), "switch away from the paid model releases its limit");
+  paid = true; t += 86_400_001;
+  ok(again.room("a") && !again.used(), "the paid limit rolls over after 24 hours");
+  next.ws.stop();
+  const r = harness("paid-time", { budget: again });
+  const repeat = (c, n) => r.ws.add(c, { kind: "time", every_minutes: n });
+  ok(/5 minutes/.test(repeat("a", 4).why) && repeat("a", 5).ok && repeat("free", 1).ok, "five minutes between repeats for paid models only");
+  paid = false; repeat("b", 1); paid = true;
+  t += 60_000; r.ws.tick(); await settle();
+  r.ws.add("b", { kind: "time", in_minutes: 1 });
+  t += 60_000; r.ws.tick(); await settle();
+  const count = () => r.delivered.filter((d) => d.chat === "b").length;
+  ok(count() === 1, "nearby one-offs and a short repeat set before a model change wait together");
+  t += 240_000; r.ws.tick(); await settle();
+  ok(count() === 2, "the reminders go after five minutes");
+  r.ws.stop();
+});
+
+await part("the wake budget used up: told which watch used it", async () => {
+  // (each limit in words, to the person and to the agent, once a day)
+  let t = Date.parse("2026-12-27T00:00:00Z"); const said = [], file = join(home, "used.json"), costs = (c) => c === "paid";
+  const mk = () => new WakeBudget({ file, now: () => t, active: () => ["a", "b", "c", "d"], costs, notice: (c, x) => said.push(["person", c, x]), tell: (c, x) => said.push(["agent", c, x]), called: (k) => `the watch ${k} (new lines in "${k}.log")` });
+  let b = mk(); b.set({ daily: 40 });
+  const use = (c, k, n) => { for (let i = 0; i < n; i++) { t += 1000; b.record(c, `${c}${k}${t}`, t, false, k); } };
+  use("a", ["w1"], 25); use("a", ["w2", "w1"], 2); use("a", ["w2"], 3);
+  ok(b.most("a").source === "w1" && b.most("a").n === 27 && b.most("b") === null, "what had a part in the most of a conversation's wakes", b.most("a"));
+  ok(!b.room("a") && b.room("b") && said.length === 2 && said[0].join().startsWith("person,a,Its agent isn't woken by itself for now: this conversation used 30 wakes in 24 hours, 3× its share. Of this chat's 30, 27 came from the watch w1 (new lines in \"w1.log\"). Further wakes wait."), "its share used up: the person is told, and by which watch", said);
+  ok(/^\[From this host \(Sagebrush\): this conversation used 30 wakes in 24 hours, 3× its share, so nothing more wakes you by itself for now\. Of your 30, 27 came from the watch w1 /.test(said[1]?.[2]) && said[1][0] === "agent", "…and the agent", said[1]);
+  b.room("a"); b = mk(); b.room("a"); t += 3_600_000; b.room("a");
+  ok(said.length === 2 && b.most("a").n === 27, "…once, also after a restart", said.slice(2));
+  use("b", ["w3"], 10); b.room("b"); b.room("a");
+  ok(said.length === 6 && said.slice(2).every((x) => x[2].includes("this host's wake budget is used (40 of 40 in 24 hours)")) && /Of this chat's 10, 10 came from the watch w3/.test(said[2][2]), "the host's: each chat whose wakes wait is told, of its own watch", said.slice(2));
+  const at = t, l = `b${["w3"]}${t}`; b.record("b", l, t, false, ["w3"]); ok(b.most("b").n === 10 && b.used("b") === 10, "one said again isn't counted twice", [b.most("b"), at]);
+  t += 86_400_001; ok(b.room("a") && b.most("a") === null, "a day later there's room");
+  use("paid", ["w4"], 40); b.set({ daily: 1000 }); use("paid", ["w4"], 60);
+  const its = said.filter((x) => x[1] === "paid" && /limit of 100/.test(x[2]));
+  ok(its.length === 2 && /Of its 100, 100 came from the watch w4 .*Further wakes will wait/.test(its[0][2]) && its[1][0] === "agent" && /Of your 100, 100 came from/.test(its[1][2]), "a paid chat's own", its);
+  // (which limit holds it changes, there and back, as others' wakes come and go)
+  { const file = join(home, "turns.json"), had = [], DAY = 86_400_000; let at = 1e9;
+    const mk = () => new WakeBudget({ file, now: () => at, active: () => ["a", "b", "c", "d"], notice: (c, x) => had.push(x), tell: () => {} });
+    let x = mk(); x.set({ daily: 8 }); x.record("b", "b1"); at += DAY - 120_000; for (let i = 0; i < 6; i++) x.record("a", `a${i}`); const why = [];
+    const ask = () => { x = mk(); why.push(x.spent("a")?.of); x.room("a"); };
+    ask(); at += 60_000; x.record("c", "c1"); ask(); at += 61_000; ask(); at += 120_000; x.record("d", "d1"); ask();
+    ok(why.join() === "share,host,share,host" && had.length === 2 && new Set(had).size === 2, "one limit, then another, and back: each said once, also over restarts", [why, had]); }
+  // (a file from before it was counted by source)
+  const f0 = join(home, "used0.json"), old = JSON.parse(readFileSync(file, "utf8")); for (const w of old.data.wakes) delete w.by; delete old.data.said; writeFileSync(f0, JSON.stringify(old)); said.length = 0;
+  const o = new WakeBudget({ file: f0, now: () => t, active: () => ["paid"], notice: (c, x) => said.push(x) }); o.set({ daily: 100 });
+  ok(!o.room("paid") && said.length === 1 && /isn't woken by itself for now: this host's wake budget is used \(100 of 100 in 24 hours\)\. Further wakes wait/.test(said[0]), "an older host's count: said without that", said);
 });
 await part("batching, the budget, hardening", async () => {
   // ---- batching, the pause, the budget, ending mid-poll, persistence
@@ -377,12 +445,20 @@ await part("batching, the budget, hardening", async () => {
   }
   {
     // (a conversation whose turn runs: the wake is held, not queued behind it, and sent when it's free)
-    let busy = true;
-    const { ws, delivered } = harness("busy", { deliver: (chat, id, text) => { if (busy) return "busy"; delivered.push({ chat, id, text }); return true; } });
+    let busy = true, wait = "turn";
+    const { ws, delivered } = harness("busy", { waits: () => wait, deliver: (chat, id, text) => { if (busy) return "busy"; delivered.push({ chat, id, text }); return true; } });
     ws.add("c1", { kind: "time", in_minutes: 0, note: "while busy" });
     ws.tick(); await settle(); ws.tick();
     ok(delivered.length === 0 && ws.held()[0]?.n === 1 && /waiting/.test(ws.held()[0].why), "a turn runs: the wake is held, listed", ws.held());
-    busy = false; ws.tick();
+    // (said as what it is: an ordinary wait, for that turn's end; and how many new lines there are, if that's all)
+    ok(ws.held()[0].reason === "busy" && !("lines" in ws.held()[0]), "…for that turn's end", ws.held());
+    writeFileSync(join(work, "busy.log"), "old\n"); ws.add("c2", { kind: "file", path: "/busy.log" }); ws.tick(); appendFileSync(join(work, "busy.log"), "a\nb\n"); ws.tick(); await settle();
+    const two = ws.held().find((x) => x.conversation === "c2");
+    ok(two?.reason === "busy" && two.n === 1 && two.lines === 2, "…two new lines in a watched file, seen together", two);
+    wait = "restart"; busy = false; ws.tick();
+    ok(delivered.length === 0 && ws.held().every((x) => x.reason === "restart"), "the host is about to restart: nothing is given now, and it's no failure", ws.held());
+    ws.cancel("c2", two && ws.list("c2")[0].id); ws.forget("c2"); wait = null;
+    ok(ws.held()[0].reason === "soon", "…nothing in the way: about to go", ws.held()); ws.tick();
     ok(delivered.length === 1 && /while busy/.test(delivered[0].text) && ws.held().length === 0, "…and sent as the conversation is free, once");
     ws.stop();
   }
@@ -727,6 +803,16 @@ await part("the assembled host", async () => {
     ok(list.items.length === 1 && list.items[0].source === "watch" && list.items[0].conversation === id && list.paused === false && list.budget.limit === 2000, "sensor.list: one overview of what can wake the agents, with the budget (2,000 a day)", list);
     ok((await client.call("sensor.pause", { paused: true })).result.paused === true && (await client.call("sensor.list", {})).result.items[0].state === "paused", "sensor.pause: the person's pause");
     ok((await client.call("sensor.budget", { daily: 0 })).error?.code === -32602 && (await client.call("sensor.budget", { daily: 7 })).result.budget.limit === 7, "sensor.budget: the person's number (a bad one refused)");
+    ok(list.budget.paidDaily === 100 && (await client.call("sensor.budget", { paidDaily: 99 })).error?.code === -32602 &&
+      (await client.call("sensor.budget", { paidDaily: 123 })).result?.budget.paidDaily === 123, "Activity sets the paid chat budget, at least 100");
+    const minutes = (provider, model) => {
+      const m = H.models.add({ provider, model, key: "test-model-key", base: "http://127.0.0.1:1234/v1" });
+      const c = H.chats.create("open", model); H.chats.set(c.id, { model: m.id });
+      const w = H.watches.add(c.id, { kind: "time", every_minutes: 1 });
+      if (w.ok) H.watches.cancel(c.id, w.watch.id);
+      return w.ok;
+    };
+    ok(!minutes("openrouter", "test/paid") && minutes("openrouter", "test/model:free") && minutes("endpoint", "own"), "paid OpenRouter only, leaving free models and endpoints alone");
     ok(H.tools.using("gh").includes("watch") && H.tools.using("gh").includes("memory_read") && !H.tools.using("gh").includes("unwatch"), "the tools that read through the host's GitHub sign-in are tagged (an open model's list can leave them out)", H.tools.using("gh"));
     ok(H.tools.uses("watch")?.join() === "gh" && ["unwatch", "watches"].every((n) => H.tools.uses(n)?.length === 0), "every watch tool says what it reaches (a tool that doesn't say is never offered to an open model)");
     const wid = list.items[0].id;
