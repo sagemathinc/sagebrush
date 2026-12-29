@@ -21,6 +21,7 @@ import { createAssistantMessageEventStream, getCurrentSystemPrompt, getCurrentTo
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { withoutTime } from "../../workspace/person-time";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
+import { fitter, tooLong, type Opening } from "./fit";
 import { newestPictures, toolPictures, withPictures, type Pic } from "./pictures";
 import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 import { chargedOf } from "../../workspace/agent-chat/prices";
@@ -34,6 +35,10 @@ export type PiSpec = { label: string; model: Model<any>; thinking: ThinkingLevel
   onHold?: (on: boolean) => void;
   /** what the model thinks, where its provider says it only in parts (reasoning_details): set by the run that shows it */
   onThought?: (text: string) => void;
+  /** what the chat said so far, where its message has it before the person's words (fit.ts shortens it) */
+  opening?: Opening;
+  /** a request was made shorter, whole messages left out of it or not: set by the run that says so */
+  onFitted?: (left: boolean) => void;
   /** a new turn: its searches counted afresh (WEB_TURN_MAX a turn) */
   webTurn?: () => void;
   /** (OpenRouter) the last request's searches and what it cost the person, if it said */
@@ -104,10 +109,13 @@ export function thoughtTap(said: (text: string) => void): (ev: any) => void {
     }
   };
 }
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean, hold?: (on: boolean) => void): typeof fetch {
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, keyless?: () => boolean, hold?: (on: boolean) => void, fit?: ReturnType<typeof fitter>): typeof fetch {
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
     const t0 = performance.now();
     let body = typeof init?.body === "string" ? init.body : undefined, tries = 0, attempts = 0, freeWaited = 0, freeTries = 0, stripped = false, credits = 0, busy = 0, busyMs = 0;
+    // (what the model has room for: before it's sent, and again when it's refused as too long)
+    const fits = body === undefined ? undefined : fit?.();
+    if (fits) body = fits.first(body!);
     // (the longest reply it asks for)
     const room = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
@@ -161,6 +169,11 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // (a longer reply than it can give, by itself or with what it was sent: asked for less, and less again)
       const next = ROOMS.find((n) => n < room());
+      if (fits && (refused || r.status === 413) && tooLong(r.status, all)) {
+        const less = fits.refused(body!, all);
+        if (less) { body = less; continue; }
+        if (less === "") fail(new Error(fits.small(body!, msg)));
+      }
       if ((refused || r.status === 413) && next && /max_(completion_|output_|new_)?tokens|(maximum|max|model's) (context|output|completion)|context (length|window|size)|too many tokens/i.test(all)) { setRoom(next); continue; }
       // (an endpoint that refuses reasoning fields: asked once more without any of them, then its error stands)
       if (refused && !stripped && body && (/reason/i.test(msg) || /reasoning|thinking|effort/i.test(all)) && /"reasoning/.test(body)) { stripped = true; body = withoutReasoning(body); continue; }
@@ -203,9 +216,10 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   /** it takes pictures */
   sees?: boolean }): PiSpec {
   const base = o.base.replace(/\/+$/, ""), isOR = o.openrouter ?? base === OR;
+  // (contextWindow 0: Pi leaves the reply's length alone, which fit.ts sets by what the request really holds)
   const model: Model<"openai-completions"> = {
     id: o.model, name: o.name ?? o.model, api: "openai-completions", provider: isOR ? "openrouter" : "endpoint", baseUrl: base,
-    reasoning: false, input: o.sees ? ["text", "image"] : ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: o.context ?? o.caps?.window ?? 131072, maxTokens: 4096,
+    reasoning: false, input: o.sees ? ["text", "image"] : ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 0, maxTokens: 4096,
     compat: { maxTokensField: "max_tokens", supportsStore: false, supportsDeveloperRole: false, supportsStrictMode: false },
   } as Model<"openai-completions">;
   const api = openAICompletionsApi();
@@ -216,9 +230,13 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch((o.label ?? o.name ?? o.model).split(" · ")[0], isOR, o.privacy, (m) => (last = m),
     (body) => {
+      // (the pictures of the request that was answered: one in the history can be sent again on each step, a tool can add one,
+      //  and fit.ts leaves some out)
+      if (isOR) spec.pictures = body?.match(/"type":"image_url"/g)?.length ?? 0;
       const thought = thoughtTap((t) => spec.onThought?.(t)), web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
       return (ev) => { if (isOR && ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); thought(ev); };
-    }, () => !o.key(), (on) => spec.onHold?.(on));
+    }, () => !o.key(), (on) => spec.onHold?.(on),
+    fitter({ name: `${o.chat ?? ""}|${base}|${o.model}`, window: o.context ?? o.caps?.window, opening: () => spec.opening, fitted: (left) => spec.onFitted?.(left) }));
   const spec: PiSpec = {
     label: `${o.label ?? `${isOR ? "OpenRouter" : base} ${o.model}`}`, model, thinking: "off",
     failure: () => last,
@@ -227,8 +245,6 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
       // (the request as our backend sends it: how much it thinks, OpenRouter's usage with its cost and
       //  its provider routing by the chat's data policy)
       onPayload: (p: any) => {
-        // (a picture in the history can be sent again on each step, and a tool can add one)
-        if (isOR) spec.pictures = p.messages.reduce((n: number, msg: any) => n + (Array.isArray(msg.content) ? msg.content.filter((c: any) => c.type === "image_url").length : 0), 0);
         return { ...p, ...(reasoning ? { reasoning } : {}), ...(isOR ? { usage: { include: true }, ...(o.chat ? { session_id: o.chat } : {}) } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
           ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}) };
       },
@@ -488,6 +504,9 @@ export const withoutThought = (s: AgentMessage[]): AgentMessage[] => s.map((m) =
 const NOT_A_START = { has: (t: string) => t === EMPTY_NUDGE || t === ONE_LEFT || t.startsWith(TEXT_CALL_NUDGE) };
 /** How a steer (the person's words sent while the turn runs) starts, as the model is told it. */
 const STEER = "The person adds, while you work: ";
+export const isSteer = (t: string) => t.startsWith(STEER);
+/** A note of ours, told the model as the person's. */
+export const isOurs = (t: string) => NOT_A_START.has(t);
 /** Whether a message is where an exchange starts: the person's, no steer and no nudge of ours. */
 export const startsExchange = (m: AgentMessage) => { const t = userTextOf(m); return t !== null && !t.startsWith(STEER) && !NOT_A_START.has(t); };
 export function trimSession(s: AgentMessage[], chars = 60_000): AgentMessage[] {

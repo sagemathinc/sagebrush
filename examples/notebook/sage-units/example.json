@@ -1,0 +1,16 @@
+{
+ "title": "Units of measurement",
+ "summary": "Quantities with units in Sage mode: a pipe's pressure drop, a dose by body weight, an energy bill, temperatures.",
+ "tags": [
+  "data",
+  "programming"
+ ],
+ "level": "intro",
+ "main": "main.ipynb",
+ "files": [
+  "main.ipynb"
+ ],
+ "mode": "sage",
+ "author": "Sagebrush",
+ "license": "MIT"
+}

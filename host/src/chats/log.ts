@@ -8,7 +8,8 @@
 //   chunks/<a>-<b>.jsonl  closed chunks of events a..b, never changed again (Cloud keeps them as they close)
 // An event is {seq, t, method, params}: "chat.message" (a message, the person's or an agent's; one that starts a turn of
 // its own names it, turn_id), "chat.receipt" (what became of a message: delivered into a running turn, queued for the
-// next one, started with the next one, or dropped), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
+// next one, started with the next one, or dropped), "chat.given" (what its agent is about to be given, and where its own
+// record ended then: agents/given.ts), "chat.ask" and "chat.dismiss" (questions.ts), "chat.stop" (endings.ts) or "turn.event" (a turn's event, as the drivers emit them, with the
 // agent that ran it). Messages and receipts are synced to disk as they're written (what a restart recovers from). The line format's version is meta's `log`; a log newer than this host reads is refused.
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, truncateSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
@@ -97,16 +98,17 @@ export const validOption = (s: string) => OPT_RE.test(s);
 
 /** What no event says of what waits: the turn that waits for its program (`turn`), with the model and thinking level it
  *  started with; the turn whose agent wasn't signed in, and is by now, but no turn could begin yet (`go`); the turn an update
- *  cut off, which goes on after it (`on`); and what was
+ *  cut off, which goes on after it (`on`), and the one that was to before that, should its agent never have had this one
+ *  (`was`); and what was
  *  open beside the chat as each message was sent (by the message's id). */
-export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; on?: string; context: Record<string, unknown> };
+export type Waits = { turn?: { id: string; model?: string; effort?: string }; go?: string; on?: string; was?: string; context: Record<string, unknown> };
 export const WAITING: StateFormat<Waits | null> = {
   name: "waiting messages",
   version: 1,
   initial: () => null,
   check(d: any) {
     const t = d?.turn ?? { id: "" };
-    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || [d.go, d.on].some((x) => !["undefined", "string"].includes(typeof x)) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
+    if (!d?.context || typeof d.context !== "object" || typeof t.id !== "string" || [d.go, d.on, d.was].some((x) => !["undefined", "string"].includes(typeof x)) || [t.model, t.effort].some((v) => v !== undefined && !(typeof v === "string" && OPT_RE.test(v)))) throw new Error("what waits");
     return d;
   },
 };
