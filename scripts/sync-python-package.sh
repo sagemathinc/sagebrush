@@ -36,7 +36,7 @@ for src in lib/sage*.py lib/_sage*.py; do
   pairs+=("$src:$DEST/_sagelib/${src#lib/}")
 done
 for f in $SHARED; do pairs+=("lib/$f:$DEST/_sagelib/$f"); done
-for f in _farey.py nf.py poly.py linalg.py preparse.py records.py progress.py _estimates.py; do pairs+=("lib/sagebrush/$f:$DEST/$f"); done
+for f in _farey.py nf.py poly.py linalg.py preparse.py records.py progress.py world.py _estimates.py things.py textures.py; do pairs+=("lib/sagebrush/$f:$DEST/$f"); done
 # (and Sage mode's packages, packages/<name>/py/*.py, which lib/ no longer
 # has: scripts/packages.mjs; the CPython package keeps them as before)
 for f in packages/cremona-small/py/*.py; do pairs+=("$f:$DEST/_sagelib/${f##*/}"); done

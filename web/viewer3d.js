@@ -30,9 +30,674 @@
 // (checkScene: its form, finite numbers, indices in range, and LIMITS on
 // what would be drawn, counted after expansion) and otherwise keeps the
 // static picture, saying why.
+
+// ---- web/material3d.js, what surfaces are made of: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushMaterial3d) return;
+
+  // ------------------------------------------------------------------ materials
+  // The room a shiny thing mirrors is a formula too: a few lights on a dark wall, the same for every material.
+  // (dir: in the view's coordinates, x to the right, y up, z to the eye; m: the material's number)
+  const NAMES = { plain: 0, porcelain: 1, metal: 2, glass: 3, film: 4, crystal: 5 };
+  const GLSL = `
+float glow(float x,float w){x/=w;return 1./(1.+x*x);}
+vec3 bands(float t){return .5+.5*cos(6.28318*(t+vec3(.32,.12,-.12)));}
+vec3 room(vec3 r){
+  float a=.66*r.y+.49*r.x-.32*r.z+.43*r.x*r.x,b=.61*r.x-.31*r.y+.5*r.z-.21*r.y*r.y;
+  vec3 v=mix(vec3(.10,.11,.15),vec3(.42,.47,.58),smoothstep(-.6,1.,r.y));
+  v+=vec3(1.,.98,.94)*(glow(a-.52,.05)*1.5+glow(a-.5,.2)*.5);
+  v+=vec3(.55,.72,1.)*(glow(b+.45,.07)*.7+glow(b+.4,.25)*.3);
+  return v;
+}
+vec3 studio(vec3 r,float ph){
+  float x=r.x,y=r.y,z=r.z,h=.66*y+.49*x-.32*z+.43*x*x,j=.61*x-.31*y+.5*z-.21*y*y,q=.74*y-.45*x+.42*z-.5*z*z;
+  vec3 v=vec3(.03,.05,.14)+vec3(.09,.32,.88)*glow(h+.52,.32);
+  v+=vec3(.21,.86,.99)*glow(h+.55,.075)*smoothstep(-.45,.25,z-x)+vec3(.73,.99,1.)*glow(h+.62,.012)*smoothstep(-.34,.47,z-x);
+  v+=vec3(.36,.18,.93)*glow(j+.31,.17)+vec3(.96,.49,.28)*glow(h-.54,.13)*(.7+.5*x)+vec3(1.,.87,.64)*glow(h-.51,.025)*(.6+.6*x);
+  v+=vec3(.92,.73,.98)*glow(j-.6,.11)+vec3(1.,.99,.98)*glow(j-.68,.013);
+  v+=bands(q*.6+ph)*glow(q+.77,.24)+vec3(1.,.92,.9)*glow(q+.7,.045)*smoothstep(-.4,.12,-x);
+  return v;
+}
+// colour and opacity of a point with the normal N, seen from the direction V (both unit, towards the eye)
+vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
+  if(dot(N,V)<0.)N=-N;
+  vec3 L=normalize(vec3(-.4,.6,1.)),H=normalize(L+V),r=reflect(-V,N);
+  float d=dot(N,L),e=1.-clamp(dot(N,V),0.,1.),fr=.04+.62*e*e*e*e*e,s=max(dot(N,H),0.);
+  if(m==1){ // porcelain: soft, a clear glaze over it
+    vec3 v=c*(.22+.66*pow(.5+.5*d,1.6))+c*c*.06*(1.-e);
+    v+=room(r)*fr*.55+vec3(.5)*pow(s,300.)+vec3(.05)*pow(s,24.);
+    return vec4(v,alpha);
+  }
+  if(m==2){ // metal: its colour is in what it mirrors
+    vec3 v=room(r)*mix(c,vec3(1.),fr)*1.1+c*.14*max(d,0.)+mix(c,vec3(1.),.5)*pow(s,120.)*.6;
+    return vec4(v/(.75+.32*v),alpha);
+  }
+  if(m==3){ // glass: clear in the middle, bright at its edge
+    vec3 v=c*(.30+.30*e)+room(r)*(.10+.6*fr)+vec3(1.)*pow(s,300.)*1.3;
+    return vec4(v,clamp(alpha*(.06+.72*pow(e,2.2))+pow(s,300.),0.,1.));
+  }
+  if(m==4){ // a film as of soap, its colours by the thickness that is seen, in a room of its own
+    vec3 m=vec3(N.x,-N.y,max(N.z,0.)),q=vec3(r.x,-r.y,r.z);
+    float ph=.11+.11*N.z-.15*m.x+.10*m.y;
+    vec3 v=vec3(.005,.008,.042)+bands(ph+.21*e)*.075;
+    v+=vec3(.32,.09,.68)*glow(m.y+.7*m.x+.9,.29)+vec3(.01,.57,.74)*glow(m.y+.7*m.x-.73,.28);
+    v+=studio(q,ph)*(.13+1.06*e*e)+vec3(.6,.94,1.)*2.*pow(max(0.,dot(q,vec3(-.5623,-.5823,.5823))),55.);
+    v+=vec3(.94,.99,1.)*glow(e-.82,.049)+vec3(.54,.88,1.)*glow(e-.94,.15);
+    return vec4(v/(.9+.42*v),alpha);
+  }
+  if(m==5){ // crystal: like glass, clearer, its lights harder (its edges are the solid's: web/solid3d.js)
+    vec3 v=c*(.22+.35*e)+room(r)*(.16+.6*fr)+vec3(1.)*pow(s,500.)*1.6;
+    return vec4(v,clamp(alpha*(.08+.5*pow(e,2.4)+.35*glow(r.y-.35,.12))+pow(s,500.),0.,1.));
+  }
+  float sp=pow(s,48.);
+  return vec4(c*(.3+.62*abs(d))+vec3(.16*sp)+.06*(vec3(1.)-c),alpha);
+}
+`;
+
+  window.SagebrushMaterial3d = { NAMES, GLSL };
+})();
+// ---- the end of web/material3d.js
+// ---- web/solid3d.js, solids and sheets given by a formula: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushSolid3d) return;
+
+  const LIMITS = { tokens: 400, numbers: 200, stack: 24, params: 32, steps: 400, levels: 16 };
+  // how many values an operation takes
+  const OPS = { "+": 2, "-": 2, "*": 2, "/": 2, min: 2, max: 2, neg: 1, sqrt: 1, sin: 1, cos: 1, exp: 1, log: 1, abs: 1, dist: 3 };
+  const POWER = /^\^([2-9]|1[0-9]|2[0-4])$/, NAME = /^\$[A-Za-z][A-Za-z0-9_]{0,31}$/;
+
+  /** Why a formula can't be drawn, or null. `known`: the names of the scene's values. */
+  function check(f, known) {
+    if (!Array.isArray(f) || !f.length || f.length > LIMITS.tokens) return "has a malformed or too long formula";
+    let numbers = 0;
+    const st = []; // (for each value: whether it depends on the place)
+    for (const t of f) {
+      if (typeof t === "number") {
+        if (!Number.isFinite(t) || Math.abs(t) > 1e30) return "has a formula with a number that is not finite";
+        if (++numbers > LIMITS.numbers) return "has a formula with too many numbers";
+        st.push(false);
+      } else if (t === "x" || t === "y" || t === "z") st.push(true);
+      else if (typeof t !== "string") return "has a malformed formula";
+      else if (NAME.test(t)) {
+        if (!known || !known.has(t.slice(1))) return "has a formula with an unknown value";
+        st.push(false);
+      } else {
+        const n = POWER.test(t) ? 1 : Object.prototype.hasOwnProperty.call(OPS, t) ? OPS[t] : 0;
+        if (!n || st.length < n) return "has a malformed formula";
+        const a = st.splice(st.length - n);
+        // (the distance to a point: the point doesn't move with the place)
+        if (t === "dist" && a.some((v) => v)) return "has a malformed formula";
+        st.push(t === "dist" || a.some((v) => v));
+      }
+      if (st.length > LIMITS.stack) return "has a formula that is too deep";
+    }
+    return st.length === 1 ? null : "has a malformed formula";
+  }
+
+  // Intervals (vec2: from, to), and values with their gradient (vec4: the gradient, the value). `off`: not defined there.
+  const LIB = `
+const float BIG=1e30;
+bool off;
+vec2 iv(float a){return vec2(a);}
+vec2 iadd(vec2 a,vec2 b){return a+b;}
+vec2 isub(vec2 a,vec2 b){return a-b.yx;}
+vec2 ineg(vec2 a){return -a.yx;}
+vec2 imul(vec2 a,vec2 b){vec4 p=vec4(a.x*b.x,a.x*b.y,a.y*b.x,a.y*b.y);return vec2(min(min(p.x,p.y),min(p.z,p.w)),max(max(p.x,p.y),max(p.z,p.w)));}
+vec2 idiv(vec2 a,vec2 b){if(b.x<=0.&&b.y>=0.){if(a.x>=0.&&b.x>=0.)return vec2(a.x/max(b.y,1e-30),BIG);return vec2(-BIG,BIG);}return imul(a,1./b.yx);}
+vec2 imin(vec2 a,vec2 b){return min(a,b);}
+vec2 imax(vec2 a,vec2 b){return max(a,b);}
+vec2 iabs(vec2 a){return a.x>=0.?a:a.y<=0.?-a.yx:vec2(0.,max(-a.x,a.y));}
+float up(float a,int n){float r=1.;for(int i=0;i<n;i++)r*=a;return r;}
+vec2 ipow(vec2 a,int n){if((n&1)==0)a=iabs(a);return vec2(up(a.x,n),up(a.y,n));}
+vec2 isqrt(vec2 a){if(a.y<0.)off=true;return sqrt(max(a,0.));}
+vec2 iexp(vec2 a){return exp(clamp(a,-69.,69.));}
+vec2 ilog(vec2 a){if(a.y<=0.)off=true;return log(max(a,1e-30));}
+vec2 icos(vec2 a){
+  if(a.y-a.x>=6.2831853)return vec2(-1.,1.);
+  vec2 c=cos(a);vec2 r=vec2(min(c.x,c.y),max(c.x,c.y));
+  float k=ceil(a.x/6.2831853)*6.2831853;if(k<=a.y)r.y=1.;
+  k=ceil((a.x-3.1415927)/6.2831853)*6.2831853+3.1415927;if(k<=a.y)r.x=-1.;
+  return r;
+}
+vec2 isin(vec2 a){return icos(a-1.5707963);}
+vec4 gv(float a){return vec4(0.,0.,0.,a);}
+vec4 gadd(vec4 a,vec4 b){return a+b;}
+vec4 gsub(vec4 a,vec4 b){return a-b;}
+vec4 gneg(vec4 a){return -a;}
+vec4 gmul(vec4 a,vec4 b){return vec4(a.xyz*b.w+b.xyz*a.w,a.w*b.w);}
+vec4 gdiv(vec4 a,vec4 b){float d=abs(b.w)<1e-30?1e-30:b.w;return vec4((a.xyz-b.xyz*(a.w/d))/d,a.w/d);}
+vec4 gmin(vec4 a,vec4 b){return a.w<b.w?a:b;}
+vec4 gmax(vec4 a,vec4 b){return a.w>b.w?a:b;}
+vec4 gabs(vec4 a){return a.w<0.?-a:a;}
+vec4 gpow(vec4 a,int n){float p=up(a.w,n-1);return vec4(a.xyz*(float(n)*p),p*a.w);}
+vec4 gsqrt(vec4 a){if(a.w<0.)off=true;float s=sqrt(max(a.w,0.));return vec4(a.xyz*(.5/max(s,1e-9)),s);}
+vec4 gexp(vec4 a){float e=exp(clamp(a.w,-69.,69.));return vec4(a.xyz*e,e);}
+vec4 glog(vec4 a){if(a.w<=0.)off=true;float v=max(a.w,1e-30);return vec4(a.xyz/v,log(v));}
+vec4 gsin(vec4 a){return vec4(a.xyz*cos(a.w),sin(a.w));}
+vec4 gcos(vec4 a){return vec4(-a.xyz*sin(a.w),cos(a.w));}
+`;
+  /** The formula as two shader functions, `vec2 bound(o, d, t, h)`: bounds of f on the stretch from t to t + h of the ray
+   *  o + t d, and `vec4 value(X)`: f with its gradient; `numbers`: what its uniforms hold (a number, or a value's name). */
+  function glsl(f, suffix = "") {
+    const numbers = [], st = [], I = [], G = [];
+    let n = 0;
+    const k = (v) => { numbers.push(v); const i = numbers.length - 1; return `K${suffix}[${i >> 2}].${"xyzw"[i & 3]}`; };
+    const put = (i, g) => { const v = "v" + n++; I.push(`vec2 ${v}=${i};`); G.push(`vec4 ${v}=${g};`); st.push(v); };
+    for (const t of f) {
+      if (typeof t === "number") { const c = k(t); put(`iv(${c})`, `gv(${c})`); }
+      else if (NAME.test(t)) { const c = k(t.slice(1)); put(`iv(${c})`, `gv(${c})`); }
+      else if (t === "x" || t === "y" || t === "z") {
+        const j = "xyz".indexOf(t);
+        put(`vec2(min(A.${t},B.${t}),max(A.${t},B.${t}))`, `vec4(${[0, 1, 2].map((i) => (i === j ? "1." : "0.")).join(",")},X.${t})`);
+      } else if (t === "dist") {
+        const [a, b, c] = st.splice(st.length - 3);
+        put(`max(length(.5*(A+B)-vec3(${a}.x,${b}.x,${c}.x))+vec2(-R,R),0.)`, `far(X-vec3(${a}.w,${b}.w,${c}.w))`);
+      } else if (t[0] === "^") { const [a] = st.splice(st.length - 1), e = Number(t.slice(1)); put(`ipow(${a},${e})`, `gpow(${a},${e})`); }
+      else {
+        const name = { "+": "add", "-": "sub", "*": "mul", "/": "div" }[t] || t, a = st.splice(st.length - OPS[t]).join(",");
+        put(`i${name}(${a})`, `g${name}(${a})`);
+      }
+    }
+    const v = st[0], rows = Math.max(1, Math.ceil(numbers.length / 4));
+    return { numbers, text: `uniform vec4 K${suffix}[${rows}];\n` +
+      `vec2 bound${suffix}(vec3 A,vec3 B,float R){off=false;${I.join("")}return ${v};}\n` +
+      `vec4 value${suffix}(vec3 X){off=false;${G.join("")}return ${v};}\n` };
+  }
+  const FAR = "vec4 far(vec3 v){float d=max(length(v),1e-6);return vec4(v/d,d);}\n";
+
+  const { NAMES: MATERIALS, GLSL: SHADE } = window.SagebrushMaterial3d;
+
+  window.SagebrushSolid3d = { check, glsl, LIB: LIB + FAR, SHADE, MATERIALS, LIMITS, make: null };
+
+  // ------------------------------------------------------------------ drawing (WebGL2)
+  const VS = "#version 300 es\nin vec3 p;uniform mat4 M;uniform mat4 P;out vec3 wp;void main(){wp=p;gl_Position=P*M*vec4(p,1.0);}";
+  const HEAD = "#version 300 es\nprecision highp float;precision highp int;in vec3 wp;out vec4 o_;uniform mat4 M;uniform mat4 P;" +
+    "uniform vec3 eye,ahead,mid,sc,lo,hi,color;uniform float alpha,px,ortho;uniform int mat,steps;\n";
+  // display coordinates D = (X - mid) * sc; a pixel at distance t is t * px wide (px alone, orthographic)
+  const SOLID = `
+vec4 look(vec3 D,vec3 dir,vec3 wall){
+  vec4 v=value(D/sc+mid);vec3 n=v.xyz/sc;
+  // (at the wall of its box the solid is cut: that face is flat)
+  if(v.w<0.&&dot(wall,wall)>0.)n=-wall*sign(dir);
+  return shade(mat,color,alpha,normalize(mat3(M)*n+vec3(0.,0.,1e-9)),normalize(-mat3(M)*dir));
+}
+// glass: the more of it a ray goes through, the more of its colour
+vec4 through(vec4 c,vec3 O,vec3 dir,float t,float end){
+  float g=(end-t)/32.,s=0.;
+  for(int i=0;i<32;i++){vec4 v=value((O+dir*(t+(float(i)+.5)*g))/sc+mid);if(!off)s+=clamp(.5-v.w/max(abs(dot(v.xyz/sc,dir))*g,1e-9),0.,1.)*g;}
+  float k=1.-exp(-1.5*s),a=1.-(1.-c.a)*(1.-k*alpha);
+  return vec4(mix(color*color*.9,c.rgb,c.a/max(c.a+k*alpha*(1.-c.a),1e-6)),a);
+}
+// crystal: its edges are bright, where the normal turns within a few pixels of the point; the edges behind too
+float edgeAt(vec3 D,float w){
+  vec4 v=value(D/sc+mid);vec3 n=normalize(v.xyz/sc+vec3(0.,0.,1e-20)),a=normalize(cross(n,abs(n.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)))*w*1.6,b=cross(n,a);float e=0.;
+  for(int i=0;i<8;i++){float s=float(i)*.7853982;vec4 q=value((D+a*cos(s)+b*sin(s))/sc+mid);e=max(e,1.-dot(n,normalize(q.xyz/sc+vec3(0.,0.,1e-20))));}
+  return smoothstep(.03,.12,e);
+}
+vec4 crystal(vec4 c,vec3 O,vec3 dir,float t,float end,float w){
+  float g=(end-t)/40.,out_=t;
+  for(int i=0;i<40;i++){float s=t+(float(i)+.5)*g;if(value((O+dir*s)/sc+mid).w<0.)out_=s;}
+  float a=out_,b=min(out_+g,end);
+  for(int i=0;i<12;i++){float m=.5*(a+b);if(value((O+dir*m)/sc+mid).w<0.)a=m;else b=m;}
+  float deep=1.-exp(-.55*(out_-t)),front=edgeAt(O+dir*t,w),back=edgeAt(O+dir*a,w)*.45;
+  vec4 v=vec4(mix(color*color*.6,c.rgb,c.a/max(c.a+deep*(1.-c.a),1e-6)),1.-(1.-c.a)*(1.-deep*.55*alpha));
+  vec3 r=normalize(mat3(M)*(value((O+dir*a)/sc+mid).xyz/sc)+vec3(0.,0.,1e-9));
+  v.rgb+=room(reflect(normalize(mat3(M)*dir),r))*.16*color;
+  float e=max(front,back);
+  return vec4(mix(v.rgb,mix(color,vec3(1.),.72),e),max(v.a,e*.95*alpha));
+}
+void main(){
+  vec3 dir=ortho>.5?ahead:normalize(wp-eye),O=ortho>.5?wp-dir*50.:eye;
+  vec3 inv=1./(dir+vec3(equal(dir,vec3(0.)))*1e-9),a=(lo-O)*inv,b=(hi-O)*inv,mn=min(a,b),mx=max(a,b);
+  float t=max(max(mn.x,mn.y),max(mn.z,0.)),end=min(mx.x,min(mx.y,mx.z));
+  if(end<=t)discard;
+  float h=(end-t)/6.,start=t,near=1.,nt=0.;bool hit=false;
+  for(int i=0;i<steps;i++){
+    float g=min(h,end-t);
+    vec3 p=(O+dir*t)/sc+mid,q=(O+dir*(t+g))/sc+mid;
+    vec2 f=bound(p,q,.5*length(q-p));
+    float w=ortho>.5?px:px*t;
+    if(off||f.x>0.){
+      // (passed close by: how far, in pixels, for a smooth outline)
+      if(!off&&g<w*16.){vec4 v=value((O+dir*(t+.5*g))/sc+mid);float m=v.w/max(length(v.xyz/sc)*w,1e-20);if(!off&&m>=0.&&m<near){near=m;nt=t+.5*g;}}
+      t+=g;if(t>=end-1e-6)break;h=g*2.;
+    }
+    else if(g<w*.25){hit=true;break;}
+    else h=g*.5;
+  }
+  // (the steps used up near an edge: what is left of the way is too short to be seen there)
+  if(!hit&&near>=1.)discard;
+  float wall=max(max(mn.x,mn.y),mn.z);
+  vec4 c=vec4(0.);
+  if(hit){
+    c=look(O+dir*t,dir,t<=wall+px*t?vec3(greaterThanEqual(mn,vec3(wall-1e-5))):vec3(0.));
+    if(mat==3)c=through(c,O,dir,t,end);
+    if(mat==5)c=crystal(c,O,dir,t,end,ortho>.5?px:px*t);
+  }
+  if(near<1.){
+    vec4 e=look(O+dir*nt,dir,vec3(0.));e.a*=1.-near;
+    float a=e.a+c.a*(1.-e.a);c=vec4((e.rgb*e.a+c.rgb*c.a*(1.-e.a))/max(a,1e-6),a);
+    if(!hit)t=nt;
+  }
+  vec4 q=P*M*vec4(O+dir*t,1.);// (glass a hair nearer: where a face of it lies on another thing's, the two would show in turn)
+  gl_FragDepth=clamp(.5*q.z/q.w+.5-(mat==3||mat==5?2e-5:0.),0.,1.);
+  o_=c;
+}`;
+  // a sheet: the plane's lines f = level, as wide as asked in pixels, and the part f <= 0 tinted
+  const SHEET = `
+uniform float levels[${LIMITS.levels}],width,grid;uniform int count;uniform vec3 e1,e2,at,inside,net_;
+void main(){
+  vec3 X=wp/sc+mid;vec4 v=value(X);if(off)discard;
+  float g=max(fwidth(v.w),1e-12),line=0.;
+  for(int i=0;i<count;i++)line=max(line,1.-smoothstep(width*.5-.5,width*.5+.7,abs(v.w-levels[i])/g));
+  vec2 uv=vec2(dot(X-at,e1)/dot(e1,e1),dot(X-at,e2)/dot(e2,e2));
+  float edge=grid>0.?1.:0.,net=0.;
+  if(grid>0.){vec2 s=uv/grid,w=max(fwidth(s),vec2(1e-6));vec2 n=abs(fract(s+.5)-.5)/w;net=max(1.-n.x,1.-n.y);net=max(net,0.)*.22*(1.-smoothstep(.2,.6,max(w.x,w.y)));}
+  float fade=grid>0.?smoothstep(1.,.62,length(uv)):1.;
+  float fill=smoothstep(g,-g,v.w)*.45,n=max(net,0.)*fade;
+  vec4 c=vec4(inside,fill);
+  c=vec4(mix(c.rgb,net_,n/max(n+c.a*(1.-n),1e-6)),n+c.a*(1.-n));
+  c=vec4(mix(c.rgb,color,line),max(line,c.a));
+  if(c.a<.004)discard;
+  o_=vec4(c.rgb,c.a*alpha);
+}`;
+  /** Its program and buffers in the context `gl`, for the object `o` (as the scene has it): draw(view, value of a name). */
+  window.SagebrushSolid3d.make = function (gl, compile, o, geometry) {
+    const g = glsl(o.f), sheet = o.type === "sheet";
+    const p = compile(gl, VS, HEAD + LIB + FAR + g.text + (sheet ? SHEET : SHADE + SOLID));
+    if (!p) return null;
+    const u = (n) => gl.getUniformLocation(p, n), at = {}, ap = gl.getAttribLocation(p, "p");
+    for (const n of ["M", "P", "K", "eye", "ahead", "mid", "sc", "lo", "hi", "color", "alpha", "px", "ortho", "mat", "steps", "levels", "width", "grid", "count", "e1", "e2", "at", "inside", "net_"]) at[n] = u(n);
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(geometry.pos), gl.STATIC_DRAW);
+    const K = new Float32Array(4 * Math.max(1, Math.ceil(g.numbers.length / 4)));
+    const draw = ({ M, P, eye, ahead, ortho, px, valueOf }, faint = 1) => {
+      g.numbers.forEach((v, i) => { K[i] = typeof v === "number" ? v : valueOf(v); });
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(at.M, false, new Float32Array(M));
+      gl.uniformMatrix4fv(at.P, false, new Float32Array(P));
+      gl.uniform4fv(at.K, K);
+      gl.uniform3fv(at.eye, eye); gl.uniform3fv(at.ahead, ahead);
+      gl.uniform3fv(at.mid, geometry.mid); gl.uniform3fv(at.sc, geometry.sc);
+      gl.uniform3fv(at.lo, geometry.lo); gl.uniform3fv(at.hi, geometry.hi);
+      gl.uniform3fv(at.color, geometry.color);
+      gl.uniform1f(at.alpha, (o.opacity ?? 1) * faint); gl.uniform1f(at.px, px); gl.uniform1f(at.ortho, ortho ? 1 : 0);
+      gl.uniform1i(at.mat, MATERIALS[o.material] ?? 0); gl.uniform1i(at.steps, o.steps ?? 160);
+      if (sheet) {
+        const l = o.levels ?? [0];
+        gl.uniform1fv(at.levels, Float32Array.from({ length: LIMITS.levels }, (_, i) => l[i] ?? 0)); gl.uniform1i(at.count, l.length);
+        gl.uniform1f(at.width, (o.width ?? 2) * (window.devicePixelRatio || 1)); gl.uniform1f(at.grid, o.grid ?? 0);
+        gl.uniform3fv(at.e1, o.u); gl.uniform3fv(at.e2, o.v); gl.uniform3fv(at.at, o.at);
+        gl.uniform3fv(at.inside, geometry.inside); gl.uniform3fv(at.net_, geometry.net);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.vertexAttribPointer(ap, 3, gl.FLOAT, false, 0, 0);
+      gl.enableVertexAttribArray(ap);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      if (sheet) gl.disable(gl.CULL_FACE);
+      else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
+      gl.drawArrays(gl.TRIANGLES, 0, geometry.pos.length / 3);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+    };
+    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass" || o.material === "crystal", sheet, film: o.material === "film" };
+  };
+})();
+// ---- the end of web/solid3d.js
+// ---- web/glow3d.js, the light around points and lines: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined" || window.SagebrushGlow3d) return;
+
+  // (depth: a little nearer than the segment, so that the surface a curve lies on doesn't cut its light)
+  const VS = `#version 300 es
+in vec3 a,b;in vec4 ca,cb;in float size;uniform mat4 M,P;uniform vec2 res;uniform float dpr;
+flat out vec2 sa,sb;flat out vec4 fa,fb;flat out float s,pt;out vec2 at;
+void main(){
+  vec4 u=M*vec4(a,1.),v=M*vec4(b,1.);float w=P[3][3]>.5?1.:-u.z,x=P[3][3]>.5?1.:-v.z;
+  if(w<.02&&x<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
+  if(w<.02)u=mix(u,v,(.02-w)/(x-w));if(x<.02)v=mix(u,v,(w-.02)/(w-x));
+  vec4 p=P*u,q=P*v;sa=p.xy/p.w*.5*res;sb=q.xy/q.w*.5*res;
+  vec2 d=sb-sa;float l=length(d);pt=a==b?1.:0.;d=l<1e-3?vec2(1.,0.):d/l;
+  s=size*dpr;float R=(pt>.5?3.4:32./7.)*s;
+  bool end=(gl_VertexID&1)==1;float side=(gl_VertexID&2)==2?1.:-1.;
+  at=(end?sb+d*R:sa-d*R)+vec2(-d.y,d.x)*side*R;fa=ca;fb=cb;
+  vec4 z=end?v:u,t=P*z;z.z+=(P[3][3]>.5?1.:-z.z)*R*.6*2./(res.y*P[1][1]);vec4 y=P*z;
+  gl_Position=vec4(at/(.5*res),max(y.z/y.w,-1.),1.);
+}`;
+  const FS = `#version 300 es
+precision highp float;flat in vec2 sa,sb;flat in vec4 fa,fb;flat in float s,pt;in vec2 at;uniform vec3 ground;uniform float full;out vec4 o;
+void main(){
+  vec2 d=sb-sa;float k=clamp(dot(at-sa,d)/max(dot(d,d),1e-9),0.,1.),r=length(at-sa-d*k)/s;vec4 c=mix(fa,fb,k);
+  float l=pt>.5?.62*pow(max(1.-r/3.4,0.),1.7):(.32*exp(-r*r*.214)+.36*exp(-r*r*2.4))*smoothstep(4.57,3.,r);
+  l=min(l*c.a*full,1.);if(l<.004)discard;
+  // (into the ground's colour, so that it keeps its hue as it fades)
+  vec3 v=c.rgb*l;o=vec4(v+ground*(1.-l),max(max(ground.r,max(ground.g,ground.b)),max(v.r,max(v.g,v.b))));
+}`;
+  /** pieces: { a, b (display coordinates), ca, cb (red, green, blue, strength), size (7: as large as a pearl's), each a
+   *  list for all }. Returns draw({ M, P, width, height, dpr, ground, full: 1, or how much of its light })
+   *  or null. */
+  function make(gl, compile, { a, b, ca, cb, size }) {
+    const n = size.length, p = n ? compile(gl, VS, FS) : null;
+    if (!p) return null;
+    const at = ["M", "P", "res", "dpr", "ground", "full"].map((k) => gl.getUniformLocation(p, k)), vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    for (const [name, data, k] of [["a", a, 3], ["b", b, 3], ["ca", ca, 4], ["cb", cb, 4], ["size", size, 1]]) {
+      const i = gl.getAttribLocation(p, name);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, k, gl.FLOAT, false, 0, 0);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    gl.bindVertexArray(null);
+    return ({ M, P, width, height, dpr, ground, full = 1 }) => {
+      gl.useProgram(p);
+      gl.uniformMatrix4fv(at[0], false, new Float32Array(M));
+      gl.uniformMatrix4fv(at[1], false, new Float32Array(P));
+      gl.uniform2f(at[2], width, height);
+      gl.uniform1f(at[3], dpr);
+      gl.uniform3fv(at[4], ground ?? [0, 0, 0]);
+      gl.uniform1f(at[5], full);
+      gl.bindVertexArray(vao);
+      gl.enable(gl.BLEND);
+      gl.blendEquation(gl.MAX);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.depthMask(true);
+      gl.bindVertexArray(null);
+    };
+  }
+  /** A list of segments (six numbers each) for the light: pieces shorter than `least` joined with the next, as light is soft. */
+  function joined(pos, least) {
+    const out = [];
+    let from = null;
+    for (let i = 0; i + 5 < pos.length; i += 6) {
+      const p = from ?? [pos[i], pos[i + 1], pos[i + 2], i], q = [pos[i + 3], pos[i + 4], pos[i + 5]];
+      const more = i + 11 < pos.length && [0, 1, 2].every((k) => pos[i + 3 + k] === pos[i + 6 + k]);
+      if (more && Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < least) { from = p; continue; }
+      out.push([p[0], p[1], p[2], ...q, p[3] / 6, i / 6]);
+      from = null;
+    }
+    return out;
+  }
+  window.SagebrushGlow3d = { make, joined };
+})();
+// ---- the end of web/glow3d.js
+// ---- web/move3d.js, moving around a 3D drawing: change it there, then run scripts/gen-viewer3d.mjs, which writes it here
+(function () {
+  "use strict";
+  if (typeof window === "undefined") return;
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const clampEl = (e) => Math.max(-89, Math.min(89, e));
+  const ease = (x) => x * x * (3 - 2 * x);
+  const dirOf = (az, el) => {
+    const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
+    return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
+  };
+  const calm = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function attach(el, { draw, size = () => [el.clientWidth, el.clientHeight], fov = 30, ortho = false, pick = () => null, home: start = {},
+    dist: D = 5.2, zooms: [ZMIN, ZMAX] = [0.3, 40], reach = 30 * D / 5.2, wheel = false, mode = () => {} }) {
+    // Orbiting turns about the target t, looking (fly mode) turns about
+    // the eye, and moving shifts both.
+    const homeView = () => ({ az: -60, el: 25, zoom: 1, t: [0, 0, 0], ...start });
+    let view = homeView();
+    const th = Math.tan((fov * Math.PI) / 180 / 2), U = D / 5.2;
+    const zoomed = (z) => Math.min(ZMAX, Math.max(ZMIN, z));
+    let raf = 0, lastT = 0, fly = false, spin = null, auto = false, tween = null, speed = 1, released = false;
+    let vel = [0, 0, 0];
+    const keys = new Set(), offs = [];
+    const on = (target, type, fn, o) => { target.addEventListener(type, fn, o); offs.push(() => target.removeEventListener(type, fn, o)); };
+    const locked = () => document.pointerLockElement === el;
+
+    function camera() {
+      const dist = D / view.zoom, d = dirOf(view.az, view.el);
+      const eye = [view.t[0] + dist * d[0], view.t[1] + dist * d[1], view.t[2] + dist * d[2]];
+      const f = [-d[0], -d[1], -d[2]], r = unit(cross(f, [0, 0, 1])), u = cross(r, f);
+      return { eye, dist, d, f, r, u };
+    }
+    const redraw = () => { if (!raf && !released && el.isConnected) raf = requestAnimationFrame(tick); };
+    // turn about the eye (fly) or about the target (orbit)
+    function look(daz, del) {
+      const { eye, dist } = camera();
+      view.az += daz; view.el = clampEl(view.el + del);
+      const d = dirOf(view.az, view.el);
+      view.t = [eye[0] - dist * d[0], eye[1] - dist * d[1], eye[2] - dist * d[2]];
+    }
+    function orbit(daz, del) { view.az += daz; view.el = clampEl(view.el + del); }
+    function pan(dx, dy) {
+      const c = camera(), s = (2 * c.dist * th) / size()[1];
+      view.t = view.t.map((x, i) => x - (dx * c.r[i] - dy * c.u[i]) * s);
+    }
+    function ray(x, y) {
+      const c = camera(), [W, H] = size(), px = (2 * x / W - 1) * th * (W / H), py = (1 - 2 * y / H) * th;
+      if (ortho) {
+        // (parallel rays: from the point of the eye's plane under the cursor)
+        const s = c.dist * th;
+        return { o: [0, 1, 2].map((i) => c.eye[i] + (px / th) * s * c.r[i] + (py / th) * s * c.u[i] - 20 * U * c.f[i]), dir: c.f };
+      }
+      return { o: c.eye, dir: unit([0, 1, 2].map((i) => c.f[i] + px * c.r[i] + py * c.u[i])) };
+    }
+    function set(to) {
+      view = { ...view, ...to };
+      view.t = [...view.t];
+      tween = null; vel = [0, 0, 0]; spin = null;
+    }
+    function glide(to, ms = 550) {
+      const from = { ...view, t: [...view.t] };
+      to = { ...from, ...to };
+      to.az = from.az + (((to.az - from.az) % 360 + 540) % 360 - 180);
+      set(calm() ? to : {});
+      if (!calm()) tween = { from, to, t0: performance.now(), ms };
+      redraw();
+    }
+    // orbit about p from where the eye is, moving in a little
+    function focus(p) {
+      const { eye } = camera(), d = sub(eye, p), L = Math.hypot(...d) || 1;
+      const el = (Math.asin(Math.max(-1, Math.min(1, d[2] / L))) * 180) / Math.PI;
+      const az = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
+      glide({ az, el: clampEl(el), zoom: zoomed(D / (L * 0.7)), t: p });
+    }
+    function home() { glide(homeView()); }
+
+    function tick(now) {
+      raf = 0;
+      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
+      lastT = now;
+      let busy = false;
+      if (tween) {
+        const x = Math.min(1, (now - tween.t0) / tween.ms), k = ease(x), a = tween.from, b = tween.to;
+        view.az = a.az + (b.az - a.az) * k; view.el = a.el + (b.el - a.el) * k;
+        view.zoom = Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * k);
+        view.t = [0, 1, 2].map((i) => a.t[i] + (b.t[i] - a.t[i]) * k);
+        if (x >= 1) tween = null; else busy = true;
+      }
+      // movement input: right, up, forward
+      const inp = [0, 0, 0];
+      const k = (c) => keys.has(c) ? 1 : 0;
+      inp[0] = k("KeyD") - k("KeyA");
+      inp[1] = k("KeyE") + k("Space") - k("KeyQ") - k("KeyC");
+      inp[2] = k("KeyW") - k("KeyS");
+      let lookX = k("ArrowLeft") - k("ArrowRight"), lookY = k("ArrowUp") - k("ArrowDown");
+      const gp = fly && navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
+      if (gp) {
+        const ax = (i) => (Math.abs(gp.axes[i] || 0) > 0.15 ? gp.axes[i] : 0), bt = (i) => gp.buttons[i]?.value || 0;
+        inp[0] += ax(0); inp[2] -= ax(1); inp[1] += bt(7) - bt(6);
+        lookX -= ax(2) * 1.5; lookY -= ax(3) * 1.5;
+        if (bt(0) > 0.5 || bt(10) > 0.5) inp.forEach((v, i) => (inp[i] = v * 3));
+        busy = true; // keep polling while flying with a gamepad
+      }
+      if (lookX || lookY) {
+        (fly ? look : orbit)(lookX * 100 * dt, lookY * 70 * dt);
+        busy = true;
+      }
+      const fast = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 4 : 1;
+      const c = camera(), v = speed * fast * (fly ? U : c.dist / 5.2 * 1.5);
+      const want = [0, 1, 2].map((i) => (inp[0] * c.r[i] + inp[2] * c.f[i]) * v + (i === 2 ? inp[1] * v : 0));
+      const s = 1 - Math.exp(-dt * 9);
+      vel = vel.map((x, i) => x + (want[i] - x) * s);
+      if (Math.hypot(...vel) > 1e-4 * U || inp.some((x) => x)) {
+        view.t = view.t.map((x, i) => Math.max(-reach, Math.min(reach, x + vel[i] * dt)));
+        busy = true;
+      } else vel = [0, 0, 0];
+      if (spin) {
+        orbit(spin[0] * dt, spin[1] * dt);
+        const damp = Math.exp(-dt * 2.5);
+        spin = [spin[0] * damp, spin[1] * damp];
+        if (Math.hypot(...spin) < 3) spin = null; else busy = true;
+      }
+      if (auto) { orbit(-14 * dt, 0); busy = true; }
+      draw();
+      if (busy) redraw(); else lastT = 0;
+    }
+
+    const cursor = () => { el.style.cursor = fly ? "crosshair" : "grab"; };
+    function setFly(on) {
+      fly = on;
+      cursor();
+      if (!fly && locked()) document.exitPointerLock();
+      spin = null; auto = false;
+      mode("fly");
+      redraw();
+    }
+    function setTurntable(on) { auto = on; mode("turntable"); redraw(); }
+
+    // ---- pointers: one rotates (or looks), two pan and pinch; right/shift pans
+    const ptrs = new Map();
+    let two = null, drag = null;
+    const pair = () => {
+      const [p, q] = [...ptrs.values()];
+      return { d: Math.hypot(p[0] - q[0], p[1] - q[1]), m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] };
+    };
+    on(el, "contextmenu", (e) => e.preventDefault());
+    on(el, "pointerdown", (e) => {
+      el.focus({ preventScroll: true });
+      tween = null; spin = null;
+      if (fly && e.pointerType === "mouse" && !locked() && el.requestPointerLock) {
+        try { const r = el.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not allowed here */ }
+      }
+      if (locked()) return;
+      el.setPointerCapture(e.pointerId);
+      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+      if (!fly) el.style.cursor = "grabbing";
+      drag = { pan: e.button === 2 || e.button === 1 || e.shiftKey, v: [0, 0], at: performance.now() };
+      if (ptrs.size === 2) two = pair();
+    });
+    on(el, "pointermove", (e) => {
+      if (locked()) {
+        look(-e.movementX * 0.14, -e.movementY * 0.14);
+        redraw();
+        return;
+      }
+      const last = ptrs.get(e.pointerId);
+      if (!last) return;
+      const now = [e.clientX, e.clientY], dx = now[0] - last[0], dy = now[1] - last[1];
+      ptrs.set(e.pointerId, now);
+      if (ptrs.size === 2 && two) {
+        const q = pair(), r = q.d / (two.d || 1);
+        pan(q.m[0] - two.m[0], q.m[1] - two.m[1]);
+        if (fly) { const c = camera(); view.t = view.t.map((x, i) => x + c.f[i] * Math.log(r) * 2 * speed * U); }
+        else view.zoom = zoomed(view.zoom * r);
+        two = q;
+      } else if (ptrs.size === 1 && drag) {
+        if (drag.pan && !fly) pan(dx, dy);
+        else if (fly) look(dx * 0.25, dy * 0.25);
+        else {
+          orbit(-dx * 0.5, dy * 0.5);
+          const t = performance.now(), ms = Math.max(1, t - drag.at);
+          drag.v = [0.7 * drag.v[0] + 0.3 * (-dx * 0.5 * 1000 / ms), 0.7 * drag.v[1] + 0.3 * (dy * 0.5 * 1000 / ms)];
+          drag.at = t;
+        }
+      }
+      redraw();
+    });
+    const up = (e) => {
+      if (!ptrs.has(e.pointerId)) return;
+      ptrs.delete(e.pointerId);
+      if (ptrs.size < 2) two = null;
+      if (!ptrs.size) {
+        if (drag && !drag.pan && !fly && performance.now() - drag.at < 60 && Math.hypot(...drag.v) > 40 && !calm()) { spin = drag.v; redraw(); }
+        drag = null;
+        cursor();
+      }
+    };
+    on(el, "pointerup", up);
+    on(el, "pointercancel", up);
+    on(el, "wheel", (e) => {
+      if (document.activeElement !== el && !e.ctrlKey && !(typeof wheel === "function" ? wheel() : wheel)) return; // let the page scroll
+      e.preventDefault();
+      if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); mode("speed"); return; }
+      // zoom about the point under the cursor (on the plane through the
+      // target; a parallel ray starts 20 further back, ray() above)
+      const b = el.getBoundingClientRect(), { o, dir } = ray(e.clientX - b.left, e.clientY - b.top), c = camera();
+      const q = o.map((x, i) => x + dir[i] * ((c.dist + (ortho ? 20 * U : 0)) / Math.max(1e-6, dot(dir, c.f))));
+      const z = zoomed(view.zoom * Math.exp(-e.deltaY * 0.0015)), s = view.zoom / z;
+      view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
+      view.zoom = z;
+      tween = null;
+      redraw();
+    }, { passive: false });
+    on(el, "dblclick", (e) => {
+      if (fly) return;
+      const b = el.getBoundingClientRect(), p = pick(e.clientX - b.left, e.clientY - b.top);
+      if (p) focus(p); else home();
+    });
+    on(el, "keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const c = e.code;
+      if (c === "KeyF") setFly(!fly);
+      else if (c === "KeyT") setTurntable(!auto);
+      else if (c === "Digit0" || c === "Numpad0" || c === "Home") home();
+      else if (e.key === "+" || e.key === "=") view.zoom = Math.min(ZMAX, view.zoom * 1.15);
+      else if (e.key === "-") view.zoom = Math.max(ZMIN, view.zoom / 1.15);
+      else if (c === "Escape" && fly && !locked()) setFly(false);
+      else if (/^(Key[WASDEQC]|Space|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(c)) { keys.add(c); tween = null; }
+      else return;
+      e.preventDefault();
+      redraw();
+    });
+    on(el, "keyup", (e) => { keys.delete(e.code); });
+    on(el, "blur", () => keys.clear());
+    on(document, "pointerlockchange", () => mode("lock"));
+    on(window, "gamepadconnected", () => { if (fly) redraw(); });
+
+    const before = [el.style.cursor, el.style.touchAction, el.getAttribute("tabindex")];
+    cursor();
+    el.style.touchAction = "none";
+    if (before[2] === null) el.tabIndex = 0;
+    function release() {
+      if (released) return;
+      released = true;
+      for (const off of offs) off();
+      cancelAnimationFrame(raf);
+      if (locked()) document.exitPointerLock();
+      for (const id of ptrs.keys()) if (el.hasPointerCapture(id)) el.releasePointerCapture(id);
+      [el.style.cursor, el.style.touchAction] = before;
+      if (before[2] === null) el.removeAttribute("tabindex");
+    }
+    const copy = (v) => ({ ...v, t: [...v.t] });
+    return { get view() { return copy(view); }, get start() { return copy(homeView()); }, set, glide, focus, home, camera, ray, redraw, release,
+      get fly() { return fly; }, setFly, get turntable() { return auto; }, setTurntable, get speed() { return speed; }, get locked() { return locked(); } };
+  }
+
+  window.SagebrushMove3d = { attach };
+})();
+// ---- the end of web/move3d.js
+
 (function () {
   "use strict";
   if (typeof window === "undefined" || window.SagebrushViewer3d) return;
+  const { attach } = window.SagebrushMove3d;
 
   // The main program: lit triangles (smooth, or flat from screen-space
   // derivatives), unlit lines, and points (discs, or shaded as spheres).
@@ -43,6 +708,7 @@
   const FS = "varying vec3 vn;varying vec3 vc;varying vec3 vp;uniform float lit;uniform float alpha;uniform float pt;uniform float flatN;uniform float light;" +
     "void main(){vec3 col=vc;" +
     "if(pt>0.5){vec2 d=gl_PointCoord-0.5;float r2=dot(d,d);if(r2>0.25)discard;" +
+    "if(pt>2.5){float k=length(d-vec2(-0.17,-0.2))*2.0;col=mix(mix(vec3(1.0),vc,smoothstep(0.08,0.55,k)),vc*0.45,smoothstep(0.6,1.45,k));}else " +
     "if(pt>1.5){float z=sqrt(max(0.25-r2,0.0))*2.0;col=vc*(0.35+0.65*z)+vec3(0.25*pow(z,24.0));}}" +
     "if(lit>0.5){vec3 N=normalize(vn);\n#if FLATOK\nif(flatN>0.5)N=normalize(cross(dFdx(vp),dFdy(vp)));\n#endif\n" +
     "vec3 V=normalize(-vp);if(dot(N,V)<0.0)N=-N;" +
@@ -157,7 +823,13 @@
       }
       return out;
     };
-    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [];
+    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [], solids = [];
+    // the light of points and lines (web/glow3d.js): segments and their colours, and the points themselves, which answer a pointer
+    const glow = { a: [], b: [], ca: [], cb: [], size: [], points: [] };
+    const shine = (a, b, ca, cb, strength, size) => { glow.a.push(...a); glow.b.push(...b); glow.ca.push(...ca, strength); glow.cb.push(...cb, strength); glow.size.push(size); };
+    const shineLine = (pos, colour, strength) => { for (const q of window.SagebrushGlow3d.joined(pos, 0.025)) shine(q.slice(0, 3), q.slice(3, 6), colour(q[6]), colour(q[7]), strength, 7); };
+    // (a line that glows is brighter than its light)
+    const core = (c) => c.map((v) => v + (1 - v) * 0.45);
     for (const o of scene.objects) {
       if (o.type === "mesh") {
         const nv = o.pos.length / 3, P = [], N = new Array(nv).fill(0).map(() => [0, 0, 0]);
@@ -179,16 +851,21 @@
         tris.push({ pos, nor, col, alpha: o.opacity ?? 1, lit: o.lit === false ? 0 : 1, offset: !!o.offset });
       } else if (o.type === "lines") {
         const c = hex(o.color);
-        if ((o.width ?? 1) >= 1.4) tris.push(tubes(o.pos, D, () => c, 0.0035 * o.width, o.opacity ?? 1));
+        const c1 = o.glow ? core(c) : c;
+        if (o.glow) { const q = []; for (let i = 0; i < o.pos.length; i += 3) q.push(...D(o.pos, i)); shineLine(q, () => c, o.glow); }
+        if ((o.width ?? 1) >= 1.4) { const t = tubes(o.pos, D, () => c1, 0.0035 * o.width, o.opacity ?? 1); if (o.glow) t.lit = 0; tris.push(t); }
         else {
           const pos = [], col = [];
-          for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
+          for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c1); }
           lines.push({ pos, col, alpha: o.opacity ?? 1 });
         }
       } else if (o.type === "points") {
         const pos = [], col = [], c = hex(o.color);
         for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
-        points.push({ pos, col, size: Math.max(2, Math.sqrt(o.size || 6) * 2.4), alpha: o.opacity ?? 1 });
+        const size = Math.max(2, Math.sqrt(o.size || 6) * 2.4);
+        if (o.glow) for (let i = 0; i < pos.length; i += 3) { const q = pos.slice(i, i + 3); shine(q, q, c, c, o.glow, size / 2 + 1); glow.points.push({ at: q, color: o.color, size }); }
+        // (one that glows is a pearl)
+        points.push({ pos, col, size, alpha: o.opacity ?? 1, ...(o.glow ? { shader: "pearl" } : {}) });
       } else if (o.type === "text") texts.push({ at: D(o.pos, 0), text: o.text, color: o.color });
       // ---- version 2 (k3d): binary arrays
       else if (o.type === "mesh2") {
@@ -257,9 +934,19 @@
       } else if (o.type === "text2") {
         if (o.mode === "2d") texts2d.push(o);
         else texts.push({ at: D(o.position, 0), text: o.text, color: o.color, size: 12 * (o.size || 1) });
+      } else if (o.type === "solid" || o.type === "sheet") {
+        const lo = [0, 0, 0], hi = [0, 0, 0], pos = [];
+        if (o.type === "solid") {
+          // (the box it is looked for in: its faces are what the graphics card is given)
+          const b = o.bounds;
+          lo.splice(0, 3, ...D([b[0], b[2], b[4]], 0)); hi.splice(0, 3, ...D([b[1], b[3], b[5]], 0));
+          const c = (i) => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
+          for (const q of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) for (const i of [0, 1, 2, 0, 2, 3]) pos.push(...c(q[i]));
+        } else for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) pos.push(...D([0, 1, 2].map((i) => o.at[i] + a * o.u[i] + b * o.v[i]), 0));
+        solids.push({ o, pos, lo, hi, mid, sc, color: hex(o.color), inside: hex(o.inside ?? o.color), net: hex(o.net ?? o.color) });
       }
     }
-    return { tris, lines, points, texts, meshes, volumes, texts2d };
+    return { tris, lines, points, texts, meshes, volumes, texts2d, solids, glow };
   }
 
   // The isosurface field == level of a field on a grid (z, y, x) over
@@ -508,6 +1195,9 @@
     colorMap: 1024, // color map stops (t, r, g, b)
     opacityFunction: 1024, // opacity function points (t, a)
     samples: 4096, // a volume's samples per ray (the shader's loop)
+    glows: 1e5, // points and pieces of lines with a light around them
+    values: 32, // named values for formulas
+    solidWork: 4e4, // steps along a ray times a formula's length, all solids
   };
   const decoded = new WeakMap(); // object -> its base64 arrays, decoded by the check
   const budgets = new WeakMap(); // scene -> what is left for its isosurfaces
@@ -597,7 +1287,7 @@
       positions([b[0], b[2], b[4], b[1], b[3], b[5]], what + " bounds");
       for (let i = 0; i < 6; i += 2) if (open ? !(b[i + 1] > b[i]) : !(b[i + 1] >= b[i])) no("has malformed " + what + " bounds");
     };
-    for (const k of ["frame", "axes", "fill", "fit"]) bool(scene[k], k);
+    for (const k of ["frame", "axes", "fill", "fit", "alive"]) bool(scene[k], k);
     optRich(scene.title, LIMITS.text, "title");
     optRich(scene.subtitle, LIMITS.text, "subtitle");
     oneOf(scene.title_weight, ["bold", "normal"], "title_weight");
@@ -636,7 +1326,19 @@
     }
     if (!Array.isArray(scene.objects) || scene.objects.length > LIMITS.objects) no("has malformed or too many objects");
 
-    let bytes = 0, verts = 0, plain = 0, idxs = 0, texts = 0, vols = 0;
+    let bytes = 0, verts = 0, plain = 0, idxs = 0, texts = 0, vols = 0, work = 0, glows = 0;
+    // the values that formulas name ("$t")
+    if (given(scene.values)) {
+      if (!isObj(scene.values)) no("has malformed values");
+      const all = Object.entries(scene.values);
+      if (all.length > LIMITS.values) no("has more than " + LIMITS.values + " values");
+      for (const [k, v] of all) if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(k) || !num(v)) no("has a malformed value");
+    }
+    const names = new Set(Object.keys(scene.values ?? {}));
+    const light = (o, n) => {
+      within(o.glow, 0, 2, "glow");
+      if (o.glow && (glows += n) > LIMITS.glows) no("has more than " + LIMITS.glows + " glowing points and pieces of lines");
+    };
     const spend = (n, inPlainArrays) => {
       verts += n;
       if (inPlainArrays) plain += n;
@@ -700,6 +1402,7 @@
         color(o.color, "line");
         within(o.width, 0, 1000, "line width");
         const segs = o.pos.length / 6;
+        light(o, segs);
         // (as build: 1.4 and wider are tubes, 36 vertices a segment)
         spend((o.width ?? 1) >= 1.4 ? 36 * segs : 2 * segs, true);
       } else if (o.type === "points") {
@@ -707,6 +1410,7 @@
         spend(positions(o.pos, "points"), true);
         color(o.color, "points");
         within(o.size, 0, 1e4, "point size");
+        light(o, o.pos.length / 3);
       } else if (o.type === "text") {
         nums(o.pos, "text", 3);
         positions(o.pos, "text");
@@ -799,13 +1503,34 @@
         optColor(o.color, "text");
         within(o.size, 0, 100, "text size");
         if (++texts > LIMITS.texts) no("has more than " + LIMITS.texts + " texts");
+      } else if (o.type === "solid" || o.type === "sheet") {
+        const S = window.SagebrushSolid3d, why = S ? S.check(o.f, names) : "has an object of an unknown type";
+        if (why) no(why);
+        if ((work += o.f.length * (o.type === "solid" ? o.steps ?? 160 : 1)) > LIMITS.solidWork) no("has solids that take too much work to draw");
+        color(o.color, o.type);
+        oneOf(o.material, Object.keys(S.MATERIALS), "material");
+        if (o.type === "solid") {
+          bounds(o.bounds, "solid", true);
+          if (given(o.steps) && !(Number.isInteger(o.steps) && o.steps >= 16 && o.steps <= S.LIMITS.steps)) no("has a malformed steps");
+        } else {
+          for (const k of ["at", "u", "v"]) nums(o[k], "sheet", 3);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) positions([0, 1, 2].map((i) => o.at[i] + a * o.u[i] + b * o.v[i]), "sheet");
+          if (Math.hypot(...o.u) < 1e-12 || Math.hypot(...o.v) < 1e-12) no("has a malformed sheet");
+          if (given(o.levels) && nums(o.levels, "levels").length > S.LIMITS.levels) no("has too many levels");
+          within(o.width, 0, 20, "line width");
+          within(o.grid, 0, 1, "grid");
+          optColor(o.inside, "sheet"); optColor(o.net, "sheet");
+        }
+        spend(36, true);
       } else no("has an object of an unknown type");
     }
     // isosurfaces: what is left of the budgets, spent as they are built
     budgets.set(scene, { verts: LIMITS.vertices - verts, plain: LIMITS.plainVertices - plain, idx: LIMITS.indices - idxs });
   }
 
-  function mount(container, scene) {
+  // `last`: what canvas.sagebrush of the view it takes the place of was (an @interact's output drawn again): the new one
+  // begins as that one was turned, zoomed and moved, and goes on spinning if it was.
+  function mount(container, scene, last = null) {
     if (!container || !scene) return false;
     const fallback = container.querySelector("svg");
     // (no WebGL, or a scene refused: the static picture stays, saying why, not silently)
@@ -828,7 +1553,10 @@
       return refused(e instanceof Refused ? e.message : "is malformed");
     }
     const canvas = document.createElement("canvas");
-    const opts = { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true };
+    // (soft edges and glass on an empty ground are right only with premultiplied colours, blend() below)
+    const glows = geo.glow.size.length > 0;
+    const soft = geo.solids.length > 0 || glows;
+    const opts = { antialias: true, alpha: true, premultipliedAlpha: soft, stencil: soft, preserveDrawingBuffer: true };
     // (made ready for a headset from the start once entering VR has cost a view its context: a browser may move it
     //  to another GPU then, web/xr-input.js startSession)
     if (window.SagebrushViewer3d && window.SagebrushViewer3d.xrCompatible) opts.xrCompatible = true;
@@ -852,7 +1580,7 @@
     for (const q of geo.points) {
       draws.push({ mode: gl.POINTS, n: q.pos.length / 3, p: buf(q.pos), nn: null, c: buf(q.col), lit: 0, alpha: q.alpha ?? 1,
         size: q.size, world: q.worldSize, sizes: q.sizes ? buf(q.sizes) : null,
-        pt: q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
+        pt: q.shader === "pearl" ? 3 : q.shader && q.shader !== "flat" && q.shader !== "dot" ? 2 : 1 });
     }
     for (const m of geo.meshes) {
       let idx = m.idx;
@@ -900,6 +1628,11 @@
         vols.push({ vp, tex, lut, box: buf(box), bmin: v.bmin, bmax: v.bmax, samples: v.o.samples || 512, alphaCoef: v.o.alpha_coef ?? 50 });
       }
     }
+    // solids and sheets given by a formula (web/solid3d.js; WebGL2)
+    const solids = [];
+    if (gl2) for (const s of geo.solids) { const d = window.SagebrushSolid3d.make(gl, compile, s.o, s); if (d) solids.push(d); }
+    const groundRGB = sceneColor(scene.background) ? hex(sceneColor(scene.background)) : null;
+    const glow = gl2 && glows ? window.SagebrushGlow3d.make(gl, compile, geo.glow) : null;
     // the frame: the box's 12 edges
     const hx = scene.hi.map((h, i) => (h - scene.lo[i]) * scene.scale[i] / 2);
     const C = (i, j, k) => [(2 * i - 1) * hx[0], (2 * j - 1) * hx[1], (2 * k - 1) * hx[2]];
@@ -962,7 +1695,7 @@
       stillTimer = setTimeout(() => {
         stillTimer = 0;
         if (!canvas.isConnected) return;
-        canvas.toBlob((b) => {
+        (breath?.shown() ? breath.picture() : canvas).toBlob((b) => {
           if (!b) return;
           if (stillUrl) URL.revokeObjectURL(stillUrl);
           still.src = stillUrl = URL.createObjectURL(b);
@@ -1015,8 +1748,12 @@
     // button to show the 3D view anew, not silently.
     // (its headset session while in VR, web/viewer3d-xr.js: ended with the view; starting while one is being asked for)
     let xr = null, starting = false;
+    // (its listeners on the page, taken off with it)
+    const offs = [];
+    const on = (target, type, fn) => { target.addEventListener?.(type, fn); offs.push(() => target.removeEventListener?.(type, fn)); };
+    const release = () => { if (xr) xr.end(); move.release(); for (const off of offs) off(); };
     const restore = () => {
-      if (xr) xr.end();
+      release();
       wrap.remove();
       live.delete(entry);
       if (!container.isConnected) return;
@@ -1027,7 +1764,7 @@
       again.textContent = "Show it in 3D again";
       again.title = "The browser released this 3D view's graphics context (it limits how many a page keeps).";
       again.style.cssText = "display:block;margin:6px 0;font:inherit;font-size:13px;padding:4px 10px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer";
-      again.onclick = () => { again.remove(); mount(container, scene); };
+      again.onclick = () => { again.remove(); mount(container, scene, canvas.sagebrush); };
       container.appendChild(again);
     };
     canvas.addEventListener("webglcontextlost", restore);
@@ -1035,7 +1772,7 @@
     // replaced): its context and GPU memory are not kept until garbage
     // collection, which the observers above would delay forever
     // (on the page while its wrap is: the wrap holds the canvas, which a headset emulator moves out while a session runs)
-    const entry = { canvas, node: wrap, release: () => { if (xr) xr.end(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
+    const entry = { canvas, node: wrap, release: () => { release(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
     live.add(entry);
     sweepSoon();
 
@@ -1051,33 +1788,28 @@
     };
 
     // The camera looks at the target t from the direction (az, el) at the
-    // distance 5.2 / zoom; z is up.  Orbiting turns about t, looking (fly
-    // mode) turns about the eye, and moving shifts both.
-    const view0 = { az: scene.azimuth ?? -60, el: scene.elevation ?? 25, zoom: scene.zoom ?? 1, t: [0, 0, 0] };
-    let view = { ...view0 }, W = 0, H = 0;
+    // distance 5.2 / zoom; z is up (web/move3d.js moves it).
+    const view0 = { az: scene.azimuth ?? -60, el: scene.elevation ?? 25, zoom: 1, t: [0, 0, 0] };
+    let W = 0, H = 0;
     const ink = () => {
       if (inkColor) return hex(inkColor);
       const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(getComputedStyle(container).color || "");
       return m ? [m[1] / 255, m[2] / 255, m[3] / 255] : [0, 0, 0];
     };
-    const fov = ((scene.camera_fov ?? 30) * Math.PI) / 180;
-    const dirOf = (az, el) => {
-      const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
-      return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
-    };
-    function camera(v = view) {
-      const dist = 5.2 / v.zoom, d = dirOf(v.az, v.el);
-      const eye = [v.t[0] + dist * d[0], v.t[1] + dist * d[1], v.t[2] + dist * d[2]];
-      const f = [-d[0], -d[1], -d[2]], r = unit(cross(f, [0, 0, 1])), u = cross(r, f);
-      return { eye, dist, d, f, r, u, M: lookAt(eye, v.t, [0, 0, 1]) };
+    const fov = scene.camera_fov ?? 30, zooms = [0.3, 40], th = Math.tan((fov * Math.PI) / 180 / 2);
+    const move = attach(canvas, { draw: () => { draw(); updateHud(); }, size: () => [W, H], fov, ortho: scene.projection === "orthographic",
+      pick, home: view0, zooms, wheel: () => scene.fill || document.fullscreenElement === wrap, mode: modeChanged });
+    const { redraw, home, setFly, focus } = move;
+    function camera() {
+      const c = move.camera();
+      return { ...c, M: lookAt(c.eye, move.view.t, [0, 0, 1]) };
     }
     // orthographic (MATLAB's default): the half height the perspective view
     // would show at the target, so zooming (the distance) still scales it
     const ortho = scene.projection === "orthographic";
-    const halfH = (v = view) => (5.2 / v.zoom) * Math.tan(fov / 2);
     const projection = () => {
-      if (!ortho) return perspective(fov, W / H, 0.01, 100);
-      const t = halfH(), r = t * W / H, n = -50, f = 50;
+      if (!ortho) return perspective((fov * Math.PI) / 180, W / H, 0.01, 100);
+      const t = move.camera().dist * th, r = t * W / H, n = -50, f = 50;
       return [1 / r, 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1];
     };
 
@@ -1093,9 +1825,21 @@
           e = Math.max(e, Math.abs(q[0] / q[3]), Math.abs(q[1] / q[3]));
         }
         if (!(e > 0)) return;
-        view.zoom = Math.min(ZMAX, Math.max(ZMIN, view.zoom * 0.84 / e));
+        move.set({ zoom: Math.min(12, Math.max(zooms[0], move.view.zoom * 0.84 / e)) });
       }
-      view0.zoom = view.zoom;
+      view0.zoom = move.view.zoom * (scene.zoom ?? 1);
+      move.set({ zoom: Math.min(zooms[1], Math.max(zooms[0], view0.zoom)) });
+    }
+
+    // the view `last` was left in, its zoom as many times the scene's own as it was there. Where the person hadn't
+    // turned it, or the new scene asks for another direction, the scene's own stays.
+    function take({ start, view: v, spinning }) {
+      last = null;
+      if (start.az !== view0.az || start.el !== view0.el) return;
+      if (["az", "el", "zoom"].some((k) => v[k] !== start[k]) || v.t.some((x) => x)) {
+        move.set({ ...v, zoom: Math.min(zooms[1], Math.max(zooms[0], (v.zoom * view0.zoom) / start.zoom)) });
+      }
+      if (spinning) move.setTurntable(true);
     }
 
     function draw() {
@@ -1115,14 +1859,71 @@
         canvas.style.height = h + "px";
       }
       if (!fitted && scene.fit !== false) fit();
+      if (last) take(last);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(0, 0, 0, 0);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      breath?.moved();
+      ground();
       const { eye, M, d } = camera(), P = projection();
       drawWith({ M, P, eye, height: canvas.height, dir: d });
       placeLabels(M, P);
       snapshot();
+    }
+
+    // (a glowing scene's ground in the canvas too: light is joined with what is behind it)
+    function ground() {
+      const c = glow ? groundRGB : null;
+      if (c) gl.clearColor(c[0], c[1], c[2], 1); else gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    }
+    // The light breathes, a few per cent in a few seconds, while the picture rests, and nothing is drawn for it: a layer
+    // over the canvas takes the picture as it is, the canvas the same with a little less light, and the browser fades the
+    // layer out and in. As soon as the view moves, all is one canvas again. Not with reduced motion, nor in a scene that
+    // says alive: false.
+    const breath = glow && scene.alive !== false ? breathing() : null;
+    function breathing() {
+      const over = document.createElement("canvas"), c2 = over.getContext("2d");
+      const still_ = typeof matchMedia !== "undefined" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+      over.className = "sb3d-light";
+      over.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;display:none";
+      canvas.after(over);
+      const pulse = over.animate?.([{ opacity: 1 }, { opacity: 0 }, { opacity: 1 }], { duration: 4600, iterations: Infinity, easing: "ease-in-out" });
+      pulse?.pause();
+      // the point near the pointer answers with more light
+      const near = document.createElement("div");
+      near.style.cssText = "position:absolute;width:0;height:0;pointer-events:none;mix-blend-mode:lighten;opacity:0;transition:opacity .25s";
+      over.after(near);
+      let timer = 0, shown = false;
+      const rest = () => {
+        timer = 0;
+        if (!canvas.isConnected || still_?.matches || xr || gl.isContextLost()) return;
+        const { eye, M, d } = camera(), P = projection(), v = { M, P, eye, height: canvas.height, dir: d };
+        if (over.width !== canvas.width || over.height !== canvas.height) { over.width = canvas.width; over.height = canvas.height; }
+        over.style.width = canvas.style.width; over.style.height = canvas.style.height;
+        c2.clearRect(0, 0, over.width, over.height);
+        c2.drawImage(canvas, 0, 0);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        ground(); drawWith(v, 0.84);
+        over.style.display = ""; shown = true;
+        if (pulse) { pulse.currentTime = 0; pulse.play(); }
+      };
+      const answer = (x, y) => {
+        const { M } = camera(), P = projection();
+        let best = 26, hit = null;
+        for (const p of geo.glow.points) { const [u, v, z] = screen(M, P, p.at), r = Math.hypot(u - x, v - y); if (z < 1 && r < best) { best = r; hit = [u, v, p]; } }
+        if (!hit) { near.style.opacity = "0"; return; }
+        const R = 24 + 2 * hit[2].size;
+        near.style.cssText += `;left:${hit[0] - R}px;top:${hit[1] - R}px;width:${2 * R}px;height:${2 * R}px;opacity:1`;
+        near.style.background = `radial-gradient(closest-side,${hit[2].color}cc,${hit[2].color}44 40%,transparent)`;
+      };
+      if (geo.glow.points.length <= 2000) canvas.addEventListener("pointermove", (e) => { if (!e.buttons && !still_?.matches) { const b = canvas.getBoundingClientRect(); answer(e.clientX - b.left, e.clientY - b.top); } });
+      canvas.addEventListener("pointerleave", () => { near.style.opacity = "0"; });
+      return {
+        moved() { if (shown) { shown = false; over.style.display = "none"; pulse?.pause(); } near.style.opacity = "0"; clearTimeout(timer); timer = setTimeout(rest, 400); },
+        shown: () => shown,
+        picture: () => over,
+      };
     }
 
     // The scene's draws for one view: M (display coordinates to the view's), P (its projection), eye (the eye, in
@@ -1131,7 +1932,11 @@
     // pixel for fixed-size points) and ink (the frame's colour, [r, g, b], instead of the page's), into whatever
     // framebuffer and viewport are bound. The page's view (draw, above) and a headset's two eyes (web/viewer3d-xr.js)
     // both come here.
-    function drawWith({ M, P, eye, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null }) {
+    const blend = () => {
+      if (soft) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    };
+    function drawWith({ M, P, eye, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null, width = canvas.width }, light = 1) {
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(prog.p);
       gl.uniformMatrix4fv(prog.M, false, new Float32Array(M));
@@ -1176,6 +1981,15 @@
       gl.disable(gl.BLEND);
       gl.depthMask(true);
       for (const d of draws) if (d.alpha >= 1) run(d);
+      const each = { M, P, eye, ahead: [-dir[0], -dir[1], -dir[2]], ortho, px: 2 / (height * P[5]), valueOf: (n) => scene.values?.[n] ?? 0 };
+      if (solids.length) {
+        // (a film last, marked in the stencil: what is behind it still shows through it, faintly)
+        for (const s of solids) if (!s.clear && !s.film) s.draw(each);
+        gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.STENCIL_TEST); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); gl.stencilFunc(gl.ALWAYS, 1, 1);
+        for (const s of solids) if (!s.clear && s.film) s.draw(each);
+        gl.disable(gl.STENCIL_TEST);
+        gl.useProgram(prog.p);
+      }
       if (mbox) {
         const { pos, col } = boxLines(dir, pickEdges(M, P).best.map((e) => e.edge));
         gl.bindBuffer(gl.ARRAY_BUFFER, boxBuf);
@@ -1189,7 +2003,7 @@
         gl.bindBuffer(gl.ARRAY_BUFFER, frameCol);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(col), gl.DYNAMIC_DRAW);
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        blend();
         run({ mode: gl.LINES, n: framePos.length / 3, p: frameBuf, nn: null, c: frameCol, lit: 0, alpha: 0.45 });
       }
       if (scene.axes) {
@@ -1205,9 +2019,22 @@
         run({ mode: gl.LINES, n: ax.length / 3, p: axBuf, nn: null, c: axCol, lit: 0, alpha: 1 });
       }
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      blend();
       gl.depthMask(false);
       for (const d of draws) if (d.alpha < 1) run(d);
+      if (solids.length) {
+        // (sheets before glass, which tints what is inside it)
+        for (const s of solids) if (s.sheet) s.draw(each);
+        for (const s of solids) if (s.clear && !s.sheet) s.draw(each);
+        gl.enable(gl.STENCIL_TEST); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); gl.stencilFunc(gl.EQUAL, 1, 1); gl.depthFunc(gl.GREATER);
+        for (const s of solids) if (s.sheet) s.draw(each, 0.35);
+        // (a glowing point shines through film and, below, through glass)
+        gl.useProgram(prog.p); blend();
+        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.6 });
+        gl.depthFunc(gl.LESS); gl.disable(gl.STENCIL_TEST);
+        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.8 });
+      }
+      if (glow) { glow({ M, P, width, height, dpr, ground: groundRGB, full: light }); gl.useProgram(prog.p); gl.enable(gl.BLEND); gl.depthMask(false); }
       // volumes last, over the rest (premultiplied colors)
       for (const v of vols) {
         gl.useProgram(v.vp.p);
@@ -1300,39 +2127,10 @@
       for (let i = n; i < labels.length; i++) labels[i].style.display = "none";
     }
 
-    // ---- navigation: orbit (default) and fly, with smooth motion.
-    // Orbit: drag rotates about the target (with inertia), right- or
-    // shift-drag pans, the wheel zooms toward the cursor, a double-click
-    // glides to orbit the point under it.  Fly (F): mouse look (pointer
-    // lock), W A S D / arrows, Space or E up, Q or C down, Shift faster,
-    // wheel sets the speed; a gamepad flies too.  Keys work in both modes.
-    let raf = 0, lastT = 0, fly = false, spin = null, auto = false, tween = null, speed = 1;
-    let vel = [0, 0, 0];
-    const keys = new Set();
-    const clampEl = (e) => Math.max(-89, Math.min(89, e));
-    const redraw = () => { if (!raf && canvas.isConnected) raf = requestAnimationFrame(tick); };
-    // turn about the eye (fly) or about the target (orbit)
-    function look(daz, del) {
-      const { eye, dist } = camera();
-      view.az += daz; view.el = clampEl(view.el + del);
-      const d = dirOf(view.az, view.el);
-      view.t = [eye[0] - dist * d[0], eye[1] - dist * d[1], eye[2] - dist * d[2]];
-    }
-    function orbit(daz, del) { view.az += daz; view.el = clampEl(view.el + del); }
-    // the ray through the CSS pixel (x, y)
-    function ray(x, y) {
-      const c = camera(), th = Math.tan(fov / 2), px = (2 * x / W - 1) * th * (W / H), py = (1 - 2 * y / H) * th;
-      if (ortho) {
-        // (parallel rays: from the point of the eye's plane under the cursor)
-        const s = halfH(), o = [0, 1, 2].map((i) => c.eye[i] + (px / th) * s * c.r[i] + (py / th) * s * c.u[i] - 20 * c.f[i]);
-        return { o, dir: c.f, c };
-      }
-      return { o: c.eye, dir: unit([0, 1, 2].map((i) => c.f[i] + px * c.r[i] + py * c.u[i])), c };
-    }
     // the nearest surface point on a ray (Moller-Trumbore), else the
     // middle of its run through a volume, else null
     function pick(x, y) {
-      const { o, dir } = ray(x, y);
+      const { o, dir } = move.ray(x, y);
       let best = Infinity;
       const tri = (P, a, b, c) => {
         const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2];
@@ -1363,76 +2161,6 @@
       }
       return best === Infinity ? null : [o[0] + best * dir[0], o[1] + best * dir[1], o[2] + best * dir[2]];
     }
-    // glide to a view
-    const ease = (x) => x * x * (3 - 2 * x);
-    function glide(to, ms = 550) {
-      const from = { ...view, t: [...view.t] };
-      let daz = ((to.az - from.az) % 360 + 540) % 360 - 180;
-      tween = { from, to: { ...to, az: from.az + daz }, t0: performance.now(), ms };
-      vel = [0, 0, 0]; spin = null;
-      redraw();
-    }
-    // orbit about p from where the eye is, moving in a little
-    function focus(p) {
-      const { eye } = camera(), d = sub(eye, p), L = Math.hypot(...d) || 1;
-      const el = (Math.asin(Math.max(-1, Math.min(1, d[2] / L))) * 180) / Math.PI;
-      const az = (Math.atan2(d[1], d[0]) * 180) / Math.PI;
-      glide({ az, el: clampEl(el), zoom: Math.min(ZMAX, Math.max(ZMIN, 5.2 / (L * 0.7))), t: p });
-    }
-    function home() { glide(view0); }
-
-    function tick(now) {
-      raf = 0;
-      const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 0;
-      lastT = now;
-      let busy = false;
-      if (tween) {
-        const x = Math.min(1, (now - tween.t0) / tween.ms), k = ease(x), a = tween.from, b = tween.to;
-        view.az = a.az + (b.az - a.az) * k; view.el = a.el + (b.el - a.el) * k;
-        view.zoom = Math.exp(Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * k);
-        view.t = [0, 1, 2].map((i) => a.t[i] + (b.t[i] - a.t[i]) * k);
-        if (x >= 1) tween = null; else busy = true;
-      }
-      // movement input: right, up, forward
-      const inp = [0, 0, 0];
-      const k = (c) => keys.has(c) ? 1 : 0;
-      inp[0] = k("KeyD") - k("KeyA");
-      inp[1] = k("KeyE") + k("Space") - k("KeyQ") - k("KeyC");
-      inp[2] = k("KeyW") - k("KeyS");
-      let lookX = k("ArrowLeft") - k("ArrowRight"), lookY = k("ArrowUp") - k("ArrowDown");
-      const gp = fly && navigator.getGamepads ? [...navigator.getGamepads()].find((g) => g && g.connected) : null;
-      if (gp) {
-        const ax = (i) => (Math.abs(gp.axes[i] || 0) > 0.15 ? gp.axes[i] : 0), bt = (i) => gp.buttons[i]?.value || 0;
-        inp[0] += ax(0); inp[2] -= ax(1); inp[1] += bt(7) - bt(6);
-        lookX -= ax(2) * 1.5; lookY -= ax(3) * 1.5;
-        if (bt(0) > 0.5 || bt(10) > 0.5) inp.forEach((v, i) => (inp[i] = v * 3));
-        busy = true; // keep polling while flying with a gamepad
-      }
-      if (lookX || lookY) {
-        (fly ? look : orbit)(lookX * 100 * dt, lookY * 70 * dt);
-        busy = true;
-      }
-      const fast = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 4 : 1;
-      const c = camera(), v = speed * fast * (fly ? 1 : c.dist / 5.2 * 1.5);
-      const want = [0, 1, 2].map((i) => (inp[0] * c.r[i] + inp[2] * c.f[i]) * v + (i === 2 ? inp[1] * v : 0));
-      const s = 1 - Math.exp(-dt * 9);
-      vel = vel.map((x, i) => x + (want[i] - x) * s);
-      if (Math.hypot(...vel) > 1e-4 || inp.some((x) => x)) {
-        view.t = view.t.map((x, i) => Math.max(-30, Math.min(30, x + vel[i] * dt)));
-        busy = true;
-      } else vel = [0, 0, 0];
-      if (spin) {
-        orbit(spin[0] * dt, spin[1] * dt);
-        const damp = Math.exp(-dt * 2.5);
-        spin = [spin[0] * damp, spin[1] * damp];
-        if (Math.hypot(...spin) < 3) spin = null; else busy = true;
-      }
-      if (auto) { orbit(-14 * dt, 0); busy = true; }
-      draw();
-      updateHud();
-      if (busy) redraw(); else lastT = 0;
-    }
-
     // ---- controls overlay: a small toolbar (shown on hover), the fly HUD and help
     const btnCss = "pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:4px;" +
       "border:1px solid rgba(128,128,128,.5);background:rgba(255,255,255,.82);color:#222;cursor:pointer";
@@ -1449,8 +2177,8 @@
       return b;
     };
     mk("Home", "Back to the starting view (0)", home);
-    const flyB = mk("Fly", "Fly through the scene like a game (F)", () => setFly(!fly));
-    const spinB = mk("Spin", "Turntable rotation (T)", () => { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; redraw(); });
+    const flyB = mk("Fly", "Fly through the scene like a game (F)", () => setFly(!move.fly));
+    const spinB = mk("Spin", "Turntable rotation (T)", () => move.setTurntable(!move.turntable));
     if (wrap.requestFullscreen) mk("Full screen", "Full screen (Esc leaves)", () => {
       if (document.fullscreenElement) document.exitFullscreen(); else wrap.requestFullscreen().catch(() => {});
     });
@@ -1498,137 +2226,38 @@
       "mix-blend-mode:difference;opacity:.8";
     wrap.append(bar, help, hud, cross_);
     const hoverNone = typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
-    const showBar = (on) => { bar.style.opacity = on || fly || hoverNone ? (hoverNone && !on ? "0.6" : "1") : "0"; };
+    const showBar = (on) => { bar.style.opacity = on || move.fly || hoverNone ? (hoverNone && !on ? "0.6" : "1") : "0"; };
     showBar(false);
     wrap.addEventListener("pointerenter", () => showBar(true));
     wrap.addEventListener("pointerleave", () => showBar(false));
     canvas.addEventListener("focus", () => showBar(true));
-    canvas.addEventListener("blur", () => { keys.clear(); showBar(false); });
+    canvas.addEventListener("blur", () => showBar(false));
     let hudText = "";
     function updateHud() {
-      if (!fly) return;
-      const locked = document.pointerLockElement === canvas;
-      const t = (locked ? "Esc releases the mouse" : "Click to look with the mouse") +
+      if (!move.fly) return;
+      const speed = move.speed, t = (move.locked ? "Esc releases the mouse" : "Click to look with the mouse") +
         " · WASD move · Space/Q up/down · Shift faster · wheel: speed ×" + speed.toFixed(speed < 1 ? 2 : 1) + " · F: orbit";
       if (t !== hudText) { hudText = t; hud.textContent = t; }
     }
-    function setFly(on) {
-      fly = on;
-      flyB.style.fontWeight = fly ? "700" : "";
-      hud.style.display = cross_.style.display = fly ? "" : "none";
-      canvas.style.cursor = fly ? "crosshair" : "grab";
-      if (!fly && document.pointerLockElement === canvas) document.exitPointerLock();
-      spin = null; auto = false; spinB.style.fontWeight = "";
-      showBar(true); hudText = ""; updateHud(); redraw();
+    function modeChanged(what) {
+      if (what !== "speed") hudText = "";
+      if (what === "fly") {
+        flyB.style.fontWeight = move.fly ? "700" : "";
+        hud.style.display = cross_.style.display = move.fly ? "" : "none";
+        showBar(true);
+      }
+      if (what === "fly" || what === "turntable") spinB.style.fontWeight = move.turntable ? "700" : "";
+      updateHud();
     }
-    document.addEventListener("pointerlockchange", () => { hudText = ""; if (fly) updateHud(); });
-
-    // ---- pointers: one rotates (or looks), two pan and pinch; right/shift pans
-    const ptrs = new Map();
-    let two = null, drag = null;
-    const pan = (dx, dy) => {
-      const c = camera(), s = (2 * c.dist * Math.tan(fov / 2)) / H;
-      view.t = view.t.map((x, i) => x - (dx * c.r[i] - dy * c.u[i]) * s);
-    };
-    const pair = () => {
-      const [p, q] = [...ptrs.values()];
-      return { d: Math.hypot(p[0] - q[0], p[1] - q[1]), m: [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] };
-    };
-    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-    canvas.addEventListener("pointerdown", (e) => {
-      canvas.focus({ preventScroll: true });
-      tween = null; spin = null;
-      if (fly && e.pointerType === "mouse" && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-        try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* not allowed here */ }
-      }
-      if (document.pointerLockElement === canvas) return;
-      canvas.setPointerCapture(e.pointerId);
-      ptrs.set(e.pointerId, [e.clientX, e.clientY]);
-      if (!fly) canvas.style.cursor = "grabbing";
-      drag = { pan: e.button === 2 || e.button === 1 || e.shiftKey, v: [0, 0], at: performance.now() };
-      if (ptrs.size === 2) two = pair();
-    });
-    canvas.addEventListener("pointermove", (e) => {
-      if (document.pointerLockElement === canvas) {
-        look(-e.movementX * 0.14, -e.movementY * 0.14);
-        redraw();
-        return;
-      }
-      const last = ptrs.get(e.pointerId);
-      if (!last) return;
-      const now = [e.clientX, e.clientY], dx = now[0] - last[0], dy = now[1] - last[1];
-      ptrs.set(e.pointerId, now);
-      if (ptrs.size === 2 && two) {
-        const q = pair(), r = q.d / (two.d || 1);
-        pan(q.m[0] - two.m[0], q.m[1] - two.m[1]);
-        if (fly) { const c = camera(); view.t = view.t.map((x, i) => x + c.f[i] * Math.log(r) * 2 * speed); }
-        else view.zoom = Math.min(ZMAX, Math.max(ZMIN, view.zoom * r));
-        two = q;
-      } else if (ptrs.size === 1 && drag) {
-        if (drag.pan && !fly) pan(dx, dy);
-        else if (fly) look(dx * 0.25, dy * 0.25);
-        else {
-          orbit(-dx * 0.5, dy * 0.5);
-          const t = performance.now(), ms = Math.max(1, t - drag.at);
-          drag.v = [0.7 * drag.v[0] + 0.3 * (-dx * 0.5 * 1000 / ms), 0.7 * drag.v[1] + 0.3 * (dy * 0.5 * 1000 / ms)];
-          drag.at = t;
-        }
-      }
-      redraw();
-    });
-    const up = (e) => {
-      if (!ptrs.has(e.pointerId)) return;
-      ptrs.delete(e.pointerId);
-      if (ptrs.size < 2) two = null;
-      if (!ptrs.size) {
-        if (drag && !drag.pan && !fly && performance.now() - drag.at < 60 && Math.hypot(...drag.v) > 40) { spin = drag.v; redraw(); }
-        drag = null;
-        canvas.style.cursor = fly ? "crosshair" : "grab";
-      }
-    };
-    canvas.addEventListener("pointerup", up);
-    canvas.addEventListener("pointercancel", up);
-    canvas.addEventListener("wheel", (e) => {
-      if (document.activeElement !== canvas && !e.ctrlKey && !scene.fill && document.fullscreenElement !== wrap) return; // let the page scroll
-      e.preventDefault();
-      if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); updateHud(); return; }
-      // zoom about the point under the cursor (on the plane through the target)
-      const b = canvas.getBoundingClientRect(), { o, dir, c } = ray(e.clientX - b.left, e.clientY - b.top);
-      const q = o.map((x, i) => x + dir[i] * (c.dist / Math.max(1e-6, dot(dir, c.f))));
-      const z = Math.min(ZMAX, Math.max(ZMIN, view.zoom * Math.exp(-e.deltaY * 0.0015))), s = view.zoom / z;
-      view.t = view.t.map((x, i) => q[i] + (x - q[i]) * s);
-      view.zoom = z;
-      tween = null;
-      redraw();
-    }, { passive: false });
-    canvas.addEventListener("dblclick", (e) => {
-      if (fly) return;
-      const b = canvas.getBoundingClientRect(), p = pick(e.clientX - b.left, e.clientY - b.top);
-      if (p) focus(p); else home();
-    });
-    canvas.addEventListener("keydown", (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const c = e.code;
-      if (c === "KeyF") setFly(!fly);
-      else if (c === "KeyT") { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; }
-      else if (c === "Digit0" || c === "Numpad0" || c === "Home") home();
-      else if (e.key === "+" || e.key === "=") view.zoom = Math.min(ZMAX, view.zoom * 1.15);
-      else if (e.key === "-") view.zoom = Math.max(ZMIN, view.zoom / 1.15);
-      else if (c === "Escape" && fly && document.pointerLockElement !== canvas) setFly(false);
-      else if (/^(Key[WASDEQC]|Space|Arrow(Left|Right|Up|Down)|Shift(Left|Right))$/.test(c)) { keys.add(c); tween = null; }
-      else return;
-      e.preventDefault();
-      redraw();
-    });
-    canvas.addEventListener("keyup", (e) => { keys.delete(e.code); });
-    window.addEventListener("gamepadconnected", () => { if (fly) redraw(); });
     // for tests and embedding pages: the camera state and the modes
-    canvas.sagebrush = { get view() { return { ...view, t: [...view.t] }; }, get fly() { return fly; }, setFly, home, focus, pick, get xr() { return xr; } };
-    if (typeof ResizeObserver !== "undefined") new ResizeObserver(redraw).observe(container);
-    if (scene.fill) window.addEventListener("resize", redraw);
-    document.addEventListener("fullscreenchange", redraw);
-    if (typeof matchMedia !== "undefined") matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redraw);
-    new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    canvas.sagebrush = { get view() { return move.view; }, get start() { return move.start; }, get spinning() { return move.turntable; },
+      get fly() { return move.fly; }, setFly, home, focus, pick, get xr() { return xr; } };
+    const watch = (o, ...what) => { o.observe(...what); offs.push(() => o.disconnect()); };
+    if (typeof ResizeObserver !== "undefined") watch(new ResizeObserver(redraw), container);
+    if (scene.fill) on(window, "resize", redraw);
+    on(document, "fullscreenchange", redraw);
+    if (typeof matchMedia !== "undefined") on(matchMedia("(prefers-color-scheme: dark)"), "change", redraw);
+    watch(new MutationObserver(redraw), document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
     draw();
     return true;
   }

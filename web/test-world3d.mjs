@@ -1,0 +1,94 @@
+// ci: web-runner order=620 chrome
+// Solids given by a formula and the light of points and lines, as pictures, in headless Chrome:
+//   node web/test-world3d.mjs             (CHROME=...; it needs no build and no server)
+// A solid's outline is where the sphere's is (by the camera's own arithmetic), smooth, in both projections, and its depth is
+// right among other things; every material draws without a complaint of WebGL; a picture at rest, under the layer that
+// breathes, is the moving one to the pixel; the light breathes and a point answers the pointer; with reduced motion, or
+// alive: false, nothing of that; a plot without solids or light has none of it.
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { devtoolsPort } from "./test-port.mjs";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ok = (c, msg) => { console.log((c ? "ok   " : "FAIL ") + msg); if (!c) process.exitCode = 1; };
+const profile = mkdtempSync(join(tmpdir(), "sb-world3d-"));
+const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+const port = await devtoolsPort(profile, undefined, { child: chrome });
+const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === "page");
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((r) => (ws.onopen = r));
+let n = 0; const waiting = new Map(), said = [];
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { waiting.get(m.id)?.(m.result ?? m.error); waiting.delete(m.id); } else if (m.method === "Runtime.consoleAPICalled" || m.method === "Runtime.exceptionThrown") said.push(JSON.stringify(m.params).slice(0, 300)); };
+const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
+const shot = async () => (await send("Page.captureScreenshot", { format: "png" })).data;
+const mount = (s) => ev(`(() => { document.body.innerHTML = '<div id="c" style="width:640px"></div>'; document.body.style.margin = 0; const shown = SagebrushViewer3d.mount(document.getElementById("c"), ${JSON.stringify(s)}); window.c = document.querySelector("canvas"); window.g = c?.getContext("webgl2"); return [shown, g?.getError(), document.body.innerText, document.querySelector(".sb3d-light")?.style.display === ""]; })()`);
+// (the pixels of the canvas, each as its opacity, or its red, green and blue)
+const PIXELS = `(() => { const w = c.width, h = c.height, p = new Uint8Array(4 * w * h); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, p); return [w, h, p]; })()`;
+const scene = (objects, more = {}) => ({ version: 1, lo: [-1.2, -1.2, -1.2], hi: [1.2, 1.2, 1.2], scale: [0.8, 0.8, 0.8], frame: false, azimuth: -60, elevation: 25, objects, ...more });
+const ball = (r, more = {}) => ({ type: "solid", f: ["x", "^2", "y", "^2", "+", "z", "^2", "+", r * r, "-"], bounds: [-1.2, 1.2, -1.2, 1.2, -1.2, 1.2], color: "#4080ff", ...more });
+try {
+  await send("Runtime.enable");
+  await send("Emulation.setDeviceMetricsOverride", { width: 660, height: 560, deviceScaleFactor: 1, mobile: false });
+  await ev(readFileSync(new URL("./viewer3d.js", import.meta.url), "utf8"));
+
+  for (const projection of ["perspective", "orthographic"]) {
+    await mount(scene([ball(1)], { projection }));
+    const [area, inside, outside, soft, zoom, H] = await ev(`(() => {
+      const [w, h, p] = ${PIXELS}, zoom = c.sagebrush.view.zoom, dist = 5.2 / zoom, r = 0.8, half = Math.tan(Math.PI / 12);
+      // the outline of a ball of radius r in the middle: a circle, of this radius in pixels
+      const R = h / 2 * (${JSON.stringify(projection)} === "perspective" ? r / Math.sqrt(dist * dist - r * r) / half : r / (dist * half));
+      let area = 0, inside = 0, outside = 0, soft = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const a = p[4 * (y * w + x) + 3] / 255, d = Math.hypot(x + .5 - w / 2, y + .5 - h / 2) - R;
+        area += a; if (d < -1 && a < 1) inside++; if (d > 1.6 && a > 0) outside++; if (a > .02 && a < .98) soft++;
+      }
+      return [Math.sqrt(area / Math.PI) - R, inside, outside, soft / (2 * Math.PI * R), zoom, h];
+    })()`);
+    ok(inside === 0 && outside === 0 && Math.abs(area) < 0.8, `${projection}: the solid's outline is the sphere's (${area.toFixed(2)} px larger; ${inside} holes, ${outside} pixels outside)`);
+    ok(soft > 0.5, `${projection}: and smooth (${soft.toFixed(2)} half covered pixels for each pixel of its length)`);
+  }
+
+  // among other things: a red triangle through the middle of the ball, seen where it is in front of it and beyond it only
+  await mount(scene([ball(0.6), { type: "mesh", pos: [-1.2, -1.2, 0, 1.2, -1.2, 0, 0, 1.2, 0], idx: [0, 1, 2], color: "#ff0000", lit: false }], { elevation: 89, azimuth: -90 }));
+  const mid = await ev(`(() => { const [w, h, p] = ${PIXELS}; const at = (x, y) => [...p.slice(4 * (y * w + x), 4 * (y * w + x) + 3)]; return [at(w >> 1, h >> 1), at(w >> 1, Math.round(h * .2))]; })()`);
+  ok(mid[0][2] > 100 && mid[0][0] < mid[0][2] && mid[1][0] === 255 && mid[1][2] === 0, "a plane through its middle is hidden by its upper half and seen beside it: " + JSON.stringify(mid));
+
+  for (const material of ["plain", "porcelain", "metal", "glass", "film", "crystal"]) {
+    const [shown, error] = await mount(scene([ball(1, { material })]));
+    const [lit, colours] = await ev(`(() => { const [w, h, p] = ${PIXELS}; let n = 0; const s = new Set(); for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 8) { n++; s.add(p[i] >> 3 << 10 | p[i + 1] >> 3 << 5 | p[i + 2] >> 3); } return [n, s.size]; })()`);
+    ok(shown && !error && lit > 20000 && colours > 25, `${material}: drawn (${lit} pixels, ${colours} shades)`);
+  }
+
+  const lights = scene([ball(0.5, { material: "film" }), { type: "lines", pos: [-1, -1, 0, 1, -1, 0, 1, -1, 0, 1, 1, 0], color: "#58f0c8", width: 1.5, glow: 1 }, { type: "points", pos: [-1, 1, 0, 0, 0, 0], color: "#ffd9a0", size: 12, glow: 1 }], { background: "#070813", ink: "#f6f4ff" });
+  const layer = `document.querySelector(".sb3d-light")`, resting = `${layer}?.style.display === ""`;
+  // (alive: false is the picture as it is while the view moves, however long the machine takes for it)
+  await ev(`(document.head.append(Object.assign(document.createElement("style"), { textContent: ".sb3d-buttons { display: none !important }" })), 1)`); // (they fade in and out)
+  await mount({ ...lights, alive: false });
+  const moving = await shot();
+  ok(!(await mount(lights))[3], "while a view moves its light is in the picture");
+  for (let i = 0; i < 100 && !(await ev(resting)); i++) await sleep(50);
+  ok(await ev(resting), "at rest there is the layer that breathes");
+  const at = async (t) => { await ev(`(() => { const a = ${layer}.getAnimations()[0]; a.pause(); a.currentTime = ${t}; })()`); return shot(); };
+  ok((await at(0)) === moving, "and the picture is the moving one's, to the pixel");
+  ok((await at(2300)) !== moving && (await at(4599.9)) === moving, "the light breathes, and comes back");
+  const where = await ev(`(() => { const p = SagebrushViewer3d, b = c.getBoundingClientRect(); return [b.x, b.y, b.width, b.height]; })()`);
+  const answer = () => ev(`+getComputedStyle(${layer}.nextElementSibling).opacity`);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: where[0] + 5, y: where[1] + 5 }); await sleep(350);
+  const away = await answer();
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: where[0] + where[2] / 2 + 6, y: where[1] + where[3] / 2 + 4 }); await sleep(350);
+  ok(away === 0 && (await answer()) === 1, "the point under the pointer answers with more light, and no other place does");
+
+  await mount({ ...lights, alive: false }); await sleep(700);
+  ok(!(await ev(`!!${layer}`)) && (await shot()) === moving, "alive: false: the light stands still");
+  await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await mount(lights); await sleep(700);
+  ok(!(await ev(resting)) && (await shot()) === moving, "with reduced motion too, and the picture is the same");
+  await mount(scene([{ type: "lines", pos: [-1, -1, 0, 1, 1, 0], color: "#000000", width: 1.5 }]));
+  ok(!(await ev(`!!${layer} || g.getContextAttributes().premultipliedAlpha || g.getContextAttributes().stencil`)), "a plot without solids or light has nothing of all this");
+  ok(!said.length, "no complaint in the console" + (said.length ? ": " + said.join(" ") : ""));
+} catch (e) { ok(false, String(e)); }
+ws.close(); chrome.kill(); await sleep(300);
+try { rmSync(profile, { recursive: true, force: true }); } catch {}
+process.exit(process.exitCode ?? 0);
