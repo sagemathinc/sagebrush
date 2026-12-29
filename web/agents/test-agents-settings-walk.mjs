@@ -81,6 +81,7 @@ async function walk(W, HT) {
       if (where !== "browser") { await P.ev(`(${its}.click(), true)`); await seen(`${its}?.classList.contains("on")`); }
       if (where === "home") { await P.ev(`(document.querySelector("#brand").click(), true)`); await seen(`document.body.classList.contains("file-main")`); }
       if (where === "bookmarks") { await P.ev(`(document.querySelector("#side-marks").click(), true)`); await seen(`document.querySelector("#side-marks").getAttribute("aria-current") === "page"`); }
+      if (where === "board") { await P.ev(`(document.querySelector("#side-board").click(), true)`); await seen(`document.querySelector("#side-board").getAttribute("aria-current") === "page"`); }
       if (where === "new") { await P.ev(`(document.querySelector('#threads .thost [aria-label^="New"], #threads .thost [title^="New"]').click(), true)`); await seen(`!${its}?.classList.contains("on")`); await sleep(300); }
       await seen(`!!document.querySelector("#acctslot .sbacct-btn")`);
       // (a file its agent opens while Settings is: from the list of files here, which a phone doesn't show)
@@ -143,6 +144,16 @@ async function walk(W, HT) {
         ok(!names.includes("Browsers and recovery"), `SW-${where}-${W}: an account with no list of browsers: not offered`);
       }
       for (const [n, w] of all) if (WANT[n] && (where === "chat" || OF_CHAT.includes(n) || n === KEYS) && (!process.env.ONLY || n.includes(process.env.ONLY))) await go(where, n, w);
+    }
+    // (from a place over the chats: the new chat it makes is the one shown once that window is closed, and the address says so)
+    for (const where of ["bookmarks", "board"]) {
+      const id = `SW-${where}-${W}`, shown = `[...document.querySelectorAll("#side-marks, #side-board")].some((b) => b.getAttribute("aria-current") === "page")`;
+      await start(where); await open(KEYS); await key("Enter", 13);
+      const win = `!!document.querySelector('[role=dialog][aria-label="Open model"]')?.checkVisibility()`;
+      const opened = await seen(win, 6000);
+      await sleep(300); await key("Escape", 27); await seen(`!(${win}) && !document.querySelector("dialog[open]")`); await sleep(400);
+      const now = await P.ev(`({ over: ${shown}, box: !!document.querySelector("#editor textarea")?.checkVisibility(), search: location.search })`);
+      ok(opened && !now.over && now.box && new URLSearchParams(now.search).has("chat") && !new URLSearchParams(now.search).has(where), `${id}: “${KEYS}”: its window closed, the new chat is in sight and in the address`, { opened, ...now });
     }
     if (W < 600) for (const [n, w] of [["Account", "Your account's menu"], ["Rename this chat", "“harbor”, this chat"]]) await go("file", n, w);
     ok(!P.errors?.length, `SW-errors-${W}: no error in the page`, P.errors);
