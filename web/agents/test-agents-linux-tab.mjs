@@ -227,6 +227,19 @@ try {
   await sleep(3500);
   const both = [await A.at(), await B.at()], got = site.asked.filter((x) => /: both, from [AB]$/.test(x)), lost = both.find((x) => /so nothing was sent/.test(x.log)), won = both.find((x) => /frame: both, from/.test(x.log));
   ok("LT-both", got.length === 1 && !!lost && !!won && lost !== won && lost.hint === HINT && !lost.frame && /Retry/.test(lost.log), "a message in both at the same moment: exactly one goes, the other tab says that nothing was sent, with Retry", [got, both.map(brief)]);
+
+  // ---- a browser without Web Locks (a page over plain http): no other tab can be known, and Linux starts all the same
+  const C = await another();
+  await C.send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(Navigator.prototype, "locks", { configurable: true, get: () => undefined })` });
+  await C.load(); await C.chat(); await C.ev(`(document.dispatchEvent(new Event("visibilitychange")), dispatchEvent(new Event("focus")), true)`); await sleep(300);
+  const c = await C.at(); site.asked.length = 0;
+  await C.say("no locks here");
+  const went = await C.until(`document.getElementById('log').innerText.includes("frame: no locks here")`, 6000);
+  // (longer than what a tab looks at every 2 seconds, and what goes on after 3)
+  await sleep(3500);
+  await C.say("and once more");
+  const again = await C.until(`document.getElementById('log').innerText.includes("frame: and once more")`, 6000), said = site.asked.filter((x) => /: (no locks here|and once more)$/.test(x));
+  ok("LT-no-locks", await C.ev("navigator.locks === undefined") && !c.hint && went && again && said.length === 2 && frames() === 1 && !(await C.at()).hint && exceptions.length === 0, "no Web Locks: no other tab is told of, Linux starts here, and each message goes once", [c.hint, went, again, site.asked, exceptions.slice(0, 2), brief(await C.at())]);
   ok("LT-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   code = fails ? 1 : 0;
 } catch (e) {
