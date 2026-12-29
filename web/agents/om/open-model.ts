@@ -726,6 +726,8 @@ export function openModels(d: OMDeps) {
         }
         if (r.stop === "error") {
           const m0 = r.errors.at(-1)?.replace(/^turn \d+: /, "") ?? "the model didn't answer", credit = [CREDIT_LIMIT, NO_CREDITS].find((w) => m0.includes(w));
+          // (what was known of the key's credit is past: asked again)
+          if (credit || m0.includes(CREDIT_BUSY)) forgetCredit(keyFor("openrouter"));
           if (m0.includes(CREDIT_BUSY)) {
             const did = r.session.slice(0, r.session.findLastIndex((x) => (x as { stopReason?: string }).stopReason !== "error") + 1);
             if ((did.at(-1) as { role?: string } | undefined)?.role === "toolResult") keep({ ...r, session: did }, true);
@@ -874,6 +876,8 @@ export function askCredit(key: string, show: (i: KeyInfo | null) => void): void 
   }
   void q.then((i) => { if (whoseNow() === now) show(i); });
 }
+/** What was heard of a key is past: asked anew the next time. */
+export const forgetCredit = (key: string) => { keyInfos.delete(key); keyInfosGot.delete(key); };
 /** A key's info if it has already come (askCredit), else null. */
 export const keyInfoKnown = (key: string): KeyInfo | null => (key ? keyInfosGot.get(key) ?? null : null);
 /** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */

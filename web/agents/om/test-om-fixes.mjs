@@ -130,7 +130,11 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     { const or = t.openModel; t.openModel = { provider: "endpoint", base: s.base, model: "m", name: "m", tools: false }; t.omSession = undefined;
       from = chats.length; answer = () => ({ status: 402, body: { error: { message: "Too many in-flight requests on your plan" } } });
       ev = await turn("again"); const e = ev.find((x) => x.type === "turn_error"); ok(chats.length - from === 1 && !ev.some((x) => x.phase === "credit") && e?.code !== "credit_busy" && /Too many in-flight requests on your plan/.test(e?.message) && !/OpenRouter/.test(e.message), "an endpoint of one's own: asked once, its own words, nothing of OpenRouter's credit", [chats.length - from, e]);
+      from = chats.length; answer = () => ({ status: 402, body: { error: { message: "Insufficient credits on your plan" } } });
+      ev = await turn("again"); const e2 = ev.find((x) => x.type === "turn_error"); ok(chats.length - from === 1 && e2?.code !== "credit_limit" && /Insufficient credits on your plan/.test(e2?.message) && !/OpenRouter/.test(e2.message), "…nor where it says its credits are used up", e2);
       t.openModel = or; t.omSession = undefined; }
+    from = chats.length; answer = () => ({ status: 402, body: { error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12. To increase, visit https://openrouter.ai/settings/keys and raise the key's limit" } } });
+    ev = await turn("again"); ok(/This key's credit limit is used up/.test(ev.find((x) => x.type === "turn_error")?.message), "the key's own limit, not the account's balance, where OpenRouter points to the keys", ev.find((x) => x.type === "turn_error"));
     // (told "in a moment" each time: the first time as it says, then no sooner than these)
     process.env.SB_OPENMODEL_RETRY_MS = "10"; t.omSession = undefined; from = chats.length; answer = () => ({ ...busy, headers: { "retry-after": "0.02" } });
     const t3 = Date.now(); ev = await turn("again"); ok(chats.length - from === 5 && Date.now() - t3 >= 600 && ev.some((x) => x.code === "credit_busy"), "told each time to try in a moment: the waits grow all the same", [chats.length - from, Date.now() - t3]);

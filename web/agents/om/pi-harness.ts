@@ -149,8 +149,8 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(all)?.[1])) : 0;
       const thinks = /"reasoning":\{[^}]*(?:"effort":"(?!none")|"enabled":true)/.test(body ?? "");
       if (afford >= (thinks ? 500 : 100) && afford < room() && credits++ < 4) { setRoom(afford); continue; }
-      if ((r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new CreditError(CREDIT_LIMIT));
-      if (r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new CreditError(NO_CREDITS));
+      if (isOR && (r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit|openrouter\.ai\/settings\/keys/i.test(msg)))) fail(new CreditError(CREDIT_LIMIT));
+      if (isOR && r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new CreditError(NO_CREDITS));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // (a longer reply than it can give, by itself or with what it was sent: asked for less, and less again)
       const next = ROOMS.find((n) => n < room());

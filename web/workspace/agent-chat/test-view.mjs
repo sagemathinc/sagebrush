@@ -586,6 +586,14 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(before && keyOf("think B") === before && keyOf("think A") !== before, "a thinking block keeps its key when parts before it go", { before, after: keyOf("think B") });
 }
 
+// ---- a key on a host, in one line
+{
+  const { keyLine, askedNow } = await import("./credit-help.ts"), now = Date.now(), i = { limit: 20, remaining: 15.86, expires: null, at: now - 7200e3 };
+  const got = [keyLine("…1c96", "lab box", i, { is: "now", t: now }), keyLine("…1c96", "lab box", { ...i, limit: null, remaining: null }, { is: "asking" }), keyLine("set", "lab box", null, { is: "failed" }), keyLine("…1c96", "lab box", i, { is: "failed" }), keyLine("…1c96", "lab box", { ...i, at: undefined }), keyLine("…1c96", "lab box", i, { is: "now", t: now - 600e3 }), ...["sk-or-v1-ac8...123", "sk-or-v1-0123456789abcdef", "x".repeat(70) + "...123"].map((label) => keyLine("…1c96", "lab box", { ...i, at: undefined, label })), keyLine("…1c96", "lab box", { ...i, at: undefined, reset: "monthly" })];
+  check(got[0] === "Key ending in c96 is on lab box · $15.86 left of $20 on this key · asked just now" && got[1] === "Key ending in c96 is on lab box · no credit limit · asking OpenRouter…" && got[2] === "A key is on lab box · OpenRouter didn't say what's left" && /on this key · OpenRouter didn't answer now: as of .*\d:\d\d\s[AP]M$/.test(got[3]) && got[4].endsWith("on this key") && /asked at .*\d:\d\d\s[AP]M$/.test(got[5]) && got[6].startsWith("Key sk-or-v1-ac8...123 is on") && got[9].endsWith("on this key (resets monthly)") && got.slice(7).every((x) => x.startsWith("Key ending in c96 is on")), "a key on a host: which, what's left, and when that was asked", got);
+  check(askedNow(i, { ...i, at: now }).is === "now" && askedNow(i, i).is === "failed" && askedNow(i, undefined).is === "failed" && askedNow(null, i).is === "now", "an answer from before isn't one of now");
+}
+
 // ---- the next UI's chat polish (N6a): Retry on a failed or interrupted turn, Pi's mark for an open model in this tab,
 //      a key's used-up credit in its own words, a question card's own button words
 {
@@ -600,6 +608,26 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   check(/data-retry="same">Retry</.test(html) && /data-retry="other">Retry with another model…</.test(html), "a failed turn: Retry, and Retry with another model for an open model", html);
   check(!/data-retry="other"/.test(next({ retryable: () => ({ other: false }) })) && !/data-retry/.test(next({ retryable: () => null })), "…only Retry where there's no other model to choose; none where it can't be retried");
   check(!/data-retry/.test(turnNode(th, t, hooks).innerHTML), "classic: no Retry");
+  // (credit used up: the page of OpenRouter's that helps, beside Retry, and on a turn that can't be tried again too)
+  {
+    const was = t.error, agent = t.agent, C = "https://openrouter.ai/settings/credits", K = "https://openrouter.ai/settings/keys";
+    const hrefs = (code, message, over, who = agent) => { t.error = { code, message }; t.agent = who; const h = next(over); return [...h.matchAll(/<a class="credit-link" href="([^"]*)" target="_blank" rel="noopener noreferrer">/g)].map((m) => m[1]).join(" "); };
+    const rows = [
+      ["credit_limit", "This key's credit limit is used up: raise it on OpenRouter, or add a new key", K], ["credit_limit", "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key", C],
+      ["no_credits", "x", C], ["credit_busy", "x", C], ["credit_limit", "Your OpenRouter key is out of credit.", `${C} ${K}`],
+      ["model", "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 1144. To increase, visit https://openrouter.ai/settings/credits and add more credits", C],
+      ["model", "…but can only afford 1144. To increase, visit https://openrouter.ai/settings/keys/abc?x=\"> and raise the limit", K], ["model", "You requested up to 32000 tokens, but can only afford 1144.", `${C} ${K}`],
+      ["model", "Kimi K3.1 Pro's provider failed: This request would exceed your available credits given your current in-flight requests. HTTP 402.", C], ["model", "The model is overloaded", ""], ["model", "Insufficient credits", ""],
+      ["credit_limit", "This key's own credit limit is used up. Your OpenRouter account may still have credit: raise the key's limit there, or use another key", K],
+    ], got = rows.map(([c, m]) => hrefs(c, m, {}, "Open model"));
+    check(got.every((x, i) => x === rows[i][2]), "a credit error links to the page of OpenRouter's that helps: the balance, the key's limit, or both; no other error does", got.map((x, i) => [rows[i][1].slice(0, 60), x, rows[i][2]]).filter(([, a, b]) => a !== b));
+    check(hrefs("credit_busy", "x", { retryable: () => null }) === C && !hrefs("model", "exceed your available credits", {}, "Claude") && !hrefs("model", "exceed your available credits", {}, "Codex"), "…without Retry too; never for Claude or Codex");
+    const words = (code, message) => { hrefs(code, message, {}, "Open model"); return next().match(/<div class="turn-error">([^<]*)/)[1].replace(/&#39;|&#x27;/g, "'"); }, balance = "Your OpenRouter account is low on credits. This isn't the key's limit.";
+    const told = rows.map(([c, m]) => words(c, m));
+    check([1, 2, 5].every((i) => told[i] === balance) && [0, 6, 11].every((i) => told[i] === "This key's credit limit is used up on OpenRouter. This isn't your account's balance.") && [3, 8].every((i) => /^Your OpenRouter account is low on credits: .*still running\. This isn't the key's limit\.$/.test(told[i])) && told[4] === rows[4][1] && told[7].endsWith(rows[7][1]) && told[10] === "Error: Insufficient credits", "…and says which it is, and that it isn't the other, for an older host's words too; its own words where that can't be told", told);
+    t.retried = true; check(hrefs("no_credits", "x") === C, "…nor lost once tried again"); delete t.retried;
+    t.error = was; t.agent = agent; check(!/credit-link/.test(turnNode(th, t, hooks).innerHTML), "classic: no such link");
+  }
   t.retried = true;
   check(/Retried below/.test(next()) && !/data-retry/.test(next()), "once retried: \"Retried below\", no buttons");
   delete t.retried;
