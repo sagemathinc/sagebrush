@@ -136,7 +136,10 @@ try {
     const loc = {
       id: ${JSON.stringify(id)}, label: "Test machine", kind: "machine", caps: { restore: true, trashRead: true }, place: { name: "testbox" }, trashDir: "/Trash",
       writable: () => S.rw, status: () => (S.on ? "online" : "offline"), onChange: (cb) => (subs.add(cb), () => subs.delete(cb)),
-      async list(d) { if (S.listHook) return S.listHook(d, () => kids(d).map(ent)); return kids(d).map(ent); },
+      async list(d) { const now = () => (S.cut && d !== "/" ? kids(d).slice(0, S.cut) : kids(d)).map(ent); if (S.listHook) return S.listHook(d, now); return now(); },
+      // (\`cut\`: at most so many are in a folder's list, which says it's cut short; \`part\`: the folders that can't be had whole)
+      async listing(d) { const entries = await loc.list(d); return { entries, ...(S.cut && d !== "/" && kids(d).length > S.cut ? { truncated: true } : {}) }; },
+      async listWhole(d) { S.wholes = (S.wholes ?? 0) + 1; if (S.part === d) fail("too_large", "it holds more than the host lists"); const now = () => kids(d).map(ent); return { entries: await (!S.cut && S.listHook ? S.listHook(d, now) : now()), left: S.links?.[d] ?? 0 }; },
       async read(p) { if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
       async versions(ps) { if (S.slowAsk) await new Promise((r) => setTimeout(r, S.slowAsk)); return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
       async writeIfUnchanged() { return { missing: true }; },
@@ -508,6 +511,62 @@ try {
     await focused(row("/calm", M)); await press(...CUT); await focused(placeRow()); await press(...PASTE);
     ok("SF-move-folder", (await settled(["x", "y"], "/calm/x.txt", "/calm/deep/y.txt")) && (await soon(`!${m}.files.has('/calm/x.txt') && ${m}.files.has('/Trash/calm/deep/y.txt')`)), "a folder left alone: moved, the original in its place's Trash", await toastText());
   });
+
+  // ---- a folder's list says when it isn't whole; a copy or a move takes every file, or says it can't and changes nothing
+  {
+    const inHere = (dir) => ev(`${REG}.list(${JSON.stringify(dir)}).then((es) => es.length, () => 0)`);
+    const gone = (dir) => ev(`(async () => { const l = ${REG}; if (!("missing" in (await l.versions([${JSON.stringify(dir)}]))[0])) await l.trash(${JSON.stringify(dir)}); return true; })()`);
+    const over = `/^(Moved|Copied|Not moved|Not copied)/`;
+    /** `n` files in a folder of the machine, whose lists are cut at `cut`; copied or moved to This browser. */
+    const goes = async (dir, n, cut, keys, ms, more = "") => {
+      await ev(`(() => { ${m}.quiet = true; for (let i = 0; i < ${n}; i++) ${m}.put(${JSON.stringify(dir)} + "/f" + String(i).padStart(5, "0") + ".txt", "file " + i); ${more} ${m}.cut = ${cut}; ${m}.calls.length = 0; ${m}.quiet = false; ${m}.tell(); document.querySelector("#toast").hidden = true; return true; })()`);
+      await until(`!!${row(dir, M)}`, 15000);
+      await focused(row(dir, M)); await press(...keys); await ev(`(document.querySelector("#toast").hidden = true, true)`); await focused(placeRow()); await press(...PASTE);
+      await said(over, ms);
+      return toastText();
+    };
+    const left = (dir) => ev(`[...${m}.files.keys()].filter((p) => p.startsWith(${JSON.stringify(dir + "/")})).length`);
+    const asked = () => ev(`${m}.calls.filter(([w]) => w === "trash").length`);
+    const clear = (dir) => ev(`(() => { Object.assign(${m}, { cut: 0, part: null, hook: null, links: null }); for (const s of [${m}.files, ${m}.dirs]) for (const p of [...s.keys()]) if (p.startsWith(${JSON.stringify(dir)}) || p.startsWith(${JSON.stringify("/Trash" + dir)})) s.delete(p); ${m}.tell(); return true; })()`);
+    const each = (id, dir, f) => part(id, async () => { try { await f(dir); } finally { await clear(dir); await gone(dir); } });
+    await each("SF-list-cut", "/cut-list", async (dir) => {
+      await ev(`(() => { for (let i = 0; i < 12; i++) ${m}.put(${JSON.stringify(dir)} + "/f" + i, "x"); ${m}.cut = 10; ${m}.tell(); return true; })()`);
+      await until(`!!${row(dir, M)}`, 15000); await mouse(row(dir, M));
+      const note = `[...document.querySelectorAll('#side-files-body .ft-row')].some((r) => /more not shown/.test(r.textContent))`;
+      const cut = await soon(note, 5000);
+      await ev(`(${m}.cut = 0, ${m}.tell(), true)`);
+      const whole = await soon(`!${note}`, 5000);
+      ok("SF-list-cut", cut && whole, "a folder's list that isn't whole says so, and one that is doesn't", { cut, whole });
+      await mouse(row(dir, M));
+    });
+    await each("SF-copy-5200", "/many-copied", async (dir) => {
+      const t = await goes(dir, 5200, 5000, COPY, 240_000);
+      ok("SF-copy-5200", (await inHere(dir)) === 5200 && (await left(dir)) === 5200 && !(await asked()) && /^Copied/.test(t), "a folder of 5,200 files copied to another place: every file is there", [t, await inHere(dir), await left(dir)]);
+    });
+    await each("SF-move-5200", "/many-moved", async (dir) => {
+      const t = await goes(dir, 5200, 5000, CUT, 240_000);
+      ok("SF-move-5200", (await inHere(dir)) === 5200 && (await asked()) === 1 && (await left(dir)) === 0 && /^Moved/.test(t), "…and moved: every file is there before the original goes to the Trash", [t, await inHere(dir), await left(dir)]);
+    });
+    // (the folder in it that can't be had whole comes last: nothing is written before that's known)
+    for (const [w, keys, no] of [["copy", COPY, /^Not copied: .*holds more/], ["move", CUT, /^Not moved: .*holds more/]]) await each(`SF-${w}-part`, `/part-${w}`, async (dir) => {
+      const t = await goes(dir, 8, 5, keys, 20_000, `${m}.put(${JSON.stringify(dir + "/deep/x.txt")}, "x"); ${m}.part = ${JSON.stringify(dir + "/deep")};`);
+      const here = await ev(`${REG}.versions([${JSON.stringify(dir)}]).then((v) => !("missing" in v[0]))`);
+      ok(`SF-${w}-part`, no.test(t) && !here && !(await asked()) && (await left(dir)) === 9, `a folder that can't be listed whole isn't ${w === "copy" ? "copied" : "moved"}: said, and nothing is changed in either place`, [t, here, await left(dir)]);
+    });
+    for (const [w, keys, did] of [["copy", COPY, "Copied"], ["move", CUT, "Moved"]]) await each(`SF-${w}-links`, `/links-${w}`, async (dir) => {
+      const t = await goes(dir, 3, 0, keys, 20_000, `${m}.put(${JSON.stringify(dir + "/deep/x.txt")}, "x"); ${m}.links = { ${JSON.stringify(dir)}: 1, ${JSON.stringify(dir + "/deep")}: 1 };`);
+      ok(`SF-${w}-links`, t.startsWith(`${did} ${dir.slice(1)} to This browser; without 2 links that can't be followed`) && (await inHere(dir)) === 4, `a folder with links that can't be followed, ${w === "copy" ? "copied" : "moved"}: how many aren't in the ${w} is said`, [t, await inHere(dir)]);
+    });
+    await each("SF-move-late", "/late", async (dir) => {
+      // (added, and one written, while the files are read a second time: after the list that check began with)
+      const t = await goes(dir, 6, 0, CUT, 20_000, `{ let reads = 0; ${m}.hook = () => { if (++reads === 12) { ${m}.hook = null; ${m}.put(${JSON.stringify(dir + "/late.txt")}, "late"); } }; }`);
+      ok("SF-move-late", /^Not moved: .*late\.txt was added/.test(t) && !(await asked()) && (await left(dir)) === 7 && (await mText(dir + "/late.txt")) === "late", "a file added just before the original would go: the folder stays, whole, said", [t, await left(dir)]);
+    });
+    await each("SF-move-written", "/written", async (dir) => {
+      const t = await goes(dir, 6, 0, CUT, 20_000, `{ let reads = 0; ${m}.hook = () => { if (++reads === 12) { ${m}.hook = null; ${m}.put(${JSON.stringify(dir + "/f00000.txt")}, "written since"); } }; }`);
+      ok("SF-move-written", /^Not moved: .*f00000\.txt was changed/.test(t) && !(await asked()) && (await mText(dir + "/f00000.txt")) === "written since", "…and a file written then: the same", [t, await left(dir)]);
+    });
+  }
 
   await part("SF-copy-same", async () => {
     await make("/cc.txt", "first");
