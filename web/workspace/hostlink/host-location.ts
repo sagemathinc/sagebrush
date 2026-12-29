@@ -23,7 +23,7 @@ import { HOME_MOVED } from "../address";
 import type { FileCache } from "../file-cache";
 import type { HostCopy } from "./host-copy";
 import type { Reply } from "./host-client";
-import { readInParts, unlessStopped, walk } from "./host-download";
+import { listing, readInParts, unlessStopped, walk } from "./host-download";
 
 /** The host's connection, as this location needs it (the page shares one per host with its chats). */
 export type HostConn = {
@@ -296,7 +296,7 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     return { path: p, kind: folder ? "folder" : "file", size: folder ? 0 : s.size, mtime_ms: s.mtime, version: version(s) };
   }
   /** a folder as the host lists it now, and watched */
-  async function listLive(dir: string, wanted?: string): Promise<LocationEntry[]> {
+  async function listLive(dir: string, wanted?: string): Promise<{ entries: LocationEntry[]; truncated?: boolean }> {
     const r = await call<{ entries: HostEntry[]; truncated?: boolean }>("fs.list", { path: await abs(dir) });
     const at = listed.indexOf(dir);
     if (at >= 0) listed.splice(at, 1);
@@ -304,8 +304,22 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
     if (listed.length > WATCH_MAX) listed.shift();
     if (watched.has(dir)) void ask(dir);
     settle();
+    const out = shownIn(dir, Array.isArray(r?.entries) ? r.entries : []);
+    // A link may name an entry beyond the end of the listing.
+    if (r.truncated && wanted && (wanted.replace(/\/[^/]*$/, "") || "/") === dir && !out.some((e) => e.path === wanted)) {
+      try { out.push(await entryOf(wanted)); }
+      catch (e) { if ((e as HostFileError).reason !== "not_found") throw e; }
+    }
+    return { entries: out, ...(r.truncated ? { truncated: true } : {}) };
+  }
+  /** every entry of a folder as the host has it now, by pages of one version of it; refused if it can't be had whole */
+  async function wholeLive(dir: string): Promise<{ entries: LocationEntry[]; left: number }> {
+    const all = (await listing(call, await abs(dir), () => {}, { sure: true })) as HostEntry[], entries = shownIn(dir, all);
+    return { entries, left: all.length - entries.length };
+  }
+  function shownIn(dir: string, entries: HostEntry[]): LocationEntry[] {
     const out: LocationEntry[] = [];
-    for (const e of Array.isArray(r?.entries) ? r.entries : []) {
+    for (const e of entries) {
       if (typeof e?.name !== "string" || !e.name || e.name.includes("/")) continue;
       // (a link is shown as what it leads to; one that leads nowhere this host shows (gone, or into the host's own
       //  folder) isn't a file anyone can open here)
@@ -313,12 +327,22 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       if (!kind) continue;
       out.push({ path: join(dir, e.name), kind, size: kind === "folder" ? 0 : e.size, mtime_ms: e.mtime, version: version(e) });
     }
-    // A link may name an entry beyond the end of the listing.
-    if (r.truncated && wanted && (wanted.replace(/\/[^/]*$/, "") || "/") === dir && !out.some((e) => e.path === wanted)) {
-      try { out.push(await entryOf(wanted)); }
-      catch (e) { if ((e as HostFileError).reason !== "not_found") throw e; }
-    }
     return out;
+  }
+  /** …and as its saved copy has it */
+  async function listCopy(dir: string): Promise<LocationEntry[]> {
+    const es = pathOf(dir) === null ? null : await o.copy!.list(absIn(dir));
+    if (!es) throw notSaved(dir);
+    return es.map((e) => ({ path: join(dir, e.name), kind: e.dir ? "folder" as const : "file" as const, size: e.dir ? 0 : e.size, mtime_ms: e.mtime, version: e.version }));
+  }
+  async function listingOf(dir: string, wanted?: string): Promise<{ entries: LocationEntry[]; truncated?: boolean }> {
+    if (dir === HOST_TRASH_DIR) {
+      await top(); // (its items are named by where they were, from the home folder: known first)
+      const r = await call<{ items: TrashItem[] }>("fs.trashList", {});
+      return { entries: (Array.isArray(r?.items) ? r.items : []).map((t) => ({ path: trashPath(t), kind: t.kind === "dir" ? "folder" as const : "file" as const, size: t.size, mtime_ms: t.time, version: `t${t.id}` })) };
+    }
+    const at = pathOf(dir) ?? dir;
+    return orCopy(() => listLive(at, wanted), async () => ({ entries: await listCopy(at) }));
   }
   const trashPath = (t: TrashItem) => { const r = rel(t.path) ?? t.path; return `${HOST_TRASH_DIR}/${t.id}${r}`; };
   const trashId = (p: string) => {
@@ -406,19 +430,11 @@ export function hostLocation(conn: HostConn, o: HostLocationOptions): FileLocati
       };
     },
 
-    async list(dir, wanted) {
-      if (dir === HOST_TRASH_DIR) {
-        await top(); // (its items are named by where they were, from the home folder: known first)
-        const r = await call<{ items: TrashItem[] }>("fs.trashList", {});
-        return (Array.isArray(r?.items) ? r.items : []).map((t) => ({ path: trashPath(t), kind: t.kind === "dir" ? "folder" as const : "file" as const, size: t.size, mtime_ms: t.time, version: `t${t.id}` }));
-      }
-      const given = dir;
-      dir = pathOf(given) ?? given;
-      return orCopy(() => listLive(dir, wanted), async () => {
-        const es = pathOf(dir) === null ? null : await o.copy!.list(absIn(dir));
-        if (!es) throw notSaved(dir);
-        return es.map((e) => ({ path: join(dir, e.name), kind: e.dir ? "folder" as const : "file" as const, size: e.dir ? 0 : e.size, mtime_ms: e.mtime, version: e.version }));
-      });
+    list: async (dir, wanted) => (await listingOf(dir, wanted)).entries,
+    listing: listingOf,
+    async listWhole(dir, x) {
+      const at = pathOf(dir) ?? dir;
+      return x?.live ? wholeLive(at) : orCopy(() => wholeLive(at), async () => ({ entries: await listCopy(at), left: 0 }));
     },
 
     // (sha256 here is a content token, not a digest: the host's etag, given back as writeIfUnchanged's base, which the

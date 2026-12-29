@@ -9,7 +9,7 @@ import { glibcPow } from "../runtime/libm";
 import { T, isinstance } from "../runtime/object";
 import { type Inst, type ScalarTy, type Ty, NONE, OPAQUE, arr, scalar, tuple, tyKey, union } from "./ir";
 import { type Contract, joinStructural, refuse } from "./infer";
-import { type Ctx, H, INTR, bail } from "./rt";
+import { type Ctx, H, POLL, bail } from "./rt";
 import { matlabHost } from "./state";
 
 export const NUM = scalar("f64", "ml"), LOGICAL = scalar("bool", "ml");
@@ -60,7 +60,7 @@ export interface MInst extends Inst { note?: Note }
 
 // ------------------------------------------------------------------ arrays
 
-const poll = (c: Ctx) => { if (INTR[0] & 17) H.intr(c); };
+const poll = (c: Ctx) => { if (POLL() & 17) H.intr(c); };
 // (MATLAB refuses an array of 5 GB or more here, lib/_matlab.py _made; the interpreter says so)
 const MOST = 2 ** 29;
 /** An array of n elements, zeros, where this host has room for it; else the interpreter's to refuse. */

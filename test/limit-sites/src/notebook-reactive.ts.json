@@ -9,6 +9,11 @@
   "owner": "remote compute",
   "reason": "The scheduler's existing automatic-run time budget, passed through a signature changed to carry a consent and the never-run cells a Run needs (pending); it refuses nothing."
  },
+ "src/notebook-reactive.ts :: filesChanged :: const hand = this.byHand(), cut = new Set([...hand.keys(), ...this.moduleStale.keys(), ...this.loops, ...this.graph.ids.filter((id) => this.budget <= 0 || (this.times.get(id) ?? 0) > this.budget)]); #0": {
+  "class": "none",
+  "owner": "reactive notebook",
+  "reason": "says which cells would run by themselves (the budget of automatic reruns, the person's own setting); refuses nothing"
+ },
  "src/notebook-reactive.ts :: filesChanged :: const r = await this.execute(new Set(), optional, this.budget, false); #0": {
   "class": "none",
   "owner": "notebook",

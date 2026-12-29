@@ -38,7 +38,8 @@
 #   dev-probe: one probe of DEV by a person (Environment dev; no deploy): the inputs probe and probe_run; today the cloud
 #     volumes' delete probe on real R2 (web/cloud/sync/dev-delete-probe.mjs), or volume-check, their signed-in check: a
 #     scratch account's session of five minutes, ended before the step does (web/cloud/sync/dev-volume-check.mjs), or
-#     host-relay, the relay's check from end to end in such a session (web/cloud/hostrelay/smoke.mjs, dev-session.mjs).
+#     host-relay, the relay's check from end to end in such a session (web/cloud/hostrelay/smoke.mjs, dev-session.mjs), or
+#     delete-trial, accounts made for it deleted on the page, and one beside them that must stay (web/cloud/sync/dev-delete-trial.mjs).
 # DEV's D1 migrations (web/cloud/deploy/d1-migrate.mjs --mode dev, with the DEV Worker token, every cf output scanned
 # by scan-log.mjs before a line of it is printed), after the attempt record and before cf deploy.  Nothing named
 # (migrations_applied "" or [], a scheduled deploy included): the step does nothing, no cf call and no token use ("no
@@ -89,12 +90,12 @@ on:
         type: boolean
         default: false
       probe:
-        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes; volume-check: a volume written and read back, signed in as a scratch account; host-relay: a host registered at the relay, paired from the page and called)"
+        description: "dev-probe only: what to ask DEV (cloud volumes' deletes: run, then check 70 minutes to 40 hours later, then cleanup until it passes; volume-check: a volume written and read back, signed in as a scratch account; host-relay: a host registered at the relay, paired from the page and called; delete-trial: accounts made for it deleted on the page, one beside them looked at)"
         type: choice
-        options: [none, delete-run, delete-check, delete-cleanup, volume-check, host-relay]
+        options: [none, delete-run, delete-check, delete-cleanup, volume-check, host-relay, delete-trial]
         default: none
       probe_run:
-        description: "dev-probe only, for delete-check and delete-cleanup: the run id delete-run printed (16 hex digits)"
+        description: "dev-probe only, for delete-check and delete-cleanup: the run id delete-run printed (16 hex digits); for delete-trial: 1 or 2, which three accounts (each once), or with watch after it: until the daily job (no DEV deploy runs meanwhile, up to 2 h 45 min)"
         type: string
         default: ""
   # (the schedule: cloud-dev-tick.yml, on exactly while web/cloud/deploy/auto-dev.config.json is; the workflow lint holds
@@ -580,7 +581,7 @@ jobs:
     # shares the workflow's lock, so no deploy runs beside it, and its repository token only reads.
     # web/cloud/deploy/check-workflow.mjs (DEV_PROBE_JOB) holds this job to exactly this text, comments aside.  Its log
     # and record are public: the probe's runner prints statuses, error codes, counts and the run id only)
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe' && inputs.probe != 'delete-trial'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: dev
@@ -650,6 +651,68 @@ jobs:
           path: ${{ runner.temp }}/probe
           retention-days: 90
           if-no-files-found: warn
+
+  delete-trial:
+    # (the trial of deleting an account, dispatched by a person as a probe: only dev-trial-session.mjs, before it, has DEV's
+    # sign-in token. The trial itself runs the page's code in browsers: it gets the sessions' file and no secret, and nothing
+    # after it on this machine has one either (check-workflow.mjs holds it to that). That no closed account signs in again is
+    # asked by delete-trial-refused, on a machine of its own. The lock is
+    # the workflow's, held over both jobs, on purpose: a deploy restarts the site and may bring another page, either of which
+    # would spoil what is looked at. So with "watch" no DEV deploy starts for up to 2 h 45 min)
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe' && inputs.probe == 'delete-trial'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 165
+    environment: dev
+    permissions:
+      contents: read
+    outputs:
+      closed: ${{ steps.trial.outputs.closed }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: signed in as the trial's three accounts
+        env:
+          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+          TRIAL: ${{ inputs.probe_run }}
+        run: node web/cloud/sync/dev-trial-session.mjs open "$RUNNER_TEMP/trial-sessions"
+      - name: the trial
+        id: trial
+        env:
+          CHROME: google-chrome
+        timeout-minutes: 155
+        run: SESSIONS="$RUNNER_TEMP/trial-sessions" node web/cloud/sync/dev-delete-trial.mjs
+      - name: signed out
+        if: always()
+        run: node web/cloud/sync/dev-trial-session.mjs close "$RUNNER_TEMP/trial-sessions"
+
+  delete-trial-refused:
+    # (also when the trial failed; of the trial it takes only which accounts were closed, "", "A" or "AC", and nothing else)
+    needs: delete-trial
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.mode == 'dev-probe' && inputs.probe == 'delete-trial'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dev
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: no closed account signs in again
+        env:
+          DEV_AUTH_TOKEN: ${{ secrets.DEV_AUTH_TOKEN }}
+          TRIAL: ${{ inputs.probe_run }}
+          CLOSED: ${{ needs.delete-trial.outputs.closed }}
+        run: node web/cloud/sync/dev-trial-session.mjs refused
 
   record-stop:
     needs: plan

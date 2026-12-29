@@ -9,9 +9,26 @@ Today private synced data is encrypted **at rest by Cloudflare** ((a), decided O
 **Decided (William, Nov 23 2026: "Yes, approve E2E as the one mode"): switch, before any paying customer, to one mode: end-to-end encryption for all private synced data.** Only the person's devices hold the keys. The server stores and orders ciphertext. There is one mode, not two.
 
 **The principle** (William, Nov 23): "e2e by default; explicit exceptions for problems when e2e doesn't make sense." Every exception is listed here and in the product, and the editor says plainly when a file is under one:
-- **public publishing:** an explicit decrypt-and-publish step (§5);
+- **public links:** what a person publishes with a public link, an explicit decrypt-and-publish step (§5). Exactly that copy, and nothing else of theirs (below);
 - **support bundles:** an explicit, per-ticket export (§5);
 - **class work:** assignment files launched from a school's LMS, in a class store the server can read (§5.2).
+
+**Two kinds of link.** Decided (William, Dec 28 2026): private links for people who pay, public links for everybody else; a public link's content, and nothing else, can be read by Sagebrush.
+
+| | Private link | Public link |
+|---|---|---|
+| For whom | people who pay, the trial included | everybody else, and people who pay and choose it |
+| What the server holds | an encrypted copy; the key is only in the link (§5) | a readable copy |
+| What Sagebrush can read | none of its content or title; what it does see is below | exactly what was shared: the cells and outputs, the title, author and license given for it, the files the person chose for that link, and the notebook's edit history if the person ticked it |
+| Never readable by it | | their other files, the notebook's edit history unless it was ticked for that link, their account's synced data |
+| Said before anything is sent, and on the link afterwards | "Anyone with the link can read this. Sagebrush's servers can't.", with the browser's limit (§8) in the docs, one click away | "Anyone with the link can read this, and so can Sagebrush." |
+
+- **What the server sees of a private link:** that it exists, whose it is, its encrypted files (how many, and the size of each), when it was made and changed; and of each visit its time, its IP address and which encrypted files are fetched, as for all private data (§4, §5).
+- **Never from private to public by itself.** If encrypting fails, a payment has ended, or the browser is too old, nothing is sent, and the page asks. It never shares the other way instead.
+- **A private link stays private** after the person stops paying.
+- **From public to private** makes a new link and ends the old one. The page says that what was public may have been copied.
+- **Reports of a private link:** taking it down needs only its number. Sagebrush can look at it only if the reporter sends the whole link, by an act of their own: "Report" sends the number, and "send the whole link, so Sagebrush can read this" is a box that is off. That opens this one copy and nothing else. The report names the version it was made at. The link sent is kept where few can read it, never in a log, an address or an agent's chat, and is deleted when the case is closed.
+- **The price of the promise:** Sagebrush can't look for forbidden content in private links by itself.
 
 Already decided or approved by William:
 - one mode, not both;

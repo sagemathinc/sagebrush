@@ -1,7 +1,7 @@
 // The runtime object handed to compiled modules, plus function creation and
 // tracebacks.
 
-import { INTR, consumeCtrlC, takeFlush } from "./interrupt";
+import { INTR, readIntr, consumeCtrlC, takeFlush } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import * as Obj from "./object";
 import * as O from "./ops";
@@ -2430,6 +2430,7 @@ export const R: any = {
   /** Set by an embedding whose program's stdin is a pipe or a file (the CLI's): input() reads its lines. */
   stdinInput: false,
   INTR,
+  POLL: readIntr,
   interrupted,
   // live progress (design-estimates-progress r4 §6): R.progress.snapshot()
   // is every call in progress, as progress/1 records; .buffer the shared slots
