@@ -29,7 +29,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, head_of, lgl, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, head_of, kept, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1115,7 +1115,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if frames.is_df(v):
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
-            frames.print_df(v, sess.write_out, opts)
+            frames.print_df(v, sess.write_out, opts, sess)
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm
@@ -1294,6 +1294,9 @@ def _print_list(sess, v, opts):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
                 pass
+            elif isinstance(e, RVector) and kept(e):
+                # (printed by its class's own print method, which reserves what it takes)
+                pass
             elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
             elif e is not NULL:
@@ -1304,7 +1307,7 @@ def _print_list(sess, v, opts):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(v, write, opts)
+        _write_list(v, write, opts, sess)
 
 
 def _printable_list_leaf(v):
@@ -1338,7 +1341,7 @@ def _list_tag(nm, i):
     return "$" + fmt.deparse_symbol(nm)
 
 
-def _write_list(v, write, opts):
+def _write_list(v, write, opts, sess):
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -1356,6 +1359,9 @@ def _write_list(v, write, opts):
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
+        elif kept(e):
+            from .dispatch import print_method
+            print_method(sess, e)
         else:
             fmt.print_value(e, write, opts)
         write("\n")

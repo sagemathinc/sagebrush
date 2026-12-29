@@ -468,7 +468,9 @@ def _result(x, y, bx, by_, kinds, pairs, order, names, held):
 
 def _take(col, at):
     """The column's cells at these rows, NA where there is none; a factor stays one."""
-    attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else None
+    from .values import kept
+    attrs = {a: col.attrs[a] for a in ("levels", "class")} if _factors().is_factor(col) else \
+        {a: v for a, v in col.attrs.items() if a != "names"} if kept(col) else None
     return RVector(col.type, [None if r is None else col.data[r] for r in at], attrs)
 
 

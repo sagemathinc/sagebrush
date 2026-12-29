@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, REnv, RList, RVector, plain
+from .values import MISSING, NULL, REnv, RList, RVector, kept, plain, shown, text_size
 
 
 def is_df(v):
@@ -52,9 +52,10 @@ def _factors():
 
 
 def _column_ok(v):
-    """A value data.frame() takes as one column: an atomic vector (its names dropped) or a factor."""
+    """A value data.frame() takes as one column: an atomic vector (its names dropped), a factor or a vector of a loaded
+    package's class (values.KEPT)."""
     f = _factors()
-    if f.is_factor(v):
+    if f.is_factor(v) or kept(v):
         return True
     return isinstance(v, RVector) and v.type != "complex" and (not v.attrs or set(v.attrs) == {"names"})
 
@@ -214,7 +215,7 @@ def data_frame(sess, call, args):
                 continue
             data = c.data if len(c.data) == n else [c.data[i % len(c.data)] for i in range(n)]
             # (a frame's Date column stays Dates, with its names, R 4.5.3)
-            v = RVector(c.type, list(data), _date_attrs(c, n) if _is_date_column(c) else None)
+            v = RVector(c.type, list(data), _date_attrs(c, n) if _is_date_column(c) else _own(c) if kept(c) else None)
             # (stringsAsFactors makes factors of the character vectors given here, not of a frame's columns)
             if as_factors and c.type == "character" and not from_frame:
                 v = f.factor(sess, call, [("x", v)])
@@ -251,6 +252,11 @@ def _is_date_column(col):
     return bool(col.attrs) and "class" in col.attrs and list(col.attrs["class"].data) == ["Date"]
 
 
+def _own(col):
+    """The attributes of a column of a package's class but its names."""
+    return {a: v for a, v in col.attrs.items() if a != "names"}
+
+
 def _date_attrs(col, n):
     """A Date column's class and names (recycled to n rows) for its copy."""
     attrs = {"class": col.attrs["class"]}
@@ -260,7 +266,7 @@ def _date_attrs(col, n):
     return attrs
 
 
-def _cells(col, opts):
+def _cells(col, opts, sess=None):
     """A column's cells as print.data.frame shows them: numbers in their common layout, strings unquoted and a
     factor's labels, each escaped as print() escapes a string (a newline is \\n), with <NA> for a missing string
     or level (R 4.5.3)."""
@@ -269,6 +275,8 @@ def _cells(col, opts):
         return ["<NA>" if s is None else fmt.escape_string(s, "") for s in f.labels_of(col)]
     if col.type == "character":
         return ["<NA>" if s is None else fmt.escape_string(s, "") for s in col.data]
+    if kept(col):
+        return shown(sess, col, opts.digits)[1]
     if _is_date_column(col):
         # (a Date column, from model.frame(), as its dates, <NA> where missing, R 4.5.3)
         from . import dates
@@ -276,7 +284,7 @@ def _cells(col, opts):
     return fmt.format_elements(col, False, opts)
 
 
-def print_df(df, write, opts):
+def print_df(df, write, opts, sess=None):
     k = len(df.data)
     n = nrow_of(df)
     # (column and row names escaped too, unquoted, R 4.5.3)
@@ -292,7 +300,7 @@ def print_df(df, write, opts):
     rw = max(fmt.width(s) for s in rn)
     cols = []
     for nm, col in zip(names, df.data):
-        cells = _cells(col, opts)
+        cells = _cells(col, opts, sess)
         w = max([fmt.width(nm)] + [fmt.width(s) for s in cells])
         cols.append((nm, cells, w))
     # (columns in blocks narrower than the line, each block under the row names, as R wraps a wide frame: a block
@@ -342,7 +350,7 @@ def print_need(df):
                 chars += x
                 cw = max(cw, x)
         else:
-            cw = {"logical": 5, "complex": 50}.get(col.type, 24)
+            cw = {"logical": 5, "complex": 50}.get(col.type, 24) + (text_size(col) if kept(col) else 0)
             chars += cw * n
         line += 1 + max(w, cw)
     laid_out = (n + 1) * (k * rw + line)
@@ -573,7 +581,7 @@ def _take(col, rows, every=False):
         if nm is not None:
             attrs["names"] = RVector("character", [nm.data[r] for r in rows])
         return RVector(col.type, data, attrs)
-    return RVector(col.type, data)
+    return RVector(col.type, data, _own(col) if kept(col) else None)
 
 
 def index_df(df, args, call):

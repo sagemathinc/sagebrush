@@ -6,7 +6,7 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Element, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, kept, lgl, sym, shown
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -536,6 +536,10 @@ def ifelse(sess, call):
             if not isinstance(value, RVector):
                 raise NotSupported("ifelse with a non-atomic branch")
             used[which] = value
+        units = {shown(sess, RVector(v.type, [], v.attrs))[0] for v in used.values() if kept(v)}
+        if len(units) > 1:
+            # (R's result has the attributes of the test only: the numbers of two units would stand side by side)
+            raise NotSupported("ifelse with values in different units, %s," % " and ".join(sorted(units)))
         kind = max((v.type for v in used.values()), key=RANK.__getitem__, default="logical")
         with mem.reserve(n, kind):
             out = []
