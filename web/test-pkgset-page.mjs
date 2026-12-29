@@ -18,9 +18,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPort, freePort } from "./test-port.mjs";
+import { devtoolsPort, devtoolsTargets, startServe } from "./test-port.mjs";
 import { allowFiles } from "./test-allow.mjs";
-import { runChild } from "./test-deadline.mjs";
+import { browserCall, runChild, socketOpen } from "./test-deadline.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const root = join(here, "..");
@@ -40,8 +40,8 @@ const S1 = await build(), S2 = await build("--pre");
 // for recorded, and pkgset/latest.json held until answer(id) answers the oldest
 function site() {
   return (async () => {
-    const upstream = await freePort();
-    const server = spawn("python3", [join(here, "serve.py"), String(upstream)], { stdio: "ignore" });
+    const { child: server, port: listening } = startServe(() => spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] }));
+    const upstream = await listening;
     const asked = [], held = [];
     let auto = null; // answer at once with this id, if set
     const front = createServer((req, res) => {
@@ -65,9 +65,6 @@ function site() {
       req.pipe(up);
     });
     await new Promise((r) => front.listen(0, "127.0.0.1", r));
-    // (the probe's body is cancelled, not left unread: a response paused on its unread body when stop() ends the
-    //  server's socket makes Node's fetch client fail an assertion, "assert(!this.paused)", and the test with it)
-    for (let i = 0; i < 100; i++) { try { await (await fetch(`http://127.0.0.1:${upstream}/`)).body?.cancel(); break; } catch { await sleep(100); } }
     const stop = () => new Promise((r) => { server.kill(); front.closeAllConnections?.(); front.close(() => r()); });
     return {
       url: `http://127.0.0.1:${front.address().port}/`, asked, stop,
@@ -89,19 +86,19 @@ async function chromium() {
   async function tab() {
     let target;
     if (first) {
-      for (let i = 0; i < 300 && !target; i++) { try { target = (await (await fetch(cdp + "/json")).json()).find((t) => t.type === "page"); } catch { await sleep(100); } }
+      target = (await devtoolsTargets(port)).find((t) => t.type === "page"); // (every wait of the start bounded, and named if it fails)
       first = false;
-    } else target = await (await fetch(cdp + "/json/new?about:blank", { method: "PUT" })).json();
+    } else target = await (await fetch(cdp + "/json/new?about:blank", { method: "PUT", signal: AbortSignal.timeout(30_000) })).json();
     const ws = new WebSocket(target.webSocketDebuggerUrl);
     sockets.push(ws);
-    await new Promise((r) => (ws.onopen = r));
+    await socketOpen(ws);
     let n = 0; const waiting = new Map(), errors = [];
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
       if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text);
     };
-    const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+    const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); }, 120_000);
     const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
     const until = async (expr, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await ev(expr)) return true; await sleep(100); } return false; };
     await send("Page.enable");
