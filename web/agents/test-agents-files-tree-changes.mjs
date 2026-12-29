@@ -84,7 +84,12 @@ try {
   const focusRow = (sel) => ev(`(${sel}.focus(), true)`);
   const menuItems = () => ev(`[...document.querySelectorAll('.ft-menu button')].map((b) => ({ t: b.firstElementChild.textContent, ext: b.querySelector('.ft-ext')?.textContent ?? "", off: b.disabled }))`);
   const pick = (label) => ev(`(() => { const b = [...document.querySelectorAll('.ft-menu button')].find((x) => x.firstElementChild.textContent === ${JSON.stringify(label)}); b.click(); return true; })()`);
-  const rightClick = (sel) => ev(`(() => { const r = ${sel}, b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
+  /** the right button, pressed with the mouse */
+  const rightClick = async (sel) => {
+    const at = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "nearest" }); const b = e.getBoundingClientRect(); return { x: b.left + Math.min(60, b.width / 2), y: b.top + Math.min(8, b.height / 2) }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, ...at, button: "right", buttons: type === "mousePressed" ? 2 : 0, clickCount: 1 });
+    await until(`!!document.querySelector(".ft-menu")`, 3000);
+  };
   const toastText = () => ev(`document.querySelector('#toast:not([hidden])')?.textContent ?? ""`);
   const undo = () => ev(`(document.querySelector('#toast:not([hidden]) .toast-act').click(), true)`);
   /** A name typed into the tree's field (a new file's, a rename's) over what it has selected (its name without its
@@ -149,6 +154,9 @@ try {
       async trash(p, x) { calls.push(["trash", p]); same(p, x); if (S.trashFails === p) fail("other", "the disk said no"); const to = "/Trash/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
       async restore(p, x) { calls.push(["restore", p]); same(p, x); const to = "/" + p.slice(p.lastIndexOf("/") + 1); carry(p, to); S.tell(); return ent(to); },
       async unlink() {},
+      // (what a file's Download reads; \`reads\`: which file, and what was in it)
+      async readInParts(p, part) { const f = files.get(p); if (!f) fail("missing", "no such file"); (S.reads ??= []).push(p + " " + dec.decode(f.b)); part(f.b, f.b.length); },
+      async walk() { fail("other", "no folders here"); },
       ["mk" + "dir"]: async (p) => { calls.push(["folder", p]); dirs.add(p); S.tell(); return ent(p); },
     };
     (window.__m ??= {})[${JSON.stringify(id)}] = S; S.loc = loc;
@@ -575,7 +583,7 @@ try {
     await focused(row("/cc.txt")); await press(...COPY);
     await ev(`${REG}.trash('/cc.txt').then(() => ${REG}.create('/cc.txt', new TextEncoder().encode('second'))).then(() => true)`);
     await focused(placeRow()); await press(...PASTE);
-    const told = await said("/Not copied/");
+    const told = await said("/^cc\\.txt: it isn't there any more\\. Nothing was done/");
     ok("SF-copy-same", told && !(await there("/cc (copy).txt")), "a file replaced between Copy and Paste: not copied, said", await toastText());
   });
   await part("SF-copy-folder", async () => {
@@ -906,7 +914,7 @@ try {
       ok(id, /^1 of the 2 selected isn't there any more/.test(t), "…the same for " + (keys === CUT ? "Cut" : "Copy"), t);
     });
     // (replaced, and the list not told yet: asked of its place before any of them is touched)
-    for (const [id, start] of [["SF-unseen", () => press(...DEL)], ["SF-unseen-cut", () => press(...CUT)], ["SF-unseen-copy", () => press(...COPY)], ["SF-unseen-menu", async (d) => { await rightClick(row(f(d, 4), M)); await pick("Delete"); }]]) await far(id, many(`/q${id}`, 12), {}, async () => {
+    for (const [id, start] of [["SF-unseen", () => press(...DEL)], ["SF-unseen-menu", async (d) => { await rightClick(row(f(d, 4), M)); await pick("Delete"); }]]) await far(id, many(`/q${id}`, 12), {}, async () => {
       const d = `/q${id}`;
       await range(d, 3, 6);
       await ev(`(${m}.put("${f(d, 6)}", "another"), true)`);
@@ -917,34 +925,91 @@ try {
       await press(...DEL); await soon(`${m}.calls.filter(([w]) => w === "trash").length >= 3`, 3000); await sleep(200);
       ok("SF-unseen-then", (await taken()).join() === [3, 4, 5].map((i) => f(d, i)).join(), "…and the next press takes the others", [await taken(), await toastText()]);
     });
-    // (what's cut or copied is asked of its place first: a paste pressed meanwhile is of that, or of nothing)
-    await far("SF-clip-gone", ["/qa.txt", "/qb.txt", "/qto/x.txt"], {}, async () => {
-      await ev(`(${m}.calls.length = 0, ${m}.go = null, true)`);
-      await mouse(row("/qa.txt", M)); await press(...CUT); await soon(`document.querySelectorAll('#side-files-body .ft-row.cut').length === 1`);
-      await mouse(row("/qb.txt", M));
-      await ev(`(${m}.put("/qb.txt", "another"), ${m}.stillHook = (p) => p === "/qb.txt" ? new Promise((r) => (${m}.go = r)) : null, true)`);
-      await press(...CUT); await soon(`!!${m}.go`); await mouse(row("/qto", M)); await press(...PASTE); await sleep(200);
-      await ev(`(${m}.go(), true)`); await sleep(800);
-      const l = await ev(`${m}.calls.filter(([w]) => w !== "folder").map((c) => c.join(" "))`), t = await toastText();
-      ok("SF-clip-gone", !l.length && /What was selected isn't there any more/.test(t), "Cut, and Paste while its place is asked: it isn't there any more, so nothing is pasted, not what was cut before it either", { l, t });
+    const done = () => ev(`${m}.calls.filter(([w]) => w !== "folder").map((c) => c.join(" "))`);
+    /** another file put at a path; `told`: and the list says so */
+    const another = async (p, told) => { await ev(`(${m}.put(${JSON.stringify(p)}, "another"), ${told ? `${m}.tell()` : "0"}, true)`); if (told) await sleep(600); };
+    /** the place's answers about `p` wait till its `go()` is called */
+    const slowly = (p) => ev(`(${m}.go = null, ${m}.stillHook = (x) => x === ${JSON.stringify(p)} ? new Promise((r) => (${m}.go = r)) : null, true)`);
+    // (Cut and Copy take what's shown, at once; the paste asks about all of it before any of it goes)
+    for (const [id, keys, word] of [["SF-paste-cut", CUT, "rename"], ["SF-paste-copy", COPY, "create"]]) await far(id, [...many(`/q${id}`, 8), "/qto/x.txt"], {}, async () => {
+      const d = `/q${id}`;
+      await range(d, 3, 6); await another(f(d, 6)); await press(...keys); await sleep(200);
+      await mouse(row("/qto", M)); await press(...PASTE); await sleep(700);
+      const l = await done(), t = await toastText();
+      ok(id, !l.length && /^f0006\.txt: it isn't there any more\. Nothing was done/.test(t), "one of the files another one by the time of the paste: said, and none of them goes", { l, t });
+      await focused(row("/qto", M)); await press(...PASTE); await soon(`${m}.files.has("/qto/f0005.txt")`, 4000); await sleep(300);
+      const to = await ev(`[...${m}.files.keys()].filter((p) => p.startsWith("/qto/f")).sort().join()`);
+      ok(`${id}-then`, to === [3, 4, 5].map((i) => f("/qto", i)).join(), "…and the next paste is of the others", { to, l: await done(), word });
     });
-    await far("SF-clip-last", ["/qa.txt", "/qb.txt", "/qto/x.txt"], {}, async () => {
-      await ev(`(${m}.calls.length = 0, ${m}.go = null, true)`);
-      await mouse(row("/qa.txt", M));
-      await ev(`(${m}.stillHook = (p) => p === "/qa.txt" ? new Promise((r) => (${m}.go = r)) : null, true)`);
-      await press(...CUT); await soon(`!!${m}.go`); await mouse(row("/qb.txt", M)); await press(...CUT); await sleep(300);
-      await ev(`(${m}.go(), ${m}.stillHook = null, true)`); await sleep(400);
-      const cut = await ev(`[...document.querySelectorAll('#side-files-body .ft-row.cut')].map((r) => r.dataset.path).join()`);
-      await mouse(row("/qto", M)); await press(...PASTE); await sleep(800);
-      const l = await ev(`${m}.calls.filter(([w]) => w === "rename").map((c) => c.join(" "))`);
-      ok("SF-clip-last", cut === "/qb.txt" && l.join() === "rename /qb.txt /qto/qb.txt", "two Cuts, the first one's place answering last: the second is what's cut", { cut, l });
+    await far("SF-copy-after-cut", ["/qa.txt", "/qb.txt", "/qto/x.txt"], {}, async () => {
+      await ev(`(${m}.calls.length = 0, true)`);
+      await mouse(row("/qa.txt", M)); await press(...CUT); await mouse(row("/qb.txt", M)); await another("/qb.txt"); await press(...COPY); await sleep(500);
+      await mouse(row("/qto", M)); await press(...PASTE); await sleep(700);
+      const l = await done(), here = await mText("/qa.txt");
+      ok("SF-copy-after-cut", !l.length && here !== null, "a Cut, then a Copy of a file that's another by now: Paste does nothing, and what was cut before stays", { l, here, t: await toastText() });
     });
-    await far("SF-unasked", many("/qunasked", 6), {}, async () => {
+    for (const copy of [false, true]) await far(`SF-drag-${copy ? "copy" : "move"}`, [...many(`/qdrag${+copy}`, 8), "/qto/x.txt"], {}, async () => {
+      const d = `/qdrag${+copy}`;
+      await range(d, 3, 4);
+      await ev(`(() => { const dt = (window.__dt = new DataTransfer()); ${row(f(d, 3), M)}.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt })); return true; })()`);
+      await another(f(d, 4));
+      await ev(`(() => { const b = ${row("/qto", M)}; for (const t of ["dragenter", "dragover", "drop"]) b.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: window.__dt, ctrlKey: ${copy} })); ${row(f(d, 3), M)}.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: window.__dt })); return true; })()`); await sleep(800);
+      const l = await done(), t = await toastText();
+      ok(`SF-drag-${copy ? "copy" : "move"}`, !l.length && /^f0004\.txt: it isn't there any more\. Nothing was done/.test(t), `two files dragged${copy ? " with Ctrl" : ""}, one of them another by the drop: said, and neither goes`, { l, t });
+    });
+    // (an answer that comes late changes nothing that was selected since)
+    await far("SF-late-delete", many("/qlate", 8), {}, async () => {
+      await range("/qlate", 1, 1); await slowly(f("/qlate", 1));
+      await press(...DEL); await soon(`!!${m}.go`);
+      await mouse(row(f("/qlate", 4), M)); await mouse(row(f("/qlate", 5), M), 8);
+      await ev(`(${m}.go(), ${m}.stillHook = null, true)`); await soon(`${m}.calls.length === 1`, 3000); await sleep(400);
+      const on = await marked(); await press(...DEL); await soon(`${m}.calls.length >= 3`, 3000); await sleep(200);
+      const l = await taken();
+      ok("SF-late-delete", on === [4, 5].map((i) => f("/qlate", i)).join() && l.join() === [1, 4, 5].map((i) => f("/qlate", i)).join(), "a Delete whose place answers late, two others selected meanwhile: they stay selected, and the next Delete takes both", { on, l });
+    });
+    await far("SF-late-copy", many("/qcopy", 8), {}, async () => {
+      await range("/qcopy", 1, 1); await slowly(f("/qcopy", 1));
+      await press(...COPY); await sleep(200); await another(f("/qcopy", 1), true);
+      await mouse(row(f("/qcopy", 4), M)); await mouse(row(f("/qcopy", 1), M), 2);
+      await ev(`(${m}.go?.(), ${m}.stillHook = null, true)`); await sleep(500);
+      const on = await marked(); await press(...DEL); await soon(`${m}.calls.length >= 2`, 3000); await sleep(200);
+      const l = await taken();
+      ok("SF-late-copy", on === [1, 4].map((i) => f("/qcopy", i)).join() && l.join() === on, "a Copy, and then others selected, the new file at its path among them: Delete takes those", { on, l });
+    });
+    await far("SF-chosen-anew", many("/qanew", 6), {}, async () => {
+      await range("/qanew", 2, 2); await another(f("/qanew", 2), true);
+      await mouse(row(f("/qanew", 2), M)); await sleep(400);
+      const on = await marked(); await press(...DEL); await soon(`${m}.calls.length === 1`, 3000); await sleep(200);
+      const l = await taken();
+      ok("SF-chosen-anew", on === f("/qanew", 2) && l.join() === f("/qanew", 2), "another file at the path of the one selected, and then clicked: it's what is selected, and Delete takes it", { on, l, t: await toastText() });
+    });
+    await far("SF-download-now", many("/qdown", 6), {}, async () => {
+      await range("/qdown", 2, 3); await slowly(f("/qdown", 2));
+      await ev(`(${m}.reads = [], true)`);
+      await rightClick(row(f("/qdown", 2), M)); await pick("Download"); await soon(`${m}.reads.length >= 2`, 4000);
+      const l = await ev(`${m}.reads.join()`); await ev(`(${m}.go?.(), true)`);
+      ok("SF-download-now", l === [2, 3].map((i) => `${f("/qdown", i)} ${f("/qdown", i)}`).join(), "Download reads what's selected at once, asking nothing first", l);
+    });
+    await far("SF-right-click", many("/qright", 8), {}, async () => {
+      await range("/qright", 3, 5);
+      await ev(`(${m}.files.delete("${f("/qright", 4)}"), ${m}.tell(), true)`); await soon(`!${row(f("/qright", 4), M)}`); await sleep(200);
+      await rightClick(row(f("/qright", 3), M)); await pick("Delete"); await sleep(500);
+      const l = await taken(), t = await toastText();
+      ok("SF-right-click", !l.length && /^1 of the 3 selected isn't there any more/.test(t), "one of three gone, and Delete from the menu of another of them than the one with the keyboard: said, and nothing taken", { l, t });
+    });
+    await far("SF-menu-escape", many("/qesc", 6), {}, async () => {
+      await range("/qesc", 2, 2); await rightClick(row(f("/qesc", 2), M)); await another(f("/qesc", 2), true);
+      await press("Escape", { vk: 27 }); await sleep(200);
+      const on = await marked(); await press(...DEL); await sleep(500);
+      const l = await taken();
+      ok("SF-menu-escape", on === "" && !l.length, "another file at its path while the menu is open, then Escape: it isn't selected, and Delete takes nothing", { on, l, t: await toastText() });
+    });
+    await far("SF-unasked", [...many("/qunasked", 6), "/qto/x.txt"], {}, async () => {
       await range("/qunasked", 2, 3);
       await ev(`(${m}.stillHook = () => { throw new Error("no answer"); }, true)`);
-      await press(...DEL); await sleep(500); const t = await toastText(); await press(...CUT); await sleep(300);
-      const cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`), t2 = await toastText();
-      ok("SF-unasked", !(await taken()).length && !cut && [t, t2].every((x) => /Nothing was done: no answer/.test(x)), "its place can't say whether they're there: nothing is done, and it's said", { l: await taken(), cut, t, t2 });
+      await press(...DEL); await sleep(500); const t = await toastText(); await press(...CUT); await sleep(200);
+      await focused(row("/qto", M)); await press(...PASTE); await sleep(500); const t2 = await toastText(), l = await done();
+      ok("SF-unasked", !l.length && [t, t2].every((x) => /no answer.*Nothing was done/.test(x)), "its place can't say whether they're there: nothing is done, and it's said", { l, t, t2 });
     });
     await far("SF-press-once", many("/qheld", 20), {}, async () => {
       await range("/qheld", 3, 6);
