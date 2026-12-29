@@ -5,6 +5,8 @@
 // clear, everything the chat said. First each rule by itself, then many sequences of all of them.
 //   bun web/agents/om/test-om-requests.mjs
 import { createServer } from "node:http";
+// (texts compared whole: a zone said would add the person's local time to them)
+process.env.TZ = "UTC";
 
 const kept = new Map();
 globalThis.localStorage ??= { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k), key: (i) => [...kept.keys()][i] ?? null, get length() { return kept.size; } };
@@ -15,6 +17,7 @@ const { folderOf, leftOut, leftWords, oldFolders, openedAgain, tabsOfClone } = a
 const { setPythonWorker } = await import("./py-tools.ts");
 const { mergeThread } = await import("../../workspace/agent-chat/thread-merge.ts");
 const { ChatSession } = await import("../../workspace/agent-chat/session.ts");
+const { zoneHere } = await import("../../workspace/person-time.ts");
 const { withEngine, WEBLLM_MODELS } = await import("./webllm/engine.ts");
 const { putMarker, sinceClear } = await import("../../workspace/agent-chat/events.ts");
 
@@ -80,7 +83,7 @@ function chat(L = browserLoc(), over = {}) {
   let t;
   const open = () => t.artifacts.map((a) => `browser:${a.path}`).filter((a) => !leftOut(t, a)).map((address, i) => ({ address, ...(i ? {} : { shown: true }) }));
   const om = openModels({ thread: (id) => (id === t.id ? t : undefined), save() {}, files: { locations: () => [L], person: () => "Pat" }, context: open });
-  const s = new ChatSession({ load: () => null, store() {}, pairing: () => null, mayDemo: () => true, inPage: () => true, localAgent: () => t.openModel.name, opened: open, demo: (p, e, c, o) => om.turn(p, e, c, o), emitted() {}, changed() {}, notSent() {}, ...over.host });
+  const s = new ChatSession({ load: () => null, store() {}, zone: zoneHere, pairing: () => null, mayDemo: () => true, inPage: () => true, localAgent: () => t.openModel.name, opened: open, demo: (p, e, c, o, by, zone) => om.turn(p, e, c, o, by, zone), emitted() {}, changed() {}, notSent() {}, ...over.host });
   t = s.current(); t.openModel = model("m1"); Object.assign(t, over.thread);
   // (`back`: the words in the address of a file of an old folder that the person opened again since the clear)
   const said = new Map(), requests = [], back = new Set();
@@ -175,6 +178,20 @@ for (const [name, mk] of [["a new chat", () => chat()], ["a chat whose folder wa
   await c.idle();
   const users = JSON.parse(c.requests.at(-1).body).messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n\n"), from = users.slice(users.indexOf(two));
   ok(users.includes(`SAY: ${one}`) && from.includes(three) && /shown \(you're looking at this\): browser:\/revised\.md/.test(from.slice(0, from.indexOf(three))) && count(from, "[Sagebrush: ") === 1 && !from.includes("afterwards"), "a message sent into a running turn: the file shown as it was sent is named, once while it stays shown", from);
+}
+// ---- the person's local time, by the zone as each message goes: with the turn's own message, and with one sent into it
+{
+  const said = (s) => [...s.matchAll(/\[Sagebrush: The person's local time: \w+day, \w+ \d+, \d{4}, \d+:\d\d [AP]M \(([\w/]+)\)\.\]/g)].map((m) => m[1]).join();
+  process.env.TZ = "Asia/Tokyo";
+  const c = chat(), one = c.send("wait"); await until(() => c.asked(one), "the first request");
+  process.env.TZ = "America/New_York";
+  const two = c.send("say", "steer"), three = c.send("say", "queued");
+  process.env.TZ = "America/Los_Angeles"; // (where they are by the time those go)
+  await c.idle();
+  const queued = said(textOf(JSON.parse(c.asked(three).body).messages.findLast((m) => m.role === "user").content));
+  process.env.TZ = "UTC";
+  const users = JSON.parse(c.requests.find((q) => q.body.includes(two)).body).messages.filter((m) => m.role === "user").map((m) => textOf(m.content)).join("\n\n"), at = users.indexOf(two);
+  ok(at > 0 && said(users.slice(0, at)) === "Asia/Tokyo" && said(users.slice(at)) === "America/New_York" && queued === "America/New_York", "the person's local time is said with a message, with one sent into the running turn and with one that waited, by the zone they wrote it in", { users, queued });
 }
 // ---- Stop while My files are looked at for the new folder's name: nothing sent
 {

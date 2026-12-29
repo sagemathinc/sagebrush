@@ -351,6 +351,7 @@
   /* (a chat nobody answers yet: how to start, in the place of "Ask anything", page/no-agent.ts) */
   #empty-start { display: none; margin: 0; } body.no-agent #empty-start { display: block; } body.no-agent #empty > div { display: none; }
   #empty-start button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; cursor: pointer; }
+  #empty-start .linux-invitation { display: block; margin-top: 14px; font-size: 13.5px; overflow-wrap: anywhere; } #who-info .linux-invitation { margin: 8px 0 0; overflow-wrap: anywhere; }
   #empty .try-end { display: none; } body.ui-next #empty .try-end { display: inline; }
 
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
@@ -540,6 +541,7 @@
   .composer .row:has(#stop:not([hidden])) #delegate span { display: none; }
   .composer .row:has(#stop:not([hidden])) #delegate svg { display: block; }
   #send-hint { order: 99; flex-basis: 100%; text-align: right; font-size: 12px; color: var(--muted); }
+  #send-hint.long { text-align: left; overflow-wrap: anywhere; }
   #send-hint button { font-size: 12px; margin-left: 4px; }
   #attach-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
   /* (the connection's bar, A14: after the composer in tab order; its two live regions are always in the page, empty
@@ -846,6 +848,7 @@
   .sb-relay-row { display: flex; align-items: center; gap: 8px; height: 36px; } .sb-relay-row code { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
   .sb-relay-msg { margin: 2px 0 12px; min-height: 1.4em; } .sb-relay-tokens { margin: 10px 0; } .sb-relay-tokens summary { cursor: pointer; color: var(--muted); }
   .sb-hosts-add { position: relative; display: flow-root; } .sb-hosts-room { visibility: hidden; } .sb-hosts-wait { position: absolute; margin: 0; }
+  .sb-hosts-closed, .sb-hosts-msg { overflow-wrap: anywhere; }
   .sb-hosts-signin button { margin-left: 4px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 13px; padding: 4px 11px; cursor: pointer; }
   .sb-relay-list { max-height: 30vh; overflow-y: auto; } .sb-relay-one { display: flex; align-items: center; gap: 8px; min-height: 34px; } .sb-relay-one > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sb-relay-acts { display: flex; gap: 6px; flex: none; }
   /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
@@ -915,6 +918,11 @@
   .model-prep.install { max-width: 460px; }
   .model-prep.install .prep-line { justify-content: space-between; }
   .model-prep.install .prep-line b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-prep.linux { max-width: 460px; }
+  .model-prep.linux .prep-note { display: block; margin-top: 6px; color: var(--muted); }
+  .model-prep.linux .retry-row { margin-top: 8px; }
+  .model-prep.linux .prep-quiet { margin-top: 8px; }
+  .model-prep.linux .prep-quiet[hidden] { display: none; }
   .model-prep.ready { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
   .model-prep.stopped { color: var(--muted); }
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
