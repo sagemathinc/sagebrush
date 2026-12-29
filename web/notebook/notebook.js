@@ -1092,7 +1092,8 @@ export function createNotebook(root, opts = {}) {
   const freshen = (cell) => { cell.excluded = false; cell.el.classList.remove("stale"); cell.time.title = ""; };
   // An empty cell with no output, of which this interpreter has nothing, has nothing to run. It stays stale, as any cell
   // the interpreter hasn't run, and is so again with the first letter typed; only what's shown leaves it out meanwhile:
-  // its label, and the count and button of Run stale (staleSummary).
+  // its label, and the count and button of Run stale (staleSummary). Run stale itself is given them all, the empty ones too
+  // (`run`): one whose code was taken out may still be known with that code, which would run for a cell that reads it.
   const nothingToRun = (cell) => cell.type === "code" && !cell.ta.value.trim() && !cell.out?.childNodes.length && !kernel?.ran?.has(cell.id) && cell.stoppedAfter == null && !cell.notRun;
   function showEmpty(cell) {
     const was = cell.el.classList.contains("empty"), now = nothingToRun(cell);
@@ -1102,9 +1103,11 @@ export function createNotebook(root, opts = {}) {
   function staleSummary() {
     const r = reactive() ? kernel.reactive : null;
     if (!r) return null;
-    for (const c of cells()) showEmpty(c);
-    const all = r.staleSummary(), ids = all.cells.filter((id) => { const c = cellById(id); return !c || !nothingToRun(c); });
-    return ids.length === all.cells.length ? all : { cells: ids, ms: ids.reduce((s, id) => s + (r.times.get(id) ?? 0), 0), untimed: ids.filter((id) => !r.times.has(id)).length };
+    // (once over the cells: this runs with every frame of a Run all)
+    const none = new Set();
+    for (const c of cells()) { showEmpty(c); if (c.el.classList.contains("empty")) none.add(c.id); }
+    const all = r.staleSummary(), ids = all.cells.filter((id) => !none.has(id));
+    return ids.length === all.cells.length ? { ...all, run: all.cells } : { run: all.cells, cells: ids, ms: ids.reduce((s, id) => s + (r.times.get(id) ?? 0), 0), untimed: ids.filter((id) => !r.times.has(id)).length };
   }
   function clearTiming(cell) {
     cell.stoppedAfter = cell.stoppedTitle = cell.ms = null;
@@ -5836,7 +5839,7 @@ export function createNotebook(root, opts = {}) {
     setReactive(on) { reactiveOn = !!on; gateCfg = null; relabel(); if (on) reactiveLoad(); else for (const c of cells()) { clearProblem(c); c.el.classList.remove("cancelled", "error"); markEdited(c); } },
     /** the scheduler (null until the document is loaded, or when off); reactiveOn: whether the notebook is reactive */
     get reactive() { return reactive() ? kernel.reactive ?? null : null; },
-    /** the cells Run stale is offered for: the scheduler's stale ones (its staleSummary), without empty ones that have nothing to run */
+    /** the cells Run stale is offered for: the scheduler's stale ones (its staleSummary), without empty ones that have nothing to run; `run`: with them, what it runs */
     staleSummary,
     get reactiveOn() { return reactive(); },
     get budget() { return budget; },

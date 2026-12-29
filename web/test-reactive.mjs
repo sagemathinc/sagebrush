@@ -1602,6 +1602,16 @@ try {
   const typedIn = await button();
   await clickStale();
   ok((await out(1)) === "1" && !opened[0] && /^Run 1 stale/.test(opened[1]) && /^Run 2 stale/.test(typedIn), `a definition typed into a cell that was empty as the notebook opened: Run stale runs it, then its reader (${JSON.stringify([opened, typedIn, await out(1)])})`);
+  // …and code taken out before it ran never runs, for a cell that reads what it defined either
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('python'); true");
+  await set(["x = open('/tmp/taken-out.txt', 'w').write('old')", "import os\ntry:\n    print(x)\nexcept NameError:\n    print(0, os.path.exists('/tmp/taken-out.txt'))"]);
+  await justOpened();
+  await erase(0);
+  const left = await button();
+  await clickStale();
+  await until("/^0 /.test(sagebrush.notebook.cells()[1].out.textContent)", 15000).catch(() => {}); // (its run may not have begun yet)
+  ok((await out(1)) === "0 False" && /^Run 1 stale/.test(left) && !(await button()), `code taken out before it ran: Run stale runs its reader, and never the code (${JSON.stringify([left, await out(1), await button()])})`);
   }
 
   // F9: the same numbers on a cell's first run and its rerun (numpy imported before random); os.urandom stays random

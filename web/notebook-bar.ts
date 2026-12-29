@@ -143,7 +143,7 @@ export function reactiveControls(o: { nb: any; readOnly?(): boolean; autorun: HT
     nb.setBudget(budgetOf(autorunEl.value));
     autoLabel();
   };
-  runStaleEl.onclick = () => { const s = nb.staleSummary(); if (s?.cells.length) nb.runCells(s.cells, { budget: Infinity }); };
+  runStaleEl.onclick = () => { const s = nb.staleSummary(); if (s?.cells.length) nb.runCells(s.run, { budget: Infinity }); };
   function show() {
     // fitBar observes labels and visibility. Writing the same values still makes it measure the whole bar.
     if (autorunEl.hidden !== !nb.reactiveOn) autorunEl.hidden = !nb.reactiveOn;
