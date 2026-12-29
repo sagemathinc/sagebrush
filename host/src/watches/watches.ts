@@ -548,7 +548,7 @@ export function openWatches(o: WatchesOptions) {
     }
     // (one message holds at most MESSAGE_CHARS of wakes: the rest go in the next, never cut off; and a sensor's fresh runs
     //  have messages of their own, each with what that sensor saw meanwhile)
-    const batch = (l: Held[]) => { let n = 0, size = 0; while (n < goers && l[n].fresh?.sensor === l[0].fresh?.sensor && (n === 0 || size + l[n].line.length + 1 <= MESSAGE_CHARS)) { size += l[n].line.length + 1; n++; } return l.slice(0, n); };
+    const batch = (l: Held[]) => { let n = 0, size = 0; while (n < goers && l[n].fresh?.sensor === l[0].fresh?.sensor && (n === 0 || size + stateNow(l[n]).length + 1 <= MESSAGE_CHARS)) { size += stateNow(l[n]).length + 1; n++; } return l.slice(0, n); };
     let lines = pend ? all.slice(0, pend) : batch(all);
     // (a file's lines alone start a turn only as often as their watch may: with none here that may start one, what may goes
     //  first, and they go along as far as there's room)

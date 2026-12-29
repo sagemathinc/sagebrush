@@ -151,10 +151,12 @@ export class Endings {
   wasCut(turn: string) { return this.last?.turn === turn && !!this.last.cut; }
   /** What the agent should hear before the next message. A Stop may still stand for an older turn when a
    *  later request hasn't reached the agent yet. Never confuse that Stop with one for the pending request. */
-  line(agent: string, person: boolean, pending?: { turn: string; text: string }) {
+  line(agent: string, person: boolean, pending?: { turn: string; text: string; /** its agent did something for it, so it knows what that was */ did?: boolean }) {
     const c = this.cuts.get(agent);
     if (!c) return pending?.text ?? "";
-    if (!pending || c.turn === pending.turn) return cutLine(c, person);
+    if (!pending) return cutLine(c, person);
+    // (that says so itself, with what it had been given and never read)
+    if (c.turn === pending.turn) return c.by !== "person" && !pending.did && pending.text || cutLine(c, person);
     const earlier = c.by === "person"
       ? `${HEAD}the person stopped an earlier turn of yours, before the request below. Don't resume that earlier work unless they ask.]\n\n`
       : cutLine(c, person);

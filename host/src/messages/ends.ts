@@ -107,7 +107,7 @@ export function stateOf(x: any, id: string): AgentNow | undefined {
 export type Wants = { expects?: unknown; after?: unknown };
 export type EndsOptions = {
   dir: string;
-  chats: { fateOf(chat: string, id: string): Fate | null; stateOf(chat: string): AgentState | null; wroteLast(chat: string): string };
+  chats: { fateOf(chat: string, id: string): Fate | null; stateOf(chat: string): AgentState | null; wroteLast(chat: string): string; /** "starting": its turn has begun, and its agent hasn't */ became?(chat: string, id: string): string | null | undefined };
   /** a line for a conversation's agent, by a key: true once it's on disk (watches.ts wakeSaved) */
   wake: (chat: string, line: string, key: string) => boolean;
   handleOf: (chat: string) => string | undefined; tagsOf: (chat: string) => readonly string[];
@@ -275,7 +275,7 @@ export function openEnds(o: EndsOptions) {
     let why = o.held(e.id);
     if (why === undefined) {
       const there = "the turn that runs there hasn't come to it";
-      if (e.host === undefined) { const f = o.chats.fateOf(e.to!, e.id); why = f?.is === "queued" && !f.soon ? there : ""; }
+      if (e.host === undefined) { const f = o.chats.fateOf(e.to!, e.id); why = f?.is === "queued" && !f.soon ? there : f?.is === "ended" && f.end.waits ? `it waits there: ${WHY[f.end.kind!]}` : f?.is === "runs" && o.chats.became?.(e.to!, e.id) === "starting" ? "its program isn't ready there yet" : ""; }
       else {
         const l = (await o.others?.call(e.host, "peer.became", { messages: [{ id: e.id, to: (e.is && o.nameAway?.(e.host, e.is)) || e.name }] }, 30_000))?.result?.states, is = Array.isArray(l) ? (l[0]?.unread === true ? "queued" : l[0]?.state) : undefined;
         why = Array.isArray(l) ? (is === "queued" || is === "starting" ? there : "") : `it's on ${place(e.host)}, which can't be asked now whether it has begun`;
@@ -400,7 +400,8 @@ export function openEnds(o: EndsOptions) {
       const is = (e: Asked) => "chat" in to && e.to === chat && e.chat === to.chat, isDue = (e: Due) => "host" in to && e.chat === chat && e.host === to.host && (e.by && to.is ? e.by === to.is : e.from === to.name);
       const mark = <E extends { id: string; answered?: true; going?: string[] }>(l: E[], its: (e: E) => boolean) => l.map((e) => { if (e.answered && !e.going || !its(e) || !runs(chat, e.id)) return e; const { going, ...rest } = e; return { ...rest, answered: true as const, ...(held ? { going: [...(going ?? []), held] } : {}) } as E; }), asked = mark(st.asked, is), due = mark(st.due, isDue);
       if (asked.some((e, i) => e !== st.asked[i]) || due.some((e, i) => e !== st.due[i])) beside(() => commit({ asked, due }));
-      if ("chat" in to) paid(chat, to.chat);
+      // (one that waits to go isn't there yet: messages.ts says it as it goes)
+      if ("chat" in to && !held) paid(chat, to.chat);
     },
     paid,
     /** What a conversation's agent does now. reader: who asks (a conversation here); none: another host. */

@@ -155,7 +155,48 @@ await part("goes on by itself, or waits", async () => {
   const k = ends(H, v).length; H.chats.signedIn("claude"); await until(() => ends(H, v).length > k && !H.chats.isRunning(v), 5000); await sleep(300);
   rmSync(join(home, "out")); H.chats.signedIn("claude"); l = await settled(H, boss, 6);
   ok(l.length === 6 && /@signer finished its turn without an answer to you/.test(l[5]), "…signed in at last: how the work ends is said, once", l);
+  // (a time its sender gave for it to have begun; the sender isn't signed in either, and reads both once it is)
+  writeFileSync(join(home, "out"), ""); const u = agent(H, "waiter"); await send(H, boss, "waiter", "do:step in time", { tell_after_minutes: 0.02 }); await until(() => file("g").asked.length && file("g").asked.every((e) => e.after === undefined), 5000);
+  rmSync(join(home, "out")); H.chats.signedIn("claude"); await until(() => ends(H, u).length >= 2 && !H.chats.isRunning(u), 5000); l = (await settled(H, boss, 8, 5000)).slice(6);
+  ok(l.length === 2 && /@waiter couldn't begin: not signed in/.test(l[0]) && /^\[not begun\] @waiter hasn't begun on your message.*it waits there: not signed in\. It isn't lost: don't send it again/.test(l[1]), "it waits for a sign-in as the time that its sender gave ends: that's said too, once, and nothing more as it ends well", l);
   H.stop();
+});
+
+await part("stopped after a newer message has begun", async () => {
+  const more = { goesOn: { waits: Array(5).fill(60_000), look: 50, limit: 100 } };
+  for (const again of [false, true]) for (const newer of ["ends well", "fails too", ""]) {
+    const dir = `s${+again}${newer.slice(0, 1)}`; let H = start(dir, "Studio", more), go; const boss = agent(H, "boss"), w = agent(H, "worker"), left = async () => file(dir).asked.length;
+    await send(H, boss, "worker", "do:step,overloaded the tulips", { expect_reply: true }); await until(() => H.chats.goesOnAt(w)); const failed = log(H, w).find((e) => e.params.event?.type === "turn_finished").params.turn_id;
+    if (newer) { H.chats.o.prepare = () => () => new Promise((r) => { go = r; }); person(H, w, newer === "fails too" ? "do:step,credit roses" : "count roses"); await until(() => go, 5000); }
+    const stopped = H.chats.interrupt(w, failed); if (again) { H.stop(); H = start(dir, "Studio", more); }
+    if (newer) { go(); await until(() => ends(H, w).some((e) => newer === "fails too" ? e.kind === "credit" : e.outcome === "completed"), 10_000); } const l = await settled(H, boss, 1); await until(async () => !(await left()), 3000);
+    ok(stopped && l.length === 1 && /@worker.*the person stopped it/.test(l[0]) && !(await left()), `${newer ? `the person writes, and then stops what failed before that (theirs ${newer})` : "the person stops what failed"}${again ? ", after restart" : ""}: its sender hears that, once`, [stopped, l, ends(H, w)]);
+    H.stop();
+  }
+});
+
+await part("its program isn't ready", async () => {
+  for (const time of [true, false]) {
+    const H = start(`y${+time}`), boss = agent(H, "boss"), w = agent(H, "worker"); let go; H.chats.o.prepare = () => () => new Promise((r) => { go = r; });
+    await send(H, boss, "worker", "do:step hello", time ? { tell_after_minutes: 0.01 } : {}); await until(() => go, 5000); await sleep(1500); const waits = lines(H, boss); delete H.chats.o.prepare; go(); await until(() => ends(H, w).length === 1, 8000); const l = await settled(H, boss, 0);
+    ok(waits.length === +time && l.length === +time && (!time || /^\[not begun\] @worker hasn't begun on your message.*its program isn't ready there yet\. It isn't lost/.test(l[0])), time ? "its program isn't ready by the time that its sender gave: that's said, once" : "…its sender gave no time: nothing is said", [waits, l]);
+    H.stop();
+  }
+});
+
+await part("an answer that waits, and a message sent again after its time", async () => {
+  for (const again of [false, true]) {
+    let H = start(`x${+again}`); const boss = agent(H, "boss"), w = agent(H, "worker"), owes = async () => /hasn't answered [^\n]*@boss/.test((await tool(H, boss, "list_agents")).split("\n").find((x) => x.startsWith("- @worker ")) ?? "");
+    await send(H, boss, "worker", "do:step hello", { expect_reply: true }); await settled(H, boss, 1); await idle(H, w); const first = await owes();
+    await person(H, w, "do:gate-ans" + +again + " more"); await works(H, w); H.messages.setPaused(true); const held = await send(H, w, "boss", "the answer", { within_minutes: 0.005 }), waits = await owes(); await sleep(500); if (again) { H.stop(); H = start(`x${+again}`); }
+    const r = H.messages.setPaused(false), after = await owes(); open("ans" + +again); await idle(H, w); await person(H, w, "do:step once more"); await until(() => ends(H, w).length >= 3 && !H.chats.isRunning(w), 8000);
+    H.messages.setPaused(true); const second = await send(H, w, "boss", "the answer again"), still = await owes(), r2 = H.messages.setPaused(false), last = await owes();
+    ok(first && /^Held/.test(held) && waits && r.discarded === 1 && after && /^Held/.test(second) && still && r2.delivered === 1 && !last, `an answer that is held${again ? ", over a restart" : ""}: its question is unanswered till that one goes, and still is if it never does`, [first, held, waits, r, after, second, still, r2, last]);
+    await idle(H, boss); const n0 = lines(H, boss).length; H.messages.setPaused(true); const one = await tool(H, boss, "send_message", { to: "worker", text: "count tulips", expect_reply: true, within_minutes: 0.005 }); await sleep(500); const two = await tool(H, boss, "send_message", { to: "worker", text: "count tulips" });
+    if (again) { H.stop(); H = start(`x${+again}`); } const r3 = H.messages.setPaused(false), l = (await settled(H, boss, n0 + 1)).slice(n0);
+    ok(/^Held/.test(one) && /^Held/.test(two) && r3.delivered === 1 && l.length === 1 && /@worker never got your message.*its deadline passed\.$/.test(l[0]), `sent again while it was held past its time${again ? ", over a restart" : ""}: its sender hears that the first never went, once`, [one, two, r3, l]);
+    H.stop();
+  }
 });
 
 await part("over a restart", async () => {

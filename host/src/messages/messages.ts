@@ -529,7 +529,7 @@ export function openMessages(o: MessagesOptions) {
     if (st.paused || before) {
       if (st.held.length >= MAX_HELD) return `Not sent: ${st.paused ? "messages on this host are paused and " : ""}${MAX_HELD} are held already; wait for the person.`;
       try { noted(m, wants); commit({ ...st, held: [...st.held.filter((x) => x !== same), m] }); } catch (e) { o.ends?.gone(m.id); return `Not sent: it couldn't be held (${(e as Error).message}).`; }
-      count(); if (same) o.ends?.gone(same.id); o.ends?.answered(fromConversation, { chat: toConv }, m.id);
+      count(); if (same && !neverHere(same.id, "its deadline passed")) o.ends?.gone(same.id); o.ends?.answered(fromConversation, { chat: toConv }, m.id);
       return `Held: ${st.paused ? "the person paused messages between agents on this host. It goes when they resume them." : `one you sent @${them.handle} before couldn't be given to it yet, and goes first.`}${m.expires ? ` If that isn't by ${new Date(m.expires).toISOString().slice(0, 16).replace("T", " ")} UTC, it's discarded.` : ""}${told}`;
     }
     try { noted(m, wants); } catch (e) { return `Not sent: it couldn't be written down (${(e as Error).message}).`; }
@@ -569,7 +569,7 @@ export function openMessages(o: MessagesOptions) {
       // (none passes one before it)
       if (isPair1(m)) { keep.push(m); continue; }
       const r = deliver(m);
-      if (r.ok) delivered++; else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
+      if (r.ok) { delivered++; o.ends?.paid(m.fromConversation, m.toConversation); } else { log(`[messages] a held message wasn't delivered (${r.why}): kept for the next try`); keep.push(m); }
     }
     keepRates();
     if (keep.length !== st.held.length) { try { commit({ ...st, held: keep }); } catch (e) { log(`[messages] what was delivered couldn't be recorded (${(e as Error).message})`); } }

@@ -38,7 +38,7 @@ export class TurnEnds {
   private cutShort: TurnEnd[] = [];
   private last: TurnEnd | null = null;
   /** what nobody answered before it, and the turn that runs (or ran last) wasn't given: a command, a wake on an agent with
-   *  a record of its own. It's for the next one */
+   *  a record of its own. It's for the next one that isn't such a one, whatever became of those: they end nothing of it */
   private aside: TurnEnd | null = null;
   /** a turn's work, planned or unanswered, and the turns that took it along, one after another where none reached its agent (it
    *  wasn't signed in, say): till one does, it's still for the next one, and a Stop of any of them is one of it too */
@@ -83,7 +83,12 @@ export class TurnEnds {
       // message can still be in the queue, so there need not be a prep failure.
       if (p.state === "dropped" && p.reason === "late" && this.kinds.get(id)?.goes) return this.lapse();
     } else if (method === "chat.notice" && typeof p.lapsed === "string") {
-      if (p.lapsed === (this.plan ?? this.over)?.turn) return this.lapse();
+      if (p.lapsed === this.aside?.turn) this.aside = null;
+      if ([this.plan ?? this.over ?? undefined, this.cutShort.at(-1)].some((x) => x?.turn === p.lapsed)) {
+        // (its turn has begun: what is too old by now isn't among its work)
+        if (this.now) this.work.get(this.now.turn)!.of = [];
+        return this.lapse();
+      }
     } else if (method === "chat.notice" && Array.isArray(p.old)) {
       for (const x of p.old) this.work.delete(String(x));
     } else if (method === "chat.given") {
@@ -100,12 +105,11 @@ export class TurnEnds {
         this.lapse();
       }
       if (this.aside && (this.aside.turn === p.turn_id || this.along?.over.turn === this.aside.turn && this.along.turns.has(p.turn_id as string))) { this.aside = null; if (!this.now) return this.lapse(); }
+      // (what that turn wasn't given isn't stopped with it: lapse)
       // (pressed as the turn was ending: it's the person's)
       if (this.last?.turn === p.turn_id && this.last?.kind) { this.last.kind = "stopped"; delete this.last.says; }
-      // (what that turn wasn't given isn't stopped with it)
-      if (this.last?.turn === p.turn_id && !this.now && !this.plan && this.aside && this.aside !== this.last) return false;
       if (this.plan?.turn === p.turn_id || this.last?.turn === p.turn_id && !this.now) return this.lapse();
-    } else if (method === "chat.cleared") { this.refused = this.inRow = this.tried = 0; this.last = null; this.took = null; return this.lapse(); }
+    } else if (method === "chat.cleared") { this.refused = this.inRow = this.tried = 0; this.last = null; this.took = this.aside = null; return this.lapse(); }
     else if (method === "turn.event") {
       const ev = p.event as Record<string, unknown> | undefined;
       if (ev?.type === "turn_started" && typeof p.agent === "string" && p.agent !== this.program) {
@@ -120,10 +124,12 @@ export class TurnEnds {
     if (ev?.type === "turn_started") {
       const l = Array.isArray(given) ? (given as string[]) : [];
       const all = (is: (k: Kind) => boolean) => l.length > 0 && l.every((id) => { const k = this.kinds.get(id); return !!k && is(k); });
-      const aside = all((k) => k.aside), goes = !!this.plan && all((k) => k.goes);
+      const aside = all((k) => k.aside), own = all((k) => k.goes), goes = !!this.plan && own;
       // A new turn may take up work even after the timer has ended.
+      // (the host's own try goes on with what was planned, also once it was signed in: what was left aside waits on)
+      if (aside || this.leaves(l)) this.putAside(); else if (!own) this.unite();
       const over = [this.manual, this.unheard].find((x) => x && continues === x.turn), wakes = l.length > 0 && this.wakes(l);
-      this.aside = over ? null : aside || this.leaves(l) ? this.unheard : null;
+      if (!aside && !own && !this.leaves(l)) this.aside = null;
       // (the turn before it took that along, and waits for a sign-in: it's this one's now)
       const left = !over && !this.plan && this.last?.waits ? this.cutShort.find((x) => x.turn === continues) : undefined, work = over ?? this.plan ?? left;
       if (!aside && over) { this.cutShort = [over]; this.tells.moved(over.turn, turn); }
@@ -174,12 +180,6 @@ export class TurnEnds {
       if (n.error?.retryAt) { end.retryAt = n.error.retryAt; this.untils.set(this.program ?? "", Math.max(this.until(this.program), n.error.retryAt)); }
       else if (!kind && !n.aside) this.untils.delete(this.program ?? "");
       if (!kind && !n.aside) this.tried = 0;
-      // (it failed as well: from here on that's one work)
-      if (!n.aside && this.aside && !end.waits && (again || end.unanswered || manualKind(kind))) {
-        this.work.get(turn)!.of.push(this.aside.turn); this.tells.moved(this.aside.turn, turn);
-        if (!again) end.unanswered = true;
-        this.aside = null;
-      }
       const from = this.along?.turns.has(turn) ? this.along.over : undefined;
       if (!n.aside) {
         this.plan = again ? end : null;
@@ -230,10 +230,27 @@ export class TurnEnds {
     const over = this.along?.turns.has(turn) ? this.along.over : null;
     // (one that is still to go on by itself does)
     if (!over || over === this.plan || !this.work.has(over.turn)) return false;
-    this.aside = over; this.took = this.plan = null; this.cutShort = [];
+    if (this.aside && this.aside !== over) this.work.get(this.aside.turn)!.of.push(over.turn); else this.aside = over;
+    this.took = this.plan = null; this.cutShort = [];
     this.tells.back(turn);
     return true;
   }
+  /** A turn begins that isn't given what nobody answered. */
+  private putAside() {
+    const x = this.unheard;
+    if (!x || x === this.aside) return;
+    if (this.aside) this.work.get(this.aside.turn)!.of.push(x.turn); else this.aside = x;
+  }
+  /** A turn takes along all that nobody answered: what was left aside, and what failed since, are one work. */
+  private unite() {
+    const x = this.aside, to = this.plan ?? [this.unheard, this.manual, this.last?.waits ? this.cutShort.at(-1) : null].find((y) => y && y !== x);
+    if (!x || !to || !this.work.has(to.turn)) return;
+    this.work.get(to.turn)!.of.push(x.turn); this.tells.moved(x.turn, to.turn);
+    if (!this.plan) to.unanswered = true;
+    this.aside = null;
+  }
+  /** What a turn with these messages takes along of what nobody answered: chats.ts asks as it begins one that leaves nothing aside. */
+  takes(): TurnEnd | null { this.unite(); return this.unheard; }
   /** What a message gives: itself, or those it gives again. */
   private ids(id: string): readonly string[] { return this.kinds.get(id)?.its ?? [id]; }
   private wakes(ids: readonly string[]) { return ids.every((id) => this.kinds.get(id)?.wake); }
@@ -271,7 +288,15 @@ export class TurnEnds {
   /** Keep the open file of each message while its turn may still need it. */
   needed(id: string): boolean { for (const w of this.work.values()) if (w.given.has(id)) return true; return false; }
   /** Nothing goes on by itself, and no turn is told to: true if something was to. */
-  lapse(): boolean { const was = !!this.plan; this.plan = null; this.cutShort = []; this.took = this.along = this.aside = null; if (!this.now) this.work.clear(); return was; }
+  lapse(): boolean {
+    // (what was left aside isn't that turn's: it goes on waiting for the next one)
+    const was = !!this.plan, keep = this.aside && this.work.has(this.aside.turn) ? this.chain(this.aside.turn) : null;
+    this.plan = null; this.cutShort = []; this.took = null; if (this.along?.over !== this.aside) this.along = null;
+    if (!keep) this.aside = null;
+    if (this.last) delete this.last.unanswered;
+    if (!this.now) for (const x of [...this.work.keys()]) if (!keep?.has(x)) this.work.delete(x);
+    return was;
+  }
   /** The turn that goes on by itself, and when. */
   get goesOn(): (TurnEnd & { again: Again }) | null { return this.plan as (TurnEnd & { again: Again }) | null; }
   /** Exhaustion ends the timer. Keep that work available to the button until another turn begins. */
@@ -281,7 +306,7 @@ export class TurnEnds {
   }
   /** The last turn, if its agent never answered what it was given, however it ended: the next one has that too. */
   get unheard(): TurnEnd | null {
-    const l = this.last, e = l?.unanswered && !l.waits ? l : this.aside;
+    const l = this.last, e = l?.unanswered && !l.waits && this.work.has(l.turn) ? l : this.aside;
     return e && !this.plan && this.work.has(e.turn) ? e : null;
   }
   /** Either: what a turn that goes on when asked takes up. */

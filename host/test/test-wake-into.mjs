@@ -25,6 +25,19 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAYBE = /this may have reached you already/;
 const jsonl = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 
+await part("very many that weren't read", async () => {
+  for (const again of [false, true]) {
+    let t = Date.parse("2026-12-27T00:00:00Z"), runs = true; const got = [], fate = new Map(), notes = Array.from({ length: 200 }, (_, i) => `note ${String(i).padStart(3, "0")} ${"n".repeat(205)} end.`);
+    const had = (chat, id) => (fate.has(id) ? fate.get(id) : false), dir = join(home, "many" + again);
+    const boot = () => openWatches({ dir, checker: new Checker({ resolvePath: () => null, inside: () => true }), hostPath: (p) => p, now: () => t, every,
+      deliver: (chat, id, text) => { if (runs) return "busy"; got.push(text); fate.set(id, true); return true; }, waits: () => (runs ? "turn" : null), takes: () => runs, into: (chat, id, text) => { got.push(text); fate.set(id, null); return true; }, had });
+    let w = boot(); for (const note of notes) { const r = w.add("c1", { kind: "time", in_minutes: 1, note }); if (!r.ok) throw new Error(JSON.stringify(r)); }
+    for (let i = 0; i < 6; i++) { t += 60_000; w.tick(); await nap(40); } const first = got.length; for (const id of fate.keys()) fate.set(id, "unread"); runs = false; if (again) { w.stop(); w = boot(); }
+    for (let i = 0; i < 12; i++) { t += 60_000; w.tick(); await nap(40); } w.stop();
+    const l = got.slice(first), all = l.join("\n"); ok(first > 0 && notes.every((x) => all.split(x).length === 2) && l.every((x) => x.length <= 64_000), `200 reminders that a turn didn't read${again ? ", after restart" : ""}: each comes again, whole and once, in as many messages as it takes`, { first: got.slice(0, first).map((x) => x.length), then: l.map((x) => x.length), sample: l[0]?.slice(0, 600) });
+  }
+});
+
 await part("what goes into a turn, and when", async () => {
   let t = Date.parse("2026-12-27T00:00:00Z"), runs = true, takes = true;
   const log = join(work, "a.log"), got = [], fate = new Map();

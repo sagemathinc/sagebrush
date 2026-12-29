@@ -23,7 +23,7 @@ type Ev = { t: number; method: string; params: Record<string, unknown> };
 
 export class Fates {
   /** unread: it went into that turn as it ran, and isn't known to be read */
-  private messages = new Map<string, { turn?: string; dropped?: { why?: string }; unsure?: true; unread?: true }>();
+  private messages = new Map<string, { turn?: string; /** the first that had it */ first?: string; dropped?: { why?: string }; unsure?: true; unread?: true }>();
   private ends = new Map<string, End>();
   private now: { turn: string; steps: number; error?: { kind: EndKind; says: string }; waits?: true; asks?: true } | null = null;
   /** which messages a turn has of the one it goes on with */
@@ -48,8 +48,14 @@ export class Fates {
     } else if (method === "chat.ask") { if (this.now && p.turn_id === this.now.turn) this.now.asks = true; }
     else if (method === "chat.stop") {
       // (pressed as the turn was ending, or while it was to go on by itself: it's the person's)
+      // (one that took its work along since doesn't have that any more)
+      this.without((x) => x === p.turn_id);
       const e = this.ends.get(p.turn_id as string);
       if (e?.kind) { e.kind = "stopped"; delete e.says; delete e.again; return true; }
+    } else if (method === "chat.notice" && typeof p.lapsed === "string") this.without((x) => x === p.lapsed);
+    else if (method === "chat.notice" && Array.isArray(p.old)) {
+      // (too old to be given again: what became of it is what became of the turn it was given in)
+      for (const m of this.messages.values()) if (m.first && p.old.includes(m.first)) m.turn = m.first;
     } else if (method === "chat.cleared") { this.raw = this.line = ""; }
     else if (method === "turn.event") return this.event(t, String(p.turn_id), p.messages, p.event as Record<string, unknown> | undefined);
     return false;
@@ -106,9 +112,11 @@ export class Fates {
   moved(was: string, turn: string) {
     if (was === turn) return;
     const ids = [...this.messages].flatMap(([id, m]) => (m.turn === was && !m.dropped ? [id] : []));
-    for (const id of ids) this.messages.get(id)!.turn = turn;
+    for (const id of ids) { const m = this.messages.get(id)!; m.first ??= was; m.turn = turn; }
     this.moves.set(turn, { was, ids: [...(this.moves.get(turn)?.ids ?? []), ...ids] }); trim(this.moves, TURNS);
   }
+  /** Of the turn that runs: what it took along of such a turn isn't its any more. */
+  private without(is: (was: string) => boolean) { const x = this.now && this.moves.get(this.now.turn); if (x && is(x.was)) this.back(this.now!.turn); }
   /** …but its agent never had that. */
   back(turn: string) {
     const x = this.moves.get(turn);

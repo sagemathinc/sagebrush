@@ -225,6 +225,60 @@ await part("a Stop for a wake that hasn't got the request before it", async () =
     say(H, c, "b", "count lilies"); await ended(H, c, k + 2); const x = last(); ok(w.includes("heron") && !w.includes("tulips") && (stopped || !runs) && count(x, "count tulips") === 1 && count(x, "count lilies") === 1, `${name}: the next message has both, once`, { w, stopped, x });
   }));
 });
+await part("a wake that fails too, and a request that is too old", async () => {
+  const clock = Date.now, H1 = 3_600_000, out = process.env.STUB_OUT, notices = (H, c) => log(H, c).filter((e) => e.method === "chat.notice" && /More than a day/.test(e.params.text)).length;
+  for (const kind of ["claude", "codex"]) for (const how of ["overloaded", "credit"]) await both(`${kind}, a wake fails after it (${how}), then Stop`, (again, name) => withAgent(kind, "both-" + kind + how + again, async ({ H, restart }) => {
+    const c = agent(H, "reader", kind); fail("credit"); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail(how); wake(H, c, 1); await ended(H, c, 2); fail(); if (again) H = restart();
+    const stopped = H.chats.interrupt(c, ends(H, c)[1].turn); if (again) H = restart(); say(H, c, "b", "count roses"); await ended(H, c, 3); const x = last();
+    ok(stopped && count(x, "count tulips") === 1 && count(x, "count roses") === 1 && !x.includes("heron"), `${name}: the wake is gone, and the request the wake wasn't given isn't`, x);
+  }));
+  for (const kind of ["claude", "codex"]) await both(`${kind}, a wake fails after it and is tried again`, (again, name) => withAgent(kind, "retry-" + kind + again, async ({ H, restart }) => {
+    const c = agent(H, "reader", kind); fail("credit"); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail("overloaded"); wake(H, c, 1); await ended(H, c, 2); fail(); if (again) H = restart();
+    due(H, c); await ended(H, c, 3); const w = last(); if (again) H = restart(); say(H, c, "b", "count roses"); await ended(H, c, 4); const x = last();
+    ok(w.includes("heron") && !w.includes("tulips") && count(x, "count tulips") === 1 && !x.includes("heron"), `${name}: the retry has the wake, and the next message the request, once`, [w.includes("heron"), w.includes("tulips"), count(x, "count tulips"), x.includes("heron"), ends(H,c).length, x]);
+  }));
+  for (const kind of ["claude", "codex"]) for (const how of ["the person writes", "signed in"]) await both(`${kind}, a wake's retry finds no sign-in, then: ${how}`, (again, name) => withAgent(kind, "retry-out-" + kind + how.length + again, async ({ H, restart }) => {
+    try {
+      const c = agent(H, "reader", kind); fail("credit"); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail("overloaded"); wake(H, c, 1); await ended(H, c, 2); fail(); writeFileSync(out, ""); due(H, c); await ended(H, c, 3); if (again) H = restart(); rmSync(out);
+      if (how === "signed in") { H.chats.signedIn(kind); await ended(H, c, 4); const w = last(); say(H, c, "b", "count roses"); await ended(H, c, 5); const x = last(); ok(count(w, "heron") === 1 && !w.includes("tulips") && count(x, "count tulips") === 1 && count(x, "count roses") === 1 && !x.includes("heron"), `${name}: the retry has the wake alone, and the next message the request`, { w, x }); }
+      else { say(H, c, "b", "count roses"); await ended(H, c, 4); const x = last(); say(H, c, "c", "count lilies"); await ended(H, c, 5); const y = last(); ok(["count tulips", "count roses", "heron"].every((z) => count(x, z) === 1) && !/tulips|roses|heron/.test(y), `${name}: it has all of it, once`, { x, y }); }
+    } finally { rmSync(out, { force: true }); }
+  }));
+  // (and one whose program had read it: not a second time)
+  for (const kind of ["claude", "codex"]) await both(`${kind}, its program ends after it has begun on it, then Go on`, (again, name) => withAgent(kind, "begun-" + kind + again, async ({ H, restart }) => {
+    const c = agent(H, "reader", kind); say(H, c, "a", "do:step,die tulips"); await ended(H, c, 1); if (again) H = restart(); say(H, c, "b", GO); await ended(H, c, 2); const x = last(); ok(x.includes(GO) && /your program ended/.test(x) && !x.includes("tulips"), `${name}: it hears that it was cut off, and what it had read isn't given again`, x);
+  }));
+  for (const kind of ["claude", "codex"]) for (const next of [GO, "count roses"]) await both(`${kind}, its program ends before it has read it, then "${next}"`, (again, name) => withAgent(kind, "ends-" + kind + next.length + again, async ({ H, restart }) => {
+    const c = agent(H, "reader", kind); fail("die"); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail(); if (again) H = restart();
+    say(H, c, "b", next); await ended(H, c, 2); const x = last(); say(H, c, "c", "count lilies"); await ended(H, c, 3); const y = last();
+    ok(count(x, "count tulips") === 1 && count(x, next) === 1 && (next !== GO || count(x, "[From this host") === 1) && !y.includes("tulips"), `${name}: it's given, once`, { x, y });
+  }));
+  for (const kind of ["claude", "codex"]) for (const how of ["overloaded", "credit"]) await both(`${kind}, a message took it along and failed (${how}), then Stop`, (again, name) => withAgent(kind, "along-" + kind + how + again, async ({ H, restart }) => {
+    const c = agent(H, "reader", kind); fail("credit"); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail(how); say(H, c, "b", "count lilies"); await ended(H, c, 2); fail(); if (again) H = restart();
+    H.chats.interrupt(c, ends(H, c)[1].turn); say(H, c, "c", "count roses"); await ended(H, c, 3); const x = last(); ok(x.includes("count roses") && !/tulips|lilies/.test(x), `${name}: both are gone`, x);
+  }));
+  for (const kind of ["claude", "codex"]) for (const hours of [23, 26]) await both(`${kind}, a day later behind a missing sign-in, ${hours} hours`, (again, name) => withAgent(kind, "old-" + kind + hours + again, async ({ H, restart }) => {
+    try {
+      const c = agent(H, "reader", kind), old = hours > 24; fail("credit"); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail(); Date.now = () => clock() + 20 * H1; writeFileSync(out, "");
+      say(H, c, "b", "count roses"); await ended(H, c, 2); Date.now = () => clock() + hours * H1; if (again) H = restart(); rmSync(out); H.chats.signedIn(kind); await ended(H, c, 3); const x = last();
+      ok(count(x, "count roses") === 1 && count(x, "count tulips") === (old ? 0 : 1) && notices(H, c) === (old ? 1 : 0), `${name}: ${old ? "the old one isn't given, and the person is told once" : "both"}`, { x, n: notices(H, c) });
+    } finally { Date.now = clock; rmSync(out, { force: true }); }
+  }));
+  for (const kind of ["claude", "codex"]) for (const hours of [23, 26]) await withAgent(kind, "ready-" + kind + hours, async ({ H }) => {
+    try {
+      const c = agent(H, "reader", kind), old = hours > 24; fail("credit"); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail(); let go; H.chats.o.prepare = () => () => new Promise((r) => { go = r; }); Date.now = () => clock() + 22 * H1;
+      say(H, c, "b", "count roses"); await until(() => go, 5000); Date.now = () => clock() + hours * H1; go(); await ended(H, c, 2); const x = last();
+      ok(count(x, "count roses") === 1 && count(x, "count tulips") === (old ? 0 : 1) && notices(H, c) === (old ? 1 : 0), `${kind}, its program isn't ready for hours (${hours}): ${old ? "what is too old by then isn't given" : "both"}`, { x, n: notices(H, c) });
+    } finally { Date.now = clock; }
+  });
+  for (const kind of ["claude", "codex"]) await both(`${kind}, a wake fails a day after it, then Stop`, (again, name) => withAgent(kind, "meet-" + kind + again, async ({ H, restart }) => {
+    try {
+      const c = agent(H, "reader", kind); fail("credit"); say(H, c, "a", "count tulips"); await ended(H, c, 1); fail("overloaded"); Date.now = () => clock() + 23 * H1; wake(H, c, 1); await ended(H, c, 2); fail(); Date.now = () => clock() + 26 * H1; if (again) H = restart();
+      H.chats.interrupt(c, ends(H, c)[1].turn); if (again) H = restart(); say(H, c, "b", "count roses"); await ended(H, c, 3); const x = last();
+      ok(count(x, "count roses") === 1 && !/tulips|heron/.test(x) && notices(H, c) === 1, `${name}: neither is given, and the person is told once of what is too old`, { x, n: notices(H, c) });
+    } finally { Date.now = clock; }
+  }));
+});
 await part("the next request never gets there", async () => {
   for (const kind of ["claude", "codex"]) {
     for (const how of ["taken back", "past its deadline"]) await withAgent(kind, "out-" + kind + how.length, async ({ H }) => {
