@@ -79,7 +79,7 @@ export interface ExceptHandler {
 export interface Alias {
   name: string; // dotted
   asname: string | null;
-  sage?: true; // (imported in code written in Sage, one of src/frontend.ts SAGE_FORMS)
+  sage?: true; // (imported by another name in code written in Sage, one of src/frontend.ts SAGE_FORMS)
 }
 
 export type Stmt =
