@@ -294,7 +294,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
   const version = async (rel: string) => { const e = await statFile(rel); return e && versionIn(ws, e); };
   return {
     scope: JSON.stringify(["my-files", workspace, generation, o.scope]),
-    async list(skipped, _others, apart, idents, marks, empty, back) {
+    async list(skipped, _others, apart, idents, marks, empty, back, bad) {
       const out = new Map<string, string>();
       const all = await ws.list("/", { recursive: true, trash: !!marks });
       const entries = marks ? all.filter((e) => !within(e.path, TRASH)) : all;
@@ -321,7 +321,7 @@ export function myFilesFiles(ws: Workspace, o: MyFilesOptions): Files & Copy {
         if (e.remote) { out.set(rel, tokenOf(e.cloud!)); continue; }
         // (its bytes lost here: not here to send, and never taken as removed either)
         if (e.missing) { skipped?.add(rel); continue; }
-        const s = await shaOf(e);
+        const s = await shaOf(e).catch((x) => { if (!bad) throw x; here(); bad.set(rel, x); return null; });
         if (s === null) { skipped?.add(rel); continue; }
         out.set(rel, s);
         idents?.set(rel, identOf(e));

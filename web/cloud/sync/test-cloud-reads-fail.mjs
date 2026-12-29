@@ -7,10 +7,13 @@
 // down here); nothing here is lost or half done, and nothing is removed here before all that comes has come; "idle" is told
 // only once all is done; and the very next sync, with nothing failing, ends as if nothing had.
 //
-//   node web/cloud/sync/test-cloud-reads-fail.mjs
+// Then random runs of two browsers with one thing that can't be read, at any place, for as long as it lasts (`troubled`).
+//
+//   node web/cloud/sync/test-cloud-reads-fail.mjs          (SEED=<n> ROUNDS=<n>: only those runs, from that one on)
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { buildEntry } from "./test-harness.mjs";
+import { one } from "./marks-model.mjs";
 
 const load = (f) => import("data:text/javascript," + encodeURIComponent(buildEntry(f)));
 const { VolumeSync, CloudError, sha256, mockCore, wasmCore, useCoreModule } = await load("test-cloud-reads-fail-entry.ts");
@@ -141,8 +144,8 @@ async function runs(label, core) {
       if (r.s.state !== "idle" || r.s.trouble) total.errors++;
       const said = `${label}, ${name}: ${what}: `, { was, after } = r, wants = [want, ...(/\(data\/| 4(04|10)/.test(what) ? or : [])];
       // (or all but the files it names, each for an error of its own, and what is to be kept beside one: those are as they
-      //  were, here and there. What is gone there may be a new one it names, under its old name: it goes after that one came)
-      const left = Object.keys(r.s.trouble ?? {}), waits = left.some((q) => !(q in was.here)), of = (p) => (waits && t.theirs?.[p] === null && p in after.here) || left.some((q) => p === q || p.startsWith(q.replace(/\.[^./]*$/, "") + " (conflict"));
+      //  were, here and there. What is gone there may be one it names, under its old name: it goes after that one came)
+      const left = Object.keys(r.s.trouble ?? {}), waits = left.length > 0, of = (p) => (waits && t.theirs?.[p] === null && p in after.here) || left.some((q) => p === q || p.startsWith(q.replace(/\.[^./]*$/, "") + " (conflict"));
       const but = (o) => sorted(Object.fromEntries(Object.entries(o).filter(([p]) => !of(p))));
       if (left.length) total.left++;
       ok(same(after.cloud, was.cloud) || (left.length > 0 && wants.some((w) => same(but(after.cloud), but(w)))) || wants.some((w) => same(after.cloud, w)), said + "HEAD has what it had, or what it should have: " + JSON.stringify([r.s.state, after.cloud]));
@@ -178,12 +181,97 @@ async function runs(label, core) {
   ok(total.errors > total.runs / 2 && total.left > 0, `${label}: (the faults were met: ${JSON.stringify(total)})`);
   console.log(`${label}: ${JSON.stringify(total)}`);
 }
-await runs("the stand-in", mockCore);
-if (existsSync(WASM)) {
+if (!process.env.SEED) await runs("the stand-in", mockCore);
+if (process.env.SEED); else if (existsSync(WASM)) {
   const bytes = readFileSync(WASM);
   console.log("the Wasm core, sha256 " + createHash("sha256").update(bytes).digest("hex").slice(0, 16));
   useCoreModule(bytes);
   await runs("the Wasm core", wasmCore);
 } else ok(process.env.CI !== "true", "under CI the Wasm core is required");
+
+// ---- two browsers, a and b, whose people write, move, replace and delete files, while one thing here (at b) can't be read: a
+// file's entry, its contents, those the volume has of it now, the version both had, or any one object of the volume (a list of
+// a folder, too). At every sync with it: the other files go up and come (but for an object: that may be a list of all), and no
+// text that was here, and that the volume still has, is here no more. Once it is healed: both sides the same, and no text
+// missing that nobody deleted or wrote over.
+const M = { ...(await import("data:text/javascript," + encodeURIComponent(buildEntry("test-cloud-volume-entry.ts")))), shaOf: (b) => createHash("sha256").update(b).digest("hex") };
+const TROUBLES = ["entry", "contents", "theirs", "both had", "object", "none"];
+const troubled = (seed, count) => one(M, async ({ a, b, browser, client, CoreError, CloudError }) => {
+  let x = seed >>> 0 || 1, n = 0, on = false;
+  const rnd = (k) => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x % k; }, pick = (l) => l[rnd(l.length)];
+  const log = [], over = new Set(), written = new Set(), word = () => `t${++n}.`, words = (t) => t.match(/t\d+\./g) ?? [];
+  const files = (w) => w.ws.files(), texts = (w) => Object.fromEntries(files(w).map((e) => [e.path.slice(1), dec.decode(e.bytes)]).sort()), all = (w) => new Set(Object.values(texts(w)).flatMap(words));
+  const make = async (w, p) => { log.push(`${w === a ? "a" : "b"} makes ${p}`); await w.make(p, [word(), "-", word(), "-", word()].join("\n")); };
+  // (one of two files with a text of it deleted, or another put over it: that one's text goes by the person's word)
+  const replaced = (w, p) => { const l = texts(w), t = words(l[p]); delete l[p]; const more = Object.values(l).flatMap(words); for (const y of t) { over.add(y); if (more.includes(y)) written.add(y); } };
+  const act = async (w) => {
+    const l = Object.keys(texts(w)).filter((p) => !/^(mine|theirs)/.test(p)), who = w === a ? "a" : "b", p = l.length ? pick(l) : null, name = () => pick(["", "", "n/"]) + "fgh"[rnd(3)] + rnd(3), kind = p?.replace(/.*\./, ".");
+    const how = p === null ? "make" : pick(["make", "write", "write", "write", "move", "move", "delete", "replace"]);
+    if (how === "make") { const q = name() + pick([".txt", ".md"]); if (!w.ws.entries.has("/" + q)) await make(w, q); return; }
+    if (how === "write") { const t = texts(w)[p].split("\n"), i = 2 * rnd((t.length + 1) >> 1); for (const y of words(t[i])) over.add(y), written.add(y); t[i] = word(); log.push(`${who} writes line ${i} of ${p}`); await w.write(p, t.join("\n")); return; }
+    if (how === "delete") { log.push(`${who} deletes ${p}`), replaced(w, p), await w.ws.remove("/" + p); return; }
+    const q = how === "move" ? name() + kind : pick(l.filter((y) => y !== p && y.endsWith(kind)).concat(name() + kind));
+    if (q === p) return;
+    if (w.ws.entries.has("/" + q)) { if (how === "move") return; replaced(w, q), await w.ws.remove("/" + q); }
+    log.push(`${who} moves ${p} to ${q}`), await w.ws.rename("/" + p, "/" + q);
+  };
+  for (let i = 0; i < 3 + rnd(4); i++) { const p = ["f0.txt", "f1.txt", "g0.md", "n/f0.txt", "h2.txt", "g1.md"][i]; await make(a, p); }
+  await a.sync(), await b.sync();
+  // (what is wrong: of a file that both have, or that comes)
+  const what = pick(TROUBLES), { read } = b.vs.repo, { stat, contents } = b.ws, get = client.read, met = []; let at = pick(Object.keys(texts(a))), bad = new Set(), nth = rnd(6);
+  const no = () => new DOMException("could not be read", "NotReadableError");
+  b.vs.repo.read = async (...args) => { const o = await read.apply(b.vs.repo, args); if (on && bad.has(dec.decode(o))) throw new CoreError("CorruptBlob", args[1]); return o; };
+  b.ws.stat = async (p, ...rest) => { if (on && what === "entry" && p === "/" + at) throw no(); return stat.call(b.ws, p, ...rest); };
+  b.ws.contents = async (e) => { if (on && what === "contents" && e.path === "/" + at) throw no(); return contents.call(b.ws, e); };
+  const { list } = b.files;
+  b.files.list = async (...args) => {
+    // (its SHA-256 isn't known, as a document's: made from its contents)
+    const e = on && what === "contents" ? b.ws.entries.get("/" + at) : null, sha = e?.sha256;
+    if (e?.bytes) e.sha256 = undefined;
+    try { return await list.apply(b.files, args); } finally { if (e?.bytes) e.sha256 = sha; }
+  };
+  client.read = async (v, k, id, ...rest) => { if (on && what === "object") { if (!met.includes(id)) met.push(id); if (met.indexOf(id) === nth) throw new CloudError(500, "internal", "HTTP 500"); } return get(v, k, id, ...rest); };
+  if (what === "both had") bad.add(texts(a)[at]);
+  log.push(`what can't be read: ${what} of ${at}`);
+  const looks = 2 + rnd(3);
+  for (let i = 0; i < looks; i++) {
+    for (let k = 1 + rnd(3); k > 0; k--) await act(a);
+    await make(a, `theirs${i}.txt`), await a.sync();
+    for (let k = rnd(3); k > 0; k--) await act(b);
+    await make(b, `mine${i}.md`);
+    if (what === "theirs") { const t = texts(a); if (i === 0 || !Object.values(t).some((y) => bad.has(y))) { at = pick(Object.keys(t).filter((p) => !/^(mine|theirs)/.test(p)).concat("none")); if (t[at]) bad.add(t[at]); log.push(`…of ${at}`); } }
+    if (what === "object") nth = rnd(met.length + 3);
+    const was = all(b);
+    on = true;
+    if (rnd(3) === 0) b.again(), log.push("b's page is opened again");
+    const s = await b.vs.sync(), now = all(b);
+    on = false;
+    const see = await browser("see" + i); await see.sync();
+    const there = all(see), lost = [...was].filter((t) => there.has(t) && !now.has(t) && !written.has(t)); 
+    log.push(`b syncs: ${JSON.stringify(s)}; here ${JSON.stringify(texts(b))}; there ${JSON.stringify(texts(see))}`);
+    for (const q of Object.keys(s.trouble ?? {})) count.left = (count.left ?? 0) + (q ? 1 : 0);
+    count[what] = (count[what] ?? 0) + (s.state !== "idle" || s.trouble ? 1 : 0);
+    if (lost.length) return { why: `${lost} was here, the volume has it, and it is here no more`, log };
+    if (what !== "object" && (s.state !== "idle" || !b.ws.entries.has(`/theirs${i}.txt`) || !see.ws.entries.has(`/mine${i}.md`))) return { why: "one file stops the others", log };
+  }
+  for (let i = 0; i < 4; i++) { await b.vs.sync(); await a.vs.sync(); }
+  const [s, t] = [await b.vs.sync(), await a.vs.sync()], [y, z] = [texts(b), texts(a)];
+  log.push(`in the end b ${JSON.stringify([s, y])}, a ${JSON.stringify([t, z])}`);
+  if (s.state !== "idle" || t.state !== "idle" || s.trouble || t.trouble) return { why: "healed, and it still can't sync", log };
+  if (JSON.stringify(y) !== JSON.stringify(z)) return { why: "healed, and the two aren't the same", log };
+  const has = all(a), gone = Array.from({ length: n }, (_, i) => `t${i + 1}.`).filter((w) => !over.has(w) && !has.has(w));
+  return gone.length ? { why: `nobody deleted ${gone}, and it is gone`, log } : null;
+});
+{
+  const from = Number(process.env.SEED ?? 1), rounds = Number(process.env.ROUNDS ?? 1500), count = {};
+  let reds = 0;
+  for (let seed = from; seed < from + rounds; seed++) {
+    const r = await troubled(seed, count).catch((e) => ({ why: e.stack, log: [] }));
+    ok(!r, `one thing that can't be read, seed ${seed}: ${r?.why}`);
+    if (r && ++reds <= Number(process.env.LOG ?? 0)) console.log(r.log.join("\n"));
+  }
+  ok(rounds < 500 || TROUBLES.every((w) => w === "none" || count[w] > 0), "each kind was met: " + JSON.stringify(count));
+  console.log(`one thing that can't be read: seeds ${from} to ${from + rounds - 1}, ${reds} red, ${JSON.stringify(count)}`);
+}
 console.log(`${checks - bad} of ${checks} checks passed`);
 process.exit(bad ? 1 : 0);

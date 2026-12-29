@@ -403,7 +403,7 @@ const firstCut = async (then, { closed = false, gone = false } = {}) => {
   for (const name of ["a", "b"]) {
     const files = new Map(), m = new Map(), is = async (p) => (files.has(p) ? sha256(files.get(p)) : null);
     const own = {
-      async list() { const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
+      async list(...[, , , , , empty]) { if (!files.has("z.txt")) empty?.add("z.txt"); /* (an empty folder there: so it comes last) */ const out = new Map(); for (const [p, b] of files) out.set(p, await sha256(b)); return out; },
       sha: is, async read(p) { return files.get(p); },
       async write(p, b, expect) { if (broken && p === "z.txt") throw diskFull(); if ((await is(p)) !== expect) return false; files.set(p, new Uint8Array(b)); lost ||= broken && (closed === true || closed === p); return true; },
       async remove(p, expect) { if ((await is(p)) !== expect) return false; files.delete(p); return true; },

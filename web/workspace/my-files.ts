@@ -185,6 +185,8 @@ export type MyFilesView = {
   lost?: string[];
   /** left out of the last sync, each for an error of its own (why, of each): as they were here and in Cloud, tried again */
   trouble?: Record<string, string>;
+  /** …and so many deletions, made here or on another device, wait till those are through: one of them may be the deleted file, renamed */
+  deletions?: number;
   /** this browser holds the recent files only (MY_FILES.listOnly): what is kept on this device is the person's to say */
   recent?: boolean;
   /** what is kept on this device and is still to come */
@@ -267,7 +269,7 @@ const LOCKED: Record<Need, string> = {
 const whyLeft = (why: string) => (/^in Cloud there is/.test(why) ? why : /^(CorruptBlob|MissingBlob)|^HTTP (404|410|500)/.test(why) ? "Cloud couldn't give its contents, or they came damaged" : `couldn't be synced (${why.length > 120 ? why.slice(0, 120) + "…" : why})`);
 
 /** The status line: saved, waiting to sync, offline, a conflict; and why it can't sync, when it can't. */
-export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "over" | "lost" | "trouble" | "coming" | "full" | "stored"> & { held?: number }): string {
+export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pending" | "conflicts" | "message" | "quota" | "tooLarge" | "unread" | "noRoom" | "nameTaken" | "tooLong" | "over" | "lost" | "trouble" | "deletions" | "coming" | "full" | "stored"> & { held?: number }): string {
   const waiting = v.pending > 0 ? `${plural(v.pending, "change")} waiting to sync` : "";
   let s: string;
   switch (v.state) {
@@ -295,7 +297,7 @@ export function lineOf(v: Pick<MyFilesView, "state" | "need" | "other" | "pendin
   if (v.tooLong?.length) s += ` · not synced, Cloud has another version and the path is too long to keep both (rename or move it): ${v.tooLong.length === 1 ? nameOf(v.tooLong[0]) : plural(v.tooLong.length, "file")}`;
   if (v.lost?.length) s += ` · couldn't be found in Cloud any more: ${v.lost.length === 1 ? nameOf(v.lost[0]) : plural(v.lost.length, "file")}`;
   const left = Object.keys(v.trouble ?? {});
-  if (left.length) s += ` · ${left.length === 1 ? `${nameOf(left[0])}: ${whyLeft(v.trouble![left[0]])}` : `${plural(left.length, "file")} couldn't be synced (${left.slice(0, 3).map(nameOf).join(", ")}${left.length > 3 ? ", …" : ""})`}; ${left.length === 1 ? "it stays as it is" : "they stay as they are"} here and in Cloud, and the sync tries again. Everything else goes on`;
+  if (left.length) s += ` · ${left.length === 1 ? `${nameOf(left[0])}: ${whyLeft(v.trouble![left[0]])}` : `${plural(left.length, "file")} couldn't be synced (${left.slice(0, 3).map(nameOf).join(", ")}${left.length > 3 ? ", …" : ""})`}; ${left.length === 1 ? "it stays as it is" : "they stay as they are"} here and in Cloud${["saved", "waiting", "syncing"].includes(v.state) ? `, and the sync tries again. ${v.deletions ? `${v.deletions === 1 ? "1 deletion waits" : `${v.deletions} deletions wait`} till then: ${left.length === 1 ? "it" : "one of them"} may be ${v.deletions === 1 ? "the deleted file" : "a deleted file"}, renamed. ` : ""}Everything else goes on` : ""}`;
   if (v.coming) s += v.coming.full ? ` · no room on this device for ${plural(v.coming.files, "file")} you keep here` : ` · ${plural(v.coming.files, "file")} still to come to this device`;
   // (nothing is lost, nor sent over: a folder this large is a host's to show)
   if (v.over?.length) s += ` · too many files to list them all here (open it on a host): ${v.over.length === 1 && v.over[0] !== EVERY ? nameOf(v.over[0]) || "My files" : v.over.includes(EVERY) ? "My files" : plural(v.over.length, "folder")}`;
@@ -1342,7 +1344,7 @@ export class MyFiles {
       const hv = this.holderView;
       // (none has said anything yet, nor may there be one: "saved" is only ever said once Cloud was asked)
       const alone = this.view.state === "locked" ? "locked" : "syncing";
-      this.set({ used: hv?.used, state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, trouble: hv?.trouble, coming: hv?.coming, ...(hv?.quota ? { quota: true } : { quota: undefined }), full: hv?.full, stored: hv?.stored });
+      this.set({ used: hv?.used, state: hv && hv.state !== "starting" ? hv.state : this.online() ? alone : "offline", ...(hv?.message ? { message: hv.message } : {}), need: hv ? hv.need : this.view.need, unread: hv?.unread, noRoom: hv?.noRoom, nameTaken: hv?.nameTaken, tooLong: hv?.tooLong, over: hv?.over, lost: hv?.lost, trouble: hv?.trouble, deletions: hv?.deletions, coming: hv?.coming, ...(hv?.quota ? { quota: true } : { quota: undefined }), full: hv?.full, stored: hv?.stored });
       return;
     }
     if (!this.sync.unlocked) return this.set({ state: "locked" });
@@ -1370,7 +1372,7 @@ export class MyFiles {
           if (paths.length) { this.onCopied?.(paths); this.post({ t: "copied", paths }); }
         }
         this.tooLarge = new Map(Object.entries(s.too_large_at ?? {}));
-        this.set({ state: "saved", message: undefined, quota: undefined, full: undefined, stored: s.stored?.max ? Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)) : undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost, trouble: s.trouble });
+        this.set({ state: "saved", message: undefined, quota: undefined, full: undefined, stored: s.stored?.max ? Math.min(100, Math.floor((100 * s.stored.used) / s.stored.max)) : undefined, unread: s.no_room ? except(s.unread, s.no_room) : s.unread, noRoom: s.no_room, nameTaken: apartFrom(s.name_taken, s.too_long), tooLong: s.too_long, over: s.over, lost: s.lost, trouble: s.trouble, deletions: s.deletions });
         // (Cloud answered as this account: it is the one signed in here, and everything it changed is sent. Unless a file was
         //  left out: whose change that one has is still to be looked at)
         if (!s.trouble) this.pastNow(this.askedAt);

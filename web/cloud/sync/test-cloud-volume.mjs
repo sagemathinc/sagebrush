@@ -1963,8 +1963,8 @@ try {
     for (let i = 1; i <= 2; i++) {
       const rb = await sb.sync();
       ok(fb.text("ab-good.txt") === "verified" && fb.text("bad.txt") === "old", "only the edit whose pack verified was applied");
-      ok(rb.state === "idle" && /CorruptBlob/.test(rb.trouble?.["bad.txt"]) && Object.keys(rb.trouble).length === 1 && fb.text("aa-gone.txt") === undefined && fb.trash.length === 1 && JSON.parse(baseBefore).files["bad.txt"] === JSON.parse(storeB.get(`sagebrush-cloud-volume:${va}:dev-b`)).files["bad.txt"],
-        `pull ${i}, one file's contents damaged there: said of that one, the rest goes on, the record has it as it was: ` + JSON.stringify(rb) + " " + fb.names());
+      ok(rb.state === "idle" && /CorruptBlob/.test(rb.trouble?.["bad.txt"]) && Object.keys(rb.trouble).length === 1 && fb.text("aa-gone.txt") === "removed on a later" && fb.trash.length === 0 && rb.deletions === 1 && JSON.parse(baseBefore).files["bad.txt"] === JSON.parse(storeB.get(`sagebrush-cloud-volume:${va}:dev-b`)).files["bad.txt"],
+        `pull ${i}, one file's contents damaged there: said of that one, the rest goes on (but the deletion waits), the record has it as it was: ` + JSON.stringify(rb) + " " + fb.names());
     }
   }
 
@@ -2906,7 +2906,7 @@ try {
       for (const p of ["p", "w", "z"]) d.a.put(p, "one");
       await d.sa.sync();
       await d.sb.sync();
-      for (const p of ["p", "w", "z"]) d.a.put(p, "two");
+      for (const p of ["p", "w", "z"]) d.a.put(p, p === "z" ? "three" : "two"); // (of another size: else z is read first)
       await d.sa.sync();
       lines = 0;
       d.repo.read = async (snap, path, ...more) => { if (path === "z") throw new Error("the connection was lost"); return read.call(d.repo, snap, path, ...more); };
@@ -2997,7 +2997,7 @@ try {
     // sync's own)
     {
       const e = await pair(folder), remove = e.b.sync.remove, read = e.repo.read;
-      e.a.put("p", "v1");
+      e.a.put("p", "v1"), e.a.put("q", "first"); // (one that is new comes first)
       await e.sa.sync();
       await e.sb.sync();
       e.a.put("p", "v2");
@@ -3393,7 +3393,7 @@ try {
       await d.sa.sync();
       await d.sb.sync();
       if (failed) {
-        for (const p of ["x", "z"]) d.a.put(p, "two");
+        for (const p of ["x", "z"]) d.a.put(p, p === "z" ? "three" : "two"); // (of another size: else z is read first)
         await d.sa.sync();
         d.repo.read = async (snap, path, ...more) => { if (path === "z") throw new Error("the connection was lost"); return read.call(d.repo, snap, path, ...more); };
         await d.sb.sync();
@@ -3407,7 +3407,7 @@ try {
       d.b.del("x/n.ipynb");
       d.b.del("x");
       s = await rest(d.sb, d.sa, d.sb);
-      ok(brought && taken.state === "idle" && taken.name_taken?.join() === "x" && s.state === "idle" && s.name_taken === undefined && all(d.a) === `x=${text} z=${text}` && all(d.b) === all(d.a), `a file's name taken here by a folder with a notebook${failed ? ", after a pull that failed" : ""}: never deleted there, back once it's free: ` + JSON.stringify({ taken, s, a: all(d.a), b: all(d.b) }));
+      ok(brought && taken.state === "idle" && taken.name_taken?.join() === "x" && s.state === "idle" && s.name_taken === undefined && all(d.a) === `x=${text} z=${failed ? "three" : "one"}` && all(d.b) === all(d.a), `a file's name taken here by a folder with a notebook${failed ? ", after a pull that failed" : ""}: never deleted there, back once it's free: ` + JSON.stringify({ taken, s, a: all(d.a), b: all(d.b) }));
     }
 
     // (…and one whose name is taken after the listing: looked at again before a deletion goes up)
@@ -4654,9 +4654,9 @@ try {
         if (how) { d.fail = true; if ((await d.sync.sync()).state !== "error") throw new Error("the push didn't fail"); }
       }, "deep 2=mine z=one", "deep 2=mine z=one"]])),
       "changed by a pull that then failed, and deleted, the push failing once": [async (d) => {
-        await d.write("/deep", "before"); await d.write("/keep", "one"); await d.sync.sync(); await d.elsewhere.sync();
+        await d.write("/deep", "before"); await d.write("/keep", "one"); await d.write("/z", "1"); await d.sync.sync(); await d.elsewhere.sync();
         d.there.put("deep", "after"); d.there.put("z", "last"); await d.elsewhere.sync();
-        d.refuse = "/z"; if ((await d.sync.sync()).state !== "error" || d.here() !== "deep=after keep=one") throw new Error("not cut off: " + d.here());
+        d.refuse = "/z"; if ((await d.sync.sync()).state !== "error" || d.here() !== "deep=after keep=one z=1") throw new Error("not cut off: " + d.here());
         await d.other(null); d.bin("/deep"); d.fail = true; if ((await d.sync.sync()).state !== "error") throw new Error("the push didn't fail");
       }, "keep=one z=last", "keep=one z=last"],
       "changed here, the push failing after a pull, and deleted": [async (d) => {

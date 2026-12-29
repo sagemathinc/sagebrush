@@ -1473,6 +1473,15 @@ const ONE_BAD = (() => {
     "the server refuses its contents (413)": refused(413, "too_large"),
     "the server refuses its contents (400)": refused(400, "bad_request"),
     "the core refuses its name": async ({ a, st }) => { await a.make("m", "new"); const { repo } = a.vs, { edit } = repo; repo.edit = (from, l, ...x) => (st.on && l.some((c) => c.path === "m") ? Promise.reject(new Error("no such name")) : edit(from, l, ...x)); return { m: "new" }; },
+    "the contents of one can't be read as the files are listed": async ({ a, b, st }) => {
+      await both(a, b, "m"), await a.write("m", "new");
+      const { contents } = a.ws, e = a.ws.entries.get("/m"), { sha256 } = e;
+      Object.defineProperty(e, "sha256", { get: () => (st.on ? undefined : sha256), enumerable: true, configurable: true });
+      a.ws.contents = async (x) => { if (st.on && x.path === "/m") throw new DOMException("could not be read", "NotReadableError"); return contents.call(a.ws, x); };
+      return { m: "new" };
+    },
+    "whose one deleted here is can't be asked: it stays there till then": async ({ a, b, st }) => { await both(a, b, "m"), await a.ws.remove("/m"), on(a, st, ["foreign"], isM, fail()); st.there = { m: "old" }; return {}; },
+    "one moved here whose contents aren't here, and what is at its old name can't be asked: that one stays there till then": async ({ a, b, st }) => { await both(a, b, "m"), await a.letGo("m"), await a.ws.rename("/m", "/m1"), on(a, st, ["sha"], isM, fail()); st.there = { m: "old" }; return { m1: "old" }; },
     "a new file there can't be written here": async ({ a, b, st }) => { await b.make("m", "new"), await b.sync(), on(a, st, ["write", "place"], (p) => isM(p) || p[0]?.path === "m", fail()); return { m: "new" }; },
     "a changed file there can't be written here": async ({ a, b, st }) => { await both(a, b, "m"), await b.write("m", "new"), await b.sync(), on(a, st, ["write"], isM, fail()); return { m: "new" }; },
     "a file moved and written there can't be written here: its old name stays here till then": async ({ a, b, st }) => { await both(a, b, "m0"), await b.ws.rename("/m0", "/m"), await b.write("m", "new"), await b.sync(), on(a, st, ["write", "place"], (p) => isM(p) || p[0]?.path === "m", fail()); st.here = { m0: "old" }; return { m: "new" }; },
@@ -1513,6 +1522,72 @@ for (const listOnly of [false, true]) for (const [name, does] of Object.entries(
   await d.sync();
   // (one that was sent under its new name while its mark says the old one may be there twice then: nothing says that they are one)
   for (const w of [a, b, d]) { const t = texts(w); if (["old", "*"].includes(t[st.twice])) delete t[st.twice]; if (Object.keys(t).sort().join() !== Object.keys(end).sort().join() || Object.entries(t).some(([p, y]) => y !== "*" && y !== end[p])) return `${w.ws.name ?? ""} has ${JSON.stringify(Object.entries(t).map(([p, y]) => [p, y.slice(0, 12)]))}`; }
+  return null;
+};
+// (the two changes are one file then, or two: what both had is no more known for sure, once the others went on)
+for (const [what, status] of [["is damaged", null], ["isn't to be had", 500]]) CASES[`changed on both sides, and the version both had ${what}: that file waits, every other goes up and comes, and in the end both changes are there`] = async ({ a, b, client, CloudError }) => {
+  const { putObject, read } = client, first = new Set(), big = "M".repeat(150_000), text = (x, y) => [x, big, y].join("\n"); let on = true;
+  client.putObject = async (v, p, n, bytes, ...x) => { if (bytes.length > 100_000) first.add(n); return putObject(v, p, n, bytes, ...x); };
+  await a.make("m", text("1", "2")), await a.sync(), await b.sync(), client.putObject = putObject;
+  client.read = async (v, kind, id, ...x) => { const o = await read(v, kind, id, ...x); if (!on || !first.has(id) || o.length < 100_000) return o; if (status) throw new CloudError(status, "internal", `HTTP ${status}`); return o.map((y) => y ^ 0x55); };
+  await a.write("m", text("1, of a", "2")), await a.make("up", "of a"), await b.write("m", text("1", "2, of b")), await b.make("down", "of b"), await b.sync();
+  const s = await a.vs.sync();
+  if (!first.size || s.state !== "idle" || !s.trouble?.m || !a.ws.entries.has("/down") || dec.decode(a.ws.entries.get("/m").bytes) !== text("1, of a", "2")) return `it says ${JSON.stringify(s)}, and has ${a.ws.files().map((e) => e.path)}`;
+  await b.sync();
+  if (!b.ws.entries.has("/up")) return "nothing went up";
+  on = false;
+  for (let i = 0; i < 2; i++) await a.sync(), await b.sync();
+  for (const w of [a, b]) { const l = w.ws.files().filter((e) => e.path.startsWith("/m")).map((e) => dec.decode(e.bytes)); if (l.length > 2 || !l.some((t) => t.startsWith("1, of a")) || !l.some((t) => t.endsWith("2, of b"))) return `${w === a ? "a" : "b"} has ${l.length} of m`; }
+  return null;
+};
+// ---- a deletion waits for as long as any file is still to come: it may be this one under a new name, and the only one here
+const COMES = {
+  "the new one there first, and the old name gone only while it still can't come": async ({ a, b }, no) => { await b.make("new.txt", "one"), await b.sync(), no("new.txt"), await a.vs.sync(), await b.ws.remove("/old.txt"), await b.sync(); return { "new.txt": "one" }; },
+  "two can't come, and then only one of them": async ({ a, b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.make("a.txt", "another"), await b.sync(), no("a.txt", "z.txt"), await a.vs.sync(), no("z.txt"); return { "z.txt": "one", "a.txt": "another" }; },
+  "moved on while it can't come, and there it can't either": async ({ a, b }, no) => { await b.ws.rename("/old.txt", "/a.txt"), await b.sync(), no("a.txt", "z.txt"), await a.vs.sync(), await b.ws.rename("/a.txt", "/z.txt"), await b.sync(); return { "z.txt": "one" }; },
+  "another file made at its old name while it can't come": async ({ a, b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.sync(), no("z.txt"), await a.vs.sync(), await b.make("old.txt", "quite another"), await b.sync(); return { "z.txt": "one", "old.txt": "quite another", "old (conflict, dev-a).txt": "one" }; },
+  "another file moved to its old name as it was moved": async ({ b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.ws.rename("/over.txt", "/old.txt"), await b.sync(), no("z.txt"); return { "z.txt": "one", "old.txt": "two", "old (conflict, dev-a).txt": "one", "over.txt": null }; },
+  "another file made at its old name, all in one go, and it was changed too": async ({ b }, no) => { await b.ws.rename("/old.txt", "/z.txt"), await b.write("z.txt", "one and more"), await b.make("old.txt", "quite another"), await b.sync(), no("z.txt"); return { "z.txt": "one and more", "old.txt": "quite another", "old (conflict, dev-a).txt": "one" }; },
+  "moved over another file, and another made at its old name": async ({ b }, no) => { await b.ws.remove("/over.txt"), await b.ws.rename("/old.txt", "/over.txt"), await b.make("old.txt", "quite another"), await b.sync(), no("over.txt"); return { "over.txt": "one", "old.txt": "quite another", "old (conflict, dev-a).txt": "one" }; },
+  "moved over another file, whose new contents can't come": async ({ b }, no) => { await b.ws.remove("/over.txt"), await b.ws.rename("/old.txt", "/over.txt"), await b.sync(), no("over.txt"); return { "over.txt": "one" }; },
+};
+for (const reopened of [false, true]) for (const [what, does] of Object.entries(COMES)) CASES[`${what}${reopened ? " (the page opened again each time)" : ""}: the file stays here under its old name till then, and so does every other that was deleted; new ones come`] = async ({ a, b, CoreError }) => {
+  await a.make("old.txt", "one"), await a.make("over.txt", "two"), await a.make("x.md", "three"), await a.sync(), await b.sync();
+  const { repo } = a.vs, { read } = repo; let bad = [];
+  repo.read = async (snap, p, ...x) => { if (bad.includes(p)) throw new CoreError("CorruptBlob", p); return read.call(repo, snap, p, ...x); };
+  const want = await does({ a, b }, (...l) => { bad = l; }), one = () => a.ws.files().some((e) => e.path !== "/z.txt" && dec.decode(e.bytes) === "one");
+  await b.ws.remove("/x.md"), await b.make("y.txt", "beside"), await b.sync();
+  for (let i = 0; i < 3; i++) {
+    if (reopened) a.again();
+    const s = await a.vs.sync();
+    if (s.state !== "idle" || !s.trouble || !Object.keys(s.trouble).every((p) => bad.includes(p))) return JSON.stringify(s);
+    if (!one()) return `at look ${i}, the file is at no name here`;
+    if (!a.ws.entries.has("/y.txt")) return "the new ones wait too";
+    if (!a.ws.entries.has("/x.md") || !(s.deletions >= 1)) return `x.md went, or nothing is said: ${JSON.stringify(s)}`;
+  }
+  bad = [];
+  for (let i = 0; i < 2; i++) await a.sync(), await b.sync();
+  for (const w of [a, b]) { const l = Object.fromEntries(w.ws.files().map((e) => [e.path.slice(1), dec.decode(e.bytes)])), all = Object.fromEntries(Object.entries({ "over.txt": "two", "y.txt": "beside", ...want }).filter(([, t]) => t !== null)); if (JSON.stringify(Object.entries(l).sort()) !== JSON.stringify(Object.entries(all).sort())) return `${w === a ? "a" : "b"} has ${JSON.stringify(l)}`; }
+  return null;
+};
+for (const reopened of [false, true]) CASES[`one that a sync cut off had brought, moved there since, and that new one can't come${reopened ? " (the page opened again)" : ""}: it stays here till then`] = async ({ a, b, CoreError }) => {
+  await a.make("keep", "k"), await a.sync(), await b.sync();
+  await b.make("p.txt", "one"), await b.sync();
+  await a.cut("write", true);
+  if (!a.ws.entries.has("/p.txt")) return "p.txt didn't come";
+  await b.ws.rename("/p.txt", "/q.md"), await b.sync();
+  const { repo } = a.vs, { read } = repo; let bad = true;
+  repo.read = async (snap, p, ...x) => { if (bad && p === "q.md") throw new CoreError("CorruptBlob", p); return read.call(repo, snap, p, ...x); };
+  for (let i = 0; i < 3; i++) {
+    if (reopened) a.again();
+    const s = await a.vs.sync();
+    if (!s.trouble?.["q.md"]) return `q.md isn't left out: ${JSON.stringify(s)}`;
+    if (!a.ws.files().some((e) => dec.decode(e.bytes) === "one")) return `at look ${i}, it is at no name here`;
+    if (s.deletions !== 1) return `nothing is said of it: ${JSON.stringify(s)}`;
+  }
+  bad = false;
+  for (let i = 0; i < 2; i++) await a.sync(), await b.sync();
+  for (const w of [a, b]) { const l = w.ws.files().map((e) => e.path).join(); if (l !== "/keep,/q.md") return `${w === a ? "a" : "b"} has ${l}`; }
   return null;
 };
 CASES["storage that is full, or the same error for many files, stops the sync after a few; and what is left out by then stays so"] = async ({ a, b }) => {
@@ -1594,7 +1669,7 @@ CASES["a file left out waits longer after each error in a row"] = async ({ a, br
   c.files.write = write;
   return n === 3 && waits.join() === "1,2,3" ? null : `${n} tries, ${waits}`;
 };
-async function one(M, f) {
+export async function one(M, f) {
   const { VolumeSync, CloudError, CoreError, mockCore, myFilesFiles, mergeBoth } = M;
   const client = memClient(CloudError), vid = await VolumeSync.create(client, mockCore, PASS);
   let clock = 1e12;
@@ -1602,7 +1677,7 @@ async function one(M, f) {
     const m = new Map(), store = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) }, ws = memWorkspace(M, name, max, most), own = {}, files = myFilesFiles(ws, { scope: vid, store, owned: async (l) => (own.owned ? own.owned(l) : () => true), adopt: (e) => own.adopt?.(e), away: async (at) => own.away?.(at) ?? false });
     files.letGo = async (l) => l.map(({ path, sha, mark }) => ws.letGo("/" + path, sha, { vid, ...mark }));
     // (a notebook as its text: this workspace has no documents)
-    for (const m of ["write", "put"]) { const f = files[m]; files[m] = async (p, bytes, expect, ident) => {
+    for (const m of ["write", "put"]) if (files[m]) { const f = files[m]; files[m] = async (p, bytes, expect, ident) => {
       const at = "/" + p, e = ws.entries.get(at);
       if (!p.endsWith(".ipynb")) return f.call(files, p, bytes, expect, ident);
       if (expect !== undefined && (e?.sha256 ?? null) !== expect) return false;
@@ -1777,14 +1852,16 @@ const copyOf = (x, p) => x.ws.files().map((e) => e.path.slice(1)).find((q) => q.
 const cell = (...lines) => JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, source: [lines.join("\n")], outputs: [] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
 const SWEEPS = {
   "a file of its own that the sync put aside is moved to a name whose earlier version has the same text": {
-    before: async ({ a, b }) => { await b.make("x", "one"), await b.make("w", "b's"), await b.sync(), await b.write("x", "two"), await b.sync(), await a.make("w", "one"); },
+    // (x is one that both had and a deleted: a new one would come before w makes way)
+    before: async ({ a, b }) => { await b.make("x", "one"), await b.sync(), await a.sync(), await a.ws.remove("/x"), await b.make("w", "b's"), await b.write("x", "two"), await b.sync(), await a.make("w", "one"); },
     act: async ({ a }) => { const c = copyOf(a, "w"); return !!c && mv(a, c, "x"); }, texts: ["one", "two", "b's"],
   },
   // (one cell changed on two of its lines, one here and one there: put together, and what was here is kept beside it)
   "a copy that the sync wrote is moved to a name whose earlier version has the same text": {
     before: async ({ a, b }) => {
-      await a.make("x.ipynb", cell("1", "2", "3")), await a.sync(), await b.sync(), await a.write("x.ipynb", cell("1a", "2", "3"));
-      await b.write("x.ipynb", cell("1", "2", "3b")), await b.make("z.ipynb", cell("1a", "2", "3")), await b.sync(), await b.write("z.ipynb", cell("other")), await b.sync();
+      // (z too is one that both had and a deleted)
+      await a.make("x.ipynb", cell("1", "2", "3")), await a.make("z.ipynb", cell("1a", "2", "3")), await a.sync(), await b.sync(), await a.write("x.ipynb", cell("1a", "2", "3")), await a.ws.remove("/z.ipynb");
+      await b.write("x.ipynb", cell("1", "2", "3b")), await b.write("z.ipynb", cell("other")), await b.sync();
     },
     act: async ({ a }) => { const c = copyOf(a, "x"); return !!c && mv(a, c, "z.ipynb"); }, texts: [cell("1a", "2", "3"), cell("other")],
   },
