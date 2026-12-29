@@ -166,6 +166,40 @@ const base = (more = {}) => ({ format: "sagebrush-board", version: 1, title: "Su
   r = await call("whiteboard_edit", { expected_revision: rev, items: [{ id: "a", text: "x" }] });
   ok(!r.isError && L.bytes("/s.board.json")[0] === 0xef && dec.decode(L.bytes("/s.board.json")) === was.replace("Which primes are $a^2+b^2$?", "x"), "a byte-order mark: read past, and kept", r.text);
 }
+// ---- items added at once land where they do one by one: also where the board arranges some of its own
+{
+  const auto = { nodes: [{ id: "a", text: "A" }, { id: "b", text: "B" }], edges: [{ from: "a", to: "b" }] };
+  const items = [{ id: "p", text: "P", x: 0, y: 300 }, { id: "q", text: "Q" }];
+  const { edit, doc } = rig(base(auto)), r = await edit({ items }), one = rig(base(auto));
+  for (const it of items) await one.edit({ items: [it] });
+  const at = (d) => d.nodes.map((n) => [n.id, n.x ?? null, n.y ?? null].join()).join(" ");
+  ok(!r.isError && at(doc()) === at(one.doc()) && !/lie on/.test(r.text), "one with a place and one without, on a board that arranges a → b: as one by one, on nothing", [at(doc()), at(one.doc()), r.text]);
+  // (many kinds of boards and additions, a fixed row of numbers)
+  let s = 7; const rnd = (n) => (s = (s * 48271) % 2147483647) % n;
+  const bad = [];
+  for (let k = 0; k < 60; k++) {
+    const n = rnd(5), nodes = Array.from({ length: n }, (_, i) => ({ id: "o" + i, text: "word ".repeat(1 + rnd(20)), ...(rnd(3) ? { x: rnd(5) * 200, y: rnd(5) * 150 } : {}) })), g = { id: "g", kind: "group", title: "G", children: [{ id: "g1", text: "in it" }], ...(rnd(2) ? { x: 900, y: 0 } : {}) };
+    const doc0 = base({ nodes: rnd(3) ? nodes : [...nodes, g], edges: n > 1 && rnd(2) ? [{ from: "o0", to: "o1" }] : [] });
+    const more = Array.from({ length: 2 + rnd(4) }, (_, i) => ({ id: "n" + i, text: "new ".repeat(1 + rnd(30)), ...(rnd(2) ? { x: rnd(5) * 200, y: rnd(6) * 200 } : i && rnd(3) === 0 ? { below: "n" + (i - 1) } : {}) }));
+    const A = rig(doc0), B = rig(doc0);
+    await A.edit({ items: more }); for (const it of more) await B.edit({ items: [it] });
+    if (at(A.doc()) !== at(B.doc())) bad.push([k, at(A.doc()), at(B.doc())]);
+  }
+  ok(!bad.length, "60 boards, some arranged by the board, some with groups: at once as one by one", bad.slice(0, 2));
+}
+// ---- numbers found by value, however written; a text that looks like the mark numbers are kept with; an empty pages list
+{
+  const raw = (n) => `{"format":"sagebrush-board","version":1,"title":"T","nodes":[${n}],"edges":[]}`;
+  const found = async (n, find) => /^\{"id":"m"/m.test((await rig(raw(`{"id":"m","text":"M","x":0,"y":0,"v":${n}}`)).call("whiteboard_read", { find })).text);
+  const yes = [["1.25E-3", "1.25E-3"], ["1.25E-3", "1.25e-3"], ["1.25E-3", "0.00125"], ["0.00125", "1.25E-3"], ["1.0", "1"], ["1", "1.0"], ["9007199254740993", "9007199254740993"], ["1e400", "1E400"], ["1e21", "1000000000000000000000"], ["-2.50", "-2.5"]];
+  const no = [["9007199254740993", "9007199254740992"], ["1e400", "1e401"], ["12", "1"], ["-2.5", "2.5"], ["1e400", "Infinity"], ["1.5", "one"]];
+  const wrong = []; for (const [n, f] of yes) if (!(await found(n, f))) wrong.push([n, f, "missed"]); for (const [n, f] of no) if (await found(n, f)) wrong.push([n, f, "found"]);
+  ok(!wrong.length, "a number is found by its exact value, whichever way it or the search writes it", wrong);
+  const m = rig(raw(String.raw`{"id":"m","text":"\u0023n0:25","x":0,"y":0,"v":1.0},{"id":"k","text":"\u0023n\u0031:7","x":400,"y":0}`)), r = await m.edit({ items: [{ id: "k", x: 500 }] });
+  ok(!r.isError && m.doc().nodes[0].text === "#n0:25" && m.doc().nodes[1].text === "#n1:7" && m.L.now("/s.board.json").includes('"v":1.0'), "texts like the mark, written with escapes: still texts, the number as it was", m.L.now("/s.board.json"));
+  const e = rig(base({ pages: [] })), r2 = await e.edit({ items: [{ id: "c", text: "C" }] });
+  ok(!r2.isError && !("pages" in e.doc()) && e.doc().nodes.length === 3 && !/Problems/.test(r2.text), "an empty list of pages beside the items: gone with the first change, nothing wrong", r2.text);
+}
 // ---- many at once: every place that fits
 {
   const add = (n) => Array.from({ length: n }, (_, i) => ({ id: "n" + i, text: "N" + i, x: 300 * i, y: 0 }));

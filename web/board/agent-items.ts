@@ -29,7 +29,9 @@ function parse(file: string, more = ""): Read {
   const bad = formatError(d) ?? (isBoard(d) ? null : "not a board: a document needs nodes (or pages of them)");
   if (bad) throw new ItemsError(`${bad}: put it right with edit`);
   let k = 0, some = false;
-  while (text.includes(`#n${k}:`) || more.includes(`#n${k}:`)) k++;
+  // (none that a text has, written with an escape either)
+  const said = text.includes("\\u") ? JSON.stringify(d) : "";
+  while (text.includes(`#n${k}:`) || said.includes(`#n${k}:`) || more.includes(`#n${k}:`)) k++;
   const mark = `#n${k}:`, own = new RegExp(`"${mark}([-+.\\deE]+)"`, "g");
   const marked = text.replace(/"[^"\\]*(?:\\.[^"\\]*)*"|-?\d[-+.\deE]*/g, (t) => (t[0] === '"' || JSON.stringify(Number(t)) === t ? t : ((some = true), `"${mark}${t}"`)));
   if (some) d = JSON.parse(marked);
@@ -58,6 +60,14 @@ function boxes(d: any, index: number): Map<string, Box> {
   return out;
 }
 
+/** A number as it's written (12.50, 1.25E1), in one form for each value, however large or exact; null for no number. */
+function exact(s: string): string | null {
+  const m = /^(-?)(\d+)(?:\.(\d+))?(?:e([-+]?\d+))?$/i.exec(s);
+  if (!m) return null;
+  const all = (m[2] + (m[3] ?? "")).replace(/^0+/, ""), digits = all.replace(/0+$/, "");
+  return digits ? `${m[1]}${digits}e${BigInt(m[4] ?? 0) - BigInt((m[3] ?? "").length) + BigInt(all.length - digits.length)}` : "0";
+}
+
 /** An item's line: not what's in a group (lines of their own), a run's kept output or a drawing's points. */
 const line = (n: any, group: string | undefined, box: Box | undefined) => {
   const { children, preview, points, ...own } = n;
@@ -69,8 +79,9 @@ const line = (n: any, group: string | undefined, box: Box | undefined) => {
 export function readItems(text: string, a: { page?: unknown; find?: unknown; offset?: unknown }, room: number): string {
   const { d, val, id, back, plain } = parse(text), { page, index, count } = pageAt(d, a.page), box = boxes(plain(), index);
   const words = typeof a.find === "string" ? a.find.trim().toLowerCase() : "";
-  // (searched as the text is, not as JSON escapes it)
-  const has = (x: unknown): boolean => (typeof val(x) === "number" ? String(val(x)) === words || back(JSON.stringify(x)) === words : typeof x === "string" ? x.toLowerCase().includes(words) : Array.isArray(x) ? x.some(has) : isObj(x) ? Object.entries(x).some(([k, v]) => k !== "children" && k !== "preview" && k !== "points" && has(v)) : false);
+  // (searched as the text is, not as JSON escapes it; a number by its value, whichever way it's written)
+  const number = exact(words);
+  const has = (x: unknown): boolean => (typeof val(x) === "number" ? number !== null && exact(back(JSON.stringify(x))) === number : typeof x === "string" ? x.toLowerCase().includes(words) : Array.isArray(x) ? x.some(has) : isObj(x) ? Object.entries(x).some(([k, v]) => k !== "children" && k !== "preview" && k !== "points" && has(v)) : false);
   const all = items(page, id), edges = (Array.isArray(page.edges) ? page.edges : []).filter(isObj);
   const lines = [
     ...all.filter((i) => !words || has(i.node)).map((i) => back(line(i.node, i.group, box.get(id(i.node.id))))),
@@ -99,6 +110,8 @@ export function editItems(text: string, a: Change): { next: string; did: string 
   const give = list(a.items, "items"), out = list(a.remove, "remove").map(String), arrows = list(a.edges, "edges");
   if (!give.length && !out.length && !arrows.length) throw new ItemsError("give items, remove or edges");
   if (!Array.isArray(page.nodes)) page.nodes = [];
+  // (an empty list of pages: the board itself is the page, and can't have both)
+  if (page === d && Array.isArray(d.pages)) delete d.pages;
   const find = (id: string) => items(page, idOf).find((i) => idOf(i.node.id) === id), placed = (n: any) => typeof val(n?.x) === "number" && typeof val(n?.y) === "number";
   const here = (id: string) => { const f = find(id); if (!f) throw new ItemsError(`no item ${JSON.stringify(id)} on this page`); return f; };
   const said: string[] = [], touched: string[] = [], ids = new Set<string>(), under: [string, string][] = [];
@@ -110,7 +123,8 @@ export function editItems(text: string, a: Change): { next: string; did: string 
     said.push(`removed ${id}${gone.size > 1 ? ` and the ${gone.size - 1} in it` : ""}${cut ? ` with ${cut} edge${cut === 1 ? "" : "s"}` : ""}`);
   }
   // (the lowest box, for an item given no place: below everything, at the left)
-  // (laid out again only when something but new items with places on the page changed: a large board takes 50 ms)
+  // (laid out again only when something but new items with places on the page changed, or the board arranges any of its
+  //  items itself, which a new one moves: a large board takes 50 ms)
   let known: Map<string, Box> | null = out.length ? null : new Map(before);
   const boxed = () => (known ??= now());
   for (const it of give) {
@@ -145,7 +159,7 @@ export function editItems(text: string, a: Change): { next: string; did: string 
         if (bs.length) { node.x = Math.min(...bs.map((b) => b.x)); node.y = Math.max(...bs.map((b) => b.y + b.h)) + ITEM_GAP; }
       }
       if (at >= 0) into.splice(at, 0, node); else into.push(node);
-      const alone = known && own && placed(node) ? boxes({ ...plain(), pages: undefined, nodes: [node], edges: [] }, 0) : null;
+      const alone = known && own && page.nodes.every(placed) ? boxes({ ...plain(), pages: undefined, nodes: [node], edges: [] }, 0) : null;
       if (alone?.size) for (const [k, b] of alone) known!.set(k, b); else known = null;
       said.push(`added ${id}`);
     }
