@@ -8,9 +8,8 @@ import { HOSTS_FORGOTTEN, HOSTS_KEY } from "../../workspace/hostlink/sign-out";
 import { tokensOf } from "../../code/tokens";
 import { asleep, ended, inChat, openActivity, jobWords, wakesOf, type Host, type Job, type Wait } from "../activity/data";
 import { blockLang } from "../code-color";
-import { leaveBoard } from "./board";
 import { $, toast } from "./dom";
-import { fileMode, showChat } from "./home";
+import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openThings } from "./open-things";
@@ -41,7 +40,7 @@ async function load(): Promise<View | null> {
       const a = await activity.call(l.host, "chat.interrupt", { conversation: r.id, ...(r.turn ? { turn: r.turn } : {}) });
       return "no" in a ? a.no : null;
     },
-    openChat(id) { leaveBoard(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
+    openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
     // (a chat is its own computer's: one that names another's has no name here)
     chat: (host, id) => { const l = hostAgents?.about(id); return l?.host === host ? l : null; },
     tokens: (code, language) => tokensOf(code, blockLang(code, language)).map(([c, t]) => [c ?? "", t]),

@@ -28,24 +28,27 @@ export type ModelEntry = {
   /** the host's tools that read its other conversations ("chats"), and that read GitHub as this host's sign-in sees it
    *  ("gh"): each the person's own switch, off by default */
   readChats?: boolean; ghReads?: boolean;
+  /** find_bookmark ("marks"): the person's bookmarks and history; their own switch too, off by default */
+  readMarks?: boolean;
   /** the model's reasoning settings and the room a reply needs, given: they go before the catalogue's */
   reasoning?: Record<string, unknown>; maxTokens?: number;
   /** what OpenRouter's catalogue says of it (facts.ts), as last asked */
   facts?: Facts;
 };
 /** What a client sees of a model: never its key. */
-export type ModelView = Omit<ModelEntry, "key" | "run" | "readChats" | "ghReads" | "facts"> & {
+export type ModelView = Omit<ModelEntry, "key" | "run" | "readChats" | "ghReads" | "readMarks" | "facts"> & {
   /** the thinking levels a conversation on it may choose (chat.set's effort), the least first, and the one that runs when
    *  none is chosen; its context in tokens. Only what the catalogue said: none for an endpoint of the person's own */
   levels?: string[]; level?: string; context?: number;
-  key: string | null; /** the first model here with the same key: two keys are told apart by it, and nothing of a key goes out for that */ keyAs?: string; where: string; label: string; web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[] };
+  key: string | null; /** the first model here with the same key: two keys are told apart by it, and nothing of a key goes out for that */ keyAs?: string; where: string; label: string; web: boolean; run: boolean; readChats: boolean; ghReads: boolean; readMarks: boolean; warnings: string[] };
 /** Said wherever a switch is on for a model: the person turned it on knowing this. */
 export const RUN_WARNING = "Run is on: on a shared host, this model's commands run as you and can read this host's keys and the stored model keys; text the model reads (web pages, files) could steer it.";
 export const CHATS_WARNING = "Reading chats is on: this model can read and search this host's other conversations (not private ones); what it reads there could steer it.";
 export const GH_WARNING = "GitHub reads are on: this model's tools can read GitHub as this host's sign-in sees it, private repositories included; what it reads there could steer it.";
+export const MARKS_WARNING = "Bookmarks are on: this model can search your bookmarks and history, from all your devices; what it finds is sent to where the model runs.";
 /** The switches, by the tag a host tool carries (tools/table.ts `uses`): a tool with a tag none of these name is never
  *  offered to an open model. */
-export const SWITCH_OF: Record<string, "run" | "readChats" | "ghReads"> = { run: "run", chats: "readChats", gh: "ghReads" };
+export const SWITCH_OF: Record<string, "run" | "readChats" | "ghReads" | "readMarks"> = { run: "run", chats: "readChats", gh: "ghReads", marks: "readMarks" };
 
 export const MODEL_ID_RE = /^[A-Za-z0-9._:\/@-]{1,128}$/;
 export const OPEN_MODEL_ID_RE = /^om[0-9a-f]{8}$/;
@@ -64,7 +67,7 @@ function checkEntry(v: unknown): ModelEntry {
   if (!MODEL_ID_RE.test(v.model)) throw new Error("a model id");
   if (v.provider === "endpoint" && baseOf(v.base) !== v.base) throw new Error("an endpoint's URL");
   if (v.key.length > 400 || /\s/.test(v.key)) throw new Error("a model's key");
-  for (const k of ["run", "readChats", "ghReads"]) if (v[k] !== undefined && typeof v[k] !== "boolean") throw new Error(`a model's ${k} choice`);
+  for (const k of ["run", "readChats", "ghReads", "readMarks"]) if (v[k] !== undefined && typeof v[k] !== "boolean") throw new Error(`a model's ${k} choice`);
   if (!Number.isSafeInteger(v.added)) throw new Error("a model's added time");
   // (only what the catalogue said, and asked again: a damaged note of it is no reason to refuse the model)
   if (v.facts !== undefined) { const facts = factsFrom(v.facts), { facts: _, ...rest } = v; return { ...rest, ...(facts ? { facts } : {}) } as ModelEntry; }
@@ -107,9 +110,9 @@ export class ModelStore {
   private save(next: ModelEntry[]) { writeState(this.file, OPEN_MODELS, { models: next }); this.all = next; }
   view(m: ModelEntry): ModelView {
     const { key, ...rest } = m;
-    const { run, readChats, ghReads, facts, ...shown } = rest, levels = levelsOf(facts), level = usualLevel(facts);
-    const warnings = [...(run === true ? [RUN_WARNING] : []), ...(readChats === true ? [CHATS_WARNING] : []), ...(ghReads === true ? [GH_WARNING] : [])];
-    return { ...shown, ...(levels.length ? { levels } : {}), ...(level ? { level } : {}), ...(facts?.context ? { context: facts.context } : {}), key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, ...(key ? { keyAs: this.all.find((x) => x.key === key)?.id ?? m.id } : {}), where: where(m), label: modelLabel(m), web: m.web !== false, run: run === true, readChats: readChats === true, ghReads: ghReads === true, warnings };
+    const { run, readChats, ghReads, readMarks, facts, ...shown } = rest, levels = levelsOf(facts), level = usualLevel(facts);
+    const warnings = [...(run === true ? [RUN_WARNING] : []), ...(readChats === true ? [CHATS_WARNING] : []), ...(ghReads === true ? [GH_WARNING] : []), ...(readMarks === true ? [MARKS_WARNING] : [])];
+    return { ...shown, ...(levels.length ? { levels } : {}), ...(level ? { level } : {}), ...(facts?.context ? { context: facts.context } : {}), key: key ? (key.length >= 16 ? `…${key.slice(-4)}` : "set") : null, ...(key ? { keyAs: this.all.find((x) => x.key === key)?.id ?? m.id } : {}), where: where(m), label: modelLabel(m), web: m.web !== false, run: run === true, readChats: readChats === true, ghReads: ghReads === true, readMarks: readMarks === true, warnings };
   }
   list(): ModelView[] { return this.all.map((m) => this.view(m)); }
   private raw(id: string) { return this.all.find((x) => x.id === id) ?? null; }
@@ -119,7 +122,7 @@ export class ModelStore {
   keys(): string[] { return this.all.map((m) => m.key).filter((k) => k.length >= 8); }
 
   /** A model added by the person: the same provider, base and model replace one (its key kept if none is given). */
-  add(p: { provider: "openrouter" | "endpoint"; model: string; base?: string; name?: string; key?: string; allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; reasoning?: Record<string, unknown>; maxTokens?: number }): ModelView {
+  add(p: { provider: "openrouter" | "endpoint"; model: string; base?: string; name?: string; key?: string; allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; readMarks?: boolean; reasoning?: Record<string, unknown>; maxTokens?: number }): ModelView {
     const model = p.model.trim();
     if (!MODEL_ID_RE.test(model)) throw new Error("model: a model id (letters, digits, . _ : / @ -)");
     if (isBatchId(model)) throw new Error(BATCH_ONLY);
@@ -138,20 +141,21 @@ export class ModelStore {
       ...((p.run ?? was?.run) === true ? { run: true } : {}),
       ...((p.readChats ?? was?.readChats) === true ? { readChats: true } : {}),
       ...((p.ghReads ?? was?.ghReads) === true ? { ghReads: true } : {}),
+      ...((p.readMarks ?? was?.readMarks) === true ? { readMarks: true } : {}),
       ...(p.reasoning ?? was?.reasoning ? { reasoning: p.reasoning ?? was!.reasoning } : {}), ...(p.maxTokens ?? was?.maxTokens ? { maxTokens: p.maxTokens ?? was!.maxTokens } : {}), ...(was?.facts ? { facts: was.facts } : {}),
     };
     this.save([...this.all.filter((x) => x !== was), m]);
     return this.view(m);
   }
   /** Its routing and search choices, changed by the person; all of them or none (a refused change changes nothing). */
-  set(id: string, p: { allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; name?: string }): ModelView {
+  set(id: string, p: { allowCollection?: boolean; zdr?: boolean; web?: boolean; run?: boolean; readChats?: boolean; ghReads?: boolean; readMarks?: boolean; name?: string }): ModelView {
     const m = this.raw(id);
     if (!m) throw new Error("no such open model on this host");
     const next: ModelEntry = { ...m };
     if (p.allowCollection !== undefined) { if (p.allowCollection) next.allowCollection = true; else delete next.allowCollection; }
     if (p.zdr !== undefined) { if (p.zdr) next.zdr = true; else delete next.zdr; }
     if (p.web !== undefined) { if (p.web) delete next.web; else next.web = false; }
-    for (const k of ["run", "readChats", "ghReads"] as const) if (p[k] !== undefined) { if (p[k]) next[k] = true; else delete next[k]; }
+    for (const k of ["run", "readChats", "ghReads", "readMarks"] as const) if (p[k] !== undefined) { if (p[k]) next[k] = true; else delete next[k]; }
     if (p.name !== undefined) { const n = p.name.trim().replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 60); if (!n) throw new Error("name: a name"); next.name = n; }
     this.save(this.all.map((x) => (x === m ? next : x)));
     return this.view(next);
