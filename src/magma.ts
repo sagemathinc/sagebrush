@@ -273,7 +273,7 @@ export const pyName = (s: string) => (PYKW.has(s) || PY_BUILTINS.has(s) || s.sta
  * are emitted as _m._call(line, col, f, args), so that a repeated or
  * nested call is told apart (the position two arguments, not a tuple: a
  * nested call's brackets are those of a plain one, against MAX_PY_NEST). */
-export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose " +
+export const CALL_POS = new Set(("SetVerbose GetVerbose IsVerbose AssociativeArray Keys IsDefined IsEmpty Universe Remove " +
   "AlternatingGroup Centre CommutatorSubgroup Core CosetAction CosetImage CosetKernel Cycle CycleDecomposition CycleStructure " +
   "DerivedLength DerivedSeries Fix GeneratorsSequence GSet IsAlternating IsAltsym IsCyclic IsElementaryAbelian IsNormal IsPerfect " +
   "IsRegular IsSemiregular IsSimple IsSoluble IsTrivial LowerCentralSeries NilpotencyClass NormalClosure NumberOfGenerators RightTransversal " +
@@ -512,6 +512,16 @@ class Parser {
     flush();
     return out;
   }
+  /** The values of a call kept in _mt0 while use() writes them into variables, and given back after that: the name would
+   * keep them when the variables have others.  One name for all, and a try's handler clears it too, as an error in
+   * use() leaves it. */
+  held(code: string, use: () => void) {
+    this.emit(`_mt0 = ${code}`);
+    use();
+    this.emit("_mt0 = None");
+    this.holds = true;
+  }
+  private holds = false;
   ident() {
     const t = this.next();
     if (t.t !== "id") this.fail(`expected an identifier but found '${t.v}'`, t);
@@ -1418,15 +1428,13 @@ class Parser {
     if (e.refs.length) {
       const names = e.refs;
       for (const r of names) if (r.kind === "name") this.declareGlobal(r.py);
-      const tmp = this.fresh();
-      this.emit(`${tmp} = ${e.code}`);
-      names.forEach((r, k) => {
-        const val = names.length === 1 ? `_m._ref1(${tmp})` : `_m._refk(${tmp}, ${k})`;
+      this.held(e.code, () => names.forEach((r, k) => {
+        const val = names.length > 1 ? `_m._refk(_mt0, ${k})` : "_m._ref1(_mt0)";
         if (r.kind !== "name") return this.store(r, `_m._present(${val})`);
         this.store(r, val, false, true);
         // (one that the procedure left without a value is unassigned, as in Magma, the calling procedure's own too)
         if (r.mayBeUnassigned) this.atTop() ? this.emit(`if ${r.py} is _m._NOVAL: _m._unset(globals(), [${JSON.stringify(r.py)}])`) : this.unwrote(r.py);
-      });
+      }));
     } else {
       // (a call that is the whole statement, f(3);, names its bad argument types after the application, '@', as
       // Magma 2.18-5 does: _m._call_bare)
@@ -1621,20 +1629,20 @@ class Parser {
       this.store(lhs[0], `_m._first(${this.all(e)})`);
       return;
     }
-    const tmp = this.fresh();
     // (the values assigned to _: never refused, E, _ := EchelonForm(A))
     const skip = lhs.flatMap((t, k) => (t.py === "_m_discard" ? [k] : []));
-    this.emit(`${tmp} = _m._values(${this.all(e)}, ${lhs.length}, (${op.line}, ${op.col})${skip.length ? `, (${skip.join(", ")},)` : ""})`);
-    // (S[1], T := f(S); where f returns S too: T's value is copied before S is changed in place)
-    const path = lhs.findIndex((t) => t.kind !== "name" && t.kind !== "gens" && t.py !== "_m_discard");
-    if (path >= 0) lhs.forEach((t, k) => { if (k > path && t.py !== "_m_discard") this.emit(`${tmp}[${k}] = _m._own(${tmp}[${k}])`); });
-    lhs.forEach((t, k) => {
-      if (t.py === "_m_discard") return;
-      if (t.kind === "gens") return this.nameGens(t, `${tmp}[${k}]`);
-      if (t.kind !== "name") return this.store(t, `_m._present(${tmp}[${k}])`);
-      // a missing return value (return x, _;) leaves the variable unassigned
-      this.store(t, `${tmp}[${k}]`);
-      this.unwrote(t.py);
+    this.held(`_m._values(${this.all(e)}, ${lhs.length}, (${op.line}, ${op.col})${skip.length ? `, (${skip.join(", ")},)` : ""})`, () => {
+      // (S[1], T := f(S); where f returns S too: T's value is copied before S is changed in place)
+      const path = lhs.findIndex((t) => t.kind !== "name" && t.kind !== "gens" && t.py !== "_m_discard");
+      if (path >= 0) lhs.forEach((t, k) => { if (k > path && t.py !== "_m_discard") this.emit(`_mt0[${k}] = _m._own(_mt0[${k}])`); });
+      lhs.forEach((t, k) => {
+        if (t.py === "_m_discard") return;
+        if (t.kind === "gens") return this.nameGens(t, `_mt0[${k}]`);
+        if (t.kind !== "name") return this.store(t, `_m._present(_mt0[${k}])`);
+        // a missing return value (return x, _;) leaves the variable unassigned
+        this.store(t, `_mt0[${k}]`);
+        this.unwrote(t.py);
+      });
     });
   }
 
@@ -1729,7 +1737,7 @@ class Parser {
     if (!this.atTop()) return [{ name, py: saved }, () => {}];
     this.topLoops = true;
     this.emit(`${saved} = _m._loop_save(globals(), ${JSON.stringify(name)})`);
-    return [{ name, py: name }, () => this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved})`)];
+    return [{ name, py: name }, () => { this.emit(`_m._loop_restore(globals(), ${JSON.stringify(name)}, ${saved})`); this.emit(`${saved} = None`); }];
   }
 
   /** Around the statements of a for loop with the variables `own`: inside them each name is the loop's variable, and
@@ -2010,7 +2018,8 @@ class Parser {
     this.loops = [];
     this.tries++;
     try {
-      const mark = this.out.length;
+      const mark = this.out.length, held = this.holds;
+      this.holds = false;
       this.emit("");
       this.emit("try:");
       this.block(() => {
@@ -2022,7 +2031,11 @@ class Parser {
       const iters = this.hasIterators ? "(_miters, len(_miters))" : "None";
       this.out[mark] = `${this.ind}${err} = _m._try(), ${iters}`;
       this.emit("except Exception as _mte:");
-      this.block(() => this.emit(`${err} = _m._caught(_mte, *${err}, _mpos${fn ? `, ${fn.name}, locals()` : ""})`));
+      this.block(() => {
+        if (this.holds) this.emit("_mt0 = None");
+        this.emit(`${err} = _m._caught(_mte, *${err}, _mpos${fn ? `, ${fn.name}, locals()` : ""})`);
+      });
+      this.holds ||= held;
       this.next();
       const name = pyName(this.ident());
       this.tryRefs = saveRefs;
