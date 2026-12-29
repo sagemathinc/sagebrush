@@ -86,8 +86,9 @@ type Live = { record: HostRecord; link: HostLink; chats: HostChats; models: Mode
 /** a new chat, until its first message has made it on its host. `key`: its own name for it, so asked twice (an answer
  *  lost on the way) the host makes it once; `sent`: its first message as last tried, with its id; `named`: by the person;
  *  `made`: its chat there, once the host has made it (it refused what was chosen, or its answer was lost): still this one
- *  until it's written in; `offered`: the person hasn't chosen for it: "yet" until its host has said what is ready there */
-type Draft = { offered?: "yet" | "said"; host: string; thread: Thread; choice: Choice; chosen?: number; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number; /** its project and its name for messages, till its host has them */ tags?: string[]; handle?: string };
+ *  until it's written in; `offered`: the person hasn't chosen for it: "yet" until its host has said what is ready there,
+ *  "pressed" if it's from a program's button in New chat, which pressed again gives it what is chosen there by then */
+type Draft = { offered?: "yet" | "said" | "pressed"; host: string; thread: Thread; choice: Choice; chosen?: number; making: boolean; key: string; named?: boolean; sent?: { id: string; text: string }; made?: string; /** when it was last typed in, or begun */ typed?: number; /** its project and its name for messages, till its host has them */ tags?: string[]; handle?: string };
 
 const live = new Map<string, Live>();
 const drafts = new Map<string, Draft>();
@@ -219,7 +220,7 @@ function restore(k: any): boolean {
   // (first, so the list drawn as it's added doesn't take it for one left behind)
   restored.add(k.id);
   const named = typeof k.title === "string";
-  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, chosen: Number.isFinite(k.chosen) ? k.chosen : undefined, ...(k.offered === "yet" || k.offered === "said" ? { offered: k.offered } : {}), making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(Array.isArray(k.tags) ? { tags: k.tags.filter((t: unknown) => typeof t === "string") } : {}), ...(typeof k.handle === "string" ? { handle: k.handle } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
+  drafts.set(k.id, { host: k.host, key: k.key, thread: { ...newThread(k.id, named ? k.title : "New chat"), artifacts: k.artifacts, closed: k.closed }, choice: k.choice, chosen: Number.isFinite(k.chosen) ? k.chosen : undefined, ...(k.offered === "yet" || k.offered === "said" || k.offered === "pressed" ? { offered: k.offered } : {}), making: false, named, ...(typeof k.typed === "number" ? { typed: k.typed } : {}), ...(typeof k.made === "string" ? { made: k.made } : {}), ...(Array.isArray(k.tags) ? { tags: k.tags.filter((t: unknown) => typeof t === "string") } : {}), ...(typeof k.handle === "string" ? { handle: k.handle } : {}), ...(typeof k.sent?.id === "string" && typeof k.sent.text === "string" ? { sent: k.sent } : {}) });
   return true;
 }
 /** Only a choice changes this clock. A save on closing, or typing in another chat, must
@@ -1013,7 +1014,7 @@ function offerAgain() {
   let changed = false;
   for (const d of drafts.values()) {
     const l = live.get(d.host);
-    if (!d.offered || !l || d.making || d.made !== undefined || d.thread.entries.length) continue;
+    if (!d.offered || d.offered === "pressed" || !l || d.making || d.made !== undefined || d.thread.entries.length) continue;
     const lacks = standing(l, d.choice).lacks;
     if (d.offered === "said" && (!lacks || unsentIn(d.thread.id).trim())) continue;
     const facts = factsOf(l.link), whole = !!l.opens && (facts.old || (["claude", "codex"] as const).every((a) => facts.program(a)?.asking === false)), c = offer(l);
@@ -1053,11 +1054,12 @@ function blankOn(host: string, project?: string, picked?: Choice): string {
   let d = [...drafts.values()].find((x) => x.host === host && (!picked || x.choice.agent === picked.agent) && (picked?.agent !== "open" || x.choice.model === picked.model) && x.tags?.[0] === project && !x.making && !x.named && !x.handle && !pins[x.thread.id] && !x.thread.entries.length && !unsentIn(x.thread.id).trim());
   if (!d) {
     const id = newHostChat();
-    d = { host, key: id, thread: newThread(id, "New chat"), choice: picked ?? offer(live.get(host)), offered: picked ? undefined : "yet", making: false, ...(project ? { tags: [project] } : {}) };
+    d = { host, key: id, thread: newThread(id, "New chat"), choice: picked ?? offer(live.get(host)), offered: picked ? "pressed" : "yet", making: false, ...(project ? { tags: [project] } : {}) };
     drafts.set(id, d);
   }
-  // A program pressed in New chat is the person's choice, even when the draft began with an offer.
-  else if (d.offered && picked) chooseDraft(d, { ...d.choice, ...picked });
+  // A program pressed in New chat is the person's choice, even when the draft began with an offer. (Its model and thinking
+  // level are those of now, or none: not what the draft had from an earlier choice)
+  else if (d.offered && picked) chooseDraft(d, { ...d.choice, model: undefined, effort: undefined, ...picked }, "pressed");
   else if (d.offered) d.offered = "yet";
   offerAgain();
   return d.thread.id;
@@ -2115,6 +2117,21 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   //  the chat's first message, by its host)
   const stands = suggested(), name = el("input", { type: "text", maxLength: 41, value: stands, title: "What your other agents write to. If you leave it, its first message names it.", spellcheck: false, autocapitalize: "off" }), named = () => { const n = name.value.trim().replace(/^@/, "").toLowerCase(); return n && n !== stands ? n : undefined; };
   if (live.size) menu.append(el("label", { className: "new-name" }, el("span", { textContent: "Name for messages" }), name));
+  // (while a button here is pressed nothing changes what it does or moves it: that waits for the release, and its click)
+  let pressed = false;
+  const late = new Set<() => void>();
+  const press = () => {
+    if (pressed) return;
+    pressed = true;
+    // (blur: the window's alone. The box that had the focus loses it as the press begins)
+    const ends = ["pointerup", "pointercancel", "keyup", "blur"], up = () => {
+      for (const t of ends) removeEventListener(t, up, t !== "blur");
+      setTimeout(() => { pressed = false; const all = [...late]; late.clear(); if (menu.isConnected) for (const f of all) f(); }, 0);
+    };
+    for (const t of ends) addEventListener(t, up, t !== "blur");
+  };
+  menu.addEventListener("pointerdown", (e) => { if (e.button === 0) press(); });
+  menu.addEventListener("keydown", (e) => { if (e.key === " " && e.target instanceof HTMLButtonElement) press(); });
   // (those that can be used first; how each is changes in its place while the list is open, and none moves)
   const host = (l: Live) => {
     const facts = factsOf(l.link), start = (picked?: Choice) => void create(l.record.id, project, named(), picked);
@@ -2125,6 +2142,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
     b.title = l.record.name;
     // Keep the computer's button and focus as the host answers. With no answer it still opens a draft there.
     const draw = () => {
+      if (pressed) { late.add(draw); return; }
       const off = hostState(l.link).dot === "off";
       const programs = off ? [] : facts.programs.filter((p) => p.installed);
       const ready = offer(l);
@@ -2137,7 +2155,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
         button.remove(); others.delete(agent);
       }
       for (const { agent, name } of alternatives.reverse()) if (!others.has(agent)) {
-        const button = item(name, "", () => start({ agent }));
+        const button = item(name, "", () => { keepChoice(l.record.id, { agent }); start({ agent }); });
         button.classList.add("on-host", "new-other");
         button.dataset.agent = agent;
         button.setAttribute("aria-label", `${name} on ${l.record.name}`);

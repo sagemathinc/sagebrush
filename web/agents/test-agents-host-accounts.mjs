@@ -321,6 +321,48 @@ try {
   };
   ok("HA-new-codex", await lastOn({ agent: "codex" }, "claude,codex", "/^Codex/"), "the computer's own button keeps a saved choice of Codex");
   ok("HA-new-open", await lastOn({ agent: "open", model: "local" }, "claude,codex,open", "/^Open model.*Garden/"), "the computer's own button keeps an open model with both programs beside it");
+  // (the program pressed beside it is the last choice from then on, before anything is sent)
+  const offers = `[...document.querySelectorAll(".new-menu button[data-agent]")].map((b) => b.dataset.agent).join()`;
+  await click("#new"); await until(`${offers}.startsWith("open,")`, 5000); await click('.new-menu button[data-agent="codex"]');
+  await seen(`/^Codex/.test(${who}) && !document.querySelector(".new-menu")`, 5000);
+  await click("#new");
+  ok("HA-new-kept", await seen(`${offers} === "codex,claude"`, 3000), "a program pressed in New chat is the computer's own button the next time", await ev(offers));
+  await click("#new");
+  // (what is ready there is said between the press and the release)
+  const mouse = async (type, [x, y]) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+  const heldPress = async (id, choice, before, pressed, late, what) => {
+    await ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
+    const models = at["models.list"]; let give; const held = new Promise((r) => { give = r; });
+    at["models.list"] = async (p) => { await held; return models(p); };
+    await go(`${origin}/agents/?speed=20`); await until(`!!document.querySelector("#threads .thost .conn.on")`);
+    await click("#new");
+    const first = await seen(`${offers} === "${before}"`, 5000), at1 = await ev(`(() => { const r = document.querySelector('.new-menu button[data-agent="${pressed}"]').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`);
+    await mouse("mousePressed", at1);
+    give(); at["models.list"] = models;
+    await sleep(700);
+    const during = await ev(offers);
+    await mouse("mouseReleased", at1);
+    ok(id, first && during === before && await seen(`${what}.test(${who}) && !document.querySelector(".new-menu")`, 3000), `an answer that comes while ${pressed} is held down changes nothing under the press`, [first, during, await ev(who)]);
+    // (the press over, the list says what has come)
+    await ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
+    if (!(await ev('!!document.querySelector(".new-menu")'))) await click("#new");
+    ok(`${id}-after`, await seen(`${offers} === "${late}"`, 3000), "opened again it offers what was said meanwhile", await ev(offers));
+    await click("#new");
+  };
+  await heldPress("HA-new-held", { agent: "open", model: "local" }, "claude,codex", "claude", "open,claude,codex", "/^Claude Code/");
+  // (a thinking level put back to the default since, in another tab: an empty chat used again has none of it)
+  const saved = (choice) => ev(`(localStorage.setItem("sb-host-chat-choice-v1", ${JSON.stringify(JSON.stringify({ [ID]: choice }))}), true)`);
+  const max = `/\\bmax\\b/i.test(${text("#agent-opts")})`, main = async () => { await click("#new"); await until(`${offers}.startsWith("claude,")`, 5000); await click(".new-menu .on-host"); };
+  for (const [id, open, from] of [["HA-new-level", () => click("#threads .thost .tnew-host"), "the computer's +"], ["HA-new-level-again", main, "its button in New chat"]]) {
+    // (no blank chat here from before)
+    await send("Page.navigate", { url: "about:blank" });
+    const none = await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.removeItem("sb-host-new-v1"); sessionStorage.removeItem("sb-host-draft-v1"); } catch {}` });
+    await go(`${origin}/agents/?speed=20`); await send("Page.removeScriptToEvaluateOnNewDocument", none); await until(`!!document.querySelector("#threads .thost .conn.on")`);
+    await saved({ agent: "claude", effort: "max" }); await open();
+    const had = await seen(max, 5000);
+    await saved({ agent: "claude" }); await main();
+    ok(id, had && await seen(`!${max} && /^Claude Code/.test(${who})`, 3000), `a blank chat opened with ${from} and used again takes the thinking level of now`, [had, await ev(text("#agent-opts"))]);
+  }
   await ev('(localStorage.removeItem("sb-host-chat-choice-v1"), true)');
   extra = { installed: false, accounts: [] };
   await open();
