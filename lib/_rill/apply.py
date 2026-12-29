@@ -155,6 +155,9 @@ def _simplify(result, scalar_names=True):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
+    if any(kept(v) for v in result.data):
+        # (?sapply and ?unlist speak of the type of the result, not of a class: whether the units stay is left open)
+        raise NotSupported("simplifying results with units (lapply() keeps them; drop_units() in the function gives numbers)")
     if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
@@ -180,7 +183,11 @@ def _iterate(sess, call, args, name, callback=None):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
     target = yield from _target(sess, vals["FUN"], call)
-    x = _data((yield from _force(vals["X"], call)), name)
+    x = yield from _force(vals["X"], call)
+    if kept(x):
+        # (?lapply: a classed object is coerced by as.list, so each element has its units)
+        x = yield Callback.call(RBuiltin("as.list"), [(None, x)])
+    x = _data(x, name)
     n = len(x)
     names = names_of(x)
     if name == "vapply":

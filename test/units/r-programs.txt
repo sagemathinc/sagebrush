@@ -916,3 +916,36 @@ stats::sd(1:3)
 ---
 Error: Sagebrush's R doesn't support stats::sd, a name in one of R's own packages (sd alone is looked up in all of them), yet
 ===
+# lapply and sapply: each element has its units
+library(units)
+x <- set_units(c(a = 1, b = 2.5), m)
+lapply(x, function(e) e^2)
+sapply(x, function(e) e > set_units(200, cm))
+vapply(x, function(e) drop_units(set_units(e, cm)), 0)
+sapply(x, function(e) c(e, e), simplify = FALSE)
+do.call(c, lapply(x, function(e) e * 3))
+sapply(x, function(e) e * 2)
+---
+$a
+1 [m^2]
+
+$b
+6.25 [m^2]
+
+    a     b 
+FALSE  TRUE 
+  a   b 
+100 250 
+$a
+Units: [m]
+[1] 1 1
+
+$b
+Units: [m]
+[1] 2.5 2.5
+
+Units: [m]
+  a   b 
+3.0 7.5 
+Error: Sagebrush's R doesn't support simplifying results with units (lapply() keeps them; drop_units() in the function gives numbers) yet
+===
