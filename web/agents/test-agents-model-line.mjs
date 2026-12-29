@@ -202,9 +202,9 @@ try {
   const had = [meta(chat).model, meta(claude).model];
   await ev(`(history.back(), true)`); await until(`document.querySelector('#threads [data-thread="${chat}"]').classList.contains("on")`, 10000);
   ok("ML-back", await seen(`!document.querySelector(".om-menu")`, 2000) && [meta(chat).model, meta(claude).model].join() === had.join(), "Back to another chat: the menu goes, and nothing is changed", [await menu(), had]);
-  await ev(`(document.querySelector(".om-menu")?.remove(), true)`);
-  await show(claude); await openMenu(); H.chats.set(claude, { agent: "codex" });
-  ok("ML-agent", await seen(`!document.querySelector(".om-menu")`, 5000), "its agent changed from elsewhere: the menu of the one before goes", await menu());
+  if (await menu()) { await press(`document.querySelector("#log")`); await seen(`!document.querySelector(".om-menu")`, 2000); }
+  await show(claude); const was1 = await openMenu(); H.chats.set(claude, { agent: "codex" });
+  ok("ML-agent", was1 && await seen(`!document.querySelector(".om-menu")`, 5000), "its agent changed from elsewhere: the menu of the one before goes", await menu());
   H.chats.set(claude, { agent: "claude" }); await lineIs("/^(Opus|Sonnet|Fable|Haiku|Claude)/", 10000);
 
   // ---- two choices, the second before the host has answered the first
