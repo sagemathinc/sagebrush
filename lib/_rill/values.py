@@ -63,10 +63,14 @@ KEPT = {}
 ALIKE = {}
 
 
-def kept(v):
-    """Whether v is a vector of a class in KEPT."""
+def _of_kept(v):
     cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
-    return cls is not None and "dim" not in v.attrs and len(cls.data) == 1 and cls.data[0] in KEPT
+    return cls is not None and len(cls.data) == 1 and cls.data[0] in KEPT
+
+
+def kept(v):
+    """Whether v is a vector of a class in KEPT, not a matrix."""
+    return _of_kept(v) and "dim" not in v.attrs
 
 
 def shown(sess, v, digits=None):
@@ -78,8 +82,16 @@ def alike(sess, v, first):
 
 
 def headings(sess, vectors):
-    """What stands over the numbers of each kept vector among these, once each: ["[km]", "[m]"]."""
-    return sorted({shown(sess, RVector(v.type, [], v.attrs))[0] for v in vectors if kept(v)})
+    """What stands over the numbers of each vector or matrix of a class in KEPT among these, once each: ["[km]", "[m]"]."""
+    return sorted({shown(sess, RVector(v.type, [], v.attrs))[0] for v in vectors if _of_kept(v)})
+
+
+def one_heading(sess, vectors, what):
+    """Refuse `what`, whose result is plain numbers, for vectors in different units: they would stand side by side."""
+    units = headings(sess, vectors)
+    if len(units) > 1:
+        from .eval import NotSupported
+        raise NotSupported("%s with values in different units, %s," % (what, " and ".join(units)))
 
 
 def text_size(v):

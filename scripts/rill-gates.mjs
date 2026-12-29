@@ -44,7 +44,7 @@ const DUNDERS = ["__dict__", "__class__", "__globals__", "__subclasses__", "__bu
 export function partNames(text) {
   const calls = [...text.matchAll(/(?<![\w.])add\(/g)];
   const S = '(?:"[^"\\\\\\n]*"\\s*)+';
-  const m = new RegExp(`^add\\(\\s*"[a-z][a-z0-9-]*",\\s*load(?:,\\s*(${S}))?((?:,\\s*(?:functions|methods|values)=${S})*),?\\s*\\)[ \\t]*$`, "m").exec(text);
+  const m = new RegExp(`^add\\(\\s*"[a-z][a-z0-9-]*",\\s*load(?:,\\s*(${S}))?((?:,\\s*(?:functions|methods|values)=${S})*)(?:,\\s*looks=False)?,?\\s*\\)[ \\t]*$`, "m").exec(text);
   if (calls.length !== 1 || m === null) return null;
   const ROUTE = { functions: "builtin", methods: "method", values: "value" };
   const words = (strings) => [...strings.matchAll(/"([^"]*)"/g)].map((s) => s[1]).join("").split(/\s+/).filter(Boolean);

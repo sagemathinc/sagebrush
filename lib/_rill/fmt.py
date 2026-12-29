@@ -383,6 +383,26 @@ def deparse_constant(v, scipen=None):
     return None
 
 
+def deparse_vector(v):
+    """A vector's deparse where it is one line, as R's help on c() and `:` writes them: 5:6, c(1, 2.5), c(a = "x"); else
+    None."""
+    if len(v.data) == 1 and not v.attrs:
+        return deparse_constant(v)
+    names = v.attrs.get("names") if v.attrs else None
+    if v.attrs and (names is None or len(v.attrs) > 1) or not v.data:
+        return None
+    if v.type == "integer" and names is None and None not in v.data and all(b - a == 1 for a, b in zip(v.data, v.data[1:])):
+        return "%d:%d" % (v.data[0], v.data[-1])
+    if len(v.data) > DEPARSE_CUTOFF:
+        return None
+    some = any(x is not None for x in v.data)
+    texts = ["NA" if x is None and some else deparse_constant(RVector(v.type, [x])) for x in v.data]
+    if names is not None:
+        texts = ["%s = %s" % (deparse_symbol(n), t) if n else t for n, t in zip(names.data, texts)]
+    text = "c(%s)" % ", ".join(texts)
+    return text if len(text) <= DEPARSE_CUTOFF else None
+
+
 def _binding(f, n):
     """How much operator f with n operands binds, and the side it groups on (help(Syntax), parse.py's table); a call
     shown with its own brackets, f(x) or x[1], as much as any."""

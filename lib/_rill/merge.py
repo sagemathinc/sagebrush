@@ -33,7 +33,7 @@ import itertools
 
 from . import mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, Lang, RVector, kept, plain, shown, sym
+from .values import MISSING, NULL, Lang, RList, RVector, alike, headings, kept, plain, sym
 
 _RANK = {"logical": 0, "integer": 1, "double": 2}
 # a name's bytes per character (UCS-4, the widest storage of a string)
@@ -140,12 +140,19 @@ def _key_kind(v):
     raise NotSupported("merge() by a key of this kind")
 
 
-def _same_units(sess, cx, cy):
-    """Refuse keys of a loaded package's class (values.KEPT) whose numbers don't stand for the same: metres and feet."""
-    if kept(cx) or kept(cy):
-        a, b = (shown(sess, RVector(c.type, [], c.attrs))[0] if kept(c) else "none" for c in (cx, cy))
-        if a != b:
-            raise NotSupported("merge() by a key in different units, %s and %s," % (a, b))
+def _same_units(sess, x, bx, y, by_):
+    """y with its keys in the units of x's (values.KEPT), so that 1 m matches 100 cm and never 1 cm; refused where one side
+    has units and the other none, and an error where they don't go together."""
+    data = None
+    for i, j in zip(bx, by_):
+        cx, cy = x.data[i], y.data[j]
+        if kept(cx) and kept(cy):
+            data = data or list(y.data)
+            data[j] = RVector("double", alike(sess, cy, cx).data, cx.attrs)
+        elif kept(cx) or kept(cy):
+            raise NotSupported("merge() by a key in %s on one side and without units on the other" %
+                               headings(sess, (cx, cy))[0])
+    return y if data is None else RList(data, y.attrs)
 
 
 def _kept_attrs(col):
@@ -173,8 +180,7 @@ def merge(sess, call, args):
     held = (len(x.data) + len(y.data)) * PLAN_COL_BYTES + NAME_CHAR_BYTES * _name_chars(x, y, _arg(args, "suffixes"))
     with mem.reserve(0, "list", extra_bytes=held):
         x_, y_, bx, by_, kinds, names, flags = _plan(call, args, x, y)
-        for i, j in zip(bx, by_):
-            _same_units(sess, x.data[i], y.data[j])
+        y = _same_units(sess, x, bx, y, by_)
     all_x, all_y, order = flags
     if bx:
         pairs = _pairs(x, y, bx, by_, kinds, all_x, all_y, held)

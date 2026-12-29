@@ -9,7 +9,7 @@ when (and only if) that lookup runs: .data is a list of class rlang_data_pronoun
 Scoped to the verbs' arguments: no general rlang (no quosures, !!, {{ }} or across()).
 """
 
-from ..eval import NotSupported, RError, _Promise
+from ..eval import LazyArg, NotSupported, RError, _Promise
 from ..fmt import deparse, deparse_call_line
 from ..values import Lang, RList, RVector, Sym, head_of, plain
 from .rlang import RlangError
@@ -71,6 +71,16 @@ def deparse_arg(e):
                         [(n, Sym(".") if isinstance(a, Dot) else _walk(a, f)) for n, a in x.args])
         return None
     return deparse(_walk(e, f))
+
+
+def arg_name(e):
+    """The name of a column whose argument has none: its expression, of one that came through `...` its own."""
+    while isinstance(e, (LazyArg, _Promise)):
+        e = e.expr
+    text = deparse_arg(e)
+    if "<vector>" in text or "<object>" in text:
+        raise NotSupported("an argument without a name that is a value and not an expression (name it)")
+    return text
 
 
 def _walk(e, f):

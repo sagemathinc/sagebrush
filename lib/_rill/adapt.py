@@ -1387,7 +1387,7 @@ is.matrix is.name is.object is.pairlist is.raw is.symbol isS4 levels<- lgamma na
 proc.time seq.int sign sin sinh sinpi standardGeneric storage.mode<- tan tanh tanpi trigamma unCfillPOSIXlt
 unclass xtfrm""".split())
 _UNASKED = frozenset("""? R.home body<- demo example getMethod help help.search help.start selectMethod
-unlockBinding""".split())
+try unlockBinding""".split())
 
 
 def _function_kind(name):

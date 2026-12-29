@@ -324,6 +324,9 @@ def _bind_frames(sess, call, args, cols):
         raise NotSupported("rbind of data frames")
     if any(tag in ("deparse.level", "check.names") for tag, _ in args):
         raise NotSupported("cbind of a data frame with deparse.level = or check.names =")
+    # (?cbind: NULL is ignored: out <- NULL, then out <- cbind(out, d) for each d.  data.frame(NULL, d) is an error)
+    call = Lang(call.fn, [w for w, (_, v) in zip(call.args, args) if v is not NULL])
+    args = [(tag, v) for tag, v in args if v is not NULL]
     no = RVector("logical", [False])
     made = Lang(sym("data.frame"), [(None, sym("...")), ("check.names", no)])
     seen = len(sess.warnings)
@@ -337,6 +340,30 @@ def _bind_frames(sess, call, args, cols):
         sess.warnings[seen:] = [(made if c is call else c, m) for c, m in sess.warnings[seen:]]
 
 
+def labelled(call, args):
+    """The arguments of cbind() or rbind() without deparse.level, each with the name its line gets (?cbind): its own, or
+    with deparse.level = 1 that of a symbol, with 2 any expression's, with 0 none; None for a matrix."""
+    level = 1
+    for tag, v in args:
+        if tag == "deparse.level":
+            if not (isinstance(v, RVector) and v.type in RANK and len(v.data) == 1 and v.data[0] in (0, 1, 2)):
+                raise NotSupported("deparse.level = other than 0, 1 or 2")
+            level = v.data[0]
+    out = []
+    for i, (tag, v) in enumerate(args):
+        if tag == "deparse.level":
+            continue
+        if tag is None and level and v is not NULL and "dim" not in (getattr(v, "attrs", None) or ()):
+            e = call.args[i][1]
+            if level == 2:
+                from .frames import made_name
+                tag = made_name(e)
+            else:
+                tag = e.name if isinstance(e, Sym) else None
+        out.append((tag, v))
+    return out
+
+
 def bind(sess, call, args, cols):
     """cbind (cols) or rbind: each argument a vector (one column or row, recycled or cut to the binding extent)
     or a matrix (its columns or rows); the labels from argument tags or symbol arguments (deparse.level = 1), or
@@ -348,16 +375,11 @@ def bind(sess, call, args, cols):
     if any(isinstance(v, RList) and is_df(v) for _, v in args):
         return _bind_frames(sess, call, args, cols)
     parts = []
-    for i, (tag, v) in enumerate(args):
-        if tag == "deparse.level":
-            raise NotSupported("cbind/rbind(deparse.level =)")
+    for i, (tag, v) in enumerate(labelled(call, args)):
         if isinstance(v, RList):
             raise NotSupported("cbind/rbind of lists")
         if v is not NULL:
             _atomic(v, "cbind/rbind")
-        if tag is None:
-            e = call.args[i][1]
-            tag = e.name if isinstance(e, Sym) else None
         parts.append((i + 1, tag, v))
     typed = [v for _, _, v in parts if v is not NULL]
     if not typed:

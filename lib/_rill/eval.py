@@ -406,7 +406,7 @@ class Session:
         # (what leaves a frame with a record in .on_exit, once a part has given it: adapt.View.leave_frame)
         self.leave_frame = None
         # (whether a running call's arguments are kept as they were given: only a part's function can ask for them)
-        self.keeps_args = bool(parts.FUNCTIONS or parts.METHODS)
+        self.keeps_args = bool(parts.LOOKING)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement

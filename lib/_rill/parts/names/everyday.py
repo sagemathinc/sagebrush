@@ -7,4 +7,5 @@ def load():
     return joined
 
 
-add("everyday", load, functions="identical union intersect setdiff setequal is.element as.factor split unsplit try")
+add("everyday", load, functions="identical union intersect setdiff setequal is.element as.factor split unsplit try",
+    looks=False)

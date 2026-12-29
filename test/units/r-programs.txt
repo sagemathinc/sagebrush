@@ -152,7 +152,7 @@ Units: [°F]
 [1] 32 41 50
 30 [J]
 8 [J*K/°C]
-Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or in K
+Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
 ===
 library(units)
 set_units(20, degC) + set_units(10, K)
@@ -225,6 +225,7 @@ z 8  9 10
 ===
 # the examples of the manual: trigonometry, convert_to_base, drop_units, keep_units
 library(units)
+sin(set_units(sqrt(1:10), m/s)) # not meaningful
 x <- set_units(c(0, 30, 90), degree)
 sin(x)
 cos(set_units(pi, rad))
@@ -232,7 +233,9 @@ asin(set_units(c(0, 1), 1))
 set_units(acos(set_units(0, 1)), degree)
 x <- set_units(32, mJ/g)
 convert_to_base(x)
+convert_to_base(x, keep_fraction=FALSE)
 convert_to_base(x, simplify=FALSE)
+convert_to_base(x, simplify=FALSE, keep_fraction=FALSE)
 x <- 1
 y <- set_units(x, m/s)
 drop_units(y)
@@ -248,14 +251,18 @@ keep_units(function(r) 1/r, 3)
 keep_units(function(r) 1/r, rate, unit = units(1/rate))
 drop_units(1)
 ---
+ [1]  0.84147098  0.98776595  0.98702664  0.90929743  0.78674913  0.63815764
+ [7]  0.47577184  0.30807174  0.14112001 -0.02068353
 Units: [1]
 [1] 0.0 0.5 1.0
 -1 [1]
 Units: [rad]
 [1] 0.000000 1.570796
 90 [°]
+32 [J/kg]
+32 [Gy]
+32 [m^2*kg/(s^2*kg)]
 32 [m^2/s^2]
-32 [kg*m^2/(kg*s^2)]
 [1] 1
 [1] 1
 [1] 1
@@ -267,6 +274,8 @@ Units: [m]
 [1] 1 2 3 4 5
 [1] 0.3333333
 0.3333333 [yr]
+Warning message:
+Operation sin not meaningful for units 
 Warning message:
 In keep_units(function(r) 1/r, 3) : x has no units, so the result has none
 Error: drop_units(): this value has no units
@@ -287,6 +296,7 @@ cfu_symbols <- c("CFU", "cfu")
 cfu_names <- c("colony_forming_unit", "ColonyFormingUnit")
 install_unit("cell")
 install_unit(cfu_symbols, "3.4 cell", cfu_names)
+make_units(cfu)
 cell <- set_units(2.5e5, cell)
 vol <- set_units(500, ul)
 set_units(cell/vol, "cfu/ml")
@@ -303,7 +313,8 @@ install_unit("m", "3 ft")
 26.08873 [fn]
 26.08873 [fn]
 103.756 [yen]
-147058.8 [cfu/ml]
+1 [CFU]
+147058.8 [CFU/ml]
 147058.8 [CFU/ml]
 147058.8 [CFU/ml]
 147058.8 [CFU/ml]
@@ -744,7 +755,7 @@ Units: [m^50000000]
 66079.36 [m]
 3.363153 [1]
 -3 [degree_east^100000001]
-1 [kg^100000000*m^100000000/s^200000000]
+1 [N^100000000]
 1 [1000000 m]
 1 [10^100000000*m]
 1 [10^1000000000*m]
@@ -757,19 +768,19 @@ Error: 1 [m^100000000] in [km^100000000] is a factor of about 1e-300000000, whic
 library(units)
 set_units(1, km^200) / set_units(1, m^200)
 ---
-Error: the size of [km^200/m^200] in base units is a factor of about 1e600, which is no number of R's
+Error: the value of 1 converted is too large for a number of R's
 ===
 library(units)
 set_units(as_units("1e400 m"), m)
 ---
-Error: 1 [1e400 m] in [m] is a factor of about 1e400, which is no number of R's
+Error: the value of 1 converted is too large for a number of R's
 ===
 library(units)
 install_unit("big", "km^100000000")
 ---
 Error: the size of [km^100000000] in base units is a factor of about 1e300000000, which is no number of R's
 ===
-# merge: the units of a key are kept, and a key in another unit is refused
+# merge: the units of a key are kept, and y's key is converted to them
 library(units)
 d <- data.frame(x = set_units(c(3, 1), m), z = 1:2)
 merge(d, d, by = "x")
@@ -778,7 +789,8 @@ merge(d, data.frame(x = set_units(100, cm), w = 5))
       x z.x z.y
 1 1 [m]   2   2
 2 3 [m]   1   1
-Error: Sagebrush's R doesn't support merge() by a key in different units, [m] and [cm], yet
+      x z w
+1 1 [m] 2 5
 ===
 # dplyr's groups: a column is in the units of the first group that has some, the others converted to them
 library(units)
@@ -1119,6 +1131,7 @@ c(identical(x, set_units(1, m)), identical(x, set_units(100, cm)), identical(x, 
 identical(units(x^100000000), units(set_units(3, m^100000000)))
 t <- set_units(c(20, 25), degC)
 identical(t[2] - t[1], set_units(5, degC))
+identical(set_units(295, K) - set_units(290, K), set_units(5, K))
 # (?identical: the default num.eq and single.NA)
 c(identical(0, -0), identical(NaN, NA_real_), identical(c(1, NaN, NA), c(1, NaN, NA)), identical(1:3, c(1, 2, 3)))
 c(identical(c(a = 1), c(b = 1)), identical(list(1, "a"), list(1, "a")), identical(NULL, NULL), identical(NULL, 0))
@@ -1130,7 +1143,8 @@ identical(1, 1, num.eq = FALSE)
 ---
 [1]  TRUE FALSE FALSE  TRUE
 [1] TRUE
-[1] FALSE
+[1] TRUE
+[1] TRUE
 [1]  TRUE FALSE  TRUE FALSE
 [1] FALSE  TRUE  TRUE FALSE
 [1]  TRUE FALSE FALSE
@@ -1300,4 +1314,546 @@ Error: cannot convert s into m
 on
 Error in f(1) : bad
 Error: Sagebrush's R doesn't support rbind of data frames yet
+===
+# a key of 1 m is 100 cm, never 1 cm, whichever side has which unit
+library(units)
+a <- data.frame(k = set_units(c(1, 0.02), m), p = 1:2)
+b <- data.frame(k = set_units(c(1, 2, 100), cm), id = 1:3)
+merge(a, b)
+merge(b, a)
+merge(a, b, all = TRUE)
+merge(data.frame(k = set_units(1:2, m), j = 1:2), data.frame(k = set_units(c(100, 200), cm), j = c(1, 3), id = 1:2))
+merge(a, data.frame(k = 1, id = 1))
+---
+         k p id
+1 0.02 [m] 2  2
+2 1.00 [m] 1  3
+         k id p
+1   2 [cm]  2 2
+2 100 [cm]  3 1
+         k  p id
+1 0.01 [m] NA  1
+2 0.02 [m]  2  2
+3 1.00 [m]  1  3
+      k j id
+1 1 [m] 1  1
+Error: Sagebrush's R doesn't support merge() by a key in [m] on one side and without units on the other yet
+===
+library(units)
+merge(data.frame(k = set_units(1, m)), data.frame(k = set_units(1, s), id = 1))
+---
+Error: cannot convert s into m
+===
+# an argument that says how, before the values, between them and after them
+library(units)
+x <- set_units(c(1, NA), m)
+y <- set_units(1, km)
+sum(na.rm = TRUE, x, y)
+sum(x, na.rm = TRUE, y)
+min(na.rm = TRUE, y, x)
+max(na.rm = TRUE, x, y)
+range(na.rm = TRUE, x, y)
+z <- set_units(c(1, Inf, 4), m)
+range(z, finite = TRUE)
+range(finite = TRUE, z, set_units(1, cm))
+c(use.names = FALSE, x, y)
+do.call(sum, list(na.rm = TRUE, x, y))
+mean(na.rm = TRUE, x)
+round(digits = 1, set_units(1.26, m))
+prod(na.rm = TRUE, set_units(c(2, NA), 1), 3)
+sum(na.rm = TRUE, 1, 2)
+sum(na.rm = TRUE, x, set_units(1, s))
+---
+1001 [m]
+1001 [m]
+0.001 [km]
+1000 [m]
+Units: [m]
+[1]    1 1000
+Units: [m]
+[1] 1 4
+Units: [m]
+[1] 0.01 4.00
+Units: [m]
+[1]    1   NA 1000
+1001 [m]
+1 [m]
+1.3 [m]
+6 [1]
+[1] 3
+Error: cannot convert s into m
+===
+library(units)
+min(set_units(1, m), finite = TRUE)
+---
+Error: cannot convert 1 into m
+===
+# prod() of pure numbers: 50 % is a half, and a length is none
+library(units)
+prod(set_units(2), set_units(50, "%"))
+prod(set_units(2), 3, set_units(c(50, 10), "%"))
+prod(set_units(2), set_units(3, m))
+---
+1 [1]
+0.3 [1]
+Error: prod() is not defined for values with units: each number of factors would have units of its own
+===
+# the zones of a moment: +5:30, +05:30, +530 and +0530 are one
+library(units)
+since <- function(zone) paste0("hours since 2000-01-01 00:00", zone)
+ud_convert(0, since(c(" +5:30", " +05:30", " +530", " +0530", "+5:30", " -5:30", " +5", " -11", " +12:45", " Z", " UTC", "")), since(""))
+ud_convert(0, "hours since 2000-01-01T06:15:00+5:30", since(""))
+ud_convert(0, since(" +5:75"), since(""))
+---
+ [1]  -5.50  -5.50  -5.50  -5.50  -5.50   5.50  -5.00  11.00 -12.75   0.00
+[11]   0.00   0.00
+[1] 0.75
+Error: '2000-01-01 00:00 +5:75' has no time zone's offset in 'hours since 2000-01-01 00:00 +5:75'
+===
+library(units)
+ud_convert(0, "hours since 2000-01-01 00:00 +24:00", "hours since 2000-01-01")
+---
+Error: '2000-01-01 00:00 +24:00' has no time zone's offset in 'hours since 2000-01-01 00:00 +24:00'
+===
+# a difference of two temperatures stays one, and isn't read as a temperature: raised to 1, converted twice, by diff(), by a rate
+library(units)
+t <- set_units(c(20, 30), degC)
+d <- t[2] - t[1]
+d
+c(set_units(1, degC), d)
+units(d) <- "degC"
+set_units(t[2] + set_units(d, degC), K)
+t[1] <- d
+t
+set_units(d^1, K)
+---
+10 [°C]
+Units: [°C]
+[1]  1 10
+313.15 [K]
+Units: [°C]
+[1] 10 30
+Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+===
+library(units)
+d <- set_units(30, degC) - set_units(20, degC)
+set_units(set_units(d, degC), K)
+---
+Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+===
+library(units)
+set_units(diff(set_units(c(290, 300), K)), degC)
+---
+Error: one of these values, in K and °C, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+===
+library(units)
+set_units(set_units(300, K) - set_units(290, K), degF)
+---
+Error: one of these values, in K and °F, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+===
+library(units)
+set_units(set_units(10, degC/m) * set_units(1, m), K)
+---
+Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+===
+library(units)
+d <- set_units(30, degC) - set_units(20, degC)
+set_units(sqrt(d * d), K)
+---
+Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+===
+library(units)
+set_units(c(set_units(1, degC), set_units(30, degC) - set_units(20, degC)), K)
+---
+Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+===
+library(units)
+x <- set_units(1:2, degC)
+x[2] <- set_units(30, degC) - set_units(20, degC)
+set_units(x, K)
+---
+Error: one of these values, in °C and K, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "°C")
+===
+library(units)
+x <- set_units(300, K)
+ud_convert(5, units(x - set_units(290, K)), "degC")
+---
+Error: one of these values, in K and °C, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+===
+# temperatures in K that stay temperatures
+library(units)
+t <- set_units(c(293, 303), K)
+set_units(t[1] + (t[2] - t[1]) / 2, degC)
+set_units(c(mean(t), max(t), 1.01 * t[1], t[1] * set_units(1, 1)), degC)
+set_units(set_units(1000, Pa) * set_units(1, m^3) / (set_units(0.4, mol) * set_units(8.314, J/mol/K)), degC)
+set_units(drop_units(t[1] - set_units(5, K)), K)
+set_units(2 * set_units(10, degC), K)
+exp((t[1] - t[2]) / set_units(10, K))
+t[2] - t[1] > set_units(9, K)
+set_units(t[2] - (t[2] - t[1]), degC)
+set_units(sum(t[2] - t[1], t[1]), degC)
+set_units((t[2] - t[1])^1, degC)
+---
+24.85 [°C]
+Units: [°C]
+[1] 24.85 29.85 22.78 19.85
+27.54762 [°C]
+288 [K]
+293.15 [K]
+0.3678794 [1]
+[1] TRUE
+19.85 [°C]
+29.85 [°C]
+Error: one of these values, in K and °C, is a difference of two temperatures: read as a temperature it is another value than as a difference, so it isn't converted; subtract temperatures in the unit you want, or, if it is a temperature, make it one: set_units(drop_units(x), "K")
+===
+# a scale by its definition, as valid_udunits() gives °C and °F, and a scale on a scale
+library(units)
+d <- valid_udunits(TRUE)
+d$def[d$symbol %in% c("°C", "°F", "K")]
+ud_convert(0, c(d$def[d$symbol == "°C"], "°C"), "K")
+ud_convert(212, c(d$def[d$symbol == "°F"], "°F"), "degC")
+ud_are_convertible("K @ 273.15", c("degC", "m"))
+install_unit("tempX", "degC @ 10")
+ud_convert(0, "tempX", "degC")
+install_unit("tempY", "tempX from -1.5")
+set_units(set_units(0, tempY), degC)
+install_unit("tempZ", "K @ 273.15")
+set_units(1, tempZ)
+install_unit("perdeg", "J/degC")
+set_units(set_units(1, perdeg), J/K)
+install_unit("double", "2 degC")
+---
+[1] ""               "K @ 273.15"     "5/9 K @ 459.67"
+[1] 273.15 273.15
+[1] 100 100
+[1]  TRUE FALSE
+[1] 10
+8.5 [°C]
+1 [°C]
+1 [J/K]
+Error: '2 degC' multiplies a temperature on a scale with a zero of its own; define the scale by K, as in "K @ 273.15"
+===
+library(units)
+install_unit("rate", "degC/m @ 3")
+---
+Error: 'degC/m @ 3' multiplies a temperature on a scale with a zero of its own; define the scale by K, as in "K @ 273.15"
+===
+library(units)
+as_units("K @ 273.15")
+---
+Error: cannot read the unit 'K @ 273.15' at character 3
+===
+# numbers in two units side by side, also in matrices
+library(units)
+a <- cbind(set_units(1:2, m))
+ifelse(c(TRUE, FALSE), a, cbind(set_units(3:4, m)))
+ifelse(c(TRUE, FALSE), a, cbind(set_units(3:4, km)))
+---
+[1] 1 4
+Error: Sagebrush's R doesn't support ifelse with values in different units, [km] and [m], yet
+===
+# a factor no number of R's has, for a value whose result is one
+library(units)
+ud_convert(1e100, "m^110", "km^110")
+ud_convert(-1e-100, "km^110", "m^110")
+ud_convert(c(0, NA, Inf), "m^110", "km^110")
+ud_are_convertible("km^1000", c("m^1000", "m^999"))
+set_units(set_units(c(a = 1e-300), "1e400 m"), m)
+x <- set_units(1e100, m^110)
+x / set_units(1e-300, km^110)
+set_units(1e-10, km^102.0) %/% set_units(1, m^102)
+ud_convert(1, "m^110", "km^110")
+---
+[1] 1e-230
+[1] -1e+230
+[1]   0  NA Inf
+[1]  TRUE FALSE
+1e+100 [m]
+1e+70 [1]
+1e+296 [1]
+Error: the value of 1 converted is too small for a number of R's
+===
+library(units)
+ud_convert(1, "km^110", "m^110")
+---
+Error: the value of 1 converted is too large for a number of R's
+===
+library(units)
+install_unit("huge", "km^200")
+---
+Error: the size of [km^200] in base units is a factor of about 1e600, which is no number of R's
+===
+# under simplify = TRUE a unit's own number is multiplied in, whatever x is, and as_units() simplifies too
+library(units)
+x <- set_units(1, m)
+units(x) <- set_units(2, m)
+x
+as_units("m/cm")
+units_options(simplify = TRUE)
+units(x) <- set_units(2, m)
+x
+set_units(set_units(2, m), as_units(5, "m"), mode = "standard")
+set_units(set_units(200, cm), as_units(3, "m"), mode = "standard")
+set_units(2, as_units(5, "m"), mode = "standard")
+as_units("m/cm")
+as_units(quote(km/m))
+make_units(m/cm)
+---
+1 [m]
+1 [m/cm]
+2 [m]
+10 [m]
+6 [m]
+10 [m]
+100 [1]
+1000 [1]
+100 [1]
+===
+# pH, which is no picohenry
+library(units)
+set_units(1, picohenry)
+set_units(7, pH)
+---
+1 [picohenry]
+Error: pH is a logarithmic scale, and Sagebrush's units have none: a pH of 7 is an activity of 10^-7, set_units(10^-7, mol/L) for the hydrogen ions (picohenries are written picohenry)
+===
+library(units)
+ud_convert(1, "pH", "H")
+---
+Error: pH is a logarithmic scale, and Sagebrush's units have none: a pH of 7 is an activity of 10^-7, set_units(10^-7, mol/L) for the hydrogen ions (picohenries are written picohenry)
+===
+# convert_to_base: the SI's name of what is above and of what is below the line
+library(units)
+convert_to_base(set_units(1, kW*h))
+convert_to_base(set_units(36, km/h))
+convert_to_base(set_units(c(a = 1), g/cm^3))
+convert_to_base(set_units(1, N*m))
+convert_to_base(set_units(1, lb*ft/s^2))
+convert_to_base(set_units(1, kohm))
+convert_to_base(set_units(1, mSv))
+convert_to_base(set_units(1, psi/min))
+convert_to_base(set_units(3, count))
+convert_to_base(set_units(20, degC))
+convert_to_base(set_units(180, degree))
+convert_to_base(set_units(1, W/m^2/K), keep_fraction = FALSE)
+convert_to_base(set_units(1, V/A), keep_fraction = FALSE)
+convert_to_base(set_units(2, km/m))
+convert_to_base(set_units(2, km/m), simplify = FALSE)
+install_unit("cell")
+install_unit("cfu", "3.4 cell")
+convert_to_base(set_units(1, cfu/mL))
+convert_to_base(as_units("days since 1970-01-01"))
+---
+3600000 [J]
+10 [m/s]
+1000 [kg/m^3]
+1 [N*m]
+0.138255 [kg*m/s^2]
+1000 [Ω]
+0.001 [Sv]
+114.9126 [Pa/s]
+3 [1]
+293.15 [K]
+3.141593 [rad]
+1 [kg/(s^3*K)]
+1 [Ω]
+2000 [1]
+2000 [m/m]
+3400000 [cell/m^3]
+Error: a time since a moment can't be multiplied or divided: subtract the moment first, or drop_units()
+===
+# an alias is for input, the unit keeps its own symbol
+library(units)
+install_unit("aliasxyz", "m")
+as_units("aliasxyz")
+set_units(3, kaliasxyz)
+install_unit("prozent", "percent")
+set_units(3, prozent)
+install_unit(c("fooA", "fooB"), "2 m")
+set_units(3, fooB)
+listed <- function() { d <- valid_udunits(TRUE); c(d$symbol[d$symbol == "fooB"], d$symbol_aliases[d$symbol %in% c("m", "fooA")]) }
+listed()
+remove_unit("fooA")
+"fooA" %in% valid_udunits(TRUE)$symbol
+set_units(3, fooB)
+listed()
+remove_unit("fooB")
+n <- nrow(valid_udunits(TRUE))
+install_unit("psi", "7 kPa", override = TRUE)
+install_unit(def = "7 kPa", name = c("pound_force_per_square_inch"), override = TRUE)
+d <- valid_udunits(TRUE)
+d[d$symbol %in% c("psi", "") & d$name_singular %in% c("", "psi", "pound_force_per_square_inch"), 1:4]
+nrow(d) - n
+---
+1 [m]
+3 [km]
+3 [%]
+3 [fooA]
+[1] "aliasxyz" "fooB"    
+[1] FALSE
+3 [fooB]
+[1] "fooB"     "aliasxyz"
+    symbol symbol_aliases               name_singular name_singular_aliases
+269    psi                pound_force_per_square_inch                      
+[1] 0
+'psi': the database's meaning is set aside until remove_unit()
+===
+# ?units: without a value, or with 1, the object becomes unitless
+library(units)
+x <- set_units(c(a = 5), m)
+set_units(x)
+set_units(x, 1)
+set_units(x, 1, mode = "standard")
+set_units(set_units(50, "%"))
+set_units(x, unitless)
+---
+5 [1]
+5 [1]
+5 [1]
+0.5 [1]
+Error: cannot convert m into 1
+===
+# what deparse_unit() writes is read back, and a point after a power is a product
+library(units)
+x <- as_units("L/(100 km)")
+deparse_unit(x)
+as_units(deparse_unit(x)) == x
+as_units("(m/s)2")
+ud_are_convertible(c("kg.m^2.s^-2", "kg.m2.s-2", "kg*m**2*s**-2"), "J")
+install_unit("workunit", "kg.m^2.s^-2")
+ud_convert(1, "workunit", "J")
+as_units("m^2.5 s")
+---
+[1] "L (100 km)-1"
+[1] TRUE
+1 [m^2/s^2]
+[1] TRUE TRUE TRUE
+[1] 1
+Error: cannot read the unit 'm^2.5 s': a power is a whole number
+===
+library(units)
+as_units("(m)2.5")
+---
+Error: cannot read the unit '(m)2.5': a power is a whole number
+===
+# the labels of cbind() and rbind()
+library(units)
+x <- set_units(1:2, m)
+cbind(x, x, deparse.level = 0)
+cbind(deparse.level = 0, x, b = x)
+rbind(x, 2 * x, deparse.level = 2)
+y <- 3:4
+cbind(y, 2 * y)
+cbind(y, 2 * y, deparse.level = 2)
+rbind(y, 5:6, deparse.level = 0)
+cbind(x, deparse.level = 3)
+---
+Units: [m]
+     [,1] [,2]
+[1,]    1    1
+[2,]    2    2
+Units: [m]
+       b
+[1,] 1 1
+[2,] 2 2
+Units: [m]
+      [,1] [,2]
+x        1    2
+2 * x    2    4
+     y  
+[1,] 3 6
+[2,] 4 8
+     y 2 * y
+[1,] 3     6
+[2,] 4     8
+     [,1] [,2]
+[1,]    3    4
+[2,]    5    6
+Error: Sagebrush's R doesn't support deparse.level = other than 0, 1 or 2 yet
+===
+# the label of a plot as text; the expression for plotmath is refused
+library(units)
+make_unit_label("x", set_units(1, m^2), parse = FALSE)
+make_unit_label("x", set_units(1, m^2), group = c("(", ")"), parse = FALSE)
+units_options(parse = FALSE)
+make_unit_label("x", set_units(1, m^2))
+make_unit_label("x", set_units(1, m^2), group = "()")
+---
+[1] "x [m^2]"
+[1] "x (m^2)"
+[1] "x [m^2]"
+Error: group takes two strings, as in c("[", "]")
+===
+library(units)
+make_unit_label("x", set_units(1, m^2), sep = "~", parse = FALSE)
+---
+Error: sep takes two strings, as in c("[", "]")
+===
+library(units)
+make_unit_label("x", set_units(1, m^2))
+---
+Error: Sagebrush's R doesn't support make_unit_label(parse = TRUE), an expression for plotmath, (parse = FALSE, or units_options(parse = FALSE), gives the label as text) yet
+===
+# powers that are no number of R's
+library(units)
+x <- as_units("m^99999999999999999999")
+x
+x * x
+set_units(1, m)^1e-310
+---
+1 [m^99999999999999999999]
+1 [m^199999999999999999998]
+Error: a value in m can be raised to n or 1/n for a whole number n, not to 1e-310
+===
+library(units)
+(set_units(1, m)^1e300)^1e10
+---
+Error: a unit to a power of more than 300 digits: the power is no number of R's
+===
+# a column's name is its expression, also of one that came through `...` or do.call(); cbind(NULL, d) is d
+d <- data.frame(a = 1:2)
+do.call(cbind, list(d, 5:6, c(1, 2.5), c(TRUE, NA), c(x = "a", y = "b"), c("a", NA), c(1, 2)))
+f <- function(...) cbind(...)
+f(d, 7:8)
+f <- function(...) data.frame(...)
+f(7:8, c(1, 2), d$a + 1)
+out <- NULL
+for (i in 1:2) out <- cbind(out, d, i)
+out
+cbind(d, NULL)
+suppressPackageStartupMessages(library(dplyr))
+f <- function(...) tibble(...)
+f(1:2, d$a * 2)
+do.call(cbind, list(d, c(1.123456789, 2.123456789, 3.123456789, 4.123456789, 5.123456789)))
+---
+  a 5:6 c(1, 2.5) c(TRUE, NA) c(x = "a", y = "b") c("a", NA) c(1, 2)
+x 1   5       1.0        TRUE                   a          a       1
+y 2   6       2.5          NA                   b       <NA>       2
+  a 7:8
+1 1   7
+2 2   8
+  X7.8 c.1..2. d.a...1
+1    7       1       2
+2    8       2       3
+  a i a i
+1 1 1 1 2
+2 2 1 2 2
+  a
+1 1
+2 2
+# A tibble: 2 × 2
+  `1:2` `d$a * 2`
+  <int>     <dbl>
+1     1         2
+2     2         4
+Error: Sagebrush's R doesn't support an argument without a name that is a value and has no short expression (name it) yet
+===
+cbind(quote(a))
+---
+Error: Sagebrush's R doesn't support cbind/rbind of this kind of value yet
+===
+library(units)
+rbind(set_units(1, m), sum)
+---
+Error: this value is not a number, so it can't have units
 ===

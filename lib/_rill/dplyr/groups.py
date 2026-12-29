@@ -20,7 +20,7 @@ from ..fmt import deparse
 from ..frames import is_df, nrow_of
 from ..values import NULL, RList, RVector, alike, kept, lgl
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import SIZES, Mask, deparse_arg, evaluate
+from .mask import SIZES, Mask, arg_name, deparse_arg, evaluate
 from .rlang import RlangError
 
 GROUPED_CLASS = ["grouped_df"] + TBL_CLASS
@@ -267,7 +267,7 @@ def grouped_mutate(sess, call, data, dots):
     for name, e in dots:
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
-        col = name if name is not None else deparse_arg(e)
+        col = name if name is not None else arg_name(e)
         if col in names:
             raise NotSupported("mutate() of a grouping variable")
         parts = []
@@ -362,7 +362,7 @@ def _keys(sess, call, data, dots, names, verb):
             col = e.name
         else:
             made.append((name, e))
-            col = name if name is not None else deparse_arg(e)
+            col = name if name is not None else arg_name(e)
             have.add(col)
         if col not in names:
             names.append(col)
@@ -532,7 +532,7 @@ def summarise_steps(sess, call, args):
         # (no groups: each value on no rows gives its column's type)
         empty = Mask([(k, take(c, [])) for k, c in cols], 0)
     for name, e in exprs:
-        col = name if name is not None else deparse_arg(e)
+        col = name if name is not None else arg_name(e)
         parts = []
         if not groups:
             v = _plain(evaluate(sess, empty, e, "summarise", call, name), "summarise()")

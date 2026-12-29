@@ -22,7 +22,7 @@ from ..values import NULL, Lang, RList, RVector, Sym, head_of, lgl, plain
 from ..tibble import index_tbl_df, print_tbl_df
 from .rlang import RlangError
 from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
-from .mask import Dot, Mask, deparse_arg, evaluate, pronoun_get
+from .mask import Dot, Mask, arg_name, evaluate, pronoun_get
 from .tidyselect import SelectError, select_columns
 
 
@@ -195,7 +195,7 @@ def mutate_columns(sess, call, data, dots, verb, hold=None):
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
         v = evaluate(sess, mask, e, verb, call, name)
-        col = name if name is not None else deparse_arg(e)
+        col = name if name is not None else arg_name(e)
         if v is NULL:
             mask.drop(col)
             if hold is not None:
@@ -351,7 +351,7 @@ def tibble_(sess, call, args):
     for name, a in args:
         if name in (".rows", ".name_repair"):
             raise NotSupported("tibble(%s =)" % name)
-        names.append(name if name is not None else deparse_arg(a.expr if isinstance(a, LazyArg) else a))
+        names.append(name if name is not None else arg_name(a))
     dup = _duplicated(names)
     if dup is not None:
         raise RlangError(dup, call, "tibble")

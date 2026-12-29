@@ -287,4 +287,4 @@ elementary_entity | | molecule molec nucleon nuc
 PREFIXES = "yotta Y zetta Z exa E peta P tera T giga G mega M kilo k hecto h deka da deci d centi c milli m micro µ micro μ micro u nano n pico p femto f atto a zepto z yocto y"
 
 # (its logarithmic units; B, the bel, is the units package's own)
-LOGARITHMIC = "B BZ B_SPL BW Bm BV Bv BµV BμV BuV"
+LOGARITHMIC = "pH B BZ B_SPL BW Bm BV Bv BµV BμV BuV"

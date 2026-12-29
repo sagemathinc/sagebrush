@@ -44,7 +44,8 @@ backquotes.
 
 Temperatures are points on a scale: 20 degC is 293.15 K. In a product, degC/m,
 a degree is a difference. A difference of two temperatures in degC or degF
-isn't converted, since it would be read as a temperature: subtract them in K.
+isn't converted, since it would be read as a temperature: subtract them in the
+unit you want.
 
 > set_units(1:3, m/s^2)
 > set_units(set_units(5, `in`), cm)
@@ -106,8 +107,10 @@ seconds.
 == convert_to_base
 convert_to_base(x, simplify = TRUE, keep_fraction = TRUE)
 
-x in base units, kg, m, s, A, K, mol, cd. simplify = FALSE keeps a unit that
-is above and below the line.
+x in SI units: what is above and what is below the line each under the SI's
+name, J/kg; with keep_fraction = FALSE the whole of it, Gy. simplify = FALSE
+gives base units alone, kg, m, s, A, K, mol, cd, and keeps one that is above
+and below the line.
 
 > convert_to_base(set_units(1, kW*h))
 
@@ -117,7 +120,8 @@ install_unit(symbol = character(0), def = character(0), name = character(0),
 remove_unit(symbol = character(0), name = character(0))
 
 Defines a unit under symbols and names: a new kind without def, a pure number
-with "unitless", else by others, "2 week", or a scale, "K @ 273.15". A name
+with "unitless", else by others, "2 week", or a scale, "K @ 273.15". Another
+symbol for a unit that has one is for input: the unit prints its own. A name
 that is a unit already is refused, unless override = TRUE sets its meaning
 aside until remove_unit().
 
@@ -174,9 +178,10 @@ that drops them.
 make_unit_label(lab, u, sep = units_options("sep"),
                 group = units_options("group"), parse = units_options("parse"))
 
-The label that plot() gives an axis, as text: "speed [m/s]".
+The label that plot() gives an axis, as text: "speed [m/s]". The expression
+for a formula in the label, parse = TRUE, isn't implemented.
 
-> make_unit_label("speed", set_units(1, m/s))
+> make_unit_label("speed", set_units(1, m/s), parse = FALSE)
 
 == unitless
 unitless

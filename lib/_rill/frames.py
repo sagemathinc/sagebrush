@@ -137,6 +137,21 @@ def _flag(v, what):
     raise NotSupported("%s other than TRUE or FALSE" % what)
 
 
+def made_name(e):
+    """The name an argument without one gets, its deparse (?data.frame, ?cbind): of an argument that came through `...` its
+    own expression's, of a value that do.call() put in the call the value's, 5:6 or c(1, 2.5)."""
+    from .eval import LazyArg, _Element, _Literal, _Promise
+    while isinstance(e, (LazyArg, _Promise)):
+        e = e.expr
+    if isinstance(e, _Element):
+        return "X[[i]]"
+    e = e.value if isinstance(e, _Literal) else e
+    text = fmt.deparse_vector(e) if isinstance(e, RVector) else None if isinstance(e, RList) else fmt.deparse_call_line(e)
+    if text is None or "<vector>" in text or "<object>" in text:
+        raise NotSupported("an argument without a name that is a value and has no short expression (name it)")
+    return text
+
+
 def data_frame(sess, call, args):
     """data.frame(..., row.names = NULL, check.names = TRUE, stringsAsFactors = FALSE)."""
     f = _factors()
@@ -186,7 +201,7 @@ def data_frame(sess, call, args):
         framed.append(False)
         lengths.append(len(v.data))
         if name is None:
-            name = fmt.deparse_call_line(expr) if not isinstance(expr, RVector) else fmt.deparse(expr)
+            name = made_name(expr)
         names.append(name)
     if check_names:
         names = _repair_names(names)
