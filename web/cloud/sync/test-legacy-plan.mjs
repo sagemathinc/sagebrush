@@ -7,7 +7,9 @@
 //     retention step at the old deadline purges nothing; an account no request reaches is renewed by the retention step
 //     itself;
 //   - production's interim lists (no SHARE_DEV): such an account whose verified address is on SYNC_EMAILS is renewed at
-//     the retention step, as an email plan is; the control, one whose address is no longer listed, is purged there.
+//     the retention step, as an email plan is; the control, one whose address is no longer listed, is purged there (where SYNC_LAPSED_DELETES is "1");
+//   - and without that switch, exactly "1", no clock deletes anything: an account long past its deadline keeps its data,
+//     read-only, its alarm doesn't run again and again, and a plan with sync again brings it back.
 // Each run checks first that the old state is in place (the controls of the setup).
 //   node web/cloud/sync/test-legacy-plan.mjs
 import { readFileSync } from "node:fs";
@@ -98,17 +100,20 @@ await run("dev", { ...base, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_AC
   ok(ry === "renewed" && my2.state === "active" && my2.purge_after === null && JSON.parse(my2.limits).storage_bytes === 1 << 30, `DEV: no request before the old deadline: the retention step renews it under DEV's plan, no purge (${ry}): ` + j(my2));
 });
 
+/** A WorkOS session of an account made at `t`, whose verified address is `email`. */
+const listedSession = (db, t) => async (id, email) => {
+  const token = randomBytes(32).toString("base64url"), iid = "ident-" + id;
+  await db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(id, t).run();
+  await db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at, email_obs) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5, 1)").bind(iid, WORKOS.WORKOS_ISSUER, "user_" + id, id, t, email).run();
+  await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?6, ?4, ?3)").bind(sha(token), id, t, t + 3000, iid, "session_" + id.slice(0, 8)).run();
+  return "__Host-sb_session=" + token;
+};
+
 // ---- production's interim lists: no SHARE_DEV, WorkOS sessions, SYNC_EMAILS
 const Z = "1e9a1e9a-0003-4e9a-8e9a-1e9a1e9a0003", W = "1e9a1e9a-0004-4e9a-8e9a-1e9a1e9a0004";
-await run("interim", { ...base, SYNC_ACCOUNTS: `${Z},${W}`, SYNC_EMAILS: "z@example.test,w@example.test" }, async ({ db, acct, enable }) => {
+await run("interim", { ...base, SYNC_LAPSED_DELETES: "1", SYNC_ACCOUNTS: `${Z},${W}`, SYNC_EMAILS: "z@example.test,w@example.test" }, async ({ db, acct, enable }) => {
   const t = Math.floor(Date.now() / 1000);
-  const session = async (id, email) => {
-    const token = randomBytes(32).toString("base64url"), iid = "ident-" + id;
-    await db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, ?2, ?2)").bind(id, t).run();
-    await db.prepare("INSERT INTO identities (identity_id, issuer, subject, account_id, created, email, email_at, email_obs) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?5, 1)").bind(iid, WORKOS.WORKOS_ISSUER, "user_" + id, id, t, email).run();
-    await db.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind, identity_id, provider_sid, abs_expires, validated) VALUES (?1, ?2, ?3, ?4, 'workos', ?5, ?6, ?4, ?3)").bind(sha(token), id, t, t + 3000, iid, "session_" + id.slice(0, 8)).run();
-    return "__Host-sb_session=" + token;
-  };
+  const session = listedSession(db, t);
   const sz = await session(Z, "z@example.test"), sw = await session(W, "w@example.test");
   for (const s of [sz, sw]) ok((await enable(s)).body.state === "active", "(interim: sync on, under the list's plan)");
   // (W's address leaves the list: the control)
@@ -124,6 +129,42 @@ await run("interim", { ...base, SYNC_ACCOUNTS: `${Z},${W}`, SYNC_EMAILS: "z@exam
   const rw = await acct(W).retainAt({ at: old.purge_after + 2 * 3_600_000 });
   ok(rw === "purge", `interim, control: its address no longer listed, it lapses as an email plan does, and is purged at the deadline (${rw})`);
 });
+
+// ---- no clock deletes anything unless SYNC_LAPSED_DELETES is exactly "1" (production's shape, as above; its settings have
+// "0": site/test-no-test-accounts-in-prod.mjs).  Each account's plan ended long ago: its deadline passed 40 days ago
+const V = "1e9a1e9a-0005-4e9a-8e9a-1e9a1e9a0005";
+for (const v of [undefined, "0", "", "true", "yes", "1 ", "1"]) {
+  const deletes = v === "1", what = `SYNC_LAPSED_DELETES ${v === undefined ? "unset" : j(v)}`;
+  await run("clock", { ...base, ...(v === undefined ? {} : { SYNC_LAPSED_DELETES: v }), SYNC_ACCOUNTS: V, SYNC_EMAILS: "v@example.test" }, async ({ db, acct, at, enable, status }) => {
+    const sv = await listedSession(db, Math.floor(Date.now() / 1000))(V, "v@example.test");
+    ok((await enable(sv)).body.state === "active", `(${what}: sync on)`);
+    await db.prepare("UPDATE identities SET email = 'gone@example.test' WHERE account_id = ?1").bind(V).run();
+    const past = { ...legacy("email"), readonly_since: Date.now() - 130 * DAY, readonly_received: Date.now() - 130 * DAY, purge_after: Date.now() - 40 * DAY };
+    await acct(V).testPlanMeta({ set: past });
+    const row = async () => (await db.prepare("SELECT state FROM sync_accounts WHERE account_hash = ?1").bind(hashOf(V)).first())?.state;
+    const before = (await acct(V).testWake({ alarmIn: null, wake: 1 })).alarms;
+    // (the alarm itself, as it would run today)
+    const gone = await (async () => { for (const t = Date.now(); Date.now() - t < (deletes ? 15_000 : 2500); await new Promise((r) => setTimeout(r, 100))) if ((await acct(V).lifecycle()).state !== "readonly") return true; return false; })();
+    if (deletes) return ok(gone && (await row()) !== "active", `${what}, control: the alarm past the deadline deletes the data (${await row()})`);
+    const runs = (await acct(V).testWake({ alarmIn: 3_600_000, wake: 3_600_000 })).alarms - before;
+    ok(!gone && (await row()) === "active" && runs >= 1 && runs <= 3, `${what}: 40 days past the deadline, the alarm ran and deleted nothing, and doesn't run again and again (${runs} runs, ${await row()})`);
+    const far = await acct(V).retainAt({ at: Date.now() + 1000 * DAY });
+    const m = await acct(V).testPlanMeta(), st = await status(sv);
+    ok(far !== "purge" && m.state === "readonly" && Number(m.purge_after) === past.purge_after && st.state === "readonly", `${what}: nor 1000 days on; the account is read-only and its clock still says when it ran out (${far}, ${st.state}): ` + j(m));
+    // (a plan with sync again, long after the deadline: nothing was deleted, so it takes writes again)
+    await db.prepare("UPDATE identities SET email = 'v@example.test' WHERE account_id = ?1").bind(V).run();
+    await acct(V).testPlanMeta({ set: { limits_fetched: 0 } });
+    const back = await enable(sv), m2 = await acct(V).testPlanMeta();
+    ok(back.body.state === "active" && m2.state === "active" && m2.purge_after === null, `${what}: renewed after the deadline, it is active again (${back.status} ${back.body.state}): ` + j(m2));
+    // (as the version before this one left it: the plan came back after the deadline and was stored, and the account was still
+    // read-only when this version arrived.  The same plan then, so nothing of it is new)
+    await acct(V).testPlanMeta({ set: { ...past, limits: m2.limits, limits_source: "email", limits_fetched: 0 } });
+    const held = await acct(V).testPlanMeta(), bytes = randomBytes(300);
+    const put = async () => (await at(sv, `/api/sync/v1/blob/${sha(bytes)}`, { method: "PUT", headers: { "content-type": "application/octet-stream", "x-sb-ct-sha256": sha(bytes), "x-sb-size": String(bytes.length) }, body: bytes })).status;
+    const taken = await put(), now = await status(sv), m3 = await acct(V).testPlanMeta();
+    ok(held.state === "readonly" && taken === 201 && now.state === "active" && m3.state === "active" && m3.purge_after === null, `${what}: the same plan stored while still read-only: an upload is taken, and it is active (${taken}, ${now.state}): ` + j(m3));
+  });
+}
 
 console.log(`${count - failures}/${count} passed`);
 process.exit(failures ? 1 : 0);

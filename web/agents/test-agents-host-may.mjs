@@ -264,6 +264,31 @@ try {
     say(A, "ask touch end"); await until(`!!document.querySelector("#host-approvals .apq")`); await sleep(300);
     const over = await ev(below); await answer("Allow once"); await idle(A); await until(`!document.querySelector("#host-approvals")`); await sleep(300);
     ok("HM-end", over < 5 && (await ev(below)) < 5, "a card in a long chat, at its end: what was said last stays in view", { over, after: await ev(below) });
+    // (what stood last goes, as "Working…" does, and a row above grows by a pixel in the same moment: still at its end, with 1 under it)
+    const pixel = await ev(`(async () => {
+      const log = document.querySelector("#log"), wrap = document.querySelector(".composer-wrap"), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const under = () => log.scrollHeight - log.scrollTop - log.clientHeight, part = document.createElement("div"), card = document.createElement("div");
+      part.style.cssText = "flex:none;height:60px"; log.append(part); await frame(); log.scrollTop = 1e9; await frame(); await frame();
+      log.style.overflowAnchor = "none"; part.style.height = "30px"; const none = under(); part.style.height = "31px"; await frame(); // (else Chrome's scroll anchoring may take that pixel up)
+      const at = under(); card.style.cssText = "flex:none;height:150px"; wrap.prepend(card); await frame(); await frame();
+      const now = under(); card.remove(); part.remove(); log.style.overflowAnchor = ""; await frame();
+      return { none, at, now };
+    })()`);
+    ok("HM-end-pixel", pixel.at === 1 && pixel.now < 5, "…also with a pixel left under it when the card comes", pixel);
+    // (two pixels up, by the person, where the browser's whole numbers say there is one: a screen of 1.5, whose pixels are smaller)
+    const up = await ev(`(async () => {
+      const log = document.querySelector("#log"), wrap = document.querySelector(".composer-wrap"), frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const real = Object.getOwnPropertyDescriptor(Element.prototype, "scrollHeight").get, card = document.createElement("div");
+      Object.defineProperty(log, "scrollHeight", { configurable: true, get: () => real.call(log) - 1 });
+      log.dispatchEvent(new WheelEvent("wheel", { deltaY: -2 }));
+      log.scrollTop -= 300; await frame(); await frame(); log.scrollTop = 1e9; await frame(); await frame();
+      log.scrollTop -= 2; await frame(); await frame();
+      const under = log.scrollHeight - log.scrollTop - log.clientHeight, was = log.scrollTop;
+      card.style.cssText = "flex:none;height:150px"; wrap.prepend(card); await frame(); await frame();
+      const moved = log.scrollTop - was; card.remove(); delete log.scrollHeight; log.scrollTop = 1e9; await frame(); await frame();
+      return [under, moved];
+    })()`);
+    ok("HM-end-up", up[0] === 1 && up[1] === 0, "two pixels up from the end, one by the browser's numbers: what is read stays where it is when a card comes", up);
   }
 
   // (several, and a double press: the second of it is on the next card)
@@ -301,11 +326,19 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 380, deviceScaleFactor: 2, mobile: true }); await sleep(500);
   const tight = await ev(`(() => { const at = (q) => document.querySelector(q).getBoundingClientRect(), box = at(".composer-wrap .composer"), list = at("#host-approvals"), pre = at("#host-approvals pre"), row = at("#host-approvals .clq-row"); const seen = (b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }; return { box: box.bottom, buttons: [...document.querySelectorAll("#host-approvals button")].map(seen), words: Math.round(Math.min(row.top, list.bottom) - Math.max(pre.top, list.top)), wide: document.documentElement.scrollWidth }; })()`);
   ok("HM-phone-keyboard", tight.box <= 380 && tight.buttons.every(Boolean) && tight.words >= 36 && tight.wide <= 360, "…over a small phone's keyboard too: what it asks, every answer and the message box", tight);
+  // (the line of its model, and the room kept for it as a chat opens, take none of that; both are there in a high window)
+  const LINE = `(() => { const o = document.querySelector("#agent-opts"), h = () => Math.round(o.getBoundingClientRect().height), was = o.hidden, line = h(); o.hidden = true; document.body.classList.add("line-room"); const room = h(); o.hidden = was; document.body.classList.remove("line-room"); return [line, room]; })()`;
+  const lowLine = await ev(LINE);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+  const highLine = await ev(LINE);
   // (by keyboard alone)
   await ev(`([...document.querySelectorAll("#host-approvals button")].find((b) => b.textContent === "Deny").focus(), true)`); await sleep(500);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
   ok("HM-keys", await idle(A) && await seen(`!document.querySelector("#host-approvals") && !!document.activeElement.closest("#editor")`), "answered with the keyboard: the caret is back in the message box", await ev(`document.activeElement.outerHTML.slice(0, 120)`));
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 380, deviceScaleFactor: 2, mobile: true }); await sleep(300);
+  const backLine = await ev(LINE);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+  ok("HM-phone-line", lowLine.join() === "0,0" && [...highLine, ...backLine].every((h) => h > 15), "the line of its model gives way over a phone's keyboard while a question waits, and is back once it's answered", { lowLine, highLine, backLine });
 
   // ---- Codex, and an agent with nothing to choose
   await showChat(B);
@@ -321,7 +354,7 @@ try {
   ok("HM-codex-where", /touch q\s+in \/w\s/.test((await cards())[0]), "a command whose request says its folder: shown", await cards());
   await answer("Deny"); await idle(B);
   say(B, "usetool we\u034fird\ufe0f"); await until(`!!document.querySelector("#host-approvals .apq")`);
-  ok("HM-hidden-names", /asks to use we⟨U\+034F⟩ird⟨U\+FE0F⟩ \(sagebrush\)/.test((await cards())[0]) && /covers: we⟨U\+034F⟩ird⟨U\+FE0F⟩, whatever/.test((await cards())[0]), "a tool's name with what can't be seen in it: written out, in what it asks and in what allowing it covers", await cards());
+  ok("HM-hidden-names", /asks to use we⟨U\+034F⟩ird⟨U\+FE0F⟩ \(sagebrush_host\)/.test((await cards())[0]) && /covers: we⟨U\+034F⟩ird⟨U\+FE0F⟩, whatever/.test((await cards())[0]), "a tool's name with what can't be seen in it: written out, in what it asks and in what allowing it covers", await cards());
   await answer("Deny"); await idle(B);
   say(B, "patchlate late"); await until(`!!document.querySelector("#host-approvals .apq")`);
   ok("HM-late-changes", await seen(`!document.querySelector("#host-approvals")`, 5000) && await idle(B) && !made("late"), "its changes grew while the card was shown: the card goes, nothing done");
@@ -342,10 +375,12 @@ try {
   await go(`${origin}/agents/?speed=20&chat=${A}`); await until(`!!document.querySelector("#threads .thost .conn.on")`, 15000);
   const before = H.chats.list().length;
   await click("#new"); await until(`!!document.querySelector(".new-menu")`); await ev(`([...document.querySelectorAll(".new-menu button")].find((b) => /On lab box/.test(b.textContent)).click(), true)`);
+  // (it's offered the open model of the chat before it, the one used last there)
+  const agent = async (v) => { await click("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000); await ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "${v}"; s.dispatchEvent(new Event("change")); return true; })()`); await sleep(200); await click("dialog.host-chat-dlg .row .primary"); await until(`!document.querySelector("dialog.host-chat-dlg")`, 8000); };
+  await agent("claude");
   ok("HM-new", await seen(`document.querySelector("#threads .thread.on")?.textContent.includes("New chat")`) && (await sheet())?.[1] === "What it may do… | Bypass permissions" && H.chats.list().length === before, "a new chat, not on the host yet: the same choice", await ev(text("#threads")));
   await pick("default"); await shut();
   // (another agent for it, before it's made: held back there too; and back again, as it was)
-  const agent = async (v) => { await click("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg[open] select")`, 8000); await ev(`(() => { const s = document.querySelector("dialog.host-chat-dlg select"); s.value = "${v}"; s.dispatchEvent(new Event("change")); return true; })()`); await sleep(200); await click("dialog.host-chat-dlg .row .primary"); await until(`!document.querySelector("dialog.host-chat-dlg")`, 8000); };
   // (by way of one that has no modes)
   await agent("open"); const lo = await ev(text("#who"));
   ok("HM-new-open", /Open model/.test(lo), "an open model for it, which has no modes", lo);

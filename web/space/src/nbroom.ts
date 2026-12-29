@@ -3,10 +3,10 @@
 // notebook's own dependencies, read from a real parse of each cell; Python and Sage). Laid out as a room is
 // (roomlayout.ts): the cells that only define stand at the top, what reads them below. A text cell is linked to the
 // code cell after it, so it stands beside what it explains. Within the limits of a file's room: its code, all cells
-// together, is at most ROOM_TEXT bytes, and Sage's preparser's work on its ranges at most ELLIPSIS_BUDGET (pyroom.ts);
+// together, is at most ROOM_TEXT bytes;
 // the room is checked whole before it is laid out, and again after.
 //   notebookRoom({ mode, cells }, { path })  -> a sagebrush-space
-import { cellNames, ELLIPSIS_BUDGET } from "./pyroom.ts";
+import { cellNames } from "./pyroom.ts";
 import { layered } from "./roomlayout.ts";
 import { SCENE } from "./run.ts";
 import { checkSpace, utf8Bytes, ROOM_TEXT, LIMITS } from "./read.ts";
@@ -40,17 +40,15 @@ const firstLine = (code) => (String(code).split("\n").find((l) => l.trim() && !/
 export function notebookRoom(nb, { path = "" } = {}) {
   const mode = String(nb.mode ?? "python"), parses = mode === "python" || mode === "sage";
   // (admitted before anything of it is parsed, its outputs read or laid out: at most as many cells as a space may have
-  //  objects, and all its code together, and Sage's work on its ranges, within a file's room's limits; the count
+  //  objects, and all its code together within a file's room's limits; the count
   //  stops at the first cell past them)
   const all = Array.isArray(nb.cells) ? nb.cells : [];
   if (all.length > LIMITS.nodes) throw new Error(`it has more than ${LIMITS.nodes} cells`);
   const cells = all.filter((c) => c && typeof c === "object");
-  let bytes = 0, work = 0;
+  let bytes = 0;
   for (const c of cells) {
-    const code = String(c.code ?? ""), n = utf8Bytes(code);
-    bytes += n;
-    if (mode === "sage") work += (code.split("..").length - 1) * n;
-    if (bytes > ROOM_TEXT || work > ELLIPSIS_BUDGET) throw new Error("it's too long to enter here");
+    bytes += utf8Bytes(String(c.code ?? ""));
+    if (bytes > ROOM_TEXT) throw new Error("it's too long to enter here");
   }
   const nodes = [], edges = [], definer = new Map(); // (a name -> the last cell so far that defines it)
   let n = 0, pendingNote = null;

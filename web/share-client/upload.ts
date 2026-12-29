@@ -49,9 +49,10 @@ export class AttemptError extends Error {
   }
 }
 
+const CUT = "its answer broke off";
 async function api(method: string, path: string, body?: unknown): Promise<any> {
   const r = await fetch(path, { method, credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
-  const v = await r.json().catch(() => ({}));
+  const v = await r.json().catch(() => { if (r.ok) throw new Error(CUT); return {}; }); // (a refusal keeps its status)
   if (r.status === 409 && v.error === "attempt_used") throw new AttemptError("used", { id: v.collection, version: v.version, url: new URL(v.url, location.href).href });
   if (r.status === 410 && v.error === "attempt_retired") throw new AttemptError("retired");
   if (!r.ok) throw Object.assign(new Error(v.error ?? `HTTP ${r.status}`), { status: r.status });
@@ -97,7 +98,7 @@ export const AUTHOR_HINT = "Optional: shown as \u201cby \u2026\u201d. Any names,
 export async function uploadCollection(
   o: { id: string | null; attempt?: string; title: string; license?: string; author?: string; files: LazyFile[] },
   progress: (done: number, total: number) => void = () => {},
-  opts: { batchBytes?: number; beforeCommit?: () => void | Promise<void> } = {},
+  opts: { batchBytes?: number; beforeCommit?: () => void | Promise<void>; sending?: () => void } = {},
 ): Promise<{ id: string; version: string; url: string; frozen: string }> {
   const limit = opts.batchBytes ?? UPLOAD_BATCH_BYTES;
   const total = o.files.reduce((s, f) => s + (f.size ?? 0), 0);
@@ -136,11 +137,14 @@ export async function uploadCollection(
   const body = { title: o.title, license: o.license || undefined, author: o.author?.trim() || undefined, files: manifest };
   // (a new share: its collection is made with this version, by this one request)
   if (o.id === null) await opts.beforeCommit?.();
+  opts.sending?.(); // (from here on the server may have made it, whatever comes back)
   // (a new share: its own path, which a server from before this answers with 404, creating nothing)
   // (a new version refused with 404 is `gone` only if the share's own record says so too: the same 404 answers a share
   // that is another account's (a sign-in changed), which isn't deleted, and whose link is kept)
   const v = o.id === null
     ? await api("POST", "/api/share/first-upload", { ...body, attempt: o.attempt })
     : await api("POST", `/api/share/collections/${o.id}/versions`, body).catch(async (e) => { throw e?.status === 404 && (await recordGone(o.id!)) ? new AttemptError("gone") : e; });
+  // (its status arrived and its text didn't: no answer, so never taken for a share without an address)
+  if (![o.id ?? v?.collection, v?.version, v?.url, v?.frozen].every((x) => typeof x === "string" && x)) throw new Error(CUT);
   return { id: o.id ?? v.collection, version: v.version, url: new URL(v.url, location.href).href, frozen: new URL(v.frozen, location.href).href };
 }

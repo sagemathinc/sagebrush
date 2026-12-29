@@ -9,7 +9,7 @@
 import type { Expr as SourceExpr, FuncDef, LValue, Stmt as SourceStmt } from "../matlab";
 import { Builder, type Block, type Fn, type Inst, type Op, type Ty, type Value, NONE, tyKey } from "./ir";
 import { Refusal, infer, refuse } from "./infer";
-import { H, INTR, newCtx } from "./rt";
+import { H, POLL, newCtx } from "./rt";
 import {
   BUILTINS, CONSTANTS, TEXT, INLINE, LOGICAL, MATLAB, NUM, NUMS, TESTS, make, type MInst, type Note, type Resolution, builtin, isScalar, matrix, name as typeName,
   lastIn, own, rangeAt, rangeClass, rangeRow, rangeSteps, resolve, transpose,
@@ -86,7 +86,7 @@ function lowerOnce(def: Def, types: Ty[], nargout: number, scope: Scope, tracked
 
   const before = tracked.size, ctx = newCtx();
   // (Stop, while a long function is compiled)
-  const poll = () => { if (INTR[0] & 17) H.intr(ctx); };
+  const poll = () => { if (POLL() & 17) H.intr(ctx); };
   const emit = (op: Op, args: Value[], note: Note = {}, extra: Partial<Inst> = {}) => b.emit(op, args, { flavor: "ml", deopt: op, note, ...extra } as Partial<MInst>);
   const call = (args: Value[], rule: (ts: Ty[]) => Resolution) => emit("callRuntime", args, { rule });
   const number = (x: number) => b.const(x, NUM);

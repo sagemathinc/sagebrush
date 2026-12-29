@@ -125,7 +125,7 @@ function texFrame(): TexFrame {
   const fid = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, "0")).join("");
   const frame = document.createElement("iframe");
   frame.className = "tex-frame";
-  frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:#fff";
+  frame.style.cssText = "display:block;width:100%;height:100%;border:0;background:var(--bg)";
   // (the source and the PDF side by side, beside a chat as in Home, as the prototype has it; the person's choice of view
   //  in the frame's own buttons)
   frame.src = `${TEX_PAGE}?tex=${fid}&place=1&embed=1&view=both`;
