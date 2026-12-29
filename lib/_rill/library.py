@@ -10,7 +10,7 @@ from .values import MISSING, Lang, RBuiltin, RVector, Sym, head_of, lgl, sym
 
 class Namespace:
     """A loaded package's exports."""
-    __slots__ = ("entries", "values", "formals", "preflight", "methods")
+    __slots__ = ("entries", "values", "formals", "preflight", "methods", "help")
 
     def __init__(self, m):
         self.entries = m.ENTRIES
@@ -18,6 +18,7 @@ class Namespace:
         self.formals = getattr(m, "FORMALS", {})
         self.preflight = getattr(m, "CHECKS", {})
         self.methods = getattr(m, "METHODS", {})
+        self.help = getattr(m, "HELP", None)
 
 
 def namespace(sess, name):
