@@ -21,6 +21,7 @@ import { agentName, current, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { chatMemory, setChatMemory } from "./global";
 import { copyPlaces } from "./may-use";
+import { GO_ON } from "../../workspace/agent-chat/turn-end";
 import { LINUX_PROTO, editor, hostAgents, linuxClaude, linuxOf, pageAgent, setOpenArtifact } from "./state";
 import { DEMO, uiNext } from "./ui-flag";
 
@@ -55,7 +56,7 @@ const kept = (turn: Turn) => installOf(turn) === "failed" || !!turn.error?.waits
  *  turn, has moved on), where the chat's agent runs in this page, or on a host that's connected; with "another model"
  *  where that agent is an open model in this page. `again`: the person tries a turn again that waits still: what they wrote behind
  *  it goes on waiting, behind the new one. */
-export function retryableOf(t: Thread, turn: Turn, again = false): { other: boolean; words?: string } | null {
+export function retryableOf(t: Thread, turn: Turn, again = false): { other: boolean; words?: string; goOn?: () => void } | null {
   if (!uiNext()) return null;
   const onHost = !!hostAgents?.has(t.id);
   // (an agent's program that couldn't be installed on its host, or isn't signed in there: the host has the message, and
@@ -66,6 +67,10 @@ export function retryableOf(t: Thread, turn: Turn, again = false): { other: bool
   if (!e || !(onHost ? !e.answers && hostAgents!.mayResend(t.id) : session.canRetry(t))) return null;
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || (asks(e) && !(again && e.mode === "queued")))) return null;
+  // A stopped host turn can also continue in its existing conversation. Leave the draft alone, as Retry does.
+  if (onHost && turn.cut?.by === "person") return { other: false, goOn: () => {
+    if (!turn.retried && retryableOf(t, turn)?.goOn) void hostAgents?.resend(t.id, GO_ON);
+  } };
   return { other: !onHost && hasOpenModel(t.id) };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its

@@ -37,7 +37,7 @@ export interface TurnHooks {
   lost?: string;
   /** Retry on a failed or interrupted turn (the next UI): what it offers (null: none; `other`: "Retry with another
    *  model…" too; `words`: the button's own) */
-  retryable?(turn: Turn): { other: boolean; words?: string } | null;
+  retryable?(turn: Turn): { other: boolean; words?: string; goOn?: () => void } | null;
   retry?(turn: Turn, other: boolean): void;
   /** a turn that was cut off, not by the person, and that the agent's next one would go on with: the person's Stop for it
    *  (null: none is offered) */
@@ -203,7 +203,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       const t = own(turn.tools, p.call);
       if (t) steps[parts.length] = t;
       if (t) keys[parts.length] = `tool:${esc(String(t.call))}`;
-      if (t) parts.push(toolHtml(t, !!h.next, pi));
+      if (t) parts.push(toolHtml(t, !!h.next, pi, turn.cut?.by === "person"));
     } else if (p.kind === "attention") {
       const a = own(turn.attention, p.id);
       if (!a) continue;
@@ -279,7 +279,8 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const goesOnLine = why || when ? `<div class="status">${esc([why, when].filter(Boolean).join(" "))}</div>` : "";
   // (its credit is used up: the page of OpenRouter's that helps, whether or not this turn can be tried again)
   const help = h.next && turn.error ? creditLinks(creditHelp(turn.error)) : "";
-  const goOnLine = goOn ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
+  const resume = rt?.goOn ?? goOn;
+  const goOnLine = resume ? `<button type="button" class="retry" data-go-on title="Asks the agent to go on where it was cut short">Go on${later ? " now" : ""}</button> ` : "";
   const dontLine = goesOn ? `<button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button> ` : "";
   const same = rt && !goOn && !later ? `<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button> ` : "";
   const other = rt?.other && !later ? `<button type="button" class="retry" data-retry="other">Retry with another model…</button>` : "";
@@ -316,7 +317,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
     b.onclick = () => h.openArtifact(b.dataset.artifact!);
   }
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-linux]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.linux === "terminal") h.linux?.terminal(); else { b.disabled = true; h.linux?.again(turn); } };
-  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) goOn!(); };
+  for (const b of div.querySelectorAll<HTMLButtonElement>("[data-go-on]")) b.onclick = (e) => { if (e.isTrusted) resume!(); };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-dont]")) b.onclick = (e) => { if (e.isTrusted) { b.disabled = true; void goesOn!().finally(() => { b.disabled = false; }); } };
   for (const b of div.querySelectorAll<HTMLButtonElement>("[data-retry]")) b.onclick = (e) => { if (!e.isTrusted) return; if (b.dataset.retry === "signin") h.signIn?.(turn); else h.retry?.(turn, b.dataset.retry === "other"); };
   return div;
@@ -525,14 +526,15 @@ function stepWords(t: ToolCall, next: boolean, now = false): string {
   const chip = next && !line ? "" : ` <code>${esc(line)}</code>`;
   return t.tool === "terminal" ? `${now ? "Running " : ""}<code>${esc(t.summary ?? t.name ?? "")}</code>` : `${esc(now ? doing(t.name ?? t.tool).replace(/^Running command$/, "Running") : next && t.status === "running" ? doing(t.name ?? t.tool) : t.name ?? t.tool)}${chip}`;
 }
-export function toolHtml(t: ToolCall, next = false, part?: number): string {
+export function toolHtml(t: ToolCall, next = false, part?: number, byPerson = false): string {
+  const stopped = byPerson && t.status === "unknown";
   const icon = Object.hasOwn(TOOL_ICON, t.tool) ? TOOL_ICON[t.tool] : "•";
-  const mark = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${t.status === "unknown" ? "?" : "✗"}</span>`;
+  const mark = t.status === "running" ? `<span class="spinner"></span>` : t.status === "ok" ? `<span class="ok">✓</span>` : `<span class="bad">${stopped ? "■" : t.status === "unknown" ? "?" : "✗"}</span>`;
   // (the next UI: one mark a row, what kind of step it was or, while it runs or if it failed, that)
   const state = !next ? `${mark}<span class="ti">${icon}</span>` : t.status === "ok" ? `<span class="ti">${icon}</span>` : mark;
   const ran = next ? toolInput(t.tool, t.name, t.input) : undefined;
   const label = stepWords(t, next);
-  const meta = [t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
+  const meta = [stopped ? "stopped" : t.status !== "running" && t.status !== "ok" ? cls(t.status, TOOL_STATUSES) : "", count(t.duration_ms) !== undefined ? `${(count(t.duration_ms)! / 1000).toFixed(1)} s` : ""].filter(Boolean).join(" · ");
   // (what it ran (a Python call's code), then what came back; its leading blank lines dropped: a model's code may start
   //  with some, and a pre's first newline is lost anyway)
   const input = ran?.trim() ? `<pre class="in">${esc(ran.replace(/^(?:[ \t]*(?:\r\n|\n|\r))+/, ""))}</pre>` : "";

@@ -106,9 +106,18 @@ await rig("agents-turn-ended", async (K) => {
   await K.shot("te-twice");
   // ---- a host that isn't connected; the person's own Stop
   await say(H2, far, "do:network Fetch them"); ok(await seen(`${mark(far)} === "Stopped: couldn't reach the provider"`), "TE-kinds: another reason, in its words", await P.ev(mark(far)));
-  H1.chats.send(docs, { id: "slow", text: "slower Write it" }); await until(() => H1.chats.isRunning(docs)); H1.chats.interrupt(docs); await until(() => !H1.chats.isRunning(docs));
-  await new Promise((r) => setTimeout(r, 600));
+  H1.chats.send(docs, { id: "slow", text: "hold until interrupted" });
+  const tool = `(${last}?.querySelector(".tool summary")?.textContent ?? "")`;
+  await P.until(`${row(docs)}.classList.contains("on") && ${tool}.includes("make")`);
+  H1.chats.interrupt(docs); await until(() => !H1.chats.isRunning(docs));
+  await P.until(`${last}?.innerText.includes("You stopped this turn")`);
   ok(await P.ev(`${mark(docs)} === ""`), "TE-stop: one the person stopped isn't marked");
+  ok(await P.ev(`${tool}.includes("stopped") && !/[?]|unknown/.test(${tool})`), "TE-stop-tool: the unfinished command says stopped", await P.ev(tool));
+  const both = await seen(`${buttons} === "Go on,Retry"`, 2000);
+  ok(both, "TE-stop-ways: Go on and Retry after Stop", await P.ev(buttons));
+  if (both) await click("#log [data-go-on]");
+  ok(both && await until(() => texts(H1, docs, "person").at(-1) === "Go on. Your last turn was cut short.", 5000)
+    && await seen(`!document.querySelector("#log [data-go-on], #log [data-retry]")`), "TE-stop-go: the request to go on reaches the host and the old buttons go", texts(H1, docs, "person"));
 
   // ---- one that goes on by itself: said, and nothing to do
   H2.chats.times.waits = [3_600_000]; await shown(far); await say(H2, far, "do:step,overloaded Fetch more");
