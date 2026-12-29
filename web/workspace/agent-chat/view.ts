@@ -24,6 +24,8 @@ export interface TurnHooks {
   inOtherTab?(turn: Turn): boolean;
   openArtifact(id: string): void;
   md(src: string): string;
+  /** An imported answer with files resolved by its host. */
+  mdWithFiles?(src: string, attached: string[]): string;
   /** the same for a message of the person's own inside a turn, its lines kept as written; without it, md */
   said?(src: string): string;
   /** the next UI (web/agents ?ui=next): what the person opened in a turn stays open as it's drawn again, finished tool
@@ -190,7 +192,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
       // (a program that couldn't be installed, tried again since: no longer what's wrong)
       if (h.next) parts.push(p.program && p.state === "failed" && !h.retryable?.(turn) ? `<div class="model-prep stopped" data-prep="retried">${esc(p.text)}</div>` : prepHtml(p.linux && !turn.here ? { ...p, linux: undefined } : p, !!turn.outcome || !!turn.away, turn.started, !!h.linux)); // (Linux is this tab's: a computer's turn has none)
     } else if (p.kind === "message") {
-      parts.push(`<div class="msg board-text" data-part="${pi}">${h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
+      parts.push(`<div class="msg board-text" data-part="${pi}">${p.attached && h.mdWithFiles ? h.mdWithFiles(p.text, p.attached) : h.md(p.text)}${p.truncated ? `<div class="tag">(cut at 256 KiB)</div>` : ""}</div>`);
     } else if (p.kind === "tool") {
       if (h.next && rows.has(p.call)) continue;
       rows.add(p.call);

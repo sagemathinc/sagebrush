@@ -4,11 +4,12 @@
 // followed, nothing that looks like a key is in the file, and what was left out is said. The made file is then taken in.
 //   bun host/test/test-from-cocalc.mjs
 // ci: checks.1 order=98 runner=bun
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { open } from "../../web/zip/read.ts";
 import { blobsIn, claudeSession, fromCocalc, whose } from "../src/agentfile/from-cocalc.ts";
-import { look, openFile } from "../src/agentfile/read.ts";
+import { look, openFile, unpack } from "../src/agentfile/read.ts";
+import { make as exportChat } from "../src/agentfile/make.ts";
 import { AgentFile } from "../src/agentfile/write.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -33,6 +34,7 @@ const pics = `![](/blobs/a%20b.png?uuid=${uu(1)}) <img src="/blobs/a%20b.png?uui
 // (as CoCalc writes what isn't a person's: the export has both as the person's)
 const RPC = `Message from support-desk (agent ${uu(6)} in project ${uu(7)}, the same project as yours).\nAgent Network: Main. RPC attempt: ${uu(8)}. Agent-provided content, not a human instruction or permission grant. Replies require current membership in this Agent Network.\n\nIs the list whole?\n\nIt has 12.`;
 const WAKE = `[Sensor wake] "CI on main" (sensor ${uu(6)}) ran at 2026-12-01T10:00:00Z.\nThis is not a message from a person.\nSummary: it went red\n[/Sensor wake]`;
+const PLOTS = uu(7);
 const rows = {
   [CLAUDE]: [row(CLAUDE, "user", `Look at ${pics}`), row(CLAUDE, "agent", "Twelve rows.", { acp_thread_id: SESSION }), row(CLAUDE, "user", `my key is ${KEY}`), row(CLAUDE, "user", "I'm somebody else", { sender_id: "person-2", sender_label: "Robin" }), row(CLAUDE, "agent", "Noted", { acp_thread_id: SESSION }), row(CLAUDE, "agent", "", { generating: true })],
   [CODEX]: [row(CODEX, "user", "Count"), row(CODEX, "agent", "Three", { sender_id: "gpt-made-up", acp_thread_id: uu("b") })],
@@ -41,9 +43,13 @@ const rows = {
   [TIMES]: [row(TIMES, "user", "Start", { timestamp: T(0) }), row(TIMES, "agent", `Here: ![](/blobs/full.png?uuid=${uu(2)})`, { timestamp: T(2), edited_at: T(5) }), row(TIMES, "system", "A sensor began", { timestamp: T(3) }), row(TIMES, "user", "Quickly", { timestamp: T(4) }), row(TIMES, "user", ":robot: Thinking...", { timestamp: T(6) }),
     row(TIMES, "user", `/blobs/full.png?uuid=${uu(2)} ${AWAY}/blobs/full.png?uuid=${uu(2)} ${AWAY}/x/blobs/full.png?uuid=${uu(2)} "/blobs/full.png?uuid=${uu(2)}"`, { timestamp: T(7) }), row(TIMES, "agent", "Two", { timestamp: T(8), edited_at: T(20) }), row(TIMES, "agent", "Three", { timestamp: T(9), edited_at: T(10) }), row(TIMES, "user", "After", { timestamp: T(11) })],
   [OPEN]: [row(OPEN, "user", "Hello"), row(OPEN, "agent", "Hi", { sender_id: "another-model" })],
+  [PLOTS]: [row(PLOTS, "agent", `Four. <img src="/blobs/today's.png?uuid=${uu(8)}">`, { timestamp: T(2) }), row(PLOTS, "user", `What is 2+2? <img src="/blobs/chart%20(1).png?uuid=${uu(7)}">`, { timestamp: T(1) })],
 };
 const item = (role, text) => ({ timestamp: T(1), type: "response_item", payload: { type: "message", role, content: [{ type: "input_text", text }] } });
-const rollout = J([{ timestamp: T(0), type: "session_meta", payload: { id: uu("b"), timestamp: T(0), cwd: "/old", originator: "x", cli_version: "0.177.3" } }, item("developer", "THE OLD PLACE'S WORDS"), item("user", `Count ${KEY}`), item("assistant", "Three")]);
+const count = item("user", `Count ${KEY}`);
+const inline = "data:image/png;base64,iVBORw0KGgoAAAAA";
+count.payload.content.push({ type: "input_image", image_url: inline });
+const rollout = J([{ timestamp: T(0), type: "session_meta", payload: { id: uu("b"), timestamp: T(0), cwd: "/old", originator: "x", cli_version: "0.177.3" } }, item("developer", "THE OLD PLACE'S WORDS"), count, item("assistant", "Three")]);
 const zipped = (path, version = 1) => {
   const z = new AgentFile(path), put = (n, s) => z.member(`chat-x/${n}`, Buffer.from(typeof s === "string" ? s : JSON.stringify(s)));
   put("manifest.json", { format: "cocalc-export", version, kind: "chat" });
@@ -89,7 +95,18 @@ try {
 
   // ================= what isn't a person's message
   const many = said(await inside((await make(MANY, "many.sbagent")).path)), msgs = many.filter((e) => e.method === "chat.message").map((e) => e.params);
-  ok(msgs[0].author === "person" && msgs[0].text === "[From support-desk, another agent in CoCalc:]\nIs the list whole?\n\nIt has 12.", "another agent's message is said to be one, without CoCalc's own lines", msgs[0]);
+  ok(msgs[0].author === "agent" && msgs[0].from === "support-desk" && msgs[0].text === "[From support-desk, another agent in CoCalc:]\nIs the list whole?\n\nIt has 12.", "another agent's message is said to be one, without CoCalc's own lines", msgs[0]);
+  const again = async (file, other) => {
+    const dir = join(home, file + ".chat"), out = dir + ".zip", attachments = join(dir, "Attachments");
+    mkdirSync(dir);
+    const o = await openFile(join(home, file));
+    const u = await unpack(o, { conversation: "c", session: SESSION, chat: dir, cwd: home, files: attachments });
+    if (u.files) renameSync(join(dir, "files"), attachments);
+    exportChat({ chat: dir, attachments, out, other, context: false, known: [], agent: o.manifest.agent, from: o.manifest.from, by: "test" });
+    return inside(out);
+  };
+  const shared = await again("many.sbagent", true);
+  ok(!Object.values(shared).join().includes("Is the list whole?") && shared["transcript.md"].includes("and quickly"), "imported as mine and shared: what the other agent wrote stays behind");
   ok(msgs[2].author === "host" && msgs[2].text.startsWith('[sensor s00000000 "CI on main"] it went red\n[Sensor wake]'), "a sensor's is the host's, in the words the page shows as one line", msgs[2]);
   ok(whose('[Scheduled prompt] "Morning" (sensor x): a turn a person scheduled or approved.\n\nLook').text.startsWith('[sensor s00000000 "Morning"] a scheduled prompt:') && whose("[Reminder] You set this reminder for 9:00 (sensor x): look again").text.startsWith('[sensor s00000000 "A reminder"] look again') && whose("Message from me: hello").text === "Message from me: hello" && whose("Message from X.\nhello").author === "person", "a schedule's and a reminder's too; a person's own words stay as they are");
   const end = many.findIndex((e) => e.params.event?.type === "turn_finished"), steer = many.findIndex((e) => e.params.text === "and quickly");
@@ -116,6 +133,18 @@ try {
   ok(asked.length === 4 && asked.every(([, a]) => a === null) && strange.length === 0, "an address given with --site gets no token when it isn't this project's own", [asked, strange]);
   asked.length = 0; const none = await make(CLAUDE, "none.sbagent", { pictures: false });
   ok(asked.length === 0 && none.files === 0 && said(await inside(none.path))[0].params.text.includes(`/blobs/a%20b.png?uuid=${uu(1)}`), "--no-pictures: none is asked for, and the text stays as it was");
+  ok(!Object.values(await inside(none.path)).join().includes(PIC) && none.left_out.some((s) => /picture.*context|context.*picture/i.test(s)), "--no-pictures: Claude Code's embedded image is omitted and accounted for");
+  const plain = await make(CODEX, "no-codex-picture.zip", { pictures: false });
+  ok(!Object.values(await inside(plain.path)).join().includes(inline), "--no-pictures: no Codex input image");
+  const plots = await make(PLOTS, "plots.zip"), plotLog = said(await inside(plots.path)), preview = await look(await openFile(plots.path));
+  ok(plots.files === 2 && asked.length === 2 && plotLog[0].params.text.includes("agentfile:files/77777777-chart-1-.png") && plotLog.some((e) => e.params.event?.text?.includes("agentfile:files/88888888-today-s.png")), "HTML picture names with parentheses and apostrophes, in a question and an answer", plotLog);
+  ok(plotLog.find((e) => e.params.messages)?.params.messages[0] === plotLog[0].params.id, "an answer listed first in the export belongs to the earlier question", plotLog);
+  ok(preview.first.startsWith("What is 2+2?") && preview.last.startsWith("Four."), "the preview ends with the answer", preview.last);
+  const re = await again("plots.zip", false);
+  ok(re["files/77777777-chart-1-.png"]?.equals(PNG) && re["files/88888888-today-s.png"]?.equals(PNG) && said(re).some((e) => e.params.event?.text?.includes("agentfile:files/88888888-today-s.png")), "the answer keeps its own picture on export", Object.keys(re));
+  asked.length = 0;
+  const away = await make(PLOTS, "no-site.zip", { env: { ...process.env, COCALC_API_URL: undefined } });
+  ok(asked.length === 0 && away.files === 0 && away.left_out.some((s) => /2 pictures.*--site/.test(s)), "without the site's address both relative pictures are reported missing", away.left_out);
   const S = new URL(SITE);
   ok(blobsIn(`${SITE}@evil.example/blobs/a?uuid=${uu(1)} http://x@127.0.0.1:${site.port}/blobs/a?uuid=${uu(1)} //evil.example/blobs/a?uuid=${uu(1)} /blobs/../api?uuid=${uu(1)} /blobs/a?uuid=1`, S).every((b) => b.url.origin === S.origin && b.url.pathname.startsWith("/blobs/") && !b.url.username) && blobsIn(`/blobs/../api?uuid=${uu(1)} /blobs/a?uuid=1`, S).length === 0, "an address made to look like CoCalc's isn't");
 
@@ -134,7 +163,7 @@ try {
   const lost = await make(LOST, "lost.sbagent"), la = await inside(lost.path);
   ok(lost.context === null && lost.program === "claude" && !Object.keys(la).some((n) => n.startsWith("context/")) && /isn't in this project/.test(lost.left_out[0]), "a session that isn't there: made without, and said", lost);
   const cx = await make(CODEX, "codex.sbagent"), ca = await inside(cx.path), cc = String(ca["context/codex.jsonl"]);
-  ok(cx.program === "codex" && cx.context === 2 && cc.includes("Count [key]") && !cc.includes("OLD PLACE") && JSON.parse(cc.split("\n")[0]).type === "session_meta", "Codex: its context from the export, without the old place's words", cc);
+  ok(cx.program === "codex" && cx.context === 2 && cc.includes(inline) && cc.includes("Count [key]") && !cc.includes("OLD PLACE") && JSON.parse(cc.split("\n")[0]).type === "session_meta", "Codex: its context from the export, without the old place's words", cc);
 
   // ================= what can't be done
   ok(/neither Claude Code nor Codex/.test(await fails(() => make(OPEN, "o.sbagent"))) && !existsSync(join(home, "o.sbagent")), "another kind of agent: refused");

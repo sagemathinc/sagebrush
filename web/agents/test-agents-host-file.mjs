@@ -145,8 +145,16 @@ try {
 
   // ---- someone else's file, from ＋ New chat
   const file = join(home, "theirs.sbagent"), before = H.chats.list().length;
+  const plot = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
+  writeFileSync(join(att, "unrelated.png"), PNG);
   { const { AgentFile } = await import("../../host/src/agentfile/write.ts"), f = new AgentFile(file), m = JSON.parse(z["manifest.json"]);
-    for (const n of ["log.jsonl", "context/claude.jsonl", "files/map.png"]) f.add(n, z[n]);
+    const log = String(z["log.jsonl"]).trim().split("\n").map((l) => JSON.parse(l));
+    const answer = log.findLast((e) => e.params.event?.type === "text_delta").params.event;
+    answer.attached = [join(att, "unrelated.png")]; // A path supplied by the ZIP itself must be ignored.
+    answer.text = `The answer. ![plot](agentfile:files/plot.png) ![unrelated](${att}/unrelated.png)`;
+    f.add("log.jsonl", log.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    f.add("files/plot.png", plot);
+    for (const n of ["context/claude.jsonl", "files/map.png"]) f.add(n, z[n]);
     f.finish({ ...m, agent: { ...m.agent, title: "CoCalc support", name: "helpdesk" }, from: { kind: "cocalc", name: "a project", id: "ab".repeat(32) } }); }
   const newMenu = async () => { await ev(`(document.querySelector(".new-menu")?.remove(), [...document.querySelectorAll("button")].find((b) => b.id === "new-thread" || /^(＋|\\+) ?New chat/.test(b.textContent))?.click(), true)`); return seen(`!!document.querySelector(".new-menu")`, 5000); };
   ok("AF-new-menu", await newMenu() && /Import an agent…/.test(await ev(text(".new-menu"))), "＋ New chat has Import an agent…", await ev(text(".new-menu")));
@@ -156,7 +164,7 @@ try {
   ok("AF-not-one", await seen(`/Not imported: it can't be read as an agent's file/.test(${D})`) && await nothingLeft(), "a file that isn't one: said, and nothing of it stays there", [await ev(D), incoming()]);
   await give(file); await until(`/Someone else made it/.test(${D})`);
   const facts = await ev(D);
-  ok("AF-facts", /CoCalc support/.test(facts) && /@helpdesk/.test(facts) && /CoCalc, a project/.test(facts) && /3 messages, 1 file/.test(facts) && /Where do numbats live\?/.test(facts) && /Answer the people who write to us/.test(facts) && H.chats.list().length === before, "what's in the file is shown first: which agent, from where, its first and last message; nothing is taken in yet", facts);
+  ok("AF-facts", /CoCalc support/.test(facts) && /@helpdesk/.test(facts) && /CoCalc, a project/.test(facts) && /3 messages, 2 files/.test(facts) && /Where do numbats live\?/.test(facts) && /The answer/.test(facts) && H.chats.list().length === before, "what's in the file is shown first: which agent, from where, its first and last message; nothing is taken in yet", facts);
   ok("AF-theirs-first", JSON.stringify([await on("Someone else made it"), await on("Go on as if it were mine"), await on("I made it"), await on("The old agent is stopped")]) === "[[true,false],[false,false],[false,false],[false,true]]", "someone else's, unless the person says otherwise, and not as if it were theirs");
   await shot("4-what-is-in-it");
   await press("Import"); await until(`!document.querySelector("${dlg}")`);
@@ -164,6 +172,11 @@ try {
   ok("AF-theirs", meta?.mode === "default" && !meta.started && H.messages.handleOf(S.id) === "helpdesk-2" && await nothingLeft(), "imported: it asks, doesn't go on in what the other knew, and the file is gone from the host", meta);
   ok("AF-shown", await seen(`document.querySelector('#threads .thread.on')?.dataset.thread === "${S.id}" && document.querySelectorAll("#log .user").length === 3`), "its chat is shown", await ev(who));
   ok("AF-marked", (await ev(`[...document.querySelectorAll("#log .user")].filter((x) => x.querySelector(".tag")?.textContent === "Someone else").length`)) === 3 && await seen(`!!document.querySelector("#log .user img")?.naturalWidth`), "each message there says that someone else wrote it, and its picture shows", await ev(text("#log")));
+  ok("AF-reply-picture", await seen(`!!document.querySelector('#log .msg img[alt="plot"]')?.naturalWidth`, 3500) && !await ev(`!!document.querySelector('#log .msg img[alt="unrelated"]')?.naturalWidth`), "the answer shows its own picture, only from the file", await ev(text("#log")));
+  await menuOf(S.id); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg} .clq-tick")`); await press("Export"); await until(`/Downloaded /.test(${D})`);
+  const copy = await landed(), again = await unzip(copy), files = Object.keys(again).filter((n) => n.startsWith("files/"));
+  ok("AF-reply-copy", files.length === 2 && files.some((n) => again[n].equals(PNG)) && again["files/plot.png"]?.equals(plot) && again["log.jsonl"].includes("![plot](agentfile:files/plot.png)"), "For me keeps both pictures and their places, leaving an unrelated file alone", files);
+  await press("Close"); rmSync(copy);
   await shot("5-imported");
   await say(S.id, "What do you know of numbats?");
   ok("AF-mine-now", await seen(`[...document.querySelectorAll("#log .user")].length === 4 && !/Someone else/.test([...document.querySelectorAll("#log .user")].at(-1).innerText)`), "what the person writes then is theirs");
@@ -227,6 +240,27 @@ try {
     ok("AF-phone", await ev(`(() => { const r = document.querySelector("${dlg}").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && document.querySelector("${dlg}").scrollWidth <= document.querySelector("${dlg}").clientWidth + 1; })()`), "it fits a phone");
     await press("Cancel");
   }
+  // A sign-out removes the window without a close event. Observe the dialog's own cancellation signal.
+  await ev(`(() => {
+    const listen = window.addEventListener;
+    window.addEventListener = function (type, listener, options) {
+      if (type === "sb-hosts-forgotten" && options?.signal) { window.fileSignal = options.signal; window.addEventListener = listen; }
+      return listen.call(this, type, listener, options);
+    };
+  })()`);
+  await hostPage(); await give(file); await until(`/Someone else made it/.test(${D})`);
+  into = null; at["agentfile.import"] = () => new Promise((r) => { into = r; });
+  await press("Import"); for (let i = 0; i < 200 && !into; i++) await sleep(25);
+  await ev(`(() => {
+    window.late = [];
+    new MutationObserver((rows) => { for (const r of rows) for (const n of r.addedNodes) window.late.push(n.textContent); }).observe(document.querySelector("#toast"), { childList: true });
+    localStorage.removeItem("sb-hosts-v1");
+    new BroadcastChannel("sagebrush-hosts-forget").postMessage("forget");
+  })()`);
+  ok("AF-forget", !!into && await seen(`!document.querySelector("${dlg}") && window.fileSignal?.aborted`, 2500), "signing out in another tab closes the window and cancels the page's work");
+  delete at["agentfile.import"]; into(null); await sleep(500);
+  const late = await ev("window.late");
+  ok("AF-forget-late", !late.some((s) => /imported/i.test(s)), "no notice from the old import after signing out", late);
   ok("AF-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

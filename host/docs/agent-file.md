@@ -20,8 +20,8 @@ already isn't taken in again unless you add `--again`. Without FILE, the file is
 
 For yourself, everything in the chat goes in: messages, answers, tool calls, thinking, the files you attached, and what the
 agent still has in its context. For someone else (`--for-other`): only your messages and
-the agent's answers, and the files you attached. No tool calls, thinking, messages from other agents, or messages of yours
-that never reached the agent. `--context` adds the agent's context. This can include tool calls, their results, what it
+the agent's answers with their attachments. No tool calls, thinking, messages from other agents, or messages of
+yours that never reached the agent. `--context` adds the agent's context. This can include tool calls, their results, what it
 read in your files and messages from other agents. Its thinking stays out. A program may have recorded a message before it
 asked you to sign in. Until you retry it successfully or clear the chat, the shared file leaves out the context too, even if
 you took the message back.
@@ -68,8 +68,10 @@ In the CoCalc project where the chat lives, list the threads and then make a fil
     sagebrush-host agent from-cocalc CHAT --thread ID
 
 The default filename is `TITLE.sbagent.zip`. Use `--name` to name the agent, `--out` to choose a file and
-`--no-pictures` to leave out pictures. If the project has no Sagebrush host, build the converter separately and
-run the resulting script in the project with Node 22 or later.
+`--no-pictures` to skip downloads and replace embedded pictures in the saved session with a note. Links in the
+chat remain. If the converter reports that it needs the CoCalc address, pass `--site` with the address of your
+CoCalc site. If the project has no Sagebrush host, build the converter separately and run the resulting script
+in the project with Node 22 or later.
 
     bun build host/src/agentfile/cocalc-to-sagebrush.ts --target node --outfile cocalc-to-sagebrush.mjs
     node cocalc-to-sagebrush.mjs CHAT --thread ID

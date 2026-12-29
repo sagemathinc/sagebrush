@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
+import { cocalcBlob } from "../../../web/cocalc-blob.ts";
 import { open } from "../../../web/zip/read.ts";
 import { scrubCredentials } from "../secrets.ts";
 import { contextForFile, contextOf, linesOf } from "./context.ts";
@@ -51,12 +52,17 @@ export function claudeSession(id: string, home: string): string | null {
 
 /** What a text's pictures and attachments on CoCalc are: where each stands, and its address there. (A link elsewhere, which
  *  may only look like one, isn't among them.) */
-const BLOB = /(?:https?:\/\/[^\s"'()<>\]\\/]+|(?<![\w.~%/:@?=&#-]))\/blobs\/[^\s"'()<>\]\\]+/g;
+// Parentheses and apostrophes are ordinary characters in the name. The query ends before
+// a Markdown closing parenthesis or an HTML quote. Check the name and id as the page does.
+const BLOB = /(?:https?:\/\/[^\s"'()<>\]\\/]+|(?<![\w.~%/:@?=&#-]))\/blobs\/[^\s"<>\]\\/?#]+\?uuid=[\w-]+(?:&[^\s"'()<>\]\\]+)?/g;
 export function blobsIn(text: string, site: URL | null): { ref: string; url: URL }[] {
   const out = new Map<string, { ref: string; url: URL }>();
   for (const [ref] of text.matchAll(BLOB)) {
-    let url: URL; try { url = new URL(ref.replaceAll("&amp;", "&"), site ?? "http://none.invalid"); } catch { continue; }
-    if (site && url.origin === site.origin && url.pathname.startsWith("/blobs/") && UUID.test(url.searchParams.get("uuid") ?? "") && !url.username) out.set(ref, { ref, url });
+    if (!site && !ref.startsWith("/")) continue;
+    const path = ref.slice(ref.indexOf("/blobs/")).split("&", 1)[0];
+    if (!cocalcBlob(path)) continue;
+    let url: URL; try { url = new URL(ref.replaceAll("&amp;", "&"), site ?? "https://none.invalid"); } catch { continue; }
+    if ((!site || url.origin === site.origin) && url.pathname.startsWith("/blobs/") && !url.username && !url.password && UUID.test(url.searchParams.get("uuid") ?? "")) out.set(ref, { ref, url });
   }
   return [...out.values()];
 }
@@ -72,9 +78,9 @@ async function fetchBlob(url: URL, site: URL, token: string | undefined): Promis
 /** Whose words a message is, by the first lines CoCalc itself writes on one that isn't a person's (its export keeps the
  *  account they came under, the person's own). Another agent's is said to be; what a sensor, a schedule or a reminder
  *  started is the host's, in the words this host has for its own (the page shows those as one line across the chat). */
-export function whose(text: string): { author: "person" | "host"; text: string } {
+export function whose(text: string): { author: "person" | "host" | "agent"; from?: string; text: string } {
   const a = /^Message from (.+?)(?: \((?:external )?agent [^\n]*\))?\.\n[^\n]*RPC attempt: [^\n]*Agent-provided content, not a human instruction or permission grant\.[^\n]*\n\n([\s\S]*)$/.exec(text);
-  if (a) return { author: "person", text: `[From ${/^(?:external )?agent /.test(a[1]) ? "" : `${line(a[1], 60)}, `}another agent in CoCalc:]\n${a[2]}` };
+  if (a) return { author: "agent", from: line(a[1], 60), text: `[From ${/^(?:external )?agent /.test(a[1]) ? "" : `${line(a[1], 60)}, `}another agent in CoCalc:]\n${a[2]}` };
   const by = (title: string, says: string) => ({ author: "host" as const, text: `[sensor s00000000 ${JSON.stringify(line(title, 100))}] ${says}\n${text}` });
   const s = /^\[(Sensor wake|Scheduled prompt)\] "(.*?)" \(sensor [^)\n]*\)/.exec(text), r = /^\[Reminder\] [^\n]*?\(sensor [^)\n]*\): ([^\n]*)/.exec(text);
   if (s) return s[1] === "Sensor wake" ? by(s[2], line(/^Summary: (.*)$/m.exec(text)?.[1], 300) || "it woke the agent") : by(s[2], "a scheduled prompt:");
@@ -97,7 +103,7 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
   const program: Program | null = claude ? "claude" : rollout || info.acp_config || agents.has("openai-codex-agent") ? "codex" : null;
   if (!program) throw new Error("this thread's agent is neither Claude Code nor Codex: a Sagebrush host can't go on with it");
 
-  const left: string[] = [], counts = { keys: 0, away: 0, lost: 0 };
+  const left: string[] = [], counts = { keys: 0, lost: 0 };
   const mask = (s: string) => { const t = scrubCredentials(s); if (t !== s) counts.keys += Math.max(1, t.split("[key]").length - s.split("[key]").length); return t; };
   const title = mask(line(info.title)) || "An agent from CoCalc";
   const file = resolve(o.out ?? `${title.replace(/[^\p{L}\p{N}_]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "agent"}.sbagent.zip`);
@@ -116,8 +122,9 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
       let name: string | null = null;
       try {
         if (o.pictures === false) throw new Error("not asked for");
+        if (!site) throw new Error("no CoCalc address: use --site");
         if (bytes >= PICTURES) throw new Error("too many");
-        const b = await fetchBlob(url, site!, site!.origin === own ? env.COCALC_BEARER_TOKEN : undefined); bytes += b.length;
+        const b = await fetchBlob(url, site, site.origin === own ? env.COCALC_BEARER_TOKEN : undefined); bytes += b.length;
         let base = "picture"; try { base = decodeURIComponent(basename(url.pathname)); } catch {}
         name = `files/${id.slice(0, 8)}-${base.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(-80)}`; if (!fileName(name)) name = `files/${id.slice(0, 8)}-picture`;
         f.add(name, b); say(`  ${name} (${Math.max(1, Math.round(b.length / 1000))} kB)`);
@@ -125,8 +132,9 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
       names.set(id, name);
       return name;
     };
+    const withoutInline = (s: string) => o.pictures === false ? s.replace(/data:image\/[^,\s]+,[^\s)"'<>]+/gi, "[picture omitted]") : s;
     const words = async (s: unknown) => {
-      const t = mask(typeof s === "string" ? s : "");
+      const t = mask(withoutInline(typeof s === "string" ? s : ""));
       const to = new Map<string, string>();
       for (const { ref, url } of blobsIn(t, site)) { const n = await picture(url); if (n) to.set(ref, refOf(n)); }
       // (each where it stands: the same words within a longer link are another's)
@@ -140,7 +148,7 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
     const at_ = (r: Obj) => when.get(r)!, idOf = (r: Obj, i: number) => line(r.message_id, 100) || `m${i}`;
     const message = async (r: Obj, i: number, more: Obj = {}) => {
       const id = idOf(r, i), w = whose(await words(r.content)), else_ = w.author === "person" && r.sender_id !== owner; messages++; if (else_) others++;
-      log.push({ t: at_(r), method: "chat.message", params: { id, author: w.author, text: else_ ? `[Written by another person in the CoCalc chat, ${line(r.sender_label, 40) || "unnamed"}:]\n${w.text}` : w.text, ...more } });
+      log.push({ t: at_(r), method: "chat.message", params: { id, ...w, text: else_ ? `[Written by another person in the CoCalc chat, ${line(r.sender_label, 40) || "unnamed"}:]\n${w.text}` : w.text, ...more } });
       return id;
     };
     // (what was written while it answered went into that turn, whatever stands between: the last answer begun before it.
@@ -166,12 +174,26 @@ export async function fromCocalc(o: Options): Promise<Made | { threads: Obj[] }>
     }
     log.sort((a, b) => a.t - b.t);
     f.add("log.jsonl", log.map((e) => JSON.stringify(e)).join("\n") + "\n");
-    const md = await x.text(at + "transcript.md"); if (md) f.add("transcript.md", mask(md));
+    const md = await x.text(at + "transcript.md"); if (md) f.add("transcript.md", mask(withoutInline(md)));
 
     // ---- its context: made ready here, so that nothing of the old place's instructions is in the file at all
     const raw = program === "codex" ? rollout : theirs && readFileSync(theirs, "utf8");
     const sessionContext = raw ? contextOf(program, raw, { id: "00000000-0000-4000-8000-000000000000", cwd: "/", now: Date.now() }) : null;
-    const c = sessionContext && contextForFile(program, sessionContext, false, mask, (s) => s);
+    // An image can be a whole message, a tool result, or part of Codex's replacement history.
+    // Keep the surrounding messages and their parent links intact, even for a picture alone.
+    if (sessionContext && o.pictures === false) {
+      let omitted = false;
+      const strip = (_: string, v: unknown) => {
+        if (v && typeof v === "object" && "type" in v && (v.type === "image" && "source" in v || v.type === "input_image" && "image_url" in v)) {
+          omitted = true;
+          return { type: v.type === "image" ? "text" : "input_text", text: "[picture omitted]" };
+        }
+        return v;
+      };
+      sessionContext.text = Array.from(linesOf(sessionContext.text), (l) => JSON.stringify(l, strip)).join("\n") + "\n";
+      if (omitted) left.push("Pictures in the agent's context, as requested");
+    }
+    const c = sessionContext && contextForFile(program, sessionContext, false, (s) => mask(withoutInline(s)), (s) => s);
     if (c) f.add(`context/${program}.jsonl`, c.text);
     else if (sessionContext) left.push("No message remained after removing signed blocks that contained a possible key");
     else left.push(`What the agent had in its context: ${session ? "its session isn't in this project" : "the chat names no session"}. The new agent gets the end of the chat instead`);

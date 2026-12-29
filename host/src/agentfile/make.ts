@@ -30,15 +30,20 @@ function* logOf(chat: string): Generator<Record<string, any>> {
   for (const f of existsSync(live) ? [...files, live] : files) for (const e of linesOf(readFileSync(f, "utf8"))) if (Number(e.seq) > last) { last = Number(e.seq); yield e; }
 }
 
+const answerKey = (p: Record<string, any>) => JSON.stringify([p.turn_id, p.event.message]);
+
 /** A turn can start without the program ever taking its messages. The host keeps the reason on the turn, but
  *  the file leaves out instructions to retry. Give those messages waiting receipts instead, unless tried again. */
 function forFile(chat: string) {
+  // The local importer's record of files that came with each answer. This never goes into the ZIP.
+  const attached = new Map<string, Set<string>>();
   // (taking back a message removes it from the queue, but can't take it out of the program's session)
   const failed = new Map<string, "signin" | "setup">(), waiting = new Set<string>(), refused = new Set<string>();
   const seen = asSeen((function* () {
     let turn: string | undefined, ids: string[] = [], t = 0;
     for (const x of logOf(chat)) {
       const e = eventOf(x), p = x.params, ev = p?.event;
+      if (e && ev?.type === "text_delta" && Array.isArray(ev.attached)) attached.set(answerKey(p), new Set(ev.attached));
       if (e) { yield e; t = e.t; }
       if (!p) continue;
       if (x.method === "turn.event") {
@@ -66,7 +71,7 @@ function forFile(chat: string) {
     }
     for (const id of waiting) yield { t, method: "chat.receipt", params: { id, state: "queued" } };
   })());
-  return { ...seen, failed, refused };
+  return { ...seen, failed, refused, attached };
 }
 
 export function make(j: Make): Made {
@@ -119,10 +124,10 @@ export function make(j: Make): Made {
     };
     const named = new RegExp(`([\`"'<(])(?:${j.attachments.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|Attachments)/`, "g");
     const closer = new Map([["`", "`"], ['"', '"'], ["'", "'"], ["<", ">"], ["(", ")"]]);
-    const refs = (text: string, attached: boolean) => {
+    const refs = (text: string, attached: boolean, imported?: Set<string>) => {
       if (!text.includes("Attachments/")) return text;
       for (const n of there) for (const w of forms(n)) for (const at of [`${j.attachments}/${w}`, `Attachments/${w}`]) {
-        if (!text.includes(at) || (!attached && !given.get(n))) continue;
+        if (!text.includes(at) || (!attached && !given.get(n) && !imported?.has(join(j.attachments, n)))) continue;
         // In prose a name ends at whatever can't go on it: "a.csv's", "a.csv," and "a.csv." have a.csv; "a.csv.bak", "a.csv-old"
         // and "b/Attachments/a.csv" are other files. In code, quotes and <> only the whole of it counts: a space or a comma there
         // can be part of a longer name.
@@ -154,7 +159,7 @@ export function make(j: Make): Made {
       }
       if (!j.other && p.event?.type === "turn_started" && failed.has(p.turn_id)) p.event.notTaken = failed.get(p.turn_id);
       if (typeof p.text === "string") p.text = refs(p.text, p.author === "person");
-      if (typeof p.event?.text === "string") p.event.text = refs(p.event.text, false);
+      if (typeof p.event?.text === "string") p.event.text = refs(p.event.text, false, p.event.type === "text_delta" ? seen.attached.get(answerKey(p)) : undefined);
       if (j.other && (p.event?.type === "tool_call_finished" || p.event?.type === "tool_call_started")) for (const k of ["summary", "input", "body", "body_cut", "diff"]) delete p.event[k];
       if (p.event?.picture) { const n = p.event.picture.path.split("/").pop(), to = there.includes(n) ? place(n) : null; if (to) p.event.picture.path = refOf(to); else { delete p.event.picture; missing.add(n); } }
       return { ...e, params: p };
