@@ -408,6 +408,11 @@ export class WorkerKernel {
     this.aheadOn = this.aheadGot = false;
     this.modeState.clear();
     this.modeClaims.clear();
+    // (the flag of the interpreter before is no way to stop this one: until it is ready, a Stop starts another (interrupt),
+    // and what waited for it never runs. How the one before shared the epoch (sharesEpoch) stays the answer meanwhile: a
+    // permission changed during the start then goes to this one as a message, which it takes before anything runs in it
+    // (web/worker.ts raises its own word), and the run that waits isn't dropped by one more restart)
+    this.interruptFlag = null;
     const t0 = performance.now();
     const w = (this.worker = this.createWorker());
     // (a slow start is said, once: its files may take a while to come on a slow line)

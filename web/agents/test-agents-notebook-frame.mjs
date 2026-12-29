@@ -9,7 +9,7 @@
 //   3. the frame's page can't be had, or is an error page, or this browser is offline (the service worker): a plain
 //      worker, and the line that says so, a restart's too; online again, in the frame and no line;
 //      online while the frame's page fails once: the next interpreter is in the frame; each time: one Run runs after
-//      each restart, but no agent's;
+//      each restart, but no agent's; Stop while a new interpreter starts: what waited for it never runs;
 //      a Run all that found it out ends there: every cell keeps its output, here and in the file;
 //   4. a frame whose interpreter can't start: said, nothing run, never a plain worker, also after Stop in the kernel's
 //      details; the Console says so, as it opens and after Ctrl+D, and its prompt can be used;
@@ -51,7 +51,7 @@ try {
   // (asked again and again from here: the page's policy refuses a text evaluated in it)
   const there = async (p, expr, ms = 60000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(100)) if (await p.evaluate(expr).catch(() => false)) return; throw new Error("not there: " + expr.slice(0, 200)); };
   const load = async (p, at = `${site}/`) => {
-    await p.goto(`${at}?ui=next&chat&speed=20&setup=0`);
+    await p.goto(`${at}?ui=next&chat&speed=20&setup=0${p.query ?? ""}`);
     await there(p, `document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block") && !!${REG}`);
   };
   const make = (p, name, cells, old = false) => p.evaluate(`${REG}.createByPerson(${J(`/${name}.ipynb`)}, new TextEncoder().encode(${J(J({ cells: cells.map((code, i) => ({ cell_type: "code", id: `c${i}`, metadata: {}, execution_count: old ? i + 1 : null, outputs: old ? [{ output_type: "stream", name: "stdout", text: `OLD-${i}\n` }] : [], source: [code] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }))})).then(() => true)`);
@@ -99,8 +99,8 @@ try {
     if (process.env.ONLY && !name.includes(process.env.ONLY)) return;
     rows.push(async () => {
       const ctx = await browser.newContext({ serviceWorkers: "block", viewport: { width: 1500, height: 900 }, ...opts });
-      // (the page's own workers of the interpreter's script)
-      await ctx.addInitScript(() => { const W = window.Worker; window.__plain = []; if (W) window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-worker/.test(String(u))) window.__plain.push(String(u)); } }; });
+      // (the page's own workers of the interpreter's script, and the code they are given)
+      await ctx.addInitScript(() => { const W = window.Worker; window.__plain = []; window.__ran = []; if (W) window.Worker = class extends W { constructor(u, o) { super(u, o); if ((this.runs = /sagebrush-worker/.test(String(u)))) window.__plain.push(String(u)); } postMessage(m, ...r) { if (this.runs && typeof m?.code === "string") window.__ran.push(m.code); return super.postMessage(m, ...r); } }; });
       for (const [at, g] of routes) await ctx.route(at, g);
       const p = await ctx.newPage();
       try { await f(p, ctx); } catch (e) { ok(false, `${name}: ${String(e?.message ?? e).slice(0, 400)}`); if (process.env.SHOTS) await p.screenshot({ path: join(process.env.SHOTS, `frame-${ENGINE}-${name.replace(/\W+/g, "-").slice(0, 40)}.png`) }).catch(() => {}); } finally { await ctx.close(); }
@@ -443,6 +443,100 @@ try {
     await go();
     const lost = await over();
     ok(RAN.test(back.out) && back.out !== seen[1].out && back.frames === 1 && (back.line === "" || !front) && lost.frames === 0 && lost.plain === back.plain + 1 && lost.out === back.out && lost.time === "not run", `...had again, in the frame; and then not: said anew: ${J([back, lost])}`);
+  });
+  // (Stop while a new interpreter starts, whatever the one before was: what waits for it never runs, neither in the frame,
+  //  which may only be slow, nor in the page's own worker after it, and every cell keeps the output it has)
+  const CELLS = [1, 2, 3].map((n) => `import time\nprint(${n}, time.time_ns())`);
+  // (a notebook of those cells at `at`: what a person does there)
+  const looksAt = async (p, at, query = "") => {
+    const front = at === "the front page";
+    let one;
+    p.query = query && `&${query}`;
+    // (?runner=0 at the front page's own address is the notebook page's: that page at /agents/, then)
+    if (front) await fresh(p, "one", CELLS, query ? `${dist}/agents/` : undefined);
+    else {
+      await p.goto(`${site}/notebook${query && `?${query}`}`);
+      await p.waitForFunction(() => window.sagebrush?.kernel?.ready, null, { timeout: 90000 });
+      one = await fresh1(p, CELLS[0]);
+      await p.evaluate(async (more) => { const n = window.sagebrush.notebook; await n.applyEdits({ insert: more.map((code) => ({ code })) }, { run: false }); await n.saved(); }, CELLS.slice(1));
+      await p.waitForFunction(() => window.sagebrush.kernel.ready, null, { timeout: 60000 });
+    }
+    const root = front ? `${PANE} .nb-root .cell` : ".cell";
+    const look = {
+      front,
+      now: () => p.evaluate((root) => { const cs = [...document.querySelectorAll(root)]; return { outs: cs.map((c) => c.querySelector(".out").textContent.trim()), busy: cs.some((c) => c.matches(".running, .queued")), plain: window.__plain.length, ran: window.__ran.filter((c) => /time_ns/.test(c)).length }; }, root),
+      over: async () => { await wait(300); for (const t = Date.now(); Date.now() - t < 60000; await wait(200)) if (!(await look.now()).busy) break; await wait(500); return look.now(); },
+      // (one after another in the page, with nothing between them: "restart", "run" the first cell, "runall", "stop")
+      press: (...what) => p.evaluate(([what, root, PANE, front]) => {
+        const named = (n) => document.querySelector(front ? `${PANE} [data-nb="${n}"], [data-nb="${n}"]` : `#${n}`);
+        for (const w of what) w === "run" ? document.querySelector(root).querySelector(".runb").click() : w === "restart" && !front ? window.sagebrush.kernel.restart() : named(w).click();
+      }, [what, root, PANE, front]),
+      // (the outputs in the file)
+      file: async () => {
+        if (front) return (await allDone(p, "one")).file;
+        await p.evaluate(() => window.sagebrush.notebook.saved());
+        await p.goto(`${site}/notebook${query && `?${query}`}`);
+        await p.waitForFunction(() => window.sagebrush?.kernel?.ready, null, { timeout: 90000 });
+        await p.evaluate((id) => window.sagebrush.open(id), one);
+        await p.waitForFunction((A) => document.querySelector(".cell textarea")?.value === A, CELLS[0], { timeout: 30000 });
+        await wait(500);
+        return (await look.now()).outs;
+      },
+    };
+    return look;
+  };
+  const DONE3 = (s) => s.outs.length === 3 && s.outs.every((o, i) => new RegExp(`^${i + 1} \\d{15,}$`).test(o));
+  for (const at of ["the front page", "the notebook page"]) row(`${at}: Stop while a new interpreter waits for the frame`, async (p, ctx) => {
+    // (how long the frame's page takes, or null: it can't be had)
+    let slow = null;
+    await ctx.route(RUNNER, async (route) => { if (slow === null) return route.abort(); await wait(slow); await route.continue().catch(() => {}); });
+    const look = await looksAt(p, at), { now, over, press } = look;
+    // (Chromium gives the frame up 3 s after its error page, the others after 5 s: Stop comes within the 2 s before)
+    const mid = ENGINE === "chromium" ? 1800 : 3800;
+    if (look.front) { await press("run"); await over(); }
+    await press("runall");
+    const had = await over();
+    ok(DONE3(had) && had.plain > 0, `${at}: the frame can't be had, and a Run all after that was said runs: ${J(had)}`);
+    for (const [what, name] of [["run", "Run"], ["runall", "Run all"]]) {
+      const before = await now();
+      await press("restart", what);
+      await wait(mid);
+      const waits = await now();
+      await press("stop");
+      await wait(9000);
+      const s = await now();
+      ok(waits.busy && !s.busy && J(s.outs) === J(before.outs) && s.ran === before.ran, `...restart, ${name}, Stop while it waits: nothing runs, nor later in the page's own worker: ${J([before, waits, s])}`);
+    }
+    const before = await now();
+    await press("restart", "run");
+    await wait(mid);
+    await press("stop", "run");
+    const again = await over();
+    ok(again.outs[0] !== before.outs[0] && DONE3(again) && J(again.outs.slice(1)) === J(before.outs.slice(1)) && again.ran === before.ran + 1, `...Stop, and Run again at once: that one runs, once: ${J([before, again])}`);
+    slow = 1500;
+    await press("restart", "runall");
+    await wait(1200);
+    await press("stop");
+    await wait(9000);
+    const late = await now();
+    ok(!late.busy && J(late.outs) === J(again.outs) && late.ran === again.ran, `...Stop while the frame is only slow: nothing runs in it: ${J([again, late])}`);
+    const file = await look.file();
+    ok(J(file) === J(again.outs), `...and the file has every output still: ${J(file)}`);
+  });
+  for (const at of ["the front page", "the notebook page"]) row(`${at}: Stop while a plain interpreter starts after another`, async (p) => {
+    const look = await looksAt(p, at, "runner=0"), { now, over, press } = look;
+    await press("runall");
+    const had = await over();
+    const seen = [];
+    for (const what of ["run", "runall"]) {
+      await press("restart", what, "stop");
+      await wait(4000);
+      seen.push(await now());
+    }
+    ok(DONE3(had) && seen.every((s) => !s.busy && J(s.outs) === J(had.outs) && s.ran === had.ran), `${at}: without the frame, restart, Run (and Run all), Stop at once: nothing runs: ${J([had, ...seen])}`);
+    await press("run");
+    const next = await over();
+    ok(next.ran === had.ran + 1 && next.outs[0] !== had.outs[0] && DONE3(next), `...and the next Run runs, once: ${J(next)}`);
   });
   // (its run may start the interpreter anew itself, its permissions widened since it started: offline by then, the frame
   //  given up for another notebook, that one would be outside it)
