@@ -82,6 +82,7 @@ try {
   // ---- each chat on a paid model
   const paid = `${W}.querySelector(".hp-wakes-paid input")`, had = (await budget()).limit;
   ok(await P.ev(`!${W}.querySelector(".hp-wakes-paid").hidden && ${paid}.value !== ""`), "HK-paid: a limit of its own for each chat on a paid model", await text());
+  ok(await P.ev(`${W}.querySelector(".hp-wakes-old").getClientRects().length === 0`) && !/older host program/.test(await text()), "HK-paid-new: and nothing there of an older host program", await text());
   await P.ev(`(${paid}.focus(), ${paid}.select(), true)`); await P.send("Input.insertText", { text: "99" }); await enter();
   ok(await said(/whole number from 100 to 100,000/), "HK-paid-bad: fewer than its computer takes is refused");
   await P.ev(`(${paid}.select(), true)`); await P.send("Input.insertText", { text: "250" }); await enter();
