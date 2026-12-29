@@ -123,7 +123,7 @@ time, reason, and a short explanation when available. Older hosts omit it.
 
 After a network failure or an overloaded provider the host tries again at most five times. The waits are about
 30 seconds, 2 minutes, 8 minutes, 20 minutes and an hour, varied by up to a fifth. If the provider asks for a longer
-wait with `Retry-After`, the host keeps the later deadline even if a new message encounters a shorter wait.
+wait with `Retry-After`, the host keeps the latest deadline until a turn ends well, whatever faults with shorter waits come between.
 A delay over seven days and one hour leaves the next try to the person. After a usage limit the host
 waits one to three minutes past the earliest known availability of a sign-in. A guessed reset time doesn't count.
 The host never schedules this for a refusal, lack of credit, a missing sign-in, a full conversation, a command,
@@ -131,7 +131,8 @@ a fresh run, or a turn the person stopped. A browser acting alone doesn't schedu
 
 A planned try has `again: {at, n}` in `turn_finished`, with the time in milliseconds since the epoch and the try
 number. It survives a restart. Only an automatic retry uses up a try. A message from the person starts the count
-over, including guidance the agent read while working. Messages from other agents keep the current count and go with the unfinished work on the next try.
+over, including guidance the agent read while working. Messages from other agents keep the current count, also once all five tries are used, and go with the unfinished work on the next try.
+A turn that ends well starts the count over too.
 The summary shows `again` as the time, or `paused: true` while wake-ups are paused.
 A plan expires when it is more than a day overdue or no messages remain to retry. A `chat.notice` records
 its turn id in `lapsed` once. **Don't go on** sends `chat.interrupt` for that turn. Clearing the chat
@@ -140,11 +141,13 @@ also cancels the plan. A new conversation message takes precedence and its agent
 When another message has already started a turn, **Don't go on** for the earlier task tells the running
 agent to leave that task alone and removes it from future retries. If all five tries fail, **Go on** still
 carries the earlier request. If the agent never received the task, the next message comes first with the
-unanswered request quoted below it until Stop or a day after the last try. A missing sign-in keeps that work
-waiting across a restart. Pausing wake-ups also pauses the automatic retry after sign-in.
+unanswered request quoted below it until Stop or a day after the last try. If it had begun on the task, the next message
+lists the steps it took and asks it to look at what is there first. A request sent again before any answer is given once.
+A missing sign-in keeps that work waiting across a restart. Pausing wake-ups also pauses the automatic retry after
+sign-in: a command runs without it, and it goes on once they aren't paused.
 Stop cancels any message waiting for sign-in, including the first request. The person can choose
 **Send again** beside their stopped message. A forwarded message
-past its deadline is dropped. An answer to a reopened question travels with the retry only while the question
+past its deadline is dropped, and so is one for a group its agent has left, on whichever computer its sender is. An answer to a reopened question travels with the retry only while the question
 is still open. Dismissing it or giving another answer withdraws the old one. If the answer does not fit in
 the retry, the question stays open.
 
