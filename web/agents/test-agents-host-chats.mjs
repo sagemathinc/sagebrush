@@ -214,7 +214,7 @@ try {
   ok("HC-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   const hint = `(document.querySelector("#editor [data-placeholder]")?.dataset.placeholder ?? document.querySelector("#editor textarea")?.placeholder ?? "")`;
-  ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box…"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
+  ok("HC-box-host", await seen(`${hint} === "Message Claude Code on lab box… Shift+Enter to send"`, 3000) && /on lab box$/.test(await ev(`document.querySelector("#who").title`)), "the box says which host its words go to", await ev(hint));
 
   // ---- where it was being read, after a reload: also when this browser kept nothing of the chat, and the host sends it
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 360, deviceScaleFactor: 1, mobile: false });

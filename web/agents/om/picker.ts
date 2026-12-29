@@ -48,6 +48,7 @@ function style() {
   .om-box p.om-sub { margin: 0 0 10px; color: var(--muted, #666); font-size: 13px; }
   .om-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line, #ddd); margin-bottom: 10px; }
   .om-tabs button { border: 0; background: none; padding: 7px 12px; font: inherit; cursor: pointer; border-bottom: 2px solid transparent; color: var(--muted, #666); }
+  @media (max-width: 360px) { .om-tabs button { padding-inline: 6px; } }
   .om-tabs button[aria-selected=true] { color: var(--ink, #111); border-bottom-color: var(--accent2, #4a6b49); font-weight: 600; }
   .om-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; overflow: auto; margin: 0 -3px; padding: 3px; }
   /* (a low window, as a phone's with its keyboard up: no room for a list that scrolls by itself, so the whole box does, its buttons in sight) */
@@ -219,7 +220,7 @@ export function pickOpenModel(now?: OpenModel | null, to?: ToHost, left = to?.go
       if (tab === "webllm") drawWebLLM(pane, now, sp, det);
       box.scrollTop = pane.scrollTop = 0; // (another tab begins at its top)
     };
-    box.append(el("h2", { textContent: to?.other ? `Another key for ${now?.name || now?.model} on ${toHost}` : toHost ? `Open model on ${toHost}` : "Open model in this browser" }),
+    box.append(el("h2", { textContent: to?.other ? `Another key for ${now?.name || now?.model} on ${toHost}` : toHost ? `Open model on ${toHost}` : "Use an open model" }),
       where,
       ...(tabs.length > 1 ? [tabBar] : []), pane, details, el("div", { className: "om-foot" }, chosenLine, cancel, use));
     dlg.append(box);

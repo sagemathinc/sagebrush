@@ -40,7 +40,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", websocket, fetch: asy
     if (silent) return new Response("<h1>busy</h1>", { status: 403, headers: { "content-type": "text/html" } });
     const body = r.method === "POST" ? await r.json() : null;
     if (body) posts.push({ path: u.pathname, body, origin: r.headers.get("origin") });
-    if (!me) return Response.json({ error: "not signed in" }, { status: 401 });
+    if (!me) return Response.json({ error: "not signed in", ...(byList ? { invitation: true } : {}) }, { status: 401 });
     if (!admits) return Response.json({ error: "the relay isn't enabled for this account", ...(byList ? { invitation: true } : {}) }, { status: 403 });
     // (late: the list as it is now, on its way for a while)
     if (!body) { const a = Response.json({ tokens: [...kept[me]].reverse() }, nostore); await late; return a; }
@@ -122,11 +122,19 @@ try {
   admits = true;
   const other = await pairs();
   ok(/not admitted: sign in/.test(other) && !/invit/.test(other), "…one that is invited and refused all the same: nothing of invitations", other);
-  byList = false;
   who = null;
+  await P.send("Emulation.setDeviceMetricsOverride", { width: 320, height: 568, deviceScaleFactor: 1, mobile: true });
+  await open();
+  const signedOut = await text(".sb-hosts-add");
+  ok(signedOut.includes("Connecting a computer through this site is by invitation for now.") && !signedOut.includes("this account"), "before sign-in, an invitation-only site says so without judging an account", signedOut);
+  ok(await P.ev(`(() => { const d = ${D}; return d.querySelector(".sb-hosts-what").getBoundingClientRect().top >= 0 && d.querySelector(".sb-hosts-signin button").getBoundingClientRect().bottom <= innerHeight; })()`), "on a phone the explanation and Sign in are in view when the dialog opens");
+  await P.send("Emulation.clearDeviceMetricsOverride", {});
+  byList = false;
   await open();
   const out = await text(".sb-hosts-add");
-  ok(out === "Sign in to add a host. Sign in" && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make")`)), "nobody signed in: asked to sign in, and no line", out);
+  ok(out === "Sign in to connect a computer. Sign in" && !(await P.ev(`!!${D}.querySelector(".sb-hosts-cmd, .sb-relay-make")`)), "nobody signed in: asked to sign in, and no line", out);
+  const what = await text(".sb-hosts-what");
+  ok(/install/i.test(what) && /Claude Code or Codex/.test(what) && /your own subscription/.test(what), "before sign-in, what runs where and whose subscription it uses", what);
   await shot("signed-out");
   await press("Sign in");
   ok(await seen(`location.pathname.startsWith("/auth/")`), "…Sign in goes to the site's sign-in", await P.ev(`location.href`));
@@ -275,7 +283,7 @@ try {
   await seen(`!!${D}.querySelector(".sb-relay-row code")`);
   await P.ev(`h.forget()`);
   ok(!(await P.ev(`document.documentElement.outerHTML.includes("sbr_")`)), "signed out with one on the screen: it goes");
-  ok(await seen(`${D}.querySelector(".sb-hosts-add").textContent === "Sign in to add a host. Sign in"`), "…and so does the line that asks for one: the dialog asks to sign in", await text(".sb-hosts-add"));
+  ok(await seen(`${D}.querySelector(".sb-hosts-add").textContent === "Sign in to connect a computer. Sign in"`), "…and so does the line that asks for one: the dialog asks to sign in", await text(".sb-hosts-add"));
   // (somebody else signed in, which the page learns as the dialog is open: their tokens, not the last person's)
   await open();
   await press("Make a token");
@@ -314,7 +322,7 @@ try {
 
   // (signed out in the end, and then somebody signs in, in another tab or as this one learns it: the open dialog says what it
   //  would say opened now)
-  const Q = await B.tab(), KEY = "sagebrush-signed-in", asks = `${D}.querySelector(".sb-hosts-add").textContent === "Sign in to add a host. Sign in"`;
+  const Q = await B.tab(), KEY = "sagebrush-signed-in", asks = `${D}.querySelector(".sb-hosts-add").textContent === "Sign in to connect a computer. Sign in"`;
   await Q.send("Page.navigate", { url: `${site}/agents/?ui=classic&other` });
   await Q.until(`window.ready === true`, 10_000);
   const local = `!!${D}.querySelector(".sb-hosts-reach") && !${D}.querySelector(".sb-relay-row button")`, all = [];

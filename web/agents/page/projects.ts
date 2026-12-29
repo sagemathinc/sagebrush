@@ -271,7 +271,9 @@ export async function moveTo(chat: string, to: string, back?: () => void) {
 function nameWindow(title: string, value: string, label: string, run: (name: string) => Promise<string | null>) {
   const name = el("input", { type: "text", maxLength: 60, value, placeholder: "Its name" });
   name.setAttribute("aria-label", "The project's name");
-  form(dialog(title, el("div", { className: "hcs" }, row("Name", name))), label, () => run(name.value));
+  const fields = el("div", { className: "hcs" }, row("Name", name));
+  if (!value) fields.prepend(el("p", { textContent: "Agents in a project can write to each other." }));
+  form(dialog(title, fields), label, () => run(name.value));
   name.select();
 }
 export const newProject = () => nameWindow("New project", "", "Make it", async (n) => { const p = await globalPart(true), r = p && (await p.projects.create(n)); return !r ? LOST : "why" in r ? r.why : null; });

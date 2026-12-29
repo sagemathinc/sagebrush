@@ -211,7 +211,7 @@ function drawForChat(t: { id: string }) {
     info.textContent = `This chat's agent is ${labelOf(m)}, running in this tab (only while it's open). Your key stays in this browser.`;
     box.append(b("om-who-change", "Change the model…", () => void changeOpenModel()), " ", b("om-who-stop", "Stop using it", () => stopOpenModel()));
   } else {
-    box.append(b("om-who-use", "Use an open model in this browser…", () => void changeOpenModel()));
+    box.append(b("om-who-use", "Use an open model…", () => void changeOpenModel()), " Use a key, or run a model here with a graphics card.");
   }
   info.append(box);
 }

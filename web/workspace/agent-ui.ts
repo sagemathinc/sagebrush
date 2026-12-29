@@ -93,12 +93,13 @@ const CSS = `
 .sbag-box h2 { margin: 0; font-size: 16px; }
 .sbag-box>*,.grant-body>*,.sbag-box select{min-width:0}
 .sbag-box label { display: flex; gap: 8px; align-items: center; }
-.sbag-box input[type=text] { font: inherit; padding: 5px 8px; border: 1px solid light-dark(#cfd5c8, #43473e); border-radius: 6px; flex: 1; }
+.sbag-box input[type=text] { min-width: 0; font: inherit; padding: 5px 8px; border: 1px solid light-dark(#cfd5c8, #43473e); border-radius: 6px; flex: 1; }
 .sbag-box .folders { max-height: 160px; overflow: auto; border: 1px solid light-dark(#e6e9e1, #373a37); border-radius: 6px; padding: 6px 8px; display: grid; gap: 2px; }
 .sbag-box .row { display: flex; gap: 8px; justify-content: flex-end; }
 .sbag-box button { font: inherit; border: 1px solid light-dark(#cfd5c8, #43473e); background: light-dark(#fff, #1e211f); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
 .sbag-box button.primary { background: #3f6b35; color: #fff; border-color: light-dark(#3f6b35, #90bb87); }
 .sbag-box .err { color: light-dark(#9b2c1f, #f6907f); white-space: pre-wrap; }
+.sbag-box .note code { display: block; overflow-wrap: anywhere; user-select: all; margin: 6px 0; }
 .sbag-box .note { color: light-dark(#5c6657, #a4ad9f); font-size: 12px; }
 /* (a compact chip, light and quiet, with the agent's controls in its menu: W4, William Nov 20 2026, "the big black box
    about approval is so ugly and annoying") */
@@ -584,7 +585,17 @@ export function mountAgentPairing(ws: PairingWorkspace, o: { otherTab?: () => st
           earlier.hidden = false;
         });
       }
-      box.append(earlier, h("div", { className: "note", textContent: o.program ? `Start ${o.program} in a terminal on this computer: it prints a link. Open it, or paste it here.` : "Ask your agent (Claude Code, Codex, …, with sagebrush-mcp) to connect to Sagebrush: it gives a link. Open it, or paste it here." }),
+      const note = h("div", { className: "note" });
+      if (o.program === "sagebrush-agent") {
+        // As on /agents/connect/, the testing site needs its own origin.
+        const dev = location.origin === "https://dev.sagebrush.space" ? " --origin https://dev.sagebrush.space" : "";
+        const phone = matchMedia("(max-width: 900px) and (pointer: coarse)").matches;
+        const where = phone ? "on your computer, not on this phone" : "on this computer";
+        note.append(`Start sagebrush-agent in a terminal ${where}.`,
+          h("code", { textContent: "npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-0.9.0.tgz" + dev }),
+          phone ? "Open the link it prints on your computer. " : "Open the link it prints, or paste it here. ", h("a", { href: "/agents/connect/", target: "_blank", rel: "noopener", textContent: "Learn more" }));
+      } else note.textContent = "Ask your agent (Claude Code, Codex, …, with sagebrush-mcp) to connect to Sagebrush: it gives a link. Open it, or paste it here.";
+      box.append(earlier, note,
         h("label", {}, "Link ", c), err, h("div", { className: "row" }, cancel, go));
       setTimeout(() => c.focus());
     }, () => { if (back?.isConnected && !pairingLive()) back.focus(); });

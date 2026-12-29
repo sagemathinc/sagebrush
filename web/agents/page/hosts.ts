@@ -120,7 +120,7 @@ function hostsList(d: HTMLDialogElement) {
     d.dataset.first = first;
     (d.querySelector("h3") as HTMLElement).textContent = list.length ? "Your hosts" : "Add a host";
     const what = d.querySelector(".sb-hosts-what") as HTMLElement;
-    what.textContent = list.length ? "" : "A host runs Claude Code or Codex for you, on your own Linux machine or Mac."; what.hidden = !!list.length;
+    what.textContent = list.length ? "" : "You install a small Sagebrush program on your Linux computer or Mac. It runs Claude Code or Codex with your own subscription."; what.hidden = !!list.length;
     addingTo.get(d)?.();
   }
   // (whose they are comes first: the last person here may have been somebody else)
@@ -218,7 +218,10 @@ async function howToAdd(box: HTMLElement, none: boolean, stop: AbortSignal, left
   const closed = (words: string) => whileThem(p("sb-hosts-closed", words), () => setTimeout(() => { if (!stop.aborted) anew(); }));
   const why = got === "invitation" ? closed(invitation(HOSTS_INVITATION))
     : got === "closed" ? closed(`${asWhom()}Hosts over this site are not open to this account.`)
-    : p("sb-hosts-signin", RELEASE ? "Sign in to add a host. " : "Sign in to make a relay token for a host. ", Object.assign(tag("button", "Sign in"), { type: "button", className: "primary", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }));
+    : p("sb-hosts-signin",
+        got === "out-invitation" ? "Connecting a computer through this site is by invitation for now. " : "",
+        RELEASE ? "Sign in to connect a computer. " : "Sign in to make a relay token for a host. ",
+        Object.assign(tag("button", "Sign in"), { type: "button", className: "primary", onclick: () => location.assign(signInUrl(location.pathname + location.search)) }));
   box.replaceChildren(...(RELEASE ? [] : parts(relay, null)), why);
 }
 
@@ -251,6 +254,7 @@ export function openHostsDialog() {
   hostsList(d);
   d.showModal();
   (d.querySelector(".sb-close") as HTMLButtonElement).focus({ preventScroll: true });
+  d.scrollTop = 0; // showModal may have scrolled to Close, past the instructions.
 }
 
 function askToPair(link: Pairing) {

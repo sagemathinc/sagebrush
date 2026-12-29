@@ -14,15 +14,15 @@ const PATH = "/api/relay/v1/tokens";
 const ask = (path: string, body?: object) => fetch(path, { credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
   ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
 
-/** Why this site's relay gives nobody here a token: "out", not signed in; "invitation", the site lets in the accounts it has
+/** Why this site's relay gives nobody here a token: "out", not signed in; "out-invitation", also by invitation; "invitation", the site lets in the accounts it has
  *  listed, and this isn't one; "closed", not open to this account, and no more said. */
-export type NoTokens = "out" | "invitation" | "closed";
+export type NoTokens = "out" | "out-invitation" | "invitation" | "closed";
 /** The account's live tokens, newest first, or why it has none; null: this site has no relay of its own, or can't say now. */
 async function tokens(): Promise<Token[] | NoTokens | null> {
   try {
     const r = await ask(PATH);
     if (!/^application\/json\b/.test(r.headers.get("content-type") ?? "")) return null;
-    if (r.status === 401) return "out";
+    if (r.status === 401) return (await r.json().catch(() => null))?.invitation === true ? "out-invitation" : "out";
     if (r.status === 403) return (await r.json().catch(() => null))?.invitation === true ? "invitation" : "closed";
     const all = r.status === 200 ? (await r.json())?.tokens : null;
     return Array.isArray(all) ? all.filter((t: Token) => typeof t?.id === "string" && !t.revoked) : null;

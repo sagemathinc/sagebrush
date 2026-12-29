@@ -46,12 +46,13 @@ try {
   await P.ev(`(document.getElementById("who").click(), true)`);
   const pop = await P.ev(`document.getElementById("who-info").innerText`);
   ok(/Nobody answers in this chat yet/.test(pop) && /Add a host…/.test(pop) && /Use an open model/.test(pop) && !/Use your own Claude/.test(pop), "a new chat's popover has the ways to an agent", pop);
+  ok(/Use an open model…/.test(pop) && /key/.test(pop) && /graphics card/.test(pop), "the two ways to run an open model are clear before choosing it", pop);
   await P.ev(`(document.querySelector("#who-info .who-host")?.click(), true)`);
   ok(await seen(`/Add a host/.test(${DLG}?.querySelector("h3")?.textContent ?? "")`, 3000), "…and its button opens Add a host");
   const how = await P.ev(text(DLG));
   ok(/Already a host\?/.test(how) && /current pair/.test(how), "a second browser: it says how to get a link from a host there is", how);
   const names = await P.ev(`[...document.querySelectorAll("#sb-hosts-btn, #sb-hosts-home")].map((b) => b.textContent + " " + b.title).join(" ")`);
-  ok(!/computer/i.test(how + names) && /\+ Host/.test(names), "a host is called a host, everywhere", { how, names });
+  ok(/Linux computer or Mac/.test(how) && !/computer/i.test(names) && /\+ Host/.test(names), "the dialog names the computer the program runs on, the buttons still say Host", { how, names });
   await P.ev(`(${DLG}?.querySelector(".sb-close").click(), true)`);
 
   // ---- its pairing link in the box for an agent's
@@ -60,6 +61,7 @@ try {
   await P.until(`!!${CONNECT}`);
   await P.ev(`(${CONNECT}.click(), true)`);
   await P.until(`!!document.querySelector(".sbag-dlg input[type=text]")`);
+  ok(await P.ev(`document.querySelector(".sbag-dlg code")?.textContent.startsWith("npx -y https://agents.sagebrush.cloud/agents/sagebrush-agent-") && !!document.querySelector('.sbag-dlg a[href="/agents/connect/"]')`), "Connect gives the command and a link to its instructions");
   await P.ev(`(() => { const d = document.querySelector(".sbag-dlg"); d.querySelector("input[type=text]").value = ${JSON.stringify(link())}; [...d.querySelectorAll("button")].find((b) => b.textContent === "Connect").click(); return true; })()`);
   ok(await seen(`/^Pair this browser with a host\\?/.test(${text(DLG)}) && !document.querySelector(".sbag-dlg")`, 3000), "a host's link pasted in Connect: asked about as if it had been opened", await P.ev(`${text(DLG)} + (document.querySelector(".sbag-dlg .err")?.textContent ?? "")`));
   const ask = await P.ev(text(DLG));
