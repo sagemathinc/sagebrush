@@ -46,6 +46,9 @@
     fetch(s.src, { cache: "reload" }).then(go, go);
   }
   if (!next) { F.draw = () => {}; return; }
+  // (light or dark, the site's one setting: ../workspace/theme.ts)
+  document.documentElement.classList.add("themed");
+  if (/^(light|dark)$/.test(get("sagebrush-theme"))) document.documentElement.dataset.theme = get("sagebrush-theme");
 
   // ---- the layout, from the same places the page reads it
   const S = (() => { try { const v = raw && raw.length <= MAX ? JSON.parse(raw) : null; return v && typeof v === "object" && v.v === 1 ? v : {}; } catch { return {}; } })();
@@ -124,6 +127,8 @@
     if (high) nav.style.setProperty("--agents-h", `${Math.round(clamp(high, 90, Math.max(120, innerHeight - 200)))}px`);
     // (there for everybody, every host's: page/board.ts, page/memory.ts)
     $("#side-board").hidden = $("#side-memory").hidden = $("#side-marks").hidden = false;
+    // (Settings' own row, for who isn't signed in here: page/settings.ts)
+    $("#side-settings").hidden = !!get("sagebrush-signed-in");
     // (Home as the page will have it: the 3D view's two buttons where the build says this site has it (web/build.ts), but
     //  where the page said it has none, and Add a host where the site has a host's installer, or this browser a host:
     //  page/hosts.ts)
@@ -252,8 +257,9 @@
     if (F.over || !(e.target instanceof Element)) return;
     const row = e.target.closest("#threads [data-was]"), more = e.target.closest("#threads .thread-more");
     if (more) { const of = more.closest(".trow")?.querySelector("[data-was]"); if (of) F.asked = { more: of.dataset.was }; return; }
-    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #side-marks, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
+    const b = row ? null : e.target.closest("#new, #brand, #side-board, #side-memory, #side-marks, #side-settings, #sidetoggle, #menu, #home-side, nav.side .sec-h, #send, #home [data-home], #sb-hosts-home, #chat-close");
     if (b?.id === "send") return send();
+    if (b?.id === "side-settings" && b.onclick) { F.asked = null; return; } // already handled by the page
     if (b?.classList.contains("sec-h")) F.asked = { section: b.closest("section").id };
     else if (b?.dataset.home) F.asked = { home: b.dataset.home };
     else if (b) F.asked = { id: b.id };
