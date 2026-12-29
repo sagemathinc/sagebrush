@@ -198,8 +198,10 @@ try {
   ok("A-by-you", await has(D + ".act-more", /State\s+paused by you/), "paused by the person: said to them", await text(D + ".act-more"));
   ok("A-awaits", await has(D + ".win-body", /app\.log[^]*waiting for the file/, 30000) && !/failing/.test(await body()), "a watched file that isn't there yet is waited for, not failing", [watching, await body()]);
   await press("all");
+  // (what can wake a chat: at the end of its line, or, once something woke it, in the title of its name by the picture)
+  const canWake = (id, re) => seen(`(() => { const e = document.querySelector(${JSON.stringify(`${D}[data-key="chat ${ID}/`)} + ${JSON.stringify(id)} + '"]'); return ${re}.test(e?.querySelector(".act-when")?.innerText ?? e?.title ?? ""); })()`);
   const line = `${D}[data-key="chat ${ID}/${nightly.id}"] .act-when`;
-  ok("A-can", await has(line, /1 paused · 1 can wake it/) && !(await ev(`!!document.querySelector(${JSON.stringify(line + " .bad")})`)) && await ev(`document.querySelector("#chat-activity span").textContent === "1" && /^1 wake-up, 1 paused: /.test(document.querySelector("#chat-activity").title)`), "the paused one isn't counted as able to wake it", [await text(line), await ev(`document.querySelector("#chat-activity").title`)]);
+  ok("A-can", await canWake(nightly.id, /1 paused · 1 can wake it/) && !(await ev(`!!document.querySelector(${JSON.stringify(line + " .bad")})`)) && await ev(`document.querySelector("#chat-activity span").textContent === "1" && /^1 wake-up, 1 paused: /.test(document.querySelector("#chat-activity").title)`), "the paused one isn't counted as able to wake it", [await text(line), await ev(`document.querySelector("#chat-activity").title`)]);
   await verb(c1, "sensor.resume", { id: ping }); await press(`chat ${ID}/${nightly.id}`);
   for (const i of (await verb(c1, "sensor.list")).items.filter((i) => i.source === "watch" && i.conversation === nightly.id)) await verb(c1, "sensor.end", { id: i.id });
 
@@ -383,9 +385,9 @@ try {
     await press("all");
     await verb(c1, "sensor.pause", { paused: true });
     const chatLine = `${D}[data-key="chat ${ID}/${docs.id}"] .act-when`;
-    ok("A-all-paused", await has(chatLine, /2 paused/) && !/can wake/.test(await text(chatLine)) && await seen(`document.querySelector("#chat-activity span").textContent === "0" && /^0 wake-ups, 1 paused: /.test(document.querySelector("#chat-activity").title)`), "all of them paused: none can wake an agent", [await text(chatLine), await ev(`[document.querySelector("#chat-activity").title, document.querySelector("#activity-btn").title]`)]);
+    ok("A-all-paused", await canWake(docs.id, /2 paused$/) && await seen(`document.querySelector("#chat-activity span").textContent === "0" && /^0 wake-ups, 1 paused: /.test(document.querySelector("#chat-activity").title)`), "all of them paused: none can wake an agent", [await text(chatLine), await ev(`[document.querySelector("#chat-activity").title, document.querySelector("#activity-btn").title]`)]);
     await verb(c1, "sensor.pause", { paused: false });
-    ok("A-all-back", await has(chatLine, /2 can wake it/) && await seen(`document.querySelector("#chat-activity span").textContent === "1"`), "and on again: both", await text(chatLine));
+    ok("A-all-back", await canWake(docs.id, /2 can wake it$/) && await seen(`document.querySelector("#chat-activity span").textContent === "1"`), "and on again: both", await text(chatLine));
     await verb(c1, "sensor.end", { id: lost });
   }
 
