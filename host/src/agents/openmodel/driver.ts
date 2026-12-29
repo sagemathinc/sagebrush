@@ -621,7 +621,11 @@ export class OpenModelDriver {
           catch (e) { emit({ type: "turn_error", code: "persist", message: `The model's session couldn't be kept (${errText(e)}): its next turn won't remember this one.` }); }
         }
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
-        if (r.stop === "error" || went.length) return t.end("error", code, why);
+        if (r.stop === "error" || went.length) {
+          // (what's left on its key is asked again: a client that looks next has the figure of now)
+          if (/^(?:credit|credit_limit|credit_busy|no_credits)$/.test(code)) void this.o.models.refreshKey(m.id);
+          return t.end("error", code, why);
+        }
         if (r.answer === null) {
           const cap = this.o.maxSteps ?? 50;
           const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";
