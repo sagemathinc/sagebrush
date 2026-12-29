@@ -181,6 +181,7 @@ test("reject fractional residues, impossible angles, invalid surfaces and grids"
 for bad in [lambda:residues(2.5,int), lambda:residues(0,int),
             lambda:residues(7,lambda i,j:1.2).at(0,0), lambda:tiling("p7"),
             lambda:hyperbolic(6,3), lambda:hyperbolic(3,5),lambda:hyperbolic(7,3).at(1,1),
+            lambda:hyperbolic(7,3).at(float("nan"),0),
             lambda:noise(1.5), lambda:noise(1,octaves=0),lambda:level_lines(abs,step=0),
             lambda:paint("plane",noise(1),resolution=0),lambda:paint("sky",noise(1)),
             lambda:paint(lambda u,v: (u,v,float('nan')),noise(1))]:

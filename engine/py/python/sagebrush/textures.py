@@ -57,7 +57,10 @@ class _Texture:
 
     def at(self, u, v):
         """Sample the color at (u, v), before the viewer lights the surface."""
-        return self._sample(float(u), float(v))
+        u, v = float(u), float(v)
+        if not (math.isfinite(u) and math.isfinite(v)):
+            raise ValueError("expected finite texture coordinates")
+        return self._sample(u, v)
 
 
 class _Table:
@@ -241,10 +244,10 @@ def hyperbolic(p, q, *, colors=(_INK, _JADE, _LINEN)):
                 raise ArithmeticError("point indistinguishable from the disk boundary")
             d = _reflect(d, wall, a, b)
         # A dark grout line on polygon edges and a vein from each center
-        # to its corners. Fade the finest detail into the rim.
+        # to its corners. Use only mirror distances, even near the rim.
         width = 1-r2
         body = _mix(field, light, 1/(1 + (12*y/width)**2))
-        return _mix(edge, body, min(1.0, max(0.0, -15*z/width), 5*width))
+        return _mix(edge, body, min(1.0, max(0.0, -15*z/width)))
 
     texture = _Texture(sample)
     texture.disk = True
