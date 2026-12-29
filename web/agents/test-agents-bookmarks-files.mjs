@@ -104,4 +104,23 @@ await rig("agents-bookmarks-files", async (K) => {
   ok(await here(5), "…moved up since: there", await P.ev(`document.querySelector("#toast")?.innerText`));
   await P.ev(`(${CELLS}[5].querySelector(".mark-cell").click(), true)`);
   ok(await until(() => !marks().some((m) => /old\.ipynb/.test(m.to)), 15_000), "…and its icon takes that bookmark off", marks().map((m) => m.to));
+
+  // ---- on a phone a file lies over the whole chat: the bookmark of a message in that chat shows the message all the same
+  writeFileSync(join(home, "over.txt"), "Lies over the chat.\n".repeat(40));
+  await K.size(390, 844, true); await K.open(); await P.ev(`(document.querySelector(${js(K.row(sums))}).click(), true)`); await P.until(`!!document.querySelector("#log .turn .mark-msg")`, 20_000);
+  await P.ev(`(document.querySelector("#log .turn .mark-msg").click(), document.querySelector(".top .mark-chat").click(), true)`);
+  await until(() => ["message", "chat"].every((k) => marks().some((m) => m.kind === k)), 15_000);
+  const over = `!!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("#artifacts")`, its = `[...document.querySelectorAll("#marks-page .k-e")].filter((e) => e.innerText.includes("Partial sums"))`;
+  for (const [w, h] of [[390, 844], [360, 740]]) {
+    await K.size(w, h, true); await sleep(200); const got = [];
+    for (const i of [0, 1]) {
+      await open("/over.txt"); await P.until(over, 10_000);
+      await P.ev(`(document.querySelector(${js(ROW)}).click(), true)`); await P.until(`${its}.length === 2`, 15_000); await P.ev(`(${its}[${i}].querySelector(".k-go").click(), true)`);
+      const chat = await seen(`!document.body.classList.contains("marks-on") && !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest("main") && !(${over})`, 5000);
+      got.push({ chat, marked: await seen(`!!document.querySelector("#log .msg-here")?.checkVisibility()`, 1000) });
+      await seen(`!document.querySelector("#log .msg-here")`, 5000);
+    }
+    ok(got.every((x) => x.chat) && got.filter((x) => x.marked).length === 1, `${w} px, a file over the chat: the bookmarks of its message and of the chat itself show the chat, the message marked`, got);
+    await K.shot(`phone-over-${w}`);
+  }
 });
