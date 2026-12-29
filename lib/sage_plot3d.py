@@ -409,9 +409,19 @@ def _label3(p):
 
 # ------------------------------------------------------------------ the scene
 
-GRAPHICS3D_OPTIONS = {"frame", "axes", "aspect_ratio", "figsize", "axes_labels", "title",
+GRAPHICS3D_OPTIONS = {"background", "frame", "axes", "aspect_ratio", "figsize", "axes_labels", "title",
                       "azimuth", "elevation", "viewer", "zoom", "frame_aspect_ratio", "online",
                       "xmin", "xmax", "ymin", "ymax", "zmin", "zmax"}
+
+
+def _ground(color):
+    """What stands behind the scene and the colour of its words, both "#rrggbb", or (None, None): the page's own."""
+    if color is None:
+        return None, None
+    if isinstance(color, str) and color == "night":
+        return "#070813", "#f6f4ff"
+    r, g, b = _rgb(color)
+    return _hex((r, g, b)), "#1d1c24" if 0.299 * r + 0.587 * g + 0.114 * b > 0.5 else "#f6f4ff"
 
 
 def _split(options):
@@ -660,9 +670,13 @@ class Graphics3d:
             elif isinstance(p, Text3):
                 objs.append({"type": "text", "pos": [_r(v) for v in p.pos], "text": p.string,
                              "color": _hex(p.color()) if p.options.get("color") else None})
+            elif hasattr(p, "_object"):  # (sagebrush.world: a solid or a sheet from a formula)
+                objs.append(p._object())
         o = self._options
         labels = o.get("axes_labels") or ["x", "y", "z"]
+        ground, ink = _ground(o.get("background"))
         return {"version": 1, "lo": list(lo), "hi": list(hi), "scale": scale, "objects": objs,
+                **({"background": ground, "ink": ink} if ground else {}),
                 "frame": bool(o.get("frame", True)), "axes": bool(o.get("axes", False)),
                 "labels": [str(s) for s in labels], "title": o.get("title"),
                 "azimuth": float(o.get("azimuth", -60)), "elevation": float(o.get("elevation", 25)),
@@ -1213,7 +1227,12 @@ def _render_svg(g, edges=None):
         return (W / 2 + (_dot(d, u) - cx) * k, top + (H - top) / 2 - (_dot(d, w) - cy) * k, _dot(d, e))
 
     items = []  # (depth, svg)
-    for i_, p in enumerate(g._primitives):
+    # (a solid from a formula as a mesh, after the rest, so that edges' numbers stay)
+    prims = [p for p in g._primitives]
+    for p in g._primitives:
+        if hasattr(p, "_picture"):
+            prims.extend(p._picture())
+    for i_, p in enumerate(prims):
         if isinstance(p, Mesh):
             base = p.color()
             op = float(p.options.get("opacity", 1))
@@ -1301,6 +1320,10 @@ def _render_svg(g, edges=None):
            'class="sb-plot sb-plot3d"><title>%s</title>' % (_fmt(W), _fmt(H), _fmt(W), _fmt(H), _esc(desc), _esc(desc))]
     if title:
         out.append('<text x="%s" y="20" text-anchor="middle" font-size="15" font-weight="600">%s</text>' % (_fmt(W / 2), _esc(title)))
+    ground, ink = _ground(o.get("background"))
+    if ground:
+        out[0] = out[0].replace('fill="currentColor"', 'fill="%s"' % ink, 1)
+        out.insert(1, '<rect width="%s" height="%s" fill="%s"/>' % (_fmt(W), _fmt(H), ground))
     out.append('<g fill="none" stroke-width="0.6" stroke-linejoin="round">')
     out.extend(s for _, s in items)
     out.append("</g>")

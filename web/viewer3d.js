@@ -157,7 +157,7 @@
       }
       return out;
     };
-    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [];
+    const tris = [], lines = [], points = [], texts = [], meshes = [], volumes = [], texts2d = [], solids = [];
     for (const o of scene.objects) {
       if (o.type === "mesh") {
         const nv = o.pos.length / 3, P = [], N = new Array(nv).fill(0).map(() => [0, 0, 0]);
@@ -256,9 +256,19 @@
       } else if (o.type === "text2") {
         if (o.mode === "2d") texts2d.push(o);
         else texts.push({ at: D(o.position, 0), text: o.text, color: o.color, size: 12 * (o.size || 1) });
+      } else if (o.type === "solid" || o.type === "sheet") {
+        const lo = [0, 0, 0], hi = [0, 0, 0], pos = [];
+        if (o.type === "solid") {
+          // (the box it is looked for in: its faces are what the graphics card is given)
+          const b = o.bounds;
+          lo.splice(0, 3, ...D([b[0], b[2], b[4]], 0)); hi.splice(0, 3, ...D([b[1], b[3], b[5]], 0));
+          const c = (i) => [i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]];
+          for (const q of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) for (const i of [0, 1, 2, 0, 2, 3]) pos.push(...c(q[i]));
+        } else for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) pos.push(...D([0, 1, 2].map((i) => o.at[i] + a * o.u[i] + b * o.v[i]), 0));
+        solids.push({ o, pos, lo, hi, mid, sc, color: hex(o.color), inside: hex(o.inside ?? o.color), net: hex(o.net ?? o.color) });
       }
     }
-    return { tris, lines, points, texts, meshes, volumes, texts2d };
+    return { tris, lines, points, texts, meshes, volumes, texts2d, solids };
   }
 
   // The isosurface field == level of a field on a grid (z, y, x) over
@@ -506,6 +516,8 @@
     colorMap: 1024, // color map stops (t, r, g, b)
     opacityFunction: 1024, // opacity function points (t, a)
     samples: 4096, // a volume's samples per ray (the shader's loop)
+    values: 32, // named values for formulas
+    solidWork: 4e4, // steps along a ray times a formula's length, all solids
   };
   const decoded = new WeakMap(); // object -> its base64 arrays, decoded by the check
   const budgets = new WeakMap(); // scene -> what is left for its isosurfaces
@@ -632,7 +644,15 @@
     }
     if (!Array.isArray(scene.objects) || scene.objects.length > LIMITS.objects) no("has malformed or too many objects");
 
-    let bytes = 0, verts = 0, plain = 0, idxs = 0, texts = 0, vols = 0;
+    let bytes = 0, verts = 0, plain = 0, idxs = 0, texts = 0, vols = 0, work = 0;
+    // the values that formulas name ("$t")
+    if (given(scene.values)) {
+      if (!isObj(scene.values)) no("has malformed values");
+      const all = Object.entries(scene.values);
+      if (all.length > LIMITS.values) no("has more than " + LIMITS.values + " values");
+      for (const [k, v] of all) if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(k) || !num(v)) no("has a malformed value");
+    }
+    const names = new Set(Object.keys(scene.values ?? {}));
     const spend = (n, inPlainArrays) => {
       verts += n;
       if (inPlainArrays) plain += n;
@@ -789,6 +809,25 @@
         optColor(o.color, "text");
         within(o.size, 0, 100, "text size");
         if (++texts > LIMITS.texts) no("has more than " + LIMITS.texts + " texts");
+      } else if (o.type === "solid" || o.type === "sheet") {
+        const S = window.SagebrushSolid3d, why = S ? S.check(o.f, names) : "has an object of an unknown type";
+        if (why) no(why);
+        if ((work += o.f.length * (o.type === "solid" ? o.steps ?? 160 : 1)) > LIMITS.solidWork) no("has solids that take too much work to draw");
+        color(o.color, o.type);
+        oneOf(o.material, Object.keys(S.MATERIALS), "material");
+        if (o.type === "solid") {
+          bounds(o.bounds, "solid", true);
+          if (given(o.steps) && !(Number.isInteger(o.steps) && o.steps >= 16 && o.steps <= S.LIMITS.steps)) no("has a malformed steps");
+        } else {
+          for (const k of ["at", "u", "v"]) nums(o[k], "sheet", 3);
+          for (const a of [-1, 1]) for (const b of [-1, 1]) positions([0, 1, 2].map((i) => o.at[i] + a * o.u[i] + b * o.v[i]), "sheet");
+          if (Math.hypot(...o.u) < 1e-12 || Math.hypot(...o.v) < 1e-12) no("has a malformed sheet");
+          if (given(o.levels) && nums(o.levels, "levels").length > S.LIMITS.levels) no("has too many levels");
+          within(o.width, 0, 20, "line width");
+          within(o.grid, 0, 1, "grid");
+          optColor(o.inside, "sheet"); optColor(o.net, "sheet");
+        }
+        spend(36, true);
       } else no("has an object of an unknown type");
     }
     // isosurfaces: what is left of the budgets, spent as they are built
@@ -818,7 +857,9 @@
       return refused(e instanceof Refused ? e.message : "is malformed");
     }
     const canvas = document.createElement("canvas");
-    const opts = { antialias: true, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true };
+    // (soft edges and glass on an empty ground are right only with premultiplied colours, blend() below)
+    const soft = geo.solids.length > 0;
+    const opts = { antialias: true, alpha: true, premultipliedAlpha: soft, stencil: soft, preserveDrawingBuffer: true };
     // (made ready for a headset from the start once entering VR has cost a view its context: a browser may move it
     //  to another GPU then, web/xr-input.js startSession)
     if (window.SagebrushViewer3d && window.SagebrushViewer3d.xrCompatible) opts.xrCompatible = true;
@@ -889,6 +930,9 @@
         vols.push({ vp, tex, lut, box: buf(box), bmin: v.bmin, bmax: v.bmax, samples: v.o.samples || 512, alphaCoef: v.o.alpha_coef ?? 50 });
       }
     }
+    // solids and sheets given by a formula (web/solid3d.js; WebGL2)
+    const solids = [];
+    if (gl2) for (const s of geo.solids) { const d = window.SagebrushSolid3d.make(gl, compile, s.o, s); if (d) solids.push(d); }
     // the frame: the box's 12 edges
     const hx = scene.hi.map((h, i) => (h - scene.lo[i]) * scene.scale[i] / 2);
     const C = (i, j, k) => [(2 * i - 1) * hx[0], (2 * j - 1) * hx[1], (2 * k - 1) * hx[2]];
@@ -1120,6 +1164,10 @@
     // pixel for fixed-size points) and ink (the frame's colour, [r, g, b], instead of the page's), into whatever
     // framebuffer and viewport are bound. The page's view (draw, above) and a headset's two eyes (web/viewer3d-xr.js)
     // both come here.
+    const blend = () => {
+      if (soft) gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    };
     function drawWith({ M, P, eye, height, dir, dpr = window.devicePixelRatio || 1, ink: inkRGB = null }) {
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(prog.p);
@@ -1162,6 +1210,15 @@
       gl.disable(gl.BLEND);
       gl.depthMask(true);
       for (const d of draws) if (d.alpha >= 1) run(d);
+      const each = { M, P, eye, ahead: [-dir[0], -dir[1], -dir[2]], ortho, px: 2 / (height * P[5]), valueOf: (n) => scene.values?.[n] ?? 0 };
+      if (solids.length) { 
+        // (a film last, marked in the stencil: what is behind it still shows through it, faintly)
+        for (const s of solids) if (!s.clear && !s.film) s.draw(each);
+        gl.clear(gl.STENCIL_BUFFER_BIT); gl.enable(gl.STENCIL_TEST); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); gl.stencilFunc(gl.ALWAYS, 1, 1);
+        for (const s of solids) if (!s.clear && s.film) s.draw(each);
+        gl.disable(gl.STENCIL_TEST);
+        gl.useProgram(prog.p);
+      }
       if (mbox) {
         const { pos, col } = boxLines(dir, pickEdges(M, P).best.map((e) => e.edge));
         gl.bindBuffer(gl.ARRAY_BUFFER, boxBuf);
@@ -1175,13 +1232,21 @@
         gl.bindBuffer(gl.ARRAY_BUFFER, frameCol);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(col), gl.DYNAMIC_DRAW);
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        blend();
         run({ mode: gl.LINES, n: framePos.length / 3, p: frameBuf, nn: null, c: frameCol, lit: 0, alpha: 0.45 });
       }
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      blend();
       gl.depthMask(false);
       for (const d of draws) if (d.alpha < 1) run(d);
+      if (solids.length) {
+        // (sheets before glass, which tints what is inside it)
+        for (const s of solids) if (s.sheet) s.draw(each);
+        for (const s of solids) if (s.clear && !s.sheet) s.draw(each);
+        gl.enable(gl.STENCIL_TEST); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP); gl.stencilFunc(gl.EQUAL, 1, 1); gl.depthFunc(gl.GREATER);
+        for (const s of solids) if (s.sheet) s.draw(each, 0.35);
+        gl.depthFunc(gl.LESS); gl.disable(gl.STENCIL_TEST);
+      }
       // volumes last, over the rest (premultiplied colors)
       for (const v of vols) {
         gl.useProgram(v.vp.p);
