@@ -37,7 +37,7 @@ export const TELL_MAX = 10;
 
 export type Tell = ReturnType<typeof openTell>;
 export function openTell(o: {
-  dir: string; board: () => Board; messages: () => Pick<Messages, "sendOne" | "meant" | "meantAway" | "handleOf" | "directory" | "agentsNamed" | "waits" | "brought" | "namesOf"> | null;
+  dir: string; board: () => Board; messages: () => Pick<Messages, "sendOne" | "meant" | "meantAway" | "seekAway" | "hostCalled" | "handleOf" | "directory" | "agentsNamed" | "waits" | "brought" | "namesOf"> | null;
   /** the scopes a conversation sees */
   scopesOf: (chat: string) => Set<string>;
   /** whether a conversation is still here, and whether it had a turn */
@@ -62,6 +62,8 @@ export function openTell(o: {
   const idFor = (post: string, name: string) => `bp-${createHash("sha256").update(`${post}\0${name}`).digest("hex").slice(0, 24)}`;
   /** A name as it's written here: one with this host's own place is one here. */
   const here = (name: string) => { const [handle, host] = name.split("@"); return host === o.place || host === o.id ? handle : name; };
+  /** Whether an agent here still sees the thread that a post is in. */
+  const inScope = (post: string, x: Telling) => { const t = x.to && o.board().get(st.posts[post]?.thread); return !t || o.scopesOf(x.to).has(t.scope); };
   /** What became of telling one, as it is now: a message that waits may still be dropped, by the person's Stop or as its host stops. */
   function now1(post: string, x: Telling): { is: Telling["is"]; why?: string } {
     if (x.is === "no" || x.is === "going") return { is: x.is, ...(x.why ? { why: x.why } : {}) };
@@ -72,7 +74,7 @@ export function openTell(o: {
     switch (its) {
       case "queued": case "starting": return { is: "going" };
       case "stopped": return { is: "no", why: "the person stopped that agent before it got to it" };
-      case "dropped": return { is: "no", why: "its turn ended before it got to it" };
+      case "dropped": return { is: "no", why: !inScope(post, x) ? "it left the group this thread is for before it got to it" : "its turn ended before it got to it" };
       case null: return x.is === "held" ? { is: "no", why: "it was discarded before it went" } : { is: "sent" };
       default: return { is: "sent" };
     }
@@ -107,12 +109,24 @@ export function openTell(o: {
     const m = o.messages()!, [handle, host] = here(name).split("@");
     const c = host ? undefined : m.meant(chat, handle);
     if (c) return o.scopesOf(c).has(scope) ? { to: c, name: handle } : { why: `@${handle} isn't in the group this thread is for` };
-    const away = host ? name : m.meantAway(chat, handle, groupOf(scope));
+    const away = host ? `${handle}@${m.hostCalled(host) ?? host}` : m.meantAway(chat, handle, groupOf(scope));
     if (away) return { to: "", name: away };
     return m.agentsNamed(handle, "host").length ? { why: `@${handle} shares no tag with you, so you can't write to it: it finds this on the board if its scope has it` } : {};
   }
-  /** Send what's written down as going to one. */
-  async function go(t: Thread, p: Post, from: string, x: Telling, named: boolean) {
+  /** …asked of the person's other hosts first, where this one doesn't know that name: an agent there is found by its name
+   *  alone, whether or not anyone listed the agents there before. */
+  async function lookUp(chat: string, names: readonly string[], scope: string): Promise<void> {
+    const m = o.messages()!;
+    await Promise.all(names.filter((n) => !here(n).includes("@") && !("to" in whom(chat, n, scope))).map((n) => m.seekAway(chat, n, groupOf(scope))));
+  }
+  /** Send what's written down as going to one; asked again while it's on its way, that's the same sending. */
+  const sending = new Map<string, Promise<void>>();
+  function go(t: Thread, p: Post, from: string, x: Telling, named: boolean): Promise<void> {
+    const id = idFor(p.id, x.to || x.name), on = sending.get(id) ?? go1(t, p, from, x, named).finally(() => sending.delete(id));
+    sending.set(id, on);
+    return on;
+  }
+  async function go1(t: Thread, p: Post, from: string, x: Telling, named: boolean) {
     let r: Awaited<ReturnType<Messages["sendOne"]>>;
     try { r = await o.messages()!.sendOne(from, x.name, words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text, ...(groupOf(t.scope) ? { tag: groupOf(t.scope) } : {}) }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
     x.is = r.is;
@@ -121,40 +135,50 @@ export function openTell(o: {
 
   return {
     /** Why a post can't be for these agents, before it's made; or whom it's for. */
-    addressed(chat: string, to: unknown, scope: string): { ok: true; names: string[] } | { ok: false; why: string } {
+    async addressed(chat: string, to: unknown, scope: string): Promise<{ ok: true; names: string[] } | { ok: false; why: string }> {
       if (to === undefined) return { ok: true, names: [] };
       if (!Array.isArray(to) || !to.every((h) => typeof h === "string")) return { ok: false, why: "to: a list of agents' names" };
       const names = [...new Set((to as string[]).map((h) => h.trim().replace(/^@/, "").toLowerCase()).filter(Boolean).map(here))];
       if (names.length > TELL_MAX) return { ok: false, why: `to: at most ${TELL_MAX} agents. The others read it as their next turns start` };
+      await lookUp(chat, names, scope);
       for (const n of names) { if (n === o.messages()!.handleOf(chat)) return { ok: false, why: "to: that's you" }; const w = whom(chat, n, scope); if (!("to" in w)) return { ok: false, why: w.why ?? `there's no agent @${n.slice(0, 80)} you can write to (list_agents shows who)` }; }
       return { ok: true, names };
     },
-    /** An agent's post is on the board: those it's for or names are told, each once. Says who was, for its author. */
+    /** An agent's post is on the board: those it's for or names are told, each once. Says who was, for its author. The same
+     *  words again within seconds are the same post (store.ts), but maybe for others (to): those are told now, who is still
+     *  on the way is waited for, and its author hears of each that this call is for. */
     async post(t: Thread, p: Post, chat: string, to: string[] = []): Promise<string> {
       const m = o.messages();
-      if (!m || isPerson(p.by) || st.posts[p.id]) return "";
+      if (!m || isPerson(p.by)) return "";
       const me = m.handleOf(chat), its = namesIn(p === t.posts[0] ? `${t.title}\n\n${p.text}` : p.text).map(here), names = [...new Set([...to, ...its])].filter((n) => n !== me);
       if (!names.length) return "";
+      await lookUp(chat, names.slice(0, TELL_MAX), t.scope);
+      // (from here to where it's written down nothing waits: the same call twice at once is told of once)
+      const was = st.posts[p.id], before = was?.to ?? [];
       const l: { x: Telling; named: boolean }[] = [], nobody: string[] = [], over = names.slice(TELL_MAX);
       for (const n of names.slice(0, TELL_MAX)) {
         const w = whom(chat, n, t.scope);
         if (!("to" in w) && w.why === undefined) { nobody.push(n); continue; }
         // (one name with its host and without it is one agent)
         if ("to" in w && l.some((y) => y.x.name === w.name)) continue;
-        l.push({ named: its.includes(n), x: "to" in w ? { ...w, is: "going" } : { to: "", name: n, is: "no", why: w.why } });
+        const x: Telling = "to" in w ? { ...w, is: "going" } : { to: "", name: n, is: "no", why: w.why };
+        l.push({ named: its.includes(n), x: before.find((y) => (x.to ? y.to === x.to : !y.to && y.name === x.name)) ?? x });
       }
-      if (l.length) {
+      const more = l.filter((y) => !before.includes(y.x)), old = l.filter((y) => before.includes(y.x));
+      if (more.length || old.some((y) => y.x.is === "going")) {
         // (on disk before any goes, or it could be told twice after a stop)
-        st.posts[p.id] = { thread: t.id, at: now(), from: chat, to: l.map((y) => y.x) };
-        try { save(); } catch (e) { delete st.posts[p.id]; return ` Nobody was told of it as a message: that couldn't be written down (${(e as Error).message}).`; }
+        if (more.length) st.posts[p.id] = { thread: t.id, at: was?.at ?? now(), from: chat, to: [...before, ...more.map((y) => y.x)] };
+        try { save(); } catch (e) { if (was) st.posts[p.id] = was; else delete st.posts[p.id]; return ` Nobody was told of it as a message: that couldn't be written down (${(e as Error).message}).`; }
         for (const y of l) if (y.x.is === "going") await go(t, p, chat, y.x, y.named);
         keep();
         o.board().touched(t.id);
       }
-      const say = (is: Telling["is"]) => l.filter((y) => y.x.is === is), at = (y: { x: Telling }) => `@${y.x.name}`;
+      // (one told by the call before: how it is with it now)
+      const how = l.map((y) => (old.includes(y) ? { x: { ...y.x, ...now1(p.id, y.x) } } : y));
+      const say = (is: Telling["is"]) => how.filter((y) => y.x.is === is), at = (y: { x: Telling }) => `@${y.x.name}`, got = how.filter((y) => y.x.is === "sent" || y.x.is === "going");
       return [
-        say("sent").length ? ` ${say("sent").map(at).join(", ")} got it as a message from you: don't send it again.` : "",
-        ...say("held").map((y) => ` For ${at(y)} it's held: ${y.x.why}`),
+        got.length ? ` ${got.map(at).join(", ")} got it as a message from you: don't send it again.` : "",
+        ...say("held").map((y) => ` For ${at(y)} it's held: ${y.x.why ?? "it goes as soon as it can"}`),
         ...say("no").map((y) => ` ${at(y)} wasn't sent it: ${y.x.why!.replace(/\.$/, "")}.`),
         nobody.length ? ` No agent you can write to is called ${nobody.map((n) => `@${n}`).join(", ")}.` : "",
         over.length ? ` A post tells at most ${TELL_MAX} agents: not ${over.map((n) => `@${n}`).join(", ")}.` : "",
@@ -192,8 +216,9 @@ export function openTell(o: {
       const its = shown.filter((n) => !hasRead(chat, t.id, n));
       if (!its.length) return;
       const m = ((st.threads[t.id] ??= {})[chat] ??= {}), all = new Set([...(m.also ?? []), ...its]);
-      // (up to the first that it wasn't shown; what it read after that is noted post by post)
-      for (const p of t.posts) { if (p.n > (m.read ?? 0) && !all.has(p.n) && !isPerson(p.by) && p.by.conversation !== chat) break; m.read = Math.max(m.read ?? 0, p.n); }
+      // (up to the first that it wasn't shown, as they came here: one that came late stands before others in its thread, and
+      //  they aren't read with it. What it read after that is noted post by post)
+      for (const p of [...t.posts].sort((a, b) => a.n - b.n)) { if (p.n > (m.read ?? 0) && !all.has(p.n) && !isPerson(p.by) && p.by.conversation !== chat) break; m.read = Math.max(m.read ?? 0, p.n); }
       m.also = [...all].filter((n) => n > (m.read ?? 0)).sort((a, b) => a - b);
       if (!m.also.length) delete m.also;
       m.readAt = now();
@@ -225,6 +250,11 @@ export function openTell(o: {
       const posts: Record<string, { name: string; is: Telling["is"]; why?: string }[]> = {};
       for (const p of t.posts) { const x = st.posts[p.id]; if (x) posts[p.id] = x.to.map((y) => ({ name: b.called(y.name), ...now1(p.id, y) })); }
       return { agents, posts };
+    },
+    /** Whether one of the board's messages may still go to its agent, as it's given it: a group's post only in that group. */
+    still(id: string): boolean {
+      if (id.startsWith("bp-")) for (const [post, x] of Object.entries(st.posts)) for (const y of x.to) if (y.to && idFor(post, y.to) === id) return inScope(post, y);
+      return true;
     },
     /** One that was held, or on its way, wasn't given to its agent after all (messages.ts). */
     undelivered(id: string, why: string) {

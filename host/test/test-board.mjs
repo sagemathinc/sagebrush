@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { CLAIM_MS, openBoard, PER_HOUR, POSTS_MAX, QUIET_DAYS, quoted, TEXT_MAX } from "../src/board/store.ts";
 import { OpenModelDriver } from "../src/agents/openmodel/driver.ts";
 import { openPerson } from "../src/board/person.ts";
+import { openTell } from "../src/board/tell.ts";
 import { namesIn } from "../src/board/words.ts";
 import { startHost } from "../src/main.ts";
 import { ERR } from "../src/protocol.ts";
@@ -718,11 +719,28 @@ try {
 
 // ---- which words name an agent
 {
-  const l = [["@bob-b, look", 1], ["a\\\\ @bob-b", 1], ["\\@bob-b", 0], ["`@bob-b`", 0], ["\\`@bob-b\\`", 1], ["> @bob-b", 0], ["```\n@bob-b\n```", 0], ["Run:\n\n    ping @bob-b\n\n    @bob-b\n", 0], ["Run:\n\n\tping @bob-b", 0], ["words\n    go on @bob-b", 1], ["- one\n\n    @bob-b", 1], ["- one\n\n      @bob-b", 0], ["1. one\n   - two\n\n     @bob-b", 1], ["Run:\n\n    x\nthen @bob-b", 1], ["- one\n\nwords\n\n    @bob-b", 0], ["me@bob-b", 0]];
-  const wrong = l.filter(([x, n]) => namesIn(x).length !== n);
+  const l = [["@bob-b, look", 1], ["a\\\\ @bob-b", 1], ["\\@bob-b", 0], ["`@bob-b`", 0], ["\\`@bob-b\\`", 1], ["> @bob-b", 0], ["```\n@bob-b\n```", 0], ["Run:\n\n    ping @bob-b\n\n    @bob-b\n", 0], ["Run:\n\n\tping @bob-b", 0], ["words\n    go on @bob-b", 1], ["- one\n\n    @bob-b", 1], ["- one\n\n      @bob-b", 0], ["1. one\n   - two\n\n     @bob-b", 1], ["Run:\n\n    x\nthen @bob-b", 1], ["- one\n\nwords\n\n    @bob-b", 0], ["me@bob-b", 0],
+    // (a block of code under a list's item, or in a quote, ends with it; a quote's paragraph goes on without its mark)
+    ["- ~~~\n  @ann-a\n  ~~~\n\n@bob-b", 1], ["- ~~~\n  @ann-a\n\n@bob-b", 1], ["> ```\n> x\n@bob-b", 1], ["1. > @ann-a\n   > x\n\n   @bob-b", 1], ["> words\n@bob-b goes on", 0], ["> words\n    @bob-b", 0], ["> words\n\n@bob-b", 1], ["> words\n- @bob-b", 1], ["> # Title\n@bob-b", 1], ["-      @bob-b", 0],
+    ["```\n~~~\n@ann-a\n```\n@bob-b", 1], ["```js\n@ann-a\n``` x\n@bob-b\n```", 0], ["```\n@ann-a", 0], ["a ` b\n\n@bob-b `c", 1]];
+  const wrong = l.filter(([x, n]) => namesIn(x).join() !== (n ? "bob-b" : ""));
   ok(!wrong.length, "a name counts in words, a list or a paragraph that goes on; not in code, set in or marked, a quote, or after a backslash", wrong);
   const t0 = performance.now(), found = namesIn(`${"\n".repeat(16_000)}@bob-b`), ms = performance.now() - t0;
   ok(found.length === 1 && ms < 100, "thousands of empty lines take no time", ms);
+}
+
+// ---- a post of a global thread that came late stands before others: only what was shown is read
+{
+  const dir = tempHome(), chat = "r".repeat(16), all = new Set(["global", "host"]), at = Date.now() - 5000, by = (x) => ({ conversation: `hostB/${x.repeat(16)}`, place: "hostB" }), post = (i, text) => ({ id: `p00000000d${i}`, at: at + i * 1000, by: by("d"), kind: "note", text }), one = post(1, "the first"), two = post(2, "the one that came late"), three = post(3, "the third");
+  let b = null;
+  const open = () => { const T = openTell({ dir, board: () => b, messages: () => ({ directory: () => [{ conversation: chat, handle: "reader" }], waits: () => undefined, brought: () => undefined, namesOf: () => [] }), scopesOf: () => all, known: () => true, became: () => null, place: "lite", id: "x" }); b = openBoard({ dir, macKey, tell: T, global: () => true }); return T; };
+  const thread = (...posts) => ({ id: "t00000000d1", title: "Late", scope: "global", created: one.at, updated: posts.at(-1).at, posts });
+  let T = open(); b.adopt(thread(one, three)); b.adopt(thread(one, two, three));
+  const r = b.render(b.get("t00000000d1"), three.id); b.hasRead(chat, b.get("t00000000d1"), r.shown);
+  const seen = [T.seen(b.get("t00000000d1")).agents[0]]; T = open(); seen.push(T.seen(b.get("t00000000d1")).agents[0]);
+  ok(r.text.includes("came late") && !r.text.includes("the third") && seen.every((x) => x.is === "part" && x.left === 1) && !T.hasRead(chat, "t00000000d1", b.get("t00000000d1").posts[2].n), "an agent is shown a post that came late, and not the one after it: that one isn't read, also after a restart", [r, seen]);
+  b.hasRead(chat, b.get("t00000000d1"), b.render(b.get("t00000000d1")).shown);
+  ok(T.seen(b.get("t00000000d1")).agents[0].is === "read", "…till it's shown that one too");
 }
 
 // ---- a post that names an agent reaches it; who has read what
@@ -787,6 +805,20 @@ try {
     const s2 = await seen(), all = Object.values(s2.posts).flat();
     ok(/For @cy-c it's held: the person paused messages/.test(h1) && wait1?.is === "held" && had(cy, "Later is fine.") === 1 && had(dee, "And you.") === 0 && (await of(h1)).is === "sent" && all.some((x) => x.name === "dee-d" && x.is === "no" && /share no tag any more/.test(x.why)), "held as other messages are; then it goes, or it's said that it didn't", [h1, h2, wait1, s2.posts]);
     await call("messages.set", { conversation: dee, tags: ["team"] });
+    // (one that came to be in its agent's queue is looked at again as it's given: that agent may have left the group. Also after a start of the host)
+    for (const again of [false, true]) {
+      const words = again ? "The potoroo row" : "The numbat row", tags = async (c, l) => call("messages.set", { conversation: c, tags: l });
+      await tags(bob, ["team", "crew"]); await tags(cy, ["team", "crew"]);
+      await idle(bob);
+      h.chats.paused = "restarting";
+      const q0 = await tool(cy, "board_post", { title: `Of the crew ${again}`, text: `${words} is ours. @bob-b`, scope: "group:crew" }), t0 = /as (t[0-9a-f]{10})/.exec(q0)?.[1], waits = had(bob, words);
+      await tags(bob, ["team"]);
+      if (again) { await h.stop(); h = start(); cl = await link(); } else { h.chats.paused = null; h.chats.resume(); }
+      await idle(bob); await call("chat.send", { conversation: bob, id: `then-${again}`, text: "next turn" }); await idle(bob);
+      const to = Object.values((await call("board.seen", { thread: t0 })).posts).flat(), l = h.chats.get(bob).after(0, 100_000).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped").at(-1);
+      ok(waits === 1 && !asked().some((x) => x.includes(words)) && to[0]?.is === "no" && /left the group/.test(to[0].why) && l?.params.reason === "group", `a group's post that waits in the queue of an agent that leaves the group${again ? ", and the host starts anew" : ""}: it isn't given, and that's said`, [q0, waits, to, l]);
+      await tags(bob, ["team"]); await tags(cy, ["team"]);
+    }
     // (what waits isn't read; what the person's Stop drops is news again)
     const one = async (r) => { const t = /as (t[0-9a-f]{10})/.exec(r)[1], s = await seen(t); return { t, ...s, to: Object.values(s.posts).flat() }; };
     await call("chat.send", { conversation: bob, id: "slow", text: "slower compile" }); await until(() => asked().at(-1).includes("slower compile"), 10_000);

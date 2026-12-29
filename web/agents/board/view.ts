@@ -125,7 +125,7 @@ export function mountBoard(root: HTMLElement, o: ViewOptions): View {
   }
   const needWords = (n: Need) => [n.doubt && "Is this yours?", n.rules && (n.rules === 1 ? "Rule to keep or drop" : `${n.rules} rules to keep or drop`)].filter(Boolean).join(" · ");
   function rowOf(b: Board, t: Head, need: Need = {}, by?: string, extra?: string) {
-    const words = needWords(need), chip = stateChip(t), asks = t.state === "claimed" ? undefined : asksOf(t);
+    const words = needWords(need), chip = stateChip(t), asks = asksOf(t);
     const r = el("button", `th${chosen(b.id, t.id) ? " on" : ""}`, { type: "button", "data-key": `${b.id}/${t.id}`, ...(chosen(b.id, t.id) ? { "aria-current": "true" } : {}) },
       el("div", "t", {}, el("span", "", {}, t.title), time(t.updated)),
       el("div", "m", {}, by ?? `${nameOf(t.by)} · ${place(b.name, t.scope)}`),

@@ -121,6 +121,8 @@ export type ChatsOptions = {
   onList?: () => void;
   /** whether another host still works with this one: by its id, or (one that came before that was noted) by who it was from */
   works?: (host: string | undefined, from: string) => boolean;
+  /** whether a message may still be given: not one for a group that its agent has left while it waited (board/tell.ts) */
+  still?: (id: string) => boolean;
   /** a conversation was made, or its first message has just said what it's called (messages.ts: its agent's name) */
   onNamed?: (chat: string) => void;
   /** what a turn's agent is given for the person's message (memory appended, P6); the log keeps the message as sent.
@@ -552,7 +554,7 @@ export class Chats {
         if (e.method === "chat.notice") { if (Array.isArray(e.params.unlinked)) for (const x of e.params.unlinked) untold.delete(x); else if (String(e.params.text).endsWith("that host doesn't work with this one any more.")) untold.clear(); }
         if (typeof id !== "string") continue;
         if (e.method === "chat.receipt" && e.params.state === "dropped" && e.params.reason === "unlinked" && said.has(id)) untold.set(id, String(said.get(id)!.p.from));
-        if (e.method === "chat.receipt" && e.params.state === "unread" && (e.params.reason === "late" || e.params.reason === "unlinked") && said.has(id)) { notAgain.set(id, { from: String(said.get(id)!.p.from), why: e.params.reason, told: false }); continue; }
+        if (e.method === "chat.receipt" && e.params.state === "unread" && (e.params.reason === "late" || e.params.reason === "unlinked" || e.params.reason === "group") && said.has(id)) { notAgain.set(id, { from: String(said.get(id)!.p.from), why: e.params.reason, told: false }); continue; }
         // A synced dispatch accepts a correction even if the host stops
         // before delivery. Open models can account for both senders by id.
         const goesInto = (x: string) => {
@@ -896,8 +898,9 @@ export class Chats {
    *  an agent asks this: as a turn is chosen (recheck), and at the last moment, as it's given it (start's hands), for a
    *  program may have been installed in between. The host's, that has a turn go on, is for what it gives again: "late" once
    *  nothing of that may be given. */
-  private unfit(x: Msg, now = Date.now()): "late" | "unlinked" | null {
+  private unfit(x: Msg, now = Date.now()): "late" | "unlinked" | "group" | null {
     if (x.lost?.length) return x.lost.every((y) => this.unfit(y, now)) ? "late" : null;
+    if (this.o.still && !this.o.still(x.id)) return "group";
     if (!x.via) return null;
     if (this.o.works && !this.o.works(x.via.host, x.via.from)) return "unlinked";
     return x.kept === undefined || now - x.kept < KEEP_MS && !(x.via.until !== undefined && x.via.until < now) ? null : "late";
@@ -912,7 +915,7 @@ export class Chats {
     for (const x of msgs) if (x.lost?.length) { const still = x.lost.filter((y) => !this.unfit(y, now)); if (still.length < x.lost.length) { not.push(...x.lost.filter((y) => !still.includes(y))); less = true; if (still.length) x.lost = still; } }
     const why = new Map(msgs.map((x) => [x, this.unfit(x, now)])), of = (w: string) => msgs.filter((x) => why.get(x) === w), cut = of("unlinked");
     const fit = msgs.filter((x) => !why.get(x));
-    return { fit, less: less || fit.length < msgs.length, drop: () => { const say = this.notAgain(l, not); this.drop(l, of("late"), "late"); this.drop(l, cut, "unlinked"); return () => { say(); this.unlinked(l, cut.map((x) => ({ id: x.id, from: x.via!.from }))); }; } };
+    return { fit, less: less || fit.length < msgs.length, drop: () => { const say = this.notAgain(l, not); this.drop(l, of("late"), "late"); this.drop(l, of("group"), "group"); this.drop(l, cut, "unlinked"); return () => { say(); this.unlinked(l, cut.map((x) => ({ id: x.id, from: x.via!.from }))); }; } };
   }
   /** The person is told of messages that weren't given as their host doesn't work with this one any more. (Their ids go with
    *  it: a host killed before it's written says it at its next start.) */
@@ -927,10 +930,10 @@ export class Chats {
   private notAgain(l: ConversationLog, msgs: Msg[]): () => void {
     const all = msgs.map((x) => ({ x, why: this.unfit(x) }));
     for (const { x, why } of all) this.receipt(l, { id: x.id, state: "unread", reason: why });
-    return () => { for (const { x, why } of all) this.sayNotAgain(l, x.id, x.via!.from, why); };
+    return () => { for (const { x, why } of all) this.sayNotAgain(l, x.id, x.via?.from ?? String(l.after(0, 1e9).find((e) => e.method === "chat.message" && e.params.id === x.id)?.params.from ?? "an agent"), why); };
   }
   private sayNotAgain(l: ConversationLog, id: string, from: string, why: unknown) {
-    this.owe(l, { notice: { not_again: [id], text: `A message from @${from} may not have been read before its turn was cut off. It isn't given again: ${why === "late" ? "it's too old by now" : "that host doesn't work with this one any more"}.` } });
+    this.owe(l, { notice: { not_again: [id], text: `A message from @${from} may not have been read before its turn was cut off. It isn't given again: ${why === "late" ? "it's too old by now" : why === "group" ? "this agent isn't in the group it was for any more" : "that host doesn't work with this one any more"}.` } });
   }
   /** What waits here is looked at again as a turn is to begin with it (fit). And of what failed, not what a turn was to give
    *  again and has no question to answer now. */

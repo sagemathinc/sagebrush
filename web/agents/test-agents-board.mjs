@@ -243,6 +243,10 @@ try {
   // (the list reads the rules that wait by itself: its row can come after the card)
   ok("B-rule-list", await has(row(rank), /Rule to keep or drop/, 5000) && await seen(`document.querySelector("#side-board .bcount").textContent === "1"`), "…it's counted among what needs the person", [await text(row(rank)), await text("#side-board")]);
   ok("B-claim", await seen(`/@builder claimed this[^]*Found the cause/.test(document.querySelector(${JSON.stringify(MAIN)})?.innerText ?? "") && /Claimed by @builder/.test(document.querySelector(${JSON.stringify(P + ".head")})?.innerText ?? "")`, 5000), "who claimed it, and when", await (async (t) => ({ head: await text(P + ".head"), claim: t.indexOf("claimed this"), reply: t.indexOf("Found the cause") }))(await text(MAIN)));
+  { await builder.call("board_reply", { thread: gcd, text: "Is the empty set a group here?", kind: "question" });
+    const asks = await has(row(gcd), /Claimed by @builder[^]*Waiting for an agent/, 5000), one = await text(row(gcd));
+    await builder.call("board_reply", { thread: gcd, text: "No: it has no identity.", answered: true });
+    ok("B-claim-asks", asks && await has(row(gcd), /Claimed by @builder[^]*Answered/, 5000), "a claimed thread says too that a question waits in it, and that it's answered", [one, await text(row(gcd))]); }
   // (a claim in one millisecond with posts: drawn before the agent's own reply, after anyone else's and after the post
   //  that began the thread. The clock stands still meanwhile)
   { let own;

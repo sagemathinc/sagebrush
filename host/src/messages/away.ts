@@ -120,10 +120,17 @@ export function openAway(c: Core, others: Others | undefined) {
   /** The lists asked for now. One that takes long is waited for a while only: who's there is as its host last said, and what
    *  it says is kept when it comes. */
   const asking = new Map<string, Promise<boolean>>();
-  function listOf(id: string, tags: string[]): Promise<unknown> {
-    const key = askKey(id, tags), on = asking.get(key) ?? askAway(id, tags).catch((e) => (log(`[messages] ${(e as Error).message}`), false)).finally(() => asking.delete(key));
+  function listOf(id: string, tags: string[], handle?: string): Promise<unknown> {
+    const key = askKey(id, tags, handle), on = asking.get(key) ?? askAway(id, tags, handle).catch((e) => (log(`[messages] ${(e as Error).message}`), false)).finally(() => asking.delete(key));
     asking.set(key, on);
     return new Promise<void>((done) => { const t = setTimeout(done, c.listMs ?? LIST_MS); (t as any).unref?.(); void on.then(() => { clearTimeout(t); done(); }); });
+  }
+  /** Ask the connected hosts for agents of one name that share a tag with this conversation's (tag: that one only), for as
+   *  long as a list is waited for: a name written without its host may be one there that nobody listed yet. */
+  async function seek(conversation: string, handle: string, tag?: string): Promise<void> {
+    const tags = inGroup(c.entry(conversation)?.tags ?? [], tag);
+    if (!tags.length || !HANDLE_RE.test(handle)) return;
+    await Promise.all(places().filter((h) => h.connected && !fresh(askKey(h.id, tags, handle))).map((h) => listOf(h.id, tags, handle)));
   }
   /** Who on other hosts a conversation's agent may write to. */
   async function reachable(conversation: string) {
@@ -457,7 +464,9 @@ export function openAway(c: Core, others: Others | undefined) {
   return {
     /** Whether a host works with this one: by its id; or by whom an agent of its is called here. */
     works: (id: string | undefined, from: string) => id !== undefined ? isOther(id) : places().some((h) => h.id === from.split("@").at(-1) || h.names.includes(from.split("@").at(-1)!)),
-    reachable, unsure, send, sharing, receive, became, hostsChanged, retryCuts, placeNow, brought,
+    /** what that host is called here now, by any name it goes by */
+    called: (name: string) => { const h = hostBy(name); return Array.isArray(h) ? undefined : h.place; },
+    reachable, seek, unsure, send, sharing, receive, became, hostsChanged, retryCuts, placeNow, brought,
     /** connected to another host (again): who's there, and what's held for it goes */
     async met(id: string) {
       retryCuts();
