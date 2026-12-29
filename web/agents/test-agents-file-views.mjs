@@ -641,7 +641,7 @@ try {
   for (const scale of [1.25, 2, 1.1, 1]) {
     await send("Emulation.setDeviceMetricsOverride", { width: Math.round(1440 / (scale === 1.1 ? 1.1 : 1)), height: Math.round(900 / (scale === 1.1 ? 1.1 : 1)), deviceScaleFactor: scale, mobile: false }); await sleep(200);
     // (the pane has its new width once the page is drawn again, which on a busy machine may be later than that)
-    await ev(`new Promise((done) => { let was = -1, n = 0; const look = () => { const w = ${shown}.getBoundingClientRect().width; n = w === was ? n + 1 : 0; was = w; if (n > 2) done(true); else requestAnimationFrame(look); }; requestAnimationFrame(look); })`);
+    await ev(`new Promise((done) => { let was = -1, n = 0, all = 0; const look = () => { const w = ${shown}?.getBoundingClientRect().width ?? 0; n = w === was ? n + 1 : 0; was = w; if (n > 2 || ++all > 300) done(n > 2); else requestAnimationFrame(look); }; requestAnimationFrame(look); })`);
     const read = await where(); await press(toggle); await until(edits, 5000); await sleep(200);
     const edit = await where(); off.push(...moved(read, edit).map((x) => [scale, "Edit", ...x]));
     if (scale === 1) break;
