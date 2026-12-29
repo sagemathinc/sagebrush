@@ -67,7 +67,7 @@ const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1
 let model = opt("--model") ?? "stub-model";
 const session = opt("--session-id") ?? opt("--resume");
 let transcript = null;
-const HOME = process.env.HOME ?? "", config = process.env.CLAUDE_CONFIG_DIR ?? (HOME.startsWith(tmpdir()) ? join(HOME, ".claude") : null);
+const HOME = process.env.HOME ?? "", config = process.env.CLAUDE_CONFIG_DIR ?? ([tmpdir(), "/tmp/sb-home-"].some((d) => HOME.startsWith(d)) ? join(HOME, ".claude") : null);
 if (session && config) {
   let name = process.cwd().replace(/[^A-Za-z0-9]/g, "-");
   if (name.length > 200) { let h = 5381; for (const c of process.cwd()) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; name = `${name.slice(0, 200)}-${h.toString(36)}`; }
