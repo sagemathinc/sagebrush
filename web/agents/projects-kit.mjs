@@ -1,6 +1,7 @@
 // ci: none (imported by the suites of projects in the chat list, not one itself)
-// The Agents page in headless Chrome with two assembled hosts paired, lite and big-server, for the suites about projects
-// and about where an agent runs: the list as text, its menus, a project made, agents put in it, and a real drag with the mouse.
+// The Agents page in headless Chrome with two assembled hosts paired, lite and big-server, for the suites about projects,
+// the bookmarks, the history and where an agent runs:
+// the list as text, its menus, a project made, agents put in it, and a real drag with the mouse.
 //   SHOTS=<a folder that is there>: pictures
 import { spawn } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
@@ -64,6 +65,7 @@ export async function rig(suite, run) {
       press: (sel) => P.ev(`(document.querySelector(${js(sel)}).click(), true)`),
       row: (id) => `#threads .thread[data-thread="${id}"]`,
       sec: (key) => `#threads .thost[data-key="${/^pj-/.test(key) ? "project:" : ""}${key}"]`,
+      /** a row of an open menu, by how it begins, pressed */
       menu: ".tmenu button, .new-menu button",
       async item(label) { await P.until(`[...document.querySelectorAll("${K.menu}")].some((b) => b.textContent.startsWith(${js(label)}))`); await P.ev(`([...document.querySelectorAll("${K.menu}")].find((b) => b.textContent.startsWith(${js(label)})).click(), true)`); },
       /** The list: each section's name, and its chats. */

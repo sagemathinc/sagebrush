@@ -5,7 +5,7 @@
 // devices or one of them.
 import { fileIcon, icon, type IconName } from "../../workspace/icons";
 import type { Seen } from "../global/history";
-import type { Mark as Kept } from "../global/marks";
+import type { Mark as Kept, Thing } from "../global/marks";
 import css from "./view.css" with { type: "text" };
 /** A bookmark, or a thing opened, as it's listed. */
 export type Mark = Omit<Kept, "out"> & { out?: boolean };
@@ -16,7 +16,8 @@ export type Now = { title?: string; where?: string; /** its host isn't connected
 export type ViewOptions = {
   /** null: this page has no copy of them (yet) */
   all: () => Mark[] | null;
-  set: (m: Mark, on: boolean) => Promise<void>;
+  /** (without `at`: as of now) */
+  set: (m: Thing & { at?: number }, on: boolean) => Promise<void>;
   now: (m: Mark) => Now;
   go: (m: Mark) => void;
   projects: () => { id: string; name: string }[];
@@ -89,7 +90,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     s.value = l.some(([x]) => x === v) ? v : "";
   };
   const icons = (m: Mark, title?: string) => icon(m.kind === "file" ? fileIcon(title ?? "") : KINDS.find(([x]) => x === m.kind)?.[2] ?? "bookmark");
-  function star(m: Mark) {
+  function star(m: Thing & { at?: number }) {
     const b = el("button", "mark-b", { type: "button", "aria-label": "Bookmark", "data-mark": m.to }, icon("bookmark"));
     const say = () => { const is = on.has(m.to); b.setAttribute("aria-pressed", String(is)); b.title = is ? "Remove the bookmark" : "Bookmark"; };
     say();
@@ -117,7 +118,9 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     go.onclick = () => o.go(m);
     const x = el("button", "k-del", { type: "button", title: "Remove from history", "aria-label": `Remove ${title} from history` }, "×");
     x.onclick = () => void o.history.remove(m.to).then(changed);
-    return el("div", n.gone ? "k-e k-gone" : "k-e", {}, go, x, star(m));
+    // (bookmarked from here: of the thing, as of now, with nothing of the visit; one there is already stays as it was set)
+    const { kind, to, title: name, where: at1, who, host, project } = m;
+    return el("div", n.gone ? "k-e k-gone" : "k-e", {}, go, x, star(kept.get(to) ?? { kind, to, title: name, where: at1, who, host, project }));
   }
   /** Those that fit what is typed and chosen, of the bookmarks or of the history. */
   function pick<T extends Mark>(all: T[], names: Map<string, string>): { m: T; n: Now }[] {
@@ -138,7 +141,7 @@ export function mountBookmarks(root: HTMLElement, o: ViewOptions): View {
     choose(kind, "Everything", KINDS.filter(([k]) => all.some((m) => m.kind === k) || kind.value === k).map(([k, name]) => [k, name]));
     choose(project, "All projects", projects.filter((p) => all.some((m) => m.project === p.id) || project.value === p.id).map((p) => [p.id, p.name]));
     project.hidden = project.options.length < 2; kind.hidden = kind.options.length < 3;
-    const q = search.value.trim(), its = pick(all, names), other = q ? pick<Mark>(his ? marks : onceADay(seen), names).length : 0;
+    const q = search.value.trim(), its = pick(all, names), other = q ? pick<Mark>(his ? marks : opened, names).length : 0;
     for (const b of tabs) { const is = b.dataset.tab === tab; b.setAttribute("aria-selected", String(is)); b.tabIndex = is ? 0 : -1; }
     // (drawn anew only where something of it changed: a list that is read or pressed stays as it is)
     const miss = o.missing().filter((x) => x.do || !all.length);

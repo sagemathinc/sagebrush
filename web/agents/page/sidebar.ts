@@ -184,8 +184,11 @@ const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBounding
  *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
 const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
 const howHere = (t: Thread) => ({ waiting: asksHere(t), running: isRunning(t) });
-/** The browser tab's name: the chat shown, so several tabs of the page can be told apart. */
+const titleLater = () => { setTimeout(sayTitle); };
+/** The browser tab's name: the chat shown, so several tabs of the page can be told apart. While a notebook prints it's
+ *  the notebook's, which names the PDF (notebook/print-alone.ts): the chat's is said once that is over. */
 export function sayTitle() {
+  if (document.documentElement.classList.contains("sb-printing")) { addEventListener("afterprint", titleLater, { once: true }); return; }
   const was = document.documentElement.dataset.title ??= document.title;
   const name = overPlace()?.title ?? (fileMode ? "" : current().title);
   const title = name ? `${name} · Sagebrush` : was;

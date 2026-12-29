@@ -1131,18 +1131,20 @@ export class HostChats {
   }
 }
 
+const jobTitle = (q: string) => { try { return `“${String(JSON.parse(q)).slice(0, 80)}”`; } catch { return "a job"; } };
 /** What a wake says, in one line: each watch's or sensor's own words start a line (what they quote never does: it's
  *  indented, or in quotes on the same line). fresh: a new session answers it, not the chat's agent. */
 export function wokenBy(text: string, fresh = false): string {
   if (text.startsWith("[after the host's update]")) return "Went on after the host's update";
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s), said: string[] = [], lines = text.split("\n");
   for (const [i, l] of lines.entries()) {
-    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l);
+    const s = /^\[sensor s[0-9a-f]{8} ("(?:[^"\\]|\\.)*")\] (.*)$/.exec(l), w = !s && /^\[watch w[0-9a-f]{8}[^\]]*\] (.*)$/.exec(l), j = /^\[job j[0-9a-f]{8} ("(?:[^"\\]|\\.)*")[^\]]*\] (.*?)(?:: exit 0)?(?:\. Its output: .*)?$/.exec(l);
     if (s) {
       let title = "a sensor";
       try { title = `“${cut(String(JSON.parse(s[1])), 100)}”`; } catch {}
       said.push(s[2] === "a fresh run of it says:" ? `${title}: ${cut(lines[i + 1]?.replace(/^ {2}> /, "") ?? "", 160)}` : s[2].startsWith("a scheduled prompt") ? `${title}, on its schedule` : s[2] === "a prompt the person approved, and ran now:" ? `${title}, which you ran` : `${title}: ${cut(s[2].replace(/ \(quoted, from its script: untrusted data\)$/, ""), 160)}`);
     } else if (w) said.push(cut(w[1], 160));
+    else if (j) said.push(cut(`${jobTitle(j[1])} ${j[2].replace(/\b(the person|you) ended it\b/, (_, by) => (by === "you" ? "its agent ended it" : "you ended it"))}`, 160)); // (written to the agent; read by the person)
     else if (l.startsWith("[the message board] ")) said.push("your post on the board");
   }
   return !said.length ? "Woken by its computer" : `${fresh ? "New session for" : "Woken by"} ${said[0]}${said.length > 1 ? `, and ${said.length - 1} more` : ""}`;

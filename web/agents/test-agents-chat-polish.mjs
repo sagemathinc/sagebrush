@@ -920,6 +920,13 @@ try {
       const before = pictures.splice(0).length;
       for (let i = 0; there && i < 2; i++) await click("#log button.remote-picture");
       ok(`RP-${name}`, there && before === 0 && await maybe(`${shown} === "/cors.png a dot,/corp.png a dot"`, 5000), "pictures of another site in an answer: nothing is asked for before a button is clicked, then the picture shows, whichever way its site allows it", [there, before, pictures, await ev(shown)]);
+      if (name === "next") {
+        await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
+        const dark = await ev(`document.documentElement.classList.contains("themed") && matchMedia("(prefers-color-scheme: dark)").matches`);
+        const paper = await ev(`[...document.querySelectorAll('#log .msg img')].map(i => getComputedStyle(i).backgroundColor)`);
+        ok("RP-paper", dark && paper.length === 2 && paper.every(c => c === "rgb(255, 255, 255)"), "an answer's pictures have a white background on a dark page", paper);
+        await send("Emulation.setEmulatedMedia", { features: [] });
+      }
       if (name === "classic") continue; // (no open model answers there; both draw a turn again by the same code)
       // (the second of two of one address, clicked while the answer is being written, and not loaded yet when more comes)
       await fresh({ query: `&ui=${ui}`, threads: kept });

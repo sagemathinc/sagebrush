@@ -173,11 +173,11 @@ try {
   // (as wide as a phone: the bar's rows end inside it)
   const narrow = await ev(`(async () => { const f = ${shown}.querySelector('iframe.tex-frame'), was = f.style.cssText; f.style.cssText += ";width:360px;max-width:none;flex:none"; await new Promise((r) => setTimeout(r, 300)); const w = f.contentWindow.innerWidth, past = [...f.contentDocument.querySelectorAll('.tex-head button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > w).map((b) => b.textContent); f.style.cssText = was; return { w, past }; })()`);
   ok("FV-tex-narrow", narrow.w === 360 && !narrow.past.length, "…360 px wide: every button of its bar is in sight", narrow);
-  // (on a dark system: light, as the page around it is; and its bar begins where the pane does)
+  // (on a dark system: dark, as the page around it is; and its bar begins where the pane does)
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, light: Math.min(...s.backgroundColor.match(/\\d+/g).slice(0, 3)) > 200, left: s.paddingLeft }; })()`);
+  const barLook = await ev(`(() => { const d = ${shown}.querySelector('iframe.tex-frame').contentDocument, s = d.defaultView.getComputedStyle(d.querySelector('.tex-head')); return { dark: matchMedia("(prefers-color-scheme: dark)").matches, bar: Math.max(...s.backgroundColor.match(/\\d+/g).slice(0, 3)), left: s.paddingLeft }; })()`);
   await send("Emulation.setEmulatedMedia", { features: [] });
-  ok("FV-tex-light", barLook.dark && barLook.light && barLook.left === "12px", "…light on a dark system too, its bar from the pane's edge on", barLook);
+  ok("FV-tex-light", barLook.dark && barLook.bar < 90 && barLook.left === "12px", "…dark on a dark system, as the page around it is, its bar from the pane's edge on", barLook);
   // (an answer about a file stands for a moment, never over a write: changed there with no word of it, the write from the
   //  old text is refused, and what the page reads next is the text that is there. Asked as the frame's page asks, of a file
   //  beside the document: a write of the document itself keeps its tab)
@@ -398,6 +398,9 @@ try {
     const inSight = async (name) => { await press(`[...document.querySelectorAll('#artifacts .pane-head [data-tab]')].find((t) => t.textContent.includes(${JSON.stringify(name)}))`); await until(onTab(name), 10000); return ev(`(() => { const b = document.querySelector('#artifacts .tabs'), r = b.getBoundingClientRect(), t = b.querySelector('.tab-wrap.on').getBoundingClientRect(), x = b.querySelector('.tab-wrap.on .tab-x').getBoundingClientRect(); return { more: b.scrollWidth > b.clientWidth, whole: t.left >= r.left - 1 && x.right <= r.right + 1, bar: [r.left, r.right], tab: [t.left, x.right] }; })()`); };
     const first = await inSight("Mine.ipynb"), last = await inSight("There.ipynb");
     ok("FV-tab-in-sight", last.more && last.whole && first.whole, "more tabs than fit: the one shown is all in sight, its ✕ too", { first, last });
+    await size(280);
+    const narrow = await inSight("Mine.ipynb");
+    ok("FV-tab-narrow", narrow.whole, "a tab wider than the bar is all in sight too, its name cut short", narrow);
     await size(1400);
     await press(`document.querySelector('#artifacts .pane-head [data-tab="/Mine.ipynb"]')`);
     await until(`${onTab("Mine.ipynb")} && !!${shown}?.querySelector('[data-nb=runall]')`, 10000);

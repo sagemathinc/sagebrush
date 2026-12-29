@@ -138,7 +138,7 @@ marksPlace.moved = () => { if (openArtifact !== under) hide(false); };
 
 export function mountBookmarksPlace() {
   if (!uiNext()) return;
-  row().onclick = () => { if (marksPlace.on) document.body.classList.remove("nav-open"); else void show(); };
+  row().onclick = () => { if (marksPlace.on && !view) void show(false, at); else if (marksPlace.on) document.body.classList.remove("nav-open"); else void show(); };
   $("nav.side").addEventListener("click", (e) => {
     if (!marksPlace.on) return;
     const t = (e.target as Element).closest?.<HTMLElement>("#threads .thread");
