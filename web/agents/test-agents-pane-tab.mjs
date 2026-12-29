@@ -171,6 +171,8 @@ await hostPage("agents-pane-tab", { ms: 20 }, async (K) => {
     return false;
   };
   try {
+    // (as wide as the first: in a narrow window the chat is in front of its files)
+    await other.send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
     await other.send("Page.navigate", { url });
     const file = `document.querySelector('#side-files-body .ft-row[data-path="/away.py"]')`;
     if (!await visible(`!!${file} && document.querySelector("#threads .thread.on")?.dataset.thread === "${files}"`)) throw Error("second chat");

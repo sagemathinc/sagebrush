@@ -4,7 +4,8 @@
 // while it's being read; an older host; one forgotten; what needs the person.
 //   bun web/agents/test-agents-board-data.mjs
 import { asksOf, needs, openBoards } from "./board/data.ts";
-import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_AT_KEY, FILES_MOVED, forgetKept, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
+import { answered } from "./page/answered.ts";
+import { BOARD_DRAFTS, FILE_KEPT_PREFIX, FILES_AT_KEY, FILES_MOVED, forgetKept, HOST_ANSWERED, HOST_TERMS, NOTE_DRAFTS, UNSAVED_PREFIX } from "../workspace/hostlink/sign-out.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -130,6 +131,18 @@ ok(notes() === "{}", "a sign-out: all of it goes", sessionStorage.getItem(NOTE_D
   // (where the Files list was, in the tab: a row of one's goes with it)
   const left = (...x) => { sessionStorage.setItem(FILES_AT_KEY, JSON.stringify({ key: "machine:a\u0000/x", dy: 0 })); forgetKept(...x); return sessionStorage.getItem(FILES_AT_KEY); };
   ok(left("a") === "{}" && left(undefined, true) === "{}" && /machine:a/.test(left("b")), "…and where the Files list was", [left("a"), left("b")]);
+}
+
+// (the chats with an answer nobody has seen: page/answered.ts)
+{
+  localStorage.setItem(HOST_ANSWERED, JSON.stringify({ x: [2, "a"], y: [2, "b"], z: [2, ""] })); forgetKept("a");
+  ok(localStorage.getItem(HOST_ANSWERED) === '{"y":[2,"b"],"z":[2,""]}', "a computer forgotten: what its chats answered goes, also of a chat that's in no list any more", localStorage.getItem(HOST_ANSWERED));
+  localStorage.removeItem(HOST_ANSWERED);
+  const all = Array.from({ length: 301 }, (_, i) => `c${i}`), chats = (l, running) => l.map((id) => ({ id, host: "h", said: true, running, byPerson: false })), on = new Set(["h"]), now = (l, running, told = on) => answered(chats(l, running), told, "", () => false).size;
+  now(all, true); const many = now(all, false), fewer = now(all.slice(1), false), kept = Object.keys(JSON.parse(localStorage.getItem(HOST_ANSWERED))).length;
+  ok(many === 301 && fewer === 300 && kept === 300, "however many: each stays till it's opened, and one deleted there goes", [many, fewer, kept]);
+  localStorage.setItem(HOST_ANSWERED, JSON.stringify({ gone: [2, "h"], away: [2, "k"] })); now([], false);
+  ok(localStorage.getItem(HOST_ANSWERED) === '{"away":[2,"k"]}', "one deleted while this page was closed goes too, once its computer has said which it has", localStorage.getItem(HOST_ANSWERED));
 }
 
 // (what's kept of text typed in the computers' files, also of one that is in this browser since: its computer's still)
