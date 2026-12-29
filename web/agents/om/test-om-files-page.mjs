@@ -369,7 +369,9 @@ try {
   {
     const did = (k, n) => `/done ${k} after ${n} tool calls?/.test(${TEXT}(document.getElementById('log'))) && document.querySelector('#stop').hidden`;
     const text = async () => JSON.parse(await fileText("/v.board.json")).nodes[0].text;
-    const kept = () => ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains("history")) { db.close(); return ok([]); } const q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { db.close(); ok(q.result.filter((x) => x.env?.patch !== undefined).map((x) => ({ nb: x.nb, step: x.env.meta?.step ?? null, label: x.env.meta?.author?.label ?? null, place: x.env.meta?.author?.place ?? null }))); }; }; })`);
+    const allKept = () => ev(`new Promise((ok, no) => { const r = indexedDB.open("sagebrush-board-history"); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains("history")) { db.close(); return ok([]); } const q = db.transaction("history").objectStore("history").getAll(); q.onsuccess = () => { db.close(); ok(q.result.filter((x) => x.env?.patch !== undefined).map((x) => ({ nb: x.nb, step: x.env.meta?.step ?? null, label: x.env.meta?.author?.label ?? null, place: x.env.meta?.author?.place ?? null }))); }; }; })`);
+    // (not those of the boards run above)
+    const above = new Set((await allKept()).map((v) => v.nb)), kept = async () => (await allKept()).filter((v) => !above.has(v.nb));
     await ev(`${REG}.create('/v.board.json', new TextEncoder().encode(${JSON.stringify(vBoard("first"))})).then(() => true)`);
     await ev(`(() => { const open = IDBFactory.prototype.open; globalThis.__idbOpen = open; IDBFactory.prototype.open = function (name, ...a) { if (name === "sagebrush-board-history") throw new Error("no storage"); return open.call(this, name, ...a); }; return true; })()`);
     await say("VBNOTT", did("VBNOTT", 2));
