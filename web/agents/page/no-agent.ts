@@ -32,7 +32,8 @@ hooks.headerRender.push((t) => {
   if (!at) return;
   // (a host's, whose program isn't signed in there: said before the first message, with the way to it)
   if (its && out) {
-    const key = JSON.stringify([its.agent, its.host, out]);
+    // (its own chat's: two hosts may have one name)
+    const key = JSON.stringify([t.id, its.agent, its.host, out]);
     if (at.dataset.key === key) return;
     at.dataset.key = key;
     at.replaceChildren(`${its.agent} isn't signed in on ${its.host}. `, link("Sign in", () => hostAgents!.signIn(t.id, out)));

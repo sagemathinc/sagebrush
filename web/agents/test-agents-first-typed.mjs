@@ -166,6 +166,14 @@ try {
     const now = await shown(), d = await drafts();
     ok("FT-new-click", now !== was && (await box()) === "reviewtext" && d[now] === "reviewtext" && !d[was], "New chat clicked in an empty chat, then typed: the words are the new chat's", { was, now, b: await box(), d });
 
+    // (…and a phone's own, in its header)
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }); await seed(CHATS, { "sb-ui": "next" }); await go(URL_("gamma")); await sleep(1300);
+    const plus = await shown();
+    await reload({ meanwhile: async () => { await click("#new-top"); await sleep(60); await type("plustext"); }, wait: 900 });
+    const then = await shown(), its = await drafts();
+    ok("FT-new-click-phone", then !== plus && (await box()) === "plustext" && its[then] === "plustext" && !its[plus], "New chat clicked in a phone's header as the page opens, then typed: the words are the new chat's", { plus, then, b: await box(), its });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false });
+
     // (a first visit's own chat, unused, is the new one: not a second beside it. It isn't stored before it's used, so its id
     //  is another at each load)
     await seed([], { "sb-ui": "next" });

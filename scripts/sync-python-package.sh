@@ -28,6 +28,8 @@ _pyjs_docsearch.py
 _pyjs_doctest.py
 _pyjs_help.py
 _special.py
+_units/__init__.py
+_units/table.py
 _viewer3d.py
 "
 pairs=()
@@ -49,7 +51,7 @@ done
 bad=0
 # (a copy whose source is gone, deleted or renamed: reported by --check, else removed, but only when it is exactly the
 # file git has at HEAD, so nothing is lost.  _sbraster.py is the package's own file, not a copy)
-for dst in "$DEST"/_sagelib/*.py; do
+for dst in "$DEST"/_sagelib/*.py "$DEST"/_sagelib/_units/*.py; do
   [ -e "$dst" ] || [ -L "$dst" ] || continue
   [ "${dst##*/}" = _sbraster.py ] && continue
   for pair in "${pairs[@]}"; do [ "${pair#*:}" = "$dst" ] && continue 2; done
