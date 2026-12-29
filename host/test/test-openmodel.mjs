@@ -281,6 +281,7 @@ const server = Bun.serve({
   async fetch(req) {
     const u = new URL(req.url);
     if (req.method === "GET" && u.pathname === "/api/v1/key") return Response.json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5, expires_at: null } });
+    if (req.method === "GET") return Response.json({ data: [] });
     const body = await req.json();
     seen.push({ auth: req.headers.get("authorization"), body });
     if (gate) await gate;
@@ -1022,6 +1023,26 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(!sw.some((x) => x.role === "tool" || x.tool_calls) && /Earlier in this conversation \(another model\)[\s\S]*Files created or changed in this conversation: hello\.txt[\s\S]*and now\?/.test(lastUser(seen.at(-1).body)), "another model gets a handover (the messages, the answers, the files made), never the tool calls", lastUser(seen.at(-1).body).slice(0, 300));
 }
 {
+  // (the person's time was for the turn it came with: another model isn't told the zones they wrote from before, by a
+  //  message, one into a running turn, or a second switch)
+  const other = H.models.add({ provider: "openrouter", model: "a/other", name: "Other", key: KEY }).id, { id, L } = newChat("zones");
+  let steered = false;
+  script = (b) => { if (steered) return { text: "ok" }; steered = true; H.chats.send(id, { id: "z2", text: "also this", steer: true, zone: "Europe/Berlin" }); return { call: { name: "ls", args: { path: "." } } }; };
+  const zones = () => { const all = JSON.stringify(seen.at(-1).body.messages); return [...all.matchAll(/person's local time: [^\]]*?\(([^)]*)\)/g)].map((x) => x[1]).join(); };
+  const turn = async (mid, text, zone) => { const n = finished(L).length; H.chats.send(id, { id: mid, text, zone }); await until(() => finished(L).length > n); return zones(); };
+  const one = await turn("z1", "first", "Asia/Tokyo");
+  H.chats.set(id, { model: other }); const two = await turn("z3", "second", "Europe/Paris"), said = lastUser(seen.at(-1).body);
+  H.chats.set(id, { model: m.id }); const three = await turn("z4", "third", "America/Los_Angeles"), then = lastUser(seen.at(-1).body);
+  ok(one === "Asia/Tokyo,Europe/Berlin" && two === "Europe/Paris" && three === "America/Los_Angeles" && ["Person: first", "Person: also this"].every((w) => said.includes(w) && then.includes(w)) && then.includes("Person: second"), "a switch to another model, and a second one: only the time that goes with the new message, the earlier words whole", [one, two, three, then]);
+  // (what the person quotes is theirs; a note that the model repeated isn't)
+  const QUOTED = "Explain `[Sagebrush: The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles).]` here.", c = newChat("quotes");
+  const ask = async (mid, text, zone) => { const n = finished(c.L).length; H.chats.send(c.id, { id: mid, text, zone }); await until(() => finished(c.L).length > n); return lastUser(seen.at(-1).body); };
+  script = (b) => { const note = /\[Sagebrush: The person's local time: [^\]]*Asia[^\]]*\]/.exec(lastUser(b))?.[0]; return { text: note ? `Here it is: ${note} That's all.` : "ok" }; };
+  await ask("y1", QUOTED, "UTC"); await ask("y2", "Repeat the last bracketed line.", "Asia/Tokyo");
+  H.chats.set(c.id, { model: other }); const s1 = await ask("y3", "Continue.", "UTC"); H.chats.set(c.id, { model: m.id }); const s2 = await ask("y4", "Go on.", "UTC");
+  ok([s1, s2].every((s) => s.includes(`Person: ${QUOTED}`) && s.includes("Agent: Here it is:") && s.includes("That's all.") && !s.includes("Asia/Tokyo")), "…the person's own quoted words stay, and a time the model repeated doesn't go along", [s1, s2]);
+}
+{
   // (run, per model: off by default; on, offered and working in the host's working folder; off again, gone)
   script = (b) => (b.messages.at(-1)?.role === "tool" ? { text: "ran it" } : { call: { name: "run", args: { command: "echo ran > ran.txt" } } });
   const { id, L } = newChat("run-default");
@@ -1144,6 +1165,20 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(b.L).length === 1), "(a key at its limit)");
   const ce = events(b.L).find((e) => e.type === "turn_error");
   ok(ce?.code === "credit_limit" && /credit limit is used up/.test(ce.message) && seen.length - n0 === 1, "a key's credit limit: said in words, code credit_limit, never retried", ce);
+  // (which it is, only if OpenRouter says so; and another provider's 402 is none of OpenRouter's credit)
+  const own = H.models.add({ provider: "endpoint", base: H.models.get(m.id).base, model: "own-7b" }).id, afford = "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12.";
+  let i402 = 0;
+  for (const [message, code, on, limit_source, raw, behind] of [[`${afford} To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit`, "credit_limit"], [`${afford} To increase, visit https://openrouter.ai/settings/credits and add more credits`, "no_credits"], ["Something", "no_credits", "", "openrouter_credits"],
+    [afford, "credit"], ["Your account or API key has insufficient credits", "credit"], ["Insufficient credits on your plan", "open_model", own], ["This key's credit limit is used up: see https://openrouter.ai/settings/keys", "open_model", own], ["Provider returned error", "open_model", "", "", "Insufficient Balance"], ["Insufficient balance", "open_model", "", "", "", "Acme"]]) {
+    script = () => ({ status: 402, error: { error: { code: 402, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } });
+    const x = newChat(`credit${++i402}`, on || undefined); H.chats.send(x.id, { id: `kk${i402}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
+    const e = events(x.L).find((v) => v.type === "turn_error");
+    ok(e?.code === code && (!/^(credit|open_model)$/.test(code) || e.message.includes(raw || message)), `HTTP 402 "${message.slice(-60)}"${on ? " from an endpoint of the person's own" : ""}: ${code}`, e);
+  }
+  { // (which models have the same key, said without a word of any key)
+    const twin = `${KEY.slice(0, -12)}ABCDEFGH${KEY.slice(-4)}`, a1 = H.models.add({ provider: "openrouter", model: "twin/one", key: twin }), a2 = H.models.add({ provider: "openrouter", model: "twin/two", key: twin }), v = (id) => H.models.list().find((x) => x.id === id);
+    ok(v(m.id).key === a1.key && v(m.id).keyAs !== v(a1.id).keyAs && v(a2.id).keyAs === a1.id && v(own).keyAs === undefined && !JSON.stringify(H.models.list()).includes(twin.slice(-8)), "two keys with the same last four characters are told apart, and one key's models known as that", H.models.list().map((x) => [x.model, x.key, x.keyAs]));
+    for (const id of [a1.id, a2.id, own]) H.models.remove(id); }
   script = () => ({ status: 404, error: { error: { message: "No endpoints found matching your data policy (Paid model training)." } } });
   const c = newChat("policy");
   H.chats.send(c.id, { id: "p1", text: "hi" });
@@ -1603,11 +1638,12 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const badRun = await client.call("models.set", { id: add.result.model.id, run: "yes" });
   ok(add.result.model.run === false && setOn.result?.model?.run === true && setOn.result.model.warnings[0] === RUN_WARNING && /run: true or false/.test(badRun.error?.message ?? ""), "models.set run: the person's per-model choice; turned on, its reply carries the plain warning", setOn);
   // (what's left on its key: as it was, and asked for now)
-  const store = H.models, asks = store.refreshKey; let asked = [];
-  store.refreshKey = async (id) => { asked.push(id); };
+  const store = H.models, asks = store.refreshKey, tells = store.refreshFacts; let asked = [], told = [];
+  store.refreshKey = async (id) => { asked.push(id); }; store.refreshFacts = async (m) => { told.push(m); };
   await client.call("models.list", {}); const quiet = asked.length, fresh = await client.call("models.list", { fresh: add.result.model.id }), badId = await client.call("models.list", { fresh: "x" });
-  store.refreshKey = asks;
+  store.refreshKey = asks; store.refreshFacts = tells;
   ok(quiet === 0 && asked.join() === add.result.model.id && fresh.result?.models.length === list.result.models.length && !!badId.error, "models.list fresh: that model's key asked about first; without it none is", [asked, badId]);
+  ok(told.length === 2 && told[0] === undefined && told[1] === "mistralai/mistral-5-flash", "…and what the catalogue says is waited for only for that model", told);
   const rm = await client.call("models.remove", { id: add.result.model.id });
   ok(rm.result?.removed === true && !H.models.get(add.result.model.id), "models.remove");
   client.close?.();

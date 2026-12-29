@@ -7,27 +7,75 @@
 //      Authorization header, and nowhere else.
 export const OPENROUTER = "https://openrouter.ai/api/v1";
 /** What a model takes: how a schema is given (json_schema, json_object, or none: plain text, the first valid object
- *  read from it), whether stop sequences are, and its reasoning settings (off where it may be, else the least). */
-export type Caps = { json: "json_schema" | "json_object" | "none"; stop: boolean; reasoning?: Record<string, unknown>; maxTokens?: number };
+ *  read from it), whether stop sequences are, how it thinks, how long its reply may be. */
+export type Caps = { json: "json_schema" | "json_object" | "none"; stop: boolean;
+  /** a model that thinks before it answers: whether it always does, and the levels it has (OpenRouter's words, as its catalogue lists them) */
+  think?: { must: boolean; efforts: string[] };
+  /** the longest reply it can give, thinking and all, and its context: tokens */
+  room?: number; window?: number;
+  /** kept from before models were let think, so how it thinks isn't known: asked of the catalogue at its next use */
+  guess?: true };
 /** OpenRouter's model metadata (GET /api/v1/models), as Caps. */
-export function capsOf(m: { supported_parameters?: string[]; reasoning?: { mandatory?: boolean; supported_efforts?: string[] } | null } | null | undefined): Caps {
-  const sp = new Set(m?.supported_parameters ?? []);
+export function capsOf(m: { supported_parameters?: string[]; reasoning?: { mandatory?: boolean; supported_efforts?: string[] | null } | null; top_provider?: { max_completion_tokens?: number | null } | null; context_length?: number | null } | null | undefined): Caps {
+  const sp = new Set(m?.supported_parameters ?? []), n = (x: unknown) => (Number.isFinite(Number(x)) && Number(x) > 0 ? Math.floor(Number(x)) : 0);
   const json = sp.has("structured_outputs") ? "json_schema" : sp.has("response_format") ? "json_object" : "none";
-  let reasoning: Record<string, unknown> | undefined;
-  if (sp.has("reasoning") && m?.reasoning) {
-    const efforts = m.reasoning.supported_efforts ?? [];
-    reasoning = !m.reasoning.mandatory ? (efforts.includes("none") ? { effort: "none" } : { enabled: false }) : { ...(efforts.length ? { effort: ["minimal", "low", "medium"].find((e) => efforts.includes(e)) ?? efforts.at(-1) } : {}), exclude: true };
-  }
-  // (a model that must reason spends tokens on it before its step: more room for that)
-  return { json, stop: sp.has("stop"), ...(reasoning ? { reasoning } : {}), ...(m?.reasoning?.mandatory ? { maxTokens: 2048 } : {}) };
+  // (null: any level; none listed: only on or off)
+  const e = m?.reasoning?.supported_efforts, efforts = e === null ? LEVELS : Array.isArray(e) ? e.filter((x) => LEVELS.includes(x)) : [];
+  const room = n(m?.top_provider?.max_completion_tokens), window = n(m?.context_length);
+  return { json, stop: sp.has("stop"), ...(sp.has("reasoning") && m?.reasoning ? { think: { must: !!m.reasoning.mandatory, efforts } } : {}), ...(room ? { room } : {}), ...(window ? { window } : {}) };
 }
+/** How much a model can be asked to think, least first. */
+const LEVELS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+/** The levels a person can choose from, least first ("none": not at all; "on": it thinks, and has no levels); none: it doesn't think. */
+export function levelsOf(c: Caps | undefined): string[] {
+  if (!c?.think) return [];
+  const has = LEVELS.filter((x) => x !== "none" && c.think!.efforts.includes(x));
+  return [...(c.think.must ? [] : ["none"]), ...(has.length ? has : ["on"])];
+}
+/** The level of `levels` for the one wanted: that one, else the nearest that thinks, the higher of two. */
+export function levelFor(levels: string[], want: string): string | null {
+  if (!levels.length || levels.includes(want)) return levels.length ? want : null;
+  const at = LEVELS.indexOf(want === "on" ? "high" : want), can = levels.filter((x) => x !== "none");
+  if (can.includes("on")) return "on";
+  return can.reduce((a, b) => (Math.abs(LEVELS.indexOf(b) - at) <= Math.abs(LEVELS.indexOf(a) - at) ? b : a));
+}
+/** A level as a request says it (OpenRouter's `reasoning`). */
+export const reasoningOf = (c: Caps | undefined, level: string | null): Record<string, unknown> | undefined =>
+  !c?.think || !level ? undefined : level === "on" ? { enabled: true } : level !== "none" ? { effort: level } : c.think.efforts.includes("none") ? { effort: "none" } : { enabled: false };
+/** The longest reply asked for where the model's own isn't known: of OpenRouter, and of an endpoint of the person's own. */
+export const ROOM = 32_000, ROOM_OWN = 8192;
+/** …and at most, whatever a model says of itself: OpenRouter uses only the providers that allow the length asked for, and few
+ *  allow the longest. */
+export const ROOM_MOST = 65_536;
+/** …and what is asked for next where a request is refused as too long. */
+export const ROOMS = [65_536, 32_000, 16_384, 8192, 4096, 2048, 1024];
+/** What an agent's step costs is estimated with: tokens in, tokens out, and as many again of thinking by its level. */
+export const STEP = { in: 10_000, out: 1000, think: { minimal: 250, low: 500, medium: 1500, on: 3000, high: 3000, xhigh: 6000, max: 8000 } as Record<string, number> };
+export const stepCostAt = (m: { inPerM: number; outPerM: number }, level: string | null) => (STEP.in * m.inPerM + (STEP.out + (STEP.think[level ?? ""] ?? 0)) * m.outPerM) / 1e6;
 export const DEFAULT_CAPS: Caps = { json: "json_schema", stop: true };
 /** The words for a key whose credit limit is used up (OpenRouter's 402, or 403, with limit_source openrouter_key_limit),
  *  and for an account out of credits (openrouter_credits): said in the chat instead of the raw error. */
 export const CREDIT_LIMIT = "This key's credit limit is used up: raise it on OpenRouter, or add a new key";
 export const NO_CREDITS = "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key";
-/** An error the chat says in its own words, with a code (credit_limit) its callers can tell apart. */
-export class CreditError extends Error { code = "credit_limit"; constructor(m: string) { super(m); this.name = "CreditError"; } }
+/** …enough of it, but for what other requests on it that still run may take (HTTP 402 too): it passes as they end. */
+export const CREDIT_BUSY = "OpenRouter says your credit doesn't cover this request together with those still running";
+/** How long that is waited for, before each new try (seconds), if OpenRouter doesn't say longer; about a minute in all. */
+export const BUSY_WAITS = [5, 10, 20, 30], BUSY_MOST = 70_000;
+/** What OpenRouter's answer (HTTP 402, or 403 at a key's limit) says is used up: the key's own limit or the account's credits, only
+ *  if it says so, by `limit_source`, by the page of its own it points to, or in so many words; else "either". `theirs`: the words are a provider's behind it, whose bill isn't the person's. Null: another error. */
+export function creditOf(status: number, source: string, said: string, theirs = false): "key" | "account" | "either" | null {
+  if (status !== 402 && status !== 403) return null;
+  if (source === "openrouter_key_limit") return "key";
+  if (source === "openrouter_credits") return "account";
+  if (theirs) return null;
+  const key = /openrouter\.ai\/settings\/keys|\bkey(?:'s)?(?: \w+)? limit\b/i.test(said), account = /openrouter\.ai\/settings\/credits/i.test(said) || (/\baccount\b[^.]*\bcredits?\b/i.test(said) && !/\bkey\b/i.test(said));
+  if (status === 403) return !source && key && !account ? "key" : null;
+  return source || key === account ? "either" : key ? "key" : "account";
+}
+/** …and where it doesn't say which: its own words, after these. */
+export const CREDIT_SAID = "OpenRouter says: ";
+/** An error the chat says in its own words. */
+export class CreditError extends Error { constructor(m: string) { super(m); this.name = "CreditError"; } }
 /** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one
  *  (SB_OPENMODEL_RETRY_MS on a host, __sbRetryMs in a page). */
 export const retryMs = () => Number((globalThis as any).process?.env?.SB_OPENMODEL_RETRY_MS ?? (globalThis as any).__sbRetryMs) || 1000;

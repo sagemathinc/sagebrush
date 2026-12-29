@@ -17,13 +17,15 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync
 import { join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
+import { withoutTime } from "../../../../web/workspace/person-time.ts";
 import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { replyRoom, thinkingOf } from "./facts.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
-import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
+import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, errText, isBatchId, NO_CREDITS, scrub, WordsError } from "./words.ts";
 
 export type OpenModelOptions = {
   models: ModelStore;
@@ -44,13 +46,21 @@ export type OpenModelOptions = {
   maxSteps?: number;
   /** every other secret to keep out of what is shown (the host's own) */
   secrets?: () => string[];
-  /** the conversation's choices: `model` is its open model's id (models.ts) */
-  opts(chat: string): { model?: string };
+  /** the conversation's choices: `model` is its open model's id (models.ts), `effort` its thinking level (facts.ts) */
+  opts(chat: string): { model?: string; effort?: string };
   /** a PiSpec for an entry (tests give a stand-in's); default piOpenAI */
   spec?: (m: ModelEntry, web: () => boolean) => PiSpec;
   log?: (s: string) => void;
 };
 
+/** How long the turns of a model the catalogue hasn't told of wait for it, from when it's asked. */
+const FACTS_WAIT = 5000;
+const waitFor = (p: Promise<unknown>, ms: number, signal: AbortSignal) => new Promise<void>((done) => {
+  if (signal.aborted) return done();
+  const end = () => { clearTimeout(timer); signal.removeEventListener("abort", end); done(); }, timer = setTimeout(end, ms);
+  signal.addEventListener("abort", end);
+  void p.then(end, end);
+});
 const SESSION_FORMAT = 1;
 /** its: a turn that ended before the model did anything, and how many messages there were before it */
 type Session = { v: number; turn?: string; history?: { chars?: number }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
@@ -90,6 +100,9 @@ const ROW: Record<string, string> = { ls: "Listed", read: "Read", write: "Wrote"
 
 const HANDOVER_HEAD = "[Earlier in this conversation (another model), for context only: answer only the new message below.\n";
 const HANDOVER_SPLIT = "\n\nThe person's new message:\n";
+/** A note of the person's time where the host puts one: a paragraph of its own at the end of a message (several that came
+ *  together each have theirs). One quoted within a line is the person's own words. */
+const TIME_NOTE = /\n\n(\[Sagebrush: The person's local time: [^\]\n]{1,160}\])(?=\n\n|\s*$)/g;
 const FILES_LINE = /\n\nFiles created or changed in this conversation: ([^\n]*)\]$/;
 
 /** A transcript handed to another model: the person's messages (their steers too), the final answers, and the files its
@@ -100,12 +113,16 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
   const lines: string[] = [], files = new Set<string>();
   const ok = new Set(msgs.filter((m: any) => m?.role === "toolResult" && !m.isError).map((m: any) => m.toolCallId));
   const list = msgs as any[];
+  // (the person's time was for the turn it came with: not in their words, nor where the model repeated one it was given)
+  const notes = new Set<string>();
+  const ofPerson = (s: string) => s.replace(TIME_NOTE, (all, note) => (withoutTime(note) ? all : (notes.add(note), "")));
+  const ofAgent = (s: string) => { for (const n of notes) s = s.replaceAll(n, ""); return s; };
   let joining = false;
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
     if (m?.role === "user") {
-      // (the host's line on the turn before it was for that moment)
-      const t = withoutCutLine(textOfMsg(m));
+      // (the host's line on the turn before it was for that moment, and so was the person's time)
+      const t = withoutCutLine(ofPerson(textOfMsg(m)).trim());
       if (t === CUT_NUDGE) { joining = lines.at(-1)?.startsWith("Agent: ") ?? false; continue; }
       if (t && t !== EMPTY_NUDGE) joining = false;
       if (!t || t === EMPTY_NUDGE || t === LAST_REPLY || t.startsWith(TEXT_CALL_NUDGE)) continue;
@@ -140,8 +157,8 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
         continue;
       }
       // The split can be inside a word or on either side of a space.
-      if (joining) lines[lines.length - 1] = (lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
-      else lines.push(`Agent: ${rawTextOfMsg(m).trimStart().slice(0, 4000)}`);
+      if (joining) lines[lines.length - 1] = ofAgent(lines.at(-1) + rawTextOfMsg(m)).slice(0, "Agent: ".length + 4000);
+      else lines.push(`Agent: ${ofAgent(rawTextOfMsg(m)).trimStart().slice(0, 4000)}`);
       joining = false;
     }
   }
@@ -153,7 +170,7 @@ export function handoverOf(msgs: AgentMessage[], tools: Map<string, Set<string>>
 /** A turn's state. `dropped`: its conversation was dropped or the host is stopping: nothing of it is kept after. */
 /** a message sent into a running turn; read: told once the model has it (turn.ts) */
 type Steer = { text: string; ids?: string[]; read?: () => void; /** the person's words */ person: boolean };
-type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
+type TurnState = { ended: boolean; dropped: boolean; /** what it used, said once, as it ends however it does */ used?: () => void; /** a passing notice, taken back when it's over or the turn ends */ unsay?: () => void; end(outcome: "completed" | "interrupted" | "error", code?: string, message?: string): void; ac: AbortController };
 /** How much of a message's text is held back while it streams: a key split across two pieces is still scrubbed whole. */
 const HOLD = 256;
 /** What a long turn used so far is logged this often, so a host killed outright loses no more than that of it. */
@@ -270,7 +287,7 @@ export class OpenModelDriver {
       chat, ended: false, dropped: false, ac,
       end: (outcome, code, message) => {
         if (t.ended) return;
-        t.used?.();
+        t.used?.(); t.unsay?.();
         t.ended = true;
         this.live.delete(t);
         // (a turn that never began frees its place when the one before it does; one that began frees it when its run
@@ -290,7 +307,7 @@ export class OpenModelDriver {
       began = true;
       emit({ type: "turn_started" });
       this.unwinding.add(t);
-      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat).model, handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
+      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat), handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
     };
     if (before) void before.then(begin, begin); else begin();
     return {
@@ -304,7 +321,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: (text: string) => string): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, effort }: { model?: string; effort?: string } = {}, handing?: (text: string) => string): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
     //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
@@ -345,19 +362,40 @@ export class OpenModelDriver {
     // (before anything of its answer is shown: whoever sees that it worked can count on what it had being kept)
     let did = false;
     const heard = () => { did = true; if (asked && !went.length) { asked = false; write({ heard: true }); } };
-    const m = modelId ? this.o.models.get(modelId) : null;
+    let m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
-    emit({ type: "turn_info", model: m.model.slice(0, 128) });
+    // (what the catalogue says of it: waited for a little the first time, else asked beside the turn, for the next one)
+    //  An endpoint of the person's own isn't in it
+    const said = m.provider === "openrouter" ? this.o.models.refreshFacts(m.model) : null, wait = said && !m.facts ? this.o.models.factsWait(FACTS_WAIT, m.model) : 0;
+    if (said && wait) {
+      await waitFor(said, wait, t.ac.signal);
+      if (t.ended) return;
+      m = this.o.models.get(m.id) ?? m;
+    }
+    const thinking = m.provider === "openrouter" ? thinkingOf(m.facts, effort) : null;
+    emit({ type: "turn_info", model: m.model.slice(0, 128), ...(thinking ? { effort: thinking.level } : {}) });
     const web = () => m.web !== false;
-    const history: Session["history"] & { shortened?: () => void } = { shortened: () => {
+    let creditWaits = 0;
+    const history: Session["history"] & { shortened?: () => void; waits?: (on: boolean) => void } = { waits: (on) => {
+      // (said while it lasts; Stop ends it like any other wait)
+      if (!on) return t.unsay?.();
+      const message = `credit-${turnId}-${++creditWaits}`;
+      t.unsay = () => { t.unsay = undefined; emit({ type: "message_revised", message, revision: 2 }); };
+      emit({ type: "message_revised", message, revision: 1 });
+      emit({ type: "text_delta", message, revision: 1, text: "_Waiting for the OpenRouter account's credit: other requests hold it…_" });
+    }, shortened: () => {
       emit({ type: "message_revised", message: "history-" + turnId, revision: 1 });
       emit({ type: "text_delta", message: "history-" + turnId, revision: 1, text: "_Earlier messages were left out to fit this model’s context._" });
       delete history.shortened;
     } };
     const spec = this.o.spec?.(m, web) ?? piOpenAI({
       history,
-      base: m.base, key: () => this.o.models.get(m.id)?.key ?? "", model: m.model, name: m.name, openrouter: m.provider === "openrouter", caps: { reasoning: m.reasoning, maxTokens: m.maxTokens },
+      // (its provider doesn't take the level: the model's own default runs, and the turn doesn't say another)
+      ...(thinking ? { plain: () => emit({ type: "turn_info", model: m!.model.slice(0, 128), effort: "default" }) } : {}),
+      base: m.base, key: () => this.o.models.get(m.id)?.key ?? "", model: m.model, name: m.name, openrouter: m.provider === "openrouter", caps: { reasoning: m.reasoning ?? thinking?.reasoning, maxTokens: m.maxTokens }, context: m.facts?.context,
+      // (its own name for the conversation, that says nothing of it)
+      session: createHash("sha256").update(`${this.o.hostName}\n${chat}`).digest("hex").slice(0, 32),
       ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: !!m.allowCollection, zdr: !!m.zdr }) } : {}), web,
     });
     const model = sessionModel(m);
@@ -375,7 +413,7 @@ export class OpenModelDriver {
     const given = this.o.tools(chat, strict, m), specs = given.specs;
     // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)
     const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
-    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m), strict });
+    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m, m.facts?.context), strict });
     // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
     const sum = new UseSum(), at = Date.now();
     let told = at;
@@ -427,7 +465,9 @@ export class OpenModelDriver {
       for (;;) {
         runs++;
         const r = await runAgentPi(spec, tools, text, {
-          maxSteps: this.o.maxSteps ?? 50, maxTokens: m.provider === "openrouter" ? ROOM : ROOM_OWN, temperature: 0, signal: t.ac.signal, system, specs,
+          maxSteps: this.o.maxSteps ?? 50, maxTokens: m.provider === "openrouter" ? replyRoom(m.facts, ROOM) : ROOM_OWN,
+          // (a model that thinks has its own: with none, the makers of several warn, it goes in circles)
+          ...(thinking && thinking.level !== "none" ? {} : { temperature: 0 }), signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: () => take(),
           onMessage: (m) => {
@@ -480,7 +520,7 @@ export class OpenModelDriver {
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
         if (r.stop === "error" || went.length) {
           const why = r.errors.at(-1) ?? "the model didn't answer";
-          const code = /credit limit|out of credits/.test(why) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
+          const or = m.provider === "openrouter", code = or && why.includes(CREDIT_BUSY) ? "credit_busy" : or && why.includes(NO_CREDITS) ? "no_credits" : or && why.includes(CREDIT_LIMIT) ? "credit_limit" : or && why.includes(CREDIT_SAID) ? "credit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
           return t.end("error", code, why);
         }
         if (r.answer === null) {

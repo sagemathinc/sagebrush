@@ -166,7 +166,7 @@ function makeClone(t: Thread, o: CloneOpts): { id: string } {
   tabsOfClone(nt, t, files);
   const pre = o.summary ? clonePreamble(t, o.summary) : "";
   const m = (t as OMThread).openModel;
-  if (m) { const { preamble: _p, ...rest } = m; nt.openModel = { ...rest, ...(pre ? { preamble: pre } : {}) }; }
+  if (m) { const { preamble: _p, chatName: _n, ...rest } = m; nt.openModel = { ...rest, ...(pre ? { preamble: pre } : {}) }; }
   else if (LINUX_PROTO && linuxOf(t.id)) {
     // (the agent in browser's settings for the chat (client.mjs's lp-chat-<id>): its agent, model and thinking; never
     //  its session, which is the old chat's)
