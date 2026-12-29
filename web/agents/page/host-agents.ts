@@ -227,7 +227,8 @@ function together(x: Kept, k: Kept): Kept {
     !x.sent && (k.sent?.text.length ?? 0) > 16384 ? { ...x, sent: k.sent } : x;
   if (!x.choice || !k.choice) return { ...full, choice: x.choice ?? k.choice };
   const newer = (k.chosen ?? 0) - (x.chosen ?? 0);
-  // Older pages didn't date choices. On a tie, keep the more restrictive mode.
+  // Older pages didn't date choices. On a tie the shared record has the last
+  // agent, model and folder. Only a stricter mode for that same agent carries over.
   const rank = (c: Choice) => {
     const mode = c.mode ?? c.kept?.mode;
     if (typeof mode !== "string" || !mode || mode === "bypassPermissions" || mode === "danger-full-access/never") return 0;
@@ -238,7 +239,10 @@ function together(x: Kept, k: Kept): Kept {
     }
     return mode === "dontAsk" ? 7 : mode === "default" ? 6 : mode === "plan" ? 5 : 1;
   };
-  const latest = newer > 0 || (!newer && rank(k.choice) > rank(x.choice)) ? k : x;
+  if (newer === 0 && k.choice.agent === x.choice.agent && rank(k.choice) > rank(x.choice)) {
+    return { ...full, choice: { ...x.choice, mode: k.choice.mode, kept: k.choice.kept }, chosen: x.chosen };
+  }
+  const latest = newer > 0 ? k : x;
   return { ...full, choice: latest.choice, chosen: latest.chosen };
 }
 function restoreDrafts() {
