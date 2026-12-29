@@ -2912,8 +2912,8 @@ class Expression:
             Traceback (most recent call last):
             ...
             NotImplementedError: cannot evaluate integrate(abs(x - 1/3), x, 0, 1) at 100 bits...
-            sage: t = var('t'); (t + pi).n(100)  # sagebrush only
-            t + 3.1415926535897932384626433833
+            sage: t = var('t'); (t + pi).n(100), (pi/t^2).n()  # sagebrush only
+            (t + 3.1415926535897932384626433833, 3.14159265358979/t^2)
         """
         if prec is not None:
             digits = None  # (prec counts, as in Sage)
@@ -3026,6 +3026,9 @@ class Expression:
         if tag in ("rational", "complex", "float", "constant"):
             return _expr(self.n(prec, digits))
         kids = [Expression(s) for s in ops[1:]]
+        if tag == "pow" and isinstance(_py_number(kids[1]._s), int):
+            # (a whole exponent is no approximate number: 3.14159265358979*meter/second^2)
+            return kids[0]._n_partial(prec, digits) ** kids[1]
         if tag in ("add", "mul") and "F9:integrate4{" in self._s:
             # (the constants together: one by one, those that cancel lose their digits)
             constants = [k for k in kids if not _free_names(k)]

@@ -69,7 +69,7 @@ for kind in kinds:
 # .n() keeps a whole exponent; meter^2.0 is meter^2 again
 f2 = (pi*units.length.foot^2).n()
 v = (pi*units.length.foot/units.time.second^2).convert(units.length.meter/units.time.second^2).n()
-for got, want in ((f2, "3.14159265358979*foot^2.00000000000000"), (f2.convert(), "0.291863507960159*meter^2"), (v, "0.957557440814169*meter/second^2.00000000000000"), (v.convert(units.length.foot/units.time.second^2), "3.14159265358979*(foot/second^2)"),
+for got, want in ((f2, "3.14159265358979*foot^2"), (f2.convert(), "0.291863507960159*meter^2"), (v, "0.957557440814169*meter/second^2"), (v.convert(units.length.foot/units.time.second^2), "3.14159265358979*(foot/second^2)"),
                   ((f2/units.time.second^4).n().convert(units.length.inch^2/units.time.second^4), "452.389342116930*(inch^2/second^4)"), ((2*units.length.foot^2.0).convert(units.length.inch^2), "288*inch^2")):
     if str(got) != want:
         failures.append("after .n(): %s, not %s" % (got, want))

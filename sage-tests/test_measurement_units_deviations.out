@@ -56,6 +56,7 @@ k/2 C in F: [311/10*fahrenheit, 32*fahrenheit, 329/10*fahrenheit]
 0 K in 2 R: 0
 0 K in m: ValueError: Incompatible units
 20 C - 20 C: 0
+(-3 foot)^x: ((381/1250)^x*(-3)^x)*meter^x
 the meter's text: SI base unit of length.
 Source: BIPM, The International System of Units, 9th edition, section 2.3.1 and Table 2.
 the dyne's text: Unit of force.
