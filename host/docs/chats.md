@@ -200,7 +200,9 @@ same messages, in their order, each with what was open beside the chat when it w
 level the turn started with. What was open, for a queued message too, and that choice are said by no event: they're in the
 conversation's `waiting.json` (readable by the host's user only) for as long as something waits, or the turn that has it runs; never in the log. If the install
 fails, the messages wait: `chat.retry` tries the turn again (an answer too, while its question is still open), and the
-person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held.
+person's next message takes them along, a command or a wake in a turn of its own as ever. A wake doesn't: it's held. Once the
+person has chosen another agent, that one gets them only by one of these two: another chat's message waits behind them,
+and signing in starts nothing, nor does an update, one given up, or a restart, whoever wrote meanwhile.
 **Interrupting** a turn that waits fails if that can't be written: it's stopped, and written as soon as it can be, but
 a host that starts again before then would go on with it.
 
