@@ -117,6 +117,9 @@ METHODS = {
         "_ModularSymbolsSubspace": "dimension level rank",
         "ModularSymbolsMethods": "sturm_bound",
     },
+    "_sage_mpoly": {
+        "MPolynomial": "factor:*0",
+    },
     "_sage_modular": {
         "EllipticCurveModularSymbol": "sign",
         "EllipticCurve_rational_field": "an analytic_rank:,0 anlist:* ap aplist:* bad_primes:* conductor"
@@ -165,6 +168,7 @@ METHODS = {
         "pAdicGeneric_": _PADIC,
     },
     "_sage_poly": {
+        "IntegerRing_class": "coerce",
         "Polynomial": "__call__ __getitem__ __iter__:* coefficients:* constant_coefficient content degree dict:v lc leading_coefficient list:* subs substitute",
         "PolynomialRing_": "characteristic",
         "RationalField": "absolute_degree degree ngens",
