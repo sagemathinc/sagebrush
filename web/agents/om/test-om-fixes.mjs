@@ -196,6 +196,19 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     ok(x.fits && x.has("And now?") && x.max >= 1000, "…or, where it gives no figure, till it's taken", [x.n, x.max, x.said, x.error]);
     x = await ask(8192, "", "", { text: `NOW ${"w ".repeat(9000)}` });
     ok(!x.fits && x.error === "This model's context (8,192 tokens) is too small for this chat." && x.n <= 4, "a message alone too long for it: said plainly, after a few tries", [x.n, x.error, x.said]);
+    // (what a step is said to have cost: by the pictures that went, not those there was no room for. The words "type":"image_url" in a message are words)
+    {
+      const usage = `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", choices: [], usage: { prompt_tokens: 50, completion_tokens: 2, total_tokens: 52 } })}\n\n`;
+      answer = () => { const x = sse({ role: "assistant", content: "Seen." }, { end: "stop" }); return { ...x, sse: x.sse.replace("data: [DONE]", usage + "data: [DONE]") }; };
+      const pic = (i, n) => [{ role: "user", content: [{ type: "text", text: `p${i} "type":"image_url" ${"x".repeat(n)}` }, { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" }], timestamp: i }, { role: "assistant", content: [{ type: "text", text: `a${i}` }], api: "openai-completions", provider: "openrouter", model: "m", usage: usage0, stopReason: "stop", timestamp: i }];
+      const got = [];
+      for (const window of [8192, 1048576]) {
+        const uses = [];
+        await runFor(piOpenAI({ base: s.base, key: () => "k", model: "m", openrouter: true, sees: true, context: window, chat: `pics${window}` }), [...pic(1, 30000), ...pic(2, 100)], 5000, (u) => uses.push(u.pictures ?? 0));
+        got.push([uses.join("+"), chats.at(-1).messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((c) => c.type === "image_url").length].join(" of "));
+      }
+      ok(got.join() === "1 of 1,2 of 2", "a step's pictures are counted as they were sent: not one that was left out", got);
+    }
     // (its own transcript, longer than its context; and what is kept of a talk taken over is what was sent)
     const say1 = (i) => [{ role: "user", content: [{ type: "text", text: `q${i} ${"x".repeat(5000)}` }], timestamp: i }, { role: "assistant", content: [{ type: "text", text: `a${i}` }], api: "openai-completions", provider: "openrouter", model: row.id, usage: usage0, stopReason: "stop", timestamp: i }];
     delete t.openModel.preamble; forgetLearned(); t.openModel.caps = { ...caps, window: 8192 }; t.omSession = { model: `openrouter||${row.id}`, clears: 0, turns: [], messages: [1, 2, 3, 4, 5, 6, 7, 8].flatMap(say1) }; answer = small(8192);

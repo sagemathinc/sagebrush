@@ -230,6 +230,9 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch((o.label ?? o.name ?? o.model).split(" · ")[0], isOR, o.privacy, (m) => (last = m),
     (body) => {
+      // (the pictures of the request that was answered: one in the history can be sent again on each step, a tool can add one,
+      //  and fit.ts leaves some out)
+      if (isOR) spec.pictures = body?.match(/"type":"image_url"/g)?.length ?? 0;
       const thought = thoughtTap((t) => spec.onThought?.(t)), web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
       return (ev) => { if (isOR && ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); thought(ev); };
     }, () => !o.key(), (on) => spec.onHold?.(on),
@@ -242,8 +245,6 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
       // (the request as our backend sends it: how much it thinks, OpenRouter's usage with its cost and
       //  its provider routing by the chat's data policy)
       onPayload: (p: any) => {
-        // (a picture in the history can be sent again on each step, and a tool can add one)
-        if (isOR) spec.pictures = p.messages.reduce((n: number, msg: any) => n + (Array.isArray(msg.content) ? msg.content.filter((c: any) => c.type === "image_url").length : 0), 0);
         return { ...p, ...(reasoning ? { reasoning } : {}), ...(isOR ? { usage: { include: true }, ...(o.chat ? { session_id: o.chat } : {}) } : {}), ...(o.privacy ? { provider: providerOf(o.privacy()) } : {}),
           ...(webNow() ? { tools: [...(Array.isArray(p.tools) ? p.tools : []), WEB_TOOL], max_tool_calls: WEB_TURN_MAX - turnSearches } : {}) };
       },
