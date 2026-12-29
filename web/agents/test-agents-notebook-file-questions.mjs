@@ -11,6 +11,9 @@ const OLD = ["old one", "old two", "old three", "old four"], WRITE = "open('out.
 const LINE = "Not allowed: out.csv stays as it is, and nothing after this cell is run";
 const shown = () => ev(`[...document.querySelectorAll('${PANE} .nb-root .cell .out')].map((o) => o.textContent.trim())`);
 const file = async (path) => (await ev(`${FILES}.read(${J(path)}).then((x) => JSON.parse(new TextDecoder().decode(x.bytes)).cells.map((c) => c.outputs))`)).map((c) => c.map((o) => [o.text ?? o.ename ?? ""].flat().join("")).join("").trim());
+const put = (path, text, who = "createByPerson") => ev(`${FILES}.${who}(${J(path)}, new TextEncoder().encode(${J(text)})).then(() => true)`);
+const book = (tag, src) => J({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } },
+  cells: src.map((s, i) => ({ cell_type: "code", id: tag.toLowerCase() + i, source: [s], metadata: {}, execution_count: i + 1, outputs: [{ output_type: "stream", name: "stdout", text: OLD[i] }] })) });
 const visit = async () => {
   const before = loads;
   await send("Page.navigate", { url: site + "/agents/?ui=next&chat&speed=20&setup=0" });
@@ -35,9 +38,7 @@ async function check(tag, { reactive, how, caught = false, third = "" }) {
   await visit();
   const name = tag.toLowerCase() + ".ipynb", path = "/" + name, code = how ? WRITE : "open('absent.csv')";
   const src = ["print('one')", `print('began')\n${caught ? `try: ${code}\nexcept PermissionError: print('caught')` : code}`, third, "print('four')  # " + name];
-  const doc = { nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } },
-    cells: src.map((s, i) => ({ cell_type: "code", id: tag.toLowerCase() + i, source: [s], metadata: {}, execution_count: i + 1, outputs: [{ output_type: "stream", name: "stdout", text: OLD[i] }] })) };
-  await ev(`${FILES}.createByPerson(${J(path)}, new TextEncoder().encode(${J(J(doc))})).then(() => true)`);
+  await put(path, book(tag, src));
   await open(name);
   ok(J(await shown()) === J(OLD), `${tag}: opened, its four outputs shown`, await shown());
   await ev(`(window.__over = false, void window.__sbTestPaneRunAll().then(() => { window.__over = true; }), true)`);
@@ -74,6 +75,22 @@ async function check(tag, { reactive, how, caught = false, third = "" }) {
   await until(`${cellJs(3)}.querySelector(".out").textContent.trim() === "four"`, 20000).catch(() => {});
   ok((await shown())[3] === "four", `${tag}: the last cell run by itself then runs`, await shown());
 }
+// (one from elsewhere that looks for a file here: asked about once that cell is over, while the ones after it go on)
+async function reads(tag, { reactive, how }) {
+  await ev(`(localStorage.setItem("sagebrush-reactive", ${J(reactive ? "1" : "0")}), true)`);
+  await visit();
+  const name = tag.toLowerCase() + ".ipynb", path = "/" + name;
+  await put("/seen.csv", "seen").catch(() => {});
+  await put(path, book(tag, ["print('one')", "import os\nprint(os.path.exists('seen.csv'))", "import time\nfor _ in range(40): time.sleep(0.1)\nprint('three')", "print('four')  # " + name]), "create");
+  await open(name);
+  await ev(`(window.__over = false, void window.__sbTestPaneRunAll().then(() => { window.__over = true; }), true)`);
+  await until(`${DLG}?.textContent.includes("seen.csv")`, 30000);
+  if (how === "Escape") { await sleep(300); await key("Escape"); } else await press(how);
+  await until("window.__over", 30000);
+  await sleep(1500);
+  const now = await shown(), kept = await file(path), why = await ev(`${cellJs(3)}.querySelector(".time").title`), said = await ev(`document.body.innerText.split("Not allowed: no more cells are run").length - 1`);
+  ok([now, kept].every((x) => J(x) === J(["one", "False", "three", "old four"])) && why === "not run: this notebook wasn't allowed to read seen.csv in This browser" && said === 1, `${tag}: a file it may not read, ${how}: the cell under way ends, the one after it isn't run and keeps its output`, [now, kept, why, said]);
+}
 await suite(async () => {
   await visit();
   for (const reactive of [true, false]) {
@@ -88,5 +105,6 @@ await suite(async () => {
       ["CAUGHT3", { how: "Escape", caught: true, third: "print('three')" }],
       ["STOP", { how: "Stop" }],
     ]) if (want(m + "-" + tag)) await check(m + "-" + tag, { reactive, ...o });
+    for (const [tag, how] of [["READ", "Don't allow"], ["READESC", "Escape"]]) if (want(m + "-" + tag)) await reads(m + "-" + tag, { reactive, how });
   }
 });
