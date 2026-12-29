@@ -23,7 +23,7 @@ ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) { waiting.get(m.
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 500)); return r.result?.value; };
 const shot = async () => (await send("Page.captureScreenshot", { format: "png" })).data;
-const mount = (s) => ev(`(() => { document.body.innerHTML = '<div id="c" style="width:640px"></div>'; document.body.style.margin = 0; const shown = SagebrushViewer3d.mount(document.getElementById("c"), ${JSON.stringify(s)}); window.c = document.querySelector("canvas"); window.g = c?.getContext("webgl2"); return [shown, g?.getError(), document.body.innerText]; })()`);
+const mount = (s) => ev(`(() => { document.body.innerHTML = '<div id="c" style="width:640px"></div>'; document.body.style.margin = 0; const shown = SagebrushViewer3d.mount(document.getElementById("c"), ${JSON.stringify(s)}); window.c = document.querySelector("canvas"); window.g = c?.getContext("webgl2"); return [shown, g?.getError(), document.body.innerText, document.querySelector(".sb3d-light")?.style.display === ""]; })()`);
 // (the pixels of the canvas, each as its opacity, or its red, green and blue)
 const PIXELS = `(() => { const w = c.width, h = c.height, p = new Uint8Array(4 * w * h); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, p); return [w, h, p]; })()`;
 const scene = (objects, more = {}) => ({ version: 1, lo: [-1.2, -1.2, -1.2], hi: [1.2, 1.2, 1.2], scale: [0.8, 0.8, 0.8], frame: false, azimuth: -60, elevation: 25, objects, ...more });
@@ -63,10 +63,11 @@ try {
 
   const lights = scene([ball(0.5, { material: "film" }), { type: "lines", pos: [-1, -1, 0, 1, -1, 0, 1, -1, 0, 1, 1, 0], color: "#58f0c8", width: 1.5, glow: 1 }, { type: "points", pos: [-1, 1, 0, 0, 0, 0], color: "#ffd9a0", size: 12, glow: 1 }], { background: "#070813", ink: "#f6f4ff" });
   const layer = `document.querySelector(".sb3d-light")`, resting = `${layer}?.style.display === ""`;
-  await mount(lights);
+  // (alive: false is the picture as it is while the view moves, however long the machine takes for it)
   await ev(`(document.head.append(Object.assign(document.createElement("style"), { textContent: ".sb3d-buttons { display: none !important }" })), 1)`); // (they fade in and out)
+  await mount({ ...lights, alive: false });
   const moving = await shot();
-  ok(!(await ev(resting)), "while a view moves its light is in the picture");
+  ok(!(await mount(lights))[3], "while a view moves its light is in the picture");
   for (let i = 0; i < 100 && !(await ev(resting)); i++) await sleep(50);
   ok(await ev(resting), "at rest there is the layer that breathes");
   const at = async (t) => { await ev(`(() => { const a = ${layer}.getAnimations()[0]; a.pause(); a.currentTime = ${t}; })()`); return shot(); };
@@ -80,7 +81,7 @@ try {
   ok(away === 0 && (await answer()) === 1, "the point under the pointer answers with more light, and no other place does");
 
   await mount({ ...lights, alive: false }); await sleep(700);
-  ok(!(await ev(`!!${layer}`)) && (await shot()) !== null, "alive: false: the light stands still");
+  ok(!(await ev(`!!${layer}`)) && (await shot()) === moving, "alive: false: the light stands still");
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await mount(lights); await sleep(700);
   ok(!(await ev(resting)) && (await shot()) === moving, "with reduced motion too, and the picture is the same");
