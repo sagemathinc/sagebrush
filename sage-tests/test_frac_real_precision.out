@@ -604,3 +604,60 @@ zeros RDF : False | True | False | False | True | False | R53 | R53 | R53 | R53 
 zeros CDF : False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | .
 zeros R100 : False | True | False | False | True | False | R53 | R53 | R53 | R53 | R53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | R53 | R53 | R53 | R53 | R53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | R100 | R100 | R100 | R100 | R100 | False | True | False | False | True | False | C100 | C100 | C100 | C100 | C100 | .
 zeros C100 : False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C53 | C53 | C53 | C53 | C53 | False | True | False | False | True | False | C100 | C100 | C100 | C100 | C100 | False | True | False | False | True | False | C100 | C100 | C100 | C100 | C100 | .
+z.x RR x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 TypeError | C100 TypeError | QQ TypeError | .
+z.x CC x,z.y : RR TypeError | CC True C53 | RDF TypeError | CDF True C53 | R100 TypeError | C100 TypeError | QQ TypeError | .
+z.x RDF x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 TypeError | C100 TypeError | QQ TypeError | .
+z.x CDF x,z.y : RR TypeError | CC True C53 | RDF TypeError | CDF True C53 | R100 TypeError | C100 TypeError | QQ TypeError | .
+z.x R100 x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | QQ TypeError | .
+z.x C100 x,z.y : RR TypeError | CC True C53 | RDF TypeError | CDF True C53 | R100 TypeError | C100 True C100 | QQ TypeError | .
+z.x QQ x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | .
+x,z.y RR z.x : RR True R53 | CC TypeError | RDF True R53 | CDF TypeError | R100 True R53 | C100 TypeError | QQ True R53 | .
+x,z.y CC z.x : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+x,z.y RDF z.x : RR True R53 | CC TypeError | RDF True R53 | CDF TypeError | R100 True R53 | C100 TypeError | QQ True R53 | .
+x,z.y CDF z.x : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+x,z.y R100 z.x : RR TypeError | CC TypeError | RDF TypeError | CDF TypeError | R100 True R100 | C100 TypeError | QQ True R100 | .
+x,z.y C100 z.x : RR TypeError | CC TypeError | RDF TypeError | CDF TypeError | R100 True C100 | C100 True C100 | QQ True C100 | .
+x,z.y QQ z.x : RR TypeError | CC TypeError | RDF TypeError | CDF TypeError | R100 TypeError | C100 TypeError | .
+z.x RR F(x,z).y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 TypeError | C100 TypeError | QQ TypeError | .
+z.x CC F(x,z).y : RR TypeError | CC True C53 | RDF TypeError | CDF True C53 | R100 TypeError | C100 TypeError | QQ TypeError | .
+z.x RDF F(x,z).y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 TypeError | C100 TypeError | QQ TypeError | .
+z.x CDF F(x,z).y : RR TypeError | CC True C53 | RDF TypeError | CDF True C53 | R100 TypeError | C100 TypeError | QQ TypeError | .
+z.x R100 F(x,z).y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | QQ TypeError | .
+z.x C100 F(x,z).y : RR TypeError | CC True C53 | RDF TypeError | CDF True C53 | R100 TypeError | C100 True C100 | QQ TypeError | .
+z.x QQ F(x,z).y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | .
+F(x,z).y RR z.x : RR True R53 | CC TypeError | RDF True R53 | CDF TypeError | R100 True R53 | C100 TypeError | QQ True R53 | .
+F(x,z).y CC z.x : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+F(x,z).y RDF z.x : RR True R53 | CC TypeError | RDF True R53 | CDF TypeError | R100 True R53 | C100 TypeError | QQ True R53 | .
+F(x,z).y CDF z.x : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+F(x,z).y R100 z.x : RR TypeError | CC TypeError | RDF TypeError | CDF TypeError | R100 True R100 | C100 TypeError | QQ True R100 | .
+F(x,z).y C100 z.x : RR TypeError | CC TypeError | RDF TypeError | CDF TypeError | R100 True C100 | C100 True C100 | QQ True C100 | .
+F(x,z).y QQ z.x : RR TypeError | CC TypeError | RDF TypeError | CDF TypeError | R100 TypeError | C100 TypeError | .
+x,z.y RR z,x.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R53 | C100 TypeError | QQ True R53 | .
+x,z.y CC z,x.y : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+x,z.y RDF z,x.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R53 | C100 TypeError | QQ True R53 | .
+x,z.y CDF z,x.y : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+x,z.y R100 z,x.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | QQ True R100 | .
+x,z.y C100 z,x.y : RR TypeError | CC True C53 | RDF TypeError | CDF True C53 | R100 True C100 | C100 True C100 | QQ True C100 | .
+x,z.y QQ z,x.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | .
+z,x.y RR x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R53 | C100 TypeError | QQ True R53 | .
+z,x.y CC x,z.y : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+z,x.y RDF x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R53 | C100 TypeError | QQ True R53 | .
+z,x.y CDF x,z.y : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+z,x.y R100 x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | QQ True R100 | .
+z,x.y C100 x,z.y : RR TypeError | CC True C53 | RDF TypeError | CDF True C53 | R100 True C100 | C100 True C100 | QQ True C100 | .
+z,x.y QQ x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | .
+x RR x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R53 | C100 True C53 | QQ True R53 | .
+x CC x,z.y : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+x RDF x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R53 | C100 True C53 | QQ True R53 | .
+x CDF x,z.y : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+x R100 x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | QQ True R100 | .
+x C100 x,z.y : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C100 | C100 True C100 | QQ True C100 | .
+x QQ x,z.y : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | .
+x,z.y RR x : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R53 | C100 True C53 | QQ True R53 | .
+x,z.y CC x : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+x,z.y RDF x : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R53 | C100 True C53 | QQ True R53 | .
+x,z.y CDF x : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C53 | C100 True C53 | QQ True C53 | .
+x,z.y R100 x : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | QQ True R100 | .
+x,z.y C100 x : RR True C53 | CC True C53 | RDF True C53 | CDF True C53 | R100 True C100 | C100 True C100 | QQ True C100 | .
+x,z.y QQ x : RR True R53 | CC True C53 | RDF True R53 | CDF True C53 | R100 True R100 | C100 True C100 | .
+R53 | R53 | R53 | C53 | C53 | C53 | R100 | R100 | R100 | .

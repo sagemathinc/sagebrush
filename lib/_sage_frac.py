@@ -484,7 +484,7 @@ def _pair(a, b, op, reverse=False):
     real or complex field where one of the two is.
     """
     t = _common_pair(a, b, op, reverse)
-    return t if op == "==" or type(a) is not FractionFieldElement or t[1] is b else _over_reals(t, a, b)
+    return t if op == "==" or type(a) is not FractionFieldElement or t[0] is a and t[1] is b else _over_reals(t, a, b)
 
 
 def _over_reals(t, a, b):
@@ -573,43 +573,41 @@ def _common_pair(a, b, op, reverse=False):
         if t[0] is not a and _tower(t[0]) and _sys.modules["_sage_mpoly"]._twice(t[0]) or t[1] is None and (reverse or op == "==" or type(b) is FractionFieldElement):
             return _met(a, b, op, reverse) or t[1] is None and _converted(a, b) or t
         if t[1] is b and op != "==" and type(b) is FractionFieldElement:
-            u = _zero_meet(a, b, op, reverse)
-            if u:
-                return u
-            if _tower(a) and _tower(b):
-                try:
-                    a._den._pair(b._den, op)
-                except TypeError:
-                    return _rounded_names(a, b, op, reverse) or t
-                except NotImplementedError:
-                    pass
+            return _nested_meet(a, b, op, reverse) or t
         return t
     return _paired(a, b, op, reverse)
 
 
-def _zero_meet(a, b, op, reverse=False):
-    """The fractions a and b of two rings, one of them nested, one of the two 0 and one with real or complex coefficients,
-    in the field where their denominators meet; None for others, which meet when they are multiplied.
+def _nested_meet(a, b, op, reverse=False):
+    """The fractions a and b of two rings, one of them nested, in the field where their denominators meet; None for others,
+    and where nothing is to be done: two fractions that aren't 0 meet when they are multiplied.
+
+    The rings decide, not the values: with real or complex coefficients a fraction goes by the names of the variables to
+    the field of the other one, if that has them all and its numbers have a place there.  With a 0 the numbers may also
+    meet in a third field.
 
     EXAMPLES::
 
         sage: x = RR['z']['x'].gen(); y = CC['x,z']['y'].gen(); f = 1/x + 0/y; f, f.parent()
         (1.00000000000000/x, Fraction Field of Univariate Polynomial Ring in y over Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision)
+        sage: f == 1/x, f - 1/x, 1/x + 1/y, (1/x)/(1/y)
+        (True, 0, (y + x)/(x*y), y/x)
         sage: (1/RealField(100)['x,y']['z'].gen()*(0/CC['x']['y'].gen())).parent().base_ring().base_ring()
         Complex Field with 53 bits of precision
         sage: (0/Frac(RR['x'])['y'].gen() + 1/QQ['x'].gen()).parent()
         Fraction Field of Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
     """
-    if a and b:
-        return None
-    kind, nested = _sys.modules["_sage_mpoly"]._ring_kind, [v for v in (a, b) if type(v._num).__name__ == "_TowerPolynomial"]
-    if not nested or not any(kind(_numbers_of(v)) in ("real", "complex") for v in (a, b)):
+    kind = _sys.modules["_sage_mpoly"]._ring_kind
+    rounded = lambda v: kind(_numbers_of(v)) in ("real", "complex")
+    nested = [v for v in (a, b) if type(v._num).__name__ == "_TowerPolynomial"]
+    zero, inexact = not (a and b), rounded(a) or rounded(b)
+    if not nested or not (inexact if zero else _tower(a) and _tower(b)):
         return None
     f = nested[0]
     g = b if f is a else a
     try:
         n, m = f._den._pair(g._den, op)
-        if type(n) is not type(m):
+        if not zero or type(n) is not type(m):
             return None
         one = n.parent().one()
         t = FractionFieldElement(f._num * one, n, False), FractionFieldElement(g._num * one, m, False)
@@ -617,13 +615,15 @@ def _zero_meet(a, b, op, reverse=False):
         return None
     except TypeError:
         t = _rounded_names(a, b, op, reverse)
-        if t:
+        if t or not inexact:
             return t
         # (in the field of the one whose ring has all the variables)
         f = max(nested, key=lambda v: len(v._num.parent()._inner.variable_names()))
         t = _converted(f, b if f is a else a)
-        if t is None:
-            raise  # (as for the others: the rings decide, not the values)
+        if t is None and zero:
+            raise
+        if t is None or not zero and (t[0] is not f or not rounded(f)):
+            return None  # (the multiplication says that they don't meet)
     return t if f is a else t[::-1]
 
 

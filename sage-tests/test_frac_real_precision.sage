@@ -89,3 +89,24 @@ for k, A in K:
         for g in (lambda: 0/y == 0/t), (lambda: 0/t != 0/y), (lambda: 0/w == 0/v), (lambda: 0/v == 0/w), (lambda: 0/y == 0/v), (lambda: 0/y == t - t): show(g)
         for g in (lambda: 0/x + 1/y), (lambda: 1/y - 0/x), (lambda: 1/x*(0/y)), (lambda: (0/y)/(1/x)), (lambda: 0/y - 1/x): show(lambda: field(g()))
     print('.')
+# a value written in the field of two rings is equal to the one in its own ring: ==, !=, in, lists and differences; and the rings meet for all values
+def equal(f, h): return [h == f, f == h, not h != f, not f != h, f in [h], [f] == [h], h - f == 0, f - h == 0, h != f + 1, f != 2*h]
+K = K[:5] + [('C100', C100), ('QQ', QQ)]
+rings = {'z.x': lambda A: A['z']['x'].gen(), 'x,z.y': lambda A: A['x,z']['y'].gen(), 'z,x.y': lambda A: A['z,x']['y'].gen(), 'F(x,z).y': lambda A: Frac(A['x,z'])['y'].gen(), 'x': lambda A: A['x'].gen()}
+for one, two in ('z.x', 'x,z.y'), ('z.x', 'F(x,z).y'), ('x,z.y', 'z,x.y'), ('x', 'x,z.y'):
+    for a, b in (one, two), (two, one):
+        for k, A in K:
+            x = rings[a](A); f, e = 1/x, A(1)/3*x/(x + 2); print(a, k, b, end=' : ')
+            for l, B in K:
+                if k == l == 'QQ': continue
+                y = rings[b](B)
+                try: s = f + 1/y
+                except TypeError: print(l, 'TypeError', end=' | '); continue
+                r = equal(f, f + 0/y) + equal(e, (1/y - 1/y) + e)
+                print(l, all(r + [f*(y/y) == f, e - 0/y == e, s - 1/y == f, (f*(1/y))/(1/y) == f, s != f, field(f + 0/y) == field(s)]), field(s), end=' | ')
+            print('.')
+# (a rounded number beside a 0 over QQ stays rounded; Sage has no common ring for these two)
+for A in RR, CC, R100:
+    x, y = A['z']['x'].gen(), QQ['x,z']['y'].gen()
+    for g in (lambda: 1/x + 0/y), (lambda: 0/y - 1/x), (lambda: 1/x - 0/y): show(lambda: field(g()))
+print('.')

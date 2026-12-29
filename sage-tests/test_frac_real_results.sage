@@ -86,3 +86,22 @@ X = QQ['t']['x'].gen()
 for f in 1/y*(0.5/X), 1/y + 0.5/X, (0.5/X)/(1/y), 1/y - 0.5/X, 1/X*((y^2 + 0.3)/y): print(numbers(f.parent()), sage_eval(str(f), locals=dict(x=2, y=4)))
 for r in 1.5*y/y, y/y, 0*y/y: show(lambda: Frac(RR['t'])(r)); show(lambda: Frac(RDF['x,w'])(r)); show(lambda: Frac(CC['x','z'])(r))
 z = RealField(100)['x','y']['z'].gen(); f = 1/QQ['x','w']['y'].gen(); print(f*z, z/f, numbers((z + f).parent()))
+# `in` and conversion for fractions over a field of fractions, whose coefficients are fractions themselves: such a fraction is a number or it isn't
+def value(S, f):
+    try: return S(f)
+    except (TypeError, ValueError, ArithmeticError): return '-'
+i5 = QuadraticField(5, 'a')
+for K in QQ, RR, CC, RDF, RealField(100):
+    for deep, y in (2, Frac(K['x'])['y'].gen()), (2, Frac(K['x,z'])['y'].gen()), (3, Frac(Frac(K['x'])['w'])['y'].gen()):
+        x = y.parent()(K['x'].gen()); print(y.parent())
+        rings = (RR['x'], K['x'], Frac(K['x']), Frac(RR['x']), QQ['x']['y'], Frac(RR['x'])['y']) if deep == 2 else ()
+        for c in RR(1/3), CC(0, 1), RealField(100)(5/2):
+            for f in (x + y)/(c*x + y), (x + 2*y)/(x + y)*c, (c*x + c*y)/(x + y), (y + c*x)/(y + 1/x):
+                print(''.join('01'[f in S] for S in (RR, CC, RealField(100), RDF, CDF, QQ, ZZ, AA, QQbar, SR, GF(5), i5, *rings)), *[value(S, f) for S in (RR, CC, RDF, QQ, ZZ, float)], end=' | ')
+            print('.')
+# none of these is a number: numerator and denominator of one degree and not proportional, also where they are but for the denominators of the coefficients
+for K in QQ, RR, CC, RDF, RealField(100):
+    c = RR(1/2); y = Frac(K['x'])['y'].gen(); x = y.parent()(K['x'].gen())
+    for f in *((v + 1)/(v + 4*c) for v in (K['x'].gen(), K['x,z'].gen(0), K['x']['y'].gen(), y)), (y + 1/x)/(c*y + c), (c*y + c/x)/(y + 1), (y/x + c)/(y + c):
+        print(''.join('01'[f in S] for S in (RR, CC, RealField(100), RDF, CDF, QQ, ZZ, K['x'], K['x']['y'])), *[value(S, f) for S in (RR, CC, QQ, float)], end=' | ')
+    print('.')

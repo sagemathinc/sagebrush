@@ -208,6 +208,176 @@ def value_member(R, x):
         return False
 
 
+def rounded_layer(n, d):
+    """_parents._layer of the fraction n/d in one variable, n and d of one degree or n = 0, over a ring of rounded numbers,
+    where no common factor is cancelled.
+
+    EXAMPLES::
+
+        sage: x = RR['x'].gen(); y = RR['x']['y'].gen(); [f in RR for f in (2*x/x, 2*y/y, 0/y, y/(y + 1), x*y/y)]
+        [True, True, True, False, False]
+        sage: y = Frac(QQ['x'])['y'].gen(); x = y.parent()('x'); f = (x + y)/(RR(1/3)*x + y); f in RR, f in ZZ, f in QQ['x']
+        (False, False, False)
+        sage: g = 0.1*(x + 3*y)/(x + 3*y); g in RR, (g + 1/x) in RR, ((y + 0.1/x)/(y + 0.2/x)) in CC
+        (True, False, False)
+    """
+    if not n:
+        K = n.parent().base_ring()
+        while hasattr(K(1), "constant_coefficient"):
+            K = K.base_ring()
+        return "constant", K(0)  # (the zero of its numbers: that of CC is not in QQ)
+    try:
+        if hasattr(n.leading_coefficient(), "constant_coefficient") or _is_a(n.leading_coefficient(), _FRACTIONS):
+            c = _quotient_of_coefficients(n, d)
+            return ("other", None) if c is None else ("constant", c)
+        if not _proportional(n, d):
+            return "other", None
+    except ValueError:
+        return "other", None  # (over a field of fractions a common factor is cancelled, up to rounding)
+    c = n.leading_coefficient() / d.leading_coefficient()
+    return ("constant", c) if c and c - c == 0 else ("other", None)
+
+
+def _proportional(n, d):
+    """Whether the polynomials n and d over real or complex numbers, neither of them 0, are proportional: the products
+    of each one's coefficients with the leading coefficient of the other, of the numbers as they are stored, rounded
+    to the precision of the ring. Nothing over- or underflows there.
+
+    EXAMPLES::
+
+        sage: from _sage_member import _proportional  # sagebrush only
+        sage: x = RR['x'].gen(); c = 1e-200; _proportional(7*x + 7, 10*x + 10), _proportional(c*x + c, c*x + 2*c)  # sagebrush only
+        (True, False)
+    """
+    (K, f), (_, g) = _numbers_in(n), _numbers_in(d)
+    if f.keys() != g.keys():
+        return False
+    e = max(f)
+    a, b = [f.pop(e)], [g.pop(e)]  # (the leading ones first)
+    a, b = a + list(f.values()), b + [g[k] for k in f]
+    p = int(K.precision()) if hasattr(K, "precision") else 53
+
+    def stored(c):
+        """(m, e): the real number c is m*2^e."""
+        if hasattr(c, "_m"):
+            if c._special:
+                raise ValueError
+            return int(c._m), int(c._e)
+        m, d = float(c).as_integer_ratio()
+        return m, 1 - d.bit_length()
+
+    def plus(x, y):
+        (m, e), (k, f) = x, y
+        if not m or not k:
+            return x if m else y
+        if abs(m).bit_length() + e < abs(k).bit_length() + f:
+            m, e, k, f = k, f, m, e
+        if abs(m).bit_length() + e - abs(k).bit_length() - f > 5 * p:
+            k, f = (1 if k > 0 else -1), e - 3 * p  # (it decides a half at most)
+        g = min(e, f)
+        return (m << e - g) + (k << f - g), g
+
+    def rounded(x):
+        m, e = abs(x[0]), x[1]
+        if not m:
+            return 0, 0
+        b = m.bit_length() - p
+        if b > 0:
+            r = m & (1 << b) - 1
+            m, e = m >> b, e + b
+            m += r > 1 << b - 1 or r == 1 << b - 1 and m & 1
+        b = (m & -m).bit_length() - 1
+        return (m >> b if x[0] > 0 else -(m >> b)), e + b
+
+    def times(x, y):
+        product = lambda u, v: (u[0] * v[0], u[1] + v[1])
+        m, e = product(x[1], y[1])
+        return rounded(plus(product(x[0], y[0]), (-m, e))), rounded(plus(product(x[0], y[1]), product(x[1], y[0])))
+    try:
+        a, b = [[(stored(c.real()), stored(c.imag())) for c in f] for f in (a, b)]
+    except (ValueError, OverflowError):
+        return False  # (infinite or undefined)
+    return all(times(x, b[0]) == times(a[0], y) for x, y in zip(a, b))
+
+
+def _numbers_in(f):
+    """(K, {exponents: number}): the numbers in the polynomial f, whatever layers of polynomials it has, and their ring.
+    Coefficients in a field of fractions are read as polynomials; a ValueError where one has another denominator than 1.
+
+    EXAMPLES::
+
+        sage: from _sage_member import _numbers_in  # sagebrush only
+        sage: y = RR['x,z']['y'].gen(); x = y.parent()('x'); _numbers_in(3*x*y + 2)  # sagebrush only
+        (Real Field with 53 bits of precision, {(0, (0, 0)): 2.00000000000000, (1, (1, 0)): 3.00000000000000})
+    """
+    K = f.parent().base_ring()
+    if type(f).__name__ == "MPolynomial":
+        terms = {tuple(int(i) for i in e): c for e, c in f.dict().items()}
+    else:
+        terms = {i: c for i, c in enumerate(f.list()) if c}
+    if any(_is_a(c, _FRACTIONS) for c in terms.values()):
+        if any(c.denominator() != 1 for c in terms.values()):
+            raise ValueError("a fraction among the coefficients")
+        K, terms = K.ring(), {e: c.numerator() for e, c in terms.items()}
+    if not hasattr(K, "gens") or not hasattr(K(1), "constant_coefficient"):
+        return K, terms
+    out = {}
+    for e, c in terms.items():
+        K, inner = _numbers_in(c)
+        for i, v in inner.items():
+            out[e, i] = v
+    return K, out
+
+
+def _quotient_of_coefficients(n, d):
+    """n/d where it is in the field of fractions of the coefficients, for nested polynomials n and d of one degree with
+    real or complex coefficients: the quotient of their leading coefficients; None where n/d has the variable.  A
+    number where the two are proportional (_proportional); otherwise decided by the numbers as they are stored.
+
+    EXAMPLES::
+
+        sage: from _sage_member import _quotient_of_coefficients  # sagebrush only
+        sage: y = RR['x,z']['y'].gen(); x = y.parent()('x')
+        sage: [_quotient_of_coefficients(*f) for f in ((0.5*y, y), (x*y, y), (x*y + x, 2*y + 2), (x*y + 1, y + 1))]  # sagebrush only
+        [0.500000000000000, x, 0.500000000000000*x, None]
+    """
+    if _proportional(n, d):
+        (_, f), (_, g) = _numbers_in(n), _numbers_in(d)
+        e = max(f)
+        c = f[e] / g[e]
+        return c if c and c - c == 0 else None
+    u, v = n.leading_coefficient(), d.leading_coefficient()
+    from _sage_nthroot import _exact_numbers
+    terms = [_numbers_in(f)[1] for f in (n, d)]
+    try:
+        F, cs, _ = _exact_numbers([c for f in terms for c in f.values()])
+    except (ValueError, OverflowError, TypeError):
+        return None  # (infinite or undefined)
+    k = len(terms[0])
+    f, g = dict(zip(terms[0], cs)), dict(zip(terms[1], cs[k:]))
+    top = n.degree()
+
+    def times(p, q):
+        """p times the leading coefficient of q, by the exponents of the variable and of the coefficients."""
+        out = {}
+        for (i, e), c in p.items():
+            for (j, h), a in q.items():
+                if j == top:
+                    m = i, _sum_of(e, h)
+                    out[m] = out.get(m, 0) + c * a
+        return {m: c for m, c in out.items() if c}
+    if times(f, g) != times(g, f):
+        return None
+    if not getattr(v, "is_constant", bool)():
+        return u / v
+    return u * (1 / _numbers_in(v)[1].popitem()[1])
+
+
+def _sum_of(a, b):
+    """The sum of the exponents a and b of _numbers_in."""
+    return tuple(map(_sum_of, a, b)) if isinstance(a, tuple) else a + b
+
+
 def _names(R):
     """The names of a polynomial ring's variables, as a set."""
     return {str(n) for n in (R.variable_names() if hasattr(R, "variable_names") else (R.variable_name(),))}

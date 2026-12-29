@@ -227,11 +227,6 @@
   "owner": "multivariate polynomials",
   "reason": "no gcd over rounded numbers: the fraction stays as it is, as in Sage; refuses nothing"
  },
- "lib/_sage_frac.py :: _common_pair :: except NotImplementedError: #0": {
-  "class": "none",
-  "owner": "multivariate polynomials",
-  "reason": "the question where two rings meet has no answer here; the operation then decides itself; refuses nothing"
- },
  "lib/_sage_frac.py :: _converted :: except (TypeError, NotImplementedError): #0": {
   "class": "none",
   "owner": "multivariate polynomials",
@@ -247,7 +242,7 @@
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
  },
- "lib/_sage_frac.py :: _zero_meet :: except NotImplementedError: #0": {
+ "lib/_sage_frac.py :: _nested_meet :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",
   "reason": "the question where two rings meet is answered 'unknown' and the caller goes on; refuses nothing"
