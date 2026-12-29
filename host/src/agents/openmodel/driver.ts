@@ -25,7 +25,7 @@ import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentP
 import { replyRoom, thinkingOf } from "./facts.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
-import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, errText, isBatchId, NO_CREDITS, scrub, WordsError } from "./words.ts";
+import { BATCH_ONLY, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, errText, isBatchId, NO_CREDITS, scrub, WordsError } from "./words.ts";
 
 export type OpenModelOptions = {
   models: ModelStore;
@@ -496,7 +496,7 @@ export class OpenModelDriver {
         if (r.stop === "aborted" || t.ac.signal.aborted) return t.end("interrupted");
         if (r.stop === "error") {
           const why = r.errors.at(-1) ?? "the model didn't answer";
-          const code = why === CREDIT_BUSY ? "credit_busy" : why === CREDIT_LIMIT || why === NO_CREDITS || (m.provider === "openrouter" && /credit limit|out of credits/.test(why)) ? "credit_limit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
+          const or = m.provider === "openrouter", code = or && why.includes(CREDIT_BUSY) ? "credit_busy" : or && why.includes(NO_CREDITS) ? "no_credits" : or && why.includes(CREDIT_LIMIT) ? "credit_limit" : or && why.includes(CREDIT_SAID) ? "credit" : /promises not to store/.test(why) ? "no_provider" : /free version .* rate-limited/.test(why) ? "free_rate_limited" : /the key was refused/.test(why) ? "key_refused" : "open_model";
           return t.end("error", code, why);
         }
         if (r.answer === null) {

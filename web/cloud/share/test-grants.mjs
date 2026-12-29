@@ -239,6 +239,35 @@ const admin = await sessionFor(mf, db, ADMIN, 1000);
   ok((await post(mf, "/api/admin/grants", admin4, { request_id: reqId(), account_id: USER, storage_bytes: GiB, valid_until: until(1) })).status === 201, "R1 another admin is unaffected");
 }
 
+// ---- P: hasPlan: a grant of the account's own that gives `remote`, active now; nothing else
+{
+  const P = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd", t = nowS(), id = (n) => String(n).padStart(26, "p").replace(/[^a-z2-7]/g, "a");
+  await db.prepare("INSERT INTO accounts (account_id, created, last_login) VALUES (?1, 1, 1)").bind(P).run();
+  const give = (n, o = {}) => db.prepare("INSERT INTO grants (id, account_id, storage_bytes, remote, valid_from, valid_until, source, created_at, created_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'admin', 1, 'test')").bind(id(n), P, o.storage ?? null, o.remote === undefined ? 1 : o.remote, o.from ?? t - 100, o.until ?? t + 100).run();
+  const drop = () => db.prepare("DELETE FROM grants WHERE account_id = ?1").bind(P).run();
+  const has = (at = t) => G.hasPlan(db, P, at);
+  ok((await has()) === false && (await G.hasPlan(db, "no-such-account", t)) === false, "P1 no grant, or no account: no plan");
+  await give(2, { remote: null, storage: GiB });
+  ok((await has()) === false, "P2 a grant of storage alone is no plan");
+  await give(3);
+  ok((await has()) === true && (await has(t + 99)) === true && (await has(t + 100)) === false && (await has(t - 100)) === true && (await has(t - 101)) === false, "P3 a grant that gives remote is one, from its first second to before its last");
+  await db.prepare("INSERT INTO grant_classes (grant_id, term_ends_at, storage_bytes, created_at) VALUES (?1, ?2, 1, 1)").bind(id(3), t + 100).run();
+  ok((await has()) === false, "P4 a class held is none");
+  await db.prepare("DELETE FROM grant_classes WHERE grant_id = ?1").bind(id(3)).run();
+  for (const [col, what] of [["disabled", "shut out"], ["deleting", "closed"]]) {
+    await db.prepare(`UPDATE accounts SET ${col} = 1 WHERE account_id = ?1`).bind(P).run();
+    ok((await has()) === false, `P5 an account that is ${what} has none`);
+    await db.prepare(`UPDATE accounts SET ${col} = NULL WHERE account_id = ?1`).bind(P).run();
+  }
+  ok((await has()) === true, "P5 (and it has one again after)");
+  await db.prepare("UPDATE grants SET revoked_at = ?2, revoked_by = 'test' WHERE id = ?1").bind(id(3), t).run();
+  ok((await has()) === false, "P6 revoked: none");
+  const threw = async (d) => { try { await G.hasPlan(d, P, t); return false; } catch { return true; } };
+  const giving = (first) => ({ prepare: () => ({ bind: () => ({ first }) }) });
+  ok((await threw(giving(async () => { throw new Error("D1"); }))) && (await threw(giving(async () => null))) && (await threw(giving(async () => ({ yes: null })))), "P7 a read that fails throws: neither yes nor no");
+  await drop();
+}
+
 // ---- E: a failed read is 503; entitlements fail closed
 {
   const m4 = worker(base);

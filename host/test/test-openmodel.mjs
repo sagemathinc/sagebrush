@@ -846,6 +846,20 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   ok(await until(() => finished(b.L).length === 1), "(a key at its limit)");
   const ce = events(b.L).find((e) => e.type === "turn_error");
   ok(ce?.code === "credit_limit" && /credit limit is used up/.test(ce.message) && seen.length - n0 === 1, "a key's credit limit: said in words, code credit_limit, never retried", ce);
+  // (which it is, only if OpenRouter says so; and another provider's 402 is none of OpenRouter's credit)
+  const own = H.models.add({ provider: "endpoint", base: H.models.get(m.id).base, model: "own-7b" }).id, afford = "This request requires more credits, or fewer max_tokens. You requested up to 32000 tokens, but can only afford 12.";
+  let i402 = 0;
+  for (const [message, code, on, limit_source, raw, behind] of [[`${afford} To increase, visit https://openrouter.ai/settings/keys and create a key with a higher total limit`, "credit_limit"], [`${afford} To increase, visit https://openrouter.ai/settings/credits and add more credits`, "no_credits"], ["Something", "no_credits", "", "openrouter_credits"],
+    [afford, "credit"], ["Your account or API key has insufficient credits", "credit"], ["Insufficient credits on your plan", "open_model", own], ["This key's credit limit is used up: see https://openrouter.ai/settings/keys", "open_model", own], ["Provider returned error", "open_model", "", "", "Insufficient Balance"], ["Insufficient balance", "open_model", "", "", "", "Acme"]]) {
+    script = () => ({ status: 402, error: { error: { code: 402, message, metadata: { ...(limit_source ? { limit_source } : {}), ...(raw ? { raw, provider_name: "P" } : behind ? { provider_name: behind } : {}) } } } });
+    const x = newChat(`credit${++i402}`, on || undefined); H.chats.send(x.id, { id: `kk${i402}`, text: "hi" }); await until(() => finished(x.L).length === 1, 30_000);
+    const e = events(x.L).find((v) => v.type === "turn_error");
+    ok(e?.code === code && (!/^(credit|open_model)$/.test(code) || e.message.includes(raw || message)), `HTTP 402 "${message.slice(-60)}"${on ? " from an endpoint of the person's own" : ""}: ${code}`, e);
+  }
+  { // (which models have the same key, said without a word of any key)
+    const twin = `${KEY.slice(0, -12)}ABCDEFGH${KEY.slice(-4)}`, a1 = H.models.add({ provider: "openrouter", model: "twin/one", key: twin }), a2 = H.models.add({ provider: "openrouter", model: "twin/two", key: twin }), v = (id) => H.models.list().find((x) => x.id === id);
+    ok(v(m.id).key === a1.key && v(m.id).keyAs !== v(a1.id).keyAs && v(a2.id).keyAs === a1.id && v(own).keyAs === undefined && !JSON.stringify(H.models.list()).includes(twin.slice(-8)), "two keys with the same last four characters are told apart, and one key's models known as that", H.models.list().map((x) => [x.model, x.key, x.keyAs]));
+    for (const id of [a1.id, a2.id, own]) H.models.remove(id); }
   script = () => ({ status: 404, error: { error: { message: "No endpoints found matching your data policy (Paid model training)." } } });
   const c = newChat("policy");
   H.chats.send(c.id, { id: "p1", text: "hi" });

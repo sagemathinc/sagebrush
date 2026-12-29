@@ -1,0 +1,82 @@
+{ 1, 2 }
+{ 1, 2 }
+Integer Ring
+30
+10
+{ 1, 3 }
+true 30
+Rational Field
+{ 1/2, 1, 3 }
+
+>> A["a"] := 3;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+30
+
+>> A[4];
+    ^
+Runtime error in '[]': Value for given index is not set
+
+
+>> A[<1,2>] := 3;
+    ^
+Runtime error in :=: No over-structure for index and index universe
+Integer Ring
+[ 1 .. 3 ]
+Integer Ring
+2
+1
+{ 1, 2 }
+Finite field of size 7
+5
+1
+Rational Field
+2
+String structure
+5
+1
+2
+Cartesian Product<Integer Ring, Integer Ring>
+Finite field of size 7
+true 10
+10
+{ 3 }
+Finite field of size 7
+true 10
+Rational Field
+{ 1/2, 3 }
+Finite field of size 7
+true 10
+5
+{ 1, 2 }
+{ 2 }
+Integer Ring
+Integer Ring
+{ 1 }
+30
+1
+{ 1, 3, 6 }
+10
+Integer Ring
+false
+true
+false
+false
+
+>> IsDefined([1,2], 0);
+            ^
+Runtime error in 'IsDefined': Argument 2 (0) should be >= 1
+
+
+>> IsDefined([1,2], "a");
+            ^
+Runtime error in 'IsDefined': Bad argument types
+Argument types given: SeqEnum[RngIntElt], MonStgElt
+
+
+>> IsDefined({1,2}, 1);
+            ^
+Runtime error in 'IsDefined': Bad argument types
+Argument types given: SetEnum[RngIntElt], RngIntElt
+
+true
