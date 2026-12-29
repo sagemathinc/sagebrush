@@ -93,6 +93,22 @@ try {
   await P.until(`/^Checked 1 file/.test(${text("#sharestatus")})`, 15000).catch(() => {});
   const quiet = await P.ev(`${DLG}.innerText`), told = await P.ev(`(${DLG}.querySelector("#shareopts").open = true, ${DLG}.innerText)`);
   ok("SA-ran-says", !/Checked 1 file/.test(quiet) && /Checked 1 file this notebook uses/.test(told), "looked through: which files it uses is said with Options, not before", [quiet, told]);
+  // (opened again at once, its files listed late: what was chosen the time before isn't chosen)
+  const again = await P.ev(`(async () => {
+    const w = window.__pageFiles.w, list = w.list, d = ${DLG}, seen = () => ({ off: d.querySelector("#shareupload").disabled, files: d.querySelector("#sharefilesum").textContent, count: d.querySelector("#sharecount").textContent });
+    let go; const held = new Promise((ok) => (go = ok));
+    w.list = async function (...a) { await held; return list.apply(this, a); };
+    const before = seen();
+    d.querySelector('[aria-label="Close"]').click();
+    [...document.querySelectorAll('[data-f="share"]')].at(-1).click();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const early = { open: d.open, same: d === ${DLG}, ...seen() };
+    delete w.list; if (w.list !== list) w.list = list;
+    go();
+    return { before, early };
+  })()`);
+  await P.until(`!${DLG}.querySelector("#shareupload").disabled && /and 1 more file/.test(${text("#sharefilesum")})`, 15000).catch(() => {});
+  ok("SA-again-at-once", again.before.off === false && again.early.off === true && again.early.files === "This notebook" && again.early.count === "" && !(await P.ev(`${DLG}.querySelector("#shareupload").disabled`)), "closed and opened again at once, its files listed late: nothing to press, and no files said, till they are", again);
   const one = await publish(P), m1 = await manifest(one.url);
   ok("SA-published", /^Published version 1/.test(one.state) && J(m1.files.map((f) => f.path).sort()) === J(["First.ipynb", "data.csv"]) && m1.title === "First", "published with the file its code reads, and no other", [one, m1]);
   const s1 = await stored(P, "/First.ipynb");
