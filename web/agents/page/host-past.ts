@@ -19,7 +19,7 @@ import type { SearchOptions } from "../../workspace/agent-chat/search";
 import type { FarHit, WholeChat } from "../chat-search-ui";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
-import { drawnThread, drawTurnAnew, isAbove, renderAll, renderThread, renderedNode, scrollToEnd } from "./render";
+import { drawnThread, drawTurnAnew, isAbove, renderAll, renderThread, renderedNode, scrollToEnd, toTop } from "./render";
 import { holds } from "./read-place";
 import { state } from "./session";
 import { uiNext } from "./ui-flag";
@@ -339,6 +339,20 @@ export function hostPast(g: PastGlue) {
     if (!going && view === v) goLive(v);
   }
 
+  /** The chat's first messages, without what's between. */
+  async function start() {
+    const chat = state.current, was = shown(), b = $<HTMLButtonElement>("#to-start");
+    if (b.disabled) return;
+    b.disabled = true;
+    const n = await around(chat, 1).finally(() => { b.disabled = false; });
+    if (state.current !== chat || shown() !== was || stays(chat)) return;
+    if (typeof n === "string") { toast(`Couldn't go to the first message: ${n}`, 4000); return; }
+    if (was) n.blank = was.blank;
+    view = n;
+    renderThread(); toTop();
+    log().scrollTop = 0;
+  }
+
   /** The button over the log's end while a view is shown, and what's said over its start. */
   function button() {
     const v = shown();
@@ -431,6 +445,7 @@ export function hostPast(g: PastGlue) {
     hooks.threadInstead.push((t) => { const v = shown(); return v && v.chat === t.id ? drawnOf(v) : null; });
     hooks.drewAbove.push(() => { if (!nearEnd()) hold(); });
     hooks.threadRender.push(() => { if (view && view.chat !== state.current) view = null; if (view || jump || g.part(state.current)) button(); atFoot(); queueMicrotask(look); });
+    hooks.toStart.push(() => { const v = shown(); if (stays(state.current) || (v ? !v.from : !g.part(state.current))) return false; void start(); return true; });
     hooks.sent.push(() => void latest());
     hooks.start.push(() => { log().addEventListener("scroll", look, { passive: true }); addEventListener("resize", look); });
   }

@@ -26,7 +26,7 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   const calls = [], at = {}; let older = false;
   const call0 = VerbTable.prototype.call;
   VerbTable.prototype.call = async function (name, raw, ctx) {
-    calls.push([name, raw]); await at[name]?.(raw);
+    calls.push([name, raw]); const no = await at[name]?.(raw); if (no?.error) return no;
     if (older && (name === "chat.body" || name === "chat.files")) return { error: { code: -32601, message: "unknown method" } };
     const r = await call0.call(this, name, older && name === "chat.events" ? { conversation: raw.conversation, after: raw.after, ...(raw.max ? { max: raw.max } : {}) } : raw, ctx);
     return older && name === "chat.list" && r.result ? { ...r, result: { ...r.result, can: ["rename"] } } : r;
@@ -56,7 +56,10 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-write", await seen(`/stub reply to: written at once/.test(${log}.textContent) && ${atEnd}`, 10000), "…and can be written in before anything else of it has come", asked(LONG, n0));
   // (as a person's wheel does it: else the log goes on to its end as the answer is drawn)
   await sleep(500); await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop = 0, true)`);
-  ok("LO-line", await seen(`document.querySelector("#past-above span")?.getClientRects().length === 1 && document.querySelector("#past-above").textContent === "Loading earlier messages…"`, 4000), "at the top: a quiet line that earlier messages are on their way", await ev(`document.querySelector("#past-above")?.textContent`));
+  // (more of what's here may still be drawn above: on up, as a person does; never back to the end)
+  const ups = [];
+  for (let i = 0; i < 30; i++) { await sleep(100); const [y, end] = await ev(`[${log}.scrollTop, ${atEnd}]`); ups.push(end ? "end" : Math.round(y)); if (y < 1 && i > 3) break; await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop = 0, true)`); }
+  ok("LO-line", !ups.includes("end") && await seen(`document.querySelector("#past-above span")?.getClientRects().length === 1 && document.querySelector("#past-above").textContent === "Loading earlier messages…"`, 4000), "at the top: a quiet line that earlier messages are on their way", { ups, line: await ev(`document.querySelector("#past-above")?.textContent`) });
   const x0 = await places();
   free(); delete at["chat.events"];
   await seen(`[...document.querySelectorAll("#log .msg")].some((m) => m.textContent.startsWith("Answer ${first - 1}:"))`, 5000); await sleep(700);
@@ -117,6 +120,36 @@ await hostPage("host-long", { ms: 0 }, async (K) => {
   ok("LO-find-output", await seen(`${marked} === "capybara"`, 8000), "…and a word in a tool's output that isn't here", await ev(`({ m: ${marked}, c: document.querySelector(".sb-find-count")?.textContent, past: window.__sbFind?.past?.() })`));
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
   await ev(`(document.querySelector("#past-jump button")?.getClientRects().length && document.querySelector("#past-jump button").click(), true)`);
+
+  // ---- its first message, without what's between
+  await go(`${origin}/agents/?speed=66&chat=${LONG}`);
+  // (it opens where it was left: to its end)
+  await until(`!!document.querySelector("#log .turn") && !!document.querySelector("#threads .thost .conn.on")`, 15000); await sleep(800);
+  await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`);
+  await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000); await sleep(300);
+  await ev(`(${log}.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 })), ${log}.scrollTop -= 600, true)`);
+  const START = `document.querySelector("#to-start")`, first1 = `(() => { const b = document.querySelector("#log .bubble"), y = b && b.getBoundingClientRect().top - ${log}.getBoundingClientRect().top; return ${log}.scrollTop === 0 && /^Question 1:/.test(b?.textContent ?? "") && y >= 0 && y < 200; })()`;
+  await until(`${START}.getClientRects().length === 1`, 4000);
+  const n6 = calls.length; let free6; const held6 = new Promise((r) => (free6 = r));
+  at["chat.events"] = () => held6;
+  await ev(`(${START}.click(), true)`); const waits = await seen(`${START}.disabled`, 2000); free6(); delete at["chat.events"];
+  const to1 = await seen(first1, 8000), read6 = asked(LONG, n6);
+  ok("LO-start", waits && to1 && read6.length <= 4 && read6.every((p) => p.after < 2000), "To the first message: there, with only the chat's beginning read", { waits, to1, read6 });
+  ok("LO-start-back", await seen(`document.querySelector("#past-jump button")?.getClientRects().length === 1`, 2000) && await ev(`(document.querySelector("#past-jump button").click(), true)`) && await seen(`${atEnd} && !document.body.classList.contains("past-shown") && !${START}.disabled`, 10000), "…and Jump to latest goes back", await answers());
+  await ev(`(document.activeElement?.blur(), true)`);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Home", code: "Home", windowsVirtualKeyCode: 36 });
+  ok("LO-home", await seen(first1, 8000), "the Home key, too", await ev(`${log}.scrollTop`));
+  await ev(`(document.querySelector("#past-jump button").click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000);
+  // (a search that failed is asked again by itself; Enter meanwhile: gone to as it comes)
+  let free7, tries7 = 0; const held7 = new Promise((r) => (free7 = r));
+  at["chat.search"] = () => { return tries7++ ? held7 : { error: { code: -32000, message: "not now" } }; };
+  await find("first aardvark"); const none7 = await seen(`document.querySelector(".sb-find-count").textContent === "None here"`, 5000);
+  for (let i = 0; i < 40 && tries7 < 2; i++) await sleep(100);
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await sleep(200); free7(); delete at["chat.search"];
+  ok("LO-find-enter", none7 && tries7 === 2 && await seen(`${marked} === "first aardvark" && document.querySelector(".sb-find-count").textContent === "1 of 1"`, 8000), "Enter while find asks its host again: the match is gone to as it comes", { none7, tries7, now: await ev(`document.querySelector(".sb-find-count").textContent`) });
+  for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await ev(`([...document.querySelectorAll("#past-jump button, #to-end")].find((b) => b.getClientRects().length)?.click(), true)`); await until(`${atEnd} && !document.body.classList.contains("past-shown")`, 10000);
 
   // ---- Turns
   await go(`${origin}/agents/?speed=62&chat=${LONG}`);

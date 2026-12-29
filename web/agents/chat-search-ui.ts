@@ -266,7 +266,7 @@ export function mountFindBar(o: FindBarOptions): FindBar {
   type Far = { hits: FarHit[]; starts: number[]; total: number; more: boolean };
   /** what the whole chat's search found, for a query (`got` undefined: not yet; null: it couldn't be searched; then `up`:
    *  whether its host was there, `tries`: how often it was asked again all the same) */
-  type Asked = { key: string; got?: Far | null; asking?: boolean; up?: boolean; tries: number };
+  type Asked = { key: string; got?: Far | null; asking?: boolean; go?: boolean; up?: boolean; tries: number };
   let far: Asked | null = null, going = 0, lost = false;
   const askFar = (go: boolean) => {
     const w = query ? o.whole?.() : null, key = JSON.stringify([o.thread()?.id, query, opts]);
@@ -275,12 +275,15 @@ export function mountFindBar(o: FindBarOptions): FindBar {
     ask((far = { key, tries: 0 }), go);
   };
   const ask = (mine: Asked, go: boolean) => {
+    // (asked for by the person while it's on its way: gone to as it comes)
+    if (go) mine.go = true;
     if (mine.asking) return;
     mine.asking = true;
     // (a moment later: a person still typing asks once)
     setTimeout(async () => {
       const r = far === mine ? await o.whole?.()?.find(query, { ...opts }).catch(() => null) : null;
-      mine.asking = false;
+      const go = mine.go;
+      mine.asking = mine.go = false;
       if (far !== mine || bar.hidden) return;
       let total = 0;
       mine.got = r ? { hits: r.hits, more: r.more, starts: r.hits.map((h) => (total += h.n) - h.n), total } : null;
