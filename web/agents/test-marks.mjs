@@ -71,6 +71,21 @@ const A = await browser(), M = openMarks(A.copy, () => Date.now() + clock.ahead)
   ok(M.all().filter((x) => x.to === TO).length === 1 && N.all().filter((x) => x.to === TO).length === 1, "set in both at once, it's one");
   await M.remove(TO); await settle(A, L); await settle(B, L2);
   ok(!M.has(TO) && !N.has(TO), "…and taken off once, it's off in both");
+  // (a cell's, bookmarked while its notebook couldn't be read, taken off in one while the other, apart, finds out that it
+  //  keeps ids: off in both, whichever came last and however much else was written)
+  for (const last of ["found out", "taken off"]) {
+    const cell = (of) => `cell:c1 lite:~/${of} ${last}.ipynb`, there = (X, to) => X.all().find((x) => x.to === to);
+    for (const of of ["off", "kept"]) await M.set({ kind: "cell", to: cell(of), title: "nb", lines: "a = 1", nth: 0, unsure: true });
+    await settle(A, L); await settle(B, L2);
+    const both = N.has(cell("off")) && there(N, cell("kept"))?.unsure === true, take = async () => { await M.remove(cell("off")); };
+    if (last === "found out") await take();
+    for (let i = 0; i < 3; i++) await N.set({ kind: "file", to: `lite:~/other ${last} ${i}.md`, title: "other" });
+    for (const of of ["off", "kept"]) await N.sure(cell(of), true);
+    const known = there(N, cell("kept"));
+    if (last === "taken off") await take();
+    await settle(B, L2); await settle(A, L); await settle(B, L2);
+    ok(both && known.unsure === undefined && known.nth === undefined && known.lines === "a = 1" && [M, N].every((X) => !X.has(cell("off")) && there(X, cell("kept"))?.unsure === undefined && there(X, cell("kept")).nth === undefined), `a cell's taken off in one browser while another finds out about its notebook (${last} last): off in both, and one that wasn't is known in both`, [known, M.all().filter((x) => x.kind === "cell"), N.all().filter((x) => x.kind === "cell")]);
+  }
   A.copy.stop(); B.copy.stop(); await H.stop();
 }
 
