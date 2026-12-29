@@ -10,6 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openPerson } from "../src/board/person.ts";
 import { openBoard } from "../src/board/store.ts";
+import { openTell } from "../src/board/tell.ts";
 import { openMessages } from "../src/messages/messages.ts";
 import { check, tempHome } from "./kit.mjs";
 
@@ -109,6 +110,31 @@ for (const [how, gone, wait] of [["removed", (w) => { w.there.M.forget(id("a"));
   const h = open("far-here", c, { others: others({ call: link }) }), r = await h.send("c", "relay@far", "status 2"), r2 = await h.send("c", "relay@far", "status 3");
   ok(/isn't sent twice/.test(r) && /3 times in a row/.test(r2) && T.sent.length === n, "to another host's agent before an update: a retry after it goes once, and a third alike is refused", [r, r2, T.sent]);
   clock += 60_000; ok(/3 times in a row/.test(await h.send("c", "relay@far", "status 4")), "…still, a while later"); h.M.stop(); there.M.stop();
+}
+
+// ================= a post on the board, told to another host's agent as a message
+{
+  const w = two("told"), M = w.here.M, p = (n) => ({ id: `p000000000${n}`, n, at: clock, by: { conversation: id("b"), handle: "writer" }, kind: "note", text: "Please look at the reef." }), t = (x) => ({ id: "t0123456789", title: "T", scope: `group:${P}`, posts: [x] });
+  const tell = (over = {}) => openTell({ dir: join(home, "told-here"), board: () => ({ touched() {}, called: (x) => x, get: () => t(p(2)) }), messages: () => ({ ...M, ...over }), scopesOf: () => new Set([`group:${P}`]), known: () => true, became: () => null, place: "lite", id: HOME, now });
+  w.there.set("a", "tests", P); let T = tell(); const one = p(1), r = await T.post(t(one), one, id("b"), ["tests"]);
+  w.there.set("a", "checks", P); clock += 30_000; T = tell(); const r2 = await T.post(t(one), one, id("b"), ["checks@far"]), r3 = await T.post(t(one), one, id("b"), ["checks"]);
+  ok(/^ @tests@far got it/.test(r) && w.T.texts("a").length === 1 && [r2, r3].every((x) => /^ @checks@far got it/.test(x)), "told once, its agent renamed there, and the same post for it by the new name: not told again", [r, r2, r3, w.T.sent]);
+  ok(M.waits(w.T.sent[0].id) === undefined && w.there.M.namesOf(id("a")).join() === "checks,tests", "…and the agent's host still knows the names it was told by", w.there.M.namesOf(id("a")));
+  // (written down, and the host stops before it goes)
+  clock += 60_000; const two1 = p(2); void tell({ sendOne: () => new Promise(() => {}) }).post(t(two1), two1, id("b"), ["checks@far", "checks"]); await sleep(50);
+  w.there.set("a", "third", P); w.there.set("d", "checks", Q); clock += 30_000; await tell().resume();
+  ok(w.T.texts("a").filter((x) => x.includes(two1.id)).length === 1 && !w.T.texts("d").length, "one on its way as this host stopped, its agent renamed there meanwhile: it gets it as this host is back, and another with the old name doesn't", w.T.sent);
+  // (…and one that isn't in reach any more, while another has its name: a post for the whole computer, by an author in both groups)
+  for (const [n, on] of [[3, true], [4, false]]) {
+    const x = p(n), its = { ...t(x), scope: "host" }, name = `reef-${n}`; w.there.set("a", name, P); w.there.set("d", `other-${n}`, Q); clock += 30_000;
+    const go = (over) => openTell({ dir: join(home, "told-here"), board: () => ({ touched() {}, called: (y) => y, get: () => its }), messages: () => ({ ...M, ...over }), scopesOf: () => new Set(["host"]), known: () => true, became: () => null, place: "lite", id: HOME, now });
+    void go({ sendOne: () => new Promise(() => {}) }).post(its, x, id("b"), [name]); await sleep(50);
+    // (on: this host hears of it before the post goes on; else only as it goes)
+    w.there.set("a", `gone-${n}`, "elsewhere"); const took = w.there.set("d", name, Q); if (on) clock += 30_000; const T3 = go({}); await T3.resume(); const how = T3.seen(its).posts[x.id][0];
+    for (let i = 0; i < 300 && M.held().length; i++) await sleep(5);
+    ok(took === "ok" && ![...w.T.texts("a"), ...w.T.texts("d")].some((y) => y.includes(x.id)) && !M.held().length && (!on || how.is === "no" && /another agent on far is called @reef-3 now/.test(how.why)), `one on its way as this host stopped, its agent out of reach since and another with its name${on ? "" : ", which this host doesn't know yet"}: neither gets it${on ? ", and that's said" : ""}`, [took, how, w.T.sent.slice(-2)]);
+  }
+  w.stop();
 }
 
 // (the same update, and by then another agent there has the name: one delivered, one that waits)

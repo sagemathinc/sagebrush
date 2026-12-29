@@ -526,9 +526,10 @@ export const SEEN_KEEP_MS = 365 * 86_400_000;
 export const inThread = (r: Rec) => r.kind !== "note" && r.kind !== "browser" && r.kind !== "host" && r.kind !== "project" && r.kind !== "outside" && !versioned(r.kind);
 /** Whether it goes one day, so that a copy counts for how long it has had it. */
 export const goesOnce = (r: Rec) => inThread(r) || r.kind === "seen";
-const sameBy = (a: GBy, b: GBy) => { const [x, y] = [a, b].map((w) => (w === "person" ? w : "unknown" in w ? `key ${w.unknown}` : agentIs(w))); return x === y; };
-/** Whether a question there waits for an answer. */
-export const waitsIn = (t: GThread): boolean => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !sameBy(q.by, p.by)));
+export const sameBy = (a: GBy, b: GBy) => { const [x, y] = [a, b].map((w) => (w === "person" ? w : "unknown" in w ? `key ${w.unknown}` : agentIs(w))); return x === y; };
+/** Whether nobody else posted after a question there. (Every copy clears by this same rule, so it stays as it is, whatever is
+ *  shown of a question: board/words.ts askedIn) */
+const waitsIn = (t: GThread): boolean => !t.done && t.posts.some((p, i) => p.kind === "question" && !t.posts.slice(i + 1).some((q) => !sameBy(q.by, p.by)));
 const rulesIn = (t: GThread): boolean => t.posts.some((p) => p.kind === "proposal" && !p.decided && p.by !== "person");
 const ends = (k: Kept) => k.rec.kind === "done" && k.rec.data.open !== true;
 /** Whether one comes after another by way of those in l alone (in their order). */

@@ -466,6 +466,19 @@ await part("a forwarded message expires before its retry", async () => {
   ok(!H.chats.goesOnAt(c), "a start after the last message expired finds no retry", H.chats.goesOnAt(c));
   H.stop();
 });
+await part("a retry with another host's message in it", async () => {
+  const H = start("far-again", { waits: [1500] }); H.chats.o.works = () => true;
+  const both = [["far-stays", "sort the amber jars"], ["far-left", "sort the violet jars"]].map(([name, text]) => ({ c: agent(H, name), name, text }));
+  down(); for (const x of both) H.chats.send(x.c, { id: `ap-${x.name}`, text: x.text, from: "friend@elsewhere", group: "work", away: { host: "elsewhere", until: Date.now() + 600_000 } });
+  await Promise.all(both.map((x) => ended(H, x.c, 1))); up();
+  // (it's for the group: one of the two leaves that before the retry)
+  const left = H.messages.setAgent(both[1].c, { tags: ["other"] }).ok, before = told().length;
+  await ended(H, both[0].c, 2); await until(() => !H.chats.goesOnAt(both[1].c) && !H.chats.isRunning(both[1].c), 5000);
+  const now = told().slice(before), n = (x) => now.filter((t) => t.includes(x.text)).length;
+  ok(ends(H, both[0].c)[0]?.again && ends(H, both[0].c)[1]?.outcome === "completed" && n(both[0]) === 1, "a turn cut short that another host's agent had asked for in a group: it goes on, with that message in it, once", [ends(H, both[0].c), now]);
+  ok(left && n(both[1]) === 0, "…but not for one that has left the group by then", [left, now]);
+  H.stop();
+});
 await part("a new message carries a task", async () => {
   const H = start("carrier", { waits: [5000] }), a = agent(H, "friend");
   const c = await cut(H, "carrier", "do:gate-carrier,overloaded carry this", "codex");
