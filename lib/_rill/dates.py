@@ -397,13 +397,10 @@ def _format_pieces(pattern, fields):
 
 
 def _field_width(width):
-    # A field larger than the whole budget is rejected by the reservation.
+    # (a field of more than 18 digits is more than any memory, and refused as 10^18 characters: its digits are never read
+    # all, and the width is never one that a later reading of the memory could admit)
     width = width.lstrip("0")
-    if len(width) <= len(str(mem.SMALL_BYTES)):
-        return int(width or "0")
-    available, unmeasured = mem._allowance()
-    cap = (mem.UNMEASURED_OPERATION_BYTES if unmeasured is not None else available) + 1
-    return cap if len(width) > len(str(cap)) else int(width)
+    return int(width or "0") if len(width) <= 18 else 10 ** 18
 
 
 def _formatted(x, patterns, zone="UTC", names=True, printer=None, na_text=None):
