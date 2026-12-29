@@ -19,7 +19,7 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   | { type: "turn_started" }
   | { type: "turn_state"; state: string }
   | { type: "message_revised"; message: string; revision: number }
-  | { type: "text_delta"; message: string; revision: number; text: string }
+  | { type: "text_delta"; message: string; revision: number; text: string; attached?: string[] }
   | { type: "message_truncated"; message: string; revision: number }
   | { type: "thinking_delta"; text: string }
   | { type: "tool_call_started"; call: string; tool: string; name?: string; summary?: string; input?: string }
@@ -184,7 +184,7 @@ export interface Artifact {
 export type Part =
   | { kind: "thinking"; text: string; at?: number }
   // (`time`: when it was begun, in a chat of a host's, whose log says so; else only its turn's start is known)
-  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean; time?: number }
+  | { kind: "message"; id: string; revision: number; text: string; truncated: boolean; time?: number; attached?: string[] }
   | { kind: "tool"; call: string }
   | { kind: "attention"; id: string }
   | { kind: "artifact"; id: string }
@@ -486,6 +486,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
         part.revision = e.revision;
         part.text = "";
         part.truncated = false;
+        delete part.attached;
         turn.parts = turn.parts.filter((p) => !(p.kind === "message" && p.id === e.message && p !== part));
       } else {
         turn.parts.push({ kind: "message", id: e.message, revision: e.revision, text: "", truncated: false });
@@ -494,7 +495,11 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     }
     case "text_delta": {
       const first = messagePart(turn, e.message);
-      if (first && first.revision === e.revision) messageTail(turn, e.message)!.text += e.text;
+      if (first && first.revision === e.revision) {
+        const part = messageTail(turn, e.message)!;
+        part.text += e.text;
+        if (Array.isArray(e.attached)) part.attached = e.attached;
+      }
       break;
     }
     case "message_truncated": {

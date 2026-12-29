@@ -87,9 +87,10 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   };
   let unwatch: (() => void) | undefined;
   const watch = (on: boolean) => { unwatch?.(); unwatch = on ? watchWay(r, drawReached) : undefined; };
+  const added = (more: boolean) => hooks.hostPanel.filter((b) => !!b.more === more).map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }));
   const details = el("details", { className: "hp-details" }, el("summary", { textContent: "Details" }),
     el("dl", {}, el("dt", { textContent: "Wakes a day" }), wakes.el, el("dt", { textContent: "Host id" }), id, el("dt", { textContent: "Reached" }), reached, el("dt", { textContent: "Paired with" }), paired.el, el("dt", { textContent: "Other hosts" }), others.el, el("dt", { textContent: "Its agents" }), may.el), paired.note,
-    el("div", { className: "row" }, forget), down);
+    el("div", { className: "row" }, ...added(true), forget), down);
 
   // (what its agents can reach: both of the ways it may be said have their place at once, so it's as high whichever shows)
   const lines = (l: string[]) => el("p", {}, ...l.map((textContent) => el("span", { textContent }))), plain = lines(asYou("on this host")), other = lines(NOT_KNOWN);
@@ -100,7 +101,7 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
     ...si.rows,
     el("div", { className: "hp-row hp-ver" }, el("span", { className: "hp-k", textContent: "Version" }), version, up),
     el("div", { className: "hp-reach" }, plain, other),
-    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...hooks.hostPanel.map((b) => Object.assign(button(saysWaits(b, r.id), () => { d.close(); b.run(r.id); }), { name: b.label, value: r.id }))),
+    el("div", { className: "row" }, Object.assign(button("New chat", () => { d.close(); h.create(); }, "primary"), { autofocus: true, title: `A new chat on ${r.name}` }), Object.assign(button("Terminal", () => { d.close(); h.terminal(); }), { title: `Your shell on ${r.name}` }), ...added(false)),
     details);
   details.addEventListener("toggle", () => { watch(details.open); if (details.open) { void may.read(); void wakes.read(); } });
   views.signins = el("section", { className: "hp-over" }, si.view);
