@@ -3301,6 +3301,9 @@ export function createNotebook(root, opts = {}) {
     const q = (s) => el.querySelector(s);
     const cell = { id: id ?? cellId(), el, type: "code", ta: q("textarea"), hl: q(".ed pre"), out: q(".out"), md: q(".mdout"), time: q(".time"), n: q(".n"), runb: q(".runb"), typeSel: q('[data-a="type"]'), menuBtn: q('[data-a="menu"]'), attachments: null, metadata: null, blocks: null, blocksText: null };
     el.cell = cell;
+    // (the page's own button for a cell, at the end of its toolbar: a bookmark, web/agents/page/bookmark-files.ts)
+    const more = opts.cellButton?.(cell);
+    if (more) q(".head").append(more);
     cell.md.addEventListener("dblclick", (e) => { if (!locked()) editMd(cell, { x: e.clientX, y: e.clientY }); });
     setText(cell, code);
     cell.ta.readOnly = locked();

@@ -115,7 +115,7 @@
 .sbnb figure.plot svg, .sbnb figure.plot img { display: block; max-width: 100%; height: auto; }
 /* (a 2D plot on white in both themes, as the graph view's canvas: its axes and text, currentColor, dark on it;
    William, Oct 27; a 3D plot keeps its own) */
-.sbnb figure.plot:not(.plot3d) > svg { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
+.sbnb figure.plot:not(.plot3d) > :is(svg, img) { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
 .sbnb .interact .colorpick { display: inline-flex; align-items: stretch; gap: 0; }
 .sbnb .interact .colorpick input[type=text] { width: 9em; border-top-right-radius: 0; border-bottom-right-radius: 0; font-family: ui-monospace, monospace; }
 .sbnb .interact .colorpick .swatch { width: 34px; min-height: 28px; padding: 0; border-radius: 0 6px 6px 0; border-left: 0; }
@@ -185,8 +185,8 @@
 .sbnb .interact .radios { display: flex; flex-direction: column; gap: 2px; }
 .sbnb .interact .radios label { color: var(--fg); font-family: inherit; font-size: 14px; display: flex; gap: 6px; align-items: center; }
 .sbnb .interact button.toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.sbnb .interact .valid.ok { color: #3b8a3b; font-weight: 600; }
-.sbnb .interact .valid.bad { color: #c0392b; }
+.sbnb .interact .valid.ok { color: light-dark(#3b8a3b, #7cc487); font-weight: 600; }
+.sbnb .interact .valid.bad { color: light-dark(#c0392b, #ff8a80); }
 .sbnb .interact .media { max-width: 100%; height: auto; }
 .sbnb .interact .tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; flex: 1; }
 .sbnb .interact .tags input[type=text] { width: 8em; }
@@ -288,8 +288,8 @@
   .sbnb .sb3d-buttons, .sbnb .player { display: none !important; }
 }
 /* the reactive notebook: code edited since it ran; not run (an ancestor failed); an error in the graph */
-.sbnb .cell.edited .runb { color: #b45309; }
-.sbnb .cell.edited .gutter .n::after { content: "*"; color: #b45309; }
+.sbnb .cell.edited .runb { color: light-dark(#b45309, #f5c574); }
+.sbnb .cell.edited .gutter .n::after { content: "*"; color: light-dark(#b45309, #f5c574); }
 .sbnb .cell.cancelled .out, .sbnb .cell.cancelled .n { opacity: .6; }
 .sbnb .cell.manual .runb { outline: 1px dashed currentColor; outline-offset: -3px; }
 .sbnb .out .fixes { display: flex; flex-wrap: wrap; gap: .4em; margin: .3em 0; }

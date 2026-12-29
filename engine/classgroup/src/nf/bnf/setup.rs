@@ -26,7 +26,7 @@ pub(super) fn prepare_field(f: &[BigInt], extra: &[u64], config: &BnfConfig, t0:
     // roots of unity: certified (api::roots_of_unity: candidates verified
     // exactly, completeness from residue fields), else a lower bound, and
     // the result records this separately; the analytic lower bound uses w
-    let (w, w_proven) = crate::api::roots_of_unity(&order, &embeddings, &disc_f);
+    let (w, w_proven) = crate::api::roots_of_unity(&order, &embeddings, &disc_f)?;
     // factor base: the prime ideals of norm < T, with T from Grenie and
     // Molteni's algorithm (nf/grh.rs), at most the uniform 4 log^2 |d_K|
     let log_discriminant = discriminant.to_f64().unwrap().abs().ln();

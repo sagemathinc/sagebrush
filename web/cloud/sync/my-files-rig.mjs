@@ -38,7 +38,7 @@ function barePage(account) {
   const wasm = join(here, "../../../wasm", WASM_NAME);
   const dir = mkdtempSync(join(tmpdir(), "sb-my-files-rig-"));
   writeFileSync(join(dir, "entry.ts"), [["api.ts", "Workspace"], ["cloud-client.ts", "CloudClient"], ["my-files.ts", "MyFiles, MY_FILES, NeedsKeys"], ["cloud-volume.ts", "VolumeSync"],
-    ["../sync-protocol/protocol.ts", "accountHash"], ["location-browser.ts", "browserLocation"], ["paths.ts", "TRASH"], ["my-files-bind.ts", "readPast"]].map(([f, names]) => `export { ${names} } from ${J(join(ws, f))};`).join("\n")
+    ["../sync-protocol/protocol.ts", "accountHash"], ["location-browser.ts", "browserLocation"], ["paths.ts", "TRASH"], ["my-files-bind.ts", "readPast, readMyFiles"], ["my-files-first.ts", "FIRST_FILES, namesIn, placeFor"], ["my-files-ws.ts", "identOf"], ["sync-kept.ts", "MADE, madeDigest"], ["../notebook/stores.js", "openHistoryDb"]].map(([f, names]) => `export { ${names} } from ${J(join(ws, f))};`).join("\n")
     + `\nexport * as signedIn from ${J(join(ws, "signed-in.ts"))};\nexport * as coreModule from ${J(join(ws, existsSync(wasm) ? "cloud-core-wasm.ts" : "cloud-core-mock.ts"))};`);
   const js = execFileSync("bun", ["build", join(dir, "entry.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8", maxBuffer: 64 << 20 });
   rmSync(dir, { recursive: true, force: true });
@@ -50,13 +50,14 @@ Object.assign(m.MY_FILES, { pullMs: 1500, pullUpMs: 100, settleMs: 100, countMs:
 ${TEST_KEYS}
 const enc = new TextEncoder(), dec = new TextDecoder();
 window.requests = [];
+m.FIRST_FILES.on = false; // (files from before are held here, as in a browser that had another account; test-my-files-first.mjs turns it on)
 const fetch0 = window.fetch;
 window.fetch = (u, i) => { window.requests.push((i?.method ?? "GET") + " " + String(u)); return fetch0(u, i); };
-window.boot = async (device) => {
+window.boot = async (device, who = ${J(account)}) => {
   giveKey(${J(PASS)});
   window.ws ??= await m.Workspace.open({ name: "mf-ws", mainName: "mf-main" });
-  await m.signedIn.setSignedInHere(${J(account)});
-  window.mf = new m.MyFiles({ ws, account: ${J(account)}, core, device, keys: testKeys(${J(account)}, core) });
+  await m.signedIn.setSignedInHere(who);
+  window.mf = new m.MyFiles({ ws, account: who, core, device, keys: testKeys(who, core), ...(window.chats ? { chats: window.chats } : {}) });
   await mf.start();
   return true;
 };
@@ -123,9 +124,11 @@ export async function rig({ account, n = 2, built = false, more = {} }) {
       async tab(i) {
         const P = await devices[i].tab();
         if (!built) { await open(P, origins[i].origin + "/"); return P; }
+        // (the key is there before the page starts, from another page of the site: without it the page asks for this browser to be approved, which these keys can't)
+        await open(P, origins[i].origin + "/alpha-banner.js", "true");
+        await P.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
         await P.send("Page.navigate", { url: origins[i].origin + "/agents/?ui=next&chat&speed=20" });
         await P.until(`document.readyState === "complete" && !!window.__pageFiles?.w`, 30000);
-        await P.ev(`(localStorage.setItem("test-my-files-key", ${J(PASS)}), true)`);
         await P.until(`(${PLACE})?.label === "My files" && (${PLACE}).line === "saved"`, 40000);
         return P;
       },

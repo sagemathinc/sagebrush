@@ -104,7 +104,7 @@ pub fn nf_data(f: &[BigInt]) -> Result<NfData, crate::nf::factor::FactorError> {
     } else {
         let ro = crate::nf::embed::reduce_order(&o)?;
         let emb = Embeddings::new(&ro)?;
-        let (w, proven) = roots_of_unity(&ro, &emb, &disc_f);
+        let (w, proven) = roots_of_unity(&ro, &emb, &disc_f)?;
         (emb.r1, emb.r2, w, proven)
     };
     // the HNF of the numerators: upper triangular over 1, a, a^2, ...,
@@ -126,11 +126,11 @@ pub fn nf_data(f: &[BigInt]) -> Result<NfData, crate::nf::factor::FactorError> {
 /// that does).  With a real embedding (the signature is certified), U = 2.
 /// L = U proves w.
 /// (`disc_f`: the discriminant of f, crate::nf::order::equation_disc.)
-pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings, disc_f: &BigInt) -> (u32, bool) {
+pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings, disc_f: &BigInt) -> Result<(u32, bool), String> {
     let n = o.n;
     let one: ZMat = (0..n).map(|i| (0..n).map(|j| BigInt::from((i == j) as i32)).collect()).collect();
-    let red = crate::nf::embed::lll(&one, emb);
-    let g = emb.t2_gram(&red);
+    let red = crate::nf::embed::lll(&one, emb)?;
+    let g = emb.t2_gram(&red)?;
     let unit = o.one();
     // phi(m) <= n implies m <= 2 n^2
     let mmax = 2 * n * n + 2;
@@ -167,7 +167,7 @@ pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings, disc_f: &BigInt) -> (u
     }
     let mut upper = 1u64;
     if emb.r1 > 0 {
-        return (lower as u32, lower == 2);
+        return Ok((lower as u32, lower == 2));
     }
     for &l in &small {
         let lb = BigInt::from(l);
@@ -186,7 +186,7 @@ pub(crate) fn roots_of_unity(o: &Order, emb: &Embeddings, disc_f: &BigInt) -> (u
         }
         upper = upper.saturating_mul(l.pow(k));
     }
-    (lower as u32, lower == upper && gs.len() >= 2)
+    Ok((lower as u32, lower == upper && gs.len() >= 2))
 }
 
 /// A prime ideal above p: P = p O + pi O, pi on the power basis.

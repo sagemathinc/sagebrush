@@ -12,11 +12,11 @@
 // - nothing else under pkg/ is fetched for it.
 //   bun web/build.ts && node web/test-pandas-on-demand.mjs      (CHROME=... for the browser)
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer, request } from "node:http";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { devtoolsPort, freePort } from "./test-port.mjs";
+import { browserCall, socketOpen } from "./test-deadline.mjs";
+import { devtoolsPort, devtoolsTargets, launchChrome, startServe } from "./test-port.mjs";
 import { allowFiles } from "./test-allow.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
@@ -35,10 +35,13 @@ ok(/^[0-9a-f]{64}$/.test(S) && !!pandas, `latest.json names a set with pandas ($
 ok(pandas && Object.keys(pandas.pre).length === 0, "source only: no precompiled chunk");
 const SRC = `/pkg/${pandas?.src.sha256}.json`;
 
+// (each way out ends the servers, a wait that fails before its suite's own cleanup included; launchChrome does it for Chrome)
+const servers = new Set();
+process.on("exit", () => { for (const p of servers) p.kill("SIGKILL"); });
 // web/dist behind a recording proxy
 async function site() {
-  const upstream = await freePort();
-  const server = spawn("python3", [join(here, "serve.py"), String(upstream)], { stdio: "ignore" });
+  const { child: server, port: listening } = startServe(() => { const p = spawn("python3", [join(here, "serve.py"), "0"], { stdio: ["ignore", "pipe", "ignore"] }); servers.add(p); return p; });
+  const upstream = await listening;
   const asked = [];
   const bytes = new Map(); // a pkg/ path -> bytes served
   const front = createServer((req, res) => {
@@ -53,23 +56,18 @@ async function site() {
     req.pipe(up);
   });
   await new Promise((r) => front.listen(0, "127.0.0.1", r));
-  // (the probe's body is cancelled, not left unread: a response paused on its unread body when the server's socket
-  //  ends makes Node's fetch client fail an assertion, "assert(!this.paused)", and the test with it)
-  for (let i = 0; i < 100; i++) { try { await (await fetch(`http://127.0.0.1:${upstream}/`)).body?.cancel(); break; } catch { await sleep(100); } }
   const stop = () => new Promise((r) => { server.kill(); front.closeAllConnections?.(); front.close(() => r()); });
   return { url: `http://127.0.0.1:${front.address().port}/`, asked, bytes, stop };
 }
 
 // a Chrome with a fresh profile, one tab
 async function chromium() {
-  const profile = mkdtempSync(join(tmpdir(), "sb-pandas-demand-chrome-"));
-  const chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const { chrome, profile, close: end } = launchChrome("sb-pandas-demand-chrome-", ["--headless", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const port = await devtoolsPort(profile, undefined, { child: chrome });
-  const cdp = `http://127.0.0.1:${port}`;
-  let target;
-  for (let i = 0; i < 300 && !target; i++) { try { target = (await (await fetch(cdp + "/json")).json()).find((t) => t.type === "page"); } catch { await sleep(100); } }
+  // (every wait of the start bounded, and named if it fails: one of them once hung until the 400 s above, without a word)
+  const target = (await devtoolsTargets(port)).find((t) => t.type === "page");
   const ws = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((r) => (ws.onopen = r));
+  await socketOpen(ws);
   let n = 0;
   const waiting = new Map(), errors = [];
   ws.onmessage = (e) => {
@@ -77,7 +75,7 @@ async function chromium() {
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
     if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text);
   };
-  const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+  const send = (method, params = {}) => browserCall(method, params, (r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); return () => waiting.delete(id); }, 120_000);
   const ev = async (expression) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.value;
   const until = async (expr, ms = 30000) => { for (let i = 0; i < ms / 100; i++) { if (await ev(expr)) return true; await sleep(100); } return false; };
   await send("Page.enable");
@@ -98,9 +96,7 @@ async function chromium() {
   };
   const close = async () => {
     ws.close();
-    chrome.kill("SIGKILL");
-    await sleep(300);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    await end();
   };
   return { t, close };
 }
