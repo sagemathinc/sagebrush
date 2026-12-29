@@ -182,11 +182,57 @@ function change(was: string, now: string, c = now.length) {
 // A field as tall as its lines, exactly: scrollHeight is a whole number of
 // pixels, and what is below the field would move by its rounding as editing starts.
 export function fitHeight(ta: HTMLTextAreaElement) {
+  const copy = ta.previousElementSibling instanceof HTMLPreElement ? ta.previousElementSibling : null, drawn = copy ? [copy, ta] : [ta];
+  for (const e of drawn) if (e.style.transform) for (const k of ENLARGED) e.style.removeProperty(k);
+  const cs = getComputedStyle(ta), size = parseFloat(cs.fontSize), by = size / LEAST;
+  if (!(size > 0 && by < 1 && parseFloat(cs.width) > 0 && matchMedia("(pointer: coarse)").matches)) { ta.style.height = tall(ta) + "px"; return; }
+  const above = parseFloat(cs.marginTop), was = copy && lettersAt(copy);
+  for (const e of drawn) enlarge(e, by);
+  const h = tall(ta), less = h * (1 - by);
+  for (const e of drawn) e.style.height = h + "px";
+  // (its room is its height as it's seen. Taken off above it: a margin below would be one with the next thing's)
+  ta.style.marginTop = above - less + "px";
+  ta.style.transform = `translateY(${less}px) scale(${by})`;
+  // (letters of another size stand up to a pixel higher or lower in their line, by how the browser rounds)
+  const now = was === null || !copy ? null : lettersAt(copy);
+  if (was === null || now === null || !copy) return;
+  copy.style.transform = `translateY(${was - now}px) scale(${by})`;
+  ta.style.transform = `translateY(${less + was - now}px) scale(${by})`;
+}
+/** How far below its box's top the middle of a text's first letter is, in the box's own pixels. */
+function lettersAt(copy: HTMLElement): number | null {
+  const walk = document.createTreeWalker(copy, NodeFilter.SHOW_TEXT), box = copy.parentElement!, r = document.createRange();
+  for (let t = walk.nextNode() as Text | null; t; t = walk.nextNode() as Text | null) {
+    const i = t.data.search(/\S/);
+    if (i < 0) continue;
+    r.setStart(t, i); r.setEnd(t, i + 1);
+    const l = r.getBoundingClientRect(), b = box.getBoundingClientRect();
+    return l.height && b.width ? ((l.top + l.bottom) / 2 - b.top) * (box.offsetWidth / b.width) : null;
+  }
+  return null;
+}
+function tall(ta: HTMLTextAreaElement): number {
   ta.style.height = "auto";
   const cs = getComputedStyle(ta), lh = parseFloat(cs.lineHeight), h = ta.scrollHeight;
   const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
   const border = cs.boxSizing === "border-box" ? parseFloat(cs.borderTopWidth) + parseFloat(cs.borderBottomWidth) : 0;
-  ta.style.height = (lh > 0 ? Math.max(1, Math.round((h - pad) / lh)) * lh + pad + border : h) + "px";
+  return lh > 0 ? Math.max(1, Math.round((h - pad) / lh)) * lh + pad + border : h;
+}
+
+// An iPhone enlarges the whole page at a tap on a field whose letters are under 16 pixels. So under a finger smaller ones
+// are laid out at 16, the field's and its highlighted copy's alike, and drawn as small as they are read: the page stays as
+// it is, the caret is where the letters are, and nothing moves as writing starts.
+const LEAST = 16;
+const ENLARGED = ["transform", "transform-origin", "font-size", "line-height", "width", "flex", "inset", "padding-top", "padding-right", "padding-bottom", "padding-left", "margin-right", "margin-top", "height"];
+function enlarge(e: HTMLElement, by: number) {
+  const cs = getComputedStyle(e), px = (v: string) => `${(parseFloat(v) || 0) / by}px`, wide = parseFloat(cs.width);
+  const now: Record<string, string> = {
+    "line-height": px(cs.lineHeight), width: `${wide / by}px`, "margin-right": `${wide - wide / by}px`, flex: "none",
+    ...Object.fromEntries(["top", "right", "bottom", "left"].map((k) => [`padding-${k}`, px(cs.getPropertyValue(`padding-${k}`))])),
+    ...(cs.position === "absolute" ? { inset: "0 auto auto 0" } : {}),
+    "font-size": `${LEAST}px`, "transform-origin": "0 0", transform: `scale(${by})`,
+  };
+  for (const [k, v] of Object.entries(now)) e.style.setProperty(k, v);
 }
 
 export interface BlockEditorOptions {
@@ -803,7 +849,7 @@ export class BlockEditor {
     this.pre.innerHTML = (this.o.highlight ?? ((s: string) => highlightMarkdown(s, false)))(this.ta.value);
     // (its kind as it is typed: "# " makes it a heading; first, so the field is measured in the heading's font)
     const k = kindOf(this.ta.value), h = /^ {0,3}(#{1,6})/.exec(this.ta.value);
-    this.box.className = `be-md mb-edit mb-${k}` + (k === "heading" ? ` mb-h${h![1].length}` : "");
+    this.box.className = `be-md mb-edit mb-${k}` + (k === "heading" ? ` mb-h${h![1].length}` : /^ {0,3}(```|~~~)/.test(this.ta.value) ? " mb-fenced" : "");
     fitHeight(this.ta);
   }
 

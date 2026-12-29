@@ -230,6 +230,8 @@ export function mountSideToggle() {
     if (hidden()) set(false);
     if (!overlay()) return;
     is.add("nav-open");
+    // (somebody waits for the person: that is at the list's top, and the list may stand at the chat shown)
+    if (document.querySelector("#threads .asks-h")) for (const l of [$("#threads"), $("#side-agents .sec-b")]) l.scrollTop = 0;
     if (byKey) { from = was instanceof HTMLElement && was !== document.body && !nav.contains(was) ? was : null; $("#sidetoggle").focus(); }
   };
   if (homeSide) homeSide.onclick = (e) => show(e.detail === 0);

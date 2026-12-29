@@ -210,6 +210,7 @@
 .sbnb :is(.mdout, .mb) :is(p, ul, ol, blockquote, table, pre) { margin: .5em 0; }
 .sbnb .mb > .mb-edit { margin: .5em 0; }
 .sbnb .mb > .mb-edit.mb-heading { margin: .6em 0 .3em; line-height: 1.25; }
+.sbnb .mb > .mb-edit.mb-heading:first-child { margin-top: .2em; }
 .sbnb .mb > .mb-edit.mb-code { font-size: 13.5px; }
 .sbnb :is(.mdout, .mb) code { background: var(--code); padding: 1px 5px; border-radius: 4px; font: .92em ui-monospace, Menlo, monospace; }
 .sbnb :is(.mdout, .mb) pre.code { background: var(--code); padding: 8px 12px; border-radius: 6px; overflow: auto; }
@@ -222,6 +223,9 @@
 .sbnb :is(.mdout, .mb) img { max-width: 100%; } .sbnb :is(.mdout, .mb) hr { border: 0; border-top: 1px solid var(--line); }
 .sbnb :is(.mdout, .mb) .math.display { display: block; overflow-x: auto; margin: .6em 0; }
 .sbnb .mb .mb-edit > pre { margin: 0; padding: 0; background: none; border-radius: 0; }
+/* (code between its ``` lines: where it's read, the lines themselves in its ground's space above and below) */
+.sbnb .mb > .mb-edit.mb-fenced { line-height: 1.5; margin: calc(8px - 1.5em) 0; } .sbnb .mb > .mb-edit.mb-fenced:first-child { margin-top: calc(8px - 1.3em); }
+.sbnb .mb > .mb-edit.mb-fenced > :is(pre, textarea) { padding: 0 12px; } .sbnb .mb > .mb-edit.mb-fenced > textarea { clip-path: inset(0 0 .4em); } /* (a press on the line below is that line's) */
 
 /* menus, completions, the drop line, the plot tooltip, the shortcuts dialog */
 .sbnb-pop[hidden] { display: none; }

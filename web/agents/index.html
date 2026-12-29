@@ -802,10 +802,15 @@
   body.fullscreen .pane-body .doc { font-size: 16px; padding-top: 40px; }
   /* (a Markdown file's block being written: the space around it is the one it has as it's shown, so nothing moves as the
      caret comes or goes) */
-  .mb.doc > .mb-edit { margin: 1em 0; } .mb.doc > .mb-edit.mb-h1 { margin: .67em 0; } .mb.doc > .mb-edit.mb-h2 { margin: .83em 0; }
-  .mb.doc > .mb-edit.mb-h4 { margin: 1.33em 0; } .mb.doc > .mb-edit.mb-h5 { margin: 1.67em 0; } .mb.doc > .mb-edit.mb-h6 { margin: 2.33em 0; }
-  .mb.doc > .mb-item + .mb-edit.mb-item { margin-top: 0; } .mb.doc > .mb-edit.mb-item:has(+ .mb-item) { margin-bottom: 0; }
-  .mb.doc > .mb-edit.mb-quote { margin: 1em 40px; }
+  .mb.mb:where(.doc, #editor > *) > .mb-edit { margin: 1em 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h1 { margin: .67em 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h2 { margin: .83em 0; }
+  .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h4 { margin: 1.33em 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h5 { margin: 1.67em 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-h6 { margin: 2.33em 0; }
+  .mb.mb:where(.doc, #editor > *) > .mb-item + .mb-edit.mb-item { margin-top: 0; } .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-item:has(+ .mb-item) { margin-bottom: 0; }
+  .mb.mb:where(.doc, #editor > *) > .mb-edit.mb-quote { margin: 1em 40px; }
+  #editor > .mb > .mb-edit.mb-fenced { font-size: 13px; line-height: 1.55; margin: -1.55em 0; } #editor .mb-edit.mb-fenced > textarea { clip-path: inset(0 0 .4em); } /* (a press on the line below is that line's) */
+  /* (the box's first and last block have no space beyond them, nor a line that would be out of sight) */
+  #editor > .mb > .mb-edit:first-child { margin-top: 0; } #editor > .mb > .mb-edit:last-child { margin-bottom: 0; }
+  /* (code between its ``` lines: where it's read, the lines themselves in its ground's space above and below) */
+  .mb.doc > .mb-edit.mb-fenced { font-size: 13px; line-height: 1.5; margin: calc(16px - 1.5em) 0; } .mb.doc > .mb-edit.mb-fenced > :is(pre, textarea) { padding: 0 18px; }
   .pane-body pre.code { margin: 0; padding: 16px 18px; white-space: pre; line-height: 1.5; }
   .pane-body .diff { padding: 8px 0; }
 
@@ -1420,13 +1425,24 @@
   body.first #first-note.failed { animation: none; visibility: visible; color: var(--ink); padding: 8px 14px; border-radius: 10px; } #first-note button { margin-left: 6px; font: inherit; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 2px 10px; cursor: pointer; }
   /* (a narrow header has two rows once its buttons are there: the first one where it stays, its last button not before) */
   @media (max-width: 900px) { #first-note { left: 50%; } body:is(.first, .first-head) .top { align-content: flex-start; } body.first .top #chat-close, body.first-head .top:has(#who:empty) #chat-close { visibility: hidden; } }
+  /* (a narrow header names the chat first, then what it runs on in what is left of the line: one line, as tall before
+     either is known. The dot has its own place, before the name) */
+  @media (max-width: 900px) {
+    body.ui-next:not(.host-opening) .top #who[data-chat] { display: block; text-align: left; padding-left: 26px; font-weight: 400; color: var(--muted); min-height: calc(1lh + 8px); }
+    body.ui-next:not(.host-opening) .top #who[data-chat]::before { content: attr(data-chat); position: static; visibility: visible; display: inline; width: auto; height: auto; background: none; margin-right: 8px; font-weight: 600; color: var(--ink); }
+    body.ui-next:not(.host-opening) .top #who[data-chat] .conn { position: absolute; left: 10px; top: calc(50% - 4px); margin: 0; }
+    body.ui-next:not(.host-opening) .top #who[data-choose]::before { display: inline-block; vertical-align: bottom; max-width: calc(100% - 9.5em); overflow: hidden; text-overflow: ellipsis; }
+  }
   /* (a section's heading is as tall before its buttons are there; "Use your own Claude" is the classic page's) */
   body.ui-next nav.side .sec-hrow { min-height: 28px; } body:not(.ui-classic) #howto { display: none; }
   /* ==== the next UI under a finger: what is pressed is as large as a finger needs, and nothing is only a pointer's or a
      keyboard's */
   @media (pointer: coarse) {
-    /* (an iPhone enlarges the page for a field whose words are smaller; not code, drawn twice at one size) */
-    body.ui-next :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea:not(.code-edit, .xterm-helper-textarea)) { font-size: 16px !important; }
+    /* (an iPhone enlarges the page for a field whose words are smaller; not code, drawn twice at one size, nor what is
+       written where it's read, which board/blocks.ts fitHeight sees to) */
+    body.ui-next :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea:not(.code-edit, .xterm-helper-textarea, .mb-edit > *, .board-editing *)) { font-size: 16px !important; }
+    /* (…and the page's first box, which the same words are then shown in: drawn at the page's 15) */
+    #first-box { width: calc(100% * 16 / 15); transform: scale(.9375); transform-origin: 0 0; }
   }
   /* (on its side: the search over the chats takes no more than it did, so that what it found has its room) */
   @media (pointer: coarse) and (max-height: 599.98px) {

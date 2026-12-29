@@ -23,6 +23,7 @@ function whoText(who: HTMLElement, dot: string, name: string, small: string, res
   d.className = `conn ${dot}`;
   const s = document.createElement("small");
   s.textContent = small;
+  who.toggleAttribute("data-choose", name === "Choose an agent"); // (that much of it stays beside a long name of the chat)
   if (!rest || late) { who.replaceChildren(d, ...(name ? [name + " "] : []), s); return; }
   const all = document.createElement("span"), room = document.createElement("span");
   room.className = "who-rest";
