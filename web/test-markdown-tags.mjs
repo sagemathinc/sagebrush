@@ -23,6 +23,17 @@ for (const s of ['<img src=x onerror=alert(1)>', '<IMG SRC="javascript:alert(1)"
   const got = render(s, o);
   ok(!/<(?!\/?(?:p|u|br|a|b|img)\b)|<[a-z]+[^>]*\s(?:on\w+|href=.javascript)/i.test(got), `nothing that runs: ${s}`, got);
 }
+is("read image_<img>.txt rate_<u>.txt", person, "<p>read image_&lt;img&gt;.txt rate_&lt;u&gt;.txt</p>");
+is("image_<img>.txt", agent, "<p>image_&lt;img&gt;.txt</p>");
+is("a</u> <u>b **c <u>d** e</u>", person, "<p>a&lt;/u&gt; &lt;u&gt;b <strong>c <u>d</strong> e</u></p>", "only a pair underlines");
+is("| <u> | <u>x</u> |\n|--|--|\n| a | </u> |", person, render("| &lt;u&gt; | <u>x</u> |\n|--|--|\n| a | &lt;/u&gt; |", {}).trim(), "in a table's cells too");
+is("- a **<u>b</u>**\n- <u>", person, "<ul>\n<li>a <strong><u>b</u></strong></li>\n<li>&lt;u&gt;</li>\n</ul>");
+is("x </br> y", person, "<p>x &lt;/br&gt; y</p>");
+is('<img alt="src=1">', person, "<p>&lt;img alt=&quot;src=1&quot;&gt;</p>");
+is("<img src='https://x.org/p.png'>", person, "<p>" + render("<img src='https://x.org/p.png'>", { remote: "click" }).trim() + "</p>", "a picture with its address: the picture");
+for (const o of [person, agent]) is("<xsl:text>Hello</xsl:text> <javascript:alert(1)>", o, "<p>&lt;xsl:text&gt;Hello&lt;/xsl:text&gt; &lt;javascript:alert(1)&gt;</p>", "a tag with a colon, and an address that's no link");
+is("<xsl:text>", {}, "<p>xsl:text</p>", "…a notebook's: as before");
+{ const s = "<u>a</u> *b* `c` ".repeat(8000), took = (o) => { const t = performance.now(); render(s, o); return performance.now() - t; }, plain = took({}), own = took(person); ok(own < 8 * plain + 300, "a long message of many pieces: about as fast as a notebook's text", [own, plain]); }
 is("read hilbert_<d>.txt <b>now</b>", agent, "<p>read hilbert_&lt;d&gt;.txt <b>now</b></p>");
 is("the <title> tag", agent, "<p>the &lt;title&gt; tag</p>");
 is("a<sub>1</sub><br>b", agent, "<p>a<sub>1</sub><br>b</p>");

@@ -987,13 +987,16 @@ export function openModels(d: OMDeps) {
      *  provider, and zero data retention for any OpenRouter model (a stricter privacy is never dropped by a change) */
     set(t: OMThread, m: OpenModel) {
       const was = t.openModel;
-      t.openModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}), ...(was?.think ? { think: was.think } : {}),
+      const next: OpenModel = { ...m, ...(was ? { temperature: was.temperature, maxSteps: was.maxSteps } : {}), ...(was?.think ? { think: was.think } : {}),
         ...(was?.web !== undefined && was.provider === m.provider ? { web: was.web } : {}),
         // (the same one chosen again: OpenRouter knows it as the same chat still)
         ...(was?.chatName && modelKey(was) === modelKey(m) ? { chatName: was.chatName } : {}),
         ...(was?.zdr && m.provider === "openrouter" ? { zdr: true } : {}),
         // (a clone's summary: the chat's, whichever its model)
         ...(summaryOf(t) ? { preamble: summaryOf(t) } : {}) };
+      // (the same one again: an answer it's writing reads its settings here at each step, so they stay in their place)
+      if (was && modelKey(was) === modelKey(m)) { for (const k of Object.keys(was)) delete (was as Record<string, unknown>)[k]; Object.assign(was, next); }
+      else t.openModel = next;
       d.save();
     },
   };

@@ -251,7 +251,7 @@ export function safeHtml(html: string, o: SafeOptions = {}): string {
       out += cocalcBlobMarkup(rawSrc, alt, o, attrs.replace(/ alt="[^"]*"/, ""));
       continue;
     }
-    if (name === "img" && !/ src="/.test(attrs)) continue;
+    if (name === "img" && !/ src="/.test(attrs)) { if (o.unknown && !seen.has("src")) text(m[0]); continue; }
     // (the address as checked, any case of its scheme: SEC-3BC-1)
     if (name === "img" && o.remote === "click" && /^https?:/i.test(src)) {
       out += remotePicture(src, alt);

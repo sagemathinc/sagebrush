@@ -138,6 +138,12 @@ async function licence(hf: string): Promise<string | null> {
 const known = (m: CatModel) => (m.hf && m.hf in lic ? lic[m.hf].l : undefined);
 
 let cat: CatModel[] | null = null, catFor = "";
+/** Which asking of that list each answer is of (a late one never takes a newer one's place), and the models that went from it
+ *  in this page. */
+let catAsked = 0, catGot = 0;
+const catGone = new Set<string>();
+/** How long Use waits for the list being asked again (ms); after that, or where it can't be had, the known one counts. */
+const LIST_MS = 8000;
 
 /** A key a host has for OpenRouter's models: as it's shown, those that use it, what's known of its credit. `id`: one of them. */
 export type HostKey = { id: string; key: string; models: string[]; info?: KeyFacts | null };
@@ -480,6 +486,8 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const list = el("div", { className: "om-list", role: "listbox" });
   list.setAttribute("aria-label", "OpenRouter's models");
   let sel: CatModel | null = null;
+  // (the list is being asked again: Use waits for it, and then goes on by itself; `later`: what else the line under it says)
+  let pending = false, waits = false, later = "";
   // (a free model's question, open: asked again in its row each time the list is drawn (a licence that lands redraws it))
   let asking: { m: CatModel; answer: (a: "chat" | "model" | null) => void } | null = null;
   const openGroups = new Set<string>();
@@ -502,25 +510,30 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     para(`Best for agents puts each model's newest version first, by how well it does as an agent (Agent Arena's votes on coding-agent sessions) for its cost per step; a model with no rating of its own is estimated from related versions, and its tooltip says so. Hover a model for why it's where it is. ${signalSources().lines.join(" ")}`),
     catWords);
   const choose = (m: CatModel) => {
-    asking = null;
+    asking = null; waits = false;
     // (Free only: a model not priced at nothing (a paid one, or one whose prices aren't known yet) is never chosen)
     if (freeOnly.checked && !zeroPriced(m)) { sel = null; setPick(null); for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", "false"); return; }
     sel = m;
     for (const x of list.querySelectorAll<HTMLElement>(".om-item")) x.setAttribute("aria-selected", String(x.dataset.id === m.id));
     const has = !!to?.has?.includes(m.id), as = to?.names?.[m.id];
-    const pickWith = (allow: "chat" | "model" | null) => setPick(() => {
+    const pickWith = (allow: "chat" | "model" | null) => {
+      const words = `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}${has ? `. ${toHost} has it already${as && as !== shortName(m.name, m.id) ? `, as ${as}` : ""}. Another key here is for every chat there that uses it` : ""}${later}`;
+      const give = (): Picked | null => {
       if (!key.ok()) return null;
       // (one that host has already keeps its key; a new one uses one that's there, or the one typed)
       const lent = there?.using() ?? null, keeps = !!to && !to.lends && !!to.has?.includes(m.id);
       if (!key.value() && !lent && !keeps) { key.input.focus(); key.input.placeholder = "Enter your OpenRouter key first"; return null; }
       // (Free only: a model that isn't priced at nothing is never given (its prices unknown, or not free))
       if (freeOnly.checked && !zeroPriced(m)) return null;
+      if (pending) { waits = true; setPick(give, "Asking OpenRouter whether it still has it…"); return null; }
       if (!key.keep()) return null;
       const leave: Pick<Picked, "model" | "allowCollection" | "allowBy"> = { model: m.id, ...(allow ? { allowCollection: true } : {}) };
       // (always: no room to keep that, and it's for this chat)
       if (allow && !toHost && !(allow === "model" && allowAlways(m.id))) allowTraining(leave, true);
       return { provider: "openrouter", model: m.id, name: shortName(m.name, m.id), caps: m.caps, ...(m.price ? { price: m.price } : {}), tools: m.tools, open: m.open, ...(m.inPerM === 0 && m.outPerM === 0 ? { free: true } : {}), ...(m.hf ? { hf: m.hf, licence: known(m) ?? null } : {}), ...(!toHost ? {} : lent ? { _keyOf: lent } : key.value() ? { _key: key.value() } : {}), ...leave, ...(allow ? { _allow: allow } : {}) };
-    }, `${shortName(m.name, m.id)} on OpenRouter${allow ? ` · free · may train (allowed ${toHost ? `on ${toHost}` : allow === "model" ? "for this model, always" : "for this chat"})` : ""}${has ? `. ${toHost} has it already${as && as !== shortName(m.name, m.id) ? `, as ${as}` : ""}. Another key here is for every chat there that uses it` : ""}`);
+      };
+      setPick(give, words);
+    };
     // (a free model: once, inline, whether its providers may store or train on the prompts; never for one allowed always)
     if (freeModel(m) && !(!toHost && allowedAlways().includes(m.id))) {
       setPick(null);
@@ -601,16 +614,33 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
   const base = openRouterBase(), old = cat && catFor === base ? cat : null;
   // (asked anew each time it opens: a model may have gone, or cost more. What was known is there meanwhile; the one chosen
   //  stays chosen if it's still there, and one that isn't can't be used)
-  const asked = catalogue(base).then((c) => { cat = c; catFor = base; return c; });
-  if (old) asked.then((c) => {
-    if (!pane.isConnected || JSON.stringify(c) === JSON.stringify(old)) return;
-    const was = sel, now = was && c.find((x) => x.id === was.id), top = list.scrollTop;
-    if (was && !now && old.some((x) => x.id === was.id)) { sel = null; asking = null; setPick(null, `${shortName(was.name, was.id)} is no longer on OpenRouter's list`); }
-    fill();
-    // (a question about training that's open stays as it is; one that has just become free asks it)
-    if (now && !asking) choose(now);
-    list.scrollTop = top;
-  }, () => {});
+  const nth = ++catAsked, gone = (m: CatModel) => { sel = null; asking = null; waits = false; setPick(null, `${shortName(m.name, m.id)} is no longer on OpenRouter's list`); fill(); };
+  const asked = catalogue(base).then((c) => {
+    if (cat && catFor === base && nth < catGot) return cat;
+    if (cat && catFor === base) for (const x of cat) catGone.add(x.id);
+    for (const x of c) catGone.delete(x.id);
+    catGot = nth; cat = c; catFor = base;
+    return c;
+  });
+  if (old) {
+    pending = true;
+    // (Use pressed meanwhile: it goes on, unless its price is another now)
+    const goesOn = () => { const on = waits; pending = waits = false; if (on) go(); };
+    const limit = setTimeout(goesOn, LIST_MS);
+    void asked.then((c) => {
+      clearTimeout(limit);
+      if (!pane.isConnected) return;
+      const was = sel, now = was && c.find((x) => x.id === was.id), top = list.scrollTop;
+      if (was && !now && catGone.has(was.id)) { pending = false; gone(was); }
+      else {
+        fill();
+        // (a question about training that's open stays as it is; one that has just become free asks it)
+        if (now && !asking && JSON.stringify(now) !== JSON.stringify(was)) { pending = false; if (waits) later = ". Its price or terms have just changed"; choose(now); later = ""; }
+        goesOn();
+      }
+      list.scrollTop = top;
+    }, () => { clearTimeout(limit); goesOn(); });
+  }
   (old ? Promise.resolve(old) : asked)
     .then(() => {
       fill();
@@ -623,6 +653,7 @@ function drawOpenRouter(pane: HTMLElement, now: OpenModel | null | undefined, se
     if (e.key !== "Enter") return;
     const id = unbatch(q.value.trim());
     if (!/^[\w.-]+\/[\w.:-]+$/.test(id)) return;
+    if (catGone.has(id)) { q.value = ""; return gone({ id, name: id } as CatModel); }
     // (one not in the list: its prices unknown (NaN: never "free", never a question about training), so the chat asks
     //  for the default privacy, providers that don't store or train on the prompts)
     const m = cat?.find((x) => x.id === id) ?? { id, name: id, context: 0, inPerM: NaN, outPerM: NaN, caps: { json: "json_schema", stop: true }, tools: false, open: false } as CatModel;

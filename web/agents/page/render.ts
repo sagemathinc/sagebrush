@@ -488,7 +488,7 @@ function turnNode(thread: Thread, turn: Turn): HTMLElement {
     // An imported answer can show only its own attachments, never other paths the agent wrote.
     md: chatMd, said,
     mdWithFiles: (src, attached) => hostAgents?.has(thread.id)
-      ? md(src, { links: uiNext(), picture: (path) => attached.includes(path) ? pictures.shown(path) : null })
+      ? md(src, { by: "agent", links: uiNext(), picture: (path) => attached.includes(path) ? pictures.shown(path) : null })
       : chatMd(src),
     ...(hostAgents?.label(thread.id) ? { place: `on ${hostAgents.label(thread.id)!.host}` } : {}),
     ...(hostAgents ? { dontGoOn: (t: Turn) => hostAgents!.dontGoOn(thread.id, t) } : {}),
