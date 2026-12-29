@@ -447,7 +447,7 @@ try {
     await size(w, h, true); await pick("mine");
     const file = async () => { await click("#arts-top"); await until(`!!document.querySelector(".arts-item")`); await click(".arts-item"); await until(over1); };
     const hit = async () => {
-      await ev(`(document.querySelector('.sb-cs input[type=search]') ?? document.querySelector(".sb-cs-btn").click(), true)`); await until(`!!document.querySelector('.sb-cs input[type=search]')`);
+      await ev(`(window.__sbFind.search().open || document.querySelector(".sb-cs-btn").click(), true)`); await until(`!!document.querySelector('.sb-cs input[type=search]')`);
       await ev(`(() => { const i = document.querySelector('.sb-cs input[type=search]'); i.value = "filler 17"; i.dispatchEvent(new Event('input')); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); return true; })()`);
       await until(`!!document.querySelector('.sb-cs-group[data-chat="mine"] .sb-cs-hit')`); await ev(`(document.querySelector('.sb-cs-group[data-chat="mine"] .sb-cs-hit').click(), true)`);
       const there = await seen(`${inView("filler 17")} && !(${over1}) && !document.body.classList.contains("nav-open")`, 6000); return { there, over: await ev(over1) };

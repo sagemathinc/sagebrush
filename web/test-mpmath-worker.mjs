@@ -103,7 +103,7 @@ try {
   chrome.kill();
   serve.kill();
   await sleep(300);
-  rmSync(tmp, { recursive: true, force: true });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });   // (Chrome writes there for a moment after its end)
 }
 console.log(fails.length ? `${fails.length} failed` : "all passed");
 process.exit(fails.length ? 1 : 0);

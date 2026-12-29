@@ -568,6 +568,14 @@ try {
   ok(JSON.stringify([await reach({}), await reach({ to: ["lite-docs"] }), await reach({ scope: "group:landing" }), await reach({ scope: "group:nobody" })]) === JSON.stringify([{ agents: 2, wakes: 2 }, { agents: 1, wakes: 1 }, { agents: 1, wakes: 1 }, { agents: 0, wakes: 0 }]), "board.reach: how many it's for and how many would wake; a conversation nobody wrote in isn't one");
   { const l = H.chats.get(b), was = l.meta.updated; l.meta.updated = Date.now() - 8 * 86_400_000;
     ok(JSON.stringify(await reach({})) === '{"agents":2,"wakes":1}', "…one with nothing for a week isn't woken by a post to everyone"); l.meta.updated = was; }
+  // (whom it's for: the conversation chosen under that name, or nobody)
+  { const no = async (q) => (await client.call("board.post", { title: "For one", text: "Read this.", ...q })).error?.message ?? "posted", n = H.board.list().length, chosen = H.messages.handleOf(b);
+    ok(/you chose as @lite-docs is called @\S+ now, and @lite-docs is another one/.test(await no({ to: ["lite-docs"], for: [b] })) && /is gone/.test(await no({ to: ["lite-docs"], for: ["z".repeat(16)] })) && H.board.list().length === n, "for a conversation that has another name now, or is gone: refused, and nothing is posted", [chosen, await no({ to: ["lite-docs"], for: [b] })]);
+    ok((await Promise.all([{ to: ["lite-docs"], for: [] }, { for: [a] }, { to: ["lite-docs"], for: ["x"] }].map(no))).every((x) => /for: a conversation's id/.test(x)) && /isn't in/.test(await no({ to: ["lite-docs"], for: [a], scope: "group:nobody" })), "…an id for each name, and in the group it's posted to");
+    ok(JSON.stringify([await reach({ to: ["lite-docs"], for: [a] }), await reach({ to: ["lite-docs"], for: [b] })]) === '[{"agents":1,"wakes":1},{"agents":0,"wakes":0}]', "board.reach counts the one chosen, and never another of its name");
+    const p = (await client.call("board.post", { title: "For one", text: "Read this.", to: ["lite-docs"], for: [a] })).result; ok(p?.post.for?.join() === a, "the one that has it still: posted, for that conversation", p);
+    H.messages.setAgent(a, { handle: "docs-lite" }); const e = await client.call("board.edit", { post: p.post.id, text: "Read this now.", to: ["lite-docs"], for: [a] }); ok(e.result?.post.to.join() === "docs-lite" && e.result.post.for.join() === a, "one it's for already stays so, by the name an earlier page has", e);
+    H.messages.setAgent(a, { handle: "lite-docs" }); await client.call("board.withdraw", { post: p.post.id }); }
   const quiet = (await client.call("board.post", { title: "Later", text: "Read the notes some time." })).result;
   await new Promise((r) => setTimeout(r, 300));
   ok(!("wakes" in quiet) && !H.watches.held().length, "a post without wake: nobody is woken");
@@ -715,7 +723,7 @@ try {
     ok(m === plain1.update(JSON.stringify(["board thread, v1", t.id, t.title, t.scope, t.created, t.updated, t.posts.map((p) => [p.id, p.n, p.at, who(p.by), p.kind, p.text]), t.claim ? [who(t.claim.by), t.claim.at] : null, t.done ? [who(t.done.by), t.done.at] : null])).digest("hex"), "a thread with no decision has the MAC it had before there were any"); }
 
   const { other } = ownEntries(join(home, "state"));
-  ok(readdirSync(join(home, "state", "board", "threads")).length === 29 && other.length === 0, "uninstall knows the board's files for the host's own", other);
+  ok(readdirSync(join(home, "state", "board", "threads")).length === 30 && other.length === 0, "uninstall knows the board's files for the host's own", other);
 } finally { await H.stop(); }
 
 // ---- which words name an agent

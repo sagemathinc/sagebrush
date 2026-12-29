@@ -11,6 +11,7 @@ import { HOSTS_FORGOTTEN, linkEpoch } from "../../workspace/hostlink/sign-out";
 import type { HostClient } from "../../workspace/hostlink/host-client";
 import { codexDefault, defaultLevel, rowOf, rows } from "./runs-on";
 import { turnNode, userNode } from "../../workspace/agent-chat/view";
+import { untilLetGo } from "../../workspace/agent-chat/held-key";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { esc, toast } from "./dom";
 import { render as markdown } from "../../markdown";
@@ -216,7 +217,9 @@ export async function openHostChats(id: string) {
     // (a steer shown inside the turn it went into isn't shown again on its own)
     const inline = new Set<string>();
     for (const e of t.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") inline.add(p.id);
-    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => (e.kind === "user" ? userNode(e as UserEntry, mine, e.doubt ? { doubt: doubtOf(e) } : {}) : turnNode(t, e, hooks))));
+    const had = pressedIn();
+    log.replaceChildren(...t.entries.filter((e) => !(e.kind === "user" && inline.has(e.id))).map((e) => { if (e.kind !== "user") return turnNode(t, e, hooks); const n = userNode(e as UserEntry, mine, e.doubt ? { doubt: doubtOf(e) } : {}); n.dataset.mid = e.id; return n; }));
+    if (had) focusAgain(had);
     if (stick) log.scrollTop = log.scrollHeight;
     // (the host says whether a turn runs; while it can't be asked, the thread's last turn)
     const running = l!.client ? !!c.running : t.entries.some((e) => e.kind === "turn" && e.state === "running");
@@ -226,6 +229,22 @@ export async function openHostChats(id: string) {
     if (asking) ask.innerHTML = `<b>The agent asks:</b> ${esc(asking)}<br><small class="muted">${first && running && !steer.checked ? "Your next message waits for the next turn and doesn't answer this: to answer now, tick “Steer into the running turn”." : "Your next message answers it."}</small>`;
     q<HTMLElement>(".hc-stop").hidden = !running;
     q<HTMLElement>(".hc-steer-l").hidden = !running;
+  }
+  const BACK = "Take back";
+  /** The focus among a message's buttons, which are drawn anew: whose, and whether on Take back. */
+  function pressedIn(): { mid: string; back: boolean } | null {
+    const at = document.activeElement, mid = at && log.contains(at) && at.closest(".att-actions") ? at.closest<HTMLElement>("[data-mid]")?.dataset.mid : undefined;
+    return mid === undefined ? null : { mid, back: at!.textContent === BACK && at!.matches("button") };
+  }
+  /** …the same button of that message again. Never Take back for Send again, which is away while the computer is: then it
+   *  waits on that message's buttons, for the next one there. With none, the message box. */
+  function focusAgain({ mid, back }: { mid: string; back: boolean }) {
+    const row = [...log.querySelectorAll<HTMLElement>("[data-mid]")].find((x) => x.dataset.mid === mid)?.querySelector<HTMLElement>(".att-actions");
+    // (that key, held down still, would type in the message box)
+    if (!row) { untilLetGo(); text.focus(); return; }
+    const b = [...row.querySelectorAll("button")].find((x) => (x.textContent === BACK) === back);
+    if (!b) row.tabIndex = -1;
+    (b ?? row).focus({ preventScroll: true });
   }
   /** A question's text: as the chats' list has it (which cuts a long one), until the host has been asked for it whole. */
   const wholes = new Map<string, string | null>();
@@ -273,11 +292,12 @@ export async function openHostChats(id: string) {
   }
   /** A message without an answer: taken back (its words in the box again), or sent again. */
   function doubtOf(e: UserEntry) {
-    const L = l!, conv = shown!, name = record!.name;
+    const L = l!, conv = shown!, name = record!.name, going = L.chats.goesAgain(e.id);
     return {
       host: name,
       back: () => void L.chats.takeBack(conv, e.id).then((r) => { if (r) toast(toldWords(name, r.was), 6000); }),
-      ...(L.client ? { again: () => void L.chats.sendAgain(conv, e.id).then((r) => { if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }) } : {}),
+      going,
+      ...(L.client && !going ? { again: () => void L.chats.sendAgain(conv, e.id).then((r) => { if (r && "refused" in r) toast(`Not sent again: ${r.unsure}`, 6000); }) } : {}),
     };
   }
 
