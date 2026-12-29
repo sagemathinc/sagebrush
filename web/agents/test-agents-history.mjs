@@ -119,7 +119,9 @@ await rig("agents-history", async (K) => {
   await K.size(1280, 900); const odd = `ghp_${"a1B2c3D4e5".repeat(4)}.md`, says = () => P.ev(`document.querySelector("#marks-page").innerText`);
   ok((await says()).includes("are also kept on the computers you connected, where your agents can search them."), "where it's kept is said under it");
   writeFileSync(join(home, odd), "x\n"); await go(relay); await P.ev(`(document.querySelector('#side-files-body .ft-row[data-place="machine:${K.idOf(H1)}"] .ft-dots, #side-files-body .ft-row[data-place="machine:${K.idOf(H1)}"]').focus(), true)`);
-  await P.until(`!!${row("/" + odd)}`, 20_000); await P.ev(`(${row("/" + odd)}.click(), true)`); await sleep(6800);
+  await P.until(`!!${row("/" + odd)}`, 20_000); await P.ev(`(${row("/" + odd)}.click(), true)`);
+  // (noted once it has been in view for 5 s: from when it is, not from the press)
+  await P.until(`(document.querySelector("#artifacts .tab.on")?.innerText ?? "").includes("ghp_")`, 20_000); await sleep(6800);
   await K.press("#side-marks"); await tab("history");
   ok(await seen(`/ghp_.*isn't listed here/.test(document.querySelector("#marks-page").innerText)`), "a file whose name looks like a key isn't listed, and that's said", await says());
   await K.signed(null); await seen(`document.querySelector("#side-marks").hidden`, 20_000); await K.signed("acct-2");
