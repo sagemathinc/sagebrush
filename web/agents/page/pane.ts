@@ -8,6 +8,7 @@ import type { DownloadFile } from "../notebook-whole";
 import { applyPaneClasses, relayout } from "../layout";
 import { entryUrl } from "../../workspace/entry-url";
 import { icon as panelIcon } from "../../workspace/files-toggle";
+import { fileMark } from "./bookmark-files";
 import { $, esc, toast } from "./dom";
 import type { Released } from "./files";
 import type { Leaving } from "../../workspace/my-files";
@@ -316,6 +317,18 @@ async function closePaneOf(threadId: string) {
   renderArtifacts();
 }
 
+/** The pane put away where it lies over the chat (a narrow window, or a file in full screen), for something in the chat that
+ *  the person asked to see. Nothing is closed: its files stay among the tabs, with what was typed in them. The caller draws. */
+export function uncoverChat(): boolean {
+  const narrow = matchMedia("(max-width: 900px)").matches;
+  if (fileMode || openArtifact === null || !(narrow || fullscreen)) return false;
+  // (what was just typed is written now: a phone may put the page to sleep at any moment)
+  void shownHost()?.flush?.().catch(() => {});
+  if (narrow) setOpenArtifact(null);
+  setFullscreen(false);
+  return true;
+}
+
 /** The bar of the host shown: its own state, its actions only while it is still that host (ART-C5). */
 export function renderBar(h: Host | undefined) {
   const bar = $("#artifacts .pane-bar");
@@ -614,7 +627,7 @@ export function renderArtifacts(liveOnly = false) {
     const openLink = `<a class="open-full${localNotebook ? " notebook-link" : ""}" id="open-main" target="_blank" rel="noopener" hidden title="Open in Sagebrush, in a new tab">Open ↗</a>`;
     head.innerHTML = uiNext()
       ? (fileMode ? `<button class="sb-side-toggle" id="pane-side" title="Show the sidebar" aria-label="Show the sidebar"></button>` : "") +
-        `<div class="tabs">${tabs}</div>` +
+        `<div class="tabs">${tabs}</div><span id="mark-file"></span>` +
         (localNotebook ? openLink : "") +
         (fileMode ? "" : toHomeable(a) ? `<button class="icon" id="to-home" title="Open in Home, on its own at full width">⇱</button>` : full) +
         `<button class="icon" id="close" title="Close">✕</button>`
@@ -624,6 +637,8 @@ export function renderArtifacts(liveOnly = false) {
         `<button class="icon" id="copy" title="Copy">⧉</button>` +
         full +
         `<button class="icon" id="close" title="Close">✕</button>`;
+    const mark = head.querySelector("#mark-file"), markB = mark && fileMark(a);
+    if (markB) mark.replaceWith(markB); else mark?.remove();
     const bar = head.querySelector<HTMLElement>(".tabs"), shown = bar?.querySelector<HTMLElement>(".tab-wrap.on");
     if (bar && shown && bar.scrollWidth > bar.clientWidth) {
       const from = shown.offsetLeft - bar.offsetLeft;

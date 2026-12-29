@@ -87,6 +87,7 @@ export const FAMILIES = {
   "global.": "P6", // the records of global notes and board threads, carried by the person's page
   "xchat.": "P6",
   "sensor.": "P7", // sensors, watches, wakes, fresh runs
+  "job.": "P7", // the commands an agent started that go on after its turn: which run, and ending one
   "watch.": "P7",
   "wake.": "P7",
   "fresh.": "P7",
