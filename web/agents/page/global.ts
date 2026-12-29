@@ -163,7 +163,7 @@ async function theirs(open: () => Promise<GlobalPart>, over: () => boolean): Pro
     const said = await askWhose(p.here(), other);
     if (over()) { p.stop(); return null; }
     waits = "";
-    if (said === true) { try { await p.keepAsMine(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
+    if (said === true) { try { await p.keepAsMine(); if (!other) await p.dropVisits(); } catch (e) { p.stop(); throw e; } copySettled(); return p; }
     p.stop();
     if (said === false) {
       if (await dropCopy()) { await dropSignKey(); copySettled(); } else { toast("They couldn't be deleted: close this site's other tabs, then try again.", 6000); await new Promise((r) => setTimeout(r, 1000)); }

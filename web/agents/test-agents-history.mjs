@@ -45,9 +45,16 @@ await rig("agents-history", async (K) => {
   clock.ahead = 0; Y.saw({ kind: "chat", to: relay, title: "Relay tests", who: "Claude", where: "big-server", host: K.idOf(H2) }); await Y.flush(); await settle(O, L);
   await sleep(500);
   ok(!(await list()).some((x) => /midterm/.test(x)), "one that a browser nobody knows signed isn't shown");
-  await K.press("#side-memory"); await P.until(`[...document.querySelectorAll("dialog.win button")].some((b) => /It's my browser/.test(b.textContent))`, 15_000);
+  // (said in both lists, with the way to say whose it is)
+  const MISS = `document.querySelector("#marks-page .k-miss")?.innerText.replace(/\\s+/g, " ")`, words = /^Another browser signed (something|\d+ things) here as you\. If it's yours, say so in Memory\. Open Memory$/;
+  await seen(`!!document.querySelector("#marks-page .k-miss")`); const said = [await P.ev(MISS)]; await tab(""); await sleep(300); said.push(await P.ev(MISS), await P.ev(`document.querySelector("#marks-page").innerText`));
+  ok(words.test(said[0]) && words.test(said[1]) && !/Nothing yet|pair both browsers/.test(said[2]), "…that another browser signed something is said, in the history and among the bookmarks, not that there is nothing", said);
+  await K.shot("another-browser"); await tab("history"); await K.press("#marks-page .k-miss button");
+  ok(await seen(`!!document.querySelector("dialog.win .mem-browser")`), "…with a button that opens Memory, where they say whose it is");
+  await P.until(`[...document.querySelectorAll("dialog.win button")].some((b) => /It's my browser/.test(b.textContent))`, 15_000);
   // (their own press: a script's makes nobody theirs)
   await sleep(600); const yes = await K.at('dialog.win [data-key^="browser true"]', "center"); await K.mouse("mousePressed", yes); await K.mouse("mouseReleased", yes); await seen(`!document.querySelector("dialog.win .mem-browser")`); await P.ev(`(document.querySelector("dialog.win")?.close(), true)`);
+  ok(await seen(`!document.querySelector("#marks-page .k-miss")`), "…and once they have, that's no longer said", await P.ev(MISS));
   ok(await all(/midterm\.tex .*on Firefox on macOS/) && (await list()).filter((x) => /Relay tests/.test(x)).length === 1, "known to be theirs, what was opened there is here, with where; a thing opened on both that day is one line", await list());
   ok(await seen(`[...document.querySelectorAll("#marks-page .k-day")].length === 2`), "40 days back, under its own day");
   await K.shot("history");

@@ -1404,6 +1404,8 @@
     body.ui-next #log .retry { min-height: 34px; }
     #reader-list .rl-head button { min-height: 32px; } #reader-list .rl-star { min-width: 36px; min-height: 36px; }
   }
+  /* (in a very narrow window the open file's tab needs the room) */
+  @media (max-width: 340px) { .pane-head { gap: 0; padding-inline: 4px; } .pane-head .mark-b { width: 28px; } }
   /* (a phone's header: what the chat runs on with its ✕ on one row, the buttons on the next, whatever the name's length) */
   @media (max-width: 480px) {
     body.ui-next .top #who { order: 1; flex: 1 1 calc(100% - 110px); } body.ui-next:not(.has-artifact) .top #chat-close { order: 2; margin-left: 0; }

@@ -813,6 +813,28 @@ try {
     ok(!took, "another account comes in, or comes and goes, as this browser's copy is opened: it isn't, and nothing is written", took);
     for (const T of [X, Y, Z, V]) await T.ev(`(G.stop(), true)`);
   }
+  // ---- nobody is signed in, no computer is paired, and a chat is looked at: its line in the history is written by itself. The
+  //      first account to sign in then has it, and is asked nothing; where another account was in here before, it's gone
+  for (const before of [false, true]) {
+    const F = await tab(`F${before}`), LINES = `(async () => { if (!(await indexedDB.databases()).some((d) => d.name === "sagebrush-global-v1")) return []; return await new Promise((r) => { const q = indexedDB.open("sagebrush-global-v1"); q.onsuccess = () => { const c = q.result.transaction("records").objectStore("records").getAll(); c.onsuccess = () => { q.result.close(); r(c.result.filter((x) => x.rec.kind === "seen").flatMap((x) => x.rec.data.items.map((y) => y.title))); }; }; }); })()`;
+    const empty = async (turns) => { await F.send("Page.navigate", { url: `${origin}/serve-nothing` }); await sleep(500); await F.ev(`(async () => { const t = localStorage.getItem("sagebrush-signed-in-turns"); localStorage.clear(); sessionStorage.clear(); if (${turns} && t) localStorage.setItem("sagebrush-signed-in-turns", t); for (const d of await indexedDB.databases()) await new Promise((r) => { const q = indexedDB.deleteDatabase(d.name); q.onsuccess = q.onerror = q.onblocked = r; }); return true; })()`); };
+    for (const T of before ? [] : [P, Q, R, N, L]) await T.send("Page.navigate", { url: "about:blank" }).catch(() => {});
+    if (before) { await empty(false); who = "acct-1"; await F.go("&home"); await seen(F, `!!localStorage.getItem("sb-hosts-owner")`); }
+    await empty(before); who = null;
+    await F.go("&new=1"); await seen(F, `/[?&]chat=[^&]/.test(location.search)`); await F.say("say hello"); await seen(F, `!!document.querySelector("#log .user")`);
+    // (looked at for five seconds, and a minute later)
+    let wrote = [];
+    for (let i = 0; i < 6 && !wrote.length; i++) {
+      await sleep(7000); await F.ev(`(() => { const f = Date.now; Date.now = () => f() + 61_000; return true; })()`);
+      for (let j = 0; j < 15 && !(wrote = await F.ev(LINES)).length; j++) await sleep(200);
+    }
+    who = "acct-2"; await F.go("&home"); await seen(F, `localStorage.getItem("sb-hosts-owner") === "acct-2" && localStorage.getItem("sb-global-whose") === null`, 15_000); await sleep(1500);
+    const asked = await F.ev(`!!document.querySelector("dialog.sb-whose") || localStorage.getItem("sb-global-whose") !== null`), has = await F.ev(LINES);
+    await F.ev(`(document.querySelector("#side-marks").click(), true)`); await seen(F, `!!document.querySelector('#marks-page [data-tab="history"]')`); await F.ev(`(document.querySelector('#marks-page [data-tab="history"]').click(), true)`); await sleep(800);
+    const lines = await F.ev(`document.querySelectorAll("#marks-page .k-e").length`);
+    ok(wrote.length === 1 && !asked && has.length === (before ? 0 : 1) && lines === has.length && !F.errors.length, before ? "a chat looked at signed out, where another account was in before: whoever signs in is asked nothing, and its line is gone" : "a chat looked at signed out, then the first sign-in: nothing is asked, and its line is there", { wrote, asked, has, lines, errors: F.errors.slice(0, 2), said });
+    await F.send("Page.navigate", { url: "about:blank" });
+  }
   ok(!P.errors.length && !Q.errors.length && !R.errors.length, "no page exceptions", [...P.errors, ...Q.errors, ...R.errors].slice(0, 3));
 } catch (e) { ok(false, `the test ran to its end: ${String(e?.stack ?? e).slice(0, 600)}`); }
 finally { await B.close(); H.stop(); site.stop(true); dist.kill(); rmSync(home, { recursive: true, force: true }); }
