@@ -45,12 +45,14 @@ const cut = async (H, handle, text, kind) => { const c = agent(H, handle, kind);
 await part("the tries, and what the agent is told", async () => {
   const H = start("a", { waits: [250, 300, 350], look: 60 }), boss = agent(H, "boss");
   for (const kind of ["claude", "codex"]) {
+    const at = existsSync(`${process.env.STUB_LOG}.told`) ? told().length : 0;
     const c = agent(H, `${kind}-a`, kind); await send(H, boss, `${kind}-a`, "do:step,overloaded the parser"); await ended(H, c, 4); await sleep(900);
     const e = ends(H, c), a = again(H, c);
     ok(e.length === 4 && e.slice(0, 3).every((x, i) => x.again?.n === i + 1 && x.again.at > x.t) && !e[3].again && a.length === 3 && a.every((m, i) => m.again === e[i].turn), `${kind}: tried again three times, then no more`, e);
     ok(a.every((m, i) => log(H, c).find((x) => x.params.id === m.id).t >= e[i].again.at), "…each at its time, not before");
     ok(/^\[From this host \(Sagebrush\): your last turn was cut short at 20[\d: -]+ UTC: the provider was overloaded\. This host has you go on with it now \(try 1 of 3\)/.test(a[0].text) && /Its commands may have run, wholly or in part: look/.test(a[0].text) && /\n> [\w ]+: make \(done\)/.test(a[0].text), "…told that it was cut short, why, and which steps had run", a[0].text.slice(400));
-    ok(/The agent @boss had written \(from another agent, not the person\):\n> do:step,overloaded the parser/.test(a[0].text) && a[2].text.split("> do:step,overloaded the parser").length === 2 && !a[2].text.includes("> [From this host") && a[2].text.split("make (done)").length === 4, "…and what it had been given, once, however often it's tried; the steps of every try", a[2].text);
+    const tries = told().slice(at).filter((x) => x.includes("This host has you go on with it now"));
+    ok(/The agent @boss had written \(from another agent, not the person\):\n> do:step,overloaded the parser/.test(tries[0]) && tries[2].split("> do:step,overloaded the parser").length === 2 && !tries[2].includes("> [From this host") && tries[2].split("make (done)").length === 4, "…and what it had been given, once, however often it's tried; the steps of every try", tries[2]);
   }
   const no = agent(H, "none-a"), nx = agent(H, "none-b", "codex");
   for (const x of ["filter", "full", "credit", "odd", "die", "limit"]) for (const c of [no, nx]) { const k = ends(H, c).length; person(H, c, `do:step,${x} it`); await ended(H, c, k + 1); }
@@ -76,6 +78,7 @@ await part("the tries, and what the agent is told", async () => {
     down(); R.chats.send(d, { id: `p${++n}`, text: "fix that file", context: { open: [{ address: "studio:~/after.md", shown: true }] } }); await ended(R, d, 1); up();
     R.stop(); R = start("r", { waits: [1500] }); await ended(R, d, 2); const g = told().findLast((m) => m.includes("fix that file"));
     ok(/try 1 of/.test(g) && g.split("after.md").length === 2, "…also after the host has started again", g.slice(-250));
+    ok(!JSON.stringify(log(R, d)).includes("after.md"), "the file shown beside a retried message stays out of the log");
     ok(await until(() => !kept().includes("after.md"), 3000), "…and once a turn has ended well, what was open isn't kept", kept()); R.stop(); }
   // (a turn ends well: the count begins anew)
   down(); person(H, c, "and more"); await until(() => ends(H, c).length === 3, 5000); up(); ok(ends(H, c)[2].again?.n === 1, "what's cut short after that counts from one"); await ended(H, c, 4);
