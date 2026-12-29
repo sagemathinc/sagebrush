@@ -17,7 +17,7 @@ A list or data frame is walked with an explicit stack: nesting can be as deep as
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, RList, RVector, kept, shown, text_size
 
 TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi"}
 SHOWN = {"integer": 10, "double": 10, "logical": 6}
@@ -214,7 +214,7 @@ def _df_header(df):
     return "'data.frame':\t%d obs. of  %d variable%s%s" % (n, k, "" if k == 1 else "s", ":" if k else "")
 
 
-def str_lines(x, scipen=0, width=WIDTH):
+def str_lines(x, scipen=0, width=WIDTH, sess=None):
     """str(x)'s lines."""
     fa, fr = _factors(), _frames()
     out = []
@@ -247,6 +247,11 @@ def str_lines(x, scipen=0, width=WIDTH):
             names = v.attrs.get("names")
             if names is not None:
                 out.append(_names_line(names, depth, scipen))
+        elif kept(v):
+            line, after = _vector_line(RVector(v.type, v.data, {a: n for a, n in v.attrs.items() if a == "names"}), in_df, depth,
+                                       scipen, width)
+            out.append("%s%s: %s %s" % (prefix, v.attrs["class"].data[0].capitalize(), shown(sess, RVector(v.type, [], v.attrs))[0], line))
+            out.extend(after)
         elif isinstance(v, RVector):
             line, after = _vector_line(v, in_df, depth, scipen, width)
             out.append(prefix + line)
@@ -369,7 +374,7 @@ def str_need(x, scipen=0, width=WIDTH):
             lines, chars = lines + n, chars + c
         elif isinstance(v, RVector):
             n, c = _vector_bound(v, depth, scipen, width)
-            lines, chars = lines + n, chars + c
+            lines, chars = lines + n, chars + c + (text_size(v) if kept(v) else 0)
         else:
             lines, chars = lines + 1, chars + LINE_WORDS
     return lines, chars
@@ -388,7 +393,7 @@ def str_(sess, call, args):
     lines_most, chars_most = str_need(x, scipen, width)
     # (every line, bounded before any is built)
     with mem.reserve(lines_most, "character", extra_bytes=2 * chars_most):
-        lines = str_lines(x, scipen, width)
+        lines = str_lines(x, scipen, width, sess)
         for s in lines:
             sess.write_out(s + "\n")
     sess.visible = False

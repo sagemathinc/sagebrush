@@ -406,7 +406,7 @@ class Session:
         # (what leaves a frame with a record in .on_exit, once a part has given it: adapt.View.leave_frame)
         self.leave_frame = None
         # (whether a running call's arguments are kept as they were given: only a part's function can ask for them)
-        self.keeps_args = bool(parts.FUNCTIONS or parts.METHODS)
+        self.keeps_args = bool(parts.LOOKING)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
                         "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
         self.warnings = []      # (call or None, message), printed after the statement
@@ -1397,11 +1397,13 @@ class Session:
                              "target of assignment expands to non-language object", e)
             setters = []
             for k, lv in enumerate(levels):
-                if lv.fn.name == "$" and (k or len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
-                    # (x$name <- value, outermost only: `$` as a getter inside a target reads its name from the
-                    # call it is part of)
+                if lv.fn.name == "$" and (len(lv.args) != 2 or _dollar_name(lv.args[1][1]) is None):
                     raise NotSupported("this replacement target")
                 f = self.builtins.get(lv.fn.name + "<-")
+                if self.searched:
+                    # (an attached package's own: units(x) <- "m" after library(units))
+                    own = self.attached_function(lv.fn.name + "<-")
+                    f = self.builtins.get(own.name) if isinstance(own, RBuiltin) else f
                 if f is None:
                     # (R's message, with the note for a replacement function R has and Rill doesn't yet)
                     raise RError('could not find function "%s<-"' % lv.fn.name + _later(lv.fn.name + "<-"), e)
@@ -1438,7 +1440,8 @@ class Session:
                 what, k = st["cur"]
                 lv, objs = st["levels"][k], st["objs"]
                 if what == "get":
-                    new = self._replacing(self.function(lv.fn.name, e), lv, e, [(None, objs[k])] + st["args"])
+                    # (`$`, in d$v[2] <- 5, reads its name from the call it is part of)
+                    new = self._replacing(self.function(lv.fn.name, e), lv, lv if lv.fn.name == "$" else e, [(None, objs[k])] + st["args"])
                 else:
                     new = self._replacing(st["setters"][k], lv, e, [(None, objs[k])] + st["args"] + [("value", st["new"])])
                 if isinstance(new, Callback):
@@ -1515,7 +1518,11 @@ class Session:
             fn = e.fn
         if not isinstance(fn, Sym):
             if head_of(fn) in ("::", ":::"):
-                raise NotSupported("namespace-qualified calls")
+                from .library import qualified
+                f = qualified(self, fn)
+                if not isinstance(f, (RClosure, RBuiltin)):
+                    raise RError("attempt to apply non-function")
+                return self._invoke(f, ShownCall(sym(head_of(fn)), e.args, e), konts)
             konts.append(("call_head", e))
             return "eval", fn, None
         name = fn.name
@@ -1539,6 +1546,11 @@ class Session:
             # (its formals are bindings in each call's frame)
             self.note_bindings(names)
             return "return", None, RClosure(e, Closure(*names), self.frame)
+        if name in ("::", ":::"):
+            from .library import qualified
+            self.visible = True
+            self.depth -= 1
+            return "return", None, qualified(self, e)
         if name == "return":
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)

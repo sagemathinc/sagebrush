@@ -498,6 +498,10 @@
    "decision": "gated",
    "why": "Sagebrush's SVG renderer: graphics.py builds figures with it and hands them to host_display only when the host asked for figures (host_shows_figures)"
   },
+  "import:_units": {
+   "decision": "internal",
+   "why": "the table of units and its exact factors, for library(units); it computes only"
+  },
   "import:fractions": {
    "decision": "internal",
    "why": "exact arithmetic only (mean's exact sum)"
@@ -1030,6 +1034,54 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:sin": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cos": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tan": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:asin": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:acos": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:atan": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:sinh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:cosh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:tanh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:asinh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:acosh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:atanh": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:floor": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -1389,6 +1441,46 @@
   "import:bisect": {
    "decision": "internal",
    "why": "finds places in a sorted list (spread.py): computes on values only, no host effect"
+  },
+  "builtin:identical": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:union": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:intersect": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setdiff": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:setequal": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:is.element": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:as.factor": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:split": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:unsplit": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
+  "builtin:try": {
+   "decision": "internal",
+   "why": "evaluates the program's own expression and gives its value, or the text of its R error"
   }
  }
 }

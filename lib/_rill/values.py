@@ -55,6 +55,59 @@ def plain(v):
     return not v.attrs or set(v.attrs) == {"names"}
 
 
+# class -> a function (session, vector, digits or None) that gives (what stands over the vector's numbers, the text of each),
+# for the classes of the packages loaded so far whose vectors a data frame keeps as they are: "units" -> "[m/s]", ["1 [m/s]"]
+KEPT = {}
+# class -> a function (session, vector, first) that gives the vector as numbers of the kind the vector first has, or an
+# error: for putting pieces together under one set of attributes: "units" -> the numbers in first's units
+ALIKE = {}
+
+
+def _of_kept(v):
+    cls = v.attrs.get("class") if isinstance(v, RVector) and v.attrs else None
+    return cls is not None and len(cls.data) == 1 and cls.data[0] in KEPT
+
+
+def kept(v):
+    """Whether v is a vector of a class in KEPT, not a matrix."""
+    return _of_kept(v) and "dim" not in v.attrs
+
+
+def shown(sess, v, digits=None):
+    return KEPT[v.attrs["class"].data[0]](sess, v, digits)
+
+
+def alike(sess, v, first):
+    return ALIKE[first.attrs["class"].data[0]](sess, v, first)
+
+
+def headings(sess, vectors):
+    """What stands over the numbers of each vector or matrix of a class in KEPT among these, once each: ["[km]", "[m]"]."""
+    return sorted({shown(sess, RVector(v.type, [], v.attrs))[0] for v in vectors if _of_kept(v)})
+
+
+def one_heading(sess, vectors, what):
+    """Refuse `what`, whose result is plain numbers, for vectors in different units: they would stand side by side."""
+    units = headings(sess, vectors)
+    if len(units) > 1:
+        from .eval import NotSupported
+        raise NotSupported("%s with values in different units, %s," % (what, " and ".join(units)))
+
+
+def text_size(v):
+    """The characters in v's attributes, of which the text over its numbers and beside them is made."""
+    n, rest = 0, list(v.attrs.values())
+    while rest:
+        a = rest.pop()
+        if hasattr(a, "chars"):
+            n += a.chars()          # (a package's list that is written shorter than it is long: units, m^1000000)
+        elif isinstance(a, RList):
+            rest += a.data + list((a.attrs or {}).values())
+        elif isinstance(a, RVector) and a.type == "character":
+            n += sum(8 + len(s or "") for s in a.data)
+    return n
+
+
 class RList:
     """A list (R's generic vector): its elements, each a value (an RVector, an RList or NULL), and its attributes
     (A3's lists: names only).  A class of its own, not an RVector type, so every builtin written for atomic

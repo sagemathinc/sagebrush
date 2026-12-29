@@ -5,8 +5,9 @@ library.py, imported at the first of them.
 A package is registered by name with its loader, a function in Rill's code that imports the package's module (a
 relative import: Rill imports no module by a computed name) and returns it, called when the package is first
 loaded.  The module exports ENTRIES (R name -> builtin), and optionally OBJECTS (R name -> value), FORMALS (R name
--> args.Closure), CHECKS (R name -> preflight check) and METHODS (S3 methods, "generic.class" -> builtin): base's
-own tables' names stay base's (scripts/rill-gates.mjs reads them).
+-> args.Closure), CHECKS (R name -> preflight check), METHODS (S3 methods, "generic.class" -> builtin) and HELP (a
+topic's name -> Sagebrush's own help text for it, or None: helpstub.py): base's own tables' names stay base's
+(scripts/rill-gates.mjs reads them).
 
 Loading a package (namespace()) imports its module and registers its METHODS, as R registers S3 methods when a
 namespace loads.  Attaching it (attach()) puts its names on the session's search path, newest first and ahead of the
@@ -92,3 +93,11 @@ register("tibble", lambda: _phase_d("PACKAGES", "tibble"), version="3.3.1")
 register("tidyr", lambda: _phase_d("PACKAGES", "tidyr"), version="1.3.2")
 register("tidyverse", lambda: _phase_d("PACKAGES", "tidyverse"),
          startup=lambda sess: _phase_d("STARTUP", "tidyverse")(sess), version="2.0.0")
+
+
+def _units():
+    from .parts.units import package
+    return package
+
+
+register("units", _units, version="1.1-2")

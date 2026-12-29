@@ -274,7 +274,7 @@ class Pillar:
             t = self.type
             if w - 2 < _extent(t):
                 t = t[:max(w - 2, 0)]
-            lines.append("<%s>" % t)
+            lines.append(t if t[:1] == "[" else "<%s>" % t)
         sw = min(w, self.shaft_w)
         if self.numbers is not None:
             dec, sci = self.numbers
@@ -446,11 +446,13 @@ def _list_cell(v):
     return "<%s [%d]>" % (t, len(v.data))
 
 
-def pillar_for(name, col, rows):
+def pillar_for(name, col, rows, sess=None):
     """The pillar of column `col` (its first `rows` values) titled `name`."""
-    from .values import RList
+    from .values import RList, RVector, kept, shown
     from .factors import labels_of
     title = tick(name)
+    if kept(col):
+        return number_pillar(title, shown(sess, RVector(col.type, [], col.attrs))[0], [None if v is None else float(v) for v in col.data[:rows]])
     t = type_sum(col)
     if t is None:
         from .eval import NotSupported
@@ -478,7 +480,7 @@ def tbl_lines(sess, df, header=None, width=None):
     n = nrow_of(df)
     names = df.attrs["names"].data
     rows = n if n <= PRINT_MAX else PRINT_MIN
-    pillars = [pillar_for(nm, col, rows) for nm, col in zip(names, df.data)]
+    pillars = [pillar_for(nm, col, rows, sess) for nm, col in zip(names, df.data)]
     return format_table(pillars, n, sess.options["width"] if width is None else width, header)
 
 

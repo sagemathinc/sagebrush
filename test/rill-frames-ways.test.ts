@@ -520,6 +520,8 @@ parts.METHODS.clear()
 _rill.run(${JSON.stringify(src)}, sys.stdout.write, sys.stdout.write)
 `, 600);
   assert.equal(out, "[1] 300000\n");
+  // (and so in the tree as it is: none of its parts asks)
+  assert.equal(await own(`import _rill, sys\n_rill.run(${JSON.stringify(src)}, sys.stdout.write, sys.stdout.write)\n`, 600), "[1] 300000\n");
 });
 
 // ---- long programs

@@ -23,7 +23,7 @@ from . import mem
 from .eval import NotSupported, RError
 from .statjoin import JOINED, quantile_values_bytes
 from .summary import _ld_mean
-from .values import MISSING, NULL, Lang, RList, RVector, sym
+from .values import MISSING, NULL, Lang, RList, RVector, kept, sym
 
 SUMMARY_NAMES = ("Min.", "1st Qu.", "Median", "Mean", "3rd Qu.", "Max.")
 
@@ -412,7 +412,7 @@ def _summary_df_cells(sess, df, d, m, qtype, call, cols, heads):
             vals = [str(c) for c in counts]
             w = max([len(v) for v in vals] + [0])
             vals = [v.rjust(w) for v in vals]
-        elif not isinstance(col, RVector) or (col.attrs and set(col.attrs) - {"names"}):
+        elif not isinstance(col, RVector) or (col.attrs and set(col.attrs) - {"names"} and not kept(col)):
             raise NotSupported("summary() of a data frame with this kind of column")
         elif col.type == "logical":
             shown = [(k, c) for k, c in (("FALSE", col.data.count(False)), ("TRUE", col.data.count(True)),

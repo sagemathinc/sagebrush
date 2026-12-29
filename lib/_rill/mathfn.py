@@ -1,5 +1,6 @@
 """Rill's elementary mathematical functions (first-hour items fh-005, fh-006 and fh-069): sqrt, exp, expm1, log,
-log10, log2, log1p, floor, ceiling, trunc, round and signif, as R 4.5.3 gives them (rill-tests/math/).
+log10, log2, log1p, floor, ceiling, trunc, round and signif, as R 4.5.3 gives them (rill-tests/math/), and sin, cos, tan,
+their inverses and the hyperbolic functions, by their definitions.
 
 What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a black box:
 
@@ -218,10 +219,33 @@ def _map(f, e):
     return f(e)
 
 
+def _of(f, least=-INF, most=INF, open_=False):
+    """f where it is defined, from least to most (open_: without them): NaN elsewhere, +-Inf past the largest double."""
+    def value(e):
+        if not (least < e < most if open_ else least <= e <= most):
+            return NAN
+        try:
+            return f(e)
+        except OverflowError:
+            return INF if e > 0 or f is math.cosh else -INF
+    return value
+
+
+def _atanh(e):
+    return math.copysign(INF, e) if abs(e) == 1 else math.atanh(e) if abs(e) < 1 else NAN
+
+
+# (the trigonometric and hyperbolic functions by their definitions, angles in radians as R's help page Trig says, and
+# NaN where a function has no real value)
+TRIG = {"sin": _of(math.sin, open_=True), "cos": _of(math.cos, open_=True), "tan": _of(math.tan, open_=True),
+        "asin": _of(math.asin, -1, 1), "acos": _of(math.acos, -1, 1), "atan": _of(math.atan),
+        "sinh": _of(math.sinh), "cosh": _of(math.cosh), "tanh": _of(math.tanh),
+        "asinh": _of(math.asinh), "acosh": _of(math.acosh, 1), "atanh": _atanh}
+
 # (each one-argument function: its own value, and whether its "NaNs produced" names its own call)
 ONE = {"sqrt": (_sqrt, True), "exp": (_exp, True), "expm1": (_expm1, True), "log1p": (_log1p, True),
        "log10": (_log10, False), "log2": (_log2, False), "floor": (_floor, True), "ceiling": (_ceiling, True),
-       "trunc": (_trunc, True)}
+       "trunc": (_trunc, True), **{name: (f, True) for name, f in TRIG.items()}}
 
 
 def _one(name):

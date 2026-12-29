@@ -380,7 +380,7 @@ export const GENERATED = {
         "8a28b6339b292b068ddb2d5f3cd577e6d9f774858bbda44b8a1d3dfd0f90b83f",
 
       "scripts/examples-lib.mjs":
-        "cf7ddb9772d3607d30327e31270474b37c0d0b266adb30fc6784125ddaf4df32",
+        "4402de85d0bab5c855180b454b2bee0387d718c2503ba024a7956914d9e03bc8",
 
       "scripts/lazy-lib.mjs":
         "ea38a61c742ce1da8fcb207c87ea3c54a4ea8a1097bfebaa73126671a0a4d8cb",

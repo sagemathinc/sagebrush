@@ -10,6 +10,8 @@ modules at the first call.  adapt.py does both.  Nothing in R's start imports an
 FUNCTIONS, METHODS, OBJECTS = {}, {}, {}
 # part -> what its names file's load() gives, joined.py's module, to be called when a name of the part is first used
 PARTS = {}
+# the parts whose functions may ask for the calls that run around them, with what those were given (eval.Session.keeps_args)
+LOOKING = []
 
 
 class Joined:
@@ -28,9 +30,12 @@ class Joined:
         return settled(view(sess).rill, run_method(self, sess, call, args), call)
 
 
-def add(part, load, functions="", methods="", values=""):
-    """Make a part's names known: each a string of names with spaces between them."""
+def add(part, load, functions="", methods="", values="", looks=True):
+    """Make a part's names known: each a string of names with spaces between them.  looks: False for a part that never asks
+    for the calls around its own; while there is no other, a call's arguments are freed as soon as nothing needs them."""
     PARTS[part] = load
+    if looks and (functions or methods):
+        LOOKING.append(part)
     for table, names in ((FUNCTIONS, functions), (METHODS, methods), (OBJECTS, values)):
         for name in names.split():
             if name in table:

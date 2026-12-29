@@ -29,7 +29,7 @@ from .summary import max_, mean, min_, prod, sum_
 from .vecops import (all_, any_, cummax, cummin, cumprod, cumsum, diff, duplicated, in_, match, order, range_, rank,
                      sort, unique, which, which_max, which_min)
 from .eval import NotSupported, RError, Shortened, condition_message, stop
-from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, head_of, lgl, sym
+from .values import GLOBAL_ENV, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, cplx_na, cplx_of, cplx_parts, has_class, head_of, kept, lgl, sym
 
 INT_MAX = 2147483647
 COLON_FUZZ = 2.0 ** -23  # `:`'s length allowance, single precision's epsilon (R 4.5.3, rill-tests/core/test_3.R)
@@ -1115,7 +1115,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if frames.is_df(v):
         strings, extra = frames.print_need(v)
         with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra):
-            frames.print_df(v, sess.write_out, opts)
+            frames.print_df(v, sess.write_out, opts, sess)
         return
     if isinstance(v, RList) and v.attrs and "class" in v.attrs and "lm" in v.attrs["class"].data:
         from .lm import print_lm
@@ -1280,6 +1280,7 @@ def _print_list(sess, v, opts):
     by a blank line; an empty list is list() (named list() with names).  Every element is checked, and the peak
     reserved, before anything is written: one leaf is laid out at a time, so the peak is the largest leaf's layout
     with the longest tag (§8.5).  The walks keep their own stacks (nesting is as deep as the evaluator allows)."""
+    from .frames import is_df
     write = sess.write_out
     strings = extra = tag_chars = 0
     stack = [(v, 0)]  # (list, the characters of its tag prefix)
@@ -1290,9 +1291,15 @@ def _print_list(sess, v, opts):
         for i, e in enumerate(x.data):
             t = prefix + _list_tag_width(names.data[i] if names is not None else "", i)
             tag_chars = max(tag_chars, t)
-            if isinstance(e, RList):
+            if isinstance(e, RList) and is_df(e):
+                # (printed as one: it reserves what it takes)
+                pass
+            elif isinstance(e, RList):
                 stack.append((e, t))
             elif isinstance(e, RClosure) and e.enclosing is None:
+                pass
+            elif isinstance(e, RVector) and kept(e):
+                # (printed by its class's own print method, which reserves what it takes)
                 pass
             elif e is not NULL and not _printable_list_leaf(e):
                 raise NotSupported("printing a list holding this value")
@@ -1304,7 +1311,7 @@ def _print_list(sess, v, opts):
         return
     # (a tag is built, then written with its newline: twice its characters)
     with mem.reserve(0, "character", (strings, "character"), extra_bytes=extra + 2 * (tag_chars + 1)):
-        _write_list(v, write, opts)
+        _write_list(v, write, opts, sess)
 
 
 def _printable_list_leaf(v):
@@ -1338,7 +1345,8 @@ def _list_tag(nm, i):
     return "$" + fmt.deparse_symbol(nm)
 
 
-def _write_list(v, write, opts):
+def _write_list(v, write, opts, sess):
+    from .frames import is_df
     frames = [(v, "", 0)]
     while frames:
         x, prefix, i = frames.pop()
@@ -1351,11 +1359,18 @@ def _write_list(v, write, opts):
         tag = prefix + _list_tag(names.data[i] if names is not None else "", i)
         write(tag + "\n")
         e = x.data[i]
+        if isinstance(e, RList) and is_df(e):
+            print_value(sess, e, opts.digits)
+            write("\n")
+            continue
         if isinstance(e, RList) and e.data:
             frames.append((e, tag, 0))
             continue
         if isinstance(e, RList):
             write("named list()\n" if e.attrs else "list()\n")
+        elif kept(e):
+            from .dispatch import print_method
+            print_method(sess, e)
         else:
             fmt.print_value(e, write, opts)
         write("\n")
@@ -1813,6 +1828,18 @@ log_ = _lazy("mathfn", "log")
 log10_ = _lazy("mathfn", "log10")
 log2_ = _lazy("mathfn", "log2")
 log1p_ = _lazy("mathfn", "log1p")
+sin_ = _lazy("mathfn", "sin")
+cos_ = _lazy("mathfn", "cos")
+tan_ = _lazy("mathfn", "tan")
+asin_ = _lazy("mathfn", "asin")
+acos_ = _lazy("mathfn", "acos")
+atan_ = _lazy("mathfn", "atan")
+sinh_ = _lazy("mathfn", "sinh")
+cosh_ = _lazy("mathfn", "cosh")
+tanh_ = _lazy("mathfn", "tanh")
+asinh_ = _lazy("mathfn", "asinh")
+acosh_ = _lazy("mathfn", "acosh")
+atanh_ = _lazy("mathfn", "atanh")
 floor_ = _lazy("mathfn", "floor")
 ceiling_ = _lazy("mathfn", "ceiling")
 trunc_ = _lazy("mathfn", "trunc")
@@ -2055,7 +2082,8 @@ FORMALS = {
 for _f in ("as.logical", "as.integer", "as.numeric", "as.double", "as.character", "as.complex"):
     FORMALS[_f] = Primitive("x", dots=True, least=0)
 FORMALS["abs"] = Primitive("x")
-for _f in ("sqrt", "exp", "expm1", "log10", "log2", "log1p", "floor", "ceiling"):
+for _f in ("sqrt", "exp", "expm1", "log10", "log2", "log1p", "floor", "ceiling", "sin", "cos", "tan", "asin", "acos", "atan", "sinh",
+           "cosh", "tanh", "asinh", "acosh", "atanh"):
     FORMALS[_f] = Primitive("x")
 FORMALS["trunc"] = Primitive("x", dots=True, least=0)
 FORMALS["log"] = Closure("x", "base", required=("x",))
@@ -2236,6 +2264,18 @@ BUILTINS["log"] = log_
 BUILTINS["log10"] = log10_
 BUILTINS["log2"] = log2_
 BUILTINS["log1p"] = log1p_
+BUILTINS["sin"] = sin_
+BUILTINS["cos"] = cos_
+BUILTINS["tan"] = tan_
+BUILTINS["asin"] = asin_
+BUILTINS["acos"] = acos_
+BUILTINS["atan"] = atan_
+BUILTINS["sinh"] = sinh_
+BUILTINS["cosh"] = cosh_
+BUILTINS["tanh"] = tanh_
+BUILTINS["asinh"] = asinh_
+BUILTINS["acosh"] = acosh_
+BUILTINS["atanh"] = atanh_
 BUILTINS["floor"] = floor_
 BUILTINS["ceiling"] = ceiling_
 BUILTINS["trunc"] = trunc_
@@ -2471,7 +2511,8 @@ TABLE_BUILTINS = frozenset((
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
-    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+    "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif",
+    "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh"))
 
 # (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
 # rill-tests/arr/; eval._array_checked refuses the rest)

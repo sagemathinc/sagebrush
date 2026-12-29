@@ -10,7 +10,7 @@ from .values import MISSING, Lang, RBuiltin, RVector, Sym, head_of, lgl, sym
 
 class Namespace:
     """A loaded package's exports."""
-    __slots__ = ("entries", "values", "formals", "preflight", "methods")
+    __slots__ = ("entries", "values", "formals", "preflight", "methods", "help")
 
     def __init__(self, m):
         self.entries = m.ENTRIES
@@ -18,6 +18,7 @@ class Namespace:
         self.formals = getattr(m, "FORMALS", {})
         self.preflight = getattr(m, "CHECKS", {})
         self.methods = getattr(m, "METHODS", {})
+        self.help = getattr(m, "HELP", None)
 
 
 def namespace(sess, name):
@@ -70,6 +71,39 @@ class _Key(str):
         return ~str.__hash__(self)
 
 
+def _enter_functions(sess, name, ns):
+    """Put a loaded package's functions among the session's builtins, under their own names: {R name: key}."""
+    key = {n: _Key(name + "::" + n) for n in ns.entries}
+    if key and next(iter(key.values())) not in sess.builtins:
+        sess.builtins = _push(sess.builtins, {key[n]: f for n, f in ns.entries.items()})
+        sess.formals = _push(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
+        sess.preflight = _push(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})
+    return key
+
+
+def qualified(sess, e):
+    """The value of pkg::name, a package's that Sagebrush provides: loaded, not attached (R's help page ns-dblcolon)."""
+    if len(e.args) != 2:
+        raise RError("%s takes a package and a name" % head_of(e), e)
+    package, name = (a.name if isinstance(a, Sym) else a.data[0] if isinstance(a, RVector) and a.type == "character" and
+                     len(a.data) == 1 else None for a in (_expr(v) for _, v in e.args))
+    if package is None or name is None:
+        raise NotSupported("%s of something other than two names" % head_of(e))
+    if package in DEFAULT:
+        # (Rill has R's own packages' functions in one table: whether a name is this one's, it can't say)
+        raise NotSupported("%s::%s, a name in one of R's own packages (%s alone is looked up in all of them)," % (package, name, name))
+    if package not in PACKAGES:
+        if package in OTHER_BASE:
+            raise NotSupported("package '%s'" % package)
+        raise RError("there is no package called %s" % _quote(sess, package))
+    ns = namespace(sess, package)
+    if name in ns.values:
+        return ns.values[name]
+    if name not in ns.entries:
+        raise RError("package %s has no '%s' that Sagebrush provides" % (_quote(sess, package), name))
+    return RBuiltin(_enter_functions(sess, package, ns)[name])
+
+
 def attach(sess, name, quietly=False, warn_conflicts=True):
     """Attach registered package `name`, its depends first: the text library() writes to stderr ("" if it was
     attached already, or has nothing to say).  A dependency R wouldn't find is R's error; a failure while attaching
@@ -95,10 +129,7 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
     try:
         ns = namespace(sess, name)
         sess.attached.insert(0, name)
-        key = {n: _Key(name + "::" + n) for n in ns.entries}
-        sess.builtins = _push(sess.builtins, {key[n]: f for n, f in ns.entries.items()})
-        sess.formals = _push(sess.formals, {key[n]: ns.formals[n] for n in ns.entries if n in ns.formals})
-        sess.preflight = _push(sess.preflight, {key[n]: ns.preflight[n] for n in ns.entries if n in ns.preflight})
+        key = _enter_functions(sess, name, ns)
         sess.values = _push(sess.values, dict({n: RBuiltin(key[n]) for n in ns.entries}, **ns.values))
         sess.searched = sess.values.maps[:-1]
         startup = _text(sess, pkg.startup)

@@ -45,13 +45,32 @@ def apply_method(sess, name, e, args):
         return index_method(sess, name, e, args)
     if name in OPS:
         return apply_ops(sess, name, e, args)
+    if name in ("cbind", "rbind"):
+        from .frames import is_df
+        if any(is_df(v) for _, v in args):
+            # (?cbind: with a data frame among the arguments, the data frame method, whatever the others are)
+            return None
     f = part_method(sess, name, _dispatched(sess, name, args))
+    if f is None and name in _ANY_ARGUMENT:
+        f = next(filter(None, (part_method(sess, name, v) for _, v in args)), None)
     return None if f is None else _applied(f, sess, e, args)
+
+
+# (R's help pages: the group matrixOps finds its method as Ops does, on either side; cbind and rbind look at every argument)
+_ANY_ARGUMENT = frozenset(("%*%", "cbind", "rbind"))
+
+
+# the arguments of a function of any number of values that say how, wherever they stand: sum(na.rm = TRUE, x, y)
+OPTIONS = {**dict.fromkeys(("sum", "prod", "max", "min", "any", "all"), ("na.rm",)), "range": ("na.rm", "finite"),
+           "c": ("recursive", "use.names")}
 
 
 def _dispatched(sess, name, args):
     """The argument R's generic `name` dispatches on: the one its first formal matched, else the first.  An empty one
     with that name, f(x = , v), has left its place to the next value (adapt.match_empty)."""
+    if name in OPTIONS:
+        # (R's help, groupGeneric: the group Summary by the first argument, and na.rm is none of its values)
+        args = [(n, v) for n, v in args if n not in OPTIONS[name]] or args
     formals = getattr(sess.formals.get(name), "formals", None) if args else None
     first = formals[0] if formals else None
     own = [v for n, v in args if n == first] if first is not None else []

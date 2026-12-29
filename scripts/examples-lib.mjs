@@ -16,7 +16,7 @@ export const SLUG_MAX = 64;
 // (64 since the CI capacity ruling, Nov 22 2026: a shard of 16 took under a minute, most of it setup)
 export const SHARD_MAX = 64;
 export const MATRIX_MAX = 256;
-export const MODES = ["python", "sage", "magma", "matlab"];
+export const MODES = ["python", "sage", "magma", "matlab", "r"];
 export const LEVELS = ["intro", "course", "research"];
 export const FEATURES = [
   "beamer",

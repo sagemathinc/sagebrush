@@ -6,7 +6,7 @@ from . import mem
 from .args import Closure, match
 from .eval import Callback, NotSupported, RError, _Element, _Promise, _aliased, _condition
 from .lists import RANK, _element, names_of
-from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, lgl, sym
+from .values import GLOBAL_ENV, MISSING, NULL, Lang, RBuiltin, RClosure, REnv, RList, RVector, Sym, chr_, has_class, head_of, kept, lgl, one_heading, sym
 
 # (the call lapply, sapply and vapply make of FUN, which names it in an error's header and on the "Calls:" line,
 # R 4.5.3: "Error in FUN(X[[i]], ...) : x", "Calls: lapply -> FUN")
@@ -155,6 +155,9 @@ def _simplify(result, scalar_names=True):
     width = len(first)
     if not width or any(not isinstance(v, (RVector, RList)) or len(v) != width for v in result.data):
         return result
+    if any(kept(v) for v in result.data):
+        # (?sapply and ?unlist speak of the type of the result, not of a class: whether the units stay is left open)
+        raise NotSupported("simplifying results with units (lapply() keeps them; drop_units() in the function gives numbers)")
     if any(v.attrs and set(v.attrs) != {"names"} for v in result.data):
         raise NotSupported("simplifying callback results with attributes other than names")
     names = names_of(result)
@@ -180,7 +183,11 @@ def _iterate(sess, call, args, name, callback=None):
     options = {"lapply": (), "sapply": ("simplify", "USE.NAMES"), "vapply": ("FUN.VALUE", "USE.NAMES")}
     vals, extra = _args(args, ("X", "FUN", *options[name]))
     target = yield from _target(sess, vals["FUN"], call)
-    x = _data((yield from _force(vals["X"], call)), name)
+    x = yield from _force(vals["X"], call)
+    if kept(x):
+        # (?lapply: a classed object is coerced by as.list, so each element has its units)
+        x = yield Callback.call(RBuiltin("as.list"), [(None, x)])
+    x = _data(x, name)
     n = len(x)
     names = names_of(x)
     if name == "vapply":
@@ -222,6 +229,7 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
         raise NotSupported("vapply with this kind of FUN.VALUE")
     n, width, kind = len(x), len(template), template.type
     row_names = names_of(template) if use_names else None
+    first = None        # (the first value of a loaded package's class)
     with mem.reserve(n * width, kind):
         out = []
         for i in range(n):
@@ -234,6 +242,8 @@ def _typed(sess, call, template, target, x, names, extra, use_names):
                 raise RError("values must be type '%s',\n but FUN(X[[%d]]) result is type '%s'" % (kind, i + 1, v.type), call)
             if not i and row_names is None and use_names:
                 row_names = names_of(v)
+            if v.attrs and "class" in v.attrs and (first := first or v) is not v:
+                one_heading(sess, (first, v), "vapply")
             out.extend(coerce_elt(item, v.type, kind) for item in v.data)
         if width == 1:
             return RVector(kind, out, _names(names))
@@ -536,6 +546,8 @@ def ifelse(sess, call):
             if not isinstance(value, RVector):
                 raise NotSupported("ifelse with a non-atomic branch")
             used[which] = value
+        # (R's result has the attributes of the test only)
+        one_heading(sess, used.values(), "ifelse")
         kind = max((v.type for v in used.values()), key=RANK.__getitem__, default="logical")
         with mem.reserve(n, kind):
             out = []

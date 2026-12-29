@@ -61,6 +61,7 @@ for (const [i, code] of cells.entries()) {
     sage: mode === "sage",
     magma: mode === "magma",
     matlab: mode === "matlab",
+    r: mode === "r",
   });
   await done;
   if (outputs[i].some((o) => o.output_type === "error")) break;
