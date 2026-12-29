@@ -575,11 +575,12 @@ try {
   const wrote2 = await run(0), bytes2 = (await settled("/ol/large.bin", "x".repeat(3000)))?.length;
   ok("NF-under-gone", wrote2 === "wrote" && bytes2 === 3000 && (await underIs(0, "")) === "", "run again and saved: nothing is said of it", [wrote2, bytes2, await under(0)]);
 
+  // (each cell with its own `os`: one that used another's would run again by itself after that one, and rename what it names)
   // (while the cell runs, and once it's over: a second try that is saved, one deleted, one renamed, five more, two reasons)
   await put("/ut/tries.ipynb", nb(`import time\nopen("again.bin", "w").write("first")\ntime.sleep(1)\nopen("again.bin", "w").write("second")\nopen("lost.bin", "w").write("one")\ntime.sleep(7)\nprint("done")`,
-    `import os\nfor n in ("a.bin", "b.bin"): open(n, "w").write(n)\nos.remove("a.bin")\nos.rename("b.bin", "c.bin")\nprint("done")`,
+    `import os as t1\nfor n in ("a.bin", "b.bin"): open(n, "w").write(n)\nt1.remove("a.bin")\nt1.rename("b.bin", "c.bin")\nprint("done")`,
     `for i in range(6): open(f"many{i}.bin", "w").write("x")\nopen("wide.txt", "w").write("x" * 3000)\nprint("done")`,
-    `open("lost.bin", "w").write("one")\nos.rename("c.bin", "d.txt")\nprint("done")`));
+    `import os as t3\nopen("lost.bin", "w").write("one")\nt3.rename("c.bin", "d.txt")\nprint("done")`));
   await allow("/ut/tries.ipynb", 4);
   await P.ev(`(() => { const w = window.__pageFiles.w; let first = true; window.__refuse = (p) => /^\\/ut\\/.*\\.bin$/.test(p) && (!/again/.test(p) || first && !(first = false)); w.limits = { ...w.limits, maxFileBytes: 2000 };
     for (const m of ["create", "write", "putFile"]) { const f = w[m]; w[m] = function (p, ...a) { return window.__refuse(p) ? Promise.reject(new DOMException("no room", "QuotaExceededError")) : f.call(this, p, ...a); }; } return true; })()`);
