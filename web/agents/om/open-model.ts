@@ -44,7 +44,7 @@ import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "
 import { messageKey } from "../../workspace/agent-chat/preface";
 import { UseSum, usageEvent } from "../../workspace/agent-chat/meters.mjs";
 import type { ModelUse } from "../../workspace/agent-chat/usage";
-import { estimatedOpen, keepOpenPrices, openPriceOf, type OpenPrice } from "../../workspace/agent-chat/prices";
+import { estimatedOpen, keepOpenPrices, openPriceIn, openPriceOf, type OpenPrice } from "../../workspace/agent-chat/prices";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { allowTraining, everyKey, keepKey, mayTrain, offered, onKept, sender, takesKey, theirKey, type Sender } from "./kept-for";
 import { onWhose, whoseNow } from "../../workspace/signed-in";
@@ -1060,11 +1060,9 @@ export async function catalogue(base = openRouterBase(), signal?: AbortSignal): 
   keepOpenPrices(list.flatMap((m) => (m.price ? [[m.id, m.price] as [string, OpenPrice]] : [])), at);
   return list;
 }
-/** A catalogue row's prices, a million tokens (-1 there: none that's fixed). */
+/** A catalogue row's prices, and what a picture costs even where its tokens have none that's fixed. */
 const priceIn = (m: any, at: string): { price?: OpenPrice; perPicture?: number } => {
-  const of = (x: unknown) => { const n = Number(x); return x === undefined || x === null || x === "" || !Number.isFinite(n) || n < 0 ? undefined : Math.round(n * 1e12) / 1e6; };
-  const p = m.pricing ?? {}, i = of(p.prompt), o = of(p.completion), read = of(p.input_cache_read), write = of(p.input_cache_write), search = of(p.web_search);
-  const image = Number(p.image), picture = Number.isFinite(image) && image > 0 ? { perPicture: image } : {};
-  return i === undefined || o === undefined ? picture : { ...picture, price: { in: i, out: o, ...picture, ...(read !== undefined ? { read } : {}), ...(write !== undefined ? { write } : {}), ...(search !== undefined ? { search: search / 1e6 } : {}), at } };
+  const price = openPriceIn(m, at), image = Number(m.pricing?.image);
+  return { ...(Number.isFinite(image) && image > 0 ? { perPicture: image } : {}), ...(price ? { price } : {}) };
 };
 export type { UserEntry };

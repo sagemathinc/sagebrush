@@ -323,6 +323,11 @@ for (const id of ["s/blind", "s/none"]) {
   ok(lists === l0 + 1 && c.t.openModel.caps.sees && !c.t.openModel.caps.guess && c.t.openModel.price?.in === 1, "one list for thinking, pictures and prices on the first message", lists - l0);
   // (two requests at $0.00151 in tokens each, the attachment twice and the plot once at $0.002)
   ok(r.sent.map(picsOf).join(";") === "198;198,199" && m?.pictures === 3 && m.est_usd === 0.00902 && estimate(m) === 0.00902 && m.cost_usd === undefined, "the estimate counts the pictures each request actually sends, including a plot", [r.sent.map(picsOf), m]);
+  charge = false;
+  const two = await chat(or("s/eye"), browserLoc(attached(193, 194))).ask(`SAY ${shot(193)} ${shot(194)}`), both = two.turn.models?.[0];
+  charge = true;
+  // (1,500 tokens in and 5 out at $1 and $2 a million, two pictures at $0.002)
+  ok(two.sent.length === 1 && picsOf(two.sent[0]).length === 2 && both?.pictures === 2 && both.est_usd === 0.00551 && both.cost_usd === undefined, "two attached pictures in one request: each at the list's price, beside the tokens", both);
   const paid = await c.ask("SAY again"), exact = paid.turn.models?.[0];
   ok(picsOf(paid.sent[0]).length && exact?.pictures && exact.cost_usd === 0.0123 && exact.est_usd === undefined, "a reported charge already includes pictures", exact);
 

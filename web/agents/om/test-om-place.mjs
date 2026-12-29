@@ -12,7 +12,7 @@ let fails = 0, n = 0;
 const ok = (cond, msg, detail) => { n++; if (!cond) { fails++; console.log(`FAIL ${msg}  ${JSON.stringify(detail)?.slice(0, 1500)}`); } else console.log(`ok   ${msg}`); };
 
 let release, slowReads = 0;
-const CATALOGUE = { data: [{ id: "maker/thinks", pricing: { prompt: "0.0000001", completion: "0.0000004", web_search: "0.007" } }] };
+const CATALOGUE = { data: [{ id: "maker/thinks", pricing: { prompt: "0.0000001", completion: "0.0000004", web_search: "0.01" } }, { id: "maker/plain", pricing: { prompt: "0.0000001", completion: "0.0000004" } }] };
 const sse = (delta, finish = null, extra = {}) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", model: "m", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
 let calls = 0, script = [], bodies = [];
 const srv = createServer((req, res) => {
@@ -28,8 +28,8 @@ await new Promise((r) => srv.listen(0, "127.0.0.1", r));
 kept.set("sb-open-model-openrouter", `http://127.0.0.1:${srv.address().port}/api/v1`);
 setKey("openrouter", "sk-or-v1-" + "0123456789abcdef".repeat(4), false);
 
-function chat(web = false) {
-  const t = { id: "c1", title: "A chat", applied_seq: 0, entries: [], artifacts: [], omFolder: "/Agents/A chat c1", openModel: { provider: "openrouter", model: "maker/thinks", name: "Thinks", tools: true, web } };
+function chat(web = false, model = "maker/thinks") {
+  const t = { id: "c1", title: "A chat", applied_seq: 0, entries: [], artifacts: [], omFolder: "/Agents/A chat c1", openModel: { provider: "openrouter", model, name: "Thinks", tools: true, web } };
   const L = { id: "browser", kind: "browser", label: "This browser", list: async () => [] };
   const om = openModels({ thread: () => t, save() {}, files: { locations: () => [L], person: () => "Pat" }, context: () => [] });
   return { t, async say(text, ...answers) {
@@ -60,7 +60,9 @@ function chat(web = false) {
   const saved = kept.get("sb-open-model-prices-v1");
   ok(saved && !/sk-or|Look/.test(JSON.stringify([none.turn.models, saved])) && JSON.parse(saved).of["maker/thinks"][0] === 0.1, "no key and no words in what's kept of it");
   const web = await chat(true).say("Look", word(undefined, { server_tool_use_details: { web_search_requests: 2 } }));
-  ok(web.turn.models[0].searches === 2 && web.turn.models[0].est_usd === 0.01414, "the estimate includes both searches at the listed rate", web.turn.models);
+  ok(web.turn.models[0].searches === 2 && web.turn.models[0].est_usd === 0.01414, "both searches at Exa's rate, the engine asked for, and not at the model's own", web.turn.models);
+  const plain = await chat(true, "maker/plain").say("Look", word(undefined, { server_tool_use_details: { web_search_requests: 2 } }));
+  ok(bodies[0].tools.some((t) => t.parameters?.engine === "exa") && plain.turn.models[0].est_usd === 0.01414 && !plain.turn.models[0].missingSearchPrice, "…of a model whose row has no search rate too", plain.turn.models);
   kept.delete("sb-open-model-prices-v1");
   kept.set("sb-open-model-openrouter", `http://127.0.0.1:${srv.address().port}/slow/v1`);
   // Only the price is unknown. A model with unknown picture support has to wait for that answer before it can use tools.

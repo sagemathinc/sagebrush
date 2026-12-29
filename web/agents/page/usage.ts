@@ -33,10 +33,12 @@ function* mine(): Generator<Turn> {
 }
 /** Whether a turn here ran on a model of OpenRouter's whose cost it didn't say, with no price of it kept yet. */
 const unpriced = (t: Pick<Thread, "entries">) => t.entries.some((e) => e.kind === "turn" && modelsOf(e.models).some((m) => m.from === "openrouter" && costOf(m) === undefined));
+/** …or a computer has said of such turns, which it had no price for either. */
+const hostUnpriced = () => !!usage?.places().some((p) => p.id && p.answer?.days.some((d) => d.src === "openrouter" && d.none));
 let asking: Promise<void> | null = null;
 /** Refresh both the visible window and already drawn turns, whichever asked for prices first. */
 function priceOld(threads: Pick<Thread, "entries">[]) {
-  if (asking || !threads.some(unpriced)) return;
+  if (asking || !(threads.some(unpriced) || hostUnpriced())) return;
   asking = openPricesSoon().then(() => {
     view?.pricesChanged();
     drawAnew();
@@ -44,7 +46,7 @@ function priceOld(threads: Pick<Thread, "entries">[]) {
 }
 async function load(): Promise<View | null> {
   if (view) return view;
-  opening ??= (import(new URL("./usage.js", import.meta.url).href) as Promise<Mod>).then((m) => { usage = m.openUsage({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), mine, changed: () => view?.changed() }); return (view = m.mountUsage({
+  opening ??= (import(new URL("./usage.js", import.meta.url).href) as Promise<Mod>).then((m) => { usage = m.openUsage({ hosts: ourHosts, link: linkOf, open: (r) => openLink(r), mine, changed: () => { view?.changed(); priceOld([]); } }); return (view = m.mountUsage({
     usage,
     // (a chat is its own computer's: one that names another's has no name here)
     title: (place, id) => { if (!place) return state.threads.find((t) => t.id === id)?.title ?? null; const l = hostAgents?.about(id); return l?.host === place ? l.title : null; },

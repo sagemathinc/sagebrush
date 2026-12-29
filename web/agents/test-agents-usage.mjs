@@ -367,6 +367,22 @@ try {
   ok("US-midnight-host", rolled && /^Dec 24: paid about \$[\d.]+, API price \$[\d.]+, .*tokens$/.test(last) && next === "Dec 25: nothing" && prev === last, "the chart keeps keyboard focus as the computer answers for the new day", [last, next, prev]);
   await pick("*");
 
+  // ---- only a computer has turns without a cost: the list is asked for them too, once
+  await go("about:blank").catch(() => {}); await go(`${origin}/agents/connect/`).catch(() => {});
+  await ev(`(localStorage.removeItem("sb-open-model-prices-v1"), localStorage.setItem("sagebrush-agents-preview-v1", ${J(J({ threads: threads.filter((t) => t.id !== "t-before"), current: "t-free" }))}), true)`);
+  await go(`${origin}/agents/?speed=20&next=4&chat=t-free`);
+  await until(`[...document.querySelectorAll("#threads .thost")].some((x) => /lab box/i.test(x.innerText) && x.querySelector(".conn.on"))`, 15000);
+  await clock();
+  const lists0 = lists, theirs = { model: "tiny/one", input: 1e6, output: 1e6, none: 2e6 };
+  UsageBook.prototype.get = () => ({ days: [{ day: "2026-12-24", agent: "open", src: "openrouter", paid: "", ...theirs }], chats: [{ chat: "chataaaaaaaaaaaa", ...theirs, paidNone: 2e6, unpriced: [theirs] }], more: 0, first: START, split: true, byPayment: true });
+  await ev(`(document.querySelector("#usage-btn").click(), true)`);
+  await until(`!!document.querySelector("${D} .use-place")`); await pick(H.transport.keys.id);
+  // (1 at $0.10 and 1 at $0.40 a million)
+  ok("US-host-list", (await big("/^About \\$0\\.50$/", 10000, PAID)) && lists === lists0 + 1, "a computer's turns that no price was known for get their estimate, the browser having none of its own to price", [await text(D), lists - lists0]);
+  UsageBook.prototype.get = get;
+  await pick("*"); await press("range 30"); await press("range 7");
+  await until(`document.querySelectorAll("${D} .use-table.chats tbody tr").length > 5`);
+
   // ---- a phone
   await size(390, 800, true); await sleep(300);
   await shot("usage-phone");

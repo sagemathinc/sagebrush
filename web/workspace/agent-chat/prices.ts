@@ -97,8 +97,8 @@ function at(c: Counts, rates: Rates): number | undefined {
 //      public list, the prices the model's picker shows (om/open-model.ts reads it), of the day the turn was
 /** OpenRouter's prices of a model, in dollars per million tokens (read, write: the cache's, where it has them), and the
  *  day they were read. */
-export type OpenPrice = { in: number; out: number; read?: number; write?: number; search?: number; perPicture?: number; at: string };
-/** The list as last read, kept in this browser (nothing in it is the person's): {at, of: {id: [in, out, read, write, search, date, picture?]}}. */
+export type OpenPrice = { in: number; out: number; read?: number; write?: number; perPicture?: number; at: string };
+/** The list as last read, kept in this browser (nothing in it is the person's): {at, of: {id: [in, out, read, write, null, date, picture?]}}. */
 export const OPEN_PRICES_KEY = "sb-open-model-prices-v1";
 type Kept = { at: string; of: Record<string, (number | string | null)[]> };
 let had: { raw: string; list: Kept } | null = null;
@@ -116,26 +116,35 @@ export function keepOpenPrices(all: Iterable<[id: string, p: OpenPrice]>, at: st
   // A rate absent from the new list must keep its original date, including on the first update of an older list.
   const previous = old?.at;
   if (previous) for (const [id, row] of Object.entries(of)) if (Array.isArray(row) && !row[5]) of[id] = [row[0], row[1], row[2] ?? null, row[3] ?? null, row[4] ?? null, previous];
-  for (const [id, p] of all) of[id] = [p.in, p.out, p.read ?? null, p.write ?? null, p.search ?? null, p.at, ...(p.perPicture ? [p.perPicture] : [])];
+  for (const [id, p] of all) of[id] = [p.in, p.out, p.read ?? null, p.write ?? null, null, p.at, ...(p.perPicture ? [p.perPicture] : [])];
   try { localStorage.setItem(OPEN_PRICES_KEY, JSON.stringify({ at, of })); } catch {}
 }
 export function openPriceOf(id: string | undefined): OpenPrice | undefined {
   const k = kept(), p = k && id && Object.hasOwn(k.of, id) ? k.of[id] : undefined;
   if (!Array.isArray(p) || !okPrice(p[0]) || !okPrice(p[1])) return undefined;
-  return { in: p[0], out: p[1], ...(okPrice(p[2]) ? { read: p[2] } : {}), ...(okPrice(p[3]) ? { write: p[3] } : {}), ...(okPrice(p[6]) ? { perPicture: p[6] } : {}), ...(okPrice(p[4]) ? { search: p[4] } : {}), at: typeof p[5] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p[5]) ? p[5] : k!.at };
+  return { in: p[0], out: p[1], ...(okPrice(p[2]) ? { read: p[2] } : {}), ...(okPrice(p[3]) ? { write: p[3] } : {}), ...(okPrice(p[6]) ? { perPicture: p[6] } : {}), at: typeof p[5] === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p[5]) ? p[5] : k!.at };
 }
-/** An open model's part of a turn at `p` (a kind of token it has no price of its own for costs what new input does; a web
- *  search, only where the list has its price). */
+/** A row of OpenRouter's catalogue as prices, read on the day `at`; undefined: the list has no fixed price of it (-1 there).
+ *  Its `web_search` is what the model's own search costs, which we never ask for. */
+export function openPriceIn(row: any, at: string): OpenPrice | undefined {
+  const of = (x: unknown) => { const n = Number(x); return x === undefined || x === null || x === "" || !Number.isFinite(n) || n < 0 ? undefined : Math.round(n * 1e12) / 1e6; };
+  const p = row?.pricing ?? {}, i = of(p.prompt), o = of(p.completion), read = of(p.input_cache_read), write = of(p.input_cache_write), image = Number(p.image);
+  return i === undefined || o === undefined ? undefined : { in: i, out: o, ...(Number.isFinite(image) && image > 0 ? { perPicture: image } : {}), ...(read !== undefined ? { read } : {}), ...(write !== undefined ? { write } : {}), at };
+}
+/** A web search in an open model's turn, beside its tokens: every one is asked of Exa (WEB_TOOL, here and on a host, with 5
+ *  results), whatever the model. OpenRouter's page on it, read 2026-12-29: $0.007 a request, up to 10 results. */
+const EXA_SEARCH = 0.007;
+/** An open model's part of a turn at `p` (a kind of token it has no price of its own for costs what new input does). */
 export function atOpenPrice(m: ModelUse, p: OpenPrice): number {
   const sum = (m.input_tokens ?? 0) * p.in + (m.cache_read_tokens ?? 0) * (p.read ?? p.in) + (m.cache_write_tokens ?? 0) * (p.write ?? p.in) + (m.output_tokens ?? 0) * p.out;
-  return Math.round((sum / 1e6 + (m.pictures ?? 0) * (p.perPicture ?? 0) + (m.searches ?? 0) * (p.search ?? 0)) * 1e9) / 1e9;
+  return Math.round((sum / 1e6 + (m.pictures ?? 0) * (p.perPicture ?? 0) + (m.searches ?? 0) * EXA_SEARCH) * 1e9) / 1e9;
 }
 export function estimatedOpen(m: ModelUse, p: OpenPrice): ModelUse {
-  return { ...m, est_usd: atOpenPrice(m, p), prices: p.at, ...(m.searches && p.search === undefined ? { missingSearchPrice: true } : {}) };
+  return { ...m, est_usd: atOpenPrice(m, p), prices: p.at };
 }
 export function missingSearchPrice(m: ModelUse): boolean {
   return m.from === "openrouter" && !!m.searches && m.cost_usd === undefined &&
-    (m.est_usd !== undefined ? !!m.missingSearchPrice : openPriceOf(m.model)?.search === undefined);
+    (m.est_usd !== undefined ? !!m.missingSearchPrice : !openPriceOf(m.model));
 }
 /** What a request cost the person, from OpenRouter's usage of it (its credits are dollars): what it took, and, on a
  *  provider's key of their own, what that provider took too. undefined: it didn't say. */

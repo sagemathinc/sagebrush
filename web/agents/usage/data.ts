@@ -106,7 +106,7 @@ function withPrice<T extends Partial<Sums>>(s: T, items: ({ model: string } & Pa
     const usd = atOpenPrice({ input_tokens: r.input, output_tokens: r.output, cache_read_tokens: r.read, cache_write_tokens: r.write, searches: r.missingSearches }, p);
     out = { ...out, usd: (out.usd ?? 0) + usd, spent: (out.spent ?? 0) + usd, guess: (out.guess ?? 0) + usd,
       none: (out.none ?? 0) - none, paidNone: (out.paidNone ?? 0) - none,
-      missingSearches: (out.missingSearches ?? 0) - (p.search === undefined ? 0 : r.missingSearches ?? 0) };
+      missingSearches: (out.missingSearches ?? 0) - (r.missingSearches ?? 0) };
   }
   return out;
 }

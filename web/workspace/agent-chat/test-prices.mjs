@@ -2,7 +2,7 @@
 // What a turn costs through the API (prices.ts): turns worked out by hand from the providers' price pages, and what
 // Claude Code itself said the same tokens cost; long prompts, unknown models, and what is kept with a turn's record.
 //   bun web/workspace/agent-chat/test-prices.mjs
-import { atOpenPrice, chargedOf, costOf, estimate, isCharged, keepOpenPrices, OPEN_PRICES_KEY, openPriceOf, priced, priceOf, PRICE_PAGES, PRICES, PRICES_VERSION, turnCost } from "./prices.ts";
+import { atOpenPrice, chargedOf, costOf, estimate, isCharged, keepOpenPrices, OPEN_PRICES_KEY, openPriceOf, priced, priceOf, PRICE_PAGES, PRICES, PRICES_VERSION, turnCost, missingSearchPrice, openPriceIn } from "./prices.ts";
 import { newThread } from "./events.ts";
 import { modelsOf } from "./usage.ts";
 import { PROMPT_TIERS } from "./meters.mjs";
@@ -47,7 +47,9 @@ is([undefined, {}, { cost: null }, { cost: "0.1" }, { cost: -1 }, { cost: NaN }]
   const GLM = { model: "z-ai/glm", from: "openrouter", input_tokens: 1e6, cache_read_tokens: 1e6, output_tokens: 1e5 };
   keepOpenPrices([["z-ai/glm", { in: 0.1, out: 0.4, read: 0.01, at: "2026-12-26" }], ["a/gone", { in: 1, out: 2, at: "2026-12-26" }]], "2026-12-26");
   is(estimate(GLM), 0.15, "with OpenRouter's list kept: a turn of before is estimated by it, the cache at its own price");
-  is(atOpenPrice({ ...GLM, searches: 2 }, { in: 0.1, out: 0.4, search: 0.007, at: "2026-12-26" }), 0.254, "…at the input's where it has none, a web search what OpenRouter's costs");
+  is(atOpenPrice({ ...GLM, searches: 2 }, { in: 0.1, out: 0.4, at: "2026-12-26" }), 0.254, "…at the input's where it has none, a web search what Exa's costs");
+  is(openPriceIn({ pricing: { prompt: "0.000004", completion: "0.00002", input_cache_read: "", web_search: "0.01", image: "0.002" } }, "2026-12-29"), { in: 4, out: 20, perPicture: 0.002, at: "2026-12-29" }, "a row of the list: the model's own search rate isn't taken, as it's never used");
+  is([{ prompt: "-1", completion: "-1" }, { prompt: "0.1" }, undefined].map((pricing) => openPriceIn({ pricing }, "2026-12-29")), [undefined, undefined, undefined], "…none where the list has no fixed price");
   is([estimate({ ...GLM, from: "own" }), estimate({ ...GLM, from: "browser" })], [undefined, undefined], "…only what ran there");
   is(priced({ models: [GLM] }).models[0], { ...GLM, est_usd: 0.15, prices: "2026-12-26" }, "…kept with the turn, with the list's day");
   is(priced({ models: [{ ...GLM, est_usd: 9, prices: "2026-01-01" }] }).models[0].est_usd, 9, "…an estimate that came with the turn stays as it was made");
@@ -55,7 +57,8 @@ is([undefined, {}, { cost: null }, { cost: "0.1" }, { cost: -1 }, { cost: NaN }]
   keepOpenPrices([["z-ai/glm", { in: 0.2, out: 0.8, at: "2027-01-01" }]], "2027-01-01");
   is([openPriceOf("z-ai/glm").in, openPriceOf("a/gone").in, openPriceOf("constructor")], [0.2, 1, undefined], "a newer list: its prices, and those of a model that's gone from it");
   is(openPriceOf("a/gone").at, "2026-12-26", "a model absent from the new list keeps its price date");
-  is(priced({ models: [{ ...GLM, searches: 2 }] }).models[0].missingSearchPrice, true, "a search with no rate leaves a lower bound");
+  { const m = priced({ models: [{ ...GLM, searches: 2 }] }).models[0]; is([m.est_usd, missingSearchPrice(m)], [0.494, false], "searches of a model whose row has no search rate: Exa's all the same, no lower bound"); }
+  is(missingSearchPrice({ model: "a/new", from: "openrouter", searches: 2 }), true, "…of a model with no price at all: not in the cost, and said");
   store.set(OPEN_PRICES_KEY, "{bad"); is(openPriceOf("z-ai/glm"), undefined, "a list that can't be read: none");
   if (was) globalThis.localStorage = was; else delete globalThis.localStorage;
 }
