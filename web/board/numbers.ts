@@ -39,5 +39,6 @@ export function roundedSaid(text: string): string {
   const n = roundedNumber(text);
   if (n === null) return "";
   const v = Number(n), what = Number.isFinite(v) ? `can't be kept exactly in this browser, where it is ${v}` : "is too large for this browser and isn't kept here";
-  return `its number ${n.slice(0, 60)} ${what}. The file it came from isn't changed`;
+  // (a very long one by its start and its end, where its exponent is)
+  return `its number ${n.length > 60 ? `${n.slice(0, 40)}…${n.slice(-16)}` : n} ${what}. The file it came from isn't changed`;
 }

@@ -159,6 +159,15 @@ ok(await ev("window.__sameDocument === 1"), "...in place (the page wasn't reload
 ok(await ev("(() => { const c = window.board.camera; return Math.abs(c.x - 123) < 1 && Math.abs(c.y - 45) < 1 && Math.abs(c.z - 1.25) < 1e-6; })()"), "...with the camera where it was: " + JSON.stringify(await ev("window.board.camera")));
 ok(await ev(`!(${bar})`), "...and no bar");
 
+// a number the browser can't hold: said, and no longer once the file has another
+const saying = "document.querySelector('[data-sbb=say]').textContent";
+const before = await ev(saying);
+rewrite(board("Digits", ["digits note"]).replace(/"version":\s*1/, (m) => `${m}, "extra": 9007199254740993`));
+ok(await until(`${shown("digits note")} && ${saying}.includes("9007199254740993")`, 10000), "a number that is another one here is said: " + (await ev(saying)).slice(0, 160));
+rewrite(board("Second", ["alpha note", "beta note"]).replace(/"version":\s*1/, (m) => `${m}, "extra": 2`));
+ok(await until(`${shown("beta note")} && !${saying}.includes("9007199254740993")`, 10000), "...and no longer once the file is corrected");
+ok(await ev(saying) === before, "...the caption as it was before: " + JSON.stringify([before, await ev(saying)]).slice(0, 300));
+
 // half written: the last good version stays, said
 rewrite('{"format": "sagebrush-board", "version": 1, "nodes": [{"id": "n0", "text": "gam');
 ok(await until(`(${bar}).includes("isn't a board right now")`, 10000), "a half-written file: a bar says so: " + (await ev(bar)).slice(0, 120));

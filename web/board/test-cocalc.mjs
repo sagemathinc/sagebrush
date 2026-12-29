@@ -156,6 +156,14 @@ try {
   await open("one.json", JSON.stringify({ title: "One line", nodes: [{ id: "solo", title: "Solo" }] }));
   d = await docOf();
   check(d.title === "One line" && d.nodes?.[0]?.id === "solo", "a board on one line still opens as itself");
+  // a file that isn't a board says nothing of the next one
+  await open("no.json", '{"version":2,"nodes":[],"extra":9007199254740993}');
+  await open("exact.json", '{"title":"Exact","nodes":[{"id":"a","title":"A","x":1.5}]}');
+  d = await docOf();
+  const quiet = await ev("document.querySelector('[data-sbb=tour]').hidden || !document.querySelector('[data-sbb=say]').textContent.includes('9007199254740993')");
+  check(d.title === "Exact" && quiet, "a refused file's number isn't said of the board opened after it");
+  await open("big.json", '{"title":"Big","nodes":[{"id":"a","title":"A"}],"extra":9007199254740993}');
+  check(/its number 9007199254740993 can't be kept exactly/.test(await ev("document.querySelector('[data-sbb=say]').textContent")), "...and its own is");
   check(!errors.length, "errors: " + errors.join(" | "));
 } catch (e) {
   fails.push(String(e?.stack ?? e));

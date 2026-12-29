@@ -19,8 +19,8 @@ export interface FollowDeps {
   events(): FollowEvents;
   /** The file now. */
   read(): Promise<FollowRead>;
-  /** Show this version (resolved once shown). */
-  show(doc: any, notice?: string): void | Promise<void>;
+  /** Show this version (resolved once shown); `notice`: what is to be said of it, "": nothing (nor what was said of the last). */
+  show(doc: any, notice: string): void | Promise<void>;
   /** The version read isn't a board (its error), reading failed (`failed`), the server stopped (`stopped`) or
    * answers again (`answering`: a bar of the last two goes); null: the version shown is a good one. */
   trouble(what: { error: string } | { failed: string } | { stopped: true } | { answering: true } | null): void;
@@ -53,7 +53,7 @@ export function localFollow(d: FollowDeps): () => void {
       // (the file said to have changed again while it was read: read once more; else this version, good or not)
       if (want !== target) return;
       shown = r.revision || target;
-      if (r.doc) { d.trouble(null); await d.show(r.doc, r.notice || undefined); }
+      if (r.doc) { d.trouble(null); await d.show(r.doc, r.notice); }
       else d.trouble({ error: r.error ?? "unknown" });
     } catch (e: any) {
       failed = failing = true;
