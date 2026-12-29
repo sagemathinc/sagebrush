@@ -19,15 +19,16 @@ const here = new URL(".", import.meta.url).pathname;
 const J = JSON.stringify;
 const statics = [];
 {
-  // (the census of the raw paths that change a board's row (api.ts): each ordinary one drops the envelope; the only
+  // (the census of the raw paths that change a board's row (api.ts): each ordinary one drops the envelope (a write's
+  // is one with its entry and its operation in the log, withSync(...withBoard("ops"))); the only
   // transaction over boards and meta is the journal's T2.  A new raw path makes this fail, to be looked at.  Stage A L1:
   // every boards transaction's scope is withBoard(...) (boards, entries and history's stores) and every row write goes
   // through boardRowWrite (the row and its history token together); a bare "boards" scope or put is a raw path again)
   const api = readFileSync(join(here, "../workspace/api.ts"), "utf8");
-  const plain = (api.match(/withBoard\(\), "readwrite"/g) ?? []).length, journal = (api.match(/withBoard\("meta"\), "readwrite"/g) ?? []).length;
+  const plain = (api.match(/withBoard\(\), "readwrite"/g) ?? []).length, journal = (api.match(/withBoard\("meta"\), "readwrite"/g) ?? []).length, op = (api.match(/withSync\(\.\.\.withBoard\("ops"\)\), "readwrite"/g) ?? []).length;
   const bare = (api.match(/"boards", "readwrite"|\["boards", "meta"\], "readwrite"|objectStore\("boards"\)\.(put|add|delete)\(/g) ?? []).length;
   statics.push([bare === 0, `no boards write outside withBoard/boardRowWrite (census): ${bare}`]);
-  statics.push([plain === 5 && journal === 1, `the boards store is written in 5 ordinary transactions and 1 journal one (census): ${J({ plain, journal })}`]);
+  statics.push([plain === 4 && op === 1 && journal === 1, `the boards store is written in 4 ordinary transactions, 1 with its entry and operation (a write) and 1 journal one (census): ${J({ plain, op, journal })}`]);
   statics.push([/const \{ tag: _t, \.\.\.rest \} = plainRow\(cur\);/.test(api) && /boardRowWrite\(tx, e\.ref!, \{ \.\.\.plainRow\(rec\), doc: \{ \.\.\.rec\.doc, title: newName \}/.test(api), "write and retitle drop the row's envelope (plainRow)"]);
   statics.push([/boardRowWrite\(tx, also\.board\.id, plainRow\(also\.board\), also\.board\.rev\)/.test(api) && /stampOf\?: never/.test(api), "adopt writes plainRow of the row it is given; PlainBoardRecord's envelope fields are never"]);
   statics.push([/await dropRows\(st, pre\)/.test(api), "a board's deletion drops its journal's rows"]);
