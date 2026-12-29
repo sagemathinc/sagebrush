@@ -273,6 +273,75 @@ test("integrals at assumed values, bounds by keyword, and N past a singular end 
   assert.deepEqual(out, ["x x", "1/(b - x)", "1/3", "integrate(1/x, x, 0, 1)", "2.03480531921", "0.28091937", "1.93338823006e-08"]);
 });
 
+test("the moments of a Gaussian with log(x) don't cancel far out (#26734)", () => {
+  const src = [
+    "def row(c, r, a, b): v = integrate(c*exp(-r*x^2)*log(x), x, a, b).n(); print('%.13g %s' % (v, v.prec()))",
+    "row(1, 1, 4, 5); row(1, 1, 6, 7); row(1, 1, 9, 11); row(1, 1, 2, 6)",
+    "row(10^100, 1, 27, 28)", // (exp(-27^2) taken out: the plain integrand is almost 0 in doubles)
+    "row(10^16, 10^32, 1/10^17, 1)", // (a narrow peak at the lower end: the closed form has it)
+    "row(1, 1, 3, 3 + 1/10^6)", // (the width isn't the difference of the ends as doubles)
+    "row(1, 1, 9/10, 11/10)", // (log(x) changes sign)
+    // (around 1 the parts below and above nearly cancel: 1/h of their digits went with ends rounded to doubles)
+    "for k in (3, 6, 8, 9): h = 1/10^k; row(1, 1, 1 - h, 1 + h); print('%.15g' % integrate(exp(-x^2)*log(x), x, 1 - h, 1 + h).n(digits=15))",
+    "def no(a, b):",
+    "    try: print(integrate(exp(-x^2)*log(x), x, a, b).n())",
+    "    except NotImplementedError as e: print(str(e).split(' in double precision')[-1])",
+    "no(9, 9 + 1/10^16); no(1 - 1/10^3, 1 + 1/10^3 + 5/3/10^6)",
+  ].join("\n");
+  // (mpmath, 50 digits, exp(-r*a^2) taken out)
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // (Sage 10.10: 1.93316631591500e-8, 2.22044604925031e-16 and -4.44089209850063e-16 for the first three)
+  assert.deepEqual(out, ["1.933166360343e-08 53", "3.44258632116e-17 53", "8.078018626869e-37 53", "0.003270707235438 53", "1.529986018313e-218 53",
+    "-29.51858943227 53", "1.355791411422e-10 53", "-0.0006142372437373 53",
+    // (mpmath, 100 digits: -6.13132512316247899...e-10, -6.13132401952514233...e-19, -6.13132401952403880...e-25, -6.13132401952403869...e-28)
+    "-6.131325123162e-10 53", "-6.13132512316248e-10", "-6.131324019525e-19 53", "-6.13132401952514e-19",
+    "-6.131324019524e-25 53", "-6.13132401952404e-25", "-6.131324019524e-28 53", "-6.13132401952404e-28",
+    " its ends are one number", ": its parts below and above 1 cancel"]);
+});
+
+test("an unevaluated integral refuses more digits than a double has, by every way of asking; the precision goes to every constant", () => {
+  const refused = ["I.n(100)", "I.n(55)", "I.n(digits=16)", "N(I, 100)", "N(I, digits=30)", "numerical_approx(I, 100)", "(1 + I).n(100)", "sin(I).n(100)", "abs(I).n(100)",
+    "max_symbolic(I, 1).n(100)", "(t + I).n(100)", "(I == 1).n(100)", "RealField(100)(I)", "ComplexField(100)(I)", "RealField(100)(1 + I)", "vector([I, 1]).n(100)"];
+  const src = [
+    "t, k = var('t k'); I = integrate(sin(sin(x)), x, 0, 2); S = sum(1/(k^2 + sqrt(k)), k, 1, oo)",
+    "def T(f):",
+    "    try: return f()",
+    "    except (NotImplementedError, TypeError) as e: return type(e).__name__ + ' ' + str(e)",
+    ...refused.map((s) => `print(T(lambda: ${s}))`),
+    "print(I.n(), I.n(53), I.n(digits=15), N(I, digits=15), RealField(30)(I), integrate(sin(sin(x)), x, 2, 2).n(100))",
+    "print((t + pi).n(100)); print((pi == 3).n(70)); print((t*sqrt(2)).n(digits=20))",
+    "for f in (lambda: S.n(), lambda: S.n(100), lambda: (1 + S).n(100), lambda: (t + S).n()): print(T(f))",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  // (Sage 10.10: the double for I and 1 + I, and digits in the fields and for sin(I) that aren't the integral's: 1.2470560582440028962736278118)
+  refused.forEach((s, i) => assert.match(out[i], /^NotImplementedError cannot evaluate integrate\(sin\(sin\(x\)\), x, 0, 2\) at \d+ bits: .*double precision.*\.n\(\).*numerical_integral/, s));
+  assert.deepEqual(out.slice(refused.length), [
+    "1.247056058244003 1.247056058244003 1.247056058244003 1.247056058244003 1.2470561 0.00000000000000000000000000000",
+    "t + 3.1415926535897932384626433833", "3.1415926535897932385 == 3.0000000000000000000", "1.4142135623730950488*t",
+    ...Array(4).fill("TypeError cannot evaluate symbolic expression numerically"),
+  ]);
+});
+
+test("n() of integrals and sums: 15 digits are a double, equal ends give 0, bound names are not free ones (review of #26765)", () => {
+  const src = [
+    "t, k, y = var('t k y'); f = sin(sin(x)); J = integrate(f, x, 0, 2); S = sum(1/(k^2 + sqrt(k) + y), k, 1, oo)",
+    "def T(f):",
+    "    try: return f()",
+    "    except TypeError as e: return e",
+    "print(J.n(digits=15), (1 + J).n(digits=15), N(1 + J, digits=15), (1 + J).n(digits=15).hex(), vector([J, 1]).n(digits=15), (t + J).n(digits=15))",
+    "print(*[integrate(g, x, a, b).n(100) for g, a, b in ((f, 2, 2.0), (f, t, t), (f, 2, RealField(100)(2)), (sin(sin(t*x)), 2, 2))], integrate(f, x, t, t).n())",
+    "for h in (sum(S/y^2, y, 1, oo), sum(1/(k^2 + sqrt(k) + J), k, 1, oo)): print(T(lambda: h.n()), '|', T(lambda: h.n(100)))",
+    "R = J.operator()(*J.operands()); print(R.n(), bool(R == J), integrate(sin(sin(t*x)), x, 0, 2).n().subs(t=1).n())",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "--sage", "-c", src], { encoding: "utf8" }).trim().split("\n");
+  const zero = "0.00000000000000000000000000000", no = "cannot evaluate symbolic expression numerically";
+  assert.deepEqual(out, [
+    "1.247056058244003 2.247056058244003 2.247056058244003 0x1.1f9f886d37e4ap+1 (1.247056058244003, 1.00000000000000) t + 1.24705605824400",
+    [zero, zero, zero, zero, "0.000000000000000"].join(" "), `${no} | ${no}`, `${no} | ${no}`,
+    "1.247056058244003 True 1.247056058244003",
+  ]);
+});
+
 test("sys.exit(3) in a .sage file exits with status 3 (Sage 10.10 prints 3 and exits with 1)", () => {
   const dir = mkdtempSync(join(tmpdir(), "sage-exit-"));
   try {

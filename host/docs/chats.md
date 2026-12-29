@@ -145,6 +145,8 @@ one agent: a conversation switched to another has that one's own as they were la
 **Removing** a conversation moves its folder into `.removed/` first, then stops its agent. It is never deleted
 outright. If the move fails, the conversation stays as it was and removing can be tried again.
 
+**The person's local time.** What an agent is given ends with it, for each message, also one into a running turn: `[Sagebrush: The person's local time: Monday, December 28, 2026, 12:41 PM (America/Los_Angeles).]`. The zone is the one their browser sends with a message (`tz`), the time this host's clock. It's always where the person is by their last message in that chat: a message that waited is given with the zone they've written from since, and so is one of another agent, a sensor or a schedule. Nothing but their browser or app can set it. With no zone known nothing is said; and a browser that says only UTC takes back the zone before it. It tells roughly where a person is, so it isn't in the chat's log or lists, and a file of the chat for someone else is made without it.
+
 ## Searching
 
 `chat.search` finds text in every conversation, however long, through an index (`src/chats/search-index.ts`) in
