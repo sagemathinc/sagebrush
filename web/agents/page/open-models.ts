@@ -10,7 +10,7 @@ import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
 import { sender, type Sender } from "../om/kept-for";
-import { labelOf, normalizeSaved, type OMThread, type OpenModel } from "../om/label";
+import { labelOf, normalizeSaved, seesOf, type OMThread, type OpenModel } from "../om/label";
 import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -19,7 +19,8 @@ import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
-import { linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
+import { editor, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
+import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -82,7 +83,7 @@ let chunk: Promise<{ c: Chunk; om: ReturnType<Chunk["openModels"]> }> | null = n
 /** The chunk, fetched once (a failed fetch tried again next time). */
 function load() {
   chunk ??= (import(new URL("./open-models.js", import.meta.url).href) as Promise<Chunk>).then(
-    (c) => ({ c, om: c.openModels({ thread, save: () => save(), files: fileDeps, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
+    (c) => ({ c, om: c.openModels({ thread, save: () => { save(); drawBlind(); }, files: fileDeps, pictures: { attachmentsNamed, leftNote, messagePictures, readNamed }, places: (chat) => placesFor(chat), context: openFiles, who: () => knowOwner(true) }) }),
     (e) => { chunk = null; throw e; },
   );
   return chunk;
@@ -211,7 +212,45 @@ function drawForChat(t: { id: string }) {
   info.append(box);
 }
 
+const lookedUp = new Set<string>();
+let blindSoon: ReturnType<typeof setTimeout> | undefined;
+let blindAt = "";
+/** …as it's typed: at once when a file comes into it or goes, else a moment after the last key (a long message takes a while
+ *  to read). */
+function blindTyped() {
+  const at = editor?.value.match(/\/Attachments\/[^\n`">)]*/g)?.join("\n") ?? "";
+  if (at !== blindAt) { blindAt = at; return drawBlind(); }
+  if (!at) return;
+  clearTimeout(blindSoon);
+  blindSoon = setTimeout(drawBlind, 200);
+}
+/** Above the model's settings line, while the message being written shows a picture its model can't see: said before it's sent. */
+function drawBlind() {
+  clearTimeout(blindSoon);
+  const m = modelOf(current().id), sees = m && seesOf(m), text = m && sees !== true ? editor?.value ?? "" : "";
+  const shows = !!text && attachmentsNamed(text).some((x) => x.sure), blind = shows && sees === false;
+  // (one chosen before it was kept whether it does: asked of the catalogue once a chat, and drawn then (its save))
+  if (shows && sees === null && !lookedUp.has(`${current().id} ${m!.model}`)) {
+    const chat = current().id;
+    lookedUp.add(`${chat} ${m!.model}`);
+    void load().then(({ om }) => om.looksUp(chat)).catch(() => {});
+  }
+  let p = document.getElementById("om-blind");
+  if (!blind) return void p?.remove();
+  if (!p) {
+    p = document.createElement("p"); p.id = "om-blind"; p.setAttribute("role", "status");
+    p.style.cssText = "max-width:760px;margin:6px auto 0;font-size:13px;color:var(--muted)";
+    $("#agent-opts").before(p);
+  }
+  // (an endpoint's: as the person said, in its settings)
+  const own = m!.provider === "endpoint", words = `${m!.name} ${own ? "isn't set to see" : "can't see"} pictures: it will be told only that one is there. `;
+  if (p.firstChild?.textContent === words) return;
+  const b = Object.assign(document.createElement("button"), { type: "button", className: "linkish", textContent: own ? "If it sees them, say so in its settings…" : "Change the model…", onclick: () => { if (own) document.querySelector<HTMLElement>("#agent-opts .om-line")?.click(); else void changeOpenModel(); } });
+  b.style.cssText = "all:unset;cursor:pointer;text-decoration:underline";
+  p.replaceChildren(words, b);
+}
 if (uiNext()) {
+  hooks.draftChange.push(blindTyped); hooks.headerRender.push(drawBlind); hooks.sent.push(() => queueMicrotask(drawBlind));
   setPageAgent({
     has: (chat) => !!modelOf(chat),
     name: (chat) => { const m = modelOf(chat); return m ? `${labelOf(m)} in browser` : null; },
