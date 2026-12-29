@@ -1,11 +1,12 @@
 // The global memory's and board's part of the page (/agents/global.js, loaded by page/global.ts): the copy, what carries it to the
 // person's hosts, and what answers the window and the agents.
 import { type SignKey, signKey } from "../../workspace/hostlink/sign-key";
-import { COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
+import { BY_ITSELF, COPY_ASK, COPY_WHOSE, copyOf } from "../../workspace/hostlink/sign-out";
+import { othersEver, signedInSince } from "../../workspace/signed-in";
 import { check, inOrder, isSigned, type Rec } from "../../../host/src/global/records";
 import { openBoard } from "./board";
 import { openCarry, type Peer, type Reply } from "../../../host/src/global/carry";
-import { openCopy } from "./copy";
+import { openCopy, type Row } from "./copy";
 import { inBrowser, newPageId } from "./db";
 import { openGate } from "./gate";
 import { type History, keyOf, openHistory } from "./history";
@@ -47,8 +48,8 @@ function beginIn(db: ReturnType<typeof storedIn>): Promise<() => void> {
   });
 }
 
-/** Written in this browser, by the person or an agent (not what the page says of their hosts by itself). */
-const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host" && r.rec.kind !== "order";
+/** Written in this browser, by the person or an agent (not what the page says of their hosts by itself, nor what they opened). */
+const mine = (r: { from?: string; rec: Rec }) => !r.from && r.rec.kind !== "host" && !BY_ITSELF.has(r.rec.kind);
 
 /** What it's made of: the browser's own, but for the tests. `told`: it's over for good (gate.ts), so it's to be opened anew. */
 export type PartOptions = { use: Use; newId: () => string; signer: () => Promise<SignKey>; chan: Pick<BroadcastChannel, "postMessage" | "close" | "onmessage"> | null; told?: () => void };
@@ -74,7 +75,20 @@ export async function openPart(o: PartOptions) {
   const marks = openMarks(copy);
   let history: History | null = null;
   const serve = openServe(notes, board), tools = openTools(notes, board, (a) => findBookmark(a, { marks: marks.all(), seen: history?.all() ?? seenIn(copy.all(), Date.now(), keyOf) }));
+  /** What was opened here while nobody was signed in is the account's that signs in: nothing is asked for that alone. Where
+   *  another account was signed in here before, it's nobody's, and goes; a computer that has it already gets an empty list in
+   *  its place. (What waits for an account that is known, copyOf, is that one's.) */
+  const dropVisits = async () => {
+    if (!othersEver()) return;
+    const since = signedInSince(), its = (r: Row) => !r.from && BY_ITSELF.has(r.rec.kind) && r.got < since;
+    await copy.turn(async () => {
+      const had = new Map([...copy.rows()].filter((r) => its(r) && r.rec.kind === "seen").map((r) => [r.rec.of, r.rec.data as { device: object }]));
+      if (had.size) await copy.makeAll([...had].map(([of, d]) => ({ kind: "seen", of, data: { device: d.device, items: [] }, by: "person" })), true);
+    });
+    await copy.leaveOut(its);
+  };
   return {
+    dropVisits,
     /** whether it may be used now; for good not: it's opened anew */
     open: gate.open, over: gate.over,
     copy, notes, board, marks, projects: openProjects(copy), orders: openOrders(copy),
@@ -100,7 +114,13 @@ export async function openPart(o: PartOptions) {
         none();
         return false;
       };
-      return locks ? await locks.request(WRITES, { signal: AbortSignal.timeout(8000) }, look) : look();
+      // (outside the lock: it's a change like any, and would wait for that. Before, so that nothing of it is ever shown; and
+      //  after, for what another tab was writing)
+      const nobodys = copyOf() === null;
+      if (nobodys) await dropVisits();
+      const is = locks ? await locks.request(WRITES, { signal: AbortSignal.timeout(8000) }, look) : await look();
+      if (nobodys) await dropVisits();
+      return is;
     },
     /** …how many notes, posts and bookmarks, the projects' names, and the words of each: what's signed as the person's first (their yes makes that their
      *  word), and the newest first. */
