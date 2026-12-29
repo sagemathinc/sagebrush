@@ -132,8 +132,10 @@
   /* (a narrow panel: "1/11", so that the name has room too) */
   #threads .thost { container-type: inline-size; }
   @container (max-width: 215px) {
-    #threads .truns { margin: 0 0 0 4px; } #threads .truns::after { content: attr(data-most) "/"; padding-left: 9px; } #threads .truns > span::before { margin-right: 2px; } #threads .truns i { font-size: 0; } #threads .truns i::after { content: "/"; font-size: 12px; }
+    #threads .truns { margin: 0 0 0 3px; } #threads .truns::after { content: attr(data-most) "/"; padding-left: 9px; } #threads .truns > span::before { margin-right: 2px; } #threads .truns i { font-size: 0; } #threads .truns i::after { content: "/"; font-size: 12px; }
     #threads .thost > .tcount { padding: 0 3px 0 0; } #threads .thost > :is(.thread-more, .tmore-room) { width: 22px; }
+    /* (and in a wide font, as DejaVu Sans, still for the name's beginning beside a mark) */
+    #threads .thost > .tnew-host { width: 21px; } #threads .thost > .tmarks .tasks { margin-left: 2px; }
     #threads .tmarks :is(i, * + .twait) { display: none; }
   }
   /* (what waits or stopped in a closed one: over the end of its name, which keeps its width) */
