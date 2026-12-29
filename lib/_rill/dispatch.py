@@ -46,7 +46,13 @@ def apply_method(sess, name, e, args):
     if name in OPS:
         return apply_ops(sess, name, e, args)
     f = part_method(sess, name, _dispatched(sess, name, args))
+    if f is None and name in _ANY_ARGUMENT:
+        f = next(filter(None, (part_method(sess, name, v) for _, v in args)), None)
     return None if f is None else _applied(f, sess, e, args)
+
+
+# (R's help pages: the group matrixOps finds its method as Ops does, on either side; cbind and rbind look at every argument)
+_ANY_ARGUMENT = frozenset(("%*%", "cbind", "rbind"))
 
 
 def _dispatched(sess, name, args):
