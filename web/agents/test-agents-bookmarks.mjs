@@ -41,6 +41,12 @@ await rig("agents-bookmarks", async (K) => {
     }).sort((a, b) => a[0] - b[0]))`);
     ok(boxes.every((row) => row.length >= 3 && row.every(([l, r, width, height], i) => width >= 36 && height >= 36 && r <= w && l >= (i ? row[i - 1][1] + 2 : 0))), `At ${w} px by touch, the message and answer buttons are at least 36 px across and apart`, boxes);
     await K.shot(`messages-${w}`);
+    // (a browser that draws no letters smaller than 16 px: the buttons' and the name's)
+    await P.ev(`(document.head.append(Object.assign(document.createElement("style"), { id: "large", textContent: "#log :is(.copy-msg, .who, .who *) { font-size: 16px !important; }" })), true)`); await sleep(100);
+    const large = await P.ev(`[".user", ".turn"].map((q) => { const row = document.querySelector("#log " + q + ":has(> .copy-msg)"), all = [...row.querySelectorAll(":scope > .copy-msg")]; return { cut: all.some((b) => b.scrollWidth > b.clientWidth + 1),
+      at: all.map((b) => { const r = b.getBoundingClientRect(); return [r.left, r.right]; }).sort((a, b) => a[0] - b[0]), name: Math.max(0, ...[...row.querySelectorAll(":scope > .who > *")].filter((e) => e.checkVisibility() && e.getBoundingClientRect().top < all[0].getBoundingClientRect().bottom).map((e) => e.getBoundingClientRect().right)) }; })`);
+    ok(large.every((r) => r.at.length >= 3 && !r.cut && r.name <= r.at[0][0] && r.at.every(([l, right], i) => right <= w && l >= (i ? r.at[i - 1][1] + 2 : 0))), `…also with letters of 16 px at least at ${w} px: none over another, nor over the name`, large);
+    await K.shot(`messages-large-${w}`); await P.ev(`(document.querySelector("#large").remove(), true)`);
   }
   await P.send("Emulation.setTouchEmulationEnabled", { enabled: false }); await K.size(1500, 900); await sleep(250);
   await click(T);
