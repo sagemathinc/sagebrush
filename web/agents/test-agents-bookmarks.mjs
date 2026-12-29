@@ -26,6 +26,8 @@ await rig("agents-bookmarks", async (K) => {
   const type = (q) => P.ev(`(() => { const i = document.querySelector("#marks-page input"); i.value = ${js(q)}; i.dispatchEvent(new Event("input")); return true; })()`);
   const pressed = (sel) => P.ev(`document.querySelector(${js(sel)})?.getAttribute("aria-pressed")`), U = "#log .user > .mark-msg", T = "#log .turn > .mark-msg", C = ".top .mark-chat", ROW = "#side-marks";
 
+  ok(await P.ev(`document.querySelector("#side-marks").textContent.trim() === "Bookmarks and history"`), "the sidebar names both Bookmarks and history");
+
   // ---- the icon
   await go(sums);
   const shows = (sel) => P.ev(`getComputedStyle(document.querySelector(${js(sel)})).opacity`);
