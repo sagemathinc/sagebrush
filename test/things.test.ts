@@ -22,7 +22,7 @@ const ALL: Record<string, string> = {
   stairs: "stairs()", spiral: "stairs(24, turn=2*math.pi)", clockwise: "stairs(6, turn=-1)",
   stand: "person()", wave: "person(pose='wave')", sit: "person(1.2, pose='sit', color='goldenrod')",
 };
-for (const kind of ["round", "golden", "fir", "bare"]) for (const seed of [1, 2, 3, -5, 10 ** 12]) ALL[`${kind} ${seed}`] = `tree(5, ${seed}, ${JSON.stringify(kind)})`;
+for (const kind of ["round", "golden", "fir", "bare"]) for (const seed of [1, 2, 3, -5, 10 ** 12]) ALL[`${kind} ${seed}`] = `plant(5, ${seed}, ${JSON.stringify(kind)})`;
 
 test("every thing is a scene the 3D view accepts, stands on z = 0, is within its size, and is the same each time", () => {
   const S = scenes(ALL);
@@ -46,13 +46,13 @@ test("every thing is a scene the 3D view accepts, stands on z = 0, is within its
   assert.deepEqual(scenes(ALL), S);
   for (const kind of ["round", "golden", "fir", "bare"]) assert.notDeepEqual(S[kind + " 1"], S[kind + " 2"], kind);
   // one of each, in one scene
-  const all = scenes({ all: "ground() + house() + sum(tree(kind=k) for k in ('round', 'golden', 'fir', 'bare')) + stairs() + sum(person(pose=p) for p in ('stand', 'wave', 'sit'))" }).all;
+  const all = scenes({ all: "ground() + house() + sum(plant(kind=k) for k in ('round', 'golden', 'fir', 'bare')) + stairs() + sum(person(pose=p) for p in ('stand', 'wave', 'sit'))" }).all;
   assert.equal(checkScene(all), null);
   assert.ok(JSON.stringify(all).length < 200_000, `${JSON.stringify(all).length} bytes`);
 });
 
 test("the surfaces of a house, stairs, the ground and crowns are closed: every inner edge has a triangle on both sides, the same way round", () => {
-  const S = scenes({ roof: "house(windows=0, door=False, chimney=False)", straight: "stairs(3)", spiral: "stairs(24, turn=2*math.pi)", crown: "tree()", ground: "ground()", valley: "ground(height=lambda x, y: -6)", disk: "ground(kind='disk')", low: "ground(height=lambda x, y: -1, kind='disk')" });
+  const S = scenes({ roof: "house(windows=0, door=False, chimney=False)", straight: "stairs(3)", spiral: "stairs(24, turn=2*math.pi)", crown: "plant()", ground: "ground()", valley: "ground(height=lambda x, y: -6)", disk: "ground(kind='disk')", low: "ground(height=lambda x, y: -1, kind='disk')" });
   const open = (objects: Scene["objects"]) => {
     const seen = new Map<string, number>();
     for (const o of objects) for (let t = 0; t < o.idx.length; t += 3) {
@@ -151,16 +151,16 @@ test("things add, move and carry their options; a thing on a hill stands on it",
   const out = cli("-c", `
 from sagebrush.things import *
 from sage_plot3d import plot3d
-g = house() + tree().translate(4, 0, 0).rotateZ(1).scale(2) + ground()
+g = house() + plant().translate(4, 0, 0).rotateZ(1).scale(2) + ground()
 print(g, g.options())
 print((plot3d(lambda x, y: 0, (0, 1), (0, 1)) + person()).options())
-print({p.options.get("material") for p in house(material="porcelain")}, {p.options["opacity"] for p in tree(opacity=0.5)}, ground(frame=True, title="here").options())
+print({p.options.get("material") for p in house(material="porcelain")}, {p.options["opacity"] for p in plant(opacity=0.5)}, ground(frame=True, title="here").options())
 h = hills(4)
 print(h(0, 0), 0 < h(5, 4) + h(-5, 4) + h(0, -6) < 3.7, h(0, 9.5), h(1, 2) == hills(4)(1, 2))
 P = ground(height=h).all()[0].vertices
 print(max(abs(z - h(x, y)) for x, y, z in P if x*x + y*y < 64) < 0.001)
 print(house().description())
-print(house()._svg()[:4], "nan" in tree()._svg())
+print(house()._svg()[:4], "nan" in plant()._svg())
 `);
   assert.equal(out, `Graphics3d Object {'aspect_ratio': 1, 'frame': False}
 {'axes_labels': ['x', 'y', 'z'], 'aspect_ratio': 1}
@@ -184,10 +184,10 @@ test("a wrong argument is refused in words", () => {
     ["house(roofs='red')", "TypeError: house() has no option 'roofs'"],
     ["house(opacity=2)", "ValueError: house: opacity must be from 0 to 1, not 2.0"],
     ["house(material=3)", "TypeError: house: material must be a name, not 3"],
-    ["tree(kind='palm')", "ValueError: tree: kind must be one of \"round\", \"fir\", \"bare\", \"golden\", not 'palm'"],
-    ["tree(seed='oak')", "TypeError: tree: seed must be a whole number, not 'oak'"],
-    ["tree(height=-1)", "ValueError: tree: height must be positive, not -1.0"],
-    ["tree(color='nocolor')", "ValueError: unknown color 'nocolor'"],
+    ["plant(kind='palm')", "ValueError: plant: kind must be one of \"round\", \"fir\", \"bare\", \"golden\", not 'palm'"],
+    ["plant(seed='oak')", "TypeError: plant: seed must be a whole number, not 'oak'"],
+    ["plant(height=-1)", "ValueError: plant: height must be positive, not -1.0"],
+    ["plant(color='nocolor')", "ValueError: unknown color 'nocolor'"],
     ["stairs(0)", "ValueError: stairs: steps must be at least 1, not 0"],
     ["stairs(8, turn=6.28)", "ValueError: stairs: 8 steps with a run of 0.28 are too few for a turn of 6.28 radians at width 1: take at least 13 steps, or a smaller turn or width"],
     ["person(pose='run')", "ValueError: person: pose must be one of \"stand\", \"wave\", \"sit\", not 'run'"],
@@ -198,5 +198,5 @@ test("a wrong argument is refused in words", () => {
 
 test("the examples of its documentation run, in Sage mode too", () => {
   assert.match(cli("-m", "_pyjs_doctest", "sagebrush.things"), /^sagebrush\.things: \d+ examples, 0 failed$/m);
-  assert.equal(cli("--sage", "-c", "from sagebrush.things import *\nprint(stairs(ZZ(24), turn=2*pi, rise=1/5).bounding_box()[1][2], tree(seed=2^70) + house(windows=3))"), "4.8 Graphics3d Object\n");
+  assert.equal(cli("--sage", "-c", "from sagebrush.things import *\nprint(stairs(ZZ(24), turn=2*pi, rise=1/5).bounding_box()[1][2], plant(seed=2^70) + house(windows=3))"), "4.8 Graphics3d Object\n");
 });
