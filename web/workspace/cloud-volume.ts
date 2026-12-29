@@ -2857,8 +2857,6 @@ export class VolumeSync {
           more = true;
         }
       }
-      // (…of those taken back, one that isn't at its path may be among them: not said to be gone till none has to stay)
-      if (staying.size) for (const id of backNow.keys()) if (id.startsWith("/")) this.back = this.back.filter((x) => x !== backNow.get(id));
       // (one whose contents are here, too: with its old path gone, and no other file there with the same, they would be on this
       //  device alone. Not where that name is needed by what goes up)
       if (heldAs.size) {
@@ -2870,6 +2868,9 @@ export class VolumeSync {
           there.add(agreed[p]);
         }
       }
+      // (while a deletion has to wait, none of those taken back is said to be gone yet: what waits may be one of them, in Trash or
+      //  under another name, or come to be at a path that one has by then. What is known goes with this push all the same)
+      if (staying.size || heldAs.size) this.back = [];
       // (kept before it is said: with the name free again, the file is one that comes back, not one deleted here)
       if (away.size !== were) {
         try {

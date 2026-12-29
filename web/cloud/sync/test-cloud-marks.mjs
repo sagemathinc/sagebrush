@@ -60,7 +60,7 @@ const PLANTS = [
   ["one file's own error stops the sync", "if (this.leaveOut(e))", "if (false)", 1],
   ["…or it is left out again and again without a pause", "this.trouble].filter(([, t]) => t.at > performance.now())", "this.trouble].filter(() => false)", 1],
   ["…or many files are, one after another", "if (++this.met > FEW)", "if (false)", 1],
-  ["…or the old name of one moved goes, though the new one isn't sent", "if (p in agreed && maybe(p))", "if (false)", 1],
+  ["…or the old name of one moved goes, though the new one isn't sent", "if (p in agreed && !backNow.has(p) && maybe(p))", "if (false)", 1],
   ["…or goes here, though the new one hasn't come", "came.find((q) => kindOf2(q) === kindOf2(p))", "void 0", 1],
   ["…or what the volume has of it by now is forgotten", "unread[p] = LATER + first;", "", 1],
   ["…or one that made way for it is taken for deleted here", "...this.leftOut, ...Object.keys(base.unread ?? {}).filter((p) => isLater(base.unread[p]))", "...this.leftOut", 1],
