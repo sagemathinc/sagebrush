@@ -351,14 +351,14 @@ await part("steers after failure", async () => {
   try {
     const model = H.models.add({ provider: "openrouter", model: "deepseek/deepseek-v4.1-flash", name: "A", key: KEY }).id;
     const other = H.chats.create("claude", "other").id;
-    for (const agent of [false, true]) for (const restart of [false, true]) for (const how of ["no finish", "arguments", "reset", "502", "retry"]) {
+    for (const agent of [false, true]) for (const restart of [false, true]) for (const how of ["no finish", "arguments", "reset", "502", "502 twice", "retry"]) {
       const name = `${agent ? "another agent" : "the person"}, ${how}${restart ? ", restart" : ""}`;
       const { id } = H.chats.create("open", name);
       H.chats.set(id, { model });
       const log = () => H.chats.get(id);
       const send = (key, text) => H.chats.send(id, { id: key, text, ...(agent ? { from: "docs", fromConversation: other } : { steer: true }) });
       const requests = [], sent = [];
-      const retry = how === "retry";
+      const retry = how === "retry", twice = how === "502 twice";
       let failed = 0;
       reply = async (messages, res) => {
         const n = requests.push(messages.map((m) => textOf(m.content)).join("\n"));
@@ -371,14 +371,17 @@ await part("steers after failure", async () => {
         }
         if (n === 2) {
           sent.push(send("late", "Second correction."));
-          if (restart) H.chats.paused = "restarting";
+          if (restart && !twice) H.chats.paused = "restarting";
         }
-        if (finished(log()).length) return stream(await sse({ text: "Done." }).text());
+        // The queued turn starts with the corrections. Refuse that whole turn too,
+        // so the next message must reconstruct the order from the log.
+        const ends = finished(log()).length;
+        if (ends && (!twice || ends > 1)) return stream(await sse({ text: "Done." }).text());
         // The retry succeeds with the first correction. Only the second still needs an answer.
         if (retry && n === 3) return stream(await sse({ call: { name: "ls", args: { path: "." } } }).text());
-        failed++;
+        if (!ends) failed++;
         if (how === "reset") return res.destroy();
-        if (how === "502" || retry && n === 2) return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
+        if (how === "502" || twice || retry && n === 2) return res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":{"message":"Busy"}}');
         const delta = { role: "assistant", content: "Part of an answer" };
         if (how === "arguments") delta.tool_calls = [{ index: 0, id: "cut", type: "function", function: { name: "read", arguments: '{"path":"' } }];
         stream(`data: ${JSON.stringify({ id: "cut", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`);
@@ -394,6 +397,7 @@ await part("steers after failure", async () => {
       const expected = "First correction. Second correction. Ordinary message.";
       const next = requests[failed + (retry ? 2 : 1)];
       ok(sent.join() === "delivered,delivered" && requests[1]?.includes("First correction.") && !requests[1].includes("Second correction.") &&
+        (!twice || finished(log())[1]?.outcome === "error") &&
         end === "error" && read.join() === (retry ? "early" : "") && order(next) === expected && order(requests.at(-1)) === expected &&
         (how !== "arguments" || next.includes(TEXT_CALL_NUDGE)) &&
         finished(log()).at(-1)?.outcome === "completed" && events(log()).filter((e) => e.type === "tool_call_started").length === (retry ? 2 : 1),

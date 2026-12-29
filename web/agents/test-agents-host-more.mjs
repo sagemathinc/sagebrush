@@ -139,24 +139,38 @@ try {
     const fill = (label, v) => ev(`(() => { const i = ${box(label)}; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`), save = () => ev(`(${dlg}.querySelector(".primary").click(), true)`), closed = () => seen(`!${dlg}`, 8000);
     const mine = () => H.messages.directory().find((x) => x.conversation === A), B = H.chats.create("codex", "Other one").id, was = mine()?.handle;
     H.messages.setAgent(B, { handle: "builder", tags: ["paper"] });
-    ok("HM-names-open", await open() && (await ev(`${box("Name for messages")}.value`)) === "" && (await ev(`${box("Tags")}.value`)) === "", "a chat's menu: Name and project…: no name yet, and no tags", [was, await ev(`${dlg}?.innerText`)]);
+    ok("HM-names-open", await open() && (await ev(`${box("Name for messages")}.value`)) === "the-first-chat" && was === "the-first-chat" && (await ev(`${box("Tags")}.value`)) === "", "a chat's menu: Name and project…: the name its host made from its title, and no tags", [was, await ev(`${dlg}?.innerText`)]);
     ok("HM-names-whose", await ev(`/^Name and project .+ on .+$/.test(${dlg}.querySelector("h3").textContent)`), "…it says whose", await ev(`${dlg}.querySelector("h3").textContent`));
     // (the link to the host's window, with something typed: it's there when this one is opened again; Cancel lets it go)
     const typed = () => ev(`[${box("Name for messages")}.value, ${box("Tags")}.value].join("|")`), hosts = async () => { await ev(`(${dlg}.querySelector(".pj-all button").click(), true)`); await seen(`!!document.querySelector("dialog.host-page-dlg[open]")`); await ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`); };
     await fill("Name for messages", "drafter"); await fill("Tags", "ideas"); await hosts(); await open();
-    ok("HM-names-typed", (await typed()) === "drafter|ideas" && await ev(`/isn't saved yet/.test(${dlg}.innerText) && ${dlg}.querySelector("details").open`) && !mine(), "typed, then the link to the host's own window: there when it's opened again, and said not to be saved", await typed());
+    ok("HM-names-typed", (await typed()) === "drafter|ideas" && await ev(`/isn't saved yet/.test(${dlg}.innerText) && ${dlg}.querySelector("details").open`) && mine()?.handle === "the-first-chat" && !mine().tags.length, "typed, then the link to the host's own window: there when it's opened again, and said not to be saved", await typed());
     await ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(), true)`); await open();
-    ok("HM-names-let-go", (await typed()) === "|" && !(await ev(`/isn't saved yet/.test(${dlg}.innerText)`)), "…Cancel lets it go", await typed());
+    ok("HM-names-let-go", (await typed()) === "the-first-chat|" && !(await ev(`/isn't saved yet/.test(${dlg}.innerText)`)), "…Cancel lets it go", await typed());
     await fill("Name for messages", "builder"); await fill("Tags", "Paper, #data data"); await save();
-    ok("HM-names-taken", await seen(`/@builder is taken/.test(${dlg}?.innerText ?? "")`, 8000) && !mine() && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a name another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
+    ok("HM-names-taken", await seen(`/another agent is @builder already there/.test(${dlg}?.innerText ?? "")`, 8000) && mine()?.handle === "the-first-chat" && !mine().tags.length && (await ev(`${box("Tags")}.value`)) === "Paper, #data data", "a name another chat there has: said, what was typed stays", await ev(`${dlg}?.innerText`));
     await fill("Name for messages", "@writer"); await save();
     ok("HM-names-saved", await closed() && mine()?.handle === "writer" && mine().tags.join() === "paper,data", "saved on the host, the tags as they're meant", mine());
     ok("HM-names-write", !(await H.tools.call(A, "send_message", { to: "builder", text: "hello builder" })).isError, "…and its agent can write to the one with a tag in common");
     ok("HM-names-list", await seen(`document.querySelector('#threads .thread[data-thread="${A}"] .tas')?.textContent === "@writer"`), "where its name isn't its title, the list says it beside that");
     await open();
-    ok("HM-names-kept", await ev(`${box("Name for messages")}.value === "writer" && ${box("Name for messages")}.disabled && ${box("Tags")}.value === "paper, data" && ${dlg}.querySelector("details").open`), "opened again: its name, there for good, and its tags");
+    ok("HM-names-kept", await ev(`${box("Name for messages")}.value === "writer" && !${box("Name for messages")}.disabled && ${box("Tags")}.value === "paper, data" && ${dlg}.querySelector("details").open`), "opened again: the name and the tags are there, and both can change");
+    await fill("Name for messages", "Editor"); await save();
+    ok("HM-names-renamed", await closed() && mine()?.handle === "editor" && mine().tags.join() === "paper,data", "another name: saved, the tags as they were", mine());
+    await open(); await fill("Name for messages", ""); await save();
+    ok("HM-names-made", await closed() && mine()?.handle === "the-first-chat", "its name taken away: the one its host makes from its title", mine());
+    // (a host from before names could change: it doesn't say that one can. The page hears that as it asks for the list, which
+    //  it does as the window opens: so opened twice, and once more after, for what comes next)
+    { const call = VerbTable.prototype.call, cancel = () => ev(`([...${dlg}.querySelectorAll("button")].find((b) => b.textContent === "Cancel").click(), true)`);
+      let asked = 0;
+      VerbTable.prototype.call = async function (name, ...a) { const r = await call.call(this, name, ...a); if (name === "chat.list" && r.result) { delete r.result.can; asked++; } return r; };
+      await open(); for (let i = 0; i < 100 && !asked; i++) await sleep(50); await sleep(200); await cancel();
+      await open(); const locked = await ev(`${box("Name for messages")}.disabled && ${box("Name for messages")}.value === "the-first-chat" && getComputedStyle(${box("Name for messages")}).opacity < 0.7 && !${box("Tags")}.disabled`); await fill("Tags", "paper"); await save();
+      ok("HM-names-older", locked && await closed() && mine()?.handle === "the-first-chat" && mine().tags.join() === "paper", "on a host whose names don't change: the name can't be typed over, and looks it; the tags can", [locked, mine()]);
+      VerbTable.prototype.call = call; await sleep(200); await open(); await sleep(200); await cancel(); }
+    await open();
     await fill("Tags", ""); await save();
-    ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "writer", "no tag any more, and the name stays", mine());
+    ok("HM-names-none", await closed() && !mine().tags.length && mine().handle === "the-first-chat", "no tag any more, and the name stays", mine());
     // (another browser adds one, which this page hasn't heard of)
     await open(); await fill("Tags", "initial"); await save(); await closed();
     const elsewhere = (tags) => { const tell = H.transport.notify; H.transport.notify = () => {}; H.messages.setAgent(A, { tags }); H.transport.notify = tell; };
