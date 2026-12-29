@@ -562,7 +562,7 @@ def _sorted_roots(g, digits=40):
 
 # ------------------------------------------------------------------ the fields
 
-from _parents import ParentMethods as _ParentMethods, member as _member, _embedded, _is_a, _layer, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, member as _member, _constant_float, _constant_number, _embedded, _is_a, _layer, _NUMBER_FIELD  # Sage's generic parent methods (defaults)
 _DEFAULT_ZETA = object()
 
 
@@ -615,6 +615,8 @@ class _AlgebraicField(_ParentMethods):
         """
         if self._real and type(x) is AlgebraicReal:
             return x  # (an element of AA itself, not a copy, as QQbar's)
+        if getattr(type(x), "__float__", None) is _constant_float:
+            x = _constant_number(x)
         if type(x).__name__ in ("NumberFieldElement", "_RelativeElement", "_TowerElement") and x._is_rational():
             # (a rational element converts from any field; it coerces from one with an embedding)
             x = _F(x._rational_())

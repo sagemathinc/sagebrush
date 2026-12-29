@@ -8456,6 +8456,8 @@ class ComplexField_(_ParentMethods):
         one = im is None
         if one:
             im = 0
+        if getattr(type(re), "__float__", None) is _parents._constant_float or getattr(type(im), "__float__", None) is _parents._constant_float:
+            re, im = _parents._constant_number(re), _parents._constant_number(im)
         if one and type(re).__name__ in ("NumberFieldElement", "_TowerElement") and not _parents._has_embedding(getattr(re, "_K", None)):
             import _sage_real as _sr
             return _sr._cc_from_mp(_sr._cc_mp()(re))

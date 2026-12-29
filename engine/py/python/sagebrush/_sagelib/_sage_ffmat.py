@@ -3725,9 +3725,9 @@ class FFMatrix(_ToNumPy):
 
     def __pow__(self, e):
         nf = _sys.modules.get("_sage_nf")
-        if nf is not None and isinstance(e, nf.NumberFieldElement):
+        if nf is not None and isinstance(e, nf.NumberFieldElement) or type(e) is not int and _ff._parents._is_a(e, _ff._parents._OF_POLYNOMIALS):
             if _mod_ring(self._base):
-                e = e._integer_()
+                e = _sa().ZZ(e)
             elif self.is_square() and e:
                 raise NotImplementedError("non-integral exponents not supported")
             else:
@@ -4321,6 +4321,8 @@ class FFMatrix(_ToNumPy):
         return self * (1 / c)
 
     def __rtruediv__(self, o):
+        if _ff._parents._is_a(o, _ff._parents._OF_POLYNOMIALS):
+            return NotImplemented  # (a constant one converts, but the quotient is over its ring)
         return self._rdivide(o)
 
     def eigenmatrix_right(self, other=None):

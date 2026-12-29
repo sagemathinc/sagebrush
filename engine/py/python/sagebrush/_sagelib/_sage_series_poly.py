@@ -117,7 +117,7 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         S = self._base
         if isinstance(x, str):
             from _sage_ff import _eval_str
-            return self(_eval_str(x, self._name, self.gen(), S, {S._name: S.gen()}))
+            return self(_eval_str(x, self._name, self.gen(), S, {S._name: S.gen()}, implied=True))
         if isinstance(x, _SeriesPolynomial) and x._ring is self:
             return x
         if isinstance(x, _frac.FractionFieldElement) and _outer(x._num, self._name):
@@ -140,7 +140,14 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         elif _series._polynomial(x) and _series._ring_coerces(x.parent(), S._base):
             pass  # (x of QQ['x'] over RR['x'][['t']]: a coefficient of the coefficients)
         elif (isinstance(x, _series.Series) or _series._polynomial(x) or hasattr(x, "variable_name") and hasattr(x, "list")) and x.parent() is not S and not self._is_coefficient(x):
-            # (as Sage: another ring's polynomial or power series gives its coefficients, whatever its variable)
+            # (as Sage: another ring's polynomial or power series gives its coefficients, whatever its variable;
+            # the list of a Laurent series says nothing of its powers)
+            if getattr(x.parent(), "_laurent", False):
+                if x._v == 0 and len(x._c) == 1 and S._laurent or not any(x._c):
+                    return self(x._c)
+                if not S._laurent:
+                    raise TypeError("unable to convert %r to an element of %r" % (x, self))
+                return self._constant(x)
             x = x.list()
         if isinstance(x, (list, tuple)):
             _admit(len(x), "Converting coefficients to a polynomial")
@@ -189,7 +196,7 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         """Whether x, a polynomial or a series, is in a ring that maps to the coefficients' (or in none that gives a list)."""
         S, laurent = self._base, getattr(x.parent(), "_laurent", False)
         if str(x.parent().variable_name()) != S._name:
-            return laurent
+            return False
         try:
             return laurent and x.parent()._base is S._base or _series_parent(S.gen() + x.parent().gen(), S._name) is S
         except (TypeError, NotImplementedError):
@@ -213,14 +220,38 @@ class _SeriesPolynomialRing(_poly.PolynomialRing_):
         EXAMPLES::
 
             sage: t = QQ[['x']].gen(); y = QQ['x']['y'].gen(); F = (y + t).parent().fraction_field()
+            sage: F(1 + 1/LaurentSeriesRing(QQ, 'y').gen())
+            (y + 1)/y
+            sage: L = LaurentSeriesRing(RR, 'x'); F(L.gen()^2 + 2), F(LaurentSeriesRing(ZZ, 'x').gen()^2 + 2)
+            (y^2 + 2, 2 + x^2)
             sage: F(1/LaurentSeriesRing(QQ, 'x').gen()), F(1/y), F(QQ['x,y'].gen()), F(t + O(t^3)), 1/t in F, y + t in F
             (1/x, 1/y, x, x + O(x^3), True, True)
         """
         make = _frac.FractionFieldElement
         if hasattr(x, "_den"):
             return self.fraction(x._num) / self.fraction(x._den)
+        S = self._base
+        if isinstance(x, _series.Series) and x._R._laurent and not S._laurent and S._name != self._name and x._R._base is not S._base:
+            v, cs = x._v, list(x._c)
+            while cs and not cs[-1]:
+                cs.pop()
+            coerces = S._base.has_coerce_map_from(x._R._base)
+            if not cs or v >= 0 and (x._prec is None or not v and len(cs) == 1) and not (
+                    coerces and x._R._name == S._name and (v or len(cs) > 1)):
+                # (as Sage: a series over other coefficients is no coefficient here, and gives a polynomial's list)
+                _admit(v + len(cs), "Converting coefficients to a polynomial")
+                return make(self([0] * v + cs if cs else []), self(1), False)
+            if not coerces:
+                raise TypeError("unable to convert %r to an element of the fraction field of %r" % (x, self))
+            if x._R._name == S._name:
+                x = _series.LaurentSeriesRing(S._base, S._name)(x)
+        if isinstance(x, _series.Series) and x._R._laurent and x._prec is None and (
+                self._name != self._base._name and x.parent().characteristic() == self.characteristic()) and (
+                x._R._name == self._name or not x._v and len(x._c) <= 1):
+            y = self.gen()
+            return make(sum((self(c) * y ** i for i, c in enumerate(x._c)), self(0)) * y ** max(x._v, 0), y ** max(-x._v, 0), False)
         if isinstance(x, _series.Series) and x._v < 0 and any(x._c) and x._R._name == self._base._name and not self._base._laurent:
-            return make(self(x.shift(-x._v)), self(self._base.gen() ** -x._v), False)
+            return make(self._constant(x.shift(-x._v)), self(self._base.gen() ** -x._v), False)
         return make(self(x), self(1), False)
 
 
@@ -234,6 +265,15 @@ def _nested(f, x, y):
     if not {str(v) for v in f.parent().variable_names()} <= {x, y}:
         raise TypeError("incompatible polynomial variables")
     return _poly.PolynomialRing(_poly.PolynomialRing(f.base_ring(), x), y)(f)
+
+
+def _in_two(f, P):
+    """f of k[x, y, z] in k[x, y] when it has no z, for P over series in x with the variable y; else f."""
+    names, two = [str(v) for v in f.parent().variable_names()], [P._base._name, P._name]
+    if not set(two) < set(names) or not {str(v) for v in f.variables()} <= set(two) or two[0] == two[1]:
+        return f
+    i, j = map(names.index, two)
+    return _poly.PolynomialRing(f.base_ring(), two)({(e[i], e[j]): c for e, c in f.dict().items()})
 
 
 def _common(P, o, op):
@@ -319,6 +359,9 @@ def pair(f, s, op):
         x + y + y^2 + O(y^3)
     """
     P = f._ring
+    if op == "==" and type(s).__name__ == "MPolynomial":
+        # (a constant of QQ[x,y,z] in the variables that the ring hasn't: equality needs no common one)
+        s = _in_two(s, P)
     if not isinstance(f, _SeriesPolynomial):
         S = s._ring._base if isinstance(s, _SeriesPolynomial) else s.parent()
         P = _common(ring(S, P._name), f, op)
@@ -349,7 +392,10 @@ def fractions(a, b, op):
         ((2*y + x)/(y^2 + x*y), x/(y + x), (x*y - 1 + x^2)/(y + x), True, 1/(2*y + 2*x), y + x, Fraction Field of Univariate Polynomial Ring in y over Power Series Ring in x over Rational Field)
     """
     def parts(f):
-        return (f._num, f._den) if hasattr(f, "_den") else (f, 1)
+        if hasattr(f, "_den"):
+            return f._num, f._den
+        # (1/2 is 1/2, and not the polynomial 1/2 over 1: 1/y + 1/2 is (y + 2)/(2*y))
+        return (f.numerator(), f.denominator()) if type(f) is _poly._sa().Rational else (f, 1)
     (n, d), (p, q) = parts(a), parts(b)
     whole = [f for f in (n, d, p, q) if isinstance(f, (_SeriesPolynomial, _series.Series))]
     if not isinstance(whole[0], _SeriesPolynomial):
@@ -360,6 +406,10 @@ def fractions(a, b, op):
     P = whole[0]._ring
     for f in (n, d, p, q):
         P = _common(P, f, op)
+    if P._base.is_field():
+        # (over the Laurent series the denominators are monic)
+        n, d = parts(a) if hasattr(a, "_den") else (a, 1)
+        p, q = parts(b) if hasattr(b, "_den") else (b, 1)
     make, into = _frac.FractionFieldElement, P._into
     return make(into(n), into(d), False), make(into(p), into(q), False)
 
@@ -850,6 +900,9 @@ class _SeriesPolynomial(_TowerPolynomial):
         R, y = self._ring, self._ring._name
         kwds = _values((y, R._base._name), args, {k: v for k, v in kwds.items() if v is not None})
         x = kwds.pop(y, None)
+        if type(x).__name__ in ("int", "Integer", "Rational") and not x and not kwds:
+            # (no term but the constant one, whatever is known of the others)
+            return self[0] if self._c else R._base(0)
         if x is None:
             if not kwds:
                 return self
@@ -928,6 +981,18 @@ class _SeriesPolynomial(_TowerPolynomial):
             return NotImplemented
         a, b = pair(self, other, "/")
         return _frac.FractionFieldElement(b, a, False) if isinstance(a, _SeriesPolynomial) else b / a
+
+    def __pow__(self, n):
+        n = operator.index(n)
+        if n < 0 and self.degree() == 0 and self[0].is_unit():
+            return type(self)(self._ring, [self._ring._base(self[0] ** n)])
+        return super().__pow__(n)
+
+    def __invert__(self):
+        """1/self, the fraction: over Laurent series 1/(1 + t) keeps its denominator, which has no end."""
+        if not self:
+            raise ZeroDivisionError("division by zero")
+        return _frac.FractionFieldElement(self._ring(1), self, False)
 
     def monic(self):
         return self / self.leading_coefficient()

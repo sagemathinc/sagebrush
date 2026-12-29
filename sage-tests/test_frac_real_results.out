@@ -1,0 +1,451 @@
+y + 1.00000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [1.00000000000000/x, 1.00000000000000] | 1.00000000000000/x | 1.00000000000000 | 1.00000000000000 | y + 1.00000000000000/x | (1.00000000000000, 1.00000000000000/x) | 1.00000000000000 | (2.00000000000000*x + 1.00000000000000)/x | False | True | .
+y - 1.00000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [-1.00000000000000/x, 1.00000000000000] | -1.00000000000000/x | 1.00000000000000 | 1.00000000000000 | y - 1.00000000000000/x | (1.00000000000000, -1.00000000000000/x) | 1.00000000000000 | (2.00000000000000*x - 1.00000000000000)/x | False | True | .
+1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [0, 1.00000000000000/x] | 0 | 1.00000000000000/x | 1.00000000000000/x | y | (1.00000000000000/x, 0) | 1.00000000000000/x | 2.00000000000000/x | False | True | .
+y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+2 | [1.00000000000000/x^2, 2.00000000000000*x/x^2, 1.00000000000000] | 1.00000000000000/x^2 | 2.00000000000000*x/x^2 | 1.00000000000000 | y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 | (y + 2.00000000000000*x/x^2, 1.00000000000000/x^2) | 2.00000000000000*y + 2.00000000000000*x/x^2 | (4.00000000000000*x^4 + 4.00000000000000*x^3 + x^2)/x^4 | False | True | .
+y^2 + 1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+2 | [0, 1.00000000000000/x, 1.00000000000000] | 0 | 1.00000000000000/x | 1.00000000000000 | y^2 + 1.00000000000000/x*y | (y + 1.00000000000000/x, 0) | 2.00000000000000*y + 1.00000000000000/x | (4.00000000000000*x + 2.00000000000000)/x | False | True | .
+y + 1.00000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [1.00000000000000/x, 1.00000000000000] | 1.00000000000000/x | 1.00000000000000 | 1.00000000000000 | y + 1.00000000000000/x | (1.00000000000000, 1.00000000000000/x) | 1.00000000000000 | (2.00000000000000*x + 1.00000000000000)/x | False | True | .
+y - 1.00000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [-1.00000000000000/x, 1.00000000000000] | -1.00000000000000/x | 1.00000000000000 | 1.00000000000000 | y - 1.00000000000000/x | (1.00000000000000, -1.00000000000000/x) | 1.00000000000000 | (2.00000000000000*x - 1.00000000000000)/x | False | True | .
+1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [0, 1.00000000000000/x] | 0 | 1.00000000000000/x | 1.00000000000000/x | y | (1.00000000000000/x, 0) | 1.00000000000000/x | 2.00000000000000/x | False | True | .
+y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+2 | [1.00000000000000/x^2, 2.00000000000000*x/x^2, 1.00000000000000] | 1.00000000000000/x^2 | 2.00000000000000*x/x^2 | 1.00000000000000 | y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 | (y + 2.00000000000000*x/x^2, 1.00000000000000/x^2) | 2.00000000000000*y + 2.00000000000000*x/x^2 | (4.00000000000000*x^4 + 4.00000000000000*x^3 + x^2)/x^4 | False | True | .
+y^2 + 1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+2 | [0, 1.00000000000000/x, 1.00000000000000] | 0 | 1.00000000000000/x | 1.00000000000000 | y^2 + 1.00000000000000/x*y | (y + 1.00000000000000/x, 0) | 2.00000000000000*y + 1.00000000000000/x | (4.00000000000000*x + 2.00000000000000)/x | False | True | .
+y + 1.00000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1 | [1.00000000000000/x, 1.00000000000000] | 1.00000000000000/x | 1.00000000000000 | 1.00000000000000 | y + 1.00000000000000/x | (1.00000000000000, 1.00000000000000/x) | 1.00000000000000 | (2.00000000000000*x + 1.00000000000000)/x | False | True | .
+y + (-1.00000000000000)/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1 | [(-1.00000000000000)/x, 1.00000000000000] | (-1.00000000000000)/x | 1.00000000000000 | 1.00000000000000 | y + (-1.00000000000000)/x | (1.00000000000000, (-1.00000000000000)/x) | 1.00000000000000 | (2.00000000000000*x - 1.00000000000000)/x | False | True | .
+1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1 | [0, 1.00000000000000/x] | 0 | 1.00000000000000/x | 1.00000000000000/x | y | (1.00000000000000/x, 0) | 1.00000000000000/x | 2.00000000000000/x | False | True | .
+y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+2 | [1.00000000000000/x^2, 2.00000000000000*x/x^2, 1.00000000000000] | 1.00000000000000/x^2 | 2.00000000000000*x/x^2 | 1.00000000000000 | y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 | (y + 2.00000000000000*x/x^2, 1.00000000000000/x^2) | 2.00000000000000*y + 2.00000000000000*x/x^2 | (4.00000000000000*x^4 + 4.00000000000000*x^3 + x^2)/x^4 | False | True | .
+y^2 + 1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+2 | [0, 1.00000000000000/x, 1.00000000000000] | 0 | 1.00000000000000/x | 1.00000000000000 | y^2 + 1.00000000000000/x*y | (y + 1.00000000000000/x, 0) | 2.00000000000000*y + 1.00000000000000/x | (4.00000000000000*x + 2.00000000000000)/x | False | True | .
+y + 1.0000000000000000000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+1 | [1.0000000000000000000000000000/x, 1.0000000000000000000000000000] | 1.0000000000000000000000000000/x | 1.0000000000000000000000000000 | 1.0000000000000000000000000000 | y + 1.0000000000000000000000000000/x | (1.0000000000000000000000000000, 1.0000000000000000000000000000/x) | 1.0000000000000000000000000000 | (2.0000000000000000000000000000*x + 1.0000000000000000000000000000)/x | False | True | .
+y - 1.0000000000000000000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+1 | [-1.0000000000000000000000000000/x, 1.0000000000000000000000000000] | -1.0000000000000000000000000000/x | 1.0000000000000000000000000000 | 1.0000000000000000000000000000 | y - 1.0000000000000000000000000000/x | (1.0000000000000000000000000000, -1.0000000000000000000000000000/x) | 1.0000000000000000000000000000 | (2.0000000000000000000000000000*x - 1.0000000000000000000000000000)/x | False | True | .
+1.0000000000000000000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+1 | [0, 1.0000000000000000000000000000/x] | 0 | 1.0000000000000000000000000000/x | 1.0000000000000000000000000000/x | y | (1.0000000000000000000000000000/x, 0) | 1.0000000000000000000000000000/x | 2.0000000000000000000000000000/x | False | True | .
+y^2 + 2.0000000000000000000000000000*x/x^2*y + 1.0000000000000000000000000000/x^2 : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+2 | [1.0000000000000000000000000000/x^2, 2.0000000000000000000000000000*x/x^2, 1.0000000000000000000000000000] | 1.0000000000000000000000000000/x^2 | 2.0000000000000000000000000000*x/x^2 | 1.0000000000000000000000000000 | y^2 + 2.0000000000000000000000000000*x/x^2*y + 1.0000000000000000000000000000/x^2 | (y + 2.0000000000000000000000000000*x/x^2, 1.0000000000000000000000000000/x^2) | 2.0000000000000000000000000000*y + 2.0000000000000000000000000000*x/x^2 | (4.0000000000000000000000000000*x^4 + 4.0000000000000000000000000000*x^3 + x^2)/x^4 | False | True | .
+y^2 + 1.0000000000000000000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+2 | [0, 1.0000000000000000000000000000/x, 1.0000000000000000000000000000] | 0 | 1.0000000000000000000000000000/x | 1.0000000000000000000000000000 | y^2 + 1.0000000000000000000000000000/x*y | (y + 1.0000000000000000000000000000/x, 0) | 2.0000000000000000000000000000*y + 1.0000000000000000000000000000/x | (4.0000000000000000000000000000*x + 2.0000000000000000000000000000)/x | False | True | .
+y + 1.00000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [1.00000000000000/x, 1.00000000000000] | 1.00000000000000/x | 1.00000000000000 | 1.00000000000000 | y + 1.00000000000000/x | (1.00000000000000, 1.00000000000000/x) | 1.00000000000000 | (2.00000000000000*x + 1.00000000000000)/x | False | True | .
+y - 1.00000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [-1.00000000000000/x, 1.00000000000000] | -1.00000000000000/x | 1.00000000000000 | 1.00000000000000 | y - 1.00000000000000/x | (1.00000000000000, -1.00000000000000/x) | 1.00000000000000 | (2.00000000000000*x - 1.00000000000000)/x | False | True | .
+1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1 | [0, 1.00000000000000/x] | 0 | 1.00000000000000/x | 1.00000000000000/x | y | (1.00000000000000/x, 0) | 1.00000000000000/x | 2.00000000000000/x | False | True | .
+y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+2 | [1.00000000000000/x^2, 2.00000000000000*x/x^2, 1.00000000000000] | 1.00000000000000/x^2 | 2.00000000000000*x/x^2 | 1.00000000000000 | y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 | (y + 2.00000000000000*x/x^2, 1.00000000000000/x^2) | 2.00000000000000*y + 2.00000000000000*x/x^2 | (4.00000000000000*x^4 + 4.00000000000000*x^3 + x^2)/x^4 | False | True | .
+y^2 + 1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+2 | [0, 1.00000000000000/x, 1.00000000000000] | 0 | 1.00000000000000/x | 1.00000000000000 | y^2 + 1.00000000000000/x*y | (y + 1.00000000000000/x, 0) | 2.00000000000000*y + 1.00000000000000/x | (4.00000000000000*x + 2.00000000000000)/x | False | True | .
+y + 1.00000000000000/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1 | [1.00000000000000/x, 1.00000000000000] | 1.00000000000000/x | 1.00000000000000 | 1.00000000000000 | y + 1.00000000000000/x | (1.00000000000000, 1.00000000000000/x) | 1.00000000000000 | (2.00000000000000*x + 1.00000000000000)/x | False | True | .
+y + (-1.00000000000000)/x : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1 | [(-1.00000000000000)/x, 1.00000000000000] | (-1.00000000000000)/x | 1.00000000000000 | 1.00000000000000 | y + (-1.00000000000000)/x | (1.00000000000000, (-1.00000000000000)/x) | 1.00000000000000 | (2.00000000000000*x - 1.00000000000000)/x | False | True | .
+1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+1 | [0, 1.00000000000000/x] | 0 | 1.00000000000000/x | 1.00000000000000/x | y | (1.00000000000000/x, 0) | 1.00000000000000/x | 2.00000000000000/x | False | True | .
+y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+2 | [1.00000000000000/x^2, 2.00000000000000*x/x^2, 1.00000000000000] | 1.00000000000000/x^2 | 2.00000000000000*x/x^2 | 1.00000000000000 | y^2 + 2.00000000000000*x/x^2*y + 1.00000000000000/x^2 | (y + 2.00000000000000*x/x^2, 1.00000000000000/x^2) | 2.00000000000000*y + 2.00000000000000*x/x^2 | (4.00000000000000*x^4 + 4.00000000000000*x^3 + x^2)/x^4 | False | True | .
+y^2 + 1.00000000000000/x*y : Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+2 | [0, 1.00000000000000/x, 1.00000000000000] | 0 | 1.00000000000000/x | 1.00000000000000 | y^2 + 1.00000000000000/x*y | (y + 1.00000000000000/x, 0) | 2.00000000000000*y + 1.00000000000000/x | (4.00000000000000*x + 2.00000000000000)/x | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + z)/(y + z) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + z)/(y + z) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | TypeError | TypeError | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + 0.50000000000000000000000000000)/(y + 1.0000000000000000000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + z)/(y + z) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.50000000000000000000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | TypeError | TypeError | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + 0.50000000000000000000000000000)/(y + 1.0000000000000000000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.50000000000000000000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | TypeError | TypeError | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + 0.50000000000000000000000000000)/(y + 1.0000000000000000000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.50000000000000000000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | TypeError | TypeError | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + 0.50000000000000000000000000000)/(y + 1.0000000000000000000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.50000000000000000000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + 0.500000000000000)/(y + 1.00000000000000) : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.500000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | False | False | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | TypeError | TypeError | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.500000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.500000000000000*y/y : True | True | True | True | False | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | TypeError | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + 0.50000000000000000000000000000)/(y + 1.0000000000000000000000000000) : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+(0.50000000000000000000000000000*y + x)/(y + x) : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0 : True | True | True | True | True | True | True | 0.000000000000000 | 0.000000000000000 | 0.0 | 0.0 | 0 | 0 | 0.00000000000000000000000000000 | False | False | False | False | False | True | False | True | False | True | .
+0.50000000000000000000000000000*y/y^2 : False | False | False | False | False | False | False | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | False | False | False | False | False | False | True | True | False | True | .
+0.50000000000000000000000000000*y/y : True | True | True | True | True | False | True | 0.500000000000000 | 0.500000000000000 | 0.5 | 0.5 | 1/2 | TypeError | 0.50000000000000000000000000000 | True | True | True | True | True | False | True | True | False | True | .
+1.00000000000000/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1.00000000000000 | y | True | True | 1.00000000000000 | 0 | y | 1.00000000000000/y^2 | -1.00000000000000/y | (y + 1.00000000000000)/y | 2.00000000000000/y | [1.00000000000000/y   1.00000000000000]
+[  1.00000000000000 1.00000000000000/y] | True | True | True | True | (0, [1.00000000000000/y]) | -1 | -1.00000000000000/y^2 | 1.00000000000000/2.00000000000000 | \frac{1.00000000000000}{y} | False | .
+x/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+x | y | True | True | 1.00000000000000/x | 0 | y/x | x^2/y^2 | -x/y | (y + x)/y | 2.00000000000000*x/y | [             x/y 1.00000000000000]
+[1.00000000000000              x/y] | True | True | True | True | (0, [x/y]) | -1 | -x/y^2 | x/2.00000000000000 | \frac{x + 0.000000000000000}{y} | False | .
+(y + 1.00000000000000)/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y + 1.00000000000000 | y | True | True | 1.00000000000000/(y + 1.00000000000000) | 1 | y/(y + 1.00000000000000) | (y^2 + 2.00000000000000*y + 1.00000000000000)/y^2 | (-y - 1.00000000000000)/y | (2.00000000000000*y + 1.00000000000000)/y | (2.00000000000000*y + 2.00000000000000)/y | [(y + 1.00000000000000)/y         1.00000000000000]
+[        1.00000000000000 (y + 1.00000000000000)/y] | True | True | True | True | (1.00000000000000, [1.00000000000000/y]) | -1 | -1.00000000000000/y^2 | 3.00000000000000/2.00000000000000 | \frac{y + 1.00000000000000}{y} | False | .
+1.00000000000000/(y + x) : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+1.00000000000000 | y + x | True | True | 1.00000000000000 | 0 | y + x | 1.00000000000000/(y^2 + 2.00000000000000*x*y + x^2) | -1.00000000000000/(y + x) | (y + x + 1.00000000000000)/(y + x) | 2.00000000000000/(y + x) | [1.00000000000000/(y + x)         1.00000000000000]
+[        1.00000000000000 1.00000000000000/(y + x)] | True | True | True | True | NotImplementedError | 0 | -1.00000000000000/(y^2 + 2.00000000000000*x*y + x^2) | 1.00000000000000/(x + 2.00000000000000) | \frac{1.00000000000000}{y + x + 0.000000000000000} | False | .
+y/(y^2 + 1.00000000000000) : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y | y^2 + 1.00000000000000 | True | True | 1.00000000000000/y | 1 | (y^2 + 1.00000000000000)/y | y^2/(y^4 + 2.00000000000000*y^2 + 1.00000000000000) | -y/(y^2 + 1.00000000000000) | (y^2 + y + 1.00000000000000)/(y^2 + 1.00000000000000) | 2.00000000000000*y/(y^2 + 1.00000000000000) | [y/(y^2 + 1.00000000000000)           1.00000000000000]
+[          1.00000000000000 y/(y^2 + 1.00000000000000)] | True | True | True | True | (0, [y/(y^2 + 1.00000000000000)]) | 1 | (-y^2 + 1.00000000000000)/(y^4 + 2.00000000000000*y^2 + 1.00000000000000) | 2.00000000000000/5.00000000000000 | \frac{y}{y^{2} + 1.00000000000000} | False | .
+(y^2 + 1.00000000000000)/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y^2 + 1.00000000000000 | y | True | True | 1.00000000000000/(y^2 + 1.00000000000000) | 2 | y/(y^2 + 1.00000000000000) | (y^4 + 2.00000000000000*y^2 + 1.00000000000000)/y^2 | (-y^2 - 1.00000000000000)/y | (y^2 + y + 1.00000000000000)/y | (2.00000000000000*y^2 + 2.00000000000000)/y | [(y^2 + 1.00000000000000)/y           1.00000000000000]
+[          1.00000000000000 (y^2 + 1.00000000000000)/y] | True | True | True | True | (y, [1.00000000000000/y]) | -1 | (y^2 - 1.00000000000000)/y^2 | 5.00000000000000/2.00000000000000 | \frac{y^{2} + 1.00000000000000}{y} | False | .
+(y^2 + 1.00000000000000)/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y^2 + 1.00000000000000 | y | True | True | 1.00000000000000/(y^2 + 1.00000000000000) | 2 | y/(y^2 + 1.00000000000000) | (y^4 + 2.00000000000000*y^2 + 1.00000000000000)/y^2 | (-y^2 - 1.00000000000000)/y | (y^2 + y + 1.00000000000000)/y | (2.00000000000000*y^2 + 2.00000000000000)/y | [(y^2 + 1.00000000000000)/y           1.00000000000000]
+[          1.00000000000000 (y^2 + 1.00000000000000)/y] | True | True | True | True | (y, [1.00000000000000/y]) | -1 | (y^2 - 1.00000000000000)/y^2 | 5.00000000000000/2.00000000000000 | \frac{y^{2} + 1.00000000000000}{y} | False | .
+0.500000000000000/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+0.500000000000000 | y | True | True | 1.00000000000000/0.500000000000000 | 0 | y/0.500000000000000 | 0.250000000000000/y^2 | -0.500000000000000/y | (y + 0.500000000000000)/y | 1.00000000000000/y | [0.500000000000000/y    1.00000000000000]
+[   1.00000000000000 0.500000000000000/y] | True | True | True | True | (0, [0.500000000000000/y]) | -1 | -0.500000000000000/y^2 | 0.500000000000000/2.00000000000000 | \frac{0.500000000000000}{y} | False | .
+(0.500000000000000*y + 1.00000000000000)/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+0.500000000000000*y + 1.00000000000000 | y | True | True | 1.00000000000000/(0.500000000000000*y + 1.00000000000000) | 1 | y/(0.500000000000000*y + 1.00000000000000) | (0.250000000000000*y^2 + y + 1.00000000000000)/y^2 | (-0.500000000000000*y - 1.00000000000000)/y | (1.50000000000000*y + 1.00000000000000)/y | (y + 2.00000000000000)/y | [(0.500000000000000*y + 1.00000000000000)/y                           1.00000000000000]
+[                          1.00000000000000 (0.500000000000000*y + 1.00000000000000)/y] | True | True | True | True | (0.500000000000000, [1.00000000000000/y]) | -1 | -1.00000000000000/y^2 | 2.00000000000000/2.00000000000000 | \frac{0.500000000000000 y + 1.00000000000000}{y} | False | .
+0.500000000000000*y/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+0.500000000000000*y | y | True | True | 1.00000000000000/(0.500000000000000*y) | 1 | y/(0.500000000000000*y) | 0.250000000000000*y^2/y^2 | -0.500000000000000*y/y | 1.50000000000000*y/y | y/y | [0.500000000000000*y/y      1.00000000000000]
+[     1.00000000000000 0.500000000000000*y/y] | True | True | True | True | (0.500000000000000, []) | 0 | 0 | 1.00000000000000/2.00000000000000 | \frac{0.500000000000000 y}{y} | True | .
+y/y : Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+y | y | True | True | 1.00000000000000/y | 1 | y/y | y^2/y^2 | -y/y | 2.00000000000000*y/y | 2.00000000000000*y/y | [             y/y 1.00000000000000]
+[1.00000000000000              y/y] | True | True | True | True | (1.00000000000000, []) | 0 | 0 | 2.00000000000000/2.00000000000000 | \frac{y}{y} | True | .
+True Fraction Field of Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Real Field with 53 bits of precision 0.500000000000000 True True
+0.500000000000000 True | 0.500000000000000 True | 2.00000000000000 True | .
+0.500000000000000 True | 0.500000000000000 True | 2.00000000000000 True | .
+0.5 True | 0.5 True | 2.0 True | .
+0.5 True | 0.5 True | 2.0 True | .
+x/y (x*y + 1.00000000000000)/y (-x*y + 1.00000000000000)/y
+Real Field with 53 bits of precision
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+(x*y + 1.00000000000000)/y | (x*y + 1.00000000000000)/y | (-x*y + 1.00000000000000)/y | x/y | x/y | 1.00000000000000/(x*y) | x*y | .
+y + 1.00000000000000/x | y + 1.00000000000000/x | y - 1.00000000000000/x | 1.00000000000000/x*y | 1.00000000000000/x*y | x*y | 1.00000000000000/x/y | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | (z*y + 1.00000000000000)/y | TypeError | TypeError | z/y | TypeError | z*y | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+(x*y + 1.00000000000000)/y | (x*y + 1.00000000000000)/y | (-x*y + 1.00000000000000)/y | x/y | x/y | 1.00000000000000/(x*y) | x*y | .
+y + 1.00000000000000/x | y + 1.00000000000000/x | y - 1.00000000000000/x | 1.00000000000000/x*y | 1.00000000000000/x*y | x*y | 1.00000000000000/x/y | .
+(y + x)/(x*y) | (y + x)/(x*y) | (-y + x)/(x*y) | 1.00000000000000/(x*y) | 1.00000000000000/(x*y) | x/y | y/x | .
+Complex Field with 53 bits of precision
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+(x*y + 1.00000000000000)/y | (x*y + 1.00000000000000)/y | (-x*y + 1.00000000000000)/y | x/y | x/y | 1.00000000000000/(x*y) | x*y | .
+y + 1.00000000000000/x | y + 1.00000000000000/x | y - 1.00000000000000/x | 1.00000000000000/x*y | 1.00000000000000/x*y | x*y | 1.00000000000000/x/y | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | (z*y + 1.00000000000000)/y | TypeError | TypeError | z/y | TypeError | z*y | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+(x*y + 1.00000000000000)/y | (x*y + 1.00000000000000)/y | (-x*y + 1.00000000000000)/y | x/y | x/y | 1.00000000000000/(x*y) | x*y | .
+y + 1.00000000000000/x | y + 1.00000000000000/x | y + (-1.00000000000000)/x | 1.00000000000000/x*y | 1.00000000000000/x*y | x*y | 1.00000000000000/x/y | .
+(y + x)/(x*y) | (y + x)/(x*y) | (-y + x)/(x*y) | 1.00000000000000/(x*y) | 1.00000000000000/(x*y) | x/y | y/x | .
+Algebraic Real Field
+x + y | x + y | -x + y | x*y | x*y | y/x | x/y | .
+(x*y + 1)/y | (x*y + 1)/y | (-x*y + 1)/y | x/y | x/y | 1/(x*y) | x*y | .
+y + 1/x | y + 1/x | y - 1/x | 1/x*y | 1/x*y | x*y | 1/x/y | .
+z + y | z + y | -z + y | z*y | z*y | y/z | z/y | .
+(z*y + 1)/y | (z*y + 1)/y | (-z*y + 1)/y | z/y | z/y | 1/(z*y) | z*y | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | x + 1/y | TypeError | TypeError | 1/y*x | TypeError | y*x | .
+y + 1/x | TypeError | y - 1/x | 1/x*y | TypeError | x*y | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+(x*y + 1)/y | (x*y + 1)/y | (-x*y + 1)/y | x/y | x/y | 1/(x*y) | x*y | .
+y + 1/x | y + 1/x | y - 1/x | 1/x*y | 1/x*y | x*y | 1/x/y | .
+(y + x)/(x*y) | (y + x)/(x*y) | (-y + x)/(x*y) | 1/(x*y) | 1/(x*y) | x/y | y/x | .
+Algebraic Field
+x + y | x + y | -x + y | x*y | x*y | y/x | x/y | .
+(x*y + 1)/y | (x*y + 1)/y | (-x*y + 1)/y | x/y | x/y | 1/(x*y) | x*y | .
+y + 1/x | y + 1/x | y - 1/x | 1/x*y | 1/x*y | x*y | 1/x/y | .
+z + y | z + y | -z + y | z*y | z*y | y/z | z/y | .
+(z*y + 1)/y | (z*y + 1)/y | (-z*y + 1)/y | z/y | z/y | 1/(z*y) | z*y | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | x + 1/y | TypeError | TypeError | 1/y*x | TypeError | y*x | .
+y + 1/x | TypeError | y - 1/x | 1/x*y | TypeError | x*y | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+(x*y + 1)/y | (x*y + 1)/y | (-x*y + 1)/y | x/y | x/y | 1/(x*y) | x*y | .
+y + 1/x | y + 1/x | y - 1/x | 1/x*y | 1/x*y | x*y | 1/x/y | .
+(y + x)/(x*y) | (y + x)/(x*y) | (-y + x)/(x*y) | 1/(x*y) | 1/(x*y) | x/y | y/x | .
+Real Double Field
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+(x*y + 1.0)/y | (x*y + 1.0)/y | (-x*y + 1.0)/y | x/y | x/y | 1.0/(x*y) | x*y | .
+y + 1.0/x | y + 1.0/x | y - 1.0/x | 1.0/x*y | 1.0/x*y | x*y | 1.0/x/y | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | (z*y + 1.0)/y | TypeError | TypeError | z/y | TypeError | z*y | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+(x*y + 1.0)/y | (x*y + 1.0)/y | (-x*y + 1.0)/y | x/y | x/y | 1.0/(x*y) | x*y | .
+y + 1.0/x | y + 1.0/x | y - 1.0/x | 1.0/x*y | 1.0/x*y | x*y | 1.0/x/y | .
+(y + x)/(x*y) | (y + x)/(x*y) | (-y + x)/(x*y) | 1.0/(x*y) | 1.0/(x*y) | x/y | y/x | .
+0.500000000000000*y | True | True | 1/2*y | 0.500000000000000*y | y/2.00000000000000
+0.500000000000000*y | True | True | 1/2*y | 0.500000000000000*y | y/2.00000000000000
+y | True | True | y | y | 4.00000000000000*y/4.00000000000000
+0.500000000000000*y | True | True | 1/2*y | 0.500000000000000*y | 1.50000000000000*y/3.00000000000000
+0.500000000000000 | True | True | 1/2 | 0.500000000000000 | 1.00000000000000/2.00000000000000
+-0.142857142857143*y - 0.0204081632653061*x - 0.0204081632653061 | True | True | -1/7*y - 1/49*x - 1/49 | -0.142857142857143*y - 0.0204081632653061*x - 0.0204081632653061 | (7.00000000000000*y + x + 1.00000000000000)/-49.0000000000000
+0.500000000000000*x | True | True | 1/2*x | 0.500000000000000*x | x/2.00000000000000
+0.500000000000000*x*y | True | True | 1/2*x*y | 0.500000000000000*x*y | 1.50000000000000*x*y/3.00000000000000
+TypeError | TypeError | False | TypeError | 1.00000000000000/x*y | y/x
+TypeError | TypeError | False | TypeError | TypeError | 1.00000000000000/y
+TypeError | TypeError | True | 1 | TypeError | (y + 1.00000000000000)/(y + 1.00000000000000)
+y | True | True | y | y | y
+0.500000000000000*y | True | True | 1/2*y | 0.500000000000000*y | y/2.00000000000000
+0.500000000000000*y | True | True | 1/2*y | 0.500000000000000*y | y/2.00000000000000
+y | True | True | y | y | 4.00000000000000*y/4.00000000000000
+0.500000000000000*y | True | True | 1/2*y | 0.500000000000000*y | 1.50000000000000*y/3.00000000000000
+0.500000000000000 | True | True | 1/2 | 0.500000000000000 | 1.00000000000000/2.00000000000000
+-0.142857142857143*y - 0.0204081632653061*x - 0.0204081632653061 | True | True | -1/7*y - 1/49*x - 1/49 | -0.142857142857143*y - 0.0204081632653061*x - 0.0204081632653061 | (7.00000000000000*y + x + 1.00000000000000)/-49.0000000000000
+0.500000000000000*x | True | True | 1/2*x | 0.500000000000000*x | x/2.00000000000000
+0.500000000000000*x*y | True | True | 1/2*x*y | 0.500000000000000*x*y | 1.50000000000000*x*y/3.00000000000000
+TypeError | TypeError | False | TypeError | 1.00000000000000/x*y | y/x
+TypeError | TypeError | False | TypeError | TypeError | 1.00000000000000/y
+TypeError | TypeError | True | TypeError | TypeError | (y + 1.00000000000000)/(y + 1.00000000000000)
+y | True | True | y | y | y
+0.500000000000000*y | True | True | TypeError | 0.500000000000000*y | y/2.00000000000000
+0.500000000000000*y | True | True | TypeError | 0.500000000000000*y | y/2.00000000000000
+y | True | True | TypeError | y | 4.00000000000000*y/4.00000000000000
+0.500000000000000*y | True | True | TypeError | 0.500000000000000*y | 1.50000000000000*y/3.00000000000000
+0.500000000000000 | True | True | TypeError | 0.500000000000000 | 1.00000000000000/2.00000000000000
+-0.142857142857143*y + (-0.0204081632653061)*x - 0.0204081632653061 | True | True | TypeError | -0.142857142857143*y + (-0.0204081632653061)*x - 0.0204081632653061 | (7.00000000000000*y + x + 1.00000000000000)/-49.0000000000000
+0.500000000000000*x | True | True | TypeError | 0.500000000000000*x | x/2.00000000000000
+0.500000000000000*x*y | True | True | TypeError | 0.500000000000000*x*y | 1.50000000000000*x*y/3.00000000000000
+TypeError | TypeError | False | TypeError | 1.00000000000000/x*y | y/x
+TypeError | TypeError | False | TypeError | TypeError | 1.00000000000000/y
+TypeError | TypeError | True | TypeError | TypeError | (y + 1.00000000000000)/(y + 1.00000000000000)
+y | True | True | TypeError | y | y
+0.500000000000000*y | True | True | TypeError | 0.500000000000000*y | y/2.00000000000000
+0.500000000000000*y | True | True | TypeError | 0.500000000000000*y | y/2.00000000000000
+y | True | True | TypeError | y | 4.00000000000000*y/4.00000000000000
+0.500000000000000*y | True | True | TypeError | 0.500000000000000*y | 1.50000000000000*y/3.00000000000000
+0.500000000000000 | True | True | TypeError | 0.500000000000000 | 1.00000000000000/2.00000000000000
+-0.142857142857143*y - 0.0204081632653061*x - 0.0204081632653061 | True | True | TypeError | -0.142857142857143*y - 0.0204081632653061*x - 0.0204081632653061 | (7.00000000000000*y + x + 1.00000000000000)/-49.0000000000000
+0.500000000000000*x | True | True | TypeError | 0.500000000000000*x | x/2.00000000000000
+0.500000000000000*x*y | True | True | TypeError | 0.500000000000000*x*y | 1.50000000000000*x*y/3.00000000000000
+TypeError | TypeError | False | TypeError | 1.00000000000000/x*y | y/x
+TypeError | TypeError | False | TypeError | TypeError | 1.00000000000000/y
+TypeError | TypeError | True | TypeError | TypeError | (y + 1.00000000000000)/(y + 1.00000000000000)
+y | True | True | TypeError | y | y
+0.5*y | True | True | 1/2*y | 0.5*y | y/2.0
+0.5*y | True | True | 1/2*y | 0.5*y | y/2.0
+y | True | True | y | y | 4.0*y/4.0
+0.5*y | True | True | 1/2*y | 0.5*y | 1.5*y/3.0
+0.5 | True | True | 1/2 | 0.5 | 1.0/2.0
+-0.14285714285714285*y - 0.02040816326530612*x - 0.02040816326530612 | True | True | -1/7*y - 1/49*x - 1/49 | -0.14285714285714285*y - 0.02040816326530612*x - 0.02040816326530612 | (7.0*y + x + 1.0)/-49.0
+0.5*x | True | True | 1/2*x | 0.5*x | x/2.0
+0.5*x*y | True | True | 1/2*x*y | 0.5*x*y | 1.5*x*y/3.0
+TypeError | TypeError | False | TypeError | 1.0/x*y | y/x
+TypeError | TypeError | False | TypeError | TypeError | 1.0/y
+TypeError | TypeError | True | 1 | TypeError | (y + 1.0)/(y + 1.0)
+y | True | True | y | y | y
+0.5*y | True | True | 1/2*y | 0.5*y | y/2.0
+0.5*y | True | True | 1/2*y | 0.5*y | y/2.0
+y | True | True | y | y | 4.0*y/4.0
+0.5*y | True | True | 1/2*y | 0.5*y | 1.5*y/3.0
+0.5 | True | True | 1/2 | 0.5 | 1.0/2.0
+-0.14285714285714285*y - 0.02040816326530612*x - 0.02040816326530612 | True | True | -1/7*y - 1/49*x - 1/49 | -0.14285714285714285*y - 0.02040816326530612*x - 0.02040816326530612 | (7.0*y + x + 1.0)/-49.0
+0.5*x | True | True | 1/2*x | 0.5*x | x/2.0
+0.5*x*y | True | True | 1/2*x*y | 0.5*x*y | 1.5*x*y/3.0
+TypeError | TypeError | False | TypeError | 1.0/x*y | y/x
+TypeError | TypeError | False | TypeError | TypeError | 1.0/y
+TypeError | TypeError | True | TypeError | TypeError | (y + 1.0)/(y + 1.0)
+y | True | True | y | y | y
+0.50000000000000000000000000000*y | True | True | 1/2*y | 0.50000000000000000000000000000*y | y/2.0000000000000000000000000000
+0.50000000000000000000000000000*y | True | True | 1/2*y | 0.50000000000000000000000000000*y | y/2.0000000000000000000000000000
+y | True | True | y | y | 4.0000000000000000000000000000*y/4.0000000000000000000000000000
+0.50000000000000000000000000000*y | True | True | 1/2*y | 0.50000000000000000000000000000*y | 1.5000000000000000000000000000*y/3.0000000000000000000000000000
+0.50000000000000000000000000000 | True | True | 1/2 | 0.50000000000000000000000000000 | 1.0000000000000000000000000000/2.0000000000000000000000000000
+-0.14285714285714285714285714286*y - 0.020408163265306122448979591837*x - 0.020408163265306122448979591837 | True | True | -1/7*y - 1/49*x - 1/49 | -0.14285714285714285714285714286*y - 0.020408163265306122448979591837*x - 0.020408163265306122448979591837 | (7.0000000000000000000000000000*y + x + 1.0000000000000000000000000000)/-49.000000000000000000000000000
+0.50000000000000000000000000000*x | True | True | 1/2*x | 0.50000000000000000000000000000*x | x/2.0000000000000000000000000000
+0.50000000000000000000000000000*x*y | True | True | 1/2*x*y | 0.50000000000000000000000000000*x*y | 1.5000000000000000000000000000*x*y/3.0000000000000000000000000000
+TypeError | TypeError | False | TypeError | 1.0000000000000000000000000000/x*y | y/x
+TypeError | TypeError | False | TypeError | TypeError | 1.0000000000000000000000000000/y
+TypeError | TypeError | True | 1 | TypeError | (y + 1.0000000000000000000000000000)/(y + 1.0000000000000000000000000000)
+y | True | True | y | y | y
+0.50000000000000000000000000000*y | True | True | 1/2*y | 0.50000000000000000000000000000*y | y/2.0000000000000000000000000000
+0.50000000000000000000000000000*y | True | True | 1/2*y | 0.50000000000000000000000000000*y | y/2.0000000000000000000000000000
+y | True | True | y | y | 4.0000000000000000000000000000*y/4.0000000000000000000000000000
+0.50000000000000000000000000000*y | True | True | 1/2*y | 0.50000000000000000000000000000*y | 1.5000000000000000000000000000*y/3.0000000000000000000000000000
+0.50000000000000000000000000000 | True | True | 1/2 | 0.50000000000000000000000000000 | 1.0000000000000000000000000000/2.0000000000000000000000000000
+-0.14285714285714285714285714286*y - 0.020408163265306122448979591837*x - 0.020408163265306122448979591837 | True | True | -1/7*y - 1/49*x - 1/49 | -0.14285714285714285714285714286*y - 0.020408163265306122448979591837*x - 0.020408163265306122448979591837 | (7.0000000000000000000000000000*y + x + 1.0000000000000000000000000000)/-49.000000000000000000000000000
+0.50000000000000000000000000000*x | True | True | 1/2*x | 0.50000000000000000000000000000*x | x/2.0000000000000000000000000000
+0.50000000000000000000000000000*x*y | True | True | 1/2*x*y | 0.50000000000000000000000000000*x*y | 1.5000000000000000000000000000*x*y/3.0000000000000000000000000000
+TypeError | TypeError | False | TypeError | 1.0000000000000000000000000000/x*y | y/x
+TypeError | TypeError | False | TypeError | TypeError | 1.0000000000000000000000000000/y
+TypeError | TypeError | True | TypeError | TypeError | (y + 1.0000000000000000000000000000)/(y + 1.0000000000000000000000000000)
+y | True | True | y | y | y
+None True True
+None 0.250000000000000*y 1.00000000000000
+None True True
+None 0.250000000000000*y 1.00000000000000
+None True True
+None 0.25000000000000000000000000000*y 1.0000000000000000000000000000
+-15440913008127429/857828500451524 | True | 5146971002709143/857828500451524*y^2 + 5146971002709143/857828500451524 | True | 15440913008127429/857828500451524*y | True | -12 | True | 4*y^2 + 4 | True | 12*y | True | -6 | True | 2*y^2 + 2 | True | 6*y | True | -2 | True | 2/3*y^2 + 2/3 | True | 2*y | True | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | TypeError | .
+-1 | 1 | -3 | 0 | .
+-1 | 1 | -3 | 0 | .
+0 | 0 | 0 | 0 | .
+-1 | 1 | -3 | 0 | .
+-1 | 1 | -3 | 0 | .
+TypeError | TypeError | TypeError | TypeError | .
+TypeError | TypeError | TypeError | TypeError | .
+TypeError | 1 | -1 | 0 | .
+Real Field with 53 bits of precision 0.0625000000000000
+Real Field with 53 bits of precision 0.500000000000000
+Real Field with 53 bits of precision 1.00000000000000
+Real Field with 53 bits of precision 0.000000000000000
+Real Field with 53 bits of precision 2.03750000000000
+1.50000000000000 | 1.5 | 1.50000000000000 | 1.00000000000000 | 1.0 | 1.00000000000000 | 0 | 0 | 0 | 1.0000000000000000000000000000/y*z y*z Real Field with 100 bits of precision
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100000000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100000000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in x over Rational Field
+000000000100 - - - - - - | 000000000100 - - - - - - | 111111000101 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 010010000100 - 1.00000000000000*I - - - - | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 111111000101 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100000000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 53 bits of precision
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100000000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in x over Real Field with 53 bits of precision
+000000000100 - - - - - - | 000000000100 - - - - - - | 111111000101 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 010010000100 - 1.00000000000000*I - - - - | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 111111000101 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111110000100111101 0.333333333333333 0.333333333333333 0.3333333333333333 - - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100011000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111110000100111101 2.50000000000000 2.50000000000000 2.5 - - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in x, z over Complex Field with 53 bits of precision
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111110000100111101 0.333333333333333 0.333333333333333 0.3333333333333333 - - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100011000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111110000100111101 2.50000000000000 2.50000000000000 2.5 - - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in x over Complex Field with 53 bits of precision
+000000000100 - - - - - - | 000000000100 - - - - - - | 111110000100 0.333333333333333 0.333333333333333 0.3333333333333333 - - 0.3333333333333333 | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 010010000100 - 1.00000000000000*I - - - - | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 111110000100 2.50000000000000 2.50000000000000 2.5 - - 2.5 | 000000000100 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100000000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in x, z over Real Double Field
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100000000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in x over Real Double Field
+000000000100 - - - - - - | 000000000100 - - - - - - | 111111000101 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 010010000100 - 1.00000000000000*I - - - - | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 111111000101 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100000000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Multivariate Polynomial Ring in x, z over Real Field with 100 bits of precision
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 010010000100000000 - 1.00000000000000*I - - - - | 000000000100000000 - - - - - - | .
+000000000100000000 - - - - - - | 000000000100000000 - - - - - - | 111111000101111111 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100000000 - - - - - - | .
+Univariate Polynomial Ring in y over Fraction Field of Univariate Polynomial Ring in w over Fraction Field of Univariate Polynomial Ring in x over Real Field with 100 bits of precision
+000000000100 - - - - - - | 000000000100 - - - - - - | 111111000101 0.333333333333333 0.333333333333333 0.3333333333333333 1/3 - 0.3333333333333333 | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 010010000100 - 1.00000000000000*I - - - - | 000000000100 - - - - - - | .
+000000000100 - - - - - - | 000000000100 - - - - - - | 111111000101 2.50000000000000 2.50000000000000 2.5 5/2 - 2.5 | 000000000100 - - - - - - | .
+000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | .
+000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | .
+000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | .
+000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | .
+000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | 000000000 - - - - | .

@@ -1,0 +1,12 @@
+# is_unit of polynomials
+R=ZZ['x']; x=R.gen(); S=ZZ['x,y']; X,Y=S.gens(); E=Zmod(8)['x']; e=E.gen(); T=Zmod(12)['x,y']; t=T.gen(0)
+try: print((R(0).is_unit(), R(1).is_unit(), R(-1).is_unit(), R(2).is_unit(), x.is_unit(), (x+1).is_unit()))
+except Exception as err: print(type(err).__name__)
+try: print((S(-1).is_unit(), S(2).is_unit(), (X*Y+1).is_unit(), QQ['x,y'](2).is_unit(), QQ['x,y'](0).is_unit()))
+except Exception as err: print(type(err).__name__)
+try: print(((4*e+3).is_unit(), (2*e+1).is_unit(), (e+1).is_unit(), E(2).is_unit(), (6*t+5).is_unit(), (3*t+1).is_unit()))
+except Exception as err: print(type(err).__name__)
+try: print((GF(5)['x'](2).is_unit(), GF(9,'a')['x'].gen().is_unit(), RR['x'](2).is_unit(), AA['x'](2).is_unit(), CC['x,y'](2).is_unit()))
+except Exception as err: print(type(err).__name__)
+try: print((ZZ['s']['x,y'](2).is_unit(), QQ['s']['x,y'](2).is_unit(), QQ['s']['x,y'](QQ['s'].gen()).is_unit(), SR['x,y'](2).is_unit()))
+except Exception as err: print(type(err).__name__)

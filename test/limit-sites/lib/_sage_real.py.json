@@ -289,6 +289,11 @@
   "owner": "real/complex arithmetic",
   "reason": "a wrong operand type, refused as in Sage; not a cap"
  },
+ "lib/_sage_real.py :: RealIntervalElement._o :: raise TypeError(\"unsupported operand parent(s): '%s' and '%s'\" % (self._F_, _parents.parent_of(o))) #1": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a wrong operand type, refused as in Sage; not a cap"
+ },
  "lib/_sage_real.py :: _ev_mpmath :: raise NotImplementedError(\"%s of a complex number at %d bits needs mpmath\" % (name, prec)) from None #0": {
   "class": "coverage",
   "owner": "Sage kernel",
