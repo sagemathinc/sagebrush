@@ -152,6 +152,17 @@ async function settled(w, c) {
   return !(await all(w.ws, "outbox")).some((r) => r.ns === ns) && c.debug().inflight === 0;
 }
 
+/** What `c` was at, for a wait that ended; and, the first time, whether it settled by itself within a minute. */
+let lookedOn = false;
+async function wasAt(w, c) {
+  const at = async () => { const { cursor, target, pages, wakes, inflight, halted } = c.debug(), ns = nsOf(c); return { status: c.status, cursor, target, pages, wakes, inflight, halted, outbox: await outbox(w), scanned: await metaGet(w.ws, `sync:${ns}:scanned`), last: await w.lastSeq(), refused: await W.refusalsOf(w.ws, ns) }; };
+  const then = await at(), t = Date.now();
+  if (lookedOn) return J(then);
+  lookedOn = true;
+  const later = await until(() => settled(w, c), 60_000);
+  return J({ then, [later ? `settled ${Date.now() - t} ms later` : "not settled a minute later"]: await at() });
+}
+
 /** The op that made `path` is still to go: an undecided record, or past the scan's watermark. */
 async function unlost(w, ns, path, what) {
   const op = (await all(w.ws, "ops")).find((o) => o.path === path);
@@ -4074,6 +4085,10 @@ async function overtakenThree() {
       await emptied(d, () => {}, false);
       await d.c.write("/d/f.txt", "s2");
       await d.up(d.c);
+      // (…and all of it there: C is up before it has read B's deletion and made the folder again, which on a busy machine comes
+      //  as A connects. A's welcome doesn't name that then, and A makes the older text again, not knowing of C's copy)
+      const again = await until(async () => (await serverOps(d.c)).mine.some((o) => o.op === "adopt" && /\/g\.txt$/.test(o.path)), 20_000);
+      check(again, `${what("written after")}, ${how}: (C made the folder again)` + (again ? "" : ": " + (await wasAt(d.c, d.on.get(d.c)))));
       class ByOne extends WebSocket {
         set onmessage(f) {
           super.onmessage = (e) => {
@@ -4085,7 +4100,8 @@ async function overtakenThree() {
       if (how.startsWith("a rename")) await d.a.rename("/d/f.txt", "/d/latest.txt");
       const ca = viewClient(d.a, how === "the log an op at a time" ? { WebSocket: ByOne } : {});
       d.on.set(d.a, ca);
-      check(await until(() => settled(d.a, ca), 20_000), `${what("written after")}, ${how}: A up`);
+      const up = await until(() => settled(d.a, ca), 20_000);
+      check(up, `${what("written after")}, ${how}: A up` + (up ? "" : ": " + (await wasAt(d.a, ca))));
       const last = [];
       const ok = await until(async () => {
         for (const w of [d.a, d.b, d.c]) await ctl("notice", { head: (await serverOps(w)).all.at(-1).seq });
@@ -11642,7 +11658,11 @@ async function sealedRefusedTwice() {
       check(await until(async () => (await contentOf(wb, p)) === there && (await contentOf(wa, p)) === here && (await both()), 20_000), `${t}: the last on both: ` + J([await short(wa), await short(wb), a.status]));
       const names = await Promise.all([wa, wb].map(async (w) => (await w.list("/")).map((e) => e.path).sort().join()));
       check(names.every((n) => n === p), `${t}: no copy: ` + J(names));
-      check((a.status.stays?.n ?? 0) === (last === null ? 1 : 0), `${t}: what stays here is said, else nothing: ` + J(a.status));
+      // (settled, and not in the rebuild that a refusal asks for, which may begin just after it was)
+      const said = async () => (await both()) && (a.status.stays?.n ?? 0) === (last === null ? 1 : 0), kept = async () => (await W.refusalsOf(wa.ws, nsOf(a))).map((r) => r.path).join();
+      const right = await until(said, 20_000);
+      check(right, `${t}: what stays here is said, else nothing` + (right ? "" : ": " + (await wasAt(wa, a))));
+      check((await kept()) === (last === null ? p : ""), `${t}: …and kept, else nothing: ` + J(await kept()));
       if (!later) {
         await stop(a);
         a = viewClient(wa, sealedWith(f));
@@ -11652,6 +11672,39 @@ async function sealedRefusedTwice() {
       await ctl("set", { set: { serverNotices: false, fakeHttp: [] } });
       await stop(a);
       await stop(b);
+    }
+  }
+}
+
+async function sealedRefusedRebuild() {
+  // (a file whose version stays here, and the page closed or loaded again in the middle of the rebuild that follows, in each
+  // of its phases: it is still kept, and said, and its text is here)
+  const phases = ["log", "capture", "done", "view", "retire", "announce"], text = "x".repeat(9000), p = "/f.txt";
+  for (const how of ["loaded again", "closed, and opened later"]) for (const phase of phases) {
+    const f = await sealedFixture(await account()), nm = names(), t = `sealed, a refused file, the page ${how} as the rebuild is at "${phase}"`;
+    await f.provider.chain(true);
+    let w = await fresh(nm), a = viewClient(w, sealedWith(f)), held = 0;
+    const list = async () => (await W.refusalsOf(w.ws, nsOf(a))).map((r) => [r.path, r.code]);
+    try {
+      await w.create(p, { content: "original" });
+      check(await until(() => settled(w, a), 15_000), `${t}: (synced)`);
+      await ctl("set", { set: { fakeHttp: [{ method: "PUT", path: "/api/sync/v1/blob/", status: 413, body: { error: "too_large" }, times: 1000, over: 1000 }] } });
+      W.REBUILD.before = (at) => { if (at === phase) { held++; return new Promise(() => {}); } };
+      await w.write(p, text);
+      check(await until(() => held > 0, 15_000), `${t}: (it is there)`);
+      check(J(await list()) === J([[p, "too_large"]]), `${t}: kept meanwhile: ` + J(await list()));
+      check(a.status.state !== "synced" || a.status.stays?.n === 1, `${t}: not said to be synced meanwhile: ` + J(a.status));
+      await a.stop();
+      W.REBUILD.before = null;
+      if (how !== "loaded again") { w.close(); w = await W.Workspace.open(nm); used.push(w); }
+      a = viewClient(w, sealedWith(f));
+      const right = await until(async () => (await settled(w, a)) && a.status.stays?.n === 1, 20_000);
+      check(right, `${t}: said afterwards` + (right ? "" : ": " + (await wasAt(w, a))));
+      check(J(await list()) === J([[p, "too_large"]]) && (await contentOf(w, p)) === text, `${t}: kept, and its text here: ` + J([await list(), (await contentOf(w, p))?.length]));
+    } finally {
+      W.REBUILD.before = null;
+      await ctl("set", { set: { fakeHttp: [] } });
+      await a.stop();
     }
   }
 }
@@ -13158,7 +13211,7 @@ const CASES = {
   sealedOtherAnswers,
   sealedFollowsNewest,
   sealedNothingDecided, sealedGoesOnFromAll, sealedOnlySealed, sealedOneCopy,
-  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedHeld, sealedAddressLate, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
+  sealedRefusedEdit, sealedRefusedTwice, sealedRefusedRebuild, sealedRefusedHeld, sealedAddressLate, sealedRefusedSaid, sealedAgainRoom, sealedRebuildArrived, sealedRebuildRoot,
 };
 
 // ---- step 4: the rebuild at its maxima (D6 r6: the timed fixture), run only when named (minutes)
