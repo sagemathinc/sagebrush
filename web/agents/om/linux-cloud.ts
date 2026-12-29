@@ -176,7 +176,9 @@ export class LinuxCloud extends PyCloud {
   private async look(p: string) {
     const s = await this.stat(p);
     let ro = s.kind === "file" && kindOf(p) !== "file";
-    try { this.mustWrite(p); } catch { ro = true; }
+    // (My files itself isn't written, but what is made in it is: Linux asks the folder's mode before it asks for that)
+    if (p === MY_FILES_AT) { const loc = this.o.location()!; ro = !loc.writable() || this.o.may(loc, "/") !== "write"; }
+    else try { this.mustWrite(p); } catch { ro = true; }
     return { kind: s.kind, size: s.size, mtime: s.mtime, ro };
   }
   private async lookAt(h: Handle) {

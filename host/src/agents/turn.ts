@@ -37,7 +37,7 @@ export function copyRecord(from: string, to: string, mode?: number) {
  *  never left recorded as on its way). `read`, of a steer: called once the agent is known to have it (the model has
  *  answered a request made with it in); until then the agent may be going on with what it was doing, and a turn ended
  *  before that never had it. */
-export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void, /** false: they aren't the person's words (another agent's) */ person?: boolean): boolean; interrupt(): void; done: Promise<string> };
+export type Turn = { id: string; readonly ended: boolean; readonly limited: boolean; canSteer(): boolean; steer(text: string, read?: () => void, /** false: they aren't the person's words (another agent's) */ person?: boolean, ids?: string[]): boolean; interrupt(): void; done: Promise<string> };
 
 /** Who ended a turn that didn't complete, and why, as its last event says (chats/endings.ts). */
 export type Ended = { by: "person" | "host" | "program"; why?: "stopped" | "upgrade" | "disk" | "memory" | "signal" | "exit" };

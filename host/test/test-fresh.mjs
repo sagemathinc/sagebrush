@@ -110,7 +110,7 @@ const A = H.chats.create("claude", "main").id;
   held("ask them"); wake(A, "ask them"); await until(() => asked().at(-1)?.includes("ask them"));
   ok(/q1|asked|shown/i.test((await call(A, "ask_person", { question: "May I?" })).text) && events(A).some((e) => e.params.event?.type === "attention" || /May I\?/.test(JSON.stringify(e.params))), "it can ask the person");
   go(); await idle(A);
-  ok(claudeQuiet.includes("mcp__sagebrush__notify_agent") && codexQuiet.some((x) => x.includes("tools.notify_agent.")), "what it says to its own conversation needs nobody's yes");
+  ok(claudeQuiet.includes("mcp__sagebrush_host__notify_agent") && codexQuiet.some((x) => x.includes("tools.notify_agent.")), "what it says to its own conversation needs nobody's yes");
 }
 
 // ================= stopped by the person, and signed out
