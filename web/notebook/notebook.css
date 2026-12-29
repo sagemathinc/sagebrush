@@ -79,7 +79,7 @@
    + Code and + Text: at the top it covered the first line, and came between the finger and the text. The space is under
    every cell, so none moves as one is touched) */
 @media (hover: none) and (pointer: coarse) {
-  .sbnb:not(.readonly):not(.runonly) .cell { padding-bottom: 26px; }
+  .sbnb:where(:not(.readonly, .runonly)) .cell { padding-bottom: 26px; }
   .sbnb .cell .head { top: auto; bottom: -6px; right: 4px; }
   .sbnb .cell .head select { max-width: 78px; }
   .sbnb .cell .adder { left: 0; bottom: -4px; transform: none; gap: 4px; }

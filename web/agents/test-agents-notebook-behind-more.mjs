@@ -128,9 +128,9 @@ await suite(async ({ ev, seen, until, send, press, kernels, left, row, nb, cell,
     await sleep(60);
     await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await sleep(300);
-    touched.push(await ev(`(() => { const c = ${cell("after")}, t = c.querySelector("textarea"), b = t.getBoundingClientRect(), h = c.querySelector(".head"); return { cursor: document.activeElement === t, tools: getComputedStyle(h).visibility === "visible" && h.getBoundingClientRect().top >= b.bottom, free: [0.1, 0.5, 0.9].every((x) => c.querySelector(".ed").contains(document.elementFromPoint(b.left + b.width * x, b.top + 12))) }; })()`));
+    touched.push(await ev(`(() => { const c = ${cell("after")}, t = c.querySelector("textarea"), b = t.getBoundingClientRect(), h = c.querySelector(".head"); return { cursor: document.activeElement === t, tools: getComputedStyle(h).visibility === "visible" && h.getBoundingClientRect().bottom <= b.top, free: [0.1, 0.5, 0.9].every((x) => c.querySelector(".ed").contains(document.elementFromPoint(b.left + b.width * x, b.top + 12))) }; })()`));
   }
-  ok("NM-touch", touched.every((x) => x.cursor && x.tools && x.free), "on a phone: one touch at the left, the middle or the right of a cell's text puts the cursor in it, its controls under it", touched);
+  ok("NM-touch", touched.every((x) => x.cursor && x.tools && x.free), "on a phone: one touch at the left, the middle or the right of a cell's text puts the cursor in it, its toolbar above it", touched);
   // (each cell chosen in turn, on two widths: all of its text can be touched, and + Code and + Text)
   const over = [];
   for (const width of [402, 320]) {
