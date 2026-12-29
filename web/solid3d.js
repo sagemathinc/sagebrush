@@ -8,7 +8,7 @@
 // (Bounds in 32-bit numbers, not rounded outwards: a picture, never a proof.) The normal is the gradient, by forward
 // differentiation of the same list. Where f isn't defined (the root or the logarithm of a negative number) there is no solid.
 //
-// One plain script: window.SagebrushSolid3d = { check, glsl, make, MATERIALS, SHADE, LIMITS }.
+// One plain script, after web/material3d.js: window.SagebrushSolid3d = { check, glsl, make, LIB, MATERIALS, SHADE, LIMITS }.
 (function () {
   "use strict";
   if (typeof window === "undefined" || window.SagebrushSolid3d) return;
@@ -117,60 +117,7 @@ vec4 gcos(vec4 a){return vec4(-a.xyz*sin(a.w),cos(a.w));}
   }
   const FAR = "vec4 far(vec3 v){float d=max(length(v),1e-6);return vec4(v/d,d);}\n";
 
-  // ------------------------------------------------------------------ materials
-  // The room a shiny thing mirrors is a formula too: a few lights on a dark wall, the same for every material.
-  // (dir: in the view's coordinates, x to the right, y up, z to the eye; m: the material's number)
-  const MATERIALS = { plain: 0, porcelain: 1, metal: 2, glass: 3, film: 4 };
-  const SHADE = `
-float glow(float x,float w){x/=w;return 1./(1.+x*x);}
-vec3 bands(float t){return .5+.5*cos(6.28318*(t+vec3(.32,.12,-.12)));}
-vec3 room(vec3 r){
-  float a=.66*r.y+.49*r.x-.32*r.z+.43*r.x*r.x,b=.61*r.x-.31*r.y+.5*r.z-.21*r.y*r.y;
-  vec3 v=mix(vec3(.10,.11,.15),vec3(.42,.47,.58),smoothstep(-.6,1.,r.y));
-  v+=vec3(1.,.98,.94)*(glow(a-.52,.05)*1.5+glow(a-.5,.2)*.5);
-  v+=vec3(.55,.72,1.)*(glow(b+.45,.07)*.7+glow(b+.4,.25)*.3);
-  return v;
-}
-vec3 studio(vec3 r,float ph){
-  float x=r.x,y=r.y,z=r.z,h=.66*y+.49*x-.32*z+.43*x*x,j=.61*x-.31*y+.5*z-.21*y*y,q=.74*y-.45*x+.42*z-.5*z*z;
-  vec3 v=vec3(.03,.05,.14)+vec3(.09,.32,.88)*glow(h+.52,.32);
-  v+=vec3(.21,.86,.99)*glow(h+.55,.075)*smoothstep(-.45,.25,z-x)+vec3(.73,.99,1.)*glow(h+.62,.012)*smoothstep(-.34,.47,z-x);
-  v+=vec3(.36,.18,.93)*glow(j+.31,.17)+vec3(.96,.49,.28)*glow(h-.54,.13)*(.7+.5*x)+vec3(1.,.87,.64)*glow(h-.51,.025)*(.6+.6*x);
-  v+=vec3(.92,.73,.98)*glow(j-.6,.11)+vec3(1.,.99,.98)*glow(j-.68,.013);
-  v+=bands(q*.6+ph)*glow(q+.77,.24)+vec3(1.,.92,.9)*glow(q+.7,.045)*smoothstep(-.4,.12,-x);
-  return v;
-}
-// colour and opacity of a point with the normal N, seen from the direction V (both unit, towards the eye)
-vec4 shade(int m,vec3 c,float alpha,vec3 N,vec3 V){
-  if(dot(N,V)<0.)N=-N;
-  vec3 L=normalize(vec3(-.4,.6,1.)),H=normalize(L+V),r=reflect(-V,N);
-  float d=dot(N,L),e=1.-clamp(dot(N,V),0.,1.),fr=.04+.62*e*e*e*e*e,s=max(dot(N,H),0.);
-  if(m==1){ // porcelain: soft, a clear glaze over it
-    vec3 v=c*(.22+.66*pow(.5+.5*d,1.6))+c*c*.06*(1.-e);
-    v+=room(r)*fr*.55+vec3(.5)*pow(s,300.)+vec3(.05)*pow(s,24.);
-    return vec4(v,alpha);
-  }
-  if(m==2){ // metal: its colour is in what it mirrors
-    vec3 v=room(r)*mix(c,vec3(1.),fr)*1.1+c*.14*max(d,0.)+mix(c,vec3(1.),.5)*pow(s,120.)*.6;
-    return vec4(v/(.75+.32*v),alpha);
-  }
-  if(m==3){ // glass: clear in the middle, bright at its edge
-    vec3 v=c*(.30+.30*e)+room(r)*(.10+.6*fr)+vec3(1.)*pow(s,300.)*1.3;
-    return vec4(v,clamp(alpha*(.06+.72*pow(e,2.2))+pow(s,300.),0.,1.));
-  }
-  if(m==4){ // a film as of soap, its colours by the thickness that is seen, in a room of its own
-    vec3 m=vec3(N.x,-N.y,max(N.z,0.)),q=vec3(r.x,-r.y,r.z);
-    float ph=.11+.11*N.z-.15*m.x+.10*m.y;
-    vec3 v=vec3(.005,.008,.042)+bands(ph+.21*e)*.075;
-    v+=vec3(.32,.09,.68)*glow(m.y+.7*m.x+.9,.29)+vec3(.01,.57,.74)*glow(m.y+.7*m.x-.73,.28);
-    v+=studio(q,ph)*(.13+1.06*e*e)+vec3(.6,.94,1.)*2.*pow(max(0.,dot(q,vec3(-.5623,-.5823,.5823))),55.);
-    v+=vec3(.94,.99,1.)*glow(e-.82,.049)+vec3(.54,.88,1.)*glow(e-.94,.15);
-    return vec4(v/(.9+.42*v),alpha);
-  }
-  float sp=pow(s,48.);
-  return vec4(c*(.3+.62*abs(d))+vec3(.16*sp)+.06*(vec3(1.)-c),alpha);
-}
-`;
+  const { NAMES: MATERIALS, GLSL: SHADE } = window.SagebrushMaterial3d;
 
   window.SagebrushSolid3d = { check, glsl, LIB: LIB + FAR, SHADE, MATERIALS, LIMITS, make: null };
 
@@ -192,6 +139,24 @@ vec4 through(vec4 c,vec3 O,vec3 dir,float t,float end){
   for(int i=0;i<32;i++){vec4 v=value((O+dir*(t+(float(i)+.5)*g))/sc+mid);if(!off)s+=clamp(.5-v.w/max(abs(dot(v.xyz/sc,dir))*g,1e-9),0.,1.)*g;}
   float k=1.-exp(-1.5*s),a=1.-(1.-c.a)*(1.-k*alpha);
   return vec4(mix(color*color*.9,c.rgb,c.a/max(c.a+k*alpha*(1.-c.a),1e-6)),a);
+}
+// crystal: its edges are bright, where the normal turns within a few pixels of the point; the edges behind too
+float edgeAt(vec3 D,float w){
+  vec4 v=value(D/sc+mid);vec3 n=normalize(v.xyz/sc+vec3(0.,0.,1e-20)),a=normalize(cross(n,abs(n.z)<.9?vec3(0.,0.,1.):vec3(1.,0.,0.)))*w*1.6,b=cross(n,a);float e=0.;
+  for(int i=0;i<8;i++){float s=float(i)*.7853982;vec4 q=value((D+a*cos(s)+b*sin(s))/sc+mid);e=max(e,1.-dot(n,normalize(q.xyz/sc+vec3(0.,0.,1e-20))));}
+  return smoothstep(.03,.12,e);
+}
+vec4 crystal(vec4 c,vec3 O,vec3 dir,float t,float end,float w){
+  float g=(end-t)/40.,out_=t;
+  for(int i=0;i<40;i++){float s=t+(float(i)+.5)*g;if(value((O+dir*s)/sc+mid).w<0.)out_=s;}
+  float a=out_,b=min(out_+g,end);
+  for(int i=0;i<12;i++){float m=.5*(a+b);if(value((O+dir*m)/sc+mid).w<0.)a=m;else b=m;}
+  float deep=1.-exp(-.55*(out_-t)),front=edgeAt(O+dir*t,w),back=edgeAt(O+dir*a,w)*.45;
+  vec4 v=vec4(mix(color*color*.6,c.rgb,c.a/max(c.a+deep*(1.-c.a),1e-6)),1.-(1.-c.a)*(1.-deep*.55*alpha));
+  vec3 r=normalize(mat3(M)*(value((O+dir*a)/sc+mid).xyz/sc)+vec3(0.,0.,1e-9));
+  v.rgb+=room(reflect(normalize(mat3(M)*dir),r))*.16*color;
+  float e=max(front,back);
+  return vec4(mix(v.rgb,mix(color,vec3(1.),.72),e),max(v.a,e*.95*alpha));
 }
 void main(){
   vec3 dir=ortho>.5?ahead:normalize(wp-eye),O=ortho>.5?wp-dir*50.:eye;
@@ -219,6 +184,7 @@ void main(){
   if(hit){
     c=look(O+dir*t,dir,t<=wall+px*t?vec3(greaterThanEqual(mn,vec3(wall-1e-5))):vec3(0.));
     if(mat==3)c=through(c,O,dir,t,end);
+    if(mat==5)c=crystal(c,O,dir,t,end,ortho>.5?px:px*t);
   }
   if(near<1.){
     vec4 e=look(O+dir*nt,dir,vec3(0.));e.a*=1.-near;
@@ -226,7 +192,7 @@ void main(){
     if(!hit)t=nt;
   }
   vec4 q=P*M*vec4(O+dir*t,1.);// (glass a hair nearer: where a face of it lies on another thing's, the two would show in turn)
-  gl_FragDepth=clamp(.5*q.z/q.w+.5-(mat==3?2e-5:0.),0.,1.);
+  gl_FragDepth=clamp(.5*q.z/q.w+.5-(mat==3||mat==5?2e-5:0.),0.,1.);
   o_=c;
 }`;
   // a sheet: the plane's lines f = level, as wide as asked in pixels, and the part f <= 0 tinted
@@ -288,6 +254,6 @@ void main(){
       gl.disable(gl.CULL_FACE);
       gl.disable(gl.BLEND);
     };
-    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass", sheet, film: o.material === "film" };
+    return { draw, clear: o.type === "sheet" || (o.opacity ?? 1) < 1 || o.material === "glass" || o.material === "crystal", sheet, film: o.material === "film" };
   };
 })();

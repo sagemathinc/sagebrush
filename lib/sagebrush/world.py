@@ -15,9 +15,13 @@ import builtins
 import math
 import sys
 
-import sage_plot3d as _p3
+try:
+    import sage_plot3d as _p3
+except ImportError:  # (the installed package, engine/py: its own copy, found once Sage's names are set up)
+    from . import sage as _sage  # noqa: F401
+    import sage_plot3d as _p3
 
-MATERIALS = ("plain", "porcelain", "metal", "glass", "film")
+MATERIALS = ("plain", "porcelain", "metal", "glass", "film", "crystal")
 _TOKENS, _NUMBERS, _STACK, _LEVELS = 400, 200, 24, 16  # as web/solid3d.js LIMITS
 _INF = math.inf
 
@@ -453,9 +457,14 @@ def _extent(f, given):
         while R > 1e-3 and _clear(f, _shell(R / 2, R), 600):
             R /= 2
         box = ((-R, R),) * 3
-        sides = [_side(f, box, k, R / 48) for k in range(3)]
-        if None in sides:
-            raise ValueError("no point satisfies these conditions")
+        size = 2 * R
+        while True:  # (again in the box found while that is much smaller: a small solid far away)
+            sides = [_side(f, box, k, size / 96) for k in range(3)]
+            if None in sides:
+                raise ValueError("no point satisfies these conditions")
+            box, last, size = tuple(sides), size, max(v - u for u, v in sides)
+            if size > last / 4:
+                break
         out = []
         for (u, v), g in zip(sides, given):
             pad = 0.01 * max(v - u, R / 50)
@@ -543,7 +552,7 @@ class Solid(_p3._Prim):
                 v = 1.0
             return max(v, *(s for q, (a, b) in zip(p, self.box) for s in (q - b, a - q)))
         o = {k: v for k, v in self.options.items() if k in ("color", "opacity")}
-        if self.options.get("material") == "glass":
+        if self.options.get("material") in ("glass", "crystal"):
             o["opacity"] = 0.45 * float(o.get("opacity", 1))
         return _p3.implicit_plot3d(f, *rng, plot_points=n, **o)._primitives
 
@@ -631,7 +640,7 @@ def _range(r):
 def solid(*conditions, **options):
     """The points where all the conditions hold, such as solid(x^2 + y^2 <= 1, z >= 0, z <= 2).
 
-    material is "plain", "porcelain", "metal", "glass" or "film"; color, opacity and the options of every 3D plot work too.
+    material is "plain", "porcelain", "metal", "glass", "film" or "crystal"; color, opacity and the options of every 3D plot work too.
     How much is drawn is found by itself; a solid that goes on for ever needs ranges, as in (x, -2, 2), or a condition more.
     A condition with two signs, 0 <= z <= 1, is written as two conditions.
 
