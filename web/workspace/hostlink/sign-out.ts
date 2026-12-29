@@ -59,7 +59,7 @@ export const HOST_MODELS = "sb-host-models-v1";
 export const HOST_COPIES_DB = "sagebrush-host-copies-v1";
 /** The messages to the hosts' chats that got no answer before their page went, with their ids (host-agents.ts). */
 export const HOST_SENT = "sb-host-sent-v1";
-/** What was marked in the hosts' chats just before a page went: stars, unread marks, the view (agents/page/host-reader.ts). */
+/** What was marked in the hosts' chats just before a page went: stars, unread marks, the view; and the files opened or closed beside them (agents/page/host-reader.ts). */
 export const HOST_READER = "sb-host-reader-v1";
 /** What's written for the agents' questions there and not sent, by chat and question ("<chat>/<question>";
  *  agents/page/questions.ts). */
@@ -152,6 +152,8 @@ function forgetFiles(host: string | undefined, edit: Edit) {
 export function forgetSeen(host: string) {
   const edit = editor(false);
   for (const k of [HOST_FACTS, HOST_MODELS]) edit(k, (v) => without(v, (h) => h === host));
+  // (what a page that went had marked in its chats stays, not the files it had open beside them)
+  edit(HOST_READER, (v) => (Array.isArray(v) ? v.flatMap((x) => { if (x?.host !== host || !x.files) return [x]; const { files: _, ...rest } = x; return JSON.stringify(rest.base) === JSON.stringify(rest.mine) ? [] : [rest]; }) : []));
   forgetFiles(host, edit);
 }
 
