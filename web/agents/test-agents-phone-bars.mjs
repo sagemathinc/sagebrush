@@ -67,6 +67,15 @@ await rig("agents-phone-bars", async (K) => {
   ok(await seen(`[...document.querySelectorAll("#log .user")].at(-1)?.innerText.includes("sent at the first tap")`, 4000), "PB-first-tap: with the keyboard up, one tap on Send sends");
   await seen(`document.querySelector("#stop").hidden`); await sleep(400);
 
+  // ---- an iPhone's keyboard lies over the page, which is as tall as before: only visualViewport says so
+  await blur(); const over = await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const v = new EventTarget(); let h = 0; Object.defineProperties(v, { height: { get: () => h || innerHeight }, width: { get: () => innerWidth }, scale: { get: () => 1 }, offsetTop: { get: () => 0 }, offsetLeft: { get: () => 0 }, pageTop: { get: () => scrollY } }); Object.defineProperty(window, "visualViewport", { value: v, configurable: true }); window.__keys = (x) => { h = x; v.dispatchEvent(new Event("resize")); }; })()` });
+  for (const [w, h, kb] of [[390, 664, 335], [339, 577, 291], [223, 379, 192], [844, 390, 190]]) {
+    await K.size(w, h, true); await load(); await P.ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await tap("#editor"); await P.ev(`(__keys(${kb}), true)`); await sleep(400);
+    const u = await M(); await P.ev(`(__keys(0), true)`); await blur(); const v = await M();
+    ok(u.h === h && u.low === kb && u.head === 0 && u.box <= 140 && u.chat >= kb - 145 && u.under <= 1 && v.low === h && v.box <= 52 && v.head > 0, `PB-over-${w}x${h}: a keyboard that lies over the page: Send and what's typed are above it, and all is back as it goes  ${js([u, v])}`);
+  }
+  await P.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: over.identifier }); await load();
+
   // ---- a turn runs
   await blur(); await K.size(390, 844, true); await sleep(300); await tap("#editor"); await type("slow answer please");
   const p = await at("#send"); await tapAt(p); await sleep(120); await tapAt(p);

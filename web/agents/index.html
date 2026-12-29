@@ -1588,7 +1588,7 @@
     /* (over the chat, whose own first room is what it covers: it comes and goes, and nothing in the chat moves) */
     body.ui-next main > .top { box-sizing: border-box; flex-wrap: nowrap; gap: 0; min-height: 44px !important; height: max(44px, 2.5em); padding: 0 2px; margin-bottom: calc(-1 * max(44px, 2.5em)); z-index: 6; border-bottom: 0; box-shadow: 0 1px 0 var(--line); background: var(--bg); transition: transform .18s; }
     body.ui-next:is(.task-shown, .first, .first-head) main > .top, body.ui-next main:has(> .sb-find:not([hidden])) > .top { margin-bottom: 0; }
-    body.ui-next #log { padding-top: calc(max(44px, 2.5em) + 12px); }
+    body.ui-next #log { padding-top: calc(max(44px, 2.5em) + 12px); min-height: 0; }
     body.ui-next:is(.first, .first-head) #log, body.ui-next main:has(> .sb-find:not([hidden])) > #log { padding-top: 12px; }
     body.ui-next.top-away:not(.task-shown) main:not(:has(> .sb-find:not([hidden]))) > .top, body.ui-next.keyboard:not(.task-shown) main:not(:has(> .sb-find:not([hidden]))) > .top { transform: translateY(-100%); }
     /* (one turn shown by itself, workspace/agent-chat/reader.ts: the way back, the arrows and which one it is, in the name's place; the bar's other things in the menu) */
@@ -1641,7 +1641,7 @@
     body.ui-next.box-open .composer-wrap:has(#stop:not([hidden])) > .composer { box-sizing: border-box; width: 100%; }
   }
   @media (pointer: coarse) and (max-width: 330px) { body.ui-next main > #reader-bar .rb-back { width: 44px; font-size: 0; } body.ui-next main > #reader-bar .rb-back::before { content: "←"; font-size: 17px; } }
-  @media (pointer: coarse) and (max-width: 280px) { /* (Safari's zoom, a few steps up: a message's buttons on as many rows as they need) */
+  @media (pointer: coarse) and (max-width: 280px) { body.ui-next.keyboard #log { padding-top: 12px; } /* (Safari's zoom, a few steps up: a message's buttons on as many rows as they need) */
     body.ui-next .user:has(> .copy-msg) { display: flex; flex-wrap: wrap; justify-content: flex-end; } body.ui-next .user:has(> .copy-msg)::before { content: ""; order: 1; flex: 0 0 100%; }
     body.ui-next .user:has(> .copy-msg) > :not(.copy-msg) { max-width: 100%; box-sizing: border-box; } body.ui-next .user > .copy-msg { order: 3; white-space: nowrap; }
     body.ui-next main > #reader-bar :is(.rb-pos, .rb-state) { display: none; } }

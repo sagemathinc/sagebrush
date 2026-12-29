@@ -25,15 +25,15 @@ function restWords(text: string): string {
   const n = all.length, w = all.every((m) => m[1]) ? "picture" : "file";
   return `${n} ${w}${n > 1 ? "s" : ""}`;
 }
+/** `change`, with what is read staying where it is: the chat's end at its end, else the line at its top. */
+function still(change: () => void) {
+  const log = $("#log"), end = log.scrollHeight - log.scrollTop - log.clientHeight < 4;
+  change();
+  if (end) log.scrollTop = log.scrollHeight;
+}
 function writing(text: () => string) {
   let down = false, timer = 0;
-  const wrap = $(".composer-wrap"), log = $("#log"), editor = $("#editor");
-  /** `change`, with what is read staying where it is: the chat's end at its end, else the line at its top. */
-  const still = (change: () => void) => {
-    const end = log.scrollHeight - log.scrollTop - log.clientHeight < 4;
-    change();
-    if (end) log.scrollTop = log.scrollHeight;
-  };
+  const wrap = $(".composer-wrap"), editor = $("#editor");
   const say = () => { const w = is("box-open") ? "" : restWords(text()); if (w) editor.dataset.rest = w; else delete editor.dataset.rest; };
   const look = () => {
     if (down) return;
@@ -64,9 +64,8 @@ function keyboard() {
     if (v && v.scale > 1.01) return;
     tall = Math.max(tall, h, innerHeight);
     const up = phone() && tall - h > 120;
-    is("keyboard", up && !!box);
-    const over = phone() && v && innerHeight - h > 120;
-    document.body.style.height = over ? `${h}px` : "";
+    const over = phone() && v && innerHeight - h > 120, tallness = over ? `${h}px` : "";
+    if (is("keyboard") !== (up && !!box) || document.body.style.height !== tallness) still(() => { is("keyboard", up && !!box); document.body.style.height = tallness; });
     if (over && (v.offsetTop || scrollY)) scrollTo(0, 0);
   };
   v?.addEventListener("resize", look);
