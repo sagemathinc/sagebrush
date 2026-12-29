@@ -50,9 +50,9 @@ const int = (name, dflt, min, max) => {
 };
 // (PRODUCTION=1: no setting that is for tests, for DEV or for a guest that installs things may even be there)
 if (env.PRODUCTION) {
-  const bad = Object.keys(env).filter((k) => /^(PROTO_|TEST_|RELAY_TEST$|INSTALL_HOSTS$|TOKEN_IN_URL$|LOG_BLOCKED$|ALLOW_EXTRA$|ACCOUNTS$|RELAY_KEY$)/.test(k));
+  const bad = Object.keys(env).filter((k) => /^(PROTO_|TEST_|RELAY_TEST$|INSTALL_HOSTS$|TOKEN_IN_URL$|LOG_BLOCKED$|ALLOW_EXTRA$|RELAY_KEY$)/.test(k) || (k === "ACCOUNTS" && env[k] !== "site"));
   if (bad.length) throw new Error("not in production: " + bad.join(", "));
-  for (const k of ["RELAY_NAME", "KEY_FILE", "ACCOUNTS_FILE", "USAGE_FILE"]) if (!env[k]) throw new Error(`production needs ${k}`);
+  for (const k of ["RELAY_NAME", "KEY_FILE", ...(env.ACCOUNTS === "site" ? [] : ["ACCOUNTS_FILE"]), "USAGE_FILE"]) if (!env[k]) throw new Error(`production needs ${k}`);
   if ((env.ORIGINS ?? "").split(",").some((o) => !/^https:\/\//.test(o.trim()) || /localhost|127\.|\bdev\b|\[/.test(o))) throw new Error("ORIGINS has one that isn't production's");
 }
 const TEST = env.RELAY_TEST === "1";
@@ -104,18 +104,67 @@ const PROTO = (() => {
 // token alone is not enough.  It is the off switch, on this machine: an account taken out loses its open connections too,
 // and an empty, missing or unreadable file, or one with a line that is no account id, means nobody, at a restart as well.
 // ACCOUNTS=any (DEV) lets in whoever the site signed a token for.
-if (!!env.ACCOUNTS_FILE === (env.ACCOUNTS === "any") || (env.ACCOUNTS && env.ACCOUNTS !== "any")) throw new Error("set ACCOUNTS_FILE, or ACCOUNTS=any");
+// ACCOUNTS=site: whoever the site says may, asked at the door and again while a connection is open (ask below), with a
+// key that isn't the tokens': who has only the tokens' key still gets in only as an account that may.  The file on this
+// machine is then BLOCKED_FILE, the accounts shut out whatever the site says, or the one word "everybody"; and it fails
+// the same way: missing, unreadable or with a bad line, nobody.
+const SITE = env.ACCOUNTS === "site";
+if (!!env.ACCOUNTS_FILE === (env.ACCOUNTS === "any" || SITE) || (env.ACCOUNTS && env.ACCOUNTS !== "any" && !SITE)) throw new Error("set ACCOUNTS_FILE, or ACCOUNTS=any, or ACCOUNTS=site");
 let listWas = null;
 function listed() {
-  if (!env.ACCOUNTS_FILE) return { has: () => true };
+  const path = SITE ? env.BLOCKED_FILE : env.ACCOUNTS_FILE;
+  if (!path) return { has: () => true };
   let ids = [], why = "read";
   try {
-    ids = readFileSync(env.ACCOUNTS_FILE, "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean);
+    ids = readFileSync(path, "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean);
     if (ids.some((id) => !/^[A-Za-z0-9_-]{1,64}$/.test(id))) { ids = []; why = "a line is no account id"; }
   } catch (e) { why = e.code ?? "error"; }
   const now = `${ids.length} ${why}`;
-  if (now !== listWas) { listWas = now; log({ accounts: ids.length, list: why }); }
-  return new Set(ids);
+  if (now !== listWas) { listWas = now; log({ [SITE ? "blocked" : "accounts"]: ids.length, list: why }); }
+  const set = new Set(ids);
+  return SITE ? { has: (id) => why === "read" && !set.has("everybody") && !set.has(id) } : set;
+}
+
+// (the site's own answer: {may: true, false, or null when there is none, at: when it came}.  One question at a time for an
+//  account, and its answer good for ASK.keepMs, so that dialling again and again asks the site no more often than that.
+//  Whoever asked, a new answer counts for all of the account's connections: learn below)
+const ASK = SITE ? { url: env.ASK_URL ?? "", timeoutMs: 3000, keepMs: test("TEST_KEEP_MS", "10000"), againMs: test("TEST_AGAIN_MS", "300000"), trustMs: test("TEST_TRUST_MS", "3600000") } : null;
+if (SITE) {
+  if (!/^https:\/\/[^/\s]+$/.test(ASK.url) && !(TEST && /^http:\/\/127\.0\.0\.1:\d+$/.test(ASK.url))) throw new Error("ACCOUNTS=site needs ASK_URL, the site's https origin");
+  for (const k of ["ASK_KEY_FILE", "BLOCKED_FILE"]) if (!env[k]) throw new Error(`ACCOUNTS=site needs ${k}`);
+  if (!int("MIB_PER_DAY", 0, 0, 2 ** 30)) throw new Error("ACCOUNTS=site needs MIB_PER_DAY, a limit for all accounts together");
+  ASK.key = Buffer.from(readFileSync(env.ASK_KEY_FILE, "utf8").trim(), "base64");
+  if (ASK.key.length < 32 || ASK.key.length > 1024) throw new Error("the key in ASK_KEY_FILE must be 32 to 1,024 bytes (base64)");
+  if (ASK.key.equals(KEY)) throw new Error("the key in ASK_KEY_FILE must differ from the tokens' key");
+}
+const asked = new Map();
+let askWas = "ok";
+async function askSite(account) {
+  let may = null, why = "ok";
+  try {
+    const r = await fetch(ASK.url + "/api/relay/may", { method: "POST", redirect: "error", signal: AbortSignal.timeout(ASK.timeoutMs), headers: { "content-type": "application/json", authorization: "Bearer " + ASK.key.toString("base64") }, body: JSON.stringify({ account }) });
+    // (its answer is a few bytes: more than 1 KiB isn't read)
+    let text = "";
+    if (r.status === 200) for await (const b of r.body) if ((text += Buffer.from(b).toString("latin1")).length > 1024) throw new Error("a long answer");
+    const a = r.status === 200 ? JSON.parse(text) : (await r.body?.cancel(), null);
+    if (typeof a?.may === "boolean") may = a.may;
+    else why = r.status === 200 ? "no answer in it" : String(r.status);
+  } catch (e) { why = e.name ?? "error"; }
+  if (why !== askWas) { askWas = why; log({ asksTheSite: why }); }
+  return may;
+}
+function ask(account) {
+  const now = Date.now(), a = asked.get(account);
+  if (a && (!a.at || now - a.at < ASK.keepMs)) return a.answer;
+  for (const [k, v] of asked) if (v.at && now - v.at >= ASK.keepMs) asked.delete(k);
+  const entry = { at: 0, answer: askSite(account).then((may) => {
+    const at = Date.now();
+    if (may === null) asked.delete(account); else entry.at = at;
+    learn(account, may, at);
+    return { may, at };
+  }) };
+  asked.set(account, entry);
+  return entry.answer;
 }
 
 // (host -> the ports it may be reached on: 443 and nothing else.  What the agents' programs need to sign in and to work;
@@ -231,11 +280,21 @@ const RESTARTING = 4503;
 
 // (switched off: this account, or everybody)
 const OFF = 4403;
+// (the site says this account may not, or no longer: a plan that ended, not somebody switched off here)
+const NO_PLAN = 4402;
 const conns = new Set();
-if (env.ACCOUNTS_FILE) setInterval(() => {
+if (env.ACCOUNTS_FILE || SITE) setInterval(() => {
   const on = listed();
   for (const c of [...conns]) if (c.allow === ALLOW && !on.has(c.acct)) c.end("switched off", false, OFF);
 }, 2000).unref();
+// (an account that may no longer: its open connections end.  Without an answer they go on, until the last yes is
+//  ASK.trustMs old: relay's trust)
+function learn(acct, may, at) {
+  if (may !== null) for (const c of [...conns]) if (c.allow === ALLOW && c.acct === acct) may ? c.trust(at) : c.end("the site says no longer", false, NO_PLAN);
+}
+if (SITE) setInterval(() => {
+  for (const acct of new Set([...conns].filter((c) => c.allow === ALLOW).map((c) => c.acct))) ask(acct);
+}, ASK.againMs).unref();
 
 const server = createServer((req, res) => {
   if (req.url === "/health") { res.writeHead(draining ? 503 : 200, { "content-type": "text/plain" }); return res.end(draining ? "draining\n" : "ok\n"); }
@@ -286,17 +345,27 @@ server.on("upgrade", (req, socket, head) => {
   open.set(acct, (open.get(acct) ?? 0) + 1);
   live++;
   socket.once("close", () => { open.set(acct, Math.max(0, (open.get(acct) ?? 1) - 1)); live--; });
-  wss.handleUpgrade(req, socket, head, (ws) => {
+  const letIn = (yes) => wss.handleUpgrade(req, socket, head, (ws) => {
     // (a prototype connection ends when its key expires, even if it opened just before)
     if (allow === PROTO_ALLOW) {
       const t = setTimeout(() => { log({ closed: "proto key expired" }); ws.terminate(); }, Math.max(0, PROTO.expiresMs - Date.now()));
       ws.once("close", () => clearTimeout(t));
     }
-    relay(ws, acct, allow);
+    relay(ws, acct, allow, yes);
+  });
+  if (!SITE || allow !== ALLOW) return letIn();
+  // (the slots are held meanwhile, so what waits for the site is bounded too)
+  ask(acct).then(({ may, at }) => {
+    if (socket.destroyed) return;
+    if (may === null) return refuse(503, "no answer from the site");
+    if (!listed().has(acct)) return turnAway(OFF, "off for this account");
+    if (may !== true) return turnAway(NO_PLAN, "the site says no");
+    if (draining) return turnAway(RESTARTING, "the relay is restarting");
+    letIn(at);
   });
 });
 
-function relay(ws, acct, allow) {
+function relay(ws, acct, allow, yes) {
   const t0 = Date.now(), use = { account: acct, up: 0, down: 0, streams: 0, blocked: 0, hosts: {} };
   const streams = new Map(), names = LOG_BLOCKED ? new Set() : null;
   let ended = false, last = Date.now(), unsent = 0, full = false, lookups = 0;
@@ -337,6 +406,8 @@ function relay(ws, acct, allow) {
   const count = (n, dir) => {
     use[dir] += n; usage.add(acct, n); last = Date.now();
     const day = usage.read(acct);
+    // (these bytes passed half of the day's limit: one line, and none again after a restart, as the counts are kept)
+    if (day.all > LIMITS.bytesPerDay / 2 && day.all - n <= LIMITS.bytesPerDay / 2) log({ halfOfTheDaysBytes: day.all });
     if (use.up + use.down > LIMITS.bytes) end("over the connection's byte limit", true);
     else if (day.account > LIMITS.bytesPerAccountPerDay) end("over the account's daily byte limit", true);
     else if (day.all > LIMITS.bytesPerDay) end("over the daily byte limit of all accounts", true);
@@ -350,6 +421,7 @@ function relay(ws, acct, allow) {
     ended = true;
     if (full) ws.resume();
     clearInterval(timer);
+    clearTimeout(trusted);
     if (hard) ws.terminate();
     else {
       try { ws.close(code, why.slice(0, 100)); } catch {}
@@ -357,7 +429,14 @@ function relay(ws, acct, allow) {
     }
     log({ relay: "use", ...use, ...(names ? { blockedNames: [...names] } : {}), seconds: Math.round((Date.now() - t0) / 1000), why });
   };
-  const conn = { acct, allow, end };
+  // (with ACCOUNTS=site: the site said yes at `at`, and without another yes this ends ASK.trustMs later)
+  let trusted;
+  const trust = (at) => {
+    clearTimeout(trusted);
+    trusted = setTimeout(() => end("no answer from the site for too long", false, RESTARTING), Math.max(0, at + ASK.trustMs - Date.now()));
+  };
+  if (yes !== undefined) trust(yes);
+  const conn = { acct, allow, end, trust };
   conns.add(conn);
   const timer = setInterval(() => {
     if (Date.now() - t0 > LIMITS.seconds * 1000) end("open too long");
@@ -460,7 +539,7 @@ function relay(ws, acct, allow) {
 
 // (run as the program, through a symbolic link too: a deployment's "current")
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  server.listen(FD === null ? { port: PORT, host: HOST } : { fd: FD }, () => log({ listening: FD === null ? server.address().port : "systemd's socket", host: FD === null ? HOST : null, origins: [...ORIGINS], hosts: ALLOW.size, connections: LIMITS.connections, drainSeconds: DRAIN_S, accounts: env.ACCOUNTS_FILE ? "listed" : "any", proto: PROTO ? { origins: [...PROTO.origins], expires: new Date(PROTO.expiresMs).toISOString(), hosts: PROTO_ALLOW.size } : null }));
+  server.listen(FD === null ? { port: PORT, host: HOST } : { fd: FD }, () => log({ listening: FD === null ? server.address().port : "systemd's socket", host: FD === null ? HOST : null, origins: [...ORIGINS], hosts: ALLOW.size, connections: LIMITS.connections, drainSeconds: DRAIN_S, accounts: env.ACCOUNTS_FILE ? "listed" : SITE ? "the site's" : "any", proto: PROTO ? { origins: [...PROTO.origins], expires: new Date(PROTO.expiresMs).toISOString(), hosts: PROTO_ALLOW.size } : null }));
   // (stopping: with DRAIN_S, first take no new connections and wait, that long at most, until the open ones have ended;
   //  then say goodbye to those left, so each one's meter line is written. A second signal ends the wait)
   let leaving = false;

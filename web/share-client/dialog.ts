@@ -87,7 +87,7 @@ export function createShareDialog(h: ShareDialogHost) {
     card.link.hidden = card.copy.hidden = card.more.hidden = !url;
     card.none.hidden = !!url;
     // (the line on who can see it: in the card once there is a link; before, under the button, saying "once")
-    who.firstChild!.textContent = url ? "Anyone with the link can view, run and copy it. " : "Once published, anyone with the link can view, run and copy it. ";
+    who.firstChild!.textContent = url ? "Anyone with the link can view, run and copy it, and Sagebrush can read it. " : "Once published, anyone with the link can view, run and copy it, and Sagebrush can read it. ";
     who.classList.toggle("under", !url);
     if (url) cardBox.append(who); else stateRow.after(who);
     card.menu.hidden = true;
