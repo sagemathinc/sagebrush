@@ -11,7 +11,7 @@ import { type Asked, type KeyFacts, keyLine, OPENROUTER_KEYS } from "../../works
 
 export type HostModel = {
   id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; key: string | null;
-  web: boolean; run: boolean; readChats: boolean; ghReads: boolean; warnings: string[]; allowCollection?: boolean;
+  web: boolean; run: boolean; readChats: boolean; ghReads: boolean; /** (not said by a host from before it) */ readMarks?: boolean; warnings: string[]; allowCollection?: boolean;
   keyInfo?: KeyFacts | null; keyAs?: string;
 };
 /** `keyOf`: a new model there can use the key of one it has. */
@@ -54,13 +54,14 @@ export async function addModel(call: Call, host: string, gone: AbortSignal, open
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-type Switch = "web" | "run" | "readChats" | "ghReads";
+type Switch = "web" | "run" | "readChats" | "ghReads" | "readMarks";
 /** What the person ticked or cleared of the model shown, and hasn't saved. */
 export type May = Partial<Record<Switch, boolean>>;
 const MAY: Record<Switch, (host: string) => string> = {
   web: () => "search the web",
   run: (host) => `run commands as you, which can read your keys on ${host}`,
   readChats: (host) => `read the other chats on ${host}, but for private ones`,
+  readMarks: () => "look through your bookmarks and history",
   ghReads: (host) => `read GitHub as ${host} is signed in there`,
 };
 /** What of `may` is another choice than the host has: what Save changes there. */
@@ -114,6 +115,7 @@ export function modelPart(o: { call: Call; host: string; on: boolean; open: Open
     ...(m.provider === "openrouter" ? [sw("web", "Search the web", "through OpenRouter, on the same key")] : []),
     sw("run", "Run commands", `as you, on ${host}: they can read what you can there`),
     sw("readChats", `Read the other chats on ${host}`, "but for private ones"),
+    ...(m.readMarks === undefined ? [] : [sw("readMarks", "Look through your bookmarks and history", "from all your devices, when you ask for something")]),
     sw("ghReads", "Read GitHub", `as ${host} is signed in there, private repositories too`),
     ...(open.strict ? [el("p", { className: "muted small", textContent: `${host} was started so that no open model may do more than work in its chat's folder.` })] : m.warnings.map((w) => el("p", { className: "small hcs-warn", textContent: w }))),
     ...(list(true) ? [el("p", { className: "small hcs-warn hcs-new", textContent: `Not saved yet. With Save, it may ${list(true)}: in ${every}, not only this one.` })] : []),
