@@ -54,9 +54,10 @@ const W = `window.__pageFiles.w`;
 
 const h = await startCloud({ accounts: [A, B], cloud: true, bindings: { SYNC_E2E: "1", R2_ACCOUNT_ID: "f".repeat(32), R2_PARENT_ACCESS_KEY_ID: "e".repeat(32), R2_PARENT_SECRET_ACCESS_KEY: "d".repeat(64) } });
 // (`pages`: what the origins serve in place of the built site's file)
+// (isolated, as the site is: a notebook runs in the sealed frame, and without it the page asks before it runs anything)
 const devices = [], origins = [], pages = {};
 try {
-  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST, pages }));
+  for (const cookie of [await h.signIn(A), await h.signIn(A)]) origins.push(await deviceOrigin({ target: h.url, cookie, files: DIST, pages, isolated: true }));
   for (let i = 0; i < 2; i++) devices.push(await device());
   // (each tab's JS dialogs (confirm): recorded, answered as `answer` says)
   const dialogs = [];
