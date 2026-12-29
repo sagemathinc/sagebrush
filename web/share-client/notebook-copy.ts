@@ -22,6 +22,12 @@ const inTrash = (e: Entry) => !!e.trashed || e.path === "/Trash" || e.path.start
 const ghCopyIs = async (gh: GhView, ws: Workspace, e: Entry | undefined, f: File) =>
   !!e && e.kind === "notebook" && !!e.ref && !inTrash(e) && ghIsCopyOf(gh, await ws.ghSource("notebook", e.ref).catch(() => undefined), f);
 
+// A shared chapter's lookup, legacy path binding and creation all use the same lock. Read
+// the record inside it: what this tab showed when it opened can be several copies behind.
+export function withCopy<T>(c: Loaded, work: () => Promise<T>): Promise<T> {
+  return !c.kind && navigator.locks?.request ? navigator.locks.request("sagebrush-share-copies", work) : work();
+}
+
 /** Look up both on return and at the press. Earlier shares had only a path. Bind that path
  * once, with the files open. A known ref never falls back to whatever is at the old path. */
 export async function findCopy(ws: Workspace, key: string, at: string | undefined, ref: string | undefined,
@@ -33,6 +39,8 @@ export async function findCopy(ws: Workspace, key: string, at: string | undefine
   const e = p ? await ws.stat(p) : undefined;
   if (ref && p && e?.ref !== ref) throw new Error("Your copy moved. Reload to see it.");
   if (!e?.ref || e.kind !== "notebook" || inTrash(e) || (gh && !(await ghCopyIs(gh, ws, e, f)))) {
+    if (!c.kind) throw Object.assign(new Error(e && inTrash(e) ? "Your copy is in Trash." : "Your copy is gone."),
+      { code: "missing", identity: ref ?? at });
     remember(key, null);
     if (gh) rememberGh(key, null);
     return;

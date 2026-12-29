@@ -108,7 +108,7 @@ const openable = (path: string) => NOTEBOOK.test(path) || isTalk(path);
 const COPIES = "sagebrush-share-copies";
 const copies = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(COPIES) ?? "{}") ?? {}; } catch { return {}; } };
 // Keep the path for earlier readers. A share's key starts with its id, so @ marks a separate
-// entry for the stable notebook ref. Update both together, including when forgetting a deleted copy.
+// entry for the stable notebook ref. Keep both even in Trash so a later restore finds the same copy.
 const remember = (key: string, at: string | null, ref?: string | null) => {
   const all = copies();
   if (at) all[key] = at; else delete all[key];
@@ -291,17 +291,30 @@ async function main() {
   };
   const findCopy = (ws: Workspace, f: File, shown?: Entry) => {
     const key = keyOf(f), all = copies();
-    return tools.findCopy(ws, key, all[key], shown?.ref ?? all["@" + key], c, f, remember);
+    return tools.findCopy(ws, key, all[key], all["@" + key] ?? (all[key] ? undefined : shown?.ref), c, f, remember);
   };
-  async function makeCopy(f: File, doc: any): Promise<Copy> {
+  async function makeCopy(f: File, doc: any, replace?: string, hidden?: string): Promise<Copy> {
     const ws = await workspace();
     if (!ws) throw Object.assign(new Error(shut), gone ? {} : { code: "shut" });
-    return tools.makeCopy(ws, c, f, doc, keyOf(f), folderOf(c.manifest.title), fetchChecked, remember);
+    return tools.withCopy(c, async () => {
+      if (!c.kind) {
+        // Only an explicit request to replace this very missing copy can do so. When
+        // editing with the files locked we keep those edits separately on signing back in.
+        const e = await findCopy(ws, f).catch((err) => {
+          if (err.code !== "missing" || !replace || err.identity !== replace) throw err;
+          return undefined;
+        });
+        if (e && e.ref !== hidden && e.path !== hidden) throw Object.assign(new Error("You already have a copy."), { code: "theirs" });
+      }
+      return tools.makeCopy(ws, c, f, doc, keyOf(f), folderOf(c.manifest.title), fetchChecked, remember);
+    });
   }
   // (a store that keeps the notebook in memory for the page and, once there is a copy, saves every change to it with
   // its revision: a change made elsewhere (another tab) is a conflict, said, never written over)
   class CopyStore extends MemoryStore {
     copy: Copy | null;
+    missing?: string;
+    hiddenCopy?: string;
     making: Promise<unknown> | null = null;
     /** the last change isn't in the reader's copy */
     unsaved = false;
@@ -314,13 +327,24 @@ async function main() {
     constructor(doc: any, private f: File, copy: Copy | null, private keep: boolean) { super(doc); this.copy = copy; this.text = textOf(doc); }
     /** the reader's copy, made once; tried again at the next change where their files weren't open */
     make(doc: any): Promise<unknown> {
-      return (this.making ??= makeCopy(this.f, doc).then((c) => { this.copy = c; yours(this.f, c.at); }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
+      return (this.making ??= makeCopy(this.f, doc, this.missing, this.hiddenCopy).then((c) => {
+        this.copy = c;
+        this.missing = undefined;
+        this.keep = true;
+        yours(this.f, c.at);
+      }, (e) => { if (e?.code === "shut") this.making = null; throw e; }));
     }
+    changed(doc: any) { return textOf(doc) !== this.text; }
     async save(doc: any) {
       const out = await super.save(doc);
-      if (!this.keep || (out as any).conflict) return out;
+      if ((out as any).conflict) return out;
+      // Before an explicit replacement, typing alone must never create a copy.
+      // Once requested, even a return to the original text is an edit to its snapshot.
+      if (!this.keep && !this.making) return out;
+      if (!this.copy && this.making) await this.making.catch(() => {});
+
       // (the book's own text again, also typed back by hand: nothing to save, unless a copy was being made of what it was)
-      if (!this.copy && textOf(doc) === this.text) await (this.last = this.last.then(() => (this.copy ? this.putNow(doc) : this.allSaved())));
+      if (!this.copy && !this.changed(doc)) await (this.last = this.last.then(() => (this.copy ? this.putNow(doc) : this.allSaved())));
       else await this.put(doc);
       return out;
     }
@@ -340,7 +364,10 @@ async function main() {
           const { rev: _r, id: _i, ...rest } = doc;
           const before = this.copy.at;
           await tools.saveCopy(this.copy, rest);
-          if (before !== this.copy.at && copies()["@" + keyOf(this.f)] === this.copy.entry.ref) remember(keyOf(this.f), this.copy.at, this.copy.entry.ref);
+          const saved = this.copy;
+          if (before !== saved.at) await tools.withCopy(c, async () => {
+            if (copies()["@" + keyOf(this.f)] === saved.entry.ref) remember(keyOf(this.f), saved.at, saved.entry.ref);
+          });
           if ((this.unsaved || before !== this.copy.at) && store === this) yours(this.f, this.copy.at);
         }
         this.allSaved();
@@ -374,7 +401,7 @@ async function main() {
       const text = textOf(nb.snapshot());
       if (text === s.dropped) return true;
       const saved = await Promise.race([nb.saved().then(() => true, () => true), new Promise<boolean>((r) => setTimeout(r, 8000, false))]);
-      if (saved && s.unsaved) await s.put(nb.snapshot());
+      if (saved && s.unsaved && !s.missing) await s.put(nb.snapshot());
       const now = textOf(nb.snapshot());
       // (typed in meanwhile: that too)
       if (saved && !s.unsaved) { if (now === text) return true; continue; }
@@ -451,12 +478,18 @@ async function main() {
     leaveTalk();
     $("#status").textContent = `opening ${f.path}…`;
     let doc, copy: Copy | null = null;
-    let at: string | null = copies()[keyOf(f)] ?? null, hidden = "";
+    const saved = copies(), key = keyOf(f);
+    let at: string | null = saved[key] ?? null, hidden = "", missing = "", why = "";
     try {
       if (at) {
         const ws = await workspace();
         if (ws) {
-          const e = await findCopy(ws, f);
+          const e = await tools.withCopy(c, () => findCopy(ws, f)).catch((err) => {
+            if (err.code !== "missing") throw err;
+            missing = err.identity;
+            why = err.message;
+            return undefined;
+          });
           at = e?.path ?? null;
           if (e && which === "auto") {
             const r = await ws.read(e.path);
@@ -488,7 +521,9 @@ async function main() {
       };
       nb ??= createNotebook($("#nb"), { kernel, staleOnLoad: true, assetBase: "/", refuseRun, cantRun: (m: string) => !!WorkerKernel.cantRun(m) });
       // (the book's version, when the reader has a copy, keeps nothing: their copy is one, and it isn't written over)
-      store = new CopyStore(doc, f, copy, !(at && which === "original" && copies()[keyOf(f)]));
+      store = new CopyStore(doc, f, copy, !missing && !(at && which === "original" && copies()[keyOf(f)]));
+      if (missing) store.missing = missing;
+      if (hidden) store.hiddenCopy = saved["@" + key] ?? saved[key];
       await nb.attach(store);
       // (attached after the reader went elsewhere: let go of it, show nothing of it)
       if (me !== view) { nb.detach(); return; }
@@ -502,8 +537,12 @@ async function main() {
     $("#nb").hidden = false;
     $("#nbbar").hidden = false;
     $("#nbname").textContent = f.path;
-    if (copy) yours(f, copy.at); else original(f, which === "original" ? copies()[keyOf(f)] ?? null : null);
-    firstMakes = !copy && !hidden && !(which === "original" && copies()[keyOf(f)]);
+    if (missing) {
+      const line = $("#copyline");
+      line.textContent = `${why} This is the book's version. Changes here aren't saved unless you make a new copy.`;
+      line.hidden = false;
+    } else if (copy) yours(f, copy.at); else original(f, which === "original" ? copies()[keyOf(f)] ?? null : null);
+    firstMakes = !copy && !hidden && !missing && !(which === "original" && copies()[keyOf(f)]);
     $("#status").textContent = hidden ? `You have a copy of this notebook, which can't be shown now: ${hidden}.` : copy ? "Your copy, as you left it. Run all runs it in your browser." : `Nothing has run yet: the outputs are ${W.asShared}. Run all runs this notebook in your browser.${firstMakes ? FIRST_MAKES : ""}`;
     mark(f);
     if (reveal) bringIn("#nbbar", "#nbname");
@@ -667,11 +706,16 @@ async function main() {
 
   // ("Copy to my workspace": the copy the first edit makes, made now, then opened in the notebook page (?nb=<its ref>, as
   // the File menu's Recent opens one), where the reader goes on; once the notebook has one, "Open my copy" opens it.  A
-  // copy deleted since is made again)
+  // missing copy can be replaced only from the book after the page has explained what happened)
   const mineBtn = $("#mine") as HTMLButtonElement;
   function setMine() {
     // (an assignment has no button: its copy is made by the first change, and the copy line goes between the two)
     mineBtn.hidden = !W.mine;
+    if (store?.missing) {
+      mineBtn.textContent = "Make a new copy";
+      mineBtn.title = "Make a new copy of this notebook in your workspace and open it";
+      return;
+    }
     const has = !!(current && copies()[keyOf(current)]);
     mineBtn.textContent = has ? "Open my copy" : "Copy to my workspace";
     mineBtn.title = has ? "Open your copy of this notebook, kept in this browser" : "Make your own copy of this notebook, kept in this browser, and open it";
@@ -686,20 +730,40 @@ async function main() {
       // (what was typed in a copy of its own just now: shown here, and said, for the one from before is another)
       const apart = s.apart;
       if (!(await mayLeave()) || s.apart !== apart || s !== store) return;
-      let e = await findCopy(ws, f, s.copy?.entry);
+      const lookup = () => tools.withCopy(c, () => findCopy(ws, f, s.copy?.entry));
+      let e = await lookup().catch((err) => {
+        if (err.code !== "missing" || !s.missing || s.missing !== err.identity) throw err;
+        return undefined;
+      });
       if (!e) {
         if (s !== store) return;
-        if (s.copy) s.making = null; // deleted since this page made it
-        await s.make(nb.snapshot());
+        if (s.copy && c.kind) s.making = null;
+        await s.make(nb.snapshot()).catch((err) => { if (err.code !== "theirs" || c.kind) throw err; });
         e = s.copy?.entry;
       }
+      // Another tab may have won creation or changed the link while we waited.
+      // Ask about typing again after any lookup, right before leaving.
+      for (;;) {
+        if (!(await mayLeave()) || s.apart !== apart || s !== store || gone) return;
+        if (c.kind) break;
+        const now = copies(), key = keyOf(f);
+        if (e && (now["@" + key] ? now["@" + key] === e.ref : !now[key] || now[key] === e.path)) break;
+        e = await lookup();
+        if (!e) break;
+      }
       if (!e?.ref) { $("#status").textContent = "Your copy couldn't be opened."; return; }
-      // (typed in as the copy was made, or looked for)
-      if (!(await mayLeave()) || s.apart !== apart || s !== store || gone) return;
+      if (s !== store || gone) return;
+      // A different tab made or restored the copy. The book we edited here was
+      // never saved to it, even if all of this tab's in-memory saves succeeded.
+      if (s.missing && s.changed(nb.snapshot()) && s.dropped !== textOf(nb.snapshot())) {
+        s.isUnsaved(true);
+        if (!confirm("Your copy is available again. What you typed here isn't saved. Drop it and open your copy?")) return;
+      }
       s.isUnsaved(false);
       tools.openCopy(e.ref, gh ? null : f.path);
     } catch (e: any) {
-      $("#status").textContent = e?.code === "conflict" ? "Your copy was changed in another tab: reload to see it." : `Your copy couldn't be made: ${String(e?.message ?? e).slice(0, 200)}`;
+      $("#status").textContent = e?.code === "missing" ? `${e.message} Reload to see the book's version.`
+        : e?.code === "conflict" ? "Your copy was changed in another tab: reload to see it." : `Your copy couldn't be made: ${String(e?.message ?? e).slice(0, 200)}`;
     } finally {
       stayed();
       mineBtn.disabled = false;

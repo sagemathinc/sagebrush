@@ -21,7 +21,7 @@ import { hasPlaces } from "./may-use";
 import { askedNotebook, FILES, fileMode, leaveFiles, paneOf, saveHome, started } from "./home";
 import { agentChosen } from "./linux-frame";
 import { delegateUi, editor, hostAgents, pageAgent, pairing, setOpenArtifact, workspace } from "./state";
-import { addTab, type OpenInto, placeFor, type TabHow } from "./tabs";
+import { addTab, bindNotebookLink, type OpenInto, placeFor, type TabHow } from "./tabs";
 
 // (the LaTeX editor, in builds that have it: web/build.ts's define)
 declare const __SB_LATEX__: boolean | undefined;
@@ -122,7 +122,7 @@ async function openCopy(w: NonNullable<typeof workspace>, ref: string) {
     history.replaceState(history.state, "", location.pathname + (q.size ? "?" + q : "") + location.hash);
     if (!e || e.kind !== "notebook" || e.ref !== ref) return toastSure("The notebook this link names isn't in this browser. It may have been deleted or belong to another account.", 12_000);
     if (e.trashed || e.path.startsWith("/Trash/")) return toastSure("The notebook this link names is in Trash.", 12_000);
-    await openFromSide(e, "here");
+    await openFromSide(e, "here", { notebookRef: ref });
   } catch {
     if (workspace === w) toastSure("This notebook couldn't be opened. Try opening it again from the shared page.", 12_000);
   }
@@ -194,7 +194,9 @@ export async function openFromSide(e: Entry, how: "here" | "tab", tab: TabHow = 
   const id = await oneTab(thread, e.path);
   if (uiNext()) return addTab(thread, thread.artifacts.find((a) => a.id === id) ?? art, tab);
   if (thread !== paneOf()) return;
-  if (!thread.artifacts.some((a) => a.id === id)) {
+  const old = thread.artifacts.find((a) => a.id === id);
+  if (tab.notebookRef) bindNotebookLink(thread, old ?? art, tab.notebookRef);
+  if (!old) {
     thread.artifacts.push(art);
     if (thread !== FILES) save();
   }

@@ -212,6 +212,8 @@ export type NotebookToShare = { ws: Workspace; ref: string; path: string; here: 
 /** What a page adds around the notebook (the next UI, page landing N4): the notebook page's toolbar and its line
  *  (notebook-chrome.ts), above it, wired once it's attached; and a reactive notebook (a Run reruns what depends on it). */
 export type NotebookExtras = {
+  /** A link by reference must not open another notebook that took the same name. */
+  expectedRef?: string;
   chrome?: (o: { art: HTMLElement; nbRoot: HTMLElement; notice: string; comp(): any; mod(): any; kernel(): any; stopKernel(): void; whole(): Promise<Whole>; flush(): Promise<void>; past(): Promise<Past>; images(): object | null; share(): Promise<void>; permissions(): void }) => NotebookChrome;
   reactive?: boolean;
   /** the versions My files has of the notebook at `path` (null: it isn't in My files, or that isn't open) */
@@ -872,6 +874,8 @@ export function mountNotebook(ws: Workspace, path: string, box: HTMLElement, ui:
     const fail = (text: string) => ui.bar({ kind: "refused", text });
     const entry = await ws.stat(path).catch(() => undefined);
     if (!alive) return;
+    if (extras.expectedRef && (!entry || entry.ref !== extras.expectedRef || entry.trashed))
+      return fail("The notebook this link names has moved or been deleted. Open the link again to look for it.");
     if (!entry || entry.kind !== "notebook" || !entry.ref) return fail(ui.missing?.() ?? "This notebook isn't in this browser's workspace.");
     const db = ws.main;
     if (!db) return fail("This browser has no storage for notebooks.");

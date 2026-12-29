@@ -14,7 +14,7 @@ import { openAddress } from "./addresses";
 import { $, esc, toast, toastKept } from "./dom";
 import { askFrame, goAlong, mountFile, renamedElsewhere } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
-import { pinTab, threadOfKey } from "./tabs";
+import { notebookLinks, pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
 import { offerLeft } from "./location-file";
 import { cloudVersions, hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
@@ -93,6 +93,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       cloud: cloudVersions,
       chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast })),
     } : {};
+    extras.expectedRef = notebookLinks.get(a);
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
       // (kept with this host, shown when it is the host shown: a hidden notebook's warning waits for it)

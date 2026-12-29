@@ -217,17 +217,69 @@ for (const when of ["fetch", "read"]) {
       async saved() { nb.flush(); await Promise.all(queue); },
     };
     const files = new Map();
-    const ws = { pathOf: async () => [...files.keys()][0], stat: (q) => p.stat(q, files), mkdir: async () => {}, create: async (q, x) => { files.set(q, { ...stored(x.content, 1), ref: "ref1" }); return entry; }, read: async (q) => files.get(q),
+    const ws = { pathOf: async (_, ref) => p.pathOf ? p.pathOf(ref) : [...files.keys()][0], stat: (q) => p.stat(q, files), mkdir: async () => {}, create: async (q, x) => { files.set(q, { ...stored(x.content, 1), ref: "ref1" }); return entry; }, read: async (q) => files.get(q),
       write: async (q, content) => { if (p.refused) throw new Error(p.refused); const rev = files.get(q).rev + 1; files.set(q, { ...stored(content, rev), ref: "ref1" }); return { rev }; } };
     const mineBtn = {}, f = { path: "ch.ipynb" };
     const workspace = async () => { await p.saves?.(); return p.refused ? null : ws; };
     const made = new Function("tools", "MemoryStore", "workspace", "folderOf", "c", "NOTEBOOK", "remember", "yours", "textOf", "$", "keyOf", "gh", "copies", "store", "nb", "current", "confirm", "mineBtn", "location", "shut", "gone", "locked", page)(
-      tools, MemoryStore, workspace, folderOf, { manifest: { title: "Book", files: [f] } }, /\.ipynb$/i, (k, at) => (p.copies[k] = at), () => {}, (d) => JSON.stringify(d.cells.map((x) => x.code)), () => p.status, (x) => x.path, null, () => p.copies, null, nb, f,
+      { ...tools, openCopy: (ref) => p.went.push(ref) }, MemoryStore, workspace, folderOf, { manifest: { title: "Book", files: [f] } }, /\.ipynb$/i, (k, at, ref) => { p.copies[k] = at; p.copies["@" + k] = ref; }, () => {}, (d) => JSON.stringify(d.cells.map((x) => x.code)), () => p.status, (x) => x.path, null, () => p.copies, null, nb, f,
       (says) => { p.asked.push(says); return p.answers.shift() ?? false; }, mineBtn, { set href(x) { p.went.push(x); } }, "signed out", "", true);
-    p.store = new made.CopyStore(doc(p.text), f, null, true);
+    p.store = new made.CopyStore(doc(p.text), f, null, !p.missing);
+    p.store.missing = p.missing;
     made.use(p.store);
-    return Object.assign(p, { mayLeave: made.mayLeave, stayed: made.stayed, mine: () => mineBtn.onclick(), files });
+    return Object.assign(p, { flush: nb.flush, mayLeave: made.mayLeave, stayed: made.stayed, mine: () => mineBtn.onclick(), files });
   };
+  {
+    const path = "/Book/ch.ipynb";
+    const p = opened({ refused: "", copies: { "ch.ipynb": path, "@ch.ipynb": "latest" },
+      pathOf: ref => ref === "latest" ? path : undefined,
+      stat: async q => q === path ? { kind: "notebook", path, ref: "latest" } : undefined });
+    p.store.copy = { entry: { kind: "notebook", path, ref: "old" } };
+    await p.mine();
+    ok(p.went.join() === "latest" && !p.files.size && p.copies["@ch.ipynb"] === "latest", "an older tab follows the new reference without creating another file");
+  }
+  {
+    const p = opened({ refused: "", copies: { "ch.ipynb": "/Book/ch.ipynb", "@ch.ipynb": "deleted" } });
+    await p.mine();
+    ok(!p.went.length && !p.files.size && p.copies["@ch.ipynb"] === "deleted" && /gone/.test(p.status.textContent), "Open my copy cannot silently recreate a deleted notebook");
+  }
+  {
+    // The workspace is asked for again on creation, after the first lookup found nothing.
+    let n = 0;
+    const path = "/Book/new.ipynb";
+    const p = opened({ refused: "", saves: async () => {
+      if (++n === 2) p.copies = { "ch.ipynb": path, "@ch.ipynb": "winner" };
+    }, pathOf: ref => ref === "winner" ? path : undefined,
+      stat: async q => q === path ? { kind: "notebook", path, ref: "winner" } : undefined });
+    await p.mine();
+    ok(p.went.join() === "winner" && !p.files.size && p.copies["@ch.ipynb"] === "winner", "a copy made between lookup and creation wins too");
+  }
+  for (const later of ["typed while copying", "the book's"]) {
+    let n = 0;
+    const p = opened({ refused: "", missing: "old", copies: { "ch.ipynb": "/Book/ch.ipynb", "@ch.ipynb": "old" },
+      saves: async () => {
+        if (++n !== 2) return;
+        p.text = later;
+        p.flush();
+        await Promise.resolve();
+      } });
+    p.text = "edited before pressing";
+    await p.mine();
+    ok(p.went.join() === "ref1" && !p.asked.length && codeOf(p.files.get("/Book/ch.ipynb")?.content) === later,
+      `Make a new copy keeps the change made while waiting, even a revert: ${later}`);
+  }
+  for (const when of [1, 2]) {
+    let n = 0;
+    const path = "/Book/new.ipynb";
+    const p = opened({ refused: "", missing: "old", answers: [false], copies: { "ch.ipynb": "/Book/ch.ipynb", "@ch.ipynb": "old" },
+      saves: async () => { if (++n === when) p.copies = { "ch.ipynb": path, "@ch.ipynb": "winner" }; },
+      pathOf: ref => ref === "winner" ? path : undefined,
+      stat: async q => q === path ? { kind: "notebook", path, ref: "winner" } : undefined });
+    p.text = "edited before pressing";
+    await p.mine();
+    ok(!p.went.length && !p.files.size && p.asked.length === 1 && p.store.unsaved && p.copies["@ch.ipynb"] === "winner",
+      `another tab wins ${when === 1 ? "before lookup" : "during creation"}: ask before leaving the unsaved edits`);
+  }
   {
     let n = 0;
     const p = opened({ answers: [], saves: async () => { if (++n === 2) { p.refused = ""; p.text += " and more"; } } });

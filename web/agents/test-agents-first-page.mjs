@@ -167,6 +167,37 @@ try {
     S.start();
   });
 
+  // A second tab moves the notebook after Home has looked up the link, before the editor reads the path.
+  await visitor(async (P, { seen }) => {
+    const Q = await P.B.tab();
+    await lands(Q, "/", UP);
+    const ids = await made(Q);
+    await P.send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+      const replace = history.replaceState.bind(history);
+      history.replaceState = (...args) => {
+        const link = new URLSearchParams(location.search).has("nb");
+        replace(...args);
+        if (!link || new URLSearchParams(location.search).has("nb")) return;
+        const w = window.__pageFiles.w, stat = w.stat.bind(w);
+        const wait = new Promise(done => { window.resumeOpen = done; });
+        w.stat = async (path, ...opts) => {
+          if (path === "/moved.ipynb") await wait;
+          return stat(path, ...opts);
+        };
+      };
+    })()` });
+    await lands(P, `/?nb=${ids.nb}`, "!!window.resumeOpen");
+    await Q.ev(`(async () => {
+      const w = window.__pageFiles.w;
+      await w.rename("/moved.ipynb", "/elsewhere.ipynb");
+      await w.create("/moved.ipynb", { content: { cells: [{ id: "new", type: "code", code: "# swapped", outputs: [] }] } });
+    })()`);
+    await P.ev("window.resumeOpen()");
+    const refused = `/notebook this link names has moved/.test(${SHOWN})`, swapped = `${SHOWN}.includes("# swapped")`;
+    await seen(`${refused} || ${swapped}`);
+    ok(await P.ev(`${refused} && !${swapped}`), "a notebook link checked before a move refuses the replacement at its old path", (await P.ev(SHOWN)).slice(0, 300));
+  });
+
   // ---- a first visit by a link to a notebook
   await visitor(async (P, { keptBy }) => {
     ok((await lands(P, `/#c=${z}`, `${NOTEBOOK} && ${CODE}`)).path === "/notebook" && (await keptBy("notebook", VERSION)), "a first visit by a link that carries a notebook: the notebook page is kept");
