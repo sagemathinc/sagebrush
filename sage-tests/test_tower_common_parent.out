@@ -1,0 +1,51 @@
+(True, True, t + u, u*t, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in s, u over Rational Field)
+(True, True, True, s*t + 1, 0, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in s, u over Rational Field)
+(t + u, u*t + 1, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in u, s over Rational Field, True)
+(True, True, False, True)
+(True, t^2, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in s, u over Rational Field)
+(w*t + 1, 0, True)
+(t + 1/2*u, t^2)
+TypeError
+TypeError
+False
+TypeError
+(True, False)
+[(True, False), (True, False), (True, False), (True, False), (True, False), (False, True), (False, True)] True True True
+[(True, True, False), (True, True, False), (True, True, False), (False, False, True)] False
+[(False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False), (True, True, False)]
+[(False, False, True), (False, False, True), (False, False, True), (False, False, True), (False, False, True), (True, True, False), (True, True, False), (True, True, False), (False, False, True)]
+TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError
+TypeError TypeError TypeError TypeError
+2/y in Fraction Field of Univariate Polynomial Ring in y over Multivariate Polynomial Ring in x, z over Rational Field TypeError
+False False True False TypeError TypeError
+i + x in Univariate Quotient Polynomial Ring in i over Symbolic Ring with modulus s^2 + 1 | 2*i in Univariate Quotient Polynomial Ring in i over Symbolic Ring with modulus s^2 + 1 | -x*i in Univariate Quotient Polynomial Ring in i over Symbolic Ring with modulus s^2 + 1
+0.5*x in Univariate Polynomial Ring in x over Real Double Field | TypeError | 1.0 in Univariate Polynomial Ring in x over Real Double Field | TypeError
+0.500000000000000*x in Univariate Polynomial Ring in x over Complex Field with 53 bits of precision | TypeError | 1.00000000000000 in Univariate Polynomial Ring in x over Complex Field with 53 bits of precision | TypeError
+0.5*x in Univariate Polynomial Ring in x over Complex Double Field | TypeError | 1.0 in Univariate Polynomial Ring in x over Complex Double Field | TypeError
+[(True, True, False), (True, True, False), (True, True, False), (False, False, True), (False, False, True), (False, False, True), (False, False, True)]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[True, True, False, False], [True, True, False, False], [True, True, False, False], [True, True, False, False], [False, False, True, True]]
+[[False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True], [False, False, True, True]]
+True True

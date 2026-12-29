@@ -46,6 +46,13 @@ def partial_fraction_decomposition(self):
     P = d.parent()
     parts = []
     facs = list(d.factor())
+    if type(d).__name__ == "_TowerPolynomial":
+        # (3*y is 3 times its factor y: what the factors leave of d goes to the numerator)
+        u = d.leading_coefficient()
+        for g, e in facs:
+            u = u / g.leading_coefficient() ** e
+        if u != 1:
+            r = P([P.base_ring()(c / u) for c in r.list()])
     for k, (g, e) in enumerate(facs):
         pk = g ** e
         other = P(1)
@@ -352,7 +359,10 @@ def mfraction_reduce(num, den):
     if ring._base is _sa().SR:
         return num, den
     if not num._d:
-        return num, ring.one()
+        # (over RR and RealField(p) a zero over a single term keeps its denominator: 0*x/y is no integer, as in Sage; any
+        # other is a number, as x/(x + 1) - x/(x + 1) is)
+        keep = _ring_kind(ring._base) == "real" and ring._base is not _sa().RDF and len(den._d) == 1 and not den.is_constant()
+        return num, den if keep else ring.one()
     if den == 1:
         return num, den
     if _is_poly_ring(ring._base):
@@ -676,7 +686,7 @@ def _tower_meet(t, o):
         ...
         TypeError: unsupported operand parent(s): 'Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Multivariate Polynomial Ring in x, y over Finite Field of size 7'
     """
-    from _sage_mpoly import MPolynomial, _common_base, _is_fraction, _nested, _over_base, _univariate_ring
+    from _sage_mpoly import MPolynomial, _common_base, _is_fraction, _nested, _over_base, _ring_kind, _univariate_ring
     from _sage_poly import PolynomialRing
     from _sage_tower import ring
     if isinstance(o, MPolynomial) and _nested(o._ring._base):
@@ -693,6 +703,8 @@ def _tower_meet(t, o):
         C = _common_base(A.fraction_field() if R._field else A, S.base_ring()) if apart else _common_base(A.base_ring(), S.base_ring())
     except NotImplementedError:
         C = None
+    if C is not None and not apart and {*names, y} & set(getattr(C, "variable_names", tuple)()) and _ring_kind(C.base_ring()) in ("real", "complex"):
+        C = None  # (o is nested too, over variables of t: no ring over the real numbers has x twice)
     if apart and C is not None:
         # (x of ZZ[t][x] beside ZZ[x,y]: in ZZ[t][x,y])
         T, i = S if S.base_ring() == C else S.change_ring(C), own.index(y)
@@ -725,13 +737,112 @@ def _tower_meet(t, o):
     raise TypeError("unsupported operand parent(s): '%s' and '%s'" % (R, o.parent()))
 
 
-def _by_names(a, b):
+def _merged(a, b):
+    """The one order of the variables in which both lists a and b are in theirs; None if there is none, or two.
+
+    EXAMPLES::
+
+        sage: from _sage_frac_more import _merged  # sagebrush only
+        sage: _merged("st", "us"), _merged("st", "tu"), _merged("st", "ut"), _merged("st", "ts")  # sagebrush only
+        (['u', 's', 't'], ['s', 't', 'u'], None, None)
+    """
+    a, b, out = list(a), list(b), []
+    while a and b:
+        if a[0] == b[0]:
+            out.append(a.pop(0))
+            del b[0]
+        elif (a[0] in b) == (b[0] in a):
+            return None
+        else:
+            out.append((b if a[0] in b else a).pop(0))
+    return out + a + b
+
+
+def _tower_order(P):
+    """The variables of a ring of polynomials, those of its coefficients first; None for deeper towers."""
+    from _sage_mpoly import _nested, _is_fraction
+    A = getattr(P, "_inner", None)
+    own = [str(v) for v in P.variable_names()] if hasattr(P, "variable_names") else [str(P.variable_name())]
+    if A is None:
+        return None if _nested(P.base_ring()) else own
+    return None if hasattr(A, "_inner") or _nested(A.base_ring()) else [str(v) for v in A.variable_names()] + own
+
+
+def _ordered_meet(t, o, equal=False):
+    """(t, o) in a common parent for a nested polynomial t of A[y] and a polynomial o, by the order of the variables:
+    t of QQ[s][t] and u of QQ[u,s] meet in QQ[u,s][t], s of QQ[s,t] is in QQ[s,u][t].  None if there is no such ring,
+    or none with two levels; for equal both in the variables of all levels then.
+
+    EXAMPLES::
+
+        sage: t = QQ['s']['t'].gen(); u = QQ['u,s'].gen(0); M = QQ['s,u']['t']; s = QQ['s,t'].gen(0)
+        sage: (t + u)*t, parent(t + u), s*M.gen() + 1, M.gen() == QQ['s,t'].gen(1)
+        (t^2 + u*t, Univariate Polynomial Ring in t over Multivariate Polynomial Ring in u, s over Rational Field, s*t + 1, True)
+        sage: QQ['t']['u'].gen() == t, QQ['t']['u'](QQ['t'].gen()) == t
+        (False, True)
+    """
+    from _sage_mpoly import MPolynomial, _common_base, _univariate_ring
+    from _sage_poly import PolynomialRing
+    from _sage_tower import ring
+    if not isinstance(o, MPolynomial) and _univariate_ring(o) is None:
+        return None
+    R, S = t.parent(), o.parent()
+    if R._symbolic or getattr(S, "_symbolic", False):
+        return None
+    A, y = R._inner, R._name
+    mine, own = _tower_order(R), _tower_order(S)
+    if not mine or not own or len(set(mine)) < len(mine) or len(set(own)) < len(own):
+        return None
+    D = getattr(S, "_inner", None)
+    if D is not None and set(mine) <= set(own[:-1]):
+        m = _ordered_meet(o, t, equal)
+        return m and m[::-1]
+    try:
+        C = _common_base(A.base_ring(), (S if D is None else D).base_ring())
+    except NotImplementedError:
+        C = None
+    if C is None:
+        return None
+    field = R._field or getattr(S, "_field", False)
+    names = _merged(mine, own)
+    if len(mine) > 2 and (D is not None or C == A.base_ring()) and (D is None and set(own) < set(mine) or names is not None and set(own) <= set(mine[:-1])):
+        names, inner = mine, mine[:-1]
+    elif names is None:
+        return None
+    elif D is None and y not in own or D is not None and S._name == y:
+        inner = names[:-1]
+        if names[-1] != y or D is not None and not (len(inner) == 1 or len(A.variable_names()) > 1 or len(D.variable_names()) > 1):
+            inner = None
+    elif D is None and not field and len(own) > 1:
+        F = PolynomialRing(C, names)
+        return F(t), F(o)
+    else:
+        inner = None
+    if inner is not None:
+        B = PolynomialRing(C, inner if len(inner) > 1 else inner[0])
+        T = ring(B.fraction_field() if field else B, y)
+        return T(t), T(o) if y in own else T([T._base(B(o))])
+    if not equal:
+        return None
+    F = PolynomialRing(C, names)
+
+    def flat(f):
+        if type(f).__name__ != "_TowerPolynomial":
+            return F(f), F(1)
+        g, d = f._clear_denominators()
+        return g._flatten(F), F(d)
+    (a, d), (b, e) = flat(t), flat(o)
+    return a * e, b * d
+
+
+def _by_names(a, b, rounded=False):
     """(a, b) in a common parent for two polynomials or fractions of which one is over a ring with variables of its
     own, by the names of the variables; None if there is none.  This is the last step, for operands that no rule
     above has a ring for.  It is the ring of one of them if that has all the variables, and in its fractions those
     of the other's; else the one over the fractions in the variables that either has there, in all the others.
     (A fraction in the first variables alone has them there, beside a polynomial.)
     None if the two have no variable in common, or if their orders do not fix one of all of them (_merge_names).
+    Over real and complex fields only where rounded is True.
 
     EXAMPLES::
 
@@ -743,7 +854,7 @@ def _by_names(a, b):
         sage: P = Frac(QQ['s'])['x,y'].gens(); N = QQ['s','x']['y','z']; P[0] + N.gen(0) - N(N.base_ring().gen(1)) - P[1]
         0
         sage: t = QQ['s']['x'].gen(); y/t, 1/t + 1/x, (1/t - y)*t
-        (y/x, 2/x, -x*y + 1)
+        (y/x, 2/x, (-x)*y + 1)
     """
     from _sage_mpoly import MPolynomial, _exact_div, _is_fraction, _nested, _own_names, _univariate_ring
     parts = []
@@ -754,7 +865,7 @@ def _by_names(a, b):
     if R is None or S is None:
         return None
     known = R.__dict__.setdefault("_by_names", {})
-    key = id(S), _is_fraction(a), _is_fraction(b)
+    key = id(S), _is_fraction(a), _is_fraction(b), rounded
     if key not in known or known[key][0] is not S:
         if len(known) >= 8:
             known.clear()
@@ -821,11 +932,11 @@ def _by_names(a, b):
     return tuple(r)
 
 
-def _named_ring(R, S, left, right):
+def _named_ring(R, S, left, right, rounded=False):
     """For _by_names the ring of the result for operands over R and S (fractions when left, right), the ring of all the
     variables over its numbers, their places there, and whether the operands are in that ring, not in its fraction
     field; None if there is none."""
-    from _sage_mpoly import _common_base, _nested, _own_names
+    from _sage_mpoly import _common_base, _float_base, _nested, _own_names, _ring_kind
     from _sage_poly import PolynomialRing
     rings = []
     for P in (R, S):
@@ -852,7 +963,9 @@ def _named_ring(R, S, left, right):
         C = _common_base(A, B)
     except NotImplementedError:
         return None
-    if C is None or not getattr(C, "is_exact", bool)() or not C.is_integral_domain():
+    if C is not None and rounded and _ring_kind(C) in ("real", "complex"):
+        C = _float_base(A, B, C, own, names)
+    elif C is None or not getattr(C, "is_exact", bool)() or not C.is_integral_domain():
         return None
     low = low | under
     if left != right:
@@ -1074,6 +1187,12 @@ def _constant_value(R, x, lift=False):
         if any(c[1:]):
             raise TypeError("not in prime subfield")
         return int(c[0]) if c else 0
+    if name == "FractionFieldElement" and x._den.degree() > 0 and type(x._den).__name__ in ("_TowerPolynomial", "PolynomialInexact"):
+        # (nothing is cancelled over rounded numbers: 0.5*y/y)
+        from _parents import _layer
+        kind, c = _layer(x)
+        if kind == "constant":
+            return _constant_value(R, c, lift) if type(c).__name__ in _RING_ELEMENTS else R(c)
     if name in ("FractionFieldElement", "MFraction"):
         n, d = x._num, x._den
         for f in (d, n):
@@ -1216,3 +1335,65 @@ def polynomial_inverse_mod(self, m):
     # (another lift of the inverse over QQ, by a multiple of m, where one is found)
     from _sage_nt_more import _poly_inverse_mod
     return _poly_inverse_mod(self, m)
+
+
+def _nested_text(B, terms, latex=False, single=False):
+    """A polynomial in several variables over a ring B with variables of its own, from its (monomial, coefficient)
+    pairs, as Sage prints it.  `single`: LaTeX of a polynomial in one variable, where 2 s has no parentheses.
+
+    EXAMPLES::
+
+        sage: s = QQ['s'].gen(); t, u = QQ['s']['t,u'].gens(); t - 1, -t, (1 - s)*t - s*u - s
+        (t - 1, -t, (-s + 1)*t + (-s)*u - s)
+        sage: a, b = Frac(QQ['s'])['t,u'].gens(); a - b/s, a*(s + 1)/(2*s) - s^2, latex(a - b/s)
+        (t - 1/s*u, (s + 1)/(2*s)*t + (-s^2), t + \\left(\\frac{-1}{s}\\right) u)
+    """
+    k = B.ring().base_ring() if type(B).__name__ == "_FractionField" else None
+    # (the fractions over QQ and GF(p) have a form of their own there: integers, (s + 1)/(2*s))
+    cleared = k is not None and (k is _sa().QQ or type(k).__name__ == "IntegerModRing_")
+    if latex:
+        text, times = (lambda c: str(_sa().latex(c))), " "
+    else:
+        text, times = _cleared_text if cleared else repr, "*"
+    residues = getattr(B, "characteristic", int)() and (latex or not cleared)  # (4 is -1 over GF(5))
+    out = ""
+    for m, c in terms:
+        t, neg = text(c), False
+        if not m:
+            neg = t.startswith("-")
+            t = t[neg:]
+        elif t == "1" or t.startswith("1.") and c == 1:
+            t = m
+        elif (t == "-1" or (residues or t.startswith("-1.")) and c == -1) and not (single and residues):
+            t, neg = m, True
+        elif cleared or single:
+            neg = t.startswith("-") and not (latex and ("+" in t or "-" in t[1:]))
+            t = t[neg:]
+            t = ("\\left(%s\\right)" % t if latex and ("+" in t or "-" in t) else t) + times + m
+        elif "+" in t or "-" in t or latex and " " in t:
+            t = ("\\left(%s\\right) " if latex else "(%s)*") % t + m
+        else:
+            t += times + m
+        out += (" - " if neg else " + ") + t if out else "-" * neg + t
+    return out
+
+
+def _cleared_text(c):
+    """The fraction c over QQ or GF(p) with integers for coefficients, as Sage's multivariate polynomials print it:
+    a numerator or denominator that is not a number or a variable has parentheses."""
+    from math import gcd, lcm
+    n, d = c.numerator(), c.denominator()
+    R = n.parent()
+    if R.base_ring() is _sa().QQ:
+        cs = [x for f in (n, d) for x in f.coefficients()]
+        k = lcm(*(int(x.denominator()) for x in cs))
+        k = _sa().QQ(k) / gcd(*(int(x.numerator()) * (k // int(x.denominator())) for x in cs))
+        if k != 1:
+            n, d = n * k, d * k
+    else:
+        p = R.characteristic()
+        Q = R.change_ring(_sa().ZZ)
+        signed = lambda x: int(x) - p if 2 * int(x) > p else int(x)
+        n, d = (Q([signed(x) for x in f.list()] if hasattr(f, "list") else {e: signed(x) for e, x in f.dict().items()}) for f in (n, d))
+    n, d = (t if t.lstrip("-").isdigit() or t in R.variable_names() else "(%s)" % t for t in (str(n), str(d)))
+    return n if d == "1" else n + "/" + d

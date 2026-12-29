@@ -1,0 +1,13 @@
+TypeError | TypeError
+TypeError | TypeError
+TypeError | TypeError
+TypeError | TypeError
+TypeError | TypeError
+NotImplementedError | NotImplementedError
+3 in Real Interval Field with 53 bits of precision | 2 in Real Interval Field with 53 bits of precision
+3 in Real Interval Field with 53 bits of precision | 2 in Real Interval Field with 53 bits of precision
+TypeError | TypeError
+TypeError TypeError TypeError TypeError TypeError TypeError
+0.10000000000000000555111512313 in Real Field with 100 bits of precision | 0.10000000000000000555111512313 in Real Field with 100 bits of precision
+TypeError | TypeError | TypeError
+2.50000000000000 in Univariate Polynomial Ring in y over Real Field with 53 bits of precision | 2.5 in Univariate Polynomial Ring in y over Real Double Field | 2.00000000000000 in Univariate Polynomial Ring in y over Real Field with 53 bits of precision

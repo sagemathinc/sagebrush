@@ -14,6 +14,11 @@
   "owner": "finite fields + configuration",
   "reason": "the inverse over Z/n with a modulus whose leading coefficient is no unit works modulo each prime of n, so n has to be factored; a unit leading coefficient has no such bound"
  },
+ "lib/_sage_frac_more.py :: _ordered_meet :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode polynomials (common parents)",
+  "reason": "an except clause: the pair has no common parent, no refusal of its own"
+ },
  "lib/_sage_frac_more.py :: _named_ring :: except NotImplementedError: #0": {
   "class": "none",
   "owner": "multivariate polynomials",

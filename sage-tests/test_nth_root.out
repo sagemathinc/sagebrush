@@ -518,7 +518,7 @@ Multivariate Polynomial Ring in no variables over Rational Field
 R(4).nth_root(2)  ->  2  ::  Multivariate Polynomial Ring in no variables over Rational Field
 R(2).nth_root(2)  -> ! ValueError : not a perfect 2nd power
 ((t*x+y)^2).nth_root(2)  ->  t*x + y  ::  Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
-((x-t)^2).nth_root(2)  ->  -1*x + t  ::  Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
+((x-t)^2).nth_root(2)  ->  -x + t  ::  Multivariate Polynomial Ring in x, y over Univariate Polynomial Ring in t over Rational Field
 (t*x^2).nth_root(2)  -> ! ValueError : not a 2nd power
 ((x-i*y)^2).nth_root(2)  ->  x + (-i)*y  ::  Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I
 (-(x-y)^2).nth_root(2)  ->  i*x + (-i)*y  ::  Multivariate Polynomial Ring in x, y over Number Field in i with defining polynomial x^2 + 1 with i = 1*I

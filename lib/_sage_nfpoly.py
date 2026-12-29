@@ -336,7 +336,7 @@ class PolynomialRing_nf_:
             # generator when they share a name, as in Sage)
             import _sage_ff
             K = self._base
-            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals="exact"))
+            return self(_sage_ff._eval_str(x, self._name, self.gen(), K, {K._name: K.gen()}, decimals="exact", implied=True))
         from _sage_poly import _symbolic_poly
         p = _symbolic_poly(x, self)
         if p is not None:
@@ -516,6 +516,26 @@ def _parent_of(b):
         return type(b)
 
 
+def _from_cover(B, x):
+    """x in B, for B = R/(f) and a value x of a ring with a map to R that has a variable (t of QQ['t'] is b in
+    QQ['t']/(t^2 - 2)); else x itself.
+
+    EXAMPLES::
+
+        sage: t = QQ['t'].gen(); S = QQ['t'].quotient(t^2 - 2, 'b'); z = S['z'].gen()
+        sage: (z^2 - 2)(t), z(t), (z + 1)(ZZ['t'].gen()^2), z*t + 1, (z^2 - 2)(QQ['z'].gen())
+        (0, b, 3, b*z + 1, z^2 - 2)
+    """
+    R = getattr(B, "_R", None)
+    if R is None or type(B).__name__ != "QuotientRing_" or not hasattr(R, "variable_name") or type(x).__name__ not in _COVER_VALUES:
+        return x
+    P = x.parent()
+    return B(R(x)) if P is R or P == R or R.has_coerce_map_from(P) else x
+
+
+_COVER_VALUES = ("Polynomial", "Polynomial_ff", "MPolynomial")
+
+
 class Polynomial_nf:
     """A polynomial over a number field.
 
@@ -544,6 +564,8 @@ class Polynomial_nf:
         self._c = c
 
     # ---- basic data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
@@ -857,6 +879,7 @@ class Polynomial_nf:
             # (the field converts a list or a vector as an element's coordinates: x*vector([1, 1]) was (s + 1)*x)
             return None
         if isinstance(R, _PolynomialRingOverRing):
+            b = _from_cover(R._base, b)
             from _sage_mpoly import MPolynomial
             from _sage_ff import Polynomial_ff
             if isinstance(b, MPolynomial) and b.parent() != R._base:
@@ -1151,9 +1174,15 @@ class Polynomial_nf:
     def __eq__(self, b):
         if type(b).__name__ in ("_TowerPolynomial", "Polynomial_nf") and b._ring is not self._ring and b.base_ring() == self._ring:
             return b.degree() <= 0 and self == b[0]  # (a constant of K['x']['y'])
+        if isinstance(self._ring, _PolynomialRingOverRing):
+            b = _from_cover(self._ring._base, b)
+        if (type(b).__name__ == "MFraction" and _sys.modules["_sage_mpoly"]._nested(b._num._ring._base)
+                or type(b).__name__ == "FractionFieldElement" and type(b._num).__name__ == "_TowerPolynomial" and not b._num._ring._symbolic):
+            return b.__eq__(self)  # (a constant beside one of the fractions in y and z: as from the other side)
         if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
                 or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
-            return self._order(b, _parents._op.eq)
+            r = self._order(b, _parents._op.eq)
+            return _parents.left_of_several(self, b) if r is NotImplemented else r
         if isinstance(b, (str, bytes)):
             return False  # (no number, though the field reads '2')
         if not isinstance(b, Polynomial_nf):
@@ -1206,6 +1235,8 @@ class Polynomial_nf:
         value = _numerical(self, x, "call")
         if value is not None:
             return value
+        B = self._ring._base
+        x = _from_cover(B, x)
         from _sage_poly import _common_value
         r = _common_value(self, x)
         if r is not None:
@@ -1213,11 +1244,10 @@ class Polynomial_nf:
         if _inexact_polynomial(x):
             from _sage_nf_numeric import meeting_field
             from _sage_rpoly import PolynomialRing_inexact, refuse_value
-            P = meeting_field(self.base_ring(), x.base_ring())
+            P = meeting_field(B, x.base_ring())
             if P is None:
                 refuse_value(self, x)
             return PolynomialRing_inexact(P, self.variable_name())(self)(x)
-        B = self._ring._base
         if type(x) is not int and not (isinstance(x, Polynomial_nf) and x._ring is self._ring):
             # (x + 1/2 in QQ[x]: its x is not the generator of the field)
             import _sage_mpoly
@@ -1767,6 +1797,42 @@ class Polynomial_nf:
             return True
         f = self.factor()
         return len(f) == 1 and f[0][1] == 1
+
+    def __invert__(self):
+        """1/self, in the field of fractions.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]; ~y, ~(y + a)
+            (1/y, 1/(y + a))
+        """
+        return self.parent().fraction_field()(1) / self
+
+    def nth_root(self, n):
+        """The n-th root, a ValueError where there is none.  Its lowest
+        coefficient is 1 when self's is, else the root that the ring of coefficients gives.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]
+            sage: (2*y^2).nth_root(2), ((y - a)^3).nth_root(3)
+            (a*y, y - a)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_root(self, n)
+
+    def radical(self):
+        """The product of the distinct irreducible factors, with the leading
+        coefficient over a field of characteristic 0.
+
+        EXAMPLES::
+
+            sage: K.<a> = QuadraticField(2); R.<y> = K[]
+            sage: (a*y^2*(y + 1)^3).radical(), R(3).radical()
+            (a*y^2 + a*y, 3)
+        """
+        import _sage_nthroot
+        return _sage_nthroot.dense_radical(self)
 
     def squarefree_decomposition(self):
         """The square-free decomposition (as a Factorization).

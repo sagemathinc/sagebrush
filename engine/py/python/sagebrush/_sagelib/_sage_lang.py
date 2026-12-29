@@ -1717,7 +1717,7 @@ def _rr_literal_edge(lit, f):
     return b
 
 
-from _parents import ParentMethods as _ParentMethods, value_member as _member  # Sage's generic parent methods (defaults)
+from _parents import ParentMethods as _ParentMethods, value_member as _member, _constant_float, _constant_number  # Sage's generic parent methods (defaults)
 class _RealField(_ParentMethods):
     """RR, the real field with 53 bits of precision (Python floats).
 
@@ -1775,6 +1775,8 @@ class _RealField(_ParentMethods):
         if isinstance(x, _Fraction):
             import _sage_real
             _sage_real._rational_bits(x)
+        elif getattr(type(x), "__float__", None) is _constant_float:
+            return self(_constant_number(x))
         try:
             f = float(x)
         except OverflowError:

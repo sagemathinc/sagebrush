@@ -46,6 +46,10 @@ EXAMPLES::
 import operator as _op
 from fractions import Fraction as _Fraction
 from sys import modules as _modules
+try:
+    from sys import _getframe
+except ImportError:
+    pass  # (a browser that has none: _asked)
 from weakref import ref as _ref
 
 # The class of symbolic expressions: _sage_expr puts it here as it defines it, so nothing is a symbolic expression while
@@ -217,6 +221,23 @@ _BIG_FLOAT = (("_sage_real", "RealNumberMP"),)
 _POLYNOMIALS_SERIES = _POLYNOMIALS + _SERIES
 _OF_POLYNOMIALS = _POLYNOMIALS + _FRACTIONS
 
+
+def left_of_several(f, g):
+    """f == g for a polynomial or a fraction f that has no answer of its own beside g: NotImplemented, so that g is
+    asked, but where both are zero and g has several variables.  The zero of several variables is equal to every zero
+    from the left only (_sage_mpoly._zero_meets_all).
+
+    EXAMPLES::
+
+        sage: z = RR['y,z'](0); [(z == f, f == z) for f in (QQ['x'](0), GF(7)['x'](0), Frac(QQ['x'])(0), QQ['y'](0))]
+        [(True, False), (True, False), (True, False), (True, True)]
+    """
+    if type(g).__name__ != "MPolynomial" or g._d or f:
+        return NotImplemented
+    r = g._equals(f)
+    return r is not NotImplemented and r
+
+
 _KINDS = {}  # (a type, id of one of the tuples above): whether it is one of the classes
 
 
@@ -284,6 +305,103 @@ def _rational(x):
     return None
 
 
+def _constant_number(x, python=False):
+    """The number that a constant polynomial or fraction is, whatever rings are between them; any other x itself.
+    A TypeError for a polynomial or fraction that is not constant (its text could be long: it isn't in the message).
+    python: for float(), int(), complex(), RDF and CDF, which know no residue in a field of fractions, as Sage.
+
+    EXAMPLES::
+
+        sage: c = QQ['s']['x'](5/2); RR(c), AA(c), float(c), int(c), RealField(100)(Frac(QQ['x'])(1/4))
+        (2.50000000000000, 5/2, 2.5, 2, 0.25000000000000000000000000000)
+        sage: from _parents import _constant_number  # sagebrush only
+        sage: _constant_number(c), _constant_number(7)  # sagebrush only
+        (5/2, 7)
+        sage: h = Frac(GF(7)['x'])(2); RR(h)
+        2.00000000000000
+        sage: RDF(h)
+        Traceback (most recent call last):
+        ...
+        TypeError: a fraction over a ring of characteristic 7 is no number
+        sage: RR(QQ['x'].gen())
+        Traceback (most recent call last):
+        ...
+        TypeError: not a constant polynomial
+    """
+    while _is_a(x, _OF_POLYNOMIALS):
+        kind, c = _layer(x)
+        if kind != "constant":
+            raise TypeError("not a constant polynomial")
+        if python and type(x).__name__ == "FractionFieldElement" and _characteristic(x):
+            raise TypeError("a fraction over a ring of characteristic %s is no number" % _characteristic(x))
+        if type(c).__name__ == "_RealLiteral" and not _is_a(x, _SEVERAL):
+            # (a coefficient is the rounded number, not the digits it was written with: RealField(100)(RR['x'](0.1));
+            # in several variables it keeps them, as Sage)
+            c = c.parent()(float(c))
+        x = c
+    return x
+
+
+# The methods __float__, __int__ and __complex__ of polynomials and fractions: a constant converts as its number does
+# when the program asks for it.  They answer no call of the library's own: much of it reads its arguments with int(n),
+# and a constant 5/2 would be 2 there, where Sage refuses it (randint, random_prime, a default precision); and an
+# operation or == that tries float() or complex() on its other operand would find a number where it has none in common.
+# The library converts constants by _constant_number, where that is meant.
+# (A conversion that is called often knows these classes by their __float__, which is faster than isinstance with Fraction.)
+def _asked(x, kind, instead):
+    """A TypeError unless the method of x that calls this was called by the program (map(int, ...) counts for its caller)."""
+    try:
+        f = _getframe(2)
+        library = f.f_code.co_filename.startswith(_LIBRARY) if _LIBRARY else f.f_globals.get("__name__") != "__main__"
+    except (AttributeError, RuntimeError, ValueError, NameError):
+        # (Firefox and Safari can't tell who called: refused, not guessed)
+        raise TypeError("%s() of a constant polynomial or fraction is not available in this browser; %s of it is" % (kind, instead)) from None
+    if library:
+        raise TypeError("%s() argument must be a number, not %r" % (kind, type(x).__name__))
+
+
+def _constant_float(self):
+    _asked(self, "float", "RDF()")
+    return _float_of(self)
+
+
+def _float_of(x):
+    c = _constant_number(x, True)
+    try:
+        return float(c)
+    except OverflowError:
+        # (an infinity, as Sage's float() of an integer or a rational past the doubles)
+        from _sage_rdf import _double
+        return _double(c)
+
+
+def _constant_int(self):
+    _asked(self, "int", "ZZ()")
+    c, x = _constant_number(self, True), self
+    while _is_a(x, _OF_POLYNOMIALS):
+        if _is_a(x, _FRACTIONS) and x.denominator() != 1 and x.denominator().degree() <= 0:
+            # (5/2 in the fraction field of ZZ['x'], at any level, as Sage; in that of QQ['x'] it has the denominator 1 and gives 2)
+            raise TypeError("the denominator is not 1")
+        x = _layer(x)[1]
+    if _is_a(c, _ALGEBRAIC):
+        raise TypeError("int() argument must be a string, a bytes-like object or a real number, not %r" % type(self).__name__)
+    return int(c)
+
+
+def _constant_complex(self):
+    _asked(self, "complex", "CDF()")
+    c = _constant_number(self, True)
+    try:
+        return complex(c)
+    except OverflowError:
+        return complex(_float_of(self))
+
+
+# (the folder of the library's modules, this one's too; "" where they have none)
+_LIBRARY = _constant_int.__code__.co_filename
+_LIBRARY = _LIBRARY[:max(_LIBRARY.rfind("/"), _LIBRARY.rfind("\\")) + 1]
+
+
 def _layer(x):
     """(kind, constant): what x is among the elements of rings over another
     ring: "constant" with its value there, "other" for a polynomial, a
@@ -295,7 +413,11 @@ def _layer(x):
     if _is_a(x, _FRACTIONS):
         n, d = x.numerator(), x.denominator()
         if n.degree() > 0 or d.degree() > 0:
-            return "other", None
+            if n.degree() < d.degree() and n or n.degree() > d.degree() or n.parent().ngens() > 1 or getattr(n.parent().base_ring(), "is_exact", lambda: True)():
+                return "other", None
+            # (nothing cancels over inexact numbers: x/x is 1, 2*x/x is 2, 0/x is 0; in several variables
+            # Sage has x/x in no ring of numbers)
+            return _rules().rounded_layer(n, d)
         n, d = n.constant_coefficient(), d.constant_coefficient()
         if d == 1:
             return "constant", n

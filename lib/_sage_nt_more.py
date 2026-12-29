@@ -207,18 +207,29 @@ def radical(n, *args, **kwds):
 
         sage: radical(-72), radical(1)
         (6, 1)
+
+    A polynomial in one variable keeps its leading coefficient; that of an ideal is its own::
+
+        sage: R.<x> = QQ[]; radical(2*x^2), radical(-3*(2*x + 1)^3), radical(QQ['x,y'].ideal(QQ['x,y'].gen(0)^2))
+        (2*x, -24*x - 12, Ideal (x) of Multivariate Polynomial Ring in x, y over Rational Field)
     """
     if type(n).__name__ in _RESIDUES:
         if n or not n.parent().is_field():
             residue_factor(n)
             return Integer(1)
         return n
+    if not isinstance(n, int) and hasattr(n, "radical") and (hasattr(n, "groebner_basis") or hasattr(n, "nth_root")
+                                                             and hasattr(n, "variable_name") and hasattr(n, "degree")):
+        return n.radical(*args, **kwds)
     if not n:
         return Integer(0) if isinstance(n, int) else n
     if _real_kind(n):
         return Integer(1)
     if kwds.get("algorithm") not in (None, "pari", "flint", "qsieve", "kash", "magma", "ecm"):
         raise ValueError("algorithm is not known")
+    if type(n).__name__ == "MPolynomial" and type(n.base_ring()).__name__ == "_FractionField":
+        import _sage_nthroot
+        return _sage_nthroot._radical_over_fractions(n)
     F = factor(n, *args, **kwds)
     # (as Sage: of an integer the positive one; of a polynomial with its unit, 2*x for 2*x^2, but for a constant over ZZ
     # or in characteristic p, and for one of degree p or more there)
@@ -493,6 +504,8 @@ def _inverse_mod_general(a, m):
         raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
     if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
         return a.inverse_mod(m)
+    if _sa._parents._is_a(a, _sa._parents._OF_POLYNOMIALS):
+        raise TypeError("inverse_mod: %s is not an integer" % type(a).__name__)  # (nor is a constant one, as Sage)
     a, m = Integer(a), _proved_integer(m)
     if m != 0:
         return inverse_mod(a, m)
