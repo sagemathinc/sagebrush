@@ -11,11 +11,11 @@ await rig("agents-new-where", async (K) => {
   const one = K.chat(H1, "Relay tests");
   await K.pair(H1); await K.pair(H2);
   await P.until(`!!document.querySelector('${K.row(one)}')`, 20_000);
-  /** The list: each row's name, how its computer is (with the dot's own class), and the line under it. */
-  const ROWS = `[...document.querySelectorAll(".new-menu button")].map((b) => { const s = b.querySelector(".host-state"); return [b.querySelector("b").textContent, s ? s.textContent + "/" + s.querySelector(".conn").className.slice(5) : "", s ? b.lastElementChild.textContent : ""].join("|"); })`;
+  /** The list: each row's name, how its computer is (with the dot's own class), and the line under it ("New project…", where the page has it, isn't this suite's). */
+  const ROWS = `[...document.querySelectorAll(".new-menu button")].filter((b) => b.querySelector("b").textContent !== "New project…").map((b) => { const s = b.querySelector(".host-state"); return [b.querySelector("b").textContent, s ? s.textContent + "/" + s.querySelector(".conn").className.slice(5) : "", s ? b.lastElementChild.textContent : ""].join("|"); })`;
   const rows = () => P.ev(ROWS), are = (want, ms) => seen(`JSON.stringify(${ROWS}) === ${JSON.stringify(JSON.stringify(want))}`, ms);
   const tops = () => P.ev(`[...document.querySelectorAll(".new-menu button")].map((b) => Math.round(b.getBoundingClientRect().top) + " " + Math.round(b.getBoundingClientRect().height)).join()`);
-  const USE = "Claude Code or Codex", LATER = "Write now, send once it's back", REST = ["In this browser||", "New project…||", "Add a host…||"];
+  const USE = "Claude Code or Codex", LATER = "Write now, send once it's back", REST = ["In this browser||", "Add a host…||"];
   await K.press("#new");
   ok(await are([`On big-server|online/on|${USE}`, `On lite|online/on|${USE}`, ...REST]), "NW-online: each computer says that it's online, in a word and a dot", await rows());
   await K.shot("a4-online");
@@ -31,7 +31,7 @@ await rig("agents-new-where", async (K) => {
   await P.ev(`(document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })), true)`);
   await P.until(`!document.querySelector(".new-menu")`);
   await K.press("#new");
-  ok(await are([`On lite|online/on|${USE}`, "In this browser||", `On big-server|offline/off|${LATER}`, "New project…||", "Add a host…||"]), "NW-first: opened again: what can be used comes first", await rows());
+  ok(await are([`On lite|online/on|${USE}`, "In this browser||", `On big-server|offline/off|${LATER}`, "Add a host…||"]), "NW-first: opened again: what can be used comes first", await rows());
   ok(await P.ev(`[...document.querySelectorAll(".new-menu button")].find((b) => b.textContent.startsWith("On big-server")).innerText.includes("offline")`), "NW-said: the word is part of the row's own name, for a screen reader");
   await K.shot("a4-offline"); await K.dark(true); await K.shot("a4-offline-dark"); await K.dark(false);
 
