@@ -21,15 +21,20 @@
 // Production (./prod.ts) answers the same route by another rule, and is off until its settings exist:
 //   RELAY_ACCOUNTS   who: exact account ids, comma-separated, a secret set by hand (never in a file here).  Empty means
 //                    nobody.  The relay has a list of its own, which also ends open connections (web/cloud/wisp/README.md)
+//                    Or the one word "plan": every account with a plan or a trial (share/grants.ts hasPlan)
 //   RELAY_URL        where: the relay's origin, wss://...
 //   RELAY_HMAC       that relay's own key, never DEV's
 //   RELAY_LIMIT      tokens a minute per account; without this binding nobody gets one
 // A site without a relay says so plainly: GET {"may": false}, POST {"relay": null}, whoever asks.  One whose settings are
 // there and malformed gives nobody a token either; its GET is a 503, for that is no answer about the account.
 //   GET /api/relay/token    {"may": true or false}: may this account use it?  No token is made
+//   POST /api/relay/may     {"account": id} -> {"may": true or false}: the same question, asked by the relay itself with
+//                           a key of its own, RELAY_ASK_KEY (base64, 32 to 1,024 bytes; without it there is no such
+//                           route).  So whoever has only the tokens' key gets in only as an account that may
 // The token is signed for that one relay: HMAC-SHA256(key, host of RELAY_URL + "\n" + "account.expiry").
 
 import type { Ctx, ShareEnv } from "../../share/server.ts";
+import { hasPlan } from "../../share/grants.ts";
 import { assetKey, MAX_AGE, ticket } from "../../linux/src/ticket.ts";
 
 export interface RelayTokenEnv extends ShareEnv {
@@ -37,8 +42,10 @@ export interface RelayTokenEnv extends ShareEnv {
   RELAY_HMAC?: string;
   /** the email domain whose verified addresses may have a token, e.g. "example.com" (exactly that host, no subdomains) */
   RELAY_EMAIL_DOMAIN?: string;
-  /** production's rule: the accounts that may have a token, a comma-separated secret */
+  /** production's rule: the accounts that may have a token, a comma-separated secret; or "plan" */
   RELAY_ACCOUNTS?: string;
+  /** base64 of the key the relay asks with (32 to 1,024 bytes), a secret; never the tokens' key */
+  RELAY_ASK_KEY?: string;
   /** production's relay, wss://host */
   RELAY_URL?: string;
   RELAY_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
@@ -157,9 +164,22 @@ const listed = (env: RelayTokenEnv): Set<string> => {
   const all = (env.RELAY_ACCOUNTS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   return new Set(all.every((s) => ACCOUNT.test(s) && s !== "proto") ? all : []);
 };
-const relayKey = (env: RelayTokenEnv): Uint8Array | null => {
+const byPlan = (env: RelayTokenEnv) => (env.RELAY_ACCOUNTS ?? "").trim() === "plan";
+/** Whether production's rule names anybody at all: a list, or everybody with a plan. */
+const someone = (env: RelayTokenEnv) => byPlan(env) || listed(env).size > 0;
+/** Whether production's rule lets this account use the relay, or null when that can't be read. */
+async function mayUse(env: RelayTokenEnv, account: string, nowS: number): Promise<boolean | null> {
+  if (!byPlan(env)) return listed(env).has(account);
+  if (!env.SHARE_DB) return null;
   try {
-    const key = Uint8Array.from(atob((env.RELAY_HMAC ?? "").trim()), (c) => c.charCodeAt(0));
+    return await hasPlan(env.SHARE_DB, account, nowS);
+  } catch {
+    return null;
+  }
+}
+const relayKey = (env: RelayTokenEnv, from: "RELAY_HMAC" | "RELAY_ASK_KEY" = "RELAY_HMAC"): Uint8Array | null => {
+  try {
+    const key = Uint8Array.from(atob((env[from] ?? "").trim()), (c) => c.charCodeAt(0));
     return key.length >= 32 ? key : null;
   } catch {
     return null;
@@ -174,9 +194,46 @@ const set = (env: RelayTokenEnv) => /[^\s,]/.test(env.RELAY_ACCOUNTS ?? "") && !
 
 type Deps = { sessionOf?: SessionOf; nowS?: () => number };
 
-/** Production's /api/relay/token (above), or null for another path. */
+const same = async (a: Uint8Array, b: Uint8Array) => {
+  const [x, y] = await Promise.all([a, b].map(async (v) => new Uint8Array(await crypto.subtle.digest("SHA-256", v))));
+  let d = 0;
+  for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+  return d === 0;
+};
+const MAY = "/api/relay/may";
+/** the most bytes of the relay's own key; the relay takes no longer one either */
+const ASK_KEY_MAX = 1024;
+/** The relay's own question (above).  No page asks it, so a request that says where it comes from is refused. */
+async function relayAsks(req: Request, env: RelayTokenEnv, nowS: number): Promise<Response | null> {
+  const key = relayKey(env, "RELAY_ASK_KEY"), tokens = relayKey(env);
+  // (the tokens' key again would make the question worth nothing: as good as not set)
+  if (!key || key.length > ASK_KEY_MAX || (tokens && (await same(key, tokens)))) return null;
+  if (req.method !== "POST") return no(405, { allow: "POST" });
+  if (req.headers.has("origin") || req.headers.has("sec-fetch-site")) return no(403);
+  const said = relayKey({ RELAY_ASK_KEY: /^Bearer ([A-Za-z0-9+/=]{1,1368})$/.exec(req.headers.get("authorization") ?? "")?.[1] } as RelayTokenEnv, "RELAY_ASK_KEY");
+  if (!said || !(await same(said, key))) return no(401);
+  if (!(Number(req.headers.get("content-length")) <= 200)) return no(413);
+  let account: unknown;
+  try {
+    account = ((await req.json()) as { account?: unknown } | null)?.account;
+  } catch {}
+  if (typeof account !== "string" || !ACCOUNT.test(account)) return no(400);
+  const may = await mayUse(env, account, nowS);
+  return may === null ? no(503) : Response.json({ may }, { headers: { "cache-control": "no-store" } });
+}
+
+/** The site's own session, or null: signed out.  Throws when that can't be read now, which is no answer about anybody. */
+const readSession: SessionOf = async (req, env, ctx) => {
+  if (!env.SHARE_DB) throw new Error("no database");
+  const r = await (await import("../../share/server.ts")).sessionResult(req, env, ctx);
+  if (r.kind === "unavailable") throw new Error("sign-in can't be checked now");
+  return r.kind === "ok" ? { id: r.id, session: r.session } : null;
+};
+
+/** Production's /api/relay/token and /api/relay/may (above), or null for another path. */
 export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?: Ctx, deps: Deps = {}): Promise<Response | null> {
-  const url = new URL(req.url);
+  const url = new URL(req.url), nowS = () => deps.nowS?.() ?? Math.floor(Date.now() / 1000);
+  if (url.pathname === MAY) return relayAsks(req, env, nowS());
   if (url.pathname !== PATH) return null;
   const origin = req.headers.get("origin");
   const linux = !!env.LINUX_ORIGIN && origin === env.LINUX_ORIGIN;
@@ -189,20 +246,27 @@ export async function handleRelayAccounts(req: Request, env: RelayTokenEnv, ctx?
   if (!linux && origin !== url.origin && !(get && origin === null)) return no(403);
   const site = req.headers.get("sec-fetch-site");
   if (site !== null && site !== (linux ? "same-site" : "same-origin")) return no(403, cors);
-  const accounts = listed(env), key = relayKey(env), host = relayHost(env);
+  const key = relayKey(env), host = relayHost(env);
   // (off: nobody is listed, or a setting is missing or malformed.  No account and no session is looked at.  A malformed one
   //  says nothing of who may: for GET it's an error, and the page keeps the answer it had)
-  if (!accounts.size || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return get && set(env) ? no(503, cors) : say(get ? { may: false } : { relay: null });
+  if (!someone(env) || !key || !host || typeof env.RELAY_LIMIT?.limit !== "function") return get && set(env) ? no(503, cors) : say(get ? { may: false } : { relay: null });
   if (get && !(await passReady(env))) return no(503, cors);
-  const sessionOf = deps.sessionOf ?? ((await import("../../share/server.ts")).sessionOf as SessionOf);
-  const who = await sessionOf(req, env, ctx);
-  if (get) return say({ may: !!who && accounts.has(who.id) });
+  let who: Who;
+  try {
+    who = await (deps.sessionOf ?? readSession)(req, env, ctx);
+  } catch {
+    return no(503, cors);
+  }
+  const may = who ? await mayUse(env, who.id, nowS()) : false;
+  // (not to be read: no answer about the account, and no token)
+  if (may === null) return no(503, cors);
+  if (get) return say({ may });
   if (!who) return no(401, cors);
-  if (!accounts.has(who.id)) return no(403, cors);
+  if (!may) return no(403, cors);
   if (!(await env.RELAY_LIMIT.limit({ key: "relay:" + who.id })).success) return no(429, { ...cors, "retry-after": "60" });
   const passKey = linux ? await assetKey(env.LINUX_ASSET_HMAC) : null;
   if (linux && !passKey) return no(503, cors);
-  const { token, expires } = await mint(key, who.id, deps.nowS?.() ?? Math.floor(Date.now() / 1000), host);
+  const { token, expires } = await mint(key, who.id, nowS(), host);
   const pass = passKey ? await ticket(passKey, "linux-pass-v1", who.id, expires) : undefined;
   return say({ token, expires, relay: `wss://${host}/`, pass });
 }

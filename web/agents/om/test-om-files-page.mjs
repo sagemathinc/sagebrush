@@ -355,6 +355,8 @@ try {
       T.keys = (ref) => Object.keys(localStorage).filter((k) => k.includes(ref));
       // (what is asked for while this holds the workspace's lock waits for it, in order)
       T.hold = (f) => navigator.locks.request("sagebrush-workspace", f);
+      // (while f runs, this page's shared asks for that lock, a version kept outside a write's own hold, come 800 ms late)
+      T.late = async (f) => { const L = Object.getPrototypeOf(navigator.locks), was = L.request; L.request = function (name, o, ...a) { return name === "sagebrush-workspace" && o?.mode === "shared" ? new Promise((r) => setTimeout(r, 800)).then(() => was.call(this, name, o, ...a)) : was.call(this, name, o, ...a); }; try { return await f(); } finally { L.request = was; } };
       return true;
     })()`);
     const steps = (v) => v.map((x) => x[0] + ":" + x[1]).join(" ");
@@ -362,7 +364,7 @@ try {
     // (two pages at once over one revision: one is written, the other refused, and only the first one's versions kept)
     const race = await ev(`(async () => { const T = __t, out = [];
       for (let i = 0; i < 4; i++) { const p = "/race" + i + ".board.json"; await T.make(p, "A"); const sha = await T.sha(p);
-        const r = await Promise.all([T.write(T.one, p, T.board("B"), sha, "One"), T.write(T.two, p, T.board("C"), sha, "Two")]);
+        const r = await T.late(() => Promise.all([T.write(T.one, p, T.board("B"), sha, "One"), T.write(T.two, p, T.board("C"), sha, "Two")]));
         out.push({ r, text: (await T.doc(p)).nodes[0].text, kept: await T.kept(await T.ref(p)) }); }
       return out; })()`);
     ok("F-boardkeep-race", race.every((x) => { const won = x.r.indexOf("ok"), who = ["One", "Two"][won]; return won >= 0 && x.r[1 - won] === "conflict" && x.text === "BC"[won] && steps(x.kept) === `before:${who} after:${who}`; }), "two pages at once over one revision: one written, the refused one leaves no version", race);
@@ -370,28 +372,30 @@ try {
     // (one page's write, another's over it as soon as it is there: the history in the order they were made)
     const chain = await ev(`(async () => { const T = __t, out = [];
       for (let i = 0; i < 4; i++) { const p = "/chain" + i + ".board.json"; await T.make(p, "A"); const sha = await T.sha(p);
-        const first = T.write(T.one, p, T.board("B"), sha, "One");
-        while ((await T.doc(p)).nodes[0].text !== "B") await new Promise((r) => setTimeout(r, 1));
-        const second = await T.write(T.two, p, T.board("C"), await T.sha(p), "Two");
-        out.push({ r: [await first, second], text: (await T.doc(p)).nodes[0].text, kept: await T.kept(await T.ref(p)) }); }
+        const [first, second] = await T.late(async () => { const first = T.write(T.one, p, T.board("B"), sha, "One");
+          while ((await T.doc(p)).nodes[0].text !== "B") await new Promise((r) => setTimeout(r, 1));
+          const second = await T.write(T.two, p, T.board("C"), await T.sha(p), "Two"); return [await first, second]; });
+        out.push({ r: [first, second], text: (await T.doc(p)).nodes[0].text, kept: await T.kept(await T.ref(p)) }); }
       return out; })()`);
     ok("F-boardkeep-order", chain.every((x) => x.r.join() === "ok,ok" && x.text === "C" && steps(x.kept) === "before:One after:One after:Two" && /"C"/.test(x.kept[2][2])), "two pages one after the other: the newest version is the board as it is", chain);
 
     // (moved, or in Trash, once the write has asked but before its turn: refused, no version)
     const moved = await ev(`(async () => { const T = __t, out = [];
       for (const how of ["move", "trash"]) { const p = "/" + how + ".board.json"; await T.make(p, "A"); const sha = await T.sha(p), ref = await T.ref(p);
-        let w, m; await T.hold(async () => { w = T.write(T.one, p, T.board("B"), sha, "One"); await new Promise((r) => setTimeout(r, 300)); m = how === "move" ? T.two.move(p, "/elsewhere.board.json") : T.two.trash(p); await new Promise((r) => setTimeout(r, 300)); });
+        let w, m; await T.hold(async () => { w = T.write(T.one, p, T.board("B"), sha, "One"); await new Promise((r) => setTimeout(r, 300)); m = how === "move" ? T.two.rename(p, "/elsewhere.board.json") : T.two.trash(p); await new Promise((r) => setTimeout(r, 300)); });
         out.push({ how, r: await w, m: await m.then(() => "ok", (e) => String(e.message)), kept: await T.kept(ref) }); }
       return out; })()`);
     ok("F-boardkeep-moved", moved.every((x) => x.m === "ok" && (x.r === "ok" ? x.kept.length === 2 : x.kept.length === 0)), "moved or put in Trash while the write waits: written with both versions, or refused with none", moved);
 
-    // (sync's journal begun once the write has asked: refused under the lock too, nothing written)
+    // (sync's journal begun while the write opens the board's TimeTravel: refused under the lock too, nothing written)
     const journal = await ev(`(async () => { const T = __t, p = "/journal.board.json"; await T.make(p, "A"); const sha = await T.sha(p), ref = await T.ref(p);
-      const put = (v) => new Promise((ok, no) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => { const d = r.result, tx = d.transaction("meta", "readwrite"), st = tx.objectStore("meta"), g = st.get("journal"); g.onsuccess = () => { T.was ??= g.result; st.put(v ?? T.was, "journal"); }; tx.oncomplete = () => { d.close(); ok(); }; tx.onabort = () => no(tx.error); }; });
-      let w, j; await T.hold(async () => { w = T.write(T.one, p, T.board("B"), sha, "One"); await new Promise((r) => setTimeout(r, 300)); j = T.hold(async () => { await new Promise((r) => setTimeout(r, 1500)); await put({ v: 1, active: true }); }); });
-      const r = await w; await j; await put(null);
-      return { r, text: (await T.doc(p)).nodes[0].text, kept: await T.kept(ref) }; })()`);
-    ok("F-boardkeep-journal", /^invalid: .*sync's journal/.test(journal.r) && journal.text === "A" && journal.kept.length === 0, "sync's journal begun while the write waits: refused, the board and its history as they were", journal);
+      const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-workspace"); r.onsuccess = () => ok(r.result); }), P = IDBDatabase.prototype, was = P.transaction;
+      let begun = false, before;
+      const put = (v) => new Promise((ok, no) => { const tx = was.call(db, "meta", "readwrite"), st = tx.objectStore("meta"), g = st.get("journal"); g.onsuccess = () => { before ??= g.result; st.put(v ?? before, "journal"); }; tx.oncomplete = () => ok(); tx.onabort = () => no(tx.error); });
+      P.transaction = function (...a) { if (!begun && this.name === "sagebrush-board-history") { begun = true; put({ v: 1, active: true }); } return was.apply(this, a); };
+      let r; try { r = await T.write(T.one, p, T.board("B"), sha, "One"); } finally { P.transaction = was; await put(null); db.close(); }
+      return { r, begun, text: (await T.doc(p)).nodes[0].text, kept: await T.kept(ref) }; })()`);
+    ok("F-boardkeep-journal", /^invalid: .*sync's journal/.test(journal.r) && journal.begun && journal.text === "A" && journal.kept.length === 0, "sync's journal begun while the write waits: refused, the board and its history as they were", journal);
 
     // (the log's entry can't be written: neither is the board)
     const log = await ev(`(async () => { const T = __t, p = "/log.board.json"; await T.make(p, "A"); const sha = await T.sha(p), P = IDBObjectStore.prototype, was = [P.put, P.add];
@@ -408,25 +412,27 @@ try {
 
     // (Trash emptied as soon as the write is made: nothing of the board is left, its history's name neither)
     const gone = await ev(`(async () => { const T = __t, p = "/gone.board.json"; await T.make(p, "A"); const sha = await T.sha(p), ref = await T.ref(p);
-      const w = T.write(T.one, p, T.board("B"), sha, "One");
-      while ((await T.doc(p)).nodes[0].text !== "B") await new Promise((r) => setTimeout(r, 1));
-      const { path } = await T.two.trash(p); await T.two.unlink(path);
-      const r = await w; await new Promise((r) => setTimeout(r, 300));
+      const r = await T.late(async () => { const w = T.write(T.one, p, T.board("B"), sha, "One");
+        while ((await T.doc(p)).nodes[0].text !== "B") await new Promise((r) => setTimeout(r, 1));
+        const { path } = await T.two.trash(p); await T.two.unlink(path); return w; }); await new Promise((r) => setTimeout(r, 300));
       return { r, keys: T.keys(ref), kept: await T.kept(ref) }; })()`);
     ok("F-boardkeep-gone", gone.r === "ok" && gone.keys.length === 0 && gone.kept.length === 0, "Trash emptied right after the write: its history and its name in this browser are gone", gone);
 
     // (a picture carried in an open board's change: kept once, as the agent's)
     const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    // (the second tab closed: this one is in front again, and drawn)
+    await ev(`(globalThis.__second.close(), true)`); await send("Page.bringToFront");
     await ev(`__t.make("/pic.board.json", "plain").then(() => true)`);
-    await ev(`(() => { const f = document.createElement("iframe"); f.id = "picboard"; f.style.cssText = "position:fixed;left:-3000px;width:900px;height:600px"; return __t.ref("/pic.board.json").then((ref) => { f.src = "/board/?doc=local:" + ref; document.body.append(f); return true; }); })()`);
+    await ev(`(() => { const f = document.createElement("iframe"); f.id = "picboard"; f.style.cssText = "position:fixed;left:0;top:0;z-index:99999;width:900px;height:600px"; return __t.ref("/pic.board.json").then((ref) => { f.src = "/board/?doc=local:" + ref; document.body.append(f); return true; }); })()`);
     const pb = `document.getElementById("picboard").contentWindow`;
     await until(`!!${pb}?.sagebrush?.board?.snapshot().items.length`, 60000);
     const pic = await ev(`(async () => { const T = __t, p = "/pic.board.json"; const r = await T.write(T.one, p, T.board("B", { images: { pic: { w: 1, h: 1, src: ${JSON.stringify(png)} } }, nodes: [{ id: "n", text: "shown", image: "pic", x: 0, y: 0 }] }), await T.sha(p), "One");
       for (let i = 0; i < 200 && !/shown/.test(JSON.stringify(${pb}.sagebrush.board.snapshot().doc)); i++) await new Promise((r) => setTimeout(r, 50));
-      await new Promise((r) => setTimeout(r, 2500));
-      return { r, kept: await T.kept(await T.ref(p)), shown: !!${pb}.document.querySelector(".board-item img") }; })()`);
+      await ${pb}.sagebrush.board.versions(); await new Promise((r) => setTimeout(r, 2500));
+      ${pb}.sagebrush.board.focus(["n"]); let shown = false; for (let i = 0; i < 100 && !shown; i++) { await new Promise((r) => setTimeout(r, 50)); shown = !!${pb}.document.querySelector("img[src^='blob:']"); }
+      return { r, kept: await T.kept(await T.ref(p)), shown }; })()`);
     ok("F-boardkeep-picture", pic.r === "ok" && pic.shown && steps(pic.kept) === "before:One after:One" && !/data:image/.test(JSON.stringify(pic.kept)), "a picture in an open board's change: the board before and the result, once each", { ...pic, kept: pic.kept.map((x) => [x[0], x[1], x[2].slice(0, 200)]) });
-    await ev(`(document.getElementById("picboard").remove(), globalThis.__second.close(), true)`);
+    await ev(`(document.getElementById("picboard").remove(), true)`);
   }
 
   // ---- open answered after the person switched to another chat: the file goes to the chat whose agent asked (#21554 r1-25)
