@@ -113,6 +113,9 @@ export type HostAgents = {
   keptUnread(id: string): boolean;
   /** a chat the address named that no host has listed yet: shown once one has */
   awaited(id: string): boolean;
+  /** a chat there with nothing in it here, though it isn't known to be empty: what to say in its place. `soon`: it's being
+   *  read. null: it's empty, or its messages are here */
+  unread(id: string): { words: string; soon?: true } | null;
   /** a chat as this browser has it now (asks nothing of its host) */
   here(id: string): import("../../workspace/agent-chat/events").Thread | null;
   /** every chat on a host, the last changed first */
