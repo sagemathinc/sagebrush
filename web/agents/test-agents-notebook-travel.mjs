@@ -1,7 +1,8 @@
 // ci: web-artifacts-hosts.1 order=11 runner=bun chrome
 // Run all and Run stale belong to the live notebook, never to the past version being read in TimeTravel.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-notebook-travel.mjs
-import { CODE, ok, suite } from "./notebook-behind-rig.mjs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { CODE, file, ok, suite } from "./notebook-behind-rig.mjs";
 
 await suite(async ({ show, ev, until, press, cell, kernels, key }) => {
   await show();
@@ -60,4 +61,19 @@ await suite(async ({ show, ev, until, press, cell, kernels, key }) => {
   await press(q(past + ' [aria-label="Close TimeTravel"]'));
   const live = await shown();
   ok("NT-back", live.length === 1 && live[0] === "x = 2" && await ev(`!${run}.disabled`), "Close brings back the live cell and Run all");
+  // the language: of the version looked at, also while the notebook's own is changed elsewhere; closed, the notebook's
+  const lang = q(pane + ' [data-nb="mode"]') + ".value", langs = [await ev(lang)];
+  await ev(`(document.getElementById(${more}.getAttribute("aria-controls")).querySelector('[data-nb="timetravel"]').click(), true)`);
+  await until(`${older}?.disabled === false`);
+  await press(older);
+  await until(`${q(past + " .cell textarea")}?.value === ${JSON.stringify(CODE.first)}`);
+  const doc = JSON.parse(readFileSync(file, "utf8"));
+  doc.metadata.kernelspec = { name: "sagemath", display_name: "SageMath", language: "sage" };
+  doc.cells[0].source = "x = 3";
+  writeFileSync(file, JSON.stringify(doc));
+  await until(`[...document.querySelectorAll('${pane} .cell textarea')].some((t) => t.value === "x = 3")`);
+  langs.push(await ev(lang));
+  await press(q(past + ' [aria-label="Close TimeTravel"]'));
+  langs.push(await ev(lang));
+  ok("NT-language", langs.join() === "python,python,sage", "the menu says the older version's language while the file's is changed, and the notebook's once it's closed", langs);
 });

@@ -44,7 +44,7 @@ if (a[0] === "latex") {
 } else console.log(JSON.stringify({ mode: "sage", cells: [{ n: 1, status: "ok" }, ...(/bad/.test(text) ? [{ n: 2, status: "failed", error: "Traceback\\nZeroDivisionError: division by zero" }, { n: 3, status: "not run" }] : [])] }));
 if (child) setTimeout(() => process.exit(0), 50);
 `);
-const ran = () => (existsSync(RAN) ? readFileSync(RAN, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const ran = () => (existsSync(RAN) ? readFileSync(RAN, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const alive = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, "utf8")); } catch { return true; } };
 const file = (p, text) => { const f = p.startsWith("/") ? p : join(home, p); writeFileSync(f, text); return f; };
 const command = [process.execPath, join(home, "sb.mjs")];

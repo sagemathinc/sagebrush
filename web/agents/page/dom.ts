@@ -72,6 +72,7 @@ export { CLOSE_MENUS } from "./close-menus";
 export function hushToasts(ms: number) {
   hush = Date.now() + ms;
   for (const id of ["toast", "kept-said"]) { const t = document.getElementById(id); if (t) { t.hidden = true; t.replaceChildren(); } }
+  removeEventListener("beforeunload", askToCopy);
   if (Date.now() < sureTill) again();
 }
 let sureTill = 0, again = () => {};
@@ -84,10 +85,13 @@ export function toastSure(text: string, ms: number) {
 }
 
 let keptTimer = 0;
+function askToCopy(e: BeforeUnloadEvent) {
+  e.preventDefault(); e.returnValue = "";
+}
 /** Where a closed file's text is, said for eight seconds: a line each, so that of several closed at once none is lost to
  *  the next one's (or to another message); four seconds more for each. `open`: shows that copy (`label`: what it does, if
  *  something else). */
-export function toastKept(text: string, open?: () => unknown, label = "Open") {
+export function toastKept(text: string, open?: (() => unknown) | { copy: string }, label = "Open") {
   if (hushed()) return;
   let t = document.getElementById("kept-said");
   if (!t) {
@@ -95,7 +99,7 @@ export function toastKept(text: string, open?: () => unknown, label = "Open") {
     t.setAttribute("role", "status");
     $("#toast").before(t);
   }
-  const box = t, close = () => { box.hidden = true; };
+  const box = t, close = () => { box.hidden = true; removeEventListener("beforeunload", askToCopy); };
   if (box.hidden) {
     const x = Object.assign(document.createElement("button"), { type: "button", className: "toast-x", textContent: "✕", title: "Close", onclick: close });
     x.setAttribute("aria-label", "Close");
@@ -104,8 +108,28 @@ export function toastKept(text: string, open?: () => unknown, label = "Open") {
   }
   const line = Object.assign(document.createElement("div"), { className: "kept-line" });
   line.append(Object.assign(document.createElement("span"), { textContent: text }));
-  if (open) line.append(Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: label, onclick: () => { line.remove(); if (!box.querySelector(".kept-line")) close(); void open(); } }));
+  const update = () => {
+    clearTimeout(keptTimer);
+    if (box.hidden) return;
+    if (box.querySelector(".to-copy")) addEventListener("beforeunload", askToCopy);
+    else {
+      removeEventListener("beforeunload", askToCopy);
+      keptTimer = window.setTimeout(close, 4000 + 4000 * box.querySelectorAll(".kept-line").length);
+    }
+  };
+  const remove = () => { line.remove(); if (!box.querySelector(".kept-line")) close(); else update(); };
+  // The only copy may be here. Leave it until dismissed or copied, even when the clipboard is unavailable.
+  if (open && typeof open !== "function") line.classList.add("to-copy");
+  if (open) line.append(Object.assign(document.createElement("button"), { type: "button", className: "toast-act", textContent: label, onclick: async () => {
+    if (typeof open === "function") { remove(); void open(); return; }
+    try { await navigator.clipboard.writeText(open.copy); remove(); }
+    catch {
+      const field = Object.assign(document.createElement("textarea"), { readOnly: true, value: open.copy, ariaLabel: "What you typed" });
+      field.style.cssText = "display:block; width:min(460px, 70vw); font-size:16px";
+      line.replaceChildren("Couldn't copy. Select and copy the text here.", field);
+      field.select();
+    }
+  } }));
   box.append(line);
-  clearTimeout(keptTimer);
-  keptTimer = window.setTimeout(close, 4000 + 4000 * box.querySelectorAll(".kept-line").length);
+  update();
 }
