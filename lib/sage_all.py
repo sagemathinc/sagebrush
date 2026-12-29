@@ -1446,7 +1446,7 @@ class Rational(_Fraction):
         if a:
             for p in S:
                 # Only Sage integers are factors (plain ints in Sage mode).
-                if p is not None and type(p) is not (_Integer or int):
+                if p is not None and type(p) is not _Integer and (type(p) is not int or _ints_apart()):
                     name = type(p).__name__
                     if isinstance(p, Rational):
                         name = "sage.rings.rational.Rational"
