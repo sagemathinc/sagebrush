@@ -150,7 +150,7 @@ try {
   const opened = await ev(`({ writes: window.__testLoc.writes, text: window.__testLoc.text("/notes.ipynb") })`);
   ok("FV-nb-no-write", opened.writes === 0, "a notebook only looked at isn't written", opened);
   ok("FV-head", nbv.name === "notes.ipynb" && /Test machine · \//.test(nbv.at ?? "") && nbv.copy, "its head: its name, its place and folder, Copy address", nbv);
-  const head = await ev(`(() => { const h = document.querySelector('#artifacts .pane-head'); return { ids: [...h.querySelectorAll('button, a')].filter((b) => !b.closest('.tabs')).map((b) => b.id), text: [...h.querySelectorAll('button')].filter((b) => !b.closest('.tabs')).map((b) => b.textContent) }; })()`);
+  const head = await ev(`(() => { const h = document.querySelector('#artifacts .pane-head'); return { ids: [...h.querySelectorAll('button, a')].filter((b) => !b.closest('.tabs') && b.checkVisibility()).map((b) => b.id), text: [...h.querySelectorAll('button')].filter((b) => !b.closest('.tabs') && b.checkVisibility()).map((b) => b.textContent) }; })()`);
   ok("FV-pane-head", JSON.stringify(head.ids) === JSON.stringify(["mark-file", "full", "close"]) && JSON.stringify(head.text) === JSON.stringify(["", "⤢", "✕"]), "the pane head as the prototype's: the tab, then its bookmark, ⤢ and ✕ (no Open ↗, no ⧉)", head);
   let t = await tabs();
   ok("FV-preview", t.length === 1 && t[0].preview && t[0].on, "a single click in the tree: a preview tab (in italics)", t);
@@ -291,7 +291,7 @@ try {
   await until(`!!${row("Mine.ipynb", "browser")}`, 10000);
   await press(row("Mine.ipynb", "browser"));
   await until(`!!${shown}?.querySelector('[data-nb=runall]') && ${shown}?.querySelector('.nb-root .cell textarea')?.value === "z = 3" && !document.querySelector('.nb-opening')`, 20000);
-  const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].map((b) => b.textContent) }; })()`);
+  const mine = await ev(`(() => { const h = ${shown}; return { where: h.querySelector('.hnb-where')?.textContent, notice: !!h.querySelector('.nb-notice'), title: h.querySelector('.hnb-where')?.title, at: h.querySelector('.place-head .place-where')?.textContent, head: [...document.querySelectorAll('#artifacts .pane-head > button')].filter((b) => b.checkVisibility()).map((b) => b.textContent) }; })()`);
   ok("FV-browser-nb", /^Runs in this browser/.test(mine.where ?? "") && !mine.notice && /asks before it changes one/.test(mine.title ?? "") && /This browser/.test(mine.at ?? ""), "This browser's notebook beside a chat: the same toolbar and line (its notice in the line's words)", mine);
   ok("FV-browser-open", await until(`document.querySelector('#open-main:not([hidden])')?.getAttribute("href")?.startsWith("/?nb=")`, 3000).catch(() => false), "the local notebook has Open ↗ to the notebook page");
   ok("FV-browser-head", JSON.stringify(mine.head) === JSON.stringify(["", "⇱", "✕"]), "…its pane head: its bookmark, ⇱ (to Home) and ✕, as the prototype's for this browser's files", mine.head);
