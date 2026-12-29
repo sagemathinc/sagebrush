@@ -10,6 +10,8 @@ export class BoardToolError extends Error {}
 const no = (why: string): never => { throw new BoardToolError(why); };
 type Json = Record<string, any>;
 export type Args = Record<string, unknown>;
+/** The item or arrow whose text a call gave (agent-check.ts lookAtStep's `own`). */
+export const ownText = (a: Args, done: Done) => (done.id !== undefined && [a.text, a.title].some((x) => typeof x === "string") ? { page: done.page ?? 0, id: done.id } : undefined);
 export type Done = { said: string; wrote: Stamp[]; id?: string; page?: number; targetsArrow?: boolean };
 
 const TEXTS = ["title", "text", "code", "detail", "label"], PREFIX: Json = { note: "n", formula: "n", code: "c", frame: "g" };
@@ -458,15 +460,6 @@ export function runOf(d: Json, a: Args): { id: string; mode: BoardMode; cells: s
   if (i < 0) no(`[${f.id}] can't be run`);
   const cells = order.slice(0, i + 1).filter((c) => c.mode === order[i].mode);
   return { id: f.id, mode: order[i].mode, cells: cells.map((c) => c.code), keys: cells.map((c) => c.id), seed: doc.seed ?? "0".repeat(64) };
-}
-
-/** What is wrong with the math an agent wrote (`problems`: of a Markdown text), said as notebook_check says it of a
- *  notebook's; "" when nothing is. */
-export function mathSaid(d: Json, a: Args, done: Done, problems: (md: string) => string[]): string {
-  if (!done.id || typeof a.text !== "string" || !/[\\$]/.test(a.text)) return "";
-  const p = pagesOf(d)[done.page ?? 0], text = p && [...items(p, 0)].find((x) => x.n.id === done.id)?.n.text;
-  const bad = typeof text === "string" ? problems(text) : [];
-  return bad.length ? ` Its math has a problem, correct it with whiteboard_change: ${bad.slice(0, 3).join("; ")}.` : "";
 }
 
 /** What a person would miss of a board: each item including its parent, picture and preview, except for a move,

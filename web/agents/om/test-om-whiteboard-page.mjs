@@ -262,7 +262,7 @@ try {
   r = await work({ whiteboard_read: { path: "browser:/closed.board.json" } }, { whiteboard_change: { path: "browser:/closed.board.json", id: "d", text: "Changed while closed" } }, { whiteboard_add: { path: "browser:/closed.board.json", kind: "note", text: "Broken $\\frac{1$ math" } }, { whiteboard_change: { path: "browser:/closed.board.json", id: "@NEW@", text: "Whole $\\frac{1}{2}$ math" } });
   d = await file("/closed.board.json");
   ok("W-closed", node(d, "d").text === "Changed while closed" && node(d, "a").glow === "soft", "a whiteboard that isn't open is changed, and a field this doesn't know stays", { r, d });
-  ok("W-math", /Its math has a problem, correct it with whiteboard_change/.test(r[2]) && !/problem/.test(r[3]), "math that can't be typeset is said at once", r.slice(2));
+  ok("W-math", /Problems now, to put right:\n- \[n\w+\], text: math error/.test(r[2]) && !/right/.test(r[3]), "math that can't be typeset is said at once", r.slice(2));
   await show(await refOf("/closed.board.json"));
   const its = await bar();
   ok("W-closed-tt", its.some((x) => /before the change by “/.test(x)) && its.some((x) => /changed by “/.test(x)), "…and its TimeTravel has them, before and after, with the agent's name", its);
@@ -335,6 +335,32 @@ try {
       ok("W-refused", await ev("window.refusedBefore") && /TimeTravel.*nothing was written/i.test(answer) && await fileText(path) === before,
         "TimeTravel refused the version before deletion, so the file is unchanged", answer);
     } finally { await ev("restoreBoardPut(), true"); }
+  }
+
+  // ---- a picture carried in the board, the browser's picture store refusing every write (in the agent's page): what the
+  // agent takes away or changes can still be had again, picture and all
+  {
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const withPicture = { format: "sagebrush-board", version: 1, title: "Pictures", images: { p: { w: 100, h: 80, src: PNG } }, nodes: [{ id: "a", text: "Caption", image: "p", x: 0, y: 0 }, { id: "b", text: "Other", x: 300, y: 0 }] };
+    await ev(`(() => { const P = IDBObjectStore.prototype; window.picPut = P.put; window.picRefused = 0; P.put = function (v, ...a) { const r = window.picPut.call(this, v, ...a), t = this.transaction; if (t.db.name === "sagebrush-board-images") r.addEventListener("success", () => { window.picRefused++; t.abort(); }); return r; }; return true; })()`);
+    try {
+      for (const how of ["delete", "change"]) {
+        const p = `/pic-${how}.board.json`, path = "browser:" + p;
+        await make(p, withPicture);
+        const step = how === "delete" ? { whiteboard_delete: { path, ids: ["a"] } } : { whiteboard_change: { path, id: "a", text: "Other words" } };
+        const answers = await work({ whiteboard_read: { path } }, step);
+        const after = await file(p);
+        await show(await refOf(p), 1);
+        const v0 = await B.ev("window.sagebrush.board.version(0)");
+        await bar(); await goTo(0);
+        const seen = await B.until(`[...document.querySelectorAll("img")].some((i) => i.complete && i.naturalWidth === 1 && i.offsetWidth > 20)`, 4000);
+        await B.ev(`(document.querySelector('[data-sbb="ttrevert"]').click(), 1)`);
+        const back = await B.until(has("a", 'n.text === "Caption" && !!n.image'), 4000);
+        await saved();
+        const shown = await B.until(`[...document.querySelectorAll("img")].some((i) => i.complete && i.naturalWidth === 1 && i.offsetWidth > 20)`, 4000);
+        ok(`W-picture-${how}`, !/Nothing was/i.test(answers[1]) && v0?.images?.p?.src === PNG && seen && back && shown, `a picture in the board: the version before has its bytes, shows it and brings it back (${how})`, { answers, after, v0, seen, back, shown, refused: await ev("window.picRefused") });
+      }
+    } finally { await ev("(IDBObjectStore.prototype.put = window.picPut, true)"); }
   }
 
   // ---- the whiteboard beside the chat, as the agent opens it and goes on

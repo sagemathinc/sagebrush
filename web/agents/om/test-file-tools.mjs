@@ -79,7 +79,7 @@ ok(r.isError && /bare path/.test(r.text), "a bare path: refused, saying what to 
   const path = "browser:/fermat.board.json", text = () => L.now("/fermat.board.json");
   const use = (name, args = {}) => tools.call(name, { path, ...args }, new AbortController().signal);
   const bad = await use("write", { content: '{"nodes":[{"text":"$a \\equiv b$"}]}' });
-  ok(bad.isError && /JSON doesn't parse.*Nothing was written.*sagebrush-board/.test(bad.text) && text() === null, "a whiteboard with invalid JSON is refused with an example", bad.text);
+  ok(bad.isError && /not JSON.*line 1.*Nothing was written.*sagebrush-board/.test(bad.text) && text() === null, "a whiteboard with invalid JSON is refused with an example", bad.text);
   const made = await use("write", { content: BOARD_FORM });
   const rev = /revision (sha256:[0-9a-f]{16})/.exec(made.text)?.[1];
   ok(rev && text() === BOARD_FORM, "write makes a whiteboard", made.text);

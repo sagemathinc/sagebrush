@@ -59,6 +59,21 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
     "deleting only a labelled arrow keeps the original whiteboard in the Trash", [r.text, t]);
   noTrash();
 }
+// ================= the look at what was written: only what the step brought, by the item's id
+{
+  put({ ...PLAN, nodes: [...PLAN.nodes, { id: "old", text: "$x^{2", colour: "red" }] });
+  await wb("read", {}, "look");
+  let r = await wb("add", { kind: "note", text: "so $$\nabla f$$" }, "look");
+  const id = get().nodes.at(-1).id;
+  ok(!r.isError && r.text.includes(`\nProblems now, to put right:\n- [${id}], text: `) && /a lost \\n/.test(r.text) && !/\[old\]/.test(r.text), "a formula that lost its backslash is told, by the note's id; what was wrong before isn't", r.text);
+  r = await wb("change", { id, text: "so $$\\nabla f$$" }, "look");
+  ok(!r.isError && !/right/.test(r.text), "…and put right: nothing said", r.text);
+  const NEW = "lab:~/work/looked.board.json";
+  r = await T.call("look", "write", { path: NEW, content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", text: "one", colour: "red" }] }) });
+  ok(!r.isError && /to put right:\n- nodes\[0\].*\(item "a"\).*colour/.test(r.text), "a new whiteboard written as text: its unknown field is told", r.text);
+  rmSync(join(home, "work", "looked.board.json"), { force: true });
+  noTrash();
+}
 // ================= read, add, change, delete
 {
   put(PLAN);

@@ -1,0 +1,216 @@
+// ci: web-runner order=612 runner=bun
+// The look at a whiteboard an agent wrote (board/agent-check.ts), by write and edit and by the whiteboard tools: what the
+// page couldn't open is refused with why, nothing written; anything else wrong (an arrow to no item, an unknown field, a
+// formula whose backslash JSON took) is told in the answer, the write done; of a tool's step, only what the step brought,
+// by the item's id. And an edit takes a JSON file's text as read showed it, laid out, the file kept as compact as it was.
+//   bun web/agents/om/test-board-writes.mjs
+import katexLib from "katex";
+import { fileTools } from "./file-tools.ts";
+import { compact, laidOut, reindent } from "./read-format.ts";
+
+let fails = 0, checks = 0;
+const ok = (c, what, detail) => { checks++; if (!c) { fails++; console.log("FAIL " + what + (detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 900) : "")); } else console.log("ok   " + what); };
+const enc = new TextEncoder(), dec = new TextDecoder();
+const sha = async (b) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b)), (x) => x.toString(16).padStart(2, "0")).join("");
+/** A machine's place, its files kept as the bytes written (nothing there says what a board is). */
+function place(files) {
+  const f = new Map(Object.entries(files).map(([p, t]) => [p, { bytes: enc.encode(t), v: 1 }]));
+  return {
+    id: "lite", label: "lite", kind: "machine", caps: { history: true }, place: { name: "lite" }, writes: 0,
+    writable: () => true, status: () => "online", onChange: () => () => {},
+    async list() { return [...f].map(([path, x]) => ({ path, kind: "file", size: x.bytes.length, mtime_ms: 0, version: String(x.v) })); },
+    async read(p) { const x = f.get(p); return { bytes: x.bytes.slice(), version: String(x.v), sha256: await sha(x.bytes) }; },
+    async versions(ps) { return ps.map((p) => (f.has(p) ? { path: p, version: String(f.get(p).v) } : { path: p, missing: true })); },
+    async writeIfUnchanged(p, bytes, base) { const x = f.get(p), now = await sha(x.bytes); if (now !== base) return { conflict: true, current: { version: String(x.v), sha256: now } }; x.bytes = bytes.slice(); x.v++; this.writes++; return { ok: true, version: String(x.v), sha256: await sha(bytes) }; },
+    async create(p, bytes) { f.set(p, { bytes: bytes.slice(), v: 1 }); this.writes++; return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: "1" }; },
+    now: (p) => (f.has(p) ? dec.decode(f.get(p).bytes) : null), bytes: (p) => f.get(p).bytes,
+  };
+}
+const board = (nodes, more = {}) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "Sums", nodes, edges: [], ...more });
+const two = [{ id: "a", text: "Which primes are $a^2+b^2$?", x: 0, y: 0, w: 260 }, { id: "b", text: "Those that are 1 mod 4", x: 400, y: 0, w: 260 }];
+let loads = 0;
+const rig = (files, o = {}) => {
+  const L = place(files);
+  const T = fileTools({ locations: () => [L], may: () => "write", author: () => ({ kind: "agent", actor: "agent:test", label: "Test", place: "this browser", person: null }), katex: async () => katexLib, whiteboards: () => { loads++; return import("./whiteboard-tools.ts"); }, ...o });
+  const call = (n, a) => T.call(n, a, new AbortController().signal);
+  const edit = async (p, from, to, more = {}) => { const r = await call("read", { path: `lite:${p}` }); return call("edit", { path: `lite:${p}`, expected_revision: /revision (sha256:\w+)/.exec(r.text)[1], old_string: from, new_string: to, ...more }); };
+  return { L, call, edit };
+};
+
+const B = "lite:/s.board.json";
+// ---- a board with nothing wrong: nothing said
+{
+  const { L, call } = rig({ "/s.board.json": board(two) });
+  let r = await call("write", { path: "lite:/new.board.json", content: board(two) });
+  ok(!r.isError && /^Made .*\)\.$/.test(r.text), "a good new board: made, nothing more said", r.text);
+  r = await call("whiteboard_add", { path: B, kind: "arrow", from: "a", to: "b" });
+  ok(!r.isError && /^Added arrow \[a->b\]\.$/.test(r.text), "a good step: made, nothing more said", r.text);
+  const n = loads;
+  r = await call("write", { path: "lite:/x.json", content: "{not" });
+  ok(!r.isError && loads === n, "another JSON file isn't looked at, the check not fetched", r.text);
+  ok(L.now("/x.json") === "{not", "and is written as given");
+}
+// ---- what the page couldn't open: refused, nothing written
+{
+  const { L, call } = rig({}), was = board(two);
+  for (const [what, from, to, why] of [
+    ["broken JSON", `"nodes":[`, `"nodes":[,`, /not JSON.*line 1, column/],
+    ["two items of one id", `"id":"b"`, `"id":"a"`, /two items have the id "a"/],
+    ["no nodes", `"nodes"`, `"items"`, /needs nodes/],
+    ["a later version", `"version":1`, `"version":99`, /version 99/],
+    ["another format", `sagebrush-board`, `miro`, /its format is/],
+    ["a number JavaScript can't hold", `"x":400`, `"x":9007199254740993`, /can't be kept exactly/],
+  ]) {
+    const r = await call("write", { path: "lite:/new.board.json", content: was.replace(from, to) });
+    ok(r.isError && why.test(r.text) && /Nothing was written/.test(r.text) && L.now("/new.board.json") === null, `${what}: refused, not made`, r.text);
+  }
+  const r = await call("write", { path: "lite:/new.board.json", content: "# My board" });
+  ok(r.isError && L.now("/new.board.json") === null, "a new board that isn't one: not made", r.text);
+}
+// ---- one that didn't open, put right by an edit: what's still wrong is told
+{
+  const { L, edit } = rig({ "/s.board.json": board([two[0], { ...two[1], id: "a", colour: "red" }]) });
+  let r = await edit("/s.board.json", `"title":"Sums"`, `"title":"Sum"`);
+  ok(r.isError && /two items have the id "a"/.test(r.text) && L.writes === 0, "still two items of one id: refused", r.text);
+  r = await edit("/s.board.json", `{"id":"a","text":"Those`, `{"id":"b","text":"Those`);
+  ok(!r.isError && /nodes\[1\].*\(item "b"\).*colou?r/.test(r.text), "it opens now: written, its unknown field told", r.text);
+}
+// ---- anything else wrong: written, and told with the item's id
+{
+  const { L, call } = rig({});
+  const r = await call("write", { path: "lite:/n.board.json", content: board([two[0], { ...two[1], colour: "red" }], { edges: [{ from: "a", to: "answer" }] }) });
+  ok(!r.isError && /edges\[0\]\.to: .*no item .*"answer"/.test(r.text) && /nodes\[1\].*\(item "b"\).*colou?r/.test(r.text) && L.now("/n.board.json").includes("answer"), "an arrow to no item, an unknown field: written, and told", r.text);
+}
+// ---- a step of the whiteboard tools: what it brought is told, by the item's id; what was there isn't
+{
+  const was = [{ ...two[0], colour: "red" }, { ...two[1], text: "$\\frac{a}$" }], { L, call } = rig({ "/s.board.json": board(was, { edges: [{ from: "a", to: "gone" }] }) });
+  await call("whiteboard_read", { path: B });
+  let r = await call("whiteboard_add", { path: B, kind: "note", text: "A sum" });
+  ok(!r.isError && !/right/.test(r.text), "a note added to a board with three problems: none of them said", r.text);
+  r = await call("whiteboard_add", { path: B, kind: "note", text: "so $\\frac{b}$", title: "Half" });
+  const id = /\[(n\w+)\]/.exec(r.text)?.[1];
+  ok(!r.isError && new RegExp(`\nProblems now, to put right:\n- \\[${id}\\], text: math error`).test(r.text) && !/\[b\]/.test(r.text) && L.now("/s.board.json").includes("so $"), "a formula that can't be typeset, in a new note: written, and told by its id", r.text);
+  r = await call("whiteboard_change", { path: B, id, text: "so $\\frac{b}{2}$" });
+  ok(!r.isError && !/right/.test(r.text), "put right: nothing more said", r.text);
+  r = await call("whiteboard_change", { path: B, id: "b", text: "again $\\frac{a}$" });
+  ok(/- \[b\], text: math error/.test(r.text), "a new text with the fault the old one had: said, as it's the agent's own", r.text);
+  r = await call("whiteboard_change", { path: B, id: "b", x: 900 });
+  ok(!r.isError && !/right/.test(r.text), "that item moved: not said again", r.text);
+  r = await call("whiteboard_change", { path: B, id: "a", title: "$x^{2$" });
+  ok(/- \[a\], title: math error/.test(r.text) && !/colour/.test(r.text), "a title's formula too; the field unknown before isn't the step's", r.text);
+  r = await call("whiteboard_add", { path: B, kind: "arrow", from: "a", to: "b", text: "$\\sqrt{x$" });
+  ok(/- \[a->b\], label: math error/.test(r.text), "an arrow's label, by its ends", r.text);
+  r = await call("whiteboard_add", { path: B, kind: "code", text: "s = '$\\\\frac{a}$'" });
+  ok(!r.isError && !/right/.test(r.text), "code isn't read for formulas", r.text);
+}
+{
+  // (two pages with an item of one id: its page is said)
+  const pages = [{ id: "p", nodes: [{ id: "q", text: "one" }] }, { id: "r", nodes: [{ id: "q", text: "$\\frac{a}$" }] }];
+  const { call } = rig({ "/s.board.json": JSON.stringify({ format: "sagebrush-board", version: 1, pages }) });
+  await call("whiteboard_read", { path: B });
+  const r = await call("whiteboard_change", { path: B, id: "q", page: 1, text: "$\\frac{b}$" });
+  ok(/- \[q\] on page 1, text: math error/.test(r.text) && !/page 2, text/.test(r.text), "the same fault in an item of that id on another page: the step's own, with its page", r.text);
+}
+{
+  // (a byte that isn't UTF-8 would be written back as another)
+  const { L, call } = rig({ "/s.board.json": board(two) }), b = L.bytes("/s.board.json");
+  b[b.indexOf("W".charCodeAt(0))] = 0xff;
+  const r = await call("whiteboard_add", { path: B, kind: "note", text: "x" });
+  ok(r.isError && /isn't UTF-8/.test(r.text) && L.writes === 0, "a board with a byte that isn't UTF-8: not changed", r.text);
+}
+// ---- formulas whose backslash JSON took
+{
+  const { call } = rig({});
+  let r = await call("write", { path: "lite:/q.board.json", content: board(two).replace("Those that are 1 mod 4", String.raw`Then $\frac{p-1}{2}$ squares`) });
+  ok(!r.isError && /item "b".*form feed/.test(r.text) && /written twice/.test(r.text), String.raw`\frac with one backslash: told, and how it's written`, r.text);
+  r = await call("write", { path: "lite:/n.board.json", content: String.raw`{"format":"sagebrush-board","version":1,"nodes":[{"id":"n","text":"so $a \neq b$ and $\nu$"}]}` });
+  ok(!r.isError && /line break in a formula before "eq"/.test(r.text), String.raw`\neq with one backslash (a line break): told`, r.text);
+  r = await call("write", { path: "lite:/m.board.json", content: String.raw`{"format":"sagebrush-board","version":1,"nodes":[{"id":"n","text":"costs\nu and $x$\neq is a word"},{"id":"o","text":"$$\\nabla f$$\nexists"}]}` });
+  ok(!r.isError && !/to put right/.test(r.text), "line breaks outside formulas, and right ones: nothing said", r.text);
+  r = await call("write", { path: "lite:/k.board.json", content: board([{ id: "n", text: "$\\frac{a}$" }]) });
+  ok(!r.isError && /math error/.test(r.text), "math KaTeX can't typeset: told", r.text);
+}
+// ---- an edit of what read showed, laid out
+{
+  const nodes = Array.from({ length: 200 }, (_, i) => ({ id: "n" + i, text: `Note ${i}`, x: i * 300, y: 0 }));
+  const was = board(nodes, { seed: 0 }).replace(`"seed":0`, `"seed":9007199254740993`) + "\n", { L, call, edit } = rig({ "/m.json": was, "/two.json": `{ "a": 1, "b": "${"x".repeat(3000)}" }` });
+  const shown = (await call("read", { path: "lite:/m.json" })).text;
+  ok(/pretty-printed/.test(shown) && /\n\s+\d+\t\s+"text": "Note 0"/.test(shown), "read shows it laid out", shown.slice(0, 400));
+  let r = await edit("/m.json", `"id": "n7",\n   "text": "Note 7"`, `"id": "n7",\n   "text": "Note  seven, \\"7\\""`);
+  ok(!r.isError && L.now("/m.json") === was.replace(`"Note 7"`, `"Note  seven, \\"7\\""`), "an edit of the text as read showed it: made, every other character of the file as it was", r.text);
+  r = await edit("/m.json", `"y": 0`, `"y": 1`);
+  ok(r.isError && /200 times/.test(r.text), "not unique in the view: refused as ever", r.text);
+  r = await edit("/m.json", `"id": "n8",`, `"id": "n8"`);
+  ok(r.isError && /not JSON/.test(r.text) && /Nothing was written/.test(r.text), "an edit of the view that breaks the JSON: refused", r.text);
+  r = await edit("/two.json", `"a": 9`, `"a": 2`);
+  ok(r.isError && /isn't in/.test(r.text), "a file with spaces of its own: matched only as it is", r.text);
+  ok(laidOut("/two.json", L.now("/two.json")) === null && compact(reindent(`{"a":[1, 2,{}],"b c":"x \\" y"}`)) === `{"a":[1,2,{}],"b c":"x \\" y"}`, "compact is reindent's other way round, strings untouched");
+}
+// ---- a file with a byte order mark: read past it, as the page does
+{
+  const { L, edit } = rig({ "/s.board.json": "\ufeff" + board([two[0], { ...two[1], id: "a" }]) });
+  let r = await edit("/s.board.json", `"title":"Sums"`, `"title":"Sum"`);
+  ok(r.isError && /two items have the id "a"/.test(r.text) && L.writes === 0, "a board after a byte order mark, two items of one id: still refused", r.text);
+  r = await edit("/s.board.json", `{"id":"a","text":"Those`, `{"id":"b","text":"Those`);
+  ok(!r.isError && L.writes === 1, "…and put right: written", r.text);
+}
+// ---- a round item's text cut: said whatever formulas other items have
+{
+  const round = { id: "r", shape: "stadium", w: 220, h: 70, x: 0, y: 0, text: "word ".repeat(40) }, { lookAtBoard } = await import("../../board/agent-check.ts");
+  const told = (nodes, more) => lookAtBoard(board(nodes, more), katexLib).told;
+  ok([[[round]], [[round, { id: "m", text: "$x$", x: 400, y: 0 }]], [[round], { title: "Budget $10" }]].every((a) => /item "r".*lines are cut/.test(told(...a))), "a stadium's text cut: told, with a formula in another item or a price in the title too");
+  ok(/lines are cut/.test(told([{ ...round, text: "Pay $10 or $20 today: " + round.text }])), "two prices are no formula: told");
+  ok(!/lines are cut/.test(told([{ ...round, text: "$x$ " + round.text }])), "its own formula, whose size isn't known here: not said");
+}
+// ---- formulas: a lost \n at the start, a line break inside, a question's option and hint
+{
+  const { lookAtBoard } = await import("../../board/agent-check.ts");
+  const told = (n) => lookAtBoard(typeof n === "string" ? n : board([n]), katexLib).told, raw = (t) => `{"format":"sagebrush-board","version":1,"nodes":[{"id":"n","text":"${t}"}]}`;
+  ok(["u$", "abla f$", "eq 0$"].every((t) => /a lost \\n/.test(told(raw("so $\\n" + t)))), String.raw`$\nu$, $\nabla f$ with one backslash, first in the formula: told`, told(raw("$\\nu$")));
+  ok(["it costs 5$\\nu and 6$", "$x$\\nu and $y$", "$\\n$", "price: $5\\nup to $6"].every((t) => told(raw(t)) === ""), "prices and line breaks beside formulas: nothing said", ["it costs 5$\\nu and 6$", "$x$\\nu and $y$", "$\\n$", "price: $5\\nup to $6"].map((t) => told(raw(t))));
+  ok(/math error/.test(told(raw("$x+\\n\\\\frac{a}$"))) && told(raw("$x+\\n\\\\frac{a}{b}$")) === "" && told(raw("a $5\\n\\nthen $\\\\frac{a}$")).match(/math error/g)?.length === 1, "a formula over a line break is one formula; an empty line ends it", told(raw("$x+\\n\\\\frac{a}$")));
+  ok(/math error/.test(told(raw("- Cost: $10\\n- Tax ($\\\\frac{a}$)"))) && /math error/.test(told(raw("| a | b |\\n|---|---|\\n| $10 | x |\\n| y | ($\\\\frac{a}$) |"))), "a price in one item of a list or row of a table, a formula in the next: the formula is looked at", told(raw("- Cost: $10\\n- Tax ($\\\\frac{a}$)")));
+  ok(/a lost \\n/.test(told(raw("- Cost: $10\\n- Tax $\\nu$"))) && told(raw("$$\\nu = 1\\n$$")) === "" && told(raw("- a $10\\n\\nu is ($x$)")) === "", "a lost \\n after a price in another item: told; a u first on a displayed formula's own line: not", [told(raw("- Cost: $10\\n- Tax $\\nu$")), told(raw("$$\\nu = 1\\n$$"))]);
+  ok(["abla f", "eq 0"].every((t) => /a lost \\n/.test(told(raw(`$$\\n${t}\\n$$`)))), "a displayed formula on its own line that starts with what's left of \\nabla: told", told(raw("$$\\nabla f\\n$$")));
+  const ask = (more) => ({ id: "q", kind: "ask", input: "radio", text: "Which?", options: [{ value: "$\\frac{a}$" }, "B"], check: "answer == 'B'", ...more });
+  const both = told(ask({ hints: ["$\\frac{a}$"] }));
+  ok(/options\[0\]\.value.*math error/.test(both) && /hints\[0\].*math error/.test(both), "a question's option with no label, and its hint: their formulas are looked at", both);
+  ok(told(ask({ options: [{ value: "$\\frac{a}$", label: "half" }, "B"], hints: [{ code: "'$\\frac{a}$'" }] })) === "", "an option's value under a label, a hint's code: not shown as text, nothing said");
+}
+// ---- the tools not loaded: nothing is written unlooked at
+{
+  const { L, call } = rig({}, { whiteboards: () => Promise.reject(new Error("offline")) });
+  const r = await call("write", { path: "lite:/a.board.json", content: board(two) });
+  ok(r.isError && L.now("/a.board.json") === null, "the tools not loaded: not made, and said", r.text);
+}
+{
+  const { call } = rig({}, { katex: () => Promise.reject(new Error("offline")) });
+  const r = await call("write", { path: "lite:/f.board.json", content: board([{ id: "n", text: "$\\frac{a}$" }]) });
+  ok(!r.isError && /formulas weren't typeset/.test(r.text), "KaTeX not loaded: written, and said that the formulas weren't checked", r.text);
+}
+// ---- the laid-out view of a compact file that ends in CRLF; an edit of the view's spaces alone
+{
+  const was = board([{ id: "a", text: "A" }, { id: "b", text: "x".repeat(2500) }]) + "\r\n", { L, edit } = rig({ "/c.json": was });
+  let r = await edit("/c.json", `"text": "A"`, `"text": "Z"`);
+  ok(!r.isError && L.now("/c.json") === was.replace(`"A"`, `"Z"`), "a compact file with a CRLF at its end: edited as read showed it, its end kept", r.text);
+  r = await edit("/c.json", `"text": "Z"`, `"text":  "Z"`);
+  ok(r.isError && /nothing to change/.test(r.text), "spaces of the view alone: said that nothing changes", r.text);
+}
+{
+  const was = "\ufeff" + board([{ id: "a", text: "A" }, { id: "b", text: "x".repeat(2500) }]) + "\r\n", { L, edit } = rig({ "/bom.json": was });
+  const r = await edit("/bom.json", `"text": "A"`, `"text": "Z"`);
+  ok(!r.isError && new TextDecoder("utf-8", { ignoreBOM: true }).decode(L.bytes("/bom.json")) === was.replace(`"A"`, `"Z"`), "…with a byte order mark at its start: kept too", r.text);
+}
+// ---- quick on a large board
+{
+  const nodes = Array.from({ length: 5000 }, (_, i) => ({ id: "n" + i, text: `Note ${i}: $\\frac{${i}}{2}$`, x: i * 300, y: 0 }));
+  const { lookAtBoard, lookAtStep } = await import("../../board/agent-check.ts"), t = board(nodes);
+  let t0 = performance.now();
+  const l = lookAtBoard(t, katexLib), ms = performance.now() - t0;
+  t0 = performance.now();
+  const step = lookAtStep(t.replace("Note 7:", "Seven: $x^{2$"), t, katexLib, { page: 0, id: "n7" }), ms2 = performance.now() - t0;
+  console.log(`5,000 items with a formula each: whole ${Math.round(ms)} ms, a step ${Math.round(ms2)} ms`);
+  ok(!l.refused && l.told === "" && ms < 10000 && /^\nProblems now, to put right:\n- \[n7\], text: math error[^\n]*$/.test(step) && ms2 < 5000, "5,000 items looked at", { ...l, ms, step, ms2 });
+}
+console.log(`${checks - fails}/${checks} checks`);
+process.exit(fails ? 1 : 0);

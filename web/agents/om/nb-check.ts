@@ -5,9 +5,10 @@
 // math a command's name without its backslash (fracN_p, simC_E, logx, mathrmrank). One line a Markdown cell: ok, or
 // what was found.
 
+import { mathIn } from "../../markdown-scan";
+
 type Katex = { renderToString(tex: string, o: Record<string, unknown>): string };
 
-/** A Markdown text's math: $…$, $$…$$, \(…\) and \[…\], outside code (fenced blocks and inline code spans). */
 /** A Markdown text with its code (fenced blocks, inline spans) blanked out, its other characters where they were. */
 function withoutCode(md: string): string {
   // (a fence's block to its closing line, or to the end of the text where it isn't closed: (?![\s\S]), as "$" here is
@@ -16,17 +17,28 @@ function withoutCode(md: string): string {
   const t = md.replace(/^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?)??(?:\n {0,3}\1[`~]*[ \t]*(?=\n|(?![\s\S]))|(?![\s\S]))/gm, (m) => m.replace(/[^\n]/g, " "));
   return t.replace(/(`+)[^`\n][\s\S]*?\1/g, (m) => " ".repeat(m.length));
 }
-export function mathSpans(md: string): { tex: string; display: boolean }[] {
+/** A Markdown text's math as the page draws it (web/markdown-scan.ts): never code, and `$…$` within its block (a list's
+ *  item, a table's cell), so a price's "$" pairs with no formula's after it. \(…\) and \[…\] with one backslash too. */
+export const mathSpans = (md: string): { tex: string; display: boolean }[] => mathIn(md, { texParens: true }).math;
+/** The text with that math out of it, a mark in the place of each. */
+export function besideMath(md: string): string {
+  const { s, math } = mathIn(md, { texParens: true });
+  let out = "", from = 0;
+  for (const e of math) { out += s.slice(from, e.at) + "\ufffc"; from = e.end; }
+  return out + s.slice(from);
+}
+/** Formulas the page leaves as text because a brace isn't closed in them (`$\frac{1}{2$`, `$x^{2$`): with a command, or a
+ *  brace after ^ or _, between dollars on one line (in a table, in one cell), $$…$$, \(…\) or \[…\]. */
+function unclosed(md: string): { tex: string; display: boolean }[] {
+  const TEX = /\\[A-Za-z]|[_^]\s*\{/;
+  if (!TEX.test(md)) return [];
   const out: { tex: string; display: boolean }[] = [];
-  // (code out, so nothing in it is read as math)
-  const t = withoutCode(md);
-  const re = /\\\$|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)/g;
-  for (const m of t.matchAll(re)) {
-    if (m[0] === "\\$") continue;
-    if (m[1] !== undefined) out.push({ tex: m[1], display: true });
-    else if (m[2] !== undefined) out.push({ tex: m[2], display: true });
-    else if (m[3] !== undefined) out.push({ tex: m[3], display: false });
-    else if (m[4] !== undefined) out.push({ tex: m[4], display: false });
+  for (const m of withoutCode(besideMath(md)).replace(/^ {0,3}\|.*$/gm, (row) => row.replace(/(?<!\\)\|/g, "\n")).matchAll(/\\\$|\$\$([^$]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)((?:\\.|[^$\\\n])+?)(?<!\s)\$(?!\d)/g)) {
+    const tex = m[1] ?? m[2] ?? m[3] ?? m[4];
+    if (tex === undefined || !TEX.test(tex)) continue;
+    let open = 0;
+    for (const b of tex.matchAll(/\\[\s\S]|[{}]/g)) open += b[0] === "{" ? 1 : b[0] === "}" ? -1 : 0;
+    if (open) out.push({ tex, display: m[3] === undefined && m[4] === undefined });
   }
   return out;
 }
@@ -67,7 +79,7 @@ export function markdownProblems(md: string, katex: Katex | null): string[] {
   const prose = withoutCode(md);
   { const m = /\t(?=[A-Za-z])/.exec(prose); if (m) p.push(`a tab before a letter (a lost \\t: \\theta, \\text, \\times?) near ${near(md, m.index)}`); }
   for (const m of prose.matchAll(/\\n([A-Za-z]*)/g)) if (!N_MACROS.test("n" + m[1])) { p.push(`a literal "\\n" (a newline written as backslash-n?) near ${near(md, m.index!)}`); break; }
-  for (const s of mathSpans(md)) {
+  for (const s of [...mathSpans(md), ...unclosed(md)]) {
     if (katex) {
       try { katex.renderToString(s.tex, { displayMode: s.display, throwOnError: true, strict: "ignore" }); }
       catch (e) { p.push(`math error in ${JSON.stringify(s.tex.length > 60 ? s.tex.slice(0, 57) + "…" : s.tex)}: ${String((e as Error)?.message ?? e).replace(/^KaTeX parse error:\s*/, "").slice(0, 160)}`); }
