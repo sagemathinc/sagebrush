@@ -1,7 +1,7 @@
 {
   "sage_all": 72,
   "_sage_nt_more": 26,
-  "_sage_modular": 199,
+  "_sage_modular": 200,
   "_sage_dirichlet": 18,
   "_sage_modsym": 29,
   "_sage_hmf": 115,
@@ -85,7 +85,8 @@
   "sagebrush._engine": 1,
   "_sage_combinat": 13,
   "_sage_lazy": 2,
-  "_sage_ec_ff": 18,
+  "_sage_ec_ff": 21,
+  "_sage_ec_iso": 15,
   "_sage_ec_plot": 1,
   "_sage_ec_ring": 10,
   "_sage_ec_rr": 6,

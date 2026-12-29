@@ -18,6 +18,7 @@ field or Zmod(p), or a coefficient is an element of one.
 import math as _m
 import random as _random
 
+from _sage_ec_iso import FiniteCurveMethods
 from _sage_ecpoint import affine_point, points_over
 
 
@@ -723,6 +724,27 @@ class EllipticCurvePoint_finite_field:
     def __hash__(self):
         return hash(("ecpt", self._P))
 
+    def log(self, base):
+        """The x with x * base equal to this point, 0 <= x < base.order(), or ValueError.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(37), [-2, 1]); P = E(0, 1); (5*P).log(P), (0*P).log(P), P.log(5*P)
+            (5, 0, 13)
+            sage: P.log(E(0))
+            Traceback (most recent call last):
+            ...
+            ValueError: ECDLog problem has no solution (order does not divide order of base)
+        """
+        if not isinstance(base, EllipticCurvePoint_finite_field) or base._E != self._E:
+            raise ValueError("not a point on the same curve")
+        n = base.order()
+        if self * int(n):
+            raise ValueError("ECDLog problem has no solution (order does not divide order of base)")
+        if n == 1:
+            return _sa().Integer(0)
+        return _sa().discrete_log(self, base, n, operation="+")
+
     def order(self, algorithm=None):
         """The order of the point in the group of points.
 
@@ -1383,7 +1405,7 @@ class _VeluIsogeny:
         return self._degree
 
 
-class EllipticCurve_finite_field:
+class EllipticCurve_finite_field(FiniteCurveMethods):
     """An elliptic curve over a prime field GF(p) or Zmod(p).
 
     EXAMPLES::
@@ -2069,7 +2091,7 @@ class _ExtensionLaw:
                     yield x, (d.sqrt()-h)/2
 
 
-class _ExtensionCurve(_FieldCurve):
+class _ExtensionCurve(FiniteCurveMethods, _FieldCurve):
     """Count affine fibres over a small extension and add the origin."""
     def __init__(self, R, a):
         super().__init__(R, a)
@@ -2119,6 +2141,41 @@ class _ExtensionCurve(_FieldCurve):
 
     change_ring = base_extend = EllipticCurve_finite_field.change_ring
     count_points = EllipticCurve_finite_field.count_points
+    __iter__ = EllipticCurve_finite_field.__iter__
+
+    def points(self):
+        """All the points: the point at infinity, then by x and y, in the order of the field's elements.
+
+        EXAMPLES::
+
+            sage: K = GF(9, 'a'); a = K.gen(); EllipticCurve(K, [a, 1]).points()
+            [(0 : 1 : 0), (0 : 1 : 1), (0 : 2 : 1), (a : 0 : 1), (a + 1 : a : 1), (a + 1 : 2*a : 1), (a + 2 : a + 2 : 1), (a + 2 : 2*a + 1 : 1), (2*a : a + 1 : 1), (2*a : 2*a + 2 : 1)]
+        """
+        from _sage_ec_iso import _digits
+        out = [self.zero()]
+        for x in sorted(self._R, key=lambda c: _digits(self._R, c)):
+            out += [EllipticCurvePoint_finite_field(self, (x, y)) for y in self._C.ys(x)]
+        return Sequence_generic(out)
+
+    rational_points = points
+
+    def random_point(self):
+        """A random point, each with the same probability.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve(GF(5^8, 'a'), [1, 1]); E.random_point() in E
+            True
+        """
+        while True:
+            # (0 is the point at infinity, and x with its first or second y the others: one of 2 q + 1 cases for each)
+            if not _random.randrange(2 * self._p + 1):
+                return self.zero()
+            x, k = self._R.random_element(), _random.randrange(2)
+            ys = self._C.ys(x)
+            if k < len(ys):
+                return EllipticCurvePoint_finite_field(self, (x, ys[k]))
+
     gens = EllipticCurve_finite_field.gens
 
     def abelian_group(self):
