@@ -251,9 +251,11 @@ for await (const chunk of process.stdin) {
       // (what the host says after a message of what the agent runs as: it's no part of what the message asks of a stand-in)
       const whole = String(m.message?.content ?? ""), text = whole.replace(/\n\n---\n\[You (?:now )?run as [^\n]*\]$/, "");
       if (whole !== text && process.env.STUB_LOG) appendFileSync(process.env.STUB_LOG + ".runs", JSON.stringify({ runs: whole.slice(text.length).trim(), text }) + "\n");
-      queue.push(text); void pump();
+      // (as the real program does: what is there to read is read, and answered, before a request is made for this)
+      queue.push(text); setImmediate(() => void pump());
     }
   }
 }
+await sleep(0);
 while (busy) await sleep(20);
 if (transcript && existsSync(transcript)) appendFileSync(transcript, JSON.stringify({ totals }) + "\n");

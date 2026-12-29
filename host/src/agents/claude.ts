@@ -10,7 +10,7 @@
 // instructions) goes to Claude Code in files only this user can read (0600 in a 0700 folder), never in argv, which any
 // local user can see with ps.
 import { spawn, type Subprocess } from "bun";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { Asks, claudeApproval, claudeRules, type Approve } from "./approvals.ts";
@@ -27,6 +27,10 @@ import { ClaudeMeter, usageEvent } from "../../../web/workspace/agent-chat/meter
 /** how long the turn waits, after a result with lines still unanswered, for Claude Code to go on: not long when it has had
  *  them all (it answered them early); when it hasn't had one, for as long as a busy machine or service may take */
 const STEER_IDLE_MS = 15_000, STEER_UNREAD_MS = 10 * 60_000;
+/** …and how often its record is looked at meanwhile */
+const LOOK_MS = 1000;
+/** a transcript is read so much at a time */
+const PIECE = 8 << 20;
 // (the streamed text not yet sent goes out at most this often)
 const FLUSH_MS = 200;
 // (what a long turn used so far is logged this often, so a host killed outright loses no more than that of it)
@@ -67,6 +71,48 @@ export function findTranscript(session: string, configDir?: string, cwd?: string
 }
 /** Whether what a program's folder of transcripts holds can be told: not where there is none, or it can't be listed. */
 const canList = (configDir?: string) => { try { readdirSync(join(configBase(configDir), "projects")); return true; } catch { return false; } };
+/** What a transcript says from here on that Claude Code was given, each time it's asked (all of it so far), and whether it's
+ *  still to answer the last of that; null: that can't be told. A message put into a running turn is there once it went into a
+ *  request ("queued_command"); while it only waits for one, it's on a line of another kind ("queue-operation").
+ *  It's asked every second while a turn waits: the file that's known is looked at, not every folder it may be in. Only where
+ *  that has no answer and doesn't grow is it seen, ever more seldom, whether the session goes on in another: then it can't be told. */
+type Said = { all: readonly string[]; open: boolean };
+export function saidFrom(find: () => string | null, piece = PIECE): () => Said | null {
+  const text = (c: unknown): string => (typeof c === "string" ? c : Array.isArray(c) ? c.map((b: any) => (b?.type === "text" && typeof b.text === "string" ? b.text : "")).join("\n") : "");
+  const all: string[] = [];
+  let file = find(), at = 0, open = false, same = 0, other = false;
+  try { if (file) at = statSync(file).size; } catch {}
+  const line = (l: string) => {
+    let x: any; try { x = JSON.parse(l); } catch { return; }
+    if (x?.isSidechain === true) return;
+    if (x?.type === "assistant") { open = false; return; }
+    const said = x?.type === "attachment" && x.attachment?.type === "queued_command" ? text(x.attachment.prompt) : x?.type === "user" && x.isMeta !== true && x.isCompactSummary !== true ? text(x.message?.content) : "";
+    if (said.trim()) { all.push(said); open = true; }
+  };
+  return () => {
+    let fd: number | undefined;
+    try {
+      file ??= find();
+      if (!file || other) return null;
+      const size = statSync(file).size;
+      if (size < at) return null;
+      if (size === at) {
+        if (open && ((++same) & (same - 1)) === 0 && find() !== file) { other = true; return null; }
+        return { all, open };
+      }
+      same = 0;
+      fd = openSync(file, "r");
+      // (a piece at a time, however much came since; as far as whole lines go: the last may still be being written)
+      for (let most = piece; at < size;) {
+        const b = Buffer.alloc(Math.min(most, size - at)), got = b.subarray(0, readSync(fd, b, 0, b.length, at)), end = got.lastIndexOf(10) + 1;
+        if (!end) { if (got.length < b.length || at + got.length >= size) break; most *= 2; continue; }
+        at += end;
+        for (const l of got.subarray(0, end).toString("utf8").split("\n")) line(l);
+      }
+      return { all, open };
+    } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+  };
+}
 /** Whether a transcript has anything the person said (its first lines may be Claude Code's own). */
 function hasBegun(file: string | null): boolean {
   try { return !!file && /"type":\s*"user"/.test(readFileSync(file, "utf8")); } catch { return false; }
@@ -106,7 +152,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
+type TurnState = { emit: Emit; /** marks as read what its program's record says it has of what was put into it */ look: () => void; /** by that record it has such a message, and is still to answer it */ slow: boolean; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
@@ -118,7 +164,7 @@ type Proc = {
   asks: Asks;
   /** what it used (meters.mjs); the thinking level it says it runs at; how it's paid for, as far as it says; and what
    *  we asked it (a control request, by its id) */
-  meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, (r: any) => void>;
+  meter: ClaudeMeter; effort: string | null; paid: "plan" | "extra" | "key" | null; asked: Map<string, { then: (r: any) => void; always?: () => void }>;
   /** it has said anything yet but what we asked it of itself: before that, nothing of the turn has been done */
   said: boolean;
   /** what earlier turns left running, as this one began (null: not known) */
@@ -337,11 +383,15 @@ export class ClaudeDriver {
   }
 
   private queries = 0;
-  /** Ask Claude Code something of itself: no turn of its own, and nothing waits for it (one too old to know it says so). */
+  /** Ask Claude Code something of itself: no turn of its own, and nothing waits for it (one too old to know it says so).
+   *  `always`: whatever it answers. */
   private query(me: Proc, request: Record<string, unknown>, then: (r: any) => void) {
+    try { me.p.stdin.write(this.question(me, request, then)); me.p.stdin.flush(); } catch {}
+  }
+  private question(me: Proc, request: Record<string, unknown>, then: (r: any) => void, always?: () => void): string {
     const id = `host-${++this.queries}`;
-    me.asked.set(id, then);
-    try { me.p.stdin.write(JSON.stringify({ type: "control_request", request_id: id, request }) + "\n"); me.p.stdin.flush(); } catch {}
+    me.asked.set(id, { then, always });
+    return JSON.stringify({ type: "control_request", request_id: id, request }) + "\n";
   }
   /** What the turn runs on, said when it's known and when it changes. */
   private runsOn(me: Proc, t: TurnState | null) {
@@ -357,7 +407,7 @@ export class ClaudeDriver {
   }
 
   private line(chat: string, me: Proc, m: any) {
-    if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); me.asked.delete(id); if (f && m.response?.subtype === "success") f(m.response.response); return; }
+    if (m.type === "control_response") { const id = String(m.response?.request_id), f = me.asked.get(id); me.asked.delete(id); f?.always?.(); if (m.response?.subtype === "success") f?.then(m.response.response); return; }
     me.meter.note(m);
     if (m.type === "rate_limit_event") {
       me.paid = m.rate_limit_info?.isUsingOverage === true ? "extra" : "plan";
@@ -401,6 +451,8 @@ export class ClaudeDriver {
     if (m.type === "assistant" && Array.isArray(m.message?.content)) {
       t.out = false;
       t.reads.work();
+      // (it may be at work on one already, and its answer to what was asked after it still to come: its record says so)
+      t.look();
       this.flush(me);
       const L = me.live && me.live.id === String(m.message.id) ? me.live : null;
       for (const [k, c] of m.message.content.entries()) {
@@ -417,10 +469,12 @@ export class ClaudeDriver {
     } else if (m.type === "user" && Array.isArray(m.message?.content)) {
       for (const c of m.message.content) if (c.type === "tool_result") this.toolFinished(me, t, c.tool_use_id, !c.is_error, typeof c.content === "string" ? c.content : (c.content ?? []).map((x: any) => x?.text ?? "").join(""));
       if (!m.parent_tool_use_id) t.reads.step();
+      t.look();
       // (an interrupt it was sent by something else here (SIGINT): it says the person did it, gives its result and ends.
       //  The host's own way to stop it is to end it, so this is never the person's Stop)
       if (!m.parent_tool_use_id && m.message.content.some((c: any) => c.type === "text" && String(c.text).startsWith("[Request interrupted by user"))) t.cut = true;
     } else if (m.type === "result") {
+      t.look();
       t.reads.next();
       me.pending = Math.max(0, me.pending - 1);
       // (the session's transcript, kept by the host, before the turn ends: a failure to keep it is said, never a hang)
@@ -445,13 +499,18 @@ export class ClaudeDriver {
   }
 
   /** A result came with lines still unanswered: silent from now on, the turn ends; but never while Claude Code waits for
-   *  the person's answer, however long they take. */
-  private idleOut(chat: string, me: Proc, t: TurnState) {
-    const ms = t.reads.waits() ? this.o.steerUnreadMs ?? STEER_UNREAD_MS : this.o.steerIdleMs ?? STEER_IDLE_MS;
+   *  the person's answer, however long they take. It has long while it may still have to answer one: it isn't known to have it, or its
+   *  record says it has, and no answer. From then on (`long`, before) it has as long as after a reply. */
+  private idleOut(chat: string, me: Proc, t: TurnState, since = Date.now(), long = false) {
+    // (it may have had them all, in a request that was over before that was known: its record says so in a moment)
+    t.look();
+    const still = t.reads.waits() || t.slow, ms = still ? this.o.steerUnreadMs ?? STEER_UNREAD_MS : this.o.steerIdleMs ?? STEER_IDLE_MS;
+    if (long && !still) since = Date.now();
     me.idle = setTimeout(() => {
       if (me.owner !== t) return;
-      if (me.asks.waited(ms)) this.idleOut(chat, me, t); else this.release(chat, me, t, "completed");
-    }, ms);
+      if (Date.now() - since < ms) this.idleOut(chat, me, t, since, still);
+      else if (me.asks.waited(ms)) this.idleOut(chat, me, t); else this.release(chat, me, t, "completed");
+    }, Math.max(0, Math.min(since + ms - Date.now(), still ? LOOK_MS : ms)));
   }
 
   /** Claude Code asks before it uses a tool (a mode that asks): the person decides, and it waits. With no turn running
@@ -516,9 +575,10 @@ export class ClaudeDriver {
     if (ev) t.emit(ev as Parameters<typeof t.emit>[0]);
   }
 
-  private write(me: Proc, text: string) {
+  /** `more`: lines that go with it, in one write. */
+  private write(me: Proc, text: string, more = "") {
     if (/^\s*\/model(\s|$)/.test(text)) me.switched = true;
-    me.p.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: text } }) + "\n");
+    me.p.stdin.write(JSON.stringify({ type: "user", message: { role: "user", content: text } }) + "\n" + more);
     me.p.stdin.flush();
   }
 
@@ -534,9 +594,10 @@ export class ClaudeDriver {
     const slot = new Promise<void>((r) => (freeSlot = r));
     const before = this.last.get(chat);
     const t: TurnState = {
-      emit, cwd: this.o.cwd, reads: steerReads(), ended: false, limited: false, out: false, calls: new Map(), info: "", at: 0, usedAt: 0,
+      emit, slow: false, look: () => { if (!t.reads.waits() && !t.slow) return; const its = record?.(); if (its) t.reads.found(its.all, lines.slice(0, 1)); t.slow = !!its?.open && t.reads.unanswered(); }, cwd: this.o.cwd, reads: steerReads(), ended: false, limited: false, out: false, calls: new Map(), info: "", at: 0, usedAt: 0,
       end(outcome, message, ended) {
         if (t.ended) return;
+        t.look();
         // (its own process's, also one just ended for it: never what another turn's used)
         if (me && began) self.used(me, t, true);
         t.ended = true;
@@ -560,7 +621,9 @@ export class ClaudeDriver {
     // (a machine with no room for another process just now has some later: the turn starts late)
     let tries = 0, since = 0, handed = false;
     /** what was sent to it, till it says something: sent again to the next one if this one couldn't start */
-    let lines = [prompt];
+    let lines = [prompt], record: (() => Said | null) | null = null;
+    /** asked after what was put in: its answer says that it was taken in (it's of no use else) */
+    const askTaken = (p: Proc) => self.question(p, { subtype: "get_settings" }, () => {}, t.reads.asked());
     t.again = () => {
       if (t.ended || self.stopped || Date.now() - since > BUSY_FOR_MS) return false;
       me = null;
@@ -588,7 +651,8 @@ export class ClaudeDriver {
         self.runsOn(p, p.owner);
       });
       me.pending += lines.length;
-      try { if (!handed) { handed = true; lines[0] = handing?.(prompt) ?? prompt; } for (const l of lines) self.write(me, l); } catch (e: any) {
+      record = saidFrom(() => { try { return findTranscript(self.o.session(chat).id, account.configDir, p.cwd); } catch { return null; } });
+      try { if (!handed) { handed = true; lines[0] = handing?.(prompt) ?? prompt; } for (const [i, l] of lines.entries()) self.write(me, l, i && i === lines.length - 1 ? askTaken(p) : ""); } catch (e: any) {
         // (it's gone before it said anything: its end, read in a moment, says why, and whether it's to start again)
         const its = me;
         setTimeout(() => { if (me === its && its.owner === t) self.release(chat, its, t, "error", `Couldn't reach Claude Code: ${e?.message ?? e}`); }, its.said ? 0 : GONE_MS);
@@ -608,9 +672,9 @@ export class ClaudeDriver {
         if (!p || !canSteer()) return false;
         p.pending++;
         clearTimeout(p.idle);
-        try { self.write(p, text); } catch { p.pending--; return false; }
+        const not = t.reads.put(read, text);
+        try { self.write(p, text, askTaken(p)); } catch { p.pending--; not(); return false; }
         if (!p.said) lines.push(text);
-        t.reads.add(read);
         return true;
       },
       // (only this turn's own process, and only while this turn runs: a late interrupt never touches a later turn; the
