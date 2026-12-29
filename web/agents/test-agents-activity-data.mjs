@@ -10,7 +10,7 @@ import { folded, lineDiff } from "./activity/diff.ts";
 import { HIDDEN_SRC, written } from "./window/window.ts";
 import { INVISIBLE_SRC } from "../../host/src/checks/checks.ts";
 import { invisibleIn } from "../../host/src/sensors/sensors.ts";
-import { asleep, awaits, resting } from "./activity/data.ts";
+import { asleep, awaits, foldOf, resting, says } from "./activity/data.ts";
 
 let fails = 0, checks = 0;
 const ok = (cond, msg, detail) => { checks++; if (!cond) fails++; console.log(`${cond ? "ok  " : "FAIL"} ${msg}${!cond && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : ""}`); };
@@ -153,6 +153,14 @@ ok(written("// a\u2028b\u2029").filter((x) => x.hidden).length === 2 && written(
   ok(count(many) === "2500,2500,2500" && took < 5000, "every other line of a long one changed: the others stay", [count(many), took]);
   const long = Array.from({ length: 40 }, (_, i) => `l${i}`), f = folded(lineDiff(long.join("\n"), long.with(20, "new").join("\n")));
   ok(JSON.stringify(f.map((x) => x.same ?? x.op)) === JSON.stringify([17, " ", " ", " ", "-", "+", " ", " ", " ", 16]), "the lines that stay are counted, but for three around a change", f);
+}
+
+{ // what is behind "more"
+  const t = (key, on) => ({ key, on }), keys = (l) => foldOf(l).map((x) => x.key).join(), used = [t("a", false), t("b", true), t("c", false)];
+  const open = Array.from({ length: 7 }, (_, i) => t(`o${i}`)); ok(keys(open) === "o5,o6" && keys(open.slice(1)) === "" && keys([...open, ...used]) === "o5,o6", "only open: all but five, once there are more than six; never what runs, or has", keys(open));
+  const job = (title, command) => says({ title, command });
+  ok(job("dev server", "node serve.js") && !job("cd . && sleep 300", "cd . &&  sleep 300") && !job("make -j8 all the thi…", "make -j8 all the things\nmake check") && job("make", "echo make"), "a job's name says something if it isn't the start of its command");
+  ok(!job("echo '⚙  running'; sleep 30", "echo '⚙️ running'; sleep 30") && !job("echo '⚠  runni…", "echo '⚠️ running'; sleep 30") && job("⚙  server", "echo '⚙️ running'"), "…also where the command has characters that don't show, a space each in the name its computer gives it");
 }
 
 console.log(fails ? `${fails} of ${checks} FAILED` : `all ${checks} pass`);

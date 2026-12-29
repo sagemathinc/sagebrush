@@ -3,7 +3,7 @@
 // assembled hosts whose agents propose with their own tools: a proposal counted in the sidebar and said over its chat's
 // message box; read whole, its hidden characters written out, before it can be approved, by the person's own click only,
 // and only as it was read; declined; one line a chat in the overview, each thing in the chat's own list: run now, deleted
-// after it's asked; everything paused and resumed; the budget raised, set and put back; a running turn stopped; an agent's
+// after it's asked; everything paused and resumed; the budget raised, and its number changed in the computer's own window; a running turn stopped; an agent's
 // markup makes no element; a computer that stops is shown as it was, with nothing to press; one forgotten leaves nothing.
 // What it says is what the computer does: the budget with what was raised, the next runs, a paused version, a wake kept.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-activity.mjs
@@ -312,30 +312,20 @@ try {
   const was = (await verb(c1, "sensor.list")).budget.limit;
   await menu("Allow");
   ok("A-raise", await said(/1,000 more/) && (await verb(c1, "sensor.list")).budget.limit === was + 1000, "1,000 more for a day");
+  // (the number a day has one place, the computer's own window: page/host-wakes.ts, test-agents-host-wakes.mjs)
+  const HOST = `document.querySelector("dialog.host-page-dlg[open]")`, there = (what = "the") => seen(`!document.querySelector("dialog.win[open]") && ${HOST}?.querySelector("h3").textContent === "lab box" && ${HOST}.querySelector(".hp-details").open && document.activeElement?.getAttribute("aria-label")?.startsWith("Wakes a day on lab box${what === "the" ? "," : " for each chat"}")`);
+  const leave = () => ev(`(${HOST}?.close(), true)`);
+  ok("A-daily-one", !(await ev(`!!document.querySelector("dialog.win input[inputmode=numeric]")`)), "no second box for it here");
   await menu("Wakes");
-  ok("A-daily-box", await seen(`document.activeElement?.dataset.key === ${JSON.stringify(`daily ${ID}`)}`), "a number of the person's: the box has the caret");
-  await send("Input.insertText", { text: "7x" }); await press(`set ${ID}`);
-  ok("A-daily-bad", await said(/whole number/) && (await verb(c1, "sensor.list")).budget.daily === null, "what isn't a number is refused, and stays to be put right", await ev(`document.querySelector(${JSON.stringify(key("daily"))})?.value`));
-  await ev(`(() => { const e = document.querySelector(${JSON.stringify(key("daily"))}); e.focus(); e.select(); })()`); await send("Input.insertText", { text: "7" }); await press(`set ${ID}`);
-  ok("A-daily", await said(/At most 7 wakes a day on lab box, and 1,000 more you allowed for 24 hours: 1,007 for now/) && (await verb(c1, "sensor.list")).budget.limit === 1007, "set, and it says what more was allowed counts too", await text(D + ".win-said"));
-  const bad = [];
-  for (const t of ["100001", "9".repeat(310), "0"]) {
-    await menu("Wakes"); await seen(`document.activeElement?.dataset.key === ${JSON.stringify(`daily ${ID}`)}`);
-    await send("Input.insertText", { text: t }); await press(`set ${ID}`);
-    if (!(await said(/from 1 to 100,000/)) || (await verb(c1, "sensor.list")).budget.daily !== 7) bad.push(t.slice(0, 8));
-    await press(`unset ${ID}`);
-  }
-  ok("A-daily-range", !bad.length, "a number out of range, however long, is refused, and the one set stays", bad);
-  await menu("Set the number");
-  ok("A-formula", await said(/sets its number/) && (await verb(c1, "sensor.list")).budget.daily === null, "and given back");
-
-  const paid = await menu("Paid OpenRouter");
-  if (paid) {
-    await seen(`document.activeElement?.dataset.key === ${JSON.stringify(`daily ${ID}`)}`);
-    await send("Input.insertText", { text: "125" }); await press(`set ${ID}`);
-  } else await press(`menu ${ID}`);
-  ok("A-paid", paid && await said(/125 wakes.*paid OpenRouter chat/) && (await verb(c1, "sensor.list")).budget.paidDaily === 125 &&
-    (await verb(c1, "sensor.list")).budget.limit === was + 1000, "the person changes each paid chat's limit without changing the host's");
+  ok("A-daily", await there(), "Wakes a day…: the computer's own window, the caret in the number", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  await leave(); await mouse("#activity-btn"); await until(`!!document.querySelector(${JSON.stringify(key("wakes"))})`);
+  await press(`wakes ${ID}`);
+  ok("A-daily-value", await there(), "and the value itself, pressed, goes there too");
+  await leave(); await verb(c1, "sensor.budget", { paidDaily: 125 }); await mouse("#activity-btn"); await until(`!!document.querySelector(${JSON.stringify(key("wakes"))})`);
+  // (the line the computer's own notice of a paid chat's limit sends a person to)
+  await menu("Paid OpenRouter wakes per chat");
+  ok("A-daily-paid", await there("paid"), "Paid OpenRouter wakes per chat…: there too, the caret in the number for each of those chats", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  await leave(); await mouse("#activity-btn"); await until(`!!document.querySelector(${JSON.stringify(key("wakes"))})`);
 
 
   // ---- what a proposal says of its runs, and of the version it replaces
@@ -527,8 +517,14 @@ try {
   const spent = await note();
   ok("A-wakes-held", kept && look[3] && look[4] !== usual && spent?.words === "All 50 wake-ups for today on lab box are used. 2 new lines wait. Raise…" && spent.holds && !spent.plain, "the day's limit reached: another picture, and in the list what it is, with what to do about it", [look, spent]);
   await both("wakes-held"); await mouse("#wakes-list .wl-act");
-  ok("A-wakes-raise", await seen(`document.activeElement?.dataset.key === "daily ${ID}" && /All 50 wake-ups for today on lab box are used\\. 2 new lines wait\\./.test(document.querySelector("dialog.win .act-held.holds")?.textContent)`), "Raise…: Activity, with the number a day to change, and the same words", await text(D));
-  await shot("wakes-raise"); await wide(); await shut();
+  ok("A-wakes-raise", await there(), "Raise…: the computer's own window, with the number a day to change", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  await shot("wakes-raise"); await wide(); await leave();
+  // (a paid chat's own limit: the box for that one)
+  after["sensor.list"] = (a) => ({ ...a, result: { ...a.result, held: [{ conversation: idle.id, n: 2, lines: 2, oldest: 0, why: "", reason: "limit", limit: { of: "chat", used: 125, limit: 125 } }] } });
+  await verb(c1, "sensor.pause", { paused: true }); await verb(c1, "sensor.pause", { paused: false });
+  await seen(`/has used its 125 wake-ups/.test(document.querySelector("#chat-activity").title)`); await mouse("#chat-activity"); await seen(`!!document.querySelector("#wakes-list .wl-act")`); await mouse("#wakes-list .wl-act");
+  ok("A-wakes-raise-paid", await there("paid"), "for a chat on a paid model: the box for each of those", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  await leave();
   delete after["sensor.list"];
   for (const i of (await verb(c1, "sensor.list")).items.filter((i) => i.conversation === idle.id && !i.state.startsWith("ended"))) await verb(c1, "sensor.end", { id: i.id });
   ok("A-wakes-gone", await seen(`document.querySelector("#chat-activity").hidden && !document.querySelector("#wakes-list")`), "all of them deleted: the clock goes, and its list with it", await alarm());
@@ -569,6 +565,13 @@ try {
     t.textContent = "Long turns with kept notes, plain words and told limits on the test machine, the last round"; s.textContent = "of “another one of them” on the lab box, for 2 hours: load 43.95 29.27, exit 0, 374 of 374 passed there";
     const lines = document.createRange(); lines.selectNodeContents(b); return { grew: b.getBoundingClientRect().height - one, lines: lines.getClientRects().length, cut: [t, s].filter((x) => x.scrollWidth > x.clientWidth + 1).length, under: s.getBoundingClientRect().top >= t.getBoundingClientRect().bottom - 1 }; })()`);
   ok("A-jobs-long", longRow.grew < 1 && longRow.lines === 1 && !longRow.cut && longRow.under, "a long name and what it last said show whole, and End stays one word beside them", longRow);
+  // (two whose agent gave no name: one line, which opens; those with a name stay as they are)
+  const nameless = []; for (const c of ["cd . &&  sleep 301", "echo '⚙️ running'; sleep 302"]) nameless.push(/j[0-9a-f]{8}/.exec((await H.tools.call(idle.id, "job", { command: c })).text)[0]);
+  const rows = () => ev(`document.querySelectorAll("dialog.win [data-job]").length`);
+  ok("A-jobs-fold", await has(D, /2 more, without a name or quiet for hours/) && (await rows()) === 2, "those whose name says nothing are one line", await body());
+  await shot("jobs-fold"); await press("more jobs");
+  ok("A-jobs-unfold", await seen(`document.querySelectorAll("dialog.win [data-job]").length === 4`), "which shows them, each with its End", await body());
+  for (const id of nameless) await verb(c1, "job.end", { id });
   await shot("jobs-window"); await shut();
   await verb(c1, "chat.send", { conversation: idle.id, id: "stop-me", text: "slower work" }); await until(`!!document.querySelector("#stop") && document.querySelector("#stop").offsetParent !== null`);
   await mouse("#stop");

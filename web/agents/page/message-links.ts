@@ -17,6 +17,7 @@ import { $, toast } from "./dom";
 import { fileMode, stateOfNew } from "./home";
 import { hooks } from "./hooks";
 import { onOurs } from "./host-live";
+import { renderArtifacts, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { copyText, drawnThread, renderedNode, scrollToEnd } from "./render";
 import { revealEntry, showChatAt } from "./search-turns";
@@ -137,6 +138,8 @@ export async function goTo(address: string, back = false) {
   if (!has(drawnOf(id)) && !(await look(id, ref, my))) return;
   // (in the same chat, an entry of its own once it's found)
   if (!back && same) { if (spot) stay({ sbSpot: spot }); history.pushState({ ...(stateOfNew() ?? {}), sbTo: address }, "", location.href); }
+  // (a file over the chat, as on a phone: put away)
+  if (uncoverChat()) renderArtifacts();
   await land(ref, my);
 }
 /** What shows a host's chat at an entry; null: its host doesn't say where that is (it's older than this, say), and the

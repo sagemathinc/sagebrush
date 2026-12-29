@@ -5,6 +5,7 @@
 // browser. A computer says only that something changed (sensor.changed): its lists are then asked for again.
 import type { HostLink } from "../page/host-live";
 import { asker, type Computers, NO_METHOD } from "../window/computers";
+import { HIDDEN } from "../window/window";
 import type { Schedule } from "../../../host/src/sensors/schedule";
 import type { HeldWakes as Held } from "../../../host/src/watches/held";
 
@@ -130,6 +131,15 @@ export function wakeWords(i: Item, on: string): string {
   if (i.kind === "pr" || i.kind === "repo") return `When something happens on ${i.what}`;
   return cap(whatOf(i));
 }
+/** how many that are only open are shown of one kind */
+const FEW = 5;
+/** Which of one kind of open things are behind "more": of many that are only open, all but a few. */
+export function foldOf<T extends { on?: boolean }>(l: T[]): T[] { const open = l.filter((t) => t.on === undefined); return open.length > FEW + 1 ? open.slice(FEW) : []; }
+/** Whether a job's name says something to a person: one its agent gave it, not the start of its command (which is what a job
+ *  without a name is called by its computer). */
+export const says = (j: Job) => !bare(j.command).startsWith(bare(j.title.replace(/…$/, "")));
+// (its computer's name for it has a space for each character that doesn't show, as in ⚙️: compared without any of those)
+const bare = (s: string) => s.replace(HIDDEN, "").replace(/\s+/g, "");
 /** How long a job has run, and the last line it printed; that it's been quiet for hours, said. */
 export function jobWords(j: Job, now = Date.now()): string {
   const for_ = (ms: number) => { const m = Math.max(0, Math.round(ms / 60_000)); return m < 1 ? "less than a minute" : m < 120 ? `${m} min` : `${Math.round(m / 60)} hours`; };

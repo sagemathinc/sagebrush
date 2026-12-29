@@ -4,6 +4,7 @@
 // person's agents and browsers share (page/global.ts, agents/global/marks.ts); nobody signed in: no icon.
 //   - A turn has one icon, whatever it has of messages: what is kept is the message whose words are selected, else the
 //     turn's last, as that has its answer. (A turn is one thing to the person; taking the icon off takes off whichever it was.)
+import { PROJECT_TAG } from "../project-names";
 import type { Thread, Turn, UserEntry } from "../../workspace/agent-chat/events";
 import { isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { icon } from "../../workspace/icons";
@@ -91,10 +92,10 @@ export function marksChanged() {
 // ---- of a chat, and what's said in it
 const nowId = (id: string) => hostAgents?.nowId(id) ?? id;
 const entryId = (e: UserEntry | Turn) => (e.kind === "turn" ? e.turn_id : e.id);
-/** Where a chat is: its host, its title. */
-function about(chat: Thread): Pick<Thing, "where" | "host" | "title"> {
-  const id = nowId(chat.id), h = hostAgents?.about(id), a = hostAgents?.agentIn(id);
-  return { title: a?.title ?? chat.title, ...(a ? { where: a.host } : {}), ...(h ? { host: h.host } : {}) };
+/** Where a chat is: its host, its project, its title. */
+function about(chat: Thread): Pick<Thing, "where" | "project" | "host" | "title"> {
+  const id = nowId(chat.id), h = hostAgents?.about(id), a = hostAgents?.agentIn(id), project = a ? a.tags.find((t) => PROJECT_TAG.test(t)) : chat.project;
+  return { title: a?.title ?? chat.title, ...(a ? { where: a.host } : {}), ...(h ? { host: h.host } : {}), ...(project && PROJECT_TAG.test(project) ? { project } : {}) };
 }
 const agentOf = (chat: Thread, e?: Turn) => (e?.agent ?? hostAgents?.about(nowId(chat.id))?.agent ?? "Claude").replace(/ in browser$/, "");
 

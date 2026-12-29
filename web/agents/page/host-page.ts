@@ -22,15 +22,16 @@ import { watchWay, wayOf } from "./host-way";
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...kids: (Node | string)[]) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 export type HostView = "main" | "signins" | "updates";
 /** …or its main part, with Details open: at its start, or with the keyboard on one thing in it. */
-export type HostAt = HostView | "details" | "wakes" | "pause" | "agents" | "hold" | "hosts" | "browsers" | "forget";
+export type HostAt = HostView | "details" | "wakes" | "paid-wakes" | "pause" | "agents" | "hold" | "hosts" | "browsers" | "forget";
 type Host = { link: HostLink; chats: () => ChatSummary[]; /** "connected", "connecting…", … */ words: () => string; state: () => "on" | "wait" | "off"; create: () => void; terminal: () => void; forget: (d: HTMLDialogElement) => void };
 
 /** The keyboard on `to`, and `to` in sight, though the window's lines are still being filled: until the person does
- *  something there. One that can't be used yet, or not at all (its line says why): on its line meanwhile, never on another. */
-function aim(d: HTMLDialogElement, to: HTMLElement) {
-  const line = to.closest("dd") ?? to;
+ *  something there. One that can't be used yet, or not at all (its line says why): on its line meanwhile, never on another. `instead`: what stands
+ *  there where a computer has no such thing. */
+function aim(d: HTMLDialogElement, to: HTMLElement, instead?: HTMLElement) {
+  const its = to.closest("dd") ?? to, there = (e?: HTMLElement) => !!e?.getClientRects().length;
   const go = () => {
-    const on = to.matches(":disabled") ? line : to;
+    const line = there(instead) ? instead! : its, on = to.matches(":disabled") || !there(to) ? line : to;
     if (on === line) line.tabIndex = -1;
     if (document.activeElement !== on) { on.focus({ preventScroll: true }); if (on instanceof HTMLInputElement && on.type === "text") on.select(); }
     (on === to ? to.closest("label") ?? to : line).scrollIntoView({ block: "center" });
@@ -127,10 +128,10 @@ export function openHostPage(d: HTMLDialogElement, h: Host, first: HostAt = "mai
   }
   link.state.add(draw); link.notify.add(others.told); link.notify.add(wakes.told); link.tried.add(draw); facts.told.add(draw); panels.add(draw);
   d.addEventListener("close", () => { watch(false); link.state.delete(draw); link.notify.delete(others.told); link.notify.delete(wakes.told); link.tried.delete(draw); facts.told.delete(draw); panels.delete(draw); });
-  const PARTS: Partial<Record<HostAt, HTMLElement>> = { wakes: wakes.box, pause: wakes.pause, agents: may.reads, hold: may.holds, hosts: others.box, browsers: paired.el, forget }, part = PARTS[first];
+  const PARTS: Partial<Record<HostAt, HTMLElement>> = { wakes: wakes.box, "paid-wakes": wakes.paid, pause: wakes.pause, agents: may.reads, hold: may.holds, hosts: others.box, browsers: paired.el, forget }, part = PARTS[first];
   show(first in views ? first as HostView : "main"); draw();
   d.showModal();
-  if (part) { details.open = true; aim(d, part); }
+  if (part) { details.open = true; if (part === wakes.paid) wakes.askPaid(); aim(d, part, part === wakes.paid ? wakes.noPaid : undefined); }
   if (first === "details") { details.open = true; details.scrollIntoView({ block: "start" }); details.querySelector("summary")!.focus(); }
   if (link.client) void facts.afresh(); else { void openLink(r, link); draw(); }
 }

@@ -103,6 +103,12 @@ export const FILES_KEEP_KEY = "sb-files-v1", FILES_OPEN_KEY = "sb-files-open-v1"
 export const FILES_AT_KEY = "sb-files-at-v1";
 /** The Agents page as it was last shown, for its first paint (agents/first-paint.js, page/first-paint.ts): goes whole. */
 export const FIRST_PAINT_KEY = "sb-first-paint-v1";
+/** What the person's projects are called (agents/project-names.ts), as the page's copy of the global records last said:
+ *  goes at a sign-out, with that copy. */
+export const PROJECTS_KEY = "sb-projects-v1";
+/** The order the person gave the agents in each part of the chat list (agents/page/agent-order.ts): of projects and hosts as
+ *  that copy last said, which goes at a sign-out as it does; of this browser's own chats only here. */
+export const AGENT_ORDER_KEY = "sb-agent-order-v1";
 /** A new chat for a host, not made there yet: its id. */
 export const newHostChat = () => `host-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 export const isNewHostChat = (id: string) => id.startsWith("host-");
@@ -178,9 +184,12 @@ export function forgetKept(host?: string, tab = false, chat: (id: string) => boo
     return { ...v, tabs, ...(tabs.some((t: any) => t?.id === v.open) ? {} : { open: null }) };
   });
   forgetFiles(host, edit);
-  const section = (k: unknown) => typeof k === "string" && (host === undefined ? k.startsWith("host:") : k === `host:${host}`);
+  if (host === undefined && !tab) try { localStorage.removeItem(PROJECTS_KEY); } catch {}
+  const section = (k: unknown) => typeof k === "string" && (host === undefined ? /^(host|project):/.test(k) : k === `host:${host}`);
   edit(SIDE_ORDER_KEY, (v) => (Array.isArray(v) ? v.filter((k) => !section(k)) : v));
   edit(SIDE_FOLDED_KEY, (v) => without(v, section));
+  // ("was:<part>": the order a part had before)
+  edit(AGENT_ORDER_KEY, (v) => without(v, (k) => { const part = k.replace(/^was:/, ""); return host === undefined ? part !== "browser" : section(part); }));
   // (by the hosts' names there, not their ids: every place but this browser and Cloud is one)
   if (host === undefined) edit(FILES_RECENT_KEY, (v) => (Array.isArray(v) ? v.filter((x) => /^(browser|cloud):/.test(String(x))) : v));
   // (…but what's kept of such text for after its tab is closed goes with a host forgotten too)

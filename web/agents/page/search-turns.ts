@@ -8,7 +8,7 @@ import { $, toast } from "./dom";
 import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
-import { lastOpen, mayLeaveThread } from "./pane";
+import { lastOpen, mayLeaveThread, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
 import { current, save, state } from "./session";
@@ -40,6 +40,7 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
     // (the board gone from over it, once it's sure to be shown)
     leavePlaces(same);
     at?.show();
+    uncoverChat();
     renderAll();
   } else {
     if (!(await mayLeaveThread())) return false;
@@ -49,6 +50,7 @@ export async function showChatAt(chat: string, there: () => boolean | Promise<bo
     at?.show();
     state.current = chat;
     setOpenArtifact(lastOpen(current()));
+    uncoverChat();
     save();
     renderAll();
   }
