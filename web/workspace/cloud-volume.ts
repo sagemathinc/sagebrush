@@ -309,6 +309,8 @@ function withMarks(base: Base | null, marks: Iterable<Marked>, moves: Moves, her
 const size = (n: number) => (n >= 1e9 ? `${+(n / 1e9).toFixed(1)} GB` : `${Math.ceil(n / 1e6)} MB`);
 /** Why nothing more goes up, for the status line. */
 function fullWords({ what, max, again_ms }: Full, deletions: boolean): string {
+  // (none at all, whatever is there)
+  if (what === "stored" && max === 0) return `this account has no room in Cloud now: what is there stays, to open, download or delete, and what changes here stays here. Nothing was lost${deletions ? ". What you delete here isn't deleted in Cloud yet" : ""}`;
   if (what === "stored") return `the ${size(max)} this account has in Cloud are used up: what changes here stays here. Nothing was lost. ${deletions ? "What you delete here isn't deleted in Cloud either" : "What you delete is deleted in Cloud too, unless it may be a file you renamed, but that makes no room yet: Cloud keeps earlier versions"}`;
   const hours = Math.max(1, Math.ceil((again_ms ?? 0) / 3600_000));
   return `this account has sent as much to Cloud as it may in a day (${what === "day" ? size(max) : `${max.toLocaleString("en-US")} times`}): the rest goes up in ${hours === 1 ? "an hour at most" : `${hours} hours`}. Nothing was lost`;
@@ -1510,6 +1512,9 @@ export class VolumeSync {
     if (landed) {
       // (marks that aren't those the base follows say nothing sure of the volume: it is listed again)
       const were = await this.marks(), marked = withMarks(base, were, this.moves), files: Record<string, string> = marked.agree ? marked.files : Object.assign(Object.create(null), base?.files);
+      // (a file sent under a new name while its old one stays: its one entry says the new one, if the page was closed right
+      //  after that was written there. The volume has the old one still, and only the journal knows)
+      if (marked.agree) for (const [p, { was }] of this.moves) if (was !== null && files[p] === undefined && !Object.hasOwn(landed.sent.files, p)) files[p] = was;
       for (const [p, sha] of Object.entries(landed.sent.files)) {
         if (sha === null) delete files[p];
         else files[p] = isToken(sha) ? tokenOf({ at: p, v: landed.sent.snapshot }) : sha;
@@ -1634,6 +1639,8 @@ export class VolumeSync {
       if (t && t === was.at(-1)) { journal.settle(p, [t], []); continue; }
       const l = [...journal.identsAt(p), ...whoseIn(base, by, p)], q = l.map((id) => at.get(id)).find((x) => x !== undefined);
       if (q === p || (local.has(p) && !whose.has(p))) continue;
+      // (about to be taken off here, and in Trash: by that sync, or by the person. Not known, so if the volume has it, it is back)
+      if (q === undefined && was.at(-1) === null) continue;
       const sha = q !== undefined ? whose.get(q)![0] : l.length ? (await this.files.trashed?.(l, p))?.sha : null;
       if (sha && was.includes(sha)) journal.settle(p, [sha]);
     }
@@ -1677,6 +1684,8 @@ export class VolumeSync {
     for (const [p, sha] of local) if (!known(p).includes(sha)) ours.set(p, sha);
     // (a file missing here because something that isn't synced has its name wasn't deleted: it stays on the volume)
     const agreed: Record<string, string> = Object.assign(Object.create(null), baseFiles);
+    /** the names of the record whose files the volume has there no more: removed, or another version put there */
+    const offThere = new Set<string>();
     /** Whether the file `id`, at `p` here, is one the volume has under another name, moved here by the person (perhaps there and
      *  back, as this sync ran): no version of the volume's p, whatever is in it. Its removal there is sent, so it never gives
      *  way to that, nor goes with it: it may be the only one left. */
@@ -1686,9 +1695,10 @@ export class VolumeSync {
       if (this.files.which) { if (other(this.homes.get(id))) return true; }
       else for (const q of this.homes.get(id) ?? []) if (q !== p && (await this.files.sha(q)) !== id) return true;
       const at = [...((stood ??= standsAt(marks)).get(id) ?? []), ...((of && standsAt(of).get(id)) ?? [])];
-      // (by the record it is p's own by now. But where it is another's too, whose removal is sent, it was moved to and fro
-      //  while syncs ran: with the one name taken off here and the other there, it would be at neither)
-      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && ours.get(q) === null && q in baseFiles);
+      // (by the record it is p's own by now. But where it is another's too, which this sync removes, or puts another file at,
+      //  it was moved to and fro while syncs ran: with the one name taken off here and the other there, it would be at
+      //  neither. Not where the volume itself has it at the other name no more: what became of each was done there)
+      if (base?.idents?.[p]?.[1] === id && p in baseFiles) return at.some((q) => q !== p && ours.has(q) && q in baseFiles && !offThere.has(q));
       return other(at);
     };
     // (by the record, and by what each listed without its contents says: identity -> paths. Made once it is asked for)
@@ -1988,7 +1998,7 @@ export class VolumeSync {
     if (headSnap && (toList || whole || base?.snapshot !== head.snapshot || free.length > 0 || undone.length > 0 || redo.size > 0 || retry.length > 0 || early.length > 0)) {
       const baseSnap = base?.snapshot ? await repo.snapshot(base.snapshot, this.fetch) : null;
       let diff = base?.snapshot === head.snapshot ? [] : await repo.diff(baseSnap, headSnap, this.fetch);
-      const told = new Set(diff.map((d) => d.path));
+      const told = new Set(diff.map((d) => d.path)), changed = new Set(baseSnap ? told : []);
       const tell = (p: string, kind: "changed" | "removed") => { if (!told.has(p)) { told.add(p); diff.push({ path: p, kind }); } };
       // (a record that follows no snapshot (`forget`): what the volume has is all in the diff, so a file that isn't is gone)
       if (!base?.snapshot) for (const p of Object.keys(baseFiles)) tell(p, "removed");
@@ -2052,6 +2062,8 @@ export class VolumeSync {
         return false;
       });
       const gone = new Set(diff.filter((d) => d.kind === "removed").map((d) => d.path));
+      offThere.clear();
+      for (const { path: p } of diff) if (gone.has(p) || changed.has(p)) offThere.add(p);
       for (const d of diff) if (d.kind !== "removed") used.add(d.path);
       index();
       // (a file made here where the volume has a folder, or a folder where it has a file: beside it)
@@ -2998,8 +3010,8 @@ export class VolumeSync {
    *  which. Read anew when another tab wrote it. */
   private sought = new Map<string, Sought>();
   private soughtIs = "";
-  /** something was put in `VolumeOptions.past` */
-  private past = false;
+  /** something was put in `VolumeOptions.past`, or may have been by a page that was closed before it was looked after */
+  private past = true;
   private looks(): Map<string, Sought> {
     const text = this.record.text(":sought");
     if (text !== this.soughtIs) {

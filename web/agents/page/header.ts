@@ -2,6 +2,7 @@
 import { stopLabel, stopTitle } from "../../workspace/agent-chat/composer";
 import { ATTACH_COPY } from "../attach";
 import { linuxAsked } from "./linux-may";
+import { linuxInvitation, linuxWords } from "./by-invitation";
 import { connBar, goneHere, inert, otherTabLive } from "./connection";
 import { $, esc } from "./dom";
 import { firstPlaceholder, headerWaits } from "./first-paint";
@@ -11,7 +12,7 @@ import { chooseLinuxAgent } from "./linux";
 import { noAgent } from "./no-agent";
 import { sayPlace } from "./say";
 import { agentName, current, live } from "./session";
-import { LINUX_PROTO, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
+import { LINUX_PROTO, linuxMoves, hostAgents, linuxClaude, linuxFor, linuxOf, pageAgent, pairing, placeholderTo, workspace } from "./state";
 import { uiNext } from "./ui-flag";
 
 /** The header's agent line from text only (an agent's and a computer's names are text, never markup). `rest`: words still
@@ -92,7 +93,7 @@ export function renderHeader() {
   } else if (otherTabLive) {
     whoText(who, "", "Claude", "in another tab");
   } else if (goneHere(current())) {
-    whoText(who, linuxAsked() ? "wait" : "", goneHere(current())!, linuxAsked() ? "in your browser" : "can't be used here now");
+    whoText(who, linuxAsked() && !linuxMoves() ? "wait" : "", goneHere(current())!, linuxMoves() ? "in another tab" : linuxAsked() ? "in your browser" : "can't be used here now");
   } else if (noAgent(current())) {
     whoText(who, "", "Choose an agent", "");
   } else if (inert(current())) {
@@ -124,7 +125,7 @@ export function renderHeader() {
     : pairing && pairing.state === "paired"
     ? `${esc(agentName())} is waiting for you to allow it in the dialog. ${keptWhere()}`
     : goneHere(current())
-    ? `${esc(goneHere(current())!)} in your browser can't be used here now, so nothing is sent. ${keptWhere()}`
+    ? `${esc(goneHere(current())!)} in your browser ${linuxMoves() ? "runs in Linux, which is open in another tab of this browser" : "can't be used here now"}, so nothing is sent. ${keptWhere()}`
     : noAgent(current())
     ? `Nobody answers in this chat yet. ${keptWhere()}`
     : inert(current())
@@ -132,6 +133,8 @@ export function renderHeader() {
     : uiNext() && hostsOffered()
     ? `This chat is a <b>scripted</b> demo. ${hostAgents?.ours().length ? "Start a chat on your host to use your own Claude Code or Codex." : "Add a host to use your own Claude Code or Codex."} ${keptWhere()}`
     : `Preview: the chat is driven by a <b>scripted</b> stand-in for Claude until you connect your own ("Use your own Claude"). ${keptWhere()}`;
+  // (an empty chat has these words itself, page/no-agent.ts)
+  if (!waits && (goneHere(current()) || (noAgent(current()) && current().entries.length)) && linuxInvitation()) $("#who-info").append(linuxWords("p"));
   // (the next UI: the header's Connect, in the popover; the page's own Connect dialog, as the button opened it)
   //  (a way to a host, where the page offers one, is hosts.ts's, put first)
   if (uiNext() && !live()) {
