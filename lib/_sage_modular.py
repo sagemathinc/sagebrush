@@ -3964,6 +3964,22 @@ class EllipticCurve_rational_field:
         from _sage_ec_qq import _PeriodLattice
         return _PeriodLattice(self)
 
+    def elliptic_exponential(self, z, embedding=None):
+        """The point of the curve over RR that the real number z gives under
+        C/Lambda -> E(C): period_lattice().elliptic_exponential(z).
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve('37a1')
+            sage: P = E.elliptic_exponential(0.3); P
+            (11.1288314205419 : -37.4788700634901 : 1.00000000000000)
+            sage: P.curve() == E.base_extend(RR), E.elliptic_exponential(0)
+            (True, (0.000000000000000 : 1.00000000000000 : 0.000000000000000))
+        """
+        if embedding is not None:
+            raise NotImplementedError("elliptic_exponential: embedding is not available in Sagebrush yet")
+        return self.period_lattice().elliptic_exponential(z)
+
     def _ldata(self):
         if getattr(self, "_lseries_data", None) is None:
             import _sage_ec as _ec
@@ -4468,8 +4484,10 @@ class EllipticCurve_rational_field:
         import _sage_ec_local as _ec
         return [p for p, _ in _ec._factor_int(_ec._disc(self.minimal_model()._a))]
 
-    def height_pairing_matrix(self, points):
-        """The matrix of canonical height pairings of the points.
+    def height_pairing_matrix(self, points=None, precision=None):
+        """The matrix of canonical height pairings of the points, by default
+        of the generators gens(). (Where Sage's gens() are another basis,
+        its matrix is of that basis; the determinant is the same.)
 
         EXAMPLES::
 
@@ -4477,7 +4495,15 @@ class EllipticCurve_rational_field:
             sage: E.height_pairing_matrix([E(-1, 1), E(0, 0)])  # abs tol 1e-12
             [ 0.686667083305587 -0.268478098806726]
             [-0.268478098806726  0.327000773651605]
+            sage: EllipticCurve('37a1').height_pairing_matrix()  # abs tol 1e-12
+            [0.0511114082399688]
+            sage: EllipticCurve('11a1').height_pairing_matrix()
+            []
         """
+        if precision not in (None, 53):
+            raise NotImplementedError("height_pairing_matrix: only 53 bits of precision are available in Sagebrush yet")
+        if points is None:
+            points = self.gens()
         import _sage_ec as _ec
         from sage_all import matrix, RR
         m = self.minimal_model()
@@ -5855,6 +5881,8 @@ class _RealMatrix:
 
     def __repr__(self):
         from sage_all import RR
+        if not self._rows:
+            return "[]"
         cells = [[repr(RR(x)) for x in r] for r in self._rows]
         w = [max(len(cells[i][j]) for i in range(len(cells))) for j in range(len(cells[0]))] if cells else []
         return "\n".join("[" + " ".join(c.rjust(w[j]) for j, c in enumerate(r)) + "]" for r in cells)

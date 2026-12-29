@@ -265,6 +265,50 @@ def _in_ring(P, r):
     return r
 
 
+def _matrix_over(R, args, kwds):
+    """matrix(R, ...) for a ring R of polynomials in several variables, or its field of fractions: each entry is taken
+    into R, and the rest is matrix(...).
+
+    EXAMPLES::
+
+        sage: S.<u,v> = ZZ[]; M = matrix(S, [[0, v, u - v], [u, 2*v, 2*u - v], [v, u - v, -u + 3*v]])
+        sage: M.det(), M.charpoly('z')
+        (u^3 - u^2*v - 2*u*v^2 + v^3, z^3 + (u - 5*v)*z^2 + (-2*u^2 - u*v + 6*v^2)*z - u^3 + u^2*v + 2*u*v^2 - v^3)
+        sage: matrix(S, 2, [1, 2, 3, 4]).base_ring() is S, matrix(S, 2, 2, u)*v, matrix(S.fraction_field(), 1, [u/v, 1/2])
+        (
+              [u*v   0]
+        True, [  0 u*v], [u/v 1/2]
+        )
+    """
+    from _sage_matrix import _is_matrix_row, matrix
+
+    def taken(x):
+        return R(0) if x is None else _into(R, x)
+
+    def entries(e):
+        if isinstance(e, dict):
+            return {k: taken(x) for k, x in e.items()}
+        if isinstance(e, (str, int)) or getattr(e, "_sb_ring_element", False):
+            return taken(e)
+        if isinstance(e, Matrix) or getattr(e, "_is_ffmatrix", False):
+            return [[taken(x) for x in r] for r in e.rows()]
+        if any(c.__name__ == "GenericGraph" for c in type(e).__mro__):
+            return e
+        if callable(e) and not hasattr(e, "__iter__"):
+            return lambda i, j: taken(e(i, j))
+        if not hasattr(e, "__iter__") or hasattr(e, "parent") and not isinstance(e, Vector) and not _is_ffvector(e):
+            return taken(e)
+        e = _bounded_list(e)
+        return [[taken(x) for x in _bounded_list(r)] if _is_matrix_row(r) else taken(r) for r in e]
+    if args:
+        last = args[-1]
+        if len(args) == 1 and (isinstance(last, Matrix) or getattr(last, "_is_ffmatrix", False)) and not (last.nrows() and last.ncols()):
+            return _in_ring(R, matrix(last.nrows(), last.ncols(), []))
+        if len(args) == 3 or not isinstance(last, int):
+            args = (*args[:-1], entries(last))
+    return _in_ring(R, matrix(*args, **kwds))
+
+
 def _finite_scale(R, S):
     """The ring of a matrix over R, polynomials over QQ or QQ itself, times
     a scalar of S, a finite field or polynomials over one: Sage reads the

@@ -36,3 +36,16 @@
 | `S.change_weierstrass_model(1, 10^20, 0, 0)` | `ArithmeticError` | the curve | The new curve isn't singular; only the discriminant computed from its rounded coefficients is 0 |
 | `S.change_weierstrass_model(2, 2^53 + 1, 0, 0)`, its `discriminant()` and `j_invariant()` | `-5.92855496895059e79`, `-0.000000000000000` | `-0.121093750000000`, `222.967741935484` | $-496/2^{12}$ and $6912/31$ are the exact values. Where the discriminant computed from the rounded coefficients is 0, both are taken from the exact curve |
 | `S.change_weierstrass_model(1, r, 0, 0)` for `r` in another real field, in `CC`, `AA` or symbolic | a curve over the common ring | `TypeError` | Curves over those rings aren't available |
+
+# `elliptic_exponential` and `height_pairing_matrix()`
+
+`elliptic_exponential(z)` takes the number `z` as it is stored and rounds each coordinate once from a longer computation. `E` is $y^2 = x^3 - 13x + 37$, `H` is `11a`, `L` the period lattice of `E`.
+
+| Input | Sage | Sagebrush | Why |
+|---|---|---|---|
+| `E.elliptic_exponential(100.3)` | `(8.34115560070174 : 22.5588087031422 : 1.00000000000000)` | `(8.34115560070070 : 22.5588087031377 : 1.00000000000000)` | The value for the stored `z`; Sage gives the same digits at 500 bits. Its 53-bit computation loses digits as `z` grows, and now and then the last one for a small `z` |
+| `H.elliptic_exponential(1e20)` | the point at infinity | `(4.55714584225110 : 2.42435396681566 : 1.00000000000000)` | The same; $10^{20}$ is no lattice point |
+| `E.elliptic_exponential(1e-20)` | the point at infinity | `(1.00000000000000e40 : -1.00000000000000e60 : 1.00000000000000)` | The same. A nonzero lattice point up to its last bits, as `L.basis()[0]`, gives infinity in both |
+| `E.elliptic_exponential(z)` for `z` in `CC` or `RealField(100)` | a point over that field | `NotImplementedError` | Curves over those fields aren't available. `L.elliptic_exponential(z, to_curve=False)` gives the numbers. A `z` in `CC` with imaginary part 0 is taken as a real number |
+| `E.height_pairing_matrix()` | for the basis `(-4 : 5 : 1), (-3 : 7 : 1)` | for the basis `E.gens()` gives here | Another basis of the same group; the determinant is the same |
+| `E.height_pairing_matrix(precision=100)` | the matrix to 100 bits | `NotImplementedError` | Heights are computed to 53 bits |
