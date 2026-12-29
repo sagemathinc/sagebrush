@@ -2926,6 +2926,26 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     /** Its code's interpreters (codes.ts), and a Stop for what runs in them. */
     kernel: () => code?.kernel() ?? "",
     stop: () => code?.interrupt(),
+    /** An agent's run (web/agents/page/run-board.ts) of `ids` (null: all) and what depends on them, if the board's code is
+     * `want`: what ran, with its state and output, or why nothing was. `may`: why the agent may not, asked with all the
+     * rest once the board has nothing to run or to decide, and right before the code is given: nothing is awaited between. */
+    runFor: async (want: { id: string; mode: BoardMode; code: string }[], ids: string[] | null, may: () => string | null): Promise<{ why: string } | { ran: string[]; items: ReturnType<typeof outputs> }> => {
+      let decision = gating, given = false, why: string | null = null;
+      const key = (cs: { id: string; mode: BoardMode; code: string }[]) => JSON.stringify(cs.map((c) => [c.id, c.mode, c.code]));
+      const not = () => (destroyed || !doc ? "it was closed: its code wasn't run"
+        : viewing || !$("tt").hidden ? "the person is looking at its earlier versions (TimeTravel): its code wasn't run"
+        : editor.codeTyped ? "the person is writing code in it: its code wasn't run"
+        : paused ? "its code waits for the person's approval, and wasn't run: they give it with “Run this board's code”, in the board"
+        : decision !== gating || !code?.holds(want) || key(codeOrder(doc)) !== key(want) ? "the open board's code isn't what the file has (the person may be changing it): its code wasn't run. Read it again"
+        : may());
+      // (what runs first, and the gate's decision on the last change: done; or the agent stopped while they are waited for)
+      do { decision = gating; await decision; await code?.idle(); } while (decision !== gating && !destroyed);
+      if (!code) return { why: not() ?? "its code can't be run here" };
+      const ask = () => { why ??= not(); given ||= !why; return !why; };
+      const report = await (ids ? code.run(ids, ask) : code.runAll(ask));
+      // (nothing asked: a language refused, which its items say)
+      return given || !why ? { ran: Array.isArray(report?.ran) ? report.ran : [], items: outputs() } : { why };
+    },
     /** Whether a change made here hasn't been given to the host to save yet. */
     unkept: () => editor.unkept,
     /** Nothing written or changed by the person while the page makes where it goes (the correctness review's CORR-134-1). */

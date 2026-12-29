@@ -49,6 +49,12 @@ const SCRIPTS = {
   BOARDBAD: [{ write: { path: "browser:/bad.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "y = 5", x: 0, y: 0 }, { id: "b", code: "1 / 0", x: 0, y: 300 }] }) } }, { open: { path: "browser:/bad.board.json" } }, { whiteboard_run: { path: "browser:/bad.board.json", ids: ["b"] } }],
   BOARDNONE: [{ whiteboard_run: { path: "browser:/b.board.json", ids: ["n"] } }],
   BOARDLOOP: [{ write: { path: "browser:/loop.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "w", code: "while True: pass", x: 0, y: 0 }] }) } }, { open: { path: "browser:/loop.board.json" } }, { whiteboard_run: { path: "browser:/loop.board.json" } }],
+  RUNLOOP: [{ whiteboard_run: { path: "browser:/loop.board.json" } }],
+  BOARDDEP: [{ write: { path: "browser:/dep.board.json", content: JSON.stringify({ format: "sagebrush-board", version: 1, nodes: [{ id: "a", code: "x = 0", x: 0, y: 0 }, { id: "b", code: "1 / x", x: 0, y: 300 }] }) } }, { open: { path: "browser:/dep.board.json" } }, { whiteboard_run: { path: "browser:/dep.board.json", ids: ["a"] } }],
+  BOARDBEHIND: [{ open: { path: "browser:/notes.md" } }, { whiteboard_run: { path: "browser:/dep.board.json" } }],
+  BOARDPAUSED: [{ open: { path: "browser:/dep.board.json" } }, { whiteboard_run: { path: "browser:/dep.board.json" } }],
+  RUNV: [{ whiteboard_run: { path: "browser:/v.board.json" } }],
+  RUNTYPED: [{ whiteboard_run: { path: "browser:/v.board.json" } }],
   VBSTALE: [{ write: { path: "browser:/v.board.json", content: vBoard("stale"), expected_revision: "sha256:0000000000000000" } }],
   VBNOTT: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("lost"), expected_revision: "@REV@" } }],
   VBCLOSED: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("second"), expected_revision: "@REV@" } }],
@@ -294,6 +300,24 @@ try {
     await ev(`(document.querySelector('#stop').click(), true)`);
     const over = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false);
     ok("F-board-stop", before.kernel === "running" && before.turn && over, `Stop while its code runs: the turn ends and the board's code stops (${Date.now() - t0} ms)`, { before, over });
+    // (the person's own run of it goes on while the agent's waits: Stop ends the first, and the second never begins)
+    await ev(`(void [...document.querySelectorAll('iframe.board-frame')].at(-1).contentWindow.sagebrush.board.run(), true)`);
+    await until(`${frame}.kernel() === 'running'`, 30000);
+    await say("RUNLOOP", `!document.querySelector('#stop').hidden && [...document.querySelectorAll('#log .turn')].at(-1)?.innerText.includes('loop.board.json')`, 60000);
+    await sleep(1500);
+    await ev(`(document.querySelector('#stop').click(), true)`);
+    const quiet = await until(`document.querySelector('#stop').hidden && ${frame}.kernel() !== 'running'`, 30000).catch(() => false), again = [];
+    for (let i = 0; i < 30; i++) { again.push(await ev(`${frame}.kernel()`)); await sleep(100); }
+    ok("F-board-stop-waiting", quiet && !again.includes("running"), "Stop while the run waits for one the person began: that one stops, and the agent's isn't run after it", { quiet, again: again.join() });
+    await say("BOARDDEP", did("BOARDDEP", 3), 90000);
+    ok("F-board-dependents", /^Ran in the open board browser:\/dep\.board\.json:\n"a": ran, no text output\n"b": \w+\n[\s\S]*ZeroDivisionError/.test(results.at(-1) ?? ""), "one item run: what depends on it, with its error, too", results.at(-1));
+    await say("BOARDBEHIND", did("BOARDBEHIND", 2), 60000);
+    ok("F-board-behind", /isn't open beside this chat/.test(results.at(-1) ?? ""), "a board behind another tab: not run", results.at(-1));
+    // (a board whose code was stopped opens paused, until the person runs it)
+    await ev(`(() => { const f = [...document.querySelectorAll('iframe.board-frame')].find((f) => /dep\.board\.json/.test(f.title)); localStorage.setItem("sagebrush-board-stopped", JSON.stringify([new URL(f.src).searchParams.get("doc").slice(6)])); [...document.querySelectorAll('#artifacts [data-close]')].find((b) => /dep\\.board\\.json$/.test(b.dataset.close)).click(); return true; })()`);
+    await until(`![...document.querySelectorAll('iframe.board-frame')].some((f) => /dep\.board\.json/.test(f.title))`);
+    await say("BOARDPAUSED", did("BOARDPAUSED", 2), 90000);
+    ok("F-board-paused", /waits for the person's approval, and wasn't run/.test(results.at(-1) ?? ""), "code that waits for the person's Run: not run, and said", results.at(-1));
   }
 
   // ---- an agent changes a board: its TimeTravel keeps the board before and the result, each with who made it, whether
@@ -356,8 +380,24 @@ try {
     // (changed and run at once: the code just written, never the one before it)
     await say("WBRUN", did("WBRUN", 3), 90000);
     ok("F-board-edit-run", /^Ran in the open board browser:\/v\.board\.json:\n"c": ran\n48$/.test(results.at(-1) ?? ""), "an item's code changed, then run at once: the new code's output", results.at(-1));
+    await ev(`(${bb("timetravel")}.click(), true)`);
+    await until(`!${bb("tt")}.hidden && /^Version/.test(${bb("ttwhen")}.textContent)`);
+    await say("RUNV", did("RUNV", 1), 60000);
+    ok("F-board-run-tt", /looking at its earlier versions \(TimeTravel\): its code wasn't run/.test(results.at(-1) ?? ""), "TimeTravel open in it: not run", results.at(-1));
+    await ev(`(${bb("ttclose")}.click(), true)`);
+    // (the person in its code, a change of theirs not kept yet)
+    const spot = await ev(`(() => { const f = [...document.querySelectorAll('iframe.board-frame')].at(-1), r = f.getBoundingClientRect(), i = f.contentWindow.sagebrush.board.snapshot(), c = i.items.find((x) => x.id === "c"), cam = i.camera; return { x: r.left + (c.x + 40) * cam.z + cam.x, y: r.top + (c.y + 12) * cam.z + cam.y, cam, box: [c.x, c.y, c.w, c.h] }; })()`);
+    const el = await ev(`(() => { const f = [...document.querySelectorAll('iframe.board-frame')].at(-1), r = f.getBoundingClientRect(), e = [...${frame}.querySelectorAll('[data-id="c"], [data-item="c"]')][0]?.getBoundingClientRect(); return e ? { x: r.left + e.left + Math.min(40, e.width / 2), y: r.top + e.top + Math.min(14, e.height / 2) } : null; })()`), p = el ?? spot;
+    for (const [type, clickCount] of [["mousePressed", 1], ["mouseReleased", 1], ["mousePressed", 2], ["mouseReleased", 2]]) await send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", clickCount });
+    await until(`!!${frame}.querySelector('.board-editing .be-code')`, 8000);
+    await ev(`(() => { const t = ${frame}.querySelector('.board-editing .be-code'); t.value += "\\n# more"; t.dispatchEvent(new (${frame}.defaultView.Event)("input", { bubbles: true })); return true; })()`);
+    await say("RUNTYPED", did("RUNTYPED", 1), 60000);
+    ok("F-board-run-typed", /person is writing code in it: its code wasn't run/.test(results.at(-1) ?? "") && await ev(`/# more$/.test(${frame}.querySelector('.board-editing .be-code')?.value ?? '')`), "the person's change of its code not kept yet: not run, and still being written", results.at(-1));
+    await ev(`(() => { const t = ${frame}.querySelector('.board-editing .be-code'); t.value = t.value.replace(/\\n# more$/, ""); t.dispatchEvent(new (${frame}.defaultView.Event)("input", { bubbles: true })); return true; })()`);
+    await sleep(500);
+    const then = await fileText("/v.board.json"), versions = (await kept()).filter((v) => v.nb === one[0].nb).length;
     await say("WBBROKEN", did("WBBROKEN", 2));
-    ok("F-board-broken", JSON.parse(await fileText("/v.board.json")).nodes.length === now.nodes.length && !/^Wrote/.test(results.at(-1) ?? "") && (await kept()).filter((v) => v.nb === one[0].nb).length === 8, "two items of one id: refused, the board as it was, no version kept", results.at(-1));
+    ok("F-board-broken", (await fileText("/v.board.json")) === then && !/^Wrote/.test(results.at(-1) ?? "") && (await kept()).filter((v) => v.nb === one[0].nb).length === versions, "two items of one id: refused, the board as it was, no version kept", results.at(-1));
     await ev(`([...document.querySelectorAll('#artifacts [data-close]')].find((b) => /v\\.board\\.json$/.test(b.dataset.close)).click(), true)`);
   }
 
