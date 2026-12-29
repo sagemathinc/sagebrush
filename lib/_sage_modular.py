@@ -5238,6 +5238,24 @@ class EllipticCurve_rational_field:
                 a[m] = a[pk] * a[k]
         return a
 
+    def Np(self, p):
+        """The number of points of the reduction mod the prime p, the singular one of a bad reduction among them:
+        p + 1 - a_p.
+
+        EXAMPLES::
+
+            sage: E = EllipticCurve([-1, 1]); [E.Np(p) for p in [2, 23, 31, 10^9 + 7]]
+            [3, 23, 35, 1000009476]
+            sage: E.Np(4)
+            Traceback (most recent call last):
+            ...
+            ArithmeticError: p must be prime
+        """
+        from sage_all import Integer, is_prime
+        if not isinstance(p, int) or not is_prime(p):
+            raise ArithmeticError("p must be prime")
+        return Integer(p + 1 - int(self.ap(p)))
+
     def an(self, n):
         """The n-th coefficient of the L-series.
 
