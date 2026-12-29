@@ -71,7 +71,7 @@ const PLANTS = [
   ["one whose contents can't be read as the files are listed stops the sync", "bad.set(rel, x);", "throw x;", 1],
   ["…or the version two changes are put together from does", "await bothOf(p, now, bytes, sha).catch(its(p))", "await bothOf(p, now, bytes, sha)", 1],
   ["…or one that isn't here is asked about again", "if (leftOut.has(p) || local.has(p) ||", "if (local.has(p) ||", 1],
-  ["…or what is at the old name of one that is sent under a new one", "from !== void 0 && of === void 0 && leftOut.has(from)", "false", 1],
+  ["…or what is at the old name of one that is sent under a new one", "from !== undefined && of === undefined && leftOut.has(from)", "false", 1],
   ["…or one that made way for it is taken for deleted here", "...this.leftOut, ...Object.keys(base.unread ?? {}).filter((p) => isLater(base.unread[p]))", "...this.leftOut", 1],
   ["…or its mark isn't said any more", "this.unmarked.has(p)", "true", 1],
   ["an older version put back there is deleted for the newer one that was deleted here", "ours.get(p) === null && journal.brought(p, sha)", "false", 1],
@@ -130,7 +130,7 @@ const PLANTS = [
   ["one put back, its removal not found among the last commits, is taken off the list", "c.files[p] === null)", "false)", 1],
   ["files are let go of though the record couldn't be kept a moment ago", "this.rested = false;\n    this.from", "this.from", 1],
   ["a file moved to a name it had before is taken for an earlier version of the one there", "isToken(now) || await movedHere(p, now, true)", "isToken(now)", 1],
-  ["…or for just what the volume had there", "known(p).includes(now) && await movedHere(p, now)", "false", 1],
+  ["…or for just what the volume had there", "known(p).includes(now) && (await movedHere(p, now) || ", "known(p).includes(now) && (false || ", 1],
   // (for one the volume let go of, `wasMoved` is asked twice by now: `replaced`, as it is about to go, finds it too)
   ["…or for what makes way for a file with its folder's name", "&& !await wasMoved(q)", "", 1, /file d$/],
   ["…or isn't known by the record", "if (q in baseFiles)\n          add(", "if (false)\n          add(", 1],
