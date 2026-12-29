@@ -58,7 +58,7 @@ import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, rowOf, rows, runsOn } from "./runs-on";
-import { importAgent, mountAgentFiles } from "./host-agent-file";
+import { importAgent, mountAgentFiles } from "./agent-file-menu";
 import { type Cloner, cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";

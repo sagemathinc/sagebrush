@@ -118,7 +118,10 @@ try {
 
   // ---- Export…
   ok("AF-menu", (await menuOf(A)).includes("Export…") && !(await menuOf(O)).includes("Export…"), "a chat on a host has Export… in its menu, an open model's hasn't", [await menuOf(A), await menuOf(O)]);
-  await menuOf(A); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg}")`);
+  const loaded = () => ev(`performance.getEntriesByType("resource").some((x) => new URL(x.name).pathname.endsWith("/agent-file.js"))`);
+  const beforeOpen = await loaded();
+  await menuOf(A); await press("Export…", ".tmenu"); await until(`!!document.querySelector("${dlg} .clq-tick")`);
+  ok("AF-lazy", !beforeOpen && await loaded(), "the dialog script arrives only on opening Export");
   ok("AF-export-asks", JSON.stringify([await on("For me"), await on("For someone else"), await on("Also what the agent knows")]) === "[[true,false],[false,false],[false,true]]", "for oneself unless it's said otherwise", await ev(D));
   await shot("1-dialog");
   await press("Export"); await until(`/Downloaded /.test(${D})`);
@@ -178,6 +181,23 @@ try {
   ok("AF-mine", mm && mm.mode === undefined && mm.started && H.messages.handleOf(M.id) === "support-2" && await seen(`document.querySelector('#threads .thread.on')?.dataset.thread === "${M.id}" && !/Someone else/.test(${text("#log")})`), "the person's own: it goes on in what it knew, does what a new chat here does, and its messages are the person's", mm);
 
   // ---- the window is closed while the file is on its way
+  await hostPage();
+  let sent = 0;
+  at["agentfile.put"] = () => { sent++; };
+  await ev(`(() => {
+    const slice = File.prototype.slice;
+    File.prototype.slice = function (...args) {
+      delete File.prototype.slice;
+      const piece = slice.apply(this, args);
+      piece.arrayBuffer = () => new Promise((resolve) => {
+        window.finishReading = async () => resolve(await Blob.prototype.arrayBuffer.call(piece));
+      });
+      return piece;
+    };
+  })()`);
+  await give(file); await until("!!window.finishReading"); await press("Cancel");
+  await ev("window.finishReading()"); await sleep(300); delete at["agentfile.put"];
+  ok("AF-close-before-upload", sent === 0 && await nothingLeft(), "cancel while reading the first part sends nothing to the host", sent);
   let put = 0, letGo; at["agentfile.look"] = () => new Promise((r) => { put++; letGo = r; });
   await hostPage(); await give(file); for (let i = 0; i < 200 && !put; i++) await sleep(25);
   await press("Cancel"); delete at["agentfile.look"]; letGo(null);
