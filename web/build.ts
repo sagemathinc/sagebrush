@@ -1257,11 +1257,10 @@ const SITE_MOVED: Record<string, () => Uint8Array> = {
     if (html.split(was).length !== 2) throw new Error("web/build.ts: the whiteboard's page doesn't say which pages it fades to");
     return homeSite(html.replace(was, 'if (to !== "/notebook" && to !== "/board/")'));
   },
-  // (a file opened with the installed app is opened by the notebook page)
+  // (a file opened with the installed app is opened by / itself, page/launched.ts: the one page that is kept from the first visit)
   "manifest.webmanifest": () => {
     const m = JSON.parse(readFileSync(join(DIST, "manifest.webmanifest"), "utf8"));
-    if (!m.file_handlers?.length) throw new Error("web/build.ts: the manifest has no file_handlers");
-    return Buffer.from(JSON.stringify({ ...m, description: SITE_DESCRIPTION, file_handlers: m.file_handlers.map((h: object) => ({ ...h, action: "./notebook" })) }, null, 2) + "\n");
+    return Buffer.from(JSON.stringify({ ...m, description: SITE_DESCRIPTION }, null, 2) + "\n");
   },
 };
 const SITE_DESCRIPTION = /<meta name="description" content="([^"]+)">/.exec(readFileSync(join(here, "agents", "index.html"), "utf8"))![1];

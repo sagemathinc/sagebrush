@@ -5,7 +5,7 @@
 // and from a link in a chat, each as it was and read only; one never read here is said to open later. The host back, a
 // file changed there meanwhile: what it has now is shown, and can be written in; so too for a notebook, a picture
 // and a .tex changed while no page was open. Two tabs share what's kept. This browser removed at the host, as the page
-// is open or while none is: what's kept goes, of its chats too, but for the words typed and not sent; not when a relay doesn't admit it for now. The host forgotten, here or in the classic page: nothing of its files is left.
+// is open or while none is: what's kept goes, of its chats too, but for the words typed and not sent; not when a relay doesn't admit it for now. The host forgotten: nothing of its files is left.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-host-kept.mjs
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -295,14 +295,14 @@ try {
   };
   let left = await forgotten();
   ok("KF-forgotten", !left.includes(DB), "the host forgotten: its files kept here are gone", left);
-  // (…and in the classic page, which shows none of them)
+  // (…and with the page only just loaded, none of them shown yet)
   await pair();
   await readOther();
   const again = (await kept()).length;
-  await go(`${origin}/agents/?speed=20&ui=classic`);
+  await go(`${origin}/agents/?speed=20&chat`);
   await until(`!!document.getElementById("sb-hosts-btn")`, 10000);
   left = await forgotten();
-  ok("KF-forgotten-classic", again > 0 && !left.includes(DB), "forgotten in the classic page: gone too", { again, left });
+  ok("KF-forgotten-unshown", again > 0 && !left.includes(DB), "forgotten in a page that has shown none of them: gone too", { again, left });
   ok("KF-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

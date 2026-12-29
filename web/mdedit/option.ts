@@ -1,8 +1,6 @@
-// Whether Markdown is written in the new editor (web/mdedit): it is where the Agents page is the new one (asked of
-// workspace/ui-next-read.ts, whichever is the default), its boards and notebooks too, and elsewhere once turned on. ?editor=new turns it on,
-// ?editor=plain off, both kept for this browser. Read as the page loads, before a page changes its own address. A touch
+// Whether Markdown is written in the new editor (web/mdedit): it is, but where it was turned off. ?editor=plain turns it off,
+// ?editor=new on again, both kept for this browser. Read as the page loads, before a page changes its own address. A touch
 // screen keeps the plain editors.
-import { uiNextOn } from "../workspace/ui-next-read";
 
 const KEY = "sagebrush-md-editor", SOURCE = "sagebrush-md-source";
 try {
@@ -10,7 +8,7 @@ try {
   if (q === "new" || q === "plain") localStorage.setItem(KEY, q === "new" ? "1" : "0");
 } catch {}
 export function mdWanted(): boolean {
-  try { return (localStorage.getItem(KEY) ?? (uiNextOn() ? "1" : "0")) === "1" && !matchMedia("(pointer: coarse)").matches; } catch { return false; }
+  try { return (localStorage.getItem(KEY) ?? "1") === "1" && !matchMedia("(pointer: coarse)").matches; } catch { return false; }
 }
 const failed = new Map<string, number>();
 /** The editor's script. One that couldn't be fetched is asked for by another address the next time: some browsers

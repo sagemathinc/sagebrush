@@ -248,7 +248,7 @@ export interface Turn {
   v?: number;
   /** its place among the chat's entries, once two copies of the chat were merged (thread-merge.ts) */
   pos?: number;
-  /** the person tried this failed or interrupted turn again (the next UI's Retry): a new turn below answers the same
+  /** the person tried this failed or interrupted turn again (the page's Retry): a new turn below answers the same
    *  message */
   retried?: true;
   /** a new session's that one of its host's sensors started: the chat's agent knows nothing of it */
@@ -445,10 +445,10 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_login_expired: "Your Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.",
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
-/** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next` (the next UI), a key's
+/** A turn's error as the page says it: a sign-in reason in the page's words alone; a key's
  *  or its account's credit used up, or held by its other requests, or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
  *  what to do), and a reply cut off by its host's stop, as they are; any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string, next = false): string => own(SIGN_IN_WORDS, code) ?? (next && (code === "credit_limit" || code === "no_credits" || code === "credit" || code === "credit_busy" || code === "no_provider" || code === "host_stopped" || code === "connection") ? message : `Error: ${message}`);
+export const errorLine = (code: string, message: string): string => own(SIGN_IN_WORDS, code) ?? (["credit_limit", "no_credits", "credit", "credit_busy", "no_provider", "host_stopped", "connection"].includes(code) ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {
@@ -511,7 +511,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
     case "tool_call_started": {
       const input = toolInput(e.tool, e.name, e.input);
       put(turn.tools, e.call, { call: e.call, tool: e.tool, name: e.name, summary: webSummary(e.name, e.summary, e.tool), ...(input !== undefined ? { input } : {}), status: "running", output: "" });
-      // (a call started again under the same id (an agent's retry) is a part again, as always; the next UI draws its one
+      // (a call started again under the same id (an agent's retry) is a part again, as always; the page draws its one
       //  row, where it first came: view.ts)
       turn.parts.push({ kind: "tool", call: e.call });
       break;

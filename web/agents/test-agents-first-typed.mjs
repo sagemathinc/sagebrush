@@ -374,7 +374,7 @@ try {
 
   // ---- a start that breaks after the page was drawn
   {
-    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.pathname === "/agents/") { const q = Document.prototype.querySelector; Document.prototype.querySelector = function (s) { if (s === "#all-arts-chat" && !this.querySelectorAll("#first-box").length) throw new Error("broken on purpose"); return q.call(this, s); }; }` });
+    const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `if (location.pathname === "/agents/") { const q = Document.prototype.querySelector; Document.prototype.querySelector = function (s) { if (s === "#arts-top" && !this.querySelectorAll("#first-box").length) throw new Error("broken on purpose"); return q.call(this, s); }; }` });
     await reload({ path: URL_("alpha"), ready: `!document.querySelectorAll("#first-box").length`, wait: 0 });
     ok("FT-broken", await until(`(() => { const n = document.querySelectorAll("#first-note")[0]; return getComputedStyle(n).visibility === "visible" && /This page didn't load\\.\\s*Reload/.test(n.innerText); })()`, 8000), "a start that breaks once the chat is drawn: said, with Reload", await ev(`document.querySelectorAll("#first-note")[0].innerText`));
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });

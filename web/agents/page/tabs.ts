@@ -1,4 +1,4 @@
-// The next UI's tabs of a place (Home's, or a chat's pane), as VS Code has them (the Agents prototype's page.ts
+// The page's tabs of a place (Home's, or a chat's pane), as VS Code has them (the Agents prototype's page.ts
 // openAddress, dropPreview, pinTab and moveTab): a single click in the Files tree opens its file in the preview tab, its
 // title in italics, which the next single click replaces; a double click, an edit, a Run, or a double click on its tab
 // keeps it, a normal tab. Tabs are dragged into another order, kept with the place.
@@ -10,14 +10,13 @@ import { FILES, fileMode, goHome, paneOf, saveHome } from "./home";
 import { goesOn, hostKey, renderArtifacts } from "./pane";
 import { save, session } from "./session";
 import { delegateUi, hosts, openArtifact, setHeadKey, setOpenArtifact } from "./state";
-import { uiNext } from "./ui-flag";
 
 /** How a file is opened: a preview tab (the tree's single click), or kept (`pin`: a double click); `agent`: by the chat's
  *  agent, not the person. */
 export type TabHow = { preview?: boolean; pin?: boolean; agent?: boolean };
 /** Where a file the person opened goes: the chat (or Home's tabs) it was opened from. */
 export type OpenInto = Thread;
-const taskShown = () => uiNext() && !fileMode && delegateUi.showing() !== null;
+const taskShown = () => !fileMode && delegateUi.showing() !== null;
 /** The chat (or Home) shown now, for an open that answers later; Home while a task is shown (it has no pane of its own). */
 export const openInto = (): OpenInto => (taskShown() ? FILES : paneOf());
 /** Whether that chat is still there (not deleted meanwhile). */
@@ -47,7 +46,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   let a = thread.artifacts.find((x) => x.id === art.id) as TabArt | undefined;
   // (beside a chat, a tab closed keeps its artifact with the chat (#1792): its file opened again from Files is a tab as a
   //  new one is, a single click's the preview tab, never a kept tab with the next click's added beside it)
-  const back = !!a && uiNext() && (how.preview || how.pin) && Array.isArray(thread.closed) && thread.closed.includes(a.id);
+  const back = !!a && (how.preview || how.pin) && Array.isArray(thread.closed) && thread.closed.includes(a.id);
   const added = !a || !!back;
   if (!a || back) {
     const was = a;
@@ -65,7 +64,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
     // (one opened meanwhile, by another way: that one)
     if (now && now !== was) a = now;
     else {
-      if (how.preview && uiNext()) a.preview = true; else delete a.preview;
+      if (how.preview) a.preview = true; else delete a.preview;
       // (one closed: moved where a new one goes)
       if (now) { const j = thread.artifacts.indexOf(now); thread.artifacts.splice(j, 1); if (j < at) at--; }
       if (at > 0 && at <= thread.artifacts.length) thread.artifacts.splice(at, 0, a);
@@ -81,7 +80,7 @@ async function addTabNow(thread: Thread, art: Artifact, how: TabHow) {
   setOpenArtifact(a.id);
   setHeadKey("");
   renderArtifacts();
-  if (uiNext()) document.body.classList.remove("nav-open");
+  document.body.classList.remove("nav-open");
 }
 
 /** The preview tab, let go for the next one: its view saved and closed, the tab gone (an agent's artifact stays, as a

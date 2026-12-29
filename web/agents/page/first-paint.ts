@@ -1,4 +1,4 @@
-// The Agents page's first paint (the next UI), the page's side of first-paint.js, which has drawn the page from a small
+// The Agents page's first paint, the page's side of first-paint.js, which has drawn the page from a small
 // record before this bundle was there. Two parts:
 // - taking over: the chat list, the chat and the header drawn for real in one go in the first one's place, at the same
 //   scroll; the words typed meanwhile, their caret, and the last click handed on.
@@ -21,11 +21,10 @@ import { drawAbove, loadMath, mathNow, renderComposer, renderThread, renderedNod
 import { current, isRunning, live, state } from "./session";
 import { renderSidebar } from "./sidebar";
 import { delegateUi, draftOf, editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setOpenArtifact } from "./state";
-import { uiNext } from "./ui-flag";
 
 /** What first-paint.js leaves on the window. */
 type First = {
-  next: boolean; list: boolean; log: boolean; head: boolean; math?: Promise<unknown>; over: boolean; /** the page has started */ done?: boolean; composing?: boolean; box?: HTMLTextAreaElement; chat: string;
+  list: boolean; log: boolean; head: boolean; math?: Promise<unknown>; over: boolean; /** the page has started */ done?: boolean; composing?: boolean; box?: HTMLTextAreaElement; chat: string;
   /** the scroll it drew the chat's end at (none: it was read further up) */
   end?: number;
   /** the words typed, by chat ("": a new one's) */
@@ -51,7 +50,7 @@ export const blankRows = (n: number, shut: boolean) => F!.rows(n, shut);
 export const blankAsks = () => (F && is("hosts-ask") && !is("hosts-out") && F.hosts.length ? F.askRows(F.asks) : []);
 
 /** Board is in the side panel from the start, while a board isn't read yet (page/board.ts asks). */
-export const boardWaits = (unread: boolean) => !!F?.next && (unread || is("hosts-ask")) && !is("hosts-out");
+export const boardWaits = (unread: boolean) => !!F && (unread || is("hosts-ask")) && !is("hosts-out");
 
 let held = !!F?.log; // (the chat of the record is shown, till the page can draw it as it will be)
 /** Whether the chat stays as the first paint has it: its formulas' script is on its way (page/render.ts asks). */
@@ -187,7 +186,7 @@ const unanswered = () => !hostAgents?.remote(current()) && !live() && !pageAgent
 export function sendWaits(text: string) {
   // (sent now, or waiting anew: an earlier one that waits is this one)
   if (F?.send && state.current === F.send.chat) F.send = null;
-  if (!F || !asking || !uiNext() || !text.trim() || !unanswered()) return false;
+  if (!F || !asking || !text.trim() || !unanswered()) return false;
   F.send = { chat: state.current, text };
   void showWaits();
   return true;
@@ -215,17 +214,7 @@ const soLong = () => setTimeout(() => {
 let drew = false;
 /** The page's first drawing, before anything it waits for (its files, its agents): the chat list and the chat. */
 export function firstDraw() {
-  if (!F?.next || !uiNext()) {
-    // (the classic page after all: nothing of the first paint stays in it, its layout neither)
-    if (F) { F.over = true; held = false; F.box?.remove(); for (const n of document.querySelectorAll("#log > .first-was")) n.remove(); }
-    if (F?.next) {
-      document.body.classList.remove("file-main", "home-empty", "board-on", "has-artifact", "fullscreen", "first-chat");
-      for (const id of ["side-board", "side-memory"]) $(`#${id}`).hidden = true;
-    }
-    // (nor a record: where no choice of UI is kept, first-paint.js takes one for the next UI's)
-    if (!uiNext()) drop();
-    return;
-  }
+  if (!F) return;
   ids = state.threads.map((t) => t.id); // (those the record may name: one deleted from here on is at once in none)
   const q = new URLSearchParams(location.search);
   // (a chat to be made as the page starts: there's none to draw yet)
@@ -252,7 +241,7 @@ export const drawnAt = (): "end" | "kept" | null => { if (!drew) return null; co
 let settling = !!F;
 /** …and what's sent waits till the last agent has been tried to its end, which can take longer than the header waits. */
 let asking = !!F;
-export const headerWaits = (sure: boolean, restoring: boolean) => !!F && !sure && (settling || (uiNext() && restoring));
+export const headerWaits = (sure: boolean, restoring: boolean) => !!F && !sure && (settling || restoring);
 /** What the message box says until then: what it said last, or no name. */
 export const firstPlaceholder = () => F?.box?.placeholder || "Message…";
 /** The page has started. `offered`: what's asked of its agents (page/connection.ts agentKnown); `tried`: whether the last
@@ -261,11 +250,11 @@ export async function firstDone(offered: Promise<unknown> | null, settled: () =>
   if (held && !taking) takeChat();
   document.body.classList.remove("first-chat");
   $("#threads").removeAttribute("aria-busy");
-  if (F?.next && !F.over) takeBox();
+  if (F && !F.over) takeBox();
   if (F) F.over = F.done = true;
-  if (F?.next && uiNext() && !fresh) void takeNew(state.current);
+  if (F && !fresh) void takeNew(state.current);
   // (.first-head: the header keeps its layout too, till it's known what it says)
-  document.body.classList.toggle("first-head", !!F?.next && !!offered && uiNext());
+  document.body.classList.toggle("first-head", !!F && !!offered);
   document.body.classList.remove("first");
   void letPane();
   if (offered) await offered.catch(() => {});
@@ -298,14 +287,14 @@ async function letTop() {
 }
 /** The pane beside the chat, open as the page was left: it stays, empty, till what's kept of a host's chat (its files too)
  *  has been read, so the chat has its width from the first frame (page/pane.ts asks; `file`: it has one to show). */
-let paneWas = !!F?.next && !!F.chat && is("has-artifact");
+let paneWas = !!F && !!F.chat && is("has-artifact");
 export function paneHeld(file: boolean) {
   if (file || fileMode || state.current !== F?.chat) paneWas = false;
   return paneWas;
 }
 /** The header's "☰ Artifacts" stays as it was too, till a host's chat's files are known (page/home.ts asks; this browser's
  *  own chats are all here from the start). */
-export const artsHeld = (id: string) => !!F?.next && id === F.chat && isHostChat(id) && (paneWas || !F.done || !!hostAgents?.keptUnread(id));
+export const artsHeld = (id: string) => !!F && id === F.chat && isHostChat(id) && (paneWas || !F.done || !!hostAgents?.keptUnread(id));
 async function letPane() {
   for (const t0 = Date.now(); paneWas && Date.now() - t0 < 3000 && hostAgents?.keptUnread(state.current); ) await new Promise((r) => setTimeout(r, 30));
   if (!paneWas) return;
@@ -418,7 +407,7 @@ let ready = false, stopped = false, /** in the browser's back/forward cache, or 
 const drop = () => { ids = []; try { localStorage.removeItem(FIRST_PAINT_KEY); } catch {} };
 function write() {
   clearTimeout(timer); timer = 0;
-  if (!ready || stopped || !uiNext()) return;
+  if (!ready || stopped) return;
   wrote = Date.now();
   try {
     // (the chat list isn't shown as it will be: it stays as the record has it, and the chat is kept as it's read now)
@@ -453,7 +442,7 @@ function soon() {
   if (!ready) return;
   if (!timer) timer = window.setTimeout(write, Math.max(1000, wrote + (isRunning(current()) ? 5000 : 1000) - Date.now()));
 }
-if (F && uiNext()) {
+if (F) {
   for (const l of [hooks.threadRender, hooks.sideRender, hooks.headerRender, hooks.paneShown] as (() => void)[][]) l.push(soon);
   // (as it goes, into the cache too; nothing after that)
   addEventListener("pagehide", (e) => { if (!cached) write(); if (e.persisted) cached = true; });

@@ -1,4 +1,4 @@
-// The person's hosts under Agents (the next UI): each paired host is a section of the chat list, with its chats, and a
+// The person's hosts under Agents: each paired host is a section of the chat list, with its chats, and a
 // chat there is shown and answered in the page as this browser's own are. The host keeps and runs them (its chat.*
 // verbs, workspace/hostlink/host-chats.ts, over its one connection, host-live.ts), with or without this page.
 //
@@ -55,7 +55,6 @@ import type { TabArt } from "./tabs";
 import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
 import { sayAsks, sayWhileReading } from "./say";
-import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, rowOf, rows, runsOn } from "./runs-on";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
@@ -1770,7 +1769,7 @@ export function newChatWords() { const s = document.querySelector(".new-menu .ne
 export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
   const was = document.querySelector(".new-menu");
   if (was) { const w = was.closest("dialog"); if (w) w.close(); else was.remove(); return true; }
-  const unknown = !live.size && uiNext() && ourHosts() === null ? hostRecords().length : 0;
+  const unknown = !live.size && ourHosts() === null ? hostRecords().length : 0;
   if (!live.size && !unknown) return false;
   // (the button isn't on the screen (its section folded, a phone's list closed; Home's New agent asks too): in a window)
   const r = anchor.getBoundingClientRect(), seen = anchor.getClientRects().length > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
@@ -1817,7 +1816,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void): boolean {
 
 let cloned = 0, shownClone = 0; // (the clones the person made here, counted: the last, and the last one shown)
 // (with no host paired there is nothing here: no section, no menu)
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   setHostAgents(hostAgents);
   sayWhileReading((id) => loads.has(id));
   const of = (id: string) => { const l = drafts.has(id) ? undefined : hostOf(id), s = summaryOf(id); return l && s ? { record: l.record, link: l.link, title: titleOf(s) } : null; };

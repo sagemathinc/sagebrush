@@ -1,4 +1,4 @@
-// Each paired host's files in the Files section (P4, the page's side), in the next UI:
+// Each paired host's files in the Files section (P4, the page's side):
 // one location per host (workspace/hostlink/host-location.ts, over the host's one link, host-live.ts), its home folder
 // at the top. Kept in step with this browser's host records: a host paired is added, one forgotten is removed (and its
 // link closed); a record changed in another tab is picked up too.
@@ -11,7 +11,6 @@ import { hostLocation } from "../../workspace/hostlink/host-location";
 import { placeOf } from "../../../host/src/address";
 import { dropLink, hostConn, linkOf, onOurs, ourHosts } from "./host-live";
 import { copyOf, followDrive, keepCopies } from "./host-drive";
-import { uiNext } from "./ui-flag";
 import { dropFilesBeside, dropTabsOf, unnameHosts } from "./home";
 import { keepTexReady } from "./place-views";
 
@@ -52,7 +51,7 @@ export function syncHostFiles() {
   if (mounted.size) keepTexReady();
 }
 
-if (typeof window !== "undefined" && uiNext()) {
+if (typeof window !== "undefined") {
   syncHostFiles();
   onOurs.add(syncHostFiles);
   window.addEventListener(HOSTS_CHANGED, syncHostFiles);

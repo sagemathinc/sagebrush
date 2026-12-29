@@ -437,16 +437,6 @@ try {
   await shot("phone-there");
   await size(1500);
 
-  // ---- the classic page has none of it
-  await ev(`(localStorage.removeItem("sb-ui"), true)`);
-  // (it keeps its chats in a place of its own)
-  await send("Page.navigate", { url: `${origin}/agents/connect/` });
-  await until(`location.pathname === '/agents/connect/' && document.readyState === 'complete'`);
-  await ev(`(localStorage.setItem("sagebrush-agents-preview-v1", ${J(JSON.stringify({ threads: CHATS, current: "mine" }))}), true)`);
-  await send("Page.navigate", { url: `${origin}/agents/?ui=classic&speed=20` });
-  await until(`/inturns/.test(document.querySelector("#log")?.innerText)`);
-  ok("ML-classic", await ev(`/inturns/.test(document.querySelector("#log").innerText) && !document.querySelector(".msg-link, .link-msg")`), "the classic page: neither the links nor Copy link");
-
   ok("ML-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

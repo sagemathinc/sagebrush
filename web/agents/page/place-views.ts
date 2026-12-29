@@ -1,4 +1,4 @@
-// The next UI's views of a place's file beside the chat (and in Home), ported from the Agents prototype (its
+// The page's views of a place's file beside the chat (and in Home), ported from the Agents prototype (its
 // place-file.ts and page.ts mountPlaceTexFrame): the head every file view has (its name, its place and folder, how it is,
 // and Copy address), a .tex of another place in the LaTeX editor's own page (a frame, its document read and written
 // through this page: web/latex/place-ws.ts), a board of another place in the board frame (/frame/board/, an opaque

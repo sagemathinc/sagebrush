@@ -18,7 +18,6 @@
 // - the Files list stays where it's scrolled to when a place that was away is back;
 // - a 3D view under the same head as any file; a whiteboard's own bar without the site's name or "Untitled" for one;
 // - a PDF drawn in the pane, a newer version of it in place of the old one once it's drawn.
-// The classic UI (the default) keeps its pane head (☰, Open ↗, ⧉, ⤢, ✕).
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-file-views.mjs
 //   (SHOTS=<folder>: screenshots of each view there, at 1440x900)
 import { spawn } from "node:child_process";
@@ -817,10 +816,7 @@ try {
   await look("off.md"); if (!(await ev(`!!${shown}.querySelector('.mb-edit textarea')`))) await edit(".mb-edit textarea");
   ok("FV-md-off", await ev(`!!${shown}.querySelector('.mb-edit textarea') && !${shown}.querySelector('.me') && ${plain}.hidden`), "?editor=plain: a file's plain editor too");
 
-  // ---- the classic UI: its pane head as it was
-  await fresh(1440, "&ui=classic");
-  ok("FV-classic", (await ev(`document.body.classList.contains('ui-next')`)) === false, "the classic UI is the one shown");
-  ok("FV-classic-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
+  ok("FV-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
 
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
   code = fails ? 1 : 0;

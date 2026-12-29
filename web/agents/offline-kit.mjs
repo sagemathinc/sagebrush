@@ -77,7 +77,7 @@ export function site() {
 /** A tab on the site: going to a page, a new notebook and a cell run in it, and what the browser keeps of which build. */
 export function driven(P, S) {
   const seen = async (expr, ms = 30_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
-  const up = `document.readyState === "complete" && !!document.querySelector("#editor .mb") && document.body.classList.contains("ui-next") && !document.body.classList.contains("first")`;
+  const up = `document.readyState === "complete" && !!document.querySelector("#editor .mb") && !document.body.classList.contains("first")`;
   // (its own way there: a page made by the worker has no message box to wait for)
   const go = async (q = "?ui=next", at = "/" + PAGE) => { await P.ev(`(window.__left = true)`); await P.send("Page.navigate", { url: S.origin + at + q }); return seen(`!window.__left && ${at === "/" + PAGE ? up : `document.readyState === "complete"`}`); };
   // (a new notebook's first cell, with nothing in it: the notebook open before may be there still, beside it)

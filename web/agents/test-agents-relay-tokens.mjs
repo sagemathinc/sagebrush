@@ -63,7 +63,7 @@ try {
   const seen = async (expr, ms = 8000, T = P) => { try { await T.until(expr, ms); return true; } catch { return false; } };
   const open = async (T = P, q = "") => {
     const l = T.loads;
-    await T.send("Page.navigate", { url: `${site}/agents/?ui=classic&n=${Math.random()}${q}` });
+    await T.send("Page.navigate", { url: `${site}/agents/?n=${Math.random()}${q}` });
     for (const t = Date.now(); T.loads === l && Date.now() - t < 10_000; ) await new Promise((r) => setTimeout(r, 30));
     await T.until(`window.ready === true`, 10_000);
     await T.ev(`(localStorage.setItem("sb-hosts-preview", "1"), window.hooksRun(), document.getElementById("sb-hosts-btn").click(), true)`);

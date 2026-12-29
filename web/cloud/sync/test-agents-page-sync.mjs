@@ -1,10 +1,9 @@
 // ci: web-sync.13 order=47 runner=bun chrome
 // The account's sync on the Agents page with no notebook page open (web/workspace/page-sync.ts): the built pages (web/dist) in
 // headless Chromium, against the sync server in Miniflare (test-harness.mjs startCloud, SYNC_E2E on):
-//   1. sync never turned on here: the Agents page connects to nothing;
-//   2. on, in two browsers: a file made on the Agents page is on the other browser, whose own comes here, in both forms of
-//      the page (a notebook: test-notebook-keys-page.mjs);
-//   3. what an earlier version synced as it is: nothing is sent, and nothing of it is touched.
+//   1. on, in two browsers: a file made on the Agents page is on the other browser, whose own comes here (a notebook:
+//      test-notebook-keys-page.mjs);
+//   2. what an earlier version synced as it is: nothing is sent, and nothing of it is touched.
 //   CHROME=chromium bun web/cloud/sync/test-agents-page-sync.mjs     (after SAGEBRUSH_AGENTS=1 bun web/build.ts)
 import { existsSync } from "node:fs";
 import { createServer, request } from "node:http";
@@ -44,7 +43,7 @@ async function browserOf(id) {
   };
   return {
     o,
-    agents: (ui = "next") => tab(`/agents/?ui=${ui}&chat&speed=20`, `document.readyState === "complete" && !!window.__pageFiles?.w`),
+    agents: () => tab(`/agents/?chat&speed=20`, `document.readyState === "complete" && !!window.__pageFiles?.w`),
     /** a page of the site that runs nothing of ours */
     bare: () => tab("/robots.txt", `document.readyState === "complete"`),
     notebook: async () => {
@@ -59,34 +58,25 @@ async function browserOf(id) {
 const NB = "window.__sbTestWs", AG = "window.__pageFiles.w";
 const text = (w, p) => `${w}.read(${J(p)}).then((r) => new TextDecoder().decode(r.content), () => null)`;
 const meta = (P, w, k) => P.ev(`new Promise((r) => { const q = ${w}.ws.transaction("meta").objectStore("meta").get(${J(k)}); q.onsuccess = () => r(q.result ?? null); })`);
-const CARRIER = `performance.getEntriesByType("resource").some((e) => /\\/agents\\/notebook-sync-[0-9a-f]{16}\\.js$/.test(e.name))`;
 const settle = (ms) => new Promise((r) => setTimeout(r, ms));
 
 try {
   const one = await browserOf(A), two = await browserOf(A);
   // ---- 1
-  {
-    const no = await browserOf(A), g = await no.agents("classic");
-    await settle(2500);
-    ok(!(await g.ev(CARRIER)), "1: …nor fetches what carries notebooks");
-    ok(no.o.upgrades() === 0 && (await meta(g, AG, "sync:current")) === null, "1: sync not turned on in this browser: the Agents page connects to nothing", no.o.upgrades());
-    await g.close();
-  }
-  // ---- 2
   const p = await one.notebook(), q = await two.notebook();
   const how = [await turnOn(p, null, null, 30000), await turnOn(q, p, null, 30000)];
-  ok(J(how) === J(["first", "added"]), "2: (sync on in two browsers, by the notebook page)", how);
+  ok(J(how) === J(["first", "added"]), "1: (sync on in two browsers, by the notebook page)", how);
   await p.close();
-  for (const ui of ["next", "classic"]) {
-    const g = await one.agents(ui), up = `/from-agents-${ui}.txt`, down = `/from-notebook-${ui}.txt`;
+  {
+    const g = await one.agents(), up = "/from-agents.txt", down = "/from-notebook.txt";
     await g.ev(`${AG}.create(${J(up)}, { content: "made on the Agents page" }).then(() => true)`);
-    ok((await q.until(`${text(NB, up)}.then((t) => t === "made on the Agents page")`, 30000)), `2: ${ui}: a file made on the Agents page, the only one open, is on the other browser`);
+    ok((await q.until(`${text(NB, up)}.then((t) => t === "made on the Agents page")`, 30000)), "1: a file made on the Agents page, the only one open, is on the other browser");
     await q.ev(`${NB}.create(${J(down)}, { content: "made elsewhere" }).then(() => true)`);
-    ok(await g.until(`${text(AG, down)}.then((t) => t === "made elsewhere")`, 30000), `2: ${ui}: …and the other one's comes here`);
+    ok(await g.until(`${text(AG, down)}.then((t) => t === "made elsewhere")`, 30000), "1: …and the other one's comes here");
     await g.close();
     await settle(500);
   }
-  // ---- 3
+  // ---- 2
   {
     const b = await browserOf(B), n = await b.notebook(), first = await turnOn(n, null, null, 30000);
     // (from a page of no sync's: the notebook page, still open, may give it this build's marker again, as it does for what was
@@ -102,7 +92,7 @@ try {
     await g.ev(`${AG}.create("/stays.txt", { content: "here" }).then(() => true)`);
     await settle(3000);
     const now = [await meta(g, AG, "sync:proto"), J(await meta(g, AG, "sync:current"))];
-    ok(first === "first" && b.o.upgrades() === was && now[0] === 2 && now[1] === lease && !JSON.parse(lease).off, "3: an earlier version's sync here: the Agents page connects to nothing, and leaves it as it is", { first, was, up: b.o.upgrades(), now, lease });
+    ok(first === "first" && b.o.upgrades() === was && now[0] === 2 && now[1] === lease && !JSON.parse(lease).off, "2: an earlier version's sync here: the Agents page connects to nothing, and leaves it as it is", { first, was, up: b.o.upgrades(), now, lease });
   }
 } catch (e) {
   console.error(e);

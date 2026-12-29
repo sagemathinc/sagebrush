@@ -96,7 +96,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
 function compute() {
   const vw = innerWidth;
   const b = document.body.classList;
-  // (a file in the main area (the next UI's Home, one mode) is no pane beside a chat: nothing to make room for)
+  // (a file in the main area (the page's Home, one mode) is no pane beside a chat: nothing to make room for)
   const open = b.contains("has-artifact") && !b.contains("fullscreen") && !b.contains("file-main");
   const collapsed = open && vw >= WIDE && vw < SIDE.min + CHAT_MIN + PANE_MIN;
   const sideMax = Math.max(SIDE.min, Math.min(SIDE.max, vw - CHAT_MIN - (open ? PANE_MIN : 0)));

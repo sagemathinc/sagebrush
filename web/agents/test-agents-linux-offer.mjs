@@ -23,7 +23,6 @@
 //   - while Claude Code or Codex asks for its sign-in: what the person trusts with it, above the terminal, all of it in
 //     sight, on a phone's width too, in a terminal once made as small as it may be (it grows for the while), whatever is
 //     said of the other one meanwhile; gone once signed in;
-//   - the classic page neither asks nor offers.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=/usr/bin/chromium bun web/agents/test-agents-linux-offer.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -837,10 +836,6 @@ try {
     const there = await until(BUTTON, 6000) && await until(`document.getElementById("send-hint").hidden`, 5000), c = told();
     ok("LO-early-online", waits > 0 && !c.errors && there, "the network back while the page still opens its files: offered, with no Try again", { waits, c, no, now: await chat() });
   }
-  // ---- the classic page
-  await open(PROD); await until(BUTTON, 5000);
-  await open(PROD, { ui: "classic" });
-  ok("LO-classic", !(await ev(BUTTON)) && tokenAsks().length === 0, "the classic page: neither asks nor offers", site.asked);
   ok("LO-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   code = fails ? 1 : 0;
 } catch (e) {

@@ -1,11 +1,9 @@
 // ci: web-runner order=373 runner=bun chrome
-// What the person opened in a turn stays open while the turn is drawn again (view.ts keepDetails, the Agents page's next
-// UI: hooks.next), in Chrome. The page
+// What the person opened in a turn stays open while the turn is drawn again (view.ts keepDetails), in Chrome. The page
 // below draws a chat the way the Agents page does: the turn's node rebuilt whole and put in place of the old one at every
 // event, and a chat switch drawing the other chat, then this one again, from scratch. William, Dec 20: "the moment
 // another one appears or it updates, then the one I just opened closes". Also a Python row's line (its first line of
-// code that says something, never an empty chip) and its opened body (the code, then the output). And without `next`
-// (the classic page), the view as it always was.
+// code that says something, never an empty chip) and its opened body (the code, then the output).
 //   CHROME=chromium bun web/workspace/agent-chat/test-view-keep-page.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,8 +16,7 @@ const site = mkdtempSync(join(tmpdir(), "sb-view-keep-site-"));
 writeFileSync(join(site, "entry.ts"), `
 import { apply, codeLine, newThread } from ${JSON.stringify(join(here, "events.ts"))};
 import { turnNode } from ${JSON.stringify(join(here, "view.ts"))};
-let next = true;
-const hooks = () => ({ answer() {}, openArtifact() {}, md: (s: string) => s.replace(/</g, "&lt;"), ...(next ? { next: true } : {}) });
+const hooks = () => ({ answer() {}, openArtifact() {}, md: (s: string) => s.replace(/</g, "&lt;") });
 const log = document.getElementById("log")!;
 const chats: Record<string, any> = { a: newThread("a", "A"), b: newThread("b", "B") };
 const seq: Record<string, number> = { a: 0, b: 0 };
@@ -40,9 +37,9 @@ const draw = () => {
 const ev = (chat: string, turn: string, e: any) => { apply(chats[chat], { seq: ++seq[chat], turn_id: turn, ...e }, 1000); if (chat === shown) draw(); };
 // (a chat switch: everything drawn again from nothing)
 const show = (chat: string) => { shown = chat; log.innerHTML = ""; nodes.clear(); draw(); };
-// (a row by its key; the classic view has none: its last row)
-const row = (call: string) => next ? document.querySelector<HTMLDetailsElement>('details.tool[data-k="tool:' + call + '"]') : [...document.querySelectorAll<HTMLDetailsElement>("details.tool")].at(-1);
-(window as any).t = { ev, show, row, codeLine, classic: () => { next = false; } };
+// (a row by its key)
+const row = (call: string) => document.querySelector<HTMLDetailsElement>('details.tool[data-k="tool:' + call + '"]');
+(window as any).t = { ev, show, row, codeLine };
 (window as any).ready = true;
 `);
 const built = await Bun.build({ entrypoints: [join(site, "entry.ts")], outdir: site, naming: "vk.js", target: "browser", format: "esm" });
@@ -231,19 +228,6 @@ try {
   check((await T2()) === "9 steps open", "…the one before them over: still open", await T2());
   await E("a", "s2", { type: "message_revised", message: "m2", revision: 1 }); await E("a", "s2", { type: "text_delta", message: "m2", revision: 1, text: "So far." }); await settle();
   check((await T2()) === "5 steps open|tool:F|3 steps open", "…the file's row by itself once it says more: what was open on either side of it still is", await T2());
-
-  // ---- the classic page (no next): as before, a redraw draws each row as its default, and an empty chip is drawn
-  await ev(`t.classic(), true`);
-  await E("a", "u2", { type: "turn_started" });
-  await E("a", "u2", { type: "tool_call_started", call: "k1", tool: "run_python", name: "Ran Python", summary: "" });
-  await E("a", "u2", { type: "tool_call_finished", call: "k1", status: "ok", duration_ms: 5, body: "x" });
-  await settle();
-  await click("k1");
-  check(await open("k1"), "classic: the person opens a row");
-  await E("a", "u2", { type: "turn_state", state: "more" });
-  await settle();
-  check(!(await open("k1")), "classic: the turn drawn again draws the row closed, as it always did");
-  check(await ev(`!!t.row("k1").querySelector("summary code")`), "classic: the code chip is drawn as before");
 
   try { ws.close(); } catch {}
   if (fails.length) console.error(`FAIL: ${fails.length} of ${checks} checks\n  ` + fails.join("\n  "));

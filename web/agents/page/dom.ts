@@ -1,5 +1,4 @@
 // The Agents page (web/agents/page.ts): its small DOM helpers.
-import { uiNext } from "./ui-flag";
 
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T;
@@ -11,10 +10,10 @@ let toastTimer = 0, boxSeen: ResizeObserver | undefined;
 /** The last line with a button (Undo), and till when: another message meanwhile goes above it, and never takes it away. */
 let offer: { line: HTMLElement; until: number; near: boolean } | null = null;
 /** The message shown, above the chat's box and what else is under the messages, if it would lie over them; again as they
- *  grow or shrink (the next UI). */
+ *  grow or shrink. */
 function clearOfBox() {
   const t = $("#toast"), log = document.querySelector("#log"), box = document.querySelector(".composer-wrap .composer");
-  if (!uiNext() || t.hidden || !log || !box) return;
+  if (t.hidden || !log || !box) return;
   if (!boxSeen) (boxSeen = new ResizeObserver(clearOfBox)).observe(log);
   t.style.bottom = "";
   const end = log.getBoundingClientRect(), b = box.getBoundingClientRect(), r = t.getBoundingClientRect();
@@ -26,8 +25,8 @@ function clearOfBox() {
 export function toast(text: string, ms = 1500, action?: { label: string; run: () => unknown }, near = false, files = false) {
   if (hushed()) return;
   const t = $("#toast");
-  // (the next UI, whose Files tree says its messages here: read out by a screen reader, as they were in a box of their own)
-  if (uiNext()) t.setAttribute("role", "status");
+  // (whose Files tree says its messages here: read out by a screen reader, as they were in a box of their own)
+  t.setAttribute("role", "status");
   const kept = !action && !near && !files && offer && !t.hidden && Date.now() < offer.until ? offer : null;
   const line = Object.assign(document.createElement("div"), { textContent: text });
   for (const x of [...t.childNodes]) if (x !== kept?.line) x.remove();
@@ -40,7 +39,7 @@ export function toast(text: string, ms = 1500, action?: { label: string; run: ()
   t.classList.toggle("near", near);
   const beside = Math.max(0, Math.round(($("nav.side") as HTMLElement | null)?.getBoundingClientRect().right ?? 0)) + 12, left = innerWidth - beside - 12 < TOAST_ROOM ? 12 : beside;
   // (else over the middle of the chat, or of what's in its place; not of the window, which is over a document's edge)
-  const at = near || !uiNext() ? null : ["main", "#artifacts", "#home", "#board-page"].map((s) => $(s)?.getBoundingClientRect()).find((r) => r && r.width >= TOAST_ROOM && r.height > 0);
+  const at = near ? null : ["main", "#artifacts", "#home", "#board-page"].map((s) => $(s)?.getBoundingClientRect()).find((r) => r && r.width >= TOAST_ROOM && r.height > 0);
   t.style.left = near ? `${left}px` : at ? `${Math.round((Math.max(0, at.left) + Math.min(innerWidth, at.right)) / 2)}px` : "";
   t.style.width = at ? "max-content" : "";
   t.style.maxWidth = near ? `${Math.min(420, innerWidth - left - 12)}px` : at ? `${Math.round(Math.min(innerWidth, at.right) - Math.max(0, at.left)) - 24}px` : "";
