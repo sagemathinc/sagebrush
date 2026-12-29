@@ -56,7 +56,7 @@ dialog.use-dlg::backdrop { background: rgba(20,20,15,.3); }
 .use-dlg .use-seg label { position: relative; padding: 5px 11px; cursor: pointer; }
 .use-dlg .use-seg label + label { border-left: 1px solid var(--line); }
 .use-dlg .use-seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
-.use-dlg .use-seg label:has(input:checked) { background: var(--accent2); color: #fff; }
+.use-dlg .use-seg label:has(input:checked) { background: var(--accent2); color: light-dark(#fff, #10140f); }
 .use-dlg .use-seg label:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: -3px; }
 .use-dlg .use-seg label:has(input:disabled) { color: var(--muted); opacity: .5; cursor: default; }
 .use-dlg fieldset.use-pick { display: block; padding: 10px 0 6px; }
