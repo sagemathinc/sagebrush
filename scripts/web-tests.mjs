@@ -505,18 +505,20 @@ function killGroup(child, sig) {
 }
 // How a report-only suite was cut off before its end, or null: past its limit, killed, never started, or its own count
 // ("(N of M cases)", said after each case by a suite that has many) stopped short.  Such a run showed nothing of the
-// cases it didn't reach, so it is neither a pass nor a flake.
-export function cutOff({ signal, error, timedOut }, text) {
+// cases it didn't reach, so it is neither a pass nor a flake.  `counts`: one that says its count (its header has a
+// limit=); without any it ended before its first case, as one whose imports fail does.
+export function cutOff({ signal, error, timedOut }, text, counts = false) {
   const n = [...text.matchAll(/\(([0-9]+) of ([0-9]+|\?) cases\)/g)].at(-1), count = n ? `, ${n[1]} of ${n[2]} cases` : "";
   if (error) return `couldn't start (${error.message})`;
   if (timedOut) return `cut off, its process group killed${count}`;
   if (signal) return `killed (${signal})${count}`;
-  return n && n[1] !== n[2] ? `ended early${count}` : null;
+  if (!n) return counts ? "ended before its first case" : null;
+  return n[1] !== n[2] ? `ended early${count}` : null;
 }
 // (a report-only suite's result: a warning on the job, never its failure; but an error, and the job's failure, when it
 //  was cut off.  Whether it was)
 function report(r, status, signal, error, timedOut, s, text) {
-  const q = r.quarantine, cut = cutOff({ signal, error, timedOut }, text);
+  const q = r.quarantine, cut = cutOff({ signal, error, timedOut }, text, r.limit !== null && r.limit !== undefined);
   if (cut !== null) {
     console.log(`::error::quarantine: ${r.target}: ${command(r)} ${cut} after ${s}s: it has no result, which is no pass (#${q.issue}, until ${q.expires})`);
     return true;

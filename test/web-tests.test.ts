@@ -628,6 +628,13 @@ for (const target of ["web", "web-runner"]) {
     const unknown = run(says("order=10", ["(0 of ? cases)"], "process.exit(1);"));
     assert.equal(unknown.status, 1);
     assert.match(unknown.stdout, /^::error::.*test-1\.mjs ended early, 0 of \? cases after /m);
+    // (one that says its count, by its limit=, and ended without any: its imports failed, say. Of any other that is a failure)
+    const none = (header: string) => run(says(header, [], `throw new SyntaxError("no export named x");`));
+    const first = none("order=10 limit=30"), other = none("order=10");
+    assert.equal(first.status, 1);
+    assert.match(first.stdout, /^::error::.*test-1\.mjs ended before its first case after /m);
+    assert.equal(other.status, 0, other.stdout + other.stderr);
+    assert.match(other.stdout, /^::warning::.*test-1\.mjs failed \(exit 1\) after /m);
     const killed = run(says("order=10", all, `process.kill(process.pid, "SIGKILL");`));
     assert.equal(killed.status, 1);
     assert.match(killed.stdout, /^::error::.*test-1\.mjs killed \(SIGKILL\), 3 of 3 cases after /m);
