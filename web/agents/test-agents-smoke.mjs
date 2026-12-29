@@ -375,13 +375,13 @@ try {
     await click("#home [data-home=chat]");
     await until(`!document.body.classList.contains('file-main') && /[?&]chat=/.test(location.search)`, 5000);
     const c = await ev(`(() => { const d = (s) => { const e = document.querySelector(s); return e ? getComputedStyle(e).display : null; }; return { search: location.search, main: document.querySelector('main').getBoundingClientRect().width, x: ${vis("#chat-close")}, howto: ${vis("#howto")}, connect: ${vis("#connect")}, wordmark: d('.top .wordmark'), tasks: d('#tasks'), on: !!document.querySelector('#threads .thread.on') }; })()`);
-    ok("N1-new-agent", c.main > 600 && c.x && c.on, "Home's New agent: a chat shown, its ✕ in the header, its row marked in the list", c);
+    ok("N1-new-agent", c.main > 600 && !c.x && c.on, "Home's New agent: a chat shown, no ✕ in its header, its row marked in the list", c);
     ok("N1-header-clean", !c.howto && !c.connect && c.wordmark === "none" && c.tasks === "none", "the next UI's header: no Use your own Claude, no Connect Claude, no wordmark; no Tasks heading", c);
     const chatUrl = c.search;
-    // (the chat's ✕: Home, a new history entry; Back: the chat; Forward: Home)
-    await click("#chat-close");
+    // (the brand: Home, a new history entry; Back: the chat; Forward: Home)
+    await click("#brand");
     await until(`document.body.classList.contains('file-main') && /^\\?home/.test(location.search)`, 5000);
-    ok("N1-close", true, "the chat's ✕ goes Home, the address ?home");
+    ok("N1-close", true, "from a chat the brand goes Home, the address ?home");
     await ev(`(history.back(), true)`);
     await until(`!document.body.classList.contains('file-main') && location.search === ${JSON.stringify(chatUrl)}`, 5000).catch(notYet);
     const back = await place();
@@ -420,7 +420,7 @@ try {
     await click(rowSel);
     await until(`document.body.classList.contains('has-artifact') && !!document.querySelector('#artifacts [data-tab]')`, 10000).catch(notYet);
     const bc = await ev(`({ home: document.body.classList.contains('file-main'), main: document.querySelector('main').getBoundingClientRect().width, pane: document.getElementById('artifacts').getBoundingClientRect().width, search: location.search, toHome: !!document.querySelector('#artifacts #to-home'), x: ${vis("#chat-close")} })`);
-    ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the chat's ✕ giving way to the pane's", bc);
+    ok("N1-file-beside-chat", !bc.home && bc.main > 400 && bc.pane > 300 && /[?&]chat=/.test(bc.search) && bc.toHome && !bc.x, "from the chat, a file in the sidebar opens beside the chat (with ⇱ to Home), the only ✕ the pane's", bc);
     // (N1b: "☰ Artifacts (n)" follows the file just opened from the tree, without the chat being drawn again)
     const at = await ev(`(() => { const b = document.getElementById('arts-top'); return { shown: !b.hidden && b.getBoundingClientRect().width > 0, text: b.textContent, tabs: document.querySelectorAll('#artifacts [data-tab]').length }; })()`);
     ok("N1b-arts-top-tree", at.shown && at.text === `☰ Artifacts (${at.tabs})` && at.tabs >= 1, "a file opened from the Files tree beside a chat: ☰ Artifacts (n) shows it at once", at);

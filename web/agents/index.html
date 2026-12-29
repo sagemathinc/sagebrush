@@ -1044,11 +1044,12 @@
   body.ui-next nav.side .brand #brand { display: inline-block; border: 0; background: none; padding: 2px 4px; margin: 0; border-radius: 6px; cursor: pointer; color: light-dark(#4a6b49, #96b495); font: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
   body.ui-next nav.side .brand #brand:hover { background: light-dark(rgba(0,0,0,.05), rgba(255,255,255,.0675)); }
   body.ui-next.file-main nav.side .brand #brand { background: rgba(74,107,73,.12); }
-  /* (the header: no wordmark (the brand is the sidebar's); the chat's own ✕ while no pane is open beside it. Nothing
+  /* (the header: no wordmark (the brand is the sidebar's); the chat's own ✕ in a narrow window, while no pane is open:
+     in a wide one it stood where a file's ✕ had just been, and the brand and the list lead away. Nothing
      under the chats while there are no tasks) */
   body.ui-next .top .wordmark, body.ui-next #tasks[hidden] { display: none !important; }
   .top #chat-close { display: none; }
-  body.ui-next:not(.has-artifact) .top #chat-close { display: inline-block; flex: none; margin-left: 4px; }
+  @media (max-width: 900px) { body.ui-next:not(.has-artifact) .top #chat-close { display: inline-block; flex: none; margin-left: 4px; } }
   /* (Home with no file open: where to start) */
   #home { display: none; }
   body.file-main.home-empty #home { display: block; flex: 1 1 auto; overflow: auto; padding: 48px 56px; }
