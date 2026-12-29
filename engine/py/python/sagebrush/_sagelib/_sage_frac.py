@@ -37,6 +37,7 @@ def FractionField_(R):
     return _FIELDS[k]
 
 
+import _parents
 from _parents import _is_expression, _ring_characteristic, ParentMethods as _ParentMethods, fraction_member as _fraction_member, polynomial_member as _polynomial_member, _layer  # Sage's generic parent methods (defaults)
 class _FractionField(_ParentMethods):
     """The field of fractions of a univariate polynomial ring.
@@ -1446,6 +1447,8 @@ class FractionFieldElement:
             x
         """
         return self._den
+
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
 
     def parent(self):
         """The fraction field.
@@ -2976,10 +2979,13 @@ class QuotientElement:
         if type(self._S) is QuotientRing_ and _is_absolute_nf_element(o) and not _nf_base(self._S):
             # (Sage computes in K[X]/(f), which is not here: Q(a) or K(w) names the parent)
             return None
-        if _nowhere_in_common(self._S, o):
-            return None
+        if _nowhere_in_common(self._S, o) or type(o).__name__ == "_TowerPolynomial" and _another_variable(o, self._S._R):
+            return None  # (S(o) would read x of QQ['s']['x'] as this ring's variable)
         if type(o).__name__ == "Expression" and type(self) is QuotientElement:
             return None
+        if (_parents._is_a(o, _parents._OF_POLYNOMIALS) and type(getattr(o, "_num", o)).__name__ != "MPolynomial"
+                and _parents._over_symbols(o.parent()) and not _parents._over_symbols(self._p.parent())):
+            return None  # (a constant of SR['x'] converts, but has no common parent with self; one of SR['x,z'] has)
         try:
             return self._S(o)
         except (TypeError, ValueError, ArithmeticError):
@@ -3020,7 +3026,7 @@ class QuotientElement:
 
     def __pow__(self, n, mod=None):
         if type(n) is not int:
-            if n is None or isinstance(n, str) or type(n).__module__ == "_sage_padic":
+            if n is None or isinstance(n, str) or type(n).__module__ == "_sage_padic" or _parents._is_a(n, _parents._OF_POLYNOMIALS):
                 raise TypeError("unsupported operand type(s) for ** or pow(): '%s' and '%s'" % (type(self).__name__, type(n).__name__))
             try:
                 # (an integral value of any kind; int(n) truncated 1/2 to 0)

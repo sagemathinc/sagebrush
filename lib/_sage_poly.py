@@ -174,7 +174,7 @@ def _takes_no_base(x):
         return True
     names = {C.__name__ for C in type(x).__mro__ if C.__module__ != "__main__"}
     return not names.isdisjoint(("IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "IntegerMod", "pAdicCappedRelativeElement",
-                                 "Polynomial_nf", "MPolynomial"))
+                                 "Polynomial_nf", "MPolynomial", "_TowerPolynomial"))
 
 
 _RING_ELEMENTS = frozenset(("IntegerMod", "IntegerMod_int", "IntegerMod_int64", "IntegerMod_gmp", "FiniteFieldElement", "Polynomial_ff", "PolynomialInexact",
@@ -233,6 +233,10 @@ class _Ring:
             if x.degree() > 0:
                 raise TypeError("%s is not a constant polynomial" % (x,))
             x = x[0]
+        if type(x) is not int and getattr(type(x), "__float__", None) is _parents._constant_float:
+            if base and self._field:
+                raise TypeError("QQ(x, base) takes a string or a number, not %r" % type(given).__name__)
+            x = _parents._constant_number(x)  # (through rings over other rings, QQ['s']['x'])
         if "base" in kw:
             # (QQ('10', base=2) and ZZ([1, 2], base=10), as Sage takes them)
             base = base + (kw.pop("base"),)
@@ -399,9 +403,10 @@ class _Ring:
             return _sa().Integer(k)
         if y is None:
             x, y = 0, x
-        if int(x) >= int(y):
+        x, y = int(ZZ(x)), int(ZZ(y))  # (5/2 is refused, as Sage: it was 2)
+        if x >= y:
             raise TypeError("x must be < y")
-        return _sa().Integer(_r.randrange(int(x), int(y)))
+        return _sa().Integer(_r.randrange(x, y))
 
 
 class IntegerRing_class(_Ring, _parents.Parent):
@@ -2228,6 +2233,8 @@ class Polynomial:
         raise AttributeError("'%s' object has no attribute '%s'" % (cls, name))
 
     # ---- basic data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 

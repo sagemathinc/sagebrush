@@ -34,6 +34,10 @@ def _double(x):
         _sage_real._rational_bits(x)
     try:
         return float(x)
+    except TypeError:
+        if getattr(type(x), "__float__", None) is not _parents._constant_float:
+            raise
+        return _double(_parents._constant_number(x, True))
     except OverflowError:
         if isinstance(x, (int, Fraction)):
             return float("inf") if x > 0 else float("-inf")
@@ -836,6 +840,8 @@ class ComplexDoubleField_(_ParentMethods):
             return ComplexDoubleElement(_double(re), _double(im))
         if isinstance(re, (int, _parents._Fraction)):
             return ComplexDoubleElement(_double(re), 0.0)
+        if getattr(type(re), "__float__", None) is _parents._constant_float:
+            return self(_parents._constant_number(re, True))
         z = complex(re)
         return ComplexDoubleElement(z.real, z.imag)
 

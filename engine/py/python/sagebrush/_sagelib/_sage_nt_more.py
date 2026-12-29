@@ -493,6 +493,8 @@ def _inverse_mod_general(a, m):
         raise TypeError("inverse_mod: unsupported modulus %s for a rational" % (m,))
     if not isinstance(a, (int, _Fraction)) and hasattr(a, "inverse_mod"):
         return a.inverse_mod(m)
+    if _sa._parents._is_a(a, _sa._parents._OF_POLYNOMIALS):
+        raise TypeError("inverse_mod: %s is not an integer" % type(a).__name__)  # (nor is a constant one, as Sage)
     a, m = Integer(a), _proved_integer(m)
     if m != 0:
         return inverse_mod(a, m)

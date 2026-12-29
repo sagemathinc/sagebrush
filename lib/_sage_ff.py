@@ -279,6 +279,8 @@ def _exponent(e):
         return e
     if e is None or type(e) is _F:
         raise TypeError("unable to coerce %s to an integer" % type(e))
+    if _parents._is_a(e, _parents._OF_POLYNOMIALS) and _parents._characteristic(e):
+        raise TypeError("a constant over a ring of characteristic %s is no exponent" % _parents._characteristic(e))  # (as a residue is none)
     return int(_whole(e))
 
 
@@ -6276,6 +6278,8 @@ class Polynomial_ff:
                 # (over a number field, one over QQ too)
                 return _sage_poly._dense_beside(R, b)(b)
             return None
+        if not _is_ff_base(R._base) and _parents._is_a(b, _parents._OF_POLYNOMIALS):
+            return None  # (over AA and QQbar: a constant polynomial of another ring converts, but doesn't coerce)
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -6454,6 +6458,8 @@ class Polynomial_ff:
         if poly and C is not A:
             b = b.change_ring(C)
         return self, self._coerce(b)
+
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
 
     def __add__(self, b):
         self, b = self._pair(b, "+")

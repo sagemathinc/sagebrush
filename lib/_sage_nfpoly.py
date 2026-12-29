@@ -527,6 +527,8 @@ class Polynomial_nf:
         self._c = c
 
     # ---- basic data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
@@ -1105,6 +1107,8 @@ class Polynomial_nf:
     def __eq__(self, b):
         if type(b).__name__ in ("_TowerPolynomial", "Polynomial_nf") and b._ring is not self._ring and b.base_ring() == self._ring:
             return b.degree() <= 0 and self == b[0]  # (a constant of K['x']['y'])
+        if type(b).__name__ == "MFraction" and _sys.modules["_sage_mpoly"]._nested(b._num._ring._base):
+            return b.__eq__(self)  # (a constant beside one of the fractions in y and z: as from the other side)
         if (_parents._is_a(b, _parents._POLYNOMIALS) and b.parent() is not self._ring
                 or _inexact_number(b) or _parents._is_a(b, _parents._ALGEBRAIC)):
             return self._order(b, _parents._op.eq)

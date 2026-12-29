@@ -727,6 +727,8 @@ class PolynomialInexact:
         self._c = c
 
     # ---- data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 

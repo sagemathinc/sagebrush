@@ -1555,6 +1555,48 @@ def _own_names(D):
     return tuple(D._names) if isinstance(D, MPolynomialRing_) else (str(D.variable_name()),)
 
 
+def _name_order(f):
+    """The names of the variables of the ring of the polynomial or fraction f in their order, its coefficients' first.
+
+    EXAMPLES::
+
+        sage: from _sage_mpoly import _name_order
+        sage: _name_order(QQ['s']['y,z'](2)), _name_order(Frac(RR['x'])(2))
+        (('s', 'y', 'z'), ('x',))
+    """
+    f = getattr(f, "_num", f)
+    names, q = (), (f._ring if isinstance(f, MPolynomial) else f.parent(), False)
+    while q:
+        names = _own_names(q[0]) + names
+        q = _nested(q[0].base_ring())
+    return names
+
+
+def _names_meet(o, f):
+    """Whether o is a number, or a polynomial or fraction of f's characteristic whose variables and f's have one order.
+
+    EXAMPLES::
+
+        sage: from _sage_mpoly import _names_meet
+        sage: f = Frac(QQ['s']['y,z'])(2); _names_meet(2, f), _names_meet(RDF['y'](2), f), _names_meet(RR['z,w'](2), f)
+        (True, True, True)
+        sage: _names_meet(QQ['x'](2), f), _names_meet(RR['z,y'](2), f), _names_meet(GF(5)['y'](2), f), _names_meet(SR['x'](2), f)
+        (False, False, False, True)
+    """
+    if not _parents._is_a(o, _parents._OF_POLYNOMIALS):
+        return True
+    if o.parent().characteristic() != f.parent().characteristic():
+        return False
+    names, B = _name_order(o), getattr(o, "_num", o).parent().base_ring()
+    while _nested(B):
+        B = _nested(B)[0].base_ring()
+    if B is _sa().SR:
+        return True  # (f is an element of SR there, whatever its variables are)
+    if _ring_kind(B) == "nf" and _nested(f._num._ring._base)[1] and set(names) == set(f._num._ring._names):
+        return True  # (both are in the field of the fractions over K(s), in any order)
+    return _frac_more()._merge_names(_name_order(f), names) is not None
+
+
 def _nested_base(B, P):
     """_common_base where B or P has variables of its own: QQ[t] for ZZ[t] and
     1/2, or for ZZ[t] and QQ[t]; the field of fractions if one of them is one.
@@ -2346,6 +2388,8 @@ class MPolynomial:
         return len(self._dd) * len(o._dd) >= big if big else False
 
     # ---- data
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The polynomial ring.
 
@@ -3316,6 +3360,8 @@ class MPolynomial:
                 return r
             t = self._pair(o, "==")
             if not t:
+                if type(o) is MFraction and _nested(o._num._ring._base) and not _nested(self._ring._base):
+                    return o.__eq__(self)  # (2 of RR['z,w'] and of the fractions over QQ['s']['y,z']: as from the other side)
                 return NotImplemented if t is None else False
             if t[0] is not self:
                 return t[0] == t[1]
@@ -4442,7 +4488,7 @@ def _exponent(R, n):
             n = n._num
         if isinstance(n, MPolynomial) and n.is_constant():
             n = n._ring._dom._out(n.constant_coefficient())
-        if _ring_kind(_sa().parent(n)) == "complex" or type(n).__name__ == "FractionFieldElement":
+        if _ring_kind(_sa().parent(n)) == "complex" or type(n).__name__ == "FractionFieldElement" or _parents._is_a(_parents._layer(n)[1], _parents._OF_POLYNOMIALS):
             raise TypeError("%s is neither an integer nor a rational" % (n,))
         try:
             return int(n if _ring_kind(_sa().parent(n)) in ("mod", "ff") else _sa().ZZ(n)), 1
@@ -7035,6 +7081,8 @@ class MFraction:
         """
         return self._den
 
+    __float__, __int__, __complex__ = _parents._constant_float, _parents._constant_int, _parents._constant_complex
+
     def parent(self):
         """The fraction field.
 
@@ -7236,7 +7284,10 @@ class MFraction:
         if t is None:
             return NotImplemented
         if not t:
-            c = _number_of(self) if _nested(self._num._ring._base) and _number_parent(o) is not None else None
+            if type(o) is MFraction and _nested(o._num._ring._base) and not _nested(self._num._ring._base):
+                return o.__eq__(self)  # (as from the other side)
+            # (a number that has no ring with the coefficients; a constant of a ring whose variables have no order with this one's is no equal)
+            c = _number_of(self) if _nested(self._num._ring._base) and _number_parent(o) is not None and _names_meet(o, self) else None
             return c is not None and bool(c == o)
         a, b = t
         if not isinstance(a, MFraction):
