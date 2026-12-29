@@ -34,8 +34,8 @@ const STUB_REQUESTS = join(home, "stub-requests.log");
 process.env.STUB_REQUESTS = STUB_REQUESTS;
 /** how often the agents' own transcripts have these words */
 const recorded = (words) => readdirSync(home, { recursive: true }).filter((f) => /(^|\/)(projects|sessions)\/.*\.jsonl$/.test(f)).reduce((n, f) => n + readFileSync(join(home, f), "utf8").split(words).length - 1, 0);
-const requests = () => (existsSync(STUB_REQUESTS) ? readFileSync(STUB_REQUESTS, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
-const argvs = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv && l.argv.at(-1) !== "app-server" && !["--version", "auth"].includes(l.argv[0])).map((l) => l.argv) : []);
+const requests = () => (existsSync(STUB_REQUESTS) ? readFileSync(STUB_REQUESTS, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
+const argvs = () => (existsSync(STUB_LOG) ? readFileSync(STUB_LOG, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)).filter((l) => l.argv && l.argv.at(-1) !== "app-server" && !["--version", "auth"].includes(l.argv[0])).map((l) => l.argv) : []);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 15_000) => { const end = Date.now() + ms; while (Date.now() < end) { if (f()) return true; await sleep(25); } return !!f(); };
 const dir = join(home, "chats");

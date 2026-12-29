@@ -215,7 +215,9 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
     void db?.then((x) => x?.close());
     r();
   })));
-  showing = { d, open: () => { if (!d.open) d.showModal(); } };
+  const list = () => void dialog.open().catch(() => { $("shareresult").textContent = "This browser's files couldn't be listed, so it can't be published now. Close this and open Share again."; });
+  // (closed and opened again before the close was heard of: an opening of its own, its files listed and chosen anew)
+  showing = { d, open: () => { if (d.open) return; d.showModal(); if (me) list(); } };
   $("sharemine").onclick = async (e) => {
     e.preventDefault();
     if (dialog.busy) return;
@@ -246,7 +248,7 @@ export async function openShareNotebook(h: ShareNotebookHost): Promise<void> {
   if (me) {
     const title = $<HTMLInputElement>("sharetitlein");
     title.value = title.dataset.nameDefault = h.name;
-    dialog.open().catch(() => { $("shareresult").textContent = "This browser's files couldn't be listed, so it can't be published now. Close this and open Share again."; });
+    list();
   }
   return over;
 }

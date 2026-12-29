@@ -71,14 +71,14 @@ import { mdWanted, mountMd } from "./page/md-composer";
 import { filesAdding } from "./page/adding";
 import { mountComposerSize } from "./page/composer-size";
 import * as pictures from "./page/pictures";
-import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft } from "./page/drafts";
+import { draftChanged, draftsPending, draftsUnkept, flushDrafts, putDraft, readDrafts, showDraft, typedAt } from "./page/drafts";
 import { LATEX_URL } from "./page/files";
 import { mountWhoPopover, renderHeader } from "./page/header";
 import { hooks } from "./page/hooks";
 import { offerLinuxClaude } from "./page/linux";
 import { leaveLinux, onlyAsk, startLinuxMay, stayedLinux } from "./page/linux-may";
 import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts } from "./page/pane";
-import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
+import { drawnAt, firstDone, firstDraw, noneTaken, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
 import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
@@ -441,25 +441,26 @@ $("#files-big").onclick = () => void toFiles();
 $("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
 const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
 setNewHere(newHere);
-// (the + in a phone's header, on Home and over a file: where the person last worked, at once; asked where there are several
-//  computers, or it isn't known yet whose they are)
+// (the + in a phone's header, on Home and over a file: where the person last worked (something said, or typed), at once; asked where there are several
+//  computers, or it isn't known yet whose they are. An old chat whose messages have no time isn't the latest)
 document.addEventListener("click", (e) => {
   const b = (e.target as Element | null)?.closest?.<HTMLElement>(".new-top");
   if (!b) return;
   const all = hostAgents?.hosts() ?? [];
   if (all.length !== 1 && newChatMenu(b, () => newHere())) return;
-  const its = all[0]?.chats ?? [], used = state.threads.filter((t) => t.entries.length), last = (l: number[]) => Math.max(0, ...l);
-  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.updated)) >= last(used.map(lastIn))));
+  const its = all[0]?.chats ?? [], last = (l: number[]) => Math.max(0, ...l.filter(Number.isFinite)), used = state.threads.filter((t) => t.entries.length || typedAt(t.id));
+  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.typed ?? c.updated)) >= last(used.flatMap((t) => [lastIn(t), typedAt(t.id)]))));
   // (under the finger, before anything is waited for: a phone brings its keyboard up only then)
   if (!fileMode) editor.focus();
   if (there) hostAgents!.create(all[0].id); else newHere();
 });
 async function newInBrowser(): Promise<boolean> {
-  if (!(await leaveFiles())) return false;
+  if (!(await leaveFiles())) return noneTaken(), false;
   if (delegateUi.showing() !== null) delegateUi.close();
-  if (!(await mayLeaveThread())) return false;
+  if (!(await mayLeaveThread())) return noneTaken(), false;
   // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
-  if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
+  if (!uiNext() || !shownUnused()) session.newThread();
+  takenAsNew(state.current);
   setOpenArtifact(null);
   renderAll();
   editor.focus();
