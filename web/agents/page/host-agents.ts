@@ -34,6 +34,7 @@ import { NOT_SENT, unsentShown } from "./first-paint";
 import { kindOf } from "../../workspace/paths";
 import { hooks, saysWaits } from "./hooks";
 import { bringChat, fileMode, leaveFiles, overPlace, placeMoves, syncPlaceUrl, toHomeUnsaved } from "./home";
+import { lacksVerb, olderWords } from "./keeps";
 import { over, ran } from "./left";
 import { CLAUDE_MODELS } from "./linux-frame";
 import { callerOf, linkOf, onOurs, openLink, ourHosts, type HostLink, whyAway } from "./host-live";
@@ -1376,6 +1377,7 @@ async function clear(chat: string) {
   clearing.add(id);
   try {
     if (!(await ensure(l))) return;
+    if (await lacksVerb(l.link, "chat.clear")) { toast(`${olderWords([l.record.name], "clear a chat's context")} Nothing was cleared.`, 8000); return; }
     const r = await callerOf(l.link).call("sensor.list", {}), items = ("result" in r ? (r.result as { items?: unknown } | undefined)?.items : undefined) as { id?: unknown; conversation?: unknown; state?: unknown }[] | undefined;
     const its = Array.isArray(items) ? items.filter((x) => x?.conversation === id && x.state !== "ended" && typeof x.id === "string") : null;
     const got = await clearDialog({ about: aboutChat(id), agent: AGENT_NAMES[s.agent] ?? "Its agent", host: l.record.name, sensors: its && its.length, running: !!remote(id)?.running() });

@@ -11,6 +11,7 @@ import { aboutChat } from "./chat-about";
 import { $, toast } from "./dom";
 import { globalPart, onProjects } from "./global";
 import { hooks } from "./hooks";
+import { keepersNow, notKept } from "./keeps";
 import { current, save, session, state } from "./session";
 import { openProjectPage } from "./project-page";
 import { agentsIn, nowIn, worksWith } from "./project-who";
@@ -136,7 +137,7 @@ export function projectWindow(chat: string, to?: string, why?: string) {
   more.open = also.size + tags.value.length > 0;
   pick.onchange = () => { draw(); if (pick.value === "new") fresh.focus(); };
   fresh.oninput = tags.oninput = say;
-  const d = dialog("", el("div", { className: "hcs" }, ...(on ? [row("Name for messages", name)] : []), row("Project", pick), freshRow), says, ...(on ? [more] : []));
+  const d = dialog("", el("div", { className: "hcs" }, ...(on ? [row("Name for messages", name)] : []), row("Project", pick), freshRow), says, keptLine(), ...(on ? [more] : []));
   headFor(d.querySelector("h3")!, on ? "Name and project" : "Project", aboutChat(chat));
   draw();
   form(d, "Save", async () => {
@@ -267,11 +268,18 @@ export async function moveTo(chat: string, to: string, back?: () => void) {
   const text = to ? `${title} is in ${calledTag(to)} now${now.handle && !before.handle ? `, as @${now.handle}` : ""}. ${await nowIn(chat, to)}` : out();
   toast(led.said ? `${text} ${led.said}` : text, SAY, { label: "Undo", run: undo });
 }
+/** Said in a window that makes a project or puts a chat in one: which computers can't keep it, and where it is then. */
+function keptLine(): HTMLElement {
+  const p = el("p", { className: "muted small prj-kept", hidden: true });
+  p.setAttribute("role", "status");
+  void keepersNow("project").then((k) => { p.textContent = notKept(k, "projects"); p.hidden = !p.textContent; });
+  return p;
+}
 /** A project's name, for a new one or another one. */
 function nameWindow(title: string, value: string, label: string, run: (name: string) => Promise<string | null>) {
   const name = el("input", { type: "text", maxLength: 60, value, placeholder: "Its name" });
   name.setAttribute("aria-label", "The project's name");
-  form(dialog(title, el("div", { className: "hcs" }, row("Name", name))), label, () => run(name.value));
+  form(dialog(title, el("div", { className: "hcs" }, row("Name", name)), keptLine()), label, () => run(name.value));
   name.select();
 }
 export const newProject = () => nameWindow("New project", "", "Make it", async (n) => { const p = await globalPart(true), r = p && (await p.projects.create(n)); return !r ? LOST : "why" in r ? r.why : null; });
