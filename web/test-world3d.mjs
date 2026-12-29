@@ -77,6 +77,27 @@ try {
     const seen = [];
     for (const [s, i] of [[all(0.9), 1], [all(0.7, wide), 2], [all(0.5), 0], [all(0.9), 1]]) { const [took, err, title, n] = await become(s); seen.push(took && !err && title && n === 1 && (await shot()) === fresh[i]); }
     ok(seen.every(Boolean) && new Set(fresh).size === 3, "a view that goes on with another scene shows what a new one would: " + JSON.stringify(seen));
+    // (the light that answers a pointer is asked for what is shown now, not what was shown first)
+    const many = (n) => all(0.5, {}).objects.filter((o) => o.type !== "points").concat({ type: "points", pos: Array.from({ length: n }, (_, i) => (i ? [1.1, 1.1, 1.1] : [0, 0, 0])).flat(), color: "#ffd98f", size: 60, glow: 1 });
+    const near = async () => { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 5 }); const [x, y] = await ev(`(() => { const b = c.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()`); await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }); await sleep(100); return ev(`document.querySelector(".sb3d-light").nextElementSibling.style.opacity`); };
+    await mount(all(0.5, { alive: true, objects: many(2001) }));
+    const crowd = await near();
+    await become(all(0.5, { alive: true, objects: many(1) }));
+    ok(crowd !== "1" && (await near()) === "1", "a point answers the pointer in the scene shown now, however many the first one had");
+    // the graphics card taken away after that: the still picture on the page, and one title when it is shown again
+    await mount(all(0.5));
+    const lost = await ev(`(async () => {
+      const box = document.getElementById("c"), svg = () => document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const first = svg(); box.prepend(first); first.style.display = "none";
+      c.sagebrush.become(${JSON.stringify(all(0.9))});
+      const now = svg(); now.style.display = "none"; first.replaceWith(now);
+      g.getExtension("WEBGL_lose_context").loseContext();
+      for (let i = 0; i < 40 && box.querySelector("canvas"); i++) await new Promise((r) => setTimeout(r, 50));
+      const shown = now.style.display === "" && !box.textContent.includes("radius");
+      box.querySelector(".sb3d-again").click();
+      return [shown, box.textContent.split("radius 0.9").length - 1, now.style.display, box.querySelectorAll("canvas").length];
+    })()`);
+    ok(lost[0] && lost[1] === 1 && lost[2] === "none" && lost[3] === 1, "when the graphics card is taken away, the picture of the last scene stands there, and comes back with one title: " + JSON.stringify(lost));
     const [took] = await become(all(0.5, { background: "#ffffff" }));
     ok(took === false, "and doesn't take one that asks for another kind of view");
   }
@@ -121,6 +142,16 @@ try {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await mount(lights); await sleep(700);
   ok(!(await ev(resting)) && (await shot()) === moving, "with reduced motion too, and the picture is the same");
+  {
+    // what is see-through glows less, and what can't be seen doesn't glow, also in front of a solid
+    const night = { background: "#070813", ink: "#f6f4ff", alive: false }, solid = ball(0.5);
+    const with_ = (opacity) => scene([solid, { type: "points", pos: [0, -1, 0], color: "#ffd98f", size: 60, glow: 1, opacity }, { type: "lines", pos: [-1, -1, 0, 1, -1, 0], color: "#58f0c8", width: 1.5, glow: 1, opacity }], night);
+    await mount(scene([solid], night)); const none = await shot();
+    await mount(with_(0)); const unseen = await shot();
+    const lightOf = async (o) => { await mount(with_(o)); return ev(`(() => { const [w, h, p] = ${PIXELS}; let s = 0; for (let i = 0; i < p.length; i += 4) s += p[i] + p[i + 1]; return s; })()`); };
+    const [half, whole] = [await lightOf(0.3), await lightOf(1)];
+    ok(unseen === none && half < whole, "with opacity=0 a point and a line leave no light: " + JSON.stringify([unseen === none, half, whole]));
+  }
   await mount(scene([{ type: "lines", pos: [-1, -1, 0, 1, 1, 0], color: "#000000", width: 1.5 }]));
   ok(!(await ev(`!!${layer} || g.getContextAttributes().premultipliedAlpha || g.getContextAttributes().stencil`)), "a plot without solids or light has nothing of all this");
   ok(!said.length, "no complaint in the console" + (said.length ? ": " + said.join(" ") : ""));

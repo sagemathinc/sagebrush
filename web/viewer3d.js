@@ -1245,9 +1245,9 @@ void main(){
         tris.push({ pos, nor, col, alpha: o.opacity ?? 1, lit: o.lit === false ? 0 : 1, offset: !!o.offset });
       } else if (o.type === "lines") {
         const c = hex(o.color);
-        const c1 = o.glow ? core(c) : c;
-        if (o.glow) { const q = []; for (let i = 0; i < o.pos.length; i += 3) q.push(...D(o.pos, i)); shineLine(q, () => c, o.glow); }
-        if ((o.width ?? 1) >= 1.4) { const t = tubes(o.pos, D, () => c1, 0.0035 * o.width, o.opacity ?? 1); if (o.glow) t.lit = 0; tris.push(t); }
+        const light = (o.glow ?? 0) * (o.opacity ?? 1), c1 = light ? core(c) : c;
+        if (light) { const q = []; for (let i = 0; i < o.pos.length; i += 3) q.push(...D(o.pos, i)); shineLine(q, () => c, light); }
+        if ((o.width ?? 1) >= 1.4) { const t = tubes(o.pos, D, () => c1, 0.0035 * o.width, o.opacity ?? 1); if (light) t.lit = 0; tris.push(t); }
         else {
           const pos = [], col = [];
           for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c1); }
@@ -1257,9 +1257,10 @@ void main(){
         const pos = [], col = [], c = hex(o.color);
         for (let i = 0; i < o.pos.length; i += 3) { pos.push(...D(o.pos, i)); col.push(...c); }
         const size = Math.max(2, Math.sqrt(o.size || 6) * 2.4);
-        if (o.glow) for (let i = 0; i < pos.length; i += 3) { const q = pos.slice(i, i + 3); shine(q, q, c, c, o.glow, size / 2 + 1); glow.points.push({ at: q, color: o.color, size }); }
+        const light = (o.glow ?? 0) * (o.opacity ?? 1);
+        if (light) for (let i = 0; i < pos.length; i += 3) { const q = pos.slice(i, i + 3); shine(q, q, c, c, light, size / 2 + 1); glow.points.push({ at: q, color: o.color, size }); }
         // (one that glows is a pearl)
-        points.push({ pos, col, size, alpha: o.opacity ?? 1, ...(o.glow ? { shader: "pearl" } : {}) });
+        points.push({ pos, col, size, alpha: o.opacity ?? 1, ...(light ? { shader: "pearl" } : {}) });
       } else if (o.type === "text") texts.push({ at: D(o.pos, 0), text: o.text, color: o.color });
       // ---- version 2 (k3d): binary arrays
       else if (o.type === "mesh2") {
@@ -1920,7 +1921,8 @@ void main(){
   function mount(container, given, last = null) {
     let scene = given;
     if (!container || !scene) return false;
-    const fallback = container.querySelector("svg");
+    // (as it is now: the page may have given it the picture of a later scene, become())
+    const fallback = () => container.querySelector("svg");
     // (no WebGL, or a scene refused: the static picture stays, saying why, not silently)
     const explain = (why) => {
       if (container.querySelector(".sb3d-why")) return false;
@@ -2175,7 +2177,7 @@ void main(){
         ". Drag to rotate, right-drag to pan, scroll or pinch to zoom, double-click to focus on a point; W A S D move; F flies.");
     }
     write();
-    if (fallback) fallback.style.display = "none";
+    if (fallback()) fallback().style.display = "none";
     // The browser may take the context back (Chrome keeps about 16, and
     // fewer when GPU memory is short): the static picture again, with a
     // button to show the 3D view anew, not silently.
@@ -2188,9 +2190,10 @@ void main(){
     const restore = () => {
       release();
       wrap.remove();
+      for (const n of written.splice(0)) n.remove();
       live.delete(entry);
       if (!container.isConnected) return;
-      if (fallback) fallback.style.display = "";
+      if (fallback()) fallback().style.display = "";
       const again = document.createElement("button");
       again.type = "button";
       again.className = "sb3d-again";
@@ -2374,7 +2377,7 @@ void main(){
         near.style.cssText += `;left:${hit[0] - R}px;top:${hit[1] - R}px;width:${2 * R}px;height:${2 * R}px;opacity:1`;
         near.style.background = `radial-gradient(closest-side,${hit[2].color}cc,${hit[2].color}44 40%,transparent)`;
       };
-      if (geo.glow.points.length <= 2000) canvas.addEventListener("pointermove", (e) => { if (!e.buttons && !still_?.matches) { const b = canvas.getBoundingClientRect(); answer(e.clientX - b.left, e.clientY - b.top); } });
+      canvas.addEventListener("pointermove", (e) => { if (!e.buttons && !still_?.matches && geo.glow.points.length <= 2000) { const b = canvas.getBoundingClientRect(); answer(e.clientX - b.left, e.clientY - b.top); } });
       canvas.addEventListener("pointerleave", () => { near.style.opacity = "0"; });
       return {
         moved() { if (shown) { shown = false; over.style.display = "none"; pulse?.pause(); } near.style.opacity = "0"; clearTimeout(timer); timer = setTimeout(rest, 400); },
@@ -2481,9 +2484,9 @@ void main(){
         for (const s of solids) if (s.sheet) s.draw(each, 0.35);
         // (a glowing point shines through film and, below, through glass)
         gl.useProgram(prog.p); blend();
-        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.6 });
+        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.6 * d.alpha });
         gl.depthFunc(gl.LESS); gl.disable(gl.STENCIL_TEST);
-        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.8 });
+        for (const d of draws) if (d.pt === 3) run({ ...d, alpha: 0.8 * d.alpha });
       }
       if (glow) { glow({ M, P, width, height, dpr, ground: groundRGB, full: light }); gl.useProgram(prog.p); gl.enable(gl.BLEND); gl.depthMask(false); }
       // volumes last, over the rest (premultiplied colors)

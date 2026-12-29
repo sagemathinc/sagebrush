@@ -136,6 +136,11 @@ try {
   await sleep(700);
   ok(Math.abs((await views())[0].az - a) > 3, "a plot that was spinning goes on");
 
+  // what is saved with a plot is its last run's, also when that has none (metadata, as another kernel's display has it)
+  await ev(`(() => { ${canvases}[0].closest("figure").sbMd = { of: "the run before" }; return true; })()`);
+  await change({ n: 9 });
+  ok(await ev(`${canvases}[0].closest("figure").sbMd === undefined`), "a plot's metadata is that of the run it shows");
+
   // an interact's output with another interact in it: each has its own plots
   await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1]).then(() => true)");
   const own = "[...sagebrush.notebook.cells()[1].out.querySelectorAll('.sb3d-view canvas')]";
