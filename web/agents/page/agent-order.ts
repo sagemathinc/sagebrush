@@ -86,6 +86,14 @@ function set(part: string, ids: string[], was: string[] = []) {
   put({ ...o, [part]: ids, [wasKey(part)]: ids.length ? [] : was, unsaved: later });
   if (shared(part)) void globalPart().then((p) => { if (p) return save(p); }).catch(() => {});
 }
+/** A new chat is made on its host now, and has that one's id: it keeps the place it was given before. */
+export function nowCalled(was: string, id: string) {
+  for (const [k, l] of Object.entries(all())) {
+    if (k === "unsaved" || !l.includes(was)) continue;
+    const part = k.replace(/^was:/, ""), as = (x: string[] = []) => [...new Set(x.map((y) => (y === was ? id : y)))];
+    set(part, as(all()[part]), as(all()[wasKey(part)]));
+  }
+}
 /** What isn't in the copy yet goes there, one after another. */
 let saving: Promise<void> | null = null;
 const save = (p: GlobalPart): Promise<void> => (saving ??= (async () => {

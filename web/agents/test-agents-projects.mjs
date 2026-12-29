@@ -175,6 +175,9 @@ try {
   ok(await seen(`JSON.stringify(${LIST}).includes("@this browser")`) && H1.messages.directory().length === calls, "…it's in the list there, and no host is told", await list());
   await sleep(600); await P.navigate(`${origin}/agents/?speed=20&n=own`);
   ok(await seen(`JSON.stringify(${LIST}).includes("@this browser")`, 15_000), "…also once the page is loaded again", await list());
+  await P.navigate(`${origin}/agents/?ui=classic&speed=20`);
+  ok(await seen(`[...document.querySelectorAll("#threads .thread")].some((x) => x.textContent.includes("My notes"))`, 15_000), "PJ-classic: the classic page, which has no projects, lists it too", await P.ev(`document.querySelector("#threads")?.innerText`));
+  await P.navigate(`${origin}/agents/?ui=next&speed=20&n=next`); await P.until(`document.querySelectorAll("#threads .conn.on").length === 2`, 20_000);
 
   // ---- a host's word names nothing
   H1.messages.setAgent(made, { tags: ["pj-" + "z".repeat(16)] });
@@ -214,6 +217,16 @@ try {
     const its = () => H1.messages.directory().find((a) => !was.has(a.conversation));
     ok(await until(() => its()?.handle === "proofs", 10_000) && await seen(`[...document.querySelectorAll("#threads .tas")].some((e) => e.textContent === "@proofs")`), "PJ-new-named: the one typed there is its name from the start, and the list says it", [its(), await list()]);
     const id = its()?.conversation; await until(() => !H1.chats.isRunning(id), 10_000); H1.chats.remove(id);
+  }
+
+  // (one named and not written in yet: it's there still as another is shown)
+  {
+    const NAME = `document.querySelector(".new-menu .new-name input")`;
+    await press("#new"); await P.until(`!!${NAME}`); await P.ev(`(${NAME}.value = "later-on", true)`); await item("On lite");
+    await P.until(`!!document.querySelector("#threads .thread.on")`); const id = await P.ev(`document.querySelector("#threads .thread.on").dataset.thread`);
+    await press(row(docs)); await sleep(500);
+    ok(id.startsWith("host-") && await P.ev(`!!document.querySelector('${row(id)}')`), "PJ-named-unsent: a new chat that was given a name stays in the list as another is opened", [id, await list()]);
+    await P.ev(`(document.querySelector('${row(id)}').parentElement.querySelector(".thread-more").click(), true)`); await item("Delete"); await seen(`!document.querySelector('${row(id)}')`);
   }
 
   // ---- taken out of the lists, once it's empty

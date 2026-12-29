@@ -69,6 +69,14 @@ await rig("agents-project-drag", async (K) => {
   await K.shot("a5-taken");
   await P.ev(`(document.querySelector("dialog.project-dlg[open]").close(), true)`);
 
+  // ---- one whose title gives no name: Undo knows the one it got
+  const none = K.chat(H1, "作業"); await seen(`!!document.querySelector('${K.row(none)}')`);
+  d = await K.drag(K.row(none)); await d.over(K.sec(S)); await d.drop();
+  const its = await until(() => H1.messages.tagsOf(none).join() === S && H1.messages.handleOf(none));
+  ok(/^agent-\d+$/.test(its) && await said(`/is in Sagebrush now, as @${its}\\./`), "PD-unnamed: a title no name can be made of: the name it got is said", [its, await K.said()]);
+  await undo();
+  ok(await until(() => !H1.messages.tagsOf(none).length) && await said(`/is in no project again/`), "…and Undo takes it out", [of(none), await K.said()]);
+
   // ---- on two computers that don't work together
   d = await K.drag(K.row(up)); await d.over(K.sec(S)); await d.drop();
   ok(await until(() => of(up, H2) === JSON.stringify(["upgrade", [S]])) && await said(`/It can write to none of the others yet: big-server doesn't work with lite now\\./`), "PD-apart: where the two computers don't work together, that is said", [of(up, H2), await K.said()]);
