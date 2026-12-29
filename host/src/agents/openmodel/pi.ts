@@ -39,6 +39,8 @@ export const WEB_TURN_MAX = 5;
 export const RETRY_AFTER_MAX = 30_000;
 /** How many identical calls in a row end a run (no person is asked on a host: the run ends, saying why). */
 export const REPEAT_STOP = 5;
+/** What the model reads with the result of the same call made for the third time in a row, before it's stopped for that. */
+export const LOOP_WORD = "\n\n[From the host: this is the same call for the third time in a row, and it's stopped if it goes on. Do something else now: another call, or answer the person with what you know.]";
 /** A free model's rate limit: at most this many waits, each at least FREE_MIN_WAIT (a test's shorter one: retryMs). */
 export const FREE_TRIES = 8;
 const FREE_MIN_WAIT = () => Math.min(1000, retryMs());
@@ -528,7 +530,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       }
       const r = await tools.call(t.name, params ?? {}, signal ?? o.signal).catch((e) => ({ text: errText(e), isError: true }));
       // (a failure says so first: an OpenAI-style tool message has no error flag, so the model learns it from the text)
-      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") }], details: {}, ...(r.isError ? { isError: true } : {}) };
+      return { content: [{ type: "text", text: (r.isError ? "Error: " : "") + (clip(r.text) || "(no output)") + (s && streak.length === REPEAT_STOP - 2 ? LOOP_WORD : "") }], details: {}, ...(r.isError ? { isError: true } : {}) };
     },
   }));
   const agent = new Agent({
@@ -645,7 +647,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       const s = byId.get(e.toolCallId);
       if (s) {
         const r = e.result as { content?: { type: string; text?: string }[] };
-        s.result = { text: (r?.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("\n"), ...(e.isError ? { isError: true } : {}) };
+        s.result = { text: (r?.content ?? []).map((c) => (c.type === "text" ? c.text ?? "" : "")).join("\n").replace(LOOP_WORD, ""), ...(e.isError ? { isError: true } : {}) };
         if (e.isError) failed(callKey(s), s);
         o.onStep?.(s);
       }

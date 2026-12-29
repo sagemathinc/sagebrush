@@ -460,9 +460,11 @@ export class OpenModelDriver {
           if (/^(?:credit_limit|credit_busy|no_credits)$/.test(code)) void this.o.models.refreshKey(m.id);
           return t.end("error", code, why);
         }
+        // (it went in circles: that's no answer, and whoever waits for one is told)
+        if (r.answer === null && r.stop === "stuck") return t.end("error", "stuck", `The model went in circles and was stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}. Tell it what to do differently, or start a new chat with this task.`);
         if (r.answer === null) {
           const cap = this.o.maxSteps ?? 50;
-          const note = r.stop === "stuck" ? `_I stopped: ${(r.errors.at(-1) ?? "").replace(/^stopped: /, "")}._` : r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";
+          const note = r.stop === "cap" && cap > 0 && r.turns >= cap ? `_I stopped after ${cap} steps without an answer._` : "_The model gave no answer._";
           say(`om${runs}-end-${turnId.slice(-6)}`, note);
           flush();
         }

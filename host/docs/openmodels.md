@@ -41,7 +41,7 @@ A paired device sends it once, over the host's encrypted channel (`models.add`; 
   A key's credit limit (`credit_limit`), an account low on credits (`no_credits`), no provider under the data policy and a refused key are said in
   words and never retried. `:batch` model ids (OpenRouter's Batch API only) are refused.
 - Guards: the step cap (50 by default); an empty reply is asked again once; a tool call written as text (gpt-oss) is
-  run for it, at most twice, with a nudge; the same failing call a third time, or the same call 5 times in a row, ends
+  run for it, at most twice, with a nudge; the same failing call a third time, or the same call 5 times in a row (the model is told at the third), ends
   the run with a note saying so.
 - Notebooks (`.ipynb`) are read and written as MyST Markdown (`{code-cell}` fences), never their JSON; an unchanged
   cell keeps its outputs.

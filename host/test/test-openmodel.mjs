@@ -841,12 +841,14 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   const { id, L } = newChat("repeat");
   H.chats.send(id, { id: "r1", text: "loop" });
   ok(await until(() => finished(L).length === 1, 20_000), "(a model repeating one call)");
-  ok(finished(L)[0].outcome === "completed" && events(L).some((e) => e.type === "text_delta" && /I stopped: the same ls call 5 times in a row/.test(e.text)) && events(L).filter((e) => e.type === "tool_call_finished" && e.status === "ok").length === REPEAT_STOP - 1, "the same call REPEAT_STOP times in a row ends the run, saying so (never a silent spin)", events(L).filter((e) => e.type === "text_delta").map((e) => e.text));
+  ok(finished(L)[0].outcome === "error" && events(L).some((e) => e.type === "turn_error" && e.code === "stuck" && /went in circles and was stopped: the same ls call 5 times in a row\. Tell it/.test(e.message)) && !events(L).some((e) => e.type === "text_delta") && events(L).filter((e) => e.type === "tool_call_finished" && e.status === "ok").length === REPEAT_STOP - 1, "the same call REPEAT_STOP times in a row ends the run, saying so (never a silent spin)", events(L).filter((e) => e.type === "turn_error"));
+  const got = seen.at(-1).body.messages.filter((x) => x.role === "tool").map((x) => /same call for the third time in a row/.test(textOf(x.content)));
+  ok(got.join() === "false,false,true,false" && !JSON.stringify(L).includes("for the third time"), "…and the model is told at the third, with that result; it isn't shown as the tool's own words", got);
 }
 {
   // Inspect both the saved Pi messages and the next request to the stand-in.
   const ls = { name: "ls", args: { path: "." } }, bad = { name: "read", args: { path: "missing-loop.txt" } };
-  const reasonInChat = (L, reason) => events(L).some((e) => e.type === "text_delta" && e.text.includes("I stopped: " + reason));
+  const reasonInChat = (L, reason) => events(L).some((e) => e.type === "turn_error" && e.code === "stuck" && e.message.includes("stopped: " + reason));
   const after = async (name, replies, tools, summary, check = () => true) => {
     const { id, L } = newChat(name);
     let i = 0;
@@ -1088,7 +1090,7 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   c = newChat("c5");
   H.chats.send(c.id, { id: "x5", text: "go" });
   ok(await until(() => finished(c.L).length === 1), "(5a)");
-  ok(!existsSync(join(work, "after-guard.txt")) && /failed the same way three times/.test(allText(c.L)), "(5) after the third identical failure, no later call of the same reply runs", allText(c.L));
+  ok(!existsSync(join(work, "after-guard.txt")) && events(c.L).some((e) => e.type === "turn_error" && e.code === "stuck" && /failed the same way three times/.test(e.message)), "(5) after the third identical failure, no later call of the same reply runs", events(c.L).filter((e) => e.type === "turn_error"));
   // (6)(7) a switch's handover: text-form calls aren't answers and their files count; the person's words are kept
   script = (b) => (b.messages.some((x) => x.role === "user" && textOf(x.content).startsWith(TEXT_CALL_NUDGE)) ? { text: "x".repeat(1900) } : { text: '{"name": "write", "arguments": {"path": "via-text.txt", "content": "t"}}' });
   c = newChat("c6");
@@ -1209,7 +1211,8 @@ const newChat = (title, model = m.id) => { const c = H.chats.create("open", titl
   }
   {
     const a = await room("repeat", (_, i) => i === 1 ? cut("I need to ch") : ls);
-    ok(a.done && /same ls call 5 times/.test(a.text) && !/output limit/.test(a.text), "a partial reply cannot hide the reason repeated calls stopped", a.text);
+    const err = events(a.c.L).filter((e) => e.type === "turn_error");
+    ok(a.done && err.length === 1 && err[0].code === "stuck" && /same ls call 5 times/.test(err[0].message) && !/output limit/.test(a.text + err[0].message), "a partial reply cannot hide the reason repeated calls stopped", { text: a.text, err });
   }
   {
     const a = await room("last cut", (_, i) => i <= 4 ? cut("part") : { text: "new answer" }, 4);
