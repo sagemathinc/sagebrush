@@ -237,14 +237,14 @@ def test_a_pythonpath_that_names_the_folder_isnt_an_installation():
 
 def test_the_longest_folder_decides():
     """The working folder is installed only where it is itself a library's folder, not for lying below one."""
-    j = os.path.join
-    lib, work = j(os.sep, "a", "lib"), j(os.sep, "a", "lib", "work")
+    j, top = os.path.join, os.path.abspath(os.sep)  # (with a drive's letter where there are drives)
+    lib, work = j(top, "a", "lib"), j(top, "a", "lib", "work")
     was = _start._FOLDERS
     try:
-        _start._FOLDERS = _start._folders(work, [lib, j(work, ".venv", "site-packages")], [j(os.sep, "b"), j(work, "named"), work])
+        _start._FOLDERS = _start._folders(work, [lib, j(work, ".venv", "site-packages")], [j(top, "b"), j(work, "named"), work])
         for file, whose in ((j(lib, "x.py"), "installed"), (j(work, "x.py"), ""), (j(work, "p", "x.py"), ""), (j(lib, "work2", "x.py"), "installed"), (j(lib, "work.py"), "installed"),
-                            (j(work, ".venv", "site-packages", "x.py"), "installed"), (j(work, ".venv", "site-packages2", "x.py"), ""), (j(os.sep, "b", "x.py"), "named"),
-                            (j(os.sep, "b2", "x.py"), ""), (j(work, "named", "p", "x.py"), "named"), ("<frozen os>", "installed"), ("<string>", "")):
+                            (j(work, ".venv", "site-packages", "x.py"), "installed"), (j(work, ".venv", "site-packages2", "x.py"), ""), (j(top, "b", "x.py"), "named"),
+                            (j(top, "b2", "x.py"), ""), (j(work, "named", "p", "x.py"), "named"), ("<frozen os>", "installed"), ("<string>", "")):
             assert _start._where(file)[0] == whose, (file, _start._where(file), whose)
         _start._FOLDERS = _start._folders(lib, [lib], [lib])
         assert _start._where(j(lib, "x.py"))[0] == _start._where(j(work, "x.py"))[0] == "installed"
