@@ -198,7 +198,7 @@ R.loader.cached = (m: any, name = "") => {
 // Remember a module's own search and the imports its initialization used.
 // Pass them to the enclosing import (or cell), even on an ImportError.
 const loadModule = R.loader.load;
-R.loader.load = (name: string) => {
+R.loader.load = (name: string, from?: any) => {
   const outer = imports, outerRoots = roots, dirs = namespaceDirs, outerFound = found, outerUsed = usedNames;
   imports = new Set();
   roots = new Set();
@@ -207,7 +207,7 @@ R.loader.load = (name: string) => {
   usedNames = new Set();
   loading.add(name);
   try {
-    const m = loadModule(name);
+    const m = loadModule(name, from);
     if (m && found.size) {
       moduleSources.set(m, new Set(found));
       // (a workspace module loaded: its code ran now, with these workspace modules)

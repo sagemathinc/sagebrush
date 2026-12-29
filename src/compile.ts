@@ -1,6 +1,6 @@
 // Compile and run Python modules.
 
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, rmSync, statSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, readdirSync, realpathSync, rmSync, statSync } from "fs";
 import { join, posix, sep, resolve as resolvePath, dirname } from "path";
 import { runInThisContext, Script } from "vm";
 import { createHash } from "crypto";
@@ -966,7 +966,32 @@ function libraryPackage(rest: string, also: string | null): any {
   R.dictSet(R.sysModules, also ?? LIB_PACKAGE + rest, m);
   return m;
 }
-R.loader.load = (name: string) => {
+// Which entries of sys.path an import skips. The library's files and the packages Sagebrush carries import by name
+// too, and a file of the person's folder may have such a name: json.py, or gmpy2.py, which mpmath only tries.
+// - Outside plain Python (loader.plain) an import of theirs never searches that folder, the program's or the current
+//   one; the person's own imports do.
+// - A private module of the library (_magma, _memguard) that the library or the runtime asks for is the library's,
+//   in every mode.
+const isOurs = (from: any): boolean => {
+  const file = from?.__file__;
+  return typeof file === "string" && (isVirtual(file) || file.startsWith(libDir() + "/") || file.startsWith(packagesDir() + "/"));
+};
+const real = (d: string): string => {
+  const at = resolvePath(process.cwd(), cwdPath(d || "."));
+  try {
+    return realpathSync(at);
+  } catch {
+    return at;
+  }
+};
+function searched(name: string, dirs: string[], from: any): string[] {
+  const ours = isOurs(from), lib = libDir();
+  if ((ours || from === undefined) && name.startsWith("_") && dirs.includes(lib) && (fileExists(pathJoin(lib, name + ".py")) || fileExists(pathJoin(lib, name, "__init__.py")))) return [lib];
+  if (!ours || R.loader.plain) return dirs;
+  const out = [real("."), ...(R.loader.folder === null ? [] : [real(R.loader.folder)])];
+  return dirs.filter((d) => isVirtual(d) || d === lib || !out.includes(real(d)));
+}
+R.loader.load = (name: string, from?: any) => {
   // (the library's own package by its private name: bound to the library's files, never looked for on sys.path)
   if (name === LIB_PACKAGE || name.startsWith(LIB_PACKAGE + ".")) return libraryPackage(name.slice(LIB_PACKAGE.length), null);
   const sys = R.importModule("sys");
@@ -984,7 +1009,7 @@ R.loader.load = (name: string) => {
     }
     if (parent?.$ns) nsRefresh(parent);
     dirs = parent?.__path__ ? pathDirs(parent.__path__) : [];
-  } else dirs = pathDirs(sys.path);
+  } else dirs = searched(name, pathDirs(sys.path), from);
   const leaf = parts[parts.length - 1];
   const portions: string[] = [];
   for (const d of dirs) {

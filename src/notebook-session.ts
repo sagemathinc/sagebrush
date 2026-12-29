@@ -839,6 +839,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       // (the language's environment first: a failed or stopped load ends the
       // run there, its code not run, the correctness review's WARM-1; the load's time is the
       // interpreter's, not the cell's)
+      R.loader.plain = modeOf(m) === "python"; // (src/compile.ts searched)
       const mode = modeOf(m), wasLoaded = loaded.has(mode) || !LOAD[mode];
       const r = ensureMode(mode, main, host, id);
       modeReady = r === "ready";
