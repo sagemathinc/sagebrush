@@ -57,7 +57,8 @@ import { openHostShell } from "./host-term";
 import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
 import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
-import { codexDefault, defaultLevel, modelsFrom, rowOf, rows, runsOn } from "./runs-on";
+import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
+import { drawLine, lineMenu, lineOf } from "../om/settings";
 import { cloneHost, clonesWaiting, mountClones } from "./host-clone";
 import { clearDialog } from "../chat-clear";
 import { openBeside } from "./open-beside";
@@ -1409,6 +1410,60 @@ function settings(chat: string, begun?: Choice, no = "", may: May = {}) {
   d.showModal();
   body.querySelector("select")?.focus();
 }
+
+// ---- the line under the composer, as an open model in the page has it: what the chat runs on, and the menu to change it
+/** The models a chat with these choices may have, and the row that's chosen. (Claude's default is one of its rows, by its
+ *  version: the first. An open model has none: it's the one that's chosen) */
+function modelRows(l: Live, c: Choice): { rows: Row[]; now: string } {
+  const models = modelsOf(l, c.agent), all = (c.model && !models.some((m) => m.slug === c.model) ? [...models, { slug: c.model, name: c.model }] : models).map((m) => ({ v: m.slug, t: m.name }));
+  const open = c.agent === "open", normal = defaultModel(l, c.agent), one = c.agent === "codex" ? codexDefault(l.models) : undefined;
+  return { rows: !all.length || (c.agent === "claude" && models.length) || (open && c.model) ? all : rows(all, one && { v: one.model, t: one.name }, open ? "Choose one" : "Default"), now: c.agent !== "codex" ? c.model ?? normal : rowOf(c.model, normal) };
+}
+function levelRows(l: Live, c: Choice): { rows: Row[]; now: string } {
+  const known = effortsOf(l, c.agent, c.model ?? ""), all = c.effort && !known.includes(c.effort) ? [...known, c.effort] : known, level = defaultLevel(l.models, c.agent, c.model);
+  return { rows: all.length ? rows(all.map((e) => ({ v: e, t: e })), level ? { v: level, t: level } : undefined, "Default") : [], now: rowOf(c.effort, level) };
+}
+/** Another model, with the thinking level as it was if the new one has it. */
+const withModel = (l: Live, c: Choice, model: string) => ({ model: model || undefined, effort: c.effort && l.models && !effortsOf(l, c.agent, model).includes(c.effort) ? undefined : c.effort });
+/** A model or a thinking level chosen in that menu, at once: kept with a chat that isn't made there yet, else its host's. */
+async function chooseNow(chat: string, what: (l: Live, c: Choice) => Partial<Choice>) {
+  const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id);
+  if (!l) return;
+  if (dr) { dr.choice = { ...dr.choice, ...what(l, dr.choice) }; keepDrafts(); keepChoice(dr.host, dr.choice); redraw(); return; }
+  const s = summaryOf(id);
+  if (!s) return;
+  const change = Object.fromEntries(Object.entries(what(l, { agent: s.agent, model: s.model, effort: s.effort })).map(([k, v]) => [k, v ?? ""]));
+  const no = await l.chats.choose(id, async () => ((await ensure(l)) ? l.chats.set(nowId(id), change) : ""));
+  if (no) toast(`Not changed: ${no}`, 6000);
+  redraw();
+}
+function lineMenuOf(chat: string) {
+  const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), s = summaryOf(id);
+  if (!l) return;
+  const c: Choice = dr ? dr.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort }, open = c.agent === "open", models = modelRows(l, c), levels = levelRows(l, c);
+  const add = async () => {
+    if (!(await ensure(l))) return;
+    const got = await addModel(l.call, l.record.name, l.forgotten.signal, l.open);
+    if (!got || l.forgotten.signal.aborted) return;
+    if ("no" in got) { toast(got.no, 8000); return; }
+    await openOn(l);
+    await chooseNow(id, () => ({ model: got.id }));
+  };
+  lineMenu(() => { const box = $("#agent-opts"); return lineOf(box, state.current); }, [
+    { title: "Model", rows: models.rows.filter((r) => !open || r.v).map((r) => ({ t: r.t, on: r.v === models.now, run: () => void chooseNow(id, (l, c) => withModel(l, c, r.v)) })) },
+    { rows: open ? [{ t: "Add another model…", run: () => void add() }] : [] },
+    { title: "Thinking", rows: levels.rows.map((r) => ({ t: r.t, on: r.v === levels.now, run: () => void chooseNow(id, () => ({ effort: r.v || undefined })) })) },
+    { rows: [{ t: open ? "Model settings…" : "Agent and model…", run: () => settings(id) }] },
+  ], dr ? "" : "A change takes effect at its next turn.");
+}
+function drawLineOf(chat: string) {
+  const id = nowId(chat), dr = drafts.get(id), l = dr ? live.get(dr.host) : hostOf(id), s = summaryOf(id);
+  if (!l || (!dr && !s)) return;
+  const c: Choice = dr ? dr.choice : { ...s! }, on = runsThere(l, c, id), open = c.agent === "open";
+  const name = open && !l.open?.models.some((m) => m.id === c.model) ? (l.open ? "Choose a model" : "Open model") : on.model || "Default model";
+  drawLine($("#agent-opts"), { chat, label: name, bits: [on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
+}
+if (typeof window !== "undefined" && uiNext()) hooks.headerRender.push((t) => drawLineOf(t.id));
 
 /** It was tried and isn't connected; not while an update restarts it, which waits for what runs. */
 const away = (l: Live) => !l.link.client && l.link.down !== undefined && !l.link.away;

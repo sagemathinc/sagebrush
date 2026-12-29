@@ -19,7 +19,7 @@ import { renderHeader } from "./header";
 import { renderAll } from "./render";
 import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
-import { editor, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
+import { editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
 import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
@@ -195,7 +195,8 @@ function drawForChat(t: { id: string }) {
     small.textContent = "in your browser";
     who.replaceChildren(dot, document.createTextNode(labelOf(m) + " "), small);
     void load().then(({ om }) => { if (current().id === t.id && modelOf(t.id) === m) { opts.hidden = false; om.drawOptions(opts, t.id, () => void changeOpenModel()); } }, () => {});
-  } else if (opts.querySelector(":scope > .om-line")) {
+  // (a chat on a host draws its own: page/host-agents.ts)
+  } else if (opts.querySelector(":scope > .om-line") && !hostAgents?.has(t.id)) {
     opts.replaceChildren();
     opts.hidden = true;
   }
