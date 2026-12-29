@@ -17,8 +17,8 @@ function harness({ shown = "" } = {}) {
   const h = { reads: 0, shows: [], troubles: [], timers: [], fail: false, file: { revision: rev(1), doc: { n: 1 } }, es: null, stopped: false };
   h.stop = localFollow({
     events: () => (h.es = { listeners: [], addEventListener(t, f) { this.listeners.push(f); }, onerror: null, onopen: null, closed: false, close() { this.closed = true; } }),
-    read: async () => { h.reads++; await tick(); if (h.fail) throw new Error("server busy"); return { revision: h.file.revision, doc: h.file.doc, notice: "", error: h.file.error }; },
-    show: (d) => { h.shows.push(d.n); },
+    read: async () => { h.reads++; await tick(); if (h.fail) throw new Error("server busy"); return { revision: h.file.revision, doc: h.file.doc, notice: h.file.notice ?? "", error: h.file.error }; },
+    show: (d, notice) => { h.shows.push(d.n); h.notice = notice; },
     trouble: (t) => h.troubles.push(t),
     shown,
     setTimeout: (f, ms) => { const t = { f, ms, done: false }; h.timers.push(t); return t; },
@@ -127,5 +127,15 @@ function harness({ shown = "" } = {}) {
   h.stop();
 }
 
+{
+  const h = harness();
+  h.file = { revision: rev(1), doc: { n: 1 }, notice: "its number" };
+  h.say(rev(1)); await settle();
+  ok(h.notice === "its number", "what is to be said of a version goes with it");
+  h.file = { revision: rev(2), doc: { n: 2 } };
+  h.say(rev(2)); await settle();
+  ok(h.shows.join() === "1,2" && h.notice === "", "...and that nothing is, for the next");
+  h.stop();
+}
 console.log(failures ? `${failures} failures` : "all passed");
 process.exit(failures ? 1 : 0);

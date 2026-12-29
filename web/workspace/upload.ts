@@ -14,6 +14,7 @@
 import type { Workspace, Entry } from "./api";
 import { freePath, join, nameOf, openableAs, parentOf, safeName, splitExt, uploadAs, type DocKind } from "./paths";
 import { formatError, isBoard } from "../board/doc";
+import { roundedSaid } from "../board/numbers";
 import { cellId, fromFile } from "../notebook/ipynb.js";
 import { extractAttachments, imageFolder, saveImage } from "./image-store";
 // (the 4 KiB rule only, which imports nothing: the reader, web/notebook/myst.js, is given as `myst` by the notebook
@@ -74,6 +75,8 @@ export type UploadResult = {
   kept: Entry[];
   /** "name (why)" for each file not taken, or not all of it. */
   refused: string[];
+  /** "name: what" for each document made that isn't quite what its file says. */
+  noted: string[];
 };
 
 const message = (e: unknown) => String((e as Error)?.message ?? e);
@@ -117,8 +120,8 @@ export async function extractNotebookImages(ws: Workspace, e: Entry): Promise<nu
 }
 
 export async function uploadFiles(ws: Workspace, all: File[], folder: string, o: UploadOptions): Promise<UploadResult> {
-  const out: UploadResult = { made: [], kept: [], refused: [] };
-  let unnamed = 0;
+  const out: UploadResult = { made: [], kept: [], refused: [], noted: [] };
+  let unnamed = 0, unnoted = 0;
   const refuse = (what: string) => { if (out.refused.length < NAMED) out.refused.push(what); else unnamed++; };
   const files = all.slice(0, UPLOAD_FILES);
   if (all.length > files.length) unnamed += all.length - files.length;
@@ -143,16 +146,21 @@ export async function uploadFiles(ws: Workspace, all: File[], folder: string, o:
         continue;
       }
       // (a document: under a free name, never over another)
-      let doc: unknown, keep: ((ref: string) => Promise<void>) | undefined;
+      let doc: unknown, keep: ((ref: string) => Promise<void>) | undefined, note = "";
       if (as === "replay") {
         if (!o.replay) throw new Error("a notebook with history can't be read here");
         ({ notebook: doc, keep } = await o.replay(new Uint8Array(await f.arrayBuffer())));
-      } else doc = as === "notebook" ? fromFile(name, await f.text(), o.mode) : boardJson(await f.text());
+      } else {
+        const text = await f.text();
+        doc = as === "notebook" ? fromFile(name, text, o.mode) : boardJson(text);
+        if (as === "board") note = roundedSaid(text);
+      }
       const p = freePath(folder, splitExt(name)[0], as === "board" ? ".board.json" : ".ipynb", (x) => taken.has(x));
       if (!p) throw new Error("no free name in this folder");
       const e = await ws.create(p, { content: doc });
       taken.add(p);
       out.made.push(e);
+      if (note) { if (out.noted.length < NAMED) out.noted.push(`${name}: ${note}`); else unnoted++; }
       // (an uploaded .ipynb's inline images, to files: a notebook with history (a replay) is kept as it came)
       if (as === "notebook") await extractNotebookImages(ws, e);
       if (keep) await keep(e.ref!).catch((err) => refuse(`${name}: its history (${message(err)})`));
@@ -161,6 +169,7 @@ export async function uploadFiles(ws: Workspace, all: File[], folder: string, o:
     }
   }
   if (unnamed) out.refused.push(`and ${unnamed} more`);
+  if (unnoted) out.noted.push(`and ${unnoted} more`);
   return out;
 }
 

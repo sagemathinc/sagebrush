@@ -4,6 +4,7 @@
 //
 // An edit needs the item as last shown in this file. A cut answer cannot authorize a change.
 import { boardText, cleanDoc, codeOrder, formatError, isBoard, ITEM_MODES, LANGUAGE_NAMES, layout, pageView, safeColor, type BoardMode } from "./doc";
+import { isRounded, otherNumbers } from "./numbers";
 
 /** Said to the agent as it is; nothing was changed. */
 export class BoardToolError extends Error {}
@@ -50,30 +51,6 @@ function* within(d: unknown): Generator<Json> {
     for (const k of Object.keys(x)) if (x[k] && typeof x[k] === "object") left.push(x[k]);
   }
 }
-/** The numbers of a JSON text that JavaScript would write as another text, by their places. */
-function otherNumbers(text: string): [number, number][] {
-  // The text is known to be JSON. Walk past strings (including escaped quotes) without
-  // putting a long note or picture on the regular expression engine's stack.
-  const other: [number, number][] = [];
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '"') {
-      while (++i < text.length && text[i] !== '"') if (text[i] === "\\") i++;
-      continue;
-    }
-    if (text[i] !== "-" && (text[i] < "0" || text[i] > "9")) continue;
-    const start = i;
-    while (i + 1 < text.length && /[\d.eE+-]/.test(text[i + 1])) i++;
-    const t = text.slice(start, i + 1);
-    if (JSON.stringify(Number(t)) !== t) other.push([start, i + 1]);
-  }
-  return other;
-}
-/** A number of a board's text that is another once it is a JavaScript number (12345678901234567890, not 1.50), or null: a
- *  whiteboard kept in the browser is kept as those. */
-export function roundedNumber(text: string): string | null {
-  for (const [from, to] of otherNumbers(text)) { const t = text.slice(from, to); if (isRounded(t)) return t; }
-  return null;
-}
 /** The board of a file's text; an error if it isn't one. */
 export function parseBoard(text: string): Json {
   let d: any;
@@ -98,15 +75,6 @@ export function parseBoard(text: string): Json {
   }
   return d;
 }
-/** The value of a number's text: its digits without zeros at either end, and where the point is. */
-const valueOf = (x: string) => {
-  const [base, exp] = x.toLowerCase().split("e"), [whole, fraction = ""] = base.replace("-", "").split("."), digits = (whole + fraction).replace(/^0+/, "");
-  let end = digits.length;
-  while (end && digits[end - 1] === "0") end--;
-  return end ? `${base[0] === "-" ? "-" : ""}${digits.slice(0, end)}@${Number(exp ?? 0) - fraction.length + digits.length}` : "0";
-};
-/** Whether a number's text is another number once it is JavaScript's (9007199254740993, 1e400; not 1.50). */
-const isRounded = (t: string) => { const n = Number(t); return !Number.isFinite(n) || valueOf(t) !== valueOf(String(n)); };
 /** `x[k]` as the file has it, where it's a number JavaScript can't hold; else undefined. */
 function written(x: Json, k: string): string | undefined {
   const t = asWritten.get(x)?.get(k);

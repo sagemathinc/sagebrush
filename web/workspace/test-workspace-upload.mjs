@@ -95,7 +95,7 @@ try {
   const bundle = await ev(`sagebrush.bundle().then((b) => b instanceof Blob ? b.arrayBuffer() : b).then((b) => Array.from(new Uint8Array(b)))`);
   writeFileSync(join(dir, "e.sbreplay"), Buffer.from(bundle));
   // several files at once: documents become documents; anything else, data files; nothing converted, nothing asked
-  const mode = await upload(NB, [file("a.ipynb", ipynb("1 + 1")), file("b.board.json", boardJson("B")), file("c.py", "# %%\nprint(3)\n"), file("d.csv", "x,y\n1,2\n"), join(dir, "e.sbreplay"), file("bad.board.json", JSON.stringify({ nodes: "not a list" }))]);
+  const mode = await upload(NB, [file("a.ipynb", ipynb("1 + 1")), file("b.board.json", boardJson("B")), file("c.py", "# %%\nprint(3)\n"), file("d.csv", "x,y\n1,2\n"), join(dir, "e.sbreplay"), file("bad.board.json", JSON.stringify({ nodes: "not a list" })), file("big.board.json", boardJson("Big").replace("{", '{"extra":[1.50,12345678901234567890],'))]);
   check(mode === "selectMultiple", "File ▸ Upload… takes several files: " + mode);
   // d.csv is fourth in the sequential upload, so its presence does not mean
   // the later board was validated or the final refusal was rendered.  The
@@ -106,6 +106,8 @@ try {
   check(got["/a.ipynb"]?.kind === "notebook" && got["/b.board.json"]?.kind === "board" && got["/e.ipynb"]?.kind === "notebook", ".ipynb, .board.json and .sbreplay become documents: " + JSON.stringify(got));
   check(got["/c.py"]?.kind === "file" && got["/d.csv"]?.kind === "file" && !got["/c.ipynb"], "…a .py and a .csv are kept as data files, the .py not converted");
   check(!got["/bad.board.json"] && (await ev(refusedBadBoard)), "…one that isn't a board is refused, and said");
+  const roundedToast = await ev(`document.querySelector(".sbfiles .ftoast")?.textContent ?? ""`);
+  check((await stat("/big.board.json"))?.kind === "board" && /big\.board\.json: its number 12345678901234567890 can't be kept exactly in this browser, where it is 12345678901234567000/.test(roundedToast) && !/1\.50/.test(roundedToast), "…a board with a number this browser can't hold is made, and the number named: " + roundedToast);
   check((await historyRows(got["/e.ipynb"]?.ref)) > 0, "…the .sbreplay keeps its history");
   check(!dialogs.some((d) => d.type === "confirm") && (await nbRef()) === welcome, "…several files: nothing asked, nothing opened");
   check((await ev(`${W}.read("/a.ipynb").then((r) => r.content.cells.map((c) => c.code).join())`)) === "1 + 1", "…the notebook as uploaded");

@@ -19,6 +19,7 @@
 import { fromCocalcBoard, isCocalcBoard, leftOut } from "./cocalc";
 import { canvasLeftOut, fromCanvas, isCanvas } from "./canvas";
 import { boardFromHtml, isHtml } from "./fromhtml";
+import { roundedSaid } from "./numbers";
 import { pageCount, pageView, type BoardDoc, type DocEdge, type DocGroup, type DocNode, type DocNote, type NoteShape } from "./doc";
 
 /** Whether a text looks like a Mermaid flowchart. */
@@ -55,7 +56,11 @@ export function boardFromText(text: string, name?: string, note?: (md: string) =
     note?.("Converted from a JSON Canvas file." + (l ? ` Left out, as a board has nothing like them: ${l}.` : ""));
     return titled(c.doc);
   }
-  if (t.startsWith("{")) return JSON.parse(t) as BoardDoc;
+  if (t.startsWith("{")) {
+    const d = JSON.parse(t) as BoardDoc, n = roundedSaid(t);
+    if (n) note?.(`**This board isn't quite its file:** ${n}.`);
+    return d;
+  }
   if (isMermaid(t)) return titled(fromMermaid(t));
   const blocks = mermaidBlocks(text);
   if (!blocks.length) throw new Error("not a board: neither JSON nor a Mermaid flowchart (graph or flowchart), nor Markdown with one");

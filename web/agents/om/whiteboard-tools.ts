@@ -4,8 +4,9 @@
 // A change is a small step ("this item, these fields"), made in the board as it is right then: if the person or another
 // agent saved it in between, the step is made again in what is there now, never a whole board written over theirs. Its
 // TimeTravel has the version before and the result, with the agent's name (workspace/api.ts authored).
-import { addTo, BoardToolError, changeIn, deleteFrom, ownMath, parseBoard, readBoard, remember, roundedNumber, runOf, textOf, type Done, type Seen } from "../../board/agent-ops";
+import { addTo, BoardToolError, changeIn, deleteFrom, ownMath, parseBoard, readBoard, remember, runOf, textOf, type Done, type Seen } from "../../board/agent-ops";
 import { lookAtBoard, lookAtStep } from "../../board/agent-check";
+import { roundedNumber } from "../../board/numbers";
 import { formatError, isBoard, LANGUAGE_NAMES } from "../../board/doc";
 import type { Resolved } from "../../workspace/address";
 import type { ChangeBy } from "../../workspace/locations";

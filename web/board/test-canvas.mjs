@@ -76,6 +76,15 @@ check(fromCanvas(JSON.stringify({ nodes: [{ id: "s", type: "text", x: 0, y: 0, w
   const out = toCanvas({ mode: "matlab", nodes: [{ id: "c", title: "C", code: "disp(1)" }] }, () => layout({ mode: "matlab", nodes: [{ id: "c", title: "C", code: "disp(1)" }] })).canvas;
   check(out.nodes.some((n) => n.type === "text" && n.text.includes("```matlab\ndisp(1)\n```")), "a MATLAB board's code is written as matlab blocks");
 }
+// (a number this browser can't hold, said as a board is read; a very long one with its end, where its exponent is)
+{
+  let said = "";
+  boardFromText(`{"title":"T","nodes":[{"id":"a"}],"extra":1.${"0".repeat(58)}e400}`, "t.json", (md) => { said = md; });
+  check(/its number 1\.0+…0+e400 is too large/.test(said), "a long number past all numbers, said with its exponent: " + said);
+  said = "";
+  boardFromText(`{"title":"T","nodes":[{"id":"a"}],"extra":-1.50}`, "t.json", (md) => { said = md; });
+  check(said === "", "another spelling of a number isn't said: " + said);
+}
 // read through Open (boardFromText): converted, and said so
 let said = "";
 const opened = boardFromText(text, "Ideas.canvas", (m) => { said = m; });

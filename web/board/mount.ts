@@ -1466,12 +1466,17 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     board.insets = { top: 44, right: drawerRoom.right, left: 0, bottom: drawerRoom.bottom + tourRoom() };
   }
 
+  /** The caption of the step the tour is at. */
+  function sayStep() {
+    const ss = steps();
+    if (at < 0) caption(intro(), ss.length ? `${ss.length} step${ss.length === 1 ? "" : "s"}` : "");
+    else caption(ss[at]?.say ?? "", `${at + 1} / ${ss.length}`);
+  }
   /** Go to step `i` of the tour (-1: the whole board, and the intro). */
   function step(i: number, now = false) {
     const ss = steps();
     at = Math.max(-1, Math.min(ss.length - 1, i));
-    if (at < 0) caption(intro(), ss.length ? `${ss.length} step${ss.length === 1 ? "" : "s"}` : "");
-    else caption(ss[at].say ?? "", `${at + 1} / ${ss.length}`);
+    sayStep();
     look(now);
     host.address?.set(hashFor(at));
     // (back and on across pages: only the board's own start and end stop them, B4)
@@ -1679,7 +1684,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       if (from?.instead) editor.forget(); else editor.took(prev, doc!, before, m.base, m.theirs ?? (stays ? m.doc : doc!), !!stays);
       if (own) { try { host.store?.save(doc!); unkept = null; } catch (e: any) { unkept = e; say(`**Not kept in this browser:** ${String(e?.message ?? e)}. Download the board (File) to keep it.`); } }
       remember(prev, m.theirs);
-      if (note) say(note);
+      // ("": the file followed has nothing said of it now: what was said of its last version goes)
+      if (note) sayOfFile(note); else if (note === "") unsayOfFile();
       return true;
     };
     const shown = elsewhere.then(async () => { for (;;) { const r = await once(); if (r !== "again") return r; } });
@@ -1751,7 +1757,8 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   // (a CoCalc board, converted: said in the caption, with what was left out,
   // until the next edit; and a notice, there until the next edit too: declared
   // before the store's editing hook, which may say why at once)
-  let converted = "", notice: string | HTMLElement = "";
+  // (`ofFile`: the notice said of the document's file, `under`: the one it took the place of)
+  let converted = "", notice: string | HTMLElement = "", ofFile = "", under: string | HTMLElement = "";
   // (whether Edit is offered and allowed, as the store says: a frame its host doesn't let edit offers none; one
   // paused at its bound, or whose host ended editing, leaves Edit and says why: web/board-host-protocol.md)
   const offEditing = host.store?.editing?.((s) => {
@@ -2214,10 +2221,13 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   $("allzip").onclick = () => host.files?.exportAll?.();
   $("copyjson").onclick = async () => navigator.clipboard?.writeText(canonical(await images.inline(doc!)));
   async function openText(text: string, name?: string) {
-    const d = boardFromText(text, name, (md) => { converted = md; });
+    let said = "";
+    const d = boardFromText(text, name, (md) => { said = md; });
     const bad = formatError(d);
     if (bad) throw new Error(bad);
     if (!isBoard(d)) throw new Error("not a board: a document needs nodes (or pages of them)");
+    // (said only of a file that is opened)
+    converted = said;
     pageIx = 0;
     newOutputs(true);
     forgetAnswered();
@@ -2235,8 +2245,22 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   }
   function sayConverted() {
     if (!converted) return;
-    say(converted);
+    sayOfFile(converted);
     converted = "";
+  }
+  function sayOfFile(md: string) {
+    if (!ofFile || notice !== ofFile) under = notice;
+    say(ofFile = md);
+  }
+  /** What was said of the file is over: the notice before it again, or the tour's caption. */
+  function unsayOfFile() {
+    const there = !!ofFile && notice === ofFile;
+    ofFile = "";
+    if (!there) return;
+    if (under) { say(under); return; }
+    notice = "";
+    $("tour").hidden = !steps().length && !intro() && pageTotal() < 2;
+    sayStep();
   }
   /** A notice in the caption, until the next edit. */
   function say(md: string | HTMLElement) {
