@@ -2,7 +2,11 @@
 // scripts/nightly-red.mjs: the failing suites and tests it reads from a job's log (the web-tests runner's FAILED lines,
 // node:test's not-ok and ✖ lines, timestamps stripped, each once), and the report it posts.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { failuresIn, findOpen, report, reported, TITLE, LABEL } from "./nightly-red.mjs";
 
 const log = [
@@ -45,11 +49,13 @@ const wide = report({ url: "u", sha: "c".repeat(40), date: "d" }, Array.from({ l
 for (let i = 0; i < 18; i++) assert.ok(wide.includes(`[log](https://x/job/${i})`), `job ${i}'s link`);
 // (cut at whole lines: every name's code span closed)
 assert.ok(huge.split("\n").every((l) => (l.match(/`/g) ?? []).length % 2 === 0), "no line left with an unclosed code span");
-// (a suite's own FAIL rows count only where nothing else is named: a job stopped at its time limit has no summary)
+// (a suite's own FAIL rows count where its end isn't in the log: a job stopped at its time limit has no summary)
 assert.deepEqual(failuresIn("2026-12-29T09:00:00.0000000Z FAIL A14-1: timed out\n2026-12-29T09:00:01.0000000Z FAIL A14-1: timed out\nFAIL A14-2: timed out\n"), ["A14-1: timed out", "A14-2: timed out"]);
 assert.deepEqual(failuresIn("FAIL A14-1: timed out\nFAILED web-artifacts.3: bun web/a.mjs (exit 1)\n"), ["web-artifacts.3: bun web/a.mjs"]);
+assert.deepEqual(failuresIn("not ok 1 - reconnect\n✖ its file (3ms)\nFAIL A14-1: timed out\n"), ["reconnect", "its file", "A14-1: timed out"], "beside another kind of failure");
+assert.deepEqual(failuresIn("FAIL A: one\nFAILED web-hosts.1: bun web/a.mjs (exit 1)\nFAIL B: of a passing suite\nEND web-hosts.1: bun web/b.mjs (3.1s)\nFAIL C: cut off\n"), ["web-hosts.1: bun web/a.mjs", "C: cut off"], "only the suite that never ended");
 // (a job stopped at its time limit is "cancelled" to GitHub: reported too, and said)
-assert.deepEqual(reported([["a", "success"], ["b", "failure"], ["c", "cancelled"], ["d", "timed_out"], ["e", "skipped"], ["ci", "failure"], ["nightly-red", null]].map(([name, conclusion]) => ({ name, conclusion }))).map((j) => j.name), ["b", "c", "d"]);
+assert.deepEqual(reported([["a", "success"], ["b", "failure"], ["c", "cancelled"], ["d", "timed_out"], ["e", "skipped"], ["ci", "failure"], ["nightly-red", null]].map(([name, conclusion]) => ({ name, conclusion }))).map((j) => [j.name, j.stopped]), [["b", false], ["c", true], ["d", true]]);
 assert.match(report({ url: "u", sha: "d".repeat(40), date: "d" }, [{ name: "c", url: "v", stopped: true, failures: [] }]), /- \*\*c\*\* \(\[log\]\(v\)\): stopped before its end \(its time limit, or by hand\)\n/);
 // (the open issue: the stand-in answers as GitHub does, a 422 for a page's number on a long list)
 const github = (items) => (path) => {
@@ -71,10 +77,33 @@ const asked = [];
 assert.equal(findOpen((path) => (asked.push(path), [{ number: 77, title: TITLE, labels: [{ name: "bug" }] }]), "o/r"), 77, "relabelled");
 assert.ok(asked.every((p) => !/labels=/.test(p)), "the lookup filters on no label");
 assert.deepEqual(asked, ["repos/o/r/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100"], "one list: the bot's own open issues");
+// The script itself, with a stand-in for gh that gives one page unless it is asked for all: the jobs' and the issue's
+// second pages are read, and a job stopped either way is said to be.
+{
+  const dir = mkdtempSync(join(tmpdir(), "nightly-red-"));
+  writeFileSync(join(dir, "gh"), `#!${process.execPath}
+const args = process.argv.slice(2), path = args.find((a) => a.startsWith("repos/")), all = args.includes("--paginate");
+const pages = (list) => console.log((all ? list.flat() : list[0]).map((x) => JSON.stringify(x)).join("\\n"));
+const job = (id, name, conclusion) => ({ id, name, html_url: "https://x/job/" + id, conclusion });
+if (args.includes("body=@-")) require("node:fs").writeFileSync(${JSON.stringify(join(dir, "said"))}, path + "\\n" + require("node:fs").readFileSync(0, "utf8"));
+else if (/\\/jobs\\?/.test(path)) pages([[job(1, "checks", "success"), job(2, "web-hosts", "failure")], [job(3, "web-runner-sync", "cancelled"), job(4, "webkit", "timed_out"), job(5, "ci", "failure")]]);
+else if (/\\/logs$/.test(path)) console.log(path.includes("/2/") ? "FAILED web-hosts.1: bun web/a.mjs (exit 1)" : "FAIL N-1: slow");
+else if (/\\/issues\\?/.test(path)) pages([[{ number: 9, title: "other" }], [{ number: 4748, title: ${JSON.stringify(TITLE)} }]]);
+else console.log(JSON.stringify({ event: "schedule", html_url: "https://x/runs/7", head_sha: "e".repeat(40), created_at: "2026-12-29T08:00:00Z" }));
+`, { mode: 0o755 });
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL("./nightly-red.mjs", import.meta.url))], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: "o/r", GITHUB_RUN_ID: "7" } });
+  assert.equal(r.status, 0, r.stderr);
+  const said = readFileSync(join(dir, "said"), "utf8");
+  rmSync(dir, { recursive: true });
+  assert.match(said, /^repos\/o\/r\/issues\/4748\/comments\n/, "the issue on the second page");
+  assert.match(said, /- \*\*web-hosts\*\* \(\[log\]\(https:\/\/x\/job\/2\)\)\n/, "a failed job isn't said to be stopped");
+  for (const [n, id] of [["web-runner-sync", 3], ["webkit", 4]]) assert.ok(said.includes(`- **${n}** ([log](https://x/job/${id})): stopped before its end`), n);
+  assert.ok(said.includes("`web-hosts.1: bun web/a.mjs`") && said.includes("`N-1: slow`") && !said.includes("**ci**"));
+}
 // (windows-smoke and size-base run outside ci's aggregate: a nightly run where only one fails still reports)
 const job = /\n  nightly-red:\n([\s\S]*?)\n  [a-z]/.exec(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8") + "\n  z")[1];
 assert.match(job, /needs: \[ci, windows-smoke, size-base\]/);
 for (const j of ["ci", "windows-smoke", "size-base"]) assert.ok(job.includes(`needs.${j}.result == 'failure'`), `nightly-red runs when ${j} fails`);
 assert.equal(TITLE, "Nightly long tier is red");
 assert.equal(LABEL, "backlog");
-console.log("nightly-red: 56 checks passed");
+console.log("nightly-red: all checks passed");

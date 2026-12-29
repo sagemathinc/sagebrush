@@ -17,7 +17,7 @@ const MAX_NAMES = 30;
 const MAX_NAME = 300, MAX_BODY = 60000;
 
 // The failing suites and tests a job's log names: the web-tests runner's FAILED lines, node:test's not-ok and ✖ lines,
-// and the scripts' own "FAIL"/"FAILED:" summaries.  Each once, in order, without the log's timestamps.
+// and the rows ("FAIL A14-1: ...") of a suite that never came to its end.  Each once, without the log's timestamps.
 export function failuresIn(log) {
   const out = [], rows = [];
   const add = (s, to = out) => {
@@ -28,21 +28,23 @@ export function failuresIn(log) {
     // (node:test indents a nested subtest's lines: the ✖ and not-ok forms are read at any indent)
     const line = raw.replace(/^﻿?\d{4}-\d\d-\d\dT[\d:.]+Z /, "").replace(/\r$/, "").trimStart();
     let m;
-    if ((m = /^FAILED ([\w./-]+): (.+?)(?: \(exit [^)]*\))?(?: after [\d.]+s)?$/.exec(line))) add(`${m[1]}: ${m[2]}`);
+    if ((m = /^FAILED ([\w./-]+): (.+?)(?: \(exit [^)]*\))?(?: after [\d.]+s)?$/.exec(line))) { rows.length = 0; add(`${m[1]}: ${m[2]}`); }
+    // (a suite that passed: what it printed names no failure)
+    else if (/^END [\w./-]+: /.test(line)) rows.length = 0;
     // (a TAP "# TODO" or "# SKIP" directive marks a row node:test doesn't count as failed)
     else if ((m = /^not ok \d+ - (.+)$/.exec(line))) {
       if (!/\s#\s*(TODO|SKIP)\b/i.test(m[1])) add(m[1]);
     }
     else if ((m = /^✖ (.+?)(?: \([\d.]+m?s\))?$/.exec(line)) && !/^failing tests:?$/.test(m[1])) add(m[1]);
-    // (a suite's own rows, "FAIL A14-1: ...": a job stopped at its time limit has no FAILED line after them)
+    // (a suite's own rows: its FAILED line stands for them, and a job stopped at its time limit has none after them)
     else if ((m = /^FAIL (.+)$/.exec(line))) add(m[1], rows);
   }
-  return out.length ? out : rows;
+  return [...new Set([...out, ...rows])];
 }
 
-// The jobs to report, of a run's: the failed ones, and those stopped at their time limit, which GitHub calls "cancelled".
-// (ci only adds the others up)
-export const reported = (jobs) => jobs.filter((j) => ["failure", "timed_out", "cancelled"].includes(j.conclusion) && j.name !== "ci" && j.name !== "nightly-red");
+// The jobs to report, of a run's: the failed ones, and those stopped before their end, which GitHub calls "cancelled" at
+// a time limit too, or "timed_out".  (ci only adds the others up)
+export const reported = (jobs) => jobs.filter((j) => ["failure", "timed_out", "cancelled"].includes(j.conclusion) && j.name !== "ci" && j.name !== "nightly-red").map((j) => ({ ...j, stopped: j.conclusion !== "failure" }));
 
 // The comment (or the new issue's body) for a run's failed jobs: [{name, url, stopped, failures: [...]}]
 export function report(run, jobs) {
@@ -86,7 +88,7 @@ function main() {
     try {
       log = gh(["api", `repos/${repo}/actions/jobs/${j.id}/logs`]);
     } catch {}
-    return { name: j.name, url: j.html_url, stopped: j.conclusion === "cancelled", failures: failuresIn(log) };
+    return { name: j.name, url: j.html_url, stopped: j.stopped, failures: failuresIn(log) };
   });
   const body = report({ url: run.html_url, sha: run.head_sha, date: run.created_at.slice(0, 10) }, failed);
   const open = findOpen((path) => gh(["api", "--paginate", path, "--jq", ".[] | {number, title, pull_request}"]).split("\n").filter(Boolean).map((l) => JSON.parse(l)), repo);
