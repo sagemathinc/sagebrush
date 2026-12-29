@@ -10,6 +10,7 @@
 import { FIRST_PAINT_KEY, HOSTS_FORGOTTEN, isHostChat, isNewHostChat } from "../../workspace/hostlink/sign-out";
 import { $, toast } from "./dom";
 import { forNew, newDraft, onHosts, takeNew, typedBefore } from "./drafts";
+import { earlyWords } from "./early-words";
 import { space3dHere } from "./files";
 import { fileBehind, fileMode } from "./home";
 import { hooks } from "./hooks";
@@ -26,6 +27,7 @@ import { uiNext } from "./ui-flag";
 /** What first-paint.js leaves on the window. */
 type First = {
   next: boolean; list: boolean; log: boolean; head: boolean; math?: Promise<unknown>; over: boolean; /** the page has started */ done?: boolean; composing?: boolean; box?: HTMLTextAreaElement; chat: string;
+  notebook?: HTMLTextAreaElement;
   /** the scroll it drew the chat's end at (none: it was read further up) */
   end?: number;
   /** the words typed, by chat ("": a new one's) */
@@ -151,9 +153,16 @@ function land() {
   soLong();
 }
 hooks.threadRender.push(() => { if (fresh) setTimeout(land); });
+/** Home's button may have been pressed before this script arrived. Keep the same field, selection and input method. */
+export function notebookWords() {
+  const box = F?.notebook;
+  if (F) delete F.notebook;
+  return earlyWords("New notebook", box);
+}
 async function act(focused: boolean) {
   const a = F!.asked;
   F!.asked = null;
+  if (F!.notebook && a?.home !== "notebook") notebookWords().lost();
   const press = (sel: string) => document.querySelector<HTMLElement>(sel)?.click(), row = (id: string) => `#threads .thread[data-thread="${CSS.escape(id)}"]`;
   // (New chat, and something else after it: the new one first, if there are words for it)
   if (F!.news && !isNewButton(a?.id) && (fresh || !a?.chat)) {
