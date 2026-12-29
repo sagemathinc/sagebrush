@@ -64,7 +64,7 @@ const SCRIPTS = {
   VBOPEN: [{ open: { path: "browser:/v.board.json" } }],
   VBSHOWN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("third"), expected_revision: "@REV@" } }],
   VBAGAIN: [{ read: { path: "browser:/v.board.json" } }, { write: { path: "browser:/v.board.json", content: vBoard("fourth"), expected_revision: "@REV@" } }],
-  VBPIC: [{ read: { path: "browser:/pic.board.json" } }, { write: { path: "browser:/pic.board.json", content: vBoard("no picture"), expected_revision: "@REV@" } }],
+  VBPIC: [{ read: { path: "browser:/dot.board.json" } }, { write: { path: "browser:/dot.board.json", content: vBoard("no picture"), expected_revision: "@REV@" } }],
   VBLATE: [{ read: { path: "browser:/w.board.json" } }, { write: { path: "browser:/w.board.json", content: vBoard("late"), expected_revision: "@REV@" } }],
   WBEDIT: [{ read: { path: "browser:/v.board.json" } }, { edit: { path: "browser:/v.board.json", old_string: '"title":"V"', new_string: '"title":"Vee"', expected_revision: "@REV@" } }],
   WBITEMS: [{ whiteboard_read: { path: "browser:/v.board.json" } }, { whiteboard_edit: { path: "browser:/v.board.json", expected_revision: "@REV@", items: [{ id: "n", text: "by item" }, { id: "c", code: "print(6 * 7)", below: "n" }] } }],
@@ -384,15 +384,15 @@ try {
     {
       const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", withPicture = JSON.stringify({ format: "sagebrush-board", version: 1, title: "P", images: { dot: { w: 1, h: 1, src: "data:image/png;base64," + PNG } }, nodes: [{ id: "n", text: "with a picture", image: "dot", x: 0, y: 0 }] });
       const stored = () => ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-board-images"); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains("blobs")) { db.close(); return ok([]); } const q = db.transaction("blobs").objectStore("blobs").getAllKeys(); q.onsuccess = () => { db.close(); ok(q.result); }; }; })`);
-      await ev(`${REG}.create('/pic.board.json', new TextEncoder().encode(${JSON.stringify(withPicture)})).then(() => true)`);
+      await ev(`${REG}.create('/dot.board.json', new TextEncoder().encode(${JSON.stringify(withPicture)})).then(() => true)`);
       const versions = (await kept()).length;
       await ev(`(() => { const P = IDBObjectStore.prototype; globalThis.__idbPut = P.put; P.put = function (v, ...a) { const r = globalThis.__idbPut.call(this, v, ...a), t = this.transaction; if (t.db.name === "sagebrush-board-images") r.addEventListener("success", () => t.abort()); return r; }; return true; })()`);
       await say("VBPIC", did("VBPIC", 2));
       await ev(`(IDBObjectStore.prototype.put = globalThis.__idbPut, true)`);
-      ok("F-boardtt-picture-lost", /a picture in it couldn't be kept/.test(results.at(-1) ?? "") && /nothing was written/.test(results.at(-1)) && (await fileText("/pic.board.json")).includes(PNG) && (await kept()).length === versions, "a picture in the board can't be stored: the change is refused, the board and its picture as they were", results.at(-1));
+      ok("F-boardtt-picture-lost", /a picture in it couldn't be kept/.test(results.at(-1) ?? "") && /nothing was written/.test(results.at(-1)) && (await fileText("/dot.board.json")).includes(PNG) && (await kept()).length === versions, "a picture in the board can't be stored: the change is refused, the board and its picture as they were", results.at(-1));
       await say("again VBPIC", `/again VBPIC/.test(${TEXT}(document.getElementById('log'))) && [...${TEXT}(document.getElementById('log')).matchAll(/done VBPIC after 2 tool calls?/g)].length > 1 && document.querySelector('#stop').hidden`);
       const names = await stored();
-      ok("F-boardtt-picture", JSON.parse(await fileText("/pic.board.json")).nodes[0].text === "no picture" && names.length === 1 && (await kept()).length === versions + 2, "…and once it can: written, the picture in this browser's store, which the version before names", { r: results.at(-1), names });
+      ok("F-boardtt-picture", JSON.parse(await fileText("/dot.board.json")).nodes[0].text === "no picture" && names.length === 1 && (await kept()).length === versions + 2, "…and once it can: written, the picture in this browser's store, which the version before names", { r: results.at(-1), names });
     }
     const others = new Set((await kept()).map((v) => v.nb));
     // (the write made, its result's version not stored: the agent is told, and the board before is kept)
