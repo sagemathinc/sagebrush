@@ -26,17 +26,25 @@ try {
   const leave = '!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))';
   const notebook = "#home [data-home=notebook]", box = 'document.activeElement.matches("textarea.vh")';
   const middle = () => P.ev('document.querySelector("#artifacts .tab-wrap.on [data-tab]").dispatchEvent(new MouseEvent("auxclick", { button: 1, bubbles: true }))');
+  const special = async (key, code, modifiers = 0) => {
+    for (const type of [key === "Tab" ? "rawKeyDown" : "keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, modifiers, ...(key === "Enter" && type === "keyDown" ? { text: "\r" } : {}) });
+  };
   // Home can be pressed before the page's program has arrived.
   await P.send("Network.enable"); await P.send("Network.setCacheDisabled", { cacheDisabled: true });
   await P.send("Fetch.enable", { patterns: [{ urlPattern: "*/agents/agents*.js*" }] });
   await P.send("Page.navigate", { url: origin + "/agents/?home&slow" });
   await P.until('location.search.endsWith("slow") && !!window.__sbFirst && !__sbFirst.over && !!document.querySelector("#home [data-home=notebook]")');
   await click(notebook);
-  await P.send("Input.insertText", { text: "x=42" });
+  await P.send("Input.insertText", { text: "if x:" });
+  await special("Enter", 13);
+  await special("Tab", 9);
+  await P.send("Input.insertText", { text: "pass" });
+  const stayed = await P.ev("document.activeElement === window.__sbFirst.notebook");
   ok(await P.ev(leave), "before the page has loaded: reloading would lose the words, so it asks");
   await P.send("Fetch.disable"); await P.send("Network.setCacheDisabled", { cacheDisabled: false });
   await P.until(`!!${first} && !document.querySelector("textarea.vh")`, 20_000);
-  ok(await P.ev(`${first}.value === "x=42" && document.activeElement === ${first} && ${first}.selectionStart === 4`), "New notebook before the program came: what was typed and the cursor are in the first cell");
+  const earlyCode = "if x:\n        pass";
+  ok(stayed && await P.ev(`${first}.value === ${JSON.stringify(earlyCode)} && document.activeElement === ${first} && ${first}.selectionStart === ${earlyCode.length}`), "Tab before the program came: the cursor and everything typed after it reach the first cell");
   await middle();
   await P.until(START);
   await click("#home [data-home=notebook]");
@@ -142,12 +150,20 @@ try {
   await P.send("Input.insertText", { text: "if x:" });
   ok(await P.ev(`${box} && ${leave}`), "reloading with words still waiting for the notebook asks first");
   for (const [key, code] of [["Enter", 13], ["Tab", 9]]) {
-    for (const type of ["keyDown", "keyUp"]) await P.send("Input.dispatchKeyEvent", { type, key, code: key, windowsVirtualKeyCode: code, ...(key === "Enter" && type === "keyDown" ? { text: "\r" } : {}) });
+    await special(key, code);
     const want = key === "Enter" ? "if x:\n    " : "if x:\n        ";
     ok(await P.ev(`${box} && document.activeElement.value === ${JSON.stringify(want)}`), key + " indents even before the first cell shows");
   }
+  await P.send("Input.insertText", { text: "pass" });
+  await P.ev("document.activeElement.select()");
+  await special("Tab", 9);
+  ok(await P.ev(`${box} && document.activeElement.value === ${JSON.stringify(earlyCode)}`), "Tab keeps the selected lines");
+  await special("Tab", 9, 8);
+  ok(await P.ev(`${box} && document.activeElement.selectionEnd === ${earlyCode.length}`), "Shift+Tab also keeps the selection and the cursor");
+  await P.send("Input.insertText", { text: "y=2" });
   await P.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   await P.until(`!!${first} && !document.querySelector("textarea.vh")`);
+  ok(await P.ev(`${first}.value === "y=2"`), "typing replaces the selected lines");
   await click("#brand"); await P.until(START);
   // The cell was there when the handoff started, but is gone by the time the input method finishes.
   const prior = await P.ev(tabs);
@@ -159,7 +175,9 @@ try {
   await P.until(`${tabs} === ${prior}`);
   await P.send("Input.insertText", { text: "ni" });
   ok(await seen('!document.querySelector("textarea.vh") && document.querySelector("#kept-said:not([hidden])")?.textContent.includes("code =")', 3000), "tab closed during a composition: the earlier words are offered");
+  const warned = await P.ev(leave);
   await P.ev('document.querySelector("#kept-said .toast-x")?.click()');
+  ok(warned && !await P.ev(leave), "the only copy is in the notice, so reloading asks until it is dismissed");
   ok(P.errors.length === 0, "no exceptions on the page", P.errors);
   // ---- no room for the notebook: what was typed is offered to copy, as it was, its spaces and line ends too
   {
@@ -172,6 +190,7 @@ try {
     await seen(`!!${copy}`, 15_000);
     await P.ev(`(${copy}?.click(), true)`);
     ok(await seen(`window.__copy === ${JSON.stringify(sent)}`, 2000), "it couldn't be made: what was typed is offered to copy, exactly as it was", await P.ev("window.__copy"));
+    const copied = !await P.ev(leave);
     for (const text of ["    \n", "    x = 5\n".repeat(20)]) {
       await click(notebook);
       await P.send("Input.insertText", { text });
@@ -180,6 +199,7 @@ try {
       if (!text.trim()) ok(await P.ev(`window.__copy === ${JSON.stringify(text)}`), "even spaces and a line end alone can be copied");
       else ok(await seen(`document.querySelector("#kept-said:not([hidden]) textarea")?.value === ${JSON.stringify(text)}`, 2000), "copying failed: all the text stays in a field to select and copy");
     }
+    ok(copied && await P.ev(leave), "reloading asks after a failed copy but lets a successful one go");
   }
 } catch (e) {
   ok(false, "stopped", String(e?.stack ?? e).slice(0, 500));

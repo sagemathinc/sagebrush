@@ -16,20 +16,10 @@ export function earlyWords(label: string, box = document.createElement("textarea
   box.style.cssText = "position: fixed; top: 0; left: 0; font-size: 16px";
   box.setAttribute("autocomplete", "off");
   box.setAttribute("aria-label", label);
-  let open = true, composed: (() => void) | null = null, composing = !!box.dataset.composing;
-  box.addEventListener("compositionstart", () => { composing = true; });
-  box.addEventListener("compositionend", () => { composing = false; composed?.(); });
-  // Plain Enter and Tab in a new code cell (notebook.js, editKey). Leave the input method's keys alone.
-  box.onkeydown = (e) => {
-    if (composing || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || (e.key !== "Tab" && e.key !== "Enter")) return;
-    const v = box.value, p = box.selectionStart, line = v.slice(v.lastIndexOf("\n", p - 1) + 1, p);
-    let indent = /^[ \t]*/.exec(line)![0];
-    if (/:\s*(#.*)?$/.test(line)) indent += "    ";
-    else if (/^\s*(return|pass|break|continue|raise)\b/.test(line) && !v.slice(box.selectionEnd).split("\n", 1)[0]) indent = indent.slice(0, -4);
-    e.preventDefault();
-    const insert = e.key === "Tab" ? "    " : "\n" + indent;
-    if (!document.execCommand?.("insertText", false, insert)) box.setRangeText(insert, p, box.selectionEnd, "end");
-  };
+  let open = true, composed: (() => void) | null = null;
+  // The same keys before and after the page's script arrives (first-paint.js).
+  if (!box.isConnected) (window as Window & { __sbFirst?: { notebookKeys(box: HTMLTextAreaElement): void } }).__sbFirst?.notebookKeys(box);
+  box.addEventListener("compositionend", () => composed?.());
   // (a press on something that takes no cursor, as the notebook not drawn yet: it stays here)
   box.addEventListener("blur", () => setTimeout(() => { if (open && document.activeElement === document.body && document.hasFocus()) box.focus({ preventScroll: true }); }));
   if (!box.isConnected) { document.body.append(box); box.focus({ preventScroll: true }); }
@@ -44,7 +34,7 @@ export function earlyWords(label: string, box = document.createElement("textarea
     },
     async into(field, stay = false) {
       if (!open) return;
-      if (composing) await new Promise<void>((r) => (composed = r));
+      if (box.dataset.composing) await new Promise<void>((r) => (composed = r));
       // The tab may have closed while the input method was still using the box.
       if (!field.isConnected) return this.lost();
       const at = document.activeElement, mine = !stay && (at === box || at === document.body), text = box.value;
