@@ -147,6 +147,32 @@ const partWay = async (H, id) => ok(await until(() => prep(H, id).some((e) => e.
   await all(); H.stop();
 }
 {
+  // ---- what is no yes
+  const agents = (n) => join(home, n, "agents"), idle = (H, id) => until(() => !H.chats.isRunning(id), 10_000), first = (H, words) => { const id = H.chats.create("claude").id; H.chats.wake(id, { id: "w" + words.length, text: words }); return id; };
+  const waits = (H, id) => R.asked.length === 0 && prep(H, id).at(-1)?.code === "not_installed" && prep(H, id).at(-1).size === size;
+  const left = [["nothing of it yet", ".claude-2.1.354.tgz.part", 0], ["a part of it", ".claude-2.1.354.tgz.part", 65_536], ["a part of an older version", ".claude-2.1.200.tgz.part", 65_536], ["one cut off as it was unpacked", ".install-claude-1-1", null]];
+  for (const [i, [what, name, bytes]] of left.entries()) {
+    fresh(); mkdirSync(agents("no" + i), { recursive: true }); if (bytes === null) mkdirSync(join(agents("no" + i), name)); else writeFileSync(join(agents("no" + i), name), R.files.claude.subarray(0, bytes));
+    const H = unasked("no" + i), a = first(H, "a wake over what is left"); await sleep(100); await idle(H, a);
+    ok(waits(H, a), `what an older host left of a download it began by itself is no yes: ${what}`, [R.asked, prep(H, a)]); H.stop();
+  }
+  // (the program was there, and signed out: that said no size)
+  fresh(); process.env.STUB_OUT = join(home, "signed-out"); writeFileSync(process.env.STUB_OUT, "");
+  let H = unasked("no-in", { given: { claude: join(import.meta.dir, "stubs", "claude") } }); const a = H.chats.create("claude").id;
+  H.chats.send(a, { id: "a1", text: "before it was signed in" }); await sleep(100); await idle(H, a); const turn = turnEvents(H, a).at(-1), out = turnEvents(H, a).some((e) => JSON.stringify(e).includes("host_not_signed_in")); H.stop();
+  rmSync(process.env.STUB_OUT); delete process.env.STUB_OUT;
+  H = unasked("no-in"); const tried = H.chats.retry(a, turn.turn, { press: true }); await sleep(100); await idle(H, a);
+  ok(out && tried && waits(H, a), "Try again on a turn that wasn't signed in is no yes to installing: the size is said first", [turn, tried, R.asked, prep(H, a)]);
+  ok(H.chats.retry(a, prep(H, a).at(-1).turn, { press: true }) && await until(() => /before it was signed in/.test(reply(H, a)), 10_000), "…and the next one is, with its size before them"); await idle(H, a); H.stop();
+  // (two chats wait for the one program; the second is tried again when it's here)
+  fresh(); H = unasked("no-two"); const two = ["one of two", "two of two"].map((t, i) => { const id = H.chats.create("claude").id; H.chats.send(id, { id: "t" + i, text: t }); return id; });
+  await sleep(100); for (const x of two) await idle(H, x);
+  for (const x of two) { H.chats.retry(x, prep(H, x).at(-1).turn, { press: true }); await until(() => /of two/.test(reply(H, x)), 10_000); await idle(H, x); }
+  ok(R.asked.length === 1 && readdirSync(agents("no-two")).join() === "claude-2.1.354", "a yes to a program that's here already isn't kept", [R.asked, readdirSync(agents("no-two"))]); H.stop();
+  fresh(); rmSync(join(agents("no-two"), "claude-2.1.354"), { recursive: true }); H = unasked("no-two"); const c = first(H, "after it was taken away"); await sleep(100); await idle(H, c);
+  ok(waits(H, c), "…so when the program is taken away, it's asked again", [R.asked, prep(H, c)]); H.stop();
+}
+{
   // ---- the yes as a page gives it
   fresh();
   let H = unasked("h0b", { port: 0 }); const p = H.pairingLink();
@@ -278,14 +304,14 @@ for (const how of ["stopped", "killed"]) {
   ok(turnEvents(H, a.id).filter((e) => e.turn === turn && e.type === "turn_started").length === 1 && turnEvents(H, a.id).filter((e) => e.turn === turn).at(-1).outcome === "completed", "…in the same turn");
   ok(R.asked[0].from >= 1_000_000, "…its download gone on with", R.asked);
   H.stop();
-  // (and cut off once the agent may have had it: never given again)
+  // (and cut off once the agent was given it: its own record has it, so never again)
   const l = join(home, on, "chats", a.id), all = [...readdirSync(join(l, "chunks")).sort().map((f) => readFileSync(join(l, "chunks", f), "utf8")), readFileSync(join(l, "live.jsonl"), "utf8")].join("").split("\n").filter(Boolean);
-  const cut = all.findIndex((x) => JSON.parse(x).params.event?.state === "ready");
+  const cut = all.findIndex((x) => JSON.parse(x).method === "chat.given");
   cpSync(join(home, on), join(home, `${on}-cut`), { recursive: true });
   const lc = join(home, `${on}-cut`, "chats", a.id); for (const f of readdirSync(join(lc, "chunks"))) Bun.spawnSync(["rm", join(lc, "chunks", f)]);
   writeFileSync(join(lc, "live.jsonl"), all.slice(0, cut + 1).join("\n") + "\n");
   H = start(`${on}-cut`); await sleep(500);
-  ok(!H.chats.isRunning(a.id) && times(words) === before + 1, "one whose agent was about to be given it isn't run again");
+  ok(!H.chats.isRunning(a.id) && times(words) === before + 1, "one whose agent was given it isn't run again");
   const its = turnEvents(H, a.id).filter((e) => e.turn === turn).slice(-2);
   ok(its.map((e) => e.code ?? e.outcome).join() === "host_stopped,error" && await until(() => times(`behind ${how}`) === 2), "…and says that the host stopped; what was behind it runs", its);
   H.stop();

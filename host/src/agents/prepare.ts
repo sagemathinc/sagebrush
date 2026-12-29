@@ -84,7 +84,7 @@ export function preparedTurn(id: string, program: string, emit: (e: Record<strin
     }
     // (its agent's own start of the turn isn't said twice: a page takes it to mean that what was queued runs now)
     try { real = begin((e) => { if (e.type !== "turn_started") emit(e); }); }
-    catch (e) { say({ type: "turn_error", code: "start", message: String((e as Error)?.message ?? e).slice(0, 2000) }); return end("error"); }
+    catch (e) { say({ type: "turn_error", code: "start", message: String((e as Error)?.message ?? e).slice(0, 2000), kind: "program" }); return end("error"); }
     void real.done.then(finish);
   })();
   return {
