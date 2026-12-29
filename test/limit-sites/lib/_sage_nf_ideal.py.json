@@ -49,6 +49,11 @@
   "owner": "membership",
   "reason": "an operation that a ring doesn't have, or a conversion it refuses, means that the element is not in it; refuses nothing"
  },
+ "lib/_sage_nf_ideal.py :: Order.__contains__ :: sage: x = polygen(QQ, 'x'); K.<a> = NumberField(x^2 - 5); O = K.maximal_order() #0": {
+  "class": "none",
+  "owner": "Sage kernel",
+  "reason": "a line of a docstring example; nothing is capped"
+ },
  "lib/_sage_nf_ideal.py :: Order.__repr__ :: if not self.is_maximal(): #0": {
   "class": "none",
   "owner": "number fields",

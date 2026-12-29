@@ -4215,7 +4215,7 @@ class Graph(GenericGraph):
                 return {v: bool(d) for v, d in dist.items()}
             if isinstance(first, int):
                 # In the CLI Sage integers share the built-in int type.
-                if unit_default or (type(first) is int and type(_sa().Integer(0)) is not int):
+                if unit_default or (type(first) is int and _sa()._ints_apart()):
                     return {v: int(d) for v, d in dist.items()}
                 if any(int(d) != d for d in dist.values()):
                     raise TypeError("cannot convert non-integral float to integer")
@@ -5507,7 +5507,7 @@ class _DiGraphGenerators:
         if vertices not in ("strings", "integers"):
             raise ValueError("unknown type for vertices")
         # Python integers and Sage integers select different string alphabets.
-        python_int = type(k) is int and isinstance(_sa().Integer, type)
+        python_int = type(k) is int and _sa()._ints_apart()
         integers = vertices == "integers"
         if integers and python_int:
             raise TypeError("'int' object is not iterable")

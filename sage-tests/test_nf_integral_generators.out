@@ -1,0 +1,35 @@
+b - 2*a x^4 - 22*x^2 + 1 b - 2*a q
+[True, True] True
+b - 2*a x^4 - 26*x^2 + 1 b - 2*a q
+[True, True] True
+b + 3*a x^4 - 4*x^2 + 64 b + 3*a q
+[True, True] True
+b + 3*a x^4 - 8*x^2 + 100 b + 3*a q
+[True, True] True
+b - 2*a x^4 - 26*x^2 + 9 b - 2*a q
+[True, True] True
+b - 2*a x^4 - 30*x^2 + 1 b - 2*a q
+[True, True] True
+b + a x^4 - 14*x^2 + 9 b + a q
+[True, True] True
+b + a x^4 - 18*x^2 + 25 b + a q
+[True, True] True
+b - 4*a x^4 - 58*x^2 + 361 b - 4*a q
+[True, True] True
+b - 4*a x^4 - 62*x^2 + 289 b - 4*a q
+[True, True] True
+b - 3*a x^6 - 15*x^4 + 36*x^3 + 75*x^2 + 540*x + 199 b - 3*a q
+[True, True] True
+b - 3*a x^6 - 21*x^4 + 36*x^3 + 147*x^2 + 756*x - 19 b - 3*a q
+[True, True] True
+b - 2*a x^4 - 2*x^3 - 17*x^2 + 18*x - 4 b - 2*a q
+[True, True] True
+b - 2*a x^4 - 2*x^3 - 21*x^2 + 22*x + 2 b - 2*a q
+[True, True] True
+b - 2*a x^4 - 22*x^2 + 1 b - 2*a q
+[True, True] True
+b - 2*a x^4 - 26*x^2 + 1 b - 2*a q
+[True, True] True
+2*e x^4 - 24 2*e t
+2*e x^4 - 14*x^2 + 16 2*e t
+e - 2*d x^4 - 18*x^2 + 9 e - 2*d t

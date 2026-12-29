@@ -94,11 +94,14 @@ import { startPageSync } from "../workspace/page-sync";
 import { notebooksLate, workspaceOpened } from "./page/my-files";
 import { loadOlder } from "./page/locked";
 import { openLaunched } from "./page/launched";
-import { fileMode, goHome, leaveFiles, mountHome, placeMoves, startPlace, syncPlaceUrl, taskListed } from "./page/home";
+import { fileMode, goHome, leaveFiles, mountHome, placeMoves, shownFile, startPlace, syncPlaceUrl, taskListed } from "./page/home";
 import { mountSideAccount } from "./page/account";
+import { mountSettings } from "./page/settings";
+import { followTheme } from "../workspace/theme";
 import { followFiles } from "../workspace/account";
 import { filesLocked, othersHere, OTHERS_WHY } from "../workspace/signed-in";
 import { mountBoardPlace } from "./page/board";
+import { mountBookmarksPlace } from "./page/bookmarks";
 import "./page/activity";
 import "./page/usage";
 import "./page/memory";
@@ -112,7 +115,8 @@ import "./page/host-term";
 import "./page/message-links";
 // (the next UI's file addresses in chat: chips, the composer's @ files menu; registers itself, under ?ui=next only)
 import { composerHighlight, composerRender } from "./page/addresses";
-import { renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
+import { startsIn } from "./page/projects";
+import { lastIn, renderSidebar, setNewHere, watchSidebarPress } from "./page/sidebar";
 import { escapeStops, mountChatPolish } from "./page/chat-polish";
 import { LINUX_PROTO, STORE, draftOf, filesKnown, fullscreen, hosts, linuxOf, openArtifact, pairing, setConnectedHere, setDelegateTasks, setDelegateUi, setDictation, setDraftOf, setEditor, setFullscreen, setOpenArtifact, setPersonIn, setPlaceholderTo, hostAgents, setWorkspace, workspace } from "./page/state";
 
@@ -383,7 +387,7 @@ const delegateUi = mountDelegate({
   agent: agentName,
   mayRun: () => pairing?.grant?.run === true,
   // (a workspace file only: a file of another place (a.location) isn't this browser's workspace's to hand over)
-  openPath: () => { const a = current().artifacts.find((x) => x.id === openArtifact); return a && !a.location ? (a.path ?? null) : null; },
+  openPath: () => { const a = current().artifacts.find((x) => x.id === shownFile()); return a && !a.location ? (a.path ?? null) : null; },
   draft: () => editor.value,
   onDraft: (f) => { hooks.draftChange.push(f); },
   clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
@@ -434,18 +438,33 @@ mountSideSplit();
 $("#files-big").prepend(filesIcon());
 $("#files-big").onclick = () => void toFiles();
 // (the next UI, with paired hosts: asked first where it runs, this browser or a host: page/host-agents.ts)
-$("#new").onclick = () => { if (!newChatMenu($("#new"), () => void newInBrowser())) void newInBrowser(); };
-setNewHere(() => void newInBrowser());
-async function newInBrowser() {
-  if (!(await leaveFiles())) return;
+$("#new").onclick = () => { if (!newChatMenu($("#new"), () => newHere())) newHere(); };
+const newHere = (project?: string) => void newInBrowser().then((made) => { if (made && project) startsIn(project); });
+setNewHere(newHere);
+// (the + in a phone's header, on Home and over a file: where the person last worked, at once; asked where there are several
+//  computers, or it isn't known yet whose they are)
+document.addEventListener("click", (e) => {
+  const b = (e.target as Element | null)?.closest?.<HTMLElement>(".new-top");
+  if (!b) return;
+  const all = hostAgents?.hosts() ?? [];
+  if (all.length !== 1 && newChatMenu(b, () => newHere())) return;
+  const its = all[0]?.chats ?? [], used = state.threads.filter((t) => t.entries.length), last = (l: number[]) => Math.max(0, ...l);
+  const there = !!all.length && (its.some((c) => c.id === state.current) && !fileMode || (!current().entries.length || fileMode) && (!used.length || last(its.map((c) => c.updated)) >= last(used.map(lastIn))));
+  // (under the finger, before anything is waited for: a phone brings its keyboard up only then)
+  if (!fileMode) editor.focus();
+  if (there) hostAgents!.create(all[0].id); else newHere();
+});
+async function newInBrowser(): Promise<boolean> {
+  if (!(await leaveFiles())) return false;
   if (delegateUi.showing() !== null) delegateUi.close();
-  if (!(await mayLeaveThread())) return;
+  if (!(await mayLeaveThread())) return false;
   // (the next UI: the first visit's own chat, still unused, is the new one asked for: never a second empty one beside it)
   if (uiNext() && shownUnused()) takenAsNew(); else session.newThread();
   setOpenArtifact(null);
   renderAll();
   editor.focus();
   document.body.classList.remove("nav-open");
+  return true;
 }
 mountSideToggle();
 if (uiNext()) {
@@ -462,9 +481,12 @@ if (uiNext()) {
 }
 // (the next UI: a newer build of this page said on the side panel's toggles, with Reload by the brand: page-version.ts)
 if (uiNext()) watchPageBuild({ reload: reloadKept });
+// (light or dark, as chosen; and Settings, where it is: page/settings.ts)
+if (uiNext()) { followTheme(); mountSettings(); }
 // (the next UI's Home, its New buttons, the chat's ✕ and "☰ Artifacts (n)", and the address following the place)
 mountHome();
 mountBoardPlace();
+mountBookmarksPlace();
 // (C2, William Dec 14: no example prompts with real agents (they were for the scripted stand-in): only the question)
 if (LINUX_PROTO) onlyAsk();
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-try]")) {

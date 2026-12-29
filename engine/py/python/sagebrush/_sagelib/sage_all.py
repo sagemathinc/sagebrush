@@ -316,6 +316,8 @@ __all__ = [
     "ellipsis_iter",
     "RealNumber",
     "symbolic_expression",
+    # units of measurement (lib/_sage_units.py)
+    "units",
     # symbolic expressions (the Rust engine, engine/sym)
     "var",
     "x",
@@ -831,6 +833,11 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
         sage: d = {'x': 2}; sage_eval('x', locals=d, cmds='x = 3'), d['x']
         (3, 3)
     """
+    return _sage_eval(source, locals, cmds, preparse)
+
+
+def _sage_eval(source, locals, cmds, preparse, cell=False):
+    """sage_eval, called by a Sage cell's code or not."""
     import builtins as _b
     if isinstance(source, (tuple, list)):
         if len(source) == 3:
@@ -846,7 +853,10 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
         if not preparse:
             return compile(code, "<sage_eval>", mode)
         if hasattr(_b, "__pyjs_compile_sage__"):
-            return _b.__pyjs_compile_sage__(code, "<sage_eval>", mode)
+            import _sbengine
+            if cell or not _sbengine.python_layer():
+                return _b.__pyjs_compile_sage__(code, "<sage_eval>", mode)
+        # (in a program or a cell in Python: its own ints stay Python's, and the expression's numbers are Sage's)
         from _sagebrush_lib.preparse import preparse as _preparse
         return compile(_preparse(code).strip(), "<sage_eval>", mode)
 
@@ -859,7 +869,7 @@ def sage_eval(source, locals=None, cmds="", preparse=True):
     g = dict(globals())
     # (the copy keeps Sage mode's names this module hasn't loaded yet: they load on first use there too)
     import _sage_lazy
-    _sage_lazy.session(g)
+    _sage_lazy.session(g, person=False)
     import sys as _s
     package = _s.modules.get("sagebrush._integers")
     if package is not None:  # (CPython: the expression is the user's, and so are the names in it)
@@ -1447,7 +1457,7 @@ class Rational(_Fraction):
         if a:
             for p in S:
                 # Only Sage integers are factors (plain ints in Sage mode).
-                if p is not None and type(p) is not (_Integer or int):
+                if p is not None and type(p) is not _Integer and (type(p) is not int or _ints_apart()):
                     name = type(p).__name__
                     if isinstance(p, Rational):
                         name = "sage.rings.rational.Rational"
@@ -2953,7 +2963,7 @@ def _QQ_exact(x, d=None):
 
 
 from _sage_lang import (RealNumber, ellipsis_range, ellipsis_iter, symbolic_expression,
-                        SymbolicFunction, _install_int_methods, _CallableInt)
+                        SymbolicFunction, _install_int_methods, _CallableInt, _ints_apart)
 
 
 from _sage_lang import _RealField, _RealBig
@@ -5281,7 +5291,8 @@ def _dl_group(x, operation, identity, inverse, op):
             raise ValueError("in order to specify custom identity/inverse/op, operation must be 'other'")
         mul = operation in _DL_MUL_NAMES
         # CPython's plain numerics do not acquire Sage's parent methods.
-        P = type(x) if _Integer is not None and type(x) in (int, float, complex) else parent(x)
+        python = type(x) is int and _ints_apart() or type(x) in (float, complex) and _Integer is not None
+        P = type(x) if python else parent(x)
         if P is ZZ or P is QQ:
             identity = P(1 if mul else 0)
         else:
@@ -5533,7 +5544,7 @@ def discrete_log(a, base, ord=None, bounds=None, operation="*", identity=None, i
     if bounds:
         lb, ub = map(Integer, bounds)
     exact_scalar = isinstance(base, Rational) or (isinstance(base, int) and
-                                                (_Integer is None or isinstance(base, _Integer)))
+                                                (not _ints_apart() or isinstance(base, _Integer)))
     if ord is None:
         if op is _operator.add:
             ord = (_ex().Infinity if base else 1) if exact_scalar else base.additive_order()
@@ -8433,7 +8444,12 @@ class _UnavailableInterface:
     def _refuse(self, *args, **kwds):
         raise NotImplementedError("the %s interface is not available in Sagebrush (it runs no other programs); use Sagebrush's own functions" % self._name)
 
-    __call__ = _refuse
+    def __call__(self, *args, **kwds):
+        if self._name == "PARI" and len(args) == 1 and not kwds and isinstance(args[0], str):
+            if args[0].strip().startswith("Mod("):
+                from _sage_nf_convert import _PolynomialMod
+                return _PolynomialMod(args[0])
+        return self._refuse(*args, **kwds)
 
     def __getattr__(self, name):
         # (a method, gp.eval: a callable that refuses; the attributes tools

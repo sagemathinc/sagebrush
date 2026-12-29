@@ -299,7 +299,10 @@ try {
     await sleep(200);
     const still = (await state(S)).prompt;
     await tap(sel);
-    tapped.push([still, await answered(), (await state(S)).outs[0].trim(), await S.ev(`${W}.stat(${JSON.stringify(file)}).then((e) => !!e, () => false)`)]);
+    const said = await answered(), out = (await state(S)).outs[0].trim(), there = `${W}.stat(${JSON.stringify(file)}).then((e) => !!e, () => false)`;
+    // (the cell's line can be on the page a moment before the workspace has the file, as in 4. and 4b.)
+    if (out === "wrote") await S.until(there, 30000).catch(() => {});
+    tapped.push([still, said, out, await S.ev(there)]);
     if ((await state(S)).prompt) await key(S, "Escape");
   }
   ok(J(tapped) === J([[true, true, "refused PermissionError", false], [true, true, "wrote", true], [true, true, "wrote", true]]), "4b2. a finger's tap on Don't allow, on Allow once and on Allow in its folder answers; one that moves off the button doesn't: " + J(tapped));

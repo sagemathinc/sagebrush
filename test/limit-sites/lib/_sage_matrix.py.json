@@ -264,17 +264,7 @@
   "owner": "Sage-mode matrices (entries and their ring)",
   "reason": "Sage's TypeError for operands whose rings don't meet, or a caught refusal that refuses nothing itself; not a cap"
  },
- "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
-  "class": "2",
-  "disposition": {
-   "2": {
-    "route": "memguard"
-   }
-  },
-  "owner": "matrices (constructor allocation)",
-  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
- },
- "lib/_sage_matrix.py :: _allocation_allowance :: return _heap_limit() // _HEAP_SHARE #0": {
+ "lib/_sage_matrix.py :: _allocation_allowance :: figure = getattr(_sys.modules.get(\"_sage_ffmat\"), \"_heap_limit\", _capacity.heap_figure) #0": {
   "class": "2",
   "disposition": {
    "2": {

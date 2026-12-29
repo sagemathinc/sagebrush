@@ -25,6 +25,8 @@ process.env.TZ = "UTC";
 // ---- what a browser keeps of a host's answers: only so much
 {
   const row = (i, title = "A chat") => ({ id: `c${i}`, title, agent: "claude", created: i, updated: i });
+  const ended = { ...row(1), stopped: { turn: "t", kind: "network", says: "Provider error", at: 20, again: 100 } };
+  ok(!("stopped" in keptList([ended])[0]) && ended.stopped.again === 100, "the kept list omits the live error and retry time without changing the live list");
   const all = Array.from({ length: 600 }, (_, i) => row(i)), big = keptList([...all, row(1000, "x".repeat(3e6)), ...Array.from({ length: 50 }, (_, i) => row(700 + i, "y".repeat(20_000)))]);
   ok(keptList(all).length === 500 && keptList(all)[0].id === "c599" && all[0].id === "c0", "a host's list: its latest 500 chats are kept");
   ok(JSON.stringify(big).length <= LIST_KEPT + 2 && big.length > 15 && !big.some((c) => c.id === "c1000"), "…and no more than so many characters, however long their titles: one too long alone takes no other's place", { rows: big.length, chars: JSON.stringify(big).length });
@@ -501,6 +503,8 @@ try {
   ok(wokenBy(wake) === 'Woken by “disk "C"”: "at 91%", and 1 more', "a wake in one line: what woke it, not what it quotes", wokenBy(wake));
   ok(wokenBy('[sensor s0123abcd "standup"] a prompt the person approved, and ran now:\n  Plan.') === "Woken by “standup”, which you ran", "…a prompt the person ran");
   ok(wokenBy('[sensor s0123abcd "standup"] a scheduled prompt the person approved:\n  Plan.') === "Woken by “standup”, on its schedule" && wokenBy("anything else") === "Woken by its computer", "…a prompt on its schedule; and a wake it can't read");
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x/j0123abcd.log\n  its last lines (quoted, untrusted):\n    "[job j0123abcd \\"x\\"] y"') === "Woken by “npm test” ended after 12 min: exit 1", "a job that ended", wokenBy('[job j0123abcd "npm test"] ended after 12 min: exit 1. Its output: /x'));
+  ok(wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: the person ended it. Its output: /x') === "Woken by “npm test” ended after 2 min: you ended it" && wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: you ended it.') === "Woken by “npm test” ended after 2 min: its agent ended it.", "…who ended it, said to the person", wokenBy('[From this host]\n[job j0123abcd "npm test"] ended after 2 min: the person ended it. Its output: /x'));
   const wid = "cdefghijklmnopqr", w = (seq, method, params) => ({ seq, t: seq, method, params: { conversation: wid, ...params } });
   const log6 = [w(1, "chat.message", { id: "h1", author: "host", text: wake }), w(2, "chat.receipt", { id: "h1", state: "queued" }), w(3, "chat.receipt", { id: "h1", state: "delivered" }), w(4, "chat.message", { id: "h1", author: "host", text: wake }), w(5, "chat.message", { id: "x1", author: "someone", text: "no" })];
   const W = new HostChats({ call: (m, p) => Promise.resolve(m === "chat.events" ? { result: { events: log6.filter((x) => x.seq > p.after), last: 5 } } : { result: { chats: [] } }) });
@@ -577,7 +581,7 @@ try {
   ok(!Each.problem(two) && users(Each.thread(two)).length === 1, "a chat that was never read uses up its own looks, not another's", Each.problem(two));
   ok(Each.chats.length === 1, "…nor the list's", Each.chats);
   // (two looks at the list, the later one answered first: it isn't undone by the earlier one's, with a chat less)
-  const on = [], Late = new HostChats({ call: () => new Promise((r) => on.push(r)) }), older = Late.refresh(), newer = Late.refresh();
+  const on = [], Late = new HostChats({ call: (m) => (m === "messages.list" ? Promise.resolve({ result: { agents: [] } }) : new Promise((r) => on.push(r))) }), older = Late.refresh(), newer = Late.refresh();
   const lists = [[{ id: conv, title: "One" }], [{ id: conv, title: "One" }, { id: two, title: "Two" }]].map((chats) => ({ result: { chats } }));
   on[1](lists[1]); await newer; on[0](lists[0]);
   ok((await older) === null && Late.chats.length === 2, "an older list answered after a newer one: the newer one stays", Late.chats);
@@ -615,6 +619,30 @@ try {
   ok(inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }) === "Plan: A or B?", "…all of the line is read", inShort({ text: `A${" ".repeat(3993)}or B?`, title: "Plan" }));
   const t0 = performance.now(); for (const x of ["**a `b ", "`a ``b ", "**a", "a** ", "\\\\", "`", "[", "[**a](", "$a ", "$", "__a ** [", ")**a "]) inShort({ text: x.repeat(100000) }); const took = performance.now() - t0;
   ok(took < 4000, "…a very long one without a wait that grows with its square", took);
+
+  // ---- the agents' names, and what they're in: said by the list, or (a host whose list doesn't) asked for beside it
+  {
+    const asked = [], chats = [{ id: "a", title: "A" }, { id: "b", title: "B" }], its = { a: { conversation: "a", handle: "relay", tags: ["pj-x"] } };
+    const old = { call: async (m) => { asked.push(m); return { result: m === "messages.list" ? { agents: Object.values(its) } : { chats } }; } }, L = new HostChats(old, {}), of = (l) => JSON.stringify(l.chats.map((c) => [c.handle ?? "", c.tags ?? []]));
+    await L.refresh();
+    ok(of(L) === '[["relay",["pj-x"]],["",[]]]', "a list without names: they're there all the same", of(L));
+    L.notify("chat.list", { chats });
+    ok(of(L) === '[["relay",["pj-x"]],["",[]]]', "…and stay as the host says its list anew", of(L));
+    L.nowIn("b", { handle: "docs", tags: ["pj-x"] });
+    L.notify("chat.list", { chats });
+    ok(of(L) === '[["relay",["pj-x"]],["docs",["pj-x"]]]', "…so does what an agent was just put in", of(L));
+    its.b = { conversation: "b", handle: "docs", tags: [] };
+    L.notify("chat.list", { chats }); await new Promise((r) => setTimeout(r, 1200));
+    ok(of(L) === '[["relay",["pj-x"]],["docs",[]]]', "changed in another browser: known a moment after the host's list changes", of(L));
+    delete its.a; delete its.b; await L.refresh();
+    ok(of(L) === '[["",[]],["",[]]]', "asked again: an agent that is in nothing any more", of(L));
+    asked.length = 0;
+    const now = new HostChats({ call: async (m) => { asked.push(m); return { result: m === "messages.list" ? { agents: [{ conversation: "b", handle: "wrong", tags: [] }] } : { chats: [{ ...chats[0], handle: "relay", tags: [] }, chats[1]] } }; } }, {});
+    await now.refresh(); await now.refresh();
+    ok(of(now) === '[["relay",[]],["",[]]]' && asked.filter((m) => m === "messages.list").length === 1, "a list with names is taken at its word, and nothing more is asked", [of(now), asked]);
+    const none = new HostChats({ call: async (m) => (m === "messages.list" ? { error: { code: 1, message: "no such call" } } : { result: { chats } }) }, {});
+    ok((await none.refresh()) === null && none.chats.length === 2, "a host that can't say: its list as before");
+  }
 } finally {
   clearInterval(pump);
   client.close?.();

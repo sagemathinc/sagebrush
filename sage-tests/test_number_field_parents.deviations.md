@@ -4,14 +4,14 @@
 | --- | --- | --- |
 | `NumberField(f, 'b')` with a constant `f` over a number field | `PariError` | `ValueError` |
 | `NumberField(y^2 - 3, 'b', embedding=1.7)` and `latex_name=` over a number field | the field, the keyword dropped without a word | `NotImplementedError` |
-| A field over a relative field whose polynomial has irrational coefficients | the field | `NotImplementedError` |
 | `N.ideal((1, 2), 3)`, `N` cubic | the zero ideal: a tuple of the wrong length is no generator | `ValueError` |
 | `gcd` of irrational elements of an order that is not maximal | a generator of the ideal in the maximal order: `-2*a` for `2*a` and `4` in the order of conductor 2 | `NotImplementedError` |
 | `lcm` and `xgcd` of elements of an order | `AttributeError` | the least common multiple in a maximal order; `xgcd` of two integers, else `NotImplementedError` |
 | `O(2).divides(O(3))`, `O(0).divides(0)` | `True`, as in the field; `TypeError` | `False`: `3/2` is not in the order; `True` |
-| An element converted to an embedded field that does not hold it | `ValueError` | `TypeError` |
-| `w^2` for `w = 2^(1/4)`, converted to `CyclotomicField(8)`, and the equality with it | converted; unequal to its image | converted; equal |
+| `w^2` for `w = 2^(1/4)`, converted to `CyclotomicField(8)`, `w^2 in CyclotomicField(8)`, and the equality with it | converted; `False`; unequal to its image | converted; `True`; equal |
 | `vector([w])*a`, `a` in a smaller embedded field | in the larger field | `NotImplementedError` |
+| `f(h)`, `f = s + 1` in `RR['s']`, `h` in `QuadraticField(2, 'h', embedding=CC(-1))` | `TypeError` | -0.414213562373095, the value at the embedding |
+| A number of an embedded field as a float and in `RR`, `CC`, and `f(h)` in `RR` and `RDF`: the lines h, i, q, s, m, n and a | often the neighbor of the nearest number: -1.414213562373095, -1.41421356237309 | the nearest number: -1.4142135623730951, -1.41421356237310 |
 | `(t^2 + 3).change_ring(SR)`, `t` in `QQ['t']` | the polynomial over `SR` | `NotImplementedError` |
 | `C5(-5/4).sqrt()` | `1/2*sqrt(-5)` | `1/2*I*sqrt(5)` |
 | `pow(y, -1, y^2 + 1)`, `pow(y, -1, y)` over a number field | `1/y`: the modulus is ignored | `-y`, the inverse modulo `y^2 + 1`; `ZeroDivisionError` |
@@ -21,7 +21,6 @@
 
 Beside this file:
 
-- `RR(h)` and the values of real polynomials at elements of a number field can differ in the last digit from Sage's, which is often the neighbor of the nearest number.
 - `O(2) == K.order(2*a)(2)` is `True`, and the sum of elements of two orders is in the field; in Sage they are unequal and don't add.
 - `lcm` and `gcd` in a maximal order are determined up to a unit; the unit can be another than Sage's.
 - `K.ideal(L)` for a list `L` that contains itself: the zero ideal in Sage, a ValueError here.
