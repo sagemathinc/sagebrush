@@ -322,6 +322,10 @@ try {
   await press(`wakes ${ID}`);
   ok("A-daily-value", await there(), "and the value itself, pressed, goes there too");
   await leave(); await verb(c1, "sensor.budget", { paidDaily: 125 }); await mouse("#activity-btn"); await until(`!!document.querySelector(${JSON.stringify(key("wakes"))})`);
+  // (the line the computer's own notice of a paid chat's limit sends a person to)
+  await menu("Paid OpenRouter wakes per chat");
+  ok("A-daily-paid", await there("paid"), "Paid OpenRouter wakes per chat…: there too, the caret in the number for each of those chats", await ev(`document.activeElement?.outerHTML.slice(0, 200)`));
+  await leave(); await mouse("#activity-btn"); await until(`!!document.querySelector(${JSON.stringify(key("wakes"))})`);
 
 
   // ---- what a proposal says of its runs, and of the version it replaces

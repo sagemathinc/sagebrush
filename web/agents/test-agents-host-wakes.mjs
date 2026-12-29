@@ -154,6 +154,11 @@ try {
   at["sensor.list"] = async (real) => { const r = await real(); const { paidDaily, ...b } = r.result.budget; return { ...r, result: { ...r.result, budget: b } }; };
   await open();
   ok(await seen(`${box}?.value === "900" && ${W}.querySelector(".hp-wakes-paid").hidden`), "HK-0.1.23: a host from before the paid limit: all but that line", await text());
+  // (found by search all the same: it's said, and what is typed next changes no other number)
+  await P.ev(`(${D}.close(), true)`); await settings("paid"); const paid0 = (await found())[0], had0 = await budget(); await enter();
+  ok(/^Wakes a day for each paid chat/.test(paid0) && await said(/no limit for each paid chat\. Update it there/) && await P.ev(`document.activeElement?.className === "hp-wakes-old" && ${box}.value === "900"`), "HK-paid-old: its limit for paid chats, asked for there: said that it has none, the caret in no other number", [paid0, await P.ev(`document.activeElement?.outerHTML.slice(0, 200)`)]);
+  await P.send("Input.insertText", { text: "250" }); await enter(); await sleep(300);
+  ok(JSON.stringify(await budget()) === JSON.stringify(had0) && (await P.ev(`${box}.value`)) === "900", "HK-paid-old-kept: a number typed then, with Enter, leaves the computer's own limit alone", [had0, await budget()]);
   at["sensor.list"] = async () => ({ error: { code: -32601, message: "no such method" } });
   await open();
   ok(await said(/lab box runs an older host program, which has no such limit/) && await P.ev(`${box}.disabled`), "HK-old: a host from before it says so, with nothing to press", await text());

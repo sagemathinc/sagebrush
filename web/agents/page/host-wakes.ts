@@ -23,6 +23,8 @@ export function wakesOf(link: HostLink) {
   const paid = el("input", { type: "text", inputMode: "numeric", autocomplete: "off", disabled: true }), setPaid = press("Set", () => void typed(paid));
   paid.setAttribute("aria-label", `Wakes a day on ${host} for each chat with a paid OpenRouter model, at most`);
   const paidRow = el("div", { className: "hp-wakes-paid", hidden: true }, el("div", { className: "hp-wakes-set" }, "At most", paid, setPaid), el("small", { textContent: "for each chat with a paid OpenRouter model, within the number above." }));
+  // (asked for on a host that hasn't it: said here, and no other number gets the caret)
+  const noPaid = el("small", { className: "hp-wakes-old", hidden: true, tabIndex: -1, textContent: `${host} runs an older host program, which has no limit for each paid chat. Update it there to set one.` });
   const set = press("Set", () => void typed(box)), more = press("1,000 more for 24 hours", () => void change({ raise: true })), usual = press("Usual number", () => void change({ daily: null }));
   const used = el("small"), said = el("small", { className: "ha-note" }), pause = el("input", { type: "checkbox", disabled: true });
   said.setAttribute("role", "status");
@@ -45,6 +47,7 @@ export function wakesOf(link: HostLink) {
       const { budget: b } = now, extra = b.limit - daily(b);
       if (!typing.has(box)) box.value = String(daily(b));
       paidRow.hidden = b.paidDaily === undefined;
+      if (!paidRow.hidden) noPaid.hidden = true;
       if (!typing.has(paid)) paid.value = String(b.paidDaily ?? "");
       used.textContent = `${num(b.used)} used in the last 24 hours${extra > 0 ? `, of ${num(b.limit)}: ${num(extra)} more are allowed for now` : ""}.`;
       pause.checked = now.paused;
@@ -62,7 +65,9 @@ export function wakesOf(link: HostLink) {
     if (l && Number.isSafeInteger(l.budget?.limit)) { now = { budget: l.budget!, paused: l.paused === true }; said.textContent = ""; }
     else { now = null; draw(); used.textContent = r.error?.code === NO_METHOD ? `${host} runs an older host program, which has no such limit. Update it there.` : `Not read from ${host}: ${why(r)}.`; return; }
     draw();
-    if (wants) { const w = wants === paid && paidRow.hidden ? box : wants; wants = null; w.focus(); w.select(); }
+    const w = wants; wants = null;
+    if (w === paid && paidRow.hidden) { noPaid.hidden = false; noPaid.scrollIntoView({ block: "nearest" }); noPaid.focus(); }
+    else if (w) { w.focus(); w.select(); }
   }
   /** One change, sent; false: the host doesn't have it, which is said. */
   async function send(verb: string, p: object, done: (r: any) => void) {
@@ -97,7 +102,7 @@ export function wakesOf(link: HostLink) {
     if (await send("sensor.pause", { paused: on }, () => { now = { ...now!, paused: on }; })) toast(on ? `Nothing on ${host} wakes an agent until you untick this. What comes up is kept.` : `Wake-ups on ${host} are on again.`, 5000);
   };
   return {
-    el: el("dd", { className: "hp-wakes" }, el("div", { className: "hp-wakes-set" }, "At most", box, set), used, el("small", { textContent: WAKES_ARE }), el("div", { className: "hp-wakes-more" }, more, usual), paidRow,
+    el: el("dd", { className: "hp-wakes" }, el("div", { className: "hp-wakes-set" }, "At most", box, set), used, el("small", { textContent: WAKES_ARE }), el("div", { className: "hp-wakes-more" }, more, usual), paidRow, noPaid,
       el("label", { className: "clq-tick" }, pause, el("span", {}, "Pause all wake-ups", el("small", { textContent: "What comes up is kept until you untick this." }))), said),
     draw, read,
     /** the caret in the number, once it's known; `its`: in the one for each chat on a paid model */
