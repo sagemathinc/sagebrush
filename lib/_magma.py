@@ -5152,12 +5152,14 @@ class MMap:
             raise
 
     def _looked_up(self, x):
-        """The graph's image of x by its key, or _NOCOERCE: x isn't there, or its key doesn't tell (graph_keys)."""
+        """Whether the keys of the graph's elements tell x's image (graph_keys), and the image, or _NOCOERCE: none."""
         if self._index is None:
-            keys = _more().graph_keys(source for source, _ in self.graph)
-            self._index = {} if keys is None else {k: target for k, (_, target) in zip(keys, self.graph)}
-        keys = _more().graph_keys((self.graph[0][0], x)) if self._index else None
-        return _NOCOERCE if keys is None else self._index.get(keys[1], _NOCOERCE)
+            kind, keys = _more().graph_keys(source for source, _ in self.graph)
+            self._index = kind, None if keys is None else {k: target for k, (_, target) in zip(keys, self.graph)}
+        kind, images = self._index
+        if images is None or _more().graph_kind(x) != kind:
+            return False, _NOCOERCE
+        return True, images.get(_key(x), _NOCOERCE)
 
     def _image(self, x, structure=False):
         """The image of the one element x of the domain (never of a sequence's or set's elements: f([[1, 2]]) is an
@@ -5166,7 +5168,7 @@ class MMap:
             # A structure incompatible with a graph key is a miss, not a domain error.
             equal = _cmpeq if structure else _eq
             if not structure:
-                target = self._looked_up(x)
+                target = self._looked_up(x)[1]
                 if target is not _NOCOERCE:
                     return target
                 # (as the pairs' first elements were, _validate_map_graph: 1/1 and 6 are the 1 of Integers(5))
@@ -5178,9 +5180,11 @@ class MMap:
                     x = _NOCOERCE
                 if x is _NOCOERCE:
                     raise MagmaError("Application of map failed", "map application", True, _CALLPOS[-1][0] if _CALLPOS else None)
-                target = self._looked_up(x)
+                told, target = self._looked_up(x)
                 if target is not _NOCOERCE:
                     return target
+                if told:
+                    raise MagmaError("Application of map failed", "map application", True, _CALLPOS[-1][0] if _CALLPOS else None)
             for source, target in self.graph:
                 if equal(source, x):
                     return target
@@ -5316,7 +5320,7 @@ def _validate_map_graph(graph, at, kind, domain, codomain, where):
     Use the existing equality and traversal order for each check.
     """
     def distinct():
-        keys = _more().graph_keys(source for source, _ in graph)
+        _, keys = _more().graph_keys(source for source, _ in graph)
         if keys is not None:
             if len(set(keys)) < len(keys):
                 raise MagmaError("More than one image is given for a single element of the domain", where)
