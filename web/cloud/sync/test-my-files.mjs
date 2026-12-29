@@ -291,7 +291,8 @@ try {
 
   // ---- 3. Move them to Cloud: the held files go up; the other browser gets them, a notebook as a notebook
   ok((await a.ev(`mf.moveHeld()`)) === 2, "3: Move them to Cloud: the two files from before");
-  await a.until(`settled() && view().held === 0`);
+  // (counted anew too: a count begun just before the move can say "nothing waits" for a moment, with neither sent)
+  await a.until(`settled() && view().held === 0 && mf.pendingNow().then((n) => n === 0)`);
   await b.ev(`mf.flush()`);
   ok((await b.ev(`get("/old.txt")`)) === "from before" && J(await b.ev(`get("/old.ipynb")`)) === J({ kind: "notebook", cells: ["x = 1"] }), "3: …the other browser gets them, the notebook as a notebook, its cells as they were");
   ok((await b.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === null && (await a.ev(`get("/Cloud/${"a".repeat(26)}/drive.txt")`)) === "a DEV drive's", "3: …never the DEV drive's folder (one sync on any file), which stays as it was");
