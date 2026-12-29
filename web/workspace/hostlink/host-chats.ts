@@ -51,7 +51,7 @@ export type Approval = ShortApproval & { what: string; cwd?: string; why?: strin
  *  joined by "/"; the first of each is the default. `careful`: what a chat held back gets as it changes to this agent. */
 export type Modes = { parts: { label: string; choices: { id: string; label: string; about: string }[] }[]; careful: string };
 /** One its person archived there: since when, and what it was called. */
-export type ArchivedChat = { id: string; title: string; archived: number; handle?: string; tags?: string[] };
+export type ArchivedChat = ChatSummary & { archived: number };
 const archivedIn = (l: unknown): ArchivedChat[] => (Array.isArray(l) ? l.filter((c): c is ArchivedChat => !!c && typeof c.id === "string" && typeof c.title === "string" && Number.isFinite(c.archived)) : []);
 /** (each of them has a line among the others as well, for pages that don't know of archiving) */
 const notArchived = (l: unknown[]) => (l as (ChatSummary & { archived?: unknown })[]).filter((c) => c?.archived === undefined);
@@ -240,6 +240,9 @@ export class HostChats {
   private settled(p: Sent) { if (p.place) this.order.over(p.place); delete p.place; }
 
   constructor(private client: Caller, public on: { list?: () => void; change?: (conversation: string) => void; landed?: (conversation: string, text: string) => void; /** its words are the person's again, for the box; `mark`: as it was sent with; `sent`: when; `id`: its own */ back?: (conversation: string, text: string, mark?: number, sent?: number, id?: string) => void; /** …for it never reached the host, and won't */ unsent?: (conversation: string, text: string) => void; /** one taken back had begun before the host heard of it */ begun?: (conversation: string, text: string, theirs: boolean | undefined, was: "begun" | "ran") => void; /** …or the host is too old to hear of it (`theirs`: taken back on another page) */ old?: (conversation: string, text: string, theirs?: boolean) => void; shared?: Shared } = {}) {}
+
+  /** The chats of a list this browser kept, till the host has said: the archived ones are marked in it. */
+  asKept(l: ChatSummary[]) { this.chats = notArchived(l); this.archived = archivedIn(l); }
 
   /** A notification from the host (wire it to the connection's onNotify). */
   notify(method: string, params: unknown) {

@@ -356,6 +356,7 @@ function sync() {
     l.off(); live.delete(id); changed = true;
     l.forgotten.abort();
     if (r) continue;
+    for (const c of l.chats.archived) its.add(c.id);
     // (its host forgotten: its chats' words go, those of a new chat not made there yet too, and what waited to be kept)
     for (const [k, d] of drafts) if (d.host === id) { gone(k, d.thread); drafts.delete(k); its.add(k); }
     for (const k of its) draftsPending.delete(k);
@@ -372,7 +373,7 @@ function sync() {
     // (a tab the person looks at goes first when several would give a message back)
     const l: Live = { record: r, link, chats: new HostChats(proxy, { list: () => listed(l), change: (c) => drawn(l, c), landed: (c, text) => landed(c, text), back: (c, text, at, sent, mid) => back(c, text, at ?? ++sends, sent, mid), unsent: () => toast(`Your message never reached ${r.name}: it's back in its chat's box.`, 8000), begun: (_c, _t, theirs, was) => said(was, theirs), old: (_c, _t, theirs) => said("old", theirs), shared: { fates, stay: keepStay, stays: staying, behind, failed: (p) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) keepFailed({ host: id, chat: p.conversation, id: p.id, text: p.text, sent: p.sent }); }, asks: (p) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) keepAsked({ host: id, chat: p.conversation, id: p.id, text: p.text, at: p.at, steer: p.steer, turn: p.turn, passed: p.passed }); }, claim: async (m, asked) => { if (document.hidden && !asked) await new Promise((f) => setTimeout(f, 400)); return claim(m); }, share: (p, how) => { if (hostRecords().some((x) => x.id === id && x.paired === l.record.paired)) shareFate({ host: id, chat: p.conversation, id: p.id, text: p.text, sent: p.sent, gave: p.gave }, how); } } }), models: modelsFrom(readJson<Record<string, unknown>>(HOST_MODELS, {})[id]), open: null, call: proxy.call as Call, forgotten: new AbortController(), gen: 0, catching: null, asking: null, listed: false, known: new Set(), doubted: new Map(), off: () => {} };
     const has = written();
-    if (Array.isArray(lists[id])) l.chats.chats = lists[id].filter((c: Listed) => c && typeof c.id === "string" && (!c.bare || has(c.id))).map((c) => ({ ...c, running: false, approvals: undefined }));
+    if (Array.isArray(lists[id])) l.chats.asKept(lists[id].filter((c: Listed) => c && typeof c.id === "string" && (!c.bare || has(c.id))).map((c) => ({ ...c, running: false, approvals: undefined })));
     const onNotify = (m: string, p: unknown) => {
       l.chats.notify(m, p);
       if (m === "chat.event") past.event((p as { event?: unknown } | null)?.event);
@@ -585,19 +586,19 @@ const redraw = () => { if (!ran) return; for (const f of panels) f(); renderSide
 function listed(l: Live) {
   const first = !l.listed;
   l.listed = l.heard = true;
-  const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), had = lists[l.record.id];
+  const lists = readJson<Record<string, Listed[]>>(LISTS, {}), had = lists[l.record.id];
   // (removed there, from here or elsewhere, since this browser last had the list; or made since this list was: another
   //  tab may have heard of it first. So the host is asked again before anything of one is let go, and it's in the kept
   //  list till then)
   const there = new Set(l.chats.chats.map((c) => c.id)), was = new Map((Array.isArray(had) ? had : []).filter((c) => typeof c?.id === "string").map((c) => [c.id, c]));
-  const left = [...new Set([...was.keys(), ...l.known])].filter((c) => !there.has(c));
-  l.known = there;
-  // (one that was archived isn't gone: nothing kept of it here goes)
+  // (one that was archived isn't gone: nothing kept of it here goes, and it's in the kept list, marked)
   const off = new Set(l.chats.archived.map((c) => c.id));
+  const left = [...new Set([...was.keys(), ...l.known])].filter((c) => !there.has(c) && !(off.has(c) && was.get(c)?.archived !== undefined));
+  l.known = there;
   for (const c of off) l.doubted.delete(c);
   const ask = left.filter((c) => !l.doubted.has(c) && !off.has(c));
   for (const c of ask) l.doubted.set(c, was.get(c) ?? null);
-  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
+  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]).concat(keptAway(l));
   writeJson(LISTS, lists);
   // (a new chat's, made there and not written in by it, that someone has written in since: a chat of its own)
   for (const d of drafts.values()) if (d.host === l.record.id && !d.making && used(l, d.made)) { d.made = undefined; d.key = newHostChat(); }
@@ -630,8 +631,15 @@ async function letGo(l: Live, ids: string[]) {
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
 }
 /** A chat as the kept list has it. `bare`: its host let this browser go, and it's only known that there is one. */
-type Listed = ChatSummary & { bare?: true };
-const bareOf = (c: ChatSummary): Listed => ({ id: c.id, title: "", agent: c.agent, created: c.created, updated: c.updated, last: c.last, bare: true });
+type Listed = ChatSummary & { bare?: true; archived?: number };
+const bareOf = <T extends ChatSummary & { archived?: number }>(c: T): T & Listed => ({ id: c.id, title: "", agent: c.agent, created: c.created, updated: c.updated, last: c.last, ...(c.archived === undefined ? {} : { archived: c.archived }), bare: true }) as T & Listed;
+/** The archived ones as the kept list has them: the latest, and each with words of the person's, however many there are. */
+function keptAway(l: Live): Listed[] {
+  const all = l.chats.archived, its: Listed[] = keptList(all);
+  if (its.length === all.length) return its;
+  const has = written(), there = new Set(its.map((c) => c.id));
+  return its.concat(all.filter((c) => !there.has(c.id) && has(c.id)));
+}
 /** Which chats have something the person wrote here and hasn't sent, or may not have. */
 function written(): (id: string) => boolean {
   const words = wordsKept(), sent = new Set(sentHere().filter((x) => !x.done).map((x) => x.chat));
@@ -649,6 +657,7 @@ function letKeptGo(l: Live) {
   // (each by its id still: the words for one are its, and go if the host is forgotten)
   if (Array.isArray(kept)) { lists[host] = kept.filter((c) => typeof c?.id === "string").map(bareOf); writeJson(LISTS, lists); }
   l.chats.chats = l.chats.chats.flatMap((c) => (l.chats.thread(c.id) || loads.has(c.id) || c.id === state.current ? [c] : has(c.id) ? [bareOf(c)] : []));
+  l.chats.archived = l.chats.archived.flatMap((c) => (has(c.id) ? [bareOf(c)] : []));
 }
 /** Whether a chat there has anything in it. */
 const used = (l: Live, id: string | undefined) => !!id && !!l.chats.chats.find((c) => c.id === id)?.last;

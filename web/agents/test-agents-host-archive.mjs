@@ -104,7 +104,7 @@ try {
   const pick = (label) => ev(`([...document.querySelectorAll(".tmenu button")].find((b) => b.textContent === ${JSON.stringify(label)}).click(), true)`);
   const dlg = "dialog.cl-dlg[open]", head = ".tarch-h", out = (id) => `.tarch-out[data-archived="${id}"]`;
   const wait = async (f, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await f()) return true; await sleep(50); } return false; };
-  const type = async (words) => { await ev(`(document.querySelector("#editor .mb").focus(), true)`); await send("Input.insertText", { text: words }); await sleep(700); };
+  const type = async (words) => { await press("#editor"); await until(`document.querySelector("#editor").contains(document.activeElement)`, 5000); await send("Input.insertText", { text: words }); await sleep(700); };
   const box = text("#editor");
   const newTo = async () => { await go(`${origin}/agents/?speed=20&n=${++k}#${H.transport.pairing().query}`); };
   await newTo(); await pairUp();
@@ -134,6 +134,10 @@ try {
   ok("HA-off", await wait(() => H.chats.archivedAt(A) !== undefined) && await seen(`!document.querySelector(${JSON.stringify(row(A))})`) && !H.chats.isRunning(A), "archived: out of the list, its turn over");
   ok("HA-next", await seen(`["${B}","${C}"].includes(document.querySelector("#threads .thread.on")?.dataset.thread) && !document.querySelector("dialog[open]")`), "the page goes on with another chat, and asks nothing more", await ev(text("dialog[open]")));
   ok("HA-words-apart", !/haven't sent/.test(await ev(box)), "…whose box hasn't the words of the other", await ev(box));
+  // (its words are kept as something is typed in another chat, which writes them all anew)
+  const words = () => ev(`(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes("words I haven't sent")`), typed = (t) => seen(`(localStorage.getItem("sagebrush-agents-drafts-v1") ?? "").includes(${JSON.stringify(t)})`);
+  await type("typed in another");
+  ok("HA-words-kept", await typed("typed in another") && await words(), "…and they're still kept once something is typed there", await ev(`localStorage.getItem("sagebrush-agents-drafts-v1")`));
 
   // ---- under Archived
   ok("HA-closed", await seen(`document.querySelector("${head}")?.getAttribute("aria-expanded") === "false" && !document.querySelector(".tarch") && document.querySelector("#threads").lastElementChild === document.querySelector("${head}")`) && /Archived\s*1/.test(await ev(text(head))), "Archived, at the end of the list, closed, with how many", await ev(text("#threads")));
@@ -142,7 +146,13 @@ try {
   if (process.env.SHOT) { const { data } = await send("Page.captureScreenshot", { format: "png" }); const { writeFileSync } = await import("node:fs"); writeFileSync(process.env.SHOT, Buffer.from(data, "base64")); }
 
   // ---- a restart of the host, and the page anew
-  { const port = H.transport.loopbackPort; H.stop(); await sleep(300); H = startHost({ ...hostOpts, port }); }
+  { const port = H.transport.loopbackPort; H.stop(); await sleep(300);
+    // (the page loaded anew while the host is away)
+    await go(`${origin}/agents/?speed=20&n=${++k}`);
+    ok("HA-away", await seen(`!!document.querySelector(${JSON.stringify(out(A))}) && !document.querySelector(${JSON.stringify(row(A))}) && !!document.querySelector(${JSON.stringify(row(B))}) && !document.querySelector("#threads .conn.on")`), "its host away, and the page loaded anew: it's under Archived, not among the others", await ev(text("#threads")));
+    await showChat(C); await type("typed as it was away");
+    ok("HA-away-words", await typed("typed as it was away") && await words(), "…and its words are still kept once something is typed in another", await ev(`localStorage.getItem("sagebrush-agents-drafts-v1")`));
+    H = startHost({ ...hostOpts, port }); }
   await go(`${origin}/agents/?speed=20&n=${++k}`);
   ok("HA-restart", await seen(`!!document.querySelector(${JSON.stringify(out(A))}) && !document.querySelector(${JSON.stringify(row(A))}) && !!document.querySelector(${JSON.stringify(row(B))})`, 20000), "after a restart of the host, and the page loaded anew, it's there still, and open as it was left", await ev(text("#threads")));
 
@@ -166,6 +176,18 @@ try {
   await sleep(300);
   await ev(`(document.querySelector("${dlg} .ca-name").value = "walnut-two", document.querySelector("${dlg} form, ${dlg} .cl-box").requestSubmit(), true)`);
   ok("HA-named", await wait(() => H.messages.handleOf(A) === "walnut-two" && !!H.chats.get(A)) && await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === "${A}" && /words I haven't sent/.test(${box})`), "with a new one it's back, its words with it", [H.messages.handleOf(A), await ev(box)]);
+
+  // ---- this browser is let go of as one is archived, and paired again
+  await H.chats.archive(A);
+  await until(`!!document.querySelector(${JSON.stringify(out(A))})`); await sleep(500);
+  for (const d of H.transport.sessions.list().devices) H.transport.sessions.removeHere(d.key);
+  ok("HA-let-go", await seen(`!/Walnut work/.test(localStorage.getItem("sb-host-chat-lists-v1") ?? "")`), "this browser removed at the host: the archived one's name isn't kept", await ev(`localStorage.getItem("sb-host-chat-lists-v1")`));
+  await go(`${origin}/agents/?speed=20&n=${++k}`); await until(`!!document.querySelector(${JSON.stringify(out(A))})`);
+  await showChat(await ev(`[...document.querySelectorAll("#threads .thread[data-thread]")].at(-1).dataset.thread`));
+  await type("typed since");
+  ok("HA-let-go-words", await typed("typed since") && await words(), "…its words are, also once something is typed elsewhere", await ev(`localStorage.getItem("sagebrush-agents-drafts-v1")`));
+  await newTo(); await pairUp(); await until(`!!document.querySelector(${JSON.stringify(out(A))}) && /Walnut work/.test(${text("#threads")})`); await click(out(A));
+  ok("HA-paired", await seen(`document.querySelector("#threads .thread.on")?.dataset.thread === "${A}" && /words I haven't sent/.test(${box})`, 15000), "paired again and taken out: they're in its box", await ev(box));
 
   // ---- a host from before
   at["chat.list"] = async (raw, table, ctx) => { const r = await call0.call(table, "chat.list", raw, ctx); const { archived: _, ...x } = r.result; return { ...r, result: { ...x, can: x.can.filter((y) => y !== "archive") } }; };
