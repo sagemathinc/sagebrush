@@ -8,9 +8,9 @@
 // stand-in for sagebrush-agent.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-artifacts-agent.mjs
 import {
-  artifactTurn, barText, call, canonical, cdpPort, cellForm, cellHash, cellJs, converse, docFor, editHere, ev, event,
-  FENCE, freshPage, holdStore, IDB, lockWorkspace, logs, notes, ok, openNotebook, outs, pair, PANE, putRecord,
-  record, refOf, runIn, S, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
+  allow, artifactTurn, barText, call, canonical, cdpPort, cellForm, cellHash, cellJs, converse, docFor, editHere, ev, event,
+  FENCE, freshPage, holdStore, IDB, lockWorkspace, logs, notes, ok, openNotebook, outs, pair, PANE, plainCount, putRecord,
+  record, refOf, refuse, runIn, S, send, shown, site, sleep, suite, tabJs, tagOf, typeInto, until, want, write,
 } from "./test-artifacts-kit.mjs";
 
 const AGENT = "Claude"; // (the stand-in's name, test-artifacts-kit.mjs)
@@ -1254,7 +1254,7 @@ await suite(async () => {
       {
         await pair();
         await converse();
-        const selfRun = async (path, code, yielding) => {
+        const selfRun = async (path, code, yielding, ms = 3000) => {
           const t10 = `t${++S.turnN}`;
           event(t10, { type: "turn_started" });
           await ev(`(() => { window.__runHeld = null; window.__agentRunHold = (p) => new Promise((r) => { window.__runHeld = p; window.__runGo = r; }); return true; })()`);
@@ -1263,7 +1263,7 @@ await suite(async () => {
           const owner = await ev(`(() => { const j = window.__sbTestPaneJournal?.(); return !!j && !!j.writer && !!j.ready && !j.yielding && !j.released; })()`);
           if (yielding) await ev(`(window.__sbTestPaneJournal().yielding = true, true)`);
           await ev(`window.__runGo?.()`);
-          await sleep(3000);
+          await sleep(ms);
           const out = await ev(`[...document.querySelectorAll('${PANE} .nb-root .cell .out')].map((o) => o.textContent).join('|')`);
           if (yielding) await ev(`(window.__sbTestPaneJournal().yielding = false, true)`);
           await ev(`(delete window.__agentRunHold, true)`);
@@ -1276,6 +1276,19 @@ await suite(async () => {
         ok(yes.held && yes.owner && /JRUN 7/.test(yes.out) && yes.recOut.includes("JRUN"), "J10a: under sync's journal a notebook the agent creates runs once by itself in the pane, its output in the journal's record", yes);
         const no = await selfRun("/notes/self-yield.ipynb", "print('YIELD', 7)", true);
         ok(no.held && no.owner && !/YIELD 7/.test(no.out) && !no.recOut.includes("YIELD"), "J10b: held at its run's admission while a hand-over has begun (the lock and the load still the pane's): not run, nothing in the record", no);
+        // (Python's frame can't be had: nothing of it runs in the page's own interpreter, and nobody is asked whether it may)
+        await refuse("runner/");
+        const plains = plainCount(), away = "/notes/self-away.ipynb", asked = () => ev(`!!document.querySelector("dialog.nb-ask[open]")`);
+        const none = await selfRun(away, "print('AWAY', 7)", false, 9000);
+        ok(none.held && none.owner && /not run|wasn't run/.test(none.out) && !/AWAY 7/.test(none.out) && !(await asked()) && plainCount() === plains, "J10c: where Python's frame can't be had, a notebook the agent creates isn't run by itself, nor asked about, and its cell says so", { none, asked: await asked(), plains: plainCount() - plains });
+        const t10d = `t${++S.turnN}`;
+        event(t10d, { type: "turn_started" });
+        const r10 = await call("workspace.run_notebook", { path: away, timeout_s: 60, conversation: S.conv, turn_id: t10d }).catch((e) => ({ error: e.message }));
+        ok(!/AWAY 7/.test(JSON.stringify(r10)) && !(await asked()) && plainCount() === plains, "J10d: …nor by the agent's run_notebook of it", { r10, asked: await asked(), plains: plainCount() - plains });
+        await allow();
+        const r10e = await call("workspace.run_notebook", { path: away, timeout_s: 120, conversation: S.conv, turn_id: t10d }).catch((e) => ({ error: e.message }));
+        ok(/AWAY 7/.test(JSON.stringify(r10e)) && plainCount() === plains, "J10e: …and once the frame can be had, its run_notebook runs it, in the frame", r10e);
+        event(t10d, { type: "turn_finished", outcome: "completed" });
       }
       // J9: a notebook pane under the journal opened and closed again and again leaves no listener behind on the
       // document or the window (its focus takeover let go for good with it)

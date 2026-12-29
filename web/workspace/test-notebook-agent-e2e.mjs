@@ -438,6 +438,21 @@ try {
   // (long enough for a run to show: the switch to Sage starts its interpreter afresh, which takes some seconds)
   await until(`${outOf(MODE)}.includes("mode changed ran")`, 20000);
   ok(!(await ev(outOf(MODE))).includes("mode changed ran") && await ev(msOf(MODE)) === null, "its language changed before its run: it doesn't run by itself");
+  // (a page that isn't cross-origin isolated has no sandboxed frame for Python: what an agent makes is opened and not run
+  //  by itself; the person's own Run runs it)
+  const apart = await send("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(globalThis, "crossOriginIsolated", { value: false });` });
+  ok(await go("") && await until("window.sagebrush.kernel?.ready", 60000), "(the page again, not isolated)");
+  for (const t = Date.now(); Date.now() - t < 20000 && !(await drive({ op: "status" })).ok?.granted; ) await sleep(200);
+  const APART = "print('not isolated ran')";
+  const amk = await make("Not isolated", [APART]);
+  ok(!!amk.ok && await until(shownIs("Not isolated"), 15000), "(another, made there: it opens)", amk);
+  await sleep(5000);
+  ok(!(await ev(outOf(APART))).includes("not isolated ran") && await ev(msOf(APART)) === null, "in a page that isn't isolated: it doesn't run by itself", await ev(outOf(APART)));
+  await ev("(void window.sagebrush.notebook.runAll(), true)");
+  ok(await until(`${outOf(APART)}.includes("not isolated ran")`, 60000), "…and the person's own Run runs it", await ev(outOf(APART)));
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier: apart.result.identifier });
+  ok(await go("") && await ev("crossOriginIsolated === true"), "(the page again, isolated)");
+  for (const t = Date.now(); Date.now() - t < 20000 && !(await drive({ op: "status" })).ok?.granted; ) await sleep(200);
   // (running code turned off while held before its run: no run. Last of these: it leaves running code off)
   await ev(`(window.__agentRunHold = (path) => new Promise((r) => { window.__held = path; window.__heldType = typeof path; window.__release = r; }), true)`);
   const OFF = "print('turned-off ran')";

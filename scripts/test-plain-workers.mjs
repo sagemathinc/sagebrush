@@ -4,7 +4,7 @@
 // sources, and in the built files (BUILT=1, after bun web/build.ts), is in the lists below with its reason, and no other
 // is there. The interpreter's script is found by its name, wherever that stands (a helper function's, another name for
 // the worker, a list of files), so a new place, by whatever way, changes a count here. A page starts its interpreters
-// with notebook/page-worker.js.
+// with notebook/page-kernel.ts, an agent's Python with notebook/page-worker.js.
 //   node scripts/test-plain-workers.mjs      BUILT=1 node scripts/test-plain-workers.mjs
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -17,7 +17,8 @@ const ok = (c, what, more = "") => { checks++; console.log((c ? "ok   " : "FAIL 
 const FRAME = "in the frame, or what it is given", OFFLINE = "offline fallback", FOLLOWS = "own piece, follows";
 // file: [lines with the script's name, why]
 const SOURCES = {
-  "web/notebook/page-worker.js": [1, OFFLINE],
+  "web/notebook/page-worker.js": [1, "without the frame by design: the desktop app's, the tests'"],
+  "web/notebook/page-kernel.ts": [1, `${OFFLINE}, for the person's own runs`],
   "web/index.html": [2, `${OFFLINE}; and the desktop app's`],
   "web/board/code.ts": [1, OFFLINE],
   "web/board/engine.ts": [1, FRAME],

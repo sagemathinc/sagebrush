@@ -115,13 +115,13 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const page = {
     gate: (all) => !!all && gateOk(all, onlyDecl(all, "RUNNER"), (x) => not(x, (a) => call0(a, "tauri"))) && imports(all, "RUNNER_BROWSER", /^\.\/notebook\/runner-browser\.js$/) && !reads(all, "userAgentData"),
     app: (all) => !!all && imports(all, "tauri", /^\.\/tauri-ipc\.ts$/),
-    // (a RunnerWorker only in the branch RUNNER && !runnerGaveUp chooses, those two terms and nothing else)
+    // (a RunnerWorker only in the branch RUNNER && !runnerAway() chooses, those two terms and nothing else)
     pick: (all) => {
       if (!all) return false;
       const parent = new Map(all.map(({ n, parent }) => [n, parent]));
       const made = all.filter(({ n }) => n.type === "NewExpression" && id(n.callee, "RunnerWorker")).map(({ n }) => n);
       return made.length > 0 && made.every((n) => {
-        for (let c = n, p = parent.get(c); p; c = p, p = parent.get(c)) if (p.type === "ConditionalExpression") { const t = conj(p.test); return p.consequent === c && !!t && t.length === 2 && t.some((x) => id(x, "RUNNER")) && t.some((x) => not(x, (a) => id(a, "runnerGaveUp"))); }
+        for (let c = n, p = parent.get(c); p; c = p, p = parent.get(c)) if (p.type === "ConditionalExpression") { const t = conj(p.test); return p.consequent === c && !!t && t.length === 2 && t.some((x) => id(x, "RUNNER")) && t.some((x) => not(x, (a) => call0(a, "runnerAway"))); }
         return false;
       });
     },
@@ -225,7 +225,7 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const cases = [
     ["the notebook page's gate reversed (!RUNNER)", page.pick, P(splice(pageSrc, pRunnerInTest, "!RUNNER")), false],
     ["the notebook page's gate widened (desktopApp() || ...)", page.pick, P(splice(pageSrc, pPick.test, "desktopApp() || " + text(pageSrc, pPick.test))), false],
-    ["the notebook page's RunnerWorker without RUNNER", page.pick, P(splice(pageSrc, pPick.test, "!runnerGaveUp")), false],
+    ["the notebook page's RunnerWorker without RUNNER", page.pick, P(splice(pageSrc, pPick.test, "!runnerAway()")), false],
     ["the notebook page's RUNNER without !tauri()", page.gate, P(splice(pageSrc, pTauriTerm, "true")), false],
     ["the notebook page's RUNNER joined by || instead", page.gate, P(splice(pageSrc, pRunnerInit, "(" + text(pageSrc, pRunnerInit) + ") || !tauri()")), false],
     ["the notebook page's isolation read as a computed key (globalThis[crossOriginIsolated])", page.gate, P(splice(pageSrc, pCoi, "globalThis[crossOriginIsolated]")), false],

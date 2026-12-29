@@ -1,18 +1,21 @@
 // ci: inline (ci.yml's webkit job: its Firefox step, and its WebKit step)
-// Notebooks on the front page run Python in its frame, as on the notebook page (notebook/page-worker.js), in Chromium,
+// Notebooks on the front page run Python in its frame, as on the notebook page (notebook/page-kernel.ts), in Chromium,
 // Firefox and WebKit: web/site/public as the site serves it (the Agents page at /, the notebook page at /notebook) and
 // web/dist (the Agents page at /agents/), each with its own headers, in a fresh profile a row:
 //   1. a notebook beside the chat runs in the frame: inside its worker the origin is null, and there is no fetch of our
-//      site and no IndexedDB; a cell that writes a file still says where it is; Stop keeps the variables; a Run after an
+//      site and no IndexedDB; Stop keeps the variables; a Run after an
 //      error; a reload; two notebooks at once, each in a frame of its own; the Console in one too; the agents' Python;
 //   2. at /agents/ too (the frame's address is the site's, whatever the page's);
 //   3. the frame's page can't be had, or is an error page, or this browser is offline (the service worker): a plain
 //      worker, and the line that says so, a restart's too; online again, in the frame and no line;
 //      online while the frame's page fails once: the next interpreter is in the frame;
-//   4. a frame whose interpreter can't start: said, nothing run, never a plain worker;
+//      a Run all that found it out ends there: every cell keeps its output, here and in the file;
+//   4. a frame whose interpreter can't start: said, nothing run, never a plain worker, also after Stop in the kernel's
+//      details; the Console says so, as it opens and after Ctrl+D, and its prompt can be used;
 //   5. an agent's Python (run_python, notebook_check) is never outside the frame, by none of its three ways there: the
 //      frame's page can't be had, an interpreter after that one, a page that isn't cross-origin isolated: each call is
-//      answered as not run, with why and what helps; nor is an agent's run of a notebook whose interpreter is outside it.
+//      answered as not run, with why and what helps; nor is a notebook run for an agent, one whose interpreter is outside
+//      it or would be: neither run in the page's own nor asked about (test-agents-artifacts-agent.mjs J10c, J10d).
 //   BROWSER=firefox|webkit|chromium PLAYWRIGHT=<playwright's dir> node web/agents/test-agents-notebook-frame.mjs   (CHROME=... for chromium; ONLY=text of a row's name)
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -49,22 +52,31 @@ try {
     await p.goto(`${at}?ui=next&chat&speed=20&setup=0`);
     await there(p, `document.readyState === "complete" && !!document.querySelector("#editor textarea, #editor .mb-block") && !!${REG}`);
   };
-  const make = (p, name, cells) => p.evaluate(`${REG}.createByPerson(${J(`/${name}.ipynb`)}, new TextEncoder().encode(${J(J({ cells: cells.map((code, i) => ({ cell_type: "code", id: `c${i}`, metadata: {}, execution_count: null, outputs: [], source: [code] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }))})).then(() => true)`);
+  const make = (p, name, cells, old = false) => p.evaluate(`${REG}.createByPerson(${J(`/${name}.ipynb`)}, new TextEncoder().encode(${J(J({ cells: cells.map((code, i) => ({ cell_type: "code", id: `c${i}`, metadata: {}, execution_count: old ? i + 1 : null, outputs: old ? [{ output_type: "stream", name: "stdout", text: `OLD-${i}\n` }] : [], source: [code] })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 }))})).then(() => true)`);
   const open = async (p, name, first) => {
     const row = `[...document.querySelectorAll("#side-files-body .ft-row")].find((x) => x.querySelector(".ft-name")?.textContent === ${J(name + ".ipynb")})`;
     await there(p, `!!${row}`, 30000);
     await p.evaluate(`(${row}.click(), true)`);
     await p.waitForFunction(([PANE, first]) => document.querySelector(`${PANE} .nb-root .cell textarea`)?.value === first && document.querySelector(`${PANE} .hnb-saved`)?.textContent === "Saved", [PANE, first], { timeout: 60000 });
   };
-  const fresh = async (p, name, cells, at) => { await load(p, at); await make(p, name, cells); await open(p, name, cells[0]); };
+  const fresh = async (p, name, cells, at, old) => { await load(p, at); await make(p, name, cells, old); await open(p, name, cells[0]); };
   const shows = (p, i = 0) => p.evaluate(([PANE, i]) => {
     const c = document.querySelectorAll(`${PANE} .nb-root .cell`)[i], line = document.querySelector(`${PANE} .runner-plain`);
     return { out: c.querySelector(".out").textContent.trim(), busy: c.classList.contains("running") || c.classList.contains("queued"), state: document.querySelector(`${PANE} .hnb-kstate`)?.textContent ?? "",
-      line: line && !line.hidden && line.getClientRects().length ? line.textContent : "", written: c.querySelector(".nb-written")?.textContent ?? "", plain: window.__plain.length, frames: document.querySelectorAll('iframe[src$="/runner/"]').length };
+      line: line && !line.hidden && line.getClientRects().length ? line.textContent : "", plain: window.__plain.length, frames: document.querySelectorAll('iframe[src$="/runner/"]').length };
   }, [PANE, i]);
   const until = async (p, f, ms = 60000, i = 0) => { let s; for (const t = Date.now(); Date.now() - t < ms; await wait(200)) if (f((s = await shows(p, i)))) break; return s; };
   const press = (p, i = 0) => p.evaluate(([PANE, i]) => document.querySelectorAll(`${PANE} .nb-root .cell`)[i].querySelector(".runb").click(), [PANE, i]);
   const run = async (p, want, i = 0) => { await press(p, i); await wait(200); return until(p, (s) => !s.busy && s.state === "idle" && s.out.includes(want), 60000, i); };
+  // (all its cells: as shown, and as the file has them)
+  const all = async (p, name) => {
+    const s = await p.evaluate((PANE) => { const cs = [...document.querySelectorAll(`${PANE} .nb-root .cell`)]; return { outs: cs.map((c) => c.querySelector(".out").textContent.trim()), times: cs.map((c) => c.querySelector(".time").textContent), waits: cs.some((c) => c.matches(".queued, .running")) }; }, PANE);
+    const file = await p.evaluate(`${REG}.read(${J(`/${name}.ipynb`)}).then((r) => JSON.parse(new TextDecoder().decode(r.bytes)).cells.map((c) => (c.outputs ?? []).map((o) => [o.text ?? o.evalue ?? ""].flat().join("")).join("").trim()))`);
+    return { ...s, file };
+  };
+  const allDone = async (p, name, ms = 60000) => { let s; await wait(400); for (const t = Date.now(); Date.now() - t < ms; await wait(200)) if (!(s = await all(p, name)).waits) break; await wait(2500); return all(p, name); };
+  const click = (p, what) => p.evaluate(([PANE, what]) => document.querySelector(`${PANE} [data-nb="${what}"], [data-nb="${what}"]`).click(), [PANE, what]);
+  const OLD = ["OLD-0", "OLD-1", "OLD-2", "OLD-3"], FOUR = ["print(11)", "print(22)", "a = 33\nprint(a)", "print(a + 11)"], RAN = ["11", "22", "33", "44"];
   // (from inside each interpreter's worker, as an escape would be; "" if all are sealed)
   const unsealed = async (p, n = 1) => {
     const plain = await p.evaluate(() => window.__plain);
@@ -96,7 +108,7 @@ try {
   // ---- 1. in the frame
   row("a notebook runs", async (p) => {
     const A = "x = 41\nprint(x + 1)";
-    await fresh(p, "one", [A, "1/0", "import time\nwhile True: time.sleep(0.01)", "print('still', x)", "open('out.csv', 'w').write('1')"]);
+    await fresh(p, "one", [A, "1/0", "import time\nwhile True: time.sleep(0.01)", "print('still', x)"]);
     const before = await shows(p);
     ok(before.frames === 0 && before.plain === 0, "opened, nothing of the interpreter is there before the first Run: " + J(before));
     let s = await run(p, "42");
@@ -117,9 +129,6 @@ try {
     if (!shares) await run(p, "42");
     s = await run(p, "still 41", 3);
     ok(s.out === "still 41", "...and the next runs: " + J(s.out));
-    s = await run(p, "", 4);
-    s = await until(p, (s) => s.written !== "", 5000, 4);
-    ok(/^out\.csv is only in Python's memory/.test(s.written), "a cell that writes a file says where it is: " + J(s.written));
     await wait(2000);
     await load(p);
     await open(p, "one", A);
@@ -193,6 +202,17 @@ try {
     s = await until(p, (s) => s.line !== "", 5000);
     ok(s.plain === 2 && s.out === "42" && s.line === LINE, "...a restart's too: " + J(s));
   });
+  for (const [why, answer] of [["can't be had", (route) => route.abort()], ["is an error page", errorPage]]) row(`Run all, a frame's page that ${why}`, async (p, ctx) => {
+    await ctx.route(RUNNER, answer);
+    await fresh(p, "four", FOUR, undefined, true);
+    await click(p, "runall");
+    await until(p, (s) => s.plain === 1, 30000);
+    const s = await allDone(p, "four");
+    ok(J(s.outs) === J(OLD) && J(s.file) === J(OLD) && !s.waits && s.times.every((t) => t === "not run"), `Run all, a frame's page that ${why}: nothing runs, and every cell keeps its output, in the file too: ${J(s)}`);
+    await click(p, "runall");
+    const again = await allDone(p, "four"), line = (await shows(p)).line;
+    ok(J(again.outs) === J(RAN) && J(again.file) === J(RAN) && line === LINE, `...and pressed again it all runs, with the line: ${J([again, line])}`);
+  });
   for (const at of ["the front page", "the notebook page"]) row(`${at}: the frame's page fails once, online`, async (p, ctx) => {
     let asked = 0;
     // (WebKit asks for the page a second time itself, to tell whether it can be had: both are the first interpreter's)
@@ -248,15 +268,68 @@ try {
   }, { serviceWorkers: "allow" });
 
   // ---- 4. a frame whose interpreter can't start
+  const cantStart = (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers: { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" }, body: `<!doctype html><script>parent.postMessage({ sagebrushRunnerHere: 1 }, "*"); addEventListener("message", (e) => { const port = e.ports[0]; port.postMessage({ runnerError: "no shared memory" }); });</script>` });
   row("an interpreter that can't start", async (p, ctx) => {
     const A = "print(6 * 7)";
-    await ctx.route(RUNNER, (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", headers: { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" }, body: `<!doctype html><script>parent.postMessage({ sagebrushRunnerHere: 1 }, "*"); addEventListener("message", (e) => { const port = e.ports[0]; port.postMessage({ runnerError: "no shared memory" }); });</script>` }));
+    await ctx.route(RUNNER, cantStart);
     await fresh(p, "one", [A]);
     await press(p);
     let s = await until(p, (s) => !s.busy && s.out !== "", 20000);
     await wait(6000);
     s = await shows(p);
     ok(s.plain === 0 && s.line === "" && s.state === "error" && /^This code wasn't run: Python couldn't start in its sandbox \(no shared memory\)/.test(s.out), "a frame whose interpreter can't start: said, nothing run, no plain worker: " + J(s));
+  });
+  row("the interpreter stopped in its details, and none can start", async (p, ctx) => {
+    await fresh(p, "four", FOUR, undefined, true);
+    await click(p, "runall");
+    const ran = await allDone(p, "four");
+    await p.evaluate((PANE) => document.querySelector(`${PANE} .hnb-kstate`).click(), PANE);
+    await p.evaluate(() => [...document.querySelectorAll(".hnb-kpop:not([hidden]) .hnb-kacts button")].find((b) => b.textContent === "Stop").click());
+    await until(p, (s) => s.frames === 0, 10000);
+    await ctx.route(RUNNER, cantStart);
+    await click(p, "runall");
+    const s = await allDone(p, "four"), at = await shows(p);
+    ok(J(ran.outs) === J(RAN) && J(s.outs) === J(RAN) && J(s.file) === J(RAN) && !s.waits && at.plain === 0 && at.state === "error", `...stopped in its details, and none can start: every cell keeps its output, and it says error: ${J([ran.outs, s, at.state])}`);
+    await ctx.unroute(RUNNER, cantStart);
+    await p.evaluate(() => document.querySelector('[data-nb="restart"]').click());
+    await until(p, (s) => s.state === "idle", 60000);
+    await click(p, "runall");
+    const again = await allDone(p, "four");
+    ok(J(again.outs) === J(RAN) && again.times.every((t) => /ms|s$/.test(t)), "...and restarted once one can, it all runs: " + J(again));
+  });
+  row("the Console that can't start", async (p, ctx) => {
+    await fresh(p, "one", ["print(1)"]);
+    await ctx.route(RUNNER, cantStart);
+    const text = () => p.evaluate(() => [...document.querySelectorAll(".sb-console .xterm-rows > div")].map((d) => d.textContent.trimEnd()).join("\n").trimEnd());
+    const says = async (f, ms = 20000) => { let t; for (const t0 = Date.now(); Date.now() - t0 < ms; await wait(200)) if (f((t = await text()))) break; return t; };
+    const PROMPT = /(>>>|sage:)$/;
+    await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Console")?.click());
+    const opened = await says((t) => /no shared memory/.test(t) && PROMPT.test(t));
+    ok(/couldn't start in its sandbox/.test(opened) && PROMPT.test(opened), "the Console where Python can't start says so, and its prompt is there: " + J(opened.slice(-300)));
+    await p.click(".sb-console .cterm");
+    await p.keyboard.type("print(6 * 7)");
+    await p.keyboard.press("Enter");
+    const typed = await says((t) => /wasn't run/.test(t) && PROMPT.test(t));
+    ok(/print\(6 \* 7\)/.test(typed) && /This code wasn't run/.test(typed) && PROMPT.test(typed), "...a command is answered as not run: " + J(typed.slice(-300)));
+    await p.keyboard.press("Control+d");
+    const renewed = await says((t) => /Ctrl\+D tries again\./.test(t.replace(/\n/g, "")) && PROMPT.test(t));
+    ok(/Ctrl\+D tries again\./.test(renewed.replace(/\n/g, "")) && PROMPT.test(renewed), "...a new session that can't start says so too: " + J(renewed.slice(-300)));
+    await ctx.unroute(RUNNER, cantStart);
+    await p.keyboard.press("Control+d");
+    await says((t) => /A new one started/.test(t));
+    await p.keyboard.type("print(6 * 7)");
+    await p.keyboard.press("Enter");
+    const ran = await says((t) => /\n42\n(>>>|sage:)$/.test(t));
+    ok(/\n42\n(>>>|sage:)$/.test(ran), "...and once it can, Ctrl+D starts one, and a command runs: " + J(ran.slice(-200)));
+  });
+  row("the Console, the frame's page can't be had", async (p, ctx) => {
+    await fresh(p, "one", ["print(1)"]);
+    await ctx.route(RUNNER, (route) => route.abort());
+    await p.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Console")?.click());
+    await p.waitForFunction(() => /console ready/.test(document.querySelector(".sb-console:not([hidden]) .cnote")?.textContent ?? ""), null, { timeout: 60000 });
+    await wait(500);
+    const line = await p.evaluate(() => { const l = document.querySelector(".sb-console .runner-plain"); return l && l.getClientRects().length ? l.textContent : ""; });
+    ok(line === LINE, "the Console's interpreter outside the frame: the line says so there: " + J(line));
   });
   row("the agents and the person's files", async (p) => {
     await p.goto(`${site}/`);
