@@ -17,6 +17,11 @@ let failures = 0;
 const ok = (c, msg, extra) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && extra !== undefined ? " " + JSON.stringify(extra).slice(0, 900) : "")); if (!c) failures++; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const KEY = (n) => `sk-fake-${n}-0123456789`, OR = "openrouter", AT = "https://api.example.com/v1", V1 = "sb-open-model-keys-v1", V2 = "sb-open-model-keys-v2", OLD_ALWAYS = "sb-open-model-allow-always", ASKED = "sagebrush-signed-in-asked";
+{ // (what can't be a key: said for what it is)
+  const good = "sk-or-v1-" + "a1b2c3d4".repeat(8), at = (x) => good.slice(0, 20) + x + good.slice(20), bad = [" ", "\n", "\u00a0", "\u200b", "\u2014", "\u00e9"];
+  ok(bad.every((x) => !O.keyAllowed(OR, at(x)) && !O.keyAllowed("http://localhost:11434/v1", at(x))) && O.keyAllowed(OR, ` ${good}\n`) && O.keyAllowed("http://localhost:11434/v1", "ollama"), "a key with a space, a line break or a letter no key has in the middle isn't taken; around it they do nothing");
+  ok(bad.slice(0, 4).every((x) => /space or a line break/.test(O.notAKey(at(x)))) && /no key has \(\u2014\)/.test(O.notAKey(at("\u2014"))) && O.notAKey("abc") === O.NOT_A_KEY && !bad.some((x) => O.notAKey(at(x)).includes("a1b2")), "...which is said, and nothing of the key", bad.map((x) => O.notAKey(at(x))));
+}
 const as = (id) => S.setSignedInHere(id), nap = (ms) => new Promise((r) => setTimeout(r, ms));
 /** No page has had the site's answer since this one was loaded. */
 const unknown = () => L.set(ASKED, String(Math.floor(performance.timeOrigin) - 60_000));
@@ -89,12 +94,22 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
 }
 // ---- the turns and the key's credit, at stand-ins
 {
-  const seen = []; let then = null, reply = null;
+  const seen = [], lists = []; let then = null, reply = null;
   const said = 'data: {"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"role":"assistant","content":"ok"},"finish_reason":null}]}\n\ndata: {"id":"x","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
-  const srv = createServer((q, r) => { let b = ""; q.on("data", (c) => (b += c)); q.on("end", async () => { const auth = q.headers.authorization ?? ""; seen.push({ url: q.url, auth, body: b }); await then?.();
-    if (q.url.endsWith("/key")) return r.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: { limit: 2, limit_remaining: 1 } }));
-    if (reply === "ok") return r.writeHead(200, { "content-type": "text/event-stream" }).end(said);
-    r.writeHead(reply ? 400 : 503, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: reply ?? "overloaded" } })); }); });
+  const srv = createServer((q, r) => {
+    const auth = q.headers.authorization ?? "";
+    // Keep every price lookup across turns, with what was known when the request arrived.
+    if (q.url.endsWith("/models")) {
+      lists.push({ method: q.method, known: S.whoseNow() !== null, auth });
+      return r.writeHead(200, { "content-type": "application/json" }).end('{"data":[]}');
+    }
+    let b = ""; q.on("data", (c) => (b += c)); q.on("end", async () => {
+      seen.push({ url: q.url, auth, body: b }); await then?.();
+      if (q.url.endsWith("/key")) return r.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: { limit: 2, limit_remaining: 1 } }));
+      if (reply === "ok") return r.writeHead(200, { "content-type": "text/event-stream" }).end(said);
+      r.writeHead(reply ? 400 : 503, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: reply ?? "overloaded" } }));
+    });
+  });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r)); const base = `http://127.0.0.1:${srv.address().port}/v1`, free = `http://localhost:${srv.address().port}/v1`;
   const END = { provider: "endpoint", base, model: "m" }, ROUTER = { provider: "openrouter", model: "a/b" }, auths = () => seen.map((x) => x.auth), clean = () => { seen.length = 0; then = reply = null; };
   const seed = async () => { await afresh(); clean(); L.set("sb-open-model-openrouter", base); for (const w of ["ben", "ada"]) { await as(w); O.setKey(base, KEY(w), true); O.setKey(OR, KEY(w), true); } };
@@ -107,8 +122,9 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   await seed(); unknown(); const e1 = start(END, answer); await nap(100); const w1 = [seen.length, e1.end()]; await say("ada"); await e1.run.done;
   ok(same(w1, [0, null]) && seen.length > 1 && auths().every((x) => x === `Bearer ${KEY("ada")}`) && /overloaded|503/.test(e1.errors()), "an endpoint, sent before it's known who is signed in: it waits, then goes with their key, every request", [w1, auths(), e1.errors()]);
   await seed(); O.forgetKey(OR); unknown(); const o1 = start(ROUTER, answer); await nap(100); const w2 = o1.end(); await say("ada"); await o1.run.done;
+  ok(w2 === undefined && seen.length === 0 && /needs your key/.test(o1.errors()), "…OpenRouter waits, then asks for the missing key without sending a chat request", [w2, auths(), o1.errors()]);
   await seed(); unknown(); const o2 = start(ROUTER, answer); await nap(100); const w3 = seen.length; await say("ada"); await o2.run.done;
-  ok(w2 === undefined && /needs your key/.test(o1.errors()) && w3 === 0 && seen.length > 0 && auths().every((x) => x === `Bearer ${KEY("ada")}`), "…OpenRouter too: it waits, and then says what is so", [w2, o1.errors(), w3, auths(), o2.errors()]);
+  ok(w3 === 0 && seen.length > 0 && auths().every((x) => x === `Bearer ${KEY("ada")}`), "…OpenRouter waits, then sends every chat request with that account's key", [w3, auths(), o2.errors()]);
   await afresh(); clean(); L.set("sb-open-model-openrouter", base); old({ [OR]: KEY("old") }); const f1 = start(ROUTER, answer); await nap(100); const w4 = [seen.length, f1.end()]; await say(null); await f1.run.done;
   ok(same(w4, [0, null]) && seen.length === 0 && /use the one from before/.test(f1.errors()), "…also where no account was ever in, with a key from before: nothing is sent, and it says what to do", [w4, auths(), f1.errors()]);
   await seed(); unknown(); const s1 = start(END, () => new Promise(() => {})); await nap(50); const t0 = Date.now(); s1.run.interrupt(); await s1.run.done;
@@ -147,6 +163,8 @@ const has = () => [O.keyFor(OR), O.keyFor(AT)], offers = () => K.offered().keys.
   await seed(); const shown = []; unknown(); O.askCredit(KEY("typed-u"), (i) => shown.push(i)); await nap(50); const u = [seen.length, shown.length]; await as("ada");
   then = () => as("ben"); O.askCredit(KEY("typed-a"), (i) => shown.push(i)); await nap(150); const late = [seen.length, shown.length]; then = null; O.askCredit(KEY("typed-b"), (i) => shown.push(i)); await nap(150);
   ok(same(u, [0, 0]) && same(late, [1, 0]) && shown.length === 1 && shown[0]?.remaining === 1, "a key's credit: not asked for while it isn't known who is here, nor shown once somebody else is", [u, late, shown]);
+  ok(lists.length > 0 && lists.every((x) => x.method === "GET" && !x.auth), "the price list is fetched by GET without a key", lists);
+  ok(lists.every((x) => x.known), "even the price list waits until it is known who is signed in", lists);
   srv.close();
 }
 // ---- a key kept in the browser, replaced by one for this tab

@@ -492,9 +492,19 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   e3({ type: "model_prep", state: "load", text: "Loading onto the GPU", frac: 0.57 });
   const preps = tp.parts.filter((p) => p.kind === "prep");
   check(preps.length === 1 && preps[0].state === "load" && preps[0].frac === 0.57 && !tp.parts.some((p) => p.kind === "thinking"), "model_prep: one card per turn, replaced in place, nothing in Thinking", tp.parts);
+  // (Linux getting ready in this tab: when it last said something new is the event's time, which a computer's log says too)
+  {
+    const lx = (time, more = {}) => { const t = newThread("lx", "x"); for (const [i, d] of [{ type: "turn_started" }, { type: "model_prep", state: "load", step: "linux", text: "Starting Linux", ...more }].entries()) apply(t, { seq: i + 1, turn_id: "t", ...d }, time); return t.entries.find((x) => x.kind === "turn").parts.find((x) => x.kind === "prep"); };
+    const bad = '1"><img src=x onerror=alert(1)>', p = lx(bad), html = [prepHtml(p), prepHtml({ ...p, linux: { ...p.linux, at: bad } }), prepHtml(p, false, bad)].join("");
+    check(!/<img|onerror/.test(html) && /data-at="\d+"/.test(html), "Linux's card: a time that isn't a number stays out of the page", html.slice(0, 300));
+    const said = (ms, more) => /prep-quiet"( hidden)?><span role="status">([^<]*)/.exec(prepHtml(lx(Date.now() - ms, more), false, Date.now())).slice(1);
+    check(said(25_000)[1] === "Nothing has moved for 20 seconds." && said(25_000, { slow: true })[0] === " hidden" && said(75_000, { slow: true })[1] === "This step has taken 70 seconds so far. On a slow connection or device it can take some minutes.", "…nothing new for 20 seconds is said; at a step that says nothing for long, not before a minute, and what it may be", [said(25_000), said(25_000, { slow: true }), said(75_000, { slow: true })]);
+  }
   e3({ type: "model_prep", state: "bogus", text: "x" });
   e3({ type: "model_prep", state: "load", text: "x", frac: 7 });
   check(tp.parts.filter((p) => p.kind === "prep").length === 1 && tp.parts.find((p) => p.kind === "prep").frac === undefined, "model_prep: an unknown state is ignored, a fraction outside 0..1 dropped");
+  const unknown = prepHtml({ kind: "prep", state: "load", text: "", program: "Codex", done: 250000, frac: 0.4 });
+  check(unknown.includes("Downloading Codex") && unknown.includes("250 kB") && !/value=|%/.test(unknown), "host install without a total: amount only, indeterminate bar");
   const ph = prepHtml({ kind: "prep", state: "download", text: "Downloading " + HOSTILE, done: 1.43e9, total: 2.39e9 });
   check(/1\.43\u00a0GB of 2\.39\u00a0GB/.test(ph) && /<progress max="1" value="0\.5983">/.test(ph) && !/<img/i.test(ph), "a download card: its bytes and its bar, escaped", ph);
   e3({ type: "model_prep", state: "ready", text: "Qwen ready (downloaded 2.39 GB, 14 s)", ms: 14000 });
@@ -531,22 +541,33 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
   const OPUS = { model: "claude-opus-5-6", effort: "medium", input_tokens: 1000, output_tokens: 80, cache_read_tokens: 5000, cache_write_tokens: 30, thinking_tokens: 40, cost_usd: 0.4 }, SUB = { model: "claude-haiku-5-5", by: "subagent", input_tokens: 200, output_tokens: 10, thinking_tokens: 0, cost_usd: 0.0213 };
   const words = (h) => (/<div class="use-box">.*?<\/div>/s.exec(h)?.[0] ?? "").replace(/<[^>]*>/g, "|").replace(/\|+/g, "|");
   const one = words(box({ usage, models: [OPUS], paid: "plan" })());
-  check(one === "|Model|Opus 5.6|Thinking level|medium|New input|1,200|Read from cache|5,000|Written to cache|30|Output|90 (40 thinking)|Time|8.0 s|About $0.40 through the API, included in your subscription.|All usage|", "the box: model, thinking level, each kind of token, the time, and the cost through the API, on a subscription", one);
+  check(one === "|Model|Opus 5.6|Thinking level|medium|New input|1,200|Read from cache|5,000|Written to cache|30|Output|90 (40 thinking)|Time|8.0 s|Paid|in your subscription|API price|about $0.40|All usage|", "the box: model, thinking level, each kind of token, the time, and on a subscription the API price beside what was paid", one);
   const two = words(box({ usage, models: [OPUS, SUB], paid: "key" })());
-  check(/\|Opus 5\.6, medium\|6,110 tokens\|Haiku 5\.5 \(subagent\)\|210 tokens\|/.test(two) && /About \$0\.42 through the API, paid with your API key\./.test(two), "…two models: what each used, one cost for both", two);
+  check(/\|Opus 5\.6, medium\|6,110 tokens\|Haiku 5\.5 \(subagent\)\|210 tokens\|/.test(two) && /\|Paid\|about \$0\.42\|An estimate, by the prices of its API: paid with your API key\.\|/.test(two) && !/API price/.test(two), "…two models: what each used, one cost for both; on a key it's what was paid, and an estimate", two);
   const part = words(box({ usage, models: [OPUS, { ...SUB, cost_usd: undefined }], paid: "plan" })());
   // (200 new at $0.10 and 10 out at $0.50 a million: too little to show beside the other's $0.40)
-  check(/\|About \$0\.40 through the API, included in your subscription\.\|/.test(part), "…a model whose program didn't say its cost: by the price table", part);
+  check(/\|Paid\|in your subscription\|API price\|about \$0\.40\|All/.test(part), "…a model whose program didn't say its cost: by the price table", part);
   const some = words(box({ usage, models: [OPUS, { model: "gpt-stub", input_tokens: 5, output_tokens: 1 }], paid: "plan" })());
-  check(/\|At least \$0\.40 through the API, included in your subscription; no price known for gpt-stub\.\|/.test(some), "…one no price is known of beside it: the sum is a least one, and says so", some);
+  check(/\|API price\|at least \$0\.40\|No price known for gpt-stub\.\|/.test(some), "…one no price is known of beside it: the sum is a least one, and says so", some);
   const none = words(box({ usage, models: [{ model: "gpt-stub", input_tokens: 5, output_tokens: 1 }] })());
   check(/\|No price known for gpt-stub\.\|/.test(none) && !/\$/.test(none), "…none known at all: no sum", none);
   const est = words(box({ usage, models: [{ model: "claude-opus-5-6", input_tokens: 1e6, output_tokens: 0, est_usd: 9, prices: "2025-01-01" }] })());
-  check(/\|About \$9\.00 through the API\.\|/.test(est), "…a turn from when prices were others: what it came to then", est);
+  check(/\|API price\|about \$9\.00\|All/.test(est), "…a turn from when prices were others: what it came to then", est);
   const old = words(box({ usage })());
   check(/\|Model\|Opus 5\.6\|/.test(old) && !/API|subscription/.test(old), "…a record from before: what it has, and nothing of its cost", old);
   const open = words(box({ usage, models: [{ model: "z-ai/glm", from: "openrouter", input_tokens: 1200, output_tokens: 90, cost_usd: 0.0012 }] })());
-  check(/\|\$0\.0012, as its provider charged\.\|/.test(open), "…an open model: what its provider charged", open);
+  check(/\|Paid\|\$0\.0012\|What OpenRouter charged\.\|/.test(open) && !/API price/.test(open), "…an open model: what OpenRouter charged", open);
+  const GLM = { model: "z-ai/glm", from: "openrouter", input_tokens: 1200, output_tokens: 90 };
+  const guess = words(box({ usage, models: [{ ...GLM, est_usd: 0.02, prices: "2026-12-20" }] })());
+  check(/\|Paid\|about \$0\.02\|An estimate: OpenRouter didn't say what it charged, so it's by its prices of Dec 20, 2026\.\|/.test(guess), "…of which it didn't say: an estimate, called one, by its prices of that day", guess);
+  const free = words(box({ usage, models: [{ ...GLM, cost_usd: 0 }] })());
+  check(/\|Paid\|\$0\|What OpenRouter charged\.\|/.test(free), "…a free one: $0", free);
+  const nil = words(box({ usage, models: [GLM] })());
+  check(/\|No price known for z-ai\/glm\.\|/.test(nil) && !/Paid/.test(nil), "…one with no price kept: said", nil);
+  const bound = words(box({ usage, models: [{ ...GLM, searches: 2, est_usd: 0.01, prices: "2026-12-20", missingSearchPrice: true }] })());
+  check(bound.includes("at least $0.01") && bound.includes("No price known for web searches"), "unpriced searches leave the token estimate as a lower bound", bound);
+  const both = words(box({ usage, models: [OPUS, { ...GLM, cost_usd: 0.01 }], paid: "plan" })());
+  check(/\|Paid\|\$0\.01\|Paid\|in your subscription\|API price\|about \$0\.40\|/.test(both) && !/0\.41/.test(both), "…both kinds in one turn: two numbers, never added", both);
   const cut = box({ usage, models: [OPUS] })("interrupted");
   check(/<div class="status">Interrupted<\/div>/.test(cut) && /6,320 tokens/.test(cut) && /its last request may count more/.test(words(cut)), "a turn that was stopped shows what it used too", cut);
   const theirs = box({ usage, models: [OPUS] })("interrupted", "person");
@@ -631,6 +652,10 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     const told = rows.map(([c, m]) => words(c, m));
     check(told[1] === "Your OpenRouter account is low on credits. This isn't the key's limit." && [0, 4].every((i) => told[i] === "This key's credit limit is used up on OpenRouter. This isn't your account's balance.") && /^Your OpenRouter account is low on credits: .*still running\.$/.test(told[2]) && [3, 5, 6].every((i) => told[i] === rows[i][1]) && [7, 8, 9, 10, 11].every((i) => told[i] === `Error: ${rows[i][1]}`), "…and says which it is, and that it isn't the other; its own words where that can't be told, and every other error's", told);
     t.retried = true; check(hrefs("no_credits", "x") === C, "…nor lost once tried again"); delete t.retried;
+    {
+      const but = (code, over) => { t.error = { code, message: "OpenRouter: the key was refused (401)" }; return [...next(over).matchAll(/data-retry="(\w+)"/g)].map((m) => m[1]).join(); };
+      check(but("key_refused", { newKey() {} }) === "key,same,other" && but("key_refused", {}) === "same,other" && but("model", { newKey() {} }) === "same,other", "a key that was refused: Replace key, before Retry; beside no other error", but("key_refused", { newKey() {} }));
+    }
     t.error = was; t.agent = agent; check(!/credit-link/.test(turnNode(th, t, hooks).innerHTML), "classic: no such link");
   }
   t.retried = true;

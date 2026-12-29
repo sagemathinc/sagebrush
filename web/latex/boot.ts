@@ -4,6 +4,7 @@
 // Nov 2: on by default), and in the desktop app, which ships them (app/build-frontend.mjs). On, it installs the hooks the
 // file browser and the preview call (__sbTex, __sbTexP) and, for /?tex=<fid>, fetches the page (dist/sagebrush-latex.js)
 // and mounts it. Elsewhere (the CLI's page, the phone apps), with ?tex=: a one-line note offering the file's preview.
+import { addDark } from "./dark";
 import type { Workspace, Entry } from "../workspace/api";
 import { renderFileMenu, fileMenuKey } from "../workspace/filemenu";
 import { openFilesDialog, recentLabel, recentOpened } from "../workspace/fileopen";
@@ -138,6 +139,7 @@ export async function latexBoot(ws: Workspace | null, sandbox: { WorkerKernel: u
   //  wins over the page's, so the editor's own test stays the editor's)
   const share = typeof __SB_LATEX_TEST__ !== "undefined" && __SB_LATEX_TEST__ && "__sbTexShare" in g ? g.__sbTexShare : opts.share;
   // (?embed=1: the Agents page's pane, a frame of this site's own (the page's frame-ancestors 'self'): web/latex/page.ts's embed)
+  addDark();
   await mountTex(root, ws, tex, sandbox, share, p.get("embed") === "1" && parent !== window, opts.agent === false);
   return true;
 }

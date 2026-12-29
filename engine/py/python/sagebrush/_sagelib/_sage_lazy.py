@@ -210,14 +210,15 @@ class _Session:
         return unloaded
 
 
-def session(ns, keep=False):
+def session(ns, person=True):
     """Make ns a Sage-mode session namespace: sage_all's names (its
     ``__all__``, what ``from sage_all import *`` binds).  In pyjs the names
     sage_all's own start loaded are bound now and every other one is loaded
     the first time it's used, with its domain (lib/_sage_names.py); elsewhere,
-    all of them now.  With keep, a name that ns has already stays what it is:
-    in a notebook, the variables of the Python cells before the first Sage one.
-    (Not the names of Magma's library, which a Magma cell binds itself: nobody's variables.)
+    all of them now.  A name that ns has already is the person's, from a
+    Python cell before, and stays.  Where such a cell imported sage, the
+    person's Sage cells need Sage's integers for their numbers.  person=False
+    is for a namespace that isn't theirs (sage_eval's, a doctest's).
 
     EXAMPLES::
 
@@ -226,31 +227,38 @@ def session(ns, keep=False):
         sage: session(ns)
         sage: ns["ZZ"]
         Integer Ring
-        sage: ns = {"x": 3}
-        sage: session(ns, keep=True)
-        sage: ns["x"], ns["QQ"]
-        (3, Rational Field)
-        sage: import _magma; ns = {"GF": _magma.GF, "RealField": 5}
-        sage: session(ns, keep=True)
-        sage: ns["RealField"], "GF" in ns and ns["GF"] is _magma.GF
-        (5, False)
+        sage: ns = {"n": 6}
+        sage: session(ns); ns["n"], ns["gcd"](4, 6)
+        (6, 2)
     """
     import builtins
-    import sys
     import sage_all
     # (the index, which a first use reads: loaded with the session, not fetched then)
     import _sage_names  # noqa: F401
     hook = getattr(builtins, "__pyjs_lazy_namespace__", None)
     # (the symbolic ring, which Sage code uses at once: x is defined)
     sage_all._load_symbolic()
+    layer = None
+    if hook is not None:
+        import _sbengine
+        if _sbengine.python_layer():
+            import _sage_integers as layer
+            if person:
+                # (a Python cell imported sage first: its library leaves ints as they are, a Sage cell's 12 has .factor())
+                import _sage_lang
+                _sage_lang._extend_int()
+    # (a Magma cell before has bound all of Magma's names, which aren't the person's)
+    import sys
+    magma = sys.modules.get("_magma")
     names = tuple(sage_all.__all__)
-    loaded = sage_all.__dict__
-    magma = getattr(sys.modules.get("_magma"), "__dict__", {})
+    loaded = dict(sage_all.__dict__)
+    if layer is not None:  # (the functions that give the person Sage's Integers, as `from sage.all import *` does)
+        layer.session(loaded)
     for name in names:
-        if keep and name in ns:
-            if name not in magma or ns[name] is not magma[name]:
+        if person and name in ns:
+            if ns[name] is not getattr(magma, name, ns):
                 continue
-            del ns[name]
+            del ns[name]  # (one that isn't loaded yet is found at its first use)
         if hook is None:
             ns[name] = getattr(sage_all, name)
         elif name in loaded:
@@ -314,7 +322,14 @@ def _restore(ns, names, every=False):
             if name not in sage_all.__dict__:
                 ns.pop(name, None)
                 continue
-        ns[name] = getattr(sage_all, name)
+        ns[name] = _given(sage_all, name)
+
+
+def _given(sage_all, name):
+    """The value of sage_all's name that a session has: in a notebook with a Python cell's import, that import's."""
+    import sys
+    layer = sys.modules.get("_sage_integers")
+    return layer._USER[name] if layer is not None and name in layer._USER else getattr(sage_all, name)
 
 
 def session_copy(src, dst=None, skip=()):

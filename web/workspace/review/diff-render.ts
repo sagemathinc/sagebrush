@@ -24,22 +24,22 @@ export function style() {
   if (styled) return;
   styled = true;
   document.head.append(h("style", { textContent: `
-.sbrv{font:14px/1.4 system-ui,sans-serif;color:#222}
+.sbrv{font:14px/1.4 system-ui,sans-serif;color:light-dark(#222, #d8dcd9)}
 .sbrv h3{font-size:16px;margin:.4em 0}
-.sbrv .st{color:#555;margin:.2em 0 .6em}
-.sbrv .file{border-top:1px solid #ddd;padding:.5em 0}
-.sbrv .path{font-family:ui-monospace,monospace;cursor:pointer;background:none;border:0;padding:0;color:#0645ad;text-align:left}
-.sbrv .run{color:#555;font-size:13px}
+.sbrv .st{color:light-dark(#555, #b0b4b1);margin:.2em 0 .6em}
+.sbrv .file{border-top:1px solid light-dark(#ddd, #3a3d3a);padding:.5em 0}
+.sbrv .path{font-family:ui-monospace,monospace;cursor:pointer;background:none;border:0;padding:0;color:light-dark(#0645ad, #88b8ff);text-align:left}
+.sbrv .run{color:light-dark(#555, #b0b4b1);font-size:13px}
 .sbrv .dec label{margin-right:1em}
 .sbrv .dec input[type=text]{width:60%}
-.sbrv .msg{color:#8a1f11;margin:.3em 0}
+.sbrv .msg{color:light-dark(#8a1f11, #fe9b89);margin:.3em 0}
 .sbrv pre.diff{font:12px/1.35 ui-monospace,monospace;margin:.3em 0;white-space:pre-wrap;word-break:break-all}
-.sbrv .l-{background:#fdecec}.sbrv .l\\+{background:#e8f5e9}
-.sbrv .fold{color:#777;font-style:italic;font-size:12px;margin:.2em 0}
-.sbrv .cell{border-left:3px solid #ccc;padding-left:.5em;margin:.3em 0}
-.sbrv .cell.add{border-color:#4caf50}.sbrv .cell.del{border-color:#e57373}.sbrv .cell.chg{border-color:#ffb300}
+.sbrv .l-{background:light-dark(#fdecec, #322424)}.sbrv .l\\+{background:light-dark(#e8f5e9, #202c21)}
+.sbrv .fold{color:light-dark(#777, #999d99);font-style:italic;font-size:12px;margin:.2em 0}
+.sbrv .cell{border-left:3px solid light-dark(#ccc, #484b48);padding-left:.5em;margin:.3em 0}
+.sbrv .cell.add{border-color:light-dark(#4caf50, #519c53)}.sbrv .cell.del{border-color:light-dark(#e57373, #c66263)}.sbrv .cell.chg{border-color:light-dark(#ffb300, #784500)}
 .sbrv textarea{width:100%;min-height:3em}
-.sbrv .branches button{display:block;margin:.3em 0;text-align:left;background:none;border:0;color:#0645ad;cursor:pointer}
+.sbrv .branches button{display:block;margin:.3em 0;text-align:left;background:none;border:0;color:light-dark(#0645ad, #88b8ff);cursor:pointer}
 ` }));
 }
 

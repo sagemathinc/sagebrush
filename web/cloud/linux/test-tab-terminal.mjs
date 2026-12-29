@@ -38,6 +38,7 @@ export async function createKernel() {
   // (its worker, from a blob: URL of its own text, as the SDK starts it)
   URL.revokeObjectURL(URL.createObjectURL(new Blob([""], { type: "text/javascript" })));
   return {
+    disks: [{ index: 0, persistent: true }],
     async exec(cmd, args = []) {
       const s = [cmd, ...args].join(" ");
       if (s.includes("claude --version")) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
@@ -190,7 +191,7 @@ try {
   slow = 700;
   await press(B);
   const p0 = await rect(), wait = await ev(`(() => { const f = ${OWN}.querySelector('iframe'); return { frame: getComputedStyle(f).visibility, bg: getComputedStyle(${D}).backgroundColor, say: ${said} }; })()`);
-  ok("TT-opens", p0.w > 500 && p0.h > 300 && wait.frame === "hidden" && wait.bg === "rgb(14, 17, 22)" && wait.say === "Loading…", "the button opens the panel at once; the frame isn't seen before it's drawn as the panel is", { p0, wait });
+  ok("TT-opens", p0.w > 500 && p0.h > 300 && wait.frame === "hidden" && wait.bg === "rgb(251, 251, 248)" && wait.say === "Loading…", "the button opens the panel at once; the frame isn't seen before it's drawn as the panel is: light, as the page is", { p0, wait });
   ok("TT-shell", await has(/^person@linux:~\$/m, 20000), "Linux starts, and its shell is there");
   slow = 0;
   ok("TT-no-jump", near(await rect(), p0, 0.5) && (await ev(`JSON.stringify(${B}.getBoundingClientRect())`)) === b0 && (await ev(said)) === "", "nothing moved as it opened, the button neither; running, it says nothing", { p0, now: await rect(), said: await ev(said) });
@@ -203,6 +204,7 @@ try {
   // ---- the very colours of a host's terminal, both looks readable
   const looks = () => fe(`(() => { const v = document.querySelector('.xterm-scrollable-element') ?? document.querySelector('.xterm-viewport'), rows = document.querySelector('.xterm-rows'), spans = [...rows.querySelectorAll('span')].filter((s) => /yellow|red|green|blue|grey|bold white/.test(s.textContent)); return { page: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(rows).color, term: getComputedStyle(v).backgroundColor, words: spans.map((s) => [s.textContent, getComputedStyle(s).color]) }; })()`);
   const readable = (l) => l.words.length >= 6 && [l.ink, ...l.words.map((w) => w[1])].every((c) => contrast(c, l.page) >= 4.4);
+  await press(btn("Dark")); await sleep(400);
   const dark = await looks();
   await shot("after-dark");
   await press(btn("Light")); await sleep(400);

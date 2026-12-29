@@ -82,7 +82,7 @@ class MAssoc(_AssocBase):
     """keys: the set of the indexes, which knows their universe; vals: the values, by the set's own keys; tag: one object
     for an array and its copies until one of them is written into, as Magma's cmpeq tells them apart (None: a null one)."""
 
-    __slots__ = ("keys", "vals", "strings", "tag")
+    __slots__ = ("keys", "vals", "strings", "tag", "_held")
     _magma_block = True  # (printed on a line of its own after other values, as Magma's)
 
     def __init__(self, keys=None, vals=None, strings=False, tag=None):

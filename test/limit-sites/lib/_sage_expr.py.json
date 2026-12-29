@@ -357,6 +357,11 @@
   "owner": "symbolic expressions",
   "reason": "a ring without quo_rem: the quotient is found by long division"
  },
+ "lib/_sage_expr.py :: _in_ring :: raise NotImplementedError(\"%s is not a variable of %r\" % (foreign[0], ring)) #0": {
+  "class": "none",
+  "owner": "symbolic expressions",
+  "reason": "Sage's own error type for a variable that is not the ring's over a number field; not a cap"
+ },
  "lib/_sage_expr.py :: _in_ring.fraction :: raise (NotImplementedError if algebraic else TypeError)(\"%s is not a variable of %r\" % (foreign[0], ring)) #0": {
   "class": "none",
   "owner": "symbolic expressions",
