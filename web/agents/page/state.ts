@@ -119,6 +119,8 @@ export type HostAgents = {
   retry(id: string, turn: string): Promise<void>;
   /** the person's Stop for its last turn, if that was cut off (not by them) and its agent would go on with it: null if not */
   dontGoOn(id: string, turn: import("../../workspace/agent-chat/events").Turn): (() => Promise<void>) | null;
+  /** what the person can do under a chat's last turn, which didn't end well (view.ts `ended`); null: it isn't that one */
+  ended(id: string, turn: import("../../workspace/agent-chat/events").Turn): ReturnType<NonNullable<import("../../workspace/agent-chat/view").TurnHooks["ended"]>>;
   /** whether a message there can be sent again now (its host connected, nothing running in the chat); and it sent */
   mayResend(id: string): boolean;
   resend(id: string, text: string): Promise<void>;
@@ -151,7 +153,7 @@ export type HostAgents = {
   };
   /** the chat list's sections: each host's chats (`row` draws one), and how many hosts there are; `update`: a version of
    *  its own that can be installed there now */
-  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
+  hosts(): { id: string; name: string; state: "on" | "wait" | "off"; words: string; update?: string; chats: { id: string; title: string; pinned?: boolean; running: boolean; stopped?: import("../../workspace/hostlink/host-chats").Stopped | null; waiting: boolean; questions: { id?: string; text: string; at: number }[] }[] }[];
   /** resolves once it's shown, or stays closed */
   open(id: string): void | Promise<void>;
   /** the chat shown with its agent's questions beside it, at `question` */

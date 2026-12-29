@@ -1,0 +1,123 @@
+// ci: web-hosts.1 order=69 runner=bun chrome
+// Where and why an agent stopped. Two paired hosts and stand-in programs in headless Chrome.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-turn-ended.mjs
+import { spawn } from "node:child_process";
+import { chmodSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { startHost } from "../../host/src/main.ts";
+import { check, tempHome, until } from "../../host/test/kit.mjs";
+import { startServe } from "../test-port.mjs";
+import { browser } from "./a14-cases.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url)), STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname, js = JSON.stringify;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** `run(K)`, then everything is stopped. */
+async function rig(suite, run) {
+  const { ok, done } = check(suite);
+  let dist;
+  const port = await startServe(() => (dist = spawn("python3", [join(here, "..", "serve.py"), "0"], { stdio: ["ignore", "pipe", "pipe"] }))).port;
+  const site = Bun.serve({ port: 0, hostname: "127.0.0.1", idleTimeout: 60, fetch: async (r) => {
+    const u = new URL(r.url);
+    if (u.pathname === "/api/share/me") return Response.json({ account_id: "acct-1", name: "Ada", email: "ada@example.com", usage: 0, limits: null });
+    const a = await fetch(`http://127.0.0.1:${port}${u.pathname}${u.search}`), headers = new Headers(a.headers);
+    for (const h of ["content-encoding", "content-length", "transfer-encoding"]) headers.delete(h);
+    return new Response(a.body, { status: a.status, headers });
+  } });
+  const origin = `http://127.0.0.1:${site.port}`, home = tempHome(`sb-${suite}-`);
+  chmodSync(join(STUBS, "claude"), 0o755);
+  process.env.STUB_LOG = join(home, "stub.log");
+  const start = (name, port = 0) => startHost({ dir: join(home, name), name, home, work: join(home, `${name}-w`), port, origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: null }, log: () => {} });
+  const H1 = start("lite"), H2 = start("big-server"), stopped = new Set(), B = await browser();
+  try {
+    const P = await B.tab(), seen = async (expr, ms = 10_000) => { try { await P.until(expr, ms); return true; } catch { return false; } };
+    B.handlers.add((m) => { if (m.sessionId === P.sessionId && m.method === "Page.javascriptDialogOpening") void P.send("Page.handleJavaScriptDialog", { accept: true }); });
+    const K = {
+      ok, P, B, H1, H2, origin, seen, start,
+      stop: async (H) => { stopped.add(H); await H.stop(); },
+      chat: (H, title) => H.chats.create("claude", title).id,
+      shot: async (name) => { if (process.env.SHOTS) { await sleep(250); writeFileSync(join(process.env.SHOTS, `${name}.png`), Buffer.from((await P.send("Page.captureScreenshot", { format: "png" })).data, "base64")); } },
+      size: (width, height, mobile = false) => P.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile }),
+      async pair(H) {
+        const q = new URLSearchParams(String(H.transport.pairing().query)); q.delete("relay");
+        await P.navigate(`${origin}/agents/?speed=20&n=${Math.random()}#${q}`);
+        await P.until(`!!document.querySelector("dialog[open] .sb-yes")`);
+        await P.ev(`(document.querySelector("dialog[open] .sb-yes").click(), true)`);
+        await P.until(`!!document.querySelector('#threads .thost[data-key="host:${H.transport.keys.id}"] .conn.on')`, 20_000);
+      },
+      row: (id) => `#threads .thread[data-thread="${id}"]`,
+      /** the middle of an element, in the window */
+      at: (sel) => P.ev(`(() => { const e = document.querySelector(${js(sel)}); e.scrollIntoView({ block: "nearest" }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + Math.min(r.width / 2, 60)), y: Math.round(r.top + r.height / 2) }; })()`),
+      mouse: (type, p, more = {}) => P.send("Input.dispatchMouseEvent", { type, x: p.x, y: p.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, ...more }),
+    };
+    await P.navigate(`${origin}/agents/?speed=20&setup=1`);
+    await P.ev(`(localStorage.clear(), localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+    await run(K);
+    ok(!P.errors.length, "no error on the page", P.errors);
+  } catch (e) { ok(false, `it ran to its end: ${e.stack}`); }
+  await B.close();
+  for (const H of [H1, H2]) if (!stopped.has(H)) H.stop();
+  site.stop(true); dist.kill();
+  done();
+}
+
+await rig("agents-turn-ended", async (K) => {
+  const { ok, P, H1, H2, seen } = K, js = JSON.stringify;
+  const relay = K.chat(H1, "Relay tests"), docs = K.chat(H1, "The manual"), far = K.chat(H2, "Upgrade the kernels");
+  // (nothing goes on by itself till the end: TE-again)
+  for (const H of [H1, H2]) H.chats.times.waits = [];
+  let n = 0;
+  const say = async (H, chat, text) => { const ends = () => H.chats.get(chat).after(0, 100_000).filter((e) => e.params.event?.type === "turn_finished").length, k = ends(); H.chats.send(chat, { id: `p${++n}`, text }); await until(() => ends() > k && !H.chats.isRunning(chat), 15_000); };
+  const texts = (H, chat, author) => H.chats.get(chat).after(0, 100_000).filter((e) => e.method === "chat.message" && e.params.author === author).map((e) => e.params.text);
+  await K.pair(H1); await K.pair(H2);
+  const row = (id) => `document.querySelector(${js(K.row(id))})`, mark = (id) => `(${row(id)}?.querySelector(".tstop")?.title ?? "")`, words = (id) => `(${row(id)}?.querySelector(".tstopped")?.textContent ?? "")`;
+  const shown = (id) => P.ev(`(${row(id)}.click(), true)`), last = `[...document.querySelectorAll("#log .turn")].at(-1)`, buttons = `[...(${last}?.querySelectorAll("button.retry") ?? [])].map((b) => b.textContent).join()`;
+  const click = async (sel) => { const p = await K.at(sel); await K.mouse("mousePressed", p); await K.mouse("mouseReleased", p); };
+
+  // ---- a passing fault, on the other host, in a chat nobody looks at
+  await seen(`${row(docs)} && ${row(far)}`); await shown(docs); await say(H2, far, "do:step,overloaded Rebuild them");
+  ok(await seen(`${mark(far)} === "Stopped: the provider was overloaded" && ${words(far)} === "overloaded"`), "TE-row: its row in the list says that it stopped, and why", await P.ev(`${row(far)}.outerHTML`));
+  ok(await P.ev(`${mark(docs)} === "" && ${mark(relay)} === ""`), "…and no other's");
+  const side = `[...document.querySelectorAll("button")].find((b) => /^Activity: /.test(b.title))`;
+  ok(await seen(`/\\b1 stopped\\b/.test(${side}?.title ?? "")`), "TE-activity: Activity's button counts it", await P.ev(`${side}?.title`));
+  await P.ev(`(${side}.click(), true)`);
+  ok(await seen(`/^Upgrade the kernelsStopped: the provider was overloaded, .*, on big-serverOpen$/.test(document.querySelector('[data-stopped="${far}"]')?.textContent ?? "")`), "…its window lists it", await P.ev(`document.querySelector('[data-stopped="${far}"]')?.textContent`));
+  await K.shot("te-activity");
+  await P.ev(`(document.querySelector('[data-stopped="${far}"] button').click(), true)`);
+  ok(await seen(`${row(far)}.classList.contains("on") && ${buttons} === "Go on"`), "TE-goon: …and opens its chat, where Go on is under the error, and no Retry beside it", await P.ev(buttons));
+  await K.shot("te-chat");
+  await click(`#log [data-go-on]`);
+  ok(await until(() => texts(H2, far, "person").at(-1) === "Go on. Your last turn was cut short.", 5000) && await seen(`${mark(far)} === "" && ${words(far)} === "" && !document.querySelector('[data-stopped]')`), "…pressed: the agent is asked to go on, and nothing says stopped any more", texts(H2, far, "person"));
+  await say(H1, relay, "do:step,filter Test the relay");
+  ok(await seen(`${mark(relay)} === "Stopped: flagged by the provider"`) && !(await P.ev(`!!document.querySelector("#threads .asks-h")`)), "TE-filter: flagged once: its row says so");
+  await shown(docs); await say(H1, relay, "do:step,filter Once more");
+  const inbox = `(document.querySelector('#threads .asks-row[data-asks="${relay}"]')?.textContent ?? "")`;
+  ok(await seen(`/^The provider's filter stopped it twice in a row\\. Look at its chat\\./.test(${inbox}) && document.querySelector("#threads .asks-n").textContent === "1"`), "TE-twice: twice in a row: it's among those that wait for the person", await P.ev(inbox));
+  await K.shot("te-twice");
+  // ---- a host that isn't connected; the person's own Stop
+  await say(H2, far, "do:network Fetch them"); ok(await seen(`${mark(far)} === "Stopped: couldn't reach the provider"`), "TE-kinds: another reason, in its words", await P.ev(mark(far)));
+  H1.chats.send(docs, { id: "slow", text: "slower Write it" }); await until(() => H1.chats.isRunning(docs)); H1.chats.interrupt(docs); await until(() => !H1.chats.isRunning(docs));
+  await new Promise((r) => setTimeout(r, 600));
+  ok(await P.ev(`${mark(docs)} === ""`), "TE-stop: one the person stopped isn't marked");
+
+  // ---- one that goes on by itself: said, and nothing to do
+  H2.chats.times.waits = [3_600_000]; await shown(far); await say(H2, far, "do:step,overloaded Fetch more");
+  const again = `(${row(far)}?.querySelector(".tagain")?.textContent ?? "")`, turn = `(${last}?.innerText ?? "")`;
+  ok(await seen(`/^goes on (?:on .*)?at \\d/.test(${again}) && ${mark(far)} === "" && /Stopped: the provider was overloaded\\. It goes on by itself (?:on .*)?at \\d/.test(${row(far)}.querySelector(".tagain").title)`), "TE-again: a turn that goes on by itself: its row says when, with no mark", await P.ev(`${row(far)}.outerHTML`));
+  ok(await seen(`/It goes on by itself (?:on .*)?at \\d[^.]*\\./.test(${turn}) && ${buttons} === "Go on now,Don't go on"`), "…its chat too, with Go on now and Don't go on", await P.ev(`${turn} + ${buttons}`)); await K.shot("te-again");
+  { // (beside a long name the name is cut, not the time; wide and on a phone)
+    const was = H2.chats.get?.(far)?.title, name = "A very long name for a chat, longer than any row of the list";
+    H2.chats.set(far, { title: name }); const cut = `(() => { const r = ${row(far)}, a = r?.querySelector(".tagain"), n = r?.querySelector(".tname"); return n?.textContent === ${JSON.stringify(name)} && a.scrollWidth <= a.clientWidth && a.getBoundingClientRect().right <= r.getBoundingClientRect().right && n.scrollWidth > n.clientWidth && n.clientWidth >= 40; })()`;
+    const wide = await seen(cut); await K.shot("te-again-long"); await K.size(390, 844, true); await P.ev(`(document.querySelector("nav.side")?.getBoundingClientRect().right > 0 || document.querySelector("button[title^='Show or hide the chats']")?.click(), true)`);
+    const phone = await seen(cut); await K.shot("te-again-phone"); ok(wide && phone, "TE-again-long: beside a long name the time is whole", await P.ev(`${row(far)}.innerText`));
+    await P.ev(`(document.querySelector("button[title^='Show or hide the chats']")?.click(), true)`); await K.size(1280, 900); if (was) H2.chats.set(far, { title: was }); await shown(far);
+  }
+  H2.watches.setPaused(true);
+  ok(await seen(`${again} === "" && /paused with wake-ups/.test(${turn}) && ${buttons}.includes("Don't go on")`), "a paused retry can still be cancelled");
+  await click(`#log [data-dont]`);
+  ok(await until(() => !H2.chats.goesOnAt(far), 5000) && await seen(`${again} === "" && !/goes on by itself/.test(${turn}) && !${buttons}.includes("Don't")`), "…pressed: it doesn't", await P.ev(`${turn} + ${buttons}`));
+  H2.watches.setPaused(false);
+  H2.chats.times.waits = [900]; await say(H2, far, "do:overloaded Once more"); await until(() => !H2.chats.isRunning(far) && !H2.chats.goesOnAt(far), 8000);
+  ok(await seen(`document.querySelector("#log").innerText.includes("Went on by itself, after its turn was cut short: the provider was overloaded") && !document.querySelector("#log").innerText.includes("Lines that begin with")`), "…and when it did, one line in the chat says so");
+});

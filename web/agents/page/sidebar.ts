@@ -1,4 +1,6 @@
 // The Agents page (web/agents/page.ts): the chat list.
+import { againShort, END_SHORT } from "../../workspace/agent-chat/turn-end";
+import { stoppedHere, stopWords } from "./stopped";
 import { movePane } from "./pane-tab";
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
@@ -166,6 +168,8 @@ const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBounding
 /** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
  *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
 const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
+const howHere = (t: Thread) => ({ waiting: asksHere(t), running: isRunning(t), stopped: isRunning(t) ? null : stoppedHere(t) });
+const stopMark = (title: string, textContent = "!") => { const s = Object.assign(document.createElement("span"), { className: `twait tstop${textContent.length > 1 ? " tasks" : ""}`, textContent, title }); s.setAttribute("role", "img"); s.setAttribute("aria-label", title); return s; };
 /** The browser tab's name: the chat shown, so several tabs of the page can be told apart. */
 export function sayTitle() {
   const was = document.documentElement.dataset.title ??= document.title;
@@ -195,7 +199,9 @@ function bringUp() {
  *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
 const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
-const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.questions.length).map((c) => ({ h, c, q: c.questions[0] }))).sort((a, b) => a.q.at - b.q.at);
+/** an agent the provider's filter stopped twice in a row: no try of its own gets it on, so the person is asked to look */
+const TWICE = "The provider's filter stopped it twice in a row. Look at its chat.";
+const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.questions.length || c.stopped?.twice).map((c) => ({ h, c, q: c.questions[0] ?? { text: TWICE, at: c.stopped!.at } }))).sort((a, b) => a.q.at - b.q.at);
 /** …those the list shows: with the mouse over it only the ones it had already (their chats have their "?" at once). */
 function asksNow() {
   const l = waiting(), had = asksDrawn.split(",");
@@ -227,7 +233,7 @@ export function renderSidebar() {
   if (sidebarPressed) { sidebarPending = true; return; }
   const chats = uiNext() ? state.threads.filter((t) => t.id === state.current || !nothingIn(t)) : state.threads;
   const own = [...chats].reverse(), shown = [own.filter((t) => t.pinned), own.filter((t) => !t.pinned), ...(hostAgents?.hosts() ?? []).map((h) => h.chats)].map((l) => calm<{ id: string; pinned?: boolean }>(l).map((t) => t.id));
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hostAgents?.hosts() ?? null, hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()]);
+  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hostAgents?.hosts() ?? null, hostAgents?.hosts().map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()]);
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -322,8 +328,8 @@ export function renderSidebar() {
   function inbox() {
     const l = asks;
     if (!l.length) return;
-    const shut = !!folded().asks, n = l.reduce((s, x) => s + x.c.questions.length, 0);
-    const head = Object.assign(document.createElement("button"), { type: "button", className: "asks-h", title: "Agents that asked you something" });
+    const shut = !!folded().asks, n = l.reduce((s, x) => s + (x.c.questions.length || 1), 0);
+    const head = Object.assign(document.createElement("button"), { type: "button", className: "asks-h", title: "Agents that asked you something, or can't go on without you" });
     head.setAttribute("aria-expanded", String(!shut));
     head.append(Object.assign(document.createElement("span"), { className: "tcaret", textContent: shut ? "▸" : "▾" }), "Waiting for you", Object.assign(document.createElement("span"), { className: "asks-n", textContent: String(n) }));
     head.onclick = () => fold("asks");
@@ -331,7 +337,7 @@ export function renderSidebar() {
     if (!shut) for (const { h, c, q } of l) {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") });
       b.dataset.asks = c.id;
-      const more = c.questions.length - 1, sub = Object.assign(document.createElement("small"), {});
+      const more = Math.max(0, c.questions.length - 1), sub = Object.assign(document.createElement("small"), {});
       sub.append(agoNode(q.at), `${more ? ` · ${more} more` : ""} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · ${c.title}`);
       b.append(Object.assign(document.createElement("span"), { textContent: q.text }), sub);
       b.title = `${q.text}\n${c.title}, on ${h.name}`;
@@ -340,7 +346,7 @@ export function renderSidebar() {
     }
   }
   /** One chat; `on`: it's on one of the person's hosts (page/host-agents.ts), as its host has it. */
-  function row(t: Thread, on?: { running: boolean; waiting: boolean }) {
+  function row(t: Thread, on?: { running: boolean; waiting: boolean; stopped?: ReturnType<typeof stoppedHere> }) {
     const wrap = Object.assign(document.createElement("div"), { className: "trow" });
     const a = document.createElement("button");
     a.className = "thread" + (t.id === state.current && !fileMode ? " on" : "");
@@ -349,6 +355,12 @@ export function renderSidebar() {
     a.title = t.title;
     // (before its name: a long one would push it out of sight)
     if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
+    const stop = on ? on.stopped : isRunning(t) ? null : stoppedHere(t);
+    if (stop?.again) a.append(Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: `goes on ${againShort(stop.again)}`, title: stopWords(stop) }));
+    else if (stop) {
+      a.prepend(stopMark(stopWords(stop)));
+      a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped", textContent: END_SHORT[stop.kind] }));
+    }
     if (on ? on.running : isRunning(t)) a.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));
     a.onclick = () => {
       if (on) { hostAgents!.open(t.id); return; }

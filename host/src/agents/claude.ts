@@ -23,6 +23,7 @@ import { BUSY_FOR_MS, busyWait, GONE_MS, isBusy, noMemory, placeFor, type Place 
 import { agentEnv, copyRecord, endOf, notSignedIn, steerReads, tailOf, thoughtsApart, toolBody, type Account, type Emit, type Ended, type Turn } from "./turn.ts";
 import { callRow, HIDDEN_TOOLS, toolOutcome, toolWords, wasKilled } from "./tools.ts";
 import { ClaudeMeter, usageEvent } from "../../../web/workspace/agent-chat/meters.mjs";
+import { claudeEnd, type EndKind } from "../../../web/workspace/agent-chat/turn-end.ts";
 
 /** how long the turn waits, after a result with lines still unanswered, for Claude Code to go on: not long when it has had
  *  them all (it answered them early); when it hasn't had one, for as long as a busy machine or service may take */
@@ -106,7 +107,7 @@ export function privateMode(mode: number, platform: string = process.platform): 
   return platform === "win32" || (mode & 0o077) === 0;
 }
 
-type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
+type TurnState = { emit: Emit; /** the folder its program works in (the host's, or the conversation's own while it's held to a mode) */ cwd: string; /** its program had no room to start: started again in a moment (false: not any more) */ again?: () => boolean; reads: ReturnType<typeof steerReads>; ended: boolean; limited: boolean; /** its program said it was interrupted, which the host never asks of it */ cut?: true; /** Claude Code said that it isn't signed in */ out: boolean; /** the error its last message had; why its result was one (turn-end.ts) */ fault?: string; kind?: EndKind; calls: Map<string, { at: number; tool: string; on: string; input: string }>; /** what it said it runs on, last; when it began, and when it last said what it used */ info: string; at: number; usedAt: number; end(outcome: string, message?: string, ended?: Ended): void };
 /** A callback of the host's (persistence, the pool): a throw is the host's failure, never one that stops a turn. */
 const safely = (f: () => void): string | null => { try { f(); return null; } catch (e: any) { return String(e?.message ?? e); } };
 type Proc = {
@@ -400,6 +401,7 @@ export class ClaudeDriver {
     if (m.type === "assistant" && m.error === "authentication_failed" && !/api[ -]key/i.test(JSON.stringify(m.message?.content ?? ""))) { t.out = true; return; }
     if (m.type === "assistant" && Array.isArray(m.message?.content)) {
       t.out = false;
+      t.fault = typeof m.error === "string" ? m.error : undefined;
       t.reads.work();
       this.flush(me);
       const L = me.live && me.live.id === String(m.message.id) ? me.live : null;
@@ -438,7 +440,12 @@ export class ClaudeDriver {
       if (t.cut) { me.stale = true; this.release(chat, me, t, "error", "Something on this computer interrupted Claude Code.", { by: "program", why: "signal" }); }
       // (its process ends with it: the next one reads the sign-in anew)
       else if (m.is_error && t.out) { me.stale = true; this.release(chat, me, t, "error"); }
-      else if (m.is_error) this.release(chat, me, t, "error", String(m.result ?? m.subtype ?? "error"));
+      // (the provider's filter: Claude Code can count that as an answer)
+      else if (m.is_error || m.stop_reason === "refusal" && me.pending === 0) {
+        const words = String(m.result ?? m.subtype ?? "error"), kind = claudeEnd({ error: t.fault, status: m.api_error_status, stop: m.stop_reason, words });
+        t.kind = kind === "unknown" && t.limited ? "limit" : kind;
+        this.release(chat, me, t, "error", words);
+      }
       else if (me.pending === 0) this.release(chat, me, t, "completed");
       else this.idleOut(chat, me, t);
     }
@@ -543,7 +550,7 @@ export class ClaudeDriver {
         self.waiting.delete(t);
         if (began || !before) freeSlot(); else void before.then(freeSlot, freeSlot);
         if (outcome === "error" && t.out) emit(notSignedIn("claude", account.id));
-        else if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000) });
+        else if (outcome === "error") emit({ type: "turn_error", code: "claude", message: String(message ?? "Claude Code's turn failed.").slice(0, 2000), kind: t.kind ?? "program" });
         emit({ type: "turn_finished", outcome, ...(ended ? { ended } : {}) });
         finish(outcome);
       },

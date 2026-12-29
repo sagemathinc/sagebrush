@@ -96,6 +96,9 @@ export const POOL_FORMAT: StateFormat<PoolData> = {
 
 export class Pool {
   members: Member[];
+  // An estimate can help pick a sign-in but can't authorize an automatic retry.
+  private resets = new WeakMap<Member, number>();
+  resetAt(m: Member) { return this.resets.get(m); }
   samples: number[] = [];
   /** `file`: null, kept in memory only */
   constructor(private file: string | null, ids: string[]) {
@@ -126,11 +129,14 @@ export class Pool {
     if (key && okAt && Number.isFinite(Number(info.utilization))) m[key] = { utilization: Math.min(1, Math.max(0, Number(info.utilization))), resets_at: at };
     if (info.status === "rejected") {
       const until = okAt ? at * 1000 : now + FIVE_HOURS_MS;
+      if (okAt && until > now) this.resets.set(m, until);
+      else this.resets.delete(m);
       m.limited_until = Math.min(now + WEEK_MS, Math.max(now + 60_000, until));
       if (key) m.limited_by = key; else delete m.limited_by;
       if (key && okAt) m[key] = { utilization: 1, resets_at: at };
     } else if (info.status === "allowed" && m.limited_until && m.limited_until > now && key && key === (m.limited_by ?? "five_hour")) {
       // (a later "allowed" for the window that was refused clears it; a limit of unknown window, the five-hour one's)
+      this.resets.delete(m);
       delete m.limited_until; delete m.limited_by;
     }
     this.save();

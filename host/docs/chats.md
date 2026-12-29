@@ -98,6 +98,26 @@ The commands the turn began are ended too (`SIGKILL`), with what they started. W
 left running; what a command started in a session of its own (`setsid`, a service), with all under that; and, when the
 list of processes couldn't be read as the turn began, every command.
 
+**When a provider cannot finish a turn**, the host records the reason in the optional `kind` of
+`turn_error` and `turn_finished`. A failed turn can leave a `stopped` summary in `chat.list`, with the turn id,
+time, reason, and a short explanation when available. Older hosts omit it.
+
+After a network failure or an overloaded provider the host tries again at most five times. The waits are about
+30 seconds, 2 minutes, 8 minutes, 20 minutes and an hour, varied by up to a fifth. After a usage limit the host
+waits one to three minutes past the earliest known availability of a sign-in. A guessed reset time doesn't count.
+The host never schedules this for a refusal, lack of credit, a missing sign-in, a full conversation, a command,
+a fresh run, or a turn the person stopped. A browser acting alone doesn't schedule it either.
+
+A planned try has `again: {at, n}` in `turn_finished`, with the time in milliseconds since the epoch and the try
+number. It survives a restart. The summary shows `again` as the time, or `paused: true` while wake-ups are paused.
+A plan more than a day overdue expires. **Don't go on** sends `chat.interrupt` for that turn. Clearing the chat
+also cancels the plan. A new conversation message takes precedence and its agent hears where work stopped.
+
+The retry starts a new turn with a host message whose `again` names the earlier turn. The message quotes the
+original requests and recent steps and asks the agent to check what ran before repeating work. File context
+stays in `waiting.json` while it is needed. The ordinary delivery receipts record the handoff. A retry uses
+the agent's subscription or paid key just as a new message does.
+
 **When the host stops, or is killed,** the turn that ran is ended in its log with an error, `host_stopped` (as the host
 stops, or at its next start), and never runs again by itself. What never ran does, at the next start, in its order and
 once: what was queued (another host's agent's too, in its place), a message whose own turn hadn't begun, and a steer that turn's agent isn't known to have had
@@ -183,7 +203,7 @@ conversation. While the index is still being made it reads the conversations ins
 
 ```
 chat.create {agent: "claude"|"codex", title?, key?}         -> {conversation}   (the same key again: the one it made)
-chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, cut?], claudeModels}
+chat.list {}                                                -> {chats: [meta + last, running, turn?, queued, cut?, stopped?], claudeModels}
 chat.send {conversation, id, text, steer?, turn?}           -> {state: started|delivered|queued|duplicate}
 chat.events {conversation, after, max?}                     -> {events, last}
 chat.search {query, matchCase?, wholeWord?, conversation?, max?} -> {hits, more, cut, reading?, unread?}
