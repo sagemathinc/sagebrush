@@ -315,6 +315,8 @@ __all__ = [
     "ellipsis_iter",
     "RealNumber",
     "symbolic_expression",
+    # units of measurement (lib/_sage_units.py)
+    "units",
     # symbolic expressions (the Rust engine, engine/sym)
     "var",
     "x",
@@ -8321,7 +8323,12 @@ class _UnavailableInterface:
     def _refuse(self, *args, **kwds):
         raise NotImplementedError("the %s interface is not available in Sagebrush (it runs no other programs); use Sagebrush's own functions" % self._name)
 
-    __call__ = _refuse
+    def __call__(self, *args, **kwds):
+        if self._name == "PARI" and len(args) == 1 and not kwds and isinstance(args[0], str):
+            if args[0].strip().startswith("Mod("):
+                from _sage_nf_convert import _PolynomialMod
+                return _PolynomialMod(args[0])
+        return self._refuse(*args, **kwds)
 
     def __getattr__(self, name):
         # (a method, gp.eval: a callable that refuses; the attributes tools
