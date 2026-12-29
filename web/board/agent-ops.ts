@@ -181,7 +181,8 @@ function placeOf(n: Json, inFrame: boolean): string {
 }
 const langOf = (d: Json, n: Json) => LANGUAGE_NAMES[n.mode ?? d.mode ?? "python"] ?? "Python";
 const head = (d: Json, n: Json, inFrame: boolean) => `[${n.id}] ${kindOf(n)}${kindOf(n) === "code" ? ` (${langOf(d, n)})` : ""}, ${placeOf(n, inFrame)}`;
-const extras = (n: Json) => [n.kind === "group" && n.layout ? `a ${n.layout}` : "",
+const extras = (n: Json) => [has(n, "image") && has(n, "text") ? `picture ${JSON.stringify(one(n.image, 100))}` : "",
+  n.kind === "group" && n.layout ? `a ${n.layout}` : "",
   n.kind === "ask" ? n.input : "", n.kind === "sticker" ? String(n.emoji ?? n.icon ?? "") : ""].filter(Boolean).join("; ");
 
 // Every user text is part of the same paginated stream, even a question's
@@ -474,7 +475,7 @@ export function contentsOf(d: Json): string[] {
   const out: string[] = [exact(["board", d.title])];
   pagesOf(d).forEach((p, i) => {
     const page = [i, p.id];
-    if (has(p, "title")) out.push(exact(["page", page, p.title]));
+    if (p !== d && has(p, "title")) out.push(exact(["page", page, p.title]));
     for (const { n, parent } of items(p, i)) {
       const { x, y, w, h, color, ...own } = n;
       if (n.kind === "group") delete own.children;

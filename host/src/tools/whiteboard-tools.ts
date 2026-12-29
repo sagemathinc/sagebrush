@@ -29,7 +29,7 @@ export { WHITEBOARD_TOOLS };
 const FILE_MAX = 16 << 20, ANSWER = 40_000, TRIES = 6, ITEM_S = 60, SEEN_MAX = 200_000;
 /** The runtimes that aren't run on a copy, as in the browser: they may differ there. */
 const NOT_RUN = new Set(["cpython", "gnur"]);
-const isBoardFile = (p: string) => /\.board\.json$/i.test(p);
+export const isBoardFile = (p: string) => /\.board\.json$/i.test(p);
 const short = (s: string) => createHash("sha256").update(s).digest("base64").slice(0, 16);
 
 /** Why a file tool doesn't write `next` to this file (null: a part of it changed), or null. `now`: what's there. A whiteboard
@@ -46,9 +46,14 @@ export function notByWrite(abs: string, addr: string, now: Uint8Array | string |
   return next === null || opens(next.replace(/^\uFEFF/, "")) ? null : `${addr} wouldn't open as a whiteboard. Nothing was written. The smallest one: ${BOARD_FORM}`;
 }
 
+/** Before a repair even the ids can be ambiguous. Preserve the file byte for byte. */
+export function keepBoard(place: Place, abs: string, data: Uint8Array) {
+  return place.keep(abs, `${basename(abs).replace(/\.board\.json$/i, "")} (before an agent's change).board.json`, data);
+}
+
 export class HostWhiteboards {
   // Per conversation and resolved file. A backup is identified by its Trash
-  // entry, separately from what the model saw. Only a new addition is its own.
+  // entry, separately from what the model saw. False means the conversation wrote it all.
   private chats = new Map<string, Map<string, { seen: Seen; safe: Map<string, string | false> }>>();
   constructor(private o: {
     place: Place;
@@ -58,6 +63,14 @@ export class HostWhiteboards {
     held: (chat: string) => boolean;
     editStillLive?: (chat: string) => () => boolean;
   }) {}
+  /** An open model's file tools have checked the replacement. Commit over
+   * the version they checked, only after the original is recoverable. */
+  repair(abs: string, data: Uint8Array, etag: string, next: string) {
+    keepBoard(this.o.place, abs, data);
+    const w = this.o.place.write(abs, Buffer.from(next), { etag });
+    if ("conflict" in w) throw new EditError(`${abs} changed meanwhile: read it again`);
+  }
+
   /** What it read may be gone from the agent's context: it's shown again before it's changed. */
   compacted(chat: string) { this.forget(chat); }
   /** The conversation is gone. */
@@ -118,8 +131,8 @@ export class HostWhiteboards {
           return true;
         };
         if (!lost.every(covered)) {
-          const copy = this.o.place.keep(abs, `${basename(abs).replace(/\.board\.json$/i, "")} (before an agent's change).board.json`, data);
-          for (const x of before) safe.set(x, copy.id);
+          const copy = keepBoard(this.o.place, abs, data);
+          for (const x of before) if (safe.get(x) !== false) safe.set(x, copy.id);
         }
         live();
         const w = this.o.place.write(abs, bytes, { etag });
@@ -135,10 +148,17 @@ export class HostWhiteboards {
           continue;
         }
         const backed = lost.some((x) => safe.get(x));
+        // A change replaces one item, arrow or title. What remains of the
+        // person's work (say, the caption beside new code) still depends on
+        // the same copy. Carry that requirement only through a saved edit.
+        // Never do this for a deletion: it can renumber surviving arrows.
+        if (name !== "whiteboard_delete" && lost.length <= 1) {
+          const cover = lost.length ? safe.get(lost[0]) : false;
+          if (cover !== undefined) for (const x of after) if (!was.has(x)) safe.set(x, cover);
+        }
         for (const x of lost) safe.delete(x);
-        if (name === "whiteboard_add") for (const x of after) if (!was.has(x)) safe.set(x, false);
         for (const k of done.wrote) remember(seen, k);
-        const back = name === "whiteboard_delete" && backed ? " The person can bring it back: the Trash in Files has the whiteboard as it was." : "";
+        const back = name === "whiteboard_delete" && backed ? " The person can recover their work because the Trash in Files has the whiteboard as it was before your edits." : "";
         return `${done.said}${back}${mathSaid(board, a, done, (md) => markdownProblems(md, null))}`;
       }
     } catch (e) {

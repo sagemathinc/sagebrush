@@ -144,6 +144,12 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   c = await T("change", { id: "b", text: "wasp" });
   ok(!c.isError && get().pages[1].nodes[1].text === "wasp", "an id on one page is found there", c.text);
 }
+{
+  put({ nodes: [{ id: "a", text: "Caption", image: "figure" }], images: { figure: { w: 240, h: 160 } } });
+  const T = agent(), all = await T("read"), one = await T("read", { id: "a" });
+  ok([all, one].every((r) => !r.isError && r.text.includes("Caption") && r.text.includes("picture") && r.text.includes("figure")),
+    "a captioned picture is named both on the board and when read separately", [all.text, one.text]);
+}
 // ---- large boards
 {
   const text = 'a "quote" ' + "9".repeat(10 * 1024 * 1024) + "\\", source = JSON.stringify({ nodes: [{ id: "n", text }] });

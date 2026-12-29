@@ -4,7 +4,7 @@
 // instead. Every answer gives canonical addresses. files/place.ts has the rule: the host's own folder is never reached.
 // write and edit are guarded by revisions (files/edit.ts): a change is made only over the version the agent read.
 import { AddressError, CLOUD_PLACE, format as formatAddress, link as linkAddress, parse, resolveHome, type Address } from "../address.ts";
-import { notByWrite } from "./whiteboard-tools.ts";
+import { isBoardFile, keepBoard, notByWrite } from "./whiteboard-tools.ts";
 import { applyEdit, checkRevision, EditError, REVISION_HELP, revisionOf } from "../files/edit.ts";
 import { fsError, FsError, type Place } from "../files/place.ts";
 import { createHash } from "node:crypto";
@@ -143,6 +143,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       checkRevision(r.addr, cur ? revisionOf(cur.data) : null, a.expected_revision, { mayOverwrite: false });
       const why = notByWrite(r.abs, r.addr, cur?.data ?? null, String(a.content));
       if (why) throw new EditError(why);
+      if (cur && isBoardFile(r.abs)) keepBoard(P, r.abs, cur.data);
       // (over the version checked, atomically: its etag; a new file: only if there's still none)
       const w = cur ? P.write(r.abs, body, { etag: cur.etag }) : P.write(r.abs, body, { create: true, parents: true });
       if ("conflict" in w) throw new EditError(`${r.addr} changed meanwhile: read it again`);
@@ -170,6 +171,7 @@ export function registerFileTools(t: ToolTable, o: { place: Place; placeName: ()
       const problem = notByWrite(r.abs, r.addr, null, next);
       if (problem) throw new EditError(problem);
       const body = Buffer.from(next, "utf8");
+      if (isBoardFile(r.abs)) keepBoard(P, r.abs, rd.data);
       const w = P.write(r.abs, body, { etag: rd.etag });
       if ("conflict" in w) throw new EditError(`${r.addr} changed while it was being edited: read it again`);
       return `Edited ${fmt({ place: r.place, path: r.path, lines: [line, line] })} (${plural(n, "replacement")}). Its revision now: ${revisionOf(body)}.`;

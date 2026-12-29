@@ -59,9 +59,9 @@ The whiteboard tools are in `src/tools/whiteboard-tools.ts`. They are the ones a
 
 - A step is made only over the version it was read from. If the person saves first, an uncommitted step can be tried again. An arrow’s number can change, so an edit by arrow id requires a fresh read after a conflict. A step that may already have been saved is never retried automatically.
 - The conversation must have seen each affected item as it is now, on that page of that file. Otherwise the agent gets the current words or directions for reading them in full. A cut answer gives no permission to change the item.
-- Before a step takes away something the conversation didn't write itself, the whiteboard as it was goes to the host's Trash, called "NAME (before an agent's change)". One copy covers what it contains while it remains in Trash. After a restore or an empty Trash, the next removal needs a new copy.
+- Before a step takes away something the conversation didn't write itself, the whiteboard as it was goes to the host's Trash, called "NAME (before an agent's change)". One copy covers repeated edits by that conversation while the copy remains in Trash. If the person changes the item too, the next edit keeps their new version. After a restore or an empty Trash, the next removal of the person's work needs a new copy.
 - What the format doesn't know stays in the file as it is.
-- `write` and `edit` refuse a whiteboard that's there already, and one that wouldn't open. One that is damaged can be repaired with them.
+- `write` and `edit` refuse a whiteboard that's there already, and one that wouldn't open. One that is damaged can be repaired with them. The host keeps the original file in Trash before writing the repair.
 - Code runs as a notebook's does in `notebook_check`: the same limits, not for an agent that is held back, and nothing of the run is kept.
 
 An open model has these tools too, by its own rule for files (`src/agents/openmodel/tools.ts`): in its working folder only, and `whiteboard_run` only where it has `run`.

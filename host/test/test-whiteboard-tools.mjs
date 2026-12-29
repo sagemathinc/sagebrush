@@ -90,6 +90,57 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   ok(r.isError && /haven't read the code of \[c2\]/.test(r.text), "the conversation compacted: a text is shown again before it's changed", r.text);
   ok(JSON.stringify(get().zoo) === '{"later":[1,2]}' && get().edges.length === 1 && get().edges[0].curve === 3, "what this doesn't know is there to the end", get());
 }
+// An addition stays the conversation's own only until someone else edits it.
+{
+  noTrash(); put({ nodes: [] });
+  const call = (name, a) => wb(name, a, "own-note");
+  await call("add", { kind: "note", text: "Draft" });
+  const d = get(), id = d.nodes[0].id;
+  for (let i = 1; i <= 20; ++i) await call("change", { id, text: `Draft ${i}` });
+  const draft = get(), copies = trash().length;
+  draft.nodes[0].text += " with the person's words"; put(draft);
+  await call("read");
+  const r = await call("change", { id, text: "Final" }), saved = trash();
+  ok(!r.isError && copies === 0 && saved.length === 1 && node(JSON.parse(saved[0].text), id).text === "Draft 20 with the person's words" &&
+    node(get(), id).text === "Final", "twenty edits of an agent's note need no copy, then one after the person edits it", [copies, saved.length]);
+}
+// One copy protects the person's words through successive edits by the same conversation.
+{
+  noTrash();
+  put({ nodes: [{ id: "c", title: "Keep this title", code: "print(0)" }] });
+  const call = (name, a) => wb(name, a, "revisions");
+  const revise = async (id, start) => {
+    for (let i = start; i < start + 10; i++) if ((await call("change", { id, text: `print(${i})` })).isError) return false;
+    return node(get(), id).code === `print(${start + 9})`;
+  };
+  await call("read");
+  const edited = await revise("c", 1), first = trash();
+  ok(edited && first.length === 1 && node(JSON.parse(first[0].text), "c").code === "print(0)",
+    "ten edits of one code item keep one copy of the original", first.length);
+  await call("add", { kind: "code", text: "print(0)" });
+  const own = get().nodes.at(-1).id;
+  ok(await revise(own, 1) && trash().length === first.length, "ten edits of an item the agent added need no copy", trash().length);
+  const d = get(); node(d, "c").title = "The person's new title"; put(d);
+  const refused = await call("change", { id: "c", text: "print(11)" });
+  await call("read");
+  const again = await revise("c", 11), second = trash();
+  ok(refused.isError && again && second.length === first.length + 1 && second.some((t) => t.text.includes("The person's new title")),
+    "when the person changes the same item's title, the next ten edits keep one new copy", second.length);
+  noTrash();
+  const last = await revise("c", 21), removed = await call("delete", { ids: ["c"] }), saved = trash();
+  ok(last && !removed.isError && !node(get(), "c") && saved.length === 1 && node(JSON.parse(saved[0].text), "c").title === "The person's new title",
+    "after emptying the Trash, one fresh copy protects the title through edits and deletion", saved.length);
+  noTrash();
+  put({ title: "Original", nodes: [{ id: "a", text: "A" }, { id: "b", text: "B" }], edges: [{ from: "a", to: "b", label: "Original" }] });
+  await call("read");
+  for (const title of ["Draft", "Final"]) {
+    await call("change", { title });
+    await call("change", { id: "a->b", text: title });
+  }
+  ok(get().title === "Final" && get().edges[0].label === "Final" && trash().length === 1,
+    "revising a board title and an arrow label together keeps the same copy", trash().length);
+  noTrash();
+}
 // ================= at the same moment
 {
   put(PLAN); await wb("read");
@@ -119,6 +170,26 @@ const PLAN = { format: "sagebrush-board", version: 1, title: "Week 3", mode: "sa
   writeFileSync(join(dir, "x.board.json"), JSON.stringify(PLAN));
   const no = await Promise.all([wb("read", { path: "lab:~/.sagebrush-host/x.board.json" }), wb("read", { path: "other:~/work/plan.board.json" }), wb("read", { path: "lab:~/work/gone.board.json" }), wb("read", { path: "lab:~/work" }), wb("add", { kind: "note" })]);
   ok(no.every((r) => r.isError) && /own folder/.test(no[0].text) && /isn't this host/.test(no[1].text) && /with write, as \{/.test(no[2].text) && /isn't a whiteboard/.test(no[3].text) && !no[0].text.includes("Week"), "the host's own folder, another place, one that isn't there, a folder: refused with why", no.map((r) => r.text));
+}
+// File tools can repair a damaged board. Keep its original bytes first,
+// including both notes that would otherwise share a single id.
+{
+  const O = openTools("repairs", { cwd: join(home, "work"), strict: () => true, secrets: () => [], hostDir: dir, boards });
+  const original = '{"nodes":[{"id":"a","text":"A"},{"id":"a","text":"B"}]}';
+  for (const via of ["host", "open model"]) for (const how of ["remove", "rename", "replace"]) {
+    noTrash(); put(original);
+    const file = (name, args) => via === "host" ? T.call("repairs", name, { path: P, ...args })
+      : O.call(name, { path: "plan.board.json", ...args }, new AbortController().signal);
+    const expected_revision = /revision (sha256:[0-9a-f]+)/.exec((await file("read")).text)?.[1];
+    const repair = how === "replace" ? await file("write", { expected_revision, content: '{"nodes":[]}' })
+      : how === "rename" ? await file("edit", { expected_revision, old_string: '"id":"a","text":"B"', new_string: '"id":"b","text":"B"' })
+      : await file("edit", { expected_revision, old_string: '{"id":"a","text":"A"},', new_string: "" });
+    const saved = trash(), now = get().nodes;
+    ok(expected_revision && !repair.isError && saved.length === 1 && saved[0].text === original &&
+      (how === "replace" ? !now.length : how === "rename" ? now[1]?.id === "b" : now.length === 1 && now[0].text === "B"),
+      `${via} keeps both original notes in Trash before a repair (${how})`, [repair.text, saved.length, now]);
+  }
+  noTrash();
 }
 // ================= a code item run on a copy
 {

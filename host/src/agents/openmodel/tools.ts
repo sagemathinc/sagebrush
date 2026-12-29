@@ -15,7 +15,8 @@
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
 import { type ChildProcess, spawn } from "node:child_process";
-import { type HostWhiteboards, notByWrite, WHITEBOARD_TOOLS } from "../../tools/whiteboard-tools.ts";
+import { etagOf } from "../../files/place.ts";
+import { type HostWhiteboards, isBoardFile, notByWrite, WHITEBOARD_TOOLS } from "../../tools/whiteboard-tools.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
@@ -118,8 +119,8 @@ export function openTools(chat: string, o: OpenToolsOptions): Tools {
         switch (name) {
           case "ls": return ls(pathFor(args.path ?? ".", o.cwd, o.strict(), o.hostDir));
           case "read": return read(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
-          case "write": return write(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
-          case "edit": return edit(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
+          case "write": return write(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args, o.boards);
+          case "edit": return edit(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args, o.boards);
           case "run": return await run(String(args.command ?? ""), o, signal);
           case "whiteboard_read": case "whiteboard_add": case "whiteboard_change": case "whiteboard_delete": case "whiteboard_run": {
             const p = pathFor(args.path, o.cwd, o.strict(), o.hostDir), b = o.boards!, stop = () => b.stop(chat);
@@ -195,7 +196,12 @@ function read(p: string, a: Record<string, unknown>): ToolOut {
 }
 
 /** Written whole beside it, then renamed in: a failure leaves the old file as it was. */
-function put(p: string, text: string) {
+function put(p: string, text: string, boards: HostWhiteboards | undefined, original: Buffer | null, tag: string | undefined) {
+  if (tag && !original) throw new Error(`${p} changed meanwhile: read it again`);
+  if (original && isBoardFile(p)) {
+    if (!boards || !tag) throw new Error(`${p}: the host can't keep a copy of this whiteboard in Trash. Nothing was written.`);
+    return boards.repair(p, original, tag, text);
+  }
   mkdirSync(dirname(p), { recursive: true });
   const tmp = `${p}.${process.pid}.${Date.now()}.part`;
   const mode = existsSync(p) ? lstatSync(p).mode & 0o777 : 0o644;
@@ -220,12 +226,13 @@ function notebookJson(p: string, text: string): string | null {
   if (!v || typeof v !== "object" || Array.isArray(v) || !Array.isArray(v.cells) || !Number.isInteger(v.nbformat) || v.nbformat < 4) return "isn't a notebook's JSON (cells, nbformat 4)";
   return notebookText(nameOf(p), text) === null ? "isn't a notebook this host can read" : null;
 }
-function write(p: string, a: Record<string, unknown>): ToolOut {
+function write(p: string, a: Record<string, unknown>, boards?: HostWhiteboards): ToolOut {
   if (typeof a.content !== "string") return { text: "content: the file's text", isError: true };
   if (a.content.length > WRITE_MAX) return { text: `content: at most ${WRITE_MAX} characters`, isError: true };
+  const tag = isBoardFile(p) && existsSync(p) ? etagOf(lstatSync(p)) : undefined;
   const bad = checkRevision(p, a, true);
   if (bad) return bad;
-  const old = existsSync(p) ? bytesOf(p).toString("utf8") : null;
+  const original = existsSync(p) ? bytesOf(p) : null, old = original?.toString("utf8") ?? null;
   const why = notByWrite(p, p, old, a.content);
   if (why) return { text: why, isError: true };
   let text = a.content;
@@ -239,15 +246,16 @@ function write(p: string, a: Record<string, unknown>): ToolOut {
       text = notebookFromText(nameOf(p), a.content, old);
     }
   }
-  put(p, text);
+  put(p, text, boards, original, tag);
   return { text: `${old === null ? "Wrote" : "Replaced"} ${p} (revision ${revOf(text)})` };
 }
-function edit(p: string, a: Record<string, unknown>): ToolOut {
+function edit(p: string, a: Record<string, unknown>, boards?: HostWhiteboards): ToolOut {
   if (typeof a.old_string !== "string" || !a.old_string || typeof a.new_string !== "string") return { text: "old_string and new_string: the text to change, and what it becomes", isError: true };
   if (!existsSync(p)) return { text: `${p} doesn't exist`, isError: true };
+  const tag = isBoardFile(p) ? etagOf(lstatSync(p)) : undefined;
   const bad = checkRevision(p, a, false);
   if (bad) return bad;
-  const raw = utf8(bytesOf(p));
+  const original = bytesOf(p), raw = utf8(original);
   if (raw === null) return { text: `${p} isn't UTF-8 text (another encoding, or binary): edit would change bytes it shouldn't; write it whole, or change it with run`, isError: true };
   // (a notebook is edited in its text form when that round-trips, then written back as .ipynb, its unchanged cells'
   //  outputs kept; otherwise as its JSON, which is then checked to still be a notebook)
@@ -269,7 +277,7 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
   const problem = notByWrite(p, p, null, text);
   if (problem) return { text: problem, isError: true };
-  put(p, text);
+  put(p, text, boards, original, tag);
   return { text: `Edited ${p} (revision ${revOf(text)})` };
 }
 

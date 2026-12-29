@@ -281,6 +281,37 @@ try {
   await bar(); await goTo(0);
   ok("W-extension", /Deleted/.test(r[1]) && await B.ev(`/Still here/.test(window.board.el.textContent)`), "the version before deletion has the note even with a type field", r);
 
+  // A repeated id makes a board unreadable by the editor. TimeTravel must
+  // keep both original notes, even if the repair only changes the second id.
+  for (const how of ["remove", "rename", "replace"]) {
+    const p = `/repair-${how}.board.json`, path = "browser:" + p;
+    const first = { id: "a", text: "First note" }, second = { id: "a", text: "Second note" };
+    await make(p, { nodes: [first, second] });
+    const args = { path, expected_revision: "@REV@" };
+    const fix = how === "replace" ? { write: { ...args, content: J({ nodes: [{ id: "c", text: "New note" }] }) } }
+      : how === "rename" ? { edit: { ...args, old_string: J(second), new_string: J({ ...second, id: "b" }) } }
+      : { edit: { ...args, old_string: J(first) + ",", new_string: "" } };
+    const answers = await work({ read: { path } }, fix);
+    const after = await file(p);
+    await show(await refOf(p), 1);
+    const before = await B.ev("window.sagebrush.board.version(0)");
+    const pairs = (d) => d?.nodes?.map(({ id, text }) => [id, text]);
+    const want = how === "replace" ? [["c", "New note"]] : how === "rename" ? [["a", first.text], ["b", second.text]] : [["a", second.text]];
+    ok(`W-repair-${how}`, J(pairs(after)) === J(want) && J(pairs(before)) === J([["a", first.text], ["a", second.text]]),
+      `TimeTravel keeps both notes as they were before a repair (${how})`, { answers, before, after });
+    if (how === "remove") {
+      await bar(); await goTo(0);
+      const shown = await B.ev("window.board.el.textContent");
+      await B.ev(`(document.querySelector('[data-sbb="ttrevert"]').click(), 1)`);
+      const both = await B.until(`${S}.doc.nodes.length === 2`, 3000);
+      await saved();
+      const restored = (await file(p)).nodes;
+      ok("W-repair-back", shown.includes(first.text) && shown.includes(second.text) && both && restored.length === 2 &&
+        restored[0].text === first.text && restored[1].text === second.text && restored[0].id !== restored[1].id,
+        "both original notes can be seen and restored as two separate items", { shown, restored });
+    }
+  }
+
   // Refuse the version before an agent's edit, in the transaction that would save it.
   {
     const path = "/refused.board.json", address = "browser:" + path;

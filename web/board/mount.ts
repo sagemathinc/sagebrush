@@ -41,7 +41,7 @@ import { boardFileText } from "./file-text";
 import { answered, asksOf, ASK_LIMITS } from "./ask";
 import { uuid, type AnswerChannel } from "./channel";
 import { FALLBACK_MODES, FALLBACK_TITLES, isFallbackMode } from "../notebook/fallback-kernel.js";
-import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, paged, unpaged, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
+import { ITEM_MODES, LANGUAGE_NAMES, setOwn, boardLink, layout, isBoard, isNote, type AskAnswer, type DocAsk, formatError, forRevert, pageCount, pageOf, pageView, codeOrder, type CodeCell, cleanDoc, anyCode, canonical, templateOf, lookOf, shownPages, type BoardDoc, paged, unpaged, type MeasuredNote, type DocNode, type DocNote, type BoardMode } from "./doc";
 import type { BoardCode, Evaluated } from "./code";
 import { codeDigest, runnableOf, mayRun, approve, allowOnce, forget, wasStopped, markStopped, clearStopped, SEED } from "./capability";
 import type { DocEntry } from "../docsearch";
@@ -2856,7 +2856,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     if (!v) return;
     $("ttwhen").textContent = [`Version ${i + 1} of ${vs.length} · ${new Date(v.ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`, versionLine(vs.map((x) => x.meta), i), ttSince && i < vs.length - 1 ? "the board has changed meanwhile" : ""].filter(Boolean).join(" · ");
     ($("ttrevert") as HTMLButtonElement).disabled = i === vs.length - 1;
-    viewing = boardHistory!.docAt(v.time);
+    const original = boardHistory!.docAt(v.time);
+    viewing = forRevert(original);
+    if (viewing !== original) $("ttwhen").textContent += " · Repeated ids given new names for display and restore";
     // (a version being looked at: its questions shown, not answered, CORR-448-3)
     board.onAnswer = null;
     board.onCheck = null;

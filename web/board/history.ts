@@ -27,7 +27,7 @@
 // first time it is needed: the module is passed in.
 
 import { cycleCuts } from "./parent-cycles";
-import { FORMAT, VERSION, type BoardDoc, type BoardPage, type DocNode } from "./doc";
+import { FORMAT, VERSION, isBoard, repeatedIdError, type BoardDoc, type BoardPage, type DocNode } from "./doc";
 
 /** Records as patchflow's immer-db codec keeps them. */
 export interface Records {
@@ -122,12 +122,28 @@ export function toRecords(d: BoardDoc): any[] {
   return plain(out);
 }
 
+/** History normally patches one record per item. Before a repair those
+ * keys can collide, so keep that version as a single document. EXTRA is
+ * already escaped by recordFields for ordinary files. */
+export function versionRecords(d: BoardDoc): any[] {
+  return repeatedIdError(d)
+    ? [{ type: "doc", page: "", id: "", [EXTRA]: { version: 2, original: JSON.stringify(d) } }]
+    : toRecords(d);
+}
+
 export interface RecordRepair { type: "item"; page: string; id: string; field: "id" | "parent" | "page"; cycle?: true }
 
 /** Records as a board. A history may not have passed through either board merge. */
 export function fromRecords(rs: Records, report: (repair: RecordRepair) => void = r => console.warn("board: repaired item", r)): BoardDoc {
   const byPos = (a: any, b: any) => (a.pos ?? 0) - (b.pos ?? 0);
   const { type: _t, page: _p, id: _i, paged, ...meta } = rs.getOne({ type: "doc" }) ?? {};
+  // A file from before EXTRA was reserved could have used that name.
+  if (meta[EXTRA]?.version === 2 && typeof meta[EXTRA].original === "string" && !paged &&
+      Object.keys(meta).length === 1 && !rs.get({ type: "item" }).length && !rs.get({ type: "edge" }).length) {
+    let original;
+    try { original = JSON.parse(meta[EXTRA].original); } catch {}
+    if (isBoard(original) && repeatedIdError(original)) return original;
+  }
   const d: any = { format: FORMAT, version: VERSION, ...fileFields(plain(meta)) };
   const pages = new Map<string, any>();
   if (paged) for (const p of rs.get({ type: "page" }).slice().sort(byPos)) pages.set(p.page, p);
@@ -234,16 +250,16 @@ export function recordInto(h: { committed(): Records | null; commit(next: Record
 /** The head with what `d` changed since `base` merged in; null if it can't be (no merge, and the head isn't the base). */
 export function mergedInto(cur: Records, d: BoardDoc, base: BoardBase, merge?: RecordMerge): Records | null {
   // (a history with no versions (new, or cleared) has nothing to undo: the board is its first version)
-  const baseRecs = (base as any).noVersions || !headRecords(cur).length ? [] : toRecords(base as BoardDoc).map(keptRecord);
+  const baseRecs = (base as any).noVersions || !headRecords(cur).length ? [] : versionRecords(base as BoardDoc).map(keptRecord);
   let recs: any[];
   if (merge) {
-    const m = merge(baseRecs, headRecords(cur), toRecords(d).map(keptRecord));
+    const m = merge(baseRecs, headRecords(cur), versionRecords(d).map(keptRecord));
     if ("refused" in m) throw new Error(`history: this board's change couldn't be merged with its history (${m.refused})`);
     recs = m.records;
   } else {
     const key = (r: any) => JSON.stringify([r.type, r.page, r.id]), set = (rs: any[]) => JSON.stringify(rs.map((r) => key(r) + canon(r)).sort());
     if (set(baseRecs) !== set(headRecords(cur))) { console.warn("board: TimeTravel: the history changed elsewhere since this board was shown: this version not kept"); return null; }
-    recs = toRecords(d);
+    recs = versionRecords(d);
   }
   // (the version: its records, as inserting or patching each would leave
   // them, made at once; the patch is what changed, computed from the two.
