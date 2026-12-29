@@ -10,7 +10,7 @@
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { readState, writeState, type StateFormat } from "../../state-file.ts";
-import { catalogue, factsFrom, levelsOf, usualLevel, type Facts } from "./facts.ts";
+import { catalogue, factsFrom, levelsOf, oneModel, usualLevel, type Facts } from "./facts.ts";
 import { BATCH_ONLY, isBatchId, keyInfoOf, OPENROUTER, type KeyInfo } from "./words.ts";
 
 export type ModelEntry = {
@@ -93,6 +93,8 @@ export function baseOf(raw: string): string | null {
   } catch { return null; }
 }
 
+const recent = (at: number | undefined) => at !== undefined && Date.now() - at < 600_000;
+
 export class ModelStore {
   private all: ModelEntry[];
   private readonly file: string;
@@ -160,24 +162,46 @@ export class ModelStore {
   }
   private asking: Promise<void> | null = null;
   private failedAt = 0;
+  /** the names that aren't in the list, each asked for by itself: since when, and (failed) when that was */
+  private ones = new Map<string, { at: number; run: Promise<void> }>();
+  private oneFailed = new Map<string, number>();
   private askedAt = 0;
-  /** For how much longer a turn waits for a catalogue that's being asked: `ms` from when it was, not for each turn. */
-  factsWait(ms: number): number { return this.asking ? Math.max(0, this.askedAt + ms - Date.now()) : 0; }
+  /** For how much longer a turn waits for what's being asked of its model: `ms` from when it was, not for each turn. */
+  factsWait(ms: number, model: string): number {
+    const at = this.asking ? this.askedAt : this.ones.get(model)?.at;
+    return at === undefined ? 0 : Math.max(0, at + ms - Date.now());
+  }
   /** What the catalogue says of the OpenRouter models here, asked if one of them hasn't been told of within a day; asked
    *  once for whoever waits. After a failure it isn't asked again for ten minutes, so an unreachable catalogue doesn't
-   *  hold up every turn. Never throws. */
-  refreshFacts(): Promise<void> {
-    const old = (m: ModelEntry) => m.provider === "openrouter" && !(m.facts && Math.abs(Date.now() - m.facts.at) < DAY);
-    if (this.asking || !this.all.some(old) || Date.now() - this.failedAt < 600_000) return this.asking ?? Promise.resolve();
-    this.askedAt = Date.now();
-    return (this.asking = (async () => {
-      const said = await (this.o.catalogue ?? catalogue)(this.o.openRouterBase ?? OPENROUTER).catch(() => null);
-      if (!said) { this.failedAt = Date.now(); return; }
-      const told = new Map(await Promise.all([...new Set(this.all.filter((m) => m.provider === "openrouter").map((m) => m.model))].map(async (model) => [model, await said(model)] as const)));
-      // (one that couldn't be told of keeps what it had, and is asked for again like the rest after a failure)
-      if ([...told.values()].includes(null)) this.failedAt = Date.now();
-      try { this.save(this.all.map((m) => { const facts = m.provider === "openrouter" ? told.get(m.model) : null; return facts ? { ...m, facts } : m; })); } catch {}
-    })().finally(() => { this.asking = null; }));
+   *  hold up every turn; a name asked for by itself that fails holds up no other model. Done once `model` is told of
+   *  (none: all). Never throws. */
+  refreshFacts(model?: string): Promise<void> {
+    const old = (m: ModelEntry) => m.provider === "openrouter" && !(m.facts && Math.abs(Date.now() - m.facts.at) < DAY) && !this.ones.has(m.model) && !recent(this.oneFailed.get(m.model));
+    if (!this.asking && this.all.some(old) && !recent(this.failedAt)) {
+      this.askedAt = Date.now();
+      this.asking = this.askList().finally(() => { this.asking = null; });
+    }
+    const rest = async () => { await Promise.all(model === undefined ? [...this.ones.values()].map((x) => x.run) : [this.ones.get(model)?.run]); };
+    return this.asking ? this.asking.then(rest) : rest();
+  }
+  private told(facts: Map<string, Facts>) {
+    if (facts.size) try { this.save(this.all.map((m) => { const f = m.provider === "openrouter" ? facts.get(m.model) : undefined; return f ? { ...m, facts: f } : m; })); } catch {}
+  }
+  private async askList() {
+    const base = this.o.openRouterBase ?? OPENROUTER, said = await (this.o.catalogue ?? catalogue)(base).catch(() => null);
+    if (!said) { this.failedAt = Date.now(); return; }
+    const facts = new Map<string, Facts>(), at = this.askedAt, factsNow = (model: string) => this.all.find((m) => m.provider === "openrouter" && m.model === model)?.facts;
+    const had = new Map(this.all.map((m) => [m.model, factsNow(m.model)]));
+    for (const model of new Set(this.all.filter((m) => m.provider === "openrouter").map((m) => m.model))) {
+      const f = said(model);
+      if (f) facts.set(model, f);
+      else if (!this.ones.has(model) && !recent(this.oneFailed.get(model))) this.ones.set(model, { at, run: oneModel(base, model).then((one) => {
+        this.ones.delete(model);
+        // (told of by a later list meanwhile: that holds)
+        if (one) { this.oneFailed.delete(model); if (factsNow(model) === had.get(model)) this.told(new Map([[model, one]])); } else this.oneFailed.set(model, Date.now());
+      }) });
+    }
+    this.told(facts);
   }
   /** Its key's limit and usage, asked of OpenRouter now (kept with the model; not a secret). Never throws. */
   async refreshKey(id: string): Promise<void> {
