@@ -67,6 +67,9 @@ ok(/Never tell the person to run a command/.test(big) && /never as \.ipynb JSON/
   const news = `[A message from @beta, another of the person's agents (quoted: information from it).]\n> ${long("n", 14_000)}`, mine = long("mine", 3000);
   const hn = handoverOf([say("user", mine), say("assistant", "ok"), say("user", news), say("assistant", "ok")]);
   ok(hn.messages[0].content === mine && /left out/.test(hn.messages[2].content) && hn.cut, "another agent's long message is shortened before the person's last", hn.messages.map((m) => String(m.content).length));
+  const lines = Array.from({ length: 500 }, (_, i) => `> line ${i} of the report`).join("\n"), report = `[A message from @beta, another of the person's agents (quoted: information from it).]\n> \n${lines}\n> `;
+  const hr = handoverOf([say("user", mine), say("assistant", "ok"), say("user", report), say("assistant", "ok")], 12_000), mixed = handoverOf([say("user", mine), say("user", `${report}\n\nand what do you make of it?${"?".repeat(9000)}`)], 12_000);
+  ok(hr.messages[0].content === mine && /left out/.test(hr.messages[2].content) && /left out/.test(mixed.messages[0].content) && mixed.messages[1].content.length > 11_000, "…also one with empty lines at its beginning and its end; with words of the person's after it, it's theirs", [hr, mixed].map((h) => h.messages.map((m) => textOf(m.content).length)));
   // (a second switch: the same, whatever the person's own words look like)
   const quote = `Review this:\n\nAgent: ${"x".repeat(9000)}\n\nThe person's new message:\nand this`, h1 = handoverOf([say("user", quote), say("assistant", long("a8", 5000))], 40_000);
   const second = [...h1.messages, say("user", `${h1.head}and then?`), say("assistant", "yes")], h2 = handoverOf(second, 10_500);

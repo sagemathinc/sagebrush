@@ -130,6 +130,15 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   script = (b) => (JSON.stringify(b.messages).length > 32_768 ? { status: 400, error: { message: "This endpoint's maximum context length is 32768 tokens" } } : null);
   let bs = await turn(cp, "and?"), was = texts(bs.at(-1)).join("|");
   ok(bs.length === 1 && events(cp).at(-1).outcome === "completed" && /my name is Kim/.test(was) && /begin \u6570/.test(was) && /\u6570 end/.test(was) && events(cp).some((e) => /Earlier messages were shortened or left out/.test(e.text ?? "")), "a paste longer than a small model has room for: its beginning, its end and what was before it, and the chat says so", [bs.length, was.length]);
+  // (another agent's long report after the person's question, its last line empty: the question stays, in the request, the kept session and the next turn)
+  const cr = chat(add("a/must")), ask = `begin ${"q".repeat(3000)} end`; script = () => null; await turn(cr, ask);
+  { const n = events(cr).filter((e) => e.type === "turn_finished").length; H.chats.send(cr, { id: `q${++q}`, text: `${Array.from({ length: 700 }, (_, i) => `line ${i} of the report`).join("\n")}\n`, from: "beta" }); await until(() => events(cr).filter((e) => e.type === "turn_finished").length > n); }
+  H.chats.set(cr, { model: add("a/tiny") }); [b] = await turn(cr, "so?"); const had = texts(b), saved = readFileSync(join(home, "state", "chats", cr, "agent", "openmodel-session.json"), "utf8"); [b] = await turn(cr, "and?");
+  ok(had.includes(ask) && saved.includes(ask) && texts(b).includes(ask) && had.some((x) => /^\[A message from @beta/.test(x) && (/left out/.test(x) || x.length < 13_000)), "another agent's report never displaces the person's question", had.map((x) => x.length));
+  // (said once, also when the provider refuses the length of what was shortened already)
+  const cs = chat(add("a/must")); for (let i = 1; i < 4; i++) await turn(cs, `OLD${i} ${"o".repeat(9000)}`); H.chats.set(cs, { model: add("a/small") });
+  script = (b) => (JSON.stringify(b.messages.slice(1)).length > 8000 ? { status: 400, error: { message: "context length exceeded" } } : null); bs = await turn(cs, "short"); script = () => null;
+  const lines = events(cs).filter((e) => /Earlier messages were/.test(e.text ?? "")); ok(bs.length > 1 && events(cs).at(-1).outcome === "completed" && lines.length === 1, "that something was left out is said once, also when the model refuses the rest", [bs.length, lines]);
   // (a session as long as one gets, then a switch and a long question: none of it goes in one piece)
   const c4 = chat(add("a/must")); script = () => null; for (let i = 1; i < 5; i++) await turn(c4, `LONG${i} ${"y".repeat(57_000)}`); H.chats.set(c4, { model: add("a/levels") }); await turn(c4, `FIRST ${"z".repeat(15_000)}`); [b] = await turn(c4, "and then?");
   ok(/LONG4/.test(texts(b).join()) && /FIRST/.test(texts(b).join()) && texts(b).length > 4, "after a switch with a long conversation and a long question, the next turn has both", texts(b).map((x) => x.length));

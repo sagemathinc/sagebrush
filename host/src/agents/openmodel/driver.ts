@@ -135,7 +135,7 @@ const handedHead = (cut: boolean, files: string[]) => `${HANDED}${cut ? CUT_TOO 
 const HANDED_LINE = /^\[Another model gave the answers above(; some of what was said is shortened or left out)?\. Files created or changed in this conversation: ([^\n]*)\]\n\n/;
 const HANDED_OLD = /^\[Earlier in this conversation \(another model\)[^]*\nFiles created or changed in this conversation: ([^\n]*)\]\n\nThe person's new message:\n/;
 /** Another agent's message that came by itself (chats.ts), nothing of the person's with it. */
-const FRAMED = /^\[A message from @[^\]\n]*\]\n(?:> [^\n]*(?:\n|$))+$/;
+const FRAMED = /^\[A message from @[^\]\n]*\]\n(?:>(?: [^\n]*)?(?:\n|$))+$/;
 /** A note of the person's time where the host puts one: a paragraph of its own at the end of a message (several that came
  *  together each have theirs). One quoted within a line is the person's own words. */
 const TIME_NOTE = /\n\n(\[Sagebrush: The person's local time: [^\]\n]{1,160}\])(?=\n\n|\s*$)/g;
