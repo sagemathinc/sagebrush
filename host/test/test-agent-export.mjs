@@ -21,7 +21,7 @@ const home = tempHome("sbax-"), work = join(home, "work"), dir = join(home, "sta
 for (const d of [work, att]) mkdirSync(d);
 const LOG = process.env.STUB_LOG = join(home, "stub.log");
 Object.assign(process.env, { CLAUDE_CONFIG_DIR: join(home, "cc"), CODEX_HOME: join(home, "cx"), STUB_STRICT_RESUME: "1" });
-const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").split("\n").slice(0, -1).filter(Boolean).map((l) => JSON.parse(l)) : []);
 const start = () => startHost({ dir, name: "attic", home, work, port: 0, origins: [], site: "https://sagebrush.space/", given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, release: { version: "0.0.0-dev", service: false }, log: () => {} });
 const pair = async (H) => (await pairedClient({ url: `ws://127.0.0.1:${H.transport.loopbackPort}/sagebrush`, hostId: H.transport.keys.id, hostKey: H.transport.keys.noise.raw, device: newDevice() }, { kind: "browser", code: H.pairingLink().code })).client;
 let H = start(), client = await pair(H);

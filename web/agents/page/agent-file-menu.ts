@@ -7,6 +7,7 @@ import { toast } from "./dom";
 import { hooks } from "./hooks";
 import type { Cloner } from "./host-clone";
 import type { HostLink } from "./host-live";
+import { lacksVerb, olderWords } from "./keeps";
 
 type Host = { record: HostRecord; link: HostLink };
 /** What this needs of the page's hosts (host-agents.ts). `hosts`: those here, by name. */
@@ -27,8 +28,11 @@ async function openFile(chat?: string, host?: string) {
   window.addEventListener(HOSTS_FORGOTTEN, () => stop.abort(), { signal: stop.signal });
   d.showModal();
   try {
-    const m = await import(new URL("./agent-file.js", import.meta.url).href) as typeof import("./host-agent-file");
+    const its = chat ? a.of(chat) : undefined;
+    const [m, old] = await Promise.all([import(new URL("./agent-file.js", import.meta.url).href) as Promise<typeof import("./host-agent-file")>, its?.link.client ? lacksVerb(its.link, "agentfile.export") : false]);
     if (!d.open || !d.isConnected || stop.signal.aborted) return;
+    // (said here, not once the person has chosen what goes into the file)
+    if (old) { note.textContent = olderWords([its!.record.name], "export a chat"); note.setAttribute("role", "status"); cancel.textContent = "Close"; cancel.focus(); return; }
     note.remove(); cancel.remove();
     if (chat) {
       const p = a.of(chat);
