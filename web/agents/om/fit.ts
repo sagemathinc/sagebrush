@@ -13,7 +13,7 @@ const PICTURE = 4500;
 const SHRINKS = 3;
 
 /** What the chat said so far, before the person's new message (a model taking over): `whole`, or in about `most` characters. */
-export type Opening = { whole: string; /** as it was sent last */ now: string; of(most: number): string };
+export type Opening = { whole: string; /** as it was sent last */ now: string; of(most: number): string; /** …in which the newest part isn't whole */ scraps?: boolean };
 type Part = { type?: string; text?: string };
 type Message = { role: string; content?: string | Part[] | null; tool_calls?: unknown };
 type Body = { messages: Message[]; tools?: unknown[]; max_tokens?: number };
@@ -100,18 +100,30 @@ export type FitDeps = { /** the chat and its model */ name: string; /** its cont
 export function fitter(d: FitDeps) {
   let per = PER, turn: number | undefined; // (`turn`: what was refused in it without a figure)
   const window = () => { const all = [d.window, learned.get(d.name), turn].filter((x): x is number => !!x); return all.length ? Math.min(...all) : undefined; };
-  const shorter = (b: Body, most: number): boolean => {
-    const had = sizeOf(b.messages), r = fitMessages(b.messages, most - sizeOf(b.tools ?? []), d.opening());
+  // (in `most` characters; or in as many as `atMost`, where the newest of what the chat said before goes whole only so)
+  const shorter = (b: Body, most: number, atMost = most): boolean => {
+    const had = sizeOf(b.messages), o = d.opening(), now = o?.now ?? "";
+    let r = { messages: b.messages, left: false };
+    for (const chars of new Set([most, atMost])) {
+      if (o) { o.now = now; o.scraps = false; }
+      r = fitMessages(b.messages, chars - sizeOf(b.tools ?? []), o);
+      if (!o || (o.now && !o.scraps)) break;
+    }
     b.messages = r.messages;
     const less = sizeOf(r.messages) < had;
     if (less) d.fitted(r.left);
     return less;
   };
   return () => {
-    let want = 0, times = 0;
+    let want = 0, times = 0, replies = 0;
     const least = () => Math.min(LEAST, want), tokens = (b: Body) => Math.ceil((sizeOf(b.messages) + sizeOf(b.tools ?? [])) / per);
     const reply = (b: Body, w: number) => { b.max_tokens = Math.min(want, Math.max(least(), w - tokens(b))); };
-    const fit = (b: Body, w: number) => { const most = (w - Math.min(want, Math.max(LEAST, Math.floor(w / 4)))) * per; const did = sizeOf(b.messages) + sizeOf(b.tools ?? []) > most && shorter(b, most); reply(b, w); return did; };
+    // (nothing goes while there's room for it all and the least reply; once something must, a longer reply has its room too)
+    const fit = (b: Body, w: number) => {
+      const atMost = (w - least()) * per, did = sizeOf(b.messages) + sizeOf(b.tools ?? []) > atMost && shorter(b, (w - Math.min(want, Math.max(LEAST, Math.floor(w / 4)))) * per, atMost);
+      reply(b, w);
+      return did;
+    };
     return {
       /** a request about to be sent, as it may be */
       first(body: string): string {
@@ -129,8 +141,8 @@ export function fitter(d: FitDeps) {
         if (says.window) learned.set(d.name, Math.min(says.window, learned.get(d.name) ?? Infinity));
         else turn = Math.min(turn ?? Infinity, tokens(b) + had - 1);
         const w = says.window ? window()! : undefined;
-        // (what was sent leaves room for a reply: only that is made shorter)
-        if (w && says.input && w - says.input >= least() && w - says.input < had) { b.max_tokens = Math.min(want, w - says.input); return JSON.stringify(b); }
+        // (what was sent leaves room for a reply: only that is made shorter; not for ever, where the count grows each time)
+        if (w && says.input && replies < SHRINKS && w - says.input >= least() && w - says.input < had) { replies++; b.max_tokens = Math.min(want, w - says.input); return JSON.stringify(b); }
         // (no figure: a shorter reply is tried first)
         if (!w && !times && had > 1024) return null;
         if (times++ >= SHRINKS) return "";

@@ -75,7 +75,8 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
   const [row] = await catalogue(s.base);
   const t = { id: "c", events: [], artifacts: [], turns: [], entries: [], messages: [], queue: [], openModel: { provider: "openrouter", model: row.id, name: "Think", caps: row.caps, tools: false } };
   const om = openModels({ thread: () => t, save() {} });
-  const turn = async (text) => { const ev = [], h = om.turn(text, (d) => ev.push(d), "c"); await h.done; return ev; };
+  const withFiles = openModels({ thread: () => t, save() {}, files: { locations: () => [] }, context: () => [] });
+  const turn = async (text, by = om) => { const ev = [], h = by.turn(text, (d) => ev.push(d), "c"); await h.done; return ev; };
   const words = (ev, type) => ev.filter((e) => e.type === type).map((e) => e.text).join("");
   let ev = await turn("What is the class number of Q(sqrt(-23))?");
   ok(chats[0]?.reasoning?.effort === "high" && chats[0].max_tokens === 65536 && /^[0-9a-f]{32}$/.test(chats[0].session_id) && !("temperature" in chats[0]), "a chat that chose nothing: thinking high, a long reply, its own temperature, a name for the chat", { ...chats[0], messages: 0, tools: 0 });
@@ -168,8 +169,8 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     const LONGER = /longer than this model has room for/, SMALL = /too small for this chat/;
     const ask = async (window, q, a, o = {}) => {
       forgetLearned(); t.omSession = undefined; t.openModel.caps = { ...caps, window: o.told ?? window }; if (o.preamble) t.openModel.preamble = o.preamble; else delete t.openModel.preamble;
-      if (q) talk(q, a); answer = small(window, o.says);
-      const from = chats.length, e = await turn(o.text ?? "And now?"), sent = JSON.stringify(chats.at(-1).messages), said = words(e, "text_delta");
+      if (q) talk(q, a); answer = o.always ? () => ({ status: 400, body: { error: { code: 400, message: o.says() } } }) : small(window, o.says);
+      const from = chats.length, e = await turn(o.text ?? "And now?", o.files ? withFiles : om), sent = JSON.stringify(chats.at(-1).messages), said = words(e, "text_delta");
       t.entries.splice(0, t.entries.length, ...was);
       return { fits: /It fits\./.test(said), sent, said, n: chats.length - from, max: chats.at(-1).max_tokens, error: e.find((x) => x.type === "turn_error")?.message, has: (...w) => w.every((x) => sent.includes(x)) };
     };
@@ -182,11 +183,33 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     let x = await ask(16384, mid(30000, "word word "), answer1(5000));
     ok(x.fits && x.has("QSTART", "ALPHA", "QEND", "ANSWEND") && !LONGER.test(x.said), "a question there's room for keeps its middle: the answer after it is shortened first", [x.sent.length, x.said]);
     x = await ask(16384, mid(60000, "word word "), answer1(400), { preamble: `PRESTART ${"notes ".repeat(2500)} PREEND` });
-    ok(x.fits && x.has("PRESTART", "QSTART", "QEND", "And now?") && x.max >= 1000, "a clone's summary counts: both have a part of the room", [x.sent.length, x.said, x.error]);
+    ok(x.fits && x.has("PRESTART", "PREEND", "QSTART", "QEND", "And now?") && x.max >= 1000, "a clone's summary counts: both have a part of the room", [x.sent.length, x.said, x.error]);
     { // (…and once it's in the model's own transcript, shortened too, it isn't given again)
       forgetLearned(); t.omSession = undefined; t.openModel.caps = { ...caps, window: 8192 }; t.openModel.preamble = `PRESTART ${"notes ".repeat(5000)} PREEND`; answer = small(8192);
       await turn("One"); const one = chats.at(-1).messages, e2 = await turn("Two"), two = JSON.stringify(chats.at(-1).messages);
-      ok(JSON.stringify(one).includes("(its end left out)") && /It fits/.test(words(e2, "text_delta")) && two.split("PRESTART").length === 2 && two.includes("One") && two.includes("Two"), "a summary given shortened is given once", [JSON.stringify(one).length, two.length, two.split("PRESTART").length]);
+      ok(JSON.stringify(one).includes("(its middle left out)") && JSON.stringify(one).includes("PREEND") && /It fits/.test(words(e2, "text_delta")) && two.split("PRESTART").length === 2 && two.includes("One") && two.includes("Two"), "a summary given shortened is given once", [JSON.stringify(one).length, two.length, two.split("PRESTART").length]);
+    }
+    { // (a clone's summary as the clone gets it: what was corrected in its last exchange is what the model must have. The first
+      //  exchange: Monday, with a checklist of `n` items)
+      const { clonePreamble } = await import("../chat-clone.ts");
+      const line = (i) => `${i + 1}. Ask the person who brings item ${i + 1} whether it's ready, and write down what they say.\n`;
+      const clone = (n, more = "") => clonePreamble({ entries: [["u1", "The meeting is on Monday. Make a checklist."], ["T1", `MONSTART\n${Array.from({ length: n }, (_, i) => line(i)).join("")}MONEND`], ["u2", "Correction, the meeting is now on Friday."], ["T2", `Noted: it's on Friday. ${more}FRIEND`]].map(([id, text], i) => (i % 2 ? { kind: "turn", turn_id: id, agent: "A", answers: `u${(i + 1) / 2}`, state: "done", outcome: "completed", parts: [{ kind: "message", id: `m${id}`, text, revision: 1 }], tools: {}, attention: {}, started: 1, finished: 2 } : { kind: "user", id, text, at: 1 })) }, 2);
+      const text = "What day is the meeting? Reply with the day only.", LEFT = /Earlier messages were left out/, tools = t.openModel.tools;
+      for (const [what, window, on, n, whole] of [["8,192 tokens, with tools", 8192, undefined, 70, true], ["4,096, without", 4096, false, 60, true], ["8,192, with tools, a longer checklist", 8192, undefined, 400, false], ["4,096, without, a longer one", 4096, false, 400, false]]) {
+        t.openModel.tools = on;
+        x = await ask(window, "", "", { preamble: clone(n), text, files: true });
+        ok(x.fits && x.n <= 2 && (chats.at(-1).tools?.length ?? 0) > 5 === (on !== false) && x.has("You are a clone", "Correction, the meeting is now on Friday.", "FRIEND", text) && x.has("Monday", "MONSTART", "MONEND") === whole && x.has("(earlier parts left out)") === !whole && !x.has("Monday") === !whole && LEFT.test(x.said) === !whole && x.max >= 1000,
+          `a clone of a chat that was corrected, ${what}: ${whole ? "all of it goes, as there's room" : "the newest exchange goes whole, the older one is left out, which the request and the chat say"}`, [x.n, x.sent.length, x.max, x.said, x.error, x.has("MONSTART"), x.has("Friday")]);
+      }
+      // (the newest alone has room only beside a short reply; and one longer than the context: how it begins and ends)
+      t.openModel.tools = false;
+      const longest = 3 * 3096;
+      let edge;
+      for (let n = 0; n < longest; n += 200) { const r = await ask(4096, "", "", { preamble: clone(5, "so ".repeat(Math.ceil(n / 3))), text }); if (r.has("Monday")) continue; edge = [r.fits, r.has("(its middle left out)"), r.has("now on Friday", "FRIEND"), r.max >= 1000]; if (edge.join() !== "true,false,true,true") break; if (r.max < 1200) break; }
+      ok(edge?.join() === "true,false,true,true", "…its newest exchange goes whole while a reply of 1,000 tokens has room beside it", edge);
+      x = await ask(4096, "", "", { preamble: clone(5, "so ".repeat(7000)), text });
+      ok(x.fits && x.has("now on Friday", "(its middle left out)", "FRIEND") && !x.has("Monday") && LEFT.test(x.said) && x.max >= 1000, "…and one longer than the context as how it begins and how it ends", [x.sent.length, x.said, x.error]);
+      t.openModel.tools = tools;
     }
     x = await ask(8192, mid(60000), answer1(400), { text: `NOWSTART ${"plain words here ".repeat(1200)} NOWEND` });
     ok(x.fits && x.has("NOWSTART", "NOWEND") && !x.has("QSTART") && /Earlier messages were left out/.test(x.said), "a long new message goes whole, and what was before it isn't sent, which the chat says", [x.sent.length, x.said, x.error]);
@@ -196,6 +219,9 @@ const sse = (...deltas) => ({ status: 200, sse: deltas.map((d) => `data: ${JSON.
     ok(x.fits && x.has("And now?") && x.max >= 1000, "…or, where it gives no figure, till it's taken", [x.n, x.max, x.said, x.error]);
     x = await ask(8192, "", "", { text: `NOW ${"w ".repeat(9000)}` });
     ok(!x.fits && x.error === "This model's context (8,192 tokens) is too small for this chat." && x.n <= 4, "a message alone too long for it: said plainly, after a few tries", [x.n, x.error, x.said]);
+    // (a provider whose count of the same request grows each time: a few tries, no more)
+    { let grows = 5000; x = await ask(8192, "", "", { text: "Hello", says: () => `This endpoint's maximum context length is 8192 tokens. However, you requested about 9000 tokens (${++grows} of text input, 4000 in the output).`, always: true });
+      ok(!x.fits && x.n <= 8, "a provider that counts more each time: ended after a few tries", [x.n, x.error]); }
     // (what a step is said to have cost: by the pictures that went, not those there was no room for. The words "type":"image_url" in a message are words)
     {
       const usage = `data: ${JSON.stringify({ id: "s", object: "chat.completion.chunk", model: "m", choices: [], usage: { prompt_tokens: 50, completion_tokens: 2, total_tokens: 52 } })}\n\n`;

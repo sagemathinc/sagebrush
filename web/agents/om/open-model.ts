@@ -328,6 +328,19 @@ export function earlierOf(t: Thread, most?: number, cut?: () => void): string {
 /** A clone's summary of the chat it came from, while its context hasn't been cleared: never after a "Context cleared"
  *  line, whichever copy of the chat still holds it (cleared in one tab while another changed the model). */
 const summaryOf = (t: OMThread): string | undefined => (lastClear(t) ? undefined : t.openModel?.preamble);
+const LEFT_OUT = "(earlier parts left out)\n\n";
+/** …in at most `most` characters: its oldest exchanges go, which it says; the newest stays, whole if it fits, else how it
+ *  begins and ends (`scraps`). "" where there's no room for that. */
+export function newestOf(summary: string, most: number): { text: string; scraps?: boolean } {
+  if (summary.length <= most) return { text: summary };
+  // (chat-clone.ts: what it is, then each message after its writer's name)
+  const at = summary.indexOf("\n\n") + 2, intro = at > 1 && at <= 400 ? summary.slice(0, at) : "", all = summary.slice(intro.length), body = all.startsWith(LEFT_OUT) ? all.slice(LEFT_OUT.length) : all;
+  const room = most - intro.length - LEFT_OUT.length, asks = [...body.matchAll(/(?:^|\n\n)(?=\*\*(?:Person|Someone else|@[^\s*:]+):\*\* )/g)].map((m) => m.index + m[0].length);
+  const from = asks.find((i) => body.length - i <= room);
+  if (from !== undefined) return { text: `${intro}${from || all !== body ? LEFT_OUT : ""}${body.slice(from)}` };
+  const last = body.slice(asks.at(-1) ?? 0), n = room - MIDDLE.length - 2;
+  return n < 300 ? { text: "", scraps: true } : { text: `${intro}${last === all ? "" : LEFT_OUT}${headOf(last, Math.floor(n / 2))}\n${MIDDLE}\n${tailOf(last, Math.ceil(n / 2))}`, scraps: true };
+}
 /** The key of the message now being answered. */
 function nowOf(es: Thread["entries"]): string {
   const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome);
@@ -597,17 +610,18 @@ export function openModels(d: OMDeps) {
       //  stopped or failed, to another model. Before the person's words; in `most` characters where the model has no room for
       //  all of it)
       const made = !own && withTools ? filesMade(t) : [], madeWords = made.length ? `[Files created or changed in this chat so far, by its agents' tools: ${made.join(", ")}]` : "";
-      // (one given shortened is there too)
-      const whole = summaryOf(t), summary = whole && !own?.some((x) => userTextOf(x)?.includes(headOf(whole, 300))) ? whole : "";
+      // (one given shortened is there too: how it ends stays)
+      const whole = summaryOf(t), summary = whole && !own?.some((x) => userTextOf(x)?.includes(`${tailOf(whole, 100)}${SUMMARY_END}`)) ? whole : "";
       const before = (most = Infinity): string => {
         const files = madeWords.length * 2 <= most ? madeWords : "", room = most - files.length - 200;
         // (the summary has what the talk since leaves, and half of it for sure)
         const since = own ? "" : earlierOf(t, most === Infinity ? undefined : Math.max(0, room - Math.min(summary.length, Math.floor(room / 2))), most === Infinity ? undefined : () => { shortened = true; });
-        const left = room - since.length, sum = summary.length <= left ? summary : left > 400 ? `${headOf(summary, left - 40)}\n(its end left out)` : "";
+        const { text: sum, scraps } = newestOf(summary, room - since.length);
+        scrap = !!scraps || shortened;
         const said = [since, files].filter(Boolean).join("\n\n");
         return `${sum ? `${sum}${SUMMARY_END}` : ""}${said ? `${said}\n\n` : ""}${sum || said ? NEW_MESSAGE : ""}${sum && !said ? "\n" : ""}`;
       };
-      let shortened = false;
+      let shortened = false, scrap = false;
       const first = before(), text = `${first}${asked}`;
       // (its working folder in this browser: named at its first turn with the tools, and at the first one after a clear,
       //  and kept with the chat; never the name of a folder there is)
@@ -633,11 +647,11 @@ export function openModels(d: OMDeps) {
       // (what a small context leaves out is said, once a turn)
       const fitted = (x: PiSpec) => {
         if (local) return;
-        x.opening = first ? { whole: first, now: first, of(most) { shortened = false; return before(most); } } : undefined;
+        x.opening = first ? { whole: first, now: first, of(most) { shortened = false; const now = before(most); this.scraps = scrap || (first.includes(EARLIER) && !now.includes(EARLIER)); return now; } } : undefined;
         x.onFitted = (left) => {
-          const gone = first.includes(EARLIER) && !x.opening!.now.includes(EARLIER);
-          if (!gone && shortened) tell("_Your last question is longer than this model has room for: it was given how it begins and how it ends._");
-          else if (gone || left) tell("_Earlier messages were left out to fit this model's context._");
+          const lost = (w: string) => first.includes(w) && !x.opening!.now.includes(w), gone = lost(EARLIER), cutLast = !gone && shortened;
+          if (cutLast) tell("_Your last question is longer than this model has room for: it was given how it begins and how it ends._");
+          if (gone || (first && lost(summary)) || (left && !cutLast)) tell("_Earlier messages were left out to fit this model's context._");
         };
       };
       const EARLIER = "[Earlier in this conversation", told = new Set<string>();
