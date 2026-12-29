@@ -3,7 +3,7 @@
 //   node --test web/cloud/deploy/test-prod.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { order, floor, artifactFloor } from "./prod.mjs";
+import { order, floor, artifactFloor, verifyServed } from "./prod.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -52,6 +52,51 @@ test("prod floor: FLOOR.json counts only as the artifact's MANIFEST lists it", (
     put('{"compat":3,"x":1}\n');
     assert.equal(artifactFloor(d), null, "another shape");
     assert.equal(floor(artifactFloor(d), 5).ok, false);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+test("prod verify: a place that still answers with the old version is asked again, for up to 2 minutes; an answer that stays wrong fails", async () => {
+  const d = mkdtempSync(join(tmpdir(), "served-"));
+  try {
+    const release = { n: 90, core: M }, stamp = { ...release, built: "2026-12-28T09:00:00.000Z" }, old = { n: 80, core: OLD, built: "2026-12-27T09:00:00.000Z" };
+    const put = (o) => {
+      const texts = { "RELEASE.json": JSON.stringify(release), "STAMP.json": JSON.stringify(o) };
+      for (const [f, text] of Object.entries(texts)) writeFileSync(join(d, f), text);
+      writeFileSync(join(d, "MANIFEST.json"), JSON.stringify({ cloud: M, core: M, files: Object.fromEntries(Object.entries(texts).map(([f, text]) => [f, { size: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex") }])) }));
+    };
+    put(stamp);
+    // (what PROD says at a time in seconds: the n of its floors and its stamp; the waiting is counted, not done)
+    const served = async (says) => {
+      let t = 0, reads = 0;
+      const answer = (b) => ({ status: 200, json: async () => b, text: async () => JSON.stringify(b) });
+      const get = async (url) => {
+        const [n, version] = says(t / 1000);
+        if (new URL(url).origin !== "https://sagebrush.space") throw new Error(`not PROD: ${url}`);
+        if (new URL(url).pathname === "/api/version") return answer(version);
+        reads++;
+        return answer({ compat: 0, reload: 0, reload_effective: 0, served: n });
+      };
+      const v = await verifyServed(d, get, { sleep: async (ms) => { t += ms; }, now: () => t });
+      return { ...v, reads, seconds: t / 1000 };
+    };
+    let v = await served(() => [90, stamp]);
+    assert.deepEqual([v.ok, v.reads], [true, 2], "right from the start: two reads");
+    v = await served((s) => (s < 100 ? [80, old] : [90, stamp]));
+    assert.ok(v.ok && v.seconds >= 100 && v.seconds < 120, `late with the whole version: ${v.reason}`);
+    v = await served((s) => [90, s < 60 ? old : stamp]);
+    assert.ok(v.ok && v.seconds >= 60, `late with the stamp only: ${v.reason}`);
+    v = await served((s) => (s === 5 ? [80, old] : [90, stamp]));
+    assert.ok(v.ok && v.seconds >= 10, "a right answer, then an old one: not settled yet");
+    for (const [says, why] of [[() => [80, old], /PROD serves n80, not the artifact's n90/], [() => [90, old], /\/api\/version is .*, not the artifact's/], [() => [90, null], /\/api\/version is null/]]) {
+      v = await served(says);
+      assert.equal(v.ok, false);
+      assert.match(v.reason, why);
+      assert.match(v.reason, /^still wrong after \d+ s, \d+ reads; /);
+      assert.ok(v.seconds >= 110 && v.seconds <= 120, `asked for about two minutes: ${v.seconds} s`);
+    }
+    // (an artifact that isn't whole is refused at once, and PROD isn't asked)
+    put({ ...stamp, n: 91 });
+    v = await served(() => [90, stamp]);
+    assert.deepEqual([v.ok, v.reads, v.reason], [false, 0, "STAMP.json isn't the artifact's release"]);
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 test("prod failure record: a failed record after a verified deploy says PROD runs it; a failed deploy step, unknown; earlier, not deployed", () => {

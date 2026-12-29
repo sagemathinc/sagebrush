@@ -281,6 +281,7 @@ const server = Bun.serve({
   async fetch(req) {
     const u = new URL(req.url);
     if (req.method === "GET" && u.pathname === "/api/v1/key") return Response.json({ data: { limit: 2, limit_remaining: 1.5, usage: 0.5, expires_at: null } });
+    if (req.method === "GET") return Response.json({ data: [] });
     const body = await req.json();
     seen.push({ auth: req.headers.get("authorization"), body });
     if (gate) await gate;

@@ -21,6 +21,7 @@ import { toolBody, type Emit, type Turn } from "../turn.ts";
 import type { ModelEntry, ModelStore } from "./models.ts";
 import { withoutCutLine } from "../../chats/endings.ts";
 import { CUT_NUDGE, EMPTY_NUDGE, LAST_REPLY, ROOM, ROOM_OWN, piOpenAI, runAgentPi, STEER_PREFIX, TEXT_CALL_NUDGE, textToolCall, TOLD_PREFIX, trimSession, type PiSpec, type Step, type Tools, type ToolSpec, type WebUse } from "./pi.ts";
+import { replyRoom, thinkingOf } from "./facts.ts";
 import { identityOf, isSmall, systemFor } from "./prompt.ts";
 import { UseSum, usageEvent } from "../../../../web/workspace/agent-chat/meters.mjs";
 import { BATCH_ONLY, errText, isBatchId, scrub, WordsError } from "./words.ts";
@@ -44,13 +45,21 @@ export type OpenModelOptions = {
   maxSteps?: number;
   /** every other secret to keep out of what is shown (the host's own) */
   secrets?: () => string[];
-  /** the conversation's choices: `model` is its open model's id (models.ts) */
-  opts(chat: string): { model?: string };
+  /** the conversation's choices: `model` is its open model's id (models.ts), `effort` its thinking level (facts.ts) */
+  opts(chat: string): { model?: string; effort?: string };
   /** a PiSpec for an entry (tests give a stand-in's); default piOpenAI */
   spec?: (m: ModelEntry, web: () => boolean) => PiSpec;
   log?: (s: string) => void;
 };
 
+/** How long the turns of a model the catalogue hasn't told of wait for it, from when it's asked. */
+const FACTS_WAIT = 5000;
+const waitFor = (p: Promise<unknown>, ms: number, signal: AbortSignal) => new Promise<void>((done) => {
+  if (signal.aborted) return done();
+  const end = () => { clearTimeout(timer); signal.removeEventListener("abort", end); done(); }, timer = setTimeout(end, ms);
+  signal.addEventListener("abort", end);
+  void p.then(end, end);
+});
 const SESSION_FORMAT = 1;
 /** its: a turn that ended before the model did anything, and how many messages there were before it */
 type Session = { v: number; history?: { chars?: number }; model: string; messages: AgentMessage[]; its?: { turn: string; at: number } };
@@ -269,7 +278,7 @@ export class OpenModelDriver {
       began = true;
       emit({ type: "turn_started" });
       this.unwinding.add(t);
-      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat).model, handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
+      void this.run(chat, turnId, prompt, emit, t, steers, this.o.opts(chat), handing).catch((e) => t.end("error", "open_model", errText(e))).finally(() => { this.unwinding.delete(t); freeSlot(); });
     };
     if (before) void before.then(begin, begin); else begin();
     return {
@@ -283,7 +292,7 @@ export class OpenModelDriver {
     };
   }
 
-  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], modelId?: string, handing?: (text: string) => string): Promise<void> {
+  private async run(chat: string, turnId: string, prompt: string, emit: Emit, t: TurnState, steers: Steer[], { model: modelId, effort }: { model?: string; effort?: string } = {}, handing?: (text: string) => string): Promise<void> {
     // (steers taken into the next request: the model has them once it answers that one. The person's words that begin it are as
     //  any message of theirs, but beside another agent's they say whose they are)
     let went: Steer[] = [];
@@ -299,10 +308,19 @@ export class OpenModelDriver {
     // (before anything of its answer is shown: whoever sees that it worked can count on what it had being kept)
     let did = false;
     const heard = () => { did = true; if (asked) { asked = false; write({ heard: true }); } if (went.length && !t.ended) { const l = went; went = []; for (const x of l) x.read?.(); } };
-    const m = modelId ? this.o.models.get(modelId) : null;
+    let m = modelId ? this.o.models.get(modelId) : null;
     if (!m) return t.end("error", "open_model", "This conversation's open model isn't on this host any more: choose another.");
     if (isBatchId(m.model)) return t.end("error", "batch_only", BATCH_ONLY);
-    emit({ type: "turn_info", model: m.model.slice(0, 128) });
+    // (what the catalogue says of it: waited for a little the first time, else asked beside the turn, for the next one)
+    //  An endpoint of the person's own isn't in it
+    const said = m.provider === "openrouter" ? this.o.models.refreshFacts() : null, wait = said && !m.facts ? this.o.models.factsWait(FACTS_WAIT) : 0;
+    if (said && wait) {
+      await waitFor(said, wait, t.ac.signal);
+      if (t.ended) return;
+      m = this.o.models.get(m.id) ?? m;
+    }
+    const thinking = m.provider === "openrouter" ? thinkingOf(m.facts, effort) : null;
+    emit({ type: "turn_info", model: m.model.slice(0, 128), ...(thinking ? { effort: thinking.level } : {}) });
     const web = () => m.web !== false;
     const history: Session["history"] & { shortened?: () => void } = { shortened: () => {
       emit({ type: "message_revised", message: "history-" + turnId, revision: 1 });
@@ -311,7 +329,11 @@ export class OpenModelDriver {
     } };
     const spec = this.o.spec?.(m, web) ?? piOpenAI({
       history,
-      base: m.base, key: () => this.o.models.get(m.id)?.key ?? "", model: m.model, name: m.name, openrouter: m.provider === "openrouter", caps: { reasoning: m.reasoning, maxTokens: m.maxTokens },
+      // (its provider doesn't take the level: the model's own default runs, and the turn doesn't say another)
+      ...(thinking ? { plain: () => emit({ type: "turn_info", model: m!.model.slice(0, 128), effort: "default" }) } : {}),
+      base: m.base, key: () => this.o.models.get(m.id)?.key ?? "", model: m.model, name: m.name, openrouter: m.provider === "openrouter", caps: { reasoning: m.reasoning ?? thinking?.reasoning, maxTokens: m.maxTokens }, context: m.facts?.context,
+      // (its own name for the conversation, that says nothing of it)
+      session: createHash("sha256").update(`${this.o.hostName}\n${chat}`).digest("hex").slice(0, 32),
       ...(m.provider === "openrouter" ? { privacy: () => ({ allowCollection: !!m.allowCollection, zdr: !!m.zdr }) } : {}), web,
     });
     const model = sessionModel(m);
@@ -329,7 +351,7 @@ export class OpenModelDriver {
     const given = this.o.tools(chat, strict, m), specs = given.specs;
     // (what a tool gives back is scrubbed before the model sees it: a key read by mistake never reaches its provider)
     const tools: Tools = { call: async (name, args, signal) => { const r = await given.tools.call(name, args, signal); return { ...r, text: this.scrub(r.text) }; } };
-    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m), strict });
+    const system = systemFor({ identity: identityOf(m, this.o.hostName), standing: typeof this.o.standing === "function" ? this.o.standing(new Set(specs.map((s) => s.name))) : this.o.standing, small: isSmall(m, m.facts?.context), strict });
     // (the model's text, a message per model turn; a turn's text taken back if it was a tool call written as text)
     const sum = new UseSum(), at = Date.now();
     let told = at;
@@ -379,7 +401,9 @@ export class OpenModelDriver {
       for (;;) {
         runs++;
         const r = await runAgentPi(spec, tools, text, {
-          maxSteps: this.o.maxSteps ?? 50, maxTokens: m.provider === "openrouter" ? ROOM : ROOM_OWN, temperature: 0, signal: t.ac.signal, system, specs,
+          maxSteps: this.o.maxSteps ?? 50, maxTokens: m.provider === "openrouter" ? replyRoom(m.facts, ROOM) : ROOM_OWN,
+          // (a model that thinks has its own: with none, the makers of several warn, it goes in circles)
+          ...(thinking && thinking.level !== "none" ? {} : { temperature: 0 }), signal: t.ac.signal, system, specs,
           ...(session ? { session } : {}),
           steer: () => take(),
           onMessage: kept,

@@ -38,9 +38,9 @@ export async function round(seed, count) {
 
   // ---- versions: `text`, and what a person did with it; two that a browser agreed on are one
   const versions = [], root = (v) => { while (v.is) v = v.is; return v; };
-  const version = (text, o = {}) => { const v = { n: versions.length, text, gone: false, either: false, ...o }; versions.push(v); return v; };
+  const version = (text, o = {}) => { const v = { n: versions.length, text, gone: false, either: false, back: false, ...o }; versions.push(v); return v; };
   // (two written apart, with the same text. One of them deleted: the other may be that one written again, or be deleted as that)
-  const same = (a, b) => { if (!a || !b || (a = root(a)) === (b = root(b))) return; b.either ||= a.either || a.gone !== b.gone, b.gone &&= a.gone, a.is = b; };
+  const same = (a, b) => { if (!a || !b || (a = root(a)) === (b = root(b))) return; b.either ||= a.either || a.gone !== b.gone, b.back ||= a.back, b.gone &&= a.gone, a.is = b; };
   /** which version each snapshot has at each path */
   const trees = new Map([[null, new Map()]]);
   const keyOf = (e) => (e.remote ? tokenOf(e.cloud) : dec.decode(e.bytes));
@@ -74,7 +74,7 @@ export async function round(seed, count) {
   const rename = async (b, e, to) => {
     const v = drop(b, e), had = b.names.get(e.ident) ?? new Map(), n = await b.ws.rename(e.path, to), back = had.get(to);
     if (back) root(back).either = true;
-    is(b, n, version(v.text, { either: v.either || !!back }));
+    is(b, n, version(v.text, { either: v.either || !!back, from: v }));
     b.names.set(e.ident, had.set(e.path, v));
   };
   /** whether a change of `b`'s sync to what is at `p` may have been made or not, for all that this browser has written down */
@@ -206,6 +206,12 @@ export async function round(seed, count) {
         // (nor can this one, where it knew one with that text there before)
         if (w) for (const id of b.read) { const x = trees.get(id).get(c.path); if (x && root(x) !== root(w) && x.text === w.text) root(w).either = true; }
       }
+      // (renamed, and the volume still has it under the name before too: that one's removal comes later. Deleted by another person
+      //  at the one name and taken off at the other, it would be at neither, which nobody meant: it's kept, for a file
+      //  that is back can be deleted again, and a text that is gone can't be had again.
+      //  So it may only be `back`: it's never excused that it is gone)
+      const has = new Set([...tree.values()].map(root));
+      for (const v of has) for (let w = v.from; w; w = w.from) if (has.has(root(w))) v.back = true;
       const staged = await edit(from, changes, ...rest);
       log.push(`${b.name} sends ${changes.map((c) => `${c.path}${c.from !== undefined ? ` from ${c.from}` : c.bytes ? `=${dec.decode(c.bytes)} (${root(tree.get(c.path)).n})` : " gone"}`).join(", ")}`);
       trees.set(staged.snapshot, tree);
@@ -284,7 +290,7 @@ export async function round(seed, count) {
   }
   const all = new Set(Object.values(live));
   for (const v of versions) { const r = root(v); if (!r.gone && !r.either && !all.has(v.text)) return fail(`"${v.text}" (${v.n}) is gone, and nobody deleted it`); }
-  for (const [p, v] of tree) { const r = root(v); if (r.gone && !r.either) return fail(`"${v.text}" (${r.n}) is back as ${p}, though it was deleted, replaced or renamed`); }
+  for (const [p, v] of tree) { const r = root(v); if (r.gone && !r.either && !r.back) return fail(`"${v.text}" (${r.n}) is back as ${p}, though it was deleted, replaced or renamed`); }
   return null;
 }
 
