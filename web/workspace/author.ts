@@ -64,7 +64,8 @@ export const pairedAuthor = (actor: string, name: string, person: string | null)
 /** What the person is told, on the agent's turn, when a change was written but its file's history missed its result's
  *  version (S6): plain text, the file's address as code (its backticks dropped). */
 export const missedNotice = (shown: string) =>
-  `⚠ The change to \`${shown.replace(/[`\n\r]/g, "")}\` was made, but TimeTravel didn't keep a version of its result; the state before it is there. The notebook's next open records the result.`;
+  `⚠ The change to \`${shown.replace(/[`\n\r]/g, "")}\` was made, but TimeTravel didn't keep a version of its result; the state before it is there.` +
+  (/\.board\.json$/i.test(shown) ? "" : " The notebook's next open records the result.");
 
 /** How the views say it (the signing note's form): "<label>, an agent in this browser, for <person>", "<label>, an
  * agent on host <host> (<fingerprint>), for <person>", or "<label>, connected by a pairing code, for <person>". The label is the page's or host's name for the agent: never
