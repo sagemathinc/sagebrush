@@ -1852,12 +1852,17 @@ const copyOf = (x, p) => x.ws.files().map((e) => e.path.slice(1)).find((q) => q.
 const cell = (...lines) => JSON.stringify({ cells: [{ cell_type: "code", id: "c1", metadata: {}, execution_count: null, source: [lines.join("\n")], outputs: [] }], metadata: {}, nbformat: 4, nbformat_minor: 5 });
 const SWEEPS = {
   "a file of its own that the sync put aside is moved to a name whose earlier version has the same text": {
-    // (x is one that both had and a deleted: a new one would come before w makes way)
+    // (x is one that both had and a deleted: a new one would come before w makes way. `late`: x new, for a sync that brings new ones no sooner)
+    late: async ({ a, b }) => { await b.make("x", "one"), await b.make("w", "b's"), await b.sync(), await b.write("x", "two"), await b.sync(), await a.make("w", "one"); },
     before: async ({ a, b }) => { await b.make("x", "one"), await b.sync(), await a.sync(), await a.ws.remove("/x"), await b.make("w", "b's"), await b.write("x", "two"), await b.sync(), await a.make("w", "one"); },
     act: async ({ a }) => { const c = copyOf(a, "w"); return !!c && mv(a, c, "x"); }, texts: ["one", "two", "b's"],
   },
   // (one cell changed on two of its lines, one here and one there: put together, and what was here is kept beside it)
   "a copy that the sync wrote is moved to a name whose earlier version has the same text": {
+    late: async ({ a, b }) => {
+      await a.make("x.ipynb", cell("1", "2", "3")), await a.sync(), await b.sync(), await a.write("x.ipynb", cell("1a", "2", "3"));
+      await b.write("x.ipynb", cell("1", "2", "3b")), await b.make("z.ipynb", cell("1a", "2", "3")), await b.sync(), await b.write("z.ipynb", cell("other")), await b.sync();
+    },
     before: async ({ a, b }) => {
       // (z too is one that both had and a deleted)
       await a.make("x.ipynb", cell("1", "2", "3")), await a.make("z.ipynb", cell("1a", "2", "3")), await a.sync(), await b.sync(), await a.write("x.ipynb", cell("1a", "2", "3")), await a.ws.remove("/z.ipynb");
@@ -1897,8 +1902,10 @@ const sweep = (st, i) => async ({ a, b, client, browser }) => {
   const have = d.ws.files().map((e) => [e.path.slice(1), dec.decode(e.bytes)]), gone = st.texts.filter((t) => !have.some((x) => x[1] === t)), more = did && st.noCopy && have.some((x) => x[0].includes("(conflict"));
   return { n, did, bad: did && (gone.length || more) ? `${gone.length ? `"${gone}" is gone` : "a copy too many"}; the volume has ${have.map((x) => x.join(" = "))}` : null };
 };
-export const sweeps = async (M, all = null) => {
-  for (const [what, st] of Object.entries(SWEEPS)) {
+export const sweeps = async (M, all = null, late = false) => {
+  for (const [what, is] of Object.entries(SWEEPS)) {
+    if (late && !is.late) continue;
+    const st = late ? { ...is, before: is.late } : is;
     let did = 0;
     for (let i = 0, n = 1; i < n; i++) {
       const r = await one(M, sweep(st, i)).catch((e) => ({ n, bad: e.stack }));

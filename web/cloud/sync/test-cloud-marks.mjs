@@ -8,7 +8,7 @@
 //   SEED=<n> ROUNDS=1 LOG=1 node web/cloud/sync/test-cloud-marks.mjs
 import { createHash } from "node:crypto";
 import { buildEntry } from "./test-harness.mjs";
-import { cases, KINDS, moments, round } from "./marks-model.mjs";
+import { cases, sweeps, KINDS, moments, round } from "./marks-model.mjs";
 
 const source = buildEntry("test-cloud-volume-entry.ts");
 const shaOf = (b) => createHash("sha256").update(b).digest("hex");
@@ -39,7 +39,12 @@ const run = async (M, seed, rounds, count, back) => {
   return null;
 };
 const backs = async (M) => { for (const s of BACKS) { const r = await run(M, s, 1, {}, true); if (r) return r; } return run(M, first, BACK, {}, true); };
+// (new files come first, so that a sync knows of one that can't before it writes over another. Some of what guards the texts is
+//  met only where one comes later than that: tried in the folder's own order too)
+const ORDER = "l.sort((p, q) => turn(p) - turn(q));", late = (s) => { if (s.split(ORDER).length !== 2) throw new Error("the order isn't at one place"); return load(s.replace(ORDER, ";")); };
 if (!process.argv.includes("--plant")) {
+  const l = await late(source), wrong = (await sweeps(l, null, true)) ?? (await moments(l, 7, { only: / of its own/, seed: first }));
+  if (wrong) { console.log(`FAIL in the folder's own order: ${wrong.what}`); process.exit(1); }
   const count = {}, M = await load(source), bad = (await cases(M)) ?? (await moments(M, Number(process.env.EVERY ?? 3), { seed: first })) ?? (await run(M, MOVED[0], 1, {})) ?? (await run(M, MOVED[1], 1, {})) ?? (await run(M, AWAY, 1, {})) ?? (await run(M, LATE, 1, {})) ?? (await run(M, BETWEEN, 1, {})) ?? (await run(M, TAKEN, 1, {})) ?? (await run(M, OFF, 1, {})) ?? (await run(M, STUCK, 1, {})) ?? (await backs(M)) ?? (await run(M, first, ROUNDS, count));
   console.log(`seeds from ${first}: ${JSON.stringify(count)}`);
   if (bad) {
@@ -170,8 +175,11 @@ for (const [what, find, put, seed, back] of PLANTS) {
   if (source.split(find).length !== 2) { console.log(`FAIL not one place to plant: ${what}`); missed++; continue; }
   const M = await load(source.replace(find, () => put)), from = Number(process.env.SEED ?? seed), many = back === true || back === "together", apart = back !== "together";
   let bad = await cases(M);
+  const shut = back instanceof RegExp && /closed/.test(back), some = (m, k) => (back instanceof RegExp ? moments(m, shut ? 1 : 7, { only: back, near: shut ? 8 : Infinity, seed: 59 * k }) : null);
+  bad ??= await some(M, 0);
+  if (!bad && find !== ORDER) { const l = await late(source.replace(find, () => put)); bad = (await sweeps(l, null, true)) ?? (await some(l, 0)); }
   // (some of the moments, and if none of those shows it, others)
-  if (back instanceof RegExp) for (let k = 0; !bad && k < (/closed/.test(back) ? 1 : 12); k++) bad = await moments(M, /closed/.test(back) ? 1 : 7, { only: back, near: /closed/.test(back) ? 8 : Infinity, seed: 59 * k });
+  for (let k = 1; !bad && !shut && back instanceof RegExp && k < 12; k++) bad = await some(M, k);
   // (a round that goes wrong without the fault too says nothing about it)
   for (let at = from; !bad && at < from + span; at++) {
     const r = await run({ ...M, apart }, at, from + span - at, {}, many);
