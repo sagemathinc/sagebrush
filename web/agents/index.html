@@ -294,6 +294,7 @@
   /* (how one's last turn ended, if not well: on its row, and how many so in a closed section) */
   .thread .tstop, #threads .thost .tstop { background: var(--bad); } #threads .tplace.tstopped { color: var(--bad); }
   .thread .tstop.off, #threads .thost .tstop.off { background: var(--muted); } #threads .tplace.tstopped.off { color: var(--muted); }
+  .thread .tnew { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ink); } .thread:has(.tnew) .tname { font-weight: 650; }
   .thread .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; animation: pulse 1.2s infinite; }
   nav.side .foot { font-size: 12px; color: var(--muted); padding: 6px; }
   nav.side .sbver { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; padding-top: 0; user-select: all; }
@@ -1410,7 +1411,7 @@
   /* (forced colors, as Windows' contrast themes: the signs that are only a color keep theirs, what is shown or chosen
      has the theme's own colors for it (its outline stays the focus's), and one's own messages a border) */
   @media (forced-colors: active) {
-    .conn, .thread .dot, .ft-dot, .twait, .asks-n, .bcount { forced-color-adjust: none; }
+    .conn, .thread :is(.dot, .tnew), .ft-dot, .twait, .asks-n, .bcount { forced-color-adjust: none; }
     :is(.thread, #threads .asks-row, #side-board, #side-marks).on, .ft-row.sel { forced-color-adjust: none; background: Highlight; color: HighlightText; }
     :is(.thread, #threads .asks-row, #side-board, #side-marks).on :not(.dot, .twait, .bcount, input), .ft-row.sel :not(.ft-dot, input) { color: HighlightText; }
     :is(.thread, #threads .asks-row, #side-board, #side-marks).on:focus-visible, .ft-row.sel:focus-visible { outline: 2px solid HighlightText; outline-offset: -4px; }
