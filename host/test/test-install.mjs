@@ -610,6 +610,19 @@ for (const how of ["stopped", "killed", "failed"]) {
   H.stop();
 }
 {
+  fresh(); R.status = 404;
+  const H = start("oldest-first"), a = H.chats.create("codex"), n = given().length;
+  H.chats.send(a.id, { id: "m1", text: "first personal message" });
+  H.chats.send(a.id, { id: "m2", text: "second personal message" });
+  await failedTurn(H, a.id); fresh();
+  H.chats.set(a.id, { agent: "claude" });
+  H.chats.send(a.id, { id: "x1", text: "only the peer message", from: "tests" });
+  H.chats.withdraw(a.id, "m1"); H.chats.withdraw(a.id, "m2");
+  ok(await until(() => since(n).join().includes("only the peer message"), 10_000) && !since(n).join().includes("personal message"),
+    "two messages taken back oldest first leave the other chat's message to run alone", since(n));
+  H.stop();
+}
+{
   // (another agent chosen while the person's message waits: it goes to that one only as they say so)
   fresh(); R.status = 404;
   let H = start("i8b"); const a = H.chats.create("codex"), n = given().length;
