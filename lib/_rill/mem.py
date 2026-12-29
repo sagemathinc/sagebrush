@@ -112,7 +112,7 @@ class Reservation:
             if unmeasured is None and need > avail and read is not None and read == _reading[1]:
                 _reading[1] = None  # (an earlier reading: what was given back since may be free again)
                 avail, unmeasured = _allowance()
-            if unmeasured is None and avail < need <= _reading[0] + _gaps[0] - _open[0] - _returned[0] - _unread[0]:
+            if _gaps[0] and unmeasured is None and avail < need <= _reading[0] + _gaps[0] - _open[0] - _returned[0] - _unread[0]:
                 # (only the gaps are in the way, and those may be the pages of values that are gone, a list that just
                 # failed: V8 collects, and what it still can't hand out then refuses)
                 _reading[1] = None
