@@ -21,6 +21,7 @@ import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
 import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
+import { fileMode, shownFile } from "./home";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -62,10 +63,10 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
   const locs = locations(), shownHere = current().id === chat, closed = new Set(Array.isArray(t.closed) ? t.closed : []);
   const out: { address: string; shown?: boolean }[] = [];
   for (const a of t.artifacts ?? []) {
-    if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
+    if (!a.path || (closed.has(a.id) && !(shownHere && shownFile() === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && !fileMode && shownFile() === a.id ? { shown: true } : {}) });
   }
   return out;
 }
