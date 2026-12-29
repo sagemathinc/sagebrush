@@ -59,7 +59,7 @@ export type Watch = {
 /** from: the watch it's from, when it says what was read (asked again as it goes: reach.ts) */
 type From = { watch: string; kind: WatchKind; path?: string };
 /** once: its key is its sender's own (wakeSaved): remembered after it's delivered, so it's never taken again */
-type Held = { line: string; key: string; at: number; from?: From; once?: true; /** it starts a fresh run (agents/fresh.ts) */ fresh?: Fresh };
+type Held = { line: string; key: string; at: number; from?: From; once?: true; /** it starts a fresh run (agents/fresh.ts) */ fresh?: Fresh; /** a sensor's or a schedule's: its cause (causeOf) */ cause?: string };
 /** sending: per conversation, how many of its held wakes are on their way as one message (saved before it goes, so
  *  after a crash the same wakes go again as the same message, which the conversation takes once) */
 type State = { watches: Watch[]; paused: boolean; held: Record<string, Held[]>; lost: Record<string, number>; sending: Record<string, number>;
@@ -77,8 +77,14 @@ const specOk = (kind: string, s: Record<string, any>) => kind === "pr" ? typeof 
 const isFrom = (f: any) => isObj(f) && typeof f.watch === "string" && (KINDS as readonly string[]).includes(f.kind) && (f.path === undefined || typeof f.path === "string");
 /** What a held line came from, for the budget: a watch's or a sensor's id, or a kind. */
 const sourceOf = (h: Held) => h.from?.watch ?? /^\[(?:watch|sensor) (\w+)/.exec(h.line)?.[1] ?? (/^\[job /.test(h.line) ? "jobs" : h.line.startsWith("[the message board]") ? "board" : "other");
-const SOURCES: Record<string, string> = { jobs: "jobs that ended", board: "posts on the message board", other: "other wakes" };
-const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from)) && (h.fresh === undefined || isFresh(h.fresh));
+/** …and its cause, as it is now, whatever becomes of that source (WakeBudget.record). A sensor's says its own; one an older
+ *  host held doesn't, and has its source alone. */
+const causeOf = (h: Held) => {
+  const s = sourceOf(h);
+  return h.cause ?? (s === "jobs" ? `${/^job:\w+:quiet$/.test(h.key) ? "quiet" : "end"}:jobs` : s === "board" ? "news:board" : s === "other" ? "other:other" : /^w/.test(s) ? `${h.from?.kind === "time" ? "time" : "news"}:${s}` : s);
+};
+const SOURCES: Record<string, string> = { jobs: "jobs that ended or were quiet", board: "posts on the message board", other: "other wakes" };
+const isHeld = (h: any) => isObj(h) && typeof h.line === "string" && typeof h.key === "string" && Number.isFinite(h.at) && (h.from === undefined || isFrom(h.from)) && (h.fresh === undefined || isFresh(h.fresh)) && (h.cause === undefined || typeof h.cause === "string");
 export const WATCHES_STATE: StateFormat<State> = {
   name: "watches", version: 1, initial: () => ({ watches: [], paused: false, held: {}, lost: {}, sending: {} }),
   check: (d: any) => {
@@ -102,7 +108,7 @@ export const WATCHES_STATE: StateFormat<State> = {
 export type WakeSource = {
   id: string; source: "watch" | "sensor" | "schedule"; kind: string; conversation: string; what: string;
   state: string; created: number; until: number | null; next: number | null; last: { at: number; what: string } | null;
-  wakes24h: number; checked: { at: number; ok: boolean; error?: string } | null;
+  wakes24h: number; checked: { at: number; ok: boolean; error?: string } | null; /** a sensor's or a schedule's approved version, as its wakes' causes name it */ version?: string;
 };
 const WAITING = "waiting to be sent";
 export type WatchesOptions = {
@@ -348,9 +354,9 @@ export function openWatches(o: WatchesOptions) {
   /** the goes a conversation's last message had before the one made since this host started */
   const here = new Map<string, { n: number; at: number } | undefined>();
   /** A wake line for a conversation (watches here; sensors and schedules use it too). */
-  function wake(chat: string, line: string, from?: From, key?: string, fresh?: Fresh) {
+  function wake(chat: string, line: string, from?: From, key?: string, fresh?: Fresh, cause?: string) {
     // (a wake line is at most WAKE_CHARS: room for a scheduled prompt's 8,000 characters, its lines indented)
-    hold(chat, [{ line: line.slice(0, WAKE_CHARS), key: key ?? randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}), ...(key !== undefined ? { once: true as const } : {}), ...(fresh ? { fresh } : {}) }]);
+    hold(chat, [{ line: line.slice(0, WAKE_CHARS), key: key ?? randomBytes(6).toString("hex"), at: now(), ...(from ? { from } : {}), ...(key !== undefined ? { once: true as const } : {}), ...(fresh ? { fresh } : {}), ...(cause ? { cause } : {}) }]);
     if (!batching.has(chat)) {
       const tm = setTimeout(() => { batching.delete(chat); if (sendHeld(chat)) changed(); }, every.batch);
       tm.unref?.();
@@ -360,12 +366,12 @@ export function openWatches(o: WatchesOptions) {
   /** A wake whose sender counts it as sent once it's held (a sensor's, a schedule's): on disk before this returns true.
    *  false: it couldn't be saved, so it isn't held, and the sender still has it. `key`: the sender's own name for it: one
    *  held or delivered already isn't held again (the host stopped after it was held, before the sender noted that). */
-  function wakeSaved(chat: string, line: string, key?: string, fresh?: Fresh): boolean {
+  function wakeSaved(chat: string, line: string, key?: string, fresh?: Fresh, cause?: string): boolean {
     if (stopped) return false;
     if (key !== undefined && st.held[chat]?.some((h) => h.key === key)) return flush();
     if (key !== undefined && st.taken?.some((x) => x.key === key)) return true;
     const { held, lost } = st;
-    wake(chat, line, undefined, key, fresh);
+    wake(chat, line, undefined, key, fresh, cause);
     if (flush()) return true;
     st.held = held; st.lost = lost;
     changed();
@@ -404,7 +410,7 @@ export function openWatches(o: WatchesOptions) {
     const taken = [...(st.taken ?? []).filter((x) => now() - x.at < 2 * DAY), ...lines.filter((h) => h.once).map((h) => ({ key: h.key, at: now() }))].slice(-MAX_TAKEN);
     st = { ...st, held: rest.length ? { ...held, [chat]: rest } : held, lost, sending, taken, sent: o.had && !gone ? { ...sent, [chat]: { id, lines, ...(lostN ? { lost: lostN } : {}) } } : sent };
     failing.delete(chat);
-    if (!gone) o.budget?.record(chat, id, st.goes?.[chat]?.at, lines.some((l) => l.from?.kind === "time"), lines.map(sourceOf));
+    if (!gone) o.budget?.record(chat, id, st.goes?.[chat]?.at, lines.some((l) => l.from?.kind === "time"), lines.map(causeOf));
   }
   /** What became of the messages on their way, or delivered, as far as their conversations know: one there that was still
    *  held (the host stopped before it noted that) is delivered; one whose agent had it is done with; one that never

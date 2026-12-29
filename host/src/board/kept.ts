@@ -17,11 +17,13 @@ const needed = (c: string, prev = "", next = "") =>
   c === "\ufe0f" ? PICTURE.test(prev) || (/^[0-9#*]$/.test(prev) && next === "\u20e3")
     : c === "\u200c" || c === "\u200d" ? (JOINS.test(prev) && JOINS.test(next)) || (c === "\u200d" && /[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f]/u.test(prev) && PICTURE.test(next))
     : false;
+/** Whether the one at `i` hides, or hides text, where it's needed for nothing. */
+export const hides = (cs: string[], i: number): boolean => UNSEEN.test(cs[i]) && !needed(cs[i], cs[i - 1], cs[i + 1]);
 /** A proposal's text as it would be kept, which is what the person is shown over the button: every hidden character
  *  written out, and no run of blanks or of blank lines long enough to put a sentence out of sight. */
 export function keepable(s: string): string {
   const cs = [...plain(s)];
-  return cs.map((c, i) => (UNSEEN.test(c) && !needed(c, cs[i - 1], cs[i + 1]) ? spelled(c) : c)).join("")
+  return cs.map((c, i) => (hides(cs, i) ? spelled(c) : c)).join("")
     .split("\n").map((l) => l.trimEnd().replace(/[\p{Zs}\t]{41,}/gu, " ")).join("\n").replace(/\n{4,}/g, "\n\n\n").trim();
 }
 /** A longer one is kept only in the person's own, shorter words: their decisions share one budget in every agent's

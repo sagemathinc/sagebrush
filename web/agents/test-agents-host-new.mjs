@@ -470,6 +470,8 @@ try {
       "space again, two tabs opening at once: every draft once, with its own words even after new typing", [both.length, s.ids.length, Object.keys(s.drafts).length]);
   }, 0);
 
+  // (a new chat is offered what was used last on its host, and the other parts use Codex there: these are Claude Code's modes)
+  const claudeLast = `localStorage.setItem("sb-host-chat-choice-v1", '{"${H.transport.keys.id}":{"agent":"claude"}}')`;
   const choose = async (T, mode) => {
     const click = async (q) => { await T.until('!!document.querySelector(' + JSON.stringify(q) + ')'); await T.ev('document.querySelector(' + JSON.stringify(q) + ').click()'); };
     await click("#attach-add"); await click("#plus-menu button:nth-child(2)");
@@ -480,7 +482,7 @@ try {
   };
   const rowOf = (T, id) => T.ev('JSON.parse(localStorage.getItem("' + NEW + '") ?? "[]").find((x) => x.id === "' + id + '")');
   for (const [i, last] of ["default", "acceptEdits"].entries()) await part("HN-mode-" + last, async () => {
-    await K.ev('localStorage.removeItem("sb-host-chat-choice-v1")');
+    await K.ev(claudeLast);
     const A = await tab(), a = await A.fresh("original words");
     await choose(A, i ? "default" : "acceptEdits");
     const C = await A.copy();
@@ -506,7 +508,7 @@ try {
     };
   })()`);
   await part("HN-session", async () => {
-    await K.ev('localStorage.removeItem("sb-host-chat-choice-v1")');
+    await K.ev(claudeLast);
     const A = await tab(), a = await A.fresh("another copy"); await choose(A, "acceptEdits");
     await blockList(A); await choose(A, "default");
     const warning = await A.ev('document.querySelector("#draft-unkept:not([hidden])")?.textContent');

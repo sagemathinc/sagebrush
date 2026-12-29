@@ -132,6 +132,17 @@ try {
     ok(P.asked === 1, "Done asks once whether to leave the page", P.asked);
     ok(told && (await P.ev(`window.same === true`)), "…and one who stays is told that the page can't save, with Reload");
   }, { files: true });
+  // (Done at once, while the page still saves what it has open, which then loads it again too)
+  await page("the account's My files here, and the person stays, at once", async (P) => {
+    P.keeps = true;
+    await P.ev(`(addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true)`);
+    await P.ev(`(() => { const w = globalThis.__sbAccountHooks, f = w.flush; window.flushed = 0; w.flush = async function (...a) { await new Promise((r) => setTimeout(r, 1500)); window.flushed++; return f?.apply(this, a); }; return true; })()`);
+    await P.press();
+    ok(await P.seen(`${SAID} === ${J(W.DONE)}`), "(closed, with My files here)");
+    await P.ev(`(${button("Done")}.click(), true)`, { userGesture: true });
+    await P.seen(`!!document.querySelector("#sagebrush-reload-notice button")`, 8000);
+    ok(P.asked === 1 && (await P.ev(`window.same === true && window.flushed > 0`)), "Done while the page still saves: asked once too, and the one who stays, stays", [P.asked, await P.ev(`window.flushed`)]);
+  }, { files: true });
   for (const [what, paired] of [["no computer paired", false], ["a computer paired", true]]) {
     await page(`only opened, ${what}`, async (P) => {
       await signOutElsewhere();

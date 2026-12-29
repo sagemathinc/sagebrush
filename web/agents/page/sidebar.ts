@@ -1,4 +1,6 @@
 // The Agents page (web/agents/page.ts): the chat list.
+import { againShort, END_SHORT } from "../../workspace/agent-chat/turn-end";
+import { stoppedHere, stopWords } from "./stopped";
 import { movePane } from "./pane-tab";
 import { putMarker, type Thread, type UserEntry } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
@@ -183,7 +185,8 @@ const inSight = (e: HTMLElement, list: HTMLElement) => { const r = e.getBounding
 /** A chat of this browser's own whose agent asked for the person's Allow and still waits for it, in this tab or another
  *  (as its card in the chat has it: workspace/agent-chat/view.ts). */
 const asksHere = (t: Thread) => t.entries.some((e) => e.kind === "turn" && !e.outcome && !e.away && Object.values(e.attention ?? {}).some((a) => a.state === "open"));
-const howHere = (t: Thread) => ({ waiting: asksHere(t), running: isRunning(t) });
+const howHere = (t: Thread) => ({ waiting: asksHere(t), running: isRunning(t), stopped: isRunning(t) ? null : stoppedHere(t) });
+const stopMark = (title: string, textContent = "!", off = false) => { const s = Object.assign(document.createElement("span"), { className: `twait tstop${textContent.length > 1 ? " tasks" : ""}${off ? " off" : ""}`, textContent, title }); s.setAttribute("role", "img"); s.setAttribute("aria-label", title); return s; };
 const titleLater = () => { setTimeout(sayTitle); };
 /** The browser tab's name: the chat shown, so several tabs of the page can be told apart. While a notebook prints it's
  *  the notebook's, which names the PDF (notebook/print-alone.ts): the chat's is said once that is over. */
@@ -221,7 +224,7 @@ const listedIn = (tags: readonly string[] | undefined) => (grouped() ? inKnown(t
 /** The project one of this browser's own chats is listed in. */
 const listedHere = (t: Thread) => (t.project ? listedIn([t.project]) : undefined);
 /** When something was last said in it (nothing yet: later than any). */
-const lastIn = (t: Thread) => t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity;
+export const lastIn = (t: Thread) => t.entries.reduce((n, e) => Math.max(n, (e as { time?: number }).time ?? 0), 0) || Infinity;
 /** The person's projects with their chats, from every host and this browser: the pinned first, then the latest. (Taken out
  *  of the lists: only while a chat is still in it.) */
 function projectsNow(hosts: { name: string; chats: OnHost[] }[]) {
@@ -241,7 +244,9 @@ const ownNow = (chats: Thread[]) => (uiNext() ? arranged : <T>(_: string, l: T[]
  *  pinned. It isn't listed (the next UI) but as the one shown; it's kept as it is. */
 const nothingIn = (t: Thread) => !t.entries.length && t.title === UNTITLED && !t.named && !t.pinned && !t.artifacts.length && !isRunning(t) && !hasDraft(t.id) && !filesOnWay(t.id, (c) => c);
 export let sidebarKey = "", sidebarPressed = false, sidebarPending = false;
-const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.questions.length).map((c) => ({ h, c, q: c.questions[0] }))).sort((a, b) => a.q.at - b.q.at);
+/** an agent the provider's filter stopped twice in a row: no try of its own gets it on, so the person is asked to look */
+const TWICE = "The provider's filter stopped it twice in a row. Look at its chat.";
+const waiting = () => (hostAgents?.hosts() ?? []).flatMap((h) => h.chats.filter((c) => c.questions.length || c.stopped?.twice).map((c) => ({ h, c, q: c.questions[0] ?? { text: TWICE, at: c.stopped!.at } }))).sort((a, b) => a.q.at - b.q.at);
 /** …those the list shows: with the mouse over it only the ones it had already (their chats have their "?" at once). */
 function asksNow() {
   const l = waiting(), had = asksDrawn.split(",");
@@ -277,7 +282,7 @@ export function renderSidebar() {
   // Without a computer New chat runs here in one press. Offer New project beside it instead of in its menu.
   $("#new-project").hidden = !uiNext() || hosts.length > 0 || hostRecords().length > 0;
   const all = ownNow(chats), pinned = all.filter((t) => t.pinned), rest = all.filter((t) => !t.pinned), parts: [string, { id: string; pinned?: boolean }[]][] = [["browser", pinned], ["browser", rest], ...hosts.map((h): [string, OnHost[]] => [`host:${h.id}`, onlyOn(h)]), ...groups.map((g): [string, Thread[]] => [`project:${g.id}`, g.its.map((x) => x.t)])], shown = parts.map(([part, l]) => [calm(part, l).map((t) => t.id), !!orderOf(part)]);
-  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, isRunning(t), asksHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
+  const asks = asksNow(), key = JSON.stringify([asks.map((x) => x.c.id), shown, state.current, fileMode, chats.map((t) => [t.id, t.title, !!t.pinned, howHere(t)]), hosts, groups.map((g) => [g.id, g.name, leads.get(g.id), g.its.map((x) => x.t.id)]), hosts.map((h) => hooks.hostPanel.map((b) => b.waits?.(h.id))), folded(), sideOrder(), blankHosts()], (k, v) => (k === "updated" ? undefined : v));
   if (key === sidebarKey) return;
   sidebarKey = key;
   // (the row or heading button the keyboard was on: found again by what it's of, once the list is drawn anew)
@@ -335,18 +340,22 @@ export function renderSidebar() {
         return [b];
       });
       // (how many of its chats work now, and how many there are: also open, where most may be out of sight; closed: whether one
-      //  waits for the person)
+      //  waits for the person, and how many stopped)
       const inside = s.key === "browser" ? all.map(howHere) : pid ? groups.find((g) => g.id === pid)!.its.map((x) => x.on ?? howHere(x.t)) : hosts.find((h) => h.id === id)!.chats.filter((c) => !listedIn(c.tags));
+      // (one whose host is offline can't be seen to now: grey, not a colour that asks for something)
+      const away = (c: unknown) => hosts.some((h) => h.state !== "on" && (h.chats as unknown[]).includes(c)), halted = closed ? inside.filter((c) => c.stopped && !c.stopped.again && !c.waiting) : [], cut = halted.length;
+      const cuts = cut ? stopMark(`${cut} ${cut === 1 ? "chat" : "chats"} stopped`, cut > 1 ? `!${cut}` : "!", halted.every(away)) : null;
       const asks = closed ? inside.filter((c) => c.waiting).length : 0, runs = inside.filter((c) => c.running).length, asked = asks ? Object.assign(document.createElement("span"), { className: "twait tasks", textContent: asks > 1 ? `?${asks}` : "?", title: `${asks} ${asks === 1 ? "chat waits" : "chats wait"} for you` }) : null, busy = s.count ? Object.assign(document.createElement("span"), { className: "truns" }) : null;
       // (its room is there also when none works, for as many as all of them: the name beside it never moves)
       if (busy) { busy.dataset.most = String(s.count); if (runs) { const on = document.createElement("span"), of = Object.assign(document.createElement("i"), { textContent: " of" }); on.append(String(runs), of); busy.append(on); busy.title = `${runs} of ${s.count} ${s.count === 1 ? "agent is" : "agents are"} working`; } }
       // (over the end of the name's own room, for the same reason)
-      const marks = asked ? Object.assign(document.createElement("span"), { className: "tmarks" }) : null;
-      if (marks && asked) {
-        const on = document.createElement("span");
-        // (a narrow panel has room for one letter beside the name)
-        if (asks > 1) asked.replaceChildren("?", Object.assign(document.createElement("i"), { textContent: String(asks) }));
-        on.append(asked); marks.append(on);
+      const marks = asked || cuts ? Object.assign(document.createElement("span"), { className: "tmarks" }) : null;
+      if (marks) {
+        const on = document.createElement("span"), both = [asked, cuts].filter((x) => x !== null);
+        // (a narrow panel has room for one, without its number, beside the name: that one's title tells of both)
+        for (const m of both) if (m.textContent!.length > 1) m.replaceChildren(m.textContent![0]!, Object.assign(document.createElement("i"), { textContent: m.textContent!.slice(1) }));
+        if (asked && cuts) asked.title += `, ${cuts.title}`;
+        on.append(...both); marks.append(on);
       }
       const more = pid || uiNext() || orderOf(s.key) ? Object.assign(document.createElement("button"), { type: "button", className: "thread-more", textContent: "⋯", title: pid ? (emptyProject(pid, hosts) ? "About, rename, sort or remove this project" : "About, rename or sort this project") : `How the agents ${id ? "on" : "in"} ${s.name2} are sorted` }) : null;
       // (a heading without one keeps its room, so that the counts are under one another)
@@ -391,8 +400,8 @@ export function renderSidebar() {
   function inbox() {
     const l = asks;
     if (!l.length) return;
-    const shut = !!folded().asks, n = l.reduce((s, x) => s + x.c.questions.length, 0);
-    const head = Object.assign(document.createElement("button"), { type: "button", className: "asks-h", title: "Agents that asked you something" });
+    const shut = !!folded().asks, n = l.reduce((s, x) => s + (x.c.questions.length || 1), 0);
+    const head = Object.assign(document.createElement("button"), { type: "button", className: "asks-h", title: "Agents that asked you something, or can't go on without you" });
     head.setAttribute("aria-expanded", String(!shut));
     head.append(Object.assign(document.createElement("span"), { className: "tcaret", textContent: shut ? "▸" : "▾" }), "Waiting for you", Object.assign(document.createElement("span"), { className: "asks-n", textContent: String(n) }));
     head.onclick = () => fold("asks");
@@ -400,7 +409,7 @@ export function renderSidebar() {
     if (!shut) for (const { h, c, q } of l) {
       const b = Object.assign(document.createElement("button"), { type: "button", className: "asks-row" + (c.id === state.current && !fileMode ? " on" : "") });
       b.dataset.asks = c.id;
-      const more = c.questions.length - 1, sub = Object.assign(document.createElement("small"), {});
+      const more = Math.max(0, c.questions.length - 1), sub = Object.assign(document.createElement("small"), {});
       sub.append(agoNode(q.at), `${more ? ` · ${more} more` : ""} · ${h.name}${h.state === "on" ? "" : ` (${h.words})`} · ${c.title}`);
       b.append(Object.assign(document.createElement("span"), { textContent: q.text }), sub);
       b.title = `${q.text}\n${c.title}, on ${h.name}`;
@@ -442,7 +451,12 @@ export function renderSidebar() {
     if (t.pinned) { const pin = Object.assign(document.createElement("span"), { className: "tpin", title: "Pinned" }); pin.setAttribute("role", "img"); pin.setAttribute("aria-label", "Pinned"); pin.append(icon("pin")); a.append(pin); }
     // (before its name: a long one would push it out of sight)
     if (on ? on.waiting : asksHere(t)) a.prepend(Object.assign(document.createElement("span"), { className: "twait", textContent: "?", title: "Waiting for you: the agent asked you something" }));
-    if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
+    // (how its last turn ended, if not well: a mark before its name, and the words after it, in place of where it is. One that
+    //  goes on by itself is nothing to do: when, and no mark)
+    const stop = on ? on.stopped : isRunning(t) ? null : stoppedHere(t), off = !!on && hosts.some((h) => h.state !== "on" && h.chats.includes(on));
+    if (stop?.again) a.append(Object.assign(document.createElement("small"), { className: "tplace tagain", textContent: `goes on ${againShort(stop.again)}`, title: stopWords(stop) }));
+    else if (stop) { a.prepend(stopMark(stopWords(stop), "!", off)); a.append(Object.assign(document.createElement("small"), { className: "tplace tstopped" + (off ? " off" : ""), textContent: END_SHORT[stop.kind] })); }
+    else if (place) a.append(Object.assign(document.createElement("small"), { className: "tplace", textContent: place }));
     // (the dot has its room also when it isn't there: what's before it stays where it is, one row under the other)
     const end = Object.assign(document.createElement("span"), { className: "tend" });
     if (on ? on.running : isRunning(t)) end.append(Object.assign(document.createElement("span"), { className: "dot", title: "working" }));

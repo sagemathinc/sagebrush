@@ -9,10 +9,12 @@ import { tokensOf } from "../../code/tokens";
 import { asleep, ended, inChat, openActivity, jobWords, wakesOf, type Host, type Job, type Wait } from "../activity/data";
 import { blockLang } from "../code-color";
 import { $, toast } from "./dom";
+import { addUnsent } from "./drafts";
 import { fileMode, leavePlaces, showChat } from "./home";
 import { hooks } from "./hooks";
 import { linkOf, onOurs, openLink, ourHosts } from "./host-live";
 import { openThings } from "./open-things";
+import { goesOn, stoppedHere, stopWords } from "./stopped";
 import { session, state } from "./session";
 import { hostAgents } from "./state";
 import { uiNext } from "./ui-flag";
@@ -30,10 +32,15 @@ const running = () => [
   ...state.threads.filter((t) => session.isRunning(t)).map((t) => ({ id: t.id, title: t.title, agent: "The agent" })),
   ...(hostAgents?.running() ?? []),
 ];
+/** The agents whose last turn didn't end well, the latest first. */
+const stopped = () => [
+  ...state.threads.filter((t) => !session.isRunning(t)).flatMap((t) => { const s = stoppedHere(t); return s ? [{ id: t.id, title: t.title, where: "in this browser", words: stopWords(s), says: s.says, at: s.at }] : []; }),
+  ...(hostAgents?.hosts() ?? []).flatMap((h) => h.chats.flatMap((c) => (c.stopped ? [{ id: c.id, title: c.title, where: `on ${h.name}`, words: stopWords({ kind: c.stopped.kind }), says: c.stopped.says, at: c.stopped.at, ...(c.stopped.again ? { then: goesOn(c.stopped.again) } : {}) }] : []))),
+].sort((a, b) => b.at - a.at);
 async function load(): Promise<View | null> {
   if (view) return view;
   opening ??= (import(new URL("./activity.js", import.meta.url).href) as Promise<Mod>).then((m) => (view = m.mountActivity({
-    activity, running, limit, things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
+    activity, running, stopped, limit, things: things.list, look: () => void things.look(), openThing: things.open, stopThing: things.stop,
     async stop(r) {
       const l = hostAgents?.about(r.id);
       if (!l) { const t = state.threads.find((x) => x.id === r.id); if (t) session.interrupt(t); return null; }
@@ -43,9 +50,25 @@ async function load(): Promise<View | null> {
     openChat(id) { leavePlaces(id === state.current && !fileMode); if (hostAgents?.about(id)) hostAgents.open(id); else void showChat(id); },
     // (a chat is its own computer's: one that names another's has no name here)
     chat: (host, id) => { const l = hostAgents?.about(id); return l?.host === host ? l : null; },
+    chats: (host) => hostAgents?.hosts().find((h) => h.id === host)?.chats.map(({ id, title }) => ({ id, title })) ?? [],
+    write: (host, chat, prompt, name, text) => void write(host, chat, prompt, name, text),
     tokens: (code, language) => tokensOf(code, blockLang(code, language)).map(([c, t]) => [c ?? "", t]),
   })), () => { opening = null; return null; });
   return opening;
+}
+/** A chat opened (""; a new one there) with a message in its box and a file with it. The person sends it, or doesn't. */
+async function write(host: string, chat: string, prompt: string, name: string, text: string) {
+  const agents = hostAgents;
+  if (!agents) return;
+  leavePlaces(chat === state.current && !fileMode);
+  if (chat) await agents.open(chat);
+  // (the person stayed where they were, or the computer is gone: nothing is written there, nor into the chat they see)
+  const id = chat ? agents.nowId(chat) : await agents.create(host), put = id && !fileMode && agents.nowId(id) === agents.nowId(state.current) ? agents.attach(id) : null;
+  if (!id || !put) { toast("The chat didn't open, so nothing was written.", 5000); return; }
+  agents.attaching(id, true);
+  try { const path = await put(name, new TextEncoder().encode(text)); addUnsent(agents.nowId(id), `${prompt}\n\nFile: \`${path}\``); }
+  catch (e) { toast(`Not written: ${String((e as Error)?.message ?? e).slice(0, 200)}`, 6000); }
+  finally { agents.attaching(id, false); }
 }
 /** How many wakes a day a computer allows, to be changed: in its own window, the one place for it. */
 const limit = (host: string, paid: boolean) => hostAgents?.panel(host, paid ? "paid-wakes" : "wakes");
@@ -68,13 +91,13 @@ const wakes = (h: Host, chat: string) => wakesOf(h, chat, "the agent", h.on ? !!
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const set = (b: HTMLElement, title: string) => { if (b.title !== title) { b.title = title; b.setAttribute("aria-label", title); } };
 function draw() {
-  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running() + hosts.reduce((n, h) => n + h.jobs.length, 0), live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
-  side.hidden = !hosts.length && !now && !things.any();
+  const hosts = activity.all(), wait = activity.waiting(), now = running().length + things.running() + hosts.reduce((n, h) => n + h.jobs.length, 0), cut = stopped().length, live = hosts.reduce((n, h) => n + h.items.filter((i) => !ended(i) && !i.state.startsWith("waiting") && !asleep(h, i)).length, 0);
+  side.hidden = !hosts.length && !now && !cut && !things.any();
   side.classList.toggle("on", now > 0);
   const badge = $(".bcount", side);
   badge.hidden = !wait;
   if (wait && badge.textContent !== String(wait)) badge.textContent = String(wait);
-  set(side, `Activity: ${[wait ? count(wait, "waits for you", "wait for you") : "", now ? `${now} running now` : "", live ? count(live, "can wake an agent", "can wake an agent") : ""].filter(Boolean).join(", ") || "nothing runs, and nothing can wake an agent"}`);
+  set(side, `Activity: ${[wait ? count(wait, "waits for you", "wait for you") : "", now ? `${now} running now` : "", cut ? `${cut} stopped` : "", live ? count(live, "can wake an agent", "can wake an agent") : ""].filter(Boolean).join(", ") || "nothing runs, and nothing can wake an agent"}`);
   const l = here(), w = l && wakes(l.host, state.current), rest = w ? w.rows.length - w.n : 0, asks = l?.proposals ?? [], n = w?.n ?? 0, jobs = l?.jobs ?? [];
   mine.hidden = !w?.rows.length && !w?.wait && !asks.length && !jobs.length;
   const num = $("span", mine);

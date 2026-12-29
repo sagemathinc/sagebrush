@@ -18,8 +18,8 @@ const all = [];
 const open = (dir, more = {}) => {
   const C = new Chats({
     dir,
-    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions" },
-    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [] },
+    claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub instructions", configDirs: () => [undefined, join(home, "codex-home")] },
+    codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "codex-home")] },
     account: () => ({ id: "default", configDir: join(home, "codex-home") }),
     contextNote: (_m, c) => `\n(shown: ${c.path})`,
     ...more,
