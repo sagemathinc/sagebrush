@@ -43,7 +43,8 @@ export const compact = (json: string): string => json.replace(/"(?:[^"\\]|\\[\s\
  *  so that a change to the view goes back to the file's own form (compact), its other characters as they were; else null. */
 export function laidOut(addr: string, text: string): string | null {
   if (!/\.json$/i.test(addr) || !text.split("\n").some((l) => l.length > LINE_MAX)) return null;
-  const body = text.trimEnd();
+  // (a byte order mark is no part of it: read shows none)
+  const body = text.replace(/^\ufeff/, "").trimEnd();
   try { JSON.parse(body); } catch { return null; }
   return compact(body) === body ? reindent(body) : null;
 }

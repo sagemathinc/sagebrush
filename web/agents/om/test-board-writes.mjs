@@ -23,7 +23,7 @@ function place(files) {
     async versions(ps) { return ps.map((p) => (f.has(p) ? { path: p, version: String(f.get(p).v) } : { path: p, missing: true })); },
     async writeIfUnchanged(p, bytes, base) { const x = f.get(p), now = await sha(x.bytes); if (now !== base) return { conflict: true, current: { version: String(x.v), sha256: now } }; x.bytes = bytes.slice(); x.v++; this.writes++; return { ok: true, version: String(x.v), sha256: await sha(bytes) }; },
     async create(p, bytes) { f.set(p, { bytes: bytes.slice(), v: 1 }); this.writes++; return { path: p, kind: "file", size: bytes.length, mtime_ms: 0, version: "1" }; },
-    now: (p) => (f.has(p) ? dec.decode(f.get(p).bytes) : null),
+    now: (p) => (f.has(p) ? dec.decode(f.get(p).bytes) : null), bytes: (p) => f.get(p).bytes,
   };
 }
 const board = (nodes, more = {}) => JSON.stringify({ format: "sagebrush-board", version: 1, title: "Sums", nodes, edges: [], ...more });
@@ -138,11 +138,30 @@ const rig = (files, o = {}) => {
   l = lookAtBoard(board(two, { edges: [{ from: "a", to: "x" }, { from: "b", to: "x" }] }), board(two, { edges: [{ from: "b", to: "x" }] }), null);
   ok(/edges\[0\]\.to/.test(l.told) && !/edges\[1\]/.test(l.told), "two arrows to no item, one there before: the new one is told", l);
 }
+// ---- pages with no id, or the same title: a problem is its page's
+{
+  const { lookAtBoard } = await import("../../board/agent-check.ts"), bad = "$\\frac{a}$", q = (text) => ({ nodes: [{ id: "q", text }] });
+  const pages = (...ps) => JSON.stringify({ format: "sagebrush-board", version: 1, pages: ps }), told = (now, was) => lookAtBoard(now, was, katexLib).told;
+  const first = (t) => ({ title: "First", ...q(t) }), second = (t) => ({ title: "Second", ...q(t) });
+  let t = told(pages(first(bad), second(bad)), pages(first("fine"), second(bad)));
+  ok(/pages\[0\]/.test(t) && !/pages\[1\]/.test(t) && /1 problem was there before/.test(t), "two pages without ids, each with an item q: the new error is the first page's, the second's was there", t);
+  t = told(pages(first("fine"), second(bad)), pages(first(bad), second("fine")));
+  ok(/pages\[1\]/.test(t) && !/there before/.test(t), "one page's error put right, the same made in the other: new", t);
+  t = told(pages(q(bad), q(bad)), pages(q("fine"), q(bad)));
+  ok(/pages\[0\]/.test(t) && !/pages\[1\]/.test(t), "…pages without a title", t);
+  t = told(pages(q("new"), first(bad), q(bad)), pages(first(bad), q(bad)));
+  ok(!/pages\[/.test(t) && /2 problems were there before/.test(t), "a page put before them: theirs were there", t);
+  t = told(pages(q(bad), q(bad)), pages(q(bad)));
+  ok(/pages\[1\]/.test(t) && /1 problem was there/.test(t), "a copy of a page with an error: the copy's is new", t);
+  t = told(pages(second(bad), first(bad)), pages(first("fine"), second(bad)));
+  ok(/pages\[1\]/.test(t) && !/pages\[0\]/.test(t), "the pages changed round, an error made in one: its", t);
+}
 // ---- a round item's text cut: said whatever formulas other items have
 {
   const round = { id: "r", shape: "stadium", w: 220, h: 70, x: 0, y: 0, text: "word ".repeat(40) }, { lookAtBoard } = await import("../../board/agent-check.ts");
   const told = (nodes, more) => lookAtBoard(board(nodes, more), null, katexLib).told;
   ok([[[round]], [[round, { id: "m", text: "$x$", x: 400, y: 0 }]], [[round], { title: "Budget $10" }]].every((a) => /item "r".*lines are cut/.test(told(...a))), "a stadium's text cut: told, with a formula in another item or a price in the title too");
+  ok(/lines are cut/.test(told([{ ...round, text: "Pay $10 or $20 today: " + round.text }])), "two prices are no formula: told");
   ok(!/lines are cut/.test(told([{ ...round, text: "$x$ " + round.text }])), "its own formula, whose size isn't known here: not said");
 }
 // ---- formulas: a lost \n at the start, a line break inside, a question's option and hint
@@ -152,6 +171,8 @@ const rig = (files, o = {}) => {
   ok(["u$", "abla f$", "eq 0$"].every((t) => /a lost \\n/.test(told(raw("so $\\n" + t)))), String.raw`$\nu$, $\nabla f$ with one backslash, first in the formula: told`, told(raw("$\\nu$")));
   ok(["it costs 5$\\nu and 6$", "$x$\\nu and $y$", "$\\n$", "price: $5\\nup to $6"].every((t) => told(raw(t)) === ""), "prices and line breaks beside formulas: nothing said", ["it costs 5$\\nu and 6$", "$x$\\nu and $y$", "$\\n$", "price: $5\\nup to $6"].map((t) => told(raw(t))));
   ok(/math error/.test(told(raw("$x+\\n\\\\frac{a}$"))) && told(raw("$x+\\n\\\\frac{a}{b}$")) === "" && told(raw("a $5\\n\\nthen $\\\\frac{a}$")).match(/math error/g)?.length === 1, "a formula over a line break is one formula; an empty line ends it", told(raw("$x+\\n\\\\frac{a}$")));
+  ok(/math error/.test(told(raw("- Cost: $10\\n- Tax ($\\\\frac{a}$)"))) && /math error/.test(told(raw("| a | b |\\n|---|---|\\n| $10 | x |\\n| y | ($\\\\frac{a}$) |"))), "a price in one item of a list or row of a table, a formula in the next: the formula is looked at", told(raw("- Cost: $10\\n- Tax ($\\\\frac{a}$)")));
+  ok(/a lost \\n/.test(told(raw("- Cost: $10\\n- Tax $\\nu$"))) && told(raw("$$\\nu = 1\\n$$")) === "" && told(raw("- a $10\\n\\nu is ($x$)")) === "", "a lost \\n after a price in another item: told; a u first on a displayed formula's own line: not", [told(raw("- Cost: $10\\n- Tax $\\nu$")), told(raw("$$\\nu = 1\\n$$"))]);
   const ask = (more) => ({ id: "q", kind: "ask", input: "radio", text: "Which?", options: [{ value: "$\\frac{a}$" }, "B"], check: "answer == 'B'", ...more });
   const both = told(ask({ hints: ["$\\frac{a}$"] }));
   ok(/options\[0\]\.value.*math error/.test(both) && /hints\[0\].*math error/.test(both), "a question's option with no label, and its hint: their formulas are looked at", both);
@@ -184,6 +205,11 @@ const rig = (files, o = {}) => {
   ok(!r.isError && L.now("/c.board.json") === was.replace(`"A"`, `"Z"`), "a compact file with a CRLF at its end: edited as read showed it, its end kept", r.text);
   r = await edit("/c.board.json", `"text": "Z"`, `"text":  "Z"`);
   ok(r.isError && /nothing to change/.test(r.text), "spaces of the view alone: said that nothing changes", r.text);
+}
+{
+  const was = "\ufeff" + board([{ id: "a", text: "A" }, { id: "b", text: "x".repeat(2500) }]) + "\r\n", { L, edit } = rig({ "/bom.board.json": was });
+  const r = await edit("/bom.board.json", `"text": "A"`, `"text": "Z"`);
+  ok(!r.isError && new TextDecoder("utf-8", { ignoreBOM: true }).decode(L.bytes("/bom.board.json")) === was.replace(`"A"`, `"Z"`), "…with a byte order mark at its start: kept too", r.text);
 }
 // ---- quick on a large board
 {
