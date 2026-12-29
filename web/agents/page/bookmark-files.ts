@@ -5,6 +5,8 @@
 //   - A cell's is `cell:<its id>` and the notebook's address: it's found by its id, wherever it is in the notebook by then, and
 //     by nothing else. In a notebook that keeps no ids (before nbformat 4.5) each opening makes new ones: only for one of
 //     those its place is kept (`nth`), and it's found by its first words, the nearest to that place of those that have them.
+//     Bookmarked while its computer is away, which of the two it is isn't known (`unsure`): it's found by its id alone, and
+//     the file is asked as soon as it can be read.
 //   - One whose address another file has now is `old:…` and that address: its words are kept, and it opens nothing.
 //   - This browser's own files are another's `browser:/…` too: unless they are the person's My files, the same in all of
 //     their browsers, the address has which browser it is before it.
@@ -95,10 +97,32 @@ let soon = 0;
 type CellEl = HTMLElement & { cell?: Cell };
 /** Each cell's first words, read once, as they're first asked for. */
 const wordsOf = (cells: Cell[]) => { let l: string[] | undefined; return () => (l ??= cells.map((c) => firstLines(c.ta.value))); };
+/** Of the unsure ones whose file could be read since, by address: whether it keeps ids. */
+const learned = new Map<string, boolean>(), asking = new Map<string, Promise<boolean | null>>();
+const byWords = (m: Pick<Mark, "to" | "nth" | "unsure">) => m.nth !== undefined && (!m.unsure || learned.get(m.to) === false);
+/** Ask the file of an unsure one, and keep what it says with the bookmark; null: it can't be read now. */
+function learn(m: Pick<Mark, "to">): Promise<boolean | null> {
+  const had = learned.get(m.to);
+  if (had !== undefined) return Promise.resolve(had);
+  let p = asking.get(m.to);
+  if (!p) {
+    asking.set(m.to, p = (async () => {
+      let r: ReturnType<typeof resolve> | null = null;
+      try { const a = tryParse(here(m.to) ?? ""); r = a && resolve(a); } catch {}
+      const ids = r && (await keepsIds(r.loc.id, r.path));
+      if (ids === null) return null;
+      learned.set(m.to, ids);
+      await globalNow()?.marks.sure(m.to, ids);
+      marksChanged();
+      return ids;
+    })().finally(() => asking.delete(m.to)));
+  }
+  return p;
+}
 /** Which of a notebook's cells a bookmark is of: the one with its id, else by its words and place. */
-function cellOf(m: Pick<Mark, "to" | "lines" | "nth">, cells: Cell[], words = wordsOf(cells)): Cell | undefined {
+function cellOf(m: Pick<Mark, "to" | "lines" | "nth" | "unsure">, cells: Cell[], words = wordsOf(cells)): Cell | undefined {
   const id = CELL.exec(m.to)?.[1], its = cells.find((c) => c.id === id);
-  if (its || !m.lines || m.nth === undefined) return its;
+  if (its || !m.lines || !byWords(m)) return its;
   const near = (is: (words: string) => boolean) => cells.map((c, i) => ({ c, i })).filter(({ i }) => is(words()[i])).sort((a, b) => Math.abs(a.i - (m.nth ?? 0)) - Math.abs(b.i - (m.nth ?? 0)))[0]?.c;
   // (changed since: by its first line, if that says enough)
   const first = m.lines.split("\n")[0];
@@ -115,6 +139,7 @@ function foundIn(cell: Cell, at: string): Map<Cell, string> {
   if (m) return m;
   m = new Map();
   const l = (globalNow()?.marks.all() ?? []).filter((x) => x.kind === "cell" && CELL.exec(x.to)?.[2] === at && x.lines && x.nth !== undefined);
+  for (const x of l) if (x.unsure && !learned.has(x.to)) void learn(x);
   if (l.length) { const all = cellsOf(cell), words = wordsOf(all); for (const x of l) { const c = cellOf(x, all, words); if (c && !m.has(c)) m.set(c, x.to); } }
   if (nb) found.set(nb, m);
   return m;
@@ -146,7 +171,7 @@ export function cellMark(cell: Cell): HTMLButtonElement | null {
       const f = notebookOf(cell), t = f && fileThing(f.place, f.path), at = to();
       return t && at ? { ...t, kind: "cell", to: at, lines: cell.ta.value, nth: Math.max(0, cellsOf(cell).indexOf(cell)), pic: picOf(cell) } : null;
     },
-    async last(t) { const f = notebookOf(cell); return f && (await keepsIds(f.place, f.path)) ? { ...t, nth: undefined } : t; },
+    async last(t) { const f = notebookOf(cell), ids = f && (await keepsIds(f.place, f.path)); learned.delete(t.to); return ids === null ? { ...t, unsure: true } : ids ? { ...t, nth: undefined } : t; },
   }, "mark-cell");
   // (made before the notebook is in the page: which file it's of is known then)
   if (!soon) soon = window.setTimeout(() => { soon = 0; marksChanged(); }, 50);
@@ -159,6 +184,8 @@ async function toCell(m: Mark) {
   const stop = () => { done = true; }, TYPES = ["pointerdown", "wheel", "keydown"];
   for (const t of TYPES) addEventListener(t, stop, { capture: true, passive: true, once: true });
   let marked: HTMLElement | null = null, since = 0, none = 0;
+  let says: boolean | null | undefined = m.unsure ? undefined : true;
+  if (m.unsure) void learn(m).then((ids) => { says = ids; });
   for (const t0 = Date.now(); !done && Date.now() - t0 < 20_000 && !(since && Date.now() - since > 2200); await new Promise((r) => setTimeout(r, 60))) {
     const l = cells(), its = cellOf(m, l.flatMap((e) => e.cell ?? [])), at = its && l.find((e) => e.cell === its);
     if (at) {
@@ -172,7 +199,8 @@ async function toCell(m: Mark) {
     // (all its cells are drawn at once: none that fits a while after is none; nor one that goes as the notebook, shown
     //  as it was last seen here, is read again)
     if (l.length > 1 || l[0]?.cell?.ta.value) none ||= Date.now();
-    if (none && Date.now() - none > (since ? 600 : 2000)) { toast("That cell isn't in the notebook any more.", 5000); break; }
+    if (says === undefined && !since) continue;
+    if (none && Date.now() - none > (since ? 600 : 2000)) { toast(says === null && !since ? "That cell can't be found until its notebook can be read again." : "That cell isn't in the notebook any more.", 5000); break; }
   }
   marked?.classList.remove("msg-here");
   for (const t of TYPES) removeEventListener(t, stop, true);

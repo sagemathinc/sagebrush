@@ -89,6 +89,36 @@ await rig("agents-bookmarks-files", async (K) => {
   ok(gone && was === "false" && both, "deleted, and another cell begins with the same line: said too, and that cell's icon is its own", { gone, was, marks: marks().filter((m) => /twin/.test(m.to)) });
   await P.ev(`(${cell("two")}.querySelector(".mark-cell").click(), true)`); await until(() => marks().filter((m) => /twin/.test(m.to)).length === 1, 10_000); await K.press("#close"); await seen(`!document.querySelector("#artifacts .tab.on")`);
 
+  // ---- bookmarked while its computer is away: once the file can be read, by the id alone where it keeps ids
+  const away = [["mine", "value = 25\nplot(value)"], ["other", "value = 25\nprint(value)"], ["last", "last = 1"]], H2 = `machine:${K.idOf(K.H2)}`;
+  const theirs = (path) => `[...document.querySelectorAll("#side-files-body .ft-row")].find((r) => r.dataset.place === ${js(H2)} && (${js(path)} ? r.dataset.path === ${js(path)} : r.classList.contains("ft-place")))`;
+  const marked = (id) => P.ev(`${cell(id)}?.querySelector(".mark-cell")?.getAttribute("aria-pressed")`), online = (is) => P.until(`document.querySelector('#threads .thost[data-key="host:${K.idOf(K.H2)}"] .conn')?.classList.contains("on") === ${is}`, 60_000);
+  // (and one whose file keeps none)
+  const plain = (l) => JSON.stringify({ cells: l.map((source) => ({ cell_type: "code", metadata: {}, source, outputs: [], execution_count: null })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 4 }), first = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .cell")].find((e) => /shown_here/.test(e.cell?.ta.value))`;
+  writeFileSync(join(home, "away.ipynb"), nb(away)); writeFileSync(join(home, "none.ipynb"), plain(["a = 1", "b = 2", "shown_here = 3", "c = 4"]));
+  await K.press("#threads .thread.on"); await P.until(`!!${theirs("")}`, 15_000);
+  if (!(await seen(`!!${theirs("/away.ipynb")}`, 4000))) await P.ev(`(${theirs("")}.click(), true)`);
+  await P.until(`!!${theirs("/away.ipynb")}`, 15_000); await P.ev(`(${theirs("/away.ipynb")}.click(), true)`); await P.ev(`(${theirs("/away.ipynb")}.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })), true)`); await P.until(`!!${cell("other")}?.querySelector(".mark-cell")`, 20_000);
+  await P.until(`!!${theirs("/none.ipynb")}`, 15_000); await P.ev(`(${theirs("/none.ipynb")}.click(), true)`); await P.until(`!!${first}?.querySelector(".mark-cell")`, 20_000);
+  const port = K.H2.transport.loopbackPort; await K.stop(K.H2); await online(false);
+  await P.ev(`(${first}.querySelector(".mark-cell").click(), true)`); await until(() => marks().some((m) => /none/.test(m.to)), 20_000);
+  await P.ev(`([...document.querySelectorAll("#artifacts .tab")].find((t) => t.innerText.includes("away")).click(), true)`); await P.until(`!!${cell("mine")}?.checkVisibility()`, 10_000);
+  await P.ev(`(${cell("mine")}.querySelector(".mark-cell").click(), true)`);
+  ok(await until(() => marks().some((m) => /away/.test(m.to)), 20_000) && marks().find((m) => /away/.test(m.to)).unsure === true && (await marked("mine")) === "true", "its computer away, a cell can be bookmarked", marks().filter((m) => /away/.test(m.to)));
+  for (let i = 0; i < 2; i++) { await K.press("#close"); await sleep(400); } await seen(`!document.querySelector("#artifacts .tab.on")`);
+  writeFileSync(join(home, "away.ipynb"), nb(away.slice(1))); writeFileSync(join(home, "none.ipynb"), plain(["b = 2", "shown_here = 3", "c = 4"]));
+  const again = K.start("big-server", port);
+  try {
+    await online(true); await P.ev(`(document.querySelector("#toast").textContent = "", true)`); await K.press(ROW);
+    const one = `[...document.querySelectorAll("#marks-page .k-e")].find((e) => /away/.test(e.innerText))`; await P.until(`!!${one}`, 15_000); await P.ev(`(${one}.querySelector(".k-go").click(), true)`);
+    const lost = await seen(`/That cell isn't in the notebook any more/.test(document.querySelector("#toast").innerText)`, 25_000);
+    ok(lost && (await marked("other")) === "false" && !(await P.ev(`${cell("other")}.classList.contains("msg-here")`)), "…deleted there meanwhile: said, and the cell that begins as it did isn't taken for it", [lost, await marked("other"), await P.ev(`document.querySelector("#toast").innerText`)]);
+    ok(await until(() => { const m = marks().find((m) => /away/.test(m.to)); return m && m.unsure === undefined && m.nth === undefined; }, 10_000), "…and from then on it's known that its notebook keeps ids", marks().filter((m) => /away/.test(m.to)));
+    const it = `[...document.querySelectorAll("#marks-page .k-e")].find((e) => /none/.test(e.innerText))`; await K.press(ROW); await P.until(`!!${it}`, 15_000); await P.ev(`(${it}.querySelector(".k-go").click(), true)`);
+    ok(await seen(`${first}?.classList.contains("msg-here")`, 25_000) && await until(() => { const m = marks().find((m) => /none/.test(m.to)); return m && m.unsure === undefined && m.nth === 2; }, 10_000), "…where it keeps none: by its words, as ever", [marks().filter((m) => /none/.test(m.to)), await P.ev(`document.querySelector("#toast").innerText`)]);
+    for (let i = 0; i < 2; i++) { await K.press("#close"); await sleep(400); } await seen(`!document.querySelector("#artifacts .tab.on")`);
+  } finally { await again.stop(); }
+
   // ---- a notebook whose cells have no ids (nbformat 4.4): found by its first words and its place, after a reload too
   const old = (l) => JSON.stringify({ cells: l.map((source) => ({ cell_type: "code", metadata: {}, source, outputs: [], execution_count: null })), metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 4 });
   const src = [...Array.from({ length: 12 }, (_, i) => `x${i} = ${i}`), "same = 1\nshow(same)", ...Array.from({ length: 12 }, (_, i) => `y${i} = ${i}`), "same = 1\nshow(same)", "last = 1"], CELLS = `[...document.querySelectorAll("#artifacts .pane-host:not([hidden]) .cell")]`;
