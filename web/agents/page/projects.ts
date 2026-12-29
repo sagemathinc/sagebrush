@@ -123,6 +123,16 @@ export function projectWindow(chat: string, to?: string, why?: string) {
   }
   fresh.value = kept?.fresh ?? "";
   options(to ?? kept?.pick ?? was ?? "");
+  /** Moved elsewhere meanwhile, and the person chose no other project here: the window shows the one it's in, and what else
+   *  was typed stays. */
+  const follow = (now: readonly string[]) => {
+    const is = first(now);
+    if (pick.value !== (was ?? "") || is === was) return;
+    its = [...(is ? [is] : []), ...its.filter((t) => t !== was && t !== is)]; was = is;
+    if (is) also.delete(is);
+    options(is ?? ""); draw();
+  };
+  if (kept && on) follow(on.tags);
   more.open = also.size + tags.value.length > 0;
   pick.onchange = () => { draw(); if (pick.value === "new") fresh.focus(); };
   fresh.oninput = tags.oninput = say;
@@ -151,7 +161,9 @@ export function projectWindow(chat: string, to?: string, why?: string) {
   // (what another browser put there meanwhile, which not every host tells of by itself: shown, unless the person was quicker)
   void hostAgents!.fresh(chat).then(() => {
     const now = hostAgents!.agentIn(chat);
-    if (!d.isConnected || !now || changed() || (now.tags.join() === its.join() && (now.handle ?? "") === called)) return;
+    if (!d.isConnected || !now) return;
+    if (changed()) return follow(now.tags);
+    if (now.tags.join() === its.join() && (now.handle ?? "") === called) return;
     its = now.tags; was = first(its); name.value = called = now.handle ?? ""; tags.value = plain();
     forGood(now.handle);
     also.clear(); for (const t of besides()) also.add(t);

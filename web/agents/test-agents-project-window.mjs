@@ -236,5 +236,13 @@ await rig("agents-project-window", async (K) => {
     H1.messages.setAgent(one, { tags: [C, "night"] }); await sleep(600);
     await put("Tags", "day", "input");
     ok(await save() && of().handle === "agent-one" && [...of().tags].sort().join() === [C, "day", "night"].sort().join(), "PW-save-project: moved while its window was open: a Save of another tag leaves it where it is", of());
+    // (typed, then its link to the host's own window; moved elsewhere before it's opened again)
+    await open(); await put("Tags", "day, night, late", "input");
+    await P.ev(`(${W}.querySelector(".pj-all button").click(), true)`); await P.until(`!!document.querySelector("dialog.host-page-dlg[open]")`); await P.ev(`(document.querySelector("dialog.host-page-dlg[open]").close(), true)`);
+    H1.messages.setAgent(one, { tags: [S, "day", "night"] }); await seen(`${K.LIST}.some((l) => l[0] === "Sagebrush" && l.includes("Lemma three"))`);
+    await open();
+    const shows = `[${field("Project")}.selectedOptions[0].textContent, ${field("Tags")}.value, ${W}.querySelector(".pj-says").textContent.split(":")[0]]`, want = JSON.stringify(["Sagebrush", "day, night, late", "In project Sagebrush"]);
+    ok(await seen(`JSON.stringify(${shows}) === ${JSON.stringify(want)}`, 4000), "PW-moved-typed: moved while what was typed in its window waited: opened again, it shows the project it's in now, and what was typed", await P.ev(shows));
+    ok(await save() && [...of().tags].sort().join() === [S, "day", "late", "night"].sort().join(), "PW-moved-typed-save: …and a Save adds the tag and leaves it there", of());
   }
 });
