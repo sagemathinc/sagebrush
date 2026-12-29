@@ -294,6 +294,18 @@ order of the elements, `_axes`, from `npyiter_find_best_axis_ordering` in `numpy
 `lib/numpy/_creation.py` (`linspace` of objects, from `numpy/_core/function_base.py`; `eye`, from
 `numpy/lib/_twodim_base_impl.py`; `arange` of NumPy scalars and objects, from `_calc_length` and `PyArray_ArangeObj` in
 `numpy/_core/src/multiarray/ctors.c`),
+`lib/numpy/_nanfunctions.py` (the functions that skip NaNs, from `numpy/lib/_nanfunctions_impl.py`, and `nan_to_num`, from
+`numpy/lib/_type_check_impl.py`), `lib/numpy/_manip.py` (the splits and `put_along_axis`, from
+`numpy/lib/_shape_base_impl.py`), `lib/numpy/_more.py` (the windows, `i0`, `unwrap`, `trim_zeros`, `histogramdd` and other
+functions NumPy writes in Python, from `numpy/lib` and `numpy/_core/numeric.py`), `lib/numpy/_npyio.py` (`savetxt`, `loadtxt`'s arguments, `NpzFile` and
+the .npy files, from `numpy/lib/_npyio_impl.py` and `numpy/lib/_format_impl.py`), `lib/numpy/_on_demand.py` (`histogram`'s named rules, from
+`numpy/lib/_histograms_impl.py`),
+`lib/numpy/lib/` (`stride_tricks`, `scimath`, `mixins`, `NumpyVersion` and `Arrayterator`, from `_stride_tricks_impl.py`,
+`_scimath_impl.py`, `mixins.py`, `_version.py` and `_arrayterator_impl.py` in `numpy/lib/`), `lib/numpy/_pyfunc.py`
+(`frompyfunc` and `broadcast`, from `numpy/_core/src/umath/umathmodule.c` and `numpy/_core/src/multiarray/iterators.c`),
+`lib/numpy/_einsum.py` (`einsum`'s and `einsum_path`'s parsers, the search for a path and the contraction of two operands by
+matrix products, from `numpy/_core/einsumfunc.py`; that contraction came to NumPy from jcmgray/einsum_bmm, as its comment says,
+and is taken here from NumPy's file only, not from that project; the words of the errors from `numpy/_core/src/multiarray/einsum.cpp`),
 `lib/numpy/random.py` and `lib/numpy/_random_more.py` (the conversions, checks and their order, `choice` and the seeding), `src/runtime/numpy_random.ts`,
 `src/runtime/ziggurat_data.ts` and `kernels/src/random.rs` (MT19937 with
 NumPy's seeding, PCG64 with SeedSequence, and the distributions) follow
@@ -2073,13 +2085,16 @@ x86-64 `dnrm2` (`kernel/x86_64/nrm2.S`, github.com/OpenMathLib/OpenBLAS): its or
     interpreted as representing official policies, either expressed
     or implied, of The University of Texas at Austin.
 
-### OpenBLAS: dsymv (BSD, The OpenBLAS Project)
+### OpenBLAS: dsymv, dot, axpy and gemv (BSD, The OpenBLAS Project)
 
 `symv` in `src/runtime/numpy_linalg.ts` does the operations of OpenBLAS's x86-64 `dsymv`
 (`kernel/x86_64/dsymv_L.c` and `dsymv_U.c`, github.com/OpenMathLib/OpenBLAS) in its order, four columns at a time
-from the lower triangle. Its license:
+from the lower triangle. `dotReal`, `dotComplex`, `gemvTC`, `gemvNC` and `vectorProducts` in `src/runtime/numpy.ts` do
+those of OpenBLAS 0.3.33's x86-64 dot products (`kernel/x86_64/sdot.c`, `ddot.c`, `cdot.c`, `zdot.c`), scaling
+(`caxpy.c`, `zaxpy.c`) and complex matrix times vector (`cgemv_n_4.c`, `cgemv_t_4.c`, `zgemv_n_4.c`, `zgemv_t_4.c`), with
+their Haswell kernels, in their order. The license:
 
-    Copyright (c) 2013, The OpenBLAS Project
+    Copyright (c) 2013, 2014, The OpenBLAS Project
     All rights reserved.
     Redistribution and use in source and binary forms, with or without
     modification, are permitted provided that the following conditions are

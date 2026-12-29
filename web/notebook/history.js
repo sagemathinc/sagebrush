@@ -247,13 +247,16 @@ export class NotebookHistory extends PatchHistory {
     }
     super.close();
   }
-  // (the versions other tabs have stored, whether or not they were told here yet)
+  // (the versions other tabs have stored, whether or not they were told here yet. The notebook closed meanwhile, and its
+  //  database with it: nothing is to be taken any more, and that is no error)
   async takeStored() {
     await this.store.appending;
-    const latest = await this.store.latestVersionTime();
-    if (!latest || !this.session || (this.editTimes().includes(latest) && !this.partly())) return;
-    const { patches } = await this.store.loadInitial();
-    this.session?.applyRemoteBatch(patches);
+    try {
+      const latest = await this.store.latestVersionTime();
+      if (!latest || !this.session || (this.editTimes().includes(latest) && !this.partly())) return;
+      const { patches } = await this.store.loadInitial();
+      this.session?.applyRemoteBatch(patches);
+    } catch (e) { if (!this.shut || e?.name !== "InvalidStateError") throw e; }
   }
   // The editor, an opener and a headless agent can all arrive after
   // the same record put. Serialize their reads of the committed head.

@@ -1,0 +1,49 @@
+3 (3, 3, True) (3, 3, True) (3, 3, True) (3, 3, True) (3, 3, True)
+(3, 3, True) (3, 3, True) (3, 3, True) (3, 3, True)
+4 (4, 4, True) (4, 4, True) (4, 4, True) (4, 4, True) (4, 4, True)
+(4, 4, True) (4, 4, True) (4, 4, True) (4, 4, True)
+5 (5, 5, True) (5, 5, True) (5, 5, True) (5, 5, True) (5, 5, True)
+(5, 5, True) (5, 5, True) (5, 5, True) (5, 5, True)
+6 (6, 6, True) (6, 6, True) (6, 6, True) (6, 6, True) (6, 6, True)
+(6, 6, True) (6, 6, True) (6, 6, True) (6, 6, True)
+7 (7, 7, True) (7, 7, True) (7, 7, True) (7, 7, True) (7, 7, True)
+(7, 7, True) (7, 7, True) (7, 7, True) (7, 7, True)
+8 (8, 8, True) (8, 8, True) (8, 8, True) (8, 8, True) (8, 8, True)
+(8, 8, True) (8, 8, True) (8, 8, True) (8, 8, True)
+9 (9, 9, True) (9, 9, True) (9, 9, True) (9, 9, True) (9, 9, True)
+(9, 9, True) (9, 9, True) (9, 9, True) (9, 9, True)
+10 (10, 10, True) (10, 10, True) (10, 10, True) (10, 10, True) (10, 10, True)
+(10, 10, True) (10, 10, True) (10, 10, True) (10, 10, True)
+(25, 10, True) (10, 7, True) (6, 6, True) (7, 10, True)
+[False, False] [True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False] [True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True] [False, False]
+[False, False] [True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False] [True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True] [False, False]
+[False, False] [True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False] [True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True] [False, False]
+[False, False] [True, True, True, True, True, True, True, True, True, True, True, True]
+[False, False] [True, True, True, True, True, True, True, True, True, True, True, True]
+[True, True] [False, False]
+[False, False, False, False, False, True, True, True, True, True] False True
+True False
+True False False
+[False, False, False, False, False, True, True, True, True, True]
+[False, False, False, False, True, True, True]
+False False
+[2, 2, 2, 2, 3, 3, 3]
+((-2, -1), (-2, 0), (-2, 1), (-1, -2), (-1, -1), (-1, 0), (-1, 1), (-1, 2), (0, -2), (0, -1), (0, 0), (0, 1), (0, 2), (0, 3), (1, -2), (1, -1), (1, 0), (1, 1), (1, 2), (2, -1), (2, 0), (2, 1))
+True False False True False
+True False False True False
+[False, False, False, False, False] True
+[False, False, False, False, False] True
+[((0, 0), (0, 1), (1, 0)), ((0, 0), (0, 1), (1, 0)), ((0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (2, 0)), ((0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (2, 0))]
+[False, False, False, False, False]
+False True True True
+False True True False True
+False True False True False False
+[True, True, False]
+2 True
+True False True 3.125

@@ -29,11 +29,12 @@
 //    are fresh names, used nowhere in the cell.  The other magics stay calls
 //    (lib/_pyjs_magic.py).
 import { parse as pyparse } from "../pyparse/src/index";
+import { KEYWORDS } from "../pyparse/src/parser.gen";
 import { TokState } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
 import { Py_None } from "../pyparse/src/helpers";
 import { PyScanner } from "./py-scan";
-import { preparse } from "./sagepre";
+import { rawParse } from "./sage-tree";
 
 const LINE_MAGIC = /^(\s*)%([A-Za-z_][\w.]*)(.*)$/;
 const CELL_MAGIC = /^%%([A-Za-z_][\w.]*)(.*)$/;
@@ -311,7 +312,7 @@ type ParseCode = (code: string) => Node[] | null;
 export function codeParser(sage: boolean): ParseCode {
   return (code) => {
     try {
-      return pyparse(sage ? preparse(code) : code, "exec", { sage }).body;
+      return rawParse(code, "exec", { sage }).body;
     } catch {
       return null;
     }
@@ -422,7 +423,8 @@ function builders(line: number, col: number, fresh: (base: string) => string) {
  *  in a string or a comment is not one). A cell's (src/compile.ts) and
  *  %time's code's. */
 export function endsWithSemicolon(src: string, sage = false): boolean {
-  const tok = new TokState(src.endsWith("\n") ? src : src + "\n", { sage });
+  // (Sage's own tokens: 5r and 042 are numbers, not errors that end the reading)
+  const tok = new TokState(src.endsWith("\n") ? src : src + "\n", sage ? { syntax: { implicit: 0, prompts: false, keywords: KEYWORDS } } : {});
   let semi = false;
   for (let n = 0; n <= src.length + 16; n++) {
     const raw: any = { type: 0, start: -1, end: -1, level: 0, lineno: 0, col_offset: -1, end_lineno: 0, end_col_offset: -1, metadata: null };

@@ -36,6 +36,8 @@ import sys
 import threading
 import time
 
+from sagebrush import _start
+
 DISPLAY_MAX = 768 * 1024  # (one display's JSON: a relay frame is at most 1 MiB, with its envelope)
 FLUSH_S = 0.05            # (printed output goes out at most every 50 ms while code runs)
 EVALUE_MAX = 4096         # (an error's str() as its evalue, clipped: it goes with each chunk of its traceback)
@@ -332,6 +334,7 @@ def main():
     S._send_until_committed(sender, {"ready": True, "python": sys.version.split()[0], "pid": os.getpid()})
     import io
     inp = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8")
+    _start.folder_last()
     while True:
         try:
             line = inp.readline()

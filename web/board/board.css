@@ -361,7 +361,7 @@
 ::highlight(sb-find) { background: #ffe066; color: inherit; }
 @media (max-width: 600px) { [data-sbb=find] { left: 8px; right: 8px; } [data-sbb=findq] { flex: 1; width: auto; min-width: 0; } }
 [data-sbb=ttslider] { flex: 1; min-width: 80px; accent-color: var(--board-accent); }
-[data-sbb=ttwhen] { font-size: 12px; color: var(--board-ink-soft); white-space: nowrap; }
+[data-sbb=ttwhen] { font-size: 12px; color: var(--board-ink-soft); min-width: 0; }
 [data-sbb=ttclose] { border-color: transparent; }
 @media (max-width: 600px) { [data-sbb=tt] { flex-wrap: wrap; } [data-sbb=ttslider] { flex-basis: 100%; } [data-sbb=ttwhen] { flex: 1; } }
 [data-sbb=say] { flex: 1; max-height: 30vh; overflow: auto; }

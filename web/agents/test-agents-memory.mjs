@@ -341,15 +341,15 @@ try {
   const away = await places(); await point("#log .user .bubble"); await sleep(100);
   const beside = await places(); await point("#log .user .remember-msg"); await sleep(100);
   const there = await places();
-  ok("M-place", off > 0 && away.shown.join() === "0,0,0" && beside.shown.join() === "1,1,1" && !beside.over && there.shown.join() === "1,1,1", "the pointer on a short message: Copy link, Remember and Copy show, cover none of its words, and stay as it goes to them", [off, away, beside, there]);
+  ok("M-place", off > 0 && away.shown.join() === "0,0,0,0" && beside.shown.join() === "1,1,1,1" && !beside.over && there.shown.join() === "1,1,1,1", "the pointer on a short message: Copy link, Remember, Copy and the bookmark show, cover none of its words, and stay as it goes to them", [off, away, beside, there]);
   await shot("remember-place");
   await fonts(24); const big = await places(); await fonts(0);
-  ok("M-place-fonts", big.n === 3 && !big.over, "nor with larger letters", big);
+  ok("M-place-fonts", big.n === 4 && !big.over, "nor with larger letters", big);
   await noTouch(false);
   const phone = async (on) => { await send("Emulation.setTouchEmulationEnabled", on ? { enabled: true, maxTouchPoints: 1 } : { enabled: false }); if (on) await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 780, deviceScaleFactor: 2, mobile: true }); else await wide(); await sleep(300); };
   await phone(true);
   const touch = await places(); await fonts(20); const touch20 = await places(); await fonts(24); const touch24 = await places(); await fonts(0);
-  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.n === 3 && x.shown.every((o) => o > 0.7) && !x.over), "on a phone, where they always show, neither, with larger letters too", [touch, touch20, touch24]);
+  ok("M-place-phone", await ev(`matchMedia("(hover: none)").matches`) && [touch, touch20, touch24].every((x) => x.n === 4 && x.shown.every((o) => o > 0.7) && !x.over), "on a phone, where they always show, neither, with larger letters too", [touch, touch20, touch24]);
   await shot("remember-phone", 390, 780, true);
   await phone(false);
   await mouse("#log .user .remember-msg");
@@ -681,7 +681,7 @@ try {
     ok("M-steer", await seen(`!!${mine("never on a Sunday")}?.closest(".inline-steer")`), "one said while a turn runs has Remember too", await text("#log"));
     // (what became of it is said under it, and its buttons are under that)
     await phone(true); const said1 = await places(`${mine("never on a Sunday")}.closest(".user")`); await fonts(24); const said2 = await places(`${mine("never on a Sunday")}.closest(".user")`); await shot("remember-steer", 390, 780, true); await fonts(0); await phone(false);
-    ok("M-place-steer", [said1, said2].every((x) => x.n === 3 && x.rest === 2 && !x.over), "its buttons leave what became of it readable, with larger letters too", [said1, said2]);
+    ok("M-place-steer", [said1, said2].every((x) => x.n === 4 && x.rest === 2 && !x.over), "its buttons leave what became of it readable, with larger letters too", [said1, said2]);
     await ev(`(() => { const t = ${mine("just these")}.closest(".user").querySelector(".bubble"), w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT).nextNode(), r = document.createRange(), i = w.data.indexOf("just"); r.setStart(w, i); r.setEnd(w, i + 4); getSelection().removeAllRanges(); getSelection().addRange(r); ${mine("just these")}.focus(); })()`);
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
     ok("M-key", await seen(`document.querySelector(${JSON.stringify(key("line new"))})?.value === "just"`), "Remember pressed from the keyboard: the part selected", await value("line new"));

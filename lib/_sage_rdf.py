@@ -5,6 +5,7 @@ and numerical linear algebra for matrices over RDF, CDF, RR and CC
 
 import cmath
 import math
+import operator as _operator
 import sys as _sys
 from fractions import Fraction as _Fraction
 
@@ -238,6 +239,10 @@ class RealDoubleElement(float):
 
     __slots__ = ()
 
+    def __round__(self, ndigits=None):
+        # (round(x, 0) is an integer too, as in Sage)
+        return float.__round__(self, ndigits) if ndigits is not None and _operator.index(ndigits) else round(float(self))
+
     def prec(self):
         """Return the precision in bits.
 
@@ -431,8 +436,9 @@ class RealDoubleElement(float):
                 # real power through float(), CORR-726-2)
                 import _sage_real
                 return _sage_real._real_complex_pow(self, 53, e)
-            if type(e).__name__ in ("ComplexDoubleElement", "Expression"):
-                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x)
+            if type(e).__name__ in ("ComplexDoubleElement", "Expression", "AlgebraicNumber", "NumberFieldElement"):
+                # (a symbolic exponent: the symbolic power, as Sage's RDF(1.5)^x is 1.5^x; one in QQbar or a number
+                # field: a power in CDF, or in RDF for a real field, by the exponent's __rpow__)
                 return NotImplemented
             try:
                 y = float(e)

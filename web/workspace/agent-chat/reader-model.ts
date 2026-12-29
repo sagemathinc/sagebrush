@@ -63,7 +63,7 @@ function metaOf(t: Turn): TurnMeta | undefined {
   return out;
 }
 
-export type Origin = "you" | "note" | "agent";
+export type Origin = "you" | "other" | "note" | "agent";
 
 export interface ReaderItem {
   /** its first entry's key ("u:<message id>" or "t:<turn id>"): stable as the item grows */
@@ -176,9 +176,9 @@ export function readerItems(thread: Pick<Thread, "entries">): ReaderItem[] {
 export function origin(it: ReaderItem): Origin {
   const s = it.start;
   if (!s) return "agent";
-  return s.mode === "note" ? "note" : "you";
+  return s.theirs ? "other" : s.mode === "note" ? "note" : "you";
 }
-export const ORIGIN_WORDS: Record<Origin, string> = { you: "You", note: "Note", agent: "The agent" };
+export const ORIGIN_WORDS: Record<Origin, string> = { you: "You", other: "Someone else", note: "Note", agent: "The agent" };
 /** Who started it, in a word or two. */
 export const originLabel = (it: ReaderItem): string => ORIGIN_WORDS[origin(it)];
 

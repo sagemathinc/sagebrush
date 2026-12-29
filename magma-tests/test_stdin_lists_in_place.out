@@ -1,0 +1,110 @@
+[* 1, 2 *]
+[* 3, 1, 2 *]
+[* 1,
+    [ 2 ]
+*]
+[* 1, a *]
+[* 1, a,
+    [ 2 ]
+*]
+
+>> Remove(~L, 4);
+         ^
+Runtime error in 'Remove': Value for index (4) should be in the range [1..3]
+
+
+>> Remove(~L, 0);
+         ^
+Runtime error in 'Remove': Value for index (0) should be in the range [1..3]
+
+
+>> Remove(~L, -1);
+         ^
+Runtime error in 'Remove': Value for index (-1) should be in the range [1..3]
+
+
+>> Remove(~L, "a");
+         ^
+Runtime error in 'Remove': Bad argument types
+Argument types given: List ~, MonStgElt
+
+
+>> Remove(L, 4);
+         ^
+Runtime error in 'Remove': Value for index (4) should be in the range [1..3]
+
+
+>> T := Remove(L, 2^70);
+              ^
+Runtime error in 'Remove': Value for index (1180591620717411303424) should be in
+the range [1..3]
+
+
+>> T := Remove([1, 2], 2^70);
+              ^
+Runtime error in 'Remove': Illegal sequence position
+
+
+>> T := Remove([1, 2], 3);
+              ^
+Runtime error in 'Remove': Illegal sequence position
+
+[* *]
+0
+
+>> Remove(~L, 1);
+         ^
+Runtime error in 'Remove': Value for index (1) should be in the range [1..0]
+
+[* 5, 4 *]
+3 b 2
+3 b
+3
+4
+[* 3, b, 2, 3, b, 2 *]
+
+>> &cat [* L, L *];
+   ^
+Runtime error in '&cat': Bad argument types
+Argument types given: List
+
+
+>> &cat [* [1], [2] *];
+   ^
+Runtime error in '&cat': Bad argument types
+Argument types given: List
+
+[* 3, b, 2 *]
+
+>> &cat [* *];
+   ^
+Runtime error in '&cat': Bad argument types
+Argument types given: List
+
+
+>> &cat <L, L>;
+   ^
+Runtime error in '&cat': Bad argument types
+Argument types given: Tup
+
+
+>> &cat [* L, [1] *];
+   ^
+Runtime error in '&cat': Bad argument types
+Argument types given: List
+
+[* 3, b, 2 *]
+[* 3, b, 2, 3, b, 2, 1 *]
+[* 3, b, 2 *]
+[* 2, b, 3 *]
+[* 3, b *]
+[* 3, b, 2, 7 *]
+[* 3, b, 2 *]
+
+>> K := L cat [* 7 *]; K; L; L cat [1];
+                               ^
+Runtime error in 'cat': Bad argument types
+Argument types given: List, SeqEnum[RngIntElt]
+
+[* 3, b, 2, 7, 3, b, 2 *]
+[* *]

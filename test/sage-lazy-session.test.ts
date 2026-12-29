@@ -329,9 +329,9 @@ test("a global name's miss is part of its line: a NameError's traceback and sys.
   assert.equal(r.stderr, 'Traceback (most recent call last):\n  File "<string>", line 8, in <module>\n  File "<string>", line 7, in f\nNameError: name \'no_such_name\' is not defined\n'.replace('line 8, in <module>\n', 'line 8, in <module>\n    f()\n').replace("line 7, in f\n", "line 7, in f\n    return no_such_name\n"));
 });
 
-test("a user's sagebrush.py beside the program: the first use of every lazily loaded name works, the user's import gets theirs", () => {
+test("a user's sagebrush.py beside the program: the first use of every lazily loaded name works, and import sagebrush gives the library's", () => {
   // (each domain loaded later imports the library's own package by its private name, _sagebrush_lib, whatever the
-  // program's folder holds: src/compile.ts libraryPackage)
+  // program's folder holds: src/compile.ts libraryPackage; outside plain Python the library comes before that folder)
   const d = realpathSync(mkdtempSync(path.join(tmpdir(), "sb-lazy-shadow-")));
   try {
     writeFileSync(path.join(d, "sagebrush.py"), "MINE = 'mine'\n");
@@ -351,7 +351,7 @@ ${out(`{"bad": bad, "mine": getattr(sagebrush, "MINE", None), "loaded": len([m f
     assert.ok(i >= 0, `no result line: ${r.status}\n${r.stdout}\n${r.stderr}`);
     const res = JSON.parse(r.stdout.slice(i + 2));
     assert.deepEqual(res.bad, []);
-    assert.equal(res.mine, "mine");
+    assert.equal(res.mine, null);
     assert.ok(res.loaded > 30, `the domains loaded: ${res.loaded}`);
   } finally {
     rmSync(d, { recursive: true, force: true });

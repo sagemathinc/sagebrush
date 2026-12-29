@@ -12,7 +12,7 @@ import { assetBytes } from "./wasm-asset";
 import * as Obj from "./object";
 import { importModule, memoryGuard, newBuiltinModule } from "./modules";
 import * as O from "./ops";
-import { INTR, INTR_CTRL_C } from "./interrupt";
+import { readIntr, INTR_CTRL_C } from "./interrupt";
 import { admitHeap } from "./heap";
 
 interface Core {
@@ -67,7 +67,7 @@ function core(): Core {
     // ArrayBuffer of the environment's, replaced (the old one detached) when it grows; else the WebAssembly module)
     const N = (globalThis as any).__SAGEBRUSH_MP_NATIVE__;
     // (sagebrush.interrupted: Stop, polled by the core's long loops through engine/interrupt, as the engine's)
-    const imports = { sagebrush: { interrupted: () => INTR[0] & INTR_CTRL_C } };
+    const imports = { sagebrush: { interrupted: () => readIntr() & INTR_CTRL_C } };
     const c = N ? ({ ...N, memory: { get buffer() { return N.mp_buffer(); } } } as Core) : (new WebAssembly.Instance(new WebAssembly.Module(mpBytes() as any), imports).exports as unknown as Core);
     c.mp_begin(MAX_PAGES);
     c.mp_set_max_limbs(MAX_LIMBS);

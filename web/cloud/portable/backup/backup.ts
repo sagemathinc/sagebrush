@@ -7,13 +7,12 @@
 //      a -journal.
 //   3. Pass 1: every file's length and sha256, into MANIFEST.json (the tar's first entry).  Pass 2: stream each file
 //      into the tar, hashing again; any change since pass 1 aborts the backup (and the upload).
-import { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, lstatSync, openSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { BackupError, encrypt, newId, sealRecord, type BackupRecord, type BackupSource } from "./archive.ts";
 import { restoreMarkers } from "./markers.ts";
-import { onlyItsLog, openDatabase, readRecord } from "../disk-gate.ts";
+import { onlyItsLog, openDatabase, openToRead, readRecord } from "../disk-gate.ts";
 import { ONLY_ITS_LOG, storeCounts, storeLost, syncedCounts } from "../store-check.ts";
 import type { Store } from "./store.ts";
 import { END, header, padding, tarSize, type TarEntry } from "./tar.ts";
@@ -198,7 +197,7 @@ export async function runBackup(dir: string, opts: { recipient: string; macKey: 
   }
   const databases = checkpointAll(dir);
   {
-    const db = new Database(share, { readonly: true });
+    const db = openToRead(share);
     migrations = (db.query("SELECT name FROM portable_migrations ORDER BY name").all() as { name: string }[]).map((r) => r.name);
     db.close();
   }

@@ -4,6 +4,7 @@
 // (location-browser.ts); Cloud registers itself from web/cloud-volume/ behind CLOUD_VOLUMES; machines follow.
 // Their folders open in place in the panel; a file opens where the page says (BrowserHost.openLocation: the Agents page
 // shows it beside the chat); a page that doesn't say draws them without an open action.
+import type { FolderExpect } from "./folder-expect";
 import type { Author } from "./author";
 
 /** One entry of a location's folder. size and mtime are required: the size step, Keep on this device and the rows'
@@ -52,7 +53,7 @@ export type LocationCaps = { range?: boolean; pin?: boolean; restore?: boolean; 
 /** What a change is meant for, when the caller saw it before: the entry of this `id`, holding these bytes (`sha256`,
  *  a file's, as `read` gives it). A location that keeps ids refuses (throws, nothing changed) when another file is at
  *  the path now, or its bytes are others. */
-export type Expect = { id?: string; sha256?: string };
+export type Expect = { id?: string; sha256?: string; folder?: FolderExpect };
 
 export interface FileLocation {
   /** unique among the registered: "browser", "cloud:<vid>", "machine:<id>" */
@@ -94,9 +95,14 @@ export interface FileLocation {
 
   /** Include the entry at `wanted` (a full location path) even when the folder listing is cut short. */
   list(dir: string, wanted?: string): Promise<LocationEntry[]>;
+  /** `list`, with whether it was cut short: more is in the folder than `entries` (absent: `list` is always whole). */
+  listing?(dir: string, wanted?: string): Promise<{ entries: LocationEntry[]; truncated?: boolean }>;
+  /** Every entry of the folder, or refused in words: never a part of it (absent: `list` is always whole). `live`: as the
+   *  place has it now, never its saved copy's. `left`: how many links aren't among them, as they can't be followed. */
+  listWhole?(dir: string, o?: { live?: boolean }): Promise<{ entries: LocationEntry[]; left: number; links?: Map<string, string> }>;
   /** `max`: a larger file is refused by its size ("too_large"), the rest of it not read; `signal`: nothing more is read.
-   *  `copied`: the bytes are its saved copy's, not the place's own. */
-  read(path: string, o?: { max?: number; signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;
+   *  `live`: never fall back to a saved copy. `copied`: the bytes are its saved copy's, not the place's own. */
+  read(path: string, o?: { max?: number; signal?: AbortSignal; live?: boolean }): Promise<{ bytes: Uint8Array; version: string; sha256: string; copied?: true }>;
   /** the file as this browser last read or wrote it there, kept here (file-cache.ts): shown at once, then compared with
    *  versions(); null: not kept. Never what the place has now. */
   recent?(path: string): Promise<{ bytes: Uint8Array; version: string; sha256: string } | null>;
@@ -110,7 +116,12 @@ export interface FileLocation {
   walk?(dir: string, max: { files: number; folders: number; bytes: number }, o?: { signal?: AbortSignal; found?: (files: number) => void }): Promise<FolderWalk>;
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
-  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;
+  /** `file` (where `fileOf` is): only that file, never another at its path now, with the same bytes even: `conflict` */
+  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy, file?: string): Promise<WriteResult>;
+  /** Which file a version is of, whatever its path, where the place knows its files by that (undefined: not of this one)… */
+  fileOf?(version: string): string | undefined;
+  /** …and the path that file has now; null: it's gone, or in the Trash. */
+  where?(file: string): Promise<string | null>;
   /** The file as another place keeps it, where that isn't what `read` gives (this browser's notebooks and boards: their
    *  .ipynb and .board.json, pictures in them; `missing`: how many couldn't be); absent, `read`'s bytes are the file's. */
   readOut?(path: string): Promise<{ bytes: Uint8Array; missing: number }>;
@@ -129,7 +140,8 @@ export interface FileLocation {
   trash(path: string, expect?: Expect): Promise<LocationEntry>;
   /** caps.restore: back from Trash */
   restore?(path: string, expect?: Expect): Promise<LocationEntry>;
-  mkdir(path: string): Promise<LocationEntry>;
+  /** `existed`: it was there already, where the place says so */
+  mkdir(path: string): Promise<LocationEntry & { existed?: boolean }>;
   /** gone for good (only what's in Trash) */
   unlink(path: string): Promise<void>;
   /** caps.pin: keep on this device, or stop */

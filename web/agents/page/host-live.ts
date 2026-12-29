@@ -120,10 +120,12 @@ async function askOurs() {
 // (what the page has of the hosts' files meanwhile, their tabs, isn't shown either: index.html)
 const waiting = (on: boolean) => document.body.classList.toggle("hosts-ask", on);
 
+export const hasHostLinks = () => links.size > 0;
+
 /** Signed out here: every host's connection is closed, and none is opened, nor anything of the hosts shown, till somebody is
  *  signed in again. Whether this page had any of theirs. */
 export function letGoOfHosts(): boolean {
-  const any = links.size > 0;
+  const any = hasHostLinks();
   ourHosts();
   each(onOurs);
   for (const id of [...links.keys()]) dropLink(id);
@@ -301,8 +303,8 @@ async function open(L: HostLink, quiet: boolean, both = false): Promise<void> {
     if ("failed" in h) { L.down = L.away ?? (h.blocked ? "your browser doesn't let this site reach apps on this device" : h.failed); L.refused = !!h.refused; if (h.removed) letGo(L); admitted(h.failed); again(L); return; }
     // (closed as it was opened)
     if (!take(h.client, "port" in h.way ? "near" : "relay", h.hello)) over(L, h.client.ended!);
-  })().finally(() => { L.opening = null; each(L.tried); });
-  if (begins) each(L.tried);
+  })().finally(() => { L.opening = null; tellTried(L); });
+  if (begins) tellTried(L);
   await L.opening;
 }
 /** The first of them that will do, or the first of all when none does; the others are let go as they come. */
@@ -312,6 +314,8 @@ async function first<T>(all: Promise<T>[], will: (x: T) => boolean, letGo: (x: T
   return one;
 }
 
+/** What's said of a host that only didn't answer: what may be the cause. */
+export const mayBeOff = (name: string) => `${name} may be off, or its host program not running`;
 /** Why the host "name" isn't connected, in words for the person: `down` is what the connection ended with, which may be a
  *  code or a relay's own words. What only says that nobody answered is said as what may be the cause. */
 export function whyAway(name: string, down = ""): string {
@@ -319,7 +323,7 @@ export function whyAway(name: string, down = ""): string {
   if (/this device was removed|isn't paired|not paired/i.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
   if (/not admitted: not your host/.test(down)) return `${name} belongs to another account`;
   if (/not admitted|relay's sign-in failed/.test(down)) return `sign in to reach ${name}`;
-  if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return `${name} may be off, or its host program not running`;
+  if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return mayBeOff(name);
   return down;
 }
 
@@ -387,6 +391,9 @@ async function eitherWay(L: HostLink, c: HostClient, soon: number, say: () => vo
 }
 /** Told when a host that's connected stops answering, or answers again; and which are so. */
 export const onQuiet = new Set<() => void>();
+/** Told as any host is tried, and as that ends, for what lists them all. */
+export const onTried = new Set<() => void>();
+const tellTried = (L: HostLink) => { each(L.tried); each(onTried); };
 export const isQuiet = (id: string) => !!links.get(id)?.quiet;
 /** Opened again in a while, each time a longer one, and at a moment of its own: several hosts, or tabs, that lost theirs
  *  together don't come back all at once. */
