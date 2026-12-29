@@ -45,7 +45,7 @@ T.register({ name: "edge", description: "exactly the cap, then one more", inputS
 ok((await T.call("c1", "echo", null)).isError && /must be an object/.test((await T.call("c1", "echo", null)).text), "arguments null: refused, as not an object");
 ok((await T.call("c1", "echo", undefined)).text === "c1:", "no arguments at all: an empty object");
 const st = await T.call("c1", "strict", { question: "continue?", tag: "demo" });
-ok(st.isError && /no argument tag/.test(st.text), "an argument the schema doesn't list (additionalProperties false): refused", st);
+ok(st.isError && /no argument tag, and nothing was done; it takes [a-z_]+(, [a-z_]+)*\.$/.test(st.text), "an argument the schema doesn't list (additionalProperties false): refused, with those there are", st);
 ok((await T.call("c1", "strict", {})).isError && (await T.call("c1", "strict", { question: 5 })).isError && (await T.call("c1", "strict", { question: "q", n: 1.5 })).isError, "a required argument missing, or one of the wrong type: refused");
 ok((await T.call("c1", "strict", { question: "q", n: 2 })).text === "ok:q", "…and arguments that fit: the handler runs");
 const od = await T.call("c1", "odd", {});

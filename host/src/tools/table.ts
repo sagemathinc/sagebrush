@@ -50,7 +50,7 @@ export function argsProblem(schema: Record<string, any>, a: Record<string, unkno
   for (const r of Array.isArray(schema?.required) ? schema.required : []) if (!(typeof r === "string" && Object.hasOwn(a, r))) return `the argument ${String(r).slice(0, 64)} is required`;
   for (const [k, v] of Object.entries(a)) {
     const p = Object.hasOwn(props, k) ? props[k] : undefined;
-    if (!p) { if (schema?.additionalProperties === false) return `there's no argument ${k.slice(0, 64)}`; continue; }
+    if (!p) { if (schema?.additionalProperties === false) return `there's no argument ${k.slice(0, 64)}, and nothing was done; ${Object.keys(props).length ? `it takes ${Object.keys(props).join(", ")}` : "it takes none"}`; continue; }
     const types = typeof p.type === "string" ? [p.type] : Array.isArray(p.type) ? p.type : [];
     if (types.length && !types.some((t: string) => TYPES[t]?.(v))) return `the argument ${k.slice(0, 64)} must be ${types.join(" or ")}`;
   }
