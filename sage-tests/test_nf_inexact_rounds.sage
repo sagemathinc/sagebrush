@@ -36,7 +36,6 @@ for a, b, c, s in D:
         e = K(p + q*b/(2*a)) + q*w; z = H(q)*r*s/(2*abs(a)) if parent(r) is H else q*r*s/(2*abs(a))
         for F in (reals if disc > 0 else []) + cplx:
             re, im = (H(p) + z, 0) if disc > 0 else (p, z)
-            if F is CC and any(h and not 2^-1000 < abs(h) < 2^1000 for h in (re, im)): continue    # (CC(e) goes through doubles)
             n += 1
             if not same(F(e), expected(F, re, im)):
                 bad += 1
@@ -73,3 +72,27 @@ B = NumberField(x^3 - 2, 'b', embedding=CC(-0.6, 1)); O = NumberField(x^8 + 3, '
 o4 = O.gen()^4; o4 = o4 if CC(o4).imag() > 0 else -o4
 for m in ta:
     row('sqrt(-2), sqrt(-3)', Q, s3 + m + s2*s3*s, (0, 1), m, r3 - H(6).sqrt(), CC); row('cubic', B, B.gen()*(y^2 + 1) + m + y, (0, 1), m, 1, CC); row('octic', O, o4 + m + 7*v, (0, 1), m, r3 + 7, CC)
+
+# numbers of CC past the range of the doubles: each part to 53 bits, whatever its size; RDF and CDF keep their range
+E = ComplexField(3000); roots = _sage_qqbar._roots; digits = []
+def count_roots(f, d, *a): digits.append(int(d)); return roots(f, d, *a)
+def big(name, e, v, a):
+    c = CC(RealField(53)(q_(v.real())), RealField(53)(q_(v.imag()))); P = e.parent()['s'].gen()
+    got = {'CC(e)': CC(e), 'n': e.n(), 'n(53)': e.n(53), 'e*CC(1)': e*CC(1), 'CC(1)*e': CC(1)*e, 'CC(1)*QQbar': CC(1)*a, 'CC(QQbar)': CC(a), 'QQbar n': a.n(), 'value': (e*P^3)(CC(1)), 'value at RR': (e*P^3)(RR(1)),
+           'coefficient': (CC['s'].gen()*e)[1], 'vector': vector(CC, [e])[0], 'matrix': matrix(CC, [[e]])[0, 0], 'CC(0, e)': CC(0, e)/CC(0, 1)}
+    print(name, c, 'wrong:', [k for k, x in got.items() if not same(x, c)], 'zero:', CC(e) == 0, 'CC(e) == e:', CC(e) == CC(e.n(100)), '1/', 1/CC(e), CDF(e), flush=True)
+r4 = E(0.7, 0.9)
+for k in range(14): r4 -= (r4^4 + r4 + 1)/(4*r4^3 + 1)
+r5 = E((2*H.pi()/5).cos(), (2*H.pi()/5).sin()); r20 = E((H.pi()/10).cos(), (H.pi()/10).sin()); rj = E(0, 1)*E(H(3).sqrt())
+fields = [('i', QuadraticField(-1, 'i'), E(0, 1), (1, 2)), ('sqrt(-3)', QuadraticField(-3, 'w'), rj, (2, 1)), ('zeta5', CyclotomicField(5), r5, (2, 1)), ('zeta20', CyclotomicField(20), r20, (3, 1)), ('x^4+x+1', NumberField(x^4 + x + 1, 'q', embedding=CC(0.7, 0.9)), r4, (1, 1))]
+for name, K, root, (a, b) in fields:
+    g = K.gen(); e = a + b*g; v = E(a) + E(b)*root; z = QQbar(g)
+    for k in (1000, 1500): big('(%s + %s*%s)^%s' % (a, b, name, k), e^k, v^k, (a + b*z)^k); big('(%s + %s*%s)^-%s' % (a, b, name, k), (1/e)^k, 1/v^k, (1/(a + b*z))^k)
+    for p, q in ((1, QQ(10)^-330), (0, QQ(10)^-315), (QQ(10)^-315, 1/3), (QQ(10)^400, 1), (1/3, QQ(2)^1024), (QQ(2)^-1074, -QQ(10)^-309)): big('%s: p + q*g' % name, p + q*g, E(H(p)) + E(H(q))*root, QQbar(p) + q*z)
+# parts of very different size at more bits: no root to thousands of digits (10 seconds for 10^-400)
+_sage_qqbar._roots = count_roots
+for F in (QuadraticField(-3, 'w'), QuadraticField(-1, 'w'), NumberField(x^2 - x + 5, 'w', embedding=CC(1/2, -2))):
+    w = F.gen(); im = H(3).sqrt() if w^2 == -3 else 1 if w^2 == -1 else -H(19).sqrt()/2; re = 0 if w^2 in QQ else 1/2
+    for m in (400, 500, 5000):
+        digits[:] = []; e = 1 + QQ(10)^-m*w; C = ComplexField(100); v = expected(C, 1 + QQ(10)^-m*re, H(QQ(10)^-m)*im); u = expected(C, 1 - QQ(10)^-m*re, -H(QQ(10)^-m)*im)
+        print('10^-%s' % m, e.n(100), same(e.n(100), v), same(C(e), v), same((2 - e).n(100), u), same((1 + QQ(10)^-m*QQbar(w)).n(100), v), 'digits:', max(digits, default=0) < 100, flush=True)

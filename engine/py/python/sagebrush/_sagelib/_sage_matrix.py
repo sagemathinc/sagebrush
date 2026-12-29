@@ -8369,6 +8369,11 @@ class ComplexField_(_ParentMethods):
                 return re
         one = im is None
         if one:
+            if type(re).__name__ in _ALGEBRAIC_NUMBERS:
+                import _sage_cc
+                z = _sage_cc.algebraic_parts(re)
+                if z is not None:
+                    return _sage_cc.element(z)
             im = 0
         for x in (re, im):
             if isinstance(x, str) and "_" in x:
@@ -8407,6 +8412,7 @@ CC = ComplexField_()
 
 
 _MIN_NORMAL = 2.2250738585072014e-308
+_ALGEBRAIC_NUMBERS = ("NumberFieldElement", "AlgebraicNumber", "AlgebraicReal")
 
 
 def _beyond_doubles(x):
@@ -8428,6 +8434,11 @@ def _beyond_doubles(x):
         return False
     if type(x).__name__.startswith("Complex") and callable(getattr(x, "real", None)):
         return _beyond_doubles(x.real()) or _beyond_doubles(x.imag())
+    if type(x).__name__ in _ALGEBRAIC_NUMBERS:
+        import _sage_cc
+        z = _sage_cc.algebraic_parts(x)
+        if z is not None:
+            return any(type(t) is not float or t and abs(t) < _MIN_NORMAL for t in z)
     try:
         f = float(x)
     except OverflowError:

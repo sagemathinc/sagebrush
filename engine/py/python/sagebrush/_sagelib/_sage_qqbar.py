@@ -462,14 +462,11 @@ class _Gen:
 
     def _quadratic_place(self):
         """1 or -1: whether this root of the quadratic polynomial g is the larger (the upper) one of the two."""
-        digits = self.digits
-        while not self._place:
-            # (the two roots lie on both sides of -g1/(2 g2))
-            re, im, err = self._disk(digits)
-            t = im or re + _F(self.g[1], 2 * self.g[2])
-            if abs(t) > err:
-                self._place = 1 if t > 0 else -1
-            digits *= 2
+        if not self._place:
+            # (the roots are m - s and m + s for m = -g1/(2 g2), s or s/I positive.  The disk z holds this root and not
+            # the other one: its middle is closer to this one, so it lies on this one's side of m, however small s is)
+            re, im, _ = self.z
+            self._place = 1 if (im or re + _F(self.g[1], 2 * self.g[2])) > 0 else -1
         return self._place
 
     def _display(self):
@@ -940,10 +937,19 @@ class AlgebraicNumber:
         # 0 at a fixed precision (I / 10^100) is not 0
         if self._c == [0, 1] or len(self._gen.g) == 3 and len(self._c) == 2:
             return False  # the generator itself, isolated off the real axis, or a + b times one of degree 2
-        _, im, err = self._ball(20)
-        if abs(im) > err:
-            return False  # (certified: the exact test takes seconds in Q(zeta_101))
-        return self._exact_is_real()
+        d, most = 20, self._cancelling_digits()
+        while True:
+            _, im, err = self._ball(d)
+            if abs(im) > err:
+                return False  # (certified: the exact test takes seconds in Q(zeta_101))
+            if d >= most or self._gen.phase is not None:
+                return self._exact_is_real()
+            d *= 2
+
+    def _cancelling_digits(self):
+        """About twice the digits of the longest coordinate: where the terms of c(z) cancel, so many digits are needed
+        to see the number, and exact tests take longest.  (Less than half of the root engine's most.)"""
+        return min(int(2 * max(q.numerator.bit_length() + q.denominator.bit_length() for q in self._c) * 0.30103), 40000)
 
     def _exact_is_real(self):
         g = self._gen
@@ -1111,8 +1117,8 @@ class AlgebraicNumber:
                 if abs(v) > err and rnd(v - err) == rnd(v + err):
                     continue
                 if not tried[i] and d >= 4 * d0:
-                    tried[i] = True
                     if self._gen.phase is not None and self._gen.g[-1] == 1:
+                        tried[i] = True
                         exact[i] = self._unity_part(i)
                         ok = ok and exact[i] is not None
                         continue
@@ -1122,6 +1128,12 @@ class AlgebraicNumber:
                     if i == 0 and not real and not any(self._c[2::2]) and _is_pure_imaginary(self._gen.g, self._gen):
                         exact[0] = self._c[0]
                         continue
+                    # (long coordinates that cancel need as many digits first, and their minimal polynomial takes
+                    # longest: 10 seconds for 100 digits in degree 4)
+                    if d < d0 + self._cancelling_digits():
+                        ok = False
+                        continue
+                    tried[i] = True
                     w = self.real() if i == 0 else self.imag()
                     m = w._minpoly_coeffs()
                     if len(m) == 2:
