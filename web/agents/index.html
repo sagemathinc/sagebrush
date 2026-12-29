@@ -333,6 +333,7 @@
   /* (a chat nobody answers yet: how to start, in the place of "Ask anything", page/no-agent.ts) */
   #empty-start { display: none; margin: 0; } body.no-agent #empty-start { display: block; } body.no-agent #empty > div { display: none; }
   #empty-start button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; cursor: pointer; }
+  #empty-start .linux-invitation { display: block; margin-top: 14px; font-size: 13.5px; overflow-wrap: anywhere; } #who-info .linux-invitation { margin: 8px 0 0; overflow-wrap: anywhere; }
 
   .user { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 18px; }
   .turn .inline-steer { margin: 12px 0; }
@@ -521,6 +522,7 @@
   .composer .row:has(#stop:not([hidden])) #delegate span { display: none; }
   .composer .row:has(#stop:not([hidden])) #delegate svg { display: block; }
   #send-hint { order: 99; flex-basis: 100%; text-align: right; font-size: 12px; color: var(--muted); }
+  #send-hint.long { text-align: left; overflow-wrap: anywhere; }
   #send-hint button { font-size: 12px; margin-left: 4px; }
   #attach-hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
   /* (the connection's bar, A14: after the composer in tab order; its two live regions are always in the page, empty
@@ -568,6 +570,10 @@
   .pane-bar.refused, .pane-bar.gone { background: #fdecea; }
   .pane-bar > span { flex: 1; min-width: 0; } .pane-bar button { font-size: 12px; align-self: flex-end; } /* (at its end and its foot: they stay as its words change, also to a second line) */
   /* (Open, at the head's right: the artifact's file on its own page, in a new tab, #1614) */
+  .pane-head .open-full { flex: none; margin: 0 4px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; font-size: 13px; color: var(--ink); text-decoration: none; white-space: nowrap; }
+  .pane-head .open-full:hover { background: var(--side); }
+  .pane-head .open-full[hidden] { display: none; }
+  .pane-head .notebook-link[hidden] { display: block; visibility: hidden; }
   /* (a code or text file: View in colour, ✎ Edit with the colours behind the text typed; one font and padding for both
      layers, so they line up, #1618) */
   .file-path .mode-toggle { font: 12px system-ui, sans-serif; border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
@@ -604,6 +610,7 @@
     .nb-artifact .sbnb .cell .adder button { padding: 1px 8px; }
   }
   /* (the label spans the cell's grid, the gutter and the code: in the gutter column alone it squeezed the code, BAC-1) */
+  .nb-written { grid-column: 2; font-size: 13px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
   .nb-agent-mark { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); margin: 0 0 2px var(--gutter, 44px); }
   /* (a dot over the icon's corner: a tab is as wide and as high while its notebook runs as before and after) */
   .tab { position: relative; } .tab-ic { position: relative; display: inline-block; }
@@ -820,6 +827,7 @@
   .sb-relay-row { display: flex; align-items: center; gap: 8px; height: 36px; } .sb-relay-row code { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; user-select: all; }
   .sb-relay-msg { margin: 2px 0 12px; min-height: 1.4em; } .sb-relay-tokens { margin: 10px 0; } .sb-relay-tokens summary { cursor: pointer; color: var(--muted); }
   .sb-hosts-add { position: relative; display: flow-root; } .sb-hosts-room { visibility: hidden; } .sb-hosts-wait { position: absolute; margin: 0; }
+  .sb-hosts-closed, .sb-hosts-msg { overflow-wrap: anywhere; }
   .sb-hosts-signin button { margin-left: 4px; border: 1px solid transparent; border-radius: 7px; font: inherit; font-size: 13px; padding: 4px 11px; cursor: pointer; }
   .sb-relay-list { max-height: 30vh; overflow-y: auto; } .sb-relay-one { display: flex; align-items: center; gap: 8px; min-height: 34px; } .sb-relay-one > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; } .sb-relay-acts { display: flex; gap: 6px; flex: none; }
   /* (a folded section is its heading, never less: without this a long open Files list shrank a folded Agents below its
@@ -889,6 +897,11 @@
   .model-prep.install { max-width: 460px; }
   .model-prep.install .prep-line { justify-content: space-between; }
   .model-prep.install .prep-line b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .model-prep.linux { max-width: 460px; }
+  .model-prep.linux .prep-note { display: block; margin-top: 6px; color: var(--muted); }
+  .model-prep.linux .retry-row { margin-top: 8px; }
+  .model-prep.linux .prep-quiet { margin-top: 8px; }
+  .model-prep.linux .prep-quiet[hidden] { display: none; }
   .model-prep.ready { padding: 0; border: 0; background: none; color: var(--muted); font-size: 13px; }
   .model-prep.stopped { color: var(--muted); }
   .model-prep.failed { color: var(--bad); border-color: var(--bad); }
@@ -1046,6 +1059,7 @@
   .copy-code[hidden] { display: none; }
   .retry-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .retry-row button.retry { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+  .retry-row a.credit-link { font-size: 13px; padding: 4px 6px; align-self: center; color: inherit; } .hcs-key a { color: inherit; }
   .retry-row button.retry:hover { border-color: #b5b0a0; }
   .status.retried { color: var(--muted); }
   .avatar[data-agent="open"] { color: inherit; font-size: 14px; }

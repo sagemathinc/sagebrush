@@ -44,6 +44,8 @@ async function browserOf(id) {
   return {
     o,
     agents: () => tab(`/agents/?chat&speed=20`, `document.readyState === "complete" && !!window.__pageFiles?.w`),
+    /** a page of the site that runs nothing of ours */
+    bare: () => tab("/robots.txt", `document.readyState === "complete"`),
     notebook: async () => {
       const p = await tab("/", `!!window.sagebrush?.workspace && /^Welcome/.test(document.title)`);
       await p.ev(`(localStorage.setItem("sagebrush-files-sidebar", "1"), window.was = true)`);
@@ -77,9 +79,15 @@ try {
   // ---- 2
   {
     const b = await browserOf(B), n = await b.notebook(), first = await turnOn(n, null, null, 30000);
-    await n.ev(`new Promise((r, no) => { const tx = ${NB}.ws.transaction("meta", "readwrite"); tx.objectStore("meta").put(2, "sync:proto"); tx.oncomplete = () => r(true); tx.onerror = () => no(tx.error); })`);
+    // (from a page of no sync's: the notebook page, still open, may give it this build's marker again, as it does for what was
+    //  synced encrypted)
+    const db = await n.ev(`${NB}.ws.name`);
     await n.close();
     await settle(1000);
+    const x = await b.bare();
+    await x.ev(`new Promise((r, no) => { const q = indexedDB.open(${J(db)}); q.onerror = () => no(q.error); q.onsuccess = () => { const tx = q.result.transaction("meta", "readwrite"); tx.objectStore("meta").put(2, "sync:proto"); tx.oncomplete = () => { q.result.close(); r(true); }; tx.onerror = () => no(tx.error); }; })`);
+    await x.close();
+    await settle(500);
     const was = b.o.upgrades(), g = await b.agents(), lease = J(await meta(g, AG, "sync:current"));
     await g.ev(`${AG}.create("/stays.txt", { content: "here" }).then(() => true)`);
     await settle(3000);

@@ -5,8 +5,9 @@
 // error, or the 10 s timeout), nothing. Read once as the page loads: a sign-in or a sign-out reloads the page.
 import { focusBack } from "./focus-back";
 import { signInUrl, type ShareStatus } from "../share-client/upload";
-import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_KEY, linkEpoch, onlyHere, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
-import { accountAsked, doubtHere, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_KEY } from "./signed-in";
+import { accountHash } from "../sync-protocol/protocol";
+import { askOwner, copyOf, deleteDb, forgetHosts, HOSTS_FORGOTTEN, HOSTS_KEY, inDoubt, LEAVING_KEY, linkEpoch, onlyHere, OWNER_KEY, ownerAsked, ownerKnown, ownerNow, signingOut, type Whose } from "./hostlink/sign-out";
+import { accountAsked, doubtHere, DOUBT_EVENT, DOUBT_KEY, filesLocked, noAccounts, olderThanKnown, outdated, setSignedInHere, signedInHere, OTHERS_WHY, SIGNED_IN_EVENT, SIGNED_IN_KEY } from "./signed-in";
 import { showReloadNotice } from "./notice";
 
 /** The account's endpoint: a 2xx with JSON means signed in, 401 signed out; anything else (another status, a parse or
@@ -63,6 +64,21 @@ export const askSite = async (first?: AccountState, begun?: number): Promise<Acc
   if (counts) await setSignedInHere(a.state === "in" ? a.id : null, asked).catch(() => {});
   return a;
 };
+/** Who is signed in here now, to be named on the page (`as`: their email, else their name; "" where the site gives neither):
+ *  as the site last told this page, and as long as this browser hasn't heard otherwise since, in any tab. Null: nobody,
+ *  somebody else, or it isn't certain. */
+export const signedInNow = (): { id: string; as: string } | null =>
+  seen && seen.hash === signedInHere() && seen.id === ownerNow() && !signingOut() && !inDoubt() ? { id: seen.id, as: seen.email || (seen.name === NO_NAME ? "" : seen.name) } : null;
+let seen: { id: string; hash: string; email: string; name: string } | null = null;
+/** `f` is called at whatever may change that, in this tab or another. */
+export function onSignedInNow(f: () => void) {
+  if (typeof window === "undefined") return;
+  for (const e of [ACCOUNT_READ, SIGNED_IN_EVENT, DOUBT_EVENT, HOSTS_FORGOTTEN, "pageshow"]) window.addEventListener(e, f);
+  // (a tab may hear of another's sign-out before its own view of the storage has it: then these come after)
+  window.addEventListener("storage", (e) => { if (e.key === null || [SIGNED_IN_KEY, DOUBT_KEY, OWNER_KEY, LEAVING_KEY].includes(e.key)) f(); });
+  document.addEventListener("visibilitychange", f);
+}
+const NO_NAME = "Your account";
 /** Every question who is signed in goes through here: asked now, or `first`, the answer to what was asked at `asked`. An
  *  answer older than what is known here is asked for again, twice at most. `counts`: it's the newest there is. If none is, `a`
  *  is an older one that names whom this browser knows to be signed in, or none at all: one that says otherwise would delete
@@ -76,11 +92,13 @@ export async function lookUp(first?: AccountState, asked = Date.now()): Promise<
     // (a sign-out under way says itself who is signed in. As a page starts one may have been left unfinished: its first answer
     //  counts)
     if (!given && signingOut()) return { a, asked, epoch, counts: false };
-    const id = a.state === "in" ? a.id : null, counts = a.state !== "none" && !olderThanKnown(asked);
+    const id = a.state === "in" ? a.id : null, hash = id ? await accountHash(id) : "", counts = a.state !== "none" && !olderThanKnown(asked);
     if (a.state !== "none" && !counts) {
       if (i < 2) continue;
       a = (await outdated(id, asked).catch(() => true)) ? { state: "none" } : a.state === "in" ? { ...a, older: true } : a;
     }
+    // (no answer: nobody is named on the page by one from before)
+    if (counts || a.state === "none") seen = a.state === "in" && a.id ? { id: a.id, hash, email: a.email, name: a.name } : null;
     if (typeof dispatchEvent === "function") dispatchEvent(new CustomEvent(ACCOUNT_READ, { detail: counts && id !== "" }));
     return { a, asked, epoch, counts };
   }
@@ -88,7 +106,7 @@ export async function lookUp(first?: AccountState, asked = Date.now()): Promise<
 
 const signedIn = (a: { name?: unknown; email?: unknown; account_id?: unknown; sign_out_everywhere?: unknown; delete_account?: unknown } | null): AccountState => {
   const email = typeof a?.email === "string" ? a.email : "";
-  const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || "Your account";
+  const name = typeof a?.name === "string" && a.name.trim() ? a.name.trim() : email || NO_NAME;
   // (the server's own id for the signed-in account, shown only to that account, in Account…)
   const id = typeof a?.account_id === "string" ? a.account_id : "";
   // (whether this site offers "Sign out everywhere…": only when its server says so)

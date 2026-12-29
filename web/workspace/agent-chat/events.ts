@@ -42,10 +42,13 @@ export type TurnEvent = { seq: number; turn_id: string } & (
   //  (how long it took, and whether it was downloaded or loaded from this browser) or failed (why). One card in the turn,
   //  its line and bar replaced by each event, never appended; nothing of it in Thinking)
   //  (`program`: not a model but the agent's own program, being installed on its host; step: "unpack", once it's downloaded; "back", its message was taken back)
-  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string }
+  | { type: "model_prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; step?: string; first?: boolean; waits?: boolean; slow?: boolean; turns?: boolean }
+  //  (step "linux": Linux and the agent's program getting ready in this tab (page/linux-progress.ts); `first`: only the first
+  //  time is as long; `waits`: for the person, at its terminal; `slow`: a step that says nothing for a while, and is well; `turns`: for another chat's turn to end)
   // (how the turn's model is doing right now, for the Working line: waiting for its first token (or, a model that
-  //  answers all at once, generating), streaming at a speed, or running a tool; ms: since that phase began)
-  | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number }
+  //  answers all at once, generating), streaming at a speed, running a tool, or waiting for the
+  //  credit that other requests hold; ms: since that phase began)
+  | { type: "turn_speed"; phase: "waiting" | "generating" | "streaming" | "tool" | "credit"; ms?: number; tokens?: number; tps?: number }
   // (W3: the model and thinking level the turn runs with, as the agent's backend reported them; either may be absent)
   | { type: "turn_info"; model?: string; effort?: string }
   // (the agent's own words about the turn it is running (its turn_meta tool): a subject line for the Turns view and a
@@ -189,7 +192,9 @@ export type Part =
   //  steer message needs to be shown inline in the right spot in the conversation"); the UserEntry of that id)
   | { kind: "steer"; id: string }
   // (the model getting ready on this browser's GPU: one per turn, updated in place)
-  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true };
+  | { kind: "prep"; state: PrepState; text: string; done?: number; total?: number; frac?: number; ms?: number; program?: string; unpack?: true; back?: true;
+      /** Linux in this tab: when it last said something new, and what the event said of it */
+      linux?: { at: number; first?: true; waits?: true; slow?: true; turns?: true } };
 
 export interface Turn {
   kind: "turn";
@@ -211,7 +216,7 @@ export interface Turn {
   /** the time this turn spent getting its model ready (model_prep's ready events): not counted as the turn's own time */
   prep_ms?: number;
   /** the Working line's live figures (turn_speed), while it runs */
-  live?: { phase: "waiting" | "generating" | "streaming" | "tool"; ms?: number; tokens?: number; tps?: number };
+  live?: { phase: "waiting" | "generating" | "streaming" | "tool" | "credit"; ms?: number; tokens?: number; tps?: number };
   // (W3: the model and thinking level of this turn, from its turn_info events: each field as the last one that carried
   //  it said; absent until one comes, and never carried from another turn)
   info?: { model?: string; effort?: string };
@@ -227,6 +232,8 @@ export interface Turn {
   // set for a turn of the paired agent's that the page ended by itself, its chat being answered by another agent now:
   // the paired one may still run it
   left?: true;
+  // (of one the page ran itself: that page ended without a word, as one the browser ends for want of memory)
+  cutOff?: true;
   /** the person's message it answers (its id): of a turn of the page's own, the one it was started for; of a paired
    *  agent's, the one the agent says (session.ts). "": none said (a turn the agent began on its own). Absent in a chat
    *  kept from before turns said it */
@@ -438,10 +445,10 @@ const SIGN_IN_WORDS: Readonly<Record<string, string>> = Object.freeze({
   claude_login_expired: "Your Claude sign-in expired. On the computer running your agent, run `claude auth login` in a terminal, then send your message again.",
   claude_not_signed_in: "Claude Code isn't signed in on the computer running your agent. There, run `claude auth login` in a terminal, then send your message again.",
 });
-/** A turn's error as the page says it: a sign-in reason in the page's words alone; with `next`, a key's
- *  credit used up or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
+/** A turn's error as the page says it: a sign-in reason in the page's words alone; a key's
+ *  or its account's credit used up, or held by its other requests, or no provider allowed by the account's settings (an open model's: its own plain sentence, which says
  *  what to do), and a reply cut off by its host's stop, as they are; any other as "Error: " and its text. */
-export const errorLine = (code: string, message: string): string => own(SIGN_IN_WORDS, code) ?? (["credit_limit", "no_provider", "host_stopped", "connection"].includes(code) ? message : `Error: ${message}`);
+export const errorLine = (code: string, message: string): string => own(SIGN_IN_WORDS, code) ?? (["credit_limit", "no_credits", "credit", "credit_busy", "no_provider", "host_stopped", "connection"].includes(code) ? message : `Error: ${message}`);
 const put = <T,>(rec: Record<string, T>, k: string, v: T) => { Object.defineProperty(rec, k, { value: v, writable: true, enumerable: true, configurable: true }); };
 /** A web card's own fields, each kept only in a form the view knows and within its bound (a stored thread's too). */
 function webCard(e: any): Partial<Attention> {
@@ -568,7 +575,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       if (!oneOf(e.state, PREP_STATES) || typeof e.text !== "string") break;
       const frac = typeof e.frac === "number" && e.frac >= 0 && e.frac <= 1 ? e.frac : undefined;
       const done = count(e.done), total = count(e.total), ms = count(e.ms);
-      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}) };
+      const value: Extract<Part, { kind: "prep" }> = { kind: "prep", state: e.state, text: e.text.slice(0, 300), ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}), ...(frac !== undefined ? { frac } : {}), ...(ms !== undefined ? { ms } : {}), ...(typeof e.program === "string" && e.program ? { program: e.program.slice(0, 40) } : {}), ...(e.step === "unpack" ? { unpack: true as const } : {}), ...(e.step === "back" ? { back: true as const } : {}), ...(e.step === "linux" ? { linux: { at: Number.isFinite(time) ? time : Date.now(), ...(e.first === true ? { first: true as const } : {}), ...(e.waits === true ? { waits: true as const } : {}), ...(e.slow === true ? { slow: true as const } : {}), ...(e.turns === true ? { turns: true as const } : {}) } } : {}) };
       // (one card per turn, replaced in place; a second preparation (a reload after the GPU dropped the model) too)
       const i = turn.parts.findIndex((p) => p.kind === "prep");
       if (i >= 0) turn.parts[i] = value;
@@ -577,7 +584,7 @@ export function apply(thread: Thread, e: TurnEvent, time = Date.now()): boolean 
       break;
     }
     case "turn_speed": {
-      if (turn.outcome || !oneOf(e.phase, ["waiting", "generating", "streaming", "tool"] as const)) break;
+      if (turn.outcome || !oneOf(e.phase, ["waiting", "generating", "streaming", "tool", "credit"] as const)) break;
       const ms = count(e.ms), tokens = count(e.tokens), tps = count(e.tps);
       turn.live = { phase: e.phase, ...(ms !== undefined ? { ms } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(tps !== undefined && tps < 1e6 ? { tps } : {}) };
       break;

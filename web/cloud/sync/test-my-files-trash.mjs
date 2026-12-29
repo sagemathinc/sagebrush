@@ -45,6 +45,16 @@ try {
     const s = (await b.ev(`gone()`)).find((d) => d.path === "s.txt");
     ok(s?.text === "bbbb" && (await b.ev(`ws.list(m.TRASH).then((l) => l.length)`)) === 1, "its Trash has another file of that name and size: told of the one it doesn't have", s);
 
+    // (a file whose name another one was moved to since: told, with its own bytes. Deleted twice: each. One made again at its name: a
+    //  version of what is there)
+    await step(a, `await put("/n1.txt", "had the name"); await put("/n2.txt", "is moved there"); await put("/n3.txt", "the first"); await put("/n4.txt", "made, and made again")`);
+    await step(a, `await ws.remove("/n1.txt"); await ws.remove("/n3.txt"); await ws.remove("/n4.txt")`);
+    await step(a, `await ws.rename("/n2.txt", "/n1.txt"); await put("/n3.txt", "the second"); await put("/n4.txt", "again")`);
+    await step(a, `await ws.remove("/n3.txt")`);
+    const c0 = await start(2, "dev-c0"), n = (await c0.ev(`gone()`)).filter((d) => /^n\d/.test(d.path)).map((d) => `${d.path}=${d.text}`).sort();
+    ok(J(n) === J(["n1.txt=had the name", "n3.txt=the first", "n3.txt=the second"]), "a file whose name another was moved to since is told; one deleted, made again and deleted: both; one that is there again: not", n);
+    await c0.ev(`(mf.stop(), true)`); await c0.send("Page.navigate", { url: "about:blank" });
+
     // ---- a notebook: known by what is in it
     const nb = J({ cells: [{ cell_type: "code", execution_count: null, metadata: {}, outputs: [], source: ["x = 1"] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3" }, language_info: { name: "python" } }, nbformat: 4, nbformat_minor: 5 }, null, 1) + "\n";
     await step(b, `await mf.sync.files.write("n.ipynb", new TextEncoder().encode(${J(nb)}), null)`);
