@@ -71,7 +71,7 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
     act.onclick = () => does();
     const draw = () => {
       const p = facts.program(agent), n = p?.accounts.length ?? 0, s = n === 1 ? p!.accounts[0] : undefined, out = p?.accounts.filter((x) => !x.signedIn).length ?? 0;
-      const t = !p ? (facts.old ? "shown once this host is updated" : facts.why || !link.client ? "not known" : "…") : p.asking ? "…" : !p.installed ? "not installed: its first chat installs it" : s ? whoIs(s) : `${n} sign-ins${out ? `, ${out === n ? "none" : `${n - out}`} signed in` : ""}`;
+      const t = !p ? (facts.old ? "shown once this host is updated" : facts.why || !link.client ? "not known" : "…") : p.asking ? "…" : !p.installed ? "not installed: a chat with it offers to install it" : s ? whoIs(s) : `${n} sign-ins${out ? `, ${out === n ? "none" : `${n - out}`} signed in` : ""}`;
       if (who.textContent !== t) who.textContent = t;
       who.title = !p && facts.why ? facts.why : t.length > 14 ? t : "";
       who.classList.toggle("muted", !s?.signedIn && n < 2);
@@ -144,7 +144,7 @@ export function signIns(link: HostLink, open: () => void): { rows: HTMLElement[]
     const rows: HTMLElement[] = none ? [el("p", { className: "muted", textContent: facts.old ? `Update the host on ${host} to see and change its sign-ins here.` : !link.client ? `Shown when ${host} is connected.` : !facts.why || facts.trying ? "Asking…" : facts.slow ? `${facts.why}.` : `Couldn't be shown: ${facts.why}.` }), ...(bad ? [again] : [])] : [];
     for (const p of programs) {
       const line = (who: (Node | string)[], first: boolean, ...acts: HTMLElement[]) => rows.push(el("div", { className: "si-row" }, el("span", { className: "si-agent", textContent: first ? p.name : "" }), el("span", { className: "si-who" }, ...who), el("span", { className: "si-acts" }, ...acts)));
-      if (!p.installed) { line([el("span", { className: "muted", textContent: p.asking ? "…" : "not installed: its first chat installs it" })], true); continue; }
+      if (!p.installed) { line([el("span", { className: "muted", textContent: p.asking ? "…" : "not installed: a chat with it offers to install it" })], true); continue; }
       p.accounts.forEach((s, i) => {
         const used = s.inUse ? "In use now: a chat is working on it" : "", key = `${p.agent}/${s.id}`;
         const chats = s.chats?.map((id) => hostAgents?.about(id)).filter((c) => c?.host === record.id).map((c) => c!.title).join(", ");

@@ -98,13 +98,13 @@ const TELL_MS = 500;
 export type AccountView = { id: string; key: string; signedIn: boolean; unknown?: true; who?: string; removable: boolean; inUse: boolean; chats?: string[]; /** how much of it is used (pool.ts); {}: its program has said nothing of that yet */ usage: Used; /** now() only: the program is being asked */ asking?: true };
 /** A program and its sign-ins. `managed`: false for a program given as the host started (SB_CLAUDE, SB_CODEX), whose
  *  sign-in isn't the host's to change. */
-export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; managed: boolean; accounts: AccountView[]; /** now() only: the program is still looked for */ asking?: true };
+export type AgentAccounts = { agent: AgentKind; name: string; installed: boolean; /** not installed: how many bytes installing it downloads */ size?: number; managed: boolean; accounts: AccountView[]; /** now() only: the program is still looked for */ asking?: true };
 /** A refusal in the host's own words: the only errors a client is told as they are. */
 export class AccountError extends Error {}
 
 export type AccountsOptions = {
   /** the programs, for their sign-in status and sign-out; without them nothing can be listed or changed */
-  programs?: Pick<AgentPrograms, "find" | "findAsync" | "statusAsync" | "signOutAsync" | "signInCommand">;
+  programs?: Pick<AgentPrograms, "find" | "findAsync" | "statusAsync" | "signOutAsync" | "signInCommand"> & Partial<Pick<AgentPrograms, "size">>;
   /** the folder turns run in: what a listed folder that isn't a whole path is from, as the programs read it */
   work?: string;
   /** whether a conversation's turn runs now */
@@ -216,8 +216,11 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
 
   // ---- as last heard, for a client that shows them at once (now()): a program takes seconds to say it
   const there = new Map<AgentKind, { installed: boolean; managed: boolean; at: number }>();
+  const installs = new Map<AgentKind, number>();
   async function lookFor(k: AgentKind) {
-    const f = (await o.programs?.findAsync(k)) ?? null;
+    const n = installs.get(k), f = (await o.programs?.findAsync(k)) ?? null;
+    // (installed while it was looked for: what was found may be from before)
+    if (installs.get(k) !== n) return lookFor(k);
     there.set(k, { installed: !!f, managed: f?.how !== "given", at: Date.now() });
     return f;
   }
@@ -249,10 +252,11 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     const chats = runningOn(s);
     return { id: s.id, key: keyOf(s), removable: managed && ["ours", "gone", "replaced"].includes(folderOf(s)), inUse: !!chats.length, ...(chats.length && listed(s.agent).length > 1 ? { chats } : {}), usage: usageOf(s) };
   };
+  const sized = (k: AgentKind, here: boolean) => { const size = here ? undefined : o.programs?.size?.(k); return size ? { size } : {}; };
   const heard = (): AgentAccounts[] => AGENT_KINDS.map((agent) => {
     const t = there.get(agent);
     if (!t) return { agent, name: agentName(agent), installed: false, managed: true, accounts: [], asking: true };
-    return { agent, name: agentName(agent), installed: t.installed, managed: t.managed, accounts: listed(agent).map((s): AccountView => {
+    return { agent, name: agentName(agent), installed: t.installed, ...sized(agent, t.installed), managed: t.managed, accounts: listed(agent).map((s): AccountView => {
       const c = known.get(kid(s)), v = viewOf(s, t.managed);
       return { ...v, signedIn: t.installed && c?.signedIn === true, ...(t.installed && c?.signedIn && c.who ? { who: c.who } : {}), ...(!t.installed || c?.signedIn !== undefined ? {} : c ? { unknown: true } : { asking: true }) };
     }) };
@@ -280,7 +284,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   /** The program, if the host may change its sign-ins. */
   const mayChange = async (k: AgentKind) => {
     const f = (await o.programs?.findAsync(k)) ?? null;
-    if (!f) return refuse(`${agentName(k)} isn't installed on this host yet: the first chat with it installs it`);
+    if (!f) return refuse(`${agentName(k)} isn't installed on this host yet: a chat with it offers to install it`);
     if (f.how === "given") return refuse(`${agentName(k)} here was given to the host when it started: its sign-in isn't the host's to change`);
   };
   /** What's where the host would have made this sign-in's folder (right in <host>/accounts): the folder it made
@@ -441,12 +445,19 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
           const v = viewOf(s, managed);
           return { id: v.id, key: v.key, signedIn: st.signedIn, ...(st.unknown ? { unknown: true as const } : {}), ...(st.signedIn && st.who ? { who: st.who } : {}), removable: v.removable, inUse: v.inUse, ...(v.chats ? { chats: v.chats } : {}), usage: v.usage };
         }));
-        return { agent, name: agentName(agent), installed: !!f, managed, accounts };
+        return { agent, name: agentName(agent), installed: !!f, ...sized(agent, !!f), managed, accounts };
       }));
     },
     /** The same at once, as last heard (`asking`: not heard yet), and asked again behind it: `changed` when that finds
      *  something else. */
     now(): AgentAccounts[] { askBehind(); return heard(); },
+    /** This host has just installed the program: now() says so from here on, and its sign-ins are asked for. */
+    installed(k: AgentKind) {
+      installs.set(k, (installs.get(k) ?? 0) + 1);
+      there.set(k, { installed: true, managed: true, at: Date.now() });
+      // (a round at work may be past this program already: another follows it)
+      if (behind) void behind.then(askBehind); else askBehind();
+    },
     /** A new sign-in, not signed in yet, in a folder of its own. `name`: the person's; its id is made from it. */
     add: (agent: AgentKind, name = ""): Promise<{ id: string }> => inLine(async () => {
       await mayChange(agent);

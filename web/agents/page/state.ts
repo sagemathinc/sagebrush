@@ -111,6 +111,11 @@ export type HostAgents = {
   about(id: string): { host: string; title: string; agent: string } | null;
   /** whether what this browser kept of a host's chat is still being read */
   keptUnread(id: string): boolean;
+  /** a chat the address named that no host has listed yet: shown once one has */
+  awaited(id: string): boolean;
+  /** a chat there with nothing in it here, though it isn't known to be empty: what to say in its place. `soon`: it's being
+   *  read. null: it's empty, or its messages are here */
+  unread(id: string): { words: string; soon?: true } | null;
   /** a chat as this browser has it now (asks nothing of its host) */
   here(id: string): import("../../workspace/agent-chat/events").Thread | null;
   /** every chat on a host, the last changed first */
@@ -173,7 +178,8 @@ export type HostAgents = {
   freshAll(): Promise<string | null>;
   /** its name for messages, or what it's in, said to its host: only what's given here changes. null once it's so, or why not */
   putIn(id: string, a: { handle?: string; tags?: string[] }): Promise<string | null>;
-  create(host: string, project?: string): void;
+  /** a new chat there, shown: its id once it is; null if it stays closed */
+  create(host: string, project?: string): Promise<string | null>;
   /** the hosts a new chat can be made on, by name */
   ours(): { id: string; name: string }[];
   rename(id: string, title: string): void;

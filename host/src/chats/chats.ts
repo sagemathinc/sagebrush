@@ -106,6 +106,8 @@ export type ChatsOptions = {
   open?: Omit<OpenModelOptions, "dir" | "opts">;
   /** what gets an agent's program ready for a turn; null: it is (agents/prepare.ts) */
   prepare?: (agent: ChatAgent) => Prepare | null;
+  /** the person's yes to installing that agent's program on this host */
+  install?: (agent: ChatAgent) => void;
   /** the subscription a turn runs on (the pool's choice); default: the program's own default sign-in */
   account?: (meta: ChatMeta) => Account;
   /** a turn was limited by its subscription (the pool moves the conversation) */
@@ -1150,6 +1152,26 @@ export class Chats {
     this.names.set(l.meta.id, n);
     return n;
   }
+  /** Whether a conversation that was written in has nothing in it now: each message was taken back before an agent had it. */
+  private emptied(l: ConversationLog): boolean {
+    // (such a log is short: one that ran, or has more in it than that, isn't read for this)
+    if (!l.last || l.last > 100 || l.meta.started) return false;
+    const was = this.emptyAt.get(l);
+    if (was?.last === l.last) return was.empty;
+    const stand = new Set<string>();
+    let empty = true;
+    try {
+      for (const { method, params: p } of l.after(0, Number.MAX_SAFE_INTEGER)) {
+        if (method === "chat.message") stand.add(String(p.id));
+        else if (method !== "chat.receipt") { empty = false; break; }
+        else if (p.state === "dropped" && p.reason === "withdrawn") stand.delete(String(p.id));
+      }
+    } catch { empty = false; }
+    empty &&= !stand.size;
+    this.emptyAt.set(l, { last: l.last, empty });
+    return empty;
+  }
+  private emptyAt = new WeakMap<ConversationLog, { last: number; empty: boolean }>();
   private shown(l: ConversationLog): ChatMeta { return { ...shown(l.meta), title: this.titleOf(l.meta.id) }; }
 
   private stopped(chat: string) {
@@ -1162,7 +1184,7 @@ export class Chats {
     return [...this.logs.values()].map((l) => {
       const open = this.questions.get(l.meta.id)!.open(), waits = this.openApprovals(l.meta.id), now = this.running.get(l.meta.id), off = now ? null : this.endings.get(l.meta.id)?.cut();
       return {
-        ...this.shown(l), ...this.o.agentOf?.(l.meta.id), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0,
+        ...this.shown(l), ...this.o.agentOf?.(l.meta.id), last: l.last, running: !!now, ...(now ? { turn: now.id } : {}), queued: this.queued.get(l.meta.id)?.length ?? 0, ...(!now && this.emptied(l) ? { empty: true as const } : {}),
         ...(open.length ? { asking: open.at(-1)!.text, questions: open.map((q) => ({ id: q.id, ...(q.title ? { title: q.title } : {}), text: cut(q.text, LIST_ASK), at: q.at })) } : {}),
         ...(waits.length ? { approvals: waits.map((a) => ({ id: a.id, text: cut(`${a.what}: ${a.text.trim().split("\n")[0]}`, LIST_ASK), at: a.at })) } : {}),
         ...(off ? { cut: off } : {}), ...(now ? {} : this.stopped(l.meta.id)),
@@ -2221,15 +2243,19 @@ export class Chats {
       try { if (!this.ungiven.has(chat) || !this.retry(chat, u.turn)) this.goesFirst(chat); } catch (e) { this.o.log?.(`[chats] ${chat}: a turn that waited for a sign-in didn't start (${(e as Error).message})`); }
     }
   }
+  /** The person chose that agent, its size before them: its program may be installed here. */
+  install(agent: ChatAgent) { this.o.install?.(agent); }
   /** The person tries a turn again whose program couldn't be installed, or wasn't signed in: its messages (an answer too,
    *  if its question is still open), and what waited behind them, as a new turn. false: it isn't the conversation's last,
-   *  or it was tried again already. */
-  retry(chat: string, turn: string): boolean {
+   *  or it was tried again already. `press`: the person asks it, and that's their yes to installing the program that this
+   *  turn waited for, which said its size (one that wasn't signed in said none); `install`: to the present agent's. */
+  retry(chat: string, turn: string, by: { press?: boolean; install?: boolean } = {}): boolean {
     if (this.paused) throw new Error(this.paused);
     this.recheck(chat);
     const l = this.logs.get(chat), u = this.ungiven.get(chat);
     const q = this.queued.get(chat) ?? [], [now, later] = nextTurn([...this.toTry(chat), ...q]);
     if (!l || !u?.failed || u.turn !== turn || this.running.has(chat) || !now.length) return false;
+    if (l.meta.agent !== "open" && (by.install || by.press && !u.out && u.program === agentName(l.meta.agent))) this.o.install?.(l.meta.agent);
     this.queued.set(chat, later);
     try { this.start(l, now); } catch (e) { this.ungiven.set(chat, u); this.queued.set(chat, q); throw e; }
     return true;

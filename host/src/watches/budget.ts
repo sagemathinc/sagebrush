@@ -13,13 +13,24 @@
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import type { Spent } from "./held.ts";
 
-const DAY = 86_400_000;
+const DAY = 86_400_000, QUARTER = 900_000;
+/** WakeBudget.times */
+export type WakeTimes = { from: number; sources: string[]; chats: Record<string, [number, ...number[][]][]> };
 export const BUDGET = { base: 2000, paidDaily: 100, reminderMinutes: 5, raise: 1000, burst: 3, min: 1, max: 100_000 };
 /** n: wakes counted together (one conversation's within a minute of the first, `from`), so a big budget's count is never
  *  cut; `at`: the last of them, so they count until a day after it (never early; the first at most a minute long) */
-type Wake = { at: number; chat: string; n?: number; from?: number; reminder?: number; /** how many of them each watch, sensor or other source had a part in (watches.ts sourceOf) */ by?: Record<string, number> };
+type Wake = { at: number; chat: string; n?: number; from?: number; reminder?: number; /** how many of them each watch, sensor or other source had a part in (watches.ts sourceOf) */ by?: Record<string, number>;
+  /** how many had exactly these causes, in the order they came, a space between (`record`): each wake is in one of them */ sets?: Record<string, number> };
+const sourceIn = (cause: string) => cause.split(":")[1] ?? cause;
 /** last: each conversation's last wake counted, by its message's id: one counted again after a crash counts once */
 type State = { paidDaily?: number; daily: number | null; raises: { at: number; n: number }[]; wakes: Wake[]; last?: Record<string, string>; /** when each conversation was last told of each limit ("conversation/limit"; a paid chat's own with its number: a new one is said again) */ said?: Record<string, number> };
+/** Which causes came together in how many of these wakes. An older host kept only in how many each source had a part: that
+ *  says it where each had one source, or all had the same ones. */
+function setsOf(w: Wake): [string, number][] {
+  if (w.sets) return Object.entries(w.sets);
+  const by = Object.entries(w.by ?? {}), n = w.n ?? 1;
+  return by.every(([, k]) => k === n) && by.length ? [[by.map(([k]) => k).join(" "), n]] : by.reduce((m, [, k]) => m + k, 0) === n ? by : [];
+}
 /** how many conversations' last wakes are kept */
 const MAX_LAST = 2000;
 const validPaid = (n: number) => Number.isSafeInteger(n) && n >= BUDGET.paidDaily && n <= BUDGET.max;
@@ -33,6 +44,7 @@ export const BUDGET_STATE: StateFormat<State> = {
     if (!Array.isArray(d.raises) || !d.raises.every((r: any) => r && isNum(r.at) && isNum(r.n))) throw new Error("raises aren't a list of raises");
     if (!Array.isArray(d.wakes) || !d.wakes.every((w: any) => w && isNum(w.at) && typeof w.chat === "string" && (w.n === undefined || (Number.isSafeInteger(w.n) && w.n > 0)) && (w.from === undefined || isNum(w.from)) && (w.reminder === undefined || isNum(w.reminder)))) throw new Error("wakes aren't a list of wakes");
     if (!d.wakes.every((w: any) => w.by === undefined || (w.by && typeof w.by === "object" && Object.values(w.by).every((n) => Number.isSafeInteger(n))))) throw new Error("what wakes came from isn't counts");
+    if (!d.wakes.every((w: any) => w.sets === undefined || (w.sets && typeof w.sets === "object" && Object.values(w.sets).every((n) => Number.isSafeInteger(n))))) throw new Error("the causes of wakes aren't counts");
     const said = d.said ?? {};
     if (typeof said !== "object" || Array.isArray(said) || !Object.values(said).every(isNum)) throw new Error("said isn't when limits were told of");
     const last = d.last ?? {};
@@ -127,22 +139,27 @@ export class WakeBudget {
   paid(chat: string, id: string) { return this.st.last?.[chat] === id && this.used(chat) > 0; }
   /** A wake was sent at `at` (counted, once for its message's `id`: the conversation's last one said again, after a crash
    *  or because it went again, is counted at the time said now). Its count is best effort: a failed write is logged,
-   *  never a reason to hold the wake. */
-  record(chat: string, id?: string, at = this.now(), reminder = false, sources: readonly string[] = []) {
+   *  never a reason to hold the wake. causes: what came together in it, first the one that set it off, each
+   *  "cause:source" (cause: end, quiet, news, script, time, other), for a sensor's or a schedule's with ":version"; a source
+   *  alone where its cause isn't known. */
+  record(chat: string, id?: string, at = this.now(), reminder = false, causes: readonly string[] = []) {
+    const parts = [...new Set(causes)], set = parts.join(" "), sources = [...new Set(parts.map(sourceIn))];
     const s = this.pruned(this.st), t = this.now(), wakes = [...s.wakes];
     const retry = id !== undefined && s.last?.[chat] === id;
     if (retry) {
       const i = wakes.findLastIndex((w) => w.chat === chat), n = wakes[i]?.n ?? 1;
       const less = Object.fromEntries(Object.entries(wakes[i]?.by ?? {}).map(([k, m]) => [k, m - (sources.includes(k) ? 1 : 0)] as const).filter(([, m]) => m > 0));
-      if (n > 1) wakes[i] = { ...wakes[i], n: n - 1, ...(wakes[i].by ? { by: less } : {}) }; else if (i >= 0) wakes.splice(i, 1);
+      const sets = Object.fromEntries(Object.entries(wakes[i]?.sets ?? {}).map(([k, m]) => [k, m - (k === set ? 1 : 0)] as const).filter(([, m]) => m > 0));
+      if (n > 1) wakes[i] = { ...wakes[i], n: n - 1, ...(wakes[i].by ? { by: less } : {}), ...(wakes[i].sets ? { sets } : {}) }; else if (i >= 0) wakes.splice(i, 1);
     }
-    // (a conversation's wakes within a minute: one entry with a count (the file stays small however big the budget))
+    // (a conversation's wakes within a minute, of one quarter of an hour (`times`): one entry with a count (the file stays
+    //  small however big the budget))
     const last = wakes.at(-1), from = last?.from ?? last?.at ?? 0;
     if (t - at < DAY) {
-      if (last && last.chat === chat && at >= from && at - from < 60_000) wakes[wakes.length - 1] = { ...last, from, at: Math.max(last.at, at), n: (last.n ?? 1) + 1 };
+      if (last && last.chat === chat && at >= from && at - from < 60_000 && Math.floor(at / QUARTER) === Math.floor(from / QUARTER)) wakes[wakes.length - 1] = { ...last, from, at: Math.max(last.at, at), n: (last.n ?? 1) + 1 };
       else wakes.push({ at, chat });
       const counted = wakes.at(-1)!;
-      if (sources.length) counted.by = { ...counted.by, ...Object.fromEntries([...new Set(sources)].map((k) => [k, (counted.by?.[k] ?? 0) + 1])) };
+      if (set) { counted.by = { ...counted.by, ...Object.fromEntries(sources.map((k) => [k, (counted.by?.[k] ?? 0) + 1])) }; counted.sets = { ...counted.sets, [set]: (counted.sets?.[set] ?? 0) + 1 }; }
       if (reminder) counted.reminder = at;
     }
     const { [chat]: _, ...others } = s.last ?? {};
@@ -150,6 +167,24 @@ export class WakeBudget {
     try { this.commit(next); }
     catch (e) { this.st = next; this.o.log?.(`[budget] a wake couldn't be counted on disk: ${(e as Error).message}`); }
     if (this.capped(chat)) this.say(chat);
+  }
+  /** When the last 24 hours' wakes were and what they came from, small, for the person's picture of them (it goes with
+   *  every sensor.list): `chats` has each conversation's rows, one for each quarter of an hour with any, oldest first:
+   *  [which quarter since 1970 less `from`, then for each set of causes that came together: [how many wakes had just these,
+   *  then each cause's place in `sources`, first the one that set them off]]. Each wake is in one set; [n] alone: n of which
+   *  it isn't known (an older host counted them). */
+  times(): WakeTimes {
+    const wakes = this.pruned(this.st).wakes, from = wakes.length ? Math.floor(Math.min(...wakes.map((w) => w.at)) / QUARTER) : 0;
+    const place = new Map<string, number>(), per = new Map<string, Map<number, Map<string, number>>>();
+    for (const w of wakes) {
+      const q = Math.floor(w.at / QUARTER) - from, its = per.get(w.chat) ?? new Map<number, Map<string, number>>(), row = its.get(q) ?? new Map<string, number>();
+      let left = w.n ?? 1;
+      for (const [k, n] of setsOf(w)) { const x = Math.min(left, n); if (x > 0) row.set(k, (row.get(k) ?? 0) + x); left -= x; }
+      if (left > 0) row.set("", (row.get("") ?? 0) + left);
+      its.set(q, row); per.set(w.chat, its);
+    }
+    const at = (k: string) => { const i = place.get(k) ?? place.size; place.set(k, i); return i; };
+    return { from, chats: Object.fromEntries([...per].map(([chat, its]) => [chat, [...its].sort((a, b) => a[0] - b[0]).map(([q, row]): [number, ...number[][]] => [q, ...[...row].map(([k, n]) => [n, ...(k ? k.split(" ").map(at) : [])])])])), sources: [...place.keys()] };
   }
   /** The person's: a daily number (null: the formula again), or +1,000 for 24 hours. Throws if it can't be written. */
   set(p: { paidDaily?: number; daily?: number | null; raise?: boolean }) {

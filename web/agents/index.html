@@ -439,6 +439,8 @@
   body.ui-classic #empty .tries, body.ui-classic #empty .try-lead { visibility: visible; }
   body.ui-next #empty .tries, body.ui-next #empty .try-lead { display: none; }
   /* (a chat nobody answers yet: how to start, in the place of "Ask anything", page/no-agent.ts) */
+  /* (a chat whose messages aren't here yet: that, not what a new one says; "Loading…" only once it takes a moment) */
+  #empty-why { display: none; margin: 0; overflow-wrap: anywhere; } #empty.unread > * { display: none !important; } #empty.unread > #empty-why { display: block !important; } #empty.unread > #empty-why.soon { animation: empty-late 1ms .4s both; } @keyframes empty-late { from { visibility: hidden; } to { visibility: visible; } }
   #empty-start { display: none; margin: 0; } body.no-agent #empty-start { display: block; } body.no-agent #empty > div { display: none; }
   #empty-start button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent2); text-decoration: underline; cursor: pointer; }
   #empty-start .linux-invitation { display: block; margin-top: 14px; font-size: 13.5px; overflow-wrap: anywhere; } #who-info .linux-invitation { margin: 8px 0 0; overflow-wrap: anywhere; }
@@ -1566,6 +1568,7 @@
         <h1>What should we work on?</h1>
         <div>Ask anything<span class="try-lead">, or try one of these:</span><span class="try-end">.</span></div>
         <p id="empty-start"></p>
+        <p id="empty-why" role="status"></p>
         <div class="tries">
           <button data-try="Please fix the failing tests in src/stats.py">Fix the failing tests</button>
           <button data-try="Plot the first partial sums of a Fourier series">Plot a Fourier series</button>

@@ -348,7 +348,7 @@ try {
   ok("HA-given", await ev(`!document.querySelector('${page} .si-acts [data-key^="claude/"]') && !!document.querySelector('${page} .si-acts [data-key^="codex/"]')`), "a program given to the host as it started: shown, with nothing to change", await rows());
   await close(); extra = { installed: false, accounts: [] };
   await open();
-  ok("HA-not-installed", await seen(`/not installed: its first chat installs it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
+  ok("HA-not-installed", await seen(`/not installed: a chat with it offers to install it/.test(${list})`, 5000), "a program that isn't installed: said, and what installs it", await rows());
   await close(); extra = {};
 
   // (loaded anew, nothing of the host known here; the 20 seconds an answer may take are half a one from here on)

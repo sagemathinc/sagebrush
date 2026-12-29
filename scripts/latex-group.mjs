@@ -129,7 +129,7 @@ export const LATEX_LAZY_CAPS = {
   // (how code items' results are shown, engine/sageshow.mjs)
   SAGESHOW: kib("the LaTeX code results chunk", 12, 5),
   // (the classes that page's Run starts Sage with, sandbox.ts: fetched at the first Run there)
-  SANDBOX: kib("the LaTeX editor's own page's Run classes", 47, 18),
+  SANDBOX: kib("the LaTeX editor's own page's Run classes", 54, 20),
   // (a shared talk's view: loaded by the share page, for a .tex only)
   SHARE: kib("the LaTeX shared talk's chunk", 5, 3),
   // (tabular, tabular*, tabularx and longtable, engine/tables.mjs: fetched when a document has a table)

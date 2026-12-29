@@ -140,6 +140,10 @@ if (was === undefined) delete process.env.SB_CALLER_CWD; else process.env.SB_CAL
   for (const f of ["logs/host.log", "memory/changes.json", "memory/undone.json", "messages/agents.json", "messages/rates.json", "xchat/settings.json", "watches/watches.json", "watches/budget.json", "sensors/sensors.json", `sensors/approved/s0123abcd.${"a".repeat(64)}.json`, "sensors/state/s0123abcd.json", "clones/clones.json", `clones/brief-${"a2".repeat(8)}.txt`]) writeFileSync(join(d, f), "");
   let o = ownEntries(d);
   ok(o.other.length === 0 && ["versions", "bin", "state", "chats", "memory", "messages", "xchat", "watches", "sensors", "agents", "logs", "clones", "config.json"].every((n) => o.own.includes(join(d, n))), "a host's folder: all its own", o);
+  for (const f of ["claude.yes", "codex.yes", ".claude-2.1.354.tgz.part"]) writeFileSync(join(d, "agents", f), ""); o = ownEntries(d);
+  ok(o.other.length === 0 && o.own.includes(join(d, "agents")), "…also the person's yes to an agent's program, and what has come of its download", o);
+  writeFileSync(join(d, "agents/claude.yes.txt"), "mine"); o = ownEntries(d); for (const f of ["claude.yes", "codex.yes", ".claude-2.1.354.tgz.part", "claude.yes.txt"]) rmSync(join(d, "agents", f));
+  ok(o.other.some((x) => x.path === join(d, "agents") || JSON.stringify(x).includes("claude.yes.txt")), "…but not somebody's file named like it", o);
   writeFileSync(join(d, "sensors/state/notes.txt"), "mine"); o = ownEntries(d); rmSync(join(d, "sensors/state/notes.txt"));
   ok(o.other.join() === join(d, "sensors/state") && !o.own.includes(join(d, "sensors")), "…a file of the person's among its sensors': not its own", o);
   const home = join(t, "home"), priv = join(home, ".sagebrush-host-private");
