@@ -191,7 +191,7 @@ function placesSheet(chat: string, closed: () => void) {
   s.d.showModal();
 }
 /** What a chat's agent on a host may do there. */
-function hostSheet(chat: string, use: HostUse, closed: () => void) {
+export function hostSheet(chat: string, use: HostUse, closed: () => void) {
   const s = sheet("What it may do", () => { off(); closed(); });
   s.foot.remove();
   const box = el("div");

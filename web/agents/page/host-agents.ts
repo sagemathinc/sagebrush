@@ -61,7 +61,7 @@ import { renderHeader } from "./header";
 import { openHostShell } from "./host-term";
 import { sayAsks, sayWhileReading } from "./say";
 import { uiNext } from "./ui-flag";
-import { bare, modeWords, mountApprovals, syncApprovals, syncUse, useOf } from "./host-may";
+import { bare, modeWords, mountApprovals, neverAsks, showNoAsk, syncApprovals, syncUse, useOf } from "./host-may";
 import { codexDefault, defaultLevel, modelsFrom, type Row, rowOf, rows, runsOn } from "./runs-on";
 import { drawLine, lineMenu, lineMenuStays, lineOf } from "../om/settings";
 import { importAgent, mountAgentFiles } from "./agent-file-menu";
@@ -606,7 +606,7 @@ function listed(l: Live) {
   l.known = there;
   const ask = left.filter((c) => !l.doubted.has(c));
   for (const c of ask) l.doubted.set(c, was.get(c) ?? null);
-  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, ...c }) => c), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
+  lists[l.record.id] = keptList([...l.chats.chats.map(({ approvals: _, ...c }): Listed => (neverAsks(l.chats.modes[c.agent], c.mode) ? { ...c, noAsk: true } : c)), ...[...l.doubted].flatMap(([id, c]) => (c && !there.has(id) ? [c] : []))]);
   writeJson(LISTS, lists);
   // (a new chat's, made there and not written in by it, that someone has written in since: a chat of its own)
   for (const d of drafts.values()) if (d.host === l.record.id && !d.making && used(l, d.made)) { d.made = undefined; d.key = newHostChat(); }
@@ -638,8 +638,9 @@ async function letGo(l: Live, ids: string[]) {
   const lists = readJson<Record<string, ChatSummary[]>>(LISTS, {}), k = lists[l.record.id];
   if (Array.isArray(k)) { lists[l.record.id] = k.filter((c) => !sure.includes(c?.id)); writeJson(LISTS, lists); }
 }
-/** A chat as the kept list has it. `bare`: its host let this browser go, and it's only known that there is one. */
-type Listed = ChatSummary & { bare?: true };
+/** A chat as the kept list has it. `bare`: its host let this browser go, and it's only known that there is one. `noAsk`: its
+ *  agent never asked before it did something. */
+type Listed = ChatSummary & { bare?: true; noAsk?: true };
 const bareOf = (c: ChatSummary): Listed => ({ id: c.id, title: "", agent: c.agent, created: c.created, updated: c.updated, last: c.last, bare: true });
 /** Which chats have something the person wrote here and hasn't sent, or may not have. */
 function written(): (id: string) => boolean {
@@ -1733,7 +1734,10 @@ function drawLineOf(chat: string) {
   if (!l || (!dr && !s)) { const box = $("#agent-opts"); if (box.querySelector(":scope > .om-line") && !lineOf(box, chat)) { box.replaceChildren(); box.hidden = true; } return; }
   const c: Choice = dr ? dr.choice : { ...s! }, on = runsThere(l, c, id), open = c.agent === "open";
   const name = open && !l.open?.models.some((m) => m.id === c.model) ? (l.open ? "Choose a model" : "Open model") : on.model || "Default model";
-  drawLine($("#agent-opts"), { chat, label: name, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
+  const line = drawLine($("#agent-opts"), { chat, label: name, bits: [open ? c.effort || levelOf(l, "open", c.model) || "" : on.effort], warns: [], menu: true }, () => lineMenuOf(chat));
+  // (till the host is heard, as it was: the line doesn't move when it is)
+  const modes = l.chats.modes[c.agent];
+  showNoAsk(line, chat, modes ? neverAsks(modes, modeIn(l, c)) : !dr && !!(s as Listed).noAsk, () => hostAgents.use(chat));
 }
 if (typeof window !== "undefined" && uiNext()) {
   hooks.headerRender.push((t) => { drawLineOf(t.id); lineMenuStays(); });
@@ -2159,7 +2163,6 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
   // (what other agents will write to: there from the start, and the person's to change here. Left as it is, it's taken from
   //  the chat's first message, by its host)
   const stands = suggested(), name = el("input", { type: "text", maxLength: 41, value: stands, title: "What your other agents write to. If you leave it, its first message names it.", spellcheck: false, autocapitalize: "off" }), named = () => { const n = name.value.trim().replace(/^@/, "").toLowerCase(); return n && n !== stands ? n : undefined; };
-  if (live.size) menu.append(el("label", { className: "new-name" }, el("span", { textContent: "Name for messages" }), name));
   // (those that can be used first; how each is changes in its place while the list is open, and none moves)
   const host = (l: Live) => {
     const b = item(`On ${l.record.name}`, "…", () => void create(l.record.id, project, named()), true), sub = b.lastElementChild!;
@@ -2183,6 +2186,7 @@ export function newChatMenu(anchor: HTMLElement, here: () => void, project?: str
     addHost.before(button);
   };
   offerImport();
+  if (live.size) menu.append(el("label", { className: "new-name" }, el("span", { textContent: "Name for messages" }), name));
   if (d) { d.append(menu, el("div", { className: "row" }, el("button", { type: "button", textContent: "Cancel", onclick: () => d.close() }))); d.showModal(); }
   else {
     // (over the list, which stays where it is)
