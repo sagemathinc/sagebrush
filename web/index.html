@@ -5888,8 +5888,10 @@ const tools = [
       const last = cells().at(-1);
       const cell = last && last.type === "code" && last.ta.value.trim() === "" ? last : nb.addCell("");
       nb.setInput(cell, code, ENTRY_WRITES && "WebMCP");
-      await nb.run(cell);
-      const r = await result(cell.out);
+      // (not run at all, as where Python can't start: said, and never the output it still shows from before)
+      const had = cell.out.childNodes.length > 0, begun = cell.begun, asked = kernel?.refusals;
+      const did = await nb.run(cell);
+      const r = had && cell.begun === begun ? { isError: true, content: [{ type: "text", text: (kernel?.refusedSince?.(asked) ?? did?.note ?? did?.unstarted)?.trim() || "not run" }] } : await result(cell.out);
       if (note) r.content.unshift({ type: "text", text: note });
       return r;
     },
@@ -5917,7 +5919,7 @@ const tools = [
   },
   {
     name: "edit_notebook",
-    description: "Change several cells at once and then run once: set cells' code (by id), insert cells, delete cells. In the reactive notebook every cell affected reruns, in dependency order, and the result says which ran, which are left stale (too slow for the time budget, or manual), which failed, which did not run because a cell they depend on failed, and which have errors (a redefinition the engine could not safely page-scope, or a cycle; an ordinary Python or Sage name defined again in a later cell is not an error: each cell reads the nearest earlier definition, or the first definition if all are later). Cell ids come from notebook_graph or read_notebook.",
+    description: "Change several cells at once and then run once: set cells' code (by id), insert cells, delete cells. In the reactive notebook every cell affected reruns, in dependency order, and the result says which ran, which are left stale (too slow for the time budget, or manual), which failed, which did not run because a cell they depend on failed, and which have errors (a redefinition the engine could not safely page-scope, or a cycle; an ordinary Python or Sage name defined again in a later cell is not an error: each cell reads the nearest earlier definition, or the first definition if all are later). notRun: the changed cells that weren't run at all, as after a Stop or a file change the person didn't allow, with the reason; what they show is from before. Cell ids come from notebook_graph or read_notebook.",
     inputSchema: {
       type: "object",
       properties: {
@@ -5944,12 +5946,12 @@ const tools = [
   },
   {
     name: "verify_notebook",
-    description: "Recompute the whole notebook from scratch in a fresh interpreter and report the cells whose output differs from what was shown before. Use it before telling a person the notebook is done: a difference means an output depended on hidden state (a mutation from another cell, the order things were run in, unseeded randomness, the clock).",
+    description: "Recompute the whole notebook from scratch in a fresh interpreter and report the cells whose output differs from what was shown before. Use it before telling a person the notebook is done: a difference means an output depended on hidden state (a mutation from another cell, the order things were run in, unseeded randomness, the clock). notRun: the cells that weren't run, so not compared.",
     inputSchema: { type: "object", properties: {} },
     async execute() {
       if (octaveRefusal(nb.mode)) return refusedRun();
       const r = await nb.verify();
-      return { content: [{ type: "text", text: JSON.stringify(r.unstarted ? { notRun: r.unstarted } : { same: r.same.length, changed: r.changed, report: r.report, ...promptNumbers() }) }] };
+      return { content: [{ type: "text", text: JSON.stringify(r.unstarted ? { notRun: r.unstarted } : { same: r.same.length, changed: r.changed, report: r.report, ...(r.notRun ? { notRun: r.notRun, reason: r.reason } : {}), ...promptNumbers() }) }] };
     },
   },
   {
@@ -6713,12 +6715,16 @@ function agentPageRun(ref, path, gone) {
       const images = { count: 0, bytes: 0 };
       const c = here() ? nb.cells().find((x) => x.id === id && x.type === "code") : null;
       if (!c) return { status: "stopped", images };
-      const k = kernel, asked = k.refusals;
+      const k = kernel, asked = k.refusals, begun = c.begun;
+      // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
+      const ended = () => { const ends = (k.refusedSince?.(asked) ?? r.note ?? r.unstarted)?.trim().replace(/^This code wasn't run/, "not run"); return ends ? { ends } : {}; };
       k.refusedFiles = [];
       // (this cell alone: in a reactive notebook its descendants aren't rerun, as each runs here in its turn)
       const ran = await nb.runCells([id], { budget: 0 });
       const r = Array.isArray(ran) ? ran[0] : ran;
       if (!here() || !r) return { status: "stopped", images };
+      // (its run never began: why, and never the output it still shows from before)
+      if (c.begun === begun) return { status: "stopped", images, ...ended() };
       for (const o of nb.snapshot().cells.find((x) => x.id === id)?.outputs ?? []) {
         if (o.output_type === "stream") out.add(text(o.text));
         else if (o.output_type === "error") out.add(text(o.traceback?.join?.("\n")) || `${o.ename}: ${o.evalue}\n`);
@@ -6733,9 +6739,7 @@ function agentPageRun(ref, path, gone) {
       const has = (k) => Array.isArray(r[k]) && r[k].includes(id);
       const stopped = r.stopped || r.interrupted || has("stale") || has("cancelled") || (Array.isArray(r.ran) && !r.ran.includes(id) && !has("failed"));
       const failed = r.ok === false || has("failed") || c.el.classList.contains("error");
-      // (a file change the person didn't allow, or a start refused: nothing after this cell is run, though it may end well)
-      const ends = k.refusedSince?.(asked)?.trim();
-      return { status: stopped ? "stopped" : failed ? "error" : "ok", images, ...(ends ? { ends } : {}), refused: k.refusedFiles };
+      return { status: stopped ? "stopped" : failed ? "error" : "ok", images, ...ended(), refused: k.refusedFiles };
     },
     // (saved only if the workspace's copy now has what is shown: the notebook's save can end in a refusal it only says
     //  (a quarantine, no storage), so its end alone is no proof)
