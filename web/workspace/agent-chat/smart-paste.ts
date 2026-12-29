@@ -255,8 +255,8 @@ const CSS = `
 .sp-bar .sp-what { flex: 1; color: var(--muted, #6b6a63); min-width: 10em; }
 .sp-bar .sp-btns { display: flex; gap: 6px; }
 .sp-bar button { font: inherit; font-size: 13px; padding: 3px 10px; border-radius: 7px; border: 1px solid var(--line, #e3e0d6); background: var(--card, #fff); cursor: pointer; }
-.sp-bar button:hover { border-color: #b5b0a0; }
-.sp-bar button.on { background: var(--accent2, #4a6b49); border-color: transparent; color: #fff; }
+.sp-bar button:hover { border-color: light-dark(#b5b0a0, #606461); }
+.sp-bar button.on { background: var(--accent2, #4a6b49); border-color: transparent; color: light-dark(#fff, #10140f); }
 .sp-bar pre { margin: 6px 0 0; padding: 5px 8px; max-height: 7.5em; overflow: hidden; background: var(--code, #f4f2ec); border-radius: 6px; font-size: 12px; line-height: 1.45; white-space: pre; color: var(--ink, #24231f); }
 .sp-bar .sp-more { color: var(--muted, #6b6a63); font-style: italic; }
 .sp-bar .sp-keys { margin-top: 4px; font-size: 11.5px; color: var(--muted, #6b6a63); }
@@ -353,7 +353,11 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
   }
 
   editor.el.addEventListener("keydown", (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && (e.code === "KeyV" || e.key.toLowerCase() === "v")) { plainUntil = Date.now() + 1000; dismiss(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === "KeyV" || e.key.toLowerCase() === "v")) {
+      // (Ctrl+V: an ordinary paste, however soon after a plain one)
+      plainUntil = e.shiftKey ? Date.now() + 1000 : 0;
+      if (e.shiftKey) { dismiss(); return; }
+    }
     if (!cur || e.isComposing) return;
     const plain = !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey;
     if (e.key === "Enter" && plain) apply(cur.choices[cur.on]);
@@ -367,10 +371,10 @@ export function mountSmartPaste(editor: BlockEditor, host: HTMLElement): SmartPa
 
   editor.el.addEventListener("paste", (e) => {
     dismiss();
-    // (Ctrl+Shift+V: the editor's own paste, plain, as ever; by time, not the first paste after it, which may be the
-    //  browser's own with nothing in it)
-    if (Date.now() < plainUntil) return;
     const text = (e.clipboardData?.getData("text/plain") ?? "").replace(/\r\n?/g, "\n");
+    // (Ctrl+Shift+V: the editor's own paste, plain, as ever: the first one with something in it, as the browser's own may
+    //  have nothing)
+    if (Date.now() < plainUntil) { if (text) plainUntil = 0; return; }
     const ta = editor.field;
     if (!ta || e.target !== ta || !isBlockPaste(text)) return;
     const start = ta.selectionStart;

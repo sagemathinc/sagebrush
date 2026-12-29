@@ -147,6 +147,17 @@ try {
   if (!(await ev(`!!document.querySelector("nav.side")?.getClientRects().length && document.querySelector("nav.side").getBoundingClientRect().left >= 0`))) { await click("#menu"); await sleep(400); }
   const files = await ev(`document.querySelector("#side-files-body").clientHeight`);
   ok("LO-sideways", files > 8, "a phone on its side: the files have room", files);
+  const gear = await ev(`(() => { const b = document.querySelector("#side-settings"), r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { w: r.width, h: r.height, hit: b.contains(t), brand: document.querySelector("nav.side #brand").getBoundingClientRect().right <= r.x }; })()`);
+  ok("LO-settings", gear.w >= 36 && gear.h >= 36 && gear.hit && gear.brand, "…and Settings is there to press, beside the name", gear);
+  const update = await ev(`(() => {
+    const reload = document.querySelector("#page-reload"), settings = document.querySelector("#side-settings");
+    const hit = (b) => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); };
+    document.body.classList.add("page-stale"); reload.hidden = false;
+    const both = hit(reload) && hit(settings) && reload.getBoundingClientRect().right <= settings.getBoundingClientRect().left;
+    reload.hidden = true; document.body.classList.remove("page-stale");
+    return both;
+  })()`);
+  ok("LO-reload", update, "a newer build on a phone on its side: Reload and Settings can each be tapped");
   await size(840, 460);
   await click(".sb-cs-btn");
   await until(`document.querySelector(".sb-cs-row input")?.getClientRects().length > 0`, 5000);

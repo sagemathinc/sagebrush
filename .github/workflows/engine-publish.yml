@@ -1,9 +1,14 @@
-# Publishes each green master's engine to R2 (sagebrush-releases), where the site's Worker serves it at /engine/<id>/,
+# Publishes each green master's engine, and that of the release commit named below, to R2 (sagebrush-releases), where
+# the site's Worker serves it at /engine/<id>/,
 # so a deploy that names that engine finds it already there (the DEV automatic deploy refuses an unpublished engine).
 # Its own workflow, not a job of ci: a publish that fails never turns master's ci red.
-#   - When: after `ci` completes successfully for a push to master in this repository, or a dispatch on master (a
-#     repair).  Never for a pull request, a merge queue group, a track ref or a fork: the publish job's
-#     environment (wasm-publish, deployment branches: master) holds the bucket credential and checks that again.
+#   - When: after `ci` completes successfully for a push to master in this repository, for a push of the one release
+#     commit named in the build job's condition, or a dispatch on master (a repair).  Never for a pull request, a merge
+#     queue group, any other commit of a track ref or a fork: the publish job's environment (wasm-publish, deployment
+#     branches: master) holds the bucket credential and checks the ref this workflow runs on, which is master's.
+#   - A release tagged on its own branch: a board that `sagebrush board open` shows takes its engine from the site, so it
+#     must be there before the tag.  Its branch (here and under `branches`) and its commit are written out: the next
+#     release from a branch changes both in a pull request to master.
 #   - build: no secret.  The engine of exactly that commit, built with CI's pinned Bun and Node: an engine's id is the
 #     hash of its bytes, and another Bun minifies differently, so the id would differ from a deploy's build.
 #   - publish: installs nothing and runs only scripts/engine-publish.mjs, of the commit this workflow file is from, on
@@ -20,7 +25,7 @@ on:
   workflow_run:
     workflows: [ci]
     types: [completed]
-    branches: [master]
+    branches: [master, track/release-0.10.12]
   workflow_dispatch:
 
 permissions: {}
@@ -30,7 +35,10 @@ jobs:
     if: >-
       github.repository == 'sagemathinc/sagebrush' && (
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'master' &&
+       github.event.workflow_run.event == 'push' &&
+       (github.event.workflow_run.head_branch == 'master' ||
+        (github.event.workflow_run.head_branch == 'track/release-0.10.12' &&
+         github.event.workflow_run.head_sha == '4befc3ae67174cfea2b51c475ae0b675869806d6')) &&
        github.event.workflow_run.head_repository.full_name == 'sagemathinc/sagebrush') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'))
     runs-on: ubuntu-24.04
@@ -70,10 +78,12 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      # (the published modules wasm/pins.json names: ci's wasm-publish put them there before ci succeeded)
+      # (the published modules wasm/pins.json names: ci's wasm-publish put them there before ci succeeded.  That job runs
+      # on master only, so a release's commit is built as release.yml builds it: a pending pin ends it here)
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: "false"
+          release: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'master' }}
       - run: pnpm install --frozen-lockfile
       - name: build the engine
         run: |

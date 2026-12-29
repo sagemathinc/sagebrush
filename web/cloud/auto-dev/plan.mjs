@@ -212,6 +212,10 @@ export const TOOLING_PATHS = [
   "web/cloud/sync/dev-purge-canary.mjs",
   "web/cloud/sync/dev-delete-probe.mjs",
   "web/cloud/sync/dev-volume-check.mjs",
+  "web/cloud/sync/dev-trial-session.mjs",
+  "web/cloud/sync/dev-delete-trial.mjs",
+  "web/cloud/sync/delete-trial.mjs",
+  "web/cloud/sync/trial-browser.mjs",
   "web/cloud/sync/size-fixture.mts",
   // (what smoke.mjs imports isn't listed, on purpose: the dev-probe job always checks out master, no deploy runs it)
   "web/cloud/hostrelay/dev-session.mjs",

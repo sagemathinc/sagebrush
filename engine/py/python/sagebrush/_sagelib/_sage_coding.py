@@ -1160,7 +1160,7 @@ def _count_range(number, name):
     if isinstance(number, (list, tuple)):
         return number
     try:
-        if type(number).__name__ not in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement"):
+        if type(number).__name__ not in ("IntegerMod_int", "IntegerMod", "FiniteFieldElement", "Expression"):
             _operator.index(number)
             return (number, number)
     except TypeError:

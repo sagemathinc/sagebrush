@@ -15,7 +15,7 @@ import * as Obj from "./object";
 import * as O from "./ops";
 import { glibcPow } from "./libm";
 import { floatRepr } from "./format";
-import { INTR, INTR_CTRL_C, INTR_FLUSH, takeFlush } from "./interrupt";
+import { readIntr, INTR_CTRL_C, INTR_FLUSH, takeFlush } from "./interrupt";
 import { raiseCtrlC } from "./ctrlc";
 import { stdout, stderr } from "./builtins";
 
@@ -202,7 +202,7 @@ function jacValues(S: Common, y: Float64Array): any {
 // over the returned values poll there; the native core's own polls take a Stop only, and a short solve can end
 // before its next one.
 function afterCall(): void {
-  if ((INTR[0] & (INTR_CTRL_C | INTR_FLUSH)) === 0) return;
+  if ((readIntr() & (INTR_CTRL_C | INTR_FLUSH)) === 0) return;
   if (takeFlush()) {
     stdout.flush();
     stderr.flush();

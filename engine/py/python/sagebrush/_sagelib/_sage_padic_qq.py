@@ -265,11 +265,22 @@ def _modulus_list(modulus, p, f):
         Traceback (most recent call last):
         ...
         ValueError: the modulus must have degree 2
+
+    The coefficients of a p-adic polynomial are the simplest rationals within
+    their own precision, as for Qp(p).extension::
+
+        sage: P = Qp(3, 4); x = P['x'].gen()
+        sage: Qq(9, 4, names='t', modulus=x^2 - P(1/2, 2)).modulus(exact=True)
+        x^2 - 1/2
+        sage: Qq(9, 4, names='t', modulus=x^2 + 1 + x^3 - x^3).modulus(exact=True)
+        x^2 + 1
     """
     from _sage_padic_ext import _poly_coefficients
     cs, varname, k = _poly_coefficients(modulus, p)
     if len(cs) - 1 != f:
         raise ValueError("the modulus must have degree %d" % f)
+    if k is not None:
+        cs = simplest(modulus._c[:len(cs)], p)
     if not is_unramified(cs, p):
         raise ValueError("the modulus must be %d-integral, with a unit leading coefficient, and irreducible modulo %d" % (p, p))
     return _exact(cs), varname
@@ -494,6 +505,15 @@ class UnramifiedExtensionGeneric:
         return self(self._p)
 
     def uniformizer_pow(self, n):
+        """p^n (0 for n = +Infinity).
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(9, 2); K.uniformizer_pow(2), K.uniformizer_pow(Infinity)
+            (3^2 + O(3^4), 0)
+        """
+        if n == _sa().infinity:
+            return self.zero()
         return self(_sa().Integer(self._p) ** n)
 
     def zero(self):
@@ -553,19 +573,23 @@ class UnramifiedExtensionGeneric:
 
             sage: K.<t> = Qq(25, 5); K(3), K(1/5), K(Qp(5, 3)(7)), K([1, 2])
             (3 + O(5^5), 5^-1 + O(5^4), 2 + 5 + O(5^3), (2*t + 1) + O(5^5))
+
+        A negative precision is kept, as by Zp::
+
+            sage: Z.<u> = Zq(9, 3); Z(1, -1), Z(1, -1) + 1, Zp(3, 3)(1, -1)
+            (O(3^-1), O(3^-1), O(3^-1))
         """
         absprec, relprec = _prec_arg(absprec), _prec_arg(relprec)
         v = self._convert(x)
-        # (before any truncation: 1/5 to no digits is still not integral)
-        if not self._field and not v.is_exact_zero() and v.v < 0:
+        # (before any truncation: 1/5 to no digits is still not integral;
+        # the ring's own O(p^-1) = self(1, -1) stays)
+        if not self._field and not v.is_exact_zero() and v.v < 0 and getattr(x, "_parent", None) is not self:
             raise ValueError("element has negative valuation")
         if relprec is not None and not v.is_zero():
             n = v.v + int(relprec)
             absprec = n if absprec is None else min(int(absprec), n)
         if absprec is not None:
             v = _add_bigoh(self, v, int(absprec))
-        if not self._field and v.r == 0 and v.v < 0:
-            v = _V(0, None, 0)
         return self._element(v)
 
     def _convert(self, x):
@@ -816,8 +840,18 @@ class UnramifiedExtensionElement:
         return not x.is_zero() and x.v == 0
 
     def add_bigoh(self, n):
+        """self + O(p^n), in the field for n < 0.
+
+        EXAMPLES::
+
+            sage: Z.<u> = Zq(9, 3); a = Z(1).add_bigoh(-1); a, a.parent().is_field(), a + 1
+            (O(3^-1), True, O(3^-1))
+        """
         n = _prec_arg(n)
-        return self if n is None else self._parent._element(_add_bigoh(self._parent, self._x, n))
+        if n is None:
+            return self
+        P = self._parent if n >= 0 else self._parent.fraction_field()
+        return P._element(_add_bigoh(P, self._x, n))
 
     def residue(self, absprec=1, field=None, check_prec=True):
         """The image in the residue field F_q.
@@ -950,6 +984,28 @@ class UnramifiedExtensionElement:
         v = x.v * P._f
         return B(_F(d) * _F(P._p) ** v, v + x.r)
 
+    def _ground(self):
+        """The element of the ground ring equal to this one, to its precision, or
+        None: every coordinate but the first is 0 to the precision.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(9, 2); B = K.ground_ring()
+            sage: K(1) in B, t in B, B(K(5)), Zp(3)(K(5)), (t - t) in B
+            (True, False, 2 + 3 + O(3^2), 2 + 3 + O(3^2), True)
+            sage: B(t - t)  # sagebrush only
+            O(3^2)
+        """
+        P, x = self._parent, self._x
+        B = P.ground_ring()
+        if x.is_exact_zero():
+            return B(0)
+        if x.is_zero():
+            return B(0, x.v)
+        if any(x.U[1:]):
+            return None
+        return B(_F(x.U[0]) * _F(P._p) ** x.v, x.absprec())
+
     # ------------------------------------------------------------ arithmetic
     def _coerce(self, o):
         P = self._parent
@@ -965,6 +1021,10 @@ class UnramifiedExtensionElement:
             if int(o.parent().prime()) != P._p:
                 raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, o.parent()))
             R = P.fraction_field() if o.parent().is_field() else P
+            # (o's parent must coerce into the ground ring: a field of a larger
+            # cap, or a ring of one into a ring, does not, as in Sage)
+            if R._field == o.parent()._field and o.parent()._prec > R._prec:
+                raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (P, o.parent()))
             return R, R(self), R(o)
         if not isinstance(o, (int, _F)):
             return None  # (real numbers convert, they don't coerce)
@@ -1053,6 +1113,24 @@ class UnramifiedExtensionElement:
         return P._element(_V(x.v * n, _powmod(U, abs(n), P._F, P._p ** r), r))
 
     def __eq__(self, o):
+        """Equality to the common precision, where the parents have a common
+        one; a constant polynomial over the ground ring, ZZ or QQ is its value.
+
+        EXAMPLES::
+
+            sage: K.<t> = Qq(9, 2); R.<x> = K.ground_ring()[]
+            sage: K(1) == R(1), R(1) == K(1), R(1) in K, t == x, K(R(1))
+            (True, True, True, False, 1 + O(3^2))
+            sage: K(1) == Qp(3, 3)(1), Qp(3, 3)(1) in K, K(1) == Qp(3, 1)(1)
+            (False, False, True)
+        """
+        if type(o).__name__ in ("Polynomial", "Polynomial_padic", "MPolynomial"):
+            from _sage_padic_ext import constant_value
+            o = constant_value(o, self._parent)
+        if type(o).__name__ == "Series":
+            return NotImplemented  # (its own comparison decides)
+        if type(o).__name__ == "pAdicCappedRelativeElement" and o._x.is_zero() and not o._x.is_exact_zero() and o._x.v < 0:
+            o = o.parent().fraction_field()(o)  # (Zp's own O(p^-1))
         try:
             t = self._coerce(o)
         except TypeError:
@@ -1063,7 +1141,8 @@ class UnramifiedExtensionElement:
         return _add(R, a._x, _neg(R, b._x)).is_zero()
 
     def __ne__(self, o):
-        return not self.__eq__(o)
+        r = self.__eq__(o)
+        return r if r is NotImplemented else not r
 
     def __hash__(self):
         # (as Sage's elements of unramified extensions: unhashable)

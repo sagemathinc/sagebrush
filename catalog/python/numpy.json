@@ -94,7 +94,7 @@
     "name": "numpy.shares_memory",
     "kind": "function",
     "signature": "(a, b, /, max_work=None)",
-    "summary": "Check whether numeric arrays share storage.",
+    "summary": "Check whether arrays share storage.",
     "examples": [
       {
         "code": "a = np.arange(4)\nnp.shares_memory(a, a[1:])",
@@ -102,7 +102,7 @@
       }
     ],
     "differs": [
-      "Ambiguous interleaved strides and max_work are unsupported."
+      "max_work limits nothing: the answer is always worked out (0 raises TooHardError where the ranges of memory meet, as NumPy's)."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -656,6 +656,63 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.fromstring",
+    "kind": "function",
+    "signature": "(string, dtype=float, count=-1, *, sep)",
+    "summary": "A 1-D array of the numbers written in a text, with sep between them.",
+    "examples": [
+      {
+        "code": "np.fromstring('1 2 3', dtype=int, sep=' ')",
+        "expected": "array([1, 2, 3])\n"
+      },
+      {
+        "code": "np.fromstring('1.5, 2.5', sep=',')",
+        "expected": "array([1.5, 2.5])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.fromfile",
+    "kind": "function",
+    "signature": "(file, dtype=float, count=-1, sep='', offset=0)",
+    "summary": "A 1-D array of the numbers in a file, binary (sep='') or as text with sep between them.",
+    "examples": [
+      {
+        "code": "np.arange(4, dtype='int16').tofile('a.bin')\nnp.fromfile('a.bin', dtype='int16')",
+        "expected": "array([0, 1, 2, 3], dtype=int16)\n"
+      }
+    ],
+    "differs": [
+      "A file object opened in text mode is refused: give the name, or a file opened with 'rb'.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ndarray.tofile",
+    "kind": "method",
+    "signature": "(fid, /, sep='', format='%s')",
+    "summary": "Writes the elements in C order to a file, binary (sep='') or as text with sep between them.",
+    "examples": [
+      {
+        "code": "np.array([1, 2, 3]).tofile('numbers.txt', sep=',')\nopen('numbers.txt').read()",
+        "expected": "'1,2,3'\n"
+      }
+    ],
+    "differs": [
+      "A file object opened in text mode is refused: give the name, or a file opened with 'wb'.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.copy",
     "kind": "function",
     "signature": "(a)",
@@ -674,9 +731,26 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.copyto",
+    "kind": "function",
+    "signature": "(dst, src, casting='same_kind', where=True)",
+    "summary": "Copies the values of src into the array dst, broadcast to its shape, where the mask where is true.",
+    "examples": [
+      {
+        "code": "a = np.zeros(3)\nnp.copyto(a, [1, 2, 3], where=[True, False, True])\na",
+        "expected": "array([1., 0., 3.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.loadtxt",
     "kind": "function",
-    "signature": "(fname, dtype=float, delimiter=None, skiprows=0, usecols=None)",
+    "signature": "(fname, dtype=float, comments='#', delimiter=None, converters=None, skiprows=0, usecols=None, unpack=False, ndmin=0, encoding=None, max_rows=None, *, quotechar=None, like=None)",
     "summary": "An array from a text file of numbers.",
     "examples": [
       {
@@ -685,8 +759,7 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments converters, encoding, max_rows, quotechar, like, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -694,7 +767,7 @@
   {
     "name": "numpy.savetxt",
     "kind": "function",
-    "signature": "(fname, X, fmt='%.18e', delimiter=' ', header='')",
+    "signature": "(fname, X, fmt='%.18e', delimiter=' ', newline='\\n', header='', footer='', comments='# ', encoding=None)",
     "summary": "Writes an array to a text file.",
     "examples": [
       {
@@ -703,8 +776,7 @@
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -1169,8 +1241,7 @@
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -1187,8 +1258,24 @@
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.dsplit",
+    "kind": "function",
+    "signature": "(ary, indices_or_sections)",
+    "summary": "Splits an array of three or more dimensions along its third axis.",
+    "examples": [
+      {
+        "code": "[p.shape for p in np.dsplit(np.zeros((2, 3, 4)), 2)]",
+        "expected": "[(2, 3, 2), (2, 3, 2)]\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -1529,6 +1616,48 @@
     ],
     "differs": [
       "Not yet reviewed in full against NumPy 2.5.1: the signature shown and the examples are what is tested."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.fmod",
+    "kind": "function",
+    "signature": "(x1, x2)",
+    "summary": "The remainder of a division truncated toward zero, element by element: it has the sign of x1, as C's fmod.",
+    "examples": [
+      {
+        "code": "np.fmod([-7, 7], 3)",
+        "expected": "array([-1,  1])\n"
+      },
+      {
+        "code": "np.fmod([5.5, -5.5], 2)",
+        "expected": "array([ 1.5, -1.5])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.divmod",
+    "kind": "function",
+    "signature": "(x1, x2)",
+    "summary": "The pair (floor_divide(x1, x2), remainder(x1, x2)), element by element.",
+    "examples": [
+      {
+        "code": "np.divmod(np.arange(5), 3)",
+        "expected": "(array([0, 0, 0, 1, 1]), array([0, 1, 2, 0, 1]))\n"
+      },
+      {
+        "code": "np.divmod([-7.5, 7.5], 2)",
+        "expected": "(array([-4.,  3.]), array([0.5, 1.5]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2034,6 +2163,23 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.fix",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Rounds each element to the nearest integer toward zero.",
+    "examples": [
+      {
+        "code": "np.fix([-1.7, -0.2, 0.2, 1.7])",
+        "expected": "array([-1., -0.,  0.,  1.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.rint",
     "kind": "function",
     "signature": "(x)",
@@ -2130,8 +2276,7 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments out, where, casting, order, dtype, subok, signature, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2148,8 +2293,7 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments out, where, casting, order, dtype, subok, signature, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2280,7 +2424,7 @@
   {
     "name": "numpy.nan_to_num",
     "kind": "function",
-    "signature": "(x, nan=0.0, posinf=None, neginf=None)",
+    "signature": "(x, copy=True, nan=0.0, posinf=None, neginf=None)",
     "summary": "nan and infinities replaced by numbers.",
     "examples": [
       {
@@ -2289,8 +2433,7 @@
       }
     ],
     "differs": [
-      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2778,9 +2921,49 @@
     "upstream_version": "NumPy 2.5.1"
   },
   {
+    "name": "numpy.nanpercentile",
+    "kind": "function",
+    "signature": "(a, q, axis=None, out=None, overwrite_input=False, method='linear', keepdims=False, *, weights=None)",
+    "summary": "The q-th percentile (0 to 100) of the elements that are not NaN, along an axis.",
+    "examples": [
+      {
+        "code": "np.nanpercentile([1, np.nan, 3, 5], 50)",
+        "expected": "np.float64(3.0)\n"
+      },
+      {
+        "code": "np.nanpercentile([[10, np.nan, 4], [3, 2, 1]], 50, axis=1)",
+        "expected": "array([7., 2.])\n"
+      }
+    ],
+    "differs": [
+      "One weight for each place along axis serves every slice, where NumPy raises an IndexError; the dimensions of a q of two or more dimensions come first, as np.quantile has them; and the precision doesn't depend on whether the first slice is all NaN.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nanquantile",
+    "kind": "function",
+    "signature": "(a, q, axis=None, out=None, overwrite_input=False, method='linear', keepdims=False, *, weights=None)",
+    "summary": "The q-th quantile (0 to 1) of the elements that are not NaN, along an axis.",
+    "examples": [
+      {
+        "code": "np.nanquantile([1, np.nan, 3, 5], [0.25, 0.5])",
+        "expected": "array([2., 3.])\n"
+      }
+    ],
+    "differs": [
+      "One weight for each place along axis serves every slice, where NumPy raises an IndexError; the dimensions of a q of two or more dimensions come first, as np.quantile has them; and the precision doesn't depend on whether the first slice is all NaN.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
     "name": "numpy.nanmean",
     "kind": "function",
-    "signature": "(a, axis=None)",
+    "signature": "(a, axis=None, dtype=None, out=None, keepdims=False, *, where=True)",
     "summary": "The mean, ignoring nan.",
     "examples": [
       {
@@ -2789,8 +2972,7 @@
       }
     ],
     "differs": [
-      "Does not accept the argument where, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2798,17 +2980,58 @@
   {
     "name": "numpy.nansum",
     "kind": "function",
-    "signature": "(a, axis=None)",
+    "signature": "(a, axis=None, dtype=None, out=None, keepdims=False, initial=0, where=True)",
     "summary": "The sum, treating nan as zero.",
     "examples": [
       {
         "code": "np.nansum([1, np.nan, 3])",
         "expected": "np.float64(4.0)\n"
+      },
+      {
+        "code": "np.nansum([[1, np.nan], [3, 4]], axis=0, where=[[True, True], [False, True]])",
+        "expected": "array([1., 4.])\n"
       }
     ],
     "differs": [
-      "Does not accept the arguments initial, where, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nancumsum",
+    "kind": "function",
+    "signature": "(a, axis=None, dtype=None, out=None)",
+    "summary": "The cumulative sum along an axis, with NaN counted as 0.",
+    "examples": [
+      {
+        "code": "np.nancumsum([1, np.nan, 3])",
+        "expected": "array([1., 1., 4.])\n"
+      },
+      {
+        "code": "np.nancumsum([[1, np.nan], [3, 4]], axis=0)",
+        "expected": "array([[1., 0.],\n       [4., 4.]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nancumprod",
+    "kind": "function",
+    "signature": "(a, axis=None, dtype=None, out=None)",
+    "summary": "The cumulative product along an axis, with NaN counted as 1.",
+    "examples": [
+      {
+        "code": "np.nancumprod([2, np.nan, 3])",
+        "expected": "array([2., 2., 6.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2816,7 +3039,7 @@
   {
     "name": "numpy.nanmax",
     "kind": "function",
-    "signature": "(a, axis=None)",
+    "signature": "(a, axis=None, out=None, keepdims=False, initial=None, where=True)",
     "summary": "The largest element, ignoring nan.",
     "examples": [
       {
@@ -2825,8 +3048,45 @@
       }
     ],
     "differs": [
-      "Does not accept the arguments initial, where, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nanargmax",
+    "kind": "function",
+    "signature": "(a, axis=None, out=None, *, keepdims=False)",
+    "summary": "The index of the largest element along an axis, NaN left out; a slice of NaNs only is a ValueError.",
+    "examples": [
+      {
+        "code": "np.nanargmax([1, np.nan, 5, 2])",
+        "expected": "np.int64(2)\n"
+      },
+      {
+        "code": "np.nanargmax([[np.nan, 4], [2, 3]], axis=1)",
+        "expected": "array([1, 1])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.nanargmin",
+    "kind": "function",
+    "signature": "(a, axis=None, out=None, *, keepdims=False)",
+    "summary": "The index of the smallest element along an axis, NaN left out; a slice of NaNs only is a ValueError.",
+    "examples": [
+      {
+        "code": "np.nanargmin([np.nan, 7, 5, 6])",
+        "expected": "np.int64(2)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -2870,7 +3130,7 @@
   {
     "name": "numpy.histogram",
     "kind": "function",
-    "signature": "(a, bins=10, range=None, density=False)",
+    "signature": "(a, bins=10, range=None, density=None, weights=None)",
     "summary": "Counts of the values in bins, and the bins' edges.",
     "examples": [
       {
@@ -2996,7 +3256,7 @@
   {
     "name": "numpy.sort",
     "kind": "function",
-    "signature": "(a, axis=-1)",
+    "signature": "(a, axis=-1, kind=None, order=None, *, stable=None, descending=False)",
     "summary": "A sorted copy.",
     "examples": [
       {
@@ -3006,11 +3266,14 @@
       {
         "code": "np.sort([[3, 1], [0, 2]], axis=0)",
         "expected": "array([[0, 1],\n       [3, 2]])\n"
+      },
+      {
+        "code": "np.sort([3, 1, 2], descending=True)",
+        "expected": "array([3, 2, 1])\n"
       }
     ],
     "differs": [
-      "Does not accept the argument descending, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3018,17 +3281,64 @@
   {
     "name": "numpy.argsort",
     "kind": "function",
-    "signature": "(a, axis=-1)",
+    "signature": "(a, axis=-1, kind=None, order=None, *, stable=None, descending=False)",
     "summary": "The indices that sort an array.",
     "examples": [
       {
         "code": "np.argsort([30, 10, 20])",
         "expected": "array([1, 2, 0])\n"
+      },
+      {
+        "code": "np.argsort([3, 1, 2], descending=True)",
+        "expected": "array([0, 2, 1])\n"
       }
     ],
     "differs": [
-      "Does not accept the argument descending, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.partition",
+    "kind": "function",
+    "signature": "(a, kth, axis=-1, kind='introselect', order=None)",
+    "summary": "A copy in which the element at place kth is the one sorting puts there: none larger before it, none smaller after.",
+    "examples": [
+      {
+        "code": "np.partition([7, 1, 5, 3, 9], 2)[2]",
+        "expected": "np.int64(5)\n"
+      },
+      {
+        "code": "np.sort(np.partition([7, 1, 5, 3, 9], 2)[:2])",
+        "expected": "array([1, 3])\n"
+      }
+    ],
+    "differs": [
+      "The order of the elements before and after place kth is not specified, and can be another than NumPy's.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.argpartition",
+    "kind": "function",
+    "signature": "(a, kth, axis=-1, kind='introselect', order=None)",
+    "summary": "The indices that would partition a: the one at place kth is the one argsort puts there.",
+    "examples": [
+      {
+        "code": "np.argpartition([7, 1, 5, 3, 9], 2)[2]",
+        "expected": "np.int64(2)\n"
+      },
+      {
+        "code": "np.array([7, 1, 5, 3, 9])[np.argpartition([7, 1, 5, 3, 9], 0)[0]]",
+        "expected": "np.int64(1)\n"
+      }
+    ],
+    "differs": [
+      "The order of the indices before and after place kth is not specified, and can be another than NumPy's.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3051,6 +3361,40 @@
     ],
     "differs": [],
     "status": "full",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.put",
+    "kind": "function",
+    "signature": "(a, ind, v, mode='raise')",
+    "summary": "Sets elements of the flattened array a in place: a.flat[ind] = v, with v repeated as needed.",
+    "examples": [
+      {
+        "code": "a = np.arange(5)\nnp.put(a, [0, 2], [-44, -55])\na",
+        "expected": "array([-44,   1, -55,   3,   4])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.put_along_axis",
+    "kind": "function",
+    "signature": "(arr, indices, values, axis)",
+    "summary": "Sets in place the elements that take_along_axis reads with the same indices and axis.",
+    "examples": [
+      {
+        "code": "a = np.array([[10, 30, 20], [60, 40, 50]])\nnp.put_along_axis(a, np.argmax(a, axis=1, keepdims=True), 99, axis=1)\na",
+        "expected": "array([[10, 99, 20],\n       [99, 40, 50]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
     "upstream_version": "NumPy 2.5.1"
   },
   {
@@ -3128,7 +3472,7 @@
   {
     "name": "numpy.unique",
     "kind": "function",
-    "signature": "(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True)",
+    "signature": "(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True, sorted=True)",
     "summary": "The sorted distinct elements (and how often each occurs).",
     "examples": [
       {
@@ -3145,7 +3489,7 @@
       }
     ],
     "differs": [
-      "Does not accept the argument sorted, which NumPy 2.5.1 has (a TypeError).",
+      "sorted=False is accepted; the elements are sorted all the same, where NumPy leaves their order open.",
       "With signed zeros in rows that compare equal, unique(axis=k) without return_index keeps the first occurrence's zeros, where NumPy's unstable sort may keep another's; the values compare equal, and counts, inverse and return_index all match.",
       "Likewise without an axis: of 0.0 and -0.0, the first one in the array is kept, as NumPy's return_index path keeps it; NumPy's plain path keeps whichever its SIMD sort leaves first, which varies with the CPU. The values compare equal, and counts and return_index match; so does inverse, except that with equal_nan=False and no return_index, which of the equal NaN entries an input NaN maps to may differ from NumPy's.",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
@@ -3464,7 +3808,7 @@
   {
     "name": "numpy.einsum",
     "kind": "function",
-    "signature": "(subscripts, *operands)",
+    "signature": "(*operands, out=None, optimize=False, **kwargs)",
     "summary": "Products and sums written in Einstein's summation notation.",
     "examples": [
       {
@@ -3474,11 +3818,36 @@
       {
         "code": "np.einsum('ij,ij->', [[1, 2], [3, 4]], [[1, 0], [0, 1]])",
         "expected": "np.int64(5)\n"
+      },
+      {
+        "code": "np.einsum('...ij,...jk->...ik', np.ones((2, 1, 2)), np.arange(4).reshape(2, 2))",
+        "expected": "array([[[2., 4.]],\n\n       [[2., 4.]]])\n"
+      },
+      {
+        "code": "np.einsum([[1, 2], [3, 4]], [0, 1], [10, 1], [1], [0])",
+        "expected": "array([12, 34])\n"
       }
     ],
     "differs": [
-      "Does not accept the argument out, which NumPy 2.5.1 has (a TypeError).",
-      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+      "Does not ask an operand's __array_function__ (NEP 18).",
+      "With optimize=, the sums are matmul's: for complex numbers, and for vectors that skip elements in memory, the last digits can differ."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.einsum_path",
+    "kind": "function",
+    "signature": "(*operands, optimize='greedy', einsum_call=False)",
+    "summary": "The order of pairwise products that costs an einsum of several arrays the least, and a printed account of it.",
+    "examples": [
+      {
+        "code": "np.einsum_path('ij,jk,kl->il', np.ones((2, 5)), np.ones((5, 3)), np.ones((3, 4)))[0]",
+        "expected": "['einsum_path', (0, 1), (0, 1)]\n"
+      }
+    ],
+    "differs": [
+      "Does not ask an operand's __array_function__ (NEP 18)."
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
@@ -3985,6 +4354,1241 @@
     "see_also": [
       "numpy.ndindex"
     ],
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.load",
+    "kind": "function",
+    "signature": "(file, mmap_mode=None, allow_pickle=False, fix_imports=True, encoding='ASCII', *, max_header_size=10000)",
+    "summary": "The array in a .npy file, or the arrays of a .npz file by name.",
+    "examples": [
+      {
+        "code": "np.save('a.npy', np.array(['x', 'yy']))\nnp.load('a.npy')",
+        "expected": "array(['x', 'yy'], dtype='<U2')\n"
+      },
+      {
+        "code": "np.savez('b.npz', x=np.arange(3), y=np.eye(2))\nz = np.load('b.npz')\nz.files, z['x']",
+        "expected": "(['x', 'y'], array([0, 1, 2]))\n"
+      }
+    ],
+    "differs": [
+      "An array of objects, which NumPy stores as a pickle, is refused.",
+      "mmap_mode='r' and 'c' read the whole file; 'r+' and 'w+' are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.save",
+    "kind": "function",
+    "signature": "(file, arr, allow_pickle=True, fix_imports=True)",
+    "summary": "Writes an array into a .npy file.",
+    "examples": [
+      {
+        "code": "np.save('a.npy', np.arange(4))\nnp.load('a.npy')",
+        "expected": "array([0, 1, 2, 3])\n"
+      }
+    ],
+    "differs": [
+      "An array of objects, which NumPy stores as a pickle, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.savez",
+    "kind": "function",
+    "signature": "(file, *args, allow_pickle=True, **kwds)",
+    "summary": "Writes several arrays into one .npz file: those given by keyword under their names, the others as arr_0, arr_1, and so on.",
+    "examples": [
+      {
+        "code": "np.savez('c.npz', np.arange(3), total=7)\nz = np.load('c.npz')\nz['arr_0'], z['total']",
+        "expected": "(array([0, 1, 2]), array(7))\n"
+      }
+    ],
+    "differs": [
+      "An array of objects, which NumPy stores as a pickle, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.savez_compressed",
+    "kind": "function",
+    "signature": "(file, *args, allow_pickle=True, **kwds)",
+    "summary": "Writes several arrays into one .npz file, compressed.",
+    "examples": [
+      {
+        "code": "np.savez_compressed('d.npz', x=np.zeros(1000))\nnp.load('d.npz')['x'].shape",
+        "expected": "(1000,)\n"
+      }
+    ],
+    "differs": [
+      "An array of objects, which NumPy stores as a pickle, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.choose",
+    "kind": "function",
+    "signature": "(a, choices, out=None, mode='raise')",
+    "summary": "At each place the element of the array that a names there: choices[a[i]][i], broadcast together.",
+    "examples": [
+      {
+        "code": "np.choose([0, 1, 0], [[1, 2, 3], [10, 20, 30]])",
+        "expected": "array([ 1, 20,  3])\n"
+      },
+      {
+        "code": "np.choose([0, 5], [[1, 2], [10, 20]], mode='clip')",
+        "expected": "array([ 1, 20])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unique_all",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sorted distinct elements, where each occurs first, which one stands at each place of x, and how often each occurs; every NaN counts by itself.",
+    "examples": [
+      {
+        "code": "r = np.unique_all([3, 1, 3])\nr.values, r.indices, r.inverse_indices, r.counts",
+        "expected": "(array([1, 3]), array([1, 0]), array([1, 0, 1]), array([1, 2]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unique_counts",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sorted distinct elements and how often each occurs; every NaN counts by itself.",
+    "examples": [
+      {
+        "code": "r = np.unique_counts([3, 1, 3])\nr.values, r.counts",
+        "expected": "(array([1, 3]), array([1, 2]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unique_inverse",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The sorted distinct elements and which one stands at each place of x; every NaN counts by itself.",
+    "examples": [
+      {
+        "code": "r = np.unique_inverse([3, 1, 3])\nr.values, r.inverse_indices",
+        "expected": "(array([1, 3]), array([1, 0, 1]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unique_values",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The distinct elements; every NaN counts by itself.",
+    "examples": [
+      {
+        "code": "np.unique_values([3, 1, 3]).size",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "The elements are sorted; NumPy leaves their order open.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.apply_over_axes",
+    "kind": "function",
+    "signature": "(func, a, axes)",
+    "summary": "func applied over each of the axes in turn, the array's number of dimensions kept.",
+    "examples": [
+      {
+        "code": "np.apply_over_axes(np.sum, np.arange(24).reshape(2, 3, 4), [0, 2])",
+        "expected": "array([[[ 60],\n        [ 92],\n        [124]]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.asarray_chkfinite",
+    "kind": "function",
+    "signature": "(a, dtype=None, order=None)",
+    "summary": "As asarray, but a ValueError if an element is NaN or infinite.",
+    "examples": [
+      {
+        "code": "np.asarray_chkfinite([1, 2], dtype=float)",
+        "expected": "array([1., 2.])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.astype",
+    "kind": "function",
+    "signature": "(x, dtype, /, *, copy=True, device=None)",
+    "summary": "A copy of an array in another type.",
+    "examples": [
+      {
+        "code": "np.astype(np.array([1.7, 2.2]), int)",
+        "expected": "array([1, 2])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.bartlett",
+    "kind": "function",
+    "signature": "(M)",
+    "summary": "The Bartlett window (a triangle) of M points.",
+    "examples": [
+      {
+        "code": "np.bartlett(5)",
+        "expected": "array([0. , 0.5, 1. , 0.5, 0. ])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.base_repr",
+    "kind": "function",
+    "signature": "(number, base=2, padding=0)",
+    "summary": "An integer's digits in a base from 2 to 36, as a string.",
+    "examples": [
+      {
+        "code": "np.base_repr(255, 16), np.base_repr(5, padding=3)",
+        "expected": "('FF', '000101')\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.binary_repr",
+    "kind": "function",
+    "signature": "(num, width=None)",
+    "summary": "An integer's binary digits as a string; a negative one with a width in two's complement.",
+    "examples": [
+      {
+        "code": "np.binary_repr(3, width=5), np.binary_repr(-3), np.binary_repr(-3, width=5)",
+        "expected": "('00011', '-11', '11101')\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.bitwise_left_shift",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "The bits of x1 moved x2 places to the left: another name of left_shift.",
+    "examples": [
+      {
+        "code": "np.bitwise_left_shift(5, [1, 2, 3])",
+        "expected": "array([10, 20, 40])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.bitwise_right_shift",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "The bits of x1 moved x2 places to the right: another name of right_shift.",
+    "examples": [
+      {
+        "code": "np.bitwise_right_shift(40, [1, 2, 3])",
+        "expected": "array([20, 10,  5])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.blackman",
+    "kind": "function",
+    "signature": "(M)",
+    "summary": "The Blackman window of M points.",
+    "examples": [
+      {
+        "code": "np.blackman(5).round(3)",
+        "expected": "array([-0.  ,  0.34,  1.  ,  0.34, -0.  ])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.compress",
+    "kind": "function",
+    "signature": "(condition, a, axis=None, out=None)",
+    "summary": "The slices along an axis at which a one-dimensional condition is true; without an axis, of the flattened array.",
+    "examples": [
+      {
+        "code": "np.compress([0, 1], [[1, 2], [3, 4], [5, 6]], axis=0)",
+        "expected": "array([[3, 4]])\n"
+      },
+      {
+        "code": "np.compress([0, 1], [[1, 2], [3, 4], [5, 6]])",
+        "expected": "array([2])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.diagflat",
+    "kind": "function",
+    "signature": "(v, k=0)",
+    "summary": "The two-dimensional array with the flattened input on its k-th diagonal.",
+    "examples": [
+      {
+        "code": "np.diagflat([[1, 2]], 1)",
+        "expected": "array([[0, 1, 0],\n       [0, 0, 2],\n       [0, 0, 0]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.extract",
+    "kind": "function",
+    "signature": "(condition, arr)",
+    "summary": "The elements at which the condition is true, flattened.",
+    "examples": [
+      {
+        "code": "a = np.arange(6)\nnp.extract(a % 3 == 0, a)",
+        "expected": "array([0, 3])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.hamming",
+    "kind": "function",
+    "signature": "(M)",
+    "summary": "The Hamming window of M points.",
+    "examples": [
+      {
+        "code": "np.hamming(5)",
+        "expected": "array([0.08, 0.54, 1.  , 0.54, 0.08])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.hanning",
+    "kind": "function",
+    "signature": "(M)",
+    "summary": "The Hann window of M points.",
+    "examples": [
+      {
+        "code": "np.hanning(5)",
+        "expected": "array([0. , 0.5, 1. , 0.5, 0. ])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.histogram2d",
+    "kind": "function",
+    "signature": "(x, y, bins=10, range=None, density=None, weights=None)",
+    "summary": "How many of the points (x, y) lie in each cell of a grid, and the grid's edges along both axes.",
+    "examples": [
+      {
+        "code": "h, xe, ye = np.histogram2d([0, 1, 1, 2], [0, 0, 1, 2], bins=2)\nh, xe",
+        "expected": "(array([[1., 0.],\n       [1., 2.]]), array([0., 1., 2.]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.histogramdd",
+    "kind": "function",
+    "signature": "(sample, bins=10, range=None, density=None, weights=None)",
+    "summary": "The histogram of points in several dimensions, a row of the sample each, and the edges along every axis.",
+    "examples": [
+      {
+        "code": "h, edges = np.histogramdd(np.array([[0, 0], [1, 0], [2, 2]]), bins=(2, 2))\nh, len(edges)",
+        "expected": "(array([[1., 0.],\n       [1., 1.]]), 2)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.i0",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "The modified Bessel function of the first kind of order 0.",
+    "examples": [
+      {
+        "code": "np.i0([0.0, 1.0, 9.0]).round(4)",
+        "expected": "array([1.0000000e+00, 1.2661000e+00, 1.0935884e+03])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.iscomplex",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Where the imaginary part isn't zero.",
+    "examples": [
+      {
+        "code": "np.iscomplex([1 + 1j, 1 + 0j, 4.5])",
+        "expected": "array([ True, False, False])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.isfortran",
+    "kind": "function",
+    "signature": "(a)",
+    "summary": "Whether an array is in Fortran order and not in C order.",
+    "examples": [
+      {
+        "code": "np.isfortran(np.ones((2, 3), order='F'))",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.isreal",
+    "kind": "function",
+    "signature": "(x)",
+    "summary": "Where the imaginary part is zero.",
+    "examples": [
+      {
+        "code": "np.isreal([1 + 1j, 1 + 0j, 4.5])",
+        "expected": "array([False,  True,  True])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.kaiser",
+    "kind": "function",
+    "signature": "(M, beta)",
+    "summary": "The Kaiser window of M points with the shape parameter beta.",
+    "examples": [
+      {
+        "code": "np.kaiser(5, 14).round(4)",
+        "expected": "array([0.    , 0.1649, 1.    , 0.1649, 0.    ])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.mask_indices",
+    "kind": "function",
+    "signature": "(n, mask_func, k=0)",
+    "summary": "The indices of an n by n array that a masking function such as np.triu keeps.",
+    "examples": [
+      {
+        "code": "np.arange(9).reshape(3, 3)[np.mask_indices(3, np.triu)]",
+        "expected": "array([0, 1, 2, 4, 5, 8])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.matrix_transpose",
+    "kind": "function",
+    "signature": "(x, /)",
+    "summary": "The last two axes exchanged: each matrix of a stack transposed.",
+    "examples": [
+      {
+        "code": "np.matrix_transpose([[1, 2], [3, 4]])",
+        "expected": "array([[1, 3],\n       [2, 4]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.may_share_memory",
+    "kind": "function",
+    "signature": "(a, b, /, max_work=0)",
+    "summary": "Whether two arrays might share memory: whether their ranges of memory overlap.",
+    "examples": [
+      {
+        "code": "x = np.arange(8)\nnp.may_share_memory(x[::2], x[1::2]), np.may_share_memory(x[:4], x[4:])",
+        "expected": "(True, False)\n"
+      }
+    ],
+    "differs": [
+      "max_work limits nothing: other than 0 or None, the answer is always the exact one.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.min_scalar_type",
+    "kind": "function",
+    "signature": "(a, /)",
+    "summary": "The smallest type that holds a number; an array's own type.",
+    "examples": [
+      {
+        "code": "np.min_scalar_type(10), np.min_scalar_type(-300), np.min_scalar_type(1e50)",
+        "expected": "(dtype('uint8'), dtype('int16'), dtype('float64'))\n"
+      }
+    ],
+    "differs": [
+      "A number whose smallest type is float16 (np.min_scalar_type(3.1)) is refused: there is no float16 here.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.packbits",
+    "kind": "function",
+    "signature": "(a, /, axis=None, bitorder='big')",
+    "summary": "The truth values of an array as the bits of uint8 numbers, filled up with zeros.",
+    "examples": [
+      {
+        "code": "np.packbits([[1, 0, 1], [0, 1, 0]], axis=-1)",
+        "expected": "array([[160],\n       [ 64]], dtype=uint8)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.permute_dims",
+    "kind": "function",
+    "signature": "(a, axes=None)",
+    "summary": "The axes of an array in another order: another name of transpose.",
+    "examples": [
+      {
+        "code": "np.permute_dims(np.ones((1, 2, 3)), (1, 0, 2)).shape",
+        "expected": "(2, 1, 3)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.place",
+    "kind": "function",
+    "signature": "(arr, mask, vals)",
+    "summary": "Puts the values, one after another, at the places where the mask is true.",
+    "examples": [
+      {
+        "code": "x = np.arange(6)\nnp.place(x, x > 2, [44, 55])\nx",
+        "expected": "array([ 0,  1,  2, 44, 55, 44])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.putmask",
+    "kind": "function",
+    "signature": "(a, /, mask, values)",
+    "summary": "Puts at each place where the mask is true the value of that place, the values repeated as needed.",
+    "examples": [
+      {
+        "code": "x = np.arange(5)\nnp.putmask(x, x > 1, [-33, -44])\nx",
+        "expected": "array([  0,   1, -33, -44, -33])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.require",
+    "kind": "function",
+    "signature": "(a, dtype=None, requirements=None, *, like=None)",
+    "summary": "An array of the type and with the flags asked for, copied only if needed.",
+    "examples": [
+      {
+        "code": "np.require([[1, 2], [3, 4]], float, ['F', 'W']).flags.f_contiguous",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.rollaxis",
+    "kind": "function",
+    "signature": "(a, axis, start=0)",
+    "summary": "The axis moved back to the position start; moveaxis is easier to use.",
+    "examples": [
+      {
+        "code": "np.rollaxis(np.ones((3, 4, 5, 6)), 3, 1).shape",
+        "expected": "(3, 6, 4, 5)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.setxor1d",
+    "kind": "function",
+    "signature": "(ar1, ar2, assume_unique=False)",
+    "summary": "The sorted elements in exactly one of two arrays.",
+    "examples": [
+      {
+        "code": "np.setxor1d([1, 2, 3, 2, 4], [2, 3, 5, 7, 5])",
+        "expected": "array([1, 4, 5, 7])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.trim_zeros",
+    "kind": "function",
+    "signature": "(filt, trim='fb', axis=None)",
+    "summary": "The array without the zeros at its start and end; a list stays a list.",
+    "examples": [
+      {
+        "code": "np.trim_zeros([0, 0, 1, 2, 0, 3, 0]), np.trim_zeros([0, 1, 0], 'b')",
+        "expected": "([1, 2, 0, 3], [0, 1])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.typename",
+    "kind": "function",
+    "signature": "(char)",
+    "summary": "What a type's one-letter code stands for; deprecated in NumPy 2.5.",
+    "examples": [
+      {
+        "code": "np.typename('d')",
+        "expected": "'double precision'\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unpackbits",
+    "kind": "function",
+    "signature": "(a, /, axis=None, count=None, bitorder='big')",
+    "summary": "The bits of uint8 numbers as zeros and ones.",
+    "examples": [
+      {
+        "code": "np.unpackbits(np.uint8([2, 7])), np.unpackbits(np.uint8([2, 7]), count=3)",
+        "expected": "(array([0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1], dtype=uint8), array([0, 0, 0], dtype=uint8))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unstack",
+    "kind": "function",
+    "signature": "(x, /, *, axis=0)",
+    "summary": "The parts of an array along an axis, as a tuple.",
+    "examples": [
+      {
+        "code": "np.unstack(np.arange(6).reshape(2, 3))",
+        "expected": "(array([0, 1, 2]), array([3, 4, 5]))\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.unwrap",
+    "kind": "function",
+    "signature": "(p, discont=None, axis=-1, *, period=6.283185307179586)",
+    "summary": "Steps of more than half a period replaced by their complement: a phase without jumps.",
+    "examples": [
+      {
+        "code": "np.unwrap([0, 1, 2, -1, 0], period=4)",
+        "expected": "array([0, 1, 2, 3, 4])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.bitwise_count",
+    "kind": "function",
+    "signature": "(x, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "How many bits are 1 in the absolute value of each integer.",
+    "examples": [
+      {
+        "code": "np.bitwise_count([0, 1023, -7])",
+        "expected": "array([ 0, 10,  3], dtype=uint8)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.frexp",
+    "kind": "function",
+    "signature": "(x, /, out=(None, None), *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "Each number as a mantissa from 0.5 up to 1 and a power of two: x = m * 2**e.",
+    "examples": [
+      {
+        "code": "m, e = np.frexp([1.0, 10.0, -0.3])\nm, e, np.ldexp(m, e)",
+        "expected": "(array([ 0.5  ,  0.625, -0.6  ]), array([ 1,  4, -1], dtype=int32), array([ 1. , 10. , -0.3]))\n"
+      }
+    ],
+    "differs": [
+      "Half precision, which NumPy uses for bool, int8 and uint8 operands, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.ldexp",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "x1 * 2**x2, the inverse of frexp, rounded once.",
+    "examples": [
+      {
+        "code": "np.ldexp(5.0, [0, 1, 2])",
+        "expected": "array([ 5., 10., 20.])\n"
+      }
+    ],
+    "differs": [
+      "Half precision, which NumPy uses for bool, int8 and uint8 operands, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.logaddexp2",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "log2(2**x1 + 2**x2), without overflow.",
+    "examples": [
+      {
+        "code": "np.logaddexp2(-1000.0, [-1000.0, -1001.0]).round(4)",
+        "expected": "array([-999.   , -999.415])\n"
+      }
+    ],
+    "differs": [
+      "Half precision, which NumPy uses for bool, int8 and uint8 operands, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.matvec",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=None)",
+    "summary": "The products of matrices and vectors, over the axes before.",
+    "examples": [
+      {
+        "code": "np.matvec([[0, -1], [1, 0]], [[1, 2], [3, 4]])",
+        "expected": "array([[-2,  1],\n       [-4,  3]])\n"
+      }
+    ],
+    "differs": [
+      "order= and signature= are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.modf",
+    "kind": "function",
+    "signature": "(x, /, out=(None, None), *, where=True, casting='same_kind', order='K', dtype=None, subok=True)",
+    "summary": "The fractional and the whole part of each number, both with its sign.",
+    "examples": [
+      {
+        "code": "np.modf([3.5, -0.25])",
+        "expected": "(array([ 0.5 , -0.25]), array([ 3., -0.]))\n"
+      }
+    ],
+    "differs": [
+      "Half precision, which NumPy uses for bool, int8 and uint8 operands, is refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.vecdot",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=None, axis=-1, keepdims=False)",
+    "summary": "The dot products of vectors along the last axis, the first one conjugated.",
+    "examples": [
+      {
+        "code": "np.vecdot([[1, 2], [3, 4]], [10, 1])",
+        "expected": "array([12, 34])\n"
+      },
+      {
+        "code": "np.vecdot([1j, 2], [1j, 2])",
+        "expected": "np.complex128(5+0j)\n"
+      }
+    ],
+    "differs": [
+      "order= and signature= are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.vecmat",
+    "kind": "function",
+    "signature": "(x1, x2, /, out=None, *, casting='same_kind', order='K', dtype=None, subok=True, axes=None)",
+    "summary": "The products of vectors, conjugated, and matrices, over the axes before.",
+    "examples": [
+      {
+        "code": "np.vecmat([[1, 2], [3, 4]], [[0, -1], [1, 0]])",
+        "expected": "array([[ 2, -1],\n       [ 4, -3]])\n"
+      }
+    ],
+    "differs": [
+      "order= and signature= are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.bmat",
+    "kind": "function",
+    "signature": "(obj, ldict=None, gdict=None)",
+    "summary": "A matrix made of blocks: nested lists of matrices, or a string that names them.",
+    "examples": [
+      {
+        "code": "A = np.eye(2)\nnp.bmat([[A, 2 * A]])",
+        "expected": "matrix([[1., 0., 2., 0.],\n        [0., 1., 0., 2.]])\n"
+      }
+    ],
+    "differs": [
+      "A string is looked up in the variables of the program's own level; inside a function, give them: np.bmat('A, B', locals(), globals()).",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.broadcast",
+    "kind": "function",
+    "signature": "(*args)",
+    "summary": "The arrays broadcast against each other: an iterator over the tuples of their elements, with the common shape.",
+    "examples": [
+      {
+        "code": "b = np.broadcast([[1], [2]], [10, 20])\nb.shape, [int(u + v) for u, v in b]",
+        "expected": "((2, 2), [11, 21, 12, 22])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.emath",
+    "kind": "module",
+    "signature": "from numpy import emath",
+    "summary": "Square roots, logarithms, powers and inverse functions whose results are complex where the real function has none; also numpy.lib.scimath.",
+    "examples": [
+      {
+        "code": "np.emath.sqrt([-1, 4])",
+        "expected": "array([0.+1.j, 2.+0.j])\n"
+      },
+      {
+        "code": "np.emath.log(-1)",
+        "expected": "np.complex128(3.141592653589793j)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.frompyfunc",
+    "kind": "function",
+    "signature": "(func, /, nin, nout, **kwargs)",
+    "summary": "A ufunc made of a Python function with nin inputs and nout outputs; its results are objects.",
+    "examples": [
+      {
+        "code": "np.frompyfunc(lambda a, b: a * b + 1, 2, 1)([1, 2, 3], 10)",
+        "expected": "array([11, 21, 31], dtype=object)\n"
+      },
+      {
+        "code": "np.frompyfunc(max, 2, 1).reduce([3, 9, 4])",
+        "expected": "9\n"
+      }
+    ],
+    "differs": [
+      "A function that doesn't return a tuple of nout results is an error; NumPy gives None for them.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib",
+    "kind": "module",
+    "signature": "import numpy.lib",
+    "summary": "NumPy's helpers outside its main namespace: stride_tricks, mixins, array_utils, scimath, NumpyVersion and Arrayterator.",
+    "examples": [
+      {
+        "code": "sorted(n for n in np.lib.__all__ if n in ('stride_tricks', 'mixins', 'scimath'))",
+        "expected": "['mixins', 'scimath', 'stride_tricks']\n"
+      }
+    ],
+    "differs": [
+      "format, introspect, npyio and recfunctions are missing.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.Arrayterator",
+    "kind": "class",
+    "signature": "(var, buf_size=None)",
+    "summary": "An array read in blocks of at most buf_size elements.",
+    "examples": [
+      {
+        "code": "a = np.arange(6).reshape(2, 3)\n[block.tolist() for block in np.lib.Arrayterator(a, 3)]",
+        "expected": "[[[0, 1, 2]], [[3, 4, 5]]]\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.NumpyVersion",
+    "kind": "class",
+    "signature": "(vstring)",
+    "summary": "A NumPy version number that compares as versions do.",
+    "examples": [
+      {
+        "code": "np.lib.NumpyVersion('1.10.0') > '1.9.2'",
+        "expected": "True\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.array_utils",
+    "kind": "module",
+    "signature": "import numpy.lib.array_utils",
+    "summary": "Helpers for array functions: byte_bounds and the checks of axes.",
+    "examples": [
+      {
+        "code": "np.lib.array_utils.normalize_axis_tuple((0, -1), 3)",
+        "expected": "(0, 2)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.array_utils.byte_bounds",
+    "kind": "function",
+    "signature": "(a)",
+    "summary": "Two numbers: where the array's memory begins and ends.",
+    "examples": [
+      {
+        "code": "low, high = np.lib.array_utils.byte_bounds(np.zeros((2, 3)))\nhigh - low",
+        "expected": "48\n"
+      }
+    ],
+    "differs": [
+      "They are no addresses, but lie to each other as those of two arrays do.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.array_utils.normalize_axis_index",
+    "kind": "function",
+    "signature": "(axis, ndim, msg_prefix=None)",
+    "summary": "An axis counted from the front, checked against the number of dimensions.",
+    "examples": [
+      {
+        "code": "np.lib.array_utils.normalize_axis_index(-1, 3)",
+        "expected": "2\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.array_utils.normalize_axis_tuple",
+    "kind": "function",
+    "signature": "(axis, ndim, argname=None, allow_duplicate=False)",
+    "summary": "Axes counted from the front, checked and different from each other.",
+    "examples": [
+      {
+        "code": "np.lib.array_utils.normalize_axis_tuple((0, -1), 3)",
+        "expected": "(0, 2)\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.mixins",
+    "kind": "module",
+    "signature": "import numpy.lib.mixins",
+    "summary": "NDArrayOperatorsMixin, for classes that define __array_ufunc__.",
+    "examples": [
+      {
+        "code": "np.lib.mixins.__all__",
+        "expected": "['NDArrayOperatorsMixin']\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.mixins.NDArrayOperatorsMixin",
+    "kind": "class",
+    "signature": "()",
+    "summary": "Gives a class that defines __array_ufunc__ the arithmetic, comparison and bit operators.",
+    "examples": [
+      {
+        "code": "class Seen(np.lib.mixins.NDArrayOperatorsMixin):\n    def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):\n        return ufunc.__name__\nSeen() + 1, 2 * Seen(), -Seen()",
+        "expected": "('add', 'multiply', 'negative')\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.stride_tricks",
+    "kind": "module",
+    "signature": "import numpy.lib.stride_tricks",
+    "summary": "Views of an array with other shapes and strides: as_strided and sliding_window_view.",
+    "examples": [
+      {
+        "code": "np.lib.stride_tricks.sliding_window_view([1, 2, 3, 4], 2)",
+        "expected": "array([[1, 2],\n       [2, 3],\n       [3, 4]])\n"
+      }
+    ],
+    "differs": [
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.stride_tricks.as_strided",
+    "kind": "function",
+    "signature": "(x, shape=None, strides=None, subok=False, writeable=True, *, check_bounds=None)",
+    "summary": "A view of the array's memory with the given shape and strides (in bytes).",
+    "examples": [
+      {
+        "code": "np.lib.stride_tricks.as_strided(np.arange(5), (3, 3), (8, 8))",
+        "expected": "array([[0, 1, 2],\n       [1, 2, 3],\n       [2, 3, 4]])\n"
+      }
+    ],
+    "differs": [
+      "A view that would leave the array's memory is an error, as with check_bounds=True; strides that aren't a multiple of the element's size, and matrices with subok=True, are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.lib.stride_tricks.sliding_window_view",
+    "kind": "function",
+    "signature": "(x, window_shape, axis=None, *, subok=False, writeable=False)",
+    "summary": "Every window of the given shape, as a view.",
+    "examples": [
+      {
+        "code": "np.lib.stride_tricks.sliding_window_view(np.arange(6), 3).sum(axis=1)",
+        "expected": "array([ 3,  6,  9, 12])\n"
+      }
+    ],
+    "differs": [
+      "Matrices with subok=True are refused.",
+      "Checked against NumPy 2.5.1 by its signature, its examples and the scripts in numpy-tests/."
+    ],
+    "status": "partial",
     "upstream_version": "NumPy 2.5.1"
   }
 ]

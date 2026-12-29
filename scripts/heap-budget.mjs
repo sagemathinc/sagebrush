@@ -24,12 +24,17 @@
 // pinned node-version for the checks job.  To move to a new Node, change the
 // pin and re-record, in one PR.
 //
+// And a second row, `plain`: what a plain Python program's start keeps, the program `1`, measured the same way (fresh
+// processes, two full collections, the median).  Its ceiling is the highest measured run and 1 MiB.  When it is over,
+// the compiled files the start loads are printed with their sizes, to show what came in; how many they are is no limit.
+// A part few programs use is better loaded at its first use (src/late.ts).
+//
 //   node scripts/heap-budget.mjs --check      (after pnpm run build)
 //   node scripts/heap-budget.mjs --update     record the measurement; the ceiling is kept
 //   node scripts/heap-budget.mjs --measure    print the measurement under any Node
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -54,6 +59,7 @@ export function budgetProblems(b) {
   const p = [];
   for (const k of ["heap_mib", "runs", "ceiling", "collect_floor"]) if (!Number.isSafeInteger(b?.[k]) || b[k] <= 0) p.push(`${k} must be a positive integer`);
   if (typeof b?.toolchain?.node !== "string") p.push("toolchain.node must be a Node version");
+  if (!Number.isSafeInteger(b?.plain?.ceiling) || b.plain.ceiling <= 0 || b.plain.ceiling >= b.ceiling) p.push("plain.ceiling must be a positive integer below the ceiling of Magma mode");
   if (p.length) return p;
   if (b.ceiling >= b.heap_mib * MIB) p.push(`the ceiling ${b.ceiling} is not below the ${b.heap_mib} MiB heap`);
   const floor = collectMax(b.ceiling, b.heap_mib);
@@ -94,6 +100,27 @@ export function sample(heapMib, rootDir = root) {
   return { used: Number(m[1]), max: Number(m[2]) };
 }
 
+// The plain start: one fresh process, and the verdict on `used` per run
+export function samplePlain(heapMib, rootDir = root) {
+  const r = spawnSync(process.execPath, [`--max-old-space-size=${heapMib}`, join(rootDir, "dist", "src", "cli.js"), "-c", "import sys; print('HEAP', sys._sagebrush_heap_used())"], { encoding: "utf8", timeout: 120000 });
+  const m = /^HEAP (\d+)$/m.exec(r.stdout ?? "");
+  if (r.status !== 0 || !m) throw new Error(`the plain probe failed (status ${r.status}): ${(r.stderr || r.stdout || "").trim().slice(-500)}`);
+  return Number(m[1]);
+}
+export function plainVerdict(b, used) {
+  const mid = median(used), out = { runs: used.length, median: mid, min: Math.min(...used), max: Math.max(...used), ceiling: b.plain.ceiling, failures: [] };
+  if (mid > b.plain.ceiling) out.failures.push(`a plain start's median ${mid} > ceiling ${b.plain.ceiling} (+${mid - b.plain.ceiling}), over ${used.length} runs`);
+  return out;
+}
+// The compiled files a program loads, largest first: [path in dist, bytes]
+export function loadedFiles(program, rootDir = root) {
+  const dist = join(rootDir, "dist") + sep, atExit = `import { createRequire } from "node:module"; process.on("exit", () => process.stderr.write("LOADED " + JSON.stringify(Object.keys(createRequire("file:///").cache))));`;
+  const r = spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(atExit), join(dist, "src", "cli.js"), "-c", program], { encoding: "utf8", timeout: 120000 });
+  const m = /LOADED (\[.*\])$/m.exec(r.stderr ?? "");
+  if (r.status !== 0 || !m) throw new Error(`the list of loaded files failed (status ${r.status}): ${(r.stderr ?? "").slice(-500)}`);
+  return JSON.parse(m[1]).filter((f) => f.startsWith(dist)).map((f) => [f.slice(dist.length).split(sep).join("/"), statSync(f).size]).sort((a, b) => b[1] - a[1]);
+}
+
 function report(v) {
   const mb = (n) => `${n} (${(n / MIB).toFixed(2)} MiB)`;
   console.log(`load heap over ${v.runs} runs: median ${mb(v.median)}, min ${v.min}, max ${mb(v.max)}`);
@@ -121,6 +148,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   for (let i = 0; i < b.runs; i++) samples.push(sample(b.heap_mib));
   const v = verdict(b, samples);
   report(v);
+  const plain = [];
+  for (let i = 0; i < b.runs; i++) plain.push(samplePlain(b.heap_mib));
+  const p = plainVerdict(b, plain), files = loadedFiles("1");
+  console.log(`a plain start (the program 1) over ${p.runs} runs: median ${p.median} (${(p.median / MIB).toFixed(2)} MiB), min ${p.min}, max ${p.max}; ceiling ${p.ceiling}; ${files.length} compiled files, ${files.reduce((n, f) => n + f[1], 0)} bytes`);
+  v.failures.push(...p.failures);
+  if (p.failures.length) console.log("the compiled files a plain start loads:\n" + files.map(([f, n]) => `  ${String(n).padStart(8)} ${f}`).join("\n"));
   if (mode === "--measure") process.exit(0);
   if (mode === "--update") {
     if (v.failures.length) {
@@ -128,6 +161,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exit(1);
     }
     b.measured = { median: v.median, max: v.max, collect_max: v.collect_max };
+    b.plain.measured = { median: p.median, max: p.max };
     writeFileSync(FILE, JSON.stringify(b, null, 1) + "\n");
     console.log(`heap-budget.json: measurement recorded (Node ${node})`);
     process.exit(0);
@@ -137,5 +171,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   if (b.measured && v.median < b.measured.median - MIB) console.log(`the median is more than 1 MiB under the recorded ${b.measured.median}: record it with node scripts/heap-budget.mjs --update, and consider lowering the ceiling`);
-  console.log("Magma mode's load heap is within its budget");
+  console.log("Magma mode's load heap and a plain start's are within their budgets");
 }

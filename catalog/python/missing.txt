@@ -239,15 +239,12 @@ numpy.linalg.tensorinv
 numpy.linalg.tensorsolve
 numpy.linalg.trace
 numpy.linalg.vector_norm
-numpy.load
 numpy.logaddexp
 numpy.logical_or
 numpy.logical_xor
 numpy.long
 numpy.longlong
 numpy.mintypecode
-numpy.nanargmax
-numpy.nanargmin
 numpy.nanmedian
 numpy.nanmin
 numpy.nanprod
@@ -300,7 +297,6 @@ numpy.result_type
 numpy.right_shift
 numpy.round_
 numpy.row_stack
-numpy.save
 numpy.seterr
 numpy.short
 numpy.signbit

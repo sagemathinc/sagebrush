@@ -1,10 +1,10 @@
 // Whether the site's files (its disk bucket) are the ones its database lists.  Only read: nothing is made or changed.
 // The database's rows (holdings, versions) are written after their files and removed before them, so a row whose file the
 // bucket doesn't have is never a deletion or an upload on its way; a file that nothing names may be.
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { bucketFiles, fileSize, halfMade, indexLost, isThere, onlyItsLog } from "./disk-gate.ts";
+import { bucketFiles, fileSize, halfMade, indexLost, isThere, onlyItsLog, openToRead } from "./disk-gate.ts";
 import { aheadNoted } from "./store-age.ts";
 
 /** (SQLite, asked anything of such a database, would remove the log, which has all there is of it) */
@@ -14,7 +14,7 @@ export const ONLY_ITS_LOG = (f: string) => `${f} is empty, with its log still be
 function* listed(shareDb: string): Generator<string> {
   if (!isThere(shareDb)) return;
   if (onlyItsLog(shareDb)) throw new Error(ONLY_ITS_LOG(shareDb));
-  const db = new Database(shareDb, { readonly: true });
+  const db = openToRead(shareDb);
   try {
     // (an init cut short can leave any of the tables out)
     const has = db.query("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('holdings', 'versions')").get() as { n: number };
@@ -54,7 +54,7 @@ export function openIndex(bucket: string): Database | null {
 
 /** A database opened to be read, null for one without that table */
 function openWith(f: string, table: string): Database | null {
-  const db = new Database(f, { readonly: true });
+  const db = openToRead(f);
   try {
     if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)) return db;
   } catch (e) {
@@ -117,7 +117,7 @@ export const OLDER = "the site's database is older than its files";
 /** Whether a server has noted that (store-age.ts) */
 function older(shareDb: string): boolean {
   if (!isThere(shareDb)) return false;
-  const db = new Database(shareDb, { readonly: true });
+  const db = openToRead(shareDb);
   try {
     return aheadNoted(db) !== null;
   } finally {

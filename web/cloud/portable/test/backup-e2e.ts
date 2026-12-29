@@ -123,6 +123,7 @@ writer.close();
   const { PortableDiskBucket } = await import("../r2-disk.ts");
   const b = new PortableDiskBucket(join(site, "bucket"));
   await b.put("users/x/file.bin", new Uint8Array(randomBytes(300_000)));
+  b.close();
 }
 // (a saved host's folder: an object of the longest name there is, and the store's own database)
 const DRIVE_KEY = `vols/v_${"a".repeat(26)}/repo/data/${"ab".repeat(33).replace(/^(..)/, "$1/")}`, DRIVE_BYTES = new Uint8Array(randomBytes(70_000));
@@ -541,6 +542,8 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
   const b = new PortableDiskBucket(bucket);
   for (const n of [1, 2]) { await b.put(`a/x/${n}`, "x"); list(n); }
   b.close();
+  // (closed each time: one left open is closed whenever its memory is taken back, and has the index to itself just then)
+  const put = async (key: string, value: string) => { const b = new PortableDiskBucket(bucket); await b.put(key, value); b.close(); };
   const copyNames = () => [join(site, "data"), bucket].flatMap((d) => readdirSync(d).filter((f) => f.includes(".before-")).map((f) => join(d, f)));
   const whole = checked();
   list(3);
@@ -580,7 +583,7 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
       db.run("INSERT INTO version_blobs VALUES (?, ?)", [v, h]);
     }
     // (v0: an older version of v2's share, with its list; v3: a share of its own, all of it gone)
-    await new PortableDiskBucket(bucket).put("a/m/v0", "x");
+    await put("a/m/v0", "x");
     for (const [v, c, created] of [["v0", "c2", 0], ["v2", "c2", 1], ["v3", "c3", 1]] as [string, string, number][]) {
       db.run("INSERT INTO collections (id, owner, title, created, updated, latest) VALUES (?, 'a', 't', 1, 1, ?) ON CONFLICT (id) DO UPDATE SET latest = excluded.latest", [c, v]);
       if (v === "v2") db.run("UPDATE versions SET collection = 'c2' WHERE hash = 'v2'");
@@ -604,6 +607,17 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     ok(part.status === 0 && /^WARNING: the site has lost 1 file\(s\)/m.test(part.stderr), `a backup of a site that lost some of its files says so (${part.status} ${part.stderr.trim()})`);
     const s1 = await serve(site);
     await s1.stop();
+    // (another process has the store's index, or the site's database, to itself for a moment, as `check` when it ends: the
+    // start waits for it)
+    const waited: string[] = [];
+    for (const f of [join(bucket, "index.sqlite"), join(site, "data", "share.sqlite")]) {
+      const other = spawn(process.execPath, ["-e", `const d = new (require("bun:sqlite").Database)(${JSON.stringify(f)}); ${f.endsWith("index.sqlite") ? 'd.run("PRAGMA locking_mode = EXCLUSIVE"); ' : ""}d.run("BEGIN IMMEDIATE"); console.log("held"); setTimeout(() => { d.run("ROLLBACK"); d.close(); }, 2000)`], { stdio: ["ignore", "pipe", "inherit"] });
+      await new Promise((r) => other.stdout.once("data", r));
+      const s = await serve(site);
+      await s.stop();
+      waited.push(/Serving/.test(s.log()) ? "Serving" : `not served: ${s.log().slice(-900)}`);
+    }
+    ok(waited.join() === "Serving,Serving", `a start waits for a database that another process has locked for a moment (${waited.join("; ")})`);
     // (all of them gone, with the folder: refused, the step taken, served)
     rmSync(bucket, { recursive: true });
     const refused = await serve(site);
@@ -612,7 +626,13 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     const s2 = await serve(site);
     await s2.stop();
     const saved = run(["backup", "--data", site, "--to", join(root, "backups-after")]);
-    ok(/Serving/.test(s1.log()) && !/Serving/.test(refused.log()) && all === 3 && step.status === 0 && /Serving/.test(s2.log()) && saved.status === 0 && !saved.stderr.includes("WARNING"), `after it the site is served and backed up again, also when every file is gone (${all}; ${step.stderr.trim()}; ${saved.stderr.trim()}; ${s2.log().slice(-200)})`);
+    // (each part apart: one line for all six said nothing of which it was)
+    const end = (r: { status: number | null; signal: unknown; stdout: string; stderr: string }) => `${r.status} ${r.signal} ${r.stdout.trim().slice(-600)} | ${r.stderr.trim().slice(-600)}`;
+    ok(/Serving/.test(s1.log()), `with its files short of one the site is served (${s1.log().slice(-900)})`);
+    ok(!/Serving/.test(refused.log()), `without any of them it isn't (${refused.log().slice(-900)})`);
+    ok(all === 3 && step.status === 0, `the step for that is taken (${all}; ${end(step)})`);
+    ok(/Serving/.test(s2.log()), `after it the site is served again (${s2.log().slice(-900)})`);
+    ok(saved.status === 0 && !saved.stderr.includes("WARNING"), `and backed up, with no warning (${end(saved)})`);
     // (files whose index is gone: nobody can say what they are)
     rmSync(bucket, { recursive: true });
     cpSync(aside, bucket, { recursive: true });
@@ -651,7 +671,7 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     const moved = forget();
     afresh();
     // (a version's list, there but not in the index, while its file is in both; and a link to a file kept elsewhere)
-    await new PortableDiskBucket(bucket).put("a/m/v9", "x");
+    await put("a/m/v9", "x");
     db.run("INSERT INTO versions (hash, collection, owner, created, size, manifest_key, manifest_bytes) VALUES ('v9', 'c9', 'a', 1, 1, 'a/m/v9', 1)");
     db.run("INSERT INTO version_blobs VALUES ('v9', 'h1')");
     const list9 = at("a/m/v9")!;
@@ -696,7 +716,7 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     ok(/before-S exists/.test(failed) && copyNames().join() === `${shareDb}.before-S` && !!at("a/x/2") && rows() === all2, `when a copy can't be made, those begun are removed and nothing is changed (${failed}; ${copyNames()})`);
     afresh();
     // (the site's own files are gone, and one that its database doesn't list is there: it stands for none of them)
-    await new PortableDiskBucket(bucket).put("s/other", "y");
+    await put("s/other", "y");
     for (const k of ["a/x/1", "a/x/2"]) unlinkSync(at(k)!);
     const only = storeLost(shareDb, bucket), counted = checked();
     afresh();
@@ -759,7 +779,9 @@ for (const step of ["1", "2a", "2", "3", "4", "5a"]) {
     ok(/SAGEBRUSH_S3_ACCESS_KEY_ID/.test(run(["backup", "--data", site, "--to", dest, "--s3-endpoint", s3.config.endpoint, "--loopback-drill"]).stderr), "credentials come from the environment only");
     // (more than one part: a 20 MiB file)
     const { PortableDiskBucket } = await import("../r2-disk.ts");
-    await new PortableDiskBucket(join(site, "bucket")).put("users/x/big.bin", new Uint8Array(randomBytes(20 * 2 ** 20)));
+    const b = new PortableDiskBucket(join(site, "bucket"));
+    await b.put("users/x/big.bin", new Uint8Array(randomBytes(20 * 2 ** 20)));
+    b.close();
     const b3 = run(["backup", "--data", site, "--to", dest, "--s3-endpoint", s3.config.endpoint, "--loopback-drill"], env);
     const id3 = b3.stdout.match(/ as ([0-9TZ-]+[0-9a-f]{8})\./)?.[1] ?? "";
     ok(b3.status === 0 && /^DRILL/.test(b3.stdout) && id3, `a backup to S3 over loopback, labelled DRILL${b3.status ? ": " + b3.stderr : ""}`);

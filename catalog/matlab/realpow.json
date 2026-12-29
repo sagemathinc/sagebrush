@@ -1,0 +1,31 @@
+[
+  {
+    "name": "realpow",
+    "kind": "function",
+    "signature": "Z = realpow(X, Y)",
+    "summary": "X.^Y for real arrays; an error where a power would be complex.",
+    "doc": "X and Y are real numbers, logical values or characters. Their sizes are equal or compatible, and the class of Z is that of X.^Y. A negative element of X with an exponent that isn't an integer has a complex power: realpow then stops with an error, where X.^Y gives the complex number. With two integer types the exponents must be nonnegative.",
+    "examples": [
+      {
+        "code": "realpow([1 -2 3], 2)",
+        "expected": "\nans =\n\n     1     4     9\n\n"
+      },
+      {
+        "code": "try, realpow(-8, 0.5), catch e, disp(e.message), end",
+        "expected": "Realpow produced complex result.\n"
+      }
+    ],
+    "differs": [
+      "Tables and timetables are not accepted: Sagebrush has no table class yet."
+    ],
+    "status": "partial",
+    "see_also": [
+      "reallog",
+      "realsqrt",
+      "power"
+    ],
+    "tags": [
+      "elementary math"
+    ]
+  }
+]

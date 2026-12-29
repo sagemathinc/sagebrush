@@ -15,9 +15,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "n
 import { join, relative, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { gzipSync } from "node:zlib";
-import { withoutPlotlyNotice } from "./plotly-notices.mjs";
-import { withoutAgentsNotices } from "./agents-notices.mjs";
-import { withoutPacksNotices } from "./packs-notices.mjs";
+import { licenceFiles } from "./licence-files.mjs";
 import { algosSide } from "./algos-archive.mjs";
 import { SIDE_FILE, sidecarFrom, writeSidecar } from "./cli-sidecar.mjs";
 import { buildId as computeBuildId, libFiles } from "./build-id.mjs";
@@ -63,7 +61,7 @@ const lib = libFiles(root);
 const version = JSON.parse(readFileSync(join(root, "packages", "sagebrush", "package.json"), "utf8")).version;
 // The licenses and third-party notices, for `sagebrush --licenses` (the
 // standalone executables are one file, with no room for a NOTICE beside it)
-const notices = ["LICENSE-MIT", "LICENSE-APACHE", "cdn/LICENSE-CPython.txt", "LICENSE-Artistic-2.0.txt", "packages/sagebrush/THIRD-PARTY-NOTICES.txt"].map((f) => [f.split("/").pop(), readFileSync(join(root, f), "utf8")]);
+const notices = licenceFiles(root);
 // The build id names this compiler and library for the per-user compile
 // cache (src/compile.ts): a hash of src/ and lib/.
 // (scripts/build-id.mjs: the compiler, runtime and library, hashed)
@@ -97,10 +95,8 @@ console.log(`lib.gen.js: eager ${Object.keys(eagerLib).length} files, ${libGz.le
 for (const [k, [gz, names]] of Object.entries(families)) console.log(`lib.gen.js: family ${k}: ${names.length} files, ${gz.length} B base64 (${srcBytes(familyLibs[k])} B of source)`);
 writeFileSync(join(out, "lib.gen.js"), `import { installEmbeddedLib } from "../../src/lib-embed";\nglobalThis.__SAGEBRUSH_BUILD_ID__ = ${JSON.stringify(buildId)};\nglobalThis.__SAGEBRUSH_VERSION__ = ${JSON.stringify(version)};\ninstallEmbeddedLib(globalThis, ${JSON.stringify(libGz)}${lazyArgs});\nglobalThis.__SAGEBRUSH_NOTICES__ = ${JSON.stringify(notices)};\n`);
 // (the same without the library, for the browser's worker, which fetches it
-// in chunks: web/lib-lazy.ts; and without the notices of Plotly's lazy bundle, the Agents page's chunks or the packs'
-// modules, which it doesn't contain: scripts/plotly-notices.mjs, scripts/agents-notices.mjs, scripts/packs-notices.mjs)
-const browserNotices = notices.map(([name, text]) => [name, name === "THIRD-PARTY-NOTICES.txt" ? withoutPacksNotices(withoutAgentsNotices(withoutPlotlyNotice(text, root))) : text]);
-writeFileSync(join(out, "lib-meta.gen.js"), `globalThis.__SAGEBRUSH_BUILD_ID__ = ${JSON.stringify(buildId)};\nglobalThis.__SAGEBRUSH_VERSION__ = ${JSON.stringify(version)};\nglobalThis.__SAGEBRUSH_NOTICES__ = ${JSON.stringify(browserNotices)};\n`);
+// in chunks: web/lib-lazy.ts; and without the licence texts, which are a file beside the worker: web/build.ts)
+writeFileSync(join(out, "lib-meta.gen.js"), `globalThis.__SAGEBRUSH_BUILD_ID__ = ${JSON.stringify(buildId)};\nglobalThis.__SAGEBRUSH_VERSION__ = ${JSON.stringify(version)};\n`);
 // The packages (packages/<name>/, scripts/packages.mjs): the registry and
 // their files, which src/compile.ts imports on a sys.path miss after
 // checking each against the registry's SHA-256

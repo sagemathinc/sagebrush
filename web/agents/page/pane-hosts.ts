@@ -11,14 +11,15 @@ import { openingOver } from "./place-board";
 import { mountSpaceView } from "./space-view";
 import { uiNext } from "./ui-flag";
 import { openAddress } from "./addresses";
+import { cellMark } from "./bookmark-files";
 import { $, esc, toast, toastKept } from "./dom";
-import { askFrame, mountFile, renamedElsewhere } from "./files";
+import { askFrame, goAlong, mountFile, renamedElsewhere } from "./files";
 import { browserLocation } from "../../workspace/location-browser";
 import { pinTab, threadOfKey } from "./tabs";
 import { hooks } from "./hooks";
-import { offerLeft } from "./location-file";
-import { hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
-import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, shownHost } from "./pane";
+import { mountOwnText, offerLeft, ownText } from "./location-file";
+import { cloudVersions, hereName, myFilesView, onMyFiles, whyClosed } from "./my-files";
+import { type Host, kernelChanged, mountAnew, ranOrStopped, renderBar, saveDownload, shownHost } from "./pane";
 import { md, typeset } from "./render";
 import { agentName } from "./session";
 import { FILES } from "./home";
@@ -49,7 +50,7 @@ export const closedHere = (a: Artifact) => !!a.path && !a.location && !workspace
 /** Whether My files may still bring files here. */
 const bringing = () => { const v = myFilesView(); return !!v && v.state !== "saved" && v.state !== "waiting"; };
 /** A file of this browser's shown before it is here (signed in again, My files' files come back one by one): shown anew once
- *  it is. */
+ *  it is (never over something typed). A view that watches its file itself (mountOwnText) needs none of this. */
 async function comesLater(path: string, h: Host) {
   const ws = workspace!, there = () => ws.stat(path).then((e) => !!e, () => false);
   if (await there()) return;
@@ -58,7 +59,7 @@ async function comesLater(path: string, h: Host) {
     if (hosts.get(h.key) !== h || workspace !== ws) return off();
     if (looking) return;
     looking = true;
-    void there().then((is) => { looking = false; if (is && hosts.get(h.key) === h) { off(); mountAnew(h); } });
+    void there().then((is) => { looking = false; if (is && hosts.get(h.key) === h && !h.unsaved?.()) { off(); mountAnew(h); } });
   });
 }
 /** Edited: a preview's tab is kept (page/tabs.ts). */
@@ -77,6 +78,11 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
   }
   // (drawn while this browser's files are still being opened, as the page starts: once they are)
   if (a.path && filesWait) { filesWait.push(() => { if (hosts.get(h.key) === h) mountHost(threadId, a, h); }); return; }
+  if (workspace && ownText(a)) {
+    mountOwnText(threadId, a, h, (from, to) => renamedElsewhere(h, from, to));
+    keepFocus();
+    return;
+  }
   // (text of it from before it was in this browser, or had this name, that is nowhere else: offered)
   if (a.path && uiNext()) offerLeft(h, a.path);
   if (a.path && workspace) void comesLater(a.path, h);
@@ -90,7 +96,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const path = a.path, ws = workspace;
     const extras: NotebookExtras = bh ? {
       reactive: true,
-      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast, history: null })),
+      cloud: cloudVersions,
+      chrome: (o) => (chrome = notebookChrome({ ...o, path, where: () => "Runs in this browser", whereTitle: () => o.notice, savedIn: hereName(), address: placeAddress(locations().find((l) => l.id === "browser")!, path), workspace: async () => ws, toast })),
     } : {};
     const ui: NotebookUi = {
       saved: (t) => (chrome ? chrome.saved(t) : (saved.textContent = t)),
@@ -103,12 +110,13 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
       agentName,
       running: (on) => ranOrStopped(h, on),
       kernel: kernelChanged,
-      notice: (text) => toastKept(text),
+      notice: (text, rescue) => (rescue ? toastKept(text, () => saveDownload(rescue), "Download a copy") : toastKept(text)),
       missing: () => (bringing() ? `${path.split("/").pop()} isn't in this browser yet. It opens here once it has come from your My files.` : null),
+      ...(bh ? { along: (from: string, to: string) => goAlong(h, from, to) } : {}),
       ...(bh ? { open: (to: string) => void openAddress(placeAddress(locations().find((l) => l.id === "browser")!, to)!) } : {}),
     };
     // (the handle at once: closing never waits for the mount, nor for any read it makes, ART-C2)
-    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), extras);
+    const nb = mountNotebook(workspace, a.path, $(".file-body", h.el), ui, agentCellsByPath.get(a.path) ?? Promise.resolve(null), { ...extras, cellButton: cellMark });
     h.nb = nb;
     h.copy = nb.copyText;
     h.flush = nb.flush;
@@ -120,6 +128,8 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     if (bh) {
       h.settle = nb.settle;
       h.stay = nb.stay;
+      h.along = nb.along;
+      h.goesAlong = nb.goesAlong;
       h.moved = (path) => {
         if (!nb.moved(path)) return false;
         const address = placeAddress(locations().find((l) => l.id === "browser")!, path);
@@ -256,7 +266,7 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     const bh = browserHead(a.path);
     if (bh) { const body = Object.assign(document.createElement("div"), { className: "file-body" }); h.el.replaceChildren(bh.head, body); }
     else h.el.innerHTML = `<div class="file-path">${esc(a.path)} <span class="saved"></span></div><div class="file-body"></div>`;
-    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el));
+    const f = mountFile(threadId, a, $(".file-body", h.el), $(".saved", h.el), (from, to) => renamedElsewhere(h, from, to));
     h.leave = f.leave;
     h.unsaved = f.unsaved;
     h.copy = f.text;
@@ -264,6 +274,13 @@ export function mountHost(threadId: string, a: Artifact, h: Host) {
     h.release = f.release;
     h.dispose = f.dispose;
     h.download = f.download;
+    h.goesAlong = () => !!bh && !h.el.inert && f.goesAlong();
+    // (moved by the person, in Files: it's opened anew there, once what was typed is written)
+    h.moved = (to) => {
+      if (!bh || h.el.inert || !f.moved(to)) return false;
+      bh.moved(to, placeAddress(locations().find((l) => l.id === "browser")!, to));
+      return true;
+    };
     keepFocus();
     return;
   }
