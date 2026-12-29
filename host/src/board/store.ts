@@ -615,12 +615,22 @@ export function openBoard(o: BoardOptions) {
     return null;
   }
   const none = "this host keeps no posts of the person's";
-  /** The conversations a post to these handles is for, whatever they're called later; or why it can't be. */
-  function whose(to: string[], scope: string, had?: PersonPost, keeps = false): R<{ to: string[]; for?: string[] }> {
+  /** The conversations a post to these handles is for, whatever they're called later; or why it can't be. `ids`: the one the
+   *  person chose under each of these names (null: not known), who must have it still. */
+  function whose(to: string[], scope: string, had?: PersonPost, keeps = false, ids?: (string | null)[]): R<{ to: string[]; for?: string[] }> {
     if (!o.agentsNamed) return { ok: true, to };
     const l: string[] = [], names: string[] = [];
-    for (const h of to) {
+    for (const [i, h] of to.entries()) {
       let c = o.agentsNamed(h, scope);
+      const id = ids?.[i];
+      if (id) {
+        const n = o.nameOf?.(id);
+        // (one the post is for already stays so, by whichever of its names a page shows it)
+        const its = had?.for?.some((x, j) => x === id && (had.to[j] === h || had.once?.[x]?.includes(h)));
+        if (n === h ? !c.includes(id) : !(its && n)) return no(n === h ? `@${h} isn't in ${group(scope)}` : `the agent you chose as @${h} ${n ? `is called @${n} now${c.length ? `, and @${h} is another one` : ""}` : "is gone"}. Look at whom it's for, and choose again`);
+        if (!l.includes(id)) { l.push(id); names.push(n!); }
+        continue;
+      }
       // (whose that name is in the post, or was since it was made: a page may show it as it was before. In a post from before
       //  that was written down, it's the one's that had it then)
       const its = had?.for ? had.for.filter((x, i) => had.to[i] === h || had.once?.[x]?.includes(h)) : had?.to.includes(h) ? [o.whoseWas?.(h)].filter((x) => x !== undefined) : [];
@@ -638,7 +648,7 @@ export function openBoard(o: BoardOptions) {
     return { ok: true, to: names, for: l };
   }
   /** A post of the person's: a new thread, or a reply in one there is (whose scope it then has). */
-  function personPost(i: { thread?: string; title?: string; scope?: string; text: string; to?: string[]; until?: number }, by: Device): R<{ thread: Thread; post: PersonPost; warn?: string }> {
+  function personPost(i: { thread?: string; title?: string; scope?: string; text: string; to?: string[]; for?: (string | null)[]; until?: number }, by: Device): R<{ thread: Thread; post: PersonPost; warn?: string }> {
     if (!o.person) return no(none);
     const t = i.thread === undefined ? undefined : threads.get(i.thread);
     if (i.thread !== undefined) {
@@ -653,7 +663,7 @@ export function openBoard(o: BoardOptions) {
     if (!SCOPE_RE.test(scope)) return no("scope is host (every agent on this computer), or group:<tag>");
     const why = badPerson({ ...i, scope });
     if (why) return no(why);
-    const them = whose(i.to ?? [], scope);
+    const them = whose(i.to ?? [], scope, undefined, false, i.for);
     if (!them.ok) return them;
     const asked = t ? undefined : line(i.title!), title = t?.title ?? mask(asked!), text = mask(i.text), warn = said((!t && title !== asked) || text !== i.text);
     // (a call sent again as its answer was lost: the one there is)
@@ -679,10 +689,10 @@ export function openBoard(o: BoardOptions) {
     try { l = o.person.follow(o.nameOf); } catch (e) { log(`[board] whom the person's posts are for couldn't be written by their new names: ${(e as Error).message}`); }
     for (const t of new Set(l.map((x) => x.thread))) told1(t);
   }
-  function personChange(id: string, what: { text?: string; to?: string[]; until?: number | null }, by: Device): R<{ post: PersonPost; warn?: string }> {
+  function personChange(id: string, { for: ids, ...what }: { text?: string; to?: string[]; for?: (string | null)[]; until?: number | null }, by: Device): R<{ post: PersonPost; warn?: string }> {
     if (o.person?.get(id)?.scope === "global") return no(PAGE_ONLY);
     follow();
-    const x = o.person?.get(id), them = x && what.to && !badPerson(what) ? whose(what.to, x.scope, x) : undefined;
+    const x = o.person?.get(id), them = x && what.to && !badPerson(what) ? whose(what.to, x.scope, x, false, ids) : undefined;
     const why = !o.person ? none : badPerson(what) ?? (them && !them.ok ? them.why : null);
     if (why) return no(why);
     const text = what.text === undefined ? undefined : mask(what.text), r = o.person!.change(id, { ...what, ...(text === undefined ? {} : { text }), ...(them?.ok ? { to: them.to, for: them.for } : {}) }, by);
