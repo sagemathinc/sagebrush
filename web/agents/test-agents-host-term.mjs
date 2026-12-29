@@ -800,6 +800,66 @@ try {
     await until(`${D}.querySelectorAll('.ht-tab').length === 1`);
   }
 
+  // ---- on a phone: its keys, and pasting (web/term/test-touch-paste.mjs has the field itself, in each browser)
+  {
+    const reopen = async () => {
+      await ev(`(window.before = 1, true)`);
+      await send("Page.reload");
+      await until(`window.before === undefined && !!document.querySelector('.ht-open') && !document.querySelector('.ht-open').hidden`, 20000);
+      await until(`${D} && !${D}.hidden && !!${D}.querySelector('.xterm-rows') || (document.querySelector('.ht-open').click(), false)`, 15000);
+      await has(/\$\s*$/);
+    };
+    ok("HT-mouse", await ev(`!${D}.querySelector('.ht-keys, .term-paste')`), "with a mouse there are no such keys, and no Paste");
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 1, mobile: true });
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await reopen();
+    const K = `${D}.querySelector('.ht-body:not([hidden]) + .ht-keys')`, F = `${D}.querySelector('.term-paste textarea')`;
+    const tap = async (sel) => { const [x, y] = await ev(`(() => { const e = ${sel}; e.scrollIntoView({ block: "nearest", inline: "nearest" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(150); };
+    const paste = async (t) => { await tap(btn("Paste", K)); await ev(`(() => { const d = new DataTransfer(); d.setData("text/plain", ${JSON.stringify(t)}); ${F}.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); return true; })()`); };
+    // (what the browser answers a page that asks for the clipboard; refused: the field)
+    const clip = (t) => ev(`(Object.defineProperty(navigator, "clipboard", { value: { readText: async () => { const t = ${JSON.stringify(t)}; if (t === null) throw new DOMException("no", "NotAllowedError"); return t; } }, configurable: true }), true)`);
+    await clip("echo one''press-1\n");
+    await tap(btn("Paste", K));
+    ok("HT-press", await has(/echo one''press-1$/m) && !(await has(/^onepress-1/m, 400)) && await ev(`!${F}`), "one press: the clipboard's text is at the shell's prompt, not run, with no field", await ev(text));
+    await tap(btn("Enter", K));
+    ok("HT-press-run", await has(/^onepress-1$/m), "…and the row's Enter runs it", await ev(text));
+    await clip("echo two''a\necho two''b\n");
+    await tap(btn("Paste", K));
+    ok("HT-press-lines", await ev(`${F}?.value === "echo two''a\\necho two''b"`) && !(await has(/two/, 400)), "several lines wait in the field, not run", await ev(text));
+    await tap(btn("Send 2 lines", D));
+    // (its first output may stand right behind the second line, which the terminal shows as it comes)
+    ok("HT-press-sent", await has(/twoa$/m) && !(await has(/twob/, 400)), "…and go with Send, the last one not run", await ev(text));
+    await tap(btn("Enter", K));
+    await has(/^twob$/m);
+    await clip(null);
+    await tap(btn("Paste", K));
+    const room = [];
+    for (const [width, height] of [[390, 664], [360, 560], [664, 390]]) {
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+      await sleep(400);
+      room.push(await ev(`(() => { const t = ${D}.querySelector('.ht-body:not([hidden])').getBoundingClientRect(), f = ${F}.getBoundingClientRect(), k = ${K}.getBoundingClientRect(); return { h: t.height, field: f.height, fits: f.bottom <= t.top && f.left >= 0 && [...document.querySelectorAll('.term-paste button')].every((b) => b.getBoundingClientRect().right <= innerWidth) && k.bottom <= innerHeight, size: parseFloat(getComputedStyle(${F}).fontSize) }; })()`));
+      if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, `host-${width}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    }
+    ok("HT-paste-room", room.every((r) => r.h >= 100 && r.field >= 44 && r.fits && r.size >= 16), "on a phone, upright and on its side: Paste's field above the terminal, which has room", room);
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 664, deviceScaleFactor: 1, mobile: true });
+    await sleep(400);   // (as above: a tap goes by where its button is, once that size is drawn)
+    await tap(btn("Cancel", D));
+    ok("HT-paste-cancel", await until(`!${F}`, 3000), "Cancel: the field is gone");
+    await paste("echo pas''ted-1\r\n");
+    ok("HT-paste", await has(/echo pas''ted-1$/m) && !(await has(/^pasted-1/m, 400)) && await ev(`!${F}`), "what's pasted is at the shell's prompt, not run", await ev(text));
+    await tap(btn("Enter", K));
+    ok("HT-paste-run", await has(/^pasted-1$/m) && (await ev(text)).split("echo pas''ted-1").length === 2, "…once, and the row's Enter runs it", await ev(text));
+    ok("HT-paste-kept", await ev(`!JSON.stringify([{ ...localStorage }, { ...sessionStorage }]).includes("ted-1") && !document.querySelector('#editor').textContent.includes("ted-1")`), "…and it's nowhere else on the page");
+    await tap(btn("Paste", K));
+    await ev(`(window.field = ${F}, window.field.value = "secret", document.querySelector('.ht-hide').click(), true)`);
+    ok("HT-paste-hidden", await ev(`!document.querySelector('.term-paste') && window.field.value === ""`), "the terminal hidden: the field is emptied and gone");
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+    await ev(`(window.before = 1, true)`);
+    await send("Page.reload");
+    await until(`window.before === undefined && document.readyState === 'complete' && !!document.querySelector('#editor .mb')`, 20000);
+  }
+
   // ---- a host without a terminal
   ok("HT-old-paired", await pairWith(OLD), "a second host is paired: an older one");
   await ev(`(document.querySelector('dialog[open]')?.close(), true)`);
