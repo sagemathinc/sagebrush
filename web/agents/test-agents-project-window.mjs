@@ -21,7 +21,7 @@ await rig("agents-project-window", async (K) => {
   await P.until(`${K.LIST}.some(l => l[0] === "Sagebrush" && l.includes("Try something"))`);
   await K.press(`${K.sec(C)} .thread-more`);
   ok(await P.ev(`!document.querySelector(".tmenu .danger")`), "PW-secondary: a project with an agent listed elsewhere cannot be removed");
-  await K.item("About");
+  await K.item("About"); await P.until(`!!${D}`);
   await P.ev(`(${D}.close(), true)`);
   H1.messages.setAgent(loose, { tags: [] });
   await K.has("Sagebrush", ["Relay tests", "Upgrade the kernels"]);
