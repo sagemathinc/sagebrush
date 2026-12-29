@@ -1,6 +1,100 @@
 {
-  "//": "The Agents page as the bundler takes it: every script of its own (web/build.ts) with all it imports. scripts/page-names.mjs runs this: a name, an export or a module that isn't there fails, and knownErrors, the count of the other type errors, may only go down. (tsconfig.web.json's files have no error at all.)",
-  "knownErrors": 37,
+  "//": "The Agents page as the bundler takes it: every script of its own (web/build.ts) with all it imports. scripts/page-names.mjs runs this and fails for whatever tsc says that isn't listed here, by its words: known, the type errors there are, by file (as they are mended they go from here; a name, an export or a module that isn't there is never one); nodeLines, the lines that use a name of Node's only where it is; typesOnly, files of which the page takes the types alone. nodeTypes are the packages that bring Node's types; build is the script that builds the page, and otherEntries what it says of entry points that the check can't read, none of them the page's.",
+  "build": "web/build.ts",
+  "otherEntries": [
+    "o.entrypoints?.[0]",
+    "o.entrypoints[0]",
+    "require.resolve(\"pako/lib/deflate\")",
+    "o.entrypoints?.[0]",
+    "LATEX ? join(here, \"latex\", \"math-dev.ts\") : join(here, \"math.ts\")",
+    "tmp",
+    "join(here, \"latex\", entry)",
+    "join(here, \"atlas\", entry)",
+    "join(here, \"threads\", entry)"
+  ],
+  "nodeTypes": ["@earendil-works/pi-ai", "@earendil-works/pi-ai/api/openai-completions.lazy"],
+  "nodeLines": {
+    "web/csp-policy.mts": [
+      "export const RELAY_ORIGINS: readonly string[] = Object.freeze(relayOriginsFrom(typeof process === \"undefined\" ? undefined : process.env.SAGEBRUSH_RELAY_ORIGINS));",
+      "export const RELAY_SELF_HOSTS: readonly string[] = Object.freeze(relaySelfHostsFrom(typeof process === \"undefined\" ? undefined : process.env.SAGEBRUSH_RELAY_SELF_HOSTS));"
+    ],
+    "web/workspace/verbs-page.ts": [
+      "const run = typeof process !== \"undefined\" ? process.argv?.[1] ?? \"\" : \"\";",
+      "if (/(^|[\\\\/])verbs-page\\.ts$/.test(run) && process.argv.includes(\"--write\")) {",
+      "void import(\"node:fs\").then(({ writeFileSync }) => {"
+    ]
+  },
+  "typesOnly": ["host/src/checks/checks.ts"],
+  "known": {
+    "host/src/sensors/schedule.ts": [
+      "TS2322: Type 'R<string[]>' is not assignable to type 'R<Schedule>'."
+    ],
+    "web/agents/board/view.ts": [
+      "TS2367: This comparison appears to be unintentional because the types 'string' and 'boolean' have no overlap."
+    ],
+    "web/agents/chat-here.ts": [
+      "TS2339: Property 'close' does not exist on type 'AgentLink'."
+    ],
+    "web/agents/notebook-artifact.ts": [
+      "TS2339: Property 'why' does not exist on type '{ ok: true; edits: ComponentEdits; } | { ok: false; why: string; ids?: st",
+      "TS2339: Property 'ids' does not exist on type '{ ok: true; edits: ComponentEdits; } | { ok: false; why: string; ids?: st",
+      "TS2339: Property 'ids' does not exist on type '{ ok: true; edits: ComponentEdits; } | { ok: false; why: string; ids?: st",
+      "TS2339: Property 'why' does not exist on type '{ ok: true; edits: ComponentEdits; } | { ok: false; why: string; ids?: st",
+      "TS2339: Property 'ids' does not exist on type '{ ok: true; edits: ComponentEdits; } | { ok: false; why: string; ids?: st",
+      "TS2339: Property 'ids' does not exist on type '{ ok: true; edits: ComponentEdits; } | { ok: false; why: string; ids?: st"
+    ],
+    "web/agents/om/folder.ts": [
+      "TS2339: Property 'id' does not exist on type 'Turn | UserEntry'."
+    ],
+    "web/agents/page.ts": [
+      "TS2322: Type '{ connect: (code?: string, port?: string, back?: HTMLElement) => void; connectVia: (code: string, port: nu"
+    ],
+    "web/agents/page/agent-pane.ts": [
+      "TS2339: Property 'code' does not exist on type 'EditResult'.",
+      "TS2339: Property 'why' does not exist on type 'EditResult'.",
+      "TS2339: Property 'ids' does not exist on type 'EditResult'.",
+      "TS2339: Property 'ids' does not exist on type 'EditResult'."
+    ],
+    "web/agents/page/files.ts": [
+      "TS2339: Property 'why' does not exist on type 'Released'."
+    ],
+    "web/agents/page/header.ts": [
+      "TS2345: Argument of type 'string | boolean' is not assignable to parameter of type 'boolean'."
+    ],
+    "web/agents/page/host-agents.ts": [
+      "TS2554: Expected 2 arguments, but got 1.",
+      "TS2554: Expected 2 arguments, but got 1."
+    ],
+    "web/agents/page/pane.ts": [
+      "TS2339: Property 'why' does not exist on type 'Released'.",
+      "TS2339: Property 'why' does not exist on type 'Released'.",
+      "TS2339: Property 'why' does not exist on type 'Released'."
+    ],
+    "web/workspace/agent-chat/composer.ts": [
+      "TS2345: Argument of type 'string | boolean' is not assignable to parameter of type 'boolean'."
+    ],
+    "web/workspace/agent-chat/session.ts": [
+      "TS2345: Argument of type '\"\" | \"closed\" | \"full\" | \"over\"' is not assignable to parameter of type '\"closed\" | \"full\" | \""
+    ],
+    "web/workspace/agent-chat/thread-merge.ts": [
+      "TS4104: The type 'readonly [number, number]' is 'readonly' and cannot be assigned to the mutable type '(string | number)"
+    ],
+    "web/workspace/agent-chat/thread-store.ts": [
+      "TS2367: This comparison appears to be unintentional because the types 'Record<string, unknown>' and 'Turn | UserEntry' h"
+    ],
+    "web/workspace/doc-sync.ts": [
+      "TS2578: Unused '@ts-expect-error' directive."
+    ],
+    "web/workspace/hostlink/host-chats.ts": [
+      "TS2322: Type 'unknown' is not assignable to type 'string'.",
+      "TS2554: Expected 2 arguments, but got 1.",
+      "TS2554: Expected 2 arguments, but got 1."
+    ],
+    "web/workspace/run-verbs.ts": [
+      "TS2367: This comparison appears to be unintentional because the types '\"done\"' and '\"revoked\"' have no overlap.",
+      "TS2367: This comparison appears to be unintentional because the types '\"done\" | \"error\"' and '\"revoked\"' have no overlap"
+    ]
+  },
   "compilerOptions": {
     "noEmit": true,
     "target": "es2023",
