@@ -23,7 +23,7 @@ import { withoutTime } from "../../workspace/person-time";
 import { errText, parseStep, RESULT_MAX, sig, stepSchema, type Backend, type Msg, type Reply, type RunOpts, type RunResult, type Step, type ToolOut, type ToolSpec, type Tools, type Usage } from "./harness";
 import { fitter, tooLong, type Opening } from "./fit";
 import { newestPictures, toolPictures, withPictures, type Pic } from "./pictures";
-import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
+import { BUSY_MOST, BUSY_WAITS, reasoningOf, ROOMS, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, CreditError, creditOf, failedInStream, FREE_LIMITED, FREE_WAIT_MAX, FreeLimitError, NO_CREDITS, NO_PROVIDER, PolicyError, providerFailure, providerOf, retryMs, scrubSecrets, type Caps, type Privacy } from "./core-backends";
 import { chargedOf } from "../../workspace/agent-chat/prices";
 
 /** What a Pi run is driven by: the model (pi-ai's Model), how a turn is streamed, its reasoning level, and the last
@@ -146,12 +146,13 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const msg = clean(String(j?.error?.message ?? j?.message ?? `HTTP ${r.status}`)).slice(0, 400);
       // (OpenRouter's "Provider returned error": the provider's own words are beside it)
       const raw = j?.error?.metadata?.raw, all = `${msg} ${raw === undefined || raw === null ? "" : clean(typeof raw === "string" ? raw : JSON.stringify(raw)).slice(0, 2000)}`;
-      const src = String(j?.error?.metadata?.limit_source ?? "");
+      // (…of a provider's behind OpenRouter: its bill isn't the person's)
+      const src = String(j?.error?.metadata?.limit_source ?? ""), theirs = (raw ?? null) !== null || !!j?.error?.metadata?.provider_name;
       const fail = (e: Error) => { said(e.message); throw e; };
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new PolicyError(NO_PROVIDER));
       // (OpenRouter's credit is there, held by requests that still run: waited for, and said meanwhile. Another endpoint's 402 is
       //  its own error, in its own words)
-      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && /in.?flight/i.test(msg)))) {
+      if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && !theirs && /in.?flight/i.test(msg)))) {
         const ra = Number(r.headers.get("retry-after")), asked = Number.isFinite(ra) && ra > 0 ? ra * 1000 : 0, least = (BUSY_WAITS[busy] ?? Infinity) * retryMs();
         // (as long as OpenRouter says; after the first, never less than these: "in a moment" each time would use them all up at once)
         const wait = busy ? Math.max(asked, least) : asked || least;
@@ -164,7 +165,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(all)?.[1])) : 0;
       const thinks = /"reasoning":\{[^}]*(?:"effort":"(?!none")|"enabled":true)/.test(body ?? "");
       if (afford >= (thinks ? 500 : 100) && afford < room() && credits++ < 4) { setRoom(afford); continue; }
-      const spent = isOR ? creditOf(r.status, src, msg, (raw ?? null) !== null || !!j?.error?.metadata?.provider_name) : null;
+      const spent = isOR ? creditOf(r.status, src, msg, theirs) : null;
       if (spent) fail(new CreditError(spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : CREDIT_SAID + msg));
       const refused = r.status === 400 || r.status === 404 || r.status === 422;
       // (a longer reply than it can give, by itself or with what it was sent: asked for less, and less again)
@@ -233,8 +234,8 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
       // (the pictures of the request that was answered: one in the history can be sent again on each step, a tool can add one,
       //  and fit.ts leaves some out)
       if (isOR) spec.pictures = body?.match(/"type":"image_url"/g)?.length ?? 0;
-      const thought = thoughtTap((t) => spec.onThought?.(t)), web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
-      return (ev) => { if (isOR && ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); thought(ev); };
+      const thought = thoughtTap((t) => spec.onThought?.(t)), at = performance.now(), credit = (ev: any) => { const w = isOR ? failedInStream(ev, (o.label ?? o.name ?? o.model).split(" · ")[0], performance.now() - at) : Number(ev?.error?.code) === 401 ? "the endpoint: the key was refused (401)" : null; if (w) last = scrubSecrets(w, [o.key()]); }, web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
+      return (ev) => { if (isOR && ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); thought(ev); if (ev?.error) credit(ev); };
     }, () => !o.key(), (on) => spec.onHold?.(on),
     fitter({ name: `${o.chat ?? ""}|${base}|${o.model}`, window: o.context ?? o.caps?.window, opening: () => spec.opening, fitted: (left) => spec.onFitted?.(left) }));
   const spec: PiSpec = {

@@ -5,7 +5,7 @@ build-backend = "maturin"
 [project]
 name = "sagebrush"
 version = "0.10.12"
-description = "Free computational mathematics for people and AI agents: number theory, number fields, class groups, modular forms, exact linear algebra, a Sage-compatible API and an MCP server (Rust, MIT OR Apache-2.0)"
+description = "Exact mathematics for Python and AI agents, one pip install, no other software: factor integers, class groups and units, elliptic curves, modular forms, exact matrices and Smith forms, polynomial systems, permutation groups, calculus. Runs Sage programs without a Sage installation (sagebrush FILE.sage) and is an MCP server (sagebrush-mcp)."
 readme = "README.md"
 authors = [{ name = "SageMath, Inc.", email = "wstein@sagemath.com" }]
 keywords = ["number theory", "class group", "number field", "modular forms", "LLL", "mathematics", "computer algebra", "sage", "mcp", "ai agents", "linear algebra"]

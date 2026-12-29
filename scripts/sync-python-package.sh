@@ -28,10 +28,14 @@ _pyjs_docsearch.py
 _pyjs_doctest.py
 _pyjs_help.py
 _special.py
+_units/__init__.py
+_units/table.py
 _viewer3d.py
 "
 pairs=()
 for src in lib/sage*.py lib/_sage*.py; do
+  case $src in lib/_sage_integers.py) pairs+=("$src:$DEST/_integers.py"); continue ;; esac  # (sagebrush.sage's own, under its old name)
+  case $src in lib/_sage_python.py) continue ;; esac  # (the runtime's `import sage`: under CPython a real Sage may be installed)
   case $src in lib/_sage_lazy_fixture.py) continue ;; esac  # (a test's module: not in the package)
   pairs+=("$src:$DEST/_sagelib/${src#lib/}")
 done
@@ -49,7 +53,7 @@ done
 bad=0
 # (a copy whose source is gone, deleted or renamed: reported by --check, else removed, but only when it is exactly the
 # file git has at HEAD, so nothing is lost.  _sbraster.py is the package's own file, not a copy)
-for dst in "$DEST"/_sagelib/*.py; do
+for dst in "$DEST"/_sagelib/*.py "$DEST"/_sagelib/_units/*.py; do
   [ -e "$dst" ] || [ -L "$dst" ] || continue
   [ "${dst##*/}" = _sbraster.py ] && continue
   for pair in "${pairs[@]}"; do [ "${pair#*:}" = "$dst" ] && continue 2; done
