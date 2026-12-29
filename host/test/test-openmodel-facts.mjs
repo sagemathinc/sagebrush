@@ -52,6 +52,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (no?.status) return Response.json({ error: no.error }, { status: no.status, headers: no.headers });
   if (no?.call) return new Response(`data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: `t${seen.length}`, type: "function", function: { name: "ls", arguments: "{\"path\":\".\"}" } }] }, finish_reason: "tool_calls" }] })}\n\ndata: [DONE]\n\n`, { headers: { "content-type": "text/event-stream" } });
   const ch = (delta, finish = null) => `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "m", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+  if (no?.cut !== undefined) return new Response(ch({ role: "assistant", content: no.cut, ...(no.cut ? {} : { reasoning: "hm" }) }) + ch({}, "length") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
   return new Response(ch({ role: "assistant", content: "done" }) + ch({}, "stop") + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
 } });
 const OR = `http://127.0.0.1:${server.port}/api/v1`, KEY = "sk-or-v1-0123456789abcdef0123456789abcdef";
@@ -177,6 +178,23 @@ const chat = (m, effort) => { const c = H.chats.create("open", "t"); H.chats.set
   ok(bs.map((b) => b.max_tokens).join() === "65536,32000", "402 without a word of whose limit: the same", bs.map((b) => b.max_tokens));
   script = () => ({ status: 402, error: { code: 402, message: "no", metadata: { limit_source: "openrouter_credits" } } });
   { const c = chat(add("a/must")); bs = await turn(c); ok(bs.length === 2 && /credit/i.test(events(c).find((e) => e.type === "turn_error")?.message), "…and with none left: said, after that one more try", [bs.length, events(c).find((e) => e.type === "turn_error")]); }
+  // (credit that is short for one request says nothing of the next: there may be more by then. A model's own cap holds)
+  for (const [what, no] of [["the credit", (n) => ({ status: 402, error: { code: 402, message: "This request requires more credits, or fewer max_tokens. You requested up to 65536 tokens, but can only afford 900", metadata: { limit_source: "openrouter_credits" } } })],
+    ["the key's limit", () => ({ status: 403, error: { code: 403, message: "no", metadata: { limit_source: "openrouter_key_limit" } } })], ["requests in flight", () => FLIGHT]]) {
+    let n = 0; script = (b) => (++n === 2 ? no() : n < 5 ? { call: true } : null);
+    const c = chat(add("a/must")); bs = await turn(c); const less = what === "the credit" ? 900 : 32_000;
+    ok(bs.map((b) => b.max_tokens).join() === `65536,65536,${less},65536,65536` && events(c).at(-1)?.outcome === "completed", `a reply made shorter for ${what}: the next is asked for whole again`, bs.map((b) => b.max_tokens));
+  }
+  { let n = 0; script = (b) => (b.max_tokens > 8000 ? { status: 400, error: { message: "max_tokens is too large: this model supports at most 8000 completion tokens" } } : ++n < 3 ? { call: true } : null);
+    bs = await turn(chat(add("a/must"))); ok(bs.map((b) => b.max_tokens).join() === "65536,8000,8000,8000", "…one for the model's own cap stays short", bs.map((b) => b.max_tokens)); }
+  // (…and a reply that ends for want of that room says the credit is why, not that the model had nothing to say)
+  for (const [src, code, words] of [["openrouter_credits", "no_credits", /account is low on credits/], ["openrouter_key_limit", "credit_limit", /key's own credit limit/]]) for (const cut of ["", "half an ans"]) {
+    script = (b) => (b.max_tokens > 900 ? { status: 402, error: { code: 402, message: "You can only afford 900", metadata: { limit_source: src } } } : { cut });
+    const c = chat(add("a/must")); bs = await turn(c); const err = events(c).filter((e) => e.type === "turn_error");
+    ok(err.length === 1 && err[0].code === code && words.test(err[0].message) && events(c).at(-1).outcome === "error" && (cut || bs.length === 2) && !events(c).some((e) => /gave no answer|output limit/.test(e.text ?? "")), `${src}, ${cut ? "cut off in its words" : "all of it thinking"}: that's the reason given`, [bs.length, err, events(c).at(-1)]);
+  }
+  script = () => ({ cut: "" });
+  { const c = chat(add("a/must")); bs = await turn(c); ok(!events(c).some((e) => e.type === "turn_error" && /credit/.test(e.code)), "…never where the credit paid for the whole room", events(c).at(-1)); }
   script = (b) => (b.max_tokens > 40_000 ? { status: 400, error: { message: "max_tokens is too large for this model" } } : null);
   bs = await turn(chat(add("a/must")));
   ok(bs.map((b) => b.max_tokens).join() === "65536,32000", "a provider that gives less than the catalogue says: then 32,000", bs.map((b) => b.max_tokens));

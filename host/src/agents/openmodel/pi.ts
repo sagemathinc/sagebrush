@@ -184,7 +184,7 @@ function recent(messages: Message[], chars: number): Message[] {
 export const CUT_MAX = 3;
 
 /** The fetch our model requests go by (pi-ai gives it to the OpenAI SDK). */
-function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null): typeof fetch {
+function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefined, said: (m: string) => void, history: History, plain: (() => void) | undefined, tapOf?: (body: string | undefined) => ((ev: any) => void) | null, paid?: (why: string | null) => void): typeof fetch {
   // (noReasoning: a provider refused the reasoning setting: this turn's other requests go without it too)
   let took = 0, noReasoning = false;
   return (async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -199,6 +199,10 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
     const fail = (e: Error): never => { said(e.message); throw e; };
     const askedRoom = () => { try { return Number(JSON.parse(body ?? "{}")?.max_tokens) || 0; } catch { return 0; } };
     let original = 0, trimmed = false, small = false, last = false;
+    // (why the credit, not the model, made this reply's room smaller: never remembered, for there may be more by the next
+    //  request, and said if the reply then ends for want of room)
+    let credit: string | null = null;
+    paid?.(null);
     const setRoom = (n: number) => { body = JSON.stringify({ ...JSON.parse(body!), max_tokens: n }); };
     // A limit learned on this chat's model applies to later turns too. Only remember a size it accepted.
     let messages: Message[] = [];
@@ -223,7 +227,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (r.ok) {
         if (learned !== undefined && sent) history.chars = learned;
         if (sent) history.shortened?.();
-        if (original || took) took = askedRoom();
+        if (credit !== null) paid?.(credit); else if (original || took) took = askedRoom();
         const tap = tapOf?.(body);
         if (!tap || !r.body) return r;
         return new Response(tapSSE(r.body, tap), { status: r.status, statusText: r.statusText, headers: r.headers });
@@ -239,12 +243,12 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
       if (privacy && /data policy|privacy|data.collection|zero.data.retention|\bzdr\b/i.test(msg)) fail(new WordsError("no_provider", NO_PROVIDER));
       // (what's left of the credits, or of the key's limit, pays for less than the whole room: asked for what it does pay)
       const afford = r.status === 402 ? Math.floor(Number(/can only afford (\d+)/i.exec(msg)?.[1])) : 0;
-      if (attempts < MAX_ATTEMPTS && afford > 0 && afford < askedRoom()) { original = afford; setRoom(afford); continue; }
+      if (attempts < MAX_ATTEMPTS && afford > 0 && afford < askedRoom()) { credit = src === "openrouter_key_limit" || /settings\/keys|key(?:'s)? (?:total )?limit/i.test(msg) ? CREDIT_LIMIT : NO_CREDITS; original = afford; setRoom(afford); continue; }
       const after = retryAfterMs(r.headers.get("retry-after"));
       // (the credit is set aside for requests that run beside this one, or have just run: a passing state, whatever else
       //  the words say. The longest reply is set aside while a request runs: several at once ask for less each, after the wait)
       if (isOR && (src === "openrouter_in_flight_budget" || (r.status === 402 && /in[- ]flight/i.test(msg)))) {
-        if (askedRoom() > ROOM) { original ||= askedRoom(); setRoom(ROOM); }
+        if (askedRoom() > ROOM) { credit = CREDIT_BUSY; original ||= askedRoom(); setRoom(ROOM); }
         const least = CREDIT_WAITS[creditTries]! * retryMs(), wait = after !== null && creditTries === 0 ? after : Math.max(after ?? 0, least);
         if (creditTries >= CREDIT_WAITS.length || creditWaited + wait > CREDIT_WAIT_MAX * retryMs()) fail(new WordsError("credit_busy", CREDIT_BUSY));
         creditTries++; creditWaited += wait; attempts--;
@@ -253,7 +257,7 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
         continue;
       }
       // (credits or a key's limit that don't pay for the longest reply can pay for the usual one: that's known by asking)
-      if (attempts < MAX_ATTEMPTS && askedRoom() > ROOM && (r.status === 402 || r.status === 403) && (src === "openrouter_credits" || src === "openrouter_key_limit" || (r.status === 402 && !src))) { original ||= askedRoom(); setRoom(ROOM); continue; }
+      if (attempts < MAX_ATTEMPTS && askedRoom() > ROOM && (r.status === 402 || r.status === 403) && (src === "openrouter_credits" || src === "openrouter_key_limit" || (r.status === 402 && !src))) { credit = src === "openrouter_key_limit" ? CREDIT_LIMIT : NO_CREDITS; original ||= askedRoom(); setRoom(ROOM); continue; }
       // (another endpoint's 402 is its own error, in its own words)
       if (isOR && (r.status === 402 || r.status === 403) && (src === "openrouter_key_limit" || (r.status === 402 && !src && /key limit|credit limit/i.test(msg)))) fail(new WordsError("credit_limit", CREDIT_LIMIT));
       if (isOR && r.status === 402 && (src === "openrouter_credits" || (!src && /insufficient credits|more credits/i.test(msg)))) fail(new WordsError("no_credits", NO_CREDITS));
@@ -327,7 +331,9 @@ function ourFetch(who: string, isOR: boolean, privacy: (() => Privacy) | undefin
 }
 
 /** How a run's model is called: pi-ai's Model, how a turn streams, and the last request's failure in our words. */
-export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void };
+export type PiSpec = { model: Model<any>; stream(o: { maxTokens: number; temperature?: number }): StreamFn; failure(): string | null; onWeb?: (w: WebUse) => void; webTurn(): void;
+  /** Why the credit gave the last reply less room than it was to have, in our words; null: it had its room. */
+  short?(): string | null };
 
 /** An OpenAI-compatible model (OpenRouter, an endpoint of the person's) as a PiSpec. */
 export function piOpenAI(o: { base: string; key: () => string; model: string; name?: string; caps?: Caps; context?: number; /** the conversation's name for OpenRouter, which then keeps to one provider for it: another has none of it in its cache, and reads it all again at the full price */ session?: string; history?: History; /** its reasoning setting was refused, and left out */ plain?: () => void; privacy?: () => Privacy; web?: () => boolean; openrouter?: boolean }): PiSpec {
@@ -338,12 +344,12 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
     compat: { maxTokensField: "max_tokens", supportsStore: false, supportsDeveloperRole: false, supportsStrictMode: false },
   } as Model<"openai-completions">;
   const api = openAICompletionsApi();
-  let last: string | null = null, turnSearches = 0;
+  let last: string | null = null, turnSearches = 0, less: string | null = null;
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {}, o.plain,
-    (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null));
+    (body) => (body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.onWeb?.(w); }) : null), isOR ? (why) => { less = why; } : undefined);
   const spec: PiSpec = {
-    model, failure: () => last, webTurn: () => { turnSearches = 0; },
+    model, failure: () => last, short: () => less, webTurn: () => { turnSearches = 0; },
     stream: ({ maxTokens, temperature }) => (m, ctx, opts) => {
       last = null;
       return api.streamSimple(m, ctx, {
@@ -546,7 +552,9 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       const came = () => { for (const t of o.steer?.() ?? []) agent.steer({ role: "user", content: t, timestamp: Date.now() }); };
       if (message.stopReason === "error" || message.stopReason === "aborted") return;
       const noCall = !toolResults.length && !message.content.some((c) => c.type === "toolCall");
-      if (noCall && !textOf(message) && !nudged && calls < cap) {
+      // (its room was what the credit still pays for, and thinking took all of it: asked again, it would again)
+      const broke = message.stopReason === "length" && ![null, undefined, CREDIT_BUSY].includes(spec.short?.());
+      if (noCall && !textOf(message) && !nudged && calls < cap && !broke) {
         nudged = true;
         if (truncated) o.onCut?.(calls);
         agent.steer({ role: "user", content: EMPTY_NUDGE, timestamp: Date.now() });
@@ -589,7 +597,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   });
   const onAbort = () => agent.abort();
   o.signal.addEventListener("abort", onAbort);
-  let turnStart = performance.now(), firstAt = 0;
+  let turnStart = performance.now(), firstAt = 0, cutOff = false;
   agent.subscribe((e: AgentEvent) => {
     if (e.type === "turn_start") { turnStart = performance.now(); firstAt = 0; }
     if (e.type === "message_update") {
@@ -619,6 +627,7 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
       tokensIn += pin; tokensOut += u?.output ?? 0; cost += u?.cost?.total ?? 0;
       if (m.stopReason !== "error" && m.stopReason !== "aborted") { const end = performance.now(), first = firstAt || end; o.onSpeed?.({ input: pin, output: u?.output ?? 0, prefillMs: first - turnStart, decodeMs: end - first }); }
       const text = textOf(m);
+      cutOff = m.stopReason === "length";
       if (m.stopReason === "error" || m.stopReason === "aborted") {
         const why = spec.failure() ?? m.errorMessage ?? m.stopReason;
         const s: Step = { turn: calls, error: why };
@@ -657,6 +666,8 @@ export async function runAgentPi(spec: PiSpec, tools: Tools, prompt: string, o: 
   finally { o.signal.removeEventListener("abort", onAbort); }
   if (o.signal.aborted) stop = "aborted";
   else if (stuck) { stop = "stuck"; errors.push(`stopped: ${stuck}`); }
+  // (a last reply that ended for want of room the credit didn't pay for: the credit is why, not the model)
+  else if (cutOff && stop !== "error" && (answer === null || truncated) && spec.short?.()) { stop = "error"; errors.push(spec.short()!); }
   if (stop === "cap") errors.push(answer === null && calls < cap ? "ended without an answer" : `no final answer in ${o.maxSteps} steps`);
   const session = agent.state.messages.filter((m) => (m as { role?: string }).role !== "system");
   return { answer, stop, steps, turns: calls, tokensIn, tokensOut, cost, errors, ...(truncated ? { truncated: true } : {}), session: loop && !o.signal.aborted ? afterLoop(session, loop, parts) : session };
