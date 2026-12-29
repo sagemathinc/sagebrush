@@ -38,7 +38,7 @@
 //   - the app origin can't see the guest's storage (a credential canary written in the frame).
 //   CHROME=/usr/bin/chromium bun web/cloud/linux/test-linux-frame.mjs
 import { createHmac, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -55,6 +55,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KEY = randomBytes(32);
 
 // ---- the stand-ins under /linux/assets/: the SDK (a fake kernel and guest), xterm and its web links addon
+const SURFACE = JSON.parse(readFileSync(new URL("./sdk-surface.json", import.meta.url), "utf8"));
 const FAKE_SDK = String.raw`
 const enc = new TextEncoder(), dec = new TextDecoder();
 const commands = new Map();
@@ -126,7 +127,7 @@ function fakeClaude(args, idx) {
     send({ type: "control_response", response: { subtype: "success", request_id: m.request_id, response: m.request.subtype === "get_settings" ? { applied: { model: args[args.indexOf("--model") + 1], effort } } : { session: { model_usage: {} } } } });
   };
   const stdin = new WritableStream({ async write(chunk) { for (const l of dec.decode(chunk).split("\n").filter(Boolean)) await onLine(JSON.parse(l)); } });
-  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } };
+  return held("process", { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; if (alive) { alive = false; F.live--; } try { out.c.close(); } catch {} } });
 }
 /** Codex's app-server for a chat: JSON-RPC lines; "wait" runs until the test ends it; a steer refused on request. */
 function fakeCodex(chat) {
@@ -160,7 +161,7 @@ function fakeCodex(chat) {
     else send({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "no" } });
   }
   const stdin = new WritableStream({ write(chunk) { buf += dec.decode(chunk); let i; while ((i = buf.indexOf("\n")) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) onMsg(JSON.parse(l)); } } });
-  return { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } };
+  return held("process", { stdin, stdout: out.s, stderr: new ReadableStream(), kill() { F.kills++; try { out.c.close(); } catch {} } });
 }
 // (an agent signed in unless the test lists it in globalThis.__signedOut)
 const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id) ? 1 : 0, stdout: "", stderr: "" });
@@ -169,6 +170,12 @@ const signedIn = (id) => ({ exitCode: (globalThis.__signedOut ?? []).includes(id
 //  text to send, or one of what guest() "does"), before that ("early..."), or at an error ("error: ..."))
 const WORKER = ${JSON.stringify(`(${guest})();`)};
 F.net = []; F.dials = 0;
+// (nothing the SDK itself doesn't have, by sdk-surface.json: asked for, also with "?.", it's an error, and kept for the test)
+const SURFACE = ${JSON.stringify(SURFACE)};
+const held = (what, has) => new Proxy(has, { get(t, k) {
+  if (typeof k === "string" && k !== "then" && !(SURFACE[what].includes(k) && k in t)) { const w = what + "." + k; localStorage.setItem("test-missing", (localStorage.getItem("test-missing") ?? "") + " " + w); throw new Error("the SDK has no " + w); }
+  return t[k];
+} });
 export async function createKernel(opts) {
   // (a start the test holds back until it says)
   if (globalThis.__holdKernel) await globalThis.__holdKernel;
@@ -179,7 +186,7 @@ export async function createKernel(opts) {
     F.dial = (to, at) => { w.postMessage({ n: ++F.dials, url: to ?? opts.net.backend.servers[0], at }); return F.dials; };
     F.tell = (m) => w.postMessage(m);
   }
-  return {
+  return held("kernel", {
     async exec(cmd, args = []) {
       const s = [cmd, ...args].join(" ");
       if (cmd === "uname") return { exitCode: 0, stdout: "aarch64\n", stderr: "" };
@@ -197,13 +204,13 @@ export async function createKernel(opts) {
       if (o?.pty === false && cmd === "bash" && String(args[1]).includes("app-server")) { if (globalThis.__holdSpawn) await globalThis.__holdSpawn; return fakeCodex(o.env.SB_CHAT); }
       const rec = { cmd: String(args[1] ?? ""), killed: false };
       F.ptys.push(rec);
-      return { output: new ReadableStream(), write() {}, resize() {}, kill() { rec.killed = true; } };
+      return held("pty", { output: new ReadableStream(), async write() {}, resize() {}, kill() { rec.killed = true; } });
     },
     async addCommand(name, h) { commands.set(name, h); },
-    async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return { unmount: async () => {} }; },
+    async mount(at, fs, o) { if (globalThis.__noMount && at === "/cloud") { F.refused = (F.refused ?? 0) + 1; throw new Error("no 9p"); } F.mounts.push({ at, fs, o }); return held("mount", { unmount: async () => {} }); },
     async sync() { return true; },
-    close() { F.closed = true; },
-  };
+    async stop() { F.stopped = true; if (globalThis.__noStop) throw new Error("no answer"); return { code: 0 }; },
+  });
 }
 `;
 const FAKE_XTERM = `export class Terminal { cols = 80; rows = 24; open() {} resize() {} onData() {} onResize() {} focus() {} write() {} loadAddon() {} attachCustomKeyEventHandler() {} hasSelection() { return false; } }`;
@@ -888,7 +895,7 @@ try {
     const back = await has(N.X);
     // (in the page that was the first one's: nothing more there, whatever comes)
     const OUT_IN = "You're signed out here now. Sign in again to use Claude and Codex in the browser.";
-    const got = (X) => evalIn(X, "JSON.stringify({ spawns: __fake.spawns.length, prompts: __fake.prompts.length + __fake.codexPrompts.length, closed: !!__fake.closed, term: document.getElementById('term').childElementCount, seen: getComputedStyle(document.getElementById('term')).visibility })").then(JSON.parse);
+    const got = (X) => evalIn(X, "JSON.stringify({ spawns: __fake.spawns.length, prompts: __fake.prompts.length + __fake.codexPrompts.length, closed: !!__fake.stopped, term: document.getElementById('term').childElementCount, seen: getComputedStyle(document.getElementById('term')).visibility })").then(JSON.parse);
     const offs = () => ev("JSON.stringify(__h.log.filter((m) => m.off).map((m) => m.off.why))").then(JSON.parse);
     const ends = async (i, words) => (await until(() => finished(i, "error"), 4000)) && JSON.stringify(await outcome(i)).includes(words);
     N = await started(960, HOLD);
@@ -986,6 +993,10 @@ try {
     as("acct_2"); await refresh(N.X);
     await evalIn(N.X, "__goKernel(); true");
     ok(await ends(980, OTHER_IN) && await until(async () => (await got(N.X)).closed, 3000) && (await got(N.X)).prompts === 0, "another account signed in while Linux starts: ended as it's there, and nothing runs in it", await got(N.X));
+    N = await started(981); await until(() => steerOn(981));
+    await evalIn(N.X, "(globalThis.__noStop = true)"); as(2);
+    await turn(982, "n1", "", "hello");
+    ok(await ends(982, OTHER_IN) && await until(() => ev("__h.log.some((m) => m.status?.text === 'Linux in this tab couldn\\'t be ended. Close this tab to end it.')"), 5000), "a Linux that can't be ended for another account: said, never passed over");
     as("acct_1");
     ok(back.disk === one.disk && back.how === "--session-id", "the first account again: its own disk as it was, and not the other's session", { one, back });
     site.answer = (t) => t;
@@ -1013,7 +1024,7 @@ try {
   }
   site.answer = (t) => t;
   N = await started(96, "globalThis.__noWorker = true");
-  ok(await until(() => finished(96, "error")) && /Linux's network couldn't be set up/.test(JSON.stringify(await outcome(96))) && await evalIn(N.X, "__fake.closed === true"), "a kernel that starts its worker some other way: stopped and said, never one with no network", await outcome(96));
+  ok(await until(() => finished(96, "error")) && /Linux's network couldn't be set up/.test(JSON.stringify(await outcome(96))) && await evalIn(N.X, "__fake.stopped === true"), "a kernel that starts its worker some other way: stopped and said, never one with no network", await outcome(96));
   // (production's frame, whole: its Worker with the settings its deployment gives it, and the site's good answer)
   const flags = (d) => ({ ...(d.relayByQuery ? { RELAY_BY_QUERY: "1" } : {}), ...(d.relayInstalls ? { RELAY_INSTALLS: "1" } : {}) });
   serving = production;
@@ -1068,6 +1079,8 @@ try {
   ok(await until(() => steerOn(99)) && (await mounts()) === 1, "offered before Linux starts: mounted as it starts");
   N = await started(100, "globalThis.__noMount = true", true);
   ok(await until(() => steerOn(100)) && (await mounts()) === 0 && (await evalIn(N.X, "__fake.refused")) === 1, "a Linux that can't mount it: the agent works without");
+  // (every page of this test: what the frame asked of a Linux, its terminals, programs and mounts, the SDK has)
+  ok(await evalIn(await frameOf("/linux/frame"), 'localStorage.getItem("test-missing")') === null, "nothing was asked of the SDK that it doesn't have", await evalIn(await frameOf("/linux/frame"), 'localStorage.getItem("test-missing")'));
   code = failures ? 1 : 0;
 } catch (e) {
   console.log("FAIL " + (e?.stack ?? e));

@@ -4,6 +4,8 @@
 //   models.list {fresh?: id}                                             -> {models: [view], strict}
 //                                                                        (fresh: that one's key asked about first: what's
 //                                                                         left on it now, or after 8 s what was known)
+//                                                                        (a view's levels and level: what chat.set's
+//                                                                         effort may be, and what runs without one)
 //   models.add {provider: "openrouter"|"endpoint", model, base?, name?, key?, allowCollection?, zdr?, web?, run?,
 //               readChats?, ghReads?}
 //                                                                        -> {model: view}
@@ -33,7 +35,7 @@ const idOf = (o: Record<string, unknown>) => {
 const plain = <T>(f: () => T): T => { try { return f(); } catch (e) { if (e instanceof VerbError) throw e; throw new VerbError(ERR.BAD_PARAMS, (e as Error).message); } };
 
 export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict: () => boolean; log?: (s: string) => void }) {
-  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { if (p.fresh) await d.models.refreshKey(p.fresh); return { models: d.models.list(), strict: d.strict() }; } });
+  t.register({ name: "models.list", params: (raw) => { const o = obj(raw); return { fresh: o.fresh === undefined ? undefined : idOf({ id: o.fresh }) }; }, handler: async (p) => { const facts = d.models.refreshFacts(); if (p.fresh) await Promise.all([d.models.refreshKey(p.fresh), Promise.race([facts, new Promise((r) => setTimeout(r, 8000))])]); return { models: d.models.list(), strict: d.strict() }; } });
   t.register({
     name: "models.add",
     params: (raw) => {
@@ -51,6 +53,7 @@ export function registerModelVerbs(t: VerbTable, d: { models: ModelStore; strict
       const model = plain(() => d.models.add(p));
       // (its key's limit and expiry, asked of OpenRouter in the background: shown with the model once known)
       void d.models.refreshKey(model.id).catch(() => {});
+      void d.models.refreshFacts();
       return { model };
     },
   });
