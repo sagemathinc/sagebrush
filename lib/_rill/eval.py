@@ -1519,7 +1519,11 @@ class Session:
             fn = e.fn
         if not isinstance(fn, Sym):
             if head_of(fn) in ("::", ":::"):
-                raise NotSupported("namespace-qualified calls")
+                from .library import qualified
+                f = qualified(self, fn)
+                if not isinstance(f, (RClosure, RBuiltin)):
+                    raise RError("attempt to apply non-function")
+                return self._invoke(f, ShownCall(sym(head_of(fn)), e.args, e), konts)
             konts.append(("call_head", e))
             return "eval", fn, None
         name = fn.name
@@ -1543,6 +1547,11 @@ class Session:
             # (its formals are bindings in each call's frame)
             self.note_bindings(names)
             return "return", None, RClosure(e, Closure(*names), self.frame)
+        if name in ("::", ":::"):
+            from .library import qualified
+            self.visible = True
+            self.depth -= 1
+            return "return", None, qualified(self, e)
         if name == "return":
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)

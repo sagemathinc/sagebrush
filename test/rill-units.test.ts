@@ -53,7 +53,7 @@ test("what the vignettes of the package print", () => {
 });
 
 test("programs: a pipe, a dose, an energy bill, temperatures, the manual's examples, what is refused", () => {
-  assert.equal(run("r-programs.txt"), 49);
+  assert.equal(run("r-programs.txt"), 53);
 });
 
 test("units to a power however large: the two vectors that repeat a symbol are made only on demand, within the memory there is", () => {

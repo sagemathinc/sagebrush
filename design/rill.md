@@ -185,6 +185,7 @@ knitr's exact output text (the `##` prefixes, code fences, figure markup) is rec
 - The module exports `ENTRIES` (its builtins), and optionally `OBJECTS`, `FORMALS`, `CHECKS` (preflights), `METHODS` (S3 methods, registered when the package loads) and `HELP` (Sagebrush's own help texts, by topic: `?set_units`).
 - Attaching puts the package's names on the session's search path, newest first. A global still comes first, and the package comes ahead of the default packages (base's special forms too), which gives R's masking.
 - A package's functions are the session's builtins `pkg::name`. So a function saved before a mask keeps its identity, and a masking function never inherits the masked one's formals or preflight.
+- `pkg::name` (and `pkg:::name`) is a registered package's export, the package loaded but not attached. A name in one of R's own packages, `stats::sd`, is refused: Rill has those in one table and can't say which package a name is in.
 - What attaching writes, as R writes it:
   - `Loading required package: x` for each dependency it attaches, unless `quietly = TRUE`;
   - the package's `startup` text, a string or a callable that receives the session;

@@ -879,3 +879,40 @@ Units: [m]
 [1,] 1001 2001
 [2,] 1002 2002
 ===
+# a function by its package's name, attached or not
+units::set_units(3, km)
+f <- units::set_units
+units::deparse_unit(f(units::set_units(3, km), m))
+3 |> units::set_units(m)
+lapply(1:2, units::as_units)
+dplyr::filter(data.frame(x = 1:3), x > 1)
+`units`::"drop_units"(units:::as_units(3, "m"))
+set_units(3, m)
+---
+3 [km]
+[1] "m"
+3 [m]
+[[1]]
+1 [1]
+
+[[2]]
+2 [1]
+
+  x
+1 2
+2 3
+[1] 3
+Error in set_units(3, m) : could not find function "set_units"
+===
+units::nothing(3)
+---
+Error: package ‘units’ has no 'nothing' that Sagebrush provides
+===
+nopkg::f(3)
+---
+Error: there is no package called ‘nopkg’
+===
+stats::sd(1:3)
+---
+Error: Sagebrush's R doesn't support stats::sd, a name in one of R's own packages (sd alone is looked up in all of them), yet
+===
