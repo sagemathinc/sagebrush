@@ -10,8 +10,8 @@
 // - A computer that isn't connected is shown as it last was, with nothing to press; one too old to say so says that.
 import { describeSchedule, nextAllowed } from "../../../host/src/sensors/schedule";
 import type { Answer } from "../window/computers";
-import type { Activity, Budget, Host, Item, Proposal, Spec } from "./data";
-import { asleep, awaits, ended, resting } from "./data";
+import type { Activity, Budget, Host, Item, Job, Proposal, Spec, Wait } from "./data";
+import { asleep, awaits, ended, jobWords, pausedWords, foldOf, resting, says, runAt, waitOf, whatOf } from "./data";
 import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, whole, written } from "../window/window";
 import css from "./activity.css" with { type: "text" };
@@ -29,7 +29,7 @@ export type Thing = {
   stop?: { label: string; title: string; sure?: string };
 };
 const KINDS: Thing["kind"][] = ["Notebooks", "Terminals", "Whiteboards"];
-/** how many of one kind are shown before "more" */
+/** of the agents that stopped, this many are shown at first */
 const FEW = 5;
 export type ViewOptions = {
   activity: Activity;
@@ -42,9 +42,13 @@ export type ViewOptions = {
   look: () => void;
   /** the turns running now, on every computer and in this browser */
   running: () => Running[];
+  /** the agents whose last turn didn't end well, the latest first: why in a few words, and what the provider said */
+  stopped: () => { id: string; title: string; where: string; words: string; says: string; at: number; /** that it goes on by itself, and when */ then?: string }[];
   /** stops one: what went wrong, if anything did */
   stop: (r: Running) => Promise<string | null>;
   openChat: (id: string) => void;
+  /** a computer's own window, at how many wakes a day are allowed (`paid`: for each chat on a paid model) */
+  limit: (host: string, paid: boolean) => void;
   /** a chat's name and its agent's, on its computer */
   chat: (host: string, conversation: string) => { title: string; agent: string } | null;
   /** a script's text in colour: its parts, which join to it exactly */
@@ -57,10 +61,6 @@ export type Where = { host: string; conversation: string };
 export type View = { open(where?: Where, sensor?: string): void; changed(): void; gone(): void };
 
 const FILTER_OVER = 12;
-/** When a run comes, in this browser's time, on the clock that schedules are written in; its year, if that isn't this one. */
-const runAt = (at: number) => new Date(at).toLocaleString("en-US", { ...(new Date(at).getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }), ...(new Date(at).toDateString() === new Date().toDateString() ? {} : { weekday: "short", month: "short", day: "numeric" }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-/** What wakes an agent, in words: a time of a wake at one, which its computer says in UTC, in this browser's. */
-const whatOf = (i: Item) => i.what.replace(/^at (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC\b/, (_, d, t) => `at ${runAt(Date.parse(`${d}T${t}Z`))}`);
 /** Whether a schedule's words are of another time zone than this browser's. */
 const elsewhere = (words: string) => { const z = /\(([\w+\-/:]+)\)$/.exec(words)?.[1]; return !!z && z !== Intl.DateTimeFormat().resolvedOptions().timeZone; };
 
@@ -68,13 +68,13 @@ export function mountActivity(o: ViewOptions): View {
   const { activity } = o;
   if (!document.getElementById("activity-css")) document.head.append(el("style", "", { id: "activity-css" }, css));
   let where: Where | null = null, filter = "";
-  /** the proposal being read, with its sha; the row opened; what's asked to confirm; the daily budget being typed */
-  let reading: { key: string; sha: string } | null = null, opened = "", sure = "", typing: { host: string; text: string } | null = null, menu = "";
+  /** the proposal being read, with its sha; the row opened; what's asked to confirm */
+  let reading: { key: string; sha: string } | null = null, opened = "", sure = "", menu = "";
   let timer: ReturnType<typeof setInterval> | undefined, clock: ReturnType<typeof setInterval> | undefined;
   /** when the first of the runs shown with the proposal being read is past; the computers last drawn */
   let due = Infinity, drawnHosts: string[] = [];
   /** what's under way, and what was last said */
-  const busy = new Set<string>(), shownAll = new Set<Thing["kind"]>();
+  const busy = new Set<string>(), shownAll = new Set<Thing["kind"] | "jobs" | "Stopped">();
   /** what was pressed whose answer never came, a proposal's with the version it was: it may have been done */
   const unsure = new Set<string>();
   let said = "";
@@ -194,7 +194,7 @@ export function mountActivity(o: ViewOptions): View {
   const off = (i: Item) => i.state.startsWith("paused");
   const failing = (i: Item) => !!i.checked && !i.checked.ok && !awaits(i);
   const paused = (h: Host, on: boolean) => ask<{ paused: boolean }>(h.id, `pause ${h.id}`, "sensor.pause", { paused: on }, () => (on ? `Nothing on ${h.name} wakes an agent until you resume. What comes up is kept.` : `Wake-ups on ${h.name} are on again.`));
-  const budget = (h: Host, p: { daily?: number | null; raise?: true }, done: (b: Budget) => string) => { typing = null; return ask<{ budget: Budget }>(h.id, `budget ${h.id}`, "sensor.budget", p, (r) => done(r.budget)); };
+  const budget = (h: Host, p: { raise: true }, done: (b: Budget) => string) => ask<{ budget: Budget }>(h.id, `budget ${h.id}`, "sensor.budget", p, (r) => done(r.budget));
   function menuOf(h: Host): HTMLElement {
     const key = `menu ${h.id}`, item = (label: string, run: () => unknown) => button(label, `${key} ${label}`, () => { menu = ""; void run(); draw(); }, "", { role: "menuitem" });
     const b = button("⋯", key, () => { menu = menu === h.id ? "" : h.id; draw(); }, "act-dots", { "aria-label": `Wake-ups on ${h.name}`, "aria-haspopup": "menu", "aria-expanded": String(menu === h.id) });
@@ -202,32 +202,24 @@ export function mountActivity(o: ViewOptions): View {
     return el("span", "act-menu", {}, b, el("div", "", { role: "menu" },
       item(h.paused ? "Resume wake-ups" : "Pause wake-ups", () => paused(h, !h.paused)),
       item("Allow 1,000 more for 24 hours", () => { const had = h.budget?.limit ?? 0; return budget(h, { raise: true }, (b) => `${plural(b.limit - had, "more wake")} on ${h.name} for 24 hours.`); }),
-      item("Wakes a day…", () => { typing = asked(h); }),
-      ...(h.budget?.daily !== null && h.budget ? [item("Set the number by itself again", () => budget(h, { daily: null }, () => `${h.name} sets its number of wakes again.`))] : [])));
+      item("Wakes a day…", () => limit(h)),
+      // (named in the host's own notice of a paid chat's limit: watches/budget.ts)
+      h.budget?.paidDaily === undefined ? null : item("Paid OpenRouter wakes per chat…", () => limit(h, true))));
   }
-  /** The number a day being typed: the person's own, or the host's, without what was allowed for 24 hours. */
-  const asked = (h: Host) => ({ host: h.id, text: String(h.budget?.daily ?? (h.budget ? h.budget.limit - (h.budget.raised ?? 0) : "")) });
-  const focusDaily = () => { const box = typing && win.find<HTMLInputElement>(`[data-key="daily ${CSS.escape(typing.host)}"]`); if (box) { box.focus(); box.select(); } };
-  function daily(h: Host): HTMLElement {
-    const box = el("input", "", { type: "text", inputMode: "numeric", value: typing!.text, "data-key": `daily ${h.id}`, "aria-label": `Wakes a day on ${h.name}` });
-    const set = () => { const n = Number(box.value.trim()); if (!/^\d+$/.test(box.value.trim()) || n < 1 || n > 100_000) return say("Give a whole number of wakes a day, from 1 to 100,000.");
-      // (more allowed for 24 hours counts on top of it: the computer says how many it is in all)
-      return budget(h, { daily: n }, (b) => `At most ${plural(n, "wake")} a day on ${h.name}${b.limit > n ? `, and ${(b.limit - n).toLocaleString("en")} more you allowed for 24 hours: ${b.limit.toLocaleString("en")} for now` : ""}.`);  };
-    box.oninput = () => { typing = { host: h.id, text: box.value }; };
-    box.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); void set(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); typing = null; draw(); } };
-    return el("div", "act-daily", {}, "At most", box, "wakes a day", button("Set", `set ${h.id}`, set), button("Cancel", `unset ${h.id}`, () => { typing = null; draw(); }));
-  }
+  /** How many a day are allowed stands in the computer's own window, and is changed there. */
+  function limit(h: Host, paid = false) { win.close(); o.limit(h.id, paid); }
   /** What a computer says before its list: how much may wake its agents, and what's held. */
   function top(h: Host): Kid[] {
     if (h.has === false) return [el("p", "act-none", {}, `${h.name} runs an older host program, which can't list what wakes its agents. Update it there.`)];
     if (h.has === undefined) return [el("p", "act-none", {}, h.on ? (h.failed ? `${h.name} didn't answer: ${h.failed}. Asking again…` : `Asking ${h.name}…`) : `${h.name} isn't connected${h.failed ? `: ${h.failed}` : ""}.`)];
-    // (one on its way, about to be sent, isn't held)
-    const held = h.held.filter((x) => (!where || x.conversation === where.conversation) && (h.paused || Date.now() - x.oldest > 60_000 || !x.why.startsWith("waiting")));
+    // (what holds them, with what the person may do, and by a chat's own list an ordinary wait, in plain words. The pause is
+    //  said once)
+    const said = h.held.filter((x) => !where || x.conversation === where.conversation).flatMap((x) => { const w = waitOf(h, x, `“${cut(titleOf(h.id, x.conversation), 60)}”`, h.on ? o.running().some((r) => r.id === x.conversation) : undefined); return w ? [w] : []; });
+    const act = (w: Wait) => (w.act === "raise" || w.act === "raise-chat") && button("Raise…", `raise ${h.id}`, () => limit(h, w.act === "raise-chat"), "btn", { disabled: !h.on });
     return [
       !h.on ? el("p", "act-none", {}, `${h.name} isn't connected. This is how it last was; it works on without this page.`) : h.failed ? el("p", "act-none", {}, `${h.name} didn't answer: ${h.failed}. This is how it last was.`) : null,
-      h.paused && el("div", "act-held", {}, el("span", "", {}, `Wake-ups on ${h.name} are paused. What comes up is kept until you resume.`), button("Resume", `pause ${h.id}`, () => paused(h, false), "btn", { disabled: !h.on || busy.has(`pause ${h.id}`) })),
-      ...held.map((x) => el("div", "act-held", {}, `${plural(x.n, "wake")} kept for “${cut(titleOf(h.id, x.conversation), 60)}”: ${x.why}. The oldest came ${ago(x.oldest)}.`)),
-      typing?.host === h.id && h.on && daily(h),
+      h.paused && el("div", "act-held holds", {}, el("span", "", {}, (where && said[0]?.words) || `${pausedWords(h)} What comes is kept until you resume.`), button("Resume", `pause ${h.id}`, () => paused(h, false), "btn", { disabled: !h.on || busy.has(`pause ${h.id}`) })),
+      ...(h.paused ? [] : said.filter((w) => where || w.holds)).map((w) => el("div", w.holds ? "act-held holds" : "act-none", {}, el("span", "", {}, w.words), act(w))),
     ];
   }
   const budgetWords = (h: Host) => (h.budget ? `${h.budget.used.toLocaleString("en")} of ${plural(h.budget.limit, "wake")} used in 24 hours` : "");
@@ -244,7 +236,7 @@ export function mountActivity(o: ViewOptions): View {
       return b;
     });
     return el("section", `act-host${h.on ? "" : " off"}`, { "data-host": h.id },
-      el("div", "act-h", {}, el("h4", "", {}, h.name), h.has && (h.on && h.budget ? button(budgetWords(h), `wakes ${h.id}`, () => { typing = typing?.host === h.id ? null : asked(h); draw(); if (typing) focusDaily(); }, "act-sub act-wakes", { title: "Change how many a day", "aria-expanded": String(typing?.host === h.id) }) : el("span", "act-sub", {}, budgetWords(h))), h.has && h.on && menuOf(h)),
+      el("div", "act-h", {}, el("h4", "", {}, h.name), h.has && (h.on && h.budget ? button(budgetWords(h), `wakes ${h.id}`, () => limit(h), "act-sub act-wakes", { title: `Change how many a day, in the window of ${h.name}` }) : el("span", "act-sub", {}, budgetWords(h))), h.has && h.on && menuOf(h)),
       ...top(h), ...rows, h.has && !rows.length && h.on && el("p", "act-none", {}, "Nothing here wakes an agent by itself."));
   }
 
@@ -322,13 +314,34 @@ export function mountActivity(o: ViewOptions): View {
       t.open && button("Open", `show ${t.key}`, () => { win.close(); o.openThing(t.key); }, "btn", { "aria-label": `Open ${name}` }),
       s && button(s.label, s.sure ? `ask ${t.key}` : `end ${t.key}`, () => { if (!s.sure) return stopThing(t); sure = t.key; draw(); win.find(`[data-key="keep ${CSS.escape(t.key)}"]`)?.focus(); }, "btn", { title: s.title, "aria-label": `${s.label} ${name}` }));
   }
-  /** Those of one kind; of many that are only open a few, until they're all asked for: what runs, or has, is always shown. */
+  /** Those of one kind; of many that are only open a few, until they're all asked for: what runs, or has, is shown. */
   function group(kind: Thing["kind"], all: Thing[]): Kid {
-    const l = all.filter((t) => t.kind === kind), open = l.filter((t) => t.on === undefined), rest = open.length > FEW + 1 && !shownAll.has(kind) ? open.slice(FEW) : [];
+    const l = all.filter((t) => t.kind === kind), rest = shownAll.has(kind) ? [] : foldOf(l);
     return l.length > 0 && el("section", `act-things act-${kind.toLowerCase()}`, {}, el("h4", "", {}, kind), ...l.filter((t) => !rest.includes(t)).map(thing),
       rest.length > 0 && button(`${rest.length} more`, `more ${kind}`, () => { shownAll.add(kind); draw(); }, "act-more-of"));
   }
-  function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; typing = null; reading = read = was = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
+  /** What stopped an agent, till it's set going again. */
+  function stops(): Kid {
+    const l = o.stopped(), few = l.length > FEW + 1 && !shownAll.has("Stopped") ? l.slice(0, FEW) : l;
+    return l.length > 0 && el("section", "act-things act-stops", {}, el("h4", "", {}, "Stopped"), ...few.map((s) => el("div", "act-run", { "data-stopped": s.id },
+      el("span", s.then ? "act-dot" : "act-dot bad", { "aria-hidden": "true" }), el("span", "act-t", { title: s.title }, s.title), el("span", "act-sub", { title: s.says }, `${s.words}, ${ago(s.at)}, ${s.where}${s.then ? `. ${s.then}` : ""}`),
+      button("Open", `stopped ${s.id}`, () => { win.close(); o.openChat(s.id); }, "btn", { "aria-label": `Open ${s.title}` }))),
+      few.length < l.length && button(`${l.length - few.length} more`, "more Stopped", () => { shownAll.add("Stopped"); draw(); }, "act-more-of"));
+  }
+  /** The commands agents left running: those with a name a person can read, then one line for the others and for those that
+   *  have printed nothing for hours. */
+  function jobs(l: { h: Host; j: Job }[]): Kid {
+    const some = l.filter(({ j }) => says(j) && !j.quiet), rest = l.filter((x) => !some.includes(x)), fold = rest.length > 1 && !where && !shownAll.has("jobs");
+    return l.length > 0 && el("section", "act-things act-jobs", {}, el("h4", "", {}, "Jobs that go on after a turn"), ...some.map(({ h, j }) => job(h, j)), ...(fold ? [button(`${rest.length} more, without a name or quiet for hours`, "more jobs", () => { shownAll.add("jobs"); draw(); }, "act-more-of")] : rest.map(({ h, j }) => job(h, j))));
+  }
+  /** A command an agent left running, which can be ended. */
+  function job(h: Host, j: Job): HTMLElement {
+    const key = `job ${h.id}/${j.id}`;
+    return el("div", "act-run act-job", { "data-job": j.id }, el("span", "act-dot on", { "aria-hidden": "true" }), el("span", "act-t", { title: j.command.slice(0, 1000) }, j.title),
+      el("span", "act-sub", {}, `${where ? "" : `of “${cut(titleOf(h.id, j.conversation), 40)}” on ${h.name}, `}${jobWords(j)}`),
+      button("End", key, () => ask<{ ended: boolean }>(h.id, key, "job.end", { id: j.id }, (r) => (r.ended ? "Ending it. Its agent is told." : "It had ended already.")), "btn", { disabled: !h.on || busy.has(key), "aria-label": `End ${j.title}`, title: "Ends the command, with what it runs" }));
+  }
+  function go(w: Where | null) { where = w; opened = sure = filter = menu = said = ""; reading = read = was = null; draw(); win.top(); win.find("[data-key='all'], [data-key='close']")?.focus(); }
   const key = (h: Host, p: Proposal) => `${h.id}/${p.id}`;
   /** What was being read is gone, and not by a button here: said, or it would seem that something was pressed. */
   let title = "";
@@ -354,9 +367,9 @@ export function mountActivity(o: ViewOptions): View {
       if (none(was)) was = null;
       again(read); again(was);
       const shown = (x: Read | null) => x && [x.key, x.what, x.runs, x.approved, x.no];
-      const names = hosts.flatMap((h) => [...h.items, ...h.proposals].map((x) => o.chat(h.id, x.conversation)?.title));
+      const names = hosts.flatMap((h) => [...h.items, ...h.proposals, ...h.jobs].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
-      return JSON.stringify([where, filter, reading, opened, sure, typing?.host, menu, said, [...busy], hosts, o.running(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
+      return JSON.stringify([where, filter, reading, opened, sure, menu, said, [...busy], hosts, o.running(), o.stopped(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
     title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
     body() {
@@ -365,6 +378,8 @@ export function mountActivity(o: ViewOptions): View {
       return [
         asks.length > 0 && el("section", "", {}, el("h4", "", {}, "Waiting for you"), ...asks),
         running.length > 0 && el("section", "", {}, el("h4", "", {}, "Running now"), ...running.map((r) => el("div", "act-run", {}, el("span", "act-t", {}, r.title), el("span", "act-sub", {}, r.host ? `${r.agent} on ${r.host}` : `${r.agent} in this browser`), button("Open", `open ${r.id}`, () => { win.close(); o.openChat(r.id); }), button("Stop", `stop ${r.id}`, async () => { say("Stopping it…"); say((await o.stop(r)) ?? ""); })))),
+        !where && stops(),
+        jobs(hosts.flatMap((h) => h.jobs.filter((j) => !where || (h.id === where.host && j.conversation === where.conversation)).map((j) => ({ h, j })))),
         ...KINDS.map((k) => group(k, things)),
         ...(where && at ? [el("section", at.on ? "" : "off", {}, ...top(at), ...chatList(at)), el("div", "act-acts", {}, button("Open the chat", "chat", () => { const c = where!.conversation; win.close(); o.openChat(c); }))] : hosts.map(computer)),
       ];
@@ -372,20 +387,19 @@ export function mountActivity(o: ViewOptions): View {
     said: () => said,
     press: (t) => !!menu && !t.closest(".act-menu") && ((menu = ""), true),
     escape: () => !!menu && ((menu = ""), true),
-    drawn(was) { if (was?.startsWith("menu ")) focusDaily(); },
-    closed() { shownAll.clear(); clearInterval(timer); clearInterval(clock); reading = read = was = null; typing = null; },
+    closed() { shownAll.clear(); clearInterval(timer); clearInterval(clock); reading = read = was = null; },
   });
   const draw = win.draw;
   function open(w?: Where, sensor?: string) {
-    where = w ?? null; filter = opened = sure = said = menu = ""; typing = null;
+    where = w ?? null; filter = opened = sure = said = menu = "";
     const p = sensor ? activity.get(w?.host ?? "")?.proposals.find((x) => x.id === sensor) : undefined;
     reading = p ? { key: `${w!.host}/${p.id}`, sha: p.sha } : null; read = was = null;
     if (p?.replaces) void look(w!.host, p.id, "was", activity.get(w!.host)!.items);
     clearInterval(timer); clearInterval(clock);
     let n = 0;
     timer = setInterval(() => activity.refresh(), 60_000);
-    // (the terminals too, every 5 s)
-    clock = setInterval(() => { tick(); if (!where && ++n % 5 === 0) o.look(); }, 1000);
+    // (the terminals too, every 5 s, and what the jobs last printed)
+    clock = setInterval(() => { tick(); if (++n % 5) return; if (!where) o.look(); for (const h of activity.all()) if (h.on && h.jobs.length) void activity.load(h.id); }, 1000);
     o.look();
     activity.refresh(true);
     win.open();

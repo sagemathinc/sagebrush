@@ -763,7 +763,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
   //  once for its place, as code first runs)
   const runsHere = `Code in this whiteboard runs in this browser, not on ${loc.label}.`, note = Object.assign(document.createElement("span"), { className: "place-note", title: runsHere });
   if (isBoard) saved.before(note);
-  const bd = isBoard ? boardFrame({ name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => guardLeave() }) : null;
+  const bd = isBoard ? boardFrame({ file: loc.id + "\u0000" + path, name, edited: (t) => edited(t), say: (why) => { boardSay = why; if (!gone) paintState(); }, runs: () => { if (gone || toldRuns.has(loc.id)) return; paintState(); if (note.textContent) { toldRuns.add(loc.id); toast(runsHere, 6000); } }, holds: () => { guardLeave(); if (!gone) paintState(); } }) : null;
   const doc = new LocationDoc(loc, path, {
     // (the file's text, shown: only ever with nothing of the person's lost from it; the caret, the selection and the block
     //  being written stay, so the next key goes where the last one did)
@@ -870,7 +870,7 @@ function mountText(threadId: string, a: Artifact, h: Host, loc: FileLocation, he
     if (bd) note.textContent = bd.hasCode() ? "Runs in this browser" : "";
     toggle.hidden = !!bd || (!doc.writable() && !writing) || st.kind === "loading";
     if (!doc.writable() && !writing && mode === "edit") { mode = "view"; show(); }
-    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
+    saved.textContent = boardSay && st.kind === "clean" ? boardSay : st.kind === "clean" && bd?.noteChanged() ? SAY.conflict : st.kind === "gone" ? `(${st.why})` : st.kind === "away" ? `Can't reach it: ${st.why}` : st.kind === "clean" && !loc.writable() ? (doc.waits() && !(bd ? doc.copied() : loc.copied?.(path)) ? "Not connected" : readOnlyWords(loc, path)) : st.kind === "failed" ? `Not saved: ${st.why}` : SAY[st.kind];
     if (st.kind === "clean") since = null;
     docBar(doc, name, setBar, g, { ask: () => askFor(a), unkept: fileUnkept(key), old: earlier(since, doc.text()) });
   }

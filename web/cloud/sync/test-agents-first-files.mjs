@@ -161,9 +161,11 @@ async function sameNameOpened(name, latency, home = false, tries = 0) {
     await Promise.all([...new Set([a, t])].map(async (x) => { await go(x); await open(x, first); }));
     // (moved before both had it open: not what this is about. With a slower network, then)
     if (!md) await edit(t, "a draft").catch(() => {});
-    if (tries < 3 && ((await texts(a))[first] !== mine[first] || (!md && !(await t.ev(`(${CELL}?.value ?? "").includes("a draft")`))))) { console.log(`     (${at}: moved too soon, again)`); return await sameNameOpened(name, latency + 130, home, tries + 1); }
-    let all = await texts(a), words = "", dir = "", kept = true;
-    const early = all[first] === mine[first], here = (l) => Object.keys(l).find((p) => /^\/Files from before you signed in, [^/]*\/mine\./.test(p)) ?? "", there = Object.keys(theirs)[0];
+    // (one look for both: what is asked here is what the row says of it below)
+    const saw = await texts(a), early = saw[first] === mine[first];
+    if (tries < 3 && (!early || (!md && !(await t.ev(`(${CELL}?.value ?? "").includes("a draft")`))))) { console.log(`     (${at}: moved too soon, again)  ${J(saw)}`); return await sameNameOpened(name, latency + 130, home, tries + 1); }
+    let all = saw, words = "", dir = "", kept = true;
+    const here = (l) => Object.keys(l).find((p) => /^\/Files from before you signed in, [^/]*\/mine\./.test(p)) ?? "", there = Object.keys(theirs)[0];
     for (let t0 = Date.now(), n = 0, after = 0; Date.now() - t0 < 40000 && after < 10; n++) {
       if (!md) { await type(t, ` w${n}`); words += ` w${n}`; } else await sleep(60);
       all = await texts(a);
@@ -172,7 +174,7 @@ async function sameNameOpened(name, latency, home = false, tries = 0) {
     }
     const to = here(all);
     dir = to.slice(0, to.lastIndexOf("/"));
-    ok(early && !!to && all[there] === theirs[there], `${at}: open from before it was moved till the account's own is there too`, all);
+    ok(early && !!to && all[there] === theirs[there], `${at}: open from before it was moved till the account's own is there too`, { early, saw, all });
     if (!md) ok(kept, `${at}: it stays open, and the keyboard's place in it`);
     await sleep(2500);
     if (md) { await t.until(`!!document.querySelector("#artifacts a[href='notes.txt']")`, 10000); await t.ev(`(document.querySelector("#artifacts a[href='notes.txt']").click(), true)`); }
@@ -188,7 +190,8 @@ async function sameNameOpened(name, latency, home = false, tries = 0) {
 }
 /** A notebook with words not saved yet, let go of by its tab: however that comes, they are in its file, in a copy, or offered. (A
  *  message of a move that it can't go along with: to another kind of file.) */
-async function letGoOf(how) {
+async function letGoOf(how) { for (let i = 0; (await letGoOnce(how, i < 5)) === "again"; i++); }
+async function letGoOnce(how, mayAgain) {
   const at = `let go of while typed in, ${how}`, r = await rig({ account: `a9f1a9f1-0001-4a9f-8a9f-a9f1a9f13${how.length.toString().padStart(3, "0")}`, built: true });
   const CELL = `[...document.querySelectorAll("#artifacts .cell textarea")].find((t) => t.value.startsWith("two"))`;
   try {
@@ -207,6 +210,8 @@ async function letGoOf(how) {
       ${gone ? `await ${W}.remove("/mine.ipynb");` : ""} return true; })()`);
     if (gone) {
       await a.until(`document.querySelector("#artifacts").innerText.includes("isn't saved anymore")`, 10000);
+      // (on a slow machine the save comes before the page sees the file gone, and the words are in the file in Trash: again, then)
+      if (mayAgain && (await a.ev(`(async () => { for (const e of await ${W}.list("/Trash", { recursive: true })) if (JSON.stringify(await ${W}.contents(e)).includes("KEEP THESE")) return true; return false; })()`))) { console.log(`     (${at}: saved before it was gone, again)`); return "again"; }
       if (how === "nowhere to keep it" || how === "a close that couldn't keep it before") await a.ev(`(window.make = [${W}.create, ${W}.createCopyOf], ${W}.create = ${W}.createCopyOf = () => Promise.reject(new Error("no room")), true)`);
     }
     // (closed, and it couldn't be kept: it stays, its bar says so; then there is room again)
@@ -220,8 +225,14 @@ async function letGoOf(how) {
     await a.ev(`(() => { const c = new BroadcastChannel("sb-pane-files"); for (const owner of [null, "", undefined]) c.postMessage({ from: { place: "browser", path: "/mine.ipynb" }, to: { place: "browser", path: "/mine.py" }, owner }); return true; })()`);
     const said = `document.querySelector("#kept-said")?.innerText ?? ""`;
     let all = {};
-    if (how === "nowhere to keep it") ok(await a.until(`(${said}).includes("Download a copy")`, 10000).then(() => true, () => false), `${at}: it says so, and offers them as a file`, await a.ev(said));
-    else {
+    if (how === "nowhere to keep it") {
+      ok(await a.until(`(${said}).includes("Download a copy")`, 10000).then(() => true, () => false), `${at}: it says so, and offers them as a file`, await a.ev(said));
+      // (the file itself, as the button gives it)
+      const file = await a.ev(`(async () => { let b = null; const make = URL.createObjectURL; URL.createObjectURL = (x) => { b = x; return make.call(URL, x); };
+        [...document.querySelectorAll("#kept-said button")].find((x) => x.textContent === "Download a copy")?.click(); for (let i = 0; i < 100 && !b; i++) await new Promise((r) => setTimeout(r, 50)); URL.createObjectURL = make; return b ? await b.text() : ""; })()`);
+      let cells = []; try { cells = JSON.parse(file).cells.map((c) => [c.source].flat().join("")); } catch {}
+      ok(cells.join("|") === "one = 1|two = 2 KEEP THESE", `${at}: and that file has the words`, cells.length ? cells : String(file).slice(0, 200));
+    } else {
       const to = how === "saved here" ? "/mine.ipynb" : "/mine (copy).ipynb";
       for (const t0 = Date.now(); Date.now() - t0 < 10000 && !(all = await a.ev(TEXTS))[to]?.includes("KEEP THESE"); ) await sleep(100);
       ok(all[to]?.includes("KEEP THESE") && Object.values(all).filter((x) => x.includes("KEEP THESE")).length === 1, `${at}: the words are in ${to}, and only there`, all);

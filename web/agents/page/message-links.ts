@@ -17,6 +17,7 @@ import { $, toast } from "./dom";
 import { fileMode, stateOfNew } from "./home";
 import { hooks } from "./hooks";
 import { onOurs } from "./host-live";
+import { renderArtifacts, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { copyText, drawnThread, renderedNode, scrollToEnd } from "./render";
 import { revealEntry, showChatAt } from "./search-turns";
@@ -107,9 +108,17 @@ const stay = (more: object) => history.replaceState({ ...(history.state ?? {}), 
 const drawnOf = (id: string): Thread | null => (shows(id) ? drawnThread() : threadOf(id));
 const there = (id: string) => state.threads.some((t) => t.id === id) || !!hostAgents?.has(id);
 
+/** Why a message can't be gone to, as far as this browser knows; null: it may be there. */
+export function whyNot(address: string): string | null {
+  const ref = parseMessageLink(address), id = ref && chatOf(ref);
+  if (!ref || !id) return GONE;
+  if (!there(id)) return noChat(id);
+  const t = threadOf(id);
+  return !(t && messageAt(t, ref)) && (!hostAgents?.has(id) || hostAgents.whole(id)) && !(shows(id) && messageAt(drawnThread(), ref)) ? GONE : null;
+}
 /** The message an address names, shown. `back`: Back or Forward went to where it was shown (home.ts shows the chat), or the
  *  page opened on it: no entry of the history's own. */
-async function goTo(address: string, back = false) {
+export async function goTo(address: string, back = false) {
   const ref = parseMessageLink(address);
   if (!ref) return;
   const my = ++going, id = chatOf(ref), hosted = !!hostAgents?.has(id), has = (t: Thread | null) => !!t && !!messageAt(t, ref);
@@ -129,6 +138,8 @@ async function goTo(address: string, back = false) {
   if (!has(drawnOf(id)) && !(await look(id, ref, my))) return;
   // (in the same chat, an entry of its own once it's found)
   if (!back && same) { if (spot) stay({ sbSpot: spot }); history.pushState({ ...(stateOfNew() ?? {}), sbTo: address }, "", location.href); }
+  // (a file over the chat, as on a phone: put away)
+  if (uncoverChat()) renderArtifacts();
   await land(ref, my);
 }
 /** What shows a host's chat at an entry; null: its host doesn't say where that is (it's older than this, say), and the
@@ -194,7 +205,7 @@ function onPop() {
   hidePeek();
   going++;
   const q = new URLSearchParams(location.search), s = history.state?.sbSpot, to = history.state?.sbTo;
-  if (q.has("board") || q.has("home")) return;
+  if (q.has("board") || q.has("bookmarks") || q.has("home")) return;
   if (isSpot(s) && s.chat === q.get("chat")) void returnTo(s);
   else if (typeof to === "string") void goTo(to, true);
 }

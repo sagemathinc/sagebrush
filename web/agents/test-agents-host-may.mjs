@@ -326,11 +326,19 @@ try {
   await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 380, deviceScaleFactor: 2, mobile: true }); await sleep(500);
   const tight = await ev(`(() => { const at = (q) => document.querySelector(q).getBoundingClientRect(), box = at(".composer-wrap .composer"), list = at("#host-approvals"), pre = at("#host-approvals pre"), row = at("#host-approvals .clq-row"); const seen = (b) => { const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === b; }; return { box: box.bottom, buttons: [...document.querySelectorAll("#host-approvals button")].map(seen), words: Math.round(Math.min(row.top, list.bottom) - Math.max(pre.top, list.top)), wide: document.documentElement.scrollWidth }; })()`);
   ok("HM-phone-keyboard", tight.box <= 380 && tight.buttons.every(Boolean) && tight.words >= 36 && tight.wide <= 360, "…over a small phone's keyboard too: what it asks, every answer and the message box", tight);
+  // (the line of its model, and the room kept for it as a chat opens, take none of that; both are there in a high window)
+  const LINE = `(() => { const o = document.querySelector("#agent-opts"), h = () => Math.round(o.getBoundingClientRect().height), was = o.hidden, line = h(); o.hidden = true; document.body.classList.add("line-room"); const room = h(); o.hidden = was; document.body.classList.remove("line-room"); return [line, room]; })()`;
+  const lowLine = await ev(LINE);
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+  const highLine = await ev(LINE);
   // (by keyboard alone)
   await ev(`([...document.querySelectorAll("#host-approvals button")].find((b) => b.textContent === "Deny").focus(), true)`); await sleep(500);
   for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: type === "keyDown" ? "\r" : undefined });
   ok("HM-keys", await idle(A) && await seen(`!document.querySelector("#host-approvals") && !!document.activeElement.closest("#editor")`), "answered with the keyboard: the caret is back in the message box", await ev(`document.activeElement.outerHTML.slice(0, 120)`));
+  await send("Emulation.setDeviceMetricsOverride", { width: 360, height: 380, deviceScaleFactor: 2, mobile: true }); await sleep(300);
+  const backLine = await ev(LINE);
+  await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+  ok("HM-phone-line", lowLine.join() === "0,0" && [...highLine, ...backLine].every((h) => h > 15), "the line of its model gives way over a phone's keyboard while a question waits, and is back once it's answered", { lowLine, highLine, backLine });
 
   // ---- Codex, and an agent with nothing to choose
   await showChat(B);
