@@ -15,8 +15,8 @@ import { md, typeset } from "./render";
 import { picturesOf } from "./pictures";
 import { fileLinks, inPlace, mdButtons, mdComing, mdFile, turned, type MdFile } from "./md-file";
 import { hostAgents, hosts, openArtifact, workspace } from "./state";
-import { FILES, homeRenamed, paneOf, saveHome } from "./home";
-import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, type Host } from "./pane";
+import { FILES, fileBehind, homeRenamed, paneOf, saveHome } from "./home";
+import { closedOf, fileOf as fileOfHost, goesOn, hostKey, renderArtifacts, saveDownload, shownHost, type Host } from "./pane";
 import { movedKernels } from "./host-kernel";
 import { noted } from "../moves";
 import { movedHistories } from "../notebook-chrome";
@@ -28,6 +28,7 @@ import { comingWords } from "./host-state";
 import { openShellIn } from "./host-term";
 import { driveHas, driveHere, driveKept, driveLine, driveOn, onDrive, openDriveDialog } from "./host-drive";
 import { hooks } from "./hooks";
+import { earlyWords } from "./early-words";
 import { type OpenInto, openInto, pinTab, stillThere, type TabHow, threadOfKey } from "./tabs";
 import { LIMITS, type Entry } from "../../workspace/api";
 import { createFiles, type Files, type PlaceIO, type TreeAddr, type TreePlace, sizeText } from "../../workspace/files-tree";
@@ -817,6 +818,21 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       if (loc.kind === "browser") void ws.stat(a.path).then((e) => !stillThere(into) ? undefined : !e ? treeToast(`${a.path} isn't there any more`, { ms: 4000 }) : !how.shows || how.shows(e) ? how.openEntry(e, "here", tab, into) : asPlace(loc), (e) => treeToast(`Couldn't open it: ${String(e?.message ?? e)}`, { ms: 5000 }));
       else asPlace(loc);
     },
+    // (what's typed from its Enter on goes into its first cell, with the cursor)
+    writes: () => {
+      const early = earlyWords("New notebook");
+      return {
+        not: early.lost,
+        into: (a) => void (async () => {
+          const its = () => [...hosts.entries()].find(([key, h]) => { const f = fileOfHost(key); return h.nb && f?.place === a.place && f.path === a.path; })?.[1].nb;
+          for (const till = Date.now() + 20_000; !its() && Date.now() < till; ) await new Promise((r) => setTimeout(r, 30));
+          const nb = its();
+          await (nb?.drawn ?? nb?.ready);
+          const first = nb?.el.querySelector<HTMLTextAreaElement>(".cell .ed textarea");
+          if (first) await early.into(first, shownHost()?.nb !== nb); else early.lost();
+        })().catch(early.lost),
+      };
+    },
     // (a file or folder about to move: what's open of it beside the chat saved first)
     moving: async (a, to) => {
       const under = (p: string | null) => p !== null && (p === a.path || p.startsWith(a.path === "/" ? "/" : a.path + "/"));
@@ -871,7 +887,7 @@ export function mountFilesTree(container: HTMLElement, how: TreeOpen) {
       return [{ label: driveKept(id) ? "Saved in Cloud…" : "Save in Cloud…", run: () => openDriveDialog(rec, kind === "folder" ? a.path : undefined) }];
     },
     // (the file shown beside the chat: its row highlighted)
-    shown: () => fileOf(paneOf().artifacts.find((x) => x.id === openArtifact)),
+    shown: () => fileOf(fileBehind() ? undefined : paneOf().artifacts.find((x) => x.id === openArtifact)),
     // (the 3D view, as the prototype's place menu has it: a folder's (the place's top, any folder: "3D view"), and a
     //  notebook's ("View in 3D", its last edits here saved first); This browser's files, the ones the 3D view reads)
     ...(space3dHere() ? {

@@ -14,6 +14,7 @@ import type { Activity, Budget, Host, Item, Job, Proposal, Spec, Wait } from "./
 import { asleep, awaits, ended, jobWords, pausedWords, foldOf, resting, says, runAt, waitOf, whatOf } from "./data";
 import { folded, lineDiff } from "./diff";
 import { ago, cut, el, type Kid, makeWindow, plural, type Props, whole, written } from "../window/window";
+import { wakesPicture } from "./wakes-view";
 import css from "./activity.css" with { type: "text" };
 
 export type Running = { id: string; title: string; agent: string; /** its computer's name; none: this browser */ host?: string; /** the turn there, as that computer lists it */ turn?: string };
@@ -51,6 +52,10 @@ export type ViewOptions = {
   limit: (host: string, paid: boolean) => void;
   /** a chat's name and its agent's, on its computer */
   chat: (host: string, conversation: string) => { title: string; agent: string } | null;
+  /** a computer's chats, by name, the last used first */
+  chats: (host: string) => { id: string; title: string }[];
+  /** a message and a file with it, put in that chat's box (""; a new one's), not sent */
+  write: (host: string, chat: string, prompt: string, name: string, text: string) => void;
   /** a script's text in colour: its parts, which join to it exactly */
   tokens: (code: string, language: string) => [string, string][];
 };
@@ -74,7 +79,7 @@ export function mountActivity(o: ViewOptions): View {
   /** when the first of the runs shown with the proposal being read is past; the computers last drawn */
   let due = Infinity, drawnHosts: string[] = [];
   /** what's under way, and what was last said */
-  const busy = new Set<string>(), shownAll = new Set<Thing["kind"] | "jobs" | "Stopped">();
+  const busy = new Set<string>(), shownAll = new Set<string>();
   /** what was pressed whose answer never came, a proposal's with the version it was: it may have been done */
   const unsure = new Set<string>();
   let said = "";
@@ -222,22 +227,37 @@ export function mountActivity(o: ViewOptions): View {
       ...(h.paused ? [] : said.filter((w) => where || w.holds)).map((w) => el("div", w.holds ? "act-held holds" : "act-none", {}, el("span", "", {}, w.words), act(w))),
     ];
   }
-  const budgetWords = (h: Host) => (h.budget ? `${h.budget.used.toLocaleString("en")} of ${plural(h.budget.limit, "wake")} used in 24 hours` : "");
+  // (over a picture that says how many there were, only how many there may be: one number for one thing)
+  const budgetWords = (h: Host) => (h.budget ? wakes.counted(h) ? `at most ${h.budget.limit.toLocaleString("en")} in 24 hours` : `${h.budget.used.toLocaleString("en")} of ${plural(h.budget.limit, "wake")} used in 24 hours` : "");
 
-  /** The overview's part for a computer: a line for each chat, the one that wakes most first. */
+  const about = (h: Host, l: Item[]) => { const no = l.filter((i) => asleep(h, i)).length, can = l.length - no; return [no ? `${no} paused` : "", l.length === 1 ? cut(whatOf(l[0]), 50) : can ? `${can} can wake it` : ""].filter(Boolean).join(" · "); };
+  const itsOf = (h: Host, chat: string) => live(h).filter((i) => i.conversation === chat);
+  const wakes = wakesPicture({
+    button, draw: () => draw(), titleOf: (host, chat) => titleOf(host, chat), open: (host, conversation) => go({ host, conversation }), chats: o.chats,
+    about: (h, chat) => about(h, itsOf(h, chat)), call: activity.call,
+    write: (host, chat, prompt, text) => { win.close(); o.write(host, chat, prompt, "wakes.txt", text); },
+  });
+  /** The overview's part for a computer: what needs the person, then the picture of its last 24 hours (wakes-view.ts), then
+   *  the chats that something can wake and nothing did, folded if there's a picture. */
   function computer(h: Host): HTMLElement {
-    const per = new Map<string, Item[]>();
+    const woken = wakes.woken(h), per = new Map<string, Item[]>();
     for (const i of live(h)) per.set(i.conversation, [...(per.get(i.conversation) ?? []), i]);
-    const wakes = (l: Item[]) => l.reduce((n, i) => n + i.wakes24h, 0);
-    const rows = [...per].map(([conversation, l]) => ({ conversation, l, n: wakes(l) })).sort((a, b) => b.n - a.n || b.l.length - a.l.length).map(({ conversation, l, n }) => {
-      const bad = l.filter(failing).length, no = l.filter((i) => asleep(h, i)).length, can = l.length - no, title = titleOf(h.id, conversation);
+    const fails = [...per].flatMap(([conversation, l]) => { const n = l.filter(failing).length; return n && woken.has(conversation) ? [{ conversation, n }] : []; });
+    const quiet = [...per].filter(([c]) => !woken.has(c)).sort((a, b) => b[1].length - a[1].length), fold = `quiet ${h.id}`, shown = !woken.size || quiet.length < 3 || shownAll.has(fold);
+    const rows = quiet.map(([conversation, l]) => {
+      const bad = l.filter(failing).length;
       const b = button("", `chat ${h.id}/${conversation}`, () => { go({ host: h.id, conversation }); }, "act-row");
-      b.append(el("span", "act-t", {}, title), el("span", "act-when", {}, bad > 0 && el("span", "bad", {}, `${bad} failing`), bad > 0 && " · ", [no ? `${no} paused` : "", l.length === 1 ? cut(whatOf(l[0]), 50) : can ? `${can} can wake it` : "", n ? `${plural(n, "wake")} in 24 hours` : ""].filter(Boolean).join(" · ")));
+      b.append(el("span", "act-t", {}, titleOf(h.id, conversation)), el("span", "act-when", {}, bad > 0 && el("span", "bad", {}, `${bad} failing`), bad > 0 && " · ", about(h, l)));
       return b;
     });
+    // (what fails is never behind a fold)
+    const seen = shown ? rows : rows.filter((_, i) => quiet[i][1].some(failing)), rest = rows.length - seen.length;
     return el("section", `act-host${h.on ? "" : " off"}`, { "data-host": h.id },
-      el("div", "act-h", {}, el("h4", "", {}, h.name), h.has && (h.on && h.budget ? button(budgetWords(h), `wakes ${h.id}`, () => limit(h), "act-sub act-wakes", { title: `Change how many a day, in the window of ${h.name}` }) : el("span", "act-sub", {}, budgetWords(h))), h.has && h.on && menuOf(h)),
-      ...top(h), ...rows, h.has && !rows.length && h.on && el("p", "act-none", {}, "Nothing here wakes an agent by itself."));
+      el("div", "act-h", {}, el("h4", "", {}, h.name), h.has && (h.on && h.budget ? button(budgetWords(h), `wakes ${h.id}`, () => limit(h), "act-sub act-wakes", { title: `Change how many a day, in the window of ${h.name}` }) : el("span", "act-sub", {}, budgetWords(h))), h.has && h.on && woken.size > 0 && wakes.askButton(h), h.has && h.on && menuOf(h)),
+      ...top(h), ...fails.map(({ conversation, n }) => el("div", "act-held holds", {}, el("span", "", {}, `“${cut(titleOf(h.id, conversation), 60)}”: ${n} of what can wake it ${n === 1 ? "fails" : "fail"}.`), button("Look", `fails ${h.id}/${conversation}`, () => go({ host: h.id, conversation })))),
+      h.has && wakes.askBox(h), ...(woken.size || wakes.dark(h) ? wakes.picture(h) : []), woken.size > 0 && seen.length > 0 && el("div", "act-cap", {}, wakes.whole(h) ? "Not woken in the last 24 hours" : "Others that can be woken"), ...seen,
+      woken.size > 0 && (rest > 0 || shownAll.has(fold)) && button(rest > 0 ? `${plural(rest, "more agent")} that can be woken${wakes.whole(h) ? `, and ${rest === 1 ? "wasn't" : "weren't"}` : ""}` : "Show fewer", fold, () => { if (!shownAll.delete(fold)) shownAll.add(fold); draw(); }, "act-more-of", { "aria-expanded": String(!rest) }),
+      h.has && !rows.length && !woken.size && !wakes.dark(h) && h.on && el("p", "act-none", {}, "Nothing here wakes an agent by itself."));
   }
 
   // ---- one chat's
@@ -369,7 +389,7 @@ export function mountActivity(o: ViewOptions): View {
       const shown = (x: Read | null) => x && [x.key, x.what, x.runs, x.approved, x.no];
       const names = hosts.flatMap((h) => [...h.items, ...h.proposals, ...h.jobs].map((x) => o.chat(h.id, x.conversation)?.title));
       // (times are said anew each minute, but not under a script that's being read)
-      return JSON.stringify([where, filter, reading, opened, sure, menu, said, [...busy], hosts, o.running(), o.stopped(), where ? [] : o.things(), [...shownAll], names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
+      return JSON.stringify([where, filter, reading, opened, sure, menu, said, [...busy], hosts, o.running(), o.stopped(), where ? [] : o.things(), [...shownAll], wakes.state(), where ? [] : hosts.map((h) => wakes.names(h)), names, shown(read), shown(was), reading ? 0 : Math.floor(Date.now() / 60_000)]);
     },
     title: () => (where ? [button("‹ All", "all", () => go(null), "win-back", { "aria-label": "All activity" }), el("span", "", {}, titleOf(where.host, where.conversation))] : ["Activity"]),
     body() {
@@ -387,7 +407,7 @@ export function mountActivity(o: ViewOptions): View {
     said: () => said,
     press: (t) => !!menu && !t.closest(".act-menu") && ((menu = ""), true),
     escape: () => !!menu && ((menu = ""), true),
-    closed() { shownAll.clear(); clearInterval(timer); clearInterval(clock); reading = read = was = null; },
+    closed() { shownAll.clear(); wakes.closed(); clearInterval(timer); clearInterval(clock); reading = read = was = null; },
   });
   const draw = win.draw;
   function open(w?: Where, sensor?: string) {

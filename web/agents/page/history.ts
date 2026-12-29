@@ -11,7 +11,7 @@ import type { Thing } from "../global/marks";
 import { chatThing } from "./bookmark-button";
 import { fileThing, fileTo } from "./bookmark-files";
 import { globalNow, onProjects } from "./global";
-import { fileMode, overPlace, paneOf } from "./home";
+import { fileBehind, fileMode, overPlace, paneOf } from "./home";
 import { hooks } from "./hooks";
 import { current } from "./session";
 import { openArtifact } from "./state";
@@ -64,7 +64,7 @@ function tick() {
   if ((noted && Date.now() - noted > SOON_MS) || Date.now() - wrote > WRITE_MS) write();
   if (historyOff()) { chat = { key: "", since: 0, noted: true }; file = { ...chat }; return; }
   // (over the board or the bookmarks nothing else is looked at; a task's view lies over its chat, and is that chat's)
-  const over = !!overPlace(), t = current(), pane = paneOf(), a: Artifact | undefined = over ? undefined : pane.artifacts.find((x) => x.id === openArtifact);
+  const over = !!overPlace(), t = current(), pane = paneOf(), a: Artifact | undefined = over || fileBehind() ? undefined : pane.artifacts.find((x) => x.id === openArtifact);
   chat = look(chat, over || fileMode || !t.entries.length || isNewHostChat(t.id) ? "" : t.id, () => chatThing(t));
   const at = a?.path && theirs.has(a.id) ? fileTo(a.location, a.path) : null;
   file = look(file, at ?? "", () => fileThing(a!.location, a!.path!));

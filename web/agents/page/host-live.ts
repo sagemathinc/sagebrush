@@ -314,6 +314,8 @@ async function first<T>(all: Promise<T>[], will: (x: T) => boolean, letGo: (x: T
   return one;
 }
 
+/** What's said of a host that only didn't answer: what may be the cause. */
+export const mayBeOff = (name: string) => `${name} may be off, or its host program not running`;
 /** Why the host "name" isn't connected, in words for the person: `down` is what the connection ended with, which may be a
  *  code or a relay's own words. What only says that nobody answered is said as what may be the cause. */
 export function whyAway(name: string, down = ""): string {
@@ -321,7 +323,7 @@ export function whyAway(name: string, down = ""): string {
   if (/this device was removed|isn't paired|not paired/i.test(down)) return `${name} doesn't accept this browser any more: pair it again`;
   if (/not admitted: not your host/.test(down)) return `${name} belongs to another account`;
   if (/not admitted|relay's sign-in failed/.test(down)) return `sign in to reach ${name}`;
-  if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return `${name} may be off, or its host program not running`;
+  if (!down || /^closed \(\d+\)$|^(host )?not connected$|^the host (couldn't be reached|didn't answer|is stopping)|^it stopped answering$|^idle$/.test(down)) return mayBeOff(name);
   return down;
 }
 
