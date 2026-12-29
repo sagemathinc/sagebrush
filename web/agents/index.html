@@ -1149,6 +1149,7 @@
   .doc:not(.me) li:has(> input[type="checkbox"]:first-child)::before { content: ""; float: left; width: 0; height: 1lh; } .doc:not(.me) li > input[type="checkbox"]:first-child ~ :is(ul, ol) { clear: left; }
   .doc:not(.me) :is(th, td):empty::before { content: "\2060"; } /* (and a row of empty cells its line) */
   .doc img { max-width: 100%; height: auto; }
+  .doc img, .msg img, #artifacts .file-body img { background: #fff; }
   .place-head .place-note { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/1.15 system-ui, sans-serif; } .place-note:not(:empty)::before { content: "· "; }
   .place-view { position: relative; } .code-wrap { position: relative; }
   .code-view { position: relative; }

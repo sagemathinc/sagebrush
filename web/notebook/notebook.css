@@ -106,7 +106,7 @@
 .sbnb figure.plot svg, .sbnb figure.plot img { display: block; max-width: 100%; height: auto; }
 /* (a 2D plot on white in both themes, as the graph view's canvas: its axes and text, currentColor, dark on it;
    William, Oct 27; a 3D plot keeps its own) */
-.sbnb figure.plot:not(.plot3d) > svg { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
+.sbnb figure.plot:not(.plot3d) > :is(svg, img) { background: #fff; color: #1f2421; --sb-legend-bg: #fff; }
 .sbnb .interact .colorpick { display: inline-flex; align-items: stretch; gap: 0; }
 .sbnb .interact .colorpick input[type=text] { width: 9em; border-top-right-radius: 0; border-bottom-right-radius: 0; font-family: ui-monospace, monospace; }
 .sbnb .interact .colorpick .swatch { width: 34px; min-height: 28px; padding: 0; border-radius: 0 6px 6px 0; border-left: 0; }
