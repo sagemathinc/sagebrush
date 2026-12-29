@@ -1,0 +1,18 @@
+{
+ "lib/_sage_nf_convert.py :: _PolynomialMod.__init__ :: raise NotImplementedError(\"expected a nonconstant polynomial modulus\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_nf_convert.py :: _PolynomialMod.__init__ :: raise NotImplementedError(\"expected a polynomial Mod literal\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_nf_convert.py :: _PolynomialMod.__init__ :: raise NotImplementedError(\"expected a single polynomial variable\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ },
+ "lib/_sage_nf_convert.py :: _PolynomialMod.__init__.polynomial :: raise NotImplementedError(\"expected rational polynomial arithmetic\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel"
+ }
+}

@@ -10,7 +10,7 @@ import { pickForHost } from "./open-models";
 import { type Asked, type KeyFacts, keyLine, OPENROUTER_KEYS } from "../../workspace/agent-chat/credit-help";
 
 export type HostModel = {
-  id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; key: string | null;
+  id: string; provider: "openrouter" | "endpoint"; model: string; name: string; label: string; where: string; base?: string; key: string | null;
   web: boolean; run: boolean; readChats: boolean; ghReads: boolean; /** (not said by a host from before it) */ readMarks?: boolean; warnings: string[]; allowCollection?: boolean;
   keyInfo?: KeyFacts | null; keyAs?: string;
   /** its thinking levels, the least first, and the one that runs when none is chosen (none: it has none, or its host doesn't say) */
@@ -48,11 +48,15 @@ export async function addModel(call: Call, host: string, gone: AbortSignal, open
   const keys = keysOf(open).filter((k) => !other || k.ids.includes(other.id)), has = (open?.models ?? []).filter((m) => m.provider === "openrouter").map((m) => m.model);
   const ask = async (id: string) => { const l = await readModels(call, id), m = l?.models.find((x) => x.id === id); return m ? m.keyInfo ?? null : undefined; };
   const names = Object.fromEntries((open?.models ?? []).filter((m) => m.provider === "openrouter").map((m) => [m.model, m.name]));
-  const m = await pickForHost({ host, gone, has, names, keys, ask, lends: open?.keyOf === true, ...(other ? { other: true } : {}) }, other ? { provider: "openrouter", model: other.model, name: other.name } : null);
+  const ends = (open?.models ?? []).flatMap((m) => (m.provider === "endpoint" && m.base ? [{ base: m.base, model: m.model, name: m.name }] : []));
+  const asked = other && { provider: other.provider, model: other.model, name: other.name, ...(other.provider === "endpoint" ? { base: other.base } : {}) };
+  const m = await pickForHost({ host, gone, has, names, ends, keys, ask, lends: open?.keyOf === true, ...(other ? { other: true } : {}) }, asked ?? null);
   if (!m || gone.aborted) return null;
   // (another key: for that model, and nothing else of it is another)
   if (other && !m._key) return null;
-  const adding = call("models.add", other ? { provider: "openrouter", model: other.model, name: other.name, key: m._key } : { provider: m.provider, model: m.model, name: (m.provider === "openrouter" && Object.hasOwn(names, m.model) && names[m.model]) || m.name, ...(m.base ? { base: m.base } : {}), ...(m._key ? { key: m._key } : m._keyOf ? { keyOf: m._keyOf } : {}), ...(m.allowCollection ? { allowCollection: true } : {}) }).then((r) => {
+  // (one it has already keeps the name it has there)
+  const named = m.provider === "openrouter" ? (Object.hasOwn(names, m.model) ? names[m.model] : "") : ends.find((x) => x.base === m.base && x.model === m.model)?.name;
+  const adding = call("models.add", asked ? { ...asked, key: m._key } : { provider: m.provider, model: m.model, name: named || m.name, ...(m.base ? { base: m.base } : {}), ...(m._key ? { key: m._key } : m._keyOf ? { keyOf: m._keyOf } : {}), ...(m.allowCollection ? { allowCollection: true } : {}) }).then((r) => {
     const id = (r.result as { model?: { id?: string } } | undefined)?.model?.id;
     return id ? { id } : { no: r.error ? `Not added: ${why(r, host)}` : why(r, host) };
   });

@@ -16,7 +16,7 @@ import { toast } from "./dom";
 import { mountFoldCode } from "./fold-code";
 import { offerLinuxClaude } from "./linux";
 import { chooseOpenModel, hasOpenModel } from "./open-models";
-export { otherKey } from "./open-models";
+export { otherKey, refusedNow } from "./open-models";
 import { lastOpen, mayLeaveThread } from "./pane";
 import { renderAll } from "./render";
 import { agentName, current, isRunning, save, session, state } from "./session";
@@ -59,8 +59,11 @@ const kept = (turn: Turn) => installOf(turn) === "failed" || !!turn.error?.waits
 function keptRow(t: Thread, turn: Turn): ReturnType<typeof retryableOf> {
   const now = hostAgents!.insteadOf(t.id, turn), prep = turn.parts.find((p) => p.kind === "prep"), asks = prep?.kind === "prep" ? prep.asks : undefined;
   if (!now) return { other: true, others: "Another model…", words: asks === undefined ? "Try again" : asks ? `Install it (${megabytes(asks)})` : "Install it" };
-  const e = messageOf(t, turn), text = (e?.text ?? "").replace(/\s+/g, " ").trim(), more = e ? t.entries.slice(t.entries.indexOf(e) + 1).filter((x) => asksIt(x) && x.receipt === "queued").length : 0;
-  return { other: true, others: "Another model…", words: `Send it to ${now.name}${now.size ? ` and install it (${megabytes(now.size)})` : ""}`, says: `${text ? `“${text.length > 80 ? `${[...text].slice(0, 80).join("")}…` : text}”` : "Your message"}${more ? ` and ${more} more` : ""} ${more ? "wait" : "waits"} here. ${now.name} gets ${more ? "them" : "it"} once you say so.` };
+  // (all that no agent has had since the last turn that ran: they go together)
+  const ran = (x: UserEntry | Turn): x is Turn => x.kind === "turn" && !kept(x), had = new Set(t.entries.filter(ran).map((x) => x.turn_id));
+  const all = t.entries.slice(t.entries.findLastIndex(ran) + 1).filter((x): x is UserEntry => asksIt(x) && !x.unsent && !x.doubt && x.receipt !== "delivered" && x.receipt !== "rejected" && !had.has(x.in_turn ?? ""));
+  const text = ((all[0] ?? messageOf(t, turn))?.text ?? "").replace(/\s+/g, " ").trim(), more = Math.max(0, all.length - 1);
+  return { other: true, others: "Another model…", words: `Send it to ${now.name}${now.size ? ` and install it (${megabytes(now.size)})` : ""}`, says: `${text ? `“${text.length > 80 ? `${[...text].slice(0, 80).join("")}…` : text}”` : "Your message"}${more ? ` and ${more} more` : ""} ${more ? "wait" : "waits"} here. ${now.name} gets ${more ? "them" : "it"} once you say so, or with your next message.` };
 }
 /** Retry is offered on the latest exchange's failed or interrupted turn (a later message of the person's, or a later
  *  turn, has moved on), where the chat's agent runs in this page, or on a host that's connected; with "another model"
@@ -78,7 +81,7 @@ export function retryableOf(t: Thread, turn: Turn, again = false): ReturnType<No
   const i = t.entries.indexOf(turn);
   if (t.entries.slice(i + 1).some((e) => e.kind === "turn" || (asksIt(e) && !(again && e.mode === "queued")))) return null;
   // (its open model was taken off its host: tried again, it would only say so again)
-  if (onHost && hostAgents!.modelGone(t.id)) return { other: false, words: "Choose another model…" };
+  if (onHost && hostAgents!.modelGone(t.id, turn)) return { other: false, words: "Choose another model…" };
   return { other: !onHost && hasOpenModel(t.id) };
 }
 /** Retry: with another model, the picker first (its Cancel retries nothing); then the message sent again. A host keeps its

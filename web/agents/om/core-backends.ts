@@ -74,18 +74,23 @@ export function creditOf(status: number, source: string, said: string, theirs = 
   const keys = /openrouter\.ai\/settings\/keys/i.test(said), credits = /openrouter\.ai\/settings\/credits/i.test(said), k = /\bkey\b/i.test(said), a = /\baccount\b/i.test(said);
   const limit = /\bkey(?:'s)?(?: (?:credit|spend(?:ing)?|budget|total|daily|weekly|monthly))? limit\b|\bkey\b[^.]*\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said);
   const is = keys !== credits ? (keys ? "key" : "account") : keys ? "either" : limit && !a ? "key" : a && !k && /\baccount\b[^.]*\bcredits?\b/i.test(said) ? "account" : "either";
-  if (status === 403) return !source && is === "key" && !/\b(?:rate|token|request)s?[ -]limit/i.test(said) ? "key" : null;
+  // (403 is other things too: only where it speaks of money. "100 requests per minute", "1000 tokens": those aren't)
+  if (status === 403) return !source && !/\b(?:rate|token|request)s?[ -]limit|\d[\d,.]*\s*[km]?\s*(?:requests?|tokens?)\b|\b(?:requests?|tokens?)(?: per |\/)|\btoo many (?:requests|tokens)\b/i.test(said) && (is === "key" || (is === "either" && k && a && /\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said))) ? is : null;
   return source ? "either" : is;
 }
 /** …and where it doesn't say which: its own words, after these. */
 export const CREDIT_SAID = "OpenRouter says: ";
-/** An error in the middle of a reply (HTTP 200 by then), where it is one of OpenRouter's credit: in the words it has before a reply. */
-export function creditInStream(ev: any): string | null {
+/** An error in the middle of a reply (HTTP 200 by then), where it is one of OpenRouter's credit, a refused key, or a provider's behind
+ *  it (`who`: the model's name; `ms`: since it was asked): in the words it has before a reply. Null: another one. */
+export function failedInStream(ev: any, who: string, ms: number): string | null {
   const e = ev?.error, md = e?.metadata, src = String(md?.limit_source ?? ""), said = String(e?.message ?? "").slice(0, 400), status = Number(e?.code);
   if (!e || typeof e !== "object") return null;
-  if (src === "openrouter_in_flight_budget" || (status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
-  const spent = creditOf(status, src, said, (md?.raw ?? null) !== null || !!md?.provider_name);
-  return spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : spent ? CREDIT_SAID + said : null;
+  const theirs = (md?.raw ?? null) !== null || !!md?.provider_name;
+  if (src === "openrouter_in_flight_budget" || (!theirs && status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
+  const spent = creditOf(status, src, said, theirs);
+  if (spent) return spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : CREDIT_SAID + said;
+  // (a provider's own words are never taken for one of these: its name is before them)
+  return theirs ? providerFailure(who, status || 200, ev, 1, ms) : status === 401 ? "OpenRouter: the key was refused (401)" : null;
 }
 /** An error the chat says in its own words. */
 export class CreditError extends Error { constructor(m: string) { super(m); this.name = "CreditError"; } }

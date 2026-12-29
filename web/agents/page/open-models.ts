@@ -10,7 +10,7 @@ import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
 import { sender, type Sender } from "../om/kept-for";
-import { labelOf, normalizeSaved, seesOf, type OMThread, type OpenModel } from "../om/label";
+import { labelOf, modelMark, normalizeSaved, sameModel, seesOf, type OMThread, type OpenModel } from "../om/label";
 import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -21,6 +21,7 @@ import { current, interrupt, isRunning, save, session, state } from "./session";
 import { addMarker } from "./sidebar";
 import { editor, hostAgents, linuxClaude, linuxOf, openArtifact, pageAgent, setPageAgent } from "./state";
 import { attachmentsNamed, leftNote, messagePictures, readNamed } from "../../workspace/message-pictures";
+import { fileMode, shownFile } from "./home";
 import { uiNext } from "./ui-flag";
 import { openLocationFile } from "./location-file";
 import { personName } from "./account";
@@ -62,10 +63,10 @@ function openFiles(chat: string): { address: string; shown?: boolean }[] {
   const locs = locations(), shownHere = current().id === chat, closed = new Set(Array.isArray(t.closed) ? t.closed : []);
   const out: { address: string; shown?: boolean }[] = [];
   for (const a of t.artifacts ?? []) {
-    if (!a.path || (closed.has(a.id) && !(shownHere && openArtifact === a.id))) continue;
+    if (!a.path || (closed.has(a.id) && !(shownHere && shownFile() === a.id))) continue;
     const loc = locs.find((l) => l.id === (a.location ?? "browser"));
     const address = loc ? addressOf(loc, a.path) : null;
-    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && openArtifact === a.id ? { shown: true } : {}) });
+    if (loc && address && !leftOut(t, address) && mayUse(chat, loc, a.path) !== "off") out.push({ address, ...(shownHere && !fileMode && shownFile() === a.id ? { shown: true } : {}) });
   }
   return out;
 }
@@ -149,6 +150,8 @@ export async function chooseOpenModel(t = current()): Promise<{ was: OpenModel |
   return before;
 }
 
+/** Whether the model whose key was refused in that turn is the chat's still: another key is for that one, never for the one chosen since. */
+export const refusedNow = (id: string, turn: { info?: { of?: string } }) => { const m = modelOf(id); return !!m && m.provider !== "webllm" && modelMark(m) === turn.info?.of; };
 /** Another key for the open model of a chat, once its provider refused the one it has: the model stays. */
 export async function otherKey(t = current()): Promise<void> {
   const now = modelOf(t.id);
@@ -174,7 +177,7 @@ export async function changeOpenModel(t = current()): Promise<boolean> {
   const now = pageAgent?.label(t.id) ?? null;
   // (another model, whatever it is called: two of an endpoint's can have one name (a/small, b/small), told apart by
   //  their ids, or by the endpoint's address)
-  const other = !was || was.provider !== m.provider || was.model !== m.model || was.base !== m.base;
+  const other = !sameModel(was, m);
   const which = before !== now ? "" : ` (${was && was.model !== m.model ? m.model : m.base ?? m.model})`;
   if (before && now && other && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}${which}, ${GIVEN_SO_FAR}`);
   return true;

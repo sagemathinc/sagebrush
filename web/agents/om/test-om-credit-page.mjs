@@ -47,21 +47,22 @@ const stub = createServer((req, res) => {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (url === "/api/v1/models") { const list = JSON.stringify(CATALOGUE), ms = listLate; listLate = 0; res.writeHead(200, { ...CORS, "content-type": "application/json", "cache-control": "no-store" }); res.flushHeaders(); await sleep(ms); return res.end(list); }
     if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: left, usage: 0.5 } })); }
-    if (url !== "/api/v1/chat/completions" || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
+    if (!/^\/(?:api|a|c)\/v1\/chat\/completions$/.test(url) || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
     const users = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
     // (the person's words, without the context note the page adds after them (N2); the note itself kept for a check)
     const last = (users.at(-1) ?? "").replace(/\n\n\[Sagebrush: [\s\S]*\]$/, "");
     notes.push(/\[Sagebrush: [\s\S]*\]$/.exec(users.at(-1) ?? "")?.[0] ?? "");
     if (refuse && req.headers.authorization === `Bearer ${refuse}`) { res.writeHead(401, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 401, message: "User not found." } })); }
-    if (/CREDIT$/.test(last)) { left = 0; res.writeHead(403, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" } })); }
+    if (/STREAMED refusal$/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ error: { code: 401, message: "User not found." } })}\n\n`); }
+    if (/CREDIT$/.test(last)) { if (/LATER/.test(last)) await sleep(2500); left = 0; res.writeHead(403, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" } })); }
     if (/HALFWAY$/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", error: { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
     if (/CUT/.test(last)) { res.write(chunk({ role: "assistant", content: "half of an" })); await sleep(300); return void res.destroy(); }
-    if (/SLOW/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
+    if (/SLOW please$/.test(last)) { res.write(chunk({ role: "assistant", content: "thinking slowly" })); await sleep(15000); if (!res.writableEnded) res.end("data: [DONE]\n\n"); return; }
     // ("WRITE name": the model writes that file in the working folder it was told of, then answers)
     // ("TWICE WRITE name": the same, its first step held until goOn())
-    if (/TWICE/.test(last) && j.messages.at(-1).role !== "tool") { res.write(chunk({ role: "assistant", content: "first step" })); await new Promise((r) => (goOn = r)); }
+    if (/TWICE WRITE \S+$/.test(last) && j.messages.at(-1).role !== "tool") { res.write(chunk({ role: "assistant", content: "first step" })); await new Promise((r) => (goOn = r)); }
     const w = /WRITE (\S+)$/.exec(last), dir = /Your working folder is (browser:\/Agents\/[^:]*?)\/?(?:[:.] )/.exec(body)?.[1];
     if (w && j.messages.at(-1).role !== "tool") {
       res.write(chunk({ role: "assistant", content: "", tool_calls: [{ index: 0, id: `c${seen.length}`, type: "function", function: { name: "write", arguments: JSON.stringify({ path: `${dir}/${w[1]}`, content: `words of ${w[1]}` }) } }] }));
@@ -144,7 +145,7 @@ try {
   await ev(`(document.getElementById('who').click(), true)`); await until(`!!document.querySelector('#who-info .om-who-use')`); await ev(`(document.querySelector('#who-info .om-who-use').click(), true)`);
   await until(`!!document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]')`); await ev(`(document.querySelector('.om-dlg .om-item[data-id="tiny/agent-1b"]').click(), true)`);
   await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg') && !!document.querySelector('#agent-opts .om-line')`);
-  const line = () => ev(`document.querySelector('#agent-opts .om-line')?.textContent ?? ""`), soon = (expr, ms = 8000) => until(expr, ms).then(() => true, () => false);
+  const line = () => ev(`document.querySelector('#agent-opts .om-line')?.textContent ?? ""`), soon = (expr, ms = 8000) => until(expr, ms).then(() => true, notYet);
   const last = `[...document.querySelectorAll('#log .turn')].at(-1)`, turn = () => ev(`${last}?.innerText ?? ""`), over = `!!${last} && document.querySelector('#stop').hidden`;
   const press = async (q) => { const [x, y] = await ev(`(() => { const e = document.querySelector(${JSON.stringify(q)}) ?? ${last}.querySelector(${JSON.stringify(q)}); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`); for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }); };
   ok("CP-left", await soon(`/\\$1\\.50 left/.test(document.querySelector('#agent-opts .om-line').textContent)`), "what's left on the key, under the composer", await line());
@@ -175,7 +176,47 @@ try {
   await press('[data-retry="same"]');
   ok("CP-goes", await soon(`/hello: are you there/.test(${last}.innerText)`) && seen.at(-1).auth === `Bearer ${KEY2}`, "Retry: answered, asked with it", await turn());
 
+  // ---- the settings open while the credit runs out
+  await say("LATER CREDIT"); await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`);
+  const had = await soon(`/\\$1\\.25 left/.test(document.querySelector('.om-keyinfo')?.textContent ?? "")`, 2000);
+  ok("CP-open", await soon(`/\\$0(\\.00)? left/.test(document.querySelector('.om-keyinfo')?.textContent ?? "")`) && had && /\$0\.00 left/.test(await line()), "the settings, open meanwhile, say what the line says", [had, await ev(`document.querySelector('.om-keyinfo')?.textContent`), await line()]);
+
+  // ---- a key that can't be one, typed in the picker: told, and asked of nobody
+  await ev(`(document.querySelector('.om-change').click(), true)`); await until(`!!document.querySelector('.om-dlg .om-key-replace')`); await ev(`(document.querySelector('.om-dlg .om-key-replace').click(), true)`);
+  const n0 = seen.length; await ev(`(document.querySelector('.om-dlg .om-key').focus(), true)`); await send("Input.insertText", { text: `${"A".repeat(12)} ${"B".repeat(12)}` });
+  ok("CP-typed", await soon(`/There's a space or a line break in that key/.test(document.querySelector('.om-dlg .om-keyinfo')?.textContent ?? "")`, 3000) && !seen.slice(n0).some((x) => x.url === "/api/v1/key"), "a key with a space in it, only typed: said, and asked of nobody", [await ev(`document.querySelector('.om-dlg .om-keyinfo')?.textContent`), seen.slice(n0).map((x) => x.url)]);
+  await ev(`([...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === "Cancel").click(), true)`); await until(`!document.querySelector('.om-dlg')`); await ev(`(document.querySelector('.om-set-x')?.click(), true)`);
+
+  // ---- two endpoints that both serve "local", each with its key: refused at one, the chat on the other since
+  {
+    const A = `${STUB}/a/v1`, C = `${STUB}/c/v1`, KA = "endpoint-a-key-1", KC = "endpoint-c-key-1", keys = () => ev(`localStorage.getItem("sb-open-model-keys-v2")`), noKeyButton = `!document.querySelector('#log [data-retry="key"]')`;
+    const to = async (url, key) => {
+      await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-change')`); await ev(`(document.querySelector('.om-change').click(), true)`); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`);
+      await ev(`(document.querySelector('.om-dlg [data-tab="endpoint"]').click(), true)`); await until(`!!document.querySelector('.om-dlg .om-url')`);
+      await ev(`(() => { for (const [q, v] of [[".om-url", ${JSON.stringify(url)}], [".om-model", "local"]]) { const i = document.querySelector(".om-dlg " + q); i.value = v; for (const t of ["input", "change"]) i.dispatchEvent(new Event(t)); } return true; })()`);
+      if (key) { await ev(`(document.querySelector('.om-dlg .om-key').focus(), true)`); await send("Input.insertText", { text: key }); }
+      await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`); await ev(`(document.querySelector('.om-set-x')?.click(), true)`); await sleep(200);
+    };
+    await to(A, KA); refuse = KA; await say("hello A", `${over} && /the key was refused/.test(${last}.innerText)`); const there = await soon(`!(${noKeyButton})`, 3000);
+    await to(C, KC); const away = await soon(noKeyButton, 3000), both = await keys();
+    await to(A); const back = await soon(`!(${noKeyButton})`, 3000);
+    await press('[data-retry="key"]'); await until(`!!document.querySelector('.om-dlg .om-key')`); await ev(`(document.querySelector('.om-dlg .om-key').focus(), true)`); await send("Input.insertText", { text: "endpoint-a-key-2" }); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`);
+    const now = await keys();
+    ok("CP-two-local", there && away && back && both.includes(KA) && both.includes(KC) && now.includes(KC) && now.includes("endpoint-a-key-2") && !now.includes(KA), "two endpoints with one model id: another key is asked for only while the chat is on the one that refused, and the other's stays", [there, away, back, both, now]);
+    await say("STREAMED refusal", `${over} && /half of an answer/.test(${last}.innerText)`);
+    ok("CP-local-streamed", await soon(`/the endpoint: the key was refused/.test(${last}.innerText) && !(${noKeyButton})`, 3000), "an endpoint that refuses the key in the middle of its answer: the words stay, and another key is offered", await turn());
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-change')`); await ev(`(document.querySelector('.om-change').click(), true)`); await until(`!!document.querySelector('.om-dlg [data-tab="openrouter"]')`); await ev(`(document.querySelector('.om-dlg [data-tab="openrouter"]').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-item[data-id="deep/think"]')`); await ev(`(document.querySelector('.om-dlg .om-item[data-id="deep/think"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`); await ev(`(document.querySelector('.om-set-x')?.click(), true)`);
+  }
+
+  // ---- refused, and another model chosen since: its key isn't the one that error is about
+  refuse = KEY2; await say("refused again", `${over} && /the key was refused/.test(${last}.innerText)`); const offered = await ev(`!!${last}.querySelector('[data-retry="key"]')`);
+  await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-change')`); await ev(`(document.querySelector('.om-change').click(), true)`);
+  await until(`!!document.querySelector('.om-dlg .om-item[data-id="open/coder-7b"]')`); await ev(`(document.querySelector('.om-dlg .om-item[data-id="open/coder-7b"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`);
+  ok("CP-other-model", offered && await soon(`/Coder 7B/.test(document.getElementById('who').textContent) && !document.querySelector('#log [data-retry="key"]')`), "another model chosen since: no other key is asked for under the old one's error", [offered, await ev(`document.getElementById('who').textContent`), await turn()]);
+
   // ---- words in angle brackets
+  refuse = "";
   await say("read hilbert_<d>.txt <b>now</b>", `${over} && /hello: read/.test(${last}.innerText)`);
   const mine = await ev(`[...document.querySelectorAll('#log .user .bubble')].at(-1).innerText.trim()`);
   ok("CP-tags", mine === "read hilbert_<d>.txt <b>now</b>", "a person's tags are shown as they were typed", mine);
@@ -184,6 +225,7 @@ try {
   // ---- while an answer is being written
   const cdlg = (q) => `document.querySelector('.om-dlg ${q}')`;
   const change = async (id) => { await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-change').click(), true)`); await until(`!!${cdlg(id ? `.om-item[data-id="${id}"]` : '.om-item')}`); if (id) { await ev(`(${cdlg(`.om-item[data-id="${id}"]`)}.click(), true)`); await until(`!${cdlg('.om-use')}.disabled`); } };
+  await change("tiny/agent-1b"); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(`!document.querySelector('.om-dlg')`);
   await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-set-x')`);
   const idle = await ev(`!!document.querySelector('.om-set-now')`); await ev(`(document.querySelector('.om-set-x').click(), true)`); await soon(`document.activeElement?.classList.contains('om-line')`);
   await say("SLOW please", `/thinking slowly/.test(${last}.innerText)`);
@@ -212,7 +254,7 @@ try {
   await typed("open/coder-7b"); const f1 = await foot();
   ok("CP-gone-typed", f1[0] === true && /no longer on/.test(f1[1]), "its name typed: no more than chosen", f1);
   await typed("someone/unlisted-1b"); const f2 = await foot();
-  ok("CP-typed", f2[0] === false && /unlisted-1b/.test(f2[1]), "one that was never on it can be typed, as before", f2);
+  ok("CP-typed-new", f2[0] === false && /unlisted-1b/.test(f2[1]), "one that was never on it can be typed, as before", f2);
   if (await ev(`!!${cdlg('.om-foot button')}`)) await shut();
   await there(); listLate = 1200; await change(); await shut(); CATALOGUE.data = all; await change(); await soon(`!${cdlg('.om-item[data-id="open/coder-7b"]')}`); await sleep(1500);
   await ev(`(() => { const q = document.querySelector('.om-dlg .om-q-row input'); q.value = "e"; q.dispatchEvent(new Event("input", { bubbles: true })); })()`);

@@ -32,7 +32,7 @@ import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, 
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { ChatMeta } from "../chats/log.ts";
-import { Pool } from "../pool.ts";
+import { availableAt, Pool } from "../pool.ts";
 import { readState, type StateFormat, writeState } from "../state-file.ts";
 import { AGENT_KINDS, agentName, type AgentKind, type AgentPrograms, type SignInStatus } from "./programs.ts";
 import type { Account } from "./turn.ts";
@@ -217,7 +217,7 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
   /** The program, if the host may change its sign-ins. */
   const mayChange = async (k: AgentKind) => {
     const f = (await o.programs?.findAsync(k)) ?? null;
-    if (!f) return refuse(`${agentName(k)} isn't installed on this host yet: the first chat with it installs it`);
+    if (!f) return refuse(`${agentName(k)} isn't installed on this host yet: a chat with it offers to install it`);
     if (f.how === "given") return refuse(`${agentName(k)} here was given to the host when it started: its sign-in isn't the host's to change`);
   };
   /** What's where the host would have made this sign-in's folder (right in <host>/accounts): the folder it made
@@ -298,6 +298,21 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
       if (!members.length) return;
       for (const m of members) if (!(m.limited_until && m.limited_until > Date.now())) saving(`${meta.agent}/${m.id}`, () => pool.report(m.id, { status: "rejected" }));
       log(`the subscription ${id} (${meta.agent}) is limited: the next turns use another while there is one`);
+    },
+    /** …when a turn of its can run again (ms): now, if another subscription has room. null: its program didn't say until when
+     *  this one is limited, and there's no other. Asked before `limited` marks it so for a while of our own guessing. */
+    freeAt(meta: ChatMeta): number | null {
+      const k = meta.agent as AgentKind, id = current.get(key(meta));
+      if (!id || !AGENT_KINDS.includes(k)) return null;
+      const pool = poolOf(k), mine = together(k, id), now = Date.now();
+      const at = pool.members.filter((m) => { const s = spec(k, m.id); return !!s && !leaving.has(placeOf(s)) && folderOf(s) !== "replaced" && known.get(kid(s))?.signedIn !== false; })
+        .map((m) => {
+          const at = availableAt(m, pool.cost(), now);
+          if (m.limited_until && m.limited_until > now) return Math.max(at, pool.resetAt(m) ?? Infinity);
+          return mine.includes(m.id) ? Infinity : at;
+        });
+      const first = Math.min(...at);
+      return Number.isFinite(first) ? first : null;
     },
     accounts: () => specs.map((a) => ({ ...a })),
     /** A conversation is gone. */

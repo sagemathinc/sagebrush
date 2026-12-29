@@ -17,6 +17,7 @@
 //     not to remember it) and for their account alone (kept-for.ts), sent only to the endpoint they're for, in its Authorization header; never in a
 //     chat, never logged, never to a host.
 import type { RawModel } from "./model-rank";
+import { headOf, tailOf } from "./fit";
 import { capsOf, CREDIT_BUSY, CREDIT_LIMIT, CREDIT_SAID, DEFAULT_CAPS, FREE_LIMITED, keyInfoOf, NO_CREDITS, NO_PROVIDER, OPENROUTER, scrubSecrets, levelFor, levelsOf, ROOM, ROOM_MOST, ROOM_OWN, stepCostAt, type Caps, type KeyInfo } from "./core-backends";
 import { errText, type Msg, type Step } from "./harness";
 import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSession, withoutThought, WEB_TURN_MAX, type PiSpec, type WebUse, startsExchange, type Added, userTextOf } from "./pi-harness";
@@ -38,7 +39,7 @@ import { authorOf, plainName, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
-import { batchOnly, labelOf, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
+import { addressOf, batchOnly, labelOf, modelKey, modelMark, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, seesOf, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
@@ -100,7 +101,7 @@ export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string |
 
 // ---- keys: the person's, in this browser only
 /** A key's slot: "openrouter", or an endpoint's base URL (its origin and path, no query). */
-export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : (() => { try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return String(m.base ?? ""); } })());
+export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : addressOf(m));
 /** The shortest key kept or sent: anything shorter isn't a key (and every key kept is then long enough to be found in
  *  a provider's words and scrubbed). The one exception: a server on this computer (Ollama, LM Studio, llama.cpp) often
  *  takes a placeholder ("ollama", "local"): a shorter key is taken for an endpoint at localhost, 127.0.0.1 or ::1, kept
@@ -311,18 +312,17 @@ export function ownTranscript(kept: { model: string; clears: number; messages: u
 }
 /** The turns answered since the last "Context cleared" line (a failed or stopped one has no answer to know of). */
 const answeredIn = (t: Thread): string[] => sinceClear(t.entries).flatMap((e) => (e.kind === "turn" && e.outcome === "completed" ? [e.turn_id] : []));
-/** Which model a transcript is of. */
-export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
 
 // ---- a chat's conversation so far, as the model's own turns (its answers as the final calls it made)
+const MIDDLE = "(its middle left out)";
 const MAX_HISTORY = 10, HISTORY_CHARS = 16_000, OLD_LEAST = 1000, LAST_LEAST = 5000;
 const textOf = (t: Turn) => t.parts.filter((p): p is Extract<typeof p, { kind: "message" }> => p.kind === "message").map((p) => p.text).join("\n\n").trim();
 /** The conversation before the message being answered, as one marked block of plain text (the person's messages and
  *  the agent's FINAL answers of completed turns only: no failed tool chatter, no "I stopped" notes), capped; never as
  *  the model's own replies, which a small model copies. "" when there's none. */
-export function earlierOf(t: Thread): string {
-  const h = historyOf(t);
+export function earlierOf(t: Thread, most?: number, cut?: () => void): string {
+  const h = historyOf(t, most, cut);
   if (!h.length) return "";
   const lines = h.map((m) => m.role === "user" ? `Person: ${m.content}` : `Agent: ${(() => { try { return String(JSON.parse(m.content).args.answer); } catch { return m.content; } })()}`);
   return `[Earlier in this conversation, for context only (answer only the new message below):\n${lines.join("\n\n")}]`;
@@ -330,13 +330,27 @@ export function earlierOf(t: Thread): string {
 /** A clone's summary of the chat it came from, while its context hasn't been cleared: never after a "Context cleared"
  *  line, whichever copy of the chat still holds it (cleared in one tab while another changed the model). */
 const summaryOf = (t: OMThread): string | undefined => (lastClear(t) ? undefined : t.openModel?.preamble);
+const LEFT_OUT = "(earlier parts left out)\n\n";
+/** …in at most `most` characters: its oldest exchanges go, which it says; the newest stays, whole if it fits, else how it
+ *  begins and ends (`scraps`). "" where there's no room for that. */
+export function newestOf(summary: string, most: number): { text: string; scraps?: boolean } {
+  if (summary.length <= most) return { text: summary };
+  // (chat-clone.ts: what it is, then each message after its writer's name)
+  const at = summary.indexOf("\n\n") + 2, intro = at > 1 && at <= 400 ? summary.slice(0, at) : "", all = summary.slice(intro.length), body = all.startsWith(LEFT_OUT) ? all.slice(LEFT_OUT.length) : all;
+  const room = most - intro.length - LEFT_OUT.length, asks = [...body.matchAll(/(?:^|\n\n)(?=\*\*(?:Person|Someone else|@[^\s*:]+):\*\* )/g)].map((m) => m.index + m[0].length);
+  const from = asks.find((i) => body.length - i <= room);
+  if (from !== undefined) return { text: `${intro}${from || all !== body ? LEFT_OUT : ""}${body.slice(from)}` };
+  const last = body.slice(asks.at(-1) ?? 0), n = room - MIDDLE.length - 2;
+  return n < 300 ? { text: "", scraps: true } : { text: `${intro}${last === all ? "" : LEFT_OUT}${headOf(last, Math.floor(n / 2))}\n${MIDDLE}\n${tailOf(last, Math.ceil(n / 2))}`, scraps: true };
+}
 /** The key of the message now being answered. */
 function nowOf(es: Thread["entries"]): string {
   const open = es.filter((e): e is Turn => e.kind === "turn" && !e.outcome);
   return messageKey((open.findLast((e) => e.here) ?? open.at(-1))?.answers ?? "");
 }
-/** The exchanges before the message being answered (after a "Context cleared" line, none from before it). */
-export function historyOf(t: Thread): Msg[] {
+/** The exchanges before the message being answered (after a "Context cleared" line, none from before it). `most`: what the
+ *  model has room for, in characters (fit.ts); `cutLast`: the person's last question had to be shortened for that. */
+export function historyOf(t: Thread, most?: number, cutLast?: () => void): Msg[] {
   const es = sinceClear(t.entries);
   // (the message now being answered, and any after it, aren't history: everything up to the last finished turn is)
   const lastTurn = es.map((e) => e.kind === "turn" && !!e.outcome).lastIndexOf(true);
@@ -354,13 +368,14 @@ export function historyOf(t: Thread): Msg[] {
   // (two user messages in a row (one whose turn failed): kept, the model sees both; at most the last exchanges, capped)
   let msgs = out.slice(-MAX_HISTORY * 2);
   // (what fits goes whole. Else the answers are shortened, the oldest first, then the questions before the last one, then the
-  //  oldest go; the person's last question never: of an answer its end, where the next message goes on from; of a question how
+  //  oldest go; the person's last question only where the model has no room for it: of an answer its end, where the next message goes on from; of a question how
   //  it begins and ends)
-  const over = () => msgs.reduce((a, m) => a + m.content.length, 0) - HISTORY_CHARS, last = msgs.findLast((m) => m.role === "user");
+  let limit = Math.min(HISTORY_CHARS, most ?? HISTORY_CHARS);
+  const last = msgs.findLast((m) => m.role === "user"), over = () => msgs.reduce((a, m) => a + m.content.length, 0) - limit;
   const cut = (m: Msg, least: number): Msg => {
     const asked = m.role === "user", text = asked ? m.content : (JSON.parse(m.content).args.answer as string);
-    const made = (n: number): Msg => asked ? { role: "user", content: `${text.slice(0, Math.ceil(n / 2))}\n(its middle left out)\n${text.slice(-Math.floor(n / 2))}` }
-      : { role: "assistant", content: JSON.stringify({ thought: "", tool: "final", args: { answer: `(its beginning left out)\n${text.slice(-n)}` } }) };
+    const made = (n: number): Msg => asked ? { role: "user", content: `${headOf(text, Math.ceil(n / 2))}\n${MIDDLE}\n${tailOf(text, Math.floor(n / 2))}` }
+      : { role: "assistant", content: JSON.stringify({ thought: "", tool: "final", args: { answer: `(its beginning left out)\n${tailOf(text, n)}` } }) };
     const want = m.content.length - over();
     // (LaTeX and line ends are longer as JSON than as they are)
     for (let n = Math.max(least, Math.min(want, text.length - 30)); n < text.length - 30; n = Math.max(least, n - (made(n).content.length - want))) if (n === least || made(n).content.length <= want) return made(n);
@@ -371,6 +386,15 @@ export function historyOf(t: Thread): Msg[] {
   }
   while (over() > 0 && msgs.length > 1 && msgs[0] !== last) msgs = msgs.slice(1);
   if (msgs[0]?.role === "assistant") msgs = msgs.slice(1);
+  if (most !== undefined) {
+    // (no room for the two that are left: more of the answer goes, then the question's middle; and none, if they'd be scraps)
+    limit = most;
+    for (let i = msgs.length - 1; i >= 0 && over() > 0; i--) if (msgs[i].role === "assistant") msgs[i] = cut(msgs[i], OLD_LEAST);
+    const i = last ? msgs.indexOf(last) : -1;
+    if (i >= 0 && over() > 0) msgs[i] = cut(last!, OLD_LEAST);
+    if (over() > 0) return [];
+    if (i >= 0 && msgs[i] !== last) cutLast?.();
+  }
   return msgs;
 }
 
@@ -472,7 +496,7 @@ export function openModels(d: OMDeps) {
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       const level = thinkOf(m);
-      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128), ...(level ? { effort: level } : {}) });
+      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128), of: modelMark(m), ...(level ? { effort: level } : {}) });
       // (whose keys may go with it: before the site has said who is signed in here, it waits for that. A model on this
       //  browser's GPU needs none)
       if (m.provider !== "webllm") {
@@ -582,19 +606,25 @@ export function openModels(d: OMDeps) {
         return out;
       };
       const together = (a: Added[]) => [a.map((x) => x.text).join("\n\n"), a.flatMap((x) => x.pictures ?? [])] as const;
-      let text = asked;
-      if (!own) {
-        // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools'
-        //  results), so it never claims files it didn't make)
-        const earlier = earlierOf(t), made = withTools ? filesMade(t) : [];
-        const madeWords = made.length ? `[Files created or changed in this chat so far, by its agents' tools: ${made.join(", ")}]` : "";
-        const before = [earlier, madeWords].filter(Boolean).join("\n\n");
-        if (before) text = `${before}\n\n${NEW_MESSAGE}${asked}`;
-      }
-      // (a clone's summary of the chat it came from (chat-clone.ts): kept until the context is cleared, and given whenever
-      //  the model's own transcript doesn't hold it: at first, after a turn that was stopped or failed, to another model)
-      const summary = summaryOf(t);
-      if (summary && !own?.some((x) => userTextOf(x)?.includes(summary))) text = `${summary}${SUMMARY_END}${text === asked ? `${NEW_MESSAGE}\n${asked}` : text}`;
+      // (a model taking over: what the chat said so far, and the files its agents actually made (from their tools' results), so
+      //  it never claims files it didn't make; and a clone's summary of the chat it came from (chat-clone.ts): kept until the
+      //  context is cleared, and given whenever the model's own transcript doesn't hold it: at first, after a turn that was
+      //  stopped or failed, to another model. Before the person's words; in `most` characters where the model has no room for
+      //  all of it)
+      const made = !own && withTools ? filesMade(t) : [], madeWords = made.length ? `[Files created or changed in this chat so far, by its agents' tools: ${made.join(", ")}]` : "";
+      // (one given shortened is there too: how it ends stays)
+      const whole = summaryOf(t), summary = whole && !own?.some((x) => userTextOf(x)?.includes(`${tailOf(whole, 100)}${SUMMARY_END}`)) ? whole : "";
+      const before = (most = Infinity): string => {
+        const files = madeWords.length * 2 <= most ? madeWords : "", room = most - files.length - 200;
+        // (the summary has what the talk since leaves, and half of it for sure)
+        const since = own ? "" : earlierOf(t, most === Infinity ? undefined : Math.max(0, room - Math.min(summary.length, Math.floor(room / 2))), most === Infinity ? undefined : () => { shortened = true; });
+        const { text: sum, scraps } = newestOf(summary, room - since.length);
+        scrap = !!scraps || shortened;
+        const said = [since, files].filter(Boolean).join("\n\n");
+        return `${sum ? `${sum}${SUMMARY_END}` : ""}${said ? `${said}\n\n` : ""}${sum || said ? NEW_MESSAGE : ""}${sum && !said ? "\n" : ""}`;
+      };
+      let shortened = false, scrap = false;
+      const first = before(), text = `${first}${asked}`;
       // (its working folder in this browser: named at its first turn with the tools, and at the first one after a clear,
       //  and kept with the chat; never the name of a folder there is)
       if (withTools && !folderOf(t)) {
@@ -616,6 +646,19 @@ export function openModels(d: OMDeps) {
           ? piOverBackend(recoveringLocal(m, prepEmit, (r) => { const u = r.usage ?? {}; if (u.prefill_tps && u.prompt_tokens) addSpeed(u.prompt_tokens, (u.prompt_tokens / u.prefill_tps) * 1000, 0, 0); if (u.decode_tps && u.completion_tokens) addSpeed(0, 0, u.completion_tokens, (u.completion_tokens / u.decode_tps) * 1000); }), m.model, { keepResults: 2, budgetChars: localBudget(ctxTokens, m.maxTokens ?? LOCAL_MAX_TOKENS) })
           : piSpecOf(m, by, sees);
       } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
+      // (what a small context leaves out is said, once a turn)
+      const fitted = (x: PiSpec) => {
+        if (local) return;
+        x.opening = first ? { whole: first, now: first, of(most) { shortened = false; const now = before(most); this.scraps = scrap || (first.includes(EARLIER) && !now.includes(EARLIER)); return now; } } : undefined;
+        x.onFitted = (left) => {
+          const lost = (w: string) => first.includes(w) && !x.opening!.now.includes(w), gone = lost(EARLIER), cutLast = !gone && shortened;
+          if (cutLast) tell("_Your last question is longer than this model has room for: it was given how it begins and how it ends._");
+          if (gone || (first && lost(summary)) || (left && !cutLast)) tell("_Earlier messages were left out to fit this model's context._");
+        };
+      };
+      const EARLIER = "[Earlier in this conversation", told = new Set<string>();
+      const tell = (words: string) => { if (told.has(words)) return; told.add(words); say(words); };
+      fitted(spec);
       // (each request's web searches: a "Searched the web" row in the turn, its pages and cost; counted afresh a turn)
       spec.webTurn?.();
       const onWeb = (w: WebUse) => {
@@ -783,6 +826,17 @@ export function openModels(d: OMDeps) {
         });
         return r;
       };
+      // (what was sent of the chat so far, not all there was: the next turn has no more room for it)
+      const asSent = (all: AgentMessage[]): AgentMessage[] => {
+        const o = spec.opening, was = o?.whole, now = o?.now;
+        if (!was || now === undefined || now === was) return all;
+        const cut = (x: string) => (x.startsWith(was) ? now + x.slice(was.length) : x);
+        return all.map((x) => {
+          const c = (x as { content?: unknown }).content;
+          if (!userTextOf(x)?.startsWith(was)) return x;
+          return { ...x, content: typeof c === "string" ? cut(c) : (c as { type?: string; text?: string }[]).map((p, i) => (i === 0 && p.text ? { ...p, text: cut(p.text) } : p)) } as AgentMessage;
+        });
+      };
       /** `cut`: it ended before its answer, by no fault of the model's, and what it did stays: asked again, it goes on from there */
       const keep = (r: { stop: string; session: AgentMessage[] }, cut = false) => {
         // (the transcript kept with the chat for its next turn, after a turn that ran (not a failed or stopped one))
@@ -791,7 +845,7 @@ export function openModels(d: OMDeps) {
         if (!still || modelKey(still) !== modelKey(m)) return;
         if ((cut || r.stop !== "error") && r.stop !== "aborted" && !ac.signal.aborted) {
           // (its first exchanges cut away: it has this turn for sure, so another's next request gets the chat's own words)
-          const whole = withoutPictures(withoutThought(r.session)), messages = trimSession(whole);
+          const whole = withoutPictures(withoutThought(asSent(r.session))), messages = trimSession(whole);
           t.omSession = { model: modelKey(m), clears, messages, turns: [...(messages.length === whole.length ? known : []), ...(me ? [me] : [])], ...(sees ? { saw: true } : {}) }; d.save();
         }
       };
@@ -852,7 +906,7 @@ export function openModels(d: OMDeps) {
               sees = seesOf(m) === true;
               d.save();
               try { spec = piSpecOf(m, by); } catch (e) { return finish("error", { code: "no_model", message: errText(e) }); }
-              spec.webTurn?.(); spec.onWeb = onWeb; spec.onHold = (on) => setPhase(on ? "credit" : "waiting");
+              fitted(spec); spec.webTurn?.(); spec.onWeb = onWeb; spec.onHold = (on) => setPhase(on ? "credit" : "waiting");
               const grown = r.session.length > (own?.length ?? 0);
               r = await run(grown ? "Go on where you stopped: the model was switched to its paid version." : text, grown ? r.session : own, grown ? [] : mine.pictures);
               while (r.stop === "final" && steers.length && !ac.signal.aborted) { const [msg, pics] = together(await added()); r = await run(msg, r.session, [...pics]); }
@@ -873,7 +927,7 @@ export function openModels(d: OMDeps) {
             return finish("error", { code: "credit_busy", message: `${CREDIT_BUSY}. Retry in a moment, or add credits on OpenRouter` });
           }
           // (a key whose credits are used up, no provider under the privacy asked: said plainly, never the raw error)
-          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /: the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
+          return finish("error", credit ?? (m0.includes(NO_PROVIDER) ? { code: "no_provider", message: NO_PROVIDER } : { code: /^(?:OpenRouter|the endpoint): the key was refused \(401\)$/.test(m0) ? "key_refused" : "model", message: m0 }));
         }
         const worst = [...fails.values()].sort((a, b) => b.n - a.n)[0];
         const why = worst ? `${worst.what} failed ${worst.n} time${worst.n === 1 ? "" : "s"}: ${worst.err.replace(/[_*`]/g, "")}` : "";
@@ -952,7 +1006,9 @@ export function openModels(d: OMDeps) {
     if (or) {
       const kw = Object.assign(document.createElement("p"), { className: "om-set-val om-keyinfo", textContent: "Asking OpenRouter…" });
       const paintKey = (i: KeyInfo | null) => { const w = keyInfoWords(i); const lw = lineWarnings({ keyInfo: i }); kw.textContent = `${w.text || "OpenRouter didn't say."}${lw.length ? ` · ${lw.map((x) => x.replace(/^key /, "")).join(", ")}` : ""}`; kw.classList.toggle("om-warn", w.warn || lw.length > 0); };
-      if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey);
+      // (and whenever it's asked again, while they're open: the line under the composer says the same)
+      const again = () => { if (whoseNow() !== null) askCredit(keyFor("openrouter"), paintKey); };
+      again(); creditOpen = () => { if (kw.isConnected) again(); else creditOpen = null; };
       sections.push({ title: "Key", cls: "om-set-key", body: [kw, note("Your OpenRouter key is kept in this browser only. To use another, choose Change… above.")] });
       // (whether its providers may store or train on the prompts, for this chat; zero data retention, for this chat)
       sections.push({ title: "Privacy", cls: "om-set-priv", body: [
@@ -1021,15 +1077,16 @@ export function askCredit(key: string, show: (i: KeyInfo | null) => void): void 
   if (!q) {
     const asked = (q = keyInfoOf(openRouterBase(), key).catch(() => null));
     void asked.then((i) => { if (keyInfos.get(key) === asked) keyInfosGot.set(key, i); });
-    queueMicrotask(() => creditLine?.());
+    queueMicrotask(creditAgain);
     keyInfos.set(key, asked); setTimeout(() => { keyInfos.delete(key); keyInfosGot.delete(key); }, 600_000);
   }
   void q.then((i) => { if (whoseNow() === now) show(i); });
 }
 /** The line under the composer, which says what's left too: whenever that is asked again, wherever, it says the same. */
-let creditLine: (() => void) | null = null;
+let creditLine: (() => void) | null = null, /** …and the settings, while they're open */ creditOpen: (() => void) | null = null;
+const creditAgain = () => { creditLine?.(); creditOpen?.(); };
 /** What was heard of a key is past: asked anew, for that line, or the next time. */
-export const forgetCredit = (key: string) => { keyInfos.delete(key); keyInfosGot.delete(key); creditLine?.(); };
+export const forgetCredit = (key: string) => { keyInfos.delete(key); keyInfosGot.delete(key); creditAgain(); };
 /** A key's info if it has already come (askCredit), else null. */
 export const keyInfoKnown = (key: string): KeyInfo | null => (key ? keyInfosGot.get(key) ?? null : null);
 /** OpenRouter's catalogue (public: no key), from `base`: each model's id, name, context, prices and Caps, open weights. */
