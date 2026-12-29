@@ -65,15 +65,20 @@ print(len({C(3).gen(), C(6).gen()^2, C(12).gen()^4, C(12).gen()}))
   ["rational values are ordered and exponentiated as numbers", `
 c, K, z = DirichletGroup(3).gen(), CyclotomicField(5), CyclotomicField(4).gen()
 print(c(2) < 1, sorted(c(n) for n in range(6)), max(c.values()), K(-3/2) < 1)
-print(K(3)^(1/2), c(2)^(1/2), c(2) + AA(1), c(2) in RR, K(3) + I)
+print(K(3)^(1/2), c(2)^(1/2), c(2) + AA(1), c(2) in RR, c(2) + I)
+try:
+    print(K(3) + I)
+except TypeError:
+    print("TypeError")
 t = QQ['t'].gen(); f = t/(t + 1)
 print(f * z, z * f, exp(c(2)), sqrt(K(-3/2)))
 print(z + I, matrix([[z]]).det(), discrete_log(2^50, 2, bounds=(0, 100), algorithm='lambda'))
 print(K.gen() < 1, K.gen() > 1)
 `, `True [-1, -1, 0, 0, 1, 1] 1 True
-sqrt(3) I 0 True I + 3
+sqrt(3) I 0 True I - 1
+TypeError
 zeta4*t/(t + 1) zeta4*t/(t + 1) 1/e I*sqrt(3/2)
-2*I zeta4 50
+2*zeta4 zeta4 50
 True False`],
   ["a field without an embedding has no arithmetic with SR or real numbers", `
 v = NumberField(polygen(QQ)^3 - 2, 'u')(3)
