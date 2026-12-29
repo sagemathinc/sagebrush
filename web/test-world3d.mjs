@@ -61,6 +61,26 @@ try {
     ok(shown && !error && lit > 20000 && colours > 25, `${material}: drawn (${lit} pixels, ${colours} shades)`);
   }
 
+  // a view that goes on with another scene shows what a new one would, to the pixel, and can do so again and again
+  {
+    const b64 = (a) => Buffer.from(a.buffer).toString("base64");
+    const all = (r, more = {}) => ({ ...scene([ball(r, { material: "porcelain" }), ball(r / 2, { material: "glass", f: ["x", "^2", "y", "^2", "+", "z", 0.8, "-", "^2", "+", r * r / 4, "-"] }),
+      { type: "sheet", f: ["x", "^2", "y", "^2", "+", 1, "-"], at: [0, 0, 0], u: [1.2, 0, 0], v: [0, 1.2, 0], color: "#ffcc66" },
+      { type: "balls", positions: b64(Float32Array.from([-1, -1, 0, 1, 1, r])), radius: 0.1, color: "#ff8800" },
+      { type: "lines", pos: [-1, -1, 0, 1, -1, r], color: "#58f0c8", width: 1.5, glow: 1 }, { type: "points", pos: [-1, 1, r], color: "#ffd98f", size: 60, glow: 1 },
+      { type: "text", pos: [0, 0, 1], text: "r = " + r }], { background: "#070813", alive: false, title: "radius " + r }), ...more });
+    const become = (s) => ev(`(() => [c.sagebrush.become(${JSON.stringify(s)}), g.getError(), document.querySelector("#c").textContent.includes("radius " + ${JSON.stringify(s.title.slice(7))}), document.querySelectorAll("#c canvas").length])()`);
+    const wide = { lo: [-2, -2, -2], hi: [2, 2, 2], scale: [0.4, 0.4, 0.4] };
+    const fresh = [];
+    for (const s of [all(0.5), all(0.9), all(0.7, wide)]) { await mount(s); fresh.push(await shot()); }
+    await mount(all(0.5));
+    const seen = [];
+    for (const [s, i] of [[all(0.9), 1], [all(0.7, wide), 2], [all(0.5), 0], [all(0.9), 1]]) { const [took, err, title, n] = await become(s); seen.push(took && !err && title && n === 1 && (await shot()) === fresh[i]); }
+    ok(seen.every(Boolean) && new Set(fresh).size === 3, "a view that goes on with another scene shows what a new one would: " + JSON.stringify(seen));
+    const [took] = await become(all(0.5, { background: "#ffffff" }));
+    ok(took === false, "and doesn't take one that asks for another kind of view");
+  }
+
   // a browser whose graphics can't draw a formula keeps the still picture, whole, and says why
   for (const [what, spoil] of [["with WebGL 1 only", `HTMLCanvasElement.prototype.getContext = function (t, o) { return t === "webgl2" ? null : real.call(this, t, o); }`],
     ["whose compiler refuses the formula", `WebGL2RenderingContext.prototype.shaderSource = function (s, t) { return source.call(this, s, t.includes("dist") || t.includes("steps") || t.includes("march") ? "no" : t); }`]]) {
