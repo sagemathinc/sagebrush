@@ -118,9 +118,14 @@ let shownOnly: (() => boolean) | null = null;
 const deleted = (id: string) => !ofHost(id) && !state.threads.some((t) => t.id === id);
 /** New chats for a host that the storage all tabs share had no room for: their words may be stored, but once this tab is
  *  closed no list has the chat they're for. Tried again (`relist`) as the person types, and as the page is left. */
-let unlisted = new Set<string>(), relist = () => {}, relisting = false;
+let unlisted = new Set<string>(), olderSetup = new Set<string>(), relist = () => {}, relisting = false;
 const unlistedWords = (id: string) => unlisted.has(id) && !!unsentIn(id).trim();
-export function setUnlisted(ids: string[], again: () => void) { unlisted = new Set(ids); relist = again; sayUnkept(); }
+export function setUnlisted(ids: string[], again: () => void, older = new Set<string>()) {
+  olderSetup = older;
+  unlisted = new Set([...ids, ...older]);
+  relist = again;
+  sayUnkept();
+}
 function listAgain() { if (!unlisted.size || relisting || over) return; relisting = true; try { relist(); } finally { relisting = false; } }
 let draftTimer = 0;
 /** Why a chat's text isn't kept, as its last write found: said under the box while it's so. */
@@ -131,6 +136,7 @@ const refused = new Map<string, Why>();
 const whyNot = (why: Why, older: boolean) => (why === "off" ? "This browser lets this site store nothing, so this text isn't kept." : why === "long" ? "This text is too long to be kept. Send it or make it shorter."
   : `${why === "room" ? "Your unsent texts have no more room in this browser, so this one isn't kept." : "This browser's storage is full, so this text isn't kept."} Send it, make it shorter, or clear an old draft and type here again.`)
   + (older && why !== "off" ? " Reloading the page brings back only an older version of it." : " Closing or reloading the page loses it.");
+const OLDER = "This browser's storage is full. The previous draft is still saved, but closing this tab may lose changes to its settings. Free some space and type here again.";
 const UNLISTED = "This browser's storage is full, so this new chat is in this tab alone. Send your message, or clear an old draft and type here again. Closing the tab loses it.";
 let said: HTMLElement | null = null;
 // (leaving the page, or loading it again, with such a text in it: the browser asks first. A listener only while something
@@ -139,7 +145,7 @@ const leaving = (e: BeforeUnloadEvent) => { going = true; try { flushDrafts(); i
 const asks = () => { if (draftsPending.size || unlisted.size || early.trim() || shownOnly?.()) addEventListener("beforeunload", leaving); else removeEventListener("beforeunload", leaving); };
 function sayUnkept() {
   asks();
-  const why = (draftOf && (unkept.get(draftOf) || (unlistedWords(draftOf) ? UNLISTED : ""))) || "";
+  const why = (draftOf && (unkept.get(draftOf) || (unlistedWords(draftOf) ? olderSetup.has(draftOf) ? OLDER : UNLISTED : ""))) || "";
   // (first-paint.js may have said so already)
   said ??= document.querySelector("#draft-unkept");
   if (!said && !why) return;
@@ -357,7 +363,18 @@ function hold() {
 }
 function letOwnGo() { unlock?.(); unlock = null; }
 let newHere = false;
-export function holdNew(on: boolean) { newHere = on; if (on) hold(); else doneApart(); }
+// When the shared list cannot be replaced yet, its old page names still need
+// to look busy to another tab. Release those locks as soon as the write succeeds.
+const borrowed = new Map<string, () => void>();
+export function holdNew(on: boolean, owners = new Set<string>()) {
+  newHere = on;
+  if (on) hold(); else doneApart();
+  for (const [id, release] of borrowed) if (!owners.has(id)) { release(); borrowed.delete(id); }
+  for (const id of owners) if (!borrowed.has(id) && locks()) {
+    const untilSaved = new Promise<void>((resolve) => borrowed.set(id, resolve));
+    navigator.locks.request(LOCK + id, () => untilSaved).catch(() => borrowed.delete(id));
+  }
+}
 /** The pages this tab showed before (loaded again, say): closed for certain, so what they kept is ours at once. Each says
  *  so itself as it goes: a copy of a tab has the tab's storage too, and the page in that is open still. */
 export const before = new Set<string>();
