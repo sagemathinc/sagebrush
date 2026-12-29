@@ -1511,13 +1511,12 @@ def _substitution_base(B, P):
             return _series_pushout(S, B)
         raise TypeError("incompatible coefficient rings for substitution")
     from _sage_ffmat import _vector_pushout, _num_kind, _complexified
-    if getattr(B, "_emb", None) and _num_kind(S) is not None:
-        return _complexified(S) if "I" in B._emb else S
-    if getattr(S, "_emb", None) and _num_kind(B) is not None:
-        return _complexified(B) if "I" in S._emb else B
+    from _sage_rpoly import is_inexact_field
     for C, F in ((B, S), (S, B)):
-        if (getattr(C, "_cyclotomic_order", None) or 0) > 2 and _num_kind(F) is not None:
+        if is_inexact_field(F) and (getattr(C, "_emb", None) and not C._chosen_root()._is_real() or (getattr(C, "_cyclotomic_order", None) or 0) > 2):
             return _complexified(F)
+        if is_inexact_field(F) and getattr(C, "_emb", None):
+            return F
     if not hasattr(P, "nrows") and _num_kind(S) is not None and _num_kind(B) is not None:
         # The point is the polynomial, the original coefficients are scalars.
         from _sage_rpoly import _meet_scalar, _info

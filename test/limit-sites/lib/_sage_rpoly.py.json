@@ -38,14 +38,14 @@
   "owner": "polynomials over inexact fields",
   "reason": "Sage's coercion refusal (TypeError) for polynomials over an inexact field with another ring or a Python complex, in Sage's text; refuses nothing for size"
  },
- "lib/_sage_rpoly.py :: _refuse_mixed :: raise NotImplementedError(\"arithmetic with %s and %s together is not available in sagebrush yet\" % (a, b)) #0": {
-  "class": "coverage",
-  "owner": "polynomials over inexact fields",
-  "reason": "polynomials over an inexact field with a number field that has an embedding (Sage computes in the common ring): L33, not a cap"
- },
  "lib/_sage_rpoly.py :: _refuse_types :: raise TypeError(\"unsupported operand type(s) for /: '%s' and '%s'\" % (ca, cb)) #0": {
   "class": "none",
   "owner": "polynomials over inexact fields",
   "reason": "Sage's coercion refusal (TypeError) for polynomials over an inexact field with another ring or a Python complex, in Sage's text; refuses nothing for size"
+ },
+ "lib/_sage_rpoly.py :: at_place :: TypeError: unsupported operand parent(s) for *: 'Number Field in n with defining polynomial x^2 - 3' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision' #0": {
+  "class": "none",
+  "owner": "polynomials over inexact fields",
+  "reason": "Sage's coercion refusal (TypeError) for a number field without an embedding beside an inexact field, in Sage's text (and its doctest); refuses nothing for size"
  }
 }

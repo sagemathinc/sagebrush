@@ -99,7 +99,7 @@ def _factor_int(n):
 # or complex) with Zmod(n), finite fields and number fields, their elements and
 # polynomials: Sage has no common parent and refuses (the refusal, with Sage's class
 # families, in the lazy _sage_ff_inexact), except with a number field that has an
-# embedding, where it computes (refused there too: L33).  Probed in Sage 10.10.
+# embedding, where it computes, and so does _sage_ff_inexact (L33).  Probed in Sage 10.10.
 
 _INEXACT_FIELDS = ("_RealField", "RealField_", "RealDoubleField_", "ComplexField_", "ComplexDoubleField_")
 

@@ -269,8 +269,47 @@ def _parent_repr(x, foreign):
     return r
 
 
-def _refuse_mixed(a, b):
-    raise NotImplementedError("arithmetic with %s and %s together is not available in sagebrush yet" % (a, b))
+def at_place(x, F):
+    """x, an element of or a polynomial over a number field, by the field's embedding
+    where it meets the inexact field F: over F, or over the complex numbers of F's
+    precision when the embedding is not a real one. x itself for anything else, and
+    where the two do not meet.
+
+    EXAMPLES::
+
+        sage: K.<w> = QuadraticField(3); R.<t> = RR[]; S.<u> = K[]
+        sage: w*t, S(w*u + 1) + RR(2), S(u - w) * RDF(2), QuadraticField(-1).gen() + t
+        (1.73205080756888*t, 1.73205080756888*u + 3.00000000000000, 2.0*u - 3.4641016151377544, t + I)
+        sage: CyclotomicField(3).gen() * RealField(40)['t'].gen(), CDF['u'].gen() - w*u
+        ((-0.50000000000 + 0.86602540378*I)*t, -0.7320508075688772*u)
+        sage: NumberField(polygen(QQ)^2 - 3, 'n').gen() * t
+        Traceback (most recent call last):
+        ...
+        TypeError: unsupported operand parent(s) for *: 'Number Field in n with defining polynomial x^2 - 3' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
+    """
+    f = _foreign(x)
+    if f is None:
+        return x
+    is_poly, B = f
+    B = B if is_poly else getattr(x, "_K", B)  # (an element of an order: its field)
+    if not _embedded_beside(B, F):
+        return x
+    if not (_info(F)[1] or B._real_embedding()):
+        from _sage_ffmat import _complexified
+        F = _complexified(F)
+
+    def image(c):
+        try:
+            return F(c) if c else F(0)
+        except OverflowError:
+            if not _info(F)[0] or not c._is_rational():
+                raise
+            # (RDF and CDF have infinities)
+            return F(_sa().RDF("inf" if c._c[0] > 0 else "-inf"))
+    if is_poly:
+        P = PolynomialRing_inexact(F, x.variable_name(), x.parent().is_sparse())
+        return PolynomialInexact(P, [image(c) for c in x._c])
+    return image(x)
 
 
 def _algebraic_base(x):
@@ -296,9 +335,6 @@ def _refuse_foreign(P, other, rev, sym):
     is_poly, B = f
     mine, theirs = repr(P._ring), _parent_repr(other, f)
     a, b = (theirs, mine) if rev else (mine, theirs)
-    if _embedded(B) and (not is_poly or other.variable_name() == P._ring._name):
-        # (Sage answers: RR[t] + w*t for QQ(sqrt(2)), RR[t] == ... in the common ring)
-        _refuse_mixed(a, b)
     if sym == "/" and is_poly:
         c = _foreign_class(B)
         if c is None:
@@ -311,14 +347,15 @@ def _refuse_foreign(P, other, rev, sym):
 def _refuse_foreign_value(K, x, f):
     """Raise as Sage for p(x), p over K and x from (a polynomial over) Zmod(n), a finite
     field or a number field, or x over an inexact field and p over K, one of those."""
-    if _embedded(f[1] if f is not None else K):
-        _refuse_mixed(repr(K), repr(x.parent()))
     theirs = _parent_repr(x, f) if f is not None else repr(x.parent())
     raise TypeError("no common canonical parent for objects with parents: '%r' and '%s'" % (K, theirs))
 
 
 def refuse_value(g, x):
     """For Polynomial_ff and Polynomial_nf: g(x), x a polynomial over an inexact field."""
+    h = at_place(g, x._ring._base)
+    if h is not g:
+        return h(x)
     _refuse_foreign_value(g.base_ring(), x, None)
 
 
@@ -990,9 +1027,17 @@ class PolynomialInexact:
         a, b = (other.parent(), self._ring) if rev else (self._ring, other.parent())
         raise TypeError("unsupported operand parent(s) for %s: '%r' and '%r'" % (sym, a, b))
 
+    def _placed(self, other):
+        """at_place(other), but a polynomial in another variable as it is."""
+        if isinstance(other, PolynomialInexact):
+            return other
+        f = _foreign(other)
+        return other if f is None or f[0] and other.variable_name() != self._ring._name else at_place(other, self._ring._base)
+
     def _operands(self, other, rev, sym="=="):
         """(a, b) in a common ring, a the left operand; None if other is not one of ours."""
         R = self._ring
+        other = self._placed(other)
         if isinstance(other, PolynomialInexact):
             if other._ring._name != R._name:
                 self._refuse_parents(other, rev, sym)
@@ -1078,6 +1123,11 @@ class PolynomialInexact:
         r = self._symbolic(other, lambda a, b: a / b, False)
         if r is not None and r is not NotImplemented:
             return r
+        o = self._placed(other)
+        if o is not other and not isinstance(o, PolynomialInexact):
+            # (by an element of a number field: times its exact inverse, as Sage; the image of a small one can be 0)
+            return self * (1 / other)
+        other = o
         if isinstance(other, PolynomialInexact) or type(other).__name__ == "Polynomial" or _algebraic_base(other) is not None:
             if other.variable_name() != self._ring._name:
                 _refuse_types(self, other)
@@ -1114,6 +1164,7 @@ class PolynomialInexact:
             _refuse_types(other, self)
         if type(other).__name__ == "Polynomial" and other.variable_name() != self._ring._name:
             _refuse_types(other, self)
+        other = self._placed(other)
         if _algebraic_base(other) is None:
             _refuse_foreign(self, other, True, "/")
         p = self._operands(other, True, "/")
@@ -1363,9 +1414,10 @@ class PolynomialInexact:
         f = _foreign(x)
         if f is not None:
             embed = None if f[0] else _quadratic_embedding(f[1], self._ring._base)
-            if embed is None:
+            y = at_place(x, self._ring._base) if embed is None else embed(x)
+            if y is x:
                 _refuse_foreign_value(self._ring._base, x, f)
-            x = embed(x)
+            x = y
         if type(x).__name__ == "Expression" and not x.is_numeric():
             r = 0
             for i, c in enumerate(self._c):

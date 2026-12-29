@@ -1,0 +1,25 @@
+w*t | 1.41421356237310*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+w*d | 1.4142135623730951*t | Univariate Polynomial Ring in t over Real Double Field
+w*u + t | 2.41421356237309*t | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+(w*t)(1) == w*RR(1) | True | bool
+zeta4*t | I*t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+u // t | 1.00000000000000 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+q // q | 0.707106781186548 | Univariate Polynomial Ring in t over Real Field with 53 bits of precision
+t // u | 1.0 | Univariate Polynomial Ring in t over Complex Double Field
+0 // 0 | ZeroDivisionError | division by zero polynomial
+d/K(0) | ZeroDivisionError | division by zero in Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+c/K(0) | ZeroDivisionError | division by zero in Number Field in w with defining polynomial x^2 - 2 with w = 1.414213562373095?
+c/J(10^-330) | (+infinity + NaN*I)*t | Univariate Polynomial Ring in t over Complex Double Field
+K(10^400)*d | +infinity*t + NaN | Univariate Polynomial Ring in t over Real Double Field
+divmod(RR(2), u) | (0, 2.00000000000000) | [Univariate Polynomial Ring in t over Real Field with 53 bits of precision, Univariate Polynomial Ring in t over Real Field with 53 bits of precision]
+divmod(CDF(2), u) | (0, 2.0) | [Univariate Polynomial Ring in t over Complex Double Field, Univariate Polynomial Ring in t over Complex Double Field]
+float % u | 1.5 | Univariate Polynomial Ring in t over Real Double Field
+float // u | 0 | Univariate Polynomial Ring in t over Real Double Field
+complex % u | 1.0 + 2.0*I | Univariate Polynomial Ring in t over Complex Double Field
+v/t | t/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+t/v | t/t | Fraction Field of Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+A p*RR(2) | TypeError | unsupported operand parent(s) for *: 'Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Real Field with 53 bits of precision'
+A p/RR(2) | TypeError | unsupported operand parent(s) for /: 'Univariate Polynomial Ring in t over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Real Field with 53 bits of precision'
+A p*CC(2) | 2.82842712474619*t | Univariate Polynomial Ring in t over Complex Field with 53 bits of precision
+A a*t | TypeError | unsupported operand parent(s) for *: 'Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?' and 'Univariate Polynomial Ring in t over Real Field with 53 bits of precision'
+C1 p*RR(2) | TypeError | unsupported operand parent(s) for *: 'Univariate Polynomial Ring in t over Cyclotomic Field of order 1 and degree 1' and 'Real Field with 53 bits of precision'

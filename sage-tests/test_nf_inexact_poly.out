@@ -1,0 +1,312 @@
+q + Rp | 1.5000000000*t - 0.41421356237 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q - Rp | -1.5000000000*t - 2.4142135624 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q * Rp | -2.1213203436*t - 1.4142135624 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+q + reversed Rp | 1.5000000000*t - 0.41421356237 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q - reversed Rp | 1.5000000000*t + 2.4142135624 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q * reversed Rp | -2.1213203436*t - 1.4142135624 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+q[t] + Rp | -1.4142135624*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t] - Rp | -1.4142135624*t^2 - 0.50000000000*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t] * Rp | -2.1213203436*t^3 + 0.085786437627*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+q[t] + reversed Rp | -1.4142135624*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t] - reversed Rp | 1.4142135624*t^2 + 0.50000000000*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t] * reversed Rp | -2.1213203436*t^3 + 0.085786437627*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+q[t] + RR | -1.4142135624*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t] - RR | -1.4142135624*t^2 + t - 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t] * RR | -2.1213203436*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+q[t] + reversed RR | -1.4142135624*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t] - reversed RR | 1.4142135624*t^2 - t + 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t] * reversed RR | -2.1213203436*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+q[t]/R | -0.94280904158*t^2 + 0.66666666667*t + 0.66666666667 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+Rp/q | -1.0606601718*t - 0.70710678119 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+q[t](R) | -0.68198051534 | Real Field with 40 bits of precision
+Rp(q) | -1.1213203436 | Real Field with 40 bits of precision
+q[t](Rp) | -3.1819805153*t^2 - 2.7426406871*t + 0.58578643763 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+Rp(q[t]) | -2.1213203436*t^2 + 1.5000000000*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+other variable | TypeError
+q + Cp | 1.5000000000*t - 0.41421356237 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q - Cp | -1.5000000000*t - 2.4142135624 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q * Cp | -2.1213203436*t - 1.4142135624 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+q + reversed Cp | 1.5000000000*t - 0.41421356237 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q - reversed Cp | 1.5000000000*t + 2.4142135624 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q * reversed Cp | -2.1213203436*t - 1.4142135624 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+q[t] + Cp | -1.4142135624*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t] - Cp | -1.4142135624*t^2 - 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t] * Cp | -2.1213203436*t^3 + 0.085786437627*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+q[t] + reversed Cp | -1.4142135624*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t] - reversed Cp | 1.4142135624*t^2 + 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t] * reversed Cp | -2.1213203436*t^3 + 0.085786437627*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+q[t] + CC | -1.4142135624*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t] - CC | -1.4142135624*t^2 + t - 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t] * CC | -2.1213203436*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+q[t] + reversed CC | -1.4142135624*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t] - reversed CC | 1.4142135624*t^2 - t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t] * reversed CC | -2.1213203436*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+q[t]/C | -0.94280904158*t^2 + 0.66666666667*t + 0.66666666667 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Cp/q | -1.0606601718*t - 0.70710678119 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+q[t](C) | -0.68198051534 | Complex Field with 40 bits of precision
+Cp(q) | -1.1213203436 | Complex Field with 40 bits of precision
+q[t](Cp) | -3.1819805153*t^2 - 2.7426406871*t + 0.58578643763 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Cp(q[t]) | -2.1213203436*t^2 + 1.5000000000*t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+other variable | TypeError
+h + Rp | 1.5000000000*t + 1.7071067812 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h - Rp | -1.5000000000*t - 0.29289321881 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h * Rp | 1.0606601718*t + 0.70710678119 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+h + reversed Rp | 1.5000000000*t + 1.7071067812 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h - reversed Rp | 1.5000000000*t + 0.29289321881 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h * reversed Rp | 1.0606601718*t + 0.70710678119 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+h[t] + Rp | 0.70710678119*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t] - Rp | 0.70710678119*t^2 - 0.50000000000*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t] * Rp | 1.0606601718*t^3 + 2.2071067812*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+h[t] + reversed Rp | 0.70710678119*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t] - reversed Rp | -0.70710678119*t^2 + 0.50000000000*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t] * reversed Rp | 1.0606601718*t^3 + 2.2071067812*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+h[t] + RR | 0.70710678119*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t] - RR | 0.70710678119*t^2 + t - 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t] * RR | 1.0606601718*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+h[t] + reversed RR | 0.70710678119*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t] - reversed RR | -0.70710678119*t^2 - t + 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t] * reversed RR | 1.0606601718*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+h[t]/R | 0.47140452079*t^2 + 0.66666666667*t + 0.66666666667 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+Rp/h | 2.1213203436*t + 1.4142135624 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+h[t](R) | 4.0909902577 | Real Field with 40 bits of precision
+Rp(h) | 2.0606601718 | Real Field with 40 bits of precision
+h[t](Rp) | 1.5909902577*t^2 + 3.6213203436*t + 2.7071067812 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+Rp(h[t]) | 1.0606601718*t^2 + 1.5000000000*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+other variable | TypeError
+h + Cp | 1.5000000000*t + 1.7071067812 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h - Cp | -1.5000000000*t - 0.29289321881 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h * Cp | 1.0606601718*t + 0.70710678119 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+h + reversed Cp | 1.5000000000*t + 1.7071067812 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h - reversed Cp | 1.5000000000*t + 0.29289321881 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h * reversed Cp | 1.0606601718*t + 0.70710678119 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+h[t] + Cp | 0.70710678119*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t] - Cp | 0.70710678119*t^2 - 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t] * Cp | 1.0606601718*t^3 + 2.2071067812*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+h[t] + reversed Cp | 0.70710678119*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t] - reversed Cp | -0.70710678119*t^2 + 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t] * reversed Cp | 1.0606601718*t^3 + 2.2071067812*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+h[t] + CC | 0.70710678119*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t] - CC | 0.70710678119*t^2 + t - 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t] * CC | 1.0606601718*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+h[t] + reversed CC | 0.70710678119*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t] - reversed CC | -0.70710678119*t^2 - t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t] * reversed CC | 1.0606601718*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+h[t]/C | 0.47140452079*t^2 + 0.66666666667*t + 0.66666666667 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Cp/h | 2.1213203436*t + 1.4142135624 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+h[t](C) | 4.0909902577 | Complex Field with 40 bits of precision
+Cp(h) | 2.0606601718 | Complex Field with 40 bits of precision
+h[t](Cp) | 1.5909902577*t^2 + 3.6213203436*t + 2.7071067812 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Cp(h[t]) | 1.0606601718*t^2 + 1.5000000000*t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+other variable | TypeError
+b + Rp | 1.5000000000*t + 2.2599210499 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b - Rp | -1.5000000000*t + 0.25992104990 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b * Rp | 1.8898815748*t + 1.2599210499 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+b + reversed Rp | 1.5000000000*t + 2.2599210499 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b - reversed Rp | 1.5000000000*t - 0.25992104990 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b * reversed Rp | 1.8898815748*t + 1.2599210499 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+b[t] + Rp | 1.2599210499*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t] - Rp | 1.2599210499*t^2 - 0.50000000000*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t] * Rp | 1.8898815748*t^3 + 2.7599210499*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+b[t] + reversed Rp | 1.2599210499*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t] - reversed Rp | -1.2599210499*t^2 + 0.50000000000*t | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t] * reversed Rp | 1.8898815748*t^3 + 2.7599210499*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+b[t] + RR | 1.2599210499*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t] - RR | 1.2599210499*t^2 + t - 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t] * RR | 1.8898815748*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+b[t] + reversed RR | 1.2599210499*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t] - reversed RR | -1.2599210499*t^2 - t + 0.50000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t] * reversed RR | 1.8898815748*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+False True
+b[t]/R | 0.83994736660*t^2 + 0.66666666667*t + 0.66666666667 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+Rp/b | 1.1905507890*t + 0.79370052598 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+b[t](R) | 5.3348223623 | Real Field with 40 bits of precision
+Rp(b) | 2.8898815748 | Real Field with 40 bits of precision
+b[t](Rp) | 2.8348223623*t^2 + 5.2797631497*t + 3.2599210499 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+Rp(b[t]) | 1.8898815748*t^2 + 1.5000000000*t + 2.5000000000 | Univariate Polynomial Ring in t over Real Field with 40 bits of precision
+other variable | TypeError
+b + Cp | 1.5000000000*t + 2.2599210499 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b - Cp | -1.5000000000*t + 0.25992104990 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b * Cp | 1.8898815748*t + 1.2599210499 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+b + reversed Cp | 1.5000000000*t + 2.2599210499 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b - reversed Cp | 1.5000000000*t - 0.25992104990 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b * reversed Cp | 1.8898815748*t + 1.2599210499 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+b[t] + Cp | 1.2599210499*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t] - Cp | 1.2599210499*t^2 - 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t] * Cp | 1.8898815748*t^3 + 2.7599210499*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+b[t] + reversed Cp | 1.2599210499*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t] - reversed Cp | -1.2599210499*t^2 + 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t] * reversed Cp | 1.8898815748*t^3 + 2.7599210499*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+b[t] + CC | 1.2599210499*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t] - CC | 1.2599210499*t^2 + t - 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t] * CC | 1.8898815748*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+b[t] + reversed CC | 1.2599210499*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t] - reversed CC | -1.2599210499*t^2 - t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t] * reversed CC | 1.8898815748*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+b[t]/C | 0.83994736660*t^2 + 0.66666666667*t + 0.66666666667 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Cp/b | 1.1905507890*t + 0.79370052598 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+b[t](C) | 5.3348223623 | Complex Field with 40 bits of precision
+Cp(b) | 2.8898815748 | Complex Field with 40 bits of precision
+b[t](Cp) | 2.8348223623*t^2 + 5.2797631497*t + 3.2599210499 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Cp(b[t]) | 1.8898815748*t^2 + 1.5000000000*t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+other variable | TypeError
+c + Rp | 1.5000000000*t + 0.37003947505 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c - Rp | -1.5000000000*t - 1.6299605249 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c * Rp | (-0.94494078742 + 1.6366854540*I)*t - 0.62996052495 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c + reversed Rp | 1.5000000000*t + 0.37003947505 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c - reversed Rp | 1.5000000000*t + 1.6299605249 - 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c * reversed Rp | (-0.94494078742 + 1.6366854540*I)*t - 0.62996052495 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t] + Rp | (-0.62996052495 + 1.0911236360*I)*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] - Rp | (-0.62996052495 + 1.0911236360*I)*t^2 - 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] * Rp | (-0.94494078742 + 1.6366854540*I)*t^3 + (0.87003947505 + 1.0911236360*I)*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t] + reversed Rp | (-0.62996052495 + 1.0911236360*I)*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] - reversed Rp | (0.62996052495 - 1.0911236360*I)*t^2 + 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] * reversed Rp | (-0.94494078742 + 1.6366854540*I)*t^3 + (0.87003947505 + 1.0911236360*I)*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t] + RR | (-0.62996052495 + 1.0911236360*I)*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] - RR | (-0.62996052495 + 1.0911236360*I)*t^2 + t - 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] * RR | (-0.94494078742 + 1.6366854540*I)*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t] + reversed RR | (-0.62996052495 + 1.0911236360*I)*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] - reversed RR | (0.62996052495 - 1.0911236360*I)*t^2 - t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] * reversed RR | (-0.94494078742 + 1.6366854540*I)*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t]/R | (-0.41997368330 + 0.72741575731*I)*t^2 + 0.66666666667*t + 0.66666666667 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Rp/c | (-0.59527539449 - 1.0310472277*I)*t - 0.39685026299 - 0.68736481850*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t](R) | 1.0825888189 + 2.4550281809*I | Complex Field with 40 bits of precision
+Rp(c) | 0.055059212578 + 1.6366854540*I | Complex Field with 40 bits of precision
+c[t](Rp) | (-1.4174111811 + 2.4550281809*I)*t^2 + (-0.38988157484 + 3.2733709079*I)*t + 1.3700394751 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Rp(c[t]) | (-0.94494078742 + 1.6366854540*I)*t^2 + 1.5000000000*t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+other variable | TypeError
+c + Cp | 1.5000000000*t + 0.37003947505 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c - Cp | -1.5000000000*t - 1.6299605249 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c * Cp | (-0.94494078742 + 1.6366854540*I)*t - 0.62996052495 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c + reversed Cp | 1.5000000000*t + 0.37003947505 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c - reversed Cp | 1.5000000000*t + 1.6299605249 - 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c * reversed Cp | (-0.94494078742 + 1.6366854540*I)*t - 0.62996052495 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t] + Cp | (-0.62996052495 + 1.0911236360*I)*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] - Cp | (-0.62996052495 + 1.0911236360*I)*t^2 - 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] * Cp | (-0.94494078742 + 1.6366854540*I)*t^3 + (0.87003947505 + 1.0911236360*I)*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t] + reversed Cp | (-0.62996052495 + 1.0911236360*I)*t^2 + 2.5000000000*t + 2.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] - reversed Cp | (0.62996052495 - 1.0911236360*I)*t^2 + 0.50000000000*t | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] * reversed Cp | (-0.94494078742 + 1.6366854540*I)*t^3 + (0.87003947505 + 1.0911236360*I)*t^2 + 2.5000000000*t + 1.0000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t] + CC | (-0.62996052495 + 1.0911236360*I)*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] - CC | (-0.62996052495 + 1.0911236360*I)*t^2 + t - 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] * CC | (-0.94494078742 + 1.6366854540*I)*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t] + reversed CC | (-0.62996052495 + 1.0911236360*I)*t^2 + t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] - reversed CC | (0.62996052495 - 1.0911236360*I)*t^2 - t + 0.50000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t] * reversed CC | (-0.94494078742 + 1.6366854540*I)*t^2 + 1.5000000000*t + 1.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+False True
+c[t]/C | (-0.41997368330 + 0.72741575731*I)*t^2 + 0.66666666667*t + 0.66666666667 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Cp/c | (-0.59527539449 - 1.0310472277*I)*t - 0.39685026299 - 0.68736481850*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+c[t](C) | 1.0825888189 + 2.4550281809*I | Complex Field with 40 bits of precision
+Cp(c) | 0.055059212578 + 1.6366854540*I | Complex Field with 40 bits of precision
+c[t](Cp) | (-1.4174111811 + 2.4550281809*I)*t^2 + (-0.38988157484 + 3.2733709079*I)*t + 1.3700394751 + 1.0911236360*I | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+Cp(c[t]) | (-0.94494078742 + 1.6366854540*I)*t^2 + 1.5000000000*t + 2.5000000000 | Univariate Polynomial Ring in t over Complex Field with 40 bits of precision
+other variable | TypeError
+n + Rp | TypeError
+n - Rp | TypeError
+n * Rp | TypeError
+False True
+n + reversed Rp | TypeError
+n - reversed Rp | TypeError
+n * reversed Rp | TypeError
+False True
+n[t] + Rp | TypeError
+n[t] - Rp | TypeError
+n[t] * Rp | TypeError
+False True
+n[t] + reversed Rp | TypeError
+n[t] - reversed Rp | TypeError
+n[t] * reversed Rp | TypeError
+False True
+n[t] + RR | TypeError
+n[t] - RR | TypeError
+n[t] * RR | TypeError
+False True
+n[t] + reversed RR | TypeError
+n[t] - reversed RR | TypeError
+n[t] * reversed RR | TypeError
+False True
+n[t]/R | TypeError
+Rp/n | TypeError
+n[t](R) | TypeError
+Rp(n) | TypeError
+n[t](Rp) | TypeError
+Rp(n[t]) | TypeError
+other variable | TypeError
+1.5 % t | TypeError
+n + Cp | TypeError
+n - Cp | TypeError
+n * Cp | TypeError
+False True
+n + reversed Cp | TypeError
+n - reversed Cp | TypeError
+n * reversed Cp | TypeError
+False True
+n[t] + Cp | TypeError
+n[t] - Cp | TypeError
+n[t] * Cp | TypeError
+False True
+n[t] + reversed Cp | TypeError
+n[t] - reversed Cp | TypeError
+n[t] * reversed Cp | TypeError
+False True
+n[t] + CC | TypeError
+n[t] - CC | TypeError
+n[t] * CC | TypeError
+False True
+n[t] + reversed CC | TypeError
+n[t] - reversed CC | TypeError
+n[t] * reversed CC | TypeError
+False True
+n[t]/C | TypeError
+Cp/n | TypeError
+n[t](C) | TypeError
+Cp(n) | TypeError
+n[t](Cp) | TypeError
+Cp(n[t]) | TypeError
+other variable | TypeError
+1.5 % t | TypeError
