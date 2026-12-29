@@ -1159,6 +1159,23 @@ try {
   for (let i = 0; i < 50 && !madeThere().length; i++) await sleep(100);
   ok("HF-name-caret", inName === true && madeThere().length === 1, "a new file from a folder's menu: what's typed is its name", { inName, made: madeThere() });
 
+  // ---- …and a new notebook there: what's typed from its name's Enter on is in its first cell, with the cursor
+  {
+    await ev(`(() => { const x = ${row("proj/")}, b = x.getBoundingClientRect(); x.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })); return true; })()`);
+    await until(`!!document.querySelector(".ft-menu")`, 5000);
+    await press(`[...document.querySelectorAll(".ft-menu button")].find((b) => /^New notebook/.test(b.textContent))`);
+    await until(`!!document.querySelector("#side-files-body input.ft-input")`, 5000);
+    await sleep(100);
+    await send("Input.insertText", { text: "words" });
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, ...(type === "keyDown" ? { text: "\r" } : {}) });
+    for (const c of "a = 12345") { void send("Input.dispatchKeyEvent", { type: "char", text: c, unmodifiedText: c }); await sleep(15); }
+    const first = `document.querySelector("#artifacts .pane-host:not([hidden]) .nb-root .cell .ed textarea")`;
+    const there = await seen(`${first}?.value === "a = 12345" && document.activeElement === ${first}`, 15000);
+    const path = join(home, "proj", "words.ipynb"), inFile = () => { try { return /a = 12345/.test(readFileSync(path, "utf8")); } catch { return false; } };
+    for (let i = 0; i < 100 && !inFile(); i++) await sleep(100);
+    ok("HF-notebook-words", there && inFile(), "a new notebook named there: what's typed next is in its first cell, with the cursor, and in the file", { there, file: inFile(), cell: await ev(`${first}?.value`), at: await ev(`document.activeElement?.outerHTML.slice(0, 80)`) });
+  }
+
   // ---- the way in, seen where a host's files are: inside the sidebar's box, over nothing else
   const plus = await ev(`(() => { const b = document.getElementById("sb-hosts-btn"), r = b?.getBoundingClientRect(), s = document.querySelector("nav.side").getBoundingClientRect(); return b && { text: b.textContent, w: r.width, inside: r.left >= s.left && r.right <= s.right, top: document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b }; })()`);
   ok("HF-entry", plus?.text === "+ Host" && plus.w > 20 && plus.inside && plus.top, "+ Host beside the Files heading: seen, in the sidebar, clickable", plus);
