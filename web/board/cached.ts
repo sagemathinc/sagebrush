@@ -239,7 +239,7 @@ export function merge3(base: BoardDoc, ours: BoardDoc, theirs: BoardDoc): { doc:
     const taken = new Set(out.flatMap(r => [r.page, r.id]));
     let n = 1;
     while (taken.has("page-" + n)) n++;
-    const canvas: any = { type: "page", page: "page-" + n, id: "", title: "Page 1" };
+    const canvas: any = { type: "page", page: "page-" + n, id: "" };
     for (const k of PAGE_KEYS) if (header[k] !== undefined) { canvas[k] = header[k]; delete header[k]; }
     header.paged = true;
     ordered.unshift(canvas);
