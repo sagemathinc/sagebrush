@@ -107,6 +107,8 @@ ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week c
       ok(right(p), `a limit guessed at${what}, then ${kind}: all of ${type} is used, and when it resets: till then, no guess`, [m(p), usedOf(m(p), at)]);
     }
     if (kind === "Claude Code's numbers") {
+      const r = new Pool(null, ["a"]); r.report("a", { status: "rejected", rateLimitType: type, resetsAt: s(till) }, now); r.report("a", { status: "rejected", rateLimitType: type }, now + 1000);
+      ok(r.resetAt(m(r), at) === undefined, `…refused again for ${type}, and no reset said this time: the one said before is no promise`, m(r));
       const p = new Pool(null, ["a"]); p.report("a", { status: "rejected" }, now); says(p, 0.9);
       ok(usedOf(m(p), at).limited === now + 5 * H && usedOf(m(p), at).unsaid === true, `…not all of ${type} used: the guess stays`, m(p));
       const q = new Pool(null, ["a"]); says(q, 1); q.report("a", { status: "rejected" }, now + 1500);

@@ -256,8 +256,9 @@ export class Pool {
       // (allowed, and how much is used not said: no longer used up)
       else if (u === undefined && old && old.utilization >= 1 && !limited[name]) put(name);
     }
-    // (so a guess goes as a window is known to be used up, till its reset, by any kind of answer: also what was guessed of it)
-    if (name && usedUp(name)) { free("guess"); if (guessed.has(name)) free(name); }
+    // (so a guess goes as an answer of any kind says when a window that's used up resets: also what was guessed of it. One
+    //  that doesn't say when takes none away, whatever was known of that window before)
+    if (name && okAt && usedUp(name)) { free("guess"); if (guessed.has(name)) free(name); }
     if (info.status === "rejected" || (name && u !== undefined && (okAt || info.resetsAt == null))) m.seen = now;
     for (const k of Object.keys(others)) if (others[k].resets_at * 1000 <= now) delete others[k];
     for (const k of Object.keys(limited)) if (limited[k] <= now) free(k);
