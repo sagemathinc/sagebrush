@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import http from "node:http";
 const [what, folder, , , port0] = process.argv.slice(2);
+if (what === "--version") { console.log("sagebrush 999.0.0 (a stand-in)"); process.exit(0); } // (new enough for any `oldest`)
 if (process.env.STUB_FAIL) { console.error("Error: no notebook page here\n    at main (x.js:1:1)"); process.exit(3); }
 if (process.env.STUB_SILENT) setInterval(() => {}, 1000);
 const token = "ab".repeat(24), sessions = new Map();

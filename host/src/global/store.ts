@@ -10,8 +10,8 @@ import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { hasCredential, inName, scrubCredentials } from "../secrets.ts";
 import { filesIn, openFolder, readState, type StateFormat, writeFileAtomic, writeState } from "../state-file.ts";
-import { everTheirs, wordRoom } from "./hostword.ts";
-import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, inThread, isSigned, type Kept, type Lived, livedAt, namesAll, placesOf, type Rec, REC_ID, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, VERSIONS_MAX, type Went, wordsIn, WORDS_MAX } from "./records.ts";
+import { everTheirs, isWord, wordRoom } from "./hostword.ts";
+import { afterOf, bytesOf, check, COPY_BYTES, COPY_MAX, Gone, goesNow, goesOnce, isSigned, type Kept, type Lived, livedAt, namesAll, placesOf, type Rec, REC_ID, oldVersions, type Said, sinceOf, textOf, THREAD_MAX, topOf, trustedKeys, versioned, VERSIONS_MAX, type Went, wordsIn, WORDS_MAX } from "./records.ts";
 import { LetGo, openShares, spent, whatWent } from "./shares.ts";
 
 export const idOf = (r: Rec) => createHash("sha256").update(textOf(r)).digest("hex").slice(0, 40);
@@ -99,7 +99,7 @@ export function openGlobal(o: GlobalOptions) {
     all.set(k.id, k);
     const l = about.get(k.rec.of) ?? [];
     about.set(k.rec.of, was ? l.map((x) => (x.id === k.id ? k : x)) : [...l, k]);
-    if (!was) { size.set(k.id, len); bytes += len; digest = null; if (inThread(k.rec)) { had.set(k.id, livedAt(age, now()).lived); if (gone.back(k.rec.of)) again = true; } }
+    if (!was) { size.set(k.id, len); bytes += len; digest = null; if (goesOnce(k.rec)) { had.set(k.id, livedAt(age, now()).lived); if (gone.back(k.rec.of)) again = true; } }
     shares.hold(k, size.get(k.id)!, got);
   }
   /** Not kept any more. (A file that couldn't be deleted now is, as this host starts again: `gone` or `letGo` has it.) */
@@ -110,6 +110,8 @@ export function openGlobal(o: GlobalOptions) {
     const l = (about.get(k.rec.of) ?? []).filter((x) => x.id !== k.id);
     if (l.length) about.set(k.rec.of, l); else about.delete(k.rec.of);
   }
+  /** Of what these are of, the versions that say nothing any more go (records.ts, oldVersions). */
+  function tidy(l: Iterable<Kept>) { for (const of of new Set([...l].flatMap((k) => (versioned(k.rec.kind) ? [k.rec.of] : [])))) for (const k of oldVersions(about.get(of) ?? [])) drop(k); }
   /** Whether this host's own board has what is said in those of a thread, and says so: before any of them goes. */
   function kept(of: string, l: Kept[], over: boolean): boolean {
     try { for (const f of leaving) f(of, l, over); return true; } catch (e) { log(`[global] ${of} isn't cleared out: ${(e as Error).message}`); return false; }
@@ -198,6 +200,7 @@ export function openGlobal(o: GlobalOptions) {
     gone.add(of, ids, stayed);
     for (const k of l) if (went.has(k.id)) drop(k);
   }
+  tidy(all.values());
   if (older) log(`[global] ${older} records of an earlier kind aren't read`);
 
   /** Which of the signed ones are the person's now: those that weren't known for it before. */
@@ -205,7 +208,8 @@ export function openGlobal(o: GlobalOptions) {
     const keys = trustedKeys(o.signers(), all.values()), turned: Kept[] = [];
     for (const k of all.values()) if (!k.person && isSigned(k.rec.by) && keys.has(k.rec.by.key)) turned.push({ ...k, person: true });
     for (const k of turned) { try { save(k); } catch (e) { log(`[global] ${k.id}: ${(e as Error).message}`); keep(k, 0); } }
-    return turned;
+    tidy(turned);
+    return turned.filter((k) => all.has(k.id));
   }
   const tell = (came: Kept[]) => { if (came.length) for (const f of listeners) { try { f(came); } catch (e) { log(`[global] a listener failed: ${(e as Error).message}`); } } };
   /** Why there's no room for one more, or null. `with1`: of the same, about to be kept with it. What the person says of their
@@ -241,6 +245,8 @@ export function openGlobal(o: GlobalOptions) {
       const t = JSON.stringify(c.rec), person = isSigned(c.rec.by) && keys.has(c.rec.by.key), over1 = hasCredential(wordsIn(c.rec), o.known?.() ?? []) ? { why: "it contains what looks like a credential" } : full(c.rec, person, bytesOf(t), 0, ever);
       if (over1) return no(over1.why, over1.later);
       const k: Kept = { id, rec: c.rec, person, since: sinceOf(now(), ages[at]), ...(from ? { from } : {}) };
+      // (one that a later version here has replaced)
+      if (oldVersions([...(about.get(c.rec.of) ?? []), k]).includes(k)) { got.had++; return; }
       // (the person's, and what always has room: whatever room others have)
       const free = !from || person || !!wordRoom(c.rec, person, ever, all.values()), len = bytesOf(t);
       let over = free ? null : shares.no(c.rec, from!, len, now() + back);
@@ -257,6 +263,7 @@ export function openGlobal(o: GlobalOptions) {
     for (const w of went) if (gone.has(w.id)) got.had++; else one(w.x, w.at);
     if (again) got.again = true;
     const turned = came.length ? settle() : [];
+    tidy(came);
     tell([...came.flatMap((k) => all.get(k.id) ?? []), ...turned.filter((k) => !got.took.includes(k.id))]);
     return got;
   }
@@ -333,8 +340,8 @@ export function openGlobal(o: GlobalOptions) {
     /** the highest number there is, which one made here goes on from */
     top: () => top,
     ids: () => [...all.keys()].sort(),
-    /** of what's said of browsers and of hosts: the person's first */
-    words: () => [...all.values()].filter((k) => k.rec.kind === "browser" || k.rec.kind === "host").sort((a, b) => Number(b.person) - Number(a.person)).slice(0, 2 * WORDS_MAX).map((k) => k.id),
+    /** of what's said of browsers, hosts and agents outside: the person's first */
+    words: () => [...all.values()].filter((k) => isWord(k.rec)).sort((a, b) => Number(b.person) - Number(a.person)).slice(0, 2 * WORDS_MAX).map((k) => k.id),
     digest: () => (digest ??= createHash("sha256").update([...all.keys()].sort().join("\n")).digest("hex")),
     /** grows with each change here, whose word one is among them */
     rev: () => { setBack(); return rev; },

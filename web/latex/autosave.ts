@@ -74,6 +74,9 @@ export class AutoSaver {
   gen = 0;
   private writing: Promise<boolean> | null = null;
   private timer: unknown = null;
+  /** a write was refused, and the file not looked at since: whether the editor's text is in it isn't known, so nothing is
+   * said to be saved and no draft goes, also when the text is put back as it was, till the page has read it (settled) */
+  unread = false;
   disposed = false;
   state: SaveState = { k: "saved" };
   /** whether the last edit's draft is durable (a large one: when its transaction completes) */
@@ -92,6 +95,8 @@ export class AutoSaver {
   get pending(): boolean { return !!this.under() || this.ui.dirty(); }
   /** What is being written now, by the saver or by the bar's choice */
   private under() { return this.writing ?? this.ui.acting(); }
+  /** A draft found on opening is asked about, and not answered yet */
+  get asked(): boolean { return !!this.adopted?.down; }
   get failed(): boolean { return this.state.k === "failed"; }
   private fail(why: string) { this.show({ k: "failed", why }); }
   /** A writer's drafts of this file up to gen `upTo` removed (its own) */
@@ -110,7 +115,7 @@ export class AutoSaver {
     const why = this.io.shut?.();
     if (why) { this.putting = Promise.resolve(false); this.fail(why); return; }
     // (undone to the file's text: the drafts before go now, a recovered one marked, whether or not there is room for more)
-    if (!this.pending && !this.ui.blocked()) { this.putting = Promise.resolve(true); this.stop(); this.clean(); return; }
+    if (!this.pending && !this.unread && !this.ui.blocked()) { this.putting = Promise.resolve(true); this.stop(); this.clean(); return; }
     // (asked about, and undone here meanwhile, not answered: the draft stays)
     if (down && !this.ui.dirty()) return;
     const d: Draft = { fid: this.id.fid, writerId: this.id.writerId, gen: g, path: this.id.path(), baseRev: this.ui.rev(), text, t: this.now(), down };
@@ -129,8 +134,8 @@ export class AutoSaver {
     this.stop();
     for (;;) {
       if (this.writing) { await this.writing; continue; }
-      if (!this.ui.dirty()) { this.clean(); return true; }
-      if (this.ui.blocked()) { this.show({ k: "blocked" }); return false; }
+      if (!this.ui.dirty() && !this.unread) { this.clean(); return true; }
+      if (this.ui.blocked() || !this.ui.dirty()) { this.show({ k: "blocked" }); return false; }
       const g = this.gen;
       this.writing = this.writeOnce(g);
       const ok = await this.writing;
@@ -178,7 +183,8 @@ export class AutoSaver {
       if (!this.ui.dirty()) return true;
       this.fail(errorText(e)); return false;
     }
-    if (r !== "saved") { this.show({ k: r }); return false; }
+    if (r !== "saved") { this.unread = r === "blocked"; this.show({ k: r }); return false; }
+    this.unread = false;
     await this.drop(g);
     this.retire(text);
     return true;
@@ -190,14 +196,15 @@ export class AutoSaver {
     this.show({ k: "blocked" });
   }
 
-  /** The page's baseline moved to the editor's text at gen `upTo` (theirs taken, Keep mine written, a change
-   * followed): this writer's drafts up to it removed; what is still pending written next. */
+  /** The file read, its text the page's baseline; the editor's at gen `upTo` is that (theirs taken, Keep mine written, a
+   * change followed; 0: none is, only read again): this writer's drafts up to it removed; what is still pending written next. */
   settled(upTo = this.gen): void {
     if (this.disposed || this.io.shut?.()) return;
     const dirty = this.ui.dirty();
+    this.unread = false;
     void this.drop(dirty ? upTo : this.gen);
     this.show({ k: dirty ? "edited" : "saved" }); if (dirty) this.schedule();
-    this.retire(dirty ? null : this.ui.text());
+    if (upTo || !dirty) this.retire(dirty ? null : this.ui.text());
   }
 
   /** On open: the drafts of this file that edits never reached it (any writer: another tab, a closed one). One: put
@@ -212,6 +219,8 @@ export class AutoSaver {
       const all = await this.drafts.all(this.id.fid).catch(() => [] as Draft[]);
       // (another account was in since: all of them stay as they are, for the next page)
       if (this.io.shut?.()) return { recovered: 0, kept: 0 };
+      // (the file followed as they were read, another tab having written one of them: its text now)
+      if (!this.ui.dirty()) savedText = this.ui.text();
       // (per writer, its highest gen)
       const best = new Map<string, Draft>();
       for (const d of all) if (d.writerId !== this.id.writerId && (!best.has(d.writerId) || best.get(d.writerId)!.gen < d.gen)) best.set(d.writerId, d);
@@ -251,7 +260,7 @@ export class AutoSaver {
     for (let tried = -1; ;) {
       const g = this.gen, on = this.under();
       if (on) { await on; continue; }
-      if (!this.ui.dirty()) return await this.flush() && this.turned;
+      if (!this.ui.dirty() && !this.unread) return await this.flush() && this.turned;
       if (!this.ui.blocked() && tried !== g) { tried = g; await this.flush(); continue; }
       const durable = await this.putting;
       if (this.gen === g && !this.under()) return durable;

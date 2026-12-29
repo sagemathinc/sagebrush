@@ -147,5 +147,20 @@
   "class": "3",
   "owner": "elliptic curves/modular arithmetic",
   "row": "inv-29"
+ },
+ "lib/_sage_ec.py :: engine_points :: def engine_points(a, H, limit=2 ** 28): #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "a search's height, the caller's height_limit or a default that grows; what it doesn't find is refused with the numbers, never answered with too few"
+ },
+ "lib/_sage_ec.py :: engine_points :: return point_search_engine(a, H, limit=limit) #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "a search's height, the caller's height_limit or a default that grows; what it doesn't find is refused with the numbers, never answered with too few"
+ },
+ "lib/_sage_ec.py :: point_search :: found = None if max_points else engine_points(a, H) #0": {
+  "class": "none",
+  "owner": "elliptic curves/descent",
+  "reason": "a search's height, the caller's height_limit or a default that grows; what it doesn't find is refused with the numbers, never answered with too few"
  }
 }

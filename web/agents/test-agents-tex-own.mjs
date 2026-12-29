@@ -33,6 +33,8 @@ try {
   const F = `[...document.querySelectorAll("#artifacts .pane-host")].find((h) => !h.hidden)?.querySelector("iframe.tex-frame")`, D = `${F}?.contentDocument`, SRC = `${D}?.querySelector(".tex-src")`;
   const shows = (word) => `/${word}/.test(${D}?.querySelector(".tex-preview")?.textContent ?? "")`;
   const said = `${D}?.querySelector(".tex-page")?.innerText ?? ""`;
+  // (every .tex's drafts; and the file shown saved, with nothing asked)
+  const DRAFTS = `Object.keys(localStorage).filter((k) => k.startsWith("sb-tex-draft:"))`, SAVED = `/Saved ✓/.test(${said}) && ![...${D}.querySelectorAll("button")].some((b) => b.className === "tex-mine" && b.offsetParent) && ${DRAFTS}.length === 0`;
   /** `p` opened from Files, its editor ready to be typed in */
   const open = async (p) => {
     const parent = p.slice(0, p.lastIndexOf("/"));
@@ -78,6 +80,8 @@ try {
   ok("TO-draft", unsaved === TWO && (await P.ev(`${SRC}.value`)) === TWO && (await text("/draft.tex")) === TWO, "typed and not saved, its file renamed since: another at its name opens as it is", [unsaved, await P.ev(`${SRC}.value`), await text("/draft.tex")]);
   await open("/kept.tex");
   ok("TO-draft-found", (await seen(`/Unsaved\\. The second/.test(${SRC}?.value ?? "")`)) && (await sleep(2000), await text("/kept.tex")).includes("Unsaved. The second."), "…and its own file has it again, and it's saved there", [await P.ev(`${SRC}?.value`), await text("/kept.tex")]);
+  // (the other tab has it open too, and found the same draft: whichever saves it first)
+  ok("TO-draft-saved", await seen(SAVED), "…and it's said to be saved, with nothing asked and nothing of the draft left", [await P.ev(said), await P.ev(DRAFTS)]);
 
   // ---- a draft kept under the file's name (as this page kept them before): there, and asked about, not written over the file
   const OLD = tex("The third."), WAS = createHash("sha256").update("\0browser\0/older.tex").digest("hex").slice(0, 16), writer = "0123456789abcdef".repeat(2);
@@ -87,11 +91,20 @@ try {
   const offered = await seen(`/From before/.test(${SRC}?.value ?? "") && [...${D}.querySelectorAll("button")].some((b) => b.className === "tex-mine" && b.offsetParent)`);
   await sleep(1500);
   ok("TO-older", offered && (await text("/older.tex")) === OLD, "a draft kept under the file's name: it's there, and asked about, the file as it is", [await P.ev(`${SRC}?.value`), await text("/older.tex")]);
+  // (changed elsewhere meanwhile, and put back as it was: still asked about, and still not written)
+  const asking = `/From before/.test(${SRC}?.value ?? "") && [...${D}.querySelectorAll("button")].some((b) => b.className === "tex-mine" && b.offsetParent)`;
+  await Q.ev(`${W}.write("/older.tex", new TextEncoder().encode(${J(tex("Another."))})).then(() => true)`);
+  await sleep(1000);
+  const between = await P.ev(asking);
+  await Q.ev(`${W}.write("/older.tex", new TextEncoder().encode(${J(OLD)})).then(() => true)`);
+  await sleep(2000);
+  ok("TO-older-back", between && (await P.ev(asking)) && (await text("/older.tex")) === OLD, "…the file changed elsewhere, and put back as it was: still asked about, nothing written", [between, await P.ev(said), await text("/older.tex")]);
   await P.ev(`([...${D}.querySelectorAll("button")].find((b) => b.className === "tex-mine")?.click(), true)`);
   await sleep(2000);
-  // (this file's: the page that had /kept.tex may have gone before it had cleared away the draft it had just saved)
-  const its = `Object.entries(localStorage).filter(([k, v]) => k.startsWith("sb-tex-draft:") && v.includes("From before. "))`;
-  ok("TO-older-kept", (await seen(`${its}.length === 0`)) && (await text("/older.tex")).includes("From before. The third."), "…and with Keep mine it's saved", [await text("/older.tex"), await P.ev(its)]);
+  ok("TO-older-kept", (await seen(`${DRAFTS}.length === 0`)) && (await text("/older.tex")).includes("From before. The third."), "…and with Keep mine it's saved, and nothing of a draft is left", [await text("/older.tex"), await P.ev(DRAFTS)]);
+  // (the very same text written elsewhere before this page's own write of it, as by another tab that found the same draft)
+  await type("Both. ", `await w.write("/older.tex", new TextEncoder().encode(t.value));`);
+  ok("TO-same", (await seen(SAVED)) && (await text("/older.tex")).includes("Both. From before."), "typed here, and the same text saved elsewhere first: it's saved, and nothing is asked", [await text("/older.tex"), await P.ev(said), await P.ev(DRAFTS)]);
 
   // ---- renamed in another tab, and another file put at the name it had: chosen from Files, that one is opened, in a tab of
   // its own; the renamed one keeps its tab, its editor and its edits

@@ -1,5 +1,5 @@
 // The service worker of sagebrush.space: the notebook works offline, and
-// installs as an app.  web/build.ts fills in VERSION, SHELL, LAZY, PAGES, EXTRAS, KEPT_ONCE and DIGESTS.
+// installs as an app.  web/build.ts fills in VERSION, SHELL, LAZY, PAGES, MOVED, EXTRAS, KEPT_ONCE and DIGESTS.
 //
 // The app's own files (SHELL, kept when this script installs; LAZY, kept the
 // first time they are fetched online through it or by "download all": the
@@ -14,7 +14,7 @@
 // PAGES are the site's other pages that work offline, each with its scripts:
 // once one was opened, all of it is kept (keepPage), and offline that is what
 // is served.  EXTRAS are files of theirs that are kept too, if they can be had:
-// the page is whole, and kept, without them.
+// the page is whole, and kept, without them.  MOVED are addresses that the site sends on to its first page.
 //
 // The cache is the origin's storage, which any script of the origin can
 // write.  So a kept copy is used only if it is under this build's exact
@@ -30,6 +30,7 @@ const VERSION = "__VERSION__";
 const SHELL = __SHELL__;
 const LAZY = __LAZY__;
 const PAGES = __PAGES__;
+const MOVED = __MOVED__;
 const EXTRAS = __EXTRAS__;
 const KEPT_ONCE = __KEPT_ONCE__;
 const DIGESTS = __DIGESTS__;
@@ -89,8 +90,13 @@ const oncePaths = new Set(KEPT_ONCE.map((p) => new URL(p, scope).pathname));
 // a page of PAGES (or the script that starts one), by its path -> its files' paths, itself the last: it is there only
 // once they all are
 const pages = new Map(Object.entries(PAGES).map(([p, files]) => [new URL(p, scope).pathname, [...files, p].map((f) => new URL(f, scope).pathname)]));
+// (and each file's address as its page has it, with its ?h=: asked for by another one, it would be sent a second time)
+const addresses = new Map(Object.values(PAGES).flat().map((f) => new URL(f, scope)).map((u) => [u.pathname, u.href]));
 const extras = new Map(Object.entries(EXTRAS).map(([p, files]) => [new URL(p, scope).pathname, files.map((f) => new URL(f, scope).pathname)]));
 const pageFiles = new Set([...pages.values(), ...extras.values()].flat());
+const moved = new Set(MOVED.map((p) => new URL(p, scope).pathname));
+// (the notebook page, on the site: its first page before)
+const NOTEBOOK = scope.pathname + "notebook";
 const pageKey = (p) => new Request(new URL(p, scope));
 const MiB = 1 << 20;
 // (timers are N * timeScale; the test build's hook alone may change it, or the estimate it reads)
@@ -267,10 +273,12 @@ self.addEventListener("fetch", (ev) => {
     if (!url.search && req.mode !== "navigate" && !req.headers.has("range")) ev.respondWith(onceResponse(req, url.pathname, ev));
     return;
   }
-  // the page itself (with any ?open=... or #share link): the cached "./" when offline
+  // the page itself (with any ?open=... or #share link): the cached "./" when offline (one of PAGES where it is, as below)
   const page = req.mode === "navigate" && (url.pathname === scope.pathname || url.pathname === scope.pathname + "index.html");
   const part = pageFiles.has(url.pathname) ? url.pathname : req.mode === "navigate" ? [url.pathname.replace(/\/index\.html$/, "/"), url.pathname + "/"].find((p) => pages.has(p)) : null;
   if (part) return ev.respondWith(fromPage(req, part, ev));
+  // (offline, sent on from here; what comes after the # goes along by itself)
+  if (req.mode === "navigate" && moved.has(url.pathname)) return ev.respondWith(fetch(req).catch(() => Response.redirect(scope.pathname + url.search)));
   if (!page && !shellPaths.has(url.pathname)) return;
   const key = page ? new Request(new URL("./", scope)) : req, p = page ? scope.pathname : url.pathname;
   if (url.searchParams.has("h") || /\/lib\/[\w.-]+\.[0-9a-f]{16}\.json$/.test(url.pathname)) {
@@ -289,11 +297,11 @@ self.addEventListener("fetch", (ev) => {
 });
 
 // A file of PAGES: from the network, and offline the kept one, which is this build's and so are all the others.  (A
-// script named by its build, agents-<build>.js, is the kept one always.)  Nothing that comes from the network here is
+// script named by its bytes, agents-<build>.js or ?h=, is the kept one always.)  Nothing that comes from the network here is
 // put in its place: while a deploy goes round it may be another build's.
 async function fromPage(req, p, ev) {
   const cache = await caches.open(CACHE), mine = () => servedFrom(cache, pageKey(p), p);
-  const named = /-[0-9a-f]{16}\.js$/.test(p) && (await mine());
+  const named = /[-=][0-9a-f]{16}(\.js)?$/.test(req.url) && req.url === addresses.get(p) && (await mine());
   if (named) return named;
   try {
     const res = await fetch(req);
@@ -307,6 +315,9 @@ async function fromPage(req, p, ev) {
     const ok = await mine();
     if (ok) return ok;
     if (req.mode !== "navigate") throw e;
+    // (the first page isn't here, but the notebook page, which was the first, is: a link that carries a notebook goes there,
+    //  what comes after its # along with it. Not an address of the first page's own)
+    if (p === scope.pathname && pages.has(NOTEBOOK) && !/[?&](home|chat|new|pair|key|relay|tex|code|board)\b/.test(at.search) && (await servedFrom(cache, pageKey(NOTEBOOK), NOTEBOOK))) return Response.redirect(NOTEBOOK + at.search);
     return new Response(NOT_HERE, { status: 503, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp", "X-Content-Type-Options": "nosniff" } });
   }
 }
@@ -315,8 +326,11 @@ const NOT_HERE = `<!doctype html><html lang="en"><meta charset="utf-8"><meta nam
 const keeping = new Map();
 const keepPage = (p) => {
   if (!keeping.has(p)) keeping.set(p, offlineSerial(async () => {
-    if (navigator.connection?.saveData) return;
+    // (saving data: the two that have been the first page, themselves; both were kept, whatever the connection)
+    const less = navigator.connection?.saveData;
+    if (less && p !== scope.pathname && p !== NOTEBOOK) return;
     await keepAll(pages.get(p));
+    if (less) return;
     await keepExtras(p);
     // (the library's: each by itself, the page is whole without them)
     for (const c of pythonOf(p)) await offlineKeep(c, null).catch(() => {});
@@ -324,7 +338,7 @@ const keepPage = (p) => {
   return keeping.get(p);
 };
 // what every Python cell needs of the library, for the page that opens notebooks beside a chat
-const pythonOf = (p) => (p === new URL("agents/", scope).pathname ? [...lazyChunks].filter((c) => /\/(?:core|mod-pyjs-pretty|mod-display-budget)\.(?:src|pre)\./.test(c)) : []);
+const pythonOf = (p) => (pages.get(p).includes(new URL("sagebrush-notebook.js", scope).pathname) ? [...lazyChunks].filter((c) => /\/(?:core|mod-pyjs-pretty|mod-display-budget)\.(?:src|pre)\./.test(c)) : []);
 // (read whole and compared before it is put, so a good copy is never lost to a bad one, in any browser; `older`: the
 //  caches of builds before, whose copy is as good if it is the same file)
 async function keepAll(files, older = [], signal) {
@@ -341,7 +355,7 @@ async function keepAll(files, older = [], signal) {
         bytes = null;
       }
       for (const how of bytes ? [] : ["default", "reload"]) {
-        const res = await fetch(pageKey(f), { cache: how, redirect: "error", credentials: "same-origin", signal });
+        const res = await fetch(addresses.get(f) ?? pageKey(f), { cache: how, redirect: "error", credentials: "same-origin", signal });
         if (res.status !== 200) throw new Error(`${f}: HTTP ${res.status}`);
         bytes = await readExact(res.body, w.size, true);
         if (bytes && hex(await crypto.subtle.digest("SHA-256", bytes)) === w.sha256) break;

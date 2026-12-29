@@ -1,0 +1,373 @@
+[
+  {
+    "name": "getenv",
+    "kind": "function",
+    "signature": "val = getenv(varname)",
+    "summary": "The value of an environment variable, as a character vector; for several names, an array like varname.",
+    "doc": "A variable that doesn't exist gives an empty character vector.",
+    "examples": [
+      {
+        "code": "setenv('PLANT', 'fern')\ngetenv('PLANT')",
+        "expected": "\nans =\n\n    'fern'\n\n"
+      }
+    ],
+    "differs": [
+      "In a nonscalar string array of names, one that doesn't exist is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "setenv",
+      "isenv",
+      "unsetenv",
+      "loadenv"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "setenv",
+    "kind": "function",
+    "signature": "setenv(varname, varvalue)\nsetenv(varname)",
+    "summary": "Sets environment variables; without a value to empty text, and with missing it removes them.",
+    "doc": "Names and values are text of the same size: one of each, or arrays. A name can't contain =.",
+    "examples": [
+      {
+        "code": "setenv([\"ROW\" \"COL\"], [\"7\" missing])\nisenv([\"ROW\" \"COL\"])",
+        "expected": "\nans =\n\n  1×2 logical array\n\n   1   0\n\n"
+      }
+    ],
+    "differs": [
+      "The variables are the program's own copy: a change ends with the program, and nothing outside it sees it.",
+      "A numeric value is refused: convert it to text first. So are a dictionary, and one value for several names."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getenv",
+      "isenv",
+      "unsetenv",
+      "loadenv"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "isenv",
+    "kind": "function",
+    "signature": "tf = isenv(varname)",
+    "summary": "Whether each name is an environment variable, one with an empty value included.",
+    "examples": [
+      {
+        "code": "setenv('BLANK')\nisenv({'BLANK'; 'NO_SUCH_NAME'})",
+        "expected": "\nans =\n\n  2×1 logical array\n\n   1\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "getenv",
+      "setenv",
+      "unsetenv"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "unsetenv",
+    "kind": "function",
+    "signature": "unsetenv(varname)",
+    "summary": "Removes environment variables; a name that doesn't exist changes nothing.",
+    "examples": [
+      {
+        "code": "setenv('PLANT', 'moss')\nunsetenv('PLANT')\nisenv('PLANT')",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "The variables are the program's own copy: a change ends with the program, and nothing outside it sees it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getenv",
+      "setenv",
+      "isenv"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "loadenv",
+    "kind": "function",
+    "signature": "loadenv(filename)\nloadenv(filename, Name=Value)",
+    "summary": "Sets the environment variables that a .env file lists, one key=value on each line.",
+    "doc": "Empty lines and what follows a # are skipped, and the last of several lines for one key counts. Text in quotes is kept as it is, with \\n in double quotes as a line break. ${VAR} and ${VAR:-default} are replaced, from the file's earlier lines or else the environment. Options: OverwriteEnvironmentVariable, ExpandVariables (both true), Encoding (\"UTF-8\") and FileType (\"auto\", or \"env\" for a file whose name doesn't end in .env).",
+    "examples": [
+      {
+        "code": "d = tempname; mkdir(d);\nf = fullfile(d, 'place.env');\nfid = fopen(f, 'w');\nfprintf(fid, 'HOST=pine  # the server\\nURL=\"http://${HOST}:${PORT_NO:-81}\"\\n');\nfclose(fid);\nloadenv(f)\nrmdir(d, 's')\ngetenv('URL')",
+        "expected": "\nans =\n\n    'http://pine:81'\n\n"
+      }
+    ],
+    "differs": [
+      "Remote files are refused.",
+      "A line that isn't key=value is an error, and so is what the format leaves open: an escaped quote, a quote inside a value without quotes, ${VAR} in single quotes, or a variable set only on that line or a later one.",
+      "The variables are the program's own copy: a change ends with the program, and nothing outside it sees it."
+    ],
+    "status": "partial",
+    "see_also": [
+      "getenv",
+      "setenv",
+      "isenv",
+      "unsetenv"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "license",
+    "kind": "function",
+    "signature": "license('inuse')\nS = license('inuse', feature)\nstatus = license('test', feature)\n[status, errmsg] = license('checkout', feature)",
+    "summary": "Which licenses are in use, exist or can be checked out: matlab, and no toolbox.",
+    "doc": "Feature names are not case-sensitive.",
+    "examples": [
+      {
+        "code": "license('test', 'Statistics_Toolbox')",
+        "expected": "\nans =\n\n     0\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush needs no license. It counts matlab as in use, and says 0 for every toolbox, also where it has some of that toolbox's functions.",
+      "license without inputs, the license number, is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "version"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "matlabRelease",
+    "kind": "function",
+    "signature": "releaseInfo = matlabRelease",
+    "summary": "The release Sagebrush reports, as an object with the properties Release, Stage and Update.",
+    "examples": [
+      {
+        "code": "r = matlabRelease;\nr.Stage",
+        "expected": "\nans = \n\n    \"release\"\n\n"
+      }
+    ],
+    "differs": [
+      "The Date property is refused and not displayed.",
+      "The release is the one version reports."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isMATLABReleaseOlderThan",
+      "version"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "isMATLABReleaseOlderThan",
+    "kind": "function",
+    "signature": "tf = isMATLABReleaseOlderThan(release)\ntf = isMATLABReleaseOlderThan(release, stage)\ntf = isMATLABReleaseOlderThan(release, stage, update)",
+    "summary": "Whether the release Sagebrush reports is older than the one given, such as \"R2019b\".",
+    "doc": "A prerelease is older than the release, and that older than its updates.",
+    "examples": [
+      {
+        "code": "isMATLABReleaseOlderThan(\"R2016b\")",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "matlabRelease",
+      "version"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "ver",
+    "kind": "function",
+    "signature": "ver\nproduct_info = ver(product)",
+    "summary": "The versions of MATLAB and its toolboxes.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "version gives the version and release, and isMATLABReleaseOlderThan compares it.",
+    "see_also": [
+      "version",
+      "matlabRelease"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "mexext",
+    "kind": "function",
+    "signature": "ext = mexext\nextlist = mexext('all')",
+    "summary": "The filename extension of compiled MEX files, on this platform or, as a struct array, on all.",
+    "examples": [
+      {
+        "code": "mexext",
+        "expected": "\nans =\n\n    'mexa64'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush doesn't run MEX files.",
+      "The order of the platforms in mexext('all') is Sagebrush's own."
+    ],
+    "status": "partial",
+    "see_also": [
+      "computer"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "namelengthmax",
+    "kind": "function",
+    "signature": "l = namelengthmax",
+    "summary": "The greatest length of a name: 2048 characters.",
+    "examples": [
+      {
+        "code": "namelengthmax",
+        "expected": "\nans =\n\n        2048\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "isvarname"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "filemarker",
+    "kind": "function",
+    "signature": "m = filemarker",
+    "summary": "The character between a file's name and the name of a local function in it.",
+    "examples": [
+      {
+        "code": "['tools' filemarker 'helper']",
+        "expected": "\nans =\n\n    'tools>helper'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "filesep"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "matlabProcessID",
+    "kind": "function",
+    "signature": "pid = matlabProcessID",
+    "summary": "The number of the process the program runs in, a uint64.",
+    "examples": [
+      {
+        "code": "class(matlabProcessID)",
+        "expected": "\nans =\n\n    'uint64'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "prefdir",
+    "kind": "function",
+    "signature": "folder = prefdir\nfolder = prefdir(1)",
+    "summary": "The name of the settings folder, .matlab and the release's name in the home folder.",
+    "examples": [
+      {
+        "code": "[~, name] = fileparts(prefdir);\nname(1)",
+        "expected": "\nans =\n\n    'R'\n\n"
+      }
+    ],
+    "differs": [
+      "Sagebrush keeps no settings there and never creates the folder: prefdir(1) is refused where it doesn't exist."
+    ],
+    "status": "partial",
+    "see_also": [
+      "pwd"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "maxNumCompThreads",
+    "kind": "function",
+    "signature": "N = maxNumCompThreads\nLASTN = maxNumCompThreads(n)\nLASTN = maxNumCompThreads('automatic')",
+    "summary": "The maximum number of computational threads, and a way to set it.",
+    "examples": [
+      {
+        "code": "maxNumCompThreads(3);\nmaxNumCompThreads('automatic')",
+        "expected": "\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "The number is 1 at the start and with 'automatic', whatever the computer. Setting it changes only what is returned next."
+    ],
+    "status": "partial",
+    "tags": [
+      "environment",
+      "files"
+    ]
+  },
+  {
+    "name": "memory",
+    "kind": "function",
+    "signature": "memory\n[userview, systemview] = memory",
+    "summary": "Memory information, on Windows only: an error here, as in MATLAB on Linux.",
+    "examples": [
+      {
+        "code": "try, memory, catch e, disp(e.message), end",
+        "expected": "memory is available on Windows only; Sagebrush behaves as MATLAB on Linux.\n"
+      }
+    ],
+    "differs": [],
+    "status": "stub-error",
+    "see_also": [
+      "whos"
+    ],
+    "tags": [
+      "environment",
+      "files"
+    ]
+  }
+]

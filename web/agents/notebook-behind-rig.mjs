@@ -37,12 +37,18 @@ for (const f of ["run", "n1", "n2", "n3", "n4", "n5", "n6"]) writeFileSync(join(
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
 const hostOpts = { dir: join(home, ".sagebrush-host"), name: "lab box", home, work: join(home, "work"), origins: [origin], site: origin, given: { claude: join(STUBS, "claude"), codex: join(STUBS, "codex") }, log: () => {} };
-export const H = startHost({ ...hostOpts, port: 0 });
+export let H = startHost({ ...hostOpts, port: 0 });
+export async function hostAgain() {
+  const port = H.transport.loopbackPort;
+  H.stop();
+  await sleep(200);
+  H = startHost({ ...hostOpts, port });
+}
 const LOC = `machine:${H.transport.keys.id}`;
 
 /** The page, paired with the host, and what a suite does with it. `other`: in another browser, with nothing of the first one's;
  *  "tab": in another tab of the first one. */
-export async function openPage(other = false) {
+export async function openPage(other = false, init) {
   const cdpPort = await devtoolsPort(profile, undefined, { child: chrome });
   let targets;
   for (let i = 0; i < 300 && !targets; i++) targets = await fetch(`http://127.0.0.1:${cdpPort}/json`).then((r) => r.json(), () => sleep(100).then(() => undefined));
@@ -71,9 +77,11 @@ export async function openPage(other = false) {
   const seen = async (expr, ms = 10000) => { try { await until(expr, ms); return true; } catch { return false; } };
   await send("Runtime.enable");
   await send("Page.enable");
+  if (init) await send("Page.addScriptToEvaluateOnNewDocument", { source: `(${init.toString()})()` });
   await send("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
-  // (the notebooks' interpreters that are there now: made, and not ended)
+  // (the notebooks' interpreters that are there now: made, and not ended; each in a runner's frame, or in a worker of the page)
   await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    window.__interpreters = () => __kernels.size + document.querySelectorAll('iframe[src*="runner/"]').length;
     const W = Worker, there = (window.__kernels = new Set());
     window.Worker = class extends W { constructor(u, o) { super(u, o); if (/sagebrush-worker/.test(u)) there.add(this); } terminate() { there.delete(this); super.terminate(); } };
     // (a notebook's close waits for its save with Promise.race: those begun while __hold is on wait for __free())
@@ -81,7 +89,7 @@ export async function openPage(other = false) {
     window.__hold = false;
     Promise.race = (l) => (window.__hold ? held.then(() => race(l)) : race(l));
   })()` });
-  const kernels = () => ev(`__kernels.size`), left = (n, ms) => seen(`__kernels.size === ${n}`, ms);
+  const kernels = () => ev(`__interpreters()`), left = (n, ms) => seen(`__interpreters() === ${n}`, ms);
   const shot = async (name) => { if (!process.env.SHOTS) return; await sleep(300); writeFileSync(join(process.env.SHOTS, `nb-${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, "base64")); };
   const loaded = `document.readyState === 'complete' && !!document.querySelector('#editor .mb')`;
   const go = async (url) => { await send("Page.navigate", { url }); await sleep(300); await until(loaded); await sleep(300); };
@@ -162,10 +170,10 @@ export async function openPage(other = false) {
   return made;
 }
 /** Runs a suite: its checks counted, everything ended after. */
-export async function suite(run) {
+export async function suite(run, init) {
   let code = 1;
   try {
-    await run(await openPage());
+    await run(await openPage(false, init));
     console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);
     code = fails ? 1 : 0;
   } catch (e) {

@@ -36,6 +36,7 @@ const tex = (words) => `\\documentclass{article}\n\\begin{document}\n${words}\n\
 writeFileSync(at("one.tex"), tex("The first."));
 writeFileSync(at("two.tex"), tex("The second, \\sage{2^70} and \\sage{int(open('n.txt').read())}."));
 writeFileSync(at("three.tex"), tex("\\tableofcontents \\section{Alpha} The third, see \\ref{sb}. \\section{Beta}\\label{sb} Text."));
+writeFileSync(at("four.tex"), tex("The original."));
 writeFileSync(at("n.txt"), "4711");
 const STUBS = new URL("../../host/test/stubs/", import.meta.url).pathname;
 process.env.STUB_LOG = join(home, "stub.log");
@@ -168,6 +169,31 @@ try {
   const found = await seen(`${named("one.tex")} && /The very own first/.test(${src}?.value ?? "")`, 20000), now = await frameOf();
   ok("TP-draft", before === tex("The very first.") && found && now !== was, "typed, and not saved as the page was closed: there again as the file is opened, in another editor's page", { before, now, was, text: await ev(`${src}?.value`) });
   ok("TP-draft-saved", await there(() => readFileSync(at("one.tex"), "utf8") === tex("The very own first.")), "…and written on the host", readFileSync(at("one.tex"), "utf8"));
+
+  // ---- the same, the file changed on the host meanwhile: asked about, and changed there again and put back is no answer
+  await press(row("four.tex"));
+  await until(`${named("four.tex")} && /The original/.test(${src}?.value ?? "")`);
+  await ev(`(globalThis[Symbol.for("sagebrush.file-locations.v1")].registered.get(${JSON.stringify(LOC)}).writeIfUnchanged = () => Promise.reject(new Error("not now")), true)`);
+  await ev(`(() => { const t = ${src}; t.focus(); const i = t.value.indexOf(" original"); t.setSelectionRange(i, i); return ${page}.document.execCommand("insertText", false, " recovered"); })()`);
+  await sleep(500);
+  await send("Page.navigate", { url: `${origin}/agents/connect/` });
+  await until(`location.pathname === "/agents/connect/"`);
+  writeFileSync(at("four.tex"), tex("The new version."));
+  await go(`${origin}/agents/?speed=20`);
+  await until(`!!${row("four.tex")}`);
+  await press(row("four.tex"));
+  const asks = `${named("four.tex")} && /The recovered original/.test(${src}?.value ?? "") && !!${page}.document.querySelector(".tex-mine")?.offsetParent`;
+  ok("TP-asked", (await seen(asks, 20000)) && readFileSync(at("four.tex"), "utf8") === tex("The new version."), "typed and not saved, and the file changed on the host since: asked about, the file as it is", await ev(`${src}?.value`));
+  // (each change told to the editor, and looked at, before the next)
+  await ev(`(window.__told = 0, ${page}.addEventListener("message", (e) => { if (e.data?.t === "place-changed") window.__told++; }), true)`);
+  const told = [];
+  for (const words of ["The updated new version.", "The new version."]) {
+    await ev(`(window.__told = 0, true)`);
+    writeFileSync(at("four.tex"), tex(words));
+    told.push(await seen(`window.__told > 0`, 20000));
+    await sleep(3000);
+  }
+  ok("TP-asked-back", told.every(Boolean) && (await ev(asks)) && readFileSync(at("four.tex"), "utf8") === tex("The new version."), "…changed there again, and put back: still asked about, nothing written", [told, await ev(`${page}?.document.querySelector(".tex-page")?.innerText.slice(0, 200)`), readFileSync(at("four.tex"), "utf8")]);
 
   // ---- a browser that can't move a loaded frame: a page for each
   const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", { source: "delete Element.prototype.moveBefore;" });

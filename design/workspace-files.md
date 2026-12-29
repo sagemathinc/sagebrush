@@ -178,7 +178,7 @@ Notebooks and boards keep every change (TimeTravel). Data files have had no hist
 - **When a version is kept:** before a data file is overwritten or deleted, by Python, an agent, the API or a person, the bytes it had become a version. They go in the store `versions` of "sagebrush-workspace", keyed by the file's own id, which a rename keeps.
 - **Each version records:** when, by whom (the device, and the person or `agent:<name>`), its size and its SHA-256.
 - **Retention is bounded, and counts against storage:**
-  - the latest 20 versions of each file are kept, and none older than 30 days;
+  - the latest 20 versions of each file that a person wrote are kept, and the latest 20 that a program did (a notebook's code, an agent), and none older than 30 days;
   - all versions together take at most 1 GB, and less if the browser's quota is tighter;
   - beyond that, the oldest versions go first, which removes nothing current;
   - the storage meter shows versions as their own part (§6.3).

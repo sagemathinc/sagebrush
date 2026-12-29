@@ -45,7 +45,7 @@ import { compareSince, compareWithDisk, filesToCompare, tryRoots, type Armed, ty
 import { hashOf } from "./auth/deletion-begun.ts";
 import { aheadNoted, aheadSaid, storeAhead } from "./store-age.ts";
 import { ONLY_ITS_LOG, OLDER, storeCounts, storeLost, SWEEP_OWED, sweepHeld, syncedCounts } from "./store-check.ts";
-import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
+import { DiskGate, freshSite, siteBegun, halfMade, indexLost, integrityCheck, keepStopped, onlyItsLog, openDatabase, openToRead, readRecord, recovery, setGate, syncNew } from "./disk-gate.ts";
 
 export interface SiteConfig {
   v: 1;
@@ -523,7 +523,7 @@ async function serve(argv: string[]) {
       trustedProxy: c.trusted_proxy ?? undefined,
       // (nobody's files are synced on a self-hosted site: they would be readable on its server.  What an earlier release
       // synced stays stored: SYNC_PLAN keeps sync on, as an account that reads a plan without it takes its membership as
-      // ended, and its synced files are deleted 90 days later)
+      // ended, and is read-only from then on)
       sync: false,
       relay: c.relay,
       drives: c.drives && { ...c.drives, off: !c.drives.on },
@@ -828,7 +828,7 @@ async function check(argv: string[]) {
   else if (!setUp(dir)) say(false, UNFINISHED);
   else {
     say(true, "init finished: the first admin was made");
-    const db = new Database(dbFile, { readonly: true });
+    const db = openToRead(dbFile);
     const names = new Set((db.query("SELECT name FROM portable_migrations").all() as { name: string }[]).map((r) => r.name));
     const want: string[] = [];
     for (const l of ["share", "selfhost", "site"] as const) for (const m of await migrationsOf(l)) want.push(`${l}/${m.name}`);
@@ -927,7 +927,7 @@ function setUp(dir: string, email?: string): boolean {
   const f = join(paths(dir).data, "share.sqlite");
   if (!existsSync(f)) return false;
   if (onlyItsLog(f)) die(ONLY_ITS_LOG(f));
-  const db = new Database(f, { readonly: true });
+  const db = openToRead(f);
   try {
     const has = (t: string) => !!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
     if (!has("selfhost_meta") || !has("selfhost_accounts") || !db.query("SELECT 1 FROM selfhost_meta WHERE k = 'bootstrapped'").get()) return false;
@@ -942,7 +942,7 @@ function setUp(dir: string, email?: string): boolean {
 }
 /** How many files of which accounts: of the ten with the most, by email */
 function whose(shareDb: string, of: Map<string, number>): string {
-  const names = new Map<string, string>(), db = new Database(shareDb, { readonly: true });
+  const names = new Map<string, string>(), db = openToRead(shareDb);
   try {
     if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_accounts'").get())
       for (const r of db.query("SELECT account_id, email_canon FROM selfhost_accounts").all() as { account_id: string; email_canon: string }[]) names.set(hashOf(r.account_id).slice(0, 32), r.email_canon);
@@ -955,7 +955,7 @@ function whose(shareDb: string, of: Map<string, number>): string {
 /** That the site's database is older than its files (store-age.ts), as a server noted it, or as the next start would */
 function databaseOlder(shareDb: string, bucket: string): string | null {
   if (!setUp(dirname(dirname(shareDb)))) return null;
-  const db = new Database(shareDb, { readonly: true });
+  const db = openToRead(shareDb);
   try {
     const noted = aheadNoted(db);
     if (noted) return aheadSaid(noted);
@@ -969,7 +969,7 @@ function databaseOlder(shareDb: string, bucket: string): string | null {
 }
 /** Since when a cleanup of the store waits (auth/delete.ts); null: none does */
 function sweepOwed(shareDb: string): string | null {
-  const db = new Database(shareDb, { readonly: true });
+  const db = openToRead(shareDb);
   try {
     if (!db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'selfhost_meta'").get()) return null;
     const r = db.query("SELECT v FROM selfhost_meta WHERE k = ?").get(SWEEP_OWED) as { v: string } | null;

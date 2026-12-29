@@ -106,6 +106,25 @@ None scipy.optimize
   }
 });
 
+test("importlib.util.find_spec and import agree on a package Sagebrush carries and a file of its name in the program's folder", () => {
+  const dir = mkdtempSync(join(tmpdir(), "own-"));
+  try {
+    writeFileSync(join(dir, "networkx.py"), "MINE = 1\n");
+    const code = `
+from importlib.util import find_spec
+s = find_spec("networkx")
+import networkx
+print(s.submodule_search_locations is not None, hasattr(networkx, "__path__"), hasattr(networkx, "MINE"))
+`;
+    for (const [file, said] of [["prog.sage", "True True False\n"], ["prog.py", "False False True\n"]]) {
+      writeFileSync(join(dir, file), code);
+      assert.equal(execFileSync(process.execPath, [CLI, join(dir, file)], { encoding: "utf8", timeout: 120000 }), said, file);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("sagebrush.linkage takes pandas columns with something missing", () => {
   const out = mkdtempSync(join(tmpdir(), "own-pandas-"));
   try {

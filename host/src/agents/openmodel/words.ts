@@ -5,8 +5,42 @@
 
 export const OPENROUTER = "https://openrouter.ai/api/v1";
 
-export const CREDIT_LIMIT = "This key's credit limit is used up: raise it on OpenRouter, or add a new key";
-export const NO_CREDITS = "This OpenRouter account is out of credits: add credits on OpenRouter, or use another key";
+export const CREDIT_LIMIT = "This key's own credit limit is used up. Your OpenRouter account may still have credit: raise the key's limit there, or use another key";
+export const NO_CREDITS = "Your OpenRouter account is low on credits: what's left doesn't cover this request. This isn't the key's limit. Add credits on OpenRouter";
+/** What OpenRouter's answer (HTTP 402, or 403 at a key's limit) says is used up: the key's own limit or the account's credits, only
+ *  if it says so, by `limit_source`, by the page of its own it points to, or in so many words; else "either". `theirs`: the words are a provider's behind it, whose bill isn't the person's. Null: another error. */
+export function creditOf(status: number, source: string, said: string, theirs = false): "key" | "account" | "either" | null {
+  if (status !== 402 && status !== 403) return null;
+  if (source === "openrouter_key_limit") return "key";
+  if (source === "openrouter_credits") return "account";
+  if (theirs) return null;
+  // (the one page it points to says it; else its words, where they name one of the two. A key's limit on requests or tokens isn't money)
+  const keys = /openrouter\.ai\/settings\/keys/i.test(said), credits = /openrouter\.ai\/settings\/credits/i.test(said), k = /\bkey\b/i.test(said), a = /\baccount\b/i.test(said);
+  const limit = /\bkey(?:'s)?(?: (?:credit|spend(?:ing)?|budget|total|daily|weekly|monthly))? limit\b|\bkey\b[^.]*\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said);
+  const is = keys !== credits ? (keys ? "key" : "account") : keys ? "either" : limit && !a ? "key" : a && !k && /\baccount\b[^.]*\bcredits?\b/i.test(said) ? "account" : "either";
+  // (403 is other things too: only where it speaks of money. "100 requests per minute", "1000 tokens": those aren't)
+  if (status === 403) return !source && !/\b(?:rate|token|request)s?[ -]limit|\d[\d,.]*\s*[km]?\s*(?:requests?|tokens?)\b|\b(?:requests?|tokens?)(?: per |\/)|\btoo many (?:requests|tokens)\b/i.test(said) && (is === "key" || (is === "either" && k && a && /\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said))) ? is : null;
+  return source ? "either" : is;
+}
+/** …and where it doesn't say which: its own words, after these. */
+export const CREDIT_SAID = "OpenRouter says: ";
+/** An error in the middle of a reply (HTTP 200 by then), where it is one of OpenRouter's credit, a refused key, or a provider's behind
+ *  it (`who`: the model's name; `ms`: since it was asked): in the words it has before a reply. Null: another one. */
+export function failedInStream(ev: any, who: string, ms: number): string | null {
+  const e = ev?.error, md = e?.metadata, src = String(md?.limit_source ?? ""), said = String(e?.message ?? "").slice(0, 400), status = Number(e?.code);
+  if (!e || typeof e !== "object") return null;
+  const theirs = (md?.raw ?? null) !== null || !!md?.provider_name;
+  if (src === "openrouter_in_flight_budget" || (!theirs && !src && status === 402 && /in[- ]?flight/i.test(said))) return CREDIT_BUSY;
+  const spent = creditOf(status, src, said, theirs);
+  if (spent) return spent === "key" ? CREDIT_LIMIT : spent === "account" ? NO_CREDITS : CREDIT_SAID + said;
+  // (a provider's own words are never taken for one of these: its name is before them)
+  return theirs ? providerFailure(who, status || 200, ev, 1, ms) : status === 401 ? "OpenRouter: the key was refused (401)" : null;
+}
+/** The credit left is set aside for requests that run, or just ran: a passing state (waited out, CREDIT_WAITS). */
+export const CREDIT_BUSY = "Your OpenRouter account is low on credits: what's left doesn't cover this request together with those still running. This isn't the key's limit. Add credits on OpenRouter, or try again when the others are done";
+/** How long that's waited for, in units of retryMs (a second): one wait after the other, the first (and any) as long as
+ *  Retry-After says; and at most so long in all. */
+export const CREDIT_WAITS = [5, 10, 20, 30], CREDIT_WAIT_MAX = 75;
 export const NO_PROVIDER = "No provider for this model promises not to store your prompts. Allow it in this model's settings, or pick another";
 /** A ":free" model rate-limited past what a short wait gets through (Retry-After honoured, FREE_WAIT_MAX in all). */
 export const FREE_WAIT_MAX = 20_000;
@@ -17,7 +51,7 @@ export const isBatchId = (model: string) => /:batch$/i.test(model.trim());
 
 /** An error said in the chat's own words, with a code its callers tell apart. */
 export class WordsError extends Error {
-  constructor(readonly code: "credit_limit" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
+  constructor(readonly code: "credit_limit" | "no_credits" | "credit" | "credit_busy" | "no_provider" | "free_rate_limited" | "batch_only" | "key_refused", message: string) { super(message); this.name = "WordsError"; }
 }
 
 /** The first wait before trying a provider again (then twice as long each time): 1 s; a test's shorter one
@@ -34,11 +68,12 @@ export function providerFailure(who: string, status: number, body: any, tries: n
   const raw0 = md.raw ?? (Array.isArray(md.reasons) ? `flagged: ${md.reasons.join(", ")}` : "");
   let raw = "";
   try { raw = (typeof raw0 === "string" ? raw0 : JSON.stringify(raw0) ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim(); } catch {}
-  const msg = String(e.message ?? body?.message ?? "").replace(/\s+/g, " ").trim();
-  const what = raw || msg || `HTTP ${status}`;
+  const msg = String(e.message ?? body?.message ?? "").replace(/<[\/!]?[a-z][^>]*>/gi, " ").replace(/\s+/g, " ").trim();
+  // (cut between two words: half of a key wouldn't be known as one where keys are taken out)
+  const all = raw || msg, what = (all.length > 300 ? all.slice(0, 299).replace(/\S*$/, "") + "…" : all).replace(/^…$/, "") || `HTTP ${status}`;
   const code = Number(e.code) || status;
   const hint = code === 429 || /rate.?limit/i.test(`${msg} ${raw}`) ? " The provider is rate-limiting: wait a minute, or pick another model." : code >= 500 || /overloaded|provider returned error/i.test(`${msg} ${raw}`) ? " The provider is overloaded: try again, or try another model." : "";
-  return `${who}'s provider${prov ? ` (${prov})` : ""} failed: ${what.length > 300 ? what.slice(0, 299) + "…" : what}. HTTP ${code}. Tried ${tries} time${tries === 1 ? "" : "s"} over ${Math.max(1, Math.round(ms / 1000))} s.${hint}`;
+  return `${who}'s provider${prov ? ` (${prov})` : ""} failed: ${what}. HTTP ${code}. Tried ${tries} time${tries === 1 ? "" : "s"} over ${Math.max(1, Math.round(ms / 1000))} s.${hint}`;
 }
 
 /** OpenRouter's provider routing for privacy: providers that don't collect prompts only (data_collection "deny"),
@@ -46,8 +81,11 @@ export function providerFailure(who: string, status: number, body: any, tries: n
 export type Privacy = { allowCollection?: boolean; zdr?: boolean };
 export const providerOf = (p: Privacy) => ({ data_collection: p.allowCollection ? "allow" : "deny", ...(p.zdr ? { zdr: true } : {}) });
 
-/** OpenRouter's key endpoint (GET {base}/key with the key): its credit limit, what's left, its expiry. Not a secret. */
-export type KeyInfo = { limit: number | null; remaining: number | null; usage: number | null; expires: string | null; at: number };
+/** OpenRouter's key endpoint (GET {base}/key with the key): its credit limit, what's left, when that starts again,
+ *  its expiry, and its name in OpenRouter's list: its ends, "sk-or-v1-ac8...123" (never anything longer, whatever comes).
+ *  Not a secret. */
+export type KeyInfo = { limit: number | null; remaining: number | null; usage: number | null; reset?: string; expires: string | null; label?: string; at: number };
+const KEY_ENDS = /^[\w-]{1,20}\.\.\.[\w-]{1,6}$/;
 export async function keyInfoOf(base: string, key: string, signal?: AbortSignal): Promise<KeyInfo | null> {
   if (!key) return null;
   const r = await fetch(base.replace(/\/+$/, "") + "/key", { signal, headers: { Authorization: `Bearer ${key}` } }).catch(() => null);
@@ -55,7 +93,7 @@ export async function keyInfoOf(base: string, key: string, signal?: AbortSignal)
   const d = (await r.json().catch(() => null))?.data;
   if (!d || typeof d !== "object") return null;
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
-  return { limit: num(d.limit), remaining: num(d.limit_remaining), usage: num(d.usage), expires: typeof d.expires_at === "string" ? d.expires_at.slice(0, 40) : null, at: Date.now() };
+  return { limit: num(d.limit), remaining: num(d.limit_remaining), usage: num(d.usage), expires: typeof d.expires_at === "string" ? d.expires_at.slice(0, 40) : null, ...(typeof d.limit_reset === "string" && /^[a-z_]{1,20}$/i.test(d.limit_reset) ? { reset: d.limit_reset } : {}), ...(typeof d.label === "string" && KEY_ENDS.test(d.label) ? { label: d.label } : {}), at: Date.now() };
 }
 
 /** Keys by their providers' formats (OpenRouter's, Anthropic's, OpenAI's, GitHub's): never shown to a model or a page. */

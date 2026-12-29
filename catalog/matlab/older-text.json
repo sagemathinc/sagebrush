@@ -1,0 +1,337 @@
+[
+  {
+    "name": "convertContainedStringsToChars",
+    "kind": "function",
+    "signature": "B = convertContainedStringsToChars(A)\n[B1, ..., Bn] = convertContainedStringsToChars(A1, ..., An)",
+    "summary": "Converts the strings inside cell arrays and structures, at any depth, to character vectors.",
+    "doc": "A string scalar becomes a character vector and a string array a cell array of character vectors of its size. All other values stay as they are.",
+    "examples": [
+      {
+        "code": "c = convertContainedStringsToChars({1, \"ab\", {\"cd\"}}); class(c{3}{1})",
+        "expected": "\nans =\n\n    'char'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "convertStringsToChars",
+      "convertCharsToStrings"
+    ],
+    "tags": [
+      "cell arrays"
+    ]
+  },
+  {
+    "name": "namedargs2cell",
+    "kind": "function",
+    "signature": "C = namedargs2cell(S)",
+    "summary": "The fields of a scalar structure as a cell array of names and values in turn.",
+    "doc": "For a structure with n fields, C is a 1-by-2n cell array: `f(C{:})` calls f with the fields as name-value arguments.",
+    "examples": [
+      {
+        "code": "s.Tol = 0.5; s.Name = 'run'; c = namedargs2cell(s)",
+        "expected": "\nc =\n\n  1×4 cell array\n\n    {'Tol'}    {[0.5000]}    {'Name'}    {'run'}\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "struct2cell",
+      "fieldnames"
+    ],
+    "tags": [
+      "structures"
+    ]
+  },
+  {
+    "name": "str2mat",
+    "kind": "function",
+    "signature": "S = str2mat(T1, ..., TN)",
+    "summary": "Texts as the rows of a character array, padded with spaces.",
+    "doc": "An empty text gives a blank row. char does the same and also takes cell arrays.",
+    "examples": [
+      {
+        "code": "size(str2mat('one', '', 'three'))",
+        "expected": "\nans =\n\n     3     5\n\n"
+      }
+    ],
+    "differs": [
+      "Inputs other than character arrays and string scalars are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "char",
+      "strvcat"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "strmatch",
+    "kind": "function",
+    "signature": "x = strmatch(str, strarray)\nx = strmatch(str, strarray, 'exact')",
+    "summary": "The numbers of the elements that begin with a text, or are equal to it.",
+    "doc": "strarray is a character array (its rows are searched), a string array or a cell array of character vectors. x is a column, or [] if there is none. Trailing spaces don't count. New programs use startsWith, strncmp or strcmp.",
+    "examples": [
+      {
+        "code": "strmatch('in', {'inch', 'pin', 'in'})",
+        "expected": "\nans =\n\n     1\n     3\n\n"
+      },
+      {
+        "code": "strmatch('in', {'inch', 'pin', 'in'}, 'exact')",
+        "expected": "\nans =\n\n     3\n\n"
+      }
+    ],
+    "differs": [
+      "Looking for elements that begin with an empty text, and text that ends with a tab, a newline or a null, are refused.",
+      "The text to find is one text, not a cell array of several."
+    ],
+    "status": "partial",
+    "see_also": [
+      "startsWith",
+      "strncmp",
+      "strcmp"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "regexptranslate",
+    "kind": "function",
+    "signature": "newStr = regexptranslate(op, str)\nnewStr = regexptranslate('flexible', str, expression)",
+    "summary": "Translates text into a regular expression.",
+    "doc": "- `'escape'` puts a backslash before each of `\\ ^ $ . | ? * + ( ) [ ] { }`, so that it stands for itself.\n- `'wildcard'` turns `*` into `.*`, `?` into `.` and `.` into `\\.`.\n- `'flexible'` replaces what matches expression with expression itself.\n\nnewStr has the class and size of str.",
+    "examples": [
+      {
+        "code": "regexptranslate('escape', 'f(x)=2.5')",
+        "expected": "\nans =\n\n    'f\\(x\\)=2\\.5'\n\n"
+      },
+      {
+        "code": "regexptranslate('wildcard', 'run?.txt')",
+        "expected": "\nans =\n\n    'run.\\.txt'\n\n"
+      },
+      {
+        "code": "regexptranslate('flexible', 'a 1', '\\s')",
+        "expected": "\nans =\n\n    'a\\s1'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "regexp",
+      "regexprep"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "native2unicode",
+    "kind": "function",
+    "signature": "str = native2unicode(bytes)\nstr = native2unicode(bytes, encoding)",
+    "summary": "The characters that a vector of bytes stands for.",
+    "doc": "Without an encoding, or with '', the bytes are UTF-8. Text comes back unchanged. UTF-16 needs a byte order mark at the start; UTF-16LE and UTF-16BE have none.",
+    "examples": [
+      {
+        "code": "native2unicode([79 75])",
+        "expected": "\nans =\n\n    'OK'\n\n"
+      },
+      {
+        "code": "double(native2unicode([195 169], 'UTF-8'))",
+        "expected": "\nans =\n\n   233\n\n"
+      }
+    ],
+    "differs": [
+      "The encodings are UTF-8, UTF-16, UTF-16LE, UTF-16BE, UTF-32LE, UTF-32BE, ISO-8859-1 (latin1), US-ASCII and windows-1252; others are refused.",
+      "Bytes that are not valid in the encoding are refused.",
+      "A character beyond 65535 is one element, not two."
+    ],
+    "status": "partial",
+    "see_also": [
+      "unicode2native",
+      "char"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "unicode2native",
+    "kind": "function",
+    "signature": "bytes = unicode2native(str)\nbytes = unicode2native(str, encoding)",
+    "summary": "The bytes of a text's characters in an encoding.",
+    "doc": "bytes is a uint8 vector. Without an encoding, or with '', it is UTF-8. UTF-16 starts with a byte order mark and is little-endian.",
+    "examples": [
+      {
+        "code": "unicode2native('OK')",
+        "expected": "\nans =\n\n  1×2 uint8 row vector\n\n   79   75\n\n"
+      },
+      {
+        "code": "unicode2native(char(233), 'latin1')",
+        "expected": "\nans =\n\n  uint8\n\n   233\n\n"
+      }
+    ],
+    "differs": [
+      "The encodings are UTF-8, UTF-16, UTF-16LE, UTF-16BE, UTF-32LE, UTF-32BE, ISO-8859-1 (latin1), US-ASCII and windows-1252; others are refused.",
+      "A character that the encoding doesn't have is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "native2unicode",
+      "double"
+    ],
+    "tags": [
+      "strings"
+    ]
+  },
+  {
+    "name": "symvar",
+    "kind": "function",
+    "signature": "C = symvar(expr)",
+    "summary": "The names of the variables in an expression.",
+    "doc": "C is a column cell array, sorted, without the constants eps, i, inf, Inf, j, nan, NaN and pi and without the functions that the expression calls; it is empty if there are no variables.",
+    "examples": [
+      {
+        "code": "symvar('a*exp(-t) + pi')",
+        "expected": "\nans =\n\n  2×1 cell array\n\n    {'a'}\n    {'t'}\n\n"
+      }
+    ],
+    "differs": [
+      "An expression with a quoted text, a function handle, a structure's field, or a name before a parenthesis that is no function Sagebrush knows (`x(1)`) is refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "inline",
+      "argnames"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "inline",
+    "kind": "function",
+    "signature": "f = inline(expr)\nf = inline(expr, arg1, ..., argN)\nf = inline(expr, N)",
+    "summary": "An inline function of an expression given as text.",
+    "doc": "The inputs are the expression's variables, sorted (x if there are none), the names given, or x, P1, ..., PN. New programs use anonymous functions, `@(x) x.^2`. The functions that take a function handle (feval, arrayfun, fzero, integral, ode45, ...) take an inline function too.",
+    "examples": [
+      {
+        "code": "f = inline('a*t^2', 't', 'a')",
+        "expected": "\nf =\n\n     Inline function:\n     f(t,a) = a*t^2\n\n"
+      },
+      {
+        "code": "f = inline('3*x + 1'); f(4)",
+        "expected": "\nans =\n\n    13\n\n"
+      }
+    ],
+    "differs": [
+      "The number of inputs in a call must be the number of the function's inputs.",
+      "disp of an inline function, and an expression that symvar refuses when no inputs are named, are refused."
+    ],
+    "status": "partial",
+    "see_also": [
+      "argnames",
+      "formula",
+      "vectorize",
+      "symvar"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "argnames",
+    "kind": "function",
+    "signature": "C = argnames(f)",
+    "summary": "The names of an inline function's inputs.",
+    "doc": "C is a column cell array of character vectors.",
+    "examples": [
+      {
+        "code": "argnames(inline('a*t'))",
+        "expected": "\nans =\n\n  2×1 cell array\n\n    {'a'}\n    {'t'}\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "inline",
+      "formula"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "formula",
+    "kind": "function",
+    "signature": "s = formula(f)",
+    "summary": "The text of an inline function's expression.",
+    "doc": "char(f) is the same.",
+    "examples": [
+      {
+        "code": "formula(inline('a*t'))",
+        "expected": "\nans =\n\n    'a*t'\n\n"
+      }
+    ],
+    "differs": [],
+    "status": "full",
+    "see_also": [
+      "inline",
+      "argnames"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "vectorize",
+    "kind": "function",
+    "signature": "s = vectorize(expr)\ng = vectorize(f)",
+    "summary": "Puts a period before each ^, * and / of an expression or an inline function.",
+    "doc": "The operators then work element by element. One that already has its period stays as it is.",
+    "examples": [
+      {
+        "code": "vectorize('x^2/y')",
+        "expected": "\nans =\n\n    'x.^2./y'\n\n"
+      }
+    ],
+    "differs": [
+      "A string scalar is refused: give a character vector."
+    ],
+    "status": "partial",
+    "see_also": [
+      "inline"
+    ],
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "genvarname",
+    "kind": "function",
+    "signature": "varname = genvarname(str)",
+    "summary": "Makes a valid and unused variable name from a text.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Choose the names yourself, or keep the values in a cell array or in the fields of a structure.",
+    "tags": [
+      "language-dynamic"
+    ]
+  },
+  {
+    "name": "texlabel",
+    "kind": "function",
+    "signature": "txt = texlabel(f)",
+    "summary": "Formats an expression as TeX text for a plot's labels.",
+    "examples": [],
+    "differs": [],
+    "status": "absent",
+    "alternative": "Write the TeX markup yourself: `xlabel('\\lambda_{1}^{2}')`.",
+    "tags": [
+      "strings"
+    ]
+  }
+]

@@ -889,6 +889,13 @@
         vols.push({ vp, tex, lut, box: buf(box), bmin: v.bmin, bmax: v.bmax, samples: v.o.samples || 512, alphaCoef: v.o.alpha_coef ?? 50 });
       }
     }
+    // the points of what is drawn, a fair part of them (null: something whose size its points don't tell, or nothing)
+    const outline = () => {
+      if (geo.points.length || geo.volumes.length || geo.texts.length || geo.texts2d.length) return null;
+      const all = [...geo.tris, ...geo.lines, ...geo.meshes].map((g) => g.pos), n = all.reduce((a, p) => a + p.length / 3, 0), step = 3 * Math.max(1, Math.ceil(n / 2e4)), at = [];
+      for (const p of all) for (let i = 0; i + 2 < p.length; i += step) at.push([p[i], p[i + 1], p[i + 2]]);
+      return at.length > 2 ? at : null;
+    };
     // the frame: the box's 12 edges
     const hx = scene.hi.map((h, i) => (h - scene.lo[i]) * scene.scale[i] / 2);
     const C = (i, j, k) => [(2 * i - 1) * hx[0], (2 * j - 1) * hx[1], (2 * k - 1) * hx[2]];
@@ -960,7 +967,7 @@
       }, 1000);
     };
     const layer = document.createElement("div");
-    layer.style.cssText = "position:absolute;inset:0;pointer-events:none;font:10px system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif;overflow:hidden";
+    layer.style.cssText = "position:absolute;left:0;right:0;top:0;pointer-events:none;font:10px system-ui,-apple-system,Segoe UI,Helvetica,Arial,sans-serif;overflow:hidden";
     wrap.appendChild(layer);
     const bgColor = sceneColor(scene.background), inkColor = sceneColor(scene.ink);
     if (inkColor) layer.style.color = inkColor;
@@ -1006,6 +1013,7 @@
     let xr = null, starting = false;
     const restore = () => {
       if (xr) xr.end();
+      over?.gone();
       wrap.remove();
       live.delete(entry);
       if (!container.isConnected) return;
@@ -1024,7 +1032,7 @@
     // replaced): its context and GPU memory are not kept until garbage
     // collection, which the observers above would delay forever
     // (on the page while its wrap is: the wrap holds the canvas, which a headset emulator moves out while a session runs)
-    const entry = { canvas, node: wrap, release: () => { if (xr) xr.end(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
+    const entry = { canvas, node: wrap, release: () => { if (xr) xr.end(); over?.gone(); canvas.removeEventListener("webglcontextlost", restore); gl.getExtension("WEBGL_lose_context")?.loseContext(); } };
     live.add(entry);
     sweepSoon();
 
@@ -1049,7 +1057,10 @@
       const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/.exec(getComputedStyle(container).color || "");
       return m ? [m[1] / 255, m[2] / 255, m[3] / 255] : [0, 0, 0];
     };
-    const fov = (30 * Math.PI) / 180, ZMIN = 0.3, ZMAX = 40;
+    // (fov: up and down. A view narrower than the one the scene was fitted to (`shape`), a phone turned upright or its full
+    //  screen, opens it until the scene is as wide as there)
+    const FOV = (30 * Math.PI) / 180, ZMIN = 0.3, ZMAX = 40;
+    let fov = FOV, shape = 0;
     const dirOf = (az, el) => {
       const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
       return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
@@ -1070,15 +1081,33 @@
       return [1 / r, 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, -2 / (f - n), 0, 0, 0, -(f + n) / (f - n), 1];
     };
 
-    // camera auto-fit: the projected box fills most of the view
+    // camera auto-fit: the projected box fills most of the view (on a phone, a scene without a frame: what is drawn)
+    const small = () => !scene.fill && W < 480;
+    const corners = [];
+    for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) corners.push(C(i, j, k));
     let fitted = false;
     function fit() {
       fitted = true;
+      const drawn = small() && scene.frame === false && !mbox ? outline() : null;
+      if (drawn) {
+        // (the largest at which all of it is in front of the eye and inside: a step from one zoom to the next can swing
+        //  from too large to too small when part of it is near the eye)
+        const inside = (zoom) => {
+          view.zoom = zoom;
+          const { M } = camera(), P = projection();
+          return drawn.every((c) => { const q = apply(P, apply(M, c)); return q[3] > 0.01 && Math.abs(q[0]) <= 0.94 * q[3] && Math.abs(q[1]) <= 0.94 * q[3]; });
+        };
+        let lo = ZMIN, hi = 12;
+        if (inside(hi)) lo = hi;
+        for (let i = 0; i < 16 && lo < hi; i++) { const z = Math.sqrt(lo * hi); if (inside(z)) lo = z; else hi = z; }
+        view0.zoom = view.zoom = lo;
+        return;
+      }
       for (let it = 0; it < 3; it++) {
         const { M } = camera(), P = projection();
         let e = 0;
-        for (const i of [0, 1]) for (const j of [0, 1]) for (const k of [0, 1]) {
-          const q = apply(P, apply(M, C(i, j, k)));
+        for (const c of corners) {
+          const q = apply(P, apply(M, c));
           e = Math.max(e, Math.abs(q[0] / q[3]), Math.abs(q[1] / q[3]));
         }
         if (!(e > 0)) return;
@@ -1089,12 +1118,12 @@
 
     function draw() {
       const dpr = window.devicePixelRatio || 1;
-      const full = document.fullscreenElement === wrap;
+      const full = isFull();
       // full screen shows the view alone, over the backdrop (black): it keeps
       // the background it had in the page
       wrap.style.background = bgColor || (full ? pageBackground(container) : "");
-      const w = full ? window.innerWidth : scene.fill ? container.clientWidth || 800 : Math.min(container.clientWidth || 560, 640);
-      const h = full ? window.innerHeight : scene.fill ? Math.max(300, Math.round(window.innerHeight - 24)) : Math.round(w * 0.82);
+      const w = over ? wrap.clientWidth : full ? window.innerWidth : scene.fill ? container.clientWidth || 800 : Math.min(container.clientWidth || 560, 640);
+      const h = over ? wrap.clientHeight : full ? window.innerHeight : scene.fill ? Math.max(300, Math.round(window.innerHeight - 24)) : w < 480 ? w : Math.round(w * 0.82);
       if (w !== W || h !== H) {
         W = w; H = h;
         canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
@@ -1102,6 +1131,14 @@
         // container must not stretch the canvas away from them)
         canvas.style.width = w + "px";
         canvas.style.height = h + "px";
+        shape ||= w / h;
+        layer.style.height = h + "px"; cross_.style.top = h / 2 + "px";
+        // (on a phone the buttons have a line of their own under the scene)
+        const under = small() && !full;
+        bar.style.position = under ? "static" : "absolute";
+        bar.style.padding = under ? "6px" : "";
+        showBar(false);
+        fov = 2 * Math.atan(Math.tan(FOV / 2) * Math.max(1, shape / (w / h)));
       }
       if (!fitted && scene.fit !== false) fit();
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -1407,7 +1444,82 @@
       if (busy) redraw(); else lastT = 0;
     }
 
+    // ---- full screen: the browser's own; where elements have none (Safari on an iPhone), or it is refused, the page's:
+    // the view over everything (the browser's top layer: nothing the view is in clips it), left by its button, Escape or
+    // the browser's Back. The notebook under it stays where it was.
+    let over = null, fullB = null;
+    const isFull = () => !!over || document.fullscreenElement === wrap;
+    function fullScreen() {
+      if (over) return over.leave();
+      if (document.fullscreenElement) return void document.exitFullscreen();
+      if (wrap.requestFullscreen) wrap.requestFullscreen().catch(ownFullScreen);
+      else ownFullScreen();
+    }
+    function ownFullScreen() {
+      if (over || !wrap.isConnected || !wrap.showPopover) return;
+      const css = wrap.style.cssText, color = getComputedStyle(container).color, id = Math.random();
+      const close = document.createElement("button");
+      close.type = "button"; close.className = "sb3d-close"; close.textContent = "✕ Close"; close.title = "Back to the page (Esc)";
+      close.style.cssText = btnCss + ";position:absolute;right:10px;top:10px;min-height:44px;padding:0 16px;font-size:16px;border-radius:22px";
+      close.addEventListener("pointerdown", (e) => e.stopPropagation());
+      close.onclick = () => over?.leave();
+      // (Tab goes round the view's own buttons: the page under it isn't there for the keyboard either)
+      const keysOf = (e) => {
+        if (!wrap.isConnected) return;
+        if (e.key === "Escape" && !fly) over?.leave();
+        else if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+          const all = [close, ...wrap.querySelectorAll("canvas, .sb3d-buttons button")].filter((x) => x.getClientRects().length), i = all.indexOf(document.activeElement);
+          all[i < 0 ? 0 : (i + (e.shiftKey ? all.length - 1 : 1)) % all.length].focus({ preventScroll: true });
+        } else return;
+        e.preventDefault(); e.stopImmediatePropagation();
+      };
+      let held = null;
+      const end = () => {
+        window.removeEventListener("popstate", back, true);
+        window.removeEventListener("keydown", keysOf, true);
+        held?.remove();
+        sizes?.disconnect();
+        over = null;
+        fullB.style.display = "";
+        close.remove();
+        if (wrap.isConnected) wrap.hidePopover();
+        wrap.removeAttribute("popover");
+        wrap.style.cssText = css;
+        redraw();
+      };
+      // (Back ends the full screen, no more: the page's address is the same. A page's own popstate listener that hears of it
+      //  first knows by the view, still over the page: .sb3d-view[popover])
+      const back = (e) => { e.stopImmediatePropagation(); end(); };
+      let pushed = false;
+      try { history.pushState({ ...(history.state ?? {}), sb3dFull: id }, ""); pushed = true; } catch { /* (a page with no history of its own) */ }
+      const sizes = typeof ResizeObserver !== "undefined" ? new ResizeObserver(redraw) : null;
+      const ours = () => pushed && history.state?.sb3dFull === id;
+      over = {
+        leave: () => { if (ours()) history.back(); else end(); },
+        // (its output replaced, or its page's graphics lost: its step in the history goes too, the page told by a stand-in)
+        gone: () => {
+          if (held) return;
+          if (!ours()) return end();
+          held = document.createElement("div");
+          held.className = "sb3d-view"; held.setAttribute("popover", "manual");
+          document.body.append(held);
+          history.back();
+        },
+      };
+      wrap.setAttribute("popover", "manual");
+      wrap.style.cssText = css + ";position:fixed;inset:0;width:auto;height:auto;max-width:none;max-height:none;margin:0;border:0;padding:0;overflow:hidden";
+      wrap.style.color = color;
+      wrap.appendChild(close);
+      fullB.style.display = "none"; // (Close is there)
+      wrap.showPopover();
+      window.addEventListener("popstate", back, true);
+      window.addEventListener("keydown", keysOf, true);
+      sizes?.observe(wrap);
+      redraw();
+    }
+
     // ---- controls overlay: a small toolbar (shown on hover), the fly HUD and help
+    const hoverNone = typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
     const btnCss = "pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:4px;" +
       "border:1px solid rgba(128,128,128,.5);background:rgba(255,255,255,.82);color:#222;cursor:pointer";
     const bar = document.createElement("div");
@@ -1416,7 +1528,8 @@
     const mk = (text, title, fn) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = text; b.title = title; b.style.cssText = btnCss;
-      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); canvas.focus(); });
+      if (hoverNone) { b.style.fontSize = "13px"; b.style.padding = "6px 9px"; }
+      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); canvas.focus({ preventScroll: true }); });
       b.addEventListener("dblclick", (e) => e.stopPropagation());
       b.addEventListener("pointerdown", (e) => e.stopPropagation());
       bar.appendChild(b);
@@ -1425,9 +1538,7 @@
     mk("Home", "Back to the starting view (0)", home);
     const flyB = mk("Fly", "Fly through the scene like a game (F)", () => setFly(!fly));
     const spinB = mk("Spin", "Turntable rotation (T)", () => { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; redraw(); });
-    if (wrap.requestFullscreen) mk("Full screen", "Full screen (Esc leaves)", () => {
-      if (document.fullscreenElement) document.exitFullscreen(); else wrap.requestFullscreen().catch(() => {});
-    });
+    if (wrap.requestFullscreen || wrap.showPopover) fullB = mk("Full screen", "Full screen (Esc leaves)", fullScreen);
     // (a headset: "Enter VR", where the page offers the headset module (SagebrushViewer3d.xrModule, web/viewer3d-xr.js:
     //  the site's pages set it; a Jupyter export or a snapshot never does) and the browser has immersive VR; scenes of
     //  version 1 (Graphics3d) for now. The module loads only when pressed.)
@@ -1471,8 +1582,7 @@
       "background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat;" +
       "mix-blend-mode:difference;opacity:.8";
     wrap.append(bar, help, hud, cross_);
-    const hoverNone = typeof matchMedia !== "undefined" && matchMedia("(hover: none)").matches;
-    const showBar = (on) => { bar.style.opacity = on || fly || hoverNone ? (hoverNone && !on ? "0.6" : "1") : "0"; };
+    const showBar = (on) => { const under = bar.style.position === "static"; bar.style.opacity = on || fly || hoverNone || under ? (hoverNone && !on && !under ? "0.6" : "1") : "0"; };
     showBar(false);
     wrap.addEventListener("pointerenter", () => showBar(true));
     wrap.addEventListener("pointerleave", () => showBar(false));
@@ -1563,7 +1673,7 @@
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
     canvas.addEventListener("wheel", (e) => {
-      if (document.activeElement !== canvas && !e.ctrlKey && !scene.fill && document.fullscreenElement !== wrap) return; // let the page scroll
+      if (document.activeElement !== canvas && !e.ctrlKey && !scene.fill && !isFull()) return; // let the page scroll
       e.preventDefault();
       if (fly) { speed = Math.min(20, Math.max(0.05, speed * Math.exp(-e.deltaY * 0.002))); updateHud(); return; }
       // zoom about the point under the cursor (on the plane through the target)
