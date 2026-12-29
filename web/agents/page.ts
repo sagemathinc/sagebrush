@@ -627,9 +627,9 @@ $("#ws-retry").onclick = async () => {
   try {
     if ((await openWorkspace(true)) && workspace && !over) {
       mountPairing(workspace);
-      // (the focused [Retry] was inside the message that just hid: focus goes to the next step, Connect Claude, unless
-      // a dialog (the pairing link's) has taken it)
-      if (document.activeElement === b || document.activeElement === document.body) $("#connect").focus();
+      // (the focused [Retry] was inside the message that just hid: focus goes to the next step, Connect Claude or, where
+      // that isn't shown, the choice of an agent, unless a dialog (the pairing link's) has taken it)
+      if (document.activeElement === b || document.activeElement === document.body) ["#connect", "#who", "#new"].map((q) => $(q)).find((e) => e?.checkVisibility())?.focus();
     }
   } finally {
     retrying = false;
