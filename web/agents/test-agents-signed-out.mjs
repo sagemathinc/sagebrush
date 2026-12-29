@@ -741,7 +741,7 @@ try {
   who = null; await N.go("&home");
   const told = await seen(N, TOLD, 8000); asks.length = 0;
   await N.ev(`(${NOTICE}?.querySelector(".so-remove")?.click(), true)`);
-  let c2 = -1; for (let i = 0; i < 80 && (c2 = await count(N)); i++) await sleep(100);
+  let c2 = -1; for (let i = 0; i < 80 && (c2 = await count(N)) !== 0; i++) await sleep(100);
   ok(told && asks.length === 1 && /^Remove your notes and board posts from this browser\? Some of them are only in this browser/.test(asks[0]) && c2 === 0 && await seen(N, `!${NOTICE}`, 3000), "Remove them from this browser: asks first, says that some are only here, and they are gone", { told, asks, c2 });
   who = "acct-1"; await N.go("&home"); await sleep(2500);
   const none = await count(N); who = null; await N.go("&home"); await seen(N, `!!document.querySelector(".sbacct-in")`, 8000); await sleep(2000);
