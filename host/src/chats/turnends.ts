@@ -10,7 +10,7 @@ export type TurnEnd = { turn: string; agent?: string; at: number; kind: EndKind 
 /** A turn's work. given: the messages its agent had, or was to have, from others: not the host's own words to go on, and
  *  not what comes to it another way (`lost`: there was such a one); steps: the last few, and how many in all; of: the
  *  turns whose work it went on with. */
-type Work = { given: Set<string>; lost: boolean; steps: Map<string, Step>; n: number; of: string[] };
+type Work = { /** the host had it go on with what was cut short */ goes?: true; given: Set<string>; lost: boolean; steps: Map<string, Step>; n: number; of: string[] };
 /** What a message is, where that matters here. aside: not for the conversation's agent to work on (a command, a fresh
  *  run's, its program's own turn); goes: the host's, that a turn goes on with; of: the turn whose work it gives again. */
 type Kind = { person: boolean; host: boolean; notices: boolean; aside: boolean; goes: boolean };
@@ -55,13 +55,23 @@ export class TurnEnds {
       if (this.kinds.get(id)?.goes && p.state !== "dropped" && typeof p.turn_id === "string") this.begins(p.turn_id);
       if (this.kinds.get(id)?.goes && p.state === "dropped" && p.reason === "restart") this.never();
       // (a wake its agent isn't known to have had: its watch gives it again. An answer that wasn't read is given again here)
-      if (p.state === "dropped" || p.state === "queued" || p.state === "unread" && this.kinds.get(id)?.host) { for (const w of this.work.values()) if (w.given.delete(id)) w.lost = true; }
+      if (p.state === "dropped" || p.state === "queued" || p.state === "unread" && this.kinds.get(id)?.host) {
+        for (const [turn, w] of this.work) if (w.given.delete(id)) {
+          w.lost = true;
+          // (all that its turn was given waits again, so its agent never had that, nor what was cut short before it. A turn that
+          //  goes on by itself was given that too, whatever else came while it ran)
+          if (p.state === "queued" && !w.given.size && !w.goes && this.took?.turn === turn) this.never();
+        }
+      }
       else if ((p.state === "started" || p.state === "delivered" || p.state === "read") && !this.kinds.get(id)?.goes) this.work.get(p.turn_id as string)?.given.add(id);
       // The host's retry itself expired while waiting for sign-in. A newer
       // message can still be in the queue, so there need not be a prep failure.
       if (p.state === "dropped" && p.reason === "late" && this.kinds.get(id)?.goes) return this.lapse();
     } else if (method === "chat.notice" && typeof p.lapsed === "string") {
       if (p.lapsed === (this.plan ?? this.manual)?.turn) return this.lapse();
+    } else if (method === "chat.given") {
+      // (a start of the host found that the agent never had this turn: what was cut short before it is still to go on)
+      if (p.never === true && this.took?.turn === p.turn_id) { this.never(); return true; }
     } else if (method === "chat.stop") {
       // (for one that was to go on just now: that one has it)
       if (this.now?.goes && this.now.turn === p.turn_id) this.begins(this.now.turn);
@@ -93,7 +103,7 @@ export class TurnEnds {
       // A new turn may take up work even after the timer has ended.
       if (!aside && this.manual && continues === this.manual.turn) this.cutShort = [this.manual];
       this.now = { turn, steps: 0, notices: all((k) => k.notices), aside, goes };
-      this.work.set(turn, { given: new Set(l.filter((id) => !this.kinds.get(id)?.goes)), lost: false, steps: new Map(), n: 0, of: aside ? [] : this.cutShort.map((x) => x.turn) });
+      this.work.set(turn, { ...(l.some((id) => this.kinds.get(id)?.goes) ? { goes: true as const } : {}), given: new Set(l.filter((id) => !this.kinds.get(id)?.goes)), lost: false, steps: new Map(), n: 0, of: aside ? [] : this.cutShort.map((x) => x.turn) });
       if (!aside && !goes) this.begins(turn);
       // (while one is to go on, that's what there is to say)
       if (!this.plan) this.last = null;

@@ -726,6 +726,8 @@ try {
     ["```\n~~~\n@ann-a\n```\n@bob-b", 1], ["```js\n@ann-a\n``` x\n@bob-b\n```", 0], ["```\n@ann-a", 0], ["a ` b\n\n@bob-b `c", 1], ["``@bob-b`", 1], ["``a ` @bob-b``", 0]];
   const wrong = l.filter(([x, n]) => namesIn(x).join() !== (n ? "bob-b" : ""));
   ok(!wrong.length, "a name counts in words, a list or a paragraph that goes on; not in code, set in or marked, a quote, or after a backslash", wrong);
+  const t0 = performance.now(), found = namesIn(`${"\n".repeat(16_000)}@bob-b`), ms = performance.now() - t0;
+  ok(found.length === 1 && ms < 100, "thousands of empty lines take no time", ms);
   { let x = ""; for (let k = 1; x.length < TEXT_MAX; k++) x += `${"`".repeat(k)} `; const at = performance.now(); namesIn(x); const ms = performance.now() - at; ok(ms < 100, "a text of backticks alone, each run longer than the one before, takes no time", ms); }
 }
 

@@ -247,7 +247,8 @@ export function openMessages(o: MessagesOptions) {
   for (const [k, v] of Object.entries(rates.alerted)) alertedAt.set(k, v);
   /** The recent sends as they stand now: a queued one stays while it waits, however long; once its turn started it's
    *  delivered, as of then; one that was dropped (by Stop, or by a restart that found its turn never began), or
-   *  delivered 20 s ago, is forgotten. */
+   *  delivered 20 s ago, is forgotten; so is one of which nobody can say whether its agent had it: its sender was told to send
+   *  it again if it still matters. */
   const settleSends = (t: number) => {
     for (const [k, v] of sends) {
       let s = v;
@@ -257,7 +258,7 @@ export function openMessages(o: MessagesOptions) {
         if (ms?.state === "queued" || (!ms && !o.chats.get(v.to) && o.chats.exists(v.to))) continue;
         if (ms?.state === "started") { s = { ...v, state: "delivered", at: ms.at ?? t }; sends.set(k, s); }
       }
-      if (s.state !== "delivered" || ms?.state === "dropped" || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
+      if (s.state !== "delivered" || ms?.state === "dropped" || ms?.state === "unsure" || t - s.at >= DEDUPE_DELIVERED_MS) sends.delete(k);
     }
   };
   const keepRates = () => {
@@ -430,7 +431,7 @@ export function openMessages(o: MessagesOptions) {
   function deliver(held: Held, away?: { host: string; until?: number }): { ok: true; /** the host is about to update, and it isn't read before that; or only if the turn that runs takes it yet ("turn") */ later?: "update" | "turn" } | { ok: false; why: string } {
     try {
       const m = mask(held);
-      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(away ? { away } : {}), ...(m.tag !== undefined ? { group: m.tag } : {}), ...(m.word && o.word ? { word: m.word.map((x) => o.word!(x, m.fromConversation, m.toConversation)) } : {}) });
+      const r = o.chats.send(m.toConversation, { id: m.id, text: m.text, from: m.from, ...(m.fromConversation ? { fromConversation: m.fromConversation } : {}), ...(away ? { away } : {}), ...(m.tag !== undefined ? { group: m.tag } : {}), ...(m.word && o.word ? { word: m.word.map((x) => o.word!(x, m.fromConversation, m.toConversation)) } : {}) });
       // (a duplicate: a held one given before, whose delivery couldn't be recorded then: it's where it was)
       // (and one that went into the running turn waits there until it's read, however long its tool takes)
       const was = r === "duplicate" || r === "delivered" ? o.chats.messageState(m.toConversation, m.id) : null;

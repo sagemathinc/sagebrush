@@ -32,7 +32,7 @@ const NO = { message: "it isn't one it reads", agent: "no agent of that name the
 const LATER = { paused: "the person paused messages between agents", many: "this host's agents have written as many as they may for now", rate: "you have written as many as you may for now", failed: "it couldn't be given to that agent", order: "one you sent before it goes first" };
 const oneOf = (l: Record<string, string>, k: unknown) => (typeof k === "string" && Object.hasOwn(l, k) ? l[k] : undefined);
 /** What became of a message at its recipient's host. starting: its turn has begun, and its agent isn't given it yet. ago: how long since its turn began, in ms, if that's known. */
-export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true };
+export type Became = { state: "started" | "starting" | "queued" | "stopped" | "unknown"; ago?: number; /** (with "started", which is all that a host from before this knows) nobody can say whether its agent got it */ unsure?: true; /** "stopped", as it was too old before its agent got to it (an older host says that the person stopped it) */ late?: true };
 export type Received = Became & { /** it keeps the group that this is for */ group?: true } | { no: keyof typeof NO } | { later: keyof typeof LATER };
 /** What became of one here: over (ok, no), there (and waiting: queued), or waiting here (why; all: so does all else that goes there). */
 type Over = { ok: true; ago?: number } | { no: string; /** nor is that known */ unsure?: true };
@@ -209,6 +209,7 @@ export function openAway(c: Core, others: Others | undefined) {
   /** What its host says became of one that it has, or had. */
   function settle(m: Held, x: any): End | null {
     const st = x?.state;
+    if (st === "started" && x.unsure === true) { const r = { no: `its host stopped as it was being given to @${m.to}, and it isn't given again by itself. Send it again if it still matters.`, unsure: true as const }; over(m, r); return r; }
     if (st === "started") { const r = { ok: true as const, ...(Number.isFinite(x.ago) && x.ago >= 0 ? { ago: x.ago as number } : {}) }; over(m, r); return r; }
     if (st === "stopped") { const r = { no: x.late === true ? late(m) ? "its deadline passed." : `it waited there for more than a day before @${m.to} got to it.` : `the person stopped @${m.to} before it got to it.` }; cut.set(m.id, r); discard(m); return r; }
     if (st !== "queued" && st !== "starting") return null;
@@ -450,6 +451,7 @@ export function openAway(c: Core, others: Others | undefined) {
     const { x, at } = wasHere(host, m.id, m.to);
     if (x === null || x === "dropped") return null;
     if (x === undefined) return { state: "unknown" };
+    if (x === "unsure") return { state: "started", unsure: true };
     if (x === "late") return { state: "stopped", late: true };
     if (x !== "had") return { state: x };
     const t = at && chats.messageState(at, idHere(host, m.id))?.at;

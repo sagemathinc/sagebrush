@@ -45,7 +45,7 @@ export function openTell(o: {
   /** whether a conversation is still here, and whether it had a turn */
   known: (chat: string) => boolean;
   /** what became of a message in a conversation here (chats.ts) */
-  became: (chat: string, id: string) => "queued" | "starting" | "had" | "stopped" | "dropped" | null | undefined;
+  became: (chat: string, id: string) => "queued" | "starting" | "had" | "unsure" | "stopped" | "late" | "dropped" | null | undefined;
   /** what this host is called in an agent's address, and its id */
   place: string; id: string;
   log?: (s: string) => void; now?: () => number;
@@ -75,11 +75,22 @@ export function openTell(o: {
     if (!x.to) return { is: "sent" };
     switch (its) {
       case "queued": case "starting": return { is: "going" };
+      case "unsure": return { is: "no", why: "its host stopped as it was being given to it, and it isn't known whether it had it" };
       case "stopped": return { is: "no", why: "the person stopped that agent before it got to it" };
       case "dropped": return { is: "no", why: !inScope(post, x) ? "it left the group this thread is for before it got to it" : "its turn ended before it got to it" };
       case null: return x.is === "held" ? { is: "no", why: "it was discarded before it went" } : { is: "sent" };
       default: return { is: "sent" };
     }
+  }
+  /** The ids a post from another host may have here as a message to a name: the same each time, so worked out once. */
+  const afar = new Map<string, string[]>();
+  function fromAfar(post: string, name: string): string[] {
+    const k = `${post}\0${name}\0${o.place}`, was = afar.get(k);
+    if (was) return was;
+    if (afar.size >= 5000) afar.clear();
+    const ids = [o.place, `${o.place}-${o.id.slice(0, 4)}`, o.id].map((h) => idFor(post, `${name}@${h}`));
+    afar.set(k, ids);
+    return ids;
   }
   /** What became of telling a conversation here of a post; one from another host, by the id that host gives its message. */
   function toldOf(chat: string, p: Post): Telling["is"] | undefined {
@@ -88,7 +99,7 @@ export function openTell(o: {
     const m = o.messages();
     if (!m || isPerson(p.by) || p.by.place === undefined) return undefined;
     // (by each name this host may go by there: away.ts places)
-    const came = m.brought(chat, m.namesOf(chat).flatMap((n) => [o.place, `${o.place}-${o.id.slice(0, 4)}`, o.id].map((h) => idFor(p.id, `${n}@${h}`))));
+    const came = m.brought(chat, m.namesOf(chat).flatMap((n) => fromAfar(p.id, n)));
     return came === "had" ? "sent" : came && "going";
   }
   const hasRead = (chat: string, thread: string, n: number) => { const m = st.threads[thread]?.[chat]; return !!m && (n <= (m.read ?? 0) || !!m.also?.includes(n)); };
@@ -123,6 +134,8 @@ export function openTell(o: {
   /** those just sent to a host that may give a group's post to an agent which has left it by then */
   const loose = new Set<string>();
   async function go1(t: Thread, p: Post, from: string, x: Telling, named: boolean) {
+    // (one here that has come, before this host stopped: whatever became of it since, also the person's Stop, stays so)
+    if (x.to && !["dropped", null].includes(o.became(x.to, idFor(p.id, x.to)) as string | null)) { x.is = "sent"; return; }
     let r: Awaited<ReturnType<Messages["sendOne"]>>;
     try { r = await o.messages()!.sendOne(from, await nameNow(t, from, x), words(t, p, !!x.to, named), { id: idFor(p.id, x.to || x.name), words: p.text, ...(x.one ? { one: x.one } : {}), ...(groupOf(t.scope) ? { tag: groupOf(t.scope) } : {}) }); } catch (e) { r = { is: "no", say: (e as Error).message }; }
     x.is = r.is;
@@ -170,8 +183,7 @@ export function openTell(o: {
         // (on disk before any goes, or it could be told twice after a stop)
         if (more.length) st.posts[p.id] = { thread: t.id, scope: t.scope, at: was?.at ?? now(), from: chat, to: [...before, ...more.map((y) => y.x)] };
         try { save(); } catch (e) { if (was) st.posts[p.id] = was; else delete st.posts[p.id]; return ` Nobody was told of it as a message: that couldn't be written down (${(e as Error).message}).`; }
-        for (const y of l) if (y.x.is === "going") await go(t, p, chat, y.x, y.named);
-        keep();
+        for (const y of l) if (y.x.is === "going") { await go(t, p, chat, y.x, y.named); keep(); }
         o.board().touched(t.id);
       }
       // (one told by the call before: how it is with it now)
@@ -208,7 +220,8 @@ export function openTell(o: {
         const left = x.to.filter((y) => y.is === "going");
         if (!left.length) continue;
         const t = o.board().get(x.thread), p = t?.posts.find((q) => q.id === id);
-        for (const y of left) if (!t || !p || t.untrusted) { y.is = "no"; y.why = "its thread is gone"; } else await go(t, p, x.from, y, namesIn(p.text).some((n) => n.split("@")[0] === y.name.split("@")[0]));
+        for (const y of left) if (!t || !p || t.untrusted) { y.is = "no"; y.why = "its thread is gone"; }
+          else await go(t, p, x.from, y, namesIn(p.text).some((n) => n.split("@")[0] === y.name.split("@")[0]));
         keep();
         o.board().touched(x.thread);
       }

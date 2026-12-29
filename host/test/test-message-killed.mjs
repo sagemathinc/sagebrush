@@ -22,8 +22,8 @@ const lines = (f) => (existsSync(f) ? readFileSync(f, "utf8").trim().split("\n")
 const given = (words) => [...lines(process.env.STUB_REQUESTS).map((x) => x.text), ...lines(process.env.STUB_LOG).flatMap((x) => (x.turnStart ?? x.turnSteer)?.text ?? [])].filter((t) => t.includes(words)).length;
 const open = (dir, more = {}) => new Chats({
   dir, onEvent: () => {}, account: () => ({ id: "default", configDir: join(home, "accounts") }), ...more,
-  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", onProcess: () => {} },
-  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], onProcess: () => {} },
+  claude: { cwd: join(home, "work"), bin: () => join(STUBS, "claude"), privateDir: join(home, "private"), mcp: () => '{"mcpServers":{}}', system: "stub", configDirs: () => [undefined, join(home, "accounts")], onProcess: () => {} },
+  codex: { cwd: join(home, "work"), bin: () => join(STUBS, "codex"), overrides: [], homes: () => [undefined, join(home, "accounts")], onProcess: () => {} },
 });
 let n = 0;
 const from = "docs@studio", fresh = () => join(home, `chats${++n}`), evs = (C, id) => C.get(id).after(0, 1e9);
@@ -165,7 +165,7 @@ for (const agent of ["claude", "codex"]) {
   try {
     for (const agent of ["claude", "codex"]) {
       const dir = fresh(); let M;
-      const up = () => { const C = open(dir, { works: (h, f) => M.works(h, f) }); M = openMessages({ dir: `${mdir}-${agent}`, chats: C, others, now: () => Date.now() }); return C; };
+      const up = () => { const C = open(dir, { works: (h, f) => M.works(h, f), contextNote: (_m, c) => ` (open: ${c})` }); M = openMessages({ dir: `${mdir}-${agent}`, chats: C, others, now: () => Date.now() }); return C; };
       const off = (C) => { M.stop(); C.stopAll(); }, on = async (id) => { const C = up(); C.resume(); await until(() => !C.isRunning(id) && !C.busy(), 15_000); return C; };
       const drops = (C, id) => evs(C, id).filter((e) => e.method === "chat.receipt" && e.params.state === "dropped").map((e) => e.params.reason).join(), notices = (C, id) => evs(C, id).filter((e) => e.method === "chat.notice").map((e) => e.params.text);
       let C = up(), k = 0;
@@ -176,19 +176,22 @@ for (const agent of ["claude", "codex"]) {
         const [id, take, was] = chat(), w = (x) => word(`${x}, ${name}`), all = ["good for an hour", "good for two days", "with no deadline", "from here"], day = hours < 24;
         const began = clock() + 48 * k * HOUR; Date.now = () => began + clock() % HOUR; C.paused = "the host is restarting";
         take("l1", w(all[0]), { left: HOUR }); take("l2", w(all[1]), { left: 48 * HOUR }); take("l3", w(all[2])); C.send(id, { id: "h1", text: w(all[3]), from: "near" });
+        if (day) C.send(id, { id: "p1", text: w("the person's"), context: `${agent}-late.md` });
         off(C); Date.now = () => began + hours * HOUR + clock() % HOUR; C = await on(id);
         const got = all.map((x) => given(w(x))), says = ["l1", "l2", "l3"].map((m) => { const r = was(m); return `${r?.state}${r?.late ? "/late" : ""}`; });
         ok(got.join() === (day ? "0,1,1,1" : "0,0,0,0"), `${agent}: the host was off for ${name}: ${day ? "one past its sender's deadline isn't given, the others are, once" : "what waited isn't given, wherever it's from"}`, got);
+        if (day) ok(given(`(open: ${agent}-late.md)`) === 1, "…and the person's behind them goes with what was open beside it");
         ok(says.join() === (day ? "stopped/late,started,started" : "stopped/late,stopped/late,stopped/late") && take("l1", w(all[0])).late === true && given(w(all[0])) === 0, "…its host is told that it was too old, also if it brings it again", says);
         off(C); C = await on(id); ok(was("l1")?.late === true && drops(C, id).split(",").filter((x) => x === "late").length === (day ? 1 : 3) && given(w(all[1])) === (day ? 1 : 0), "…and the start after that says the same", drops(C, id));
       }
       // ---- its host was taken out meanwhile
       C.paused = null; const [gone, bring, became] = chat();
-      C.paused = "the host is restarting"; bring("g1", word("from one taken out")); bring("g2", word("another from there")); C.send(gone, { id: "p2", text: word("and the person's own") });
+      C.paused = "the host is restarting"; bring("g1", word("from one taken out")); bring("g2", word("another from there")); C.send(gone, { id: "p2", text: word("and the person's own"), context: `${agent}-beside.md` });
       // (one that came before it was noted which host it's from)
       const [old] = chat(); C.send(old, { id: "ap-older", text: word("from an older one"), from }); C.send(old, { id: "ap-older2", text: word("from no host"), from: "docs@nowhere" });
       off(C); const [kept] = list.splice(0); C = await on(gone);
       ok(given(word("from one taken out")) + given(word("another from there")) + given(word("from an older one")) === 0 && given(word("and the person's own")) === 1, `${agent}: its host doesn't work with this one any more: it isn't given; the person's own is`);
+      ok(given(`(open: ${agent}-beside.md)`) === 1, "…with what was open beside it", given(`(open: ${agent}-beside.md)`));
       ok(notices(C, gone).join() === "2 messages from @docs@studio waited here, and weren't given to this agent: that host doesn't work with this one any more." && became("g1")?.state === "stopped" && !became("g1").late, "…and the person is told, in one line", [notices(C, gone), became("g1")]);
       off(C); C = await on(gone); ok(notices(C, gone).length === 1 && notices(C, old).length === 2, "…once", [notices(C, gone), notices(C, old)]);
       list.push(kept); off(C); Date.now = clock;
