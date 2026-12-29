@@ -37,13 +37,14 @@ export type PersonPost = {
   /** the host can't vouch for it: it holds for no one until the person keeps it */
   doubt?: true;
 };
-type File = { host: string; place: string; /** how many times in a row only the place was another one */ moved?: number; seq: number; posts: PersonPost[]; mac: string };
+type Kept = PersonPost & { forMac?: string };
+type File = { host: string; place: string; /** how many times in a row only the place was another one */ moved?: number; seq: number; posts: Kept[]; mac: string };
 export type R<T> = ({ ok: true } & T) | { ok: false; why: string };
 
 export const PERSON_MAX = 5000;
 const ID = /^p[0-9a-f]{10}$/, THREAD = /^t[0-9a-f]{10}$/;
 const mark = (x: any) => !!x && Number.isFinite(x.at) && typeof x.device === "string" && !!x.device;
-const isPost = (p: any): p is PersonPost => !!p && ID.test(p.id) && THREAD.test(p.thread) && typeof p.title === "string" && typeof p.scope === "string" && Array.isArray(p.to) && p.to.every((h: unknown) => typeof h === "string") && (p.for === undefined || (Array.isArray(p.for) && p.for.every((c: unknown) => typeof c === "string")))
+const isPost = (p: any): p is PersonPost => !!p && ID.test(p.id) && THREAD.test(p.thread) && typeof p.title === "string" && typeof p.scope === "string" && Array.isArray(p.to) && p.to.every((h: unknown) => typeof h === "string") && (p.for === undefined || (Array.isArray(p.for) && p.for.every((c: unknown) => typeof c === "string"))) && (p.forMac === undefined || typeof p.forMac === "string")
   && Number.isSafeInteger(p.n) && p.n > 0 && mark(p) && typeof p.text === "string" && (p.until === undefined || Number.isFinite(p.until)) && Number.isSafeInteger(p.version) && p.version > 0
   && (p.changed === undefined || mark(p.changed)) && (p.ended === undefined || (mark(p.ended) && ["withdrawn", "done"].includes(p.ended.how))) && (p.doubt === undefined || p.doubt === true);
 const FILE_STATE: StateFormat<File | null> = {
@@ -81,8 +82,11 @@ export function openPerson(o: PersonOptions) {
   // (every field in one fixed order, as JSON, after a label of its own: one text for one set, and nothing else the host
   //  signs can pass for it)
   const at = (m?: { at: number; device: string }) => (m ? [m.at, m.device] : null);
-  const macOf = (f: Omit<File, "mac">) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["board posts by the person, v1", f.host, f.place, f.moved ?? 0, f.seq,
-    f.posts.map((p) => [p.id, p.thread, p.title, p.scope, p.to, p.n, p.at, p.device, p.text, p.until ?? null, p.version, at(p.changed), p.ended ? [...at(p.ended)!, p.ended.how] : null, p.doubt === true, ...(p.for ? [p.for] : [])])])).digest("hex");
+  const macOf = (f: Omit<File, "mac">, whole = false) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["board posts by the person, v1", f.host, f.place, f.moved ?? 0, f.seq,
+    f.posts.map((p) => [p.id, p.thread, p.title, p.scope, p.to, p.n, p.at, p.device, p.text, p.until ?? null, p.version, at(p.changed), p.ended ? [...at(p.ended)!, p.ended.how] : null, p.doubt === true, ...(whole && p.for ? [p.for] : [])])])).digest("hex");
+  // (whom a post is for is under a code of its own, beside it: an earlier host, which knows only the names, reads the rest as
+  //  it always did, and keeps this where it changes something else)
+  const forMac = (p: PersonPost) => createHmac("sha256", Buffer.from(o.macKey)).update(JSON.stringify(["whom a board post by the person is for, v1", o.host, p.id, p.scope, p.to, p.for])).digest("hex");
   const same = (a: string, b: string) => { const x = Buffer.from(a, "hex"), y = Buffer.from(b, "hex"); return x.length === 32 && y.length === 32 && timingSafeEqual(x, y); };
 
   let posts = new Map<string, PersonPost>(), seq = 0, /** why nothing can be written, or null */ stuck: string | null = null, /** why what's here is in doubt, or null */ doubt: string | null = null;
@@ -91,7 +95,8 @@ export function openPerson(o: PersonOptions) {
   try {
     const f = existsSync(path) ? readState(path, FILE_STATE) : null;
     if (f) {
-      if (!same(macOf(f), f.mac)) doubt = "the file with your posts was changed outside this host";
+      const whole = same(macOf(f, true), f.mac);
+      if (!whole && !same(macOf(f), f.mac)) doubt = "the file with your posts was changed outside this host";
       else if (f.host !== o.host) doubt = "the host's folder was copied or restored from elsewhere";
       else if (f.place !== place) {
         moved = (f.moved ?? 0) + 1;
@@ -100,7 +105,12 @@ export function openPerson(o: PersonOptions) {
       // (the file is written first, then the counter: one step ahead is a stop between the two)
       else if (f.seq < kept || (!doubt && kept < f.seq - 1)) doubt = "the file with your posts is an older copy, or its counter is";
       seq = Math.max(f.seq, kept);
-      posts = new Map(f.posts.map((p) => [p.id, doubt ? { ...p, doubt: true as const } : p]));
+      posts = new Map(f.posts.map(({ forMac: m, ...p }) => {
+        // (its recipients aren't those it was signed with: an earlier host gave it to others, or it was changed outside. Whose
+        //  names those are is looked up again once the person keeps it)
+        if (p.for && !whole && !same(m ?? "", forMac(p))) { const { for: _f, ...rest } = p; return [p.id, { ...rest, doubt: true as const }]; }
+        return [p.id, doubt ? { ...p, doubt: true as const } : p];
+      }));
     } else if (kept) { doubt = "the file with your posts is gone"; seq = kept; }
   } catch (e) { stuck = `the file with your posts can't be read, and is left as it is (${(e as Error).message})`; log(`[board] ${(e as Error).message}`); }
   // (there was no room to make it: nothing is known of where it will be)
@@ -111,7 +121,7 @@ export function openPerson(o: PersonOptions) {
 
   /** Write the whole set, then the counter, then keep it. */
   function save(next: Map<string, PersonPost>) {
-    const f = { host: o.host, place, ...(moved ? { moved } : {}), seq: seq + 1, posts: [...next.values()] };
+    const f = { host: o.host, place, ...(moved ? { moved } : {}), seq: seq + 1, posts: [...next.values()].map((p): Kept => (p.for ? { ...p, forMac: forMac(p) } : p)) };
     writeState(path, FILE_STATE, { ...f, mac: macOf(f) });
     posts = next;
     seq = f.seq;
@@ -160,13 +170,13 @@ export function openPerson(o: PersonOptions) {
       return { ok: true, post: next };
     },
     /** One in doubt, as it reads now, is the person's after all; or one by a device no longer paired still holds, now by this one. */
-    keep(id: string, by: Device, again = false): R<{ post: PersonPost }> {
+    keep(id: string, by: Device, again = false, whose?: string[]): R<{ post: PersonPost }> {
       const why = blocked(by), p = posts.get(id);
       if (why) return no(why);
       if (!p) return no("there's no such post of yours");
       if (!p.doubt && p.ended) return no("it no longer holds: post a new one");
       // (one marked as ended: its end is kept, unless the person says it holds again, a choice of its own)
-      const { doubt: _d, ended, ...rest } = p, next: PersonPost = { ...rest, ...(ended && !again ? { ended } : {}), version: p.version + (p.doubt ? 1 : 0), changed: { at: now(), device: by.device } };
+      const { doubt: _d, ended, ...rest } = p, next: PersonPost = { ...rest, ...(p.doubt && !p.for && whose?.length ? { for: [...whose] } : {}), ...(ended && !again ? { ended } : {}), version: p.version + (p.doubt ? 1 : 0), changed: { at: now(), device: by.device } };
       put(next);
       return { ok: true, post: next };
     },

@@ -522,8 +522,16 @@ export function openMessages(o: MessagesOptions) {
     handleFree: (h: string, tags: readonly string[] = []) => !taken(h, tags),
     /** the conversation an agent hands off to by a handle, if it may (memory's handoffs: the same rule as a message) */
     /** Whose a name was before names could change. */
-    whoseWas: (handle: string): string | undefined => (st.was && Object.hasOwn(st.was, handle) ? st.was[handle] : undefined),
-    handOffTo: (conversation: string, to: string) => { const c = meant(conversation, to); return c && mayWrite(conversation, c) ? c : undefined; },
+    whoseWas: (handle: string): string | undefined => {
+      if (st.was && Object.hasOwn(st.was, handle)) return st.was[handle];
+      // (one that came while an earlier host ran here again: the only one that has or had it)
+      const l = hadName(handle);
+      return l.length === 1 && !st.retired.some((r) => r.handle === handle && !r.by) ? l[0] : undefined;
+    },
+    handOffTo: (conversation: string, to: string, scope = "host") => {
+      const tag = scope.startsWith("group:") ? scope.slice(6) : undefined, l = named(to, entry(conversation)?.tags ?? []).filter((c) => c !== conversation && (tag === undefined || entry(c)!.tags.includes(tag)) && mayWrite(conversation, c));
+      return l.length === 1 ? l[0] : undefined;
+    },
     /** A conversation is about to be removed: which of other hosts' messages its agents had, kept from before it goes. If
      *  that can't be written it isn't removed (this throws): nothing else says that they came. */
     keepHad(conversation: string, had: Iterable<string>) {
