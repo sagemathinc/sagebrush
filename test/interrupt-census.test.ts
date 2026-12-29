@@ -4,6 +4,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Emitter } from "../src/emit";
+import { parse } from "../src/parse";
+import { analyze } from "../src/scope";
 
 // The interrupt matrix's census (plan-interrupt-harness r4 §5): every exported engine entry
 // point (engineCall, symCall, mpCall) and every WebAssembly module that doesn't read the
@@ -56,7 +59,7 @@ test("a cheap exclusion is only an exclusion with its evidence; the counts are r
 });
 
 test("the compiler's back-edge check is in the census: valid now, and a mutation of it changes the census", () => {
-  assert.equal(census.fingerprints.backedges.valid, true, "src/emit.ts's INTR_CHECK no longer tests Ctrl-C's bit and calls interrupted()");
+  assert.equal(census.fingerprints.backedges.valid, true, "a loop check in src/emit.ts no longer tests Ctrl-C's bit and calls interrupted()");
   assert.ok(census.fingerprints.backedges.sites >= 1);
   // (a copy of the tree with src/emit.ts mutated: everything else symlinked, the census pointed at it)
   const emit = readFileSync(join(root, "src", "emit.ts"), "utf8");
@@ -78,11 +81,25 @@ test("the compiler's back-edge check is in the census: valid now, and a mutation
   const emptied = mutated(emit.replace(/^const INTR_CHECK = "[^"]*";/m, 'const INTR_CHECK = "";'));
   assert.equal(emptied.valid, false);
   assert.notDeepEqual(emptied, census.fingerprints.backedges);
+  const noCtrlC = mutated(emit.replace(/^const POLL_CHECK = "[^"]*";/m, 'const POLL_CHECK = "if (POLL() & 16) interrupted();";'));
+  assert.equal(noCtrlC.valid, false);
+  const noAtomic = mutated(emit.replace(/^const ATOMIC_CHECK = "[^"]*";/m, 'const ATOMIC_CHECK = "if (INTR[0] & 17) interrupted();";'));
+  assert.equal(noAtomic.valid, false);
   // one emitting site dropped (a loop form that no longer polls): the sites change
   const lines = emit.split("\n");
-  const k = lines.findIndex((l) => /\bINTR_CHECK\b/.test(l) && !/^const INTR_CHECK =/.test(l.trim()));
+  const k = lines.findIndex((l) => /\bthis\.intrCheck\b/.test(l));
   assert.ok(k >= 0);
   const dropped = mutated(lines.filter((_, i) => i !== k).join("\n"));
   assert.equal(dropped.sites, census.fingerprints.backedges.sites - 1);
   assert.notEqual(dropped.sha, census.fingerprints.backedges.sha);
+});
+
+test("a shared Firefox loop reads the word atomically, only recorded code calls POLL", () => {
+  for (const [poll, read] of [["atomic", "Atomics.load(INTR, 0)"], ["plain", "INTR[0]"], ["portable", "POLL()"]] as const) {
+    const mod = parse("while True: pass\n", "<cell>");
+    const emitter = new Emitter(analyze(mod), new Set<string>(), "__main__", false, false, false, poll);
+    const { code } = emitter.module(mod.body, false, mod.future);
+    assert.ok(code.includes(`if (${read} & 17) interrupted();`), poll);
+    assert.ok(code.includes(`, ${poll === "portable" ? "POLL" : "INTR"}, interrupted} = R;`), poll);
+  }
 });

@@ -13,7 +13,7 @@ import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
 import { NDArray, admitWork, empty, copy as ndCopy, jitSupport, warnsOnWrite } from "../runtime/numpy";
 import { glibcPow, glibcPowf } from "../runtime/libm";
-import { INTR } from "../runtime/interrupt";
+import { INTR, atomicPoll, readIntr as POLL } from "../runtime/interrupt";
 import { rational, typeOf } from "./types";
 import { type ScalarTy, type Ty, tyKey } from "./ir";
 
@@ -567,13 +567,13 @@ export const H = {
     // (a bool of another byte than 0 and 1, as np.frombuffer gives them, counts as one)
     if (a.dt === D.bool) {
       for (let i = 0, p = a.offset; i < m; i++, p += a.ndim === 2 ? a.strides[0] : 0) {
-        if (INTR[0] & 17) H.intr(c);
+        if (POLL() & 17) H.intr(c);
         for (let j = 0, q = p; j < w; j++, q += step) r += +(d[q] !== 0);
       }
       return r;
     }
     for (let i = 0, p = a.offset; i < m; i++, p += a.ndim === 2 ? a.strides[0] : 0) {
-      if (INTR[0] & 17) H.intr(c);
+      if (POLL() & 17) H.intr(c);
       for (let j = 0, q = p; j < w; j++, q += step) { r += d[q]; size += Math.abs(d[q]); }
     }
     return size > SAFE ? bail("a mean of integers whose sum is past 2**53") : r + 0;
@@ -590,7 +590,7 @@ export const H = {
     // (while the sizes add up to at most 2**53 - 1, every partial sum is exact)
     let r = 0, size = 0;
     for (let k = 0; k < n;) {
-      if (INTR[0] & 17) H.intr(c);
+      if (POLL() & 17) H.intr(c);
       for (const end = Math.min(n, k + 0x10000); k < end; k++) {
         const v = d[o + k];
         r += v;
@@ -603,7 +603,7 @@ export const H = {
   sumBig(c: Ctx, a: NDArray): number {
     let r = 0;
     for (let k = 0; k < a.size; k++) {
-      if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
+      if ((k & 0xffff) === 0 && POLL() & 17) H.intr(c);
       r += a.data[a.offset + k];
       if (r > SAFE || r < -SAFE) bail("int64 sum past 2**53");
     }
@@ -612,7 +612,7 @@ export const H = {
   sumB(c: Ctx, d: Uint8Array, o: number, n: number): number {
     let r = 0, all = 0;
     for (let k = 0; k < n;) {
-      if (INTR[0] & 17) H.intr(c);
+      if (POLL() & 17) H.intr(c);
       for (const end = Math.min(n, k + 0x10000); k < end; k++) {
         const v = d[o + k];
         r += v;
@@ -624,5 +624,7 @@ export const H = {
 };
 export type Helpers = typeof H;
 
-/** The interrupt word compiled code polls (design/jit.md §3.4): `if (INTR[0] & 17) H.intr(c)`, as src/emit.ts's. */
-export { INTR };
+// The JIT always emits for this engine. Keep the plain typed-array read
+// outside shared SpiderMonkey, including in the generated array kernels.
+export const pollJS = atomicPoll ? "if (Atomics.load(INTR, 0) & 17) H.intr(c);" : "if (INTR[0] & 17) H.intr(c);";
+export { INTR, POLL };

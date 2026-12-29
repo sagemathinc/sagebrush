@@ -11,7 +11,7 @@ import type { ToolTable } from "./table.ts";
 export const WATCH_USES = ["gh"] as const;
 const FILE_DOC = { host: "file {path, regex?} (new lines appended to a file; path is its address (<host>:~/x), ~/x or the absolute path).", read: "file {path, regex?} (new lines appended to a file in your working folder, its path as read takes it)." };
 /** What an agent is told of the watch tool: file watches only where it can have them. */
-function told(files: "host" | "read" | null) {
+function told(files: "host" | "read" | null, minutes = 1) {
   return {
     description: [
       "Watch something and get a message from this host when it happens, instead of checking again and again. Kinds:",
@@ -19,6 +19,7 @@ function told(files: "host" | "read" | null) {
       "repo {repo, events: [issue, pr, release, push], label?, title_regex?, base?, branch?};",
       "time {at? (ISO time) | in_minutes? | every_minutes?, note} (a reminder);",
       ...(files ? [FILE_DOC[files]] : []),
+      ...(minutes > 1 ? [`On this paid model, reminders for this chat are at least ${minutes} minutes apart.`] : []),
       "until_hours ends it sooner (default 7 days; at most 30). The first look is the baseline: only what happens after you set it wakes you.",
     ].join(" "),
     inputSchema: {
@@ -47,7 +48,7 @@ export function registerWatchTools(t: ToolTable, ws: Watches, o: { lookMs?: numb
   t.register({
     name: "watch",
     ...told("host"),
-    told: (chat) => told(ws.files(chat)),
+    told: (chat) => told(ws.files(chat), ws.reminderMinutes(chat)),
     // (what the calling conversation's agent may not read is refused here, whatever it was told: watches.ts add)
     handler: async (chat, a) => {
       const r = ws.add(chat, a);
