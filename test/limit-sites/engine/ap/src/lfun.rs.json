@@ -1,4 +1,14 @@
 {
+ "engine/ap/src/lfun.rs :: arithmetic :: if arith <= FBall::MAX_WP { #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "the fixed-width balls' width choice: nothing is refused"
+ },
+ "engine/ap/src/lfun.rs :: arithmetic :: } else if arith <= FBall3::MAX_WP { #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "the fixed-width balls' width choice: nothing is refused"
+ },
  "engine/ap/src/lfun.rs :: l_jet :: Unsupported, #0": {
   "class": "coverage",
   "owner": "elliptic curves",
@@ -54,11 +64,6 @@
   "owner": "elliptic curves",
   "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
  },
- "engine/ap/src/lfun.rs :: lambda_parts_m :: let width = if arith <= FBall::MAX_WP { 0 } else if arith <= FBall3::MAX_WP { 1 } else { 2 }; #0": {
-  "class": "none",
-  "owner": "elliptic curves",
-  "reason": "the fixed-width balls' width choice: nothing is refused"
- },
  "engine/ap/src/lfun.rs :: stirling_jet :: if k > kmax { #0": {
   "class": "coverage",
   "owner": "elliptic curves",
@@ -73,5 +78,10 @@
   "class": "none",
   "owner": "elliptic curves",
   "reason": "arithmetic on u64::MAX masks, the fixed-width balls' precision constants and the width choice, and precision heuristics: nothing is refused"
+ },
+ "engine/ap/src/lfun.rs :: the_added_terms_do_not_change_the_arithmetic :: assert_eq!(arithmetic(n, &s, 1.0, wp), (1, FBall3::MAX_WP)); #0": {
+  "class": "none",
+  "owner": "elliptic curves",
+  "reason": "the fixed-width balls' width choice: nothing is refused"
  }
 }

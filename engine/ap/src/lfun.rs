@@ -382,7 +382,7 @@ fn gamma_loss(s0: &CBall) -> u64 {
 /// multiplied by 1/Gamma(s0) in the end, so it has to be smaller by that much
 /// (terms_needed's own 8 bits to spare cover the first of them).
 fn terms_at(n: u64, s0: &CBall, t: f64, wp: u64) -> u64 {
-    terms_needed(n, s0.re.to_f64_approx(), t, wp + gamma_loss(s0).saturating_sub(8))
+    terms_needed(n, s0.re.to_f64_approx(), t, wp.saturating_add(gamma_loss(s0).saturating_sub(8)))
 }
 
 /// Lambda(s0 + e) as a jet of length k+1, for the curve with coefficients
@@ -825,6 +825,30 @@ pub fn lambda_parts(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64)
     lambda_parts_m(an, n, s0, k, t, wp, 0)
 }
 
+/// The arithmetic for the sums at s0 with this t and target precision wp:
+/// 0 two limbs (i128), 1 three limbs, 2 BigInt balls (many times slower), and
+/// the working precision there: m terms each add an error of its size, the
+/// first series cancel from e^(4b), and Gamma(s) shrinks like
+/// e^(-pi |Im s| / 2).  m is the number of terms above 2^-wp: the ones summed
+/// besides, for gamma_loss or for the check, are smaller, and so are their
+/// rounding errors.
+fn arithmetic(n: u64, s0: &CBall, t: f64, wp: u64) -> (u32, u64) {
+    let af = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
+    let b4 = 4.0 * t.max(1.0 / t) / af;
+    let extra = (b4 * std::f64::consts::LOG2_E) as u64 + gamma_loss(s0);
+    let mbits = 64 - terms_needed(n, s0.re.to_f64_approx(), t, wp).leading_zeros() as u64;
+    // the fixed-width path: its arithmetic is 120 bits whatever wp is, and
+    // needs the target, the terms' rounding and the cancellation
+    let arith = wp + mbits + extra + 16;
+    if arith <= FBall::MAX_WP {
+        (0, arith)
+    } else if arith <= FBall3::MAX_WP {
+        (1, arith)
+    } else {
+        (2, wp + 2 * mbits + extra + 32)
+    }
+}
+
 /// lambda_parts summing at least m_min terms (the check uses as many a_n as
 /// the evaluation it certifies).
 pub fn lambda_parts_m(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u64, m_min: u64) -> Result<Option<(Jet, Jet)>, u64> {
@@ -837,18 +861,7 @@ pub fn lambda_parts_m(an: &[i64], n: u64, s0: &CBall, k: usize, t: &Ball, wp: u6
     if (an.len() as u64) <= m {
         return Err(m);
     }
-    // working precision: M terms each add an error of the working
-    // precision's size, the first series cancel from e^(4b), and Gamma(s)
-    // shrinks like e^(-pi |Im s| / 2)
-    let af = (n as f64).sqrt() / (2.0 * std::f64::consts::PI);
-    let b4 = 4.0 * tf.max(1.0 / tf) / af;
-    let extra = (b4 * std::f64::consts::LOG2_E) as u64 + gamma_loss(s0);
-    // the fixed-width path: its arithmetic is 120 bits whatever wp is, and
-    // needs the target, the M terms' rounding and the cancellation
-    let arith = wp + (64 - m.leading_zeros() as u64) + extra + 16;
-    // 0: two limbs (i128), 1: three limbs, 2: BigInt balls
-    let width = if arith <= FBall::MAX_WP { 0 } else if arith <= FBall3::MAX_WP { 1 } else { 2 };
-    let wp = if width < 2 { arith } else { wp + 2 * (64 - m.leading_zeros() as u64) + extra + 32 };
+    let (width, wp) = arithmetic(n, s0, tf, wp);
     Ok((|| {
         let a_ = Ball::from_i64(n as i64).sqrt(wp)?.div(&pi(wp).mul_2exp(1), wp)?;
         let la = a_.log(wp)?;
@@ -1383,6 +1396,29 @@ mod tests {
                     let y = 2.0 * i as f64 + 0.125 * (i % 3) as f64;
                     let r = l_values(&an, 389, Some(1), &cb(re, y), 0, prec).unwrap();
                     assert_eq!(r.wp, prec + 16, "s = {re} + {y}i at {prec} bits");
+                }
+            }
+        }
+    }
+
+    /// The terms added for gamma_loss don't push the sums into the slow BigInt
+    /// arithmetic: here 527 are summed, 508 of them above 2^-wp (9 bits).
+    #[test]
+    fn the_added_terms_do_not_change_the_arithmetic() {
+        let (n, s, wp) = (735, cb(0.5, 6.25), 136);
+        assert_eq!((terms_needed(n, 0.5, 1.0, wp), terms_at(n, &s, 1.0, wp)), (508, 527));
+        assert_eq!(arithmetic(n, &s, 1.0, wp), (1, FBall3::MAX_WP));
+    }
+
+    /// At an absurd height the number of terms asked for is huge, not wrapped.
+    #[test]
+    fn the_terms_at_a_huge_height_do_not_wrap() {
+        for e in [40, 62, 63, 80] {
+            let s = CBall::new(Ball::one(), Ball::exact(BigInt::one(), e));
+            for prec in [53, 4096] {
+                match l_values(&[0, 1], 11, None, &s, 0, prec) {
+                    Err(LfunError::NeedTerms(m)) => assert!(m > 1 << 39, "2^{e}: {m}"),
+                    r => panic!("2^{e}: {r:?}"),
                 }
             }
         }
