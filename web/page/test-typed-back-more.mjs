@@ -4,7 +4,7 @@
 // a page on plain http, a notebook's cell undone or made Markdown while its save is on its way, an earlier text dropped or
 // typed on from. In headless Chrome on the built pages, and the keeper itself with stores of its own.
 //   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/page/test-typed-back-more.mjs
-// (ONLY=name,gone,asked,again,random,full,bom,ends,plain,cells,drop,old,units: some of them)
+// (ONLY=name,gone,asked,again,random,full,bom,ends,plain,cells,drop,away,old,units: some of them)
 import { check } from "../../host/test/kit.mjs";
 import { sleep, J, B, origin, plainOrigin, W, KEPT, seen, row, FIELD, TEXT, EDIT, PANE, A, read, write, kept, until, open, typeIn2, HOW, go, end } from "./typed-back-kit.mjs";
 import { backIn, keepCells } from "./cells-kept.ts";
@@ -360,6 +360,26 @@ try {
     await show(P, ref); await sleep(2500);
     const again = await P.ev(`!!document.querySelector(".cells-kept")`), now = (await cellsOf(f)).map((c) => c[1].slice(0, 5));
     ok(offered && most <= 512 * 1024 && !again && J(now) === J([put ? "BBBBB" : "abc", "secon"]) && !(await keptNb(ref)).length && !(await inTabNow()).length, `a notebook's earlier text that only its tab has room for is offered, and ${put ? "put back" : "dropped"}: nothing of it is offered again, and the browser's store never got more than it takes`, { offered, most, again, now, kept: await keptNb(ref), tab: await inTabNow() });
+    await close(P);
+  }
+
+  // ---- beside a chat: a notebook put away (here by another tab's word of a move it can't go along with) while it can be neither
+  //      saved nor kept in a copy: what was typed in it is there when it's opened again
+  if (on("away")) {
+    const [f, ref] = await makeNb(), P = await B.tab(), T = `[...document.querySelectorAll("#artifacts .cell textarea")]`, HERE = `${T}.filter((t) => t.checkVisibility({ visibilityProperty: true })).map((t) => t.value)`;
+    await P.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {});
+    await open(P, f, false); await P.until(`${HERE}.join() === "abc,second"`, 40_000); await sleep(1500);
+    // (the workspace held, as by a long write of another tab's: neither a save nor a copy gets through)
+    await P.ev(`(navigator.locks.request("sagebrush-workspace", () => new Promise((r) => (window.__release = r))), 1)`); await P.until("!!window.__release", 10_000);
+    await P.ev(`(() => { const t = ${T}.find((x) => x.value === "abc"); t.focus(); t.setRangeText(" typed", 3, 3, "end"); t.dispatchEvent(new InputEvent("input", { bubbles: true, data: "d", inputType: "insertText" })); return true; })()`);
+    await sleep(700);
+    await P.ev(`(() => { const c = new BroadcastChannel("sb-pane-files"); for (const owner of [null, "", undefined]) c.postMessage({ from: { place: "browser", path: ${J(f)} }, to: { place: "browser", path: ${J(f.replace(".ipynb", ".py"))} }, owner }); return true; })()`);
+    const said = await seen(P, `/couldn't be saved or kept as a copy/.test(document.querySelector("#kept-said")?.innerText ?? "")`, 30_000), away = await seen(P, `!${T}.length`);
+    await P.ev("(window.__release(), 1)"); await sleep(1000);
+    const before = await cellsOf(f), copies = () => A.ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => e.path.startsWith(${J(f.replace(".ipynb", " ("))})).length)`);
+    await open(P, f, false);
+    const back = await seen(P, `${HERE}.join() === "abc typed,second"`, 20_000), saved = await until(async () => J(await cellsOf(f)) === J([["code", "abc typed"], ["code", "second"]]));
+    ok(said && away && J(before) === J([["code", "abc"], ["code", "second"]]) && back && saved && (await copies()) === 0 && (await until(async () => !(await keptNb(ref)).length)), "a notebook put away that could be neither saved nor kept in a copy: it says so, and what was typed is in it again when it's opened, saved, and kept no longer", { said, away, before, back, saved, here: await P.ev(HERE), now: await cellsOf(f), copies: await copies(), kept: await keptNb(ref), notice: await P.ev(`document.querySelector("#kept-said")?.innerText ?? ""`) });
     await close(P);
   }
 
