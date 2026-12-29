@@ -307,18 +307,19 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
     if (!isBoardFile(r.path)) return "";
     const text = asUtf8(bytes), was = old ? asUtf8(old) : null;
     // (an empty file on a machine is an empty board)
-    if (!text.trim() && r.loc.kind !== "browser") return "";
+    const empty = (t: string) => !t.replace(/^\ufeff/, "").trim() && r.loc.kind !== "browser";
+    if (empty(text)) return "";
     const mod = await d.boardCheck?.().catch(() => null);
-    const plain = (t: string): string | null => { try { const j = JSON.parse(t); return Array.isArray(j?.nodes) || Array.isArray(j?.pages) ? null : "a board needs nodes (or pages of them)"; } catch (e) { return `its JSON doesn't parse (${said(e)})`; } };
+    const plain = (t: string): string | null => { try { const j = JSON.parse(t.replace(/^\ufeff/, "")); return Array.isArray(j?.nodes) || Array.isArray(j?.pages) ? null : "a board needs nodes (or pages of them)"; } catch (e) { return `its JSON doesn't parse (${said(e)})`; } };
     if (!mod) {
       const why = plain(text);
-      if (why && !(was !== null && plain(was))) throw new EditError(`${r.shown}: ${why}. Nothing was written.`);
+      if (why && !(was !== null && !empty(was) && plain(was))) throw new EditError(`${r.shown}: ${why}. Nothing was written.`);
       return why ? ` It still can't be opened as a board: ${why}.` : " (Its items weren't checked: the check couldn't be loaded.)";
     }
-    const katex = /\$|\\u0024|\\\\[([]/.test(text) ? ((await d.katex?.().catch(() => null)) ?? null) : null;
+    const math = /\$[^$]+\$|\\u0024|\\\\[([]/.test(text), katex = math ? ((await d.katex?.().catch(() => null)) ?? null) : null;
     const look = mod.lookAtBoard(text, was, katex);
-    if (!look.refused) return look.told;
-    if (was !== null && was.trim() && mod.lookAtBoard(was, null, null).refused) return ` It still can't be opened as a board: ${look.refused}.`;
+    if (!look.refused) return look.told + (math && !katex ? " (Its formulas weren't typeset to check them: KaTeX couldn't be loaded.)" : "");
+    if (was !== null && !empty(was) && mod.lookAtBoard(was, null, null).refused) return ` It still can't be opened as a board: ${look.refused}.`;
     throw new EditError(`${r.shown} couldn't be opened as a board with that: ${look.refused}. Nothing was written.`);
   };
   /** A whiteboard for whiteboard_read and whiteboard_edit, and what reads and changes its items. */
@@ -342,7 +343,9 @@ export function fileTools(d: FileToolsDeps = {}): FileTools {
       if (view === null || !view.includes(a.old_string as string)) throw e;
       const got = applyEdit(r.shown, view, a);
       try { JSON.parse(got.next); } catch (e2) { throw new EditError(`${r.shown}: that edit leaves it not JSON (${said(e2)}). Nothing was written.`); }
-      return { ...got, next: compact(got.next) + (text.endsWith("\n") ? "\n" : "") };
+      const next = compact(got.next) + text.slice(text.trimEnd().length);
+      if (next === text) throw new EditError(`${r.shown}: that edit changes only the spaces of the view read shows, which the file doesn't have: nothing to change.`);
+      return { ...got, next };
     }
   };
   /** A file's text as the agent reads and edits it (a notebook's Markdown form). */
