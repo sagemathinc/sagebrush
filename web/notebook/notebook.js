@@ -533,7 +533,22 @@ export function createNotebook(root, opts = {}) {
       return v;
     });
     if (onFail && (typeof sceneText !== "string" || sceneText.length > REMOTE_SCENE_MAX)) return onFail();
-    viewer3d.then((v) => v?.mount(fig, JSON.parse(sceneText))).then((shown) => { if (!shown) onFail?.(); }, () => onFail?.());
+    const last = lastView(fig);
+    viewer3d.then((v) => v?.mount(fig, JSON.parse(sceneText), last)).then((shown) => { if (!shown) onFail?.(); }, () => onFail?.());
+  }
+  // An @interact's rerun draws its 3D plots anew: each takes over the view its predecessor, the plot at the same place
+  // in the output before, was turned to. The views of the output on the page, asked for as a rerun begins (where it
+  // has fewer than the one before, its run having been cut short, the earlier ones stay):
+  const plots3d = (box) => [...box.querySelectorAll("figure.plot3d")];
+  function keepViews(it) {
+    const now = plots3d(it.out).map((fig) => fig.querySelector(".sb3d-view canvas")?.sagebrush ?? null);
+    it.views = now.concat((it.views ?? []).slice(now.length));
+  }
+  function lastView(fig) {
+    let n = fig;
+    while (n.parentNode && !n.sbIt) n = n.parentNode;
+    const it = n.sbIt ?? n.sbBufferOf;
+    return it?.views?.[plots3d(it.buffer ?? it.out).indexOf(fig)] ?? null;
   }
   // A graph's picture (Graph.plot): a canvas whose vertices can be dragged
   // (web/graph/view.ts, loaded on first use) over the SVG, which stays
@@ -1934,6 +1949,7 @@ export function createNotebook(root, opts = {}) {
     let own, queued = 0;
     const begin = () => {
       it.busy = true;
+      keepViews(it);
       it.buffer = document.createElement("div");
       it.buffer.sbBufferOf = it;
       // (the cell showing it, unless the cell itself is being run)

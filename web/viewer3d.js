@@ -795,7 +795,9 @@
     budgets.set(scene, { verts: LIMITS.vertices - verts, plain: LIMITS.plainVertices - plain, idx: LIMITS.indices - idxs });
   }
 
-  function mount(container, scene) {
+  // `last`: what canvas.sagebrush of the view it takes the place of was (an @interact's output drawn again): the new one
+  // begins as that one was turned, zoomed and moved, and goes on spinning if it was.
+  function mount(container, scene, last = null) {
     if (!container || !scene) return false;
     const fallback = container.querySelector("svg");
     // (no WebGL, or a scene refused: the static picture stays, saying why, not silently)
@@ -1016,7 +1018,7 @@
       again.textContent = "Show it in 3D again";
       again.title = "The browser released this 3D view's graphics context (it limits how many a page keeps).";
       again.style.cssText = "display:block;margin:6px 0;font:inherit;font-size:13px;padding:4px 10px;border:1px solid #bbb;border-radius:6px;background:#fff;cursor:pointer";
-      again.onclick = () => { again.remove(); mount(container, scene); };
+      again.onclick = () => { again.remove(); mount(container, scene, canvas.sagebrush); };
       container.appendChild(again);
     };
     canvas.addEventListener("webglcontextlost", restore);
@@ -1087,6 +1089,17 @@
       view0.zoom = view.zoom;
     }
 
+    // the view `last` was left in, its zoom as many times the scene's own as it was there. Where the person hadn't
+    // turned it, or the new scene asks for another direction, the scene's own stays.
+    function take({ start, view: v, spinning }) {
+      last = null;
+      if (start.az !== view0.az || start.el !== view0.el) return;
+      if (["az", "el", "zoom"].some((k) => v[k] !== start[k]) || v.t.some((x) => x)) {
+        view = { ...v, zoom: Math.min(ZMAX, Math.max(ZMIN, (v.zoom * view0.zoom) / start.zoom)), t: [...v.t] };
+      }
+      if (spinning) turntable(true);
+    }
+
     function draw() {
       const dpr = window.devicePixelRatio || 1;
       const full = document.fullscreenElement === wrap;
@@ -1104,6 +1117,7 @@
         canvas.style.height = h + "px";
       }
       if (!fitted && scene.fit !== false) fit();
+      if (last) take(last);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 0);
@@ -1413,6 +1427,7 @@
     const bar = document.createElement("div");
     bar.className = "sb3d-buttons";
     bar.style.cssText = "position:absolute;left:6px;bottom:6px;display:flex;gap:4px;opacity:0;transition:opacity .2s;pointer-events:none";
+    function turntable(on) { auto = on; spinB.style.fontWeight = on ? "700" : ""; }
     const mk = (text, title, fn) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = text; b.title = title; b.style.cssText = btnCss;
@@ -1424,7 +1439,7 @@
     };
     mk("Home", "Back to the starting view (0)", home);
     const flyB = mk("Fly", "Fly through the scene like a game (F)", () => setFly(!fly));
-    const spinB = mk("Spin", "Turntable rotation (T)", () => { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; redraw(); });
+    const spinB = mk("Spin", "Turntable rotation (T)", () => { turntable(!auto); redraw(); });
     if (wrap.requestFullscreen) mk("Full screen", "Full screen (Esc leaves)", () => {
       if (document.fullscreenElement) document.exitFullscreen(); else wrap.requestFullscreen().catch(() => {});
     });
@@ -1492,7 +1507,7 @@
       hud.style.display = cross_.style.display = fly ? "" : "none";
       canvas.style.cursor = fly ? "crosshair" : "grab";
       if (!fly && document.pointerLockElement === canvas) document.exitPointerLock();
-      spin = null; auto = false; spinB.style.fontWeight = "";
+      spin = null; turntable(false);
       showBar(true); hudText = ""; updateHud(); redraw();
     }
     document.addEventListener("pointerlockchange", () => { hudText = ""; if (fly) updateHud(); });
@@ -1584,7 +1599,7 @@
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const c = e.code;
       if (c === "KeyF") setFly(!fly);
-      else if (c === "KeyT") { auto = !auto; spinB.style.fontWeight = auto ? "700" : ""; }
+      else if (c === "KeyT") turntable(!auto);
       else if (c === "Digit0" || c === "Numpad0" || c === "Home") home();
       else if (e.key === "+" || e.key === "=") view.zoom = Math.min(ZMAX, view.zoom * 1.15);
       else if (e.key === "-") view.zoom = Math.max(ZMIN, view.zoom / 1.15);
@@ -1597,13 +1612,14 @@
     canvas.addEventListener("keyup", (e) => { keys.delete(e.code); });
     window.addEventListener("gamepadconnected", () => { if (fly) redraw(); });
     // for tests and embedding pages: the camera state and the modes
-    canvas.sagebrush = { get view() { return { ...view, t: [...view.t] }; }, get fly() { return fly; }, setFly, home, focus, pick, get xr() { return xr; } };
+    canvas.sagebrush = { get view() { return { ...view, t: [...view.t] }; }, get start() { return { ...view0, t: [0, 0, 0] }; }, get spinning() { return auto; }, get fly() { return fly; }, setFly, home, focus, pick, get xr() { return xr; } };
     if (typeof ResizeObserver !== "undefined") new ResizeObserver(redraw).observe(container);
     if (scene.fill) window.addEventListener("resize", redraw);
     document.addEventListener("fullscreenchange", redraw);
     if (typeof matchMedia !== "undefined") matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", redraw);
     new MutationObserver(redraw).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
     draw();
+    if (auto) redraw();
     return true;
   }
 
