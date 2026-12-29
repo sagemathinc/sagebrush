@@ -185,6 +185,25 @@ try {
   await press(P, button("Close TimeTravel")); seen.push(await says(P));
   ok("NP-language-looked", grew && JS(seen) === '["sage","python","python","sage"]', "TimeTravel: the toolbar says the language of the version shown, not one that another tab chooses meanwhile; closed, the notebook's", seen);
   await R.close?.();
+  // ---- an earlier version in a language that the menu doesn't offer (Python (CPython), as files of before may have): there
+  // while that version shows, and choosing it changes nothing; closed, it's gone
+  await P.send("Page.bringToFront");
+  const older = JS({ cells: [cell("o1", "one = 1")], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" }, sagebrush: { mode: "cpython" } }, nbformat: 4, nbformat_minor: 5 });
+  await P.ev(`${REG}.createByPerson("/Older.ipynb", new TextEncoder().encode(${JS(older)})).then(() => true)`);
+  await (await open(P, "Older.ipynb"))();
+  const offered = () => P.ev(`[...${lang}.options].map((x) => x.value).join()`), kept = () => P.ev(`window.__pageFiles.w.read("/Older.ipynb").then((r) => r.content.mode)`), was = await says(P);
+  await choose(P, "python"); await settled();
+  const chosen = [await says(P), await offered(), await kept()];
+  await looked(); await press(P, button("Older version"));
+  const old = [await says(P), await offered()];
+  await choose(P, "cpython"); await sleep(700);
+  const still = [await says(P), await kept()];
+  await press(P, button("Close TimeTravel"));
+  const closed = [await says(P), await offered()];
+  // (as a person can: only what the list has)
+  if (closed[1].includes("cpython")) await choose(P, "cpython");
+  await settled();
+  ok("NP-language-old", was === "cpython" && JS(chosen) === '["python","python,sage,magma,matlab,r","python"]' && JS(old) === '["cpython","python,sage,magma,matlab,r,cpython"]' && JS(still) === '["cpython","python"]' && JS(closed) === '["python","python,sage,magma,matlab,r"]' && (await kept()) === "python", "an older version in a language no longer offered: the menu has it only while that version shows, and choosing it changes nothing", { was, chosen, old, still, closed, kept: await kept() });
   ok("NP-errors", !P.errors.length, "no error in the page", P.errors);
 } finally { await B.close(); server?.kill(); }
 console.log(failures ? `notebook-past: ${failures} of ${n} FAILED` : `notebook-past: all ${n} passed`);
