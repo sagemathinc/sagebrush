@@ -1289,7 +1289,7 @@ function remote(id: string): RemoteChat | null {
       return l?.link.client && l.listed ? !!summaryOf(id)?.running : !!(l?.chats.thread(id) && runningTurn(l.chats.thread(id)!));
     },
     submit: (text, mode) => submit(id, text, mode),
-    interrupt() { const l = hostOf(id), turn = l?.chats.turnIn(id); if (l) void ensure(l).then(async (ok) => { const e = ok ? await l.chats.interrupt(id, turn) : null; if (e) toast(e, 4000); }); },
+    interrupt() { const l = hostOf(id), turn = l?.chats.turnIn(id); if (l) void ensure(l).then(async (ok) => { const e = ok ? await l.chats.interrupt(id, turn) : null; if (e) toast(e, 4000); else if (ok) for (const f of hooks.stopped) f(id); }); },
   };
 }
 
