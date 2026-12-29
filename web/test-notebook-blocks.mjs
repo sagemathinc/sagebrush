@@ -52,6 +52,21 @@ const C = (i) => `${NB}.cells()[${i}]`;
 const active = () => ev("(() => { const t = document.activeElement; return t?.closest?.('.mb-edit') ? [t.value, t.selectionStart] : null; })()");
 const caret = (k) => ev(`(() => { const t = document.activeElement; t.setSelectionRange(${k}, ${k}); return 1; })()`);
 
+// nothing painted is cut off: the block being written looks the same with every clip from its copy up to WITHIN taken off
+// (a glyph can stand higher than its text's rectangle, so the picture is asked, and that the text is in it)
+const whole = async (within) => {
+  const at = await ev(`(() => { const box = document.activeElement.closest('.mb-edit'), pre = box.querySelector('pre'), r = pre.getBoundingClientRect(), em = parseFloat(getComputedStyle(pre).fontSize); box.querySelector('textarea').style.caretColor = 'transparent'; return { x: r.left + scrollX, y: Math.max(0, r.top - em) + scrollY, width: r.width, height: r.height + 2 * em, scale: 1 }; })()`);
+  const shot = async (css) => {
+    await ev(`(() => { const s = document.createElement('style'); s.id = 'whole-test'; s.textContent = ${JSON.stringify(css)}; document.head.append(s); for (let e = document.activeElement.closest('.mb-edit').querySelector('pre'); e; e = e.matches(${JSON.stringify(within)}) ? null : e.parentElement) e.classList.add('unclipped'); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1)))); })()`);
+    const d = (await send("Page.captureScreenshot", { format: "png", clip: at })).data;
+    await ev("document.getElementById('whole-test').remove(), document.querySelectorAll('.unclipped').forEach((e) => e.classList.remove('unclipped')), 1");
+    return d;
+  };
+  const shown = await shot(""), free = await shot(".unclipped { overflow: visible !important; }"), none = await shot(".mb-edit > pre { visibility: hidden !important; }");
+  await ev("document.activeElement.style.caretColor = '', 1");
+  return !shown || shown === none ? "no text in the picture" : shown === free ? "" : "cut off";
+};
+
 const RICH = "# Heading\n\nA paragraph with $x^2$ and **bold** text, long enough to wrap onto a second line in a cell of this width, or nearly so, and then some more words.\n\n- one\n- two\n\n> a quote\n\n$$\n\\int_0^1 x\\,dx\n$$\n\n```python\nprint(1)\n```";
 const TRICKY = "Tight\n- a\n  more of a\n- b\n\n\n1. x\n2. y\n\n$$\na\n\nb\n$$\nafter";
 // the rendered parts' tops (an item each), relative to the cell
@@ -184,7 +199,7 @@ try {
   // is typed, and its highlighted copy is where the field is, so nothing of the text is cut off (the cell's first
   // block too, which the page's first-child margin had moved down). The text is measured by its font's own height, which can
   // be more than the line's (Noto Sans): so is what the field could scroll, which may be that much and no more
-  const HEADS = "# Welcome to Sagebrush Ắ ệ gj\n\n## Second heading gjpq\n\n### Third heading gjpq\n\nA paragraph.";
+  const HEADS = "# Welcome to Sagebrush Ắ ệ gj\n\n## Second heading Ắ ệ gjpq\n\n### Third heading Ắ ệ gjpq\n\nA paragraph.";
   const fits = `(() => { const ta = document.activeElement, box = ta.closest('.mb-edit'), pre = box.querySelector('pre');
     const rg = document.createRange(); rg.selectNodeContents(pre); const t = rg.getBoundingClientRect(), f = ta.getBoundingClientRect(), p = pre.getBoundingClientRect();
     let top = -Infinity, bottom = Infinity;
@@ -200,6 +215,8 @@ try {
     await dblclick(hd.x, hd.y);
     const opened = await ev(fits);
     check(opened.ok && opened.m.kind.includes(`mb-h${lv}`), `H${lv} written in: its field fits its line and nothing is cut off: ` + JSON.stringify(opened.m));
+    const cut = await whole(".cell");
+    check(cut === "", `H${lv} written in: its letters are painted whole, their accents too: ${cut}`);
     await caret(1e6);
     await type("x");
     const typed = await ev(fits);
