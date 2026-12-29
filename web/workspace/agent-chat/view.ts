@@ -3,6 +3,7 @@
 // does (answering a prompt, opening an artifact) and how Markdown is rendered are the caller's, passed in.
 import { messageKey } from "./preface";
 import { ATTENTION_STATES, TOOL_STATUSES, asText, codeLine, count, errorLine, installOf, langOf, own, toolInput, type Artifact, type Attention, type Thread, type ToolCall, type Turn, type UserEntry } from "./events";
+import { creditHelp, creditLinks, creditWords } from "./credit-help";
 import { useBox } from "./use-box";
 import { PI_MARK, PI_TITLE } from "./pi-mark";
 import { modelWords } from "./use-box";
@@ -143,6 +144,22 @@ export function userNode(e: UserEntry, md: (src: string) => string, un: Unsent =
 
 const TOOL_ICON: Record<string, string> = { terminal: "▸", file: iconHtml("file"), edit: "✎", subagent: "◇", diff: "±", image: iconHtml("image") };
 
+/** A turn that doesn't stand under the message it answers (one tried again, a later message waiting above it): which one, in
+ *  short. Turns of the same message may stand between them. */
+function answersWhich(thread: Thread, turn: Turn): string {
+  const of = turn.answers === undefined ? undefined : messageKey(turn.answers);
+  if (of === undefined) return "";
+  for (let i = thread.entries.lastIndexOf(turn) - 1; i >= 0; i--) {
+    const e = thread.entries[i];
+    if (e.kind === "turn" ? e.answers === undefined || messageKey(e.answers) === of : !!e.marker || e.mode === "note") continue;
+    if (e.kind === "user" && messageKey(e.id) === of) return "";
+    // (one that went into the turn above as it ran has no answer of its own)
+    if (e.kind === "user" && e.mode === "steer" && e.receipt === "delivered") continue;
+    const asked = thread.entries.find((x): x is UserEntry => x.kind === "user" && messageKey(x.id) === of), words = asked?.text.trim().replace(/\s+/g, " ") ?? "";
+    return !words ? "" : `<div class="tag answers">Answers: ${esc(words.length > 100 ? `${words.slice(0, 99)}…` : words)}</div>`;
+  }
+  return "";
+}
 export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement {
   const div = document.createElement("div");
   div.className = "turn";
@@ -223,7 +240,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   if (older) parts.push(`<div class="model-prep">${older} is being installed on this host. Send your message again in a minute.</div>`);
   else if (install === "failed") { if (!h.next && prep?.kind === "prep") parts.push(prepHtml(prep)); }
   else if (turn.error?.signIn) parts.push(`<div class="turn-error">${turn.error.signIn.agent === "codex" ? "Codex" : "Claude Code"} isn't signed in ${esc(h.place ?? "on its host")}.${turn.error.waits && rt ? " Your message waits until it is." : ""}</div>`);
-  else if (turn.error) parts.push(`<div class="turn-error">${esc(errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
+  else if (turn.error) parts.push(`<div class="turn-error">${esc((h.next && creditWords(turn.error)) || errorLine(turn.error.code, turn.error.message, !!h.next))}</div>`);
   // (an agent may end a turn in error and say no more: never drawn as one that went well)
   else if (turn.outcome === "error") parts.push(`<div class="turn-error">This turn ended with an error. The agent didn't say why.</div>`);
   // (Linux getting ready says itself what goes on now)
@@ -246,7 +263,9 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
           : "";
   const goesOn = turn.outcome ? h.dontGoOn?.(turn) ?? null : null;
   const goesOnLine = goesOn ? `<div class="retry-row"><button type="button" class="retry" data-dont title="The agent's next turn is told that you stopped this one">Don't go on</button></div>` : "";
-  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row">${turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}</div>` : "");
+  // (its credit is used up: the page of OpenRouter's that helps, whether or not this turn can be tried again)
+  const help = h.next && turn.error ? creditLinks(creditHelp(turn.error)) : "";
+  const retryLine = goesOnLine + (!failed ? "" : turn.retried && h.retryable ? `<div class="status retried">Retried below</div>` : rt ? `<div class="retry-row">${turn.error?.signIn && h.signIn ? `<button type="button" class="retry" data-retry="signin">Sign in</button> ` : ""}<button type="button" class="retry" data-retry="same">${esc(rt.words ?? "Retry")}</button>${rt.other ? ` <button type="button" class="retry" data-retry="other">Retry with another model…</button>` : ""}${help ? ` ${help}` : ""}</div>` : "") + (help && !(failed && rt) ? `<div class="retry-row">${help}</div>` : "");
   // (an agent in this tab: just its name, as William asked (Dec 14, C17): the header already says where it runs)
   const inTab = / in browser$/.test(turn.agent ?? "");
   const tag = inTab ? "" : turn.agent ? `<span class="demo live">${esc(h.place ?? "on your computer")}</span>` : `<span class="demo">demo</span>`;
@@ -260,6 +279,7 @@ export function turnNode(thread: Thread, turn: Turn, h: TurnHooks): HTMLElement 
   const beside = h.next && info ? ` <span class="who-info"${model ? ` title="${esc(model)}"` : ""}>${esc(info)}</span>` : "", under = info && !h.next ? `<div class="who-info">${esc(info)}</div>` : "";
   // (the agent's logo: Claude's and Codex's ✳; the next UI's open model in this tab, Pi's mark (its agent loop))
   const kind = /^Codex/.test(name) ? "codex" : /^Claude/.test(name) ? "claude" : h.next && inTab ? "open" : "";
+  if (h.next) parts.unshift(answersWhich(thread, turn));
   div.innerHTML = `<div class="who"><span class="avatar" data-agent="${kind}"${kind === "open" ? ` title="${PI_TITLE}"` : ""}>${kind === "open" ? PI_MARK : "✳"}</span>${esc(name)}${beside}${tag ? " " + tag : ""}</div>${under}${parts.join("")}${status}${retryLine}`;
   if (h.lost && !turn.outcome) div.classList.add("lost");
   if (h.next) keepDetails(div, scope);
@@ -583,7 +603,7 @@ export function liveWords(turn: Turn): string {
   if (!l || l.phase === "tool") return "";
   const secs = typeof l.ms === "number" ? `${Math.round(l.ms / 1000)} s` : "";
   if (l.phase === "streaming") return esc([l.tps ? `${l.tps >= 100 ? Math.round(l.tps) : l.tps.toFixed(1)} tok/s` : "", l.tokens ? `${l.tokens.toLocaleString()} tokens` : ""].filter(Boolean).map((x) => ` · ${x}`).join(""));
-  return esc(` · ${l.phase === "generating" ? "generating" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`);
+  return esc(` · ${l.phase === "generating" ? "generating" : l.phase === "credit" ? "waiting for your OpenRouter credit: other requests on it still run" : "waiting for the model"}${secs ? ` · ${secs}` : ""}`);
 }
 
 /** What a host from before it waited for its agent's program says while it installs it. */

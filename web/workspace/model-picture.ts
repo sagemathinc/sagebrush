@@ -63,10 +63,12 @@ let line: Promise<unknown> = Promise.resolve();
 /** The file as a model is given it, at most `max` characters of base64; or why not, as the end of a sentence. */
 export function modelPicture(u: Uint8Array, o: { max?: number; signal?: AbortSignal } = {}): Promise<ModelPicture | { why: string }> {
   const next = line.then(() => draw(u, Math.min(o.max ?? PICTURE_DATA_MAX, PICTURE_DATA_MAX), o.signal));
-  line = next;
+  // (one that fails is its own failure: the next is drawn all the same)
+  line = next.catch(() => {});
   return next;
 }
 async function draw(u: Uint8Array, max: number, signal?: AbortSignal): Promise<ModelPicture | { why: string }> {
+  if (!u?.length) return { why: "it's empty or damaged" };
   const type = imageType(u);
   if (!type) return { why: "it isn't a PNG, JPEG, GIF or WebP picture" };
   const s = pictureSize(u), many = (x: Size) => ({ why: `it has too many pixels to open here (${x.w} × ${x.h}; at most ${PICTURE_PIXELS / 1e6} million)` });

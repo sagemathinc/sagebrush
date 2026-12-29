@@ -342,6 +342,12 @@ try {
   mm = await memNow();
   ok("LF-mem", mm.there && JSON.stringify(mm.offers) === JSON.stringify(["Right for this device", "512 MB", "1,024 MB", "2,048 MB"]) && mm.on === "0" && mm.says === "" && mm.left === mm.bar && mm.bar < 40, "one that does: the sizes, the device's own chosen, in a low line under the terminal", mm);
   await fe(`(__f.send({ memory: { sizes: [512, 1024, 2048], asked: 0, runs: 2048 } }), true)`); await sleep(200);
+  // (the select has a colour and a background of its own, in both looks: Safari draws a native one white, whatever is behind it)
+  const inLook = () => ev(`(() => { const c = getComputedStyle(document.querySelector('.lp-mem select')), lum = (x) => { const [r, g, b, a = 1] = x.match(/[\\d.]+/g).map(Number); const f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return [0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b), a]; }, [ink] = lum(c.color), [back, a] = lum(c.backgroundColor); return { a, ratio: (Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05) }; })()`);
+  const wasLight = await ev(`(() => { const t = document.querySelector('#host-term'), l = t.classList.contains('light'); t.classList.add('light'); return l; })()`), light = await inLook();
+  await ev(`(document.querySelector('#host-term').classList.remove('light'), true)`); const dark = await inLook();
+  await ev(`(document.querySelector('#host-term').classList.toggle('light', ${wasLight}), true)`);
+  ok("LF-mem-looks", light.a === 1 && dark.a === 1 && light.ratio > 7 && dark.ratio > 7, "the size chosen can be read, light and dark", [light, dark]);
   const ran = (await memNow()).says;
   await pickMem("1024"); mm = await memNow();
   ok("LF-mem-chosen", ran === "Linux runs with 2,048 MB." && mm.says === "Linux runs with 2,048 MB. To use the new size, reload this page." && mm.kept === "1024" && (await memSent()) === "[1024]" && await ev(`document.activeElement === document.querySelector('.lp-mem select')`), "a size chosen: kept, told to the frame, and that it takes a reload; the keyboard stays there", [ran, mm, await memSent()]);

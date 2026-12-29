@@ -308,7 +308,8 @@ const attachments = mountAttach({
   composer: $(".composer"),
   area: $("main"),
   conversation: () => draftOf || current().id,
-  create: (path, bytes) => (workspace ? workspace.createByPerson(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
+  // (a file brought in, as an upload: not one made here)
+  create: (path, bytes) => (workspace ? workspace.create(path, { content: bytes }) : Promise.reject(new Error("this browser's workspace isn't open"))),
   append: addLine,
   agent: () => (live() && pairing?.grant ? { name: agentName(), reads: (p) => inGrant(p, pairing!.grant!.folders) } : null),
   toast: (t) => toast(t, 6000),
