@@ -328,7 +328,7 @@ def polynomial_member(R, x, B=None):
         return x._f.is_constant() and not _names(R).isdisjoint(_names(x._f.parent())) and (
             not x._f or not _is_a(_one(B), _POLYNOMIALS + _FRACTIONS)) and polynomial_member(R, x._f, B)
     if hasattr(R, "_symbolic") and hasattr(R, "_inner"):
-        return _tower_member(R, x, B)
+        return _tower_member(R, _over_one(x), B)
     if _is_a(x, _TOWER):
         return _tower_in(x, R)
     several = hasattr(R, "ngens") and R.ngens() > 1
@@ -344,7 +344,8 @@ def polynomial_member(R, x, B=None):
                 _layer(x)[0] != "constant" or x._R._laurent or x._R._name not in _names(R) or _is_a(x._R._base(0), _POLYNOMIALS_SERIES)):
             return False
     if _is_a(x, _FRACTIONS):
-        n, d = x.numerator(), x.denominator()
+        x = _over_one(x)
+        n, d = (x, 1) if _is_a(x, _TOWER) else (x.numerator(), x.denominator())
         if B is _ZZ[0] and _characteristic(x):
             return False
         if d == 1 or several and not n and not _inexact(B) and _is_a(x, _SEVERAL):
@@ -418,6 +419,22 @@ def polynomial_member(R, x, B=None):
     if _characteristic(x) == 1 and _ring_characteristic(B) > 1:
         return False  # (the zero ring's 0)
     return x in B
+
+
+def _over_one(x):
+    """The polynomial that a fraction x of nested polynomials over rounded numbers is, where its denominator is a number
+    or x is 0: such a fraction keeps its denominator, 2.0/4.0.  Any other x as it is.
+
+    EXAMPLES::
+
+        sage: from _sage_member import _over_one  # sagebrush only
+        sage: y = RR['x']['y'].gen(); _over_one(y/2), _over_one(1/y), _over_one(5)  # sagebrush only
+        (0.500000000000000*y, 1.00000000000000/y, 5)
+    """
+    if _is_a(x, _FRACTIONS) and _is_a(n := x.numerator(), _TOWER) and _modules["_sage_frac"]._rounded_ring(n.parent()):
+        f = _modules["_sage_frac"]._over_number(n, x.denominator()) if n else n
+        return x if f is None else f
+    return x
 
 
 def _tower_in(x, R):

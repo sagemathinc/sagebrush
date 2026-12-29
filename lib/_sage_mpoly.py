@@ -7053,7 +7053,9 @@ class _FractionField:
                 return num
             # (by name if the two rings share one: 1/y of Frac(QQ['y, z']) is not 1/x in Frac(QQ['x, y']))
             named = isinstance(num, MFraction)
-            num, den = num.numerator(), num.denominator()
+            from _sage_frac import _number_in
+            c = _number_in(num)
+            num, den = (num.numerator(), num.denominator()) if c is None else (c, None)  # (1.5*y/y of RR['z']['y'])
         # an explicit conversion, as R(f): F(x, z) is z/z for x in ZZ[x, y]
         # and F = Frac(QQ[z, x]), as in Sage (a polynomial of another ring
         # was kept with its exponents unconverted; arithmetic, x/z, converts

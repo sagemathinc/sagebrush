@@ -90,6 +90,8 @@ class _TowerRing(_poly.PolynomialRing_):
             True
             sage: T('t+s'), QQ['s']['s'](s)(2)
             (t + s, 2)
+            sage: y = RR['x']['y'].gen(); f = (3*y + 1)/y.parent()(2); f, y.parent()(f)  # (nothing is cancelled in f)
+            ((3.00000000000000*y + 1.00000000000000)/2.00000000000000, 1.50000000000000*y + 0.500000000000000)
         """
         B = self._base
         if isinstance(x, str):
@@ -109,12 +111,19 @@ class _TowerRing(_poly.PolynomialRing_):
             return self(_eval_str(x, self._name, self.gen(), B, names, implied=True, negative=negative))
         if isinstance(x, _frac.FractionFieldElement) and (type(x._num).__name__ == "_SeriesPolynomial" or x.parent().ring() == self):
             if x.denominator() != 1:
-                raise TypeError("fraction must have unit denominator")
-            x = x.numerator()
+                f = None
+                if not self._symbolic and isinstance(x._num, _TowerPolynomial) and _frac._rounded_ring(x._num.parent()):
+                    f = _frac._over_number(x._num, x._den) if x._num else x._num
+                if f is None:
+                    raise TypeError("fraction must have unit denominator")
+                x = f
+            else:
+                x = x.numerator()
         if isinstance(x, (_frac.FractionFieldElement, _multi.MFraction)) and x.parent() != B and not self._symbolic and x.denominator().degree() == 0:
             # (as its numerator: the z of Frac(QQ['z']) is that of QQ['z'])
             c = x.denominator().constant_coefficient()
-            x = x.numerator() if c == 1 else x.numerator() / c
+            f = _frac._over_number(x._num, x._den) if _frac._tower(x) and _frac._rounded_ring(x._num.parent()) else None
+            x = f if f is not None else x.numerator() if c == 1 else x.numerator() / c
             if isinstance(x, _multi.MPolynomial) and x.parent() != self._inner:
                 return _TowerPolynomial(self, [B(x)])  # (a coefficient, as Sage)
         if isinstance(x, _frac.FractionFieldElement) and _frac._tower(x) and self._field and x.parent() != B:
@@ -591,6 +600,8 @@ class _TowerPolynomial:
             ((y^2 + x*y)/(x*y), True, x*y^2/(y + x))
             sage: Y = RR['y'].gen(); x = y.parent()('x'); x*y + 1/Y, x*y*(1/Y), 1/Y - x
             ((x*y^2 + 1.00000000000000)/y, x*y/y, (-x*y + 1.00000000000000)/y)
+            sage: RR['x','y']['z'].gen()/(1/QQ['x','w']['y'].gen())  # (over RR(x, w, y))
+            y*z
         """
         if op in ("+", "-", "*", "/") and _frac._is_fraction_(other):
             t = _frac._real_meet(self, other)
@@ -606,6 +617,8 @@ class _TowerPolynomial:
         except (TypeError, ValueError):
             t = None if numerator else _multi._frac_more()._ordered_meet(self, other, op == "==")
             t = t or _frac._met(self, other, op)
+            if t is None and not numerator and _frac._is_fraction_(other):
+                t = _frac._rounded_names(self, other, op)
             if t is None and op != "==" and type(other) is _frac.FractionFieldElement and getattr(other._num.parent(), "_name", None) == self._ring._name:
                 t = _frac._pair(other, self, op, True)[::-1]  # (as with the fraction on the left)
                 if t[0] is None:
@@ -1109,14 +1122,32 @@ class _TowerPolynomial:
         return self.quo_rem(other)[1]
 
     def __floordiv__(self, other):
-        if isinstance(other, _frac.FractionFieldElement) and other.parent().ring() == self._ring:
-            other = self._ring(other)  # (a polynomial, as Sage)
+        """The quotient of the division with remainder, in this ring; by a fraction where that is a number or in this ring.
+
+        EXAMPLES::
+
+            sage: y = QQ['x']['y'].gen(); (y^2 + 1)//(1/2 + 1/y.parent()(4)), y//(0.5 + 1/y.parent()(4)), (y^2 + y)//y
+            (4/3*y^2 + 4/3, 4/3*y, y + 1)
+            sage: y//(0.5 + 1/y)
+            Traceback (most recent call last):
+            ...
+            TypeError: the quotient by a fraction that is no number is not in Univariate Polynomial Ring in y over Univariate Polynomial Ring in x over Rational Field
+        """
+        if isinstance(other, _frac.FractionFieldElement) and _frac._tower(other):
+            try:
+                c = _parents._constant_number(other)
+            except TypeError:
+                c = None
+            if c is not None or other.parent().ring() == self._ring:
+                other = self._ring(other if c is None else c)  # (a polynomial, as Sage)
         if isinstance(other, str):
             try:
                 other = self.base_ring()(other)  # (as Sage: x//'2' is 1/2*x)
             except (NameError, SyntaxError):
                 raise TypeError("no conversion of %r to %r" % (other, self.base_ring())) from None
         a, b = self._pair(other, "//")
+        if _frac._is_fraction_(a):
+            raise TypeError("the quotient by a fraction that is no number is not in %r" % (self._ring,))
         return a.quo_rem(b)[0]
 
     def __divmod__(self, other):

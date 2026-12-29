@@ -1,0 +1,330 @@
+Real Field with 100 bits of precision : x : Real Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Real Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Real Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x : Real Double Field : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Real Double Field : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Real Double Field : ('t', 'x,y')
+Real Double Field | Real Double Field | Real Double Field | Real Double Field | Real Double Field | Real Double Field | Real Double Field | Real Double Field | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Double Field : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Double Field : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Double Field : ('t', 'x,y')
+Complex Double Field | Complex Double Field | Complex Double Field | Complex Double Field | Complex Double Field | Complex Double Field | Complex Double Field | Complex Double Field | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Field with 100 bits of precision : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Field with 100 bits of precision : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Complex Field with 100 bits of precision : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x : Real Field with 200 bits of precision : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Real Field with 200 bits of precision : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Real Field with 200 bits of precision : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x : Rational Field : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Rational Field : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Rational Field : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x : Integer Ring : ('t', 'x')
+((3.0000000000000000000000000000*y + x)/y, Real Field with 100 bits of precision) | ((-3.0000000000000000000000000000*y + x)/y, Real Field with 100 bits of precision) | (3.0000000000000000000000000000*x/y, Real Field with 100 bits of precision) | (x/(3.0000000000000000000000000000*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Integer Ring : ('t,s', 'x')
+((3.0000000000000000000000000000*y + x)/y, Real Field with 100 bits of precision) | ((-3.0000000000000000000000000000*y + x)/y, Real Field with 100 bits of precision) | (3.0000000000000000000000000000*x/y, Real Field with 100 bits of precision) | (x/(3.0000000000000000000000000000*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Integer Ring : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x : Algebraic Real Field : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Algebraic Real Field : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Algebraic Real Field : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x : Algebraic Field : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Algebraic Field : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x : Algebraic Field : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Double Field : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Double Field : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Double Field : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Double Field : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Double Field : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Double Field : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Field with 100 bits of precision : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Field with 100 bits of precision : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Complex Field with 100 bits of precision : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Field with 200 bits of precision : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Field with 200 bits of precision : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Real Field with 200 bits of precision : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Rational Field : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Rational Field : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Rational Field : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Integer Ring : ('t', 'x')
+((3.0000000000000000000000000000*y + x)/y, Real Field with 100 bits of precision) | ((-3.0000000000000000000000000000*y + x)/y, Real Field with 100 bits of precision) | (3.0000000000000000000000000000*x/y, Real Field with 100 bits of precision) | (x/(3.0000000000000000000000000000*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Integer Ring : ('t,s', 'x')
+((3.0000000000000000000000000000*y + x)/y, Real Field with 100 bits of precision) | ((-3.0000000000000000000000000000*y + x)/y, Real Field with 100 bits of precision) | (3.0000000000000000000000000000*x/y, Real Field with 100 bits of precision) | (x/(3.0000000000000000000000000000*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Integer Ring : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Algebraic Real Field : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Algebraic Real Field : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Algebraic Real Field : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 100 bits of precision : x,z : Algebraic Field : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Algebraic Field : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Real Field with 100 bits of precision : x,z : Algebraic Field : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Complex Field with 100 bits of precision : x : Real Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x : Real Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x : Real Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Complex Field with 100 bits of precision : x : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Complex Field with 100 bits of precision : x : Algebraic Real Field : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x : Algebraic Real Field : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x : Algebraic Real Field : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Real Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Real Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Real Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Algebraic Real Field : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Algebraic Real Field : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Complex Field with 100 bits of precision : x,z : Algebraic Real Field : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Real Field with 53 bits of precision : x : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 53 bits of precision : x : Real Field with 20 bits of precision : ('t', 'x')
+((0.33333*y + x)/y, Real Field with 20 bits of precision) | ((-0.33333*y + x)/y, Real Field with 20 bits of precision) | (0.33333*x/y, Real Field with 20 bits of precision) | (x/(0.33333*y), Real Field with 20 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x : Real Field with 20 bits of precision : ('t,s', 'x')
+((0.33333*y + x)/y, Real Field with 20 bits of precision) | ((-0.33333*y + x)/y, Real Field with 20 bits of precision) | (0.33333*x/y, Real Field with 20 bits of precision) | (x/(0.33333*y), Real Field with 20 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x : Real Field with 20 bits of precision : ('t', 'x,y')
+Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | False | False | True | .
+Real Field with 53 bits of precision : x : Real Field with 100 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x : Real Field with 100 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x : Real Field with 100 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 53 bits of precision : x : Algebraic Field : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x : Algebraic Field : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x : Algebraic Field : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 53 bits of precision : x,z : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x,z : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x,z : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 53 bits of precision : x,z : Real Field with 20 bits of precision : ('t', 'x')
+((0.33333*y + x)/y, Real Field with 20 bits of precision) | ((-0.33333*y + x)/y, Real Field with 20 bits of precision) | (0.33333*x/y, Real Field with 20 bits of precision) | (x/(0.33333*y), Real Field with 20 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x,z : Real Field with 20 bits of precision : ('t,s', 'x')
+((0.33333*y + x)/y, Real Field with 20 bits of precision) | ((-0.33333*y + x)/y, Real Field with 20 bits of precision) | (0.33333*x/y, Real Field with 20 bits of precision) | (x/(0.33333*y), Real Field with 20 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x,z : Real Field with 20 bits of precision : ('t', 'x,y')
+Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | Real Field with 20 bits of precision | False | False | True | .
+Real Field with 53 bits of precision : x,z : Real Field with 100 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x,z : Real Field with 100 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x,z : Real Field with 100 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Real Field with 53 bits of precision : x,z : Algebraic Field : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x,z : Algebraic Field : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Real Field with 53 bits of precision : x,z : Algebraic Field : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Rational Field : x : Real Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Rational Field : x : Real Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Rational Field : x : Real Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Rational Field : x : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Rational Field : x : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Rational Field : x : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Rational Field : x : Real Field with 100 bits of precision : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Rational Field : x : Real Field with 100 bits of precision : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Rational Field : x : Real Field with 100 bits of precision : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Rational Field : x,z : Real Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Rational Field : x,z : Real Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Rational Field : x,z : Real Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Rational Field : x,z : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Rational Field : x,z : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Rational Field : x,z : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Rational Field : x,z : Real Field with 100 bits of precision : ('t', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Rational Field : x,z : Real Field with 100 bits of precision : ('t,s', 'x')
+((0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | ((-0.33333333333333333333333333333*y + x)/y, Real Field with 100 bits of precision) | (0.33333333333333333333333333333*x/y, Real Field with 100 bits of precision) | (x/(0.33333333333333333333333333333*y), Real Field with 100 bits of precision) | False | False | True | .
+Rational Field : x,z : Real Field with 100 bits of precision : ('t', 'x,y')
+Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | Real Field with 100 bits of precision | False | False | True | .
+Algebraic Real Field : x : Real Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Algebraic Real Field : x : Real Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Algebraic Real Field : x : Real Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Algebraic Real Field : x : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Algebraic Real Field : x : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Algebraic Real Field : x : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Algebraic Real Field : x,z : Real Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Algebraic Real Field : x,z : Real Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Algebraic Real Field : x,z : Real Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+Algebraic Real Field : x,z : Complex Field with 53 bits of precision : ('t', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Algebraic Real Field : x,z : Complex Field with 53 bits of precision : ('t,s', 'x')
+((0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | ((-0.333333333333333*y + x)/y, Real Field with 53 bits of precision) | (0.333333333333333*x/y, Real Field with 53 bits of precision) | (x/(0.333333333333333*y), Real Field with 53 bits of precision) | False | False | True | .
+Algebraic Real Field : x,z : Complex Field with 53 bits of precision : ('t', 'x,y')
+Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | Real Field with 53 bits of precision | False | False | True | .
+((0.333333333333333 + I)*x)/y | ((0.333333333333333 + I)*y + x)/y | x/((0.333333333333333 + I)*y) | Real Field with 53 bits of precision
+True True False True
+True True False True
+True True False True
+True True False True
+True True False True
+2.00000000000000/4.00000000000000 : True | True | True | True | True | True | False | True | True | True | False | True | True | True | 0.500000000000000 | 0.500000000000000 | .
+4.00000000000000/2.00000000000000 : True | True | True | True | True | True | True | True | True | True | False | True | True | True | 2.00000000000000 | 2.00000000000000 | .
+z/2.00000000000000 : True | True | False | False | False | False | False | True | True | True | False | True | True | True | TypeError | TypeError | .
+(2.00000000000000*z + 2.00000000000000)/(z + 1.00000000000000) : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+0 : True | True | True | True | True | True | True | True | True | True | False | True | True | True | 0 | 0.000000000000000 | .
+2.00000000000000/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.00000000000000/4.00000000000000 : True | True | True | True | True | True | False | True | True | True | False | False | True | True | 0.500000000000000 | 0.500000000000000 | .
+4.00000000000000/2.00000000000000 : True | True | True | True | True | True | True | True | True | True | False | False | True | True | 2.00000000000000 | 2.00000000000000 | .
+z/2.00000000000000 : True | True | False | False | False | False | False | True | True | True | False | False | True | True | TypeError | TypeError | .
+(2.00000000000000*z + 2.00000000000000)/(z + 1.00000000000000) : False | False | True | True | True | True | True | False | False | False | False | False | False | True | 2.00000000000000 | 2.00000000000000 | .
+0 : True | True | True | True | True | True | True | True | True | True | False | False | True | True | 0 | 0.000000000000000 | .
+2.00000000000000/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.00000000000000/4.00000000000000 : True | True | True | True | True | False | False | True | True | True | False | True | False | True | 0.500000000000000 | 0.500000000000000 | .
+4.00000000000000/2.00000000000000 : True | True | True | True | True | False | False | True | True | True | False | True | False | True | 2.00000000000000 | 2.00000000000000 | .
+z/2.00000000000000 : True | True | False | False | False | False | False | True | True | True | False | True | False | True | TypeError | TypeError | .
+(2.00000000000000*z + 2.00000000000000)/(z + 1.00000000000000) : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+0 : True | True | True | True | True | False | False | True | True | True | False | True | False | True | 0 | 0.000000000000000 | .
+2.00000000000000/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.00000000000000/4.00000000000000 : True | True | True | True | True | False | False | True | True | True | False | False | False | True | 0.500000000000000 | 0.500000000000000 | .
+4.00000000000000/2.00000000000000 : True | True | True | True | True | False | False | True | True | True | False | False | False | True | 2.00000000000000 | 2.00000000000000 | .
+z/2.00000000000000 : True | True | False | False | False | False | False | True | True | True | False | False | False | True | TypeError | TypeError | .
+(2.00000000000000*z + 2.00000000000000)/(z + 1.00000000000000) : False | False | True | True | True | False | False | False | False | False | False | False | False | True | 2.00000000000000 | 2.00000000000000 | .
+0 : True | True | True | True | True | False | False | True | True | True | False | False | False | True | 0 | 0.000000000000000 | .
+2.00000000000000/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.0/4.0 : True | True | True | True | True | True | False | True | True | True | False | True | True | True | 0.5 | 0.5 | .
+4.0/2.0 : True | True | True | True | True | True | True | True | True | True | False | True | True | True | 2.0 | 2.0 | .
+z/2.0 : True | True | False | False | False | False | False | True | True | True | False | True | True | True | TypeError | TypeError | .
+(2.0*z + 2.0)/(z + 1.0) : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+0 : True | True | True | True | True | True | True | True | True | True | False | True | True | True | 0 | 0.0 | .
+2.0/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.0/4.0 : True | True | True | True | True | True | False | True | True | True | False | False | True | True | 0.5 | 0.5 | .
+4.0/2.0 : True | True | True | True | True | True | True | True | True | True | False | False | True | True | 2.0 | 2.0 | .
+z/2.0 : True | True | False | False | False | False | False | True | True | True | False | False | True | True | TypeError | TypeError | .
+(2.0*z + 2.0)/(z + 1.0) : False | False | True | True | True | True | True | False | False | False | False | False | False | True | 2.0 | 2.0 | .
+0 : True | True | True | True | True | True | True | True | True | True | False | False | True | True | 0 | 0.0 | .
+2.0/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.0/4.0 : True | True | True | True | True | False | False | True | True | True | False | True | False | True | 0.5 | 0.5 | .
+4.0/2.0 : True | True | True | True | True | False | False | True | True | True | False | True | False | True | 2.0 | 2.0 | .
+z/2.0 : True | True | False | False | False | False | False | True | True | True | False | True | False | True | TypeError | TypeError | .
+(2.0*z + 2.0)/(z + 1.0) : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+0 : True | True | True | True | True | False | False | True | True | True | False | True | False | True | 0 | 0.0 | .
+2.0/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.0/4.0 : True | True | True | True | True | False | False | True | True | True | False | False | False | True | 0.5 | 0.5 | .
+4.0/2.0 : True | True | True | True | True | False | False | True | True | True | False | False | False | True | 2.0 | 2.0 | .
+z/2.0 : True | True | False | False | False | False | False | True | True | True | False | False | False | True | TypeError | TypeError | .
+(2.0*z + 2.0)/(z + 1.0) : False | False | True | True | True | False | False | False | False | False | False | False | False | True | 2.0 | 2.0 | .
+0 : True | True | True | True | True | False | False | True | True | True | False | False | False | True | 0 | 0.0 | .
+2.0/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.0000000000000000000000000000/4.0000000000000000000000000000 : True | True | True | True | True | True | False | True | True | True | False | True | True | True | 0.50000000000000000000000000000 | 0.50000000000000000000000000000 | .
+4.0000000000000000000000000000/2.0000000000000000000000000000 : True | True | True | True | True | True | True | True | True | True | False | True | True | True | 2.0000000000000000000000000000 | 2.0000000000000000000000000000 | .
+z/2.0000000000000000000000000000 : True | True | False | False | False | False | False | True | True | True | False | True | True | True | TypeError | TypeError | .
+(2.0000000000000000000000000000*z + 2.0000000000000000000000000000)/(z + 1.0000000000000000000000000000) : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+0 : True | True | True | True | True | True | True | True | True | True | False | True | True | True | 0 | 0.00000000000000000000000000000 | .
+2.0000000000000000000000000000/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .
+2.0000000000000000000000000000/4.0000000000000000000000000000 : True | True | True | True | True | True | False | True | True | True | False | False | True | True | 0.50000000000000000000000000000 | 0.50000000000000000000000000000 | .
+4.0000000000000000000000000000/2.0000000000000000000000000000 : True | True | True | True | True | True | True | True | True | True | False | False | True | True | 2.0000000000000000000000000000 | 2.0000000000000000000000000000 | .
+z/2.0000000000000000000000000000 : True | True | False | False | False | False | False | True | True | True | False | False | True | True | TypeError | TypeError | .
+(2.0000000000000000000000000000*z + 2.0000000000000000000000000000)/(z + 1.0000000000000000000000000000) : False | False | True | True | True | True | True | False | False | False | False | False | False | True | 2.0000000000000000000000000000 | 2.0000000000000000000000000000 | .
+0 : True | True | True | True | True | True | True | True | True | True | False | False | True | True | 0 | 0.00000000000000000000000000000 | .
+2.0000000000000000000000000000/z : False | False | False | False | False | False | False | False | False | False | False | False | False | True | TypeError | TypeError | .

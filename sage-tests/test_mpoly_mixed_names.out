@@ -386,10 +386,10 @@ ZZ 1/y+z of QQ[y,z] | (z*y + 1)/y
 (2, 'Real Fie', 'y,z', 1, '==f') | False
 (2, 'Real Fie', 'y,z', 1, 'f+') | z + x
 (2, 'Real Fie', 'y,z', 1, '+f') | z + x
-(2, 'Real Fie', 'y,z', 1, 'g+') | refused
-(2, 'Real Fie', 'y,z', 1, 'g*') | refused
-(2, 'Real Fie', 'y,z', 1, 'g/') | refused
-(2, 'Real Fie', 'y,z', 1, '/g') | refused
+(2, 'Real Fie', 'y,z', 1, 'g+') | z + 1.00000000000000/y
+(2, 'Real Fie', 'y,z', 1, 'g*') | 1.00000000000000/y*z
+(2, 'Real Fie', 'y,z', 1, 'g/') | 1.00000000000000/y/z
+(2, 'Real Fie', 'y,z', 1, '/g') | y*z
 (2, 'Real Fie', 'y,z', 1, 'g==') | False
 (2, 'Real Fie', 'x,z,y', 0, 'f==') | True
 (2, 'Real Fie', 'x,z,y', 0, '==f') | True
@@ -467,10 +467,10 @@ ZZ 1/y+z of QQ[y,z] | (z*y + 1)/y
 (2, 'Real Dou', 'y,z', 1, '==f') | False
 (2, 'Real Dou', 'y,z', 1, 'f+') | z + x
 (2, 'Real Dou', 'y,z', 1, '+f') | z + x
-(2, 'Real Dou', 'y,z', 1, 'g+') | refused
-(2, 'Real Dou', 'y,z', 1, 'g*') | refused
-(2, 'Real Dou', 'y,z', 1, 'g/') | refused
-(2, 'Real Dou', 'y,z', 1, '/g') | refused
+(2, 'Real Dou', 'y,z', 1, 'g+') | z + 1.0/y
+(2, 'Real Dou', 'y,z', 1, 'g*') | 1.0/y*z
+(2, 'Real Dou', 'y,z', 1, 'g/') | 1.0/y/z
+(2, 'Real Dou', 'y,z', 1, '/g') | y*z
 (2, 'Real Dou', 'y,z', 1, 'g==') | False
 (2, 'Real Dou', 'x,z,y', 0, 'f==') | True
 (2, 'Real Dou', 'x,z,y', 0, '==f') | True

@@ -3,7 +3,6 @@
 Lines of `test_mpoly_mixed_names.out` that are Sagebrush's; every other line is Sage's:
 
 - Where the two rings have their variables in different orders (`QQ['x']['y']` and `QQ['y,x']`), Sage has no common parent: a sum is refused and `==` is `False`. Here the polynomial is read by the names of its variables.
-- Some sums with a real polynomial are refused (`design/sage-deviations/real-nested-fractions.md`).
 - The rest is the order in which the terms are printed.
 
 | Line | Sage 10.10 | Sagebrush |
@@ -108,10 +107,6 @@ Lines of `test_mpoly_mixed_names.out` that are Sagebrush's; every other line is 
 | 373 | `refused` | `1.00000000000000/(y*x)` |
 | 374 | `refused` | `y*x` |
 | 382 | `1.00000000000000/y/y` | `1.00000000000000/y^2` |
-| 389 | `z + 1.00000000000000/y` | `refused` |
-| 390 | `1.00000000000000/y*z` | `refused` |
-| 391 | `1.00000000000000/y/z` | `refused` |
-| 392 | `y*z` | `refused` |
 | 441 | `refused` | `y + x` |
 | 442 | `refused` | `y + x` |
 | 443 | `refused` | `(y^2 + 1.0)/y` |
@@ -127,10 +122,6 @@ Lines of `test_mpoly_mixed_names.out` that are Sagebrush's; every other line is 
 | 454 | `refused` | `1.0/(y*x)` |
 | 455 | `refused` | `y*x` |
 | 463 | `1.0/y/y` | `1.0/y^2` |
-| 470 | `z + 1.0/y` | `refused` |
-| 471 | `1.0/y*z` | `refused` |
-| 472 | `1.0/y/z` | `refused` |
-| 473 | `y*z` | `refused` |
 | 513 | `x + y` | `y + x` |
 | 514 | `x + y` | `y + x` |
 | 522 | `refused` | `y + x` |

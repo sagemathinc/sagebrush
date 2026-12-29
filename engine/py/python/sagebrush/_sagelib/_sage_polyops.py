@@ -450,6 +450,11 @@ def _valuation_arg(f, p):
     if hasattr(p, "_c") and callable(getattr(p, "parent", None)) and p.parent() is R:
         return p
     q = _polynomial_base(p)
+    if type(f).__name__ == "_TowerPolynomial" and p is not f and (q or type(p).__name__ in ("_TowerPolynomial", "PolynomialInexact")):
+        a, b = f._pair(p)  # (y of QQ['x']['y'] or of QQ['y'] for f over RR['x'])
+        if type(a) is type(f) and a.parent() == R:
+            return b
+        raise TypeError("no canonical coercion from %r to %r" % (p.parent(), R))
     if q is not None:
         P = p.parent()
         if P is R:

@@ -46,6 +46,13 @@ def partial_fraction_decomposition(self):
     P = d.parent()
     parts = []
     facs = list(d.factor())
+    if type(d).__name__ == "_TowerPolynomial":
+        # (3*y is 3 times its factor y: what the factors leave of d goes to the numerator)
+        u = d.leading_coefficient()
+        for g, e in facs:
+            u = u / g.leading_coefficient() ** e
+        if u != 1:
+            r = P([P.base_ring()(c / u) for c in r.list()])
     for k, (g, e) in enumerate(facs):
         pk = g ** e
         other = P(1)
@@ -828,13 +835,14 @@ def _ordered_meet(t, o, equal=False):
     return a * e, b * d
 
 
-def _by_names(a, b):
+def _by_names(a, b, rounded=False):
     """(a, b) in a common parent for two polynomials or fractions of which one is over a ring with variables of its
     own, by the names of the variables; None if there is none.  This is the last step, for operands that no rule
     above has a ring for.  It is the ring of one of them if that has all the variables, and in its fractions those
     of the other's; else the one over the fractions in the variables that either has there, in all the others.
     (A fraction in the first variables alone has them there, beside a polynomial.)
     None if the two have no variable in common, or if their orders do not fix one of all of them (_merge_names).
+    Over real and complex fields only where rounded is True.
 
     EXAMPLES::
 
@@ -857,7 +865,7 @@ def _by_names(a, b):
     if R is None or S is None:
         return None
     known = R.__dict__.setdefault("_by_names", {})
-    key = id(S), _is_fraction(a), _is_fraction(b)
+    key = id(S), _is_fraction(a), _is_fraction(b), rounded
     if key not in known or known[key][0] is not S:
         if len(known) >= 8:
             known.clear()
@@ -924,11 +932,11 @@ def _by_names(a, b):
     return tuple(r)
 
 
-def _named_ring(R, S, left, right):
+def _named_ring(R, S, left, right, rounded=False):
     """For _by_names the ring of the result for operands over R and S (fractions when left, right), the ring of all the
     variables over its numbers, their places there, and whether the operands are in that ring, not in its fraction
     field; None if there is none."""
-    from _sage_mpoly import _common_base, _nested, _own_names
+    from _sage_mpoly import _common_base, _float_base, _nested, _own_names, _ring_kind
     from _sage_poly import PolynomialRing
     rings = []
     for P in (R, S):
@@ -955,7 +963,9 @@ def _named_ring(R, S, left, right):
         C = _common_base(A, B)
     except NotImplementedError:
         return None
-    if C is None or not getattr(C, "is_exact", bool)() or not C.is_integral_domain():
+    if C is not None and rounded and _ring_kind(C) in ("real", "complex"):
+        C = _float_base(A, B, C, own, names)
+    elif C is None or not getattr(C, "is_exact", bool)() or not C.is_integral_domain():
         return None
     low = low | under
     if left != right:

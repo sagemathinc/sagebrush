@@ -56,3 +56,33 @@ for K in RR, CC, AA, QQbar, RDF:
     print(K)
     X = K['z']['x'].gen(); z = X.parent()('z'); Z = K['y']['x'].gen(); W = K['x'].gen()
     for a, b in (t, X), (1/t, X), (t, 1/X), (t, z), (1/t, z), (t, Z), (1/t, Z), (t, 1/Z), (1/t, 1/Z), (1/t, W), (t, 1/W), (1/t, 1/W): meet(a, b)
+# back to the ring of the numerator: a fraction over a number is one of its elements, and stays the fraction that it is
+for K in RR, CC, RDF, RealField(100):
+    for inner in 'x,z', 'x':
+        A = K[inner]['y']; y = A.gen(); x = A(A.base_ring().gen(0)); F = A.fraction_field(); Y = QQ[inner]['y'].gen(); X = Y.parent()('x')
+        for f in F(y)/2, y/A(2), F(y)/2 + F(y)/2, K(3/2)*Y/Y.parent()(3), A(1)/A(2), (7*y + x + 1)/A(-49), x/A(2), K(3/2)*X*Y/Y.parent()(3), y/x, 1/y, (y + 1)/(y + 1), F(y):
+            show(lambda: A(f)); show(lambda: A(f).parent() is A); show(lambda: f in A); show(lambda: Y.parent()(f)); show(lambda: Frac(K[inner])['y'](f)); print(f)
+# reduce() leaves a fraction as it is where there is no gcd
+X, Y = QQ['x']['y']('x'), QQ['x']['y'].gen()
+for K in RR, CC, RealField(100):
+    f = (K(1)*X*Y^2 - K(3/2)*Y)/((-3*X^2 + 1/10)*Y^2 + 1/10*X^2); n, d = f.numerator(), f.denominator()
+    print(f.reduce(), f.numerator() == n, f.denominator() == d); f = K(1)*Y/Y.parent()(4); print(f.reduce(), f, f.denominator())
+# the quotient by a fraction that is a number
+R = QQ['x']['y']; y = R.gen();
+for f in 0.5 + 1/R(-3), 0.5 + 1/R(-4), 0.5*y/y, y/y*1.5, 0.5 + 1/y, 0.5*y/X, 1/y:
+    for p in R(-3), y^2 + 1, 3*y: show(lambda: p//f); show(lambda: (p//f).parent() is R)
+print('.')
+# the order at a polynomial of another ring that has a place in the fraction's
+for v in y, 2*y, y + 1, ZZ['x']['y'].gen(), QQ['y'].gen(), QQ['x']['t'].gen(), CC['x']['y'].gen():
+    for g in 1/y + 0.5, 0.5*y^2 + y, (0.5*y + 1)/y^3, (0.5*y)/y: show(lambda: g.valuation(v))
+    print('.')
+for w in y, 0.5*y^2 + y, 1/y + 0.5, 0.5*y/y: show(lambda: w.valuation(RR['y'].gen()))
+print('.')
+# a quotient of two rings of three variables, and a fraction that is a number in another field of fractions
+def numbers(B):
+    while B.base_ring() is not B: B = B.base_ring()
+    return B
+X = QQ['t']['x'].gen()
+for f in 1/y*(0.5/X), 1/y + 0.5/X, (0.5/X)/(1/y), 1/y - 0.5/X, 1/X*((y^2 + 0.3)/y): print(numbers(f.parent()), sage_eval(str(f), locals=dict(x=2, y=4)))
+for r in 1.5*y/y, y/y, 0*y/y: show(lambda: Frac(RR['t'])(r)); show(lambda: Frac(RDF['x,w'])(r)); show(lambda: Frac(CC['x','z'])(r))
+z = RealField(100)['x','y']['z'].gen(); f = 1/QQ['x','w']['y'].gen(); print(f*z, z/f, numbers((z + f).parent()))
