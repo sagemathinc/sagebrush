@@ -78,7 +78,9 @@ await part("the tries, and what the agent is told", async () => {
     down(); R.chats.send(d, { id: `p${++n}`, text: "fix that file", context: { open: [{ address: "studio:~/after.md", shown: true }] } }); await ended(R, d, 1); up();
     R.stop(); R = start("r", { waits: [1500] }); await ended(R, d, 2); const g = told().findLast((m) => m.includes("fix that file"));
     ok(/try 1 of/.test(g) && g.split("after.md").length === 2, "…also after the host has started again", g.slice(-250));
-    ok(!JSON.stringify(log(R, d)).includes("after.md"), "the file shown beside a retried message stays out of the log");
+    // The stand-in echoes everything the agent got. Its own reply is part of the conversation.
+    const events = log(R, d), echo = (e) => e.params.event?.type === "text_delta";
+    ok(events.filter(echo).some((e) => e.params.event.text.includes("after.md")) && !JSON.stringify(events.filter((e) => !echo(e))).includes("after.md"), "only the stand-in's reply names the file in the log", events.filter((e) => JSON.stringify(e).includes("after.md")).map((e) => e.params.event?.type ?? e.method));
     ok(await until(() => !kept().includes("after.md"), 3000), "…and once a turn has ended well, what was open isn't kept", kept()); R.stop(); }
   // (a turn ends well: the count begins anew)
   down(); person(H, c, "and more"); await until(() => ends(H, c).length === 3, 5000); up(); ok(ends(H, c)[2].again?.n === 1, "what's cut short after that counts from one"); await ended(H, c, 4);
