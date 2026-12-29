@@ -91,6 +91,14 @@ export type HostAgents = {
   /** whether all its host has of a chat is here; and the rest read: null once it is, else why it isn't */
   whole(id: string): boolean;
   read(id: string): Promise<string | null>;
+  /** whether only its end is here; more of it read, all of it, some, or back to a turn's beginning; and what was left out of an event (a
+   *  tool's output, a file's text) put there: null once it is, else why not */
+  isPart(id: string): boolean;
+  more(id: string, how?: { turn: string } | "some"): Promise<string | null>;
+  fill(id: string, seq: number): Promise<string | null>;
+  /** the messages that define macros before what's here of a chat of which only the end is: asked of its host the first
+   *  time, and its math typeset again once they've come */
+  defines(id: string): string[];
   /** the event of its host's log that a message began with (workspace/message-link.ts); null: its host doesn't say */
   placeOf(id: string, entry: string, part?: string): Promise<number | null>;
   /** a new chat's id once its host has made it (any other id: itself) */

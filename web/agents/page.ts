@@ -81,7 +81,7 @@ import { type Host, artifactBrowser, lastOpen, mayLeaveThread, renderArtifacts }
 import { drawnAt, firstDone, firstDraw, takenAsNew, unsentShown } from "./page/first-paint";
 import { keepOffline } from "../keep-offline";
 import { keepPlace, mountReadPlaces, toPlace } from "./page/read-place";
-import { copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, typeset, typesetBox } from "./page/render";
+import { allOf, copyText, fileLinks, keepEnd, md, mdMine, mountToEnd, renderAll, renderComposer, partHere, typeset, typesetBox } from "./page/render";
 import { submit } from "./page/send";
 import { keepsNothing } from "../workspace/agent-chat/thread-store";
 import { agentName, chatStore, current, interrupt, isRunning, live, save, session, state, stopSession, storeFailed, storeWaiting } from "./page/session";
@@ -658,7 +658,7 @@ $("#howto").onclick = () => ($("#help").hidden = !$("#help").hidden);
 { const pre = document.querySelector<HTMLElement>("#help pre"); if (pre) pre.textContent = ownClaudeCommand(pre.textContent?.trim() ?? "", location.origin); }
 
 $("#all-arts-chat").onclick = () => artifactBrowser();
-$("#copychat").onclick = () => { const t = current(); void copyText(async () => threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }), "Copied the chat"); };
+$("#copychat").onclick = () => { const c = current(); void copyText(async () => { const t = await allOf(c); return threadMarkdown(t, { agent: agentName(), link: await fileLinks(t) }); }, "Copied the chat", partHere(c)); };
 
 mountWhoPopover();
 renderHeader();

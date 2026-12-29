@@ -155,7 +155,7 @@ export async function openHostChats(id: string) {
   function draw() {
     if (!l) return;
     box();
-    const problem = shown ? l.chats.problem(shown) : undefined;
+    const problem = shown ? l.chats.problem(shown) ?? (rest === shown ? "Loading earlier messages…" : lacking?.id === shown ? `Not all of this chat could be read: ${lacking.why}` : undefined) : undefined;
     state.textContent = l.client ? problem ?? "" : link.away ? `${record!.name} is ${link.away}…` : l.down ? `Not connected: ${whyAway(record!.name, l.down)}` : "Connecting…";
     state.classList.toggle("hc-down", !l.client);
     const chats = [...l.chats.chats].sort((a, b) => b.updated - a.updated);
@@ -242,6 +242,21 @@ export async function openHostChats(id: string) {
     return wholes.get(key) ?? asked.text;
   }
   steer.onchange = () => draw();
+  /** the chat whose earlier messages are being read, and the one where they couldn't be */
+  let rest: string | null = null, lacking: { id: string; why: string } | null = null;
+  // (a row whose output isn't here: asked for as it's opened, and open still when the chat is drawn with it)
+  log.addEventListener("toggle", (e) => {
+    const row = e.target as HTMLDetailsElement, p = row.querySelector<HTMLElement>(":scope > .left-out"), id = shown, seqs = (p?.dataset.seqs ?? "").split(",").map(Number).filter(Boolean);
+    if (!row.open || !p || !id || p.dataset.going) return;
+    p.dataset.going = "1";
+    void ensure().then(async (ok) => (ok ? (await Promise.all(seqs.map((s) => l!.chats.fill(id, s)))).find((x) => x) ?? null : "not connected")).then((no) => {
+      if (no) { delete p.dataset.going; p.textContent = `This couldn't be loaded: ${no}`; return; }
+      if (shown !== id) return;
+      const rows = () => [...log.querySelectorAll("details")], open = new Set(rows().flatMap((x, i) => (x.open ? [i] : [])));
+      draw();
+      rows().forEach((x, i) => { if (open.has(i)) x.open = true; });
+    });
+  }, true);
   async function show(id: string) {
     // (each conversation keeps its own unsent text)
     if (shown) drafts.set(draftKey(shown), text.value);
@@ -251,6 +266,8 @@ export async function openHostChats(id: string) {
     if (!(await ensure())) return;
     await l!.chats.open(id);
     draw();
+    // (this window shows a chat whole: what's before its end too)
+    if (l!.chats.isPart(id)) { rest = id; draw(); const no = await l!.chats.whole(id); if (rest === id) rest = null; lacking = no ? { id, why: no } : null; draw(); }
     // (its Codex was slow to say its models: asked again)
     if (summary()?.agent === "codex" && !l!.models?.codex.models.length) void l!.chats.models().then((m) => { if (m && l) { l.models = m; draw(); } }, () => {});
   }
@@ -268,6 +285,7 @@ export async function openHostChats(id: string) {
   function openArtifact(t: Thread, aid: string) {
     const a = t.artifacts.find((x) => x.id === aid);
     if (!a) return;
+    if (a.left) { const L = l!; void ensure().then((ok) => (ok ? L.chats.fill(t.id, a.left!) : "not connected")).then((no) => { if (no || a.left) toast(`This file's text couldn't be loaded: ${no}`, 4000); else openArtifact(t, aid); }); return; }
     const v = document.createElement("dialog");
     v.className = "arts-dlg sb-hostart";
     const body = a.kind === "markdown" ? `<div class="hc-doc">${md(a.body)}</div>`

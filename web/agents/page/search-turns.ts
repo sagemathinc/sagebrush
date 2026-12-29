@@ -4,10 +4,12 @@
 // runs.
 import { mountChatsSearch, mountFindBar, type ChatsSearch, type FindBar, type OpenHit } from "../chat-search-ui";
 import { mountReader } from "../../workspace/agent-chat/reader";
+import type { Thread } from "../../workspace/agent-chat/events";
 import { $, toast } from "./dom";
 import { fileMode, leaveFiles, leavePlaces, overPlace } from "./home";
 import { hooks, type PageSlots } from "./hooks";
 import { setStays } from "./host-past";
+import { mountLeftOut } from "./left-out";
 import { lastOpen, mayLeaveThread, renderArtifacts, uncoverChat } from "./pane";
 import { letGo } from "./read-place";
 import { drawAbove, isAbove, renderAll, renderThread, renderedNode } from "./render";
@@ -94,6 +96,8 @@ function showChats() {
   if (matchMedia("(max-width: 900px)").matches || is("side-collapsed")) document.body.classList.add("nav-open");
 }
 
+/** Of a host's chat of which only the end is here: what loads more. */
+const earlierTurns = (t: Thread) => (hostAgents?.isPart(t.id) ? async (all: boolean) => { const no = await hostAgents!.more(t.id, all ? undefined : "some"); if (no !== null) toast(`Couldn't load earlier turns: ${no}`, 5000); } : null);
 function start({ headerTools }: PageSlots) {
   // (the header's search icon, then the Turns | Chat toggle)
   findBar = mountFindBar({
@@ -114,7 +118,7 @@ function start({ headerTools }: PageSlots) {
     focusBack: () => editor.focus(),
     going: letGo,
   });
-  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, redraw: () => renderThread(), going: letGo });
+  reader = mountReader({ slot: headerTools, thread: inTurns, shown: () => !fileMode && !overPlace(), save: keepReader, before: earlierTurns, redraw: () => renderThread(), going: letGo });
   chatsSearch = mountChatsSearch({
     head: $("#side-agents .sec-hrow"), body: $("#side-agents .sec-b"), list: $("#threads"),
     local: () => state.threads,
@@ -123,6 +127,7 @@ function start({ headerTools }: PageSlots) {
     show: showChats,
     open: openHit,
   });
+  mountLeftOut();
   setStays(() => reader!.turns(current()));
   hostAgents?.placesChanged.add(() => chatsSearch!.placesChanged());
   // (tests: the find bar's, the search's and the Turns view's state)

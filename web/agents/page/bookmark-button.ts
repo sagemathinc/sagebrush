@@ -101,7 +101,7 @@ const agentOf = (chat: Thread, e?: Turn) => (e?.agent ?? hostAgents?.about(nowId
 
 /** What is kept of a chat: its title, and what was asked in it first. */
 export function chatThing(t: Thread): Thing | null {
-  const id = nowId(t.id), first = t.entries.find((e): e is UserEntry => e.kind === "user" && !e.marker);
+  const id = nowId(t.id), first = hostAgents?.isPart(id) ? undefined : t.entries.find((e): e is UserEntry => e.kind === "user" && !e.marker); // (not here)
   return isNewHostChat(id) ? null : { kind: "chat", to: id, who: agentOf(t), ...about(t), ...(first?.text.trim() ? { lines: first.text } : {}) };
 }
 

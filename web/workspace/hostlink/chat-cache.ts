@@ -15,7 +15,22 @@ import { deleteDb, HOST_CHATS_DB, HOSTS_KEY, linkEpoch, undoOnForget } from "./s
 export const CHAT_MAX = 8_000_000, COUNT_MAX = 200;
 /** how long a reader waits for what's kept (then none does, till the database has answered): it never holds a chat */
 export const READ_WAIT_MS = 1_000;
-type Row = { host: string; chat: string; at: number; last: number; turnSeq: number; json: string; named?: boolean; /** its marks (Thread.reader), which several tabs change: kept beside it; null: none */ reader?: ReaderState | null };
+type Row = { host: string; chat: string; at: number; /** none where only the end of the chat is here: a page from before there was such a thing would take it for all of it, and leaves one without a number alone */ last?: number; /** …and then what `json` is made of (Part), as JSON */ part?: string; turnSeq: number; json: string; named?: boolean; /** its marks (Thread.reader), which several tabs change: kept beside it; null: none */ reader?: ReaderState | null };
+type Part = { last: number } & Required<Pick<KeptChat, "from" | "events" | "lead">>;
+/** All its turns are here, but not all of its tools' outputs or its files' texts: kept like a part, from 0 on, as a page from
+ *  before there was such a thing would show those empty. */
+const lacks = (t: Thread) => t.artifacts.some((a) => a.left) || t.entries.some((e) => e.kind === "turn" && Object.values(e.tools).some((x) => x.left));
+/** a chat as it's kept, but for whose it is; null: too long */
+function rowOf(k: KeptChat): Pick<Row, "last" | "part" | "turnSeq" | "json" | "named"> | null {
+  const json = JSON.stringify(k.thread), part = k.from || lacks(k.thread) ? JSON.stringify({ last: k.last, from: k.from ?? 0, events: k.events ?? [], lead: k.lead ?? [] } satisfies Part) : undefined;
+  return json.length + (part?.length ?? 0) > CHAT_MAX ? null : { ...(part ? { part } : { last: k.last }), turnSeq: k.turnSeq, json, named: k.named };
+}
+function partOf(json: string): Part | null {
+  const p = JSON.parse(json) as Part | null, n = Number.isSafeInteger;
+  // (its events are all those after `from`, to its last)
+  if (p?.from === 0) return n(p.last) && p.last > 0 && Array.isArray(p.events) && !p.events.length ? { ...p, lead: [] } : null;
+  return p && n(p.from) && p.from > 0 && n(p.last) && Array.isArray(p.lead) && Array.isArray(p.events) && p.events.length === p.last - p.from && p.events.every((e, i) => e?.seq === p.from + 1 + i) ? p : null;
+}
 /** …when it was last seen, and by which page's writes (writer) */
 type Seen = { host: string; chat: string; at: number; by?: string; reader?: ReaderState | null };
 export type ChatRows = { get(host: string, chat: string): Promise<Row | undefined>; keys(): Promise<{ host: string; chat: string; at: number }[]>; /** `by`, asked as the write begins: whose it is; null, and nothing is written */ put(r: Row, by: () => string | null, marks?: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the chat alone, at once and without a read, as the page goes: when it was seen and its marks stay as they are; `by` as put's */ leave(r: Row, by: () => string | null): Promise<void>; /** only the marks, of one that's here */ mark(host: string, chat: string, by: () => string | null, marks: (kept: ReaderState | undefined) => ReaderState | undefined): Promise<void>; /** the row as it is now read, changed by `f` (null: left as it is) and written in one transaction, so nothing written or taken out meanwhile is undone; `by` as put's */ change(host: string, chat: string, f: (r: Row) => Row | null, by: () => string | null): Promise<void>; del(host: string, chat: string): Promise<void>; /** all that was written with this id, and nothing else, whatever is being written meanwhile */ dropBy(by: string): void };
@@ -159,10 +174,10 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
       const read = async () => {
         const r = await rows.get(host, chat);
         if (!r) return null;
-        const thread = JSON.parse(r.json) as Thread;
-        if (!thread || thread.id !== chat || !Array.isArray(thread.entries) || !Array.isArray(thread.artifacts) || !Number.isSafeInteger(r.last) || !Number.isSafeInteger(r.turnSeq)) return null;
+        const thread = JSON.parse(r.json) as Thread, part = r.part === undefined ? undefined : partOf(r.part), last = part ? part.last : r.last;
+        if (part === null || !thread || thread.id !== chat || !Array.isArray(thread.entries) || !Array.isArray(thread.artifacts) || !Number.isSafeInteger(last) || !Number.isSafeInteger(r.turnSeq)) return null;
         if (r.reader) thread.reader = r.reader; else if (r.reader === null) delete thread.reader;
-        return { thread, last: r.last, turnSeq: r.turnSeq, named: r.named === true };
+        return { thread, last: last!, turnSeq: r.turnSeq, named: r.named === true, ...(part?.from ? { from: part.from, events: part.events, lead: part.lead } : {}) };
       };
       try { return await soon(read, null, k => { if (k) later?.(k); }); } catch { return null; }
     },
@@ -171,14 +186,14 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
     async put(host: string, chat: string, k: KeptChat, base?: ReaderState): Promise<ReaderState | null> {
       // (a sign-out meanwhile, in this tab or another, forgot these copies (sign-out.ts): none is written after it)
       const epoch = linkEpoch();
-      const json = JSON.stringify(k.thread);
-      if (json.length > CHAT_MAX) { quiet(rows.del(host, chat)); return null; }
+      const row = rowOf(k);
+      if (!row) { quiet(rows.del(host, chat)); return null; }
       const mine = k.thread.reader ?? {};
       let marks: ReaderState | null = null;
       try {
         if (linkEpoch() !== epoch) return null;
         // (asked again as the write begins: the database may have been a while opening)
-        await rows.put({ host, chat, at: now(), last: k.last, turnSeq: k.turnSeq, json, named: k.named }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null), (kept) => (marks = mergeReader(base, mine, kept) ?? {}));
+        await rows.put({ host, chat, at: now(), ...row }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null), (kept) => (marks = mergeReader(base, mine, kept) ?? {}));
         const all = await rows.keys();
         if (all.length > COUNT_MAX) for (const x of all.sort((a, b) => a.at - b.at).slice(0, all.length - COUNT_MAX)) await rows.del(x.host, x.chat);
       } catch {}
@@ -186,8 +201,8 @@ export function chatCache(rows: ChatRows = idbChatRows(), now: () => number = Da
     },
     /** …as the page goes, which waits for no answer: the chat alone. Its marks are left apart (page/host-reader.ts). */
     leave(host: string, chat: string, k: KeptChat): void {
-      const epoch = linkEpoch(), json = JSON.stringify(k.thread);
-      if (json.length <= CHAT_MAX) quiet(rows.leave({ host, chat, at: now(), last: k.last, turnSeq: k.turnSeq, json, named: k.named }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null)));
+      const epoch = linkEpoch(), row = rowOf(k);
+      if (row) quiet(rows.leave({ host, chat, at: now(), ...row }, () => (linkEpoch() === epoch ? writer(rows, epoch) : null)));
     },
     /** Only its marks, at once, if it's kept: as put. */
     async mark(host: string, chat: string, mine: ReaderState, base?: ReaderState): Promise<ReaderState | null> {
