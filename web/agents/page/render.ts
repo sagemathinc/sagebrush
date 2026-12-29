@@ -112,6 +112,11 @@ if (typeof window !== "undefined" && uiNext()) {
   const up = () => { const was = pressedLine; if (was) setTimeout(() => { if (pressedLine === was) pressedLine = null; if (turnHeld && !pressedLine) { turnHeld = false; renderThread(); } }, 0); };
   addEventListener("pointerdown", (e) => { if (e.button === 0) press(e); }, true);
   addEventListener("keydown", (e) => { if (e.key === " ") press(e); }, true);
+  // (a button of a turn that would be drawn otherwise by now does what it says only if it's there still, saying the same:
+  //  "Send it to …" names another model once that was changed elsewhere, and would send it there)
+  addEventListener("click", (e) => {
+    if (turnHeld && pressedLine?.matches("button") && e.target instanceof Node && pressedLine.contains(e.target) && !staysAs(pressedLine)) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
   for (const t of ["pointerup", "pointercancel", "keyup"]) addEventListener(t, up, true);
   addEventListener("blur", up); // (the window's)
 }
@@ -223,6 +228,30 @@ function inlineOf(thread: Thread): Map<string, UserEntry> {
   for (const e of thread.entries) if (e.kind === "turn") for (const p of e.parts) if (p.kind === "steer") steers.add(p.id);
   return new Map(steers.size ? thread.entries.flatMap((x) => (x.kind === "user" && steers.has(x.id) ? [[x.id, x] as const] : [])) : []);
 }
+/** An entry as it is now, drawn. */
+function entryNode(thread: Thread, entry: UserEntry | Turn): HTMLElement {
+  const eid = idOf(entry);
+  // (its pictures from this browser's files or its host's: one not read yet is drawn once it is)
+  const node = pictures.drawing(thread.id, eid, () => (entry.kind === "user" ? userNode(entry) : turnNode(thread, entry)), () => {
+    const x = rendered.get(eid);
+    if (x && renderedThread === thread.id && current().id === thread.id) { x.key = ""; renderThread(); }
+  });
+  for (const f of hooks.entryNode) f(node, thread, entry);
+  return node;
+}
+/** Whether a button of a turn held as it was drawn is in that turn as it is now, too, and says the same; or it's a retry
+ *  that can still be done, in the same words, though another is offered in its place by now ("Go on"). */
+function staysAs(b: Element): boolean {
+  const thread = drawnThread(), says = (x: Element) => JSON.stringify([x.textContent, (x as HTMLButtonElement).disabled, x.getAttribute("title"), x.getAttribute("aria-label"), Object.entries((x as HTMLElement).dataset).sort()]);
+  const entry = renderedThread === thread.id ? thread.entries.find((e) => rendered.get(idOf(e))?.node.contains(b)) : undefined;
+  if (!entry) return false;
+  // (what was drawn here is let go: the turn itself is drawn anew once the press is over)
+  rendered.get(idOf(entry))!.key = "";
+  const now = [...entryNode(thread, entry).querySelectorAll("button")];
+  if (now.some((x) => says(x) === says(b))) return true;
+  const again = entry.kind === "turn" && (b as HTMLElement).dataset.retry === "same" && !now.some((x) => x.dataset.retry === "same") ? retryableOf(thread, entry) : null;
+  return !!again && (again.words ?? "Retry") === b.textContent;
+}
 /** An entry's node, drawn if it isn't as it is now, and put just after `after`. */
 function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, UserEntry>, after: Element): HTMLElement {
   const eid = idOf(entry);
@@ -236,12 +265,7 @@ function drawEntry(thread: Thread, entry: UserEntry | Turn, inline: Map<string, 
   const key = held ? r!.key : entry.kind === "user" ? `${entry.mode}|${entry.receipt_reason === "stopped" ? !!hostAgents?.mayResend(thread.id) : ""}|${entry.receipt ?? ""}|${!!entry.settled}|${!!entry.unsent}|${entry.unsent_why ?? ""}|${!!entry.steers}|${entry.doubt ? (hostAgents?.doubt(thread.id, entry.id)?.again ? 2 : 1) : 0}|${entry.mode === "queued" ? JSON.stringify([session.waitsFor(thread, entry), session.sendsTo(thread, entry), goneHere(thread), isRunning(thread), hostAgents?.waiting(thread.id, entry)?.off ?? null]) : ""}` : JSON.stringify([uiNext() ? entry.parts : entry.parts.filter((p) => p.kind !== "prep"), entry.tools, entry.attention, entry.state, entry.error, !!entry.away, asks(entry) && session.inOtherTab(thread, entry), steers, ...(uiNext() ? [!entry.outcome && (hostAgents?.lost(thread.id) ?? null), entry.live ?? null, entry.usage ?? null, !!entry.retried, entry.outcome === "error" || entry.outcome === "interrupted" ? JSON.stringify(retryableOf(thread, entry)) : "", entry.cut ?? null, entry.outcome && entry.outcome !== "completed" ? JSON.stringify(endedOf(thread, entry), (_k, v) => (typeof v === "function" ? 1 : v)) : "", entry.outcome ? !!hostAgents?.dontGoOn(thread.id, entry) : false, ofItsKey(thread, entry)] : [])]);
   if (!r || r.key !== key) {
     made = true;
-    // (its pictures from this browser's files or its host's: one not read yet is drawn once it is)
-    const node = pictures.drawing(thread.id, eid, () => (entry.kind === "user" ? userNode(entry) : turnNode(thread, entry)), () => {
-      const x = rendered.get(eid);
-      if (x && renderedThread === thread.id && current().id === thread.id) { x.key = ""; renderThread(); }
-    });
-    for (const f of hooks.entryNode) f(node, thread, entry);
+    const node = entryNode(thread, entry);
     if (r) { keepRemotePictures(r.node, node); replaceTurn(r.node, node); }
     r = { node, key };
     rendered.set(eid, r);
