@@ -252,6 +252,18 @@ await part("the verbs", async () => {
   C.adopt(from, meta, 0);
   const took = await ask("chat.events", { conversation: meta.id, end: true, max: 1, about: ["m1", "never"] }), all3 = await ask("chat.events", { conversation: meta.id, end: true, max: 9, about: ["m1", "never"] });
   ok(J(took.had) === J(["m1"]) && has(took, "chat.message", "m1") && J(all3.had) === J(["m1"]) && !has(all3, "chat.message", "m1"), "…in a conversation made elsewhere, as it has just been taken over", [took, all3]);
+  // (which it has is what its whole log says: also of those after the page, and of more than a lead holds)
+  const made = (name, n, text) => {
+    const from = join(home, name), id = name.padEnd(16, "a"), t = new ConversationLog(from, { ...meta, id, session: randomUUID() }), ids = Array.from({ length: n }, (_, i) => `m${i + 1}`);
+    for (const m of ids) { t.append("chat.message", { id: m, author: "person", text, turn_id: `o${m}` }); t.append("turn.event", { turn_id: `o${m}`, agent: "claude", event: { type: "turn_started" }, messages: [m] }); t.append("turn.event", { turn_id: `o${m}`, agent: "claude", event: { type: "turn_finished", outcome: "completed" } }); }
+    t.close(); C.adopt(from, { ...meta, id }, 0);
+    return { id, ids };
+  };
+  const two = made("two", 2, "there"), many = made("many", 36, "x".repeat(60_000));
+  const early = { conversation: two.id, end: true, before: 4, max: 3, about: [...two.ids, "never"] }, full = { conversation: many.id, end: true, max: 1, about: [...many.ids, "never"] };
+  const early1 = await ask("chat.events", early), full1 = await ask("chat.events", full);
+  ok(J(early1.had) === J(two.ids) && J(early1.events.map((e) => e.seq)) === "[1,2,3]", "…asked for the events before a later message: that one is known too", early1);
+  ok(J(full1.had) === J(many.ids) && full1.cut === true && full1.lead.filter((e) => e.method === "chat.message").length < 36, "…with more than a lead holds: all of them are known, and the lead says it's cut", [full1.had, full1.cut]);
   // ---- a message that waits, far above the end; and still after a restart
   C.send(id, { id: "run", text: "slower one" });
   await until(() => C.isRunning(id));
@@ -263,6 +275,8 @@ await part("the verbs", async () => {
   const verbs2 = new VerbTable(), D = make(); D.paused = "not yet"; registerChatVerbs(verbs2, D);
   const again = await verbs2.call("chat.events", { conversation: id, after: 0, end: true, brief: true, max: 5 }, ctx), waits = D.waitingIds(id);
   const sure2 = await verbs2.call("chat.events", { conversation: id, after: 0, end: true, brief: true, max: 1, about: ["far", "never", "back"] }, ctx), sure3 = await verbs2.call("chat.events", { conversation: id, after: l.last, end: true, about: ["back"] }, ctx);
+  const early2 = (await verbs2.call("chat.events", early, ctx)).result, full2 = (await verbs2.call("chat.events", full, ctx)).result;
+  ok(J(early2) === J(early1) && J(full2) === J(full1), "one made elsewhere answers the same after a restart", [early2, full2.had]);
   ok(J(sure2.result.had) === J(["far", "back"]) && [sure2, sure3].every((r) => r.result.lead?.some((e) => e.method === "chat.receipt" && e.params.id === "back" && e.params.reason === "withdrawn")), "one taken back before it came is known after a restart too, with its receipt", [sure2.result, sure3.result].map((r) => [r.had, r.lead?.map((e) => [e.method, e.params.id])]));
   ok(waits.includes("wait") && waits.every((x) => again.result.lead.some((e) => e.method === "chat.message" && e.params.id === x)), "…and as the host has started again", [waits, again.result?.lead?.map((e) => [e.seq, e.method, e.params.id])]);
   D.stopAll();

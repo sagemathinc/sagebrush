@@ -56,7 +56,8 @@
 //                                                             in order; cut: not all of them, it would be too much.
 //                                                             about: the ids of messages the page isn't sure this host
 //                                                             has: had, those of them that it knows, and the lead has
-//                                                             them; the others never came)
+//                                                             them (but any after the page, or too much for it); the
+//                                                             others never came)
 //   chat.body {conversation, seq}                          -> {event}   (that event, whole)
 //   chat.files {conversation}                              -> {files}   (the latest event of each of its agent's files, the
 //                                                             latest FILES_MAX of them, without a text the page can read
@@ -238,18 +239,20 @@ export function registerChatVerbs(t: VerbTable, chats: Chats, models?: { get(): 
       return { conversation: convOf(o), after: int(o, "after", { def: 0 }), max: int(o, "max", { min: 1, max: short ? 5000 : 2000, def: 500 }), bytes: int(o, "bytes", { min: 1, max: EVENTS_BYTES, def: EVENTS_BYTES }), brief: short, end: o.end === true, before: o.before === undefined ? undefined : int(o, "before", { min: 1 }), about: idsOf(o.about) };
     },
     // (a page fits the channel: at most max events and about EVENTS_BYTES of them; ask again after the last one given)
-    handler: (p) => {
-      const l = known(p.conversation), as = p.brief ? brief : undefined, last = l.last, said = p.brief ? { brief: true } : {};
+    handler: async (p) => {
+      const l = known(p.conversation), as = p.brief ? brief : undefined;
+      // (one made elsewhere wasn't read as it came: its log says which messages it has, all of it, whatever this page and its
+      //  lead hold. Looked up first: what follows is of one moment)
+      const its = p.end && p.about?.length && chats.unread(p.conversation) ? await l.messages() : undefined;
+      const last = l.last, said = p.brief ? { brief: true } : {};
       if (!p.end) return { events: l.after(p.after, p.max, p.bytes, as), last, ...said };
       const events = l.end(p.after, p.max, p.bytes, p.before, as), first = events[0]?.seq ?? Math.min(p.before ?? Infinity, last + 1);
-      const all = first <= p.after + 1, its = (l: readonly LogEvent[], id: string) => l.some((e) => (e.method === "chat.message" || e.method === "chat.receipt") && e.params.id === id);
-      const on = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : ""))), knows = (id: string) => chats.knows(p.conversation, id);
-      // (one made elsewhere wasn't read as it came: its log says which messages it has)
-      const far = (p.about ?? []).filter((id) => !on.has(id) && (chats.unread(p.conversation) || knows(id)));
-      const more = (lead: readonly LogEvent[]) => (p.about ? { ...said, had: p.about.filter((id) => knows(id) || its(events, id) || its(lead, id)) } : said);
-      if (all && !far.length) return { events, last, ...more([]) };
-      return leadOf(l, all ? [] : events, first, all ? [] : chats.waitingIds(p.conversation), all ? [] : chats.openQuestions(p.conversation), far)
-        .then((lead) => ({ events, last, ...more(lead.events), lead: lead.events, ...(lead.cut ? { cut: true } : {}) }));
+      const all = first <= p.after + 1, on = new Set(events.map((e) => (e.method === "chat.message" ? e.params.id : "")));
+      const had = p.about?.filter((id) => chats.knows(p.conversation, id) || its?.has(id)), far = (had ?? []).filter((id) => !on.has(id));
+      const more = had ? { ...said, had } : said;
+      if (all && !far.length) return { events, last, ...more };
+      const lead = await leadOf(l, all ? [] : events, first, all ? [] : chats.waitingIds(p.conversation), all ? [] : chats.openQuestions(p.conversation), far);
+      return { events, last, ...more, lead: lead.events, ...(lead.cut ? { cut: true } : {}) };
     },
   });
   t.register({
