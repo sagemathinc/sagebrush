@@ -578,8 +578,15 @@ export function linuxAgents(d: LinuxFrameDeps): LinuxAgents {
       const model = at.model || (okArg(listed?.slug) ? listed!.slug : "");
       const effort = at.effort || (okArg(listed?.defaultEffort) ? listed!.defaultEffort! : "");
       const seen = progress.turn(id, c.agent, emit);
+      const boardCalls = new Set<string>();
       const told = (e: Record<string, unknown> & { type: string }) => {
         if (!seen(e)) return;
+        // The frame adds the result to the path when it finishes. Keep the original path for the link,
+        // with the result inside the step. The earlier frame's "whiteboard run" has no path to begin with.
+        if (typeof e.call === "string") {
+          if (e.type === "tool_call_started" && typeof e.tool === "string" && /^(?:(?:Read|Added to|Changed|Deleted from|Ran code of) whiteboard|whiteboard run)$/.test(e.tool)) boardCalls.add(e.call);
+          if (e.type === "tool_call_finished" && boardCalls.delete(e.call) && e.status === "ok" && e.body) delete e.summary;
+        }
         // (no level chosen: the one it says it runs at is that model's own)
         if (e.type === "turn_info" && c.agent === "claude" && !effort && e.model === model && typeof e.effort === "string" && claudeLevel(model) !== e.effort) {
           try { localStorage.setItem(LEVELS, JSON.stringify({ ...claudeLevels(), [model]: e.effort })); } catch {}

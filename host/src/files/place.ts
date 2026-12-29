@@ -342,7 +342,7 @@ export class Place {
   /** Bytes to a file, atomically (a temporary file beside it, renamed over it). With `etag`: only if the file is still
    *  that version, else {conflict, etag}. With `create`: only if there's no such entry (a link to the name in between
    *  fails too). A link to a file: its target is written. `parents`: missing folders made. */
-  write(p: unknown, data: Uint8Array, o: { etag?: string; create?: boolean; parents?: boolean } = {}): { etag: string; created: boolean } | { conflict: true; etag: string | null } {
+  write(p: unknown, data: Uint8Array, o: { etag?: string; create?: boolean; parents?: boolean } = {}): { etag: string; created: boolean } | { conflict: true; etag: string | null; placed?: true } {
     if (data.length > WRITE_MAX) throw new FsError(`at most ${WRITE_MAX >> 20} MB at once`, "too_large");
     let abs = absOf(p);
     this.reach(abs);
@@ -384,14 +384,14 @@ export class Place {
      *  path), only if the name still holds our file, byte for byte ours and unchanged while that's read. Else the name
      *  holds another's save (a new file there, or written into ours): it's kept there, and the answer is a conflict
      *  with its etag (a new file: exists). */
-    const result = (): { etag: string; created: boolean } | { conflict: true; etag: string | null } => {
+    const result = (): { etag: string; created: boolean } | { conflict: true; etag: string | null; placed?: true } => {
       const e1 = fstatSync(mine);
       let ours = false; try { ours = sameBytes(mine, data); } catch {}
       const e2 = fstatSync(mine);
       let at: Stats | null = null; try { at = lstatSync(abs); } catch {}
       if (ours && etagOf(e1) === etagOf(e2) && at && at.ino === e2.ino && at.dev === e2.dev) return { etag: etagOf(e2), created: !cur };
       if (o.create) throw new FsError(`${abs} was saved by another at the same moment; theirs is kept there`, "exists");
-      return { conflict: true, etag: at ? etagOf(at) : null };
+      return { conflict: true, etag: at ? etagOf(at) : null, placed: true };
     };
     try {
     try {
@@ -464,7 +464,7 @@ export class Place {
           const theirs = f.at, ours = placed; held = null; placed = null;
           try { closeSync(mine); } catch {} mine = -1;
           settle(abs, theirs, ours, data, this.race);
-          return { conflict: true, etag: now() };
+          return { conflict: true, etag: now(), placed: true };
         }
         held = null;
         this.race("drop:done");
@@ -577,6 +577,22 @@ export class Place {
     renameSync(tmp, meta);
     try { moveNoReplace(abs, join(this.trashDir, id), this.race, { dev: l.dev, ino: l.ino }); } catch (e) { try { unlinkSync(meta); } catch {} throw fsError(e); }
     return item;
+  }
+  /** A file as it was, put in the Trash before an agent changes it: `data`, called `name`, which a restore puts beside
+   *  `p` (in the home folder, if `p` is on another disk). `p` itself isn't touched. */
+  keep(p: unknown, name: string, data: Uint8Array): TrashItem {
+    const real = this.reach(absOf(p)), base = bytesCut(name.replace(/[\u0000-\u001f/]/g, ""), 150) || "item";
+    try {
+      mkdirSync(join(this.trashDir, ".meta"), { recursive: true, mode: 0o700 });
+      const dir = statSync(dirname(real)).dev === statSync(this.trashDir).dev ? dirname(real) : this.home, now = Date.now();
+      let id = `${now}-${base}`;
+      for (let i = 2; exists(join(this.trashDir, id)) || exists(join(this.trashDir, ".meta", id + ".json")); i++) id = `${now}-${i}-${base}`;
+      const item: TrashItem = { id, path: join(dir, base), time: now, kind: "file", size: data.length }, meta = join(this.trashDir, ".meta", id + ".json"), tmp = `${meta}.${process.pid}.part`;
+      // (the file whole before its record: what the Trash lists is there)
+      try { writeFileSync(join(this.trashDir, id), data, { mode: 0o600, flag: "wx" }); writeFileSync(tmp, JSON.stringify(item), { mode: 0o600 }); renameSync(tmp, meta); }
+      catch (e) { for (const f of [tmp, join(this.trashDir, id)]) try { unlinkSync(f); } catch {} throw e; }
+      return item;
+    } catch (e) { throw fsError(e); }
   }
   trashList(): TrashItem[] {
     let names: string[] = []; try { names = readdirSync(join(this.trashDir, ".meta")); } catch {}

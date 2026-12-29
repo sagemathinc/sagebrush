@@ -1434,6 +1434,8 @@ const TOOL_WORDS = {
   run_notebook: (a) => ["Ran notebook", short(a.path)], run_file: (a) => ["Ran", short(a.path)], latex_build: (a) => ["Built LaTeX", short(a.path)],
   volumes: () => ["Listed the places", ""], ls: (a) => ["Listed", short(a.path)], read: (a) => ["Read", short(a.path)], open: (a) => ["Showed", short(a.path)],
   write: (a) => ["Wrote", short(a.path)], notebook_check: (a) => ["Checked notebook", short(a.path)],
+  whiteboard_read: (a) => ["Read whiteboard", short(a.path)], whiteboard_add: (a) => ["Added to whiteboard", short(a.path)], whiteboard_change: (a) => ["Changed whiteboard", short(a.path)],
+  whiteboard_delete: (a) => ["Deleted from whiteboard", short(a.path)], whiteboard_run: (a) => ["Ran code of whiteboard", short(a.path)],
   Bash: (a) => ["Ran command", short(a.command)], shell: (a) => ["Ran command", short(a.command)], Read: (a) => ["Read", short(a.file_path)], Write: (a) => ["Wrote", short(a.file_path)],
   Edit: (a) => ["Edited", short(a.file_path)], Grep: (a) => ["Searched files for", short(a.pattern)], Glob: (a) => ["Listed files", short(a.pattern)],
   WebFetch: (a) => ["Fetched", short(a.url)], WebSearch: (a) => ["Searched the web for", short(a.query)], TodoWrite: () => ["Updated its plan", ""],

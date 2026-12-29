@@ -24,7 +24,7 @@ import { NEW_MESSAGE, SUMMARY_END, piOpenAI, piOverBackend, runAgentPi, trimSess
 import { blindNote, changedNote, idsIn, idsOf, idsHeld, leftLine, leftNote, picturesIn, picturesNamed, readsWith, RECENT, recalled, unblinded, withoutPictures, type Earlier, type MessageReader, type Pic, type ReadFile } from "./pictures";
 import { CONTEXTS, contextFor, ensureLocal, recoveringLocal, withEngine, type Prep } from "./webllm/engine";
 import { pinned } from "./webllm/pins";
-import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, type FileToolsDeps } from "./file-tools";
+import { fileTools, FILE_TOOLS, FILE_TOOLS_LEAN, FILES_INSTRUCTION, missedNotice, whiteboardsHere, type FileToolsDeps } from "./file-tools";
 import { FIND_MESSAGE, findMessage } from "../find-message";
 import { FIND_RULE } from "../../workspace/message-link";
 import { FOLDER_DEPTH, FOLDER_FILES, FOLDER_MAX, PY_TOOLS, PY_TOOLS_LEAN, runCells, canAsk, runPython, search, withCloud, withEyes, type PyFolder } from "./py-tools";
@@ -253,7 +253,7 @@ export function tidyReply(t: string, address: (a: string) => boolean = isAddress
 /** What the browsers call a request that ended before its answer did. */
 const LOST = /^(TypeError: )?(network error|Failed to fetch|Load failed|NetworkError\b.*|The network connection was lost)\.?$/i;
 /** A tool call's row in the turn: its words ("Read", "Edited") and what it was about (the address). */
-const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
+const TOOL_WORDS: Record<string, string> = { volumes: "Listed places", ls: "Listed", read: "Read", write: "Wrote", edit: "Edited", open: "Opened", notebook_check: "Checked", whiteboard_read: "Read the whiteboard", whiteboard_add: "Added to the whiteboard", whiteboard_change: "Changed the whiteboard", whiteboard_delete: "Deleted from the whiteboard", whiteboard_run: "Ran code on a copy", run_python: "Ran Python", search: "Searched functions", turn_meta: "Set the turn's subject", find_message: "Looked in this chat" };
 /** A Python call's first line of code, for its row (the whole code goes with the row, shown when it's opened). */
 const codeLine = (c: unknown) => { const l = String(c ?? "").split("\n").map((x) => x.trim()).filter((x) => x && !x.startsWith("#") && !/^(import|from) /.test(x)); return (l[0] ?? "").slice(0, 120) + (l.length > 1 ? " …" : ""); };
 export function toolRow(tool: string, args: Record<string, unknown> | undefined): { name: string; summary: string } {
@@ -706,7 +706,9 @@ export function openModels(d: OMDeps) {
       // (a file the agent opens goes to this turn's chat, whichever chat is shown when the call answers; who its changes
       //  are by, in the files' history (S6): this chat's model as the person configured it, in this browser, for the
       //  signed-in person; never anything the model says)
+      const noBoards = local && ctxTokens > 0 && ctxTokens < 4096;
       const files: FileToolsDeps | null = d.files && m.tools !== false ? {
+        whiteboards: whiteboardsHere, whiteboardLean: local ? (noBoards ? "none" : true) : false,
         ...d.files, ...d.places?.(chat), seen: seenOf(`${chat}\u0000${modelKey(m)}`),
         author: () => authorFor(m, d.files?.person?.() ?? null),
         missed: (shown: string) => say(missedNotice(shown)),
@@ -793,7 +795,7 @@ export function openModels(d: OMDeps) {
           // (this browser's model has the same file tools as any other; the lean prompt only when it has none, as every
           //  prompt token is prefill time on a laptop)
           // (the same tools whichever: on this browser's GPU said in a few words each, with the lean prompt that uses them)
-          specs: files ? (eyes() ? withEyes : (x: ToolSpec[]) => x)((cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN : OM_TOOLS)) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
+          specs: files ? (eyes() ? withEyes : (x: ToolSpec[]) => x)((cloudOn ? withCloud : (x: ToolSpec[]) => x)(local ? OM_TOOLS_LEAN.filter((t) => !noBoards || !t.name.startsWith("whiteboard_")) : OM_TOOLS)) : [], system: files ? (local ? OM_SYSTEM_LEAN_TOOLS : OM_SYSTEM_FILES) : local ? OM_SYSTEM_LEAN : OM_SYSTEM_CHAT, identity, chat: true, ...(session ? { session } : {}),
           onCall: (s: Step) => {
             if (!s.tool || s.tool === "final") return;
             const id = `t${runs}-${++callNo}`; rowOf.set(s, id); startOf.set(s, Date.now());

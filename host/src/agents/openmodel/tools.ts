@@ -15,6 +15,8 @@
 // A notebook (.ipynb) is read and written as MyST Markdown text (notebook-text.ts), never its JSON: LaTeX in a
 // Markdown string inside the notebook's JSON inside a tool call's JSON is two levels of escaping, which models get wrong.
 import { type ChildProcess, spawn } from "node:child_process";
+import { etagOf } from "../../files/place.ts";
+import { type HostWhiteboards, isBoardFile, notByWrite, WHITEBOARD_TOOLS } from "../../tools/whiteboard-tools.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homedir } from "node:os";
@@ -26,6 +28,7 @@ import { wasKilled } from "../tools.ts";
 import { agentEnv } from "../turn.ts";
 import { editKeepsCells, looksLikeJson, notebookFromText, notebookText, readOnlyRanges, roundTrips } from "./notebook-text.ts";
 import type { ToolOut, ToolSpec, Tools } from "./pi.ts";
+import { EditError } from "../../files/edit.ts";
 import { errText } from "./words.ts";
 
 const S = { type: "string" }, I = { type: "integer" };
@@ -88,6 +91,8 @@ export type OpenToolsOptions = {
   secrets: () => string[];
   /** a command's process started, or ended (the host keeps which run: agents/left.ts) */
   onProcess?: (pid: number | undefined, runs: boolean) => void;
+  /** the whiteboard tools (tools/whiteboard-tools.ts), on the files these tools may reach; running code only where run is */
+  boards?: HostWhiteboards;
   /** the host's own folder: never reached by the file tools (run, on a shared host, can) */
   hostDir?: string;
 };
@@ -100,7 +105,8 @@ export function toolSpecs(o: OpenToolsOptions): ToolSpec[] {
     const s = t.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
     return { name: t.name, args: s.properties ?? {}, required: s.required ?? [], doc: t.description };
   });
-  return [...FILE_TOOLS, ...(o.strict() ? [] : [RUN_TOOL]), ...host.filter((h) => !FILE_TOOLS.some((f) => f.name === h.name) && h.name !== "run")];
+  const own = [...FILE_TOOLS, ...(o.boards ? WHITEBOARD_TOOLS.filter((t) => t.name !== "whiteboard_run" || !o.strict()) : [])];
+  return [...own, ...(o.strict() ? [] : [RUN_TOOL]), ...host.filter((h) => !own.some((f) => f.name === h.name) && h.name !== "run")];
 }
 
 /** The tools for `chat`. Every call answers (a failure is a result the model reads), never a throw. */
@@ -113,9 +119,16 @@ export function openTools(chat: string, o: OpenToolsOptions): Tools {
         switch (name) {
           case "ls": return ls(pathFor(args.path ?? ".", o.cwd, o.strict(), o.hostDir));
           case "read": return read(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
-          case "write": return write(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
-          case "edit": return edit(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args);
+          case "write": return write(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args, o.boards);
+          case "edit": return edit(pathFor(args.path, o.cwd, o.strict(), o.hostDir), args, o.boards);
           case "run": return await run(String(args.command ?? ""), o, signal);
+          case "whiteboard_read": case "whiteboard_add": case "whiteboard_change": case "whiteboard_delete": case "whiteboard_run": {
+            const p = pathFor(args.path, o.cwd, o.strict(), o.hostDir), b = o.boards!, stop = () => b.stop(chat);
+            signal.addEventListener("abort", stop, { once: true });
+            try { return { text: await b.call(name, chat, args, { abs: p, addr: p }, READ_OUT, signal) }; }
+            catch (e) { if (e instanceof EditError) return { text: e.message, isError: true }; throw e; }
+            finally { signal.removeEventListener("abort", stop); }
+          }
           default: return await o.table!.call(chat, name, args);
         }
       } catch (e) { return { text: errText(e), isError: true }; }
@@ -183,7 +196,12 @@ function read(p: string, a: Record<string, unknown>): ToolOut {
 }
 
 /** Written whole beside it, then renamed in: a failure leaves the old file as it was. */
-function put(p: string, text: string) {
+function put(p: string, text: string, boards: HostWhiteboards | undefined, original: Buffer | null, tag: string | undefined) {
+  if (tag && !original) throw new Error(`${p} changed meanwhile: read it again`);
+  if (original && isBoardFile(p)) {
+    if (!boards || !tag) throw new Error(`${p}: the host can't keep a copy of this whiteboard in Trash. Nothing was written.`);
+    return boards.repair(p, original, tag, text);
+  }
   mkdirSync(dirname(p), { recursive: true });
   const tmp = `${p}.${process.pid}.${Date.now()}.part`;
   const mode = existsSync(p) ? lstatSync(p).mode & 0o777 : 0o644;
@@ -208,12 +226,15 @@ function notebookJson(p: string, text: string): string | null {
   if (!v || typeof v !== "object" || Array.isArray(v) || !Array.isArray(v.cells) || !Number.isInteger(v.nbformat) || v.nbformat < 4) return "isn't a notebook's JSON (cells, nbformat 4)";
   return notebookText(nameOf(p), text) === null ? "isn't a notebook this host can read" : null;
 }
-function write(p: string, a: Record<string, unknown>): ToolOut {
+function write(p: string, a: Record<string, unknown>, boards?: HostWhiteboards): ToolOut {
   if (typeof a.content !== "string") return { text: "content: the file's text", isError: true };
   if (a.content.length > WRITE_MAX) return { text: `content: at most ${WRITE_MAX} characters`, isError: true };
+  const tag = isBoardFile(p) && existsSync(p) ? etagOf(lstatSync(p)) : undefined;
   const bad = checkRevision(p, a, true);
   if (bad) return bad;
-  const old = existsSync(p) ? bytesOf(p).toString("utf8") : null;
+  const original = existsSync(p) ? bytesOf(p) : null, old = original?.toString("utf8") ?? null;
+  const why = notByWrite(p, p, old, a.content);
+  if (why) return { text: why, isError: true };
   let text = a.content;
   if (isNotebook(p)) {
     // (JSON that parses: a notebook's own, checked; anything else is the Markdown form (even one that starts with "{"))
@@ -225,18 +246,21 @@ function write(p: string, a: Record<string, unknown>): ToolOut {
       text = notebookFromText(nameOf(p), a.content, old);
     }
   }
-  put(p, text);
+  put(p, text, boards, original, tag);
   return { text: `${old === null ? "Wrote" : "Replaced"} ${p} (revision ${revOf(text)})` };
 }
-function edit(p: string, a: Record<string, unknown>): ToolOut {
+function edit(p: string, a: Record<string, unknown>, boards?: HostWhiteboards): ToolOut {
   if (typeof a.old_string !== "string" || !a.old_string || typeof a.new_string !== "string") return { text: "old_string and new_string: the text to change, and what it becomes", isError: true };
   if (!existsSync(p)) return { text: `${p} doesn't exist`, isError: true };
+  const tag = isBoardFile(p) ? etagOf(lstatSync(p)) : undefined;
   const bad = checkRevision(p, a, false);
   if (bad) return bad;
-  const raw = utf8(bytesOf(p));
+  const original = bytesOf(p), raw = utf8(original);
   if (raw === null) return { text: `${p} isn't UTF-8 text (another encoding, or binary): edit would change bytes it shouldn't; write it whole, or change it with run`, isError: true };
   // (a notebook is edited in its text form when that round-trips, then written back as .ipynb, its unchanged cells'
   //  outputs kept; otherwise as its JSON, which is then checked to still be a notebook)
+  const not = notByWrite(p, p, raw, null);
+  if (not) return { text: not, isError: true };
   const nb = isNotebook(p) ? notebookForm(p, raw) : null;
   const form = nb ?? raw;
   const at = form.indexOf(a.old_string);
@@ -251,7 +275,9 @@ function edit(p: string, a: Record<string, unknown>): ToolOut {
   if (nb !== null && !kept) return { text: `${p}: that edit would merge or drop cells it doesn't touch (a \`\`\` fence left open in Markdown takes in the cells after it): close the fence, or edit those cells too: nothing changed`, isError: true };
   if (nb !== null) text = notebookFromText(nameOf(p), next, raw, kept!);
   else if (isNotebook(p) && notebookText(nameOf(p), raw) !== null) { const why = notebookJson(p, next); if (why) return { text: `${p}: after that edit the notebook ${why}: nothing changed`, isError: true }; }
-  put(p, text);
+  const problem = notByWrite(p, p, null, text);
+  if (problem) return { text: problem, isError: true };
+  put(p, text, boards, original, tag);
   return { text: `Edited ${p} (revision ${revOf(text)})` };
 }
 

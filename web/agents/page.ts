@@ -46,7 +46,7 @@ import { openReviewDialog, showWhenBranches } from "../workspace/review/open-dia
 import { Workspace } from "../workspace/api";
 import { showLossNotice } from "../workspace/notice";
 import { installAgentHistory } from "../workspace/agent-history";
-import { IdbPatchStore, IdbStore, openHistoryDb } from "../notebook/stores.js";
+import { IdbPatchStore, IdbStore, openBoardHistoryDb, openHistoryDb } from "../notebook/stores.js";
 import "../workspace/db";
 import "./notebook-artifact";
 import { mountComposer } from "../workspace/agent-chat/composer";
@@ -525,8 +525,15 @@ firstDraw();
 // (an agent's write of a notebook here keeps the version before it and its result in the notebook's TimeTravel, with
 // who made it (S6): this page shows no notebook, so the history is one opened for the write, from TimeTravel's own
 // bundle beside this page's)
-let historyDb: Promise<IDBDatabase | null> | null = null;
+let historyDb: Promise<IDBDatabase | null> | null = null, boardDb: typeof historyDb = null;
 installAgentHistory({
+  boards: {
+    db: () => (boardDb ??= openBoardHistoryDb({ onVersionChange: () => { boardDb = null; } }).catch(() => null)),
+    open: async (mod, store) => {
+      const b = await import(new URL("./whiteboard-history.js", import.meta.url).href) as typeof import("./om/whiteboard-history");
+      return b.boardHistory(mod, store);
+    },
+  },
   load: () => import(/* @vite-ignore */ new URL("../sagebrush-history.js", import.meta.url).href),
   db: () => (historyDb ??= openHistoryDb({ onVersionChange: () => { historyDb = null; } }).catch(() => null)),
   IdbPatchStore: IdbPatchStore as any,
