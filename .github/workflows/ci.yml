@@ -1287,7 +1287,8 @@ jobs:
         run: node scripts/web-tests.mjs run web-sync.11
       - name: the hosted site's production checks, the client and status browser suites and the floors (web-sync.12)
         if: matrix.shard == 'hosted-ui'
-        timeout-minutes: 30
+        # (28 to 31 minutes on Dec 29 2026; 30 cut off a run whose 24 suites had all passed; the job has 40)
+        timeout-minutes: 37
         run: node scripts/web-tests.mjs run web-sync.12
       - name: the hosted sync server's tiered store, agents and index (web-sync.13)
         if: matrix.shard == 'hosted-tiered'
