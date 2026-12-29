@@ -45,7 +45,7 @@ import { forget as forgetIt, openHostsDialog } from "./hosts";
 import { chatMade, closedOf, hostKey, lastOpen, mayEndThread, mayLeaveThread, moveHost } from "./pane";
 import { submit as sendNow } from "./send";
 import { forgetPlace, placeCame, toPlace } from "./read-place";
-import { copyText, renderAll, renderComposer, renderThread, schedule, scrollToEnd } from "./render";
+import { copyText, renderAll, renderComposer, renderThread, sayUnread, schedule, scrollToEnd } from "./render";
 import { current, save, session, state } from "./session";
 import { afterReload, before, draftsPending, dropDraft, dropOwnEarly, earlyDrafts, hasDraft, holdNew, left as closed, notOpened, openedDraft, page, putDraft, readDrafts, setUnlisted, setUnsent, addUnsent, changeUnsent, showDraft, typedAt, unsentIn, wordsKept } from "./drafts";
 import { listPlace, renderSidebar } from "./sidebar";
@@ -570,7 +570,7 @@ let up = false;
 // (nothing at all while the page's modules still load (left.ts ran): what draws isn't there yet, and the start draws it)
 /** what the turn running in the chat shown says of its host, as it was last drawn */
 let lostSaid: string | null = null;
-const redraw = () => { if (!ran) return; for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = hostAgents.lost(state.current); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
+const redraw = () => { if (!ran) return; for (const f of panels) f(); renderSidebar(); if (!up) return; const lost = hostAgents.lost(state.current); if (lost !== lostSaid) { lostSaid = lost; renderThread(); } const its = hostAgents.label(state.current); if (its) { renderHeader(); renderComposer(); sayUnread(); } syncQuestions(); syncApprovals(); syncUse(); if (its) askBar(current()); };
 
 function listed(l: Live) {
   const first = !l.listed;
@@ -914,7 +914,7 @@ function drawn(l: Live, id: string) {
 }
 
 /** A chat's thread: what this browser kept of it at once, then the host's. */
-function load(l: Live, id: string): Promise<void> { const p = loadIt(l, id).finally(() => { if (loads.get(id) === p) loads.delete(id); }); loads.set(id, p); return p; }
+function load(l: Live, id: string): Promise<void> { const p = loadIt(l, id).finally(() => { if (loads.get(id) === p) loads.delete(id); if (up && id === state.current) sayUnread(); }); loads.set(id, p); return p; }
 const loads = new Map<string, Promise<void>>();
 /** The chats whose copy here has been looked for. */
 const read = new Set<string>();
@@ -1706,6 +1706,17 @@ const hostAgents: import("./state").HostAgents = {
     if (!l) return null;
     const s = summaryOf(id), c: Choice = d ? d.choice : { agent: s?.agent ?? "claude", model: s?.model, effort: s?.effort }, at = stateOf(l), on = runsThere(l, c, id), rest = restOf(l, c, on);
     return { agent: AGENT_NAMES[c.agent] ?? "The host's agent", model: on.model, effort: rest && !on.model && l.room !== undefined ? "" : on.effort, rest, late: l.room === undefined, host: l.record.name, state: at === "off" ? "" : at, words: words(l) };
+  },
+  unread(id) {
+    const l = drafts.has(id) ? undefined : hostOf(id);
+    const last = summaryOf(id)?.last;
+    // (all of it is here, and nothing is in it: its only message was taken back, say)
+    if (!l || l.chats.thread(id)?.entries.length || last === 0 || (last && l.chats.lastOf(id) >= last)) return null;
+    // (true also while it's being tried again; and what the person can do about it, if that's known)
+    if (away(l)) { const n = l.record.name, why = whyAway(n, l.link.down); return { words: why === whyAway(n) ? `${n} isn't connected. This chat shows here when it is.` : `${why[0].toUpperCase()}${why.slice(1)}. This chat isn't in this browser yet.` }; }
+    // (why it couldn't be read stands over the message box)
+    if (l.chats.problem(id)) return { words: "" };
+    return !l.link.client || l.catching || l.gen !== l.link.gen || loads.has(id) || !read.has(id) ? { words: "Loading…", soon: true } : null;
   },
   keptUnread: (id) => opening?.id === id || (!!hostOf(id) && !read.has(id)),
   lost(id) {

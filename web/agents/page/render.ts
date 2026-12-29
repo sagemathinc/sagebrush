@@ -257,6 +257,15 @@ export function drawTurnAnew(id: string) { const r = rendered.get(id); if (r) r.
 /** The chat's entries drawn again though nothing in them changed: something they're drawn by did (prices that came). */
 export const drawAnew = () => { for (const r of rendered.values()) r.key = ""; renderThread(); };
 
+/** A chat with nothing in it here says why, if its messages aren't here yet. */
+export function sayUnread() {
+  // (its messages just came: they're drawn in a moment, and nothing speaks of an empty chat till then)
+  if (drawnThread().entries.length) $("#empty").hidden = true;
+  const why = uiNext() && !drawnThread().entries.length ? hostAgents?.unread(current().id) ?? null : null, p = $("#empty-why"), words = why?.words ?? "";
+  $("#empty").classList.toggle("unread", !!why);
+  p.classList.toggle("soon", !!why?.soon);
+  if (p.textContent !== words) p.textContent = words;
+}
 export function renderThread() {
   // (as the page starts: the first paint's stays until the chat can be drawn in one go)
   if (chatHeld()) return;
@@ -274,6 +283,7 @@ export function renderThread() {
     renderedThread = thread.id;
   }
   $("#empty").hidden = thread.entries.length > 0;
+  sayUnread();
   // (an addition's: a part of the chat, so nothing over it speaks of the whole)
   $("#log-tools").hidden = instead || thread.entries.length === 0;
   // (#1792: everything the chat has made, to open again, even with the pane closed)
