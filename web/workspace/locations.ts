@@ -115,7 +115,12 @@ export interface FileLocation {
   walk?(dir: string, max: { files: number; folders: number; bytes: number }, o?: { signal?: AbortSignal; found?: (files: number) => void }): Promise<FolderWalk>;
   /** each path's version now, or missing */
   versions(paths: string[]): Promise<({ path: string; version: string } | { path: string; missing: true })[]>;
-  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy): Promise<WriteResult>;
+  /** `file` (where `fileOf` is): only that file, never another at its path now, with the same bytes even: `conflict` */
+  writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string, by?: ChangeBy, file?: string): Promise<WriteResult>;
+  /** Which file a version is of, whatever its path, where the place knows its files by that (undefined: not of this one)… */
+  fileOf?(version: string): string | undefined;
+  /** …and the path that file has now; null: it's gone, or in the Trash. */
+  where?(file: string): Promise<string | null>;
   /** The file as another place keeps it, where that isn't what `read` gives (this browser's notebooks and boards: their
    *  .ipynb and .board.json, pictures in them; `missing`: how many couldn't be); absent, `read`'s bytes are the file's. */
   readOut?(path: string): Promise<{ bytes: Uint8Array; missing: number }>;
