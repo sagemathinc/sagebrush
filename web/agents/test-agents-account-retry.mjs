@@ -18,6 +18,8 @@ const NONE = "() => {}", stubs = {
   "page/global": { hasGlobal: NONE, reopenGlobal: NONE, shutGlobal: NONE }, "page/kept-files": { flush: NONE }, "page/questions": { keepAnswers: "() => []" },
   "page/unsent": { unsentSaid: NONE, wordsFor: NONE }, "page/host-live": { hasHostLinks: "() => !!globalThis.linked", letGoOfHosts: "() => { globalThis.linked = false; }", onNotAdmitted: "new Set()", ourHosts: NONE },
   "page/state": { draftOf: "null", editor: "{}", workspace: "null" }, "page/session": { session: "{}", state: "{ threads: [] }" }, "page/ui-flag": { uiNext: "() => !globalThis.oldPage" },
+  // (it waits, as the page begins, to know who is in, and a script of this kind can't; whose chats are shown isn't asked here)
+  "page/chats-at": { loadAgain: "() => { location.reload(); return true; }" },
   "hostlink/hosts": { hostRecords: "() => []" },
 };
 async function script(faults = []) {
