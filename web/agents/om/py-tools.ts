@@ -185,7 +185,7 @@ class Interp {
             sink.images++;
             const seen = sees && sink.plots.length < CALL_MAX;
             if (seen) sink.plots.push(typeof raster === "string" ? { png: raster } : { svg: String(bundle["image/svg+xml"]) });
-            sink.out += `[figure ${sink.images}: ${seen ? "for you to see; the person doesn't, and it's " : sees ? `not shown to you (at most ${CALL_MAX} a run), and ` : ""}not kept. To keep one, run it again: plt.savefig("name.png") before plt.show(), or for a plot of Sage's G = plot(...), then G.save("name.png")]\n`;
+            sink.out += `[figure ${sink.images}: ${seen ? "the person doesn't see it, and it's " : sees ? `not shown to you (at most ${CALL_MAX} a run), and ` : ""}not kept. To keep one, run it again: plt.savefig("name.png") before plt.show(), or for a plot of Sage's G = plot(...), then G.save("name.png")]\n`;
             return;
           }
           const p = bundle?.["text/plain"];
@@ -287,7 +287,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     const images: string[] = [], kept: NonNullable<ToolOut["kept"]> = [], given: string[] = [], unseen: string[] = [];
     // (asked again: the person may have said meanwhile that it doesn't see)
     const sees = py.sees && !!folder.sees?.();
-    if (py.sees && !sees) r.text = r.text.replace(/^(\[figure \d+: )for you to see; the person doesn't, and it's /gm, "$1");
+    if (py.sees && !sees) r.text = r.text.replace(/^(\[figure \d+: )the person doesn't see it, and it's /gm, "$1");
     if (sees && !signal?.aborted) {
       const plots = [...(r.plots ?? []).map((p, i) => ({ name: `figure ${i + 1}`, p, bytes: null })), ...drawn.map((x) => ({ name: x.shown, p: x.p, bytes: x.bytes }))];
       let tried = 0;
@@ -307,7 +307,7 @@ export function runPython(folder: PyFolder, code: string, signal?: AbortSignal, 
     if (drawn.length) r.text = r.text.replace(/^(\[figure \d+: .*?)not kept\. To keep one, .*\]$/gm, "$1a display, not a file]");
     const text = [r.error ? hintFor(clip(r.text), folder.address, !!cloud) : clip(r.text),
       saved.length ? `[saved: ${saved.join(", ")}]` : "",
-      given.length ? `[shown to you, in this order: ${given.join(", ")}]` : "",
+      given.length ? `[pictures after this, in this order: ${given.join(", ")}]` : "",
       unseen.length ? `[couldn't be shown to you: ${unseen.join("; ")}]` : "",
       failed.length ? `[not saved: ${failed.join("; ")}]` : "",
       elsewhere.length ? `[not kept, outside your working folder: ${elsewhere.slice(0, 5).join(", ")}]` : "",

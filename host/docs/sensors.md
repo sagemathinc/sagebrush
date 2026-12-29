@@ -24,7 +24,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - only whole lines are read; a line still being written waits (a single line longer than one 64 KB read is taken as it is, so a file without newlines can't stall the watch);
   - another file at the path (rotated: a different device or inode), or the file cut shorter, is read from its start;
   - a regex is matched against the whole line; only what's quoted is cut;
-  - past 12 wakes an hour, new lines wait for the next wake, each cut to 300 characters.
+  - past 12 wakes an hour, new lines wait for the next wake, each cut to 300 characters. They go when the hour has room, also when the file is gone by then, and when the watch ends (with how many there were).
 - **Regexes:** an agent's regex is matched in linear time (`safe-regex.ts`), never by JavaScript's backtracking RegExp. One with a line break, a control or an invisible character is refused, and a wake quotes the regex it names.
 - **A watch's life:** 7 days by default, at most 30; `until_hours` counts from when it's set. Without it, a repeating reminder lives 7 days from its first time, and a single one until it's fired. Reaching its end wakes it once with "expired", and only that, even if it was due too; a file watch's lines still waiting go with it.
 - **A failed read** is said on that watch only ("last checked … failed"); other watches of the same repo go on.
@@ -38,6 +38,7 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
   - It's held first, on disk, and taken out only once it's in the conversation (written at once), so a host that stops, restarts or is killed sends it later, and never twice: wakes on their way are marked so before they go, and after a crash go again alone, as the same message, which the conversation takes once.
   - If a turn is running or messages wait, it stays held, and is sent within a few seconds of the conversation being free.
   - If the host can't take it now (it's restarting for an upgrade, or the conversation's log couldn't be read at start), it's tried again after 10 s, then 20 s and so on, at most every 10 minutes; the overview says "delivery failed; trying again".
+  - If that a message is on its way can't be saved (a full disk), it isn't sent: it stays held and is tried again every 10 s, and the watch and the overview say "couldn't save the delivery record, trying again".
   - If it's in the conversation but its turn can't start, the person is told so in a notice, and it's never written again.
   - It's never dropped. Past 300 held for one conversation, the oldest are counted and said as a number.
 - **Batching:** a conversation's wakes within a few seconds are one message, of at most 56,000 characters: more go in the next message, never cut off. Its id comes from the wakes in it, so sending it again is the same message.
@@ -50,10 +51,14 @@ A watch is data, never a command. An agent sets one with the `watch` tool. It be
 - **The wake budget** (`watches/budget.ts`, `sensor.budget`):
   - 2,000 wakes a day, or the person's own number, or +1,000 for 24 hours;
   - once half of it is used, a conversation that had 3× its share waits;
-  - past either limit, wakes are held, with the reason shown, and sent once there's room;
+  - each chat using a paid OpenRouter model also has a limit of 100 wakes in a rolling 24 hours. In Activity, the host's ⋯ menu, **Paid OpenRouter wakes per chat** sets it for each such chat on that host (`paidDaily`, 100 to 100,000). Raising the host's budget leaves it unchanged;
+  - reminders for a paid OpenRouter chat are at least five minutes apart: nearby ones wait and go together. Free models and a person's own servers keep their usual schedules;
+  - past a limit, wakes are held, with the reason shown, and sent once there's room;
+  - the person (a line in the chat) and the agent (with its next turn) are told of a limit reached, once a day for each, and which watch or sensor most of that chat's wakes came from;
   - every wake is counted, however big the budget (a conversation's wakes within a minute are kept as one count, for 24 hours after the last of them, so no 24 hours ever have more than the budget);
   - never dropped.
 - **Ending:** the person can end any watch (`sensor.end`). An agent can end only its own conversation's (`unwatch`).
+- **Why a wake waits** (`watches/held.ts`): each conversation's held wakes say how many, since when, and the reason as data: the turn that runs, the host's restart, a reminder's time, the pause, a limit (which, used, of how many), or a delivery that failed (since when, and what went wrong).
 - **One overview** (`sensor.list`): everything that can wake the person's agents, from every source (watches, and sensors and schedules as they register), with its conversation, what it watches, its state, its last wake and when it was last checked.
 - **The backstop:** 2,000 watches and sensors on a host together, against a runaway agent. It's not a quota.
 
@@ -106,14 +111,29 @@ A sensor is the agent on a schedule. Things that execute are written only throug
 - **The overview:** sensors (scripts) and schedules (prompts) join `sensor.list` beside the watches, and their wakes go through the same delivery, pause and budget.
 - **Not built yet:** a watch whose wakes start fresh runs.
 
+## Jobs (`src/jobs/jobs.ts`)
+
+A job is a command an agent starts that goes on after its turn: a long build, a test run, a server. The host runs it, not the agent's program, so it goes on over the turn's end, the person's Stop, and a change of model, thinking level or sign-in.
+
+- **Who may start one:** an agent that runs commands without asking (the default mode; an open model with "Run commands" on), in its own folder. Not a fresh run's.
+- **Limits:** four at once in a conversation. There is no limit on how long one runs.
+- **Its end** reaches its agent once, as a wake does (held, paused and counted as wakes are; while a turn runs, after it): how it ended, and its last 15 lines, quoted as untrusted text. An end the agent asked for itself isn't told, nor one it has seen before it was told (`jobs` showed it as ended).
+- **Quiet:** one that has printed nothing for three hours is said to its agent once, and shown so to the person. It goes on.
+- **Its output** goes to `<host>/jobs/<id>.log`: the first 256 KB and the last 1 to 2 MB, with a line between them that says how much is left out. The files of a conversation's last 20 ended jobs are kept, for a week.
+- **Ending one** (`job_end`; for the person `job.end`, of one or of all in a conversation) asks its whole process group to end, and after 5 s makes it. Only a group this host started, while its leader is known to be the same process.
+- **With its conversation:** removed, all its jobs end, and nothing of them is kept.
+- **A restart** ends every job. None is run again by itself: the next start tells its agent that a restart ended it, with its last lines. After a host that was killed, the next start ends what's left of them first (`agents/left.ts`).
+- **The person sees** them where the wake-ups are (`job.list`, `job.changed`): the command, since when, its last line, and End. After Stop, the page says how many go on, with "End them too".
+
 ## Kept
 
 - **Files:**
   - `<host>/watches/watches.json`: the watches, the pause, held wakes;
   - `<host>/watches/budget.json`: the wake budget;
+  - `<host>/jobs/jobs.json` and `<host>/jobs/<id>.log`: the jobs, and what they printed;
   - `<host>/sensors/sensors.json`: the sensors and their runs;
   - `<host>/sensors/approved/<id>.<sha>.json`: each sensor's approved copy (0600). A new approval writes its copy first and then the state that names it, so a crash between leaves the approved one running; copies no sensor names, and run files a stopped host left, are removed at start.
 
-  The three state files are versioned; one that isn't one is refused at start and left as it is.
+  The state files are versioned; one that isn't one is refused at start and left as it is.
 - **Adding, ending and the pause** are written before they apply. A sensor's next run is written before a run starts, so a host stopped mid-run doesn't run it again.
-- **What a watch has seen** (a PR's head, the comments and labels known, a file's offset) is saved shortly after. A failure to save it is logged, and a restart may then see that change again.
+- **What a watch has seen** (a PR's head, the comments and labels known, a file's offset) is saved shortly after. A failure to save it is logged, and a restart may then see that change again. Where a file ends as its watch is set is saved with the watch itself, and how far a file was read is saved before the message with its lines goes.

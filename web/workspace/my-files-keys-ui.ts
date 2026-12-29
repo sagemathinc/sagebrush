@@ -55,7 +55,7 @@ dialog.mfk .mfk-bad { color: var(--err, #a33); }
 dialog.mfk .mfk-small { font-size: 13px; opacity: .8; }
 dialog.mfk .mfk-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 14px 0 0; }
 dialog.mfk button { font: inherit; padding: 6px 13px; border-radius: 8px; border: 1px solid var(--line, #d4d4cb); background: transparent; color: inherit; cursor: pointer; }
-dialog.mfk button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: #fff; }
+dialog.mfk button.primary { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); color: light-dark(#fff, #10140f); }
 dialog.mfk button:disabled { opacity: .5; cursor: default; }
 dialog.mfk input[type=text], dialog.mfk input[type=password] { box-sizing: border-box; width: 100%; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line, #d4d4cb); background: transparent; color: inherit; }
 dialog.mfk input.mfk-six { font: 600 26px/1.2 ui-monospace, monospace; letter-spacing: .12em; text-align: center; }
@@ -69,7 +69,7 @@ dialog.mfk .mfk-row button { grid-row: 1 / span 2; grid-column: 2; }
 dialog.mfk .mfk-safe { display: grid; grid-template-columns: auto 1fr auto; gap: 8px 10px; align-items: center; margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line, #d4d4cb); font-size: 13px; }
 dialog.mfk .mfk-safe i { box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .45; }
 dialog.mfk .mfk-safe i.ok { background: var(--accent2, #4a6b49); border-color: var(--accent2, #4a6b49); opacity: 1; }
-dialog.mfk .mfk-safe i.look { background: #c08a00; border-color: #c08a00; opacity: 1; }
+dialog.mfk .mfk-safe i.look { background: #c08a00; border-color: light-dark(#c08a00, #af7f15); opacity: 1; }
 dialog.mfk .mfk-safe i.none { visibility: hidden; }
 dialog.mfk .mfk-safe i.none + span { opacity: .75; }
 dialog.mfk .mfk-safe button { padding: 3px 10px; }

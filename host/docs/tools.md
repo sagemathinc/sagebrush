@@ -49,6 +49,9 @@ Neither puts the token on a command line. See [agents.md](agents.md), "What othe
 | `whiteboard_add`, `whiteboard_change`, `whiteboard_delete` | One small step in a whiteboard: an item added, changed or moved by its id, or deleted. |
 | `whiteboard_run {path, id, page?}` | Runs a whiteboard's code item on a copy, after the code before it, with `sagebrush board run`. The whiteboard isn't changed. |
 | `notebook_check {path, timeout_s?}` | Runs a notebook's code cells with `sagebrush notebook run`: which failed, and why. The file isn't changed. |
+| `job {command, title?}` | Starts a bash command that goes on after the turn. The host messages the agent when it ends. See [sensors.md](sensors.md), "Jobs". |
+| `jobs {id?, lines?}` | The conversation's jobs, running and lately ended; with an id, the last lines that one printed. |
+| `job_end {id}` | Ends one of the conversation's jobs, with its process group. What the command set apart from itself (`set -m`, `setsid`) goes on. |
 | `open {path}` | Shows the person a file beside the chat, in the running turn. A file already shown is shown again. |
 
 What's open is worked out from the log (`src/chats/questions.ts`), so nothing else has to be kept in step with it. `chat.list` gives each conversation's open questions in short, `chat.questions` whole. `chat.answer` sends the person's answer as a message that quotes the question: into the running turn if it takes one, else like any message. If that message is dropped, or its turn ends before the agent did anything with it, the question is open again. `chat.dismiss` closes one without an answer and starts no turn: the agent hears it with the next message it gets.
