@@ -1,7 +1,9 @@
 // Transport for test-find.mjs. Every external wait has a deadline; failures
 // retain the caller's phase and method instead of leaving board-c silent.
 import { WAIT_MS } from "../test-deadline.mjs";
-export class CDPError extends Error {}
+/** `away`: the page was asked while it went to another address (or was loading again): it can be asked again. */
+export class CDPError extends Error { away = false; }
+const AWAY = /navigated or closed|execution context (was )?destroyed|cannot find (default )?(execution )?context/i;
 
 export async function discoverPage(url, ms = WAIT_MS) {
   const deadline = Date.now() + ms;
@@ -46,7 +48,7 @@ export function connectCDP(url, { ms = WAIT_MS, onEvent = () => {}, Socket = Web
         if (call) {
           pending.delete(message.id);
           clearTimeout(call.timer);
-          if (message.error) call.reject(new CDPError(`${call.label}: CDP error ${JSON.stringify(message.error)}`));
+          if (message.error) call.reject(Object.assign(new CDPError(`${call.label}: CDP error ${JSON.stringify(message.error)}`), { away: AWAY.test(message.error.message) }));
           else call.resolve(message.result);
         } else if (message.method) onEvent(message);
       } catch (error) { fail(new CDPError(`CDP message: ${error.message}`)); }
