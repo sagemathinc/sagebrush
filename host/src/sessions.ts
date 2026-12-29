@@ -486,25 +486,25 @@ export class Sessions {
   /** These browsers are refused from now on, and gone if they're known here (`removed`: how many were). With them goes what
    *  they let in, at any remove (`also`), but for the one that asks and the account's browsers, with what those let in: the
    *  ones on the list checked now (`account`, their identities; link/account-lists.ts), or else on the last one taken here
-   *  (`last`). A device that never said who it is goes only by a list checked now, as only then this host knows which are
+   *  (`last`). While none was ever taken here, all that they let in stays. A device that never said who it is goes only by a list checked now, as only then this host knows which are
    *  the person's; and by one, a browser that's still on it isn't refused. `stay`: those of either kind that stay.
    *  One that went without being named itself isn't refused by its identity: another browser of the account can let it in
    *  again. `ask`: only what it would come to; nothing is changed. */
-  refuse(by: string, identities: string[], o: { account?: ReadonlySet<string> | null; last?: ReadonlySet<string>; ask?: boolean } = {}): { removed: number; gone: Device[]; also: Device[]; stay: Device[] } {
+  refuse(by: string, identities: string[], o: { account?: ReadonlySet<string> | null; last?: ReadonlySet<string> | null; ask?: boolean } = {}): { removed: number; gone: Device[]; also: Device[]; stay: Device[] } {
     this.mustBe(by);
     if (!identities.every((k) => KEY_RE.test(k))) throw new DeviceError("identities: browsers' keys, 32 bytes in base64url");
     if (identities.includes(this.devices.get(by)!.identity ?? "")) throw new DeviceError("a browser can't refuse itself");
     const here = [...this.devices.values(), ...this.left.values()], known = (ids: ReadonlySet<string>) => here.filter((d) => d.identity && ids.has(d.identity));
-    const all = new Set(identities.filter((k) => !o.account?.has(k))), its = o.account ?? o.last ?? new Set<string>();
+    const all = new Set(identities.filter((k) => !o.account?.has(k))), its = o.account ?? o.last;
     const gone = known(all), fresh = [...all].filter((k) => !this.removed.has(k));
-    const letIn = this.letInFrom(gone, all, (d) => d.key === by || (!!d.identity && its.has(d.identity) && !all.has(d.identity)));
-    const also = letIn.filter((d) => o.account || d.identity), stay = [...known(new Set(identities.filter((k) => !all.has(k)))), ...letIn.filter((d) => !also.includes(d))];
+    const letIn = this.letInFrom(gone, all, (d) => d.key === by || (!!d.identity && !!its?.has(d.identity) && !all.has(d.identity)));
+    const also = letIn.filter((d) => o.account || (its && d.identity)), stay = [...known(new Set(identities.filter((k) => !all.has(k)))), ...letIn.filter((d) => !also.includes(d))];
     // (said at every connection: written only when it says something new)
     if (!o.ask && (gone.length || also.length || fresh.length)) this.drop([...gone, ...also], fresh);
     return { removed: gone.length, gone, also, stay };
   }
-  /** Which account a device said it's of (accountOf). */
-  accountOf(key: string): { account: string; identity: string } | null { const d = this.devices.get(key); return d?.identity && d.account ? { account: d.account, identity: d.identity } : null; }
+  /** Which account a device said it's of (accountOf), and whether a code typed at this host let it in (`byCode`). */
+  accountOf(key: string): { account: string; identity: string; byCode: boolean } | null { const d = this.devices.get(key); return d?.identity && d.account ? { account: d.account, identity: d.identity, byCode: d.via === "pair" } : null; }
 
   list(): { devices: (Device & { fingerprint: string })[]; left: (Left & { fingerprint: string })[]; waiting: { key: string; fingerprint: string; name: string; kind: ClientKind; expires: number }[] } {
     this.prune();

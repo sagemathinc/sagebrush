@@ -5,6 +5,8 @@
 //   - it's whole, from that first entry on, and every signature in it holds;
 //   - it's the chain of the calling browser's account, and that browser is on it now;
 //   - it goes on from the last one this host took of that account: neither shorter than that one, nor another at its place.
+//     The first one of an account has nothing to go on from, and may be true but old, or cut short, which this host can't
+//     tell. So that one is taken only from a browser that was let in by a code typed at the host itself.
 // Any other says nothing. (So does one written by a newer Sagebrush in a way this host doesn't know, and one that starts
 // at a reset of the account's keys: its generation is a name, not a hash that this host could check it by.)
 // The file (account-lists.json, versioned: state-file.ts) has the place and the browsers of the last list of each account.
@@ -38,20 +40,21 @@ type State = { generation: string; base: number; seq: number; head: string; hash
 export class AccountLists {
   private f: ListsFile;
   constructor(private path: string) { this.f = readState(path, LISTS); }
-  /** The account's browsers by the last list taken here. */
-  last(account: string | undefined): ReadonlySet<string> { return new Set(this.f.lists.find((l) => l.account === account)?.now); }
-  /** Take the list `entries` of the account `of` (`account`: accountOf) from its browser `me`: its browsers now, or null when
-   *  it isn't one to go by. */
-  async take(of: AccountNamed, account: string, me: string, entries: string[]): Promise<ReadonlySet<string> | null> {
+  /** The account's browsers by the last list taken here, or null when none ever was. */
+  last(account: string | undefined): ReadonlySet<string> | null { const l = this.f.lists.find((l) => l.account === account); return l ? new Set(l.now) : null; }
+  /** Take the list `entries` of the account `of` (`account`: accountOf) from its browser `me` (`byCode`: let in by a code
+   *  typed at the host): its browsers now, or null when it isn't one to go by. */
+  async take(of: AccountNamed, account: string, me: { identity: string; byCode: boolean }, entries: string[]): Promise<ReadonlySet<string> | null> {
     let state: State;
     const had = () => this.f.lists.find((l) => l.account === account);
+    if (!me.byCode && !had()) return null;
     try {
       const was = had(), bytes = entries.map((x) => new TextEncoder().encode(x));
       state = (await e2eCore().replayFrom(bytes, { aud: of.site, account: of.account }, { pin: was ? { seq: was.seq, hash: was.head, generation: was.generation } : null })) as State;
     } catch { return null; }
     if (state.base !== 0 || state.generation !== of.generation || state.hashes[0] !== of.generation) return null;
     const now = [...state.devices.values()].filter((d) => d.removed === null).map((d) => b64u(d.sign));
-    if (!now.includes(me)) return null;
+    if (!now.includes(me.identity)) return null;
     // (another may have been taken while this one was looked at)
     const was = had();
     if (was && (was.seq > state.seq || state.hashes[was.seq] !== was.head)) return null;

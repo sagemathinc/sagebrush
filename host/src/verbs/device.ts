@@ -31,7 +31,9 @@
 //                                                 list: {of, chain}, the account's key chain, entry by entry as text, which
 //                                                 this host checks by itself (link/account-lists.ts); checked: that it did,
 //                                                 and goes by it. Without one, or with one that doesn't hold, it goes by the
-//                                                 last list it took, and a device that never said who it is stays.
+//                                                 last list it took, and a device that never said who it is stays. While
+//                                                 it never took one of that account, all that they let in stays; and the
+//                                                 first is taken only from a browser let in by the host's own code.
 //                                                 stay: those that stay though they were named, or let in by one that went.
 //                                                 ask: the same answer, and nothing is changed: what a page says before the
 //                                                 person presses. A host from before this answers without `also`
@@ -149,7 +151,7 @@ export function registerDeviceVerbs(t: VerbTable, d: { sessions: Sessions; /** t
     },
     handler: async (p, ctx) => {
       const me = by(ctx), own = d.sessions.accountOf(me);
-      const account = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.take(p.list.of, own.account, own.identity, p.list.chain) : null;
+      const account = p.list && own && accountOf(p.list.of) === own.account ? await d.lists.take(p.list.of, own.account, own, p.list.chain) : null;
       return asVerbError(() => {
         const r = d.sessions.refuse(by(ctx), p.identities, { account, last: d.lists.last(own?.account), ask: p.ask });
         return { removed: r.removed, gone: r.gone.map(shownAs), also: r.also.map(shownAs), stay: r.stay.map(shownAs), checked: !!account };

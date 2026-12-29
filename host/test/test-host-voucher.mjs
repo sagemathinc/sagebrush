@@ -350,10 +350,12 @@ const refused = (r, reason, what) => ok(r.ok === false && r.reason === reason, w
   const s = S(), [A, B, C, D] = ["A", "B", "C", "D"].map(browser), chA = pair(s, A), chB = pair(s, B);
   const add = (by, name) => { const k = key(); s.requestAdd(by, k, { name }); s.confirmAdd(by, k, fingerprint(k)); return k; };
   const plain = add(chB, "says nothing"), rC = enter(s, C, vouch(B, C)), rD = enter(s, D, vouch(C, D)), waits = key(); s.requestAdd(rC.ch, waits, { name: "asked for" });
-  const asked = s.refuse(chA, [B.id], { ask: true });
+  const last = new Set([A.id]), none = s.refuse(chA, [B.id], { ask: true, last: null });
+  ok(none.gone[0].identity === B.id && !none.also.length && none.stay.map((d) => d.name).sort().join() === "C,D,says nothing", "no list ever taken: only the one named would go, and all it let in, at any remove, stays and is named", none);
+  const asked = s.refuse(chA, [B.id], { ask: true, last });
   ok(asked.removed === 1 && asked.gone[0].identity === B.id && asked.also.map((d) => d.name).join() === "C,D" && asked.stay.map((d) => d.name).join() === "says nothing" && [chB, plain, rC.ch, rD.ch].every((k) => s.allowed(k)), "asked only: who would go and who would stay, and all of them are still here", asked);
-  const r = s.refuse(chA, [B.id]);
-  ok(JSON.stringify(r) === JSON.stringify(asked) && [chB, rC.ch, rD.ch].every((k) => !s.allowed(k)) && s.allowed(plain), "without a checked list: the refused one and those it let in go, at any remove; one that never said who it is stays, and is named", r);
+  const r = s.refuse(chA, [B.id], { last });
+  ok(JSON.stringify(r) === JSON.stringify(asked) && [chB, rC.ch, rD.ch].every((k) => !s.allowed(k)) && s.allowed(plain), "by the last list taken: the refused one and those it let in go, at any remove; one that never said who it is stays, and is named", r);
   ok(s.requestAdd(chA, waits, {}).fingerprint === fingerprint(waits), "what one that went had asked to add waits for nobody: another can ask for it");
   ok(s.refuse(chA, [B.id], { account: new Set([A.id]) }).also.map((d) => d.name).join() === "says nothing" && !s.allowed(plain), "with a checked list it goes too, also when that comes later");
 }
@@ -454,6 +456,35 @@ async function account(id = id26()) {
   x.remove = async (by, d) => put(await E.sealEntry(by.dev.signer, E.nextBody(x.state, ctx, "remove", { remove: d.dev.id, epoch: await epoch() }), by.dev.sign));
   return x;
 }
+/** At a host that never took a list: A let in by code, B by A, C and M (not on the list) by B; `now` has B removed, `cut` is
+ *  as true, and older. */
+async function firstList(of, { A, B, C, M }, now, cut) {
+  const dir = join(home, "first"), port = await freePort(), start = () => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "first" }, loopback: { port, origins: ["https://sagebrush.example"] }, log: () => {} });
+  let L = start();
+  const me = { id: L.keys.id, key: b64u(L.keys.noise.raw) }, v = (x, y) => vouch(x, y, { of, host: me.id, hostKey: me.key, at: Date.now() });
+  const come = async (b, o = {}) => { const device = o.device ?? newDevice(), r = await pairedClient({ url: `ws://127.0.0.1:${L.loopbackPort}/sagebrush`, hostId: L.keys.id, hostKey: L.keys.noise.raw, device }, { ...(o.code ? { code: o.code } : {}), identity: says(b, keyOf(device), { of, host: me, voucher: o.voucher }) }); return { ...r.client, reply: r.reply, device }; };
+  const a = await come(A, { code: L.pairing().code }), b = await come(B, { voucher: v(A, B) }), c = await come(C, { voucher: v(B, C) }), m = await come(M, { voucher: v(B, M) });
+  const names = (l) => l?.map((x) => x.name).sort().join(), took = () => { try { return JSON.parse(readFileSync(join(dir, "account-lists.json"), "utf8")).data.lists.length; } catch (e) { return e.code === "ENOENT" ? 0 : e; } };
+  const refuse = async (by, chain) => (await by.call("device.refuse", { identities: [B.id], list: { of, chain } })).result;
+  for (const [what, l] of [["cut short", cut], ["whole", now]]) {
+    const r = await refuse(c, l);
+    // (B goes at the first of the two, being named; what it let in is said at both)
+    ok(r?.checked === false && names(r.gone) === (l === cut ? "B" : "") && !r.also.length && names(r.stay) === "made up" && took() === 0, `the first list, ${what}, from a browser that a voucher let in: not taken; only the one named goes, and what it let in stays and is named`, r);
+  }
+  ok((await within(b.closed)).code === 4403 && !m.closeInfo && !!(await m.call("ping", {})).result, "…the connection of the one named ends, and what it let in goes on");
+  a.close(); c.close(); m.close(); await L.stop(); L = start();
+  const a2 = await come(A, { device: a.device }), c2 = await come(C, { device: c.device }), m2 = await come(M, { device: m.device });
+  ok(!!m2.reply.result && (await refuse(c2, now))?.checked === false && took() === 0, "started again: the same");
+  const r = await refuse(a2, now), kept = JSON.parse(readFileSync(join(dir, "sessions.json"), "utf8")).data.devices.map((d) => d.identity);
+  ok(r?.checked === true && !r.gone.length && names(r.also) === "made up" && took() === 1, "from the one that the host's own code let in, also since the host started again: taken, and what isn't on it goes", r);
+  ok(kept.length === 2 && kept.includes(A.id) && kept.includes(C.id), "…which is in the file when the answer comes", kept);
+  ok((await within(m2.closed)).code === 4403 && !c2.closeInfo && !a2.closeInfo, "…and the connection of the one that went without being named ends, no other");
+  ok((await refuse(c2, now))?.checked === true, "with one taken, a browser let in by a voucher can bring one that goes on from it");
+  a2.close(); c2.close(); await L.stop(); L = start();
+  const m3 = await come(M, { device: m.device });
+  ok(m3.reply.error?.data?.reason === "removed", "started again: that one stays out", m3.reply);
+  m3.close(); await L.stop();
+}
 async function lists() {
   const dir = join(home, "lists"), port = await freePort(), start = () => startTransport({ stateDir: dir, verbs: new VerbTable(), host: { name: "lists" }, loopback: { port, origins: ["https://sagebrush.example"] }, log: () => {} });
   let L = start();
@@ -467,11 +498,13 @@ async function lists() {
   const plain = keyOf(newDevice()); await b.call("device.add", { key: plain, name: "says nothing" }); await b.call("device.add", { key: plain, confirm: fingerprint(plain) });
   const here = async (by = a) => (await by.call("device.list", {})).result.devices.map((d) => d.name || "A").sort().join(), refuse = async (by, ids, chain, o = {}) => (await by.call("device.refuse", { identities: ids, ...(chain ? { list: { of: o.of ?? X.of, chain } } : {}), ...(o.ask ? { ask: true } : {}) })).result, names = (l) => l.map((x) => x.name).sort().join();
   const all = await here();
+  ok((await refuse(a, [], full))?.checked === true, "the first list, from the browser that the host's own code let in: taken");
   // (C asks: the person's own list has A and B on it still, so naming them throws nobody out)
   let r = await refuse(c, [A.id, B.id], full);
   ok(r?.checked === true && r.removed === 0 && !r.also.length && r.stay.length === 2 && (await here()) === all, "a list that holds, and the browsers named are still on it: nobody goes, and they're named as staying", r);
   await X.remove(A, B);
   const now = [...X.chain], cut = now.slice(0, 3);
+  await firstList(X.of, { A, B, C, M }, now, cut);
   // the lists that say nothing: each would leave C out, or is older, and C was let in by B
   const evil = await account(), eA = await evil.dev("A"); await evil.start(eA);
   const bent = [...now.slice(0, -1), now.at(-1).replace(/"sig(s)?":/, (x) => x) .replace(/[A-Za-z0-9_-]{86}/, (x) => (x[9] === "A" ? `${x.slice(0, 9)}B${x.slice(10)}` : `${x.slice(0, 9)}A${x.slice(10)}`))];
@@ -484,7 +517,8 @@ async function lists() {
   ok(fresh.refuse(f1, [B.id]).removed === 1 && fresh.allowed(f3) && !fresh.allowed(f2), "a host that has no list yet: those that the refused one didn't let in stay");
   const L2 = new AccountLists(join(home, "nolist-lists.json")), own = await account(X.ctx.account), word = key();
   await own.start(C);
-  ok((await L2.take(X.of, word, C.id, own.chain)) === null && (await L2.take(X.of, word, C.id, now))?.size === 3, "…and a list that one browser made up by itself, rightly signed, for the same account: it doesn't begin with the account's first entry, so it isn't taken; the account's own is");
+  const byCode = { identity: C.id, byCode: true };
+  ok((await L2.take(X.of, word, byCode, own.chain)) === null && (await L2.take(X.of, word, byCode, now))?.size === 3, "…and a list that one browser made up by itself, rightly signed, for the same account: it doesn't begin with the account's first entry, so it isn't taken; the account's own is");
   // the same list, by one that isn't on it
   r = await refuse(m, [C.id], now, { ask: true });
   ok(r?.checked === false, "a list that holds, from a browser that isn't on it: it isn't gone by", r);
@@ -541,7 +575,7 @@ const vouchReal = (a, b, o = {}) => vouch(a, b, { host: real.id, hostKey: real.k
   const r2 = await a3.client.call("device.remove", { key: keyOf(f.device) });
   ok(r2.result?.removed === true && r2.result.letIn?.length === 1 && r2.result.letIn[0].name === "G" && r2.result.letIn[0].fingerprint === fingerprint(keyOf(g.device)) && !g.client.closeInfo, "device.remove says what that one let in, which stays", r2);
   const r3 = await a3.client.call("device.refuse", { identities: [F.id] });
-  ok(r3.result?.removed === 0 && r3.result.also.map((x) => x.name).join() === "G" && (await within(g.client.closed)).code === 4403, "device.refuse: what it let in goes, its live connection ends, and the answer names it", r3);
+  ok(r3.result?.removed === 0 && !r3.result.also.length && r3.result.stay.map((x) => x.name).join() === "G" && !g.client.closeInfo, "device.refuse at a host that never took a list: what it let in stays, and the answer names it", r3);
   await lists();
   for (const [what, m, p] of [["an identity of another form", "device.refuse", { identities: ["x"] }], ["more than 200", "device.refuse", { identities: Array.from({ length: 201 }, key) }], ["no list", "device.refuse", {}], ["a list that is none", "device.refuse", { identities: [], list: "x" }], ["a list of no account", "device.refuse", { identities: [], list: { of: { site: "x" }, chain: ["x"] } }], ["a list with no entry", "device.refuse", { identities: [], list: { of: OF, chain: [] } }], ["an ask that is neither", "device.refuse", { identities: [], ask: 1 }], ["forget that isn't yes or no", "device.remove", { key: key(), forget: "yes" }]])
     ok((await a3.client.call(m, p)).error?.code === ERR.BAD_PARAMS, `${m} with ${what}: refused`);
