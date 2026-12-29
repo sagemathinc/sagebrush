@@ -771,9 +771,11 @@ export function createFiles(hooks: TreeHooks) {
     if (f.shut) { selected.clear(); if (some) selected.add(f.key!); else offKey = f.key; anchorKey = f.key; }
     else {
       // (some no longer listed as their place is offline: none of them stays selected, never a part of what was; said)
-      let away = "";
-      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) { if (another(was.get(key), rowOf(key))) { selected.delete(key); lose(); } continue; } selected.delete(key); if (to.key && !to.shut) { selected.add(to.key); moveNoted(key, to.key); } else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) lose(); } }
+      let away = "", at = true;
+      for (const key of [...selected]) { const to = nameNow(key); if (to.key === key) { if (another(was.get(key), rowOf(key))) { selected.delete(key); lose(); if (key === f.key) at = false; } continue; } selected.delete(key); if (to.key && !to.shut) { selected.add(to.key); moveNoted(key, to.key); } else if (!to.key) { const p = placeOf(key.slice(0, key.indexOf("\u0000"))); if (p && !p.io.live()) away = p.pl.label; else if (!listed(key)) lose(); } }
       if (away && selected.size) { selected.clear(); offKey = f.key; hooks.toast(`Nothing is selected any more: ${away} is offline`, { ms: 4000 }); }
+      // (the focused one isn't what was selected, others are: the focus goes to one of them, as when it's gone)
+      if (!at && selected.size) f.key = null;
     }
     focusKey = f.key;
     if (anchorKey) anchorKey = nameNow(anchorKey).key ?? anchorKey;
@@ -1515,6 +1517,7 @@ export function createFiles(hooks: TreeHooks) {
   /** of what was cut: what's another thing by now, or gone (it isn't cut any more) */
   const others = new WeakSet<Clip["items"][number]>();
   async function paste(target: Row) {
+    await clipping;
     if (!clip) return hooks.toast("Nothing to paste: cut or copy a file first", { ms: 2500 });
     const c = clip;
     if (c === pasting) return hooks.toast("Still moving what was cut: paste again when it's done", { ms: 3000 });
@@ -1826,15 +1829,15 @@ export function createFiles(hooks: TreeHooks) {
       ...((r.kind === "dir" || r.kind === "place") && !!r.path && !r.off && hooks.terminalIn?.(r.place) ? [["Terminal here", () => hooks.terminal!(addrOf(r)), "", false, "", "A shell on that computer, in this folder"] as Item] : []),
       ...((r.kind === "dir" || r.kind === "place") && !!r.path ? (hooks.acts?.(addrOf(r), r.kind === "place" ? "place" : "folder") ?? []).map((a) => [a.label, a.run, "", false, a.ext ?? ""] as Item) : []),
       null,
-      ...(isItem ? [["Cut", () => setClip(true, take(sel)), `${mod}X`, ro] as Item, ["Copy", () => setClip(false, take(sel)), `${mod}C`] as Item] : []),
+      ...(isItem ? [["Cut", () => toClip(true, take(sel)), `${mod}X`, ro] as Item, ["Copy", () => toClip(false, take(sel)), `${mod}C`] as Item] : []),
       ["Paste", () => void paste(r), `${mod}V`, !clip || ro],
       null,
       ...(isItem && p?.io.pin && !r.off ? [[r.entry?.pinned ? "Stop keeping on this device" : "Keep on this device", () => void pin(r)] as Item] : []),
-      ...(isItem && p?.io.download ? [["Download", () => void downloadRows(take(sel)), "", r.off, r.kind === "dir" && sel.length < 2 ? ".zip" : ""] as Item] : []),
+      ...(isItem && p?.io.download ? [["Download", () => void whole(take(sel)).then(downloadRows), "", r.off, r.kind === "dir" && sel.length < 2 ? ".zip" : ""] as Item] : []),
       ...(r.kind === "file" && sel.length < 2 ? (hooks.acts?.(addrOf(r), "file") ?? []).map((a) => [a.label, a.run] as Item) : []),
       ["Copy address", () => copyAddress(r), "", !p?.io.address?.(r.path || "/")],
       ...(isFile && sel.length < 2 && !r.off && hooks.earlier?.(addrOf(r)) ? [["Earlier versions…", hooks.earlier(addrOf(r))!, "", false, "", "What this file was before: look at it, or bring it back"] as Item] : []),
-      ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => void trashRows(take(sel)), "Delete", ro] as Item] : []),
+      ...(isItem ? [["Rename", () => void rename(r), "F2", ro] as Item, ["Delete", () => void whole(take(sel)).then(trashRows), "Delete", ro] as Item] : []),
       ...(r.kind === "place" || r.kind === "dir" ? [["Refresh", () => void refreshFolder(r)] as Item] : []),
       ...(r.kind === "place" ? [
         null,
@@ -1894,9 +1897,28 @@ export function createFiles(hooks: TreeHooks) {
     const gone = rs.filter((r) => (indexOfKey(r.key) < 0 ? !listed(r.key) : another({ id: r.entry?.id, kind: r.kind }, rowOf(r.key)))).length, n = gone || (lost?.picks === picks ? lost.n : 0), of = gone ? rs.length : selected.size + n;
     lost = null;
     if (!n) return rs;
-    hooks.toast(`${of === 1 ? "What was selected isn't" : `${n.toLocaleString("en")} of the ${of.toLocaleString("en")} selected ${n === 1 ? "isn't" : "aren't"}`} there any more. Nothing was done${of > n ? `: ${of - n === 1 ? "the other one is" : `the other ${(of - n).toLocaleString("en")} are`} still selected` : ""}.`, { ms: 6000 });
+    sayGone(n, of);
     return [];
   }
+  const sayGone = (n: number, of: number) => {
+    hooks.toast(`${of === 1 ? "What was selected isn't" : `${n.toLocaleString("en")} of the ${of.toLocaleString("en")} selected ${n === 1 ? "isn't" : "aren't"}`} there any more. Nothing was done${of > n ? `: ${of - n === 1 ? "the other one is" : `the other ${(of - n).toLocaleString("en")} are`} still selected` : ""}.`, { ms: 6000 });
+  };
+  /** The same asked of their places, before any of them is touched: a change that isn't in the list yet (told by the ids,
+   *  where a place gives them). */
+  async function whole(rs: Row[]): Promise<Row[]> {
+    const off = (await Promise.all(rs.map(async (r) => { const io = placeOf(r.place)?.io, id = r.entry?.id; return id !== undefined && !!io?.still && io.live() && !(await io.still(r.path, id).catch(() => true)); }))).flatMap((x, i) => (x ? [rs[i]] : []));
+    if (!off.length) return rs;
+    for (const r of off) selected.delete(r.key);
+    sayGone(off.length, rs.length);
+    const left = [...selected].filter((key) => indexOfKey(key) >= 0).at(-1);
+    if (left && focusKey && !selected.has(focusKey)) focusRow(left, true, false); else if (!left) offKey = focusKey;
+    draw();
+    for (const d of new Set(off.map((r) => k(r.place, parentOf(r.path))))) { const [pl, pa] = d.split("\u0000"); void load(pl, pa); }
+    return [];
+  }
+  /** What's cut or copied, once it's known to be there: a paste pressed meanwhile waits for it. */
+  let clipping: Promise<void> = Promise.resolve();
+  const toClip = (cut: boolean, rs: Row[]) => { if (rs.length) clipping = whole(rs).then((l) => setClip(cut, l)); };
   /** Without what's inside a folder that's there too: the folder takes it along. */
   function topsOf(rs: Row[]): Row[] {
     const dirs = new Set(rs.filter((r) => r.kind === "dir").map((r) => r.key));
@@ -2037,9 +2059,9 @@ export function createFiles(hooks: TreeHooks) {
       else if (e.key === "Enter" && r.kind === "place" && hooks.about?.(r.place)) { e.preventDefault(); hooks.about(r.place)!.open(); }
       else if (e.key === "Enter") { e.preventDefault(); if (r.kind === "dir" || r.kind === "place") toggle(r); else openFile(r, { pin: true }); }
       else if (e.key === "F2" && r.kind !== "place" && r.kind !== "note" && r.kind !== "trash" && r.kind !== "slot") { e.preventDefault(); void rename(r); }
-      else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void trashRows(take(selection(r))); } // (held down: once, as the next row has the focus by then)
-      else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); if (!e.repeat) setClip(false, take(selection(r))); }
-      else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); if (!e.repeat) setClip(true, take(selection(r))); }
+      else if (e.key === "Delete" || (e.key === "Backspace" && e.metaKey)) { e.preventDefault(); if (!e.repeat) void whole(take(selection(r))).then(trashRows); } // (held down: once, as the next row has the focus by then)
+      else if (mod && e.key.toLowerCase() === "c" && !e.shiftKey) { e.preventDefault(); if (!e.repeat) toClip(false, take(selection(r))); }
+      else if (mod && e.key.toLowerCase() === "x") { e.preventDefault(); if (!e.repeat) toClip(true, take(selection(r))); }
       else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); if (!e.repeat) void paste(r); }
       else if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && r.kind !== "slot" && r.kind !== "note") { e.preventDefault(); if (!elOf(r.key)) scrollToIndex(i); const b = (elOf(r.key) ?? root!).getBoundingClientRect(); menu(r, b.left + 20, b.bottom); }
     });

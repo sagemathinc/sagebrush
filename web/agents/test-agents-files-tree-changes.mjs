@@ -142,6 +142,7 @@ try {
       async listWhole(d) { S.wholes = (S.wholes ?? 0) + 1; if (S.part === d) fail("too_large", "it holds more than the host lists"); const now = () => kids(d).map(ent); return { entries: await (!S.cut && S.listHook ? S.listHook(d, now) : now()), left: S.links?.[d] ?? 0 }; },
       async read(p) { if (S.held?.path === p) { S.held.asked = true; await S.held.till; } if (S.slowRead) await new Promise((r) => setTimeout(r, S.slowRead)); const f = files.get(p); if (!f) fail("missing", "no such file"); const r = { bytes: f.b, version: String(f.v), sha256: await sha(f.b) }; S.hook?.(p); return r; },
       async versions(ps) { if (S.slowAsk) await new Promise((r) => setTimeout(r, S.slowAsk)); return ps.map((p) => files.has(p) || dirs.has(p) ? { path: p, version: "1" } : { path: p, missing: true }); },
+      async still(p, id) { return files.get(p)?.id === id; },
       async writeIfUnchanged() { return { missing: true }; },
       async create(p, b) { calls.push(["create", p]); S.creating?.(p); if (files.has(p) || dirs.has(p)) fail("exists", p + " exists"); put(p, b); S.tell(); return ent(p); },
       async rename(a, b, x) { calls.push(["rename", a, b]); if (S.slowBefore) await new Promise((r) => setTimeout(r, S.slowBefore)); same(a, x); carry(a, b); S.tell(); if (S.slowAfter) await new Promise((r) => setTimeout(r, S.slowAfter)); if (S.hold) await new Promise((r) => (S.answer = r)); return ent(b); },
@@ -903,6 +904,18 @@ try {
       await press(...keys); await sleep(300);
       const t = await toastText();
       ok(id, /^1 of the 2 selected isn't there any more/.test(t), "…the same for " + (keys === CUT ? "Cut" : "Copy"), t);
+    });
+    // (replaced, and the list not told yet: asked of its place before any of them is touched)
+    for (const [id, start] of [["SF-unseen", () => press(...DEL)], ["SF-unseen-cut", () => press(...CUT)], ["SF-unseen-copy", () => press(...COPY)], ["SF-unseen-menu", async (d) => { await rightClick(row(f(d, 4), M)); await pick("Delete"); }]]) await far(id, many(`/q${id}`, 12), {}, async () => {
+      const d = `/q${id}`;
+      await range(d, 3, 6);
+      await ev(`(${m}.put("${f(d, 6)}", "another"), true)`);
+      await start(d); await sleep(700);
+      const l = await taken(), t = await toastText(), still = (await marked()).split(",").length, cut = await ev(`document.querySelectorAll('#side-files-body .ft-row.cut').length`);
+      ok(id, !l.length && !cut && still === 3 && /^1 of the 4 selected isn't there any more/.test(t), "one replaced before the list says so: said, and none of them is touched", { l, t, still, cut });
+      if (id !== "SF-unseen") return;
+      await press(...DEL); await soon(`${m}.calls.filter(([w]) => w === "trash").length >= 3`, 3000); await sleep(200);
+      ok("SF-unseen-then", (await taken()).join() === [3, 4, 5].map((i) => f(d, i)).join(), "…and the next press takes the others", [await taken(), await toastText()]);
     });
     await far("SF-press-once", many("/qheld", 20), {}, async () => {
       await range("/qheld", 3, 6);
