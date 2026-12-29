@@ -371,7 +371,7 @@ if (hooks.start.length) {
   if (uiNext()) $("#arts-top").before(headerTools);
   for (const f of hooks.start) f({ headerTools });
 }
-if (uiNext()) mountPhoneBars();
+if (uiNext()) mountPhoneBars(() => editor.value);
 // (the next UI: a copy button over code blocks; page/chat-polish.ts)
 mountChatPolish();
 // (the next UI: the chat the address names is the one shown from the start, its draft in the box, before anything the

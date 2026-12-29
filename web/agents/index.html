@@ -1586,7 +1586,7 @@
   #top-more { display: none; }
   @media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 480px) {
     /* (over the chat, whose own first room is what it covers: it comes and goes, and nothing in the chat moves) */
-    body.ui-next main > .top { box-sizing: border-box; flex-wrap: nowrap; gap: 0; min-height: 44px !important; height: max(44px, 2.5em); padding: 0 2px; margin-bottom: calc(-1 * max(44px, 2.5em)); z-index: 6; background: var(--bg); transition: transform .18s, visibility 0s; }
+    body.ui-next main > .top { box-sizing: border-box; flex-wrap: nowrap; gap: 0; min-height: 44px !important; height: max(44px, 2.5em); padding: 0 2px; margin-bottom: calc(-1 * max(44px, 2.5em)); z-index: 6; border-bottom: 0; box-shadow: 0 1px 0 var(--line); background: var(--bg); transition: transform .18s; }
     body.ui-next:is(.task-shown, .first, .first-head) main > .top, body.ui-next main:has(> .sb-find:not([hidden])) > .top { margin-bottom: 0; }
     body.ui-next #log { padding-top: calc(max(44px, 2.5em) + 12px); }
     body.ui-next:is(.first, .first-head) #log, body.ui-next main:has(> .sb-find:not([hidden])) > #log { padding-top: 12px; }
@@ -1607,6 +1607,7 @@
     body.ui-next:not(.box-open) .composer > .row { display: contents; }
     body.ui-next:not(.box-open) .composer > .row > :not(#attach-add, #stop, #send, #queued:not(:empty), #send-hint) { display: none; }
     body.ui-next:not(.box-open) #editor { order: 2; flex: 1 1 0; min-width: 0; box-sizing: border-box; min-height: 0 !important; height: 1.6em; max-height: 1.6em !important; font-size: 16px; line-height: 1.6; overflow: hidden; }
+    body.ui-next:not(.box-open) #editor[data-rest]::before { content: attr(data-rest); } body.ui-next:not(.box-open) #editor[data-rest] > * { visibility: hidden; }
     body.ui-next:not(.box-open) #attach-add { order: 1; }
     body.ui-next:not(.box-open) #stop { order: 3; }
     body.ui-next:not(.box-open) #send { order: 4; }

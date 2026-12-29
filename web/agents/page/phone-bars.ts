@@ -18,7 +18,14 @@ const is = (c: string, on?: boolean) => (on === undefined ? document.body.classL
 // ---- the message box: open while it's written in
 /** Something that belongs to the message box is open, or listens: it isn't folded under that. */
 const busy = () => !!document.querySelector("#mic.rec, .composer .stop-confirm, #send-menu:not([hidden]), .composer #plus-menu:not([hidden]), dialog[open]");
-function writing() {
+/** What the line says at rest where the message is pictures or files alone: "1 picture". */
+function restWords(text: string): string {
+  const all = [...text.matchAll(/(!?)\[[^\]]*\]\([^)]*\)/g)];
+  if (!all.length || text.replace(/!?\[[^\]]*\]\([^)]*\)/g, "").trim()) return "";
+  const n = all.length, w = all.every((m) => m[1]) ? "picture" : "file";
+  return `${n} ${w}${n > 1 ? "s" : ""}`;
+}
+function writing(text: () => string) {
   let down = false, timer = 0;
   const wrap = $(".composer-wrap"), log = $("#log"), editor = $("#editor");
   /** `change`, with what is read staying where it is: the chat's end at its end, else the line at its top. */
@@ -27,17 +34,19 @@ function writing() {
     change();
     if (end) log.scrollTop = log.scrollHeight;
   };
+  const say = () => { const w = is("box-open") ? "" : restWords(text()); if (w) editor.dataset.rest = w; else delete editor.dataset.rest; };
   const look = () => {
     if (down) return;
     const at = document.activeElement, on = !!at && wrap.contains(at) && (editor.contains(at) || is("box-open")) || (is("box-open") && busy());
-    if (on === is("box-open")) return;
-    still(() => { is("box-open", on); if (!on) editor.scrollTop = 0; });
+    if (on === is("box-open")) return say();
+    still(() => { is("box-open", on); say(); if (!on) editor.scrollTop = 0; });
   };
   const soon = () => { clearTimeout(timer); timer = window.setTimeout(look, 60); };
   // (never under a press: what is pressed would move away before its click)
   addEventListener("pointerdown", () => { down = true; }, true);
   for (const t of ["pointerup", "pointercancel"]) addEventListener(t, () => { down = false; soon(); }, true);
-  document.addEventListener("focusin", (e) => { if (editor.contains(e.target as Node)) { down = false; look(); } else soon(); }, true);
+  // (nor between a tap's focus and its click: a box that grew there would have the click beside it, and nothing to type in)
+  document.addEventListener("focusin", soon, true);
   document.addEventListener("focusout", soon, true);
   document.addEventListener("click", soon);
   document.addEventListener("keyup", soon);
@@ -149,7 +158,7 @@ function menu() {
   hooks.headerRender.push(count); hooks.threadRender.push(count);
 }
 
-/** Once, as the page starts (the next UI only). */
-export function mountPhoneBars() {
-  menu(); writing(); keyboard(); sliding();
+/** Once, as the page starts (the next UI only). `text`: what is in the message box. */
+export function mountPhoneBars(text: () => string) {
+  menu(); writing(text); keyboard(); sliding();
 }

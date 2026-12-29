@@ -1,0 +1,103 @@
+// ci: web-hosts.1 order=75 runner=bun chrome
+// A phone's chat has the screen: one row of header, one line of message box, the rest of both a touch away (page/phone-bars.ts),
+// upright, on its side and over the keyboard, in headless Chrome with a finger.
+//   SAGEBRUSH_AGENTS=1 bun web/build.ts && CHROME=google-chrome bun web/agents/test-agents-phone-bars.mjs
+//   SHOTS=<a folder that is there>: pictures
+import { rig, sleep } from "./projects-kit.mjs";
+
+await rig("agents-phone-bars", async (K) => {
+  const { ok, P, H1, origin, seen } = K, js = JSON.stringify;
+  const chat = K.chat(H1, "Elliptic curves of rank two, and their L-functions"), other = K.chat(H1, "Another one");
+  let n = 0;
+  const say = async (id, text) => { const was = H1.chats.get(id)?.last ?? 0; H1.chats.send(id, { id: `said-${++n}`, text }); for (let i = 0; i < 200 && !((H1.chats.get(id)?.last ?? 0) > was && !H1.chats.isRunning(id)); i++) await sleep(50); };
+  for (let i = 0; i < 6; i++) await say(chat, `echo ${"What was found so far, in a few words. ".repeat(4)}`);
+  await say(chat, "tool one.md"); await say(other, "hello");
+  await P.send("Page.navigate", { url: `${origin}/agents/no-such-page` });
+  await P.until(`location.pathname === "/agents/no-such-page" && document.readyState === "complete"`);
+  await P.ev(`(localStorage.setItem("sb-ui", "next"), localStorage.setItem("sb-hosts-preview", "1"), true)`);
+  await K.pair(H1);
+  const load = async (id = chat) => { await P.navigate(`${origin}/agents/?chat=${id}&n=${Math.random()}`); await P.until(`document.querySelector("#threads .thread.on")?.dataset.thread === ${js(id)}`, 20_000); await sleep(1000); };
+  const touch = (type, touchPoints) => P.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const at = (sel) => P.ev(`(() => { const r = document.querySelector(${js(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const tapAt = async (p) => { await touch("touchStart", [p]); await touch("touchEnd", []); };
+  const tap = async (sel) => { await tapAt(await at(sel)); await sleep(350); };
+  const swipe = async (dy) => { let y = 200; await touch("touchStart", [{ x: 150, y }]); for (let i = 0; i < 10; i++) { y += dy / 10; await touch("touchMove", [{ x: 150, y }]); await sleep(16); } await touch("touchEnd", []); await sleep(500); };
+  const blur = async () => { await P.ev("(document.activeElement?.blur?.(), true)"); await sleep(350); };
+  const type = async (text) => { await P.send("Input.insertText", { text }); await sleep(250); };
+  const M = async () => P.ev(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(), h = r("main > .top"), l = r("#log"), c = r(".composer-wrap"), log = document.querySelector("#log"); return { h: innerHeight, head: Math.max(0, Math.round(h.bottom - Math.max(0, h.top))), box: Math.round(c.height), low: Math.round(c.bottom), chat: Math.round(l.bottom - Math.max(l.top, h.bottom)), under: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight), wide: document.documentElement.scrollWidth - innerWidth }; })()`);
+
+  // ---- a wide window is as it was
+  await K.size(1280, 900); await load();
+  const wide = await P.ev(`(() => { const s = (q) => document.querySelector(q)?.getClientRects().length > 0; return { more: s("#top-more"), find0: s("#who"), find: s(".sb-find-btn"), opts: s("#agent-opts"), focus: !!document.activeElement.closest("#editor"), h: document.querySelector("main > .top").nextElementSibling && getComputedStyle(document.querySelector("main > .top")).marginBottom }; })()`);
+  ok(!wide.more && wide.find && wide.opts && wide.focus && wide.h === "0px", `PB-wide: a wide window has its header, its options and the cursor in its box  ${js(wide)}`);
+  await P.send("Emulation.setTouchEmulationEnabled", { enabled: true });
+
+  // ---- at rest, and over the keyboard
+  for (const [w, h, kb] of [[390, 844, 390], [390, 664, 335], [375, 553, 260], [320, 568, 230], [844, 390, 190]]) {
+    await K.size(w, h, true); await load();
+    const a = await M(); await K.shot(`bars-${w}x${h}`);
+    // (on its side the header is 11 % of the height by itself: it's away while one reads on)
+    await swipe(120); await swipe(-60); const b = await M();
+    ok(a.head <= 44 && a.head > 0 && a.box <= 52 && a.low === h && a.wide <= 0 && b.head === 0 && b.chat / h >= .8 && (h < 400 || a.chat / h >= .8), `PB-rest-${w}x${h}: one row, one line, the rest is the chat's, and the header goes as one reads on  ${js([a, b])}`);
+    await swipe(40); const c = await M();
+    ok(c.head === a.head, `PB-back-${w}x${h}: …and is back at the first move up  ${js(c)}`);
+    await P.ev(`(document.querySelector("#log").scrollTop = 1e9, true)`); await sleep(200);
+    await tap("#editor"); await K.size(w, kb, true); await sleep(400);
+    const d = await M(); await K.shot(`bars-${w}x${h}-keyboard`);
+    ok(d.head === 0 && d.box <= 100 && d.low === kb && d.chat / kb >= .5 && d.under <= 1, `PB-keys-${w}x${h}: over the keyboard: no header, the box with its options, half the room or more still the chat's, at its end  ${js(d)}`);
+    await blur(); await K.size(w, h, true); await sleep(400);
+    const e = await M();
+    ok(e.box <= 52 && e.under <= 1, `PB-end-${w}x${h}: left again: one line, and the chat at its end still  ${js(e)}`);
+  }
+
+  // ---- what's typed
+  await K.size(390, 844, true); await load();
+  const WORDS = "First line of it\nand a second one, longer than the box is wide, so that it takes two rows of its own";
+  ok(await P.ev(`!document.activeElement.closest("#editor")`), "PB-start: the page opens without the cursor in the box");
+  await tap("#editor"); await type(WORDS); const open = await M(); await blur();
+  const left = await P.ev(`(() => { const e = document.querySelector("#editor"), r = e.getBoundingClientRect(); return { h: Math.round(r.height), text: e.innerText.trim().split("\\n")[0] }; })()`), folded = await M(); await K.shot("bars-words");
+  ok(open.box > 100 && folded.box <= 52 && left.h <= 30 && /^First line/.test(left.text), `PB-words: words left in the box: one line, how they begin  ${js([open, folded, left])}`);
+  await tap("#editor"); const again = await M();
+  ok(again.box === open.box, `PB-words-back: …all there at a touch  ${js(again)}`);
+  await blur(); await tap("#send");
+  ok(await seen(`[...document.querySelectorAll("#log .user")].at(-1)?.innerText.includes("rows of its own")`) && (H1.chats.get(chat), true), "PB-words-send: …and Send at rest sends all of them");
+  await seen(`document.querySelector("#stop").hidden`);
+  await tap("#editor"); await K.size(390, 390, true); await sleep(400); await type("sent at the first tap");
+  await tapAt(await at("#send"));
+  ok(await seen(`[...document.querySelectorAll("#log .user")].at(-1)?.innerText.includes("sent at the first tap")`, 4000), "PB-first-tap: with the keyboard up, one tap on Send sends");
+  await seen(`document.querySelector("#stop").hidden`); await sleep(400);
+
+  // ---- a turn runs
+  await blur(); await K.size(390, 844, true); await sleep(300); await tap("#editor"); await type("slow answer please");
+  const p = await at("#send"); await tapAt(p); await sleep(120); await tapAt(p);
+  const runs = await seen(`!document.querySelector("#stop").hidden`, 4000);
+  const beside = await P.ev(`(() => { const s = document.querySelector("#stop").getBoundingClientRect(), g = document.querySelector("#send").getBoundingClientRect(); return { stop: [s.width, s.height], send: [g.width, g.height], left: s.right <= g.left + 1, asks: !!document.querySelector(".stop-confirm"), label: document.querySelector("#stop").textContent }; })()`); await K.shot("bars-running");
+  ok(runs && beside.left && beside.stop.every((x) => x >= 44) && beside.send.every((x) => x >= 44) && !beside.asks && beside.label === "Stop", `PB-stop: a double tap on Send stops nothing; Stop has its own place, left of Send  ${js(beside)}`);
+  await seen(`document.querySelector("#stop").hidden`);
+
+  // ---- the menu
+  const items = async () => { await tap("#top-more"); return P.ev(`[...document.querySelectorAll(".top-menu [role=menuitem]")].map((b) => b.textContent)`); };
+  const pick = async (re) => { await items(); await P.ev(`([...document.querySelectorAll(".top-menu [role=menuitem]")].find((b) => ${re}.test(b.textContent)).click(), true)`); await sleep(500); };
+  const all = await items(); await K.shot("bars-menu");
+  ok(/^Show turns,(.*,)?Artifacts \(\d+\),Find in this chat,Bookmark this chat,(.*,)?Close chat$/.test(all.join(",")) && (await P.ev(`[...document.querySelectorAll(".top-menu button")].every((b) => b.getBoundingClientRect().height >= 44)`)), `PB-menu: what left the header is in its menu  ${js(all)}`);
+  await tapAt({ x: 60, y: 500 }); await sleep(300);
+  ok(await P.ev(`!document.querySelector(".top-menu") && document.querySelector("#top-more").getAttribute("aria-expanded") === "false"`), "PB-menu-shut: a tap elsewhere closes it");
+  await pick(/^Show turns/); const turns = await items(); await tapAt({ x: 60, y: 500 }); await sleep(200);
+  ok(turns[0] === "Show chat", `PB-turns: the turns, and the way back  ${js(turns)}`);
+  await pick(/^Show chat/); await pick(/^Find/);
+  const find = await P.ev(`(() => { const f = document.querySelector(".sb-find").getBoundingClientRect(), h = document.querySelector("main > .top").getBoundingClientRect(); return { focus: document.activeElement.ariaLabel, under: f.top >= h.bottom - 1, head: h.top }; })()`); await K.size(390, 390, true); await sleep(400);
+  const findKeys = await P.ev(`document.querySelector("main > .top").getBoundingClientRect().top`); await K.shot("bars-find");
+  ok(find.focus === "Find in this chat" && find.under && find.head === 0 && findKeys === 0, `PB-find: Find has its row under the header, with the keyboard up too  ${js([find, findKeys])}`);
+  await P.ev(`(document.querySelector('.sb-find [aria-label="Close find"]').click(), true)`); await blur(); await K.size(390, 844, true); await sleep(300);
+  await pick(/^Bookmark/); const marked = await items(); await tapAt({ x: 60, y: 500 }); await sleep(200);
+  ok(marked.includes("Remove the bookmark"), `PB-mark: the chat is bookmarked from there  ${js(marked)}`);
+  await pick(/^Artifacts/);
+  ok(await seen(`!!document.querySelector("dialog[open]")`, 3000), "PB-arts: …and its artifacts open"); await P.ev(`(document.querySelector("dialog[open]")?.close(), true)`);
+  await pick(/^Close chat/);
+  ok(await seen(`document.body.classList.contains("home-empty") || document.body.classList.contains("file-main")`, 5000), "PB-close: …and Close chat closes it");
+
+  // ---- its computer is away: said at rest too
+  await K.size(320, 568, true); await load(); await H1.stop();
+  const off = await seen(`(() => { const e = document.querySelector("#host-off"), r = e.getBoundingClientRect(); return !e.hidden && r.height > 0 && r.bottom <= innerHeight && /^Not connected/.test(e.textContent); })()`, 20_000), o = await M(); await K.shot("bars-off");
+  ok(off && o.low === 568 && o.wide <= 0, `PB-off: the computer is away: said above the line, in sight at rest  ${js(o)}`);
+});
