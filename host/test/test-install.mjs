@@ -8,6 +8,7 @@ import "../../web/own-home.mjs";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { agentPrograms } from "../src/agents/programs.ts";
+import { accountChoice } from "../src/agents/accounts.ts";
 import { startHost } from "../src/main.ts";
 import { newDevice, pairedClient } from "./client.mjs";
 import { check, tempHome, until } from "./kit.mjs";
@@ -129,8 +130,20 @@ const partWay = async (H, id) => ok(await until(() => prep(H, id).some((e) => e.
   await call("chat.retry", { conversation: a, turn }); await idle(a);
   ok(R.asked.length === 0 && prep(H, a).at(-1).program === "Codex" && prep(H, a).at(-1).code === "not_installed", "Try again after another agent was chosen isn't a yes to that one", prep(H, a).at(-1));
   ok(/install/.test(await call("chat.set", { conversation: a, title: "x", install: true })) && /install/.test(await call("chat.create", { agent: "claude", install: "yes" })), "a yes to no agent, or one that's no yes, is refused");
+  // (a page that heard "not installed" a moment ago, and asks again as soon as it's told that something changed)
+  const facts = async () => (await call("host.facts", {})).agents.find((x) => x.agent === "codex"), told = () => client.notes.filter((x) => x.method === "accounts.changed").length;
+  await facts(); await until(async () => !(await facts()).asking); await sleep(100);
+  const f0 = await facts(), n0 = told(), first = until(() => told() > n0, 10_000).then(facts);
   await call("chat.retry", { conversation: a, turn: prep(H, a).at(-1).turn, install: true }); await until(() => /waits for a yes/.test(reply(H, a)), 10_000); await idle(a);
   ok(R.asked.map((x) => x.name).join() === "codex" && reply(H, a).split("waits for a yes").length === 2, "chat.retry with install: the present agent's program is installed, and has the message, once", [R.asked, reply(H, a)]);
+  const f1 = await first;
+  ok(f0.installed === false && f1.installed === true && f1.size === undefined, "host.facts says that it's installed from the first word that something changed", [f0, f1]);
+  ok(await until(async () => (await facts()).accounts.every((x) => !x.asking), 10_000), "…and who is signed in there follows", await facts());
+  // (a look that began before it was installed, and ends after)
+  let there = null, end; const looks = [], A = accountChoice(join(home, "h0d"), () => {}, { programs: { findAsync: (k) => (k !== "codex" ? Promise.resolve(null) : looks.push(1) === 1 ? new Promise((r) => { end = () => r(null); }) : Promise.resolve(there)) } });
+  A.now(); await until(() => !!end); there = { bin: join(home, "none"), how: "host" }; A.installed("codex"); end(); await until(() => looks.length > 1); await sleep(50);
+  const f2 = A.now().find((x) => x.agent === "codex");
+  ok(f2.installed === true && looks.length > 1, "…nor does a look from before it was installed say otherwise", [f2, looks.length]);
   const b = (await call("chat.create", { agent: "claude", install: true })).conversation.id;
   ok(R.asked.length === 1, "chosen with its size before them: nothing is downloaded yet");
   H.stop(); H = unasked("h0b");

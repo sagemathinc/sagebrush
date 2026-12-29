@@ -176,8 +176,11 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
 
   // ---- as last heard, for a client that shows them at once (now()): a program takes seconds to say it
   const there = new Map<AgentKind, { installed: boolean; managed: boolean; at: number }>();
+  const installs = new Map<AgentKind, number>();
   async function lookFor(k: AgentKind) {
-    const f = (await o.programs?.findAsync(k)) ?? null;
+    const n = installs.get(k), f = (await o.programs?.findAsync(k)) ?? null;
+    // (installed while it was looked for: what was found may be from before)
+    if (installs.get(k) !== n) return lookFor(k);
     there.set(k, { installed: !!f, managed: f?.how !== "given", at: Date.now() });
     return f;
   }
@@ -315,6 +318,13 @@ export function accountChoice(stateDir: string, log: (s: string) => void = () =>
     /** The same at once, as last heard (`asking`: not heard yet), and asked again behind it: `changed` when that finds
      *  something else. */
     now(): AgentAccounts[] { askBehind(); return heard(); },
+    /** This host has just installed the program: now() says so from here on, and its sign-ins are asked for. */
+    installed(k: AgentKind) {
+      installs.set(k, (installs.get(k) ?? 0) + 1);
+      there.set(k, { installed: true, managed: true, at: Date.now() });
+      // (a round at work may be past this program already: another follows it)
+      if (behind) void behind.then(askBehind); else askBehind();
+    },
     /** A new sign-in, not signed in yet, in a folder of its own. `name`: the person's; its id is made from it. */
     add: (agent: AgentKind, name = ""): Promise<{ id: string }> => inLine(async () => {
       await mayChange(agent);
