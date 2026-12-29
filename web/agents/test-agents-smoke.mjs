@@ -179,7 +179,6 @@ try {
     await sleep(200);
     const fo = await findState();
     ok("SM-next-search-open", fo.shown && fo.thread === second && fo.query === "can you do" && fo.count >= 1 && fo.current?.kind === "user" && fo.cur, "…a result opens its chat, the find bar at the hit", fo);
-    await click(".sb-cs button[aria-label='Close search']");
     await ev(`document.querySelector('.sb-find input').focus()`);
     await key("Escape", "Escape", 27);
     ok("SM-next-search-closed", await ev(`document.querySelector('.sb-cs').hidden && !document.getElementById('threads').hidden && document.querySelector('.sb-find').hidden`), "…closed: the chat list back");

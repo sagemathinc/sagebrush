@@ -134,11 +134,15 @@ try {
     const s = await ev(`(() => { const s = window.__sbFind.state(); return { open: s.open, thread: s.thread, kind: s.current?.kind, entry: s.current?.entry, label: document.querySelector('.sb-find-count').textContent, chat: new URLSearchParams(location.search).get('chat') }; })()`);
     return s;
   };
-  const person = await open("two kiwi"), agent = await open("stub reply to: three kiwi");
+  const person = await open("two kiwi");
+  await click(".sb-cs-btn");
+  await says("lab: 6 results");
+  const agent = await open("stub reply to: three kiwi");
   ok("SH-open", person.open && person.chat === fruit && person.entry === "m2" && person.label === "3 of 6", "a result opened: its chat, found at the person's message it's in", person);
   ok("SH-open-agent", agent.kind === "turn" && agent.label === "6 of 6", "…and at the agent's", agent);
 
   // ---- a host's words are text
+  await click(".sb-cs-btn");
   await type("mango");
   const text = await says("lab: 2 results");
   const markup = await ev(`({ img: document.querySelectorAll('.sb-cs img').length, bad: window.__bad ?? null, text: [...document.querySelectorAll('.sb-cs-hit')].some((b) => b.textContent.includes('<img src=x')) })`);
