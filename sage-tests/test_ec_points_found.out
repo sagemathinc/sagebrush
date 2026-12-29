@@ -1,0 +1,29 @@
+[-1375, -21875] 2 2 13.593765318 True
+[-40, -256] 1 1 9.7687322504 True
+[8, -256] 1 1 9.8679140323 True
+[-297, -2673] 1 1 10.801314233 True
+[-270, -2430] 1 1 8.6465147153 True
+[81, -972] 1 1 10.799023447 True
+[243, -486] 1 1 9.5057240616 True
+[-52, -256] 1 1 9.7145274229 True
+(2, 2) 2 2
+['GRH'] 2
+(1, 2) ['GRH'] 2 ['GRH', 'finite Sha'] (1, 2) ['GRH']
+[(0, []), (1, []), (2, [])]
+(1, 1) ['GRH'] 1 []
+2 ['finite Sha'] refused ['finite Sha'] (1, 2) []
+refused 1 ['saturation at the primes up to 100 only'] 1 []
+True True
+refused: rank 1, 0 independent points found; a larger search may find one: gens(heig
+GRH  | ['refused: the rank is 2 assuming GRH  (the 2-Selmer group); proof=False accepts it', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming GRH  (the 2-Selmer group); proof=False accepts it
+GRH  | ['refused: the rank is 2 assuming GRH  (the 2-Selmer group); proof=False accepts it', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming GRH  (the 2-Selmer group); proof=False accepts it
+grh | ['refused: the rank is 2 assuming grh (the 2-Selmer group); proof=False accepts it', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming grh (the 2-Selmer group); proof=False accepts it
+grh | ['refused: the rank is 2 assuming grh (the 2-Selmer group); proof=False accepts it', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming grh (the 2-Selmer group); proof=False accepts it
+finite Sha[2] | ['refused: the rank is 2 assuming finite Sha[2] (the 2-Selmer group); proof=False acce', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming finite Sha[2] (the 2-Selmer group); proof=False acce
+finite Sha[2] | ['refused: the rank is 2 assuming finite Sha[2] (the 2-Selmer group); proof=False acce', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming finite Sha[2] (the 2-Selmer group); proof=False acce
+GRH; finite Sha | ['refused: the rank is 2 assuming GRH; finite Sha (the 2-Selmer group); proof=False ac', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming GRH; finite Sha (the 2-Selmer group); proof=False ac
+GRH; finite Sha | ['refused: the rank is 2 assuming GRH; finite Sha (the 2-Selmer group); proof=False ac', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming GRH; finite Sha (the 2-Selmer group); proof=False ac
+7 is prime (Baillie-PSW) | ['refused: the rank is 2 assuming 7 is prime (Baillie-PSW) (the 2-Selmer group); proof', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming 7 is prime (Baillie-PSW) (the 2-Selmer group); proof
+7 is prime (Baillie-PSW) | ['refused: the rank is 2 assuming 7 is prime (Baillie-PSW) (the 2-Selmer group); proof', 2, "refused: the analytic rank is not proved here: L(E,1) and L'(E,1) do not decide it a", 2] refused: the rank is 2 assuming 7 is prime (Baillie-PSW) (the 2-Selmer group); proof
+refused: rank 2, 1 independent point found; a larger search may find the other: gens | refused: rank 2, 0 independent points found; a larger search may find one: gens(heig
+refused: rank 1, 0 independent points found; a larger search may find one: gens(heig
