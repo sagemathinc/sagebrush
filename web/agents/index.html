@@ -1447,6 +1447,8 @@
     /* (an iPhone enlarges the page for a field whose words are smaller; not code, drawn twice at one size, nor what is
        written where it's read, which board/blocks.ts fitHeight sees to) */
     body.ui-next :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea:not(.code-edit, .xterm-helper-textarea, .mb-edit > *, .board-editing *)) { font-size: 16px !important; }
+    /* (a notebook's cell too, whose colored copy has the same letters, or the caret isn't where they're seen; on paper it's small) */
+    @media screen { body.ui-next .sbnb .ed pre { font-size: 16px; } }
     /* (…and the page's first box, which the same words are then shown in: drawn at the page's 15) */
     #first-box { width: calc(100% * 16 / 15); transform: scale(.9375); transform-origin: 0 0; }
   }

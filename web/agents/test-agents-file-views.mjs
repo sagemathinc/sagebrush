@@ -800,7 +800,7 @@ try {
 
   // (what is written stands where it's read: a file, a notebook's text cell, the message box; at a phone's width and a tablet's)
   const tap = async (x, y) => { await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] }); await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); };
-  const cellBook = JSON.stringify({ cells: [{ cell_type: "markdown", id: "t1", metadata: {}, source: [WRITTEN] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
+  const cellBook = JSON.stringify({ cells: [{ cell_type: "markdown", id: "t1", metadata: {}, source: [WRITTEN] }, { cell_type: "code", id: "t2", metadata: {}, execution_count: null, outputs: [], source: ["value = 12345678901234567890"] }], metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } }, nbformat: 4, nbformat_minor: 5 });
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 900 });
     await fresh(width, "&ui=next"); await register(); await make("written.md", WRITTEN); await make("written.ipynb", cellBook);
@@ -816,6 +816,11 @@ try {
     await until(`!!${shown}.querySelector(".cell.markdown .mb-edit textarea")`, 5000); await sleep(300);
     r = await writtenWhereRead({ ev, tap, sleep, root: `${shown}.querySelector(".cell.markdown .mb")`, read });
     ok(`FV-touch-cell-${width}`, r.looked > 100 && !r.off.length, `…of a notebook's text (${at})`, r.off);
+    // (a finger on a digit of the code is on that digit)
+    const digit = await ev(`(() => { const ed = ${shown}.querySelector(".cell:not(.markdown) .ed"); ed.scrollIntoView({ block: "center" }); const w = document.createTreeWalker(ed.querySelector("pre"), 4); let k = 0; for (let t; (t = w.nextNode()); k += t.data.length) if (k + t.data.length > 26) { const g = document.createRange(); g.setStart(t, 26 - k); g.setEnd(t, 27 - k); const r = g.getBoundingClientRect(); return { x: r.left + 1, y: r.top + r.height / 2, is: g.toString() }; } })()`);
+    await tap(digit.x, digit.y); await sleep(300); await send("Input.insertText", { text: "X" });
+    const code = await ev(`${shown}.querySelector(".cell:not(.markdown) .ed textarea").value`);
+    ok(`FV-touch-code-${width}`, code === "value = 123456789012345678X90", `…and in its code, what's typed is where the finger was (${at})`, { digit, code });
   }
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: width < 900 });
