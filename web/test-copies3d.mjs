@@ -112,6 +112,7 @@ try {
     { ...balls, material: "film" },
     { ...balls, material: "porcelain" },
     { ...balls, material: "glass" },
+    { ...balls, opacity: .5, positions: floats([0, 0, 0, .01, .01, .01]) },
     { ...balls, opacity: .5, positions: floats([0, 0, 0, 0, 0, 0]) },
   ];
   const expression = viewer + "\n(" + test + ")(" + JSON.stringify(cases.map((o) => scene(o))) + ")";
@@ -133,7 +134,8 @@ try {
     ok(!error && hit?.every(Number.isFinite) && pixel[3] > 0, "draw and pick " + (cases[i].material || cases[i].type), r[i])
   );
   ok(r[0].pixel?.[1] > r[0].pixel?.[0], "per-copy green overrides red", r[0]);
-  ok(Math.abs(r.at(-1).pixel?.[3] - 128) < 3, "two translucent balls show only the front layer", r.at(-1));
+  ok(Math.abs(r.at(-2).pixel?.[3] - 128) < 3, "two translucent balls show only the front layer", r.at(-2));
+  ok(Math.abs(r.at(-1).pixel?.[3] - 128) < 3, "coincident translucent balls blend just once", r.at(-1));
 } finally {
   await chrome.close();
 }
