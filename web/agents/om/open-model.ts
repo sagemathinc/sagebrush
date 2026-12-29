@@ -38,7 +38,7 @@ import { authorOf, plainName, type Author } from "../../workspace/author";
 import { BROWSER_PLACE, names } from "../../workspace/address";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import { filesMade, folderFor, folderOf, lastClear, leftOut, nameFolder } from "./folder";
-import { batchOnly, labelOf, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
+import { addressOf, batchOnly, labelOf, modelKey, modelMark, normalizeSaved, seesOf, whereOf, type OMThread, type OpenModel } from "./label";
 export { isBatch, isFree, labelOf, normalizeSaved, seesOf, unbatch, whereOf, type OMThread, type OpenModel, type OMSession, type Provider } from "./label";
 import { sinceClear, type Draft, type Thread, type Turn, type UserEntry } from "../../workspace/agent-chat/events";
 import { messageKey } from "../../workspace/agent-chat/preface";
@@ -100,7 +100,7 @@ export function authorFor(m: Pick<OpenModel, "name" | "model">, person: string |
 
 // ---- keys: the person's, in this browser only
 /** A key's slot: "openrouter", or an endpoint's base URL (its origin and path, no query). */
-export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : (() => { try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return String(m.base ?? ""); } })());
+export const keySlot = (m: Pick<OpenModel, "provider" | "base">) => (m.provider === "openrouter" ? "openrouter" : addressOf(m));
 /** The shortest key kept or sent: anything shorter isn't a key (and every key kept is then long enough to be found in
  *  a provider's words and scrubbed). The one exception: a server on this computer (Ollama, LM Studio, llama.cpp) often
  *  takes a placeholder ("ollama", "local"): a shorter key is taken for an endpoint at localhost, 127.0.0.1 or ::1, kept
@@ -311,8 +311,6 @@ export function ownTranscript(kept: { model: string; clears: number; messages: u
 }
 /** The turns answered since the last "Context cleared" line (a failed or stopped one has no answer to know of). */
 const answeredIn = (t: Thread): string[] => sinceClear(t.entries).flatMap((e) => (e.kind === "turn" && e.outcome === "completed" ? [e.turn_id] : []));
-/** Which model a transcript is of. */
-export const modelKey = (m: OpenModel) => `${m.provider}|${m.base ?? ""}|${m.model}`;
 const clearsOf = (t: Thread) => t.entries.filter((e) => e.kind === "user" && e.marker === "context-cleared").length;
 
 // ---- a chat's conversation so far, as the model's own turns (its answers as the final calls it made)
@@ -472,7 +470,7 @@ export function openModels(d: OMDeps) {
     void (async () => {
       if (!m || !t) return finish("error", { code: "no_agent", message: "This chat has no open model: choose one (the agent's name in the header)." });
       const level = thinkOf(m);
-      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128), ...(level ? { effort: level } : {}) });
+      emit({ type: "turn_info", model: m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128), of: modelMark(m), ...(level ? { effort: level } : {}) });
       // (whose keys may go with it: before the site has said who is signed in here, it waits for that. A model on this
       //  browser's GPU needs none)
       if (m.provider !== "webllm") {

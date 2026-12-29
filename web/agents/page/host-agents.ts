@@ -1787,7 +1787,9 @@ const hostAgents: import("./state").HostAgents = {
   },
   newKey(id, turn) {
     // (of the model that was refused, as long as it's the chat's)
-    const l = hostOf(id), its = () => { const m = l?.open?.models.find((x) => x.id === summaryOf(id)?.model); return m?.model.slice(0, 128) === turn.info?.model ? m : undefined; };
+    // (its id there is one provider's, at one address, with one model. A host from before its turns said it: only where no
+    //  other model there has that name)
+    const l = hostOf(id), its = () => { const all = l?.open?.models ?? [], m = all.find((x) => x.id === summaryOf(id)?.model), of = turn.info?.of; return m && (of ? of === m.id : m.model.slice(0, 128) === turn.info?.model && all.filter((x) => x.model === m.model).length === 1) ? m : undefined; };
     if (summaryOf(id)?.agent !== "open" || (l?.open && !its())) return null;
     return () => void (async () => {
       if (!l || !(await ensure(l))) return;

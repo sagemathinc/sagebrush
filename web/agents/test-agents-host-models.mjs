@@ -376,6 +376,10 @@ try {
     const there = await seen(`!!(${key}) && /the endpoint: the key was refused/.test(${last}.innerText)`, 20000);
     await c1.call("chat.set", { conversation: chat, model: om }); const away = await seen(`!(${key}) && !!${last}.querySelector('[data-retry="same"]')`, 8000);
     ok("O-refused-other", there && away, "the chat on another model since: no other key is offered under the old one's error", [there, away, await ev(`${last}.innerText`)]);
+    // (another address that serves one of the same name, with a key of its own)
+    const twin = H.models.add({ provider: "endpoint", base: `${OR0}/other`, model: "ep-7b", name: "Its twin", key: KEY }).id; await c1.call("chat.set", { conversation: chat, model: twin });
+    await pick("#who"); await until(`!!document.querySelector("dialog.host-chat-dlg select")`, 15000); await seen(`/Its twin/.test(document.querySelector("dialog.host-chat-dlg").textContent)`, 8000); await ev(`([...document.querySelectorAll("dialog.host-chat-dlg button")].find((b) => b.textContent === "Cancel").click(), true)`);
+    ok("O-two-same", twin !== ep && await seen(`!(${key}) && /Its twin/.test(document.querySelector("#who").textContent)`, 8000), "two endpoints with one model id: no other key is offered while the chat is on the one that didn't refuse", [twin, ep, await text("#who"), await ev(`${last}.innerText`)]);
     await c1.call("chat.set", { conversation: chat, model: ep }); await seen(`!!(${key})`, 8000);
     await ev(`(${last}.querySelector('[data-retry="key"]').id = "the-ep-key", true)`); await mouse("#the-ep-key"); await until(`!!document.querySelector(".om-dlg .om-key")`, 15000);
     const alone = await text(".om-dlg h2") === `Another key for ${NAME} on lab box` && await ev(`!document.querySelector(".om-dlg .om-url") && !document.querySelector(".om-dlg .om-list") && !document.querySelector(".om-dlg .om-tabs")`);
@@ -389,7 +393,7 @@ try {
     const seenAll = await ev(`[".om-chosen", ".om-foot button", ".om-use"].every((q) => { const r = document.querySelector(".om-dlg " + q).getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= 320; })`), rect = await ev(`JSON.stringify(document.querySelector(".om-dlg .om-chosen").getBoundingClientRect())`); await wide();
     ok("O-ep-there", says.endsWith(`lab box has it already, as ${NAME}. Another key here is for every chat there that uses it`) && seenAll, "an endpoint's model that's there already: said, by its name, and readable at 320 pixels", [says, rect]);
     await pick(".om-dlg .om-use"); await until(`!document.querySelector(".om-dlg")`); await seen(`!!document.querySelector("dialog.host-chat-dlg")`); await sleep(200);
-    ok("O-ep-name", H.models.get(ep).name === NAME && models().filter((m) => m.model === "ep-7b").length === 1, "added again, it keeps its name", H.models.get(ep).name);
+    ok("O-ep-name", H.models.get(ep).name === NAME && models().filter((m) => m.model === "ep-7b").length === 2 && H.models.get(twin).name === "Its twin", "added again, it keeps its name (and its twin its own)", models().map((m) => [m.model, m.name]));
     await button("Cancel");
     // (removed elsewhere, the page not told: the turn says it, and so do the header and its button)
     H.models.remove(ep); await c1.call("chat.send", { conversation: chat, id: "m-ep-0002", text: "and now?" });

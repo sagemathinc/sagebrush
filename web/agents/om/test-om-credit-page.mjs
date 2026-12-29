@@ -45,13 +45,14 @@ const stub = createServer((req, res) => {
     if (req.method === "OPTIONS") { res.writeHead(204, CORS); return res.end(); }
     if (url === "/api/v1/models") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify(CATALOGUE)); }
     if (url === "/api/v1/key") { res.writeHead(200, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ data: { limit: 2, limit_remaining: left, usage: 0.5 } })); }
-    if (url !== "/api/v1/chat/completions" || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
+    if (!/^\/(?:api|a|c)\/v1\/chat\/completions$/.test(url) || req.method !== "POST") { res.writeHead(404, CORS); return res.end(); }
     const j = JSON.parse(body || "{}");
     const users = (j.messages ?? []).filter((m) => m.role === "user").map((m) => (typeof m.content === "string" ? m.content : (m.content ?? []).map((c) => c.text ?? "").join("")));
     // (the person's words, without the context note the page adds after them (N2); the note itself kept for a check)
     const last = (users.at(-1) ?? "").replace(/\n\n\[Sagebrush: [\s\S]*\]$/, "");
     notes.push(/\[Sagebrush: [\s\S]*\]$/.exec(users.at(-1) ?? "")?.[0] ?? "");
     if (refuse && req.headers.authorization === `Bearer ${refuse}`) { res.writeHead(401, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 401, message: "User not found." } })); }
+    if (/STREAMED/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ error: { code: 401, message: "User not found." } })}\n\n`); }
     if (/CREDIT$/.test(last)) { if (/LATER/.test(last)) await sleep(2500); left = 0; res.writeHead(403, { ...CORS, "content-type": "application/json" }); return res.end(JSON.stringify({ error: { code: 403, message: "Key limit exceeded (total limit). Manage it using https://openrouter.ai/settings/keys" } })); }
     if (/HALFWAY$/.test(last)) { res.writeHead(200, { ...CORS, "content-type": "text/event-stream" }); res.write(chunk({ role: "assistant", content: "half of an answer" })); await sleep(200); return void res.end(`data: ${JSON.stringify({ id: "sb", object: "chat.completion.chunk", model: "stand-in", error: { code: 402, message: "Insufficient credits", metadata: { limit_source: "openrouter_credits" } }, choices: [{ index: 0, delta: { content: "" }, finish_reason: "error" }] })}\n\n`); }
     res.writeHead(200, { ...CORS, "content-type": "text/event-stream" });
@@ -181,6 +182,28 @@ try {
   const n0 = seen.length; await ev(`(document.querySelector('.om-dlg .om-key').focus(), true)`); await send("Input.insertText", { text: `${"A".repeat(12)} ${"B".repeat(12)}` });
   ok("CP-typed", await soon(`/There's a space or a line break in that key/.test(document.querySelector('.om-dlg .om-keyinfo')?.textContent ?? "")`, 3000) && !seen.slice(n0).some((x) => x.url === "/api/v1/key"), "a key with a space in it, only typed: said, and asked of nobody", [await ev(`document.querySelector('.om-dlg .om-keyinfo')?.textContent`), seen.slice(n0).map((x) => x.url)]);
   await ev(`([...document.querySelectorAll('.om-dlg .om-foot button')].find((b) => b.textContent === "Cancel").click(), true)`); await until(`!document.querySelector('.om-dlg')`); await ev(`(document.querySelector('.om-set-x')?.click(), true)`);
+
+  // ---- two endpoints that both serve "local", each with its key: refused at one, the chat on the other since
+  {
+    const A = `${STUB}/a/v1`, C = `${STUB}/c/v1`, KA = "endpoint-a-key-1", KC = "endpoint-c-key-1", keys = () => ev(`localStorage.getItem("sb-open-model-keys-v2")`), noKeyButton = `!document.querySelector('#log [data-retry="key"]')`;
+    const to = async (url, key) => {
+      await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-change')`); await ev(`(document.querySelector('.om-change').click(), true)`); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`);
+      await ev(`(document.querySelector('.om-dlg [data-tab="endpoint"]').click(), true)`); await until(`!!document.querySelector('.om-dlg .om-url')`);
+      await ev(`(() => { for (const [q, v] of [[".om-url", ${JSON.stringify(url)}], [".om-model", "local"]]) { const i = document.querySelector(".om-dlg " + q); i.value = v; for (const t of ["input", "change"]) i.dispatchEvent(new Event(t)); } return true; })()`);
+      if (key) { await ev(`(document.querySelector('.om-dlg .om-key').focus(), true)`); await send("Input.insertText", { text: key }); }
+      await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`); await ev(`(document.querySelector('.om-set-x')?.click(), true)`); await sleep(200);
+    };
+    await to(A, KA); refuse = KA; await say("hello A", `${over} && /the key was refused/.test(${last}.innerText)`); const there = await soon(`!(${noKeyButton})`, 3000);
+    await to(C, KC); const away = await soon(noKeyButton, 3000), both = await keys();
+    await to(A); const back = await soon(`!(${noKeyButton})`, 3000);
+    await press('[data-retry="key"]'); await until(`!!document.querySelector('.om-dlg .om-key')`); await ev(`(document.querySelector('.om-dlg .om-key').focus(), true)`); await send("Input.insertText", { text: "endpoint-a-key-2" }); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`);
+    const now = await keys();
+    ok("CP-two-local", there && away && back && both.includes(KA) && both.includes(KC) && now.includes(KC) && now.includes("endpoint-a-key-2") && !now.includes(KA), "two endpoints with one model id: another key is asked for only while the chat is on the one that refused, and the other's stays", [there, away, back, both, now]);
+    await say("STREAMED refusal", `${over} && /half of an answer/.test(${last}.innerText)`);
+    ok("CP-local-streamed", await soon(`/the endpoint: the key was refused/.test(${last}.innerText) && !(${noKeyButton})`, 3000), "an endpoint that refuses the key in the middle of its answer: the words stay, and another key is offered", await turn());
+    await ev(`(document.querySelector('#agent-opts .om-line').click(), true)`); await until(`!!document.querySelector('.om-change')`); await ev(`(document.querySelector('.om-change').click(), true)`); await until(`!!document.querySelector('.om-dlg [data-tab="openrouter"]')`); await ev(`(document.querySelector('.om-dlg [data-tab="openrouter"]').click(), true)`);
+    await until(`!!document.querySelector('.om-dlg .om-item[data-id="deep/think"]')`); await ev(`(document.querySelector('.om-dlg .om-item[data-id="deep/think"]').click(), true)`); await until(`!document.querySelector('.om-dlg .om-use').disabled`); await ev(`(document.querySelector('.om-dlg .om-use').click(), true)`); await until(`!document.querySelector('.om-dlg')`); await ev(`(document.querySelector('.om-set-x')?.click(), true)`);
+  }
 
   // ---- refused, and another model chosen since: its key isn't the one that error is about
   refuse = KEY2; await say("refused again", `${over} && /the key was refused/.test(${last}.innerText)`); const offered = await ev(`!!${last}.querySelector('[data-retry="key"]')`);

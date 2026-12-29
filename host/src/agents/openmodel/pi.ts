@@ -343,7 +343,9 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; na
   const f = ourFetch(o.name ?? o.model, isOR, o.privacy, (m) => (last = m), o.history ?? {}, o.plain,
     (body) => {
       const at = performance.now(), web = body?.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
-      return !isOR ? web : (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); last = (ev?.error && failedInStream(ev, o.name ?? o.model, performance.now() - at)) || last; };
+      // (an endpoint of the person's own: a refused key alone)
+      if (!isOR) return (ev) => { if (Number(ev?.error?.code) === 401) last = "the endpoint: the key was refused (401)"; };
+      return (ev) => { if (ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); last = (ev?.error && failedInStream(ev, o.name ?? o.model, performance.now() - at)) || last; };
     });
   const spec: PiSpec = {
     model, failure: () => last, webTurn: () => { turnSearches = 0; },

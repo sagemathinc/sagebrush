@@ -19,7 +19,7 @@ export function creditOf(status: number, source: string, said: string, theirs = 
   const limit = /\bkey(?:'s)?(?: (?:credit|spend(?:ing)?|budget|total|daily|weekly|monthly))? limit\b|\bkey\b[^.]*\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said);
   const is = keys !== credits ? (keys ? "key" : "account") : keys ? "either" : limit && !a ? "key" : a && !k && /\baccount\b[^.]*\bcredits?\b/i.test(said) ? "account" : "either";
   // (403 is other things too: only where it speaks of money. "100 requests per minute", "1000 tokens": those aren't)
-  if (status === 403) return !source && !/\b(?:rate|token|request)s?[ -]limit|\d[\d,.]*\s*[km]?\s*(?:requests?|tokens?)\b|\b(?:requests?|tokens?)(?: per |\/)/i.test(said) && (is === "key" || (is === "either" && k && a && /\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said))) ? is : null;
+  if (status === 403) return !source && !/\b(?:rate|token|request)s?[ -]limit|\d[\d,.]*\s*[km]?\s*(?:requests?|tokens?)\b|\b(?:requests?|tokens?)(?: per |\/)|\btoo many (?:requests|tokens)\b/i.test(said) && (is === "key" || (is === "either" && k && a && /\b(?:credit|spend(?:ing)?|budget) limit\b/i.test(said))) ? is : null;
   return source ? "either" : is;
 }
 /** …and where it doesn't say which: its own words, after these. */

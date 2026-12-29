@@ -417,7 +417,8 @@ export class OpenModelDriver {
       m = this.o.models.get(m.id) ?? m;
     }
     const thinking = m.provider === "openrouter" ? thinkingOf(m.facts, effort) : null;
-    emit({ type: "turn_info", model: m.model.slice(0, 128), ...(thinking ? { effort: thinking.level } : {}) });
+    // (`of`: which of this host's models: two endpoints may serve one of the same name)
+    emit({ type: "turn_info", model: m.model.slice(0, 128), of: m.id, ...(thinking ? { effort: thinking.level } : {}) });
     const web = () => m.web !== false;
     let creditWaits = 0;
     const history: Session["history"] & { shortened?: () => void; waits?: (on: boolean) => void } = { waits: (on) => {

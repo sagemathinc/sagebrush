@@ -217,7 +217,7 @@ export function piOpenAI(o: { base: string; key: () => string; model: string; ca
   const webNow = () => isOR && !!o.web?.() && turnSearches < WEB_TURN_MAX;
   const f = ourFetch((o.label ?? o.name ?? o.model).split(" · ")[0], isOR, o.privacy, (m) => (last = m),
     (body) => {
-      const thought = thoughtTap((t) => spec.onThought?.(t)), at = performance.now(), credit = (ev: any) => { const w = isOR ? failedInStream(ev, (o.label ?? o.name ?? o.model).split(" · ")[0], performance.now() - at) : null; if (w) last = scrubSecrets(w, [o.key()]); }, web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
+      const thought = thoughtTap((t) => spec.onThought?.(t)), at = performance.now(), credit = (ev: any) => { const w = isOR ? failedInStream(ev, (o.label ?? o.name ?? o.model).split(" · ")[0], performance.now() - at) : Number(ev?.error?.code) === 401 ? "the endpoint: the key was refused (401)" : null; if (w) last = scrubSecrets(w, [o.key()]); }, web = body && body.includes('"openrouter:web_search"') ? webTap((w) => { turnSearches += w.searches; spec.searches = w.searches; spec.onWeb?.(w); }) : null;
       return (ev) => { if (isOR && ev?.usage) spec.charged = chargedOf(ev.usage) ?? spec.charged; web?.(ev); thought(ev); if (ev?.error) credit(ev); };
     }, () => !o.key(), (on) => spec.onHold?.(on));
   const spec: PiSpec = {
