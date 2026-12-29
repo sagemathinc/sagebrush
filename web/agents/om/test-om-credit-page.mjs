@@ -234,6 +234,8 @@ try {
   const startPress = (words) => ev(`([...document.querySelectorAll('#empty-start button')].find((b) => b.textContent.includes(${JSON.stringify(words)})).click(), true)`);
   const inDlg = `!!document.querySelector('.om-dlg')`, setNow = `!document.querySelector('.om-dlg') && !!document.querySelector('#agent-opts .om-line')`;
   const choice = async (id) => { await startPress("another open model"); await until(inDlg); await ev(`(${cdlg('[data-tab="openrouter"]')}.click(), true)`); await until(`!!${cdlg(`.om-item[data-id="${id}"]`)}`); await ev(`(${cdlg(`.om-item[data-id="${id}"]`)}.click(), true)`); await until(`!${cdlg('.om-use')}.disabled`); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(setNow); };
+  const own = async () => { await ev(`(document.getElementById('who').click(), document.querySelector('#who-info .om-who-change').click(), true)`); await until(`!!${cdlg('.om-url')}`); };
+  const choice2 = async (id) => { await startPress("another open model"); await until(inDlg); await ev(`(${cdlg('[data-tab="openrouter"]')}.click(), true)`); await until(`!!${cdlg(`.om-item[data-id="${id}"]`)}`); await ev(`(${cdlg(`.om-item[data-id="${id}"]`)}.click(), true)`); if (await ev(`!!${cdlg('.om-key')}?.getClientRects().length`)) await putKey(KEY2); else { await until(`!${cdlg('.om-use')}.disabled`); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(setNow); } };
   const noKey = () => ev(`(localStorage.removeItem('sb-open-model-keys-v2'), true)`), putKey = async (k) => { await ev(`(${cdlg('.om-key')}.focus(), true)`); await send("Input.insertText", { text: k }); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(setNow); };
   await fresh(); await choice("tiny/agent-1b");
   await until(`!!document.querySelector('#editor textarea') || !!document.querySelector('#editor .mb-block')`);
@@ -266,6 +268,23 @@ try {
   await fresh(); await startPress("own · "); const straight = await soon(setNow, 3000); await fresh();
   await noKey(); await startPress("own · ");
   ok("CP-last-endpoint", own1 === "Bearer my-endpoint-key-1" && straight && await soon(`${cdlg('.om-model')}?.value === "lab/own" && ${cdlg('.om-url')}.value === ${JSON.stringify(`${STUB}/api/v1`)}`), "an endpoint used with a key: with it, one press; without it, the window opens at that model", [own1, straight, await ev(`document.querySelector('.om-dlg')?.innerText`)]);
+  await putKey("my-endpoint-key-1"); await say("to my own again", `${over} && /hello: to my own again/.test(${last}.innerText)`);
+  // (its key forgotten in the picker, and the same model confirmed: it's asked for again still)
+  await own(); await noKey(); await until(`!!${cdlg('.om-url')} && !${cdlg('.om-use')}.disabled`); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(setNow); await sleep(300);
+  await fresh(); await startPress("own · ");
+  ok("CP-last-forgotten", await soon(`${cdlg('.om-model')}?.value === "lab/own"`), "its key forgotten and the same model confirmed: the next new chat asks for the key", await ev(`document.getElementById('who').textContent`));
+  await putKey("my-endpoint-key-1"); await say("to the first path", `${over} && /hello: to the first path/.test(${last}.innerText)`);
+  // (the same model at another path of the same server, chosen in that chat and given nothing)
+  await own(); await ev(`(() => { const i = document.querySelector(".om-dlg .om-url"); i.value = ${JSON.stringify(`${STUB}/other/v1`)}; for (const t of ["input", "change"]) i.dispatchEvent(new Event(t)); return true; })()`); await putKey("my-endpoint-key-2"); await sleep(300);
+  await fresh(); await startPress("own · "); await until(setNow);
+  await say("where to", `${over}`); const to = seen.findLast((x) => x.method === "POST" && /where to/.test(x.body));
+  ok("CP-last-path", to?.url === "/api/v1/chat/completions" && !seen.some((x) => x.url.startsWith("/other/") && x.method === "POST"), "the same model at another path that answered nothing: the message goes to the address that answered", [to?.url, seen.filter((x) => x.url.startsWith("/other/")).length]);
+  // (turns that failed: with no key, and refused)
+  await fresh(); await choice2("deep/think"); await say("the one that answers", `${over} && /hello: the one that answers/.test(${last}.innerText)`);
+  await change("tiny/agent-1b"); await ev(`(${cdlg('.om-use')}.click(), true)`); await until(setNow);
+  await say("refused CREDIT", `${over} && !/hello/.test(${last}.innerText)`); await noKey(); await say("and with no key", `${over} && !/hello/.test(${last}.innerText)`); await sleep(300);
+  await fresh();
+  ok("CP-last-failed", /use Think · OpenRouter again/.test(await startWords()), "a model whose turns failed gave no answer: the one before it is offered", await startWords());
   await ev(`([...document.querySelectorAll(".om-dlg .om-foot button")].find((b) => b.textContent === "Cancel")?.click(), true)`);
   ok("CP-no-errors", exceptions.length === 0, "no page exceptions", exceptions.slice(0, 3));
   console.log(`${checks - fails}/${checks} passed${fails ? "" : ", all passed"}`);

@@ -10,7 +10,7 @@ import { GIVEN_SO_FAR, type Draft } from "../../workspace/agent-chat/events";
 import type { LocalTurn } from "../../workspace/agent-chat/session";
 import { leftOut, openedAgain } from "../om/folder";
 import { allowedAlways, sender, type Sender } from "../om/kept-for";
-import { labelOf, normalizeSaved, seesOf, usedAt, type OMThread, type OpenModel } from "../om/label";
+import { labelOf, normalizeSaved, sameModel, seesOf, usedIn, type OMThread, type OpenModel } from "../om/label";
 import type { ToHost } from "../om/picker";
 import { $, toast } from "./dom";
 import { hooks } from "./hooks";
@@ -129,15 +129,16 @@ function turn(prompt: string, emit: (d: Draft) => void, chat: string, opened = o
 export function lastModel(t: { id: string } = current()): OpenModel | null {
   let at = -1, last: OpenModel | null = null;
   for (const x of state.threads as OMThread[]) {
-    if (x.id !== t.id) for (const m of [x.openModel, x.omUsed]) { const when = m ? usedAt(x, m) : -1; if (when > at) { at = when; last = m!; } }
+    const u = x.id === t.id ? null : usedIn(x);
+    if (u && u.at > at) ({ at, model: last } = u);
   }
   if (!last) return null;
   const { allowCollection: may, allowBy: _b, chatName: _c, preamble: _p, ...m } = last;
   normalizeSaved(m);
   return { ...structuredClone(m), ...(may && allowedAlways().includes(m.model) ? { allowCollection: true } : {}) };
 }
-/** A chat's model is about to be another, or none: the one that answered there is still the one used last. */
-function keepUsed(t: OMThread) { const m = t.openModel; if (!m || usedAt(t, m) < 0) return; const { preamble: _p, ...used } = m; t.omUsed = used; }
+/** A chat's model is about to be another, or none: the one that answered there is still the one used last, set as it is now. */
+function keepUsed(t: OMThread) { const u = usedIn(t); if (!u) return; const { preamble: _p, ...model } = u.model; t.omUsed = { at: u.at, model: { ...model } }; }
 /** The chat whose picker is open. */
 let picking: { chat: string; gone: AbortController } | null = null;
 /** Choose (or change) the open model of a chat: the picker, then the chat's agent set and the page drawn for it. What
@@ -156,7 +157,7 @@ export async function chooseOpenModel(t = current(), last: OpenModel | null = nu
   if (!m) return null;
   const had = modelOf(t.id), before = { was: had && { ...had }, label: pageAgent?.label(t.id) ?? linuxOf(t.id)?.short ?? null };
   // (the same one, with another key say: the answer it's writing goes on)
-  const same = !!had && had.provider === m.provider && had.model === m.model && had.base === m.base && isRunning(t);
+  const same = sameModel(had, m) && isRunning(t);
   if (isRunning(t) && !same) interrupt(t);
   keepUsed(t as OMThread);
   got.om.set(t as OMThread, m, last);
@@ -191,7 +192,7 @@ export async function changeOpenModel(t = current(), last: OpenModel | null = nu
   const now = pageAgent?.label(t.id) ?? null;
   // (another model, whatever it is called: two of an endpoint's can have one name (a/small, b/small), told apart by
   //  their ids, or by the endpoint's address)
-  const other = !was || was.provider !== m.provider || was.model !== m.model || was.base !== m.base;
+  const other = !sameModel(was, m);
   const which = before !== now ? "" : ` (${was && was.model !== m.model ? m.model : m.base ?? m.model})`;
   if (before && now && other && t.entries.some((e) => e.kind === "turn")) addMarker(t, "agent-switched", `Switched to ${now}${which}, ${GIVEN_SO_FAR}`);
   return true;

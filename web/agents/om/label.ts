@@ -65,7 +65,7 @@ export type OMSession = { model: string; clears: number; messages: AgentMessage[
 /** omFolder: the chat's working folder in this browser (/Agents/<chat>), named at its first turn with tools, and again
  *  after a "Context cleared" line (om/folder.ts): omFolderAt, the line it was named after ("" for none); omOld, the
  *  folders before it; omBack, the files of those the person opened again since the line `at`. */
-export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] }; /** the model that answered here last, where another was chosen since and has answered nothing yet */ omUsed?: OpenModel };
+export type OMThread = Thread & { openModel?: OpenModel; omSession?: OMSession; omFolder?: string; omFolderAt?: string; omOld?: string[]; omBack?: { at: string; paths: string[] }; /** the model that answered here last (a turn that failed is no answer), as it was set, and when */ omUsed?: { at: number; model: OpenModel } };
 
 /** Whether it takes pictures: what OpenRouter's catalogue or, for their own endpoint, the person says; none on this browser's
  *  GPU does. null: not known (chosen before that was kept, or by an id the catalogue doesn't have). */
@@ -76,13 +76,25 @@ export function whereOf(m: OpenModel): string {
   if (m.provider === "webllm") return "this browser";
   try { return new URL(m.base ?? "").host || "your endpoint"; } catch { return "your endpoint"; }
 }
-/** When this chat last had `m` answer (a turn says which model it asked, and where); -1: never. */
-export function usedAt(t: Thread, m: OpenModel): number {
-  const id = turnModel(m), at = whereOf(m), e = t.entries.findLast((x) => x.kind === "turn" && x.info?.model === id && !!x.agent?.includes(at));
-  return e?.kind === "turn" ? e.started : -1;
+/** The address an endpoint is asked at, all of it: two paths of one server are two endpoints ("": OpenRouter, this browser's own). */
+export const addressOf = (m: Pick<OpenModel, "provider" | "base">): string => { if (m.provider !== "endpoint") return ""; try { const u = new URL(m.base ?? ""); return u.origin + u.pathname.replace(/\/+$/, ""); } catch { return m.base ?? ""; } };
+/** Which model a chat, an answer or a saved key means: whose, at which address, and its id. Nothing else tells two apart (a
+ *  name doesn't: two endpoints may both serve "local"), and nothing else is to be compared. */
+export const modelKey = (m: Pick<OpenModel, "provider" | "base" | "model">): string => `${m.provider}|${addressOf(m)}|${m.model}`;
+export const sameModel = (a: OpenModel | null | undefined, b: OpenModel | null | undefined): boolean => !!a && !!b && modelKey(a) === modelKey(b);
+/** The same in a turn, which is shown, copied and shared: a short mark, from which no address can be read. */
+export function modelMark(m: OpenModel): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const c of new TextEncoder().encode(modelKey(m))) { a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `m${(a >>> 0).toString(36)}${(b >>> 0).toString(36)}`;
 }
-/** A model's id as its turns say it. */
-export const turnModel = (m: OpenModel) => m.model.replace(/[^A-Za-z0-9._:\/@-]/g, "-").slice(0, 128);
+/** The model that answered in this chat last, set as it is now, and when. */
+export function usedIn(t: OMThread): { at: number; model: OpenModel } | null {
+  const u = t.omUsed;
+  if (typeof u?.at !== "number" || !u.model) return null;
+  return { at: u.at, model: t.openModel && sameModel(t.openModel, u.model) ? t.openModel : u.model };
+}
 /** A free model (OpenRouter's ":free" variant, or a catalogue name that says "(free)"). */
 export const isFree = (m: Pick<OpenModel, "model" | "name"> & { free?: boolean }) => !!m.free || /:free$/.test(m.model) || /\(free\)\s*$/i.test(m.name);
 /** Its name everywhere (header, turns, picker, Stop): "Qwen3.5-9B · OpenRouter", "INTELLECT-4 · OpenRouter, free" (a

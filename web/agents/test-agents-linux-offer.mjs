@@ -98,6 +98,8 @@ try {
       if (u.pathname === "/others") return give(200, "application/json", JSON.stringify(await new Promise((r) => site.others.push(r))), { "cross-origin-resource-policy": "cross-origin" });
       return give(200, "text/html", site.frame, { "cross-origin-embedder-policy": "require-corp", "cross-origin-resource-policy": "cross-origin" });
     }
+    // (somebody's own endpoint, which answers)
+    if (u.href === "https://models.example.org/v1/chat/completions") return give(200, "text/event-stream", [{ role: "assistant", content: "hello" }, null].map((delta) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: delta ?? {}, finish_reason: delta ? null : "stop" }] })}\n\n`).join("") + "data: [DONE]\n\n", { "access-control-allow-origin": "*", "access-control-allow-headers": "*, authorization", "access-control-allow-methods": "*" });
     if (u.origin !== PROD && u.origin !== DEV) return send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
     if (u.pathname === "/api/share/me") return site.down ? json(500, null) : site.me ? json(200, site.me) : json(401, null);
     if (u.pathname === "/api/relay/token") {
@@ -845,7 +847,7 @@ try {
     await dialog(); const before = await ev(`!!document.querySelector(".om-last-opt")`);
     await ev(`(document.querySelector(".lp-dlg .om-open-opt").click(), true)`); await until(`!!document.querySelector('.om-dlg [data-tab="endpoint"]')`);
     await ev(`(() => { document.querySelector('.om-dlg [data-tab="endpoint"]').click(); for (const [q, v] of [[".om-url", "https://models.example.org/v1"], [".om-model", "lab/tiny-1b"]]) { const i = document.querySelector(".om-dlg " + q); i.value = v; for (const t of ["input", "change"]) i.dispatchEvent(new Event(t)); } document.querySelector(".om-dlg .om-use").click(); return true; })()`);
-    const set = await until(`/tiny-1b/.test(document.getElementById("who").textContent)`, 5000); await say("hello there"); await sleep(500);
+    const set = await until(`/tiny-1b/.test(document.getElementById("who").textContent)`, 5000); await say("hello there"); await until(`/hello$/.test([...document.querySelectorAll("#log .turn")].at(-1)?.innerText.trim() ?? "") && document.getElementById("stop").hidden`, 8000); await sleep(500);
     await ev(`(document.getElementById("new").click(), true)`); const fresh = await until(`/Choose an agent/.test(document.getElementById("who").textContent)`, 5000);
     await dialog(); const offered = await ev(`document.querySelector(".om-last-opt")?.innerText`), cards = await ev(`document.querySelectorAll(".lp-dlg .lp-agent").length`); await shots("last-model");
     await ev(`(document.querySelector(".om-last-opt")?.click(), true)`);
