@@ -1119,6 +1119,43 @@ example, `num2str` of an integer matrix with negative numbers: its columns
 are the largest number's digits plus 2 wide, with no extra column for a
 minus sign.
 
+## Symbolic values and units
+
+`sym`, `syms` and what works on them are in `lib/_matlab_fn/symbolic_core.py`; `symunit` and the functions of units in
+`symbolic_units.py`. Neither is loaded, nor the engine's symbolic ring (`lib/_sage_expr.py`), before the first call of one of
+their functions; the second file is loaded only for units.
+
+- **A symbolic value** (`Sym`) is an array whose elements are expressions of that ring, or relations (`Rel`: `==`, `<`, ...).
+  Indexing, joining and assignment go by elements, as for the other classes of values. `sym(0.1)` is 1/10: a double close to
+  p/q, p\*pi/q or a square root becomes that value, any other the exact value of its bits, and so in arithmetic with doubles.
+- **A unit** is a symbol of the ring named `[km]`, assumed positive, so units multiply, cancel, go through `subs`, `diff` and
+  `solve` like any variable. What a name means is in lib/_units (design/units.md): `TABLE` gives, for each unit on MathWorks'
+  list, the row of the shared table or an expression in its names; `OPEN` the units the list names without saying how large
+  they are, each with the reason it is refused; `ALIASES` other names; `AMBIGUOUS` words that could mean several.
+- **Conversion** takes an expression apart into terms, each a coefficient and powers of units, and multiplies by the shared
+  core's exact factor. Units inside functions (`exp(-t/tau)`) are cancelled there.
+- **Temperatures** are differences unless `'Temperature','absolute'` is said. Where a sum would mix two scales with zeros of their own,
+  `separateUnits` and `solve` refuse and `simplify` leaves the terms: only `unitConvert` is told which is meant.
+- **The session**: units and systems a program defines, and `digits`, end with it. A file with such state appends a function
+  to `_matlab_fn.FRESH`; `_matlab.fresh_session` calls them.
+- **The translator** turns `syms x y real` into the assignment `[x, y] = syms('x', 'y', 'real')`, unless the file has a function
+  or a variable `syms`; where that shows only when the code runs (an earlier cell, a file), the statement as written runs instead.
+- **Conjugates**: `A'` and `conj` leave units and variables assumed real as they are; of another variable `x` they give `conj(x)`.
+  `pagectranspose` does the same. A unit that comes into `conj`, `real`, `imag` or `abs` later, by `subs`, comes out of it again
+  (`settled`), and `separateUnits`, `simplify` and `checkUnits` look inside them. `test/units/matlab_complex.py` runs every
+  built-in that takes a complex array with a unit and compares it with the same built-in on the bare numbers.
+
+Where MathWorks' pages leave a behaviour open the catalog's entries say what was chosen. Their numbers differ from ours in three
+places: 5 `ac_US` are 20234.36 m^2 (the page has a thousandth of it); the atomic units rest on CODATA 2022 rather than 2018, so half of
+`h_bar` typed in SI units is 1/2 to eleven digits; and results are exact fractions in places where the page has decimals.
+
+Refused in words: symbolic functions (`syms f(x)`), `int`, `limit`, `dsolve`, symbolic matrix division, inequalities in `solve`,
+options of `simplify`, `expand` and `solve`, solutions with a condition or without a formula, and comparisons of symbolic
+values as conditions of `if`.
+
+Tests: `test/units/matlab.py` (the common cases by MATLAB's names; every unit's size against `matlab_sizes.txt`, written
+out by hand apart from the table), `test/units/matlab_*.m` with pinned output (the pages' examples, edges, three programs).
+
 ## Security
 
 The translated program is Python. Text from the program reaches the

@@ -22,9 +22,9 @@ test("_matlab_fn: each function has one file, isn't also a built-in elsewhere, a
     "table, f.TABLE = f.TABLE, {}",
     "import _matlab as m",
     "print(sorted(set(names) & set(m._B)))",
+    // (every file's stubs first, as at MATLAB's start: a file may have its class's version of another's function)
+    "for a, v in table.items(): m._lazy_family('_matlab_fn.' + a, v)",
     "for a, v in table.items():",
-    "    before = dict(m._B)",
-    "    m._lazy_family('_matlab_fn.' + a, v)",
     "    stubs = dict(m._B)",
     "    __import__('_matlab_fn.' + a)",
     "    new = {n for n in m._B if m._B[n] is not stubs.get(n)}",

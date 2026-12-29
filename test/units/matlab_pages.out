@@ -1,0 +1,691 @@
+
+s =
+
+(5/2)*([km]/[h])
+
+
+sNum =
+
+5/2
+
+
+sUnits =
+
+1*([km]/[h])
+
+
+sNum =
+
+    2.5000
+
+
+F =
+
+10*(([kg]*[m])/[s]^2)
+
+
+F =
+
+10*[N]
+
+
+len =
+
+(250/127)*[in]
+
+
+len =
+
+(1/20)*[m]
+
+
+expr =
+
+300*[cm] + 40*[in] + 2*[m]
+
+
+expr =
+
+(752/125)*[m]
+
+
+expr =
+
+(7520/381)*[ft]
+
+
+diffK =
+
+23*[K]
+
+
+absK =
+
+(5923/20)*[K]
+
+
+tF =
+
+32*[Fahrenheit]
+
+
+lengthVpa =
+
+1.968503937007874015748031496063*[in]
+
+
+v =
+
+(25000/3)*([cm]/[min])
+
+
+c =
+
+[(x/6000 + 25/18)*([m]/[s])]
+[ ((45359237*y)/100000)*[g]]
+[                   60*[in]]
+
+
+a =
+
+(3283082775/21413747)*([c_0]/[dv_Cs])
+
+
+b =
+
+1000000*[dyn]
+
+
+b =
+
+1000000*(([cm]*[g])/[s]^2)
+
+
+b =
+
+100*([kg]/([cm]*[m]))
+
+
+SIUnits =
+
+[[kg], [s], [m], [A], [cd], [mol], [K]]
+
+
+ans = 
+
+  1×6 string array
+
+    "CGS"    "EMU"    "ESU"    "GU"    "SI"    "US"
+
+
+ans = 
+
+    "SI_km_hr"
+
+
+ans =
+
+18*([km]/[h])
+
+
+ans = 
+
+  1×7 string array
+
+    "CGS"    "EMU"    "ESU"    "GU"    "SI"    "SI_km_hr"    "US"
+
+
+ans = 
+
+  1×6 string array
+
+    "CGS"    "EMU"    "ESU"    "GU"    "SI"    "US"
+
+
+ans = 
+
+    "myUnitSystem"
+
+
+ans =
+
+93312000000000000*(([g]*[m]^2)/[h]^3)
+
+
+ans =
+
+2*[kW]
+
+
+mySystem = 
+
+    "mySystem"
+
+
+ans =
+
+(1/72)*[kWh]
+
+
+d =
+
+[[F], [C], [S], [H], [V], [J], [N], [lx], [lm], [Wb], [W], [Pa], [Ohm], [T], [Gy], [Bq], [Sv], [Hz], [kat], [rad], [sr], [Celsius]]
+
+
+ans =
+
+[[F], [C], [S], [H], [V], [J], [kN], [lx], [lm], [Wb], [W], [mbar], [Ohm], [T], [Gy], [Bq], [Sv], [Hz], [kat], [rad], [sr], [Celsius]]
+
+
+Data =
+
+10*t
+
+
+Units =
+
+1*([m]/[s])
+
+
+Data =
+
+10*t
+
+
+Data =
+
+1628/625
+
+
+Units =
+
+[m]
+
+separateUnits: the terms have different dimensions, [m] (length) and [s] (time).
+
+Units =
+
+[[m], [s]]
+
+
+expr =
+
+2*[V] + 6*exp(((-t*[s] + (1/100)*[s])/tau)*(1/[s]))*[V]
+
+
+Data =
+
+6*exp(-t/tau + 1/(100*tau)) + 2
+
+
+Units =
+
+[V]
+
+
+ans =
+
+[[K], [N], [kg], [m], [s]]
+
+
+ans =
+
+  logical
+
+   0
+
+
+ans =
+
+  1×3 logical array
+
+   1   1   0
+
+
+ans =
+
+  logical
+
+   1
+
+
+inch2cm =
+
+127/50
+
+
+ans =
+
+1
+
+
+ans =
+
+    7.6200
+
+
+ans =
+
+1/[s]
+
+Incompatible units.
+
+unit =
+
+1*([km]/[h])
+
+
+speed =
+
+50*([km]/[h])
+
+
+unit =
+
+1*([km]/([h]*[s]))
+
+
+unit =
+
+1*([molecule]/[s])
+
+
+unit =
+
+1*([g_n]/[km])
+
+
+unit =
+
+1*([rad]/[s])
+
+
+unitStr =
+
+    'km'
+
+
+unit =
+
+    'km/h-s'
+
+
+unit =
+
+    'molecule/second'
+
+
+unit =
+
+    'gee/km'
+
+
+unit =
+
+    'rad/s'
+
+
+c =
+
+299792458*([m]/[s])
+
+
+c =
+
+[speedOfLightApprox]
+
+
+E =
+
+mass*[kg]*[speedOfLightApprox]^2
+
+
+E =
+
+90000000000000000*mass*(([kg]*[m]^2)/[s]^2)
+
+
+E =
+
+90000000000000000*mass*[J]
+
+
+warp3 =
+
+[warp3]
+
+
+speed =
+
+(5000000000/449688687)*[warp3]
+
+symunit: there is no unit 'warp3'. Plurals are not units' names; unitInfo lists the units.
+The unit warp3 has been removed.
+
+b =
+
+2*[n_photon]
+
+
+b =
+
+2
+
+weber - a physical unit of magnetic flux. ['SI']
+
+Get all units for measuring 'MagneticFlux' by calling unitInfo('MagneticFlux').
+
+SI units accept all SI prefixes.
+
+All units of dimension 'MagneticFlux':
+
+abWb   - abweber
+Mx     - maxwell
+phi_0  - magnetic flux quantum
+statWb - statweber
+Wb     - weber ['SI']
+
+Get the base SI units of any unit above by calling rewrite(<unit>,'SI').
+SI units accept all SI prefixes.
+
+meter per square second - a physical unit of acceleration. ['SI']
+
+Get all units for measuring 'Acceleration' by calling unitInfo('Acceleration').
+
+SI units accept all SI prefixes.
+
+
+dimC = 
+
+    "ElectricCharge"
+
+
+unitsEC =
+
+[  [abC]]
+[    [C]]
+[    [e]]
+[   [Fr]]
+[[statC]]
+
+elementary charge - a physical unit of electric charge.
+
+Get all units for measuring 'ElectricCharge' by calling unitInfo('ElectricCharge').
+
+
+numElectrons =
+
+5000000000000000000000000000/801088317
+
+
+numElectrons =
+
+   6.2415e+18
+
+
+ans =
+
+  logical
+
+   0
+
+
+ans =
+
+  logical
+
+   1
+
+
+ans =
+
+  1×3 logical array
+
+   1   0   1
+
+
+compatible =
+
+  1×2 logical array
+
+   1   0
+
+
+S = 
+
+  struct with fields:
+
+    Consistent: [1 0]
+    Compatible: [1 1]
+
+
+S = 
+
+  struct with fields:
+
+    Consistent: [1 1]
+    Compatible: [1 1]
+
+
+eqn =
+
+v^2*([m]^2/[s]^2) == 2*a*s*(([km]*[m])/[s]) + v0^2*([m]^2/[s]^2)
+
+
+ans =
+
+[[km], [m], [s]]
+
+
+ans =
+
+  logical
+
+   0
+
+
+ans =
+
+  logical
+
+   1
+
+
+ans =
+
+  logical
+
+   0
+
+
+eqn =
+
+v^2*([m]^2/[s]^2) == (2000*a*s + v0^2)*([m]^2/[s]^2)
+
+
+ans = 
+
+  struct with fields:
+
+    Consistent: 1
+    Compatible: 1
+
+
+eqn =
+
+v^2 == 2000*a*s + v0^2
+
+
+v =
+
+[-(2000*a*s + v0^2)^(1/2)]
+[ (2000*a*s + v0^2)^(1/2)]
+
+
+vSol =
+
+  223.6627
+
+
+drag_units_SI =
+
+1*([kg]/[m])
+
+
+vel_SI =
+
+-(3*763^(1/2)*(1*([m]^2/[s]^2))^(1/2)*tanh((3*109^(1/2)*t*(1/[s]^2)^(1/2))/(5*7^(1/2))))/20
+
+
+vel_SI =
+
+-((3*763^(1/2)*tanh(((3*7^(1/2)*109^(1/2)*t)/35)*(1/[s])))/20)*([m]/[s])
+
+
+vel_SI =
+
+-4.14*tanh(2.37*t*(1/[s]))*([m]/[s])
+
+
+vel_Imperial =
+
+-13.6*tanh(2.37*t*(1/[s]))*([ft]/[s])
+
+
+vel_SI =
+
+-4.14*tanh(2.37*T)*([m]/[s])
+
+
+vel_Imperial =
+
+-13.6*tanh(2.37*T)*([ft]/[s])
+
+
+data_SI =
+
+-4.14*tanh(2.37*T)
+
+
+units_SI =
+
+1*([m]/[s])
+
+
+ans =
+
+    'Velocity in m/s'
+
+
+E =
+
+30*[N]*[m]
+
+
+E =
+
+30*[J]
+
+
+E =
+
+(1/120000)*[kWh]
+
+
+F =
+
+10*[N]
+
+
+F =
+
+(1250000000000/17281869297)*(([ft]*[lbm])/[s]^2)
+
+
+F =
+
+(20000000000000/8896443230521)*[lbf]
+
+
+F =
+
+1000000*[dyn]
+
+
+area =
+
+(313632000000/15499969)*[m]^2
+
+
+loadCell =
+
+[(300000000/45359237)*[lbm], (125/762)*[ft], (25/508)*[ft], (25/762)*[ft], 14*[Fahrenheit], 104*[Fahrenheit]]
+
+
+loadCell =
+
+[(300000000/45359237)*[lbm], (250/127)*[in], (75/127)*[in], (50/127)*[in], 14*[Fahrenheit], 104*[Fahrenheit]]
+
+
+ans =
+
+    6.6139    1.9685    0.5906    0.3937   14.0000  104.0000
+
+
+loadCell =
+
+[6.6138678655463274216892140403508*[lbm], 1.968503937007874015748031496063*[in], 0.5905511811023622047244094488189*[in], 0.3937007874015748031496062992126*[in], 14.0*[Fahrenheit], 104.0*[Fahrenheit]]
+
+
+phSys = 
+
+    "photonics"
+
+
+E =
+
+(44173801/10681177560000)*[eV]
+
+
+ans =
+
+   4.1357e-06
+
+
+baseCustom =
+
+[[m_e], [e], [a_0], [t_au]]
+
+
+derivedCustom =
+
+[[h_bar], [E_h], [p_au], [m_au], [V_au]]
+
+
+ans = 
+
+    "atomicUnits"
+
+
+proton1 =
+
+[                                        1836.1526723786460689044756412122*[m_e]]
+[(247924825654509775340557098388671875/247924825654509791780984192344522752)*[e]]
+[                      0.000000000000001020452107990202475373665191282*[a_0]*[e]]
+[               (0.0023892317955561748477958719728705/pi)*(([a_0]^2*[e])/[t_au])]
+[              (4.9348022005424944422521916522399/pi^2)*(([a_0]^2*[m_e])/[t_au])]
+
+
+proton2 =
+
+[                                        1836.1526723786460689044756412122*[m_e]]
+[(247924825654509775340557098388671875/247924825654509791780984192344522752)*[e]]
+[                         0.000000000000001020452107990202475373665191282*[p_au]]
+[                                0.00048415958704353357114529104981745*pi*[m_au]]
+[                                                                  (1/2)*[h_bar]]
+
+
+length =
+
+127*[cm]
+

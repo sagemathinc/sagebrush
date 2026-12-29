@@ -1994,6 +1994,8 @@ def call(name, nargout, args):
     f = _FUNCS.get(name)
     if f is None:
         raise _m._err("'%s' is not supported yet." % name)
+    if name not in _ANY_VALUE and any(isinstance(a, _m.ValueObj) and a.mclass == "sym" for a in args):
+        raise _m._err("%s: a symbolic value can't be drawn in Sagebrush. Give its numbers: double(x), or double(separateUnits(x)) for one with units." % name)
     r = f(nargout, list(args))
     if nargout == 0 and name not in _RETURN_ALWAYS and not (name in _QUERIES and r is not None):
         return _m.NOVAL
@@ -2006,6 +2008,7 @@ _RETURN_ALWAYS = {"gcf", "gca", "groot", "ishold", "get", "isgraphics", "ishandl
 _QUERIES = {"xlim", "ylim", "zlim", "xticks", "yticks", "zticks", "xticklabels", "yticklabels", "zticklabels", "axis", "view",
             "caxis", "clim", "daspect", "pbaspect", "colormap", "colororder", "histcounts", "discretize", "contourc", "findobj",
             "close"}
+_ANY_VALUE = {"isgraphics", "ishandle", "ishghandle"}  # (these answer for a value of any class)
 _FUNCS = {}
 
 

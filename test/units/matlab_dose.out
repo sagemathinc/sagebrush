@@ -1,0 +1,15 @@
+22*[lbm]           149.69 mg    5.99 ml
+9*[kg]             135.00 mg    5.40 ml
+176*[lbm]         1000.00 mg   40.00 ml
+
+rate =
+
+15*([ml]/[h])
+
+
+wrong =
+
+(3/5)*([ml]/[kg])
+
+   0
+separateUnits: the terms have different dimensions, [ml] (length^3) and [ml]/[kg] (length^3/mass).

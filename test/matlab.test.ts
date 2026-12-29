@@ -2332,8 +2332,8 @@ test("a MATLAB function Sagebrush lacks is refused with the catalog's alternativ
   const run = (code: string) => execFileSync(process.execPath, [require("node:path").join(__dirname, "..", "src", "cli.js"), "--matlab", "-c", code],
     { encoding: "utf8" }).split("\n").map((s: string) => s.trim()).filter((s: string) => s !== "");
   const msg = (e: string) => `try, ${e}; disp('ran'), catch err, disp(err.message), end`;
-  const out = run([msg("s = sym(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = readtable('a.csv')"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
-  assert.match(out[0], /^Unrecognized function or variable 'sym'\. sym is not in Sagebrush; instead: Sage mode .*rat\(X\)/);
+  const out = run([msg("s = dsolve(1/4)"), msg("g = graph([1 2], [2 3])"), msg("d = readtable('a.csv')"), msg("y = rats"), msg("z = not_a_function_at_all(2)")].join("\n"));
+  assert.match(out[0], /^Unrecognized function or variable 'dsolve'\. dsolve is not in Sagebrush; instead: Sage mode's desolve; .*ode45/);
   assert.match(out[1], /^Unrecognized function or variable 'graph'\. graph is not in Sagebrush; instead: Sage mode's Graph/);
   // (containers.Map was the example of a dotted name; Sagebrush has it now)
   assert.match(out[2], /^Unrecognized function or variable 'readtable'\. readtable is not in Sagebrush; instead: load reads a n/);

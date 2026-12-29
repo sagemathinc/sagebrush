@@ -83,6 +83,14 @@ def bs(*names, sparse=False):
     return deco
 
 
+FRESH = []  # what a file does for a new session: its state (vpa's digits, units a program made) as at the start
+
+
+def fresh():
+    for f in FRESH:
+        f()
+
+
 _OVER = {}  # built-in -> [(class, function)]
 _COUNTS = {}  # built-in -> (the Builtin that has the versions, how many arguments it took before)
 
@@ -124,7 +132,8 @@ def _put_before(m, b, versions):
             t = type(a)
             for cls, f in versions:
                 if t is cls:
-                    return f(nargout, *args)
+                    # (as a built-in of its own: too many or too few inputs are said in words)
+                    return m.Builtin(f, b.name).call(nargout, args)
         return old.call(nargout, args)
     g.__doc__ = b.f.__doc__
     g._versions, g._before = versions, b.f
