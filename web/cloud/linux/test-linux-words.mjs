@@ -15,7 +15,7 @@ for (const id of ["claude", "codex"]) {
   const its = src.slice(src.indexOf(`\n  ${id}: {`, src.indexOf("const AGENTS = {"))), one = (k) => new RegExp(`\\b${k}: (?:"([^"\\n]*)"|\`([^\`\\n]*)\`)`).exec(its).slice(1).find((x) => x !== undefined).replace(/\$\{\w+\}/g, "9.9.9");
   const agent = { product: one("product"), installing: one("installing"), signIn: one("signIn"), firstAnswer: one("firstAnswer") };
   const label = [...its.matchAll(/progress\(null, null, `([^`]*)`\)/g)][0][1].replace(/\$\{\w+\}/, "9.9.9");
-  const say = (a, more = {}) => { const v = { agent, id, ver: "9.9.9", T: { boot: 12, [id]: 30 }, e: new Error("no"), why: "Off.", STUCK: "Close this tab.", REMOVED: "Removed.", frac: 0.4, what: "10 of 166 MB", label, ...more }, [text, frac, short] = a.slice(0, 3).map((x) => new Function(...Object.keys(v), `return (${x})`)(...Object.values(v))); return progressWords({ text, frac, short }, id)?.text ?? null; };
+  const say = (a, more = {}) => { const v = { agent, id, ver: "9.9.9", T: { boot: 12, [id]: 30 }, unkept: false, UNKEPT: "Not kept.", e: new Error("no"), why: "Off.", STUCK: "Close this tab.", REMOVED: "Removed.", frac: 0.4, what: "10 of 166 MB", label, ...more }, [text, frac, short] = a.slice(0, 3).map((x) => new Function(...Object.keys(v), `return (${x})`)(...Object.values(v))); return progressWords({ text, frac, short }, id)?.text ?? null; };
   said[id] = calls.map((a) => say(a)).concat(["installing", "10 of 166 MB: the connection is lost, trying again"].map((what) => say(calls.find((a) => a[1] === "frac"), { what })));
 }
 // (what's said of a download: page/linux-progress.ts takes it from after the agent's own line)

@@ -38,6 +38,7 @@ export async function createKernel() {
   // (its worker, from a blob: URL of its own text, as the SDK starts it)
   URL.revokeObjectURL(URL.createObjectURL(new Blob([""], { type: "text/javascript" })));
   return {
+    disks: [{ index: 0, persistent: true }],
     async exec(cmd, args = []) {
       const s = [cmd, ...args].join(" ");
       if (s.includes("claude --version")) return { exitCode: 0, stdout: "2.1.354 (Claude Code)\n", stderr: "" };
