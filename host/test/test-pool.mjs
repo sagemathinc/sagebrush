@@ -77,11 +77,66 @@ ok(q.members[0].limited_until === undefined, "a later \"allowed\" for the week c
   r.report("a", { status: "allowed", rateLimitType: month, resetsAt: s(now + 30 * D), utilization: 0 }, now + 2000);
   ok(at("a").limited_until === undefined, "…and one for the month does: a new month that began early", at("a"));
   Object.assign(at("b"), { limited_until: now + 4 * D, limited_by: "five_hour", five_hour: { utilization: 1, resets_at: s(now + 4 * D) } });
-  r.report("b", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 7 * D), utilization: 0 }, now);
+  r.report("b", { status: "allowed", rateLimitType: "seven_day", place: "five_hour", resetsAt: s(now + 7 * D), utilization: 0 }, now);
   ok(at("b").limited_until === undefined && availableAt(at("b"), cost, now) === now, "a week kept as \"5 hours\", its reset days away: a new week that began early frees it", at("b"));
   r.report("c", { status: "rejected", resetsAt: s(now + 4 * D) }, now);
   r.report("c", { status: "allowed", rateLimitType: "seven_day", resetsAt: s(now + 7 * D), utilization: 0 }, now);
   ok(at("c").limited_until === s(now + 4 * D) * 1000, "a limit that nothing names stays till its reset", at("c"));
+}
+{
+  // (each window by itself, as Codex says them (codex.ts): "place" is where the window came in its update)
+  const D = 24 * H, five = "five_hour", week = "seven_day", month = "minutes_43200", f = (n) => join(home, `windows-${n}.json`);
+  const say = (p, place, type, used, reset, t = now) => p.report("a", { status: used >= 1 ? "rejected" : "allowed", rateLimitType: type ?? place, place, ...(type ? {} : { unsaid: true }), utilization: used, resetsAt: reset === null ? null : s(reset) }, t);
+  const held = (p, t) => { const r = p.pick(undefined, t); return "id" in r ? 0 : r.hold_until; }, sec = (t) => s(t) * 1000;
+  const saved = (n, m) => { writeFileSync(f(n), JSON.stringify({ v: 1, data: { members: [{ id: "a", ...m }], samples: [] } })); return new Pool(f(n), ["a"]); };
+
+  let p = new Pool(f("month"), ["a"]);
+  say(p, five, week, 0.15, now + 5 * D); say(p, week, month, 1, now + 20 * D);
+  ok(held(new Pool(f("month"), ["a"]), now + 8 * D) === sec(now + 20 * D), "a month used up, read back on day 8: held until its reset on day 20");
+  say(p, five, week, 1, now + 12 * D, now + 8 * D);
+  ok(held(p, now + 8 * D) === sec(now + 20 * D) && held(p, now + 13 * D) === sec(now + 20 * D) && held(p, now + 21 * D) === 0, "…a week used up after it doesn't shorten that; free after both");
+  ok(p.members[0].limited_until === sec(now + 20 * D) && p.members[0].limited_by === month && p.resetAt(p.members[0], now + 8 * D) === sec(now + 20 * D), "…and the limit it shows is the last one's", p.members[0]);
+
+  for (const [n, m] of [["used up", { five_hour: { utilization: 1, resets_at: s(now + 4 * D) }, limited_until: sec(now + 4 * D), limited_by: five }], ["used up, whose not said", { five_hour: { utilization: 1, resets_at: s(now + 4 * D) }, limited_until: sec(now + 4 * D) }], ["95 % used", { five_hour: { utilization: 0.95, resets_at: s(now + 4 * D) } }], ["93 % used", { five_hour: { utilization: 0.93, resets_at: s(now + 4 * D) } }]])
+    for (const early of [3 * D, 5 * H]) {
+      const p = saved("old-week", m), t = now + 4 * D - early, was = held(p, t);
+      say(p, five, week, 0, t + 7 * D, t);
+      ok(was > t && held(p, t) === 0, `a week an older host kept as "5 hours", ${n}: a new week that began ${early / H} hours early frees it`, p.members[0]);
+    }
+  p = saved("old-month", { five_hour: { utilization: 1, resets_at: s(now + 20 * D) }, limited_until: now + 7 * D, limited_by: five });
+  say(p, five, month, 0, now + 30 * D, now + H);
+  ok(held(p, now + H) === 0, "a month kept so, begun anew: free", p.members[0]);
+  p = saved("old-both", { five_hour: { utilization: 1, resets_at: s(now + 3 * H) }, limited_until: sec(now + 3 * H), limited_by: five, seven_day: { utilization: 0.2, resets_at: s(now + 3 * D) } });
+  say(p, week, week, 0.3, now + 3 * D);
+  ok(held(p, now) === sec(now + 3 * H), "an update that leaves out the 5 hours: a limit kept for them holds", p.members[0]);
+  p = saved("old-second", { five_hour: { utilization: 0.1, resets_at: s(now + 3 * D) }, seven_day: { utilization: 1, resets_at: s(now + 20 * D) }, limited_until: now + 7 * D, limited_by: week });
+  say(p, five, week, 0.15, now + 3 * D);
+  ok(held(p, now) === sec(now + 20 * D), "a month kept as the week: the week's own report doesn't free it", p.members[0]);
+  say(p, week, month, 0, now + 30 * D);
+  ok(held(p, now) === 0, "…and the month's does", p.members[0]);
+
+  p = new Pool(null, ["a"]);
+  say(p, five, week, 1, now + 4 * D); say(p, week, null, 0.15, now + 20 * D);
+  ok(held(p, now) === sec(now + 4 * D) && held(p, now + 5 * D) === 0, "a week used up, and a second window that doesn't say its length: held until the week's reset", p.members[0]);
+  p = new Pool(null, ["a"]);
+  say(p, five, week, 0.15, now + 4 * D); say(p, week, null, 1, now + 20 * D);
+  ok(held(p, now) === sec(now + 20 * D), "…and the other way round: until the second's", p.members[0]);
+
+  p = new Pool(null, ["a"]);
+  say(p, five, week, 1, now + 4 * D); say(p, five, week, 0, null, now + H);
+  ok(held(p, now + H) === 0, "a week used up, then nothing of it used and no reset said: free", p.members[0]);
+  say(p, five, week, 0.99, now + 4 * D, now + 2 * H); say(p, five, week, 0.99, null, now + 3 * H);
+  ok(held(p, now + 3 * H) === sec(now + 4 * D), "…but no less used than before: the reset said before holds", p.members[0]);
+
+  p = new Pool(null, ["a"]);
+  p.report("a", { status: "rejected", resetsAt: s(now + 4 * D) }, now);
+  p.report("a", { status: "allowed", rateLimitType: five, resetsAt: s(now + 5 * H), utilization: 0.1 }, now + 1000);
+  ok(held(p, now + 1000) === sec(now + 4 * D), "a limit that nothing names, with its reset: the 5 hours' \"allowed\" doesn't clear it", p.members[0]);
+  p = new Pool(null, ["a"]);
+  p.report("a", { status: "rejected" }, now);
+  ok(held(p, now) === now + 5 * H && p.resetAt(p.members[0], now) === undefined, "one with no reset said: held for five hours, and that's no word of when it's free", p.members[0]);
+  p.report("a", { status: "allowed", rateLimitType: five, resetsAt: s(now + 5 * H), utilization: 0.1 }, now + 1000);
+  ok(held(p, now + 1000) === 0, "…and the 5 hours' \"allowed\" clears it", p.members[0]);
 }
 const before = q.samples.length;
 for (const x of [-0.01, 1.01, NaN, Infinity]) q.sample(x);
